@@ -1,6 +1,7 @@
 package net.locode.platform.ontology.validation;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONArray;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
@@ -91,5 +92,60 @@ class OilOutboundSubmitProjectionTest {
             model.putDataSet("claimRequest", JSONObject.of("affectedRows", count));
             Assertions.assertEquals(count == 1, gate(model, "claimGate"));
         }
+    }
+
+    @Test
+    void reusesOnlyOneRunningInstanceWithThePersistedBusinessKeyAndSessionOwner() throws Exception {
+        BizModel model = model("Urlk7ejo", "Urlk7ejo", "draft");
+        JSONObject instance = JSONObject.of("flowInstId", "flow-1", "flowCode", "ontOilReviewV1",
+                "flowOptId", "request-1", "userCode", "Urlk7ejo", "instState", "N");
+        model.putDataSet("findReview", JSONArray.of(instance));
+        Assertions.assertFalse(gate(model, "newReviewGate"));
+        Assertions.assertTrue(gate(model, "reuseReviewGate"), () -> {
+            BizModelJSONTransform trans = new BizModelJSONTransform(model);
+            return "first=" + trans.attainExpressionValue("findReview[0].flowInstId")
+                    + ", second=" + trans.attainExpressionValue("findReview[1]")
+                    + ", state=" + trans.attainExpressionValue("findReview[0].instState");
+        });
+        Assertions.assertEquals(instance, OptNodeParamUtil.getParam(node("recovered"), new BizModelJSONTransform(model), "returnData"));
+        for (String field : new String[]{"flowCode", "flowOptId", "userCode", "flowInstId"}) {
+            Object original = instance.get(field);
+            instance.put(field, "flowInstId".equals(field) ? "" : "other");
+            Assertions.assertFalse(gate(model, "reuseReviewGate"), field);
+            instance.put(field, original);
+        }
+        for (String state : new String[]{"C", "P", "F", "", "unknown"}) {
+            instance.put("instState", state);
+            Assertions.assertFalse(gate(model, "reuseReviewGate"), state);
+        }
+        instance.put("instState", "N");
+        model.putDataSet("findReview", JSONArray.of(instance, instance));
+        Assertions.assertFalse(gate(model, "reuseReviewGate"));
+        Assertions.assertFalse(gate(model, "newReviewGate"));
+    }
+
+    @Test
+    void onlyAnExplicitEmptyQueryResultAllowsCreationAndQueryCannotHideTerminalOrForeignOwnerInstances() throws Exception {
+        BizModel model = model("Urlk7ejo", "Urlk7ejo", "draft");
+        Assertions.assertFalse(gate(model, "newReviewGate"));
+        model.putDataSet("findReview", new JSONArray());
+        Assertions.assertTrue(gate(model, "newReviewGate"));
+        Assertions.assertEquals(Map.of("flowCode", "ontOilReviewV1", "flowOptId", "request-1"),
+                OptNodeParamUtil.getMapParam(node("findReview"), new BizModelJSONTransform(model), "queryParams"));
+        Assertions.assertEquals(2, node("findReview").getCallParams().getIntValue("pageSize"));
+    }
+
+    @Test
+    void variableSyntaxSupportsArrayIndexAndAttributeAccess() {
+        BizModel model = new BizModel();
+        model.putDataSet("array", JSONArray.of(JSONObject.of("attr", "first-value"), JSONObject.of("attr", "second-value")));
+        OptNode projection = new OptNode(JSONObject.of("id", "template", "type", "assignment", "callParams",
+                JSONObject.of("data", JSONObject.of("__type__", "variable", "value", "${array[0].attr}"))));
+        BizModelJSONTransform trans = new BizModelJSONTransform(model);
+        Assertions.assertEquals("first-value", OptNodeParamUtil.getParam(projection, trans, "data"),
+                () -> "direct=" + trans.getVarValue("array[0].attr") + ", attr=" + trans.attainExpressionValue("attr(array, '[0].attr')"));
+        OptNode template = new OptNode(JSONObject.of("id", "template", "type", "assignment", "callParams",
+                JSONObject.of("data", JSONObject.of("__type__", "template", "value", "=${array[0].attr}"))));
+        Assertions.assertEquals("first-value", OptNodeParamUtil.getParam(template, trans, "data"));
     }
 }

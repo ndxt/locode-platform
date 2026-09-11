@@ -67,7 +67,7 @@ mvn -pl locode-platform-core test -DskipTests=false '-Dtest=TodoSyncFlowDemoTest
 
 `OntologyStage5IntegrationTest` 在 H2/专用 MySQL 中使用真实草稿、发布、索引和诊断服务，外部工件 DAO 与登录角色使用隔离 stub。覆盖来源反向候选、未确认发布拒绝、只读动作声明写 effect 拒绝、分组草稿合并、警告确认令牌、发布版本、列/API 依赖影响、对象可见性/无角色拒绝、API 删除与列删除导致发布阻断、已发布版本保留。自动测试模拟 verified 只发生于隔离数据，fixture 仍保留 inferred。
 
-复跑入口：`./document/platform/scripts/Run-OntologyTests.ps1 -Stage5`；只跑离线本体用 `-Tests 'OntologyStage5IntegrationTest'`。详细启动参数见测试环境信息文档。
+复跑入口：`./document/model-design/scripts/Run-OntologyTests.ps1 -Stage5`；只跑离线本体用 `-Tests 'OntologyStage5IntegrationTest'`。详细启动参数见测试环境信息文档。
 
 2026-09-11 首次 DDE 复跑：7/8 通过，操作日志一项因遗留表自增 ID 不从 1 开始而失败；已把初始化 DELETE 改为 TRUNCATE，同时重置测试数据及自增序列。它修复的是断网后测试恢复问题，不改变业务日志模板。
 

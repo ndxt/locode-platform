@@ -36,6 +36,7 @@ test('submit projection matches actual DDE evaluator fixture and stays blocked f
   assert.deepEqual(report.backend, fixture);
   assert.equal(report.validation.ok, true);
   assert.equal(report.runnable, false);
+  assert.equal(report.extProps.transactionErrorPolicy, 'rollbackOnError');
   assert.ok(report.blockers.some((value: string) => value.includes('atomicity')));
   assert.ok(report.blockers.some((value: string) => value.includes('Concurrent')));
 });

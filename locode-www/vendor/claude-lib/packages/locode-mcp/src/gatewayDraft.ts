@@ -42,6 +42,10 @@ export function backendDraftToGatewayDocument(
 ): LocodeGatewayDocument {
   const raw = isRecord(draft) ? draft : {};
   const schemaProps = parseJsonLike(raw.schemaProps);
+  const extProps = parseJsonLike(raw.extProps);
+  const transactionMeta = isRecord(extProps)
+    ? pickDefined(extProps, ['transactionErrorPolicy'])
+    : {};
   const storedDocument =
     isRecord(schemaProps) && isRecord(schemaProps.gatewayEditorDocument)
       ? schemaProps.gatewayEditorDocument
@@ -59,6 +63,7 @@ export function backendDraftToGatewayDocument(
       type: 'api-gateway',
       meta: {
         ...(isRecord(storedDocument.meta) ? storedDocument.meta : {}),
+        ...transactionMeta,
         ...pickDefined(raw, [
           'routeUrl',
           'taskType',
@@ -93,6 +98,7 @@ export function backendDraftToGatewayDocument(
       : {}),
     meta: {
       ...(isRecord(fullDocument.meta) ? fullDocument.meta : {}),
+      ...transactionMeta,
       ...pickDefined(raw, [
         'routeUrl',
         'taskType',
@@ -166,8 +172,17 @@ export function buildGatewayExtProps(
   document: LocodeGatewayDocument,
   extProps?: Record<string, unknown>,
 ): Record<string, unknown> {
+  const transactionErrorPolicy = document.meta?.transactionErrorPolicy;
+  if (
+    transactionErrorPolicy !== undefined &&
+    transactionErrorPolicy !== 'rollbackOnError' &&
+    transactionErrorPolicy !== 'commitPartial'
+  ) {
+    throw new Error('transactionErrorPolicy must be rollbackOnError or commitPartial.');
+  }
   return {
     ...(extProps ?? {}),
+    ...(transactionErrorPolicy !== undefined ? { transactionErrorPolicy } : {}),
     type: document.type,
     name: document.name,
     ...(document.params !== undefined ? { params: document.params } : {}),

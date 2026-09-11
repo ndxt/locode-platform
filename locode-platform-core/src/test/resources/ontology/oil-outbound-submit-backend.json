@@ -162,6 +162,80 @@
       }
     },
     {
+      "id": "findReview",
+      "type": "flowQuery",
+      "name": "findReview",
+      "callParams": {
+        "queryType": "flow",
+        "queryParams": {
+          "flowCode": "ontOilReviewV1",
+          "flowOptId": {
+            "__type__": "variable",
+            "value": "loadRequest.requestId"
+          }
+        },
+        "pageNo": 1,
+        "pageSize": 2,
+        "isReturnPageInfo": false
+      },
+      "position": {
+        "x": 1400,
+        "y": 120
+      }
+    },
+    {
+      "id": "newReviewGate",
+      "type": "branch",
+      "name": "newReviewGate",
+      "callParams": {},
+      "position": {
+        "x": 1600,
+        "y": 120
+      }
+    },
+    {
+      "id": "reuseReviewGate",
+      "type": "branch",
+      "name": "reuseReviewGate",
+      "callParams": {},
+      "position": {
+        "x": 1600,
+        "y": 120
+      }
+    },
+    {
+      "id": "reviewConflict",
+      "type": "results",
+      "name": "reviewConflict",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "code": 701,
+          "message": "已有审核实例状态或归属异常，请核查后恢复；本次未新建流程"
+        }
+      },
+      "position": {
+        "x": 1800,
+        "y": 360
+      }
+    },
+    {
+      "id": "recovered",
+      "type": "results",
+      "name": "recovered",
+      "callParams": {
+        "resultType": "data",
+        "returnData": {
+          "__type__": "variable",
+          "value": "${findReview[0]}"
+        }
+      },
+      "position": {
+        "x": 1800,
+        "y": 600
+      }
+    },
+    {
       "id": "createReview",
       "type": "createFlow",
       "name": "createReview",
@@ -194,7 +268,7 @@
         }
       },
       "position": {
-        "x": 1400,
+        "x": 2000,
         "y": 120
       }
     },
@@ -204,7 +278,7 @@
       "name": "createdGate",
       "callParams": {},
       "position": {
-        "x": 1600,
+        "x": 2200,
         "y": 120
       }
     },
@@ -220,7 +294,7 @@
         }
       },
       "position": {
-        "x": 1600,
+        "x": 2200,
         "y": 360
       }
     },
@@ -236,7 +310,7 @@
         }
       },
       "position": {
-        "x": 1800,
+        "x": 2400,
         "y": 120
       }
     }
@@ -462,9 +536,9 @@
       }
     },
     {
-      "id": "claimGate-createReview",
+      "id": "claimGate-findReview",
       "sourceNodeId": "claimGate",
-      "targetNodeId": "createReview",
+      "targetNodeId": "findReview",
       "stepOrder": "1",
       "edgeType": "T",
       "label": "继续",
@@ -512,9 +586,9 @@
       }
     },
     {
-      "id": "createReview-createdGate",
-      "sourceNodeId": "createReview",
-      "targetNodeId": "createdGate",
+      "id": "findReview-newReviewGate",
+      "sourceNodeId": "findReview",
+      "targetNodeId": "newReviewGate",
       "stepOrder": "12",
       "edgeType": "T",
       "layout": {
@@ -535,6 +609,129 @@
       }
     },
     {
+      "id": "newReviewGate-createReview",
+      "sourceNodeId": "newReviewGate",
+      "targetNodeId": "createReview",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "继续",
+      "expression": "findReview != null && isempty(findReview)",
+      "layout": {
+        "labelPoint": {
+          "x": 1800,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 1600,
+            "y": 120
+          },
+          {
+            "x": 2000,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "newReviewGate-reuseReviewGate",
+      "sourceNodeId": "newReviewGate",
+      "targetNodeId": "reuseReviewGate",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 1600,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 1600,
+            "y": 120
+          },
+          {
+            "x": 1600,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "reuseReviewGate-recovered",
+      "sourceNodeId": "reuseReviewGate",
+      "targetNodeId": "recovered",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "继续",
+      "expression": "isnotempty(${findReview[0].flowInstId}) && size(findReview) == 1 && ${findReview[0].instState} == 'N' && ${findReview[0].flowCode} == 'ontOilReviewV1' && ${findReview[0].flowOptId} == loadRequest.requestId && ${findReview[0].userCode} == __session_user.userCode",
+      "layout": {
+        "labelPoint": {
+          "x": 1700,
+          "y": 360
+        },
+        "pointsList": [
+          {
+            "x": 1600,
+            "y": 120
+          },
+          {
+            "x": 1800,
+            "y": 600
+          }
+        ]
+      }
+    },
+    {
+      "id": "reuseReviewGate-reviewConflict",
+      "sourceNodeId": "reuseReviewGate",
+      "targetNodeId": "reviewConflict",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 1700,
+          "y": 240
+        },
+        "pointsList": [
+          {
+            "x": 1600,
+            "y": 120
+          },
+          {
+            "x": 1800,
+            "y": 360
+          }
+        ]
+      }
+    },
+    {
+      "id": "createReview-createdGate",
+      "sourceNodeId": "createReview",
+      "targetNodeId": "createdGate",
+      "stepOrder": "17",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 2100,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 2000,
+            "y": 120
+          },
+          {
+            "x": 2200,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
       "id": "createdGate-createError",
       "sourceNodeId": "createdGate",
       "targetNodeId": "createError",
@@ -544,16 +741,16 @@
       "expression": "else",
       "layout": {
         "labelPoint": {
-          "x": 1600,
+          "x": 2200,
           "y": 240
         },
         "pointsList": [
           {
-            "x": 1600,
+            "x": 2200,
             "y": 120
           },
           {
-            "x": 1600,
+            "x": 2200,
             "y": 360
           }
         ]
@@ -569,16 +766,16 @@
       "expression": "isnotempty(createReview.flowInstId)",
       "layout": {
         "labelPoint": {
-          "x": 1700,
+          "x": 2300,
           "y": 120
         },
         "pointsList": [
           {
-            "x": 1600,
+            "x": 2200,
             "y": 120
           },
           {
-            "x": 1800,
+            "x": 2400,
             "y": 120
           }
         ]

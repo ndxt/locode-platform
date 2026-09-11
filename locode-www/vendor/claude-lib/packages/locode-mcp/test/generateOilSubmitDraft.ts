@@ -1,6 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { validateGatewayApiStaticDocument } from '@shenbi/schema';
-import { gatewayDocumentToBackendFlow } from '../src/gatewayDraft.js';
+import { gatewayDocumentToBackendFlow, buildGatewayExtProps } from '../src/gatewayDraft.js';
 
 const root = new URL('../../../../../../', import.meta.url);
 const model = JSON.parse(
@@ -89,6 +89,7 @@ const document = {
     routeUrl: '/ontology-test/outbound/submit',
     requestBodyType: 'json',
     exitWhenError: true,
+    transactionErrorPolicy: 'rollbackOnError',
   },
   nodes: [
     node('start', 'start', { httpMethod: 'POST', path: '/ontology-test/outbound/submit' }, 0),
@@ -137,6 +138,38 @@ const document = {
     gate('claimGate', 'claimRequest.affectedRows == 1', 1200),
     error('claimError', '申请状态已变化，请刷新后重试', 1200),
     node(
+      'findReview',
+      'flow-query',
+      {
+        queryType: 'flow',
+        queryParams: {
+          flowCode: 'ontOilReviewV1',
+          flowOptId: { __type__: 'variable', value: 'loadRequest.requestId' },
+        },
+        pageNo: 1,
+        pageSize: 2,
+        isReturnPageInfo: false,
+      },
+      1400,
+    ),
+    gate('newReviewGate', 'findReview != null && isempty(findReview)', 1600),
+    gate(
+      'reuseReviewGate',
+      "isnotempty(${findReview[0].flowInstId}) && size(findReview) == 1 && ${findReview[0].instState} == 'N' && ${findReview[0].flowCode} == 'ontOilReviewV1' && ${findReview[0].flowOptId} == loadRequest.requestId && ${findReview[0].userCode} == __session_user.userCode",
+      1600,
+    ),
+    error('reviewConflict', '已有审核实例状态或归属异常，请核查后恢复；本次未新建流程', 1800),
+    node(
+      'recovered',
+      'end',
+      {
+        resultType: 'data',
+        returnData: { __type__: 'variable', value: "${findReview[0]}" },
+      },
+      1800,
+      600,
+    ),
+    node(
       'createReview',
       'create-flow',
       {
@@ -150,15 +183,15 @@ const document = {
           applicantId: { __type__: 'variable', value: 'loadRequest.applicantId' },
         },
       },
-      1400,
+      2000,
     ),
-    gate('createdGate', 'isnotempty(createReview.flowInstId)', 1600),
-    error('createError', '未取得审核流程标识，提交失败', 1600),
+    gate('createdGate', 'isnotempty(createReview.flowInstId)', 2200),
+    error('createError', '未取得审核流程标识，提交失败', 2200),
     node(
       'end',
       'end',
       { resultType: 'data', returnData: { __type__: 'variable', value: 'createReview' } },
-      1800,
+      2400,
     ),
   ],
   edges: [
@@ -171,8 +204,13 @@ const document = {
     edge('ownerGate', 'else', 'ownerError', 'result'),
     edge('ownerGate', 'valid', 'claimRequest', 'params'),
     edge('claimRequest', 'result', 'claimGate', 'condition'),
-    edge('claimGate', 'valid', 'createReview', 'params'),
+    edge('claimGate', 'valid', 'findReview', 'params'),
     edge('claimGate', 'else', 'claimError', 'result'),
+    edge('findReview', 'records', 'newReviewGate', 'condition'),
+    edge('newReviewGate', 'valid', 'createReview', 'params'),
+    edge('newReviewGate', 'else', 'reuseReviewGate', 'condition'),
+    edge('reuseReviewGate', 'valid', 'recovered', 'result'),
+    edge('reuseReviewGate', 'else', 'reviewConflict', 'result'),
     edge('createReview', 'flowId', 'createdGate', 'condition'),
     edge('createdGate', 'else', 'createError', 'result'),
     edge('createdGate', 'valid', 'end', 'result'),
@@ -190,6 +228,7 @@ await writeFile(
       validation,
       runnable: false,
       backend: gatewayDocumentToBackendFlow(document),
+      extProps: buildGatewayExtProps(document),
       trace: {
         ontologyId: model.ontologyId ?? model.id,
         objectId: header.id,

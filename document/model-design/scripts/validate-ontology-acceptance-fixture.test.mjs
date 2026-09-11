@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { validateFixture } from './validate-ontology-acceptance-fixture.mjs';
 
-const fixture = JSON.parse(await readFile(new URL('../../model-design/acceptance/scenario.fixture.json', import.meta.url), 'utf8'));
+const fixture = JSON.parse(await readFile(new URL('../acceptance/scenario.fixture.json', import.meta.url), 'utf8'));
 test('isolated fixtures have exact amounts, legal journeys and timezone-aware statistics', () => {
   const result = validateFixture(fixture);
   assert.equal(result.analyticsTotal, '35.50');

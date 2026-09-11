@@ -58,8 +58,8 @@ D/A/B/U/M 按主租户 Toftxj8v 准备，O 按另一租户 Txuy9xgj 准备；实
 从仓库根目录执行，仅需 Node.js，不连接数据库或启动后台：
 
 ```powershell
-node document/platform/scripts/validate-ontology-acceptance-fixture.mjs
-node --test document/platform/scripts/validate-ontology-acceptance-fixture.test.mjs
+node document/model-design/scripts/validate-ontology-acceptance-fixture.mjs
+node --test document/model-design/scripts/validate-ontology-acceptance-fixture.test.mjs
 ```
 
 第一条输出 fixtureSha256、两条旅程和统计金额校验结果，错误返回非零退出码；第二条包含正常及破坏性数据的 10 项回归。本轮全部通过，仅证明测试输入/预期一致。真实业务执行仍待开发和联合验收。数据与账号资源模板见[验收基线包](./acceptance/README.md)，真实用户名已由用户提供，userCode 和实际授权仍待登录核对，模板 userCode 暂保留 null。
@@ -79,17 +79,17 @@ node --test document/platform/scripts/validate-ontology-acceptance-fixture.test.
 
 ## 7. 本体 Java 自动化测试
 
-仓库现在已有本体 JUnit 测试，早期“mvn test 无实际测试”的说明不再适用于本体模块。可复用入口是 [Run-OntologyTests.ps1](../platform/scripts/Run-OntologyTests.ps1)，从平台通用测试环境文档读取数据库配置，运行结束恢复原环境变量，不输出密码。
+仓库现在已有本体 JUnit 测试，早期“mvn test 无实际测试”的说明不再适用于本体模块。可复用入口是 [Run-OntologyTests.ps1](scripts/Run-OntologyTests.ps1)，从平台通用测试环境文档读取数据库配置，运行结束恢复原环境变量，不输出密码。
 
 ```powershell
 # 本地/H2：无须启动 Spring Boot；MySQL 与在线来源用例预期跳过
-& ./document/platform/scripts/Run-OntologyTests.ps1
+& ./document/model-design/scripts/Run-OntologyTests.ps1
 
 # 完整本体测试：加入专用 MySQL test 库和开发库只读来源检查
-& ./document/platform/scripts/Run-OntologyTests.ps1 -MySql -LiveSources
+& ./document/model-design/scripts/Run-OntologyTests.ps1 -MySql -LiveSources
 
 # 快速检查来源工件与发布门禁（不是完整数据库闭环）
-& ./document/platform/scripts/Run-OntologyTests.ps1 -LiveSources `
+& ./document/model-design/scripts/Run-OntologyTests.ps1 -LiveSources `
     -Tests 'OntologyPilotSourceTest,OntologyCloseoutTest'
 ```
 
@@ -99,14 +99,14 @@ node --test document/platform/scripts/validate-ontology-acceptance-fixture.test.
 
 ## 8. 历史试点真实 HTTP / MCP 联调
 
-可复用入口是 [ontology-http-mcp-smoke.mjs](../platform/scripts/ontology-http-mcp-smoke.mjs)。历史脚本仍读取平台通用测试环境的通用账号，调用 `/sys/auth/testLogin`，会话 token 仅在内存中使用。默认目标是本机 `/apis`，试点应用 `P5r46zx8`、模块 `P5r46zx8_7jFPWQVQThagZUqYdhB9Sg`。
+可复用入口是 [ontology-http-mcp-smoke.mjs](scripts/ontology-http-mcp-smoke.mjs)。历史脚本仍读取平台通用测试环境的通用账号，调用 `/sys/auth/testLogin`，会话 token 仅在内存中使用。默认目标是本机 `/apis`，试点应用 `P5r46zx8`、模块 `P5r46zx8_7jFPWQVQThagZUqYdhB9Sg`。
 
 ```powershell
 # 只验证真实登录、匿名拒绝、草稿、组版本、诊断和现有发布快照
-node document/platform/scripts/ontology-http-mcp-smoke.mjs --http-only
+node document/model-design/scripts/ontology-http-mcp-smoke.mjs --http-only
 
 # HTTP + MCP：需要先准备下述 workspace 依赖
-node document/platform/scripts/ontology-http-mcp-smoke.mjs
+node document/model-design/scripts/ontology-http-mcp-smoke.mjs
 ```
 
 运行完整 MCP 前，在已安装 workspace 依赖的基础上构建本地依赖包：
@@ -117,7 +117,7 @@ node locode-www/node_modules/typescript/bin/tsc -p locode-www/packages/schema/ts
 if ($LASTEXITCODE -ne 0) { throw 'schema 构建失败' }
 node locode-www/packages/locode-skills/scripts/prepare-package.mjs
 if ($LASTEXITCODE -ne 0) { throw 'skills 包构建失败' }
-node document/platform/scripts/ontology-http-mcp-smoke.mjs
+node document/model-design/scripts/ontology-http-mcp-smoke.mjs
 ```
 
 脚本通过 stdio 启动 MCP，检查工具列表并实际调用 `ontology_validate`、`ontology_summary`，完成后关闭 MCP 子进程。脚本输出 HTTP 路径/状态/耗时和 MCP 阶段提示，单次 HTTP 请求及 MCP 工具调用最长等待 300 秒；VPN/开发库较慢时整个流程可能需要数分钟。结果保存为 `locode-platform-core/target/ontology-http-mcp-smoke.json`；`passed=true` 且进程退出码 0 表示该冒烟流程成功，**不表示语义诊断已清零**。这些检查不发布本体、不执行业务写入，登录本身会产生正常会话和审计记录。可用 `ONTOLOGY_HTTP_BASE` 覆盖本机 API 根地址，但应只指向已授权测试环境。
@@ -143,7 +143,7 @@ node document/platform/scripts/ontology-http-mcp-smoke.mjs
 
 ```powershell
 $env:JAVA_HOME='C:\develop\java\jdk17'
-./document/platform/scripts/Run-OntologyTests.ps1 -LiveSources `
+./document/model-design/scripts/Run-OntologyTests.ps1 -LiveSources `
   -Maven C:\develop\maven-3.9.8\bin\mvn.cmd `
   -JdbcDriverJar D:/appdata/maven3/repo/com/oracle/ojdbc6/11.2.0.4/ojdbc6-11.2.0.4.jar `
   -Tests 'OntologyPilotBusinessEvidenceTest'
@@ -165,9 +165,9 @@ M3 离线工具链回归：在 `locode-www/vendor/claude-lib/packages/locode-mcp
 ```powershell
 $env:JAVA_HOME = 'C:\develop\java\jdk17'
 # 离线：本体映射、草稿发布、来源漂移和上下文权限；MySQL 分支跳过
-./document/platform/scripts/Run-OntologyTests.ps1 -Tests 'OntologyStage5IntegrationTest'
+./document/model-design/scripts/Run-OntologyTests.ps1 -Tests 'OntologyStage5IntegrationTest'
 # 联网：自动从平台通用测试环境文档读取专用 test 库，同时执行三个 DDE demo 和 H2/MySQL 本体集成
-./document/platform/scripts/Run-OntologyTests.ps1 -Stage5
+./document/model-design/scripts/Run-OntologyTests.ps1 -Stage5
 # 可用 -Maven 'C:\develop\maven-3.9.8\bin\mvn.cmd' 指定 Maven
 ```
 
@@ -184,19 +184,19 @@ fixture 位于 `locode-platform-core/src/test/resources/ontology/stage5-integrat
 
 ## 13. 历史隔离申请审批真实 HTTP 复验（2026-09-11）
 
-用户已授权建立隔离测试场景。入口 `document/platform/scripts/ontology-isolated-approval.mjs` 从平台通用测试环境文档读取通用测试登录信息，凭据只用于内存会话。独立应用 `ot4eab7f`，模块 `6VbL4PzFQLm6tgO-6wzQwA`，流程 `ontf4eab7f856179` v1，实例 `onti4eab7f856179`。不涉及商务厅或 Oracle。
+用户已授权建立隔离测试场景。入口 `document/model-design/scripts/ontology-isolated-approval.mjs` 从平台通用测试环境文档读取通用测试登录信息，凭据只用于内存会话。独立应用 `ot4eab7f`，模块 `6VbL4PzFQLm6tgO-6wzQwA`，流程 `ontf4eab7f856179` v1，实例 `onti4eab7f856179`。不涉及商务厅或 Oracle。
 
 ```powershell
 # 新场景按序运行；当前场景已完成，不再次 start 或重复提交
-node document/platform/scripts/ontology-isolated-approval.mjs provision
-node document/platform/scripts/ontology-isolated-approval.mjs publish
-node document/platform/scripts/ontology-isolated-approval.mjs start
-node document/platform/scripts/ontology-isolated-approval.mjs submit-request
-node document/platform/scripts/ontology-isolated-approval.mjs approve
+node document/model-design/scripts/ontology-isolated-approval.mjs provision
+node document/model-design/scripts/ontology-isolated-approval.mjs publish
+node document/model-design/scripts/ontology-isolated-approval.mjs start
+node document/model-design/scripts/ontology-isolated-approval.mjs submit-request
+node document/model-design/scripts/ontology-isolated-approval.mjs approve
 # 可重复读回既有实例并断言结果
-node document/platform/scripts/ontology-isolated-approval.mjs verify
+node document/model-design/scripts/ontology-isolated-approval.mjs verify
 # 禁用测试流程，保留定义/实例/审批证据供复查
-node document/platform/scripts/ontology-isolated-approval.mjs disable
+node document/model-design/scripts/ontology-isolated-approval.mjs disable
 ```
 
 报告/恢复状态保存在 `locode-platform-core/target/ontology-isolated-approval.json`，不含 token/密码。实例 ID 在创建请求前保存；写超时后必须先 inspect 读回，不能删除状态文件后盲目重跑。本脚本仅服务本次隔离场景，不是通用流程部署工具；不将测试资产自动转为正式业务。
@@ -256,13 +256,13 @@ Pop-Location
 
 主应用已有模块：应用入口 qVf4fHTjSK-Y-rqzIcItBw、通用模块 ijMR5mihToOJWwyoEmzkPA，另外两个内部模块 TestOnt01_files/TestOnt01_flow 保留。当前选通用模块做只读 scope 探测，不写本体或业务数据。D/A/B 返回主应用 scope，U/M/O 拒绝（403），6/6 通过。它验证的是定义入口范围，不是对象实例读权限或业务执行权限。
 
-可复用入口 [prepare-ontology-test-roles.mjs](../platform/scripts/prepare-ontology-test-roles.mjs)：
+可复用入口 [prepare-ontology-test-roles.mjs](scripts/prepare-ontology-test-roles.mjs)：
 
 ```powershell
 # 默认只读：分别登录六个账号、盘点角色、检查已有角色分配及 scope 访问
-node document/platform/scripts/prepare-ontology-test-roles.mjs
+node document/model-design/scripts/prepare-ontology-test-roles.mjs
 # 显式准备：仅补建两个指定角色并分配给 A/B；已有匹配项复用，不授予 API 权限
-node document/platform/scripts/prepare-ontology-test-roles.mjs --apply
+node document/model-design/scripts/prepare-ontology-test-roles.mjs --apply
 ```
 
 脚本读取平台通用账号作为 codefan 管理会话，从本文六账号表读取专用登录凭据；凭据/token 仅在内存使用。角色冲突、scope 校验失败或网络错误停止并输出非零退出码；角色尚未创建时默认盘点可正常返回，但 passed=false，不视为环境已准备。超时写请求先重新盘点角色/分配，不盲目重试；脚本不删除/替换已有权限。

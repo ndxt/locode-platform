@@ -6,6 +6,10 @@ import net.locode.platform.dde.engine.bizopt.data.RunSqlOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
+import net.locode.platform.dde.model.DataOptResult;
+import net.locode.platform.dde.engine.impl.BizOptFlowImpl;
+import net.locode.platform.dde.po.OptApiInfo;
+import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
@@ -147,5 +151,101 @@ class OilOutboundClaimIntegrationTest {
                 JSONObject.of("requestId", "request-2", "state", "this-state-exceeds-twenty-characters")));
         Assertions.assertThrows(java.sql.SQLException.class, () -> run(node, "Urlk7ejo", true));
         Assertions.assertEquals(1, run(node(), "Urlk7ejo", true).getIntValue("affectedRows"));
+    }
+
+    private DataOptResult runGraph(JSONArray existing, java.util.concurrent.atomic.AtomicInteger created) throws Exception {
+        return runGraph(existing, created, "rollbackOnError");
+    }
+
+    private DataOptResult runGraph(JSONArray existing, java.util.concurrent.atomic.AtomicInteger created,
+                                  String policy) throws Exception {
+        JSONObject graph;
+        try (var stream = getClass().getResourceAsStream("/ontology/oil-outbound-submit-backend.json")) {
+            graph = JSONObject.parseObject(new String(java.util.Objects.requireNonNull(stream).readAllBytes(), StandardCharsets.UTF_8));
+        }
+        for (JSONObject item : graph.getJSONArray("nodes").toJavaList(JSONObject.class)) {
+            if ("claimRequest".equals(item.getString("id"))) item.getJSONObject("callParams").put("databaseId", service.getServiceId());
+        }
+        BizOptFlowImpl engine = new BizOptFlowImpl();
+        var messages = new org.springframework.context.support.ResourceBundleMessageSource();
+        messages.setBasename("i18n/dde");
+        ReflectionTestUtils.setField(engine, "messageSource", messages);
+        engine.init();
+        engine.registerOperation("sqlRun", operation);
+        // Workflow IO is controlled here; SQL and the entire branch/error/transaction graph are real.
+        engine.registerOperation("query", (model, node, context) -> {
+            model.putDataSet(node.getId(), JSONObject.of("requestId", "request-1", "requestNo", "request-no-1", "applicantId", "Urlk7ejo", "reviewState", "draft"));
+            return BizOptUtil.createResponseSuccessData(1);
+        });
+        engine.registerOperation("flowQuery", (model, node, context) -> {
+            if (existing == null) throw new IllegalStateException("test query failure");
+            model.putDataSet(node.getId(), existing);
+            return BizOptUtil.createResponseSuccessData(existing.size());
+        });
+        engine.registerOperation("createFlow", (model, node, context) -> {
+            created.incrementAndGet();
+            model.putDataSet(node.getId(), JSONObject.of("flowInstId", "new-instance"));
+            return BizOptUtil.createResponseSuccessData(1);
+        });
+        OptApiInfo api = new OptApiInfo();
+        api.setOptApiId("oil-submit-graph-test");
+        api.setTopUnit("test");
+        api.setDataOptDescJson(graph);
+        api.setExitWhenError(true);
+        api.setLogLevel(1);
+        if (policy != null) api.setExtProps(JSONObject.of("transactionErrorPolicy", policy));
+        DataOptContext context = new DataOptContext(Locale.CHINA);
+        context.setStackData("__session_user", JSONObject.of("userCode", "Urlk7ejo"));
+        context.setStackData("__request_body", JSONObject.of("requestId", "request-1"));
+        return engine.run(api, context);
+    }
+
+    @Test
+    void recoveryGraphReusesExistingInstanceWithoutCreatingAnother() throws Exception {
+        var created = new java.util.concurrent.atomic.AtomicInteger();
+        JSONObject existing = JSONObject.of("flowInstId", "existing-instance", "flowCode", "ontOilReviewV1",
+                "flowOptId", "request-1", "userCode", "Urlk7ejo", "instState", "N");
+        DataOptResult result = runGraph(JSONArray.of(existing), created);
+        Assertions.assertFalse(result.hasErrors());
+        Assertions.assertEquals(existing, result.getResultData());
+        Assertions.assertEquals(0, created.get());
+        Assertions.assertEquals(0, run(node(), "Urlk7ejo", true).getIntValue("affectedRows"));
+    }
+
+    @Test
+    void terminalInstanceConflictRollsBackClaimInsteadOfCreatingAgain() throws Exception {
+        var created = new java.util.concurrent.atomic.AtomicInteger();
+        DataOptResult result = runGraph(JSONArray.of(JSONObject.of("flowInstId", "finished", "instState", "C")), created);
+        Assertions.assertTrue(result.hasErrors());
+        Assertions.assertEquals(0, created.get());
+        Assertions.assertEquals(1, run(node(), "Urlk7ejo", true).getIntValue("affectedRows"));
+    }
+
+    @Test
+    void emptyQueryCreatesOneInstanceAndRepeatSubmissionCannotCreateAgain() throws Exception {
+        var created = new java.util.concurrent.atomic.AtomicInteger();
+        Assertions.assertFalse(runGraph(new JSONArray(), created).hasErrors());
+        Assertions.assertEquals(1, created.get());
+        Assertions.assertTrue(runGraph(new JSONArray(), created).hasErrors());
+        Assertions.assertEquals(1, created.get());
+    }
+
+    @Test
+    void ordinaryNodeExceptionAutomaticallyRollsBackWithExitWhenErrorEvenWithoutPolicy() throws Exception {
+        var created = new java.util.concurrent.atomic.AtomicInteger();
+        Assertions.assertThrows(com.centit.support.common.ObjectException.class,
+                () -> runGraph(null, created, null));
+        Assertions.assertEquals(0, created.get());
+        Assertions.assertEquals(1, run(node(), "Urlk7ejo", true).getIntValue("affectedRows"));
+    }
+
+    @Test
+    void documentsCurrentErrorEndGapWithDefaultPolicyDespiteExitWhenError() throws Exception {
+        var created = new java.util.concurrent.atomic.AtomicInteger();
+        DataOptResult result = runGraph(JSONArray.of(JSONObject.of("flowInstId", "finished", "instState", "C")), created, null);
+        Assertions.assertTrue(result.hasErrors());
+        Assertions.assertEquals(0, created.get());
+        // Existing engine behavior: error end skips the ordinary-node exit check and commitPartial commits the claim.
+        Assertions.assertEquals(0, run(node(), "Urlk7ejo", true).getIntValue("affectedRows"));
     }
 }

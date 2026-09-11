@@ -96,7 +96,7 @@ export function validateFixture(fixture) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const path = process.argv[2] ?? new URL('../../model-design/acceptance/scenario.fixture.json', import.meta.url);
+    const path = process.argv[2] ?? new URL('../acceptance/scenario.fixture.json', import.meta.url);
     const bytes = await readFile(path);
     const report = validateFixture(JSON.parse(bytes.toString('utf8')));
     console.log(JSON.stringify({ ...report, fixtureSha256: createHash('sha256').update(bytes).digest('hex') }, null, 2));
