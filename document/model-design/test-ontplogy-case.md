@@ -384,3 +384,23 @@ mvn -pl locode-platform-core '-Dtest=OilOutboundSubmitProjectionTest,OilOutbound
 ```
 
 本次 9/9 通过。新增测试使用 JVM 内随机命名 H2 数据库和平台真实 SQL 算子，验证独立连接并发、回滚重试、批次失败回滚及统一 `{affectedRows, sql, parameters}` 输出；不需要开发库账号、不修改已运行服务的 H2 数据。本节更新前一节“并发未实现”：条件更新草稿与单库并发已验证，真实 HTTP 并发及跨流程库恢复仍待完成。SQL 节点新版本尚未部署，禁止在旧服务直接发布依赖 affectedRows 的提交草稿。
+
+## 设计评审、候选与动作预检新增接口（2026-09-11，尚未部署）
+
+后端定向回归：
+
+```powershell
+mvn -pl locode-platform-core -DskipTests=false '-Dtest=OntologyDesignReviewTest,OntologyPublicationPreviewTest,OntologyCandidateManagerTest,OntologyCandidatePersistenceTest,OntologyDocumentWriteGuardTest,OntologyActionPreviewServiceTest,OntologyActionParametersTest,OntologySecurityTest' test -B
+```
+
+MCP 包目录 locode-www/vendor/claude-lib/packages/locode-mcp：
+
+```powershell
+node --import tsx --test test/ontology.test.ts test/ontologyTransitionDraft.test.ts
+```
+
+设计者先读 draft revisions，POST /app/ontology/draft/stage/{applicationId}/{moduleId} 传 expectedRevisions，再 POST 同路径 approve 传返回的 reviewId/contentHash 及 comment。GET 同路径 generation-context 仅返回仍有效的已评审设计。批准是设计评审，不修改 inferred，不等于业务签认或执行授权；测试必须使用隔离模型。
+
+候选 GET/PUT /app/ontology/candidates/{applicationId}/{moduleId}/{candidateId}，PUT 传 baseVersion/category/content/evidence；POST 末尾 /decision 传 baseVersion/contentHash/decision/reason。独立 ontoCandidate 文档不参与 ontology 草稿合并，accepted 不自动导入。
+
+运行预检 POST /app/ontology/runtime/{ontologyId}/actions/{actionId}/preview?expectedVersion=N，body 为参数对象。账号必须具备已发布动作和目标对象策略的 preview 权限，仅有 discover 不够。返回 executable=false 是当前预期，不能当成审批办理成功。MCP action_preview 与该接口一致。尚未进行这些新增接口的真实环境验收，单元测试中的权限和确认身份为隔离测试替身。

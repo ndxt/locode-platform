@@ -10,6 +10,7 @@ import {
   LOCODE_ONTOLOGY_SCOPE_TOOL_NAME as SCOPE,
   LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME as SUMMARY,
   LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME as NEIGHBORHOOD,
+  LOCODE_ONTOLOGY_ACTION_PREVIEW_TOOL_NAME as ACTION_PREVIEW,
 } from '../src/toolDefinitions.js';
 
 function fixture() {
@@ -30,6 +31,37 @@ function fixture() {
   });
   return { service, requests, payload };
 }
+
+test('action preview forwards literal input and preserves blocked execution for internal and wire names', async () => {
+  const requests: string[] = [];
+  const payload = { executable: false, checks: { parameters: 'passed', preconditions: 'not-evaluated' } };
+  const service = new LocodeArtifactService({ applicationId: 'app', baseUrl: 'https://locode.example',
+    fetchImpl: async (url, init) => {
+      requests.push(String(url));
+      assert.equal(init?.method, 'POST');
+      assert.deepEqual(JSON.parse(String(init?.body)), { text: '${notEvaluated}' });
+      assert.equal(new URL(String(url)).searchParams.get('expectedVersion'), '2');
+      return new Response(JSON.stringify({ code: 0, data: payload }), { headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+  const args = { ontologyId: 'scope/id', actionId: 'review', expectedVersion: 2, parameters: { text: '${notEvaluated}' } };
+  for (const name of [ACTION_PREVIEW, resolveLocodeToolWireName(ACTION_PREVIEW)]) {
+    assert.deepEqual(await executeLocodeArtifactTool(service, name, args), payload);
+  }
+  const runtime = createLocodeArtifactRuntimeTools(service).find(tool => tool.name === ACTION_PREVIEW)!;
+  assert.deepEqual(runtime.effects, { workspace: 'none', external: 'read' });
+  const iterator = runtime.execute(args, { toolUseId: 'preview', services: { sessionId: 'preview',
+    permissionChannel: { async *request() { throw new Error('Preview must not request write permission'); } },
+  } } as never);
+  let step = await iterator.next();
+  while (!step.done) step = await iterator.next();
+  assert.deepEqual(step.value.data, payload);
+  assert.ok(requests[0]?.includes('/runtime/scope%2Fid/actions/review/preview'));
+  for (const invalid of [{ ...args, expectedVersion: 0 }, { ...args, parameters: [] }, { ...args, expectedVersion: '2' }]) {
+    await assert.rejects(executeLocodeArtifactTool(service, ACTION_PREVIEW, invalid));
+  }
+  assert.equal(requests.length, 3);
+});
 
 test('ontology schema reads the canonical backend contract without application input', async () => {
   const { service, requests, payload } = fixture();

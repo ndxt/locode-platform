@@ -113,9 +113,10 @@ public class OntologyDefineController extends BaseController {
     @PostMapping("/runtime/{ontologyId}/actions/{actionId}/preview")
     @WrapUpResponseBody
     public JSONObject previewAction(@PathVariable String ontologyId, @PathVariable String actionId,
-                                    @RequestParam int expectedVersion, HttpServletRequest request) {
+                                    @RequestParam int expectedVersion,
+                                    @RequestBody(required = false) JSONObject parameters, HttpServletRequest request) {
         SessionDataUtils.assertGetSessionUser(request);
-        return actionPreview.preview(ontologyId, expectedVersion, actionId);
+        return actionPreview.preview(ontologyId, expectedVersion, actionId, parameters);
     }
 
     @Operation(summary = "暂存本体设计评审", description = "绑定当前草稿内容和全部分组修订，不确认推断业务事实")

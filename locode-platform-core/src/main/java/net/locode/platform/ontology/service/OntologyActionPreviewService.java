@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.ontology.po.OntologyDefine;
+import net.locode.platform.ontology.validation.OntologyActionParameters;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,11 @@ public class OntologyActionPreviewService {
 
     @Transactional(readOnly = true)
     public JSONObject preview(String ontologyId, int expectedVersion, String actionId) {
+        return preview(ontologyId, expectedVersion, actionId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public JSONObject preview(String ontologyId, int expectedVersion, String actionId, JSONObject parameters) {
         OntologyDefine published = manager.getLatestPublished(ontologyId);
         access.requireDefinition(published);
         if (expectedVersion != published.getVersion()) {
@@ -30,6 +36,7 @@ public class OntologyActionPreviewService {
         List<String> roles = SecurityMetadata.getUserRolesByTopUnit(published.getTopUnit(), access.currentUser());
         JSONObject action = requirePreviewAction(definition, actionId, Set.copyOf(roles == null ? List.of() : roles));
         JSONObject security = action.getJSONObject("security");
+        var diagnostics = OntologyActionParameters.validate(definition, action, parameters);
         // Do not disclose input expressions, hidden property names or claim that preconditions ran.
         return JSONObject.of("kind", "action-definition-preflight", "ontologyId", ontologyId,
                 "ontologyVersion", published.getVersion(), "dependencyHash", published.getDependencyHash(),
@@ -37,8 +44,9 @@ public class OntologyActionPreviewService {
                 "risk", security.getString("risk"),
                 "confirmation", security.getString("confirmation"),
                 "executable", false, "sideEffects", false,
+                "diagnostics", diagnostics,
                 "checks", JSONObject.of("definitionPreviewPermission", "passed",
-                        "recordPermission", "not-evaluated", "parameters", "not-evaluated",
+                        "recordPermission", "not-evaluated", "parameters", diagnostics.isEmpty() ? "passed" : "failed",
                         "preconditions", "not-evaluated", "implementationPermission", "not-evaluated"),
                 "blockers", List.of("runtime-object-context-required", "implementation-authorization-required",
                         "confirmation-and-idempotency-required"));

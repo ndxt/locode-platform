@@ -231,3 +231,11 @@ GET /app/ontology/draft/generation-context/{applicationId}/{moduleId} 要求当�
 M4 的 generateReviewedOntologyTransition 新增显式 candidateIds（最多20个、不重复）。只选择当前已采纳、最新评审 hash 一致的 action/lifecycle 候选，拒绝与基础模型 ID 冲突。仅在内存生成视图组合，输出带每个候选修订/hash 和设计评审 hash，不写 canonical actions，也不伪造已发布实现。这样可先生成尚待登记的实现工件，再按平台发布事实建立 Action 绑定。MCP 发现/生成 19/19、类型检查通过。
 
 待办：候选清单分页/迁移预览与恢复、真实 HTTP/界面评审、候选生成 Schema 与平台工件完整验证、实际实现登记及执行验收。测试替身的 accepted 不代表业务签认。
+
+## 18. M5 参数契约与双端预检工具（2026-09-11）
+
+动作预检现在接受可选 JSON 参数对象，在 preview 授权后按已发布 action.parameters 检查必填、声明外字段、原始执行指令字段、严格标量类型、整数、枚举及日期。参数字符串始终为字面量，不执行 ${...}；诊断不回显参数值。date 接受 ISO 日期，datetime 接受带 offset 或本地 ISO 日期时间；json 当前仅对象/数组，objectKey 当前仅字符串，复合键/时区业务语义仍需后续执行契约。
+
+新增 mcp__locode_ontology__action_preview（wire 名由既有映射生成），必填 ontologyId/actionId/expectedVersion，parameters 可选。浏览器 Runtime/外部 MCP 同 handler，effects={workspace:none,external:read}，不得触发写授权。参数检查成功仍 executable=false；实例权限、前置条件、实现权限、确认和幂等仍待实现，不开放 execute。
+
+后端参数/预检/设计评审/候选持久化/文档保护 13/13，MCP 发现/生成/预检 20/20、类型检查通过。当前均未部署，真实登录 HTTP/MCP 联调待集中执行。
