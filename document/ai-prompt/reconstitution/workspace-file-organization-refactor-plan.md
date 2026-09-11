@@ -182,6 +182,7 @@ flowchart LR
 | `F_APPLICATION_DOCUMENT` | 取消必填，普通新文档可为空；开发库无效旧值可清空 | 不再用于文档归属分类、身份、权限或目录；所有文档通过 applicationId 归属项目 |
 | `f_page_define`、`f_page_draft` | 取消必填，允许为空，不承担文件或权限组织语义 | 去掉前后端模块必填、自动补内部模块及发布复制时的非空假设 |
 | `F_OPT_API_INFO`、`F_OPT_API_DRAFT` | 保留实际模块归属，用于权限页面分组 | 增加编辑器设置项；无法归类的新 API 默认通用模块，不按页面/文档放宽为无归属 |
+| `F_OPT_DATA_SCOPE` | 保留 MODULE_ID，数据范围定义归属业务模块（菜单） | 与接口共同组织权限体系；模块删除前必须迁移或删除其数据范围定义，不随 workspace 目录移动而改变 |
 | `f_flow_define` | 意义不变，保留所属业务模块 | 继续组织变量、角色、机构和阶段，不放宽为新的无模块流程模型 |
 
 - `ApplicationManagerImpl.createDefaultModules` 只移除“应用入口”的创建，保留“通用模块”（类型 C）的创建。前端隐藏默认入口模块的旧逻辑与实际运行首页选择分别检查，不用新的伪模块替代入口。

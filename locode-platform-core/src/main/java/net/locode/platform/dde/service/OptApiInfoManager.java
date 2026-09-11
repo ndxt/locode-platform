@@ -89,5 +89,7 @@ public interface OptApiInfoManager {
      * @param topUnit 租户
      * @return API树
      */
+    JSONArray listPermissionInventory(String applicationId);
+
     JSONArray listTopUntOptApiTrees(String topUnit);
 }

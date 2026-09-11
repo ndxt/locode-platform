@@ -191,6 +191,11 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
     }
 
     @Override
+    public JSONArray listPermissionInventory(String applicationId) {
+        return optApiDraftDao.listPermissionInventory(applicationId);
+    }
+
+    @Override
     public JSONArray listTopUntOptApiTrees(String topUnit) {
         JSONArray jsonArray = DatabaseOptUtils.listObjectsBySqlAsJson(
                 optApiInfoDao,

@@ -53,8 +53,6 @@ import { usePermissionState } from './permission-state';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 
 const ROOT_PARENT_ID = '__root__';
-const MENU_PERMISSION_API_SUFFIX = 'show';
-const MENU_PERMISSION_SCOPE_CODES = '';
 const BACKEND_MENU_EXPANDED_ROOTS = ['system', 'log', 'monitor', 'resource'];
 const PUBLIC_ROLE_ID = 'public';
 const ANONYMOUS_ROLE_ID = 'anonymous';
@@ -506,18 +504,6 @@ export function moduleInfosToPermissionMenus(
   return sortPermissionMenuTree(roots);
 }
 
-export function getMenuPermissionApiId(moduleId: string): string {
-  return `${moduleId}${MENU_PERMISSION_API_SUFFIX}`;
-}
-
-export function buildHiddenMenuPermissionRouteUrl(moduleId: string, pageCode: string): string {
-  const normalizedPageCode = pageCode.trim();
-  const routeTarget = encodeURIComponent(normalizedPageCode || moduleId);
-  return normalizedPageCode
-    ? `/__menu_permission/page/${routeTarget}`
-    : `/__menu_permission/menu/${routeTarget}`;
-}
-
 function normalizeBackendRoleRecord(
   record: Record<string, unknown>,
   index: number,
@@ -577,40 +563,6 @@ function normalizeBackendRolePowers(value: unknown): BackendRolePower[] {
   return extractBackendList(value)
     .map((item) => (isMenuRecord(item) ? normalizeBackendRolePowerRecord(item) : undefined))
     .filter((power): power is BackendRolePower => Boolean(power));
-}
-
-export function normalizeHiddenMenuPermissionApiDrafts(
-  value: unknown,
-  moduleId: string,
-): unknown[] {
-  const optApiId = getMenuPermissionApiId(moduleId);
-  return extractBackendList(value).filter(
-    (item) => isMenuRecord(item) && readBackendString(item, ['optApiId', 'id']) === optApiId,
-  );
-}
-
-function normalizeBackendDraftIds(value: unknown, keys: string[]): string[] {
-  return [
-    ...new Set(
-      extractBackendList(value)
-        .flatMap((item) => {
-          if (!isMenuRecord(item)) {
-            return [];
-          }
-          const id = readBackendString(item, keys);
-          return id ? [id] : [];
-        })
-        .filter(Boolean),
-    ),
-  ];
-}
-
-export function normalizeBackendPageDraftIds(value: unknown): string[] {
-  return normalizeBackendDraftIds(value, ['pageId', 'id']);
-}
-
-export function normalizeBackendApiDraftIds(value: unknown): string[] {
-  return normalizeBackendDraftIds(value, ['optApiId', 'id']);
 }
 
 export function calculateBackendMenuRoleGrantDiff(
@@ -1269,408 +1221,16 @@ async function updateBackendMenuModule(
   });
 }
 
-function buildHiddenMenuPermissionApiBody(
-  backendAccess: BackendAccess,
-  applicationId: string,
-  item: PermissionMenuItem,
-  existingDraft?: unknown,
-): Record<string, unknown> {
-  const existingRecord = isMenuRecord(existingDraft) ? existingDraft : {};
-  const optApiId = getMenuPermissionApiId(item.id);
-  const pageCode = item.component.trim();
-  const now = new Date().toISOString();
-  return {
-    ...existingRecord,
-    optApiId,
-    optName: `${item.name}菜单权限`,
-    applicationId,
-    moduleId: item.id,
-    routeUrl: buildHiddenMenuPermissionRouteUrl(item.id, pageCode),
-    taskType: 'G',
-    logLevel: 3,
-    asyncRun: false,
-    apiTag: 'menu-permission',
-    optDesc: '菜单可见范围权限占位接口',
-    dataOptDescJson: {
-      kind: 'menu-permission',
-      moduleId: item.id,
-      menuName: item.name,
-    },
-    schemaProps: {
-      menuPermission: true,
-      moduleId: item.id,
-    },
-    extProps: {
-      hidden: true,
-      source: 'permission-menu',
-      moduleId: item.id,
-      params: [],
-    },
-    ...(backendAccess.topUnit ? { topUnit: backendAccess.topUnit } : {}),
-    ...(backendAccess.userCode ? { creator: backendAccess.userCode } : {}),
-    ...(backendAccess.userCode ? { lastUpdator: backendAccess.userCode } : {}),
-    createTime: readBackendString(existingRecord, ['createTime']) || now,
-    lastUpdateTime: now,
-  };
-}
-
-async function findHiddenMenuPermissionApiDraft(
-  backendAccess: BackendAccess,
-  moduleId: string,
-): Promise<unknown | undefined> {
-  const content = await requestBackend<unknown>(
-    backendAccess,
-    `/dde/info/draft/module/${encodeURIComponent(moduleId)}`,
-  );
-  return normalizeHiddenMenuPermissionApiDrafts(content, moduleId)[0];
-}
-
-async function hasHiddenMenuPermissionApiDraft(
-  backendAccess: BackendAccess,
-  moduleId: string,
-): Promise<boolean> {
-  try {
-    return Boolean(await findHiddenMenuPermissionApiDraft(backendAccess, moduleId));
-  } catch (error) {
-    if (isMissingBackendResourceError(error)) {
-      return false;
-    }
-    throw error;
-  }
-}
-
-async function publishHiddenMenuPermissionApi(
-  backendAccess: BackendAccess,
-  optApiId: string,
-): Promise<void> {
-  await requestBackend<unknown>(
-    backendAccess,
-    `/dde/info/publish/${encodeURIComponent(optApiId)}`,
-    { method: 'POST' },
-  );
-}
-
-function isHiddenMenuPermissionApiDraftSaved(
-  savedDraft: unknown,
-  moduleId: string,
-  body: Record<string, unknown>,
-): boolean {
-  if (!isMenuRecord(savedDraft)) {
-    return false;
-  }
-  const expectedOptApiId = typeof body.optApiId === 'string' ? body.optApiId : '';
-  const expectedOptName = typeof body.optName === 'string' ? body.optName : '';
-  const expectedRouteUrl = typeof body.routeUrl === 'string' ? body.routeUrl : '';
-  return (
-    readBackendString(savedDraft, ['optApiId', 'id']) === expectedOptApiId &&
-    readBackendString(savedDraft, ['moduleId']) === moduleId &&
-    readBackendString(savedDraft, ['optName', 'name']) === expectedOptName &&
-    readBackendString(savedDraft, ['routeUrl']) === expectedRouteUrl
-  );
-}
-
-async function saveHiddenMenuPermissionApiDraft(
-  backendAccess: BackendAccess,
-  moduleId: string,
-  method: 'POST' | 'PUT',
-  body: Record<string, unknown>,
-): Promise<void> {
-  try {
-    await requestBackend<unknown>(backendAccess, '/dde/info/draft', {
-      method,
-      body,
-    });
-  } catch (error) {
-    if (isDuplicateBackendResourceError(error)) {
-      throw error;
-    }
-    const savedDraft = await findHiddenMenuPermissionApiDraft(backendAccess, moduleId).catch(
-      () => undefined,
-    );
-    if (isHiddenMenuPermissionApiDraftSaved(savedDraft, moduleId, body)) {
-      return;
-    }
-    throw error;
-  }
-}
-
-async function ensureHiddenMenuPermissionApi(
-  backendAccess: BackendAccess,
-  applicationId: string,
-  item: PermissionMenuItem,
-): Promise<void> {
-  await upsertHiddenMenuPermissionApi(backendAccess, applicationId, item, {
-    createIfMissing: true,
-  });
-}
-
-async function syncExistingHiddenMenuPermissionApi(
-  backendAccess: BackendAccess,
-  applicationId: string,
-  item: PermissionMenuItem,
-): Promise<boolean> {
-  return await upsertHiddenMenuPermissionApi(backendAccess, applicationId, item, {
-    createIfMissing: false,
-  });
-}
-
-async function upsertHiddenMenuPermissionApi(
-  backendAccess: BackendAccess,
-  applicationId: string,
-  item: PermissionMenuItem,
-  options: { createIfMissing: boolean },
-): Promise<boolean> {
-  const optApiId = getMenuPermissionApiId(item.id);
-  const existingDraft = await findHiddenMenuPermissionApiDraft(backendAccess, item.id).catch(
-    (error) => {
-      if (isMissingBackendResourceError(error)) {
-        return undefined;
-      }
-      throw error;
-    },
-  );
-
-  if (existingDraft) {
-    await saveHiddenMenuPermissionApiDraft(
-      backendAccess,
-      item.id,
-      'PUT',
-      buildHiddenMenuPermissionApiBody(backendAccess, applicationId, item, existingDraft),
-    );
-    await publishHiddenMenuPermissionApi(backendAccess, optApiId);
-    return true;
-  }
-
-  if (!options.createIfMissing) {
-    return false;
-  }
-  if (!getBackendTopUnit(backendAccess)) {
-    throw new Error('当前环境缺少租户 topUnit，无法创建菜单隐藏权限接口。');
-  }
-
-  try {
-    await saveHiddenMenuPermissionApiDraft(
-      backendAccess,
-      item.id,
-      'POST',
-      buildHiddenMenuPermissionApiBody(backendAccess, applicationId, item),
-    );
-  } catch (error) {
-    if (!isDuplicateBackendResourceError(error)) {
-      throw error;
-    }
-    await saveHiddenMenuPermissionApiDraft(
-      backendAccess,
-      item.id,
-      'PUT',
-      buildHiddenMenuPermissionApiBody(backendAccess, applicationId, item),
-    );
-  }
-  await publishHiddenMenuPermissionApi(backendAccess, optApiId);
-  return true;
-}
-
-async function recycleHiddenMenuPermissionApi(
-  backendAccess: BackendAccess,
-  moduleId: string,
-): Promise<void> {
-  if (!(await hasHiddenMenuPermissionApiDraft(backendAccess, moduleId))) {
-    return;
-  }
-  const optApiId = getMenuPermissionApiId(moduleId);
-  try {
-    await requestBackend<unknown>(
-      backendAccess,
-      `/dde/info/recycle/${encodeURIComponent(optApiId)}`,
-      { method: 'POST' },
-    );
-  } catch (error) {
-    if (!isMissingBackendResourceError(error)) {
-      throw error;
-    }
-  }
-}
-
-async function loadBackendPageDraftIdsByModule(
-  backendAccess: BackendAccess,
-  moduleId: string,
-): Promise<string[]> {
-  try {
-    return normalizeBackendPageDraftIds(
-      await requestBackend<unknown>(
-        backendAccess,
-        `/page/info/draft/module/${encodeURIComponent(moduleId)}`,
-        {
-          query: { pageNo: 1, pageSize: 500 },
-        },
-      ),
-    );
-  } catch (error) {
-    if (isMissingBackendResourceError(error)) {
-      return [];
-    }
-    throw error;
-  }
-}
-
-async function loadBackendApiDraftIdsByModule(
-  backendAccess: BackendAccess,
-  moduleId: string,
-): Promise<string[]> {
-  try {
-    return normalizeBackendApiDraftIds(
-      await requestBackend<unknown>(
-        backendAccess,
-        `/dde/info/draft/module/${encodeURIComponent(moduleId)}`,
-        {
-          query: { pageNo: 1, pageSize: 500 },
-        },
-      ),
-    );
-  } catch (error) {
-    if (isMissingBackendResourceError(error)) {
-      return [];
-    }
-    throw error;
-  }
-}
-
-async function recycleBackendApiDraft(
-  backendAccess: BackendAccess,
-  optApiId: string,
-): Promise<void> {
-  try {
-    await requestBackend<unknown>(
-      backendAccess,
-      `/dde/info/recycle/${encodeURIComponent(optApiId)}`,
-      { method: 'POST' },
-    );
-  } catch (error) {
-    if (!isMissingBackendResourceError(error)) {
-      throw error;
-    }
-  }
-}
-
-async function recycleBackendPageDraft(
-  backendAccess: BackendAccess,
-  pageId: string,
-): Promise<void> {
-  try {
-    await requestBackend<unknown>(
-      backendAccess,
-      `/page/info/recycle/${encodeURIComponent(pageId)}`,
-      { method: 'POST' },
-    );
-  } catch (error) {
-    if (!isMissingBackendResourceError(error)) {
-      throw error;
-    }
-  }
-}
-
 async function loadBackendRolePowers(
   backendAccess: BackendAccess,
   moduleId: string,
 ): Promise<BackendRolePower[]> {
-  if (!(await hasHiddenMenuPermissionApiDraft(backendAccess, moduleId))) {
-    return [];
-  }
-  const optApiId = getMenuPermissionApiId(moduleId);
-  try {
-    return normalizeBackendRolePowers(
-      await requestBackend<unknown>(
-        backendAccess,
-        `/sys/power/rolePower/api/${encodeURIComponent(optApiId)}`,
-      ),
-    );
-  } catch (error) {
-    if (isMissingBackendResourceError(error)) {
-      return [];
-    }
-    throw error;
-  }
-}
-
-async function loadBackendRolePowersByApiId(
-  backendAccess: BackendAccess,
-  optApiId: string,
-): Promise<BackendRolePower[]> {
-  try {
-    return normalizeBackendRolePowers(
-      await requestBackend<unknown>(
-        backendAccess,
-        `/sys/power/rolePower/api/${encodeURIComponent(optApiId)}`,
-      ),
-    );
-  } catch (error) {
-    if (isMissingBackendResourceError(error)) {
-      return [];
-    }
-    throw error;
-  }
-}
-
-async function cleanupBackendRolePowersForApi(
-  backendAccess: BackendAccess,
-  optApiId: string,
-): Promise<void> {
-  const powers = await loadBackendRolePowersByApiId(backendAccess, optApiId);
-  for (const power of powers) {
+  return normalizeBackendRolePowers(
     await requestBackend<unknown>(
       backendAccess,
-      `/sys/power/rolePower/${encodeURIComponent(power.roleCode)}/${encodeURIComponent(optApiId)}`,
-      buildBackendRolePowerDeleteOptions(backendAccess),
-    );
-  }
-}
-
-async function cleanupMenuPermissionRolePowers(
-  backendAccess: BackendAccess,
-  moduleId: string,
-): Promise<void> {
-  const optApiId = getMenuPermissionApiId(moduleId);
-  const powers = await loadBackendRolePowers(backendAccess, moduleId);
-  for (const power of powers) {
-    await requestBackend<unknown>(
-      backendAccess,
-      `/sys/power/rolePower/${encodeURIComponent(power.roleCode)}/${encodeURIComponent(optApiId)}`,
-      buildBackendRolePowerDeleteOptions(backendAccess),
-    );
-  }
-}
-
-export async function recycleBackendMenuPhysicalResources(
-  backendAccess: BackendAccess,
-  removedItems: PermissionMenuItem[],
-): Promise<BackendMenuRecycleResult> {
-  const hiddenApiIds = new Set(removedItems.map((item) => getMenuPermissionApiId(item.id)));
-  const pageIds = new Set<string>();
-  const apiIds = new Set<string>();
-
-  for (const item of removedItems) {
-    for (const pageId of await loadBackendPageDraftIdsByModule(backendAccess, item.id)) {
-      pageIds.add(pageId);
-    }
-    for (const optApiId of await loadBackendApiDraftIdsByModule(backendAccess, item.id)) {
-      if (!hiddenApiIds.has(optApiId)) {
-        apiIds.add(optApiId);
-      }
-    }
-  }
-
-  for (const optApiId of apiIds) {
-    await cleanupBackendRolePowersForApi(backendAccess, optApiId);
-    await recycleBackendApiDraft(backendAccess, optApiId);
-  }
-  for (const pageId of pageIds) {
-    await recycleBackendPageDraft(backendAccess, pageId);
-  }
-
-  return {
-    pageIds: [...pageIds],
-    apiIds: [...apiIds],
-  };
+      `/sys/power/rolePower/target/M/${encodeURIComponent(moduleId)}`,
+    ),
+  );
 }
 
 async function saveBackendMenuRoleGrants(
@@ -1684,16 +1244,14 @@ async function saveBackendMenuRoleGrants(
   if (!topUnit) {
     throw new Error('当前环境缺少租户 topUnit，无法保存菜单权限。');
   }
-  await ensureHiddenMenuPermissionApi(backendAccess, applicationId, selectedMenu);
-  const optApiId = getMenuPermissionApiId(selectedMenu.id);
+  const optApiId = selectedMenu.id;
   const currentPowers = await loadBackendRolePowers(backendAccess, selectedMenu.id);
-  const currentPowerByRole = new Map(currentPowers.map((power) => [power.roleCode, power]));
   const diff = calculateBackendMenuRoleGrantDiff(roles, selectedRoleIds, currentPowers);
 
   for (const roleCode of diff.deleteRoleCodes) {
     await requestBackend<unknown>(
       backendAccess,
-      `/sys/power/rolePower/${encodeURIComponent(roleCode)}/${encodeURIComponent(optApiId)}`,
+      `/sys/power/rolePower/${encodeURIComponent(roleCode)}/M/${encodeURIComponent(optApiId)}`,
       buildBackendRolePowerDeleteOptions(backendAccess),
     );
   }
@@ -1705,8 +1263,8 @@ async function saveBackendMenuRoleGrants(
       body: {
         roleCode,
         optApiId,
-        optScopeCodes:
-          currentPowerByRole.get(roleCode)?.optScopeCodes ?? MENU_PERMISSION_SCOPE_CODES,
+        powerType: 'M',
+        optScopeCodes: null,
       },
     });
   }
@@ -1754,10 +1312,8 @@ async function saveBackendMenuRoleCodeGrants(
   if (!topUnit) {
     throw new Error('当前环境缺少租户 topUnit，无法保存菜单权限。');
   }
-  await ensureHiddenMenuPermissionApi(backendAccess, applicationId, selectedMenu);
-  const optApiId = getMenuPermissionApiId(selectedMenu.id);
+  const optApiId = selectedMenu.id;
   const currentPowers = await loadBackendRolePowers(backendAccess, selectedMenu.id);
-  const currentPowerByRole = new Map(currentPowers.map((power) => [power.roleCode, power]));
   assertKnownBackendRoleCodes(manageableRoleCodes, selectedRoleCodes);
   const diff = calculateBackendMenuRoleCodeGrantDiff(
     manageableRoleCodes,
@@ -1768,7 +1324,7 @@ async function saveBackendMenuRoleCodeGrants(
   for (const roleCode of diff.deleteRoleCodes) {
     await requestBackend<unknown>(
       backendAccess,
-      `/sys/power/rolePower/${encodeURIComponent(roleCode)}/${encodeURIComponent(optApiId)}`,
+      `/sys/power/rolePower/${encodeURIComponent(roleCode)}/M/${encodeURIComponent(optApiId)}`,
       buildBackendRolePowerDeleteOptions(backendAccess),
     );
   }
@@ -1780,8 +1336,8 @@ async function saveBackendMenuRoleCodeGrants(
       body: {
         roleCode,
         optApiId,
-        optScopeCodes:
-          currentPowerByRole.get(roleCode)?.optScopeCodes ?? MENU_PERMISSION_SCOPE_CODES,
+        powerType: 'M',
+        optScopeCodes: null,
       },
     });
   }
@@ -1831,7 +1387,6 @@ export async function syncGeneratedPermissionMenus(
     const itemToSync = { ...item, parentId };
     if (existingMenuIds.has(item.id)) {
       await updateBackendMenuModule(backendAccess, applicationId, itemToSync);
-      await syncExistingHiddenMenuPermissionApi(backendAccess, applicationId, itemToSync);
       updatedMenuIds.push(item.id);
       syncedMenuIds.push(item.id);
       syncedItemByOriginalId.set(item.id, itemToSync);
@@ -1840,7 +1395,6 @@ export async function syncGeneratedPermissionMenus(
     }
 
     const createdItem = await createBackendMenuModule(backendAccess, applicationId, itemToSync);
-    await ensureHiddenMenuPermissionApi(backendAccess, applicationId, createdItem);
     createdMenuIds.push(createdItem.id);
     syncedMenuIds.push(createdItem.id);
     existingMenuIds.add(createdItem.id);
@@ -2567,7 +2121,6 @@ export function MenuManagementView({
         return;
       }
       try {
-        await ensureHiddenMenuPermissionApi(backendAccess, backendApplicationId, nextItem);
       } catch (error) {
         notifyWarning(
           error instanceof Error && error.message
@@ -2627,13 +2180,6 @@ export function MenuManagementView({
 
       if (menuDataSource === 'backend') {
         try {
-          for (const removedItem of removedItems) {
-            await cleanupMenuPermissionRolePowers(backendAccess, removedItem.id);
-          }
-          await recycleBackendMenuPhysicalResources(backendAccess, removedItems);
-          for (const removedItem of removedItems) {
-            await recycleHiddenMenuPermissionApi(backendAccess, removedItem.id);
-          }
           for (const removedItem of [...removedItems].reverse()) {
             await requestBackend<unknown>(
               backendAccess,
@@ -2792,7 +2338,6 @@ export function MenuManagementView({
         return false;
       }
       try {
-        await syncExistingHiddenMenuPermissionApi(backendAccess, backendApplicationId, nextItem);
       } catch (error) {
         notifyWarning(
           error instanceof Error && error.message

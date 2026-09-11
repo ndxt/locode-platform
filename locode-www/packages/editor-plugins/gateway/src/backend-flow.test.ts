@@ -8,6 +8,21 @@ import {
   gatewayDocumentToBackendFlow,
 } from './backend-flow';
 
+it('hydrates the authoritative module without changing the artifact identity', () => {
+  const document = createBranchDocument();
+  document.meta = { ...document.meta, moduleId: 'old-module' };
+  const hydrated = backendDraftToGatewayDocument({
+    optApiId: document.id,
+    moduleId: 'business-module',
+    schemaProps: buildGatewaySchemaProps(document),
+  });
+  expect(hydrated.id).toBe(document.id);
+  expect(hydrated.meta?.moduleId).toBe('business-module');
+  expect(buildGatewaySchemaProps(hydrated).gatewayEditorDocument).toMatchObject({
+    meta: { moduleId: 'business-module' },
+  });
+});
+
 function createBranchDocument(): GatewayDocumentSchema {
   return applyGatewayMetaToDocument({
     id: 'api-branch',

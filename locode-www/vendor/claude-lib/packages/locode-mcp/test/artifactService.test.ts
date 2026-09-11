@@ -2189,7 +2189,7 @@ test('Locode menu list normalizes backend module tree', async () => {
   );
 });
 
-test('Locode menu create stages then commits module and hidden permission API', async () => {
+test('Locode menu create stages then commits module without placeholder API', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   let applicationMapState = {
     schemaVersion: 1 as const,
@@ -2260,7 +2260,6 @@ test('Locode menu create stages then commits module and hidden permission API', 
         moduleName: '新增菜单',
         parentId: 'root',
         pageCode: 'page1',
-        applicationMapNodeId: 'planned-menu',
       },
     ],
   })) as Awaited<ReturnType<LocodeArtifactService['stageMenuOperations']>>;
@@ -2278,27 +2277,7 @@ test('Locode menu create stages then commits module and hidden permission API', 
   assert.equal((moduleWrite?.body as { moduleType?: string }).moduleType, 'O');
   assert.equal((moduleWrite?.body as { isInToolbar?: string }).isInToolbar, 'T');
 
-  const hiddenApiWrite = requests.find(
-    (request) => request.method === 'POST' && request.pathname.endsWith('/dde/info/draft'),
-  );
-  assert.equal((hiddenApiWrite?.body as { optApiId?: string }).optApiId, 'new1show');
-  assert.equal(
-    (hiddenApiWrite?.body as { routeUrl?: string }).routeUrl,
-    '/__menu_permission/page/page1',
-  );
-  assert.equal(
-    requests.some(
-      (request) =>
-        request.method === 'POST' && request.pathname.endsWith('/dde/info/publish/new1show'),
-    ),
-    true,
-  );
-  assert.deepEqual(applicationMapState.draft.nodes[0]?.binding, {
-    type: 'menu',
-    refId: 'new1',
-    sourceKey: 'menu:new1',
-  });
-  assert.equal(applicationMapState.draft.nodes[0]?.syncStatus, 'unreviewed');
+  assert.equal(requests.some((request) => request.pathname.includes('/dde/')), false);
 });
 
 test('Locode menu create binds the generated module to a planned v2 menu item', async () => {
@@ -2414,7 +2393,7 @@ test('Locode menu create binds the generated module to a planned v2 menu item', 
   assert.equal(applicationMapState.revision, 4);
 });
 
-test('Locode menu update commits module changes and syncs existing hidden API', async () => {
+test('Locode menu update commits module changes without changing APIs', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
@@ -2470,17 +2449,10 @@ test('Locode menu update commits module changes and syncs existing hidden API', 
   assert.equal((moduleWrite?.body as { moduleName?: string }).moduleName, '新菜单');
   assert.equal((moduleWrite?.body as { pageCode?: string }).pageCode, 'newPage');
 
-  const hiddenApiWrite = requests.find(
-    (request) => request.method === 'PUT' && request.pathname.endsWith('/dde/info/draft'),
-  );
-  assert.equal((hiddenApiWrite?.body as { optName?: string }).optName, '新菜单菜单权限');
-  assert.equal(
-    (hiddenApiWrite?.body as { routeUrl?: string }).routeUrl,
-    '/__menu_permission/page/newPage',
-  );
+  assert.equal(requests.some((request) => request.pathname.includes('/dde/')), false);
 });
 
-test('Locode menu delete cascades permissions, drafts, hidden APIs, and modules', async () => {
+test('Locode menu delete deletes modules bottom-up without recycling artifacts', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
@@ -2552,39 +2524,12 @@ test('Locode menu delete cascades permissions, drafts, hidden APIs, and modules'
   const stage = await service.stageMenuOperations([{ action: 'delete', moduleId: 'root' }]);
   assert.equal(stage.ok, true);
   assert.deepEqual(stage.preview[0]?.cascade?.menuIds, ['root', 'child']);
-  assert.deepEqual(stage.preview[0]?.cascade?.pageIds, ['page1']);
-  assert.deepEqual(stage.preview[0]?.cascade?.apiIds, ['api1']);
+  assert.deepEqual(stage.preview[0]?.cascade?.pageIds, []);
+  assert.deepEqual(stage.preview[0]?.cascade?.apiIds, []);
 
   await service.commitMenuStage(stage.stageId!);
 
-  assert.equal(
-    requests.some(
-      (request) =>
-        request.method === 'DELETE' &&
-        request.pathname.endsWith('/sys/power/rolePower/admin/rootshow'),
-    ),
-    true,
-  );
-  assert.equal(
-    requests.some(
-      (request) => request.method === 'POST' && request.pathname.endsWith('/dde/info/recycle/api1'),
-    ),
-    true,
-  );
-  assert.equal(
-    requests.some(
-      (request) =>
-        request.method === 'POST' && request.pathname.endsWith('/page/info/recycle/page1'),
-    ),
-    true,
-  );
-  assert.equal(
-    requests.some(
-      (request) =>
-        request.method === 'POST' && request.pathname.endsWith('/dde/info/recycle/rootshow'),
-    ),
-    true,
-  );
+  assert.equal(requests.some((request) => request.pathname.includes('/dde/') || request.pathname.includes('/page/') || request.pathname.includes('/sys/power/')), false);
 
   const childDeleteIndex = requests.findIndex(
     (request) => request.method === 'DELETE' && request.pathname.endsWith('/app/module/child'),

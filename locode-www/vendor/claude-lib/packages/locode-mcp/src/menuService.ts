@@ -13,9 +13,8 @@ import type {
 import { createId, firstNumber, firstString, isRecord, normalizeString } from './utils.js';
 import { createStageRecord, type StageRepository } from './stageRepository.js';
 
-const MENU_PERMISSION_API_SUFFIX = 'show';
 const DEFAULT_MENU_ICON = 'icon-menu';
-const MAX_OPT_API_ID_LENGTH = 32;
+const MAX_MODULE_ID_LENGTH = 32;
 
 interface LocodeMenuServiceOptions {
   applicationId: string;
@@ -154,7 +153,7 @@ export class LocodeMenuService {
       issues,
     );
     const preview = options.includeCascade
-      ? await this.enrichCascadePreview(applied.preview)
+      ? applied.preview
       : applied.preview;
     return {
       ok: !issues.some((issue) => issue.severity === 'error'),
@@ -184,13 +183,6 @@ export class LocodeMenuService {
       .sort((left, right) => depthOf(left, nextById) - depthOf(right, nextById));
 
     if (deletedItems.length > 0) {
-      for (const item of deletedItems) {
-        await this.cleanupMenuPermissionRolePowers(item.moduleId, plan.application.topUnit);
-      }
-      await this.recycleMenuPhysicalResources(deletedItems, plan.application.topUnit);
-      for (const item of deletedItems) {
-        await this.recycleHiddenMenuPermissionApi(item.moduleId);
-      }
       for (const item of [...deletedItems].reverse()) {
         await this.deleteBackendMenuModule(item.moduleId);
       }
@@ -198,19 +190,10 @@ export class LocodeMenuService {
 
     for (const item of createdItems) {
       await this.writeBackendMenuModule('POST', item, plan.application);
-      await this.ensureHiddenMenuPermissionApi(item, plan.application);
     }
 
     for (const item of changedItems) {
       await this.writeBackendMenuModule('PUT', item, plan.application);
-      const previous = currentById.get(item.moduleId);
-      if (
-        !previous ||
-        previous.moduleName !== item.moduleName ||
-        previous.pageCode !== item.pageCode
-      ) {
-        await this.ensureHiddenMenuPermissionApi(item, plan.application);
-      }
     }
   }
 
@@ -240,42 +223,6 @@ export class LocodeMenuService {
     return moduleInfosToMenuTree(payload, this.options.applicationId);
   }
 
-  private async enrichCascadePreview(
-    preview: LocodeMenuOperationPreview[],
-  ): Promise<LocodeMenuOperationPreview[]> {
-    const enriched: LocodeMenuOperationPreview[] = [];
-    for (const item of preview) {
-      if (item.action !== 'delete' || !item.cascade?.menuIds.length) {
-        enriched.push(item);
-        continue;
-      }
-      const resources = await this.previewMenuResources(item.cascade.menuIds);
-      enriched.push({
-        ...item,
-        cascade: {
-          menuIds: item.cascade.menuIds,
-          pageIds: resources.pageIds,
-          apiIds: resources.apiIds,
-          hiddenApiIds: item.cascade.hiddenApiIds,
-        },
-      });
-    }
-    return enriched;
-  }
-
-  private async previewMenuResources(moduleIds: string[]): Promise<MenuResourcePreview> {
-    const hiddenApiIds = new Set(moduleIds.map((moduleId) => getMenuPermissionApiId(moduleId)));
-    const pageIds = new Set<string>();
-    const apiIds = new Set<string>();
-    for (const moduleId of moduleIds) {
-      for (const pageId of await this.loadPageDraftIdsByModule(moduleId)) pageIds.add(pageId);
-      for (const optApiId of await this.loadApiDraftIdsByModule(moduleId)) {
-        if (!hiddenApiIds.has(optApiId)) apiIds.add(optApiId);
-      }
-    }
-    return { pageIds: [...pageIds], apiIds: [...apiIds] };
-  }
-
   private async writeBackendMenuModule(
     method: 'POST' | 'PUT',
     item: EditableMenuItem,
@@ -293,185 +240,6 @@ export class LocodeMenuService {
     });
   }
 
-  private async ensureHiddenMenuPermissionApi(
-    item: EditableMenuItem,
-    application: LocodeApplicationInfo,
-  ): Promise<void> {
-    const optApiId = getMenuPermissionApiId(item.moduleId);
-    const existingDraft = await this.findHiddenMenuPermissionApiDraft(item.moduleId).catch(
-      (error) => {
-        if (isMissingResourceError(error)) return undefined;
-        throw error;
-      },
-    );
-    const method = existingDraft ? 'PUT' : 'POST';
-    if (!existingDraft && !normalizeString(application.topUnit)) {
-      throw new Error('当前环境缺少租户 topUnit，无法创建菜单隐藏权限接口。');
-    }
-    const body = buildHiddenMenuPermissionApiBody(
-      item,
-      this.options.applicationId,
-      application,
-      existingDraft,
-    );
-    try {
-      await this.options.client.request('/dde/info/draft', { method, body });
-    } catch (error) {
-      if (!existingDraft && isDuplicateResourceError(error)) {
-        await this.options.client.request('/dde/info/draft', { method: 'PUT', body });
-      } else {
-        throw error;
-      }
-    }
-    await this.options.client.request(`/dde/info/publish/${encodeURIComponent(optApiId)}`, {
-      method: 'POST',
-    });
-  }
-
-  private async findHiddenMenuPermissionApiDraft(moduleId: string): Promise<unknown | undefined> {
-    const payload = await this.options.client.request<unknown>(
-      `/dde/info/draft/module/${encodeURIComponent(moduleId)}`,
-    );
-    const optApiId = getMenuPermissionApiId(moduleId);
-    return extractBackendList(payload).find(
-      (item) => isRecord(item) && firstString(item, ['optApiId', 'id']) === optApiId,
-    );
-  }
-
-  private async hasHiddenMenuPermissionApiDraft(moduleId: string): Promise<boolean> {
-    try {
-      return Boolean(await this.findHiddenMenuPermissionApiDraft(moduleId));
-    } catch (error) {
-      if (isMissingResourceError(error)) return false;
-      throw error;
-    }
-  }
-
-  private async cleanupMenuPermissionRolePowers(
-    moduleId: string,
-    topUnit: string | undefined,
-  ): Promise<void> {
-    if (!(await this.hasHiddenMenuPermissionApiDraft(moduleId))) return;
-    await this.cleanupRolePowersForApi(getMenuPermissionApiId(moduleId), topUnit);
-  }
-
-  private async cleanupRolePowersForApi(
-    optApiId: string,
-    topUnit: string | undefined,
-  ): Promise<void> {
-    for (const power of await this.loadRolePowersByApiId(optApiId)) {
-      await this.options.client.request(
-        `/sys/power/rolePower/${encodeURIComponent(power.roleCode)}/${encodeURIComponent(optApiId)}`,
-        {
-          method: 'DELETE',
-          query: topUnit || power.topUnit ? { topUnit: topUnit ?? power.topUnit } : undefined,
-        },
-      );
-    }
-  }
-
-  private async loadRolePowersByApiId(
-    optApiId: string,
-  ): Promise<Array<{ roleCode: string; topUnit?: string }>> {
-    try {
-      const payload = await this.options.client.request<unknown>(
-        `/sys/power/rolePower/api/${encodeURIComponent(optApiId)}`,
-      );
-      return extractBackendList(payload).flatMap((item) => {
-        if (!isRecord(item)) return [];
-        const roleCode = firstString(item, ['roleCode', 'code', 'id']);
-        if (!roleCode) return [];
-        const topUnit = firstString(item, ['topUnit']);
-        return [{ roleCode, ...(topUnit ? { topUnit } : {}) }];
-      });
-    } catch (error) {
-      if (isMissingResourceError(error)) return [];
-      throw error;
-    }
-  }
-
-  private async recycleMenuPhysicalResources(
-    items: EditableMenuItem[],
-    topUnit: string | undefined,
-  ): Promise<void> {
-    const moduleIds = items.map((item) => item.moduleId);
-    const resources = await this.previewMenuResources(moduleIds);
-    for (const optApiId of resources.apiIds) {
-      await this.cleanupRolePowersForApi(optApiId, topUnit);
-      await this.recycleApiDraft(optApiId);
-    }
-    for (const pageId of resources.pageIds) {
-      await this.recyclePageDraft(pageId);
-    }
-  }
-
-  private async recycleHiddenMenuPermissionApi(moduleId: string): Promise<void> {
-    if (!(await this.hasHiddenMenuPermissionApiDraft(moduleId))) return;
-    await this.recycleApiDraft(getMenuPermissionApiId(moduleId));
-  }
-
-  private async recycleApiDraft(optApiId: string): Promise<void> {
-    try {
-      await this.options.client.request(`/dde/info/recycle/${encodeURIComponent(optApiId)}`, {
-        method: 'POST',
-      });
-    } catch (error) {
-      if (!isMissingResourceError(error)) throw error;
-    }
-  }
-
-  private async recyclePageDraft(pageId: string): Promise<void> {
-    try {
-      await this.options.client.request(`/page/info/recycle/${encodeURIComponent(pageId)}`, {
-        method: 'POST',
-      });
-    } catch (error) {
-      if (!isMissingResourceError(error)) throw error;
-    }
-  }
-
-  private async loadPageDraftIdsByModule(moduleId: string): Promise<string[]> {
-    try {
-      return normalizeDraftIds(
-        await this.fetchAllRows(`/page/info/draft/module/${encodeURIComponent(moduleId)}`),
-        ['pageId', 'id'],
-      );
-    } catch (error) {
-      if (isMissingResourceError(error)) return [];
-      throw error;
-    }
-  }
-
-  private async loadApiDraftIdsByModule(moduleId: string): Promise<string[]> {
-    try {
-      return normalizeDraftIds(
-        await this.fetchAllRows(`/dde/info/draft/module/${encodeURIComponent(moduleId)}`),
-        ['optApiId', 'id'],
-      );
-    } catch (error) {
-      if (isMissingResourceError(error)) return [];
-      throw error;
-    }
-  }
-
-  private async fetchAllRows(path: string): Promise<Record<string, unknown>[]> {
-    const rows: Record<string, unknown>[] = [];
-    for (let pageNo = 1; pageNo <= 20; pageNo += 1) {
-      const payload = await this.options.client.request<unknown>(path, {
-        query: { pageNo, pageSize: 500 },
-      });
-      const pageRows = extractBackendList(payload).filter(isRecord);
-      rows.push(...pageRows);
-      const totalRows = extractTotalRows(payload);
-      if (
-        (totalRows !== undefined && rows.length >= totalRows) ||
-        (totalRows === undefined && pageRows.length < 500)
-      ) {
-        break;
-      }
-    }
-    return rows;
-  }
 }
 
 function validateMenuOperationShapes(
@@ -517,13 +285,13 @@ function validateMenuOperationShapes(
     if (
       (operation.action === 'create' || operation.action === 'update') &&
       normalizeString(operation.moduleId) &&
-      getMenuPermissionApiId(normalizeString(operation.moduleId) ?? '').length >
-        MAX_OPT_API_ID_LENGTH
+      (normalizeString(operation.moduleId) ?? '').length >
+        MAX_MODULE_ID_LENGTH
     ) {
       issues.push({
         operationIndex,
         severity: 'error',
-        message: `moduleId + '${MENU_PERMISSION_API_SUFFIX}' must be ${MAX_OPT_API_ID_LENGTH} characters or shorter.`,
+        message: `moduleId must be ${MAX_MODULE_ID_LENGTH} characters or shorter.`,
       });
     }
   });
@@ -614,7 +382,7 @@ function applyMenuOperations(
         operationIndex,
         action: 'sort',
         parentId,
-        cascade: { menuIds: orderedModuleIds, pageIds: [], apiIds: [], hiddenApiIds: [] },
+        cascade: { menuIds: orderedModuleIds, pageIds: [], apiIds: [] },
       });
       return;
     }
@@ -646,7 +414,6 @@ function applyMenuOperations(
           menuIds: removedIds,
           pageIds: [],
           apiIds: [],
-          hiddenApiIds: removedIds.map(getMenuPermissionApiId),
         },
       });
       return;
@@ -907,59 +674,6 @@ function buildBackendModuleBody(
     ...(pageCode ? { pageCode } : {}),
     ...(application.topUnit ? { topUnit: application.topUnit } : {}),
   };
-}
-
-function buildHiddenMenuPermissionApiBody(
-  item: EditableMenuItem,
-  applicationId: string,
-  application: LocodeApplicationInfo,
-  existingDraft?: unknown,
-): Record<string, unknown> {
-  const existingRecord = isRecord(existingDraft) ? existingDraft : {};
-  const now = new Date().toISOString();
-  return {
-    ...existingRecord,
-    optApiId: getMenuPermissionApiId(item.moduleId),
-    optName: `${item.moduleName}菜单权限`,
-    applicationId,
-    moduleId: item.moduleId,
-    routeUrl: buildHiddenMenuPermissionRouteUrl(item.moduleId, item.pageCode ?? ''),
-    taskType: 'G',
-    logLevel: 3,
-    asyncRun: false,
-    apiTag: 'menu-permission',
-    optDesc: '菜单可见范围权限占位接口',
-    dataOptDescJson: {
-      kind: 'menu-permission',
-      moduleId: item.moduleId,
-      menuName: item.moduleName,
-    },
-    schemaProps: {
-      menuPermission: true,
-      moduleId: item.moduleId,
-    },
-    extProps: {
-      hidden: true,
-      source: 'permission-menu',
-      moduleId: item.moduleId,
-      params: [],
-    },
-    ...(application.topUnit ? { topUnit: application.topUnit } : {}),
-    createTime: firstString(existingRecord, ['createTime']) ?? now,
-    lastUpdateTime: now,
-  };
-}
-
-function getMenuPermissionApiId(moduleId: string): string {
-  return `${moduleId}${MENU_PERMISSION_API_SUFFIX}`;
-}
-
-function buildHiddenMenuPermissionRouteUrl(moduleId: string, pageCode: string): string {
-  const normalizedPageCode = pageCode.trim();
-  const routeTarget = encodeURIComponent(normalizedPageCode || moduleId);
-  return normalizedPageCode
-    ? `/__menu_permission/page/${routeTarget}`
-    : `/__menu_permission/menu/${routeTarget}`;
 }
 
 function extractBackendList(value: unknown): unknown[] {

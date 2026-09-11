@@ -34,7 +34,7 @@ public interface RolePowerManager {
 
     List<RolePower> listRolePowersByRole(String topUnit, String roleCode);
 
-    List<RolePower> listRolePowersByOptApi(String optApiId);
+    List<RolePower> listRolePowersByTarget(String powerType, String optApiId);
 
     RoleApiPowerSyncResult getRoleApiPowers(String roleCode, String applicationId);
 

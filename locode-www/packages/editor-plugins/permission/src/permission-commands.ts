@@ -7,7 +7,6 @@ import {
 import {
   buildPageFileOptions,
   collectPageFileOptionValues,
-  getMenuPermissionApiId,
   loadGeneratedPermissionMenuSyncContext,
   normalizeGeneratedMenuSyncPayload,
   queryPermissionPageFileOptions,
@@ -46,7 +45,6 @@ const ADMIN_INVOKE_COMMAND_ID = 'admin.invoke';
 const AUTHORIZATION_VIEW_ID = 'admin.application.authorization';
 const AUTHORIZATION_SCOPE = 'application';
 const DEFAULT_ROLE_TYPE = 'S';
-const MENU_PERMISSION_SCOPE_CODES = '';
 
 type AuthorizationAction =
   | 'create'
@@ -216,15 +214,17 @@ async function syncRoleMenuPermissions(context: PluginContext, payload: unknown)
   for (const menuId of removedMenuIds) {
     await invokeAuthorizationAction(context, 'removeRolePower', {
       roleCode: role.code,
-      optApiId: getMenuPermissionApiId(menuId),
+      optApiId: menuId,
+      powerType: 'M',
     });
   }
 
   for (const menuId of addedMenuIds) {
     await invokeAuthorizationAction(context, 'addRolePower', {
       roleCode: role.code,
-      optApiId: getMenuPermissionApiId(menuId),
-      optScopeCodes: MENU_PERMISSION_SCOPE_CODES,
+      optApiId: menuId,
+      powerType: 'M',
+      optScopeCodes: null,
     });
   }
 }
@@ -253,7 +253,7 @@ function indexDataScopesByApiId(
 }
 
 async function syncRoleApiDataPermissions(context: PluginContext, payload: unknown) {
-  const { roleId, apiIds, dataScopes } = requireApiDataPermissionPayload(payload);
+  const { roleId, apiIds, dataScopes, menuIds } = requireApiDataPermissionPayload(payload);
   const role = findCommandRole(roleId);
   const state = getPermissionRoleCommandState();
   let currentGrant = state.apiGrants.find((item) => item.roleId === role.id);
@@ -276,16 +276,29 @@ async function syncRoleApiDataPermissions(context: PluginContext, payload: unkno
       );
     }
   }
+  if (!getPermissionStateSnapshot().apiResourcesLoaded)
+    throw new Error('接口清单尚未完整加载，请刷新后重试。');
   const nextScopes = indexDataScopesByApiId(dataScopes);
+  const collectModules = (menus: typeof state.menus): string[] =>
+    menus.flatMap((menu) => [menu.id, ...collectModules(menu.children ?? [])]);
   return await invokeAuthorizationAction(context, 'syncRoleApiPowers', {
     roleCode: role.code,
     applicationId: requireBackendApplicationId(context),
     managedApiIds: state.apiResources.map((resource) => resource.id),
+    managedModuleIds: menuIds === undefined ? [] : collectModules(state.menus),
     expectedFingerprint: currentGrant.fingerprint,
-    powers: apiIds.map((apiId) => ({
-      optApiId: apiId,
-      optScopeCodes: encodeDataScope(nextScopes.get(apiId)),
-    })),
+    powers: [
+      ...apiIds.map((apiId) => ({
+        optApiId: apiId,
+        powerType: 'A',
+        optScopeCodes: encodeDataScope(nextScopes.get(apiId)),
+      })),
+      ...(menuIds ?? []).map((moduleId) => ({
+        powerType: 'M',
+        optApiId: moduleId,
+        optScopeCodes: null,
+      })),
+    ],
   });
 }
 
@@ -294,7 +307,7 @@ export const permissionCommands: PluginCommandContribution[] = [
     id: 'permission.menu.syncGeneratedMenus',
     title: '同步 AI 生成菜单',
     category: 'Permission',
-    description: '将 AI 生成的菜单定义同步到后台 ModuleInfo 和菜单权限接口。',
+    description: '将 AI 生成的菜单定义同步到后台 ModuleInfo 和模块权限。',
     execute: async (context, payload) => {
       const rawPageOptions = queryPermissionPageFileOptions(
         getPluginStorageAccess(context).filesystem,
@@ -407,21 +420,20 @@ export const permissionCommands: PluginCommandContribution[] = [
     execute: async (context, payload) => {
       const result = await syncRoleApiDataPermissions(context, payload);
       const record = isRecord(result) ? result : {};
-      // 优先从后端响应读取 powers，若后端未返回则回退到前端传入的数据
-      let powers = Array.isArray(record.powers) ? record.powers.filter(isRecord) : [];
-      if (powers.length === 0) {
-        const fallback = requireApiDataPermissionPayload(payload);
-        powers = fallback.apiIds.map((apiId: string) => {
-          const scope = fallback.dataScopes.find((s: PermissionRoleDataScope) => s.apiId === apiId);
-          return { optApiId: apiId, optScopeCodes: scope ? encodeDataScope(scope) : 'all' };
-        });
+      if (!Array.isArray(record.powers) || typeof record.fingerprint !== 'string') {
+        throw new Error('授权响应不完整，请刷新后确认保存结果。');
       }
+      const allPowers = record.powers.filter(isRecord);
+      const powers = allPowers.filter((power) => power.powerType === 'A');
       const roleId = requireRoleId(requirePayloadRecord(payload));
       const manageableApiIds = new Set(
         getPermissionRoleCommandState().apiResources.map((resource) => resource.id),
       );
       const nextPayload = {
         roleId,
+        menuIds: allPowers
+          .filter((power) => power.powerType === 'M')
+          .map((power) => String(power.optApiId)),
         apiIds: powers.flatMap((power) =>
           typeof power.optApiId === 'string' &&
           power.optApiId.trim() &&

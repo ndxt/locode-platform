@@ -151,51 +151,53 @@ export const permissionStateTestSupport = {
 function trimApiPermissionState(resources: PermissionApiResource[]) {
   const validApiIds = new Set(resources.map((resource) => resource.id));
   updateSnapshot({
-    apiGrants: storeSnapshot.apiGrants
-      .map((grant) => ({
-        ...grant,
-        apiIds: grant.apiIds.filter((apiId) => validApiIds.has(apiId)),
-      }))
-      .filter((grant) => grant.apiIds.length > 0),
+    apiGrants: storeSnapshot.apiGrants.map((grant) => ({
+      ...grant,
+      apiIds: grant.apiIds.filter((apiId) => validApiIds.has(apiId)),
+    })),
     dataScopes: storeSnapshot.dataScopes.filter((scope) => validApiIds.has(scope.apiId)),
   });
 }
 
 function loadApiResources(context: PluginContext) {
   const version = ++apiResourceLoadVersion;
-
-  const tryLoad = (attempt: number): void => {
-    const filesystem = getPluginStorageAccess(context).filesystem;
-    if (!filesystem && attempt < 5) {
-      setTimeout(() => tryLoad(attempt + 1), 500);
-      return;
-    }
-    void loadApiResourcesFromFilesystem(filesystem)
-      .then((apiResources) => {
-        if (version !== apiResourceLoadVersion) {
-          return;
-        }
-        if (apiResources.length > 0) {
-          updateSnapshot({ apiResources, apiResourcesLoaded: true });
-        } else if (attempt >= 4) {
-          updateSnapshot({ apiResources: [], apiResourcesLoaded: true });
-        } else {
-          updateSnapshot({ apiResources: [] });
-          setTimeout(() => tryLoad(attempt + 1), 500);
-          return;
-        }
-        trimApiPermissionState(apiResources);
-      })
-      .catch(() => {
-        if (version !== apiResourceLoadVersion) {
-          return;
-        }
-        updateSnapshot({ apiResources: [], apiResourcesLoaded: true });
-        trimApiPermissionState([]);
-      });
-  };
-
-  tryLoad(0);
+  updateSnapshot({ apiResourcesLoaded: false });
+  const applicationId = context.backend?.applicationId?.trim();
+  const loading =
+    applicationId && context.backend?.request
+      ? requestBackend<unknown>(
+          context,
+          `/dde/info/application/${encodeURIComponent(applicationId)}/permissions`,
+        ).then((payload) =>
+          extractRows(payload).map(
+            (row): PermissionApiResource => ({
+              id: pickString(row, ['optApiId']),
+              moduleId: pickString(row, ['moduleId']),
+              group: pickString(row, ['moduleId']) || '未分类模块',
+              name: pickString(row, ['optName', 'optApiId']),
+              method:
+                ({ G: 'GET', P: 'POST', U: 'PUT', D: 'DELETE' } as const)[
+                  String(row.taskType) as 'G'
+                ] || 'POST',
+              path: pickString(row, ['routeUrl']),
+              permission: pickString(row, ['optApiId']),
+              description: pickString(row, ['optDesc']),
+              draftDeleted: row.draftDeleted === 'T',
+              publishedModuleId: pickString(row, ['publishedModuleId']),
+            }),
+          ),
+        )
+      : loadApiResourcesFromFilesystem(getPluginStorageAccess(context).filesystem);
+  void loading
+    .then((apiResources) => {
+      if (version !== apiResourceLoadVersion) return;
+      updateSnapshot({ apiResources, apiResourcesLoaded: true });
+      trimApiPermissionState(apiResources);
+    })
+    .catch(() => {
+      if (version !== apiResourceLoadVersion) return;
+      updateSnapshot({ apiResourcesLoaded: false });
+    });
 }
 
 interface BackendRequestOptions {
@@ -402,6 +404,7 @@ function normalizeRoleUsers(value: unknown): PermissionUser[] {
 }
 
 interface BackendRoleApiPowerState {
+  menuIds: string[];
   roleCode: string;
   fingerprint: string;
   apiIds: string[];
@@ -468,9 +471,15 @@ function normalizeRoleApiPowerState(
     ? record.powers.filter(isRecord)
     : extractRows(payload);
   const apiIds: string[] = [];
+  const menuIds: string[] = [];
   const scopes: PermissionRoleDataScope[] = [];
   const seenApiIds = new Set<string>();
   for (const row of powerRows) {
+    if (row.powerType === 'M') {
+      menuIds.push(pickString(row, ['optApiId']));
+      continue;
+    }
+    if (row.powerType !== 'A') throw new Error('权限类型无效，请完成数据库迁移。');
     const apiId = pickString(row, ['optApiId', 'apiId']);
     if (!apiId || seenApiIds.has(apiId)) {
       continue;
@@ -488,7 +497,7 @@ function normalizeRoleApiPowerState(
       rawScopeCodes,
     });
   }
-  return { roleCode, fingerprint, apiIds, scopes };
+  return { roleCode, fingerprint, apiIds, menuIds, scopes };
 }
 
 async function requestBackend<T>(
@@ -686,26 +695,7 @@ async function loadBackendPermissionState(context: PluginContext) {
       })),
     }));
 
-    const menuGrantResults = await Promise.allSettled(
-      flattenMenus(menus).map(async (menu) => {
-        const optApiId = `${menu.id}show`;
-        const payload = await requestBackend<unknown>(
-          context,
-          `/sys/power/rolePower/api/${encodeURIComponent(optApiId)}`,
-        );
-        const roleIds = extractRows(payload)
-          .map((row) => pickString(row, ['roleCode']))
-          .filter(Boolean);
-        return { menuId: menu.id, roleIds };
-      }),
-    );
-    if (version !== backendPermissionLoadVersion) {
-      return;
-    }
-
-    const menuRoleGrants: PermissionMenuRoleGrant[] = menuGrantResults.flatMap((result) =>
-      result.status === 'fulfilled' && result.value.roleIds.length > 0 ? [result.value] : [],
-    );
+    const menuRoleGrants: PermissionMenuRoleGrant[] = [];
 
     const roleApiPowerResults = await Promise.allSettled(
       roles.map(async (role) => {
@@ -731,6 +721,11 @@ async function loadBackendPermissionState(context: PluginContext) {
       const apiIds = manageableApiIds
         ? result.value.apiIds.filter((apiId) => manageableApiIds.has(apiId))
         : result.value.apiIds;
+      for (const menuId of result.value.menuIds) {
+        const grant = menuRoleGrants.find((item) => item.menuId === menuId);
+        if (grant) grant.roleIds.push(result.value.roleCode);
+        else menuRoleGrants.push({ menuId, roleIds: [result.value.roleCode] });
+      }
       apiGrants.push({
         roleId: result.value.roleCode,
         apiIds,

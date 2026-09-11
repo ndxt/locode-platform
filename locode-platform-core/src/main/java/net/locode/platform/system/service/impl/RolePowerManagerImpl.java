@@ -156,8 +156,9 @@ public class RolePowerManagerImpl implements RolePowerManager {
     }
 
     @Override
-    public List<RolePower> listRolePowersByOptApi(String optApiId) {
-        return rolePowerDao.listObjectsByProperties(Map.of("optApiId", optApiId, "powerType", RolePower.POWER_TYPE_API));
+    public List<RolePower> listRolePowersByTarget(String powerType, String optApiId) {
+        getPowerApplication(powerType, optApiId);
+        return rolePowerDao.listObjectsByProperties(Map.of("optApiId", optApiId, "powerType", powerType));
     }
 
     @Override

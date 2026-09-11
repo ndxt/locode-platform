@@ -268,7 +268,6 @@ export interface LocodeMenuOperationPreview {
     menuIds: string[];
     pageIds: string[];
     apiIds: string[];
-    hiddenApiIds: string[];
   };
 }
 

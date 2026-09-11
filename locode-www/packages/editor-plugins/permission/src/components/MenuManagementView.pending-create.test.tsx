@@ -431,18 +431,12 @@ describe('MenuManagementView pending menu create', () => {
         preModuleId: 'app-1',
       }),
     );
-    const draftPost = findBackendCall(request, '/dde/info/draft', 'POST');
-    expect(draftPost?.[1]?.body).toEqual(
-      expect.objectContaining({
-        optName: '库存菜单菜单权限',
-        extProps: expect.objectContaining({ params: [] }),
-      }),
-    );
+    expect(findBackendCall(request, '/dde/info/draft', 'POST')).toBeUndefined();
     expect(
       request.mock.calls.some(
         ([path]) => typeof path === 'string' && path.startsWith('/dde/info/publish/'),
       ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it('creates a child menu with the parent module id as preModuleId', async () => {

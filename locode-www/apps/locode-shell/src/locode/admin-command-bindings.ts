@@ -1834,7 +1834,7 @@ export function createLocodeAdminCommandBindings({
       const p = payload as Record<string, unknown>;
       const topUnit = databaseHostTopUnit || String(p.topUnit ?? '');
       return locodeDatabaseApiClient.request(
-        `/sys/power/rolePower/${p.roleCode ?? ''}/${p.optApiId ?? ''}`,
+        `/sys/power/rolePower/${encodeURIComponent(String(p.roleCode ?? ''))}/${encodeURIComponent(String(p.powerType ?? ''))}/${encodeURIComponent(String(p.optApiId ?? ''))}`,
         {
           method: 'DELETE',
           ...(topUnit ? { query: { topUnit } } : {}),
@@ -1852,6 +1852,7 @@ export function createLocodeAdminCommandBindings({
           method: 'PUT',
           body: {
             managedApiIds: p.managedApiIds,
+            managedModuleIds: p.managedModuleIds,
             powers: p.powers,
             expectedFingerprint: p.expectedFingerprint,
           },

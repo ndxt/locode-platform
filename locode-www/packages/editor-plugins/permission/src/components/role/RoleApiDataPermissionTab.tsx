@@ -6,6 +6,8 @@ import { DataScopeEditForm } from '../datascope/DataScopeEditForm';
 import { refreshDataScopeOptions } from '../permission-state';
 import type {
   PermissionApiResource,
+  PermissionMenuItem,
+  PermissionMenuRoleGrant,
   PermissionDataScopeMode,
   PermissionDataScopeOption,
   PermissionDataScopeRecord,
@@ -17,6 +19,9 @@ import type {
 interface RoleApiDataPermissionTabProps {
   context: PluginContext;
   role: PermissionRole;
+  menus: PermissionMenuItem[];
+  menuRoleGrants: PermissionMenuRoleGrant[];
+  apiResourcesLoaded: boolean;
   apiResources: PermissionApiResource[];
   apiGrants: PermissionRoleApiGrant[];
   dataScopes: PermissionRoleDataScope[];
@@ -25,7 +30,11 @@ interface RoleApiDataPermissionTabProps {
   dataScopeOptionsError?: string;
   onRetryDataScopeOptions?: () => void;
   onOpenDataScopeDefinition?: () => void;
-  onSave: (apiIds: string[], dataScopes: PermissionRoleDataScope[]) => void | Promise<void>;
+  onSave: (
+    apiIds: string[],
+    dataScopes: PermissionRoleDataScope[],
+    menuIds: string[],
+  ) => void | Promise<void>;
 }
 
 const DATA_SCOPE_MODES: Array<{
@@ -33,22 +42,22 @@ const DATA_SCOPE_MODES: Array<{
   value: PermissionDataScopeMode;
   description: string;
 }> = [
-    {
-      label: '全部数据',
-      value: 'all',
-      description: '显式保存为 all，可访问授权接口下的全部业务数据。',
-    },
-    {
-      label: '不启用',
-      value: 'none',
-      description: '保存为空，数据范围过滤不生效（接口放开）。',
-    },
-    {
-      label: '指定数据范围',
-      value: 'scopes',
-      description: '从应用内已定义的数据范围中选择，多个范围取并集。',
-    },
-  ];
+  {
+    label: '全部数据',
+    value: 'all',
+    description: '显式保存为 all，可访问授权接口下的全部业务数据。',
+  },
+  {
+    label: '不启用',
+    value: 'none',
+    description: '保存为空，数据范围过滤不生效（接口放开）。',
+  },
+  {
+    label: '指定数据范围',
+    value: 'scopes',
+    description: '从应用内已定义的数据范围中选择，多个范围取并集。',
+  },
+];
 
 function getRoleApiIds(grants: PermissionRoleApiGrant[], roleId: string): string[] {
   return grants.find((grant) => grant.roleId === roleId)?.apiIds ?? [];
@@ -83,6 +92,9 @@ function buildRoleDataScopeDrafts(
 export function RoleApiDataPermissionTab({
   context,
   role,
+  menus,
+  menuRoleGrants,
+  apiResourcesLoaded,
   apiResources,
   apiGrants,
   dataScopes,
@@ -92,6 +104,21 @@ export function RoleApiDataPermissionTab({
   onOpenDataScopeDefinition,
   onSave,
 }: RoleApiDataPermissionTabProps) {
+  const [checkedMenuIds, setCheckedMenuIds] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    setCheckedMenuIds(
+      new Set(
+        menuRoleGrants
+          .filter((grant) => grant.roleIds.includes(role.id))
+          .map((grant) => grant.menuId),
+      ),
+    );
+  }, [menuRoleGrants, role.id]);
+  const modules = useMemo(() => {
+    const flatten = (items: PermissionMenuItem[]): PermissionMenuItem[] =>
+      items.flatMap((item) => [item, ...flatten(item.children ?? [])]);
+    return new Map(flatten(menus).map((menu) => [menu.id, menu]));
+  }, [menus]);
   const [keyword, setKeyword] = useState('');
   const [checkedApiIds, setCheckedApiIds] = useState<Set<string>>(
     () => new Set(getRoleApiIds(apiGrants, role.id)),
@@ -132,11 +159,16 @@ export function RoleApiDataPermissionTab({
   );
   const groupedResources = useMemo(() => {
     const groups = new Map<string, PermissionApiResource[]>();
+    for (const [id, menu] of modules) {
+      if (!normalizedKeyword || menu.name.toLowerCase().includes(normalizedKeyword))
+        groups.set(id, []);
+    }
     for (const resource of filteredResources) {
-      groups.set(resource.group, [...(groups.get(resource.group) ?? []), resource]);
+      const id = resource.moduleId || '';
+      groups.set(id, [...(groups.get(id) ?? []), resource]);
     }
     return [...groups.entries()];
-  }, [filteredResources]);
+  }, [filteredResources, modules, normalizedKeyword]);
   const selectedResource = useMemo(
     () => apiResources.find((resource) => resource.id === selectedApiId),
     [apiResources, selectedApiId],
@@ -231,24 +263,40 @@ export function RoleApiDataPermissionTab({
           <span>已选 {checkedApiIds.size} 个接口</span>
         </div>
         <div className="permission-role-api-list">
-          {groupedResources.length === 0 ? (
-            <Empty description="没有可授权的接口文件。" />
-          ) : null}
+          {!apiResourcesLoaded && <p role="alert">接口清单尚未完整加载，请刷新后再保存权限。</p>}
+          {groupedResources.length === 0 ? <Empty description="没有可授权的接口文件。" /> : null}
           {groupedResources.map(([group, resources]) => {
             const checkedCount = resources.filter((resource) =>
               checkedApiIds.has(resource.id),
             ).length;
-            const checked = checkedCount === resources.length;
+            const checked = resources.length > 0 && checkedCount === resources.length;
             const indeterminate = checkedCount > 0 && !checked;
             return (
               <div key={group} className="permission-role-api-group">
                 <div className="permission-role-api-group__head">
                   <Checkbox
+                    aria-label="全选接口"
+                    disabled={resources.length === 0}
                     checked={checked}
                     indeterminate={indeterminate}
                     onChange={(event) => toggleGroup(resources, event.target.checked)}
                   />
-                  <strong>{group}</strong>
+                  <strong>{modules.get(group)?.name || '未分类模块'}</strong>
+                  {modules.get(group)?.visible && (
+                    <Checkbox
+                      checked={checkedMenuIds.has(group)}
+                      onChange={(event) =>
+                        setCheckedMenuIds((previous) => {
+                          const next = new Set(previous);
+                          if (event.target.checked) next.add(group);
+                          else next.delete(group);
+                          return next;
+                        })
+                      }
+                    >
+                      菜单可见
+                    </Checkbox>
+                  )}
                   <span>
                     {checkedCount}/{resources.length}
                   </span>
@@ -260,8 +308,9 @@ export function RoleApiDataPermissionTab({
                       key={resource.id}
                       role="button"
                       tabIndex={0}
-                      className={`permission-role-api-row ${selected ? 'permission-role-api-row--selected' : ''
-                        }`}
+                      className={`permission-role-api-row ${
+                        selected ? 'permission-role-api-row--selected' : ''
+                      }`}
                       onClick={() => setSelectedApiId(resource.id)}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') {
@@ -316,8 +365,9 @@ export function RoleApiDataPermissionTab({
           {DATA_SCOPE_MODES.map((option) => (
             <div
               key={option.value}
-              className={`permission-role-data-option ${scopeMode === option.value ? 'permission-role-data-option--selected' : ''
-                }`}
+              className={`permission-role-data-option ${
+                scopeMode === option.value ? 'permission-role-data-option--selected' : ''
+              }`}
             >
               <label className="permission-role-data-option__label">
                 <input
@@ -368,9 +418,7 @@ export function RoleApiDataPermissionTab({
                           onChange={() => toggleScopeCode(optionItem.code)}
                           style={{ flex: 'auto' }}
                         >
-                          <span title={optionItem.memo || optionItem.code}>
-                            {optionItem.name}
-                          </span>
+                          <span title={optionItem.memo || optionItem.code}>{optionItem.name}</span>
                         </Checkbox>
                         <Tooltip title="修改数据范围">
                           <Button
@@ -403,7 +451,7 @@ export function RoleApiDataPermissionTab({
         </div>
         <Button
           type="primary"
-          disabled={scopeMode === 'scopes' && scopeCodes.length === 0}
+          disabled={!apiResourcesLoaded || (scopeMode === 'scopes' && scopeCodes.length === 0)}
           onClick={() => {
             const nextApiIds = [...checkedApiIds];
             onSave(
@@ -418,10 +466,11 @@ export function RoleApiDataPermissionTab({
                   scopeCodes: scope.mode === 'scopes' ? [...scope.scopeCodes] : [],
                 };
               }),
+              [...checkedMenuIds],
             );
           }}
         >
-          保存接口数据权限
+          保存功能与接口权限
         </Button>
 
         <DataScopeEditForm

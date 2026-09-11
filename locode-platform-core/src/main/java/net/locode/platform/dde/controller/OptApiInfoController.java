@@ -50,6 +50,16 @@ public class OptApiInfoController extends ResourceBaseController {
     @Autowired
     private ModuleManager moduleManager;
 
+    @GetMapping("/application/{applicationId}/permissions")
+    @WrapUpResponseBody
+    @Operation(summary = "查询应用完整接口权限清单")
+    public JSONArray listPermissionInventory(@PathVariable String applicationId,
+            HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, user.getUserCode());
+        return optApiInfoManager.listPermissionInventory(applicationId);
+    }
+
     @Operation(summary = "获取租户api接口树，用于全局角色定义")
     @GetMapping("/apiTree/{topUnit}")
     @WrapUpResponseBody

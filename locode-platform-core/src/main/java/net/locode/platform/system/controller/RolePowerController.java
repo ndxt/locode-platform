@@ -7,9 +7,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
-import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.po.RolePower;
-import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -52,9 +50,6 @@ public class RolePowerController extends BaseController {
 
     @Autowired
     private ApplicationManager applicationManager;
-
-    @Autowired
-    private OptApiInfoManager optApiInfoManager;
 
     private void checkUserEditRolePower(String topUnit, String applicationId, UserInfo userInfo){
         if(SecurityMetadata.isTenantAdmin(topUnit, userInfo.getUserCode())  ||
@@ -203,19 +198,16 @@ public class RolePowerController extends BaseController {
         return rolePowerManager.listRolePowersByRole(topUnit, roleCode);
     }
 
-    @GetMapping("/rolePower/api/{optApiId}")
+    @GetMapping("/rolePower/target/{powerType}/{optApiId}")
     @WrapUpResponseBody
-    @Operation(summary = "查询接口的所有角色权限")
-    public List<RolePower>  listRolePowersByOptApi(@PathVariable String optApiId, HttpServletRequest request) {
+    @Operation(summary = "查询接口或模块的所有角色权限")
+    public List<RolePower> listRolePowersByTarget(@PathVariable String powerType,
+            @PathVariable String optApiId, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        OptApiInfo optApiInfo = optApiInfoManager.getOptApiInfo(optApiId);
-        if(optApiInfo == null){
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
-                    I18nSupport.getMessage("dde.604.api_not_found", optApiId));
-        }
-        SecurityMetadata.assertAdminOrDeveloper(optApiInfo.getTopUnit(),
-                optApiInfo.getApplicationId(), currentUser.getUserCode());
-        return rolePowerManager.listRolePowersByOptApi(optApiId);
+        ApplicationInfo application = rolePowerManager.getPowerApplication(powerType, optApiId);
+        SecurityMetadata.assertAdminOrDeveloper(application.getTopUnit(),
+                application.getApplicationId(), currentUser.getUserCode());
+        return rolePowerManager.listRolePowersByTarget(powerType, optApiId);
     }
 
     @GetMapping("/rolePower/{roleCode}/application/{applicationId}")

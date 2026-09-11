@@ -8081,7 +8081,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         optApiId: remoteId,
         optName: getNodeName(node, content),
         applicationId: this.options.applicationId,
-        moduleId: getLocodeFileModuleId(this.options.applicationId),
+        ...(gatewayDocument?.meta?.moduleId ? { moduleId: gatewayDocument.meta.moduleId } : {}),
         ...(topUnit ? { topUnit } : {}),
         dataOptDescJson: gatewayDocument ? gatewayDocumentToBackendFlow(gatewayDocument) : content,
         ...(gatewayDocument
@@ -8578,7 +8578,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       optApiId: remoteId,
       optName: getNodeName(node, content),
       applicationId: this.options.applicationId,
-      moduleId: getLocodeFileModuleId(this.options.applicationId),
+      ...(gatewayDocument?.meta?.moduleId ? { moduleId: gatewayDocument.meta.moduleId } : {}),
       ...(topUnit ? { topUnit } : {}),
       dataOptDescJson: gatewayDocument ? gatewayDocumentToBackendFlow(gatewayDocument) : content,
       ...(schemaProps ? { schemaProps } : {}),

@@ -92,3 +92,7 @@ API/Gateway 节点属性规范见 [`docs/active/setter-conditional-dependency-sp
 宿主通过 `createGatewayPlugin(historyStore?)` 注入工作区拥有的 `GatewayHistoryStore`，不扩展通用 PluginContext。宿主订阅真实打开的文件集合并在关闭/退出时释放缓存；切换标签保留 100 步历史，关闭后的旧写入租约失效。独立 `GatewayEditor` 未注入 store 时，历史随组件生命周期释放。不同工作区或文件切换会重新挂载文件编辑器，语言变化不重置历史缓存。
 
 查询节点元数据只依赖 nodeId/tableId 关系、文档和命令上下文。同一表在一轮加载中合并请求，过期结果被忽略；坐标、尺寸和选中状态更新不触发查询。连线纯选中只更新画布，真实连线修改才提交文档；拖动仍使用交互批次维护撤销。
+
+## 接口归属模块
+
+`GatewayDocumentMeta.moduleId` 表示接口在权限设置中的业务模块归属。配置面板通过 PluginContext backend 读取当前应用模块；空值由后端解析为通用模块。后端草稿的 moduleId 回填此字段，文件目录调整不改变模块归属。

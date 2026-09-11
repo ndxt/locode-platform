@@ -138,6 +138,8 @@ export interface GatewayBranchCondition {
 }
 
 export interface GatewayDocumentMeta {
+  /** 接口权限分组；为空时由后端使用应用通用模块。 */
+  moduleId?: string;
   taskType: GatewayTaskType;
   routeUrl: string;
   taskCron?: string | undefined;
