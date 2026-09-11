@@ -619,9 +619,6 @@ export function ScenarioRuntimeView({
   const createActionDebugController = usePageDebugStore(
     (state) => state.createActionDebugController,
   );
-  const bindRuntime = usePageDebugStore((state) => state.bindRuntime);
-  const unbindRuntime = usePageDebugStore((state) => state.unbindRuntime);
-  const updateRuntimeSnapshot = usePageDebugStore((state) => state.updateRuntimeSnapshot);
   const supportsScopedMessage = typeof antd.message.useMessage === 'function';
   const supportsScopedNotification = typeof antd.notification.useNotification === 'function';
   const [messageApi, messageContextHolder] = supportsScopedMessage
@@ -663,29 +660,99 @@ export function ScenarioRuntimeView({
     [createActionDebugController, runtimeFileId],
   );
 
-  // ----- Runtime selection: design mode uses inert runtime -----
-  const designRuntime = useDesignRuntime(schema);
-  const fullRuntime = usePageRuntime(
-    schema,
-    designMode
-      ? {}
-      : {
-          message: messageApi,
-          notification: notificationApi,
-          getPopupContainer,
-          nestedModuleRegistry: nestedModuleRegistryRef.current,
-          ...(debugActive
-            ? {
-                onActionDebugEvent: handleRuntimeActionDebugEvent,
-                actionDebugController,
-              }
-            : {}),
-          gatewayLoader,
-          ...(gatewayExecutor ? { gatewayExecutor } : {}),
-          ...(mockParams ? { params: mockParams } : {}),
-        },
+  const RuntimeBoundary = designMode ? DesignRuntimeBoundary : LiveRuntimeBoundary;
+  return (
+    <RuntimeBoundary
+      schema={schema}
+      options={{
+        message: messageApi,
+        notification: notificationApi,
+        getPopupContainer,
+        nestedModuleRegistry: nestedModuleRegistryRef.current,
+        ...(debugActive
+          ? { onActionDebugEvent: handleRuntimeActionDebugEvent, actionDebugController }
+          : {}),
+        gatewayLoader,
+        ...(gatewayExecutor ? { gatewayExecutor } : {}),
+        ...(mockParams ? { params: mockParams } : {}),
+      }}
+    >
+      {(runtime) => (
+        <ScenarioRuntimeContent
+          {...{
+            schema,
+            surface,
+            gatewayLoader,
+            gatewayExecutor,
+            fileLoader,
+            fileId,
+            activeSubviewTreeId,
+            forcedOpenDialogId,
+            systemPickerFetcher,
+            topUnit,
+            designMode,
+          }}
+          debugActive={debugActive && !designMode}
+          runtime={runtime}
+          getPopupContainer={getPopupContainer}
+          setPageRoot={setPageRoot}
+          nestedModuleRegistry={nestedModuleRegistryRef.current}
+          messageContextHolder={messageContextHolder}
+          notificationContextHolder={notificationContextHolder}
+        />
+      )}
+    </RuntimeBoundary>
   );
-  const runtime = designMode ? designRuntime : fullRuntime;
+}
+
+type RuntimeBoundaryProps = {
+  schema: PageSchema;
+  options: Parameters<typeof usePageRuntime>[1];
+  children: (runtime: ReturnType<typeof usePageRuntime>) => React.ReactNode;
+};
+
+function DesignRuntimeBoundary({ schema, children }: RuntimeBoundaryProps) {
+  const runtime = useDesignRuntime(schema);
+  return children(runtime);
+}
+
+function LiveRuntimeBoundary({ schema, options, children }: RuntimeBoundaryProps) {
+  const runtime = usePageRuntime(schema, options);
+  return children(runtime);
+}
+
+function ScenarioRuntimeContent({
+  schema,
+  surface,
+  gatewayLoader,
+  gatewayExecutor,
+  fileLoader,
+  fileId,
+  debugActive,
+  activeSubviewTreeId,
+  forcedOpenDialogId,
+  systemPickerFetcher = globalThis.fetch,
+  topUnit,
+  designMode,
+  runtime,
+  getPopupContainer,
+  setPageRoot,
+  nestedModuleRegistry,
+  messageContextHolder,
+  notificationContextHolder,
+}: { [K in keyof ScenarioRuntimeViewProps]: ScenarioRuntimeViewProps[K] | undefined } & {
+  schema: PageSchema;
+  runtime: ReturnType<typeof usePageRuntime>;
+  getPopupContainer: (triggerNode?: HTMLElement) => HTMLElement;
+  setPageRoot: (element: HTMLElement | null) => void;
+  nestedModuleRegistry: Map<string, NestedModuleInvoker>;
+  messageContextHolder: React.ReactNode;
+  notificationContextHolder: React.ReactNode;
+}) {
+  const runtimeFileId = fileId ?? schema.id ?? 'page-runtime';
+  const bindRuntime = usePageDebugStore((state) => state.bindRuntime);
+  const unbindRuntime = usePageDebugStore((state) => state.unbindRuntime);
+  const updateRuntimeSnapshot = usePageDebugStore((state) => state.updateRuntimeSnapshot);
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
   const schemaRef = useRef(schema);
@@ -765,13 +832,14 @@ export function ScenarioRuntimeView({
     <SystemPickerRuntimeProvider fetcher={systemPickerFetcher} topUnit={topUnit}>
       <ShenbiPage
         schema={schema}
+        fileId={fileId}
         resolver={resolver}
         runtime={runtime}
         compiledBody={compiledBody}
         compiledDialogs={compiledDialogs as any}
         onRootReady={setPageRoot}
         mode={designMode ? 'design' : 'runtime'}
-        nestedModuleRegistry={nestedModuleRegistryRef.current}
+        nestedModuleRegistry={nestedModuleRegistry}
         {...(fileLoader ? { fileLoader } : {})}
         {...(gatewayLoader ? { gatewayLoader } : {})}
         {...(gatewayExecutor ? { gatewayExecutor } : {})}

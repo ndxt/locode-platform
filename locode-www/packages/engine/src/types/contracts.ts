@@ -145,6 +145,8 @@ export interface RuntimeRouterAdapter {
 }
 
 export interface ShenbiContextValue {
+  /** Ancestor file IDs for bounded nested Model rendering. */
+  modelFileChain?: readonly string[];
   runtime: PageRuntime;
   resolver: ComponentResolver;
   /**

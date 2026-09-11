@@ -141,7 +141,42 @@ const ALL_STORE_NAMES = [
   SEARCH_INDEX_STORE,
 ] as const;
 
+async function readCursorBatch(
+  db: IDBDatabase,
+  storeName: string,
+  after?: IDBValidKey,
+): Promise<Array<{ key: IDBValidKey; value: unknown }>> {
+  return await tx(
+    db,
+    storeName,
+    'readonly',
+    (transaction) =>
+      new Promise((resolve, reject) => {
+        const batch: Array<{ key: IDBValidKey; value: unknown }> = [];
+        const request = transaction
+          .objectStore(storeName)
+          .openCursor(after === undefined ? undefined : IDBKeyRange.lowerBound(after, true));
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) {
+            resolve(batch);
+            return;
+          }
+          batch.push({ key: cursor.primaryKey, value: cursor.value });
+          if (batch.length === 100) resolve(batch);
+          else cursor.continue();
+        };
+        request.onerror = () => reject(request.error);
+      }),
+  );
+}
+
 export interface IndexedDBFileSystemAdapterOptions {
+  /** Optional host-owned digest format migration; runs in bounded cursor transactions. */
+  syncDigestMigration?: {
+    version: string;
+    normalize: (value: string | undefined) => string | undefined;
+  };
   /** Tenant/user scope. It is hashed before becoming part of the browser database name. */
   scopeKey?: string | undefined;
 }
@@ -431,9 +466,18 @@ export class IndexedDBFileSystemAdapter
     const cached = this.dbCache.get(name);
     if (cached) return await cached;
     const promise = openDB(name)
-      .then((db) => {
+      .then(async (db) => {
         this.dbInstances.add(db);
-        return db;
+        try {
+          if (this.options.scopeKey?.trim())
+            await this.ensureScopeIdentity(db, this.options.scopeKey.trim());
+          await this.compactSyncDigests(db);
+          return db;
+        } catch (error) {
+          db.close();
+          this.dbInstances.delete(db);
+          throw error;
+        }
       })
       .catch((error) => {
         this.dbCache.delete(name);
@@ -441,6 +485,77 @@ export class IndexedDBFileSystemAdapter
       });
     this.dbCache.set(name, promise);
     return await promise;
+  }
+
+  private normalizeSyncState(state: WorkspaceFileSyncState): WorkspaceFileSyncState {
+    const migration = this.options.syncDigestMigration;
+    if (!migration) return state;
+    return {
+      ...state,
+      ...(state.lastSyncedDigest
+        ? { lastSyncedDigest: migration.normalize(state.lastSyncedDigest) }
+        : {}),
+      ...(state.lastPublishedDigest
+        ? { lastPublishedDigest: migration.normalize(state.lastPublishedDigest) }
+        : {}),
+    };
+  }
+
+  private async compactSyncDigests(db: IDBDatabase): Promise<void> {
+    const migration = this.options.syncDigestMigration;
+    if (!migration) return;
+    const key = `sync-digest-migration:${migration.version}`;
+    let done = false;
+    while (!done) {
+      await tx<void>(
+        db,
+        [SYNC_STATE_STORE, WORKSPACE_META_STORE],
+        'readwrite',
+        (transaction) =>
+          new Promise<void>((resolve, reject) => {
+            const meta = transaction.objectStore(WORKSPACE_META_STORE);
+            const progress = meta.get(key);
+            progress.onsuccess = () => {
+              const value = progress.result?.value as
+                | { done?: boolean; lastKey?: IDBValidKey }
+                | undefined;
+              if (value?.done) {
+                done = true;
+                resolve();
+                return;
+              }
+              const request = transaction
+                .objectStore(SYNC_STATE_STORE)
+                .openCursor(
+                  value?.lastKey !== undefined
+                    ? IDBKeyRange.lowerBound(value.lastKey, true)
+                    : undefined,
+                );
+              let count = 0;
+              request.onsuccess = () => {
+                const cursor = request.result;
+                if (!cursor) {
+                  done = true;
+                  meta.put({ key, value: { done: true }, updatedAt: Date.now() });
+                  resolve();
+                  return;
+                }
+                try {
+                  cursor.update(this.normalizeSyncState(cursor.value));
+                  meta.put({ key, value: { lastKey: cursor.primaryKey }, updatedAt: Date.now() });
+                  if (++count < 100) cursor.continue();
+                  else resolve();
+                } catch (error) {
+                  transaction.abort();
+                  reject(error);
+                }
+              };
+              request.onerror = () => reject(request.error);
+            };
+            progress.onerror = () => reject(progress.error);
+          }),
+      );
+    }
   }
 
   async initialize(projectId: string): Promise<void> {
@@ -522,36 +637,69 @@ export class IndexedDBFileSystemAdapter
           } satisfies WorkspaceMetaRecord),
         );
       };
-      if (targetNodes.length > 0) {
+      const copying = await tx<WorkspaceMetaRecord | undefined>(
+        targetDb,
+        WORKSPACE_META_STORE,
+        'readonly',
+        (transaction) =>
+          getByKey(
+            transaction.objectStore(WORKSPACE_META_STORE),
+            `${LEGACY_SCOPE_MIGRATION_META_KEY}:progress`,
+          ),
+      );
+      if (targetNodes.length > 0 && !copying) {
         await markMigrationComplete();
         return;
       }
 
       const legacyDb = await openDB(dbName(projectId));
       try {
-        const snapshots = await Promise.all(
-          ALL_STORE_NAMES.map(async (storeName) => {
-            if (!legacyDb.objectStoreNames.contains(storeName)) return [storeName, []] as const;
-            const values = await tx<unknown[]>(legacyDb, storeName, 'readonly', (transaction) =>
-              getAll<unknown>(transaction.objectStore(storeName)),
-            );
-            return [storeName, values] as const;
-          }),
+        // Persist progress with each batch, so partial copies can resume after reload.
+        const progressKey = `${LEGACY_SCOPE_MIGRATION_META_KEY}:progress`;
+        const progress = await tx<WorkspaceMetaRecord | undefined>(
+          targetDb,
+          WORKSPACE_META_STORE,
+          'readonly',
+          (transaction) => getByKey(transaction.objectStore(WORKSPACE_META_STORE), progressKey),
         );
-        if (snapshots.every(([, values]) => values.length === 0)) {
-          await markMigrationComplete();
-          return;
+        const saved = progress?.value as { storeIndex: number; lastKey?: IDBValidKey } | undefined;
+        for (
+          let storeIndex = saved?.storeIndex ?? 0;
+          storeIndex < ALL_STORE_NAMES.length;
+          storeIndex++
+        ) {
+          const storeName = ALL_STORE_NAMES[storeIndex]!;
+          if (!legacyDb.objectStoreNames.contains(storeName)) continue;
+          let lastKey = storeIndex === saved?.storeIndex ? saved.lastKey : undefined;
+          while (true) {
+            const batch = await readCursorBatch(legacyDb, storeName, lastKey);
+            if (batch.length === 0) break;
+            const transaction = targetDb.transaction(
+              [...new Set([storeName, WORKSPACE_META_STORE])],
+              'readwrite',
+            );
+            const store = transaction.objectStore(storeName);
+            for (const entry of batch) {
+              if (
+                storeName === WORKSPACE_META_STORE &&
+                (entry.key === SCOPE_IDENTITY_META_KEY ||
+                  String(entry.key).startsWith('legacy-scope-migration:') ||
+                  String(entry.key).startsWith('sync-digest-migration:'))
+              )
+                continue;
+              store.put(
+                storeName === SYNC_STATE_STORE
+                  ? this.normalizeSyncState(entry.value as WorkspaceFileSyncState)
+                  : entry.value,
+              );
+            }
+            lastKey = batch[batch.length - 1]!.key;
+            transaction
+              .objectStore(WORKSPACE_META_STORE)
+              .put({ key: progressKey, value: { storeIndex, lastKey }, updatedAt: Date.now() });
+            await waitForTransaction(transaction, 'IndexedDB legacy workspace migration failed');
+          }
         }
-        const stores = snapshots
-          .map(([storeName]) => storeName)
-          .filter((storeName) => targetDb.objectStoreNames.contains(storeName));
-        const transaction = targetDb.transaction(stores, 'readwrite');
-        for (const [storeName, values] of snapshots) {
-          if (!targetDb.objectStoreNames.contains(storeName)) continue;
-          const store = transaction.objectStore(storeName);
-          for (const value of values) store.put(cloneJsonValue(value));
-        }
-        await waitForTransaction(transaction, 'IndexedDB legacy workspace migration failed');
         await markMigrationComplete();
       } finally {
         legacyDb.close();
@@ -1710,7 +1858,7 @@ export class IndexedDBFileSystemAdapter
   async putFileSyncState(projectId: string, state: WorkspaceFileSyncState): Promise<void> {
     const db = await this.getDB(projectId);
     await tx<void>(db, SYNC_STATE_STORE, 'readwrite', (transaction) =>
-      putRecord(transaction.objectStore(SYNC_STATE_STORE), state),
+      putRecord(transaction.objectStore(SYNC_STATE_STORE), this.normalizeSyncState(state)),
     );
   }
 

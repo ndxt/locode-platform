@@ -1,7 +1,11 @@
+import { compactDraftDigests } from './draft-digest';
 import type { FileType } from '@shenbi/editor-core';
 
 const DB_NAME = 'locode-draft-links';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
+const METADATA_STORE = 'draft_link_metadata';
+const PROGRESS_STORE = 'draft_link_migrations';
+const BATCH_SIZE = 100;
 const STORE_NAME = 'draft_links';
 const LEGACY_MIGRATION_MARKER_FILE_ID = '__locode_legacy_scope_migration_v1__';
 
@@ -23,6 +27,24 @@ export interface LocodeDraftLink {
   lastRemoteUpdatedAt?: number | undefined;
   createdAt?: string | undefined;
   updatedAt?: string | undefined;
+}
+
+export type LocodeDraftLinkMetadata = Pick<
+  LocodeDraftLink,
+  'projectId' | 'fileId' | 'fileType' | 'remoteId' | 'syncStatus' | 'visibility'
+>;
+
+function metadata(link: StoredLocodeDraftLink) {
+  return {
+    key: link.key,
+    projectId: link.projectId,
+    logicalProjectId: link.logicalProjectId,
+    fileId: link.fileId,
+    fileType: link.fileType,
+    remoteId: link.remoteId,
+    syncStatus: link.syncStatus,
+    visibility: link.visibility,
+  };
 }
 
 interface StoredLocodeDraftLink extends LocodeDraftLink {
@@ -136,6 +158,18 @@ function openDB(): Promise<IDBDatabase> {
       } else {
         store = request.transaction!.objectStore(STORE_NAME);
       }
+      if (!db.objectStoreNames.contains(METADATA_STORE)) {
+        db.createObjectStore(METADATA_STORE, { keyPath: 'key' }).createIndex(
+          'by-project',
+          'projectId',
+        );
+      }
+      if (!db.objectStoreNames.contains(PROGRESS_STORE)) {
+        db.createObjectStore(PROGRESS_STORE, { keyPath: 'key' });
+      }
+      if (!store.indexNames.contains('by-project-key')) {
+        store.createIndex('by-project-key', ['projectId', 'key']);
+      }
       if (!store.indexNames.contains('by-project')) {
         store.createIndex('by-project', 'projectId', { unique: false });
       }
@@ -165,7 +199,10 @@ function tx<T>(
   fn: (store: IDBObjectStore) => IDBRequest<T>,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, mode);
+    const transaction = db.transaction(
+      mode === 'readwrite' ? [STORE_NAME, METADATA_STORE] : STORE_NAME,
+      mode,
+    );
     const store = transaction.objectStore(STORE_NAME);
     const request = fn(store);
     let result: T;
@@ -183,6 +220,7 @@ function normalizeLink(link: StoredLocodeDraftLink | undefined): LocodeDraftLink
   if (!link || link.fileId === LEGACY_MIGRATION_MARKER_FILE_ID) {
     return undefined;
   }
+  link = compactDraftDigests(link);
   return {
     projectId: link.logicalProjectId ?? link.projectId,
     fileId: link.fileId,
@@ -207,6 +245,117 @@ function normalizeLink(link: StoredLocodeDraftLink | undefined): LocodeDraftLink
   };
 }
 
+interface MigrationProgress {
+  key: string;
+  lastKey?: string;
+  done?: boolean;
+}
+
+/** Each cursor transaction retains at most one full record and commits at most 100. */
+async function runProjectBatches(
+  db: IDBDatabase,
+  projectId: string,
+  progressKey: string,
+  visit: (transaction: IDBTransaction, link: StoredLocodeDraftLink) => void,
+  shouldStart?: () => Promise<boolean>,
+): Promise<void> {
+  let initial: MigrationProgress | undefined = await new Promise((resolve, reject) => {
+    const request = db.transaction(PROGRESS_STORE).objectStore(PROGRESS_STORE).get(progressKey);
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  if (initial?.done) return;
+  if (!initial && shouldStart && !(await shouldStart())) {
+    initial = { key: progressKey, done: true };
+  }
+  let done = false;
+  while (!done) {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction([STORE_NAME, METADATA_STORE, PROGRESS_STORE], 'readwrite');
+      const progressStore = transaction.objectStore(PROGRESS_STORE);
+      const progressRequest = progressStore.get(progressKey);
+      progressRequest.onsuccess = () => {
+        const progress: MigrationProgress | undefined = progressRequest.result ?? initial;
+        if (progress?.done) {
+          done = true;
+          progressStore.put(progress);
+          return;
+        }
+        const range = IDBKeyRange.bound(
+          progress?.lastKey ? [projectId, progress.lastKey] : [projectId],
+          [projectId, []],
+          Boolean(progress?.lastKey),
+          true,
+        );
+        const request = transaction
+          .objectStore(STORE_NAME)
+          .index('by-project-key')
+          .openCursor(range);
+        let count = 0;
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) {
+            done = true;
+            progressStore.put({ key: progressKey, done: true });
+            return;
+          }
+          const link = cursor.value as StoredLocodeDraftLink;
+          try {
+            if (link.fileId !== LEGACY_MIGRATION_MARKER_FILE_ID) visit(transaction, link);
+            progressStore.put({ key: progressKey, lastKey: link.key });
+            if (++count < BATCH_SIZE) cursor.continue();
+          } catch (error) {
+            transaction.abort();
+            reject(error);
+          }
+        };
+      };
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () =>
+        reject(transaction.error ?? new Error('Draft link migration aborted'));
+    });
+  }
+}
+
+async function prepareLinks(projectId: string, scopeKey?: string): Promise<IDBDatabase> {
+  await ensureScopedMigration(projectId, scopeKey);
+  const db = await openDB();
+  const id = storageProjectId(projectId, scopeKey);
+  await runProjectBatches(db, id, `digest:${id}`, (transaction, link) => {
+    const compact = compactDraftDigests(link);
+    transaction.objectStore(STORE_NAME).put(compact);
+    transaction.objectStore(METADATA_STORE).put(metadata(compact));
+  });
+  return db;
+}
+
+export async function listLocodeDraftLinkMetadata(
+  projectId: string,
+  scopeKey?: string,
+): Promise<LocodeDraftLinkMetadata[]> {
+  const db = await prepareLinks(projectId, scopeKey);
+  return await new Promise((resolve, reject) => {
+    const request = db
+      .transaction(METADATA_STORE)
+      .objectStore(METADATA_STORE)
+      .index('by-project')
+      .getAll(storageProjectId(projectId, scopeKey));
+    request.onsuccess = () =>
+      resolve(
+        request.result.map((link) => ({
+          projectId: link.logicalProjectId ?? link.projectId,
+          fileId: link.fileId,
+          fileType: link.fileType,
+          remoteId: link.remoteId,
+          syncStatus: link.syncStatus,
+          ...(link.visibility ? { visibility: link.visibility } : {}),
+        })),
+      );
+    request.onerror = () => reject(request.error);
+  });
+}
+
 async function ensureScopedMigration(projectId: string, scopeKey?: string): Promise<void> {
   const scope = resolveScope(projectId, scopeKey);
   if (!scope) return;
@@ -228,52 +377,41 @@ async function ensureScopedMigration(projectId: string, scopeKey?: string): Prom
         }
         return;
       }
-      const existingRecords = await tx<Array<StoredLocodeDraftLink | StoredMigrationMarker>>(
+      const progressKey = `scope:${scopedProjectId}`;
+      await runProjectBatches(
         db,
-        'readonly',
-        (store) => store.index('by-project').getAll(scopedProjectId),
+        projectId,
+        progressKey,
+        (transaction, link) => {
+          const copied = compactDraftDigests({
+            ...link,
+            key: createKey(projectId, link.fileId, scope),
+            projectId: scopedProjectId,
+            logicalProjectId: projectId,
+          });
+          transaction.objectStore(STORE_NAME).put(copied);
+          transaction.objectStore(METADATA_STORE).put(metadata(copied));
+        },
+        async () => {
+          // Preserve the existing rule: a populated scoped cache wins over legacy data.
+          const count = await tx<number>(db, 'readonly', (store) =>
+            store.index('by-project').count(scopedProjectId),
+          );
+          return count === 0;
+        },
       );
-      const existing = existingRecords.filter(
-        (record): record is StoredLocodeDraftLink =>
-          !('recordType' in record) && record.fileId !== LEGACY_MIGRATION_MARKER_FILE_ID,
+      await tx<IDBValidKey>(db, 'readwrite', (store) =>
+        store.put({
+          key: markerKey,
+          projectId: scopedProjectId,
+          logicalProjectId: projectId,
+          fileId: LEGACY_MIGRATION_MARKER_FILE_ID,
+          recordType: 'migration',
+          owner,
+          scopeKey: scope,
+          updatedAt: new Date().toISOString(),
+        } satisfies StoredMigrationMarker),
       );
-      const legacyRecords = await tx<Array<StoredLocodeDraftLink | StoredMigrationMarker>>(
-        db,
-        'readonly',
-        (store) => store.index('by-project').getAll(projectId),
-      );
-      const legacy = legacyRecords.filter(
-        (record): record is StoredLocodeDraftLink =>
-          !('recordType' in record) && record.fileId !== LEGACY_MIGRATION_MARKER_FILE_ID,
-      );
-      const migrationMarker: StoredMigrationMarker = {
-        key: markerKey,
-        projectId: scopedProjectId,
-        logicalProjectId: projectId,
-        fileId: LEGACY_MIGRATION_MARKER_FILE_ID,
-        recordType: 'migration',
-        owner,
-        scopeKey: scope,
-        updatedAt: new Date().toISOString(),
-      };
-      await new Promise<void>((resolve, reject) => {
-        const transaction = db.transaction(STORE_NAME, 'readwrite');
-        const store = transaction.objectStore(STORE_NAME);
-        if (existing.length === 0) {
-          for (const link of legacy) {
-            store.put({
-              ...link,
-              key: createKey(projectId, link.fileId, scope),
-              projectId: scopedProjectId,
-              logicalProjectId: projectId,
-            } satisfies StoredLocodeDraftLink);
-          }
-        }
-        store.put(migrationMarker);
-        transaction.oncomplete = () => resolve();
-        transaction.onerror = () => reject(transaction.error);
-        transaction.onabort = () => reject(transaction.error ?? new Error('Transaction aborted'));
-      });
     }).finally(() => {
       if (migrationPromises.get(migrationKey) === migration) migrationPromises.delete(migrationKey);
     });
@@ -287,8 +425,7 @@ export async function loadLocodeDraftLink(
   fileId: string,
   scopeKey?: string,
 ): Promise<LocodeDraftLink | undefined> {
-  await ensureScopedMigration(projectId, scopeKey);
-  const db = await openDB();
+  const db = await prepareLinks(projectId, scopeKey);
   const stored = await tx<StoredLocodeDraftLink | undefined>(db, 'readonly', (store) =>
     store.get(createKey(projectId, fileId, scopeKey)),
   );
@@ -299,8 +436,7 @@ export async function listLocodeDraftLinks(
   projectId: string,
   scopeKey?: string,
 ): Promise<LocodeDraftLink[]> {
-  await ensureScopedMigration(projectId, scopeKey);
-  const db = await openDB();
+  const db = await prepareLinks(projectId, scopeKey);
   const stored = await tx<Array<StoredLocodeDraftLink | StoredMigrationMarker>>(
     db,
     'readonly',
@@ -313,17 +449,7 @@ export async function listLocodeDraftLinks(
 }
 
 export async function saveLocodeDraftLink(link: LocodeDraftLink, scopeKey?: string): Promise<void> {
-  await ensureScopedMigration(link.projectId, scopeKey);
-  const db = await openDB();
-  const scopedProjectId = storageProjectId(link.projectId, scopeKey);
-  await tx<IDBValidKey>(db, 'readwrite', (store) =>
-    store.put({
-      key: createKey(link.projectId, link.fileId, scopeKey),
-      ...link,
-      projectId: scopedProjectId,
-      ...(scopeKey ? { logicalProjectId: link.projectId } : {}),
-    } satisfies StoredLocodeDraftLink),
-  );
+  await saveLocodeDraftLinks([link], scopeKey);
 }
 
 export async function saveLocodeDraftLinks(
@@ -333,21 +459,23 @@ export async function saveLocodeDraftLinks(
   if (links.length === 0) return;
   await Promise.all(
     Array.from(new Set(links.map((link) => link.projectId))).map((projectId) =>
-      ensureScopedMigration(projectId, scopeKey),
+      prepareLinks(projectId, scopeKey),
     ),
   );
   const db = await openDB();
   await new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readwrite');
+    const transaction = db.transaction([STORE_NAME, METADATA_STORE], 'readwrite');
     const store = transaction.objectStore(STORE_NAME);
     for (const link of links) {
       const scopedProjectId = storageProjectId(link.projectId, scopeKey);
-      store.put({
+      const stored = {
         key: createKey(link.projectId, link.fileId, scopeKey),
-        ...link,
+        ...compactDraftDigests(link),
         projectId: scopedProjectId,
         ...(scopeKey ? { logicalProjectId: link.projectId } : {}),
-      } satisfies StoredLocodeDraftLink);
+      } satisfies StoredLocodeDraftLink;
+      store.put(stored);
+      transaction.objectStore(METADATA_STORE).put(metadata(stored));
     }
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error);
@@ -360,11 +488,7 @@ export async function removeLocodeDraftLink(
   fileId: string,
   scopeKey?: string,
 ): Promise<void> {
-  await ensureScopedMigration(projectId, scopeKey);
-  const db = await openDB();
-  await tx<undefined>(db, 'readwrite', (store) =>
-    store.delete(createKey(projectId, fileId, scopeKey)),
-  );
+  await removeLocodeDraftLinks(projectId, [fileId], scopeKey);
 }
 
 export async function removeLocodeDraftLinks(
@@ -376,10 +500,11 @@ export async function removeLocodeDraftLinks(
   await ensureScopedMigration(projectId, scopeKey);
   const db = await openDB();
   await new Promise<void>((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, 'readwrite');
+    const transaction = db.transaction([STORE_NAME, METADATA_STORE], 'readwrite');
     const store = transaction.objectStore(STORE_NAME);
     for (const fileId of new Set(fileIds)) {
       store.delete(createKey(projectId, fileId, scopeKey));
+      transaction.objectStore(METADATA_STORE).delete(createKey(projectId, fileId, scopeKey));
     }
     transaction.oncomplete = () => resolve();
     transaction.onerror = () => reject(transaction.error);

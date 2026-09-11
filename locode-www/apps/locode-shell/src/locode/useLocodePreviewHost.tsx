@@ -1,3 +1,4 @@
+import { draftDigestMigration } from './draft-digest';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type React from 'react';
 import { IndexedDBFileSystemAdapter, type VirtualFileSystemAdapter } from '@shenbi/editor-core';
@@ -763,7 +764,10 @@ export function useLocodePreviewHost({
     const adapter = new LocodeSyncedVfsAdapter({
       applicationId: activeLocodeProjectId,
       client: locodeClient,
-      baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: workspaceScopeKey }),
+      baseVfs: new IndexedDBFileSystemAdapter({
+        scopeKey: workspaceScopeKey,
+        syncDigestMigration: draftDigestMigration,
+      }),
       getTopUnit: () => latestTopUnitRef.current,
       getUserCode: () => latestUserCodeRef.current,
       scopeKey: workspaceScopeKey,

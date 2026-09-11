@@ -15,8 +15,10 @@ const RUNTIME_UTILS: Record<string, any> = Object.freeze({ dayjs });
 const NOOP = () => {};
 const NOOP_ASYNC = async () => {};
 
-export function useDesignRuntime(page: PageSchema): PageRuntime {
+export function useDesignRuntime(page: PageSchema, hostParams?: Record<string, any>): PageRuntime {
   const state = useMemo(() => createInitialState(page), [page]);
+
+  const params = useMemo(() => ({ ...page.params, ...hostParams }), [page.params, hostParams]);
 
   return useMemo(
     (): PageRuntime => ({
@@ -25,7 +27,7 @@ export function useDesignRuntime(page: PageSchema): PageRuntime {
       executeActions: NOOP_ASYNC as PageRuntime['executeActions'],
       getContext: (extra?: Partial<ExpressionContext>): ExpressionContext => ({
         state,
-        params: EMPTY_OBJECT,
+        params,
         computed: EMPTY_OBJECT,
         ds: EMPTY_OBJECT,
         utils: RUNTIME_UTILS,
@@ -37,6 +39,6 @@ export function useDesignRuntime(page: PageSchema): PageRuntime {
       dialogPayloads: EMPTY_OBJECT,
       registerRef: NOOP,
     }),
-    [state],
+    [state, params],
   );
 }

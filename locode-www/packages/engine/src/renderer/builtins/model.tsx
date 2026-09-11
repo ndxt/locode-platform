@@ -9,6 +9,7 @@ import {
   type ReactElement,
 } from 'react';
 import type { ActionChain, PageSchema, PropValue } from '@shenbi/schema';
+import { useDesignRuntime } from '../../runtime/design-runtime';
 import { usePageRuntime } from '../../runtime/page-runtime';
 import { compileSchema } from '../../compiler/schema';
 import { NodeRenderer } from '../node-renderer';
@@ -33,6 +34,9 @@ export interface ModelProps {
 }
 
 /** NodeRenderer 注入的 DOM 标记，需挂到真实根节点上画布才能用选框命中 */
+const MAX_MODEL_DEPTH = 32;
+const EMPTY_FILE_CHAIN: readonly string[] = [];
+
 const SHENBI_NODE_ID = 'data-shenbi-node-id';
 const SHENBI_COMPONENT_TYPE = 'data-shenbi-component-type';
 
@@ -141,6 +145,18 @@ export function Model(props: ModelProps): ReactElement | null {
   const eventHandlers = stripShenbiDomMarkers(restProps);
   const { fileLoader, resolver } = parentCtx;
   const designMode = parentCtx.mode === 'design';
+  const parentChain = parentCtx.modelFileChain ?? EMPTY_FILE_CHAIN;
+  const referenceError =
+    fileId && parentChain.includes(fileId)
+      ? `页面模块循环引用: ${[...parentChain, fileId].join(' → ')}`
+      : parentChain.length >= MAX_MODEL_DEPTH + 1
+        ? `页面模块嵌套超过 ${MAX_MODEL_DEPTH} 层: ${fileId}`
+        : undefined;
+  const modelFileChain = useMemo(
+    () => (fileId ? [...parentChain, fileId] : parentChain),
+    [parentChain, fileId],
+  );
+  const [loadedFileId, setLoadedFileId] = useState<string>();
   const [schema, setSchema] = useState<PageSchema | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -169,7 +185,7 @@ export function Model(props: ModelProps): ReactElement | null {
   const wrapInShell = (inner: ReactElement) => createElement('div', shellProps as any, inner);
 
   useEffect(() => {
-    if (!fileId) {
+    if (!fileId || referenceError) {
       setSchema(null);
       return;
     }
@@ -184,6 +200,7 @@ export function Model(props: ModelProps): ReactElement | null {
     fileLoader(fileId)
       .then((s) => {
         if (isMounted) {
+          setLoadedFileId(fileId);
           setSchema(s);
           setError(null);
         }
@@ -202,13 +219,17 @@ export function Model(props: ModelProps): ReactElement | null {
     return () => {
       isMounted = false;
     };
-  }, [fileId, fileLoader]);
+  }, [fileId, fileLoader, referenceError]);
 
   if (!fileId) {
     return designMode ? wrapInShell(createDesignPlaceholder()) : null;
   }
 
-  if (loading) {
+  if (referenceError) {
+    return wrapInShell(createDesignPlaceholder(referenceError));
+  }
+
+  if (loading || (schema && loadedFileId !== fileId)) {
     return wrapInShell(createModelLoading());
   }
 
@@ -233,7 +254,7 @@ export function Model(props: ModelProps): ReactElement | null {
       {
         fallback: createModelLoading(),
       },
-      createElement(ModelContent, {
+      createElement(designMode ? ModelDesignContent : ModelRuntimeContent, {
         schema,
         hostParams: hostParams ?? {},
         eventHandlers,
@@ -241,6 +262,7 @@ export function Model(props: ModelProps): ReactElement | null {
         nestedModuleRegistry: parentCtx.nestedModuleRegistry,
         modelNodeId,
         designMode,
+        modelFileChain,
       }),
     ),
   );
@@ -256,17 +278,11 @@ interface ModelContentProps {
   nestedModuleRegistry: Map<string, NestedModuleInvoker> | undefined;
   modelNodeId: string | null;
   designMode: boolean;
+  modelFileChain: readonly string[];
 }
 
-function ModelContent({
-  schema,
-  hostParams,
-  eventHandlers,
-  resolver,
-  nestedModuleRegistry,
-  modelNodeId,
-  designMode,
-}: ModelContentProps): ReactElement | null {
+function ModelRuntimeContent(props: ModelContentProps): ReactElement | null {
+  const { schema, hostParams, eventHandlers, nestedModuleRegistry } = props;
   // 从父级 ShenbiContext 继承 gatewayLoader / gatewayExecutor / fileLoader
   const parentCtx = useShenbi();
 
@@ -298,6 +314,24 @@ function ModelContent({
     ...(nestedModuleRegistry ? { nestedModuleRegistry } : {}),
   });
 
+  return createElement(ModelContent, { ...props, runtime });
+}
+
+function ModelDesignContent(props: ModelContentProps): ReactElement | null {
+  const runtime = useDesignRuntime(props.schema, props.hostParams);
+  return createElement(ModelContent, { ...props, runtime });
+}
+
+function ModelContent({
+  schema,
+  resolver,
+  nestedModuleRegistry,
+  modelNodeId,
+  designMode,
+  modelFileChain,
+  runtime,
+}: ModelContentProps & { runtime: ReturnType<typeof usePageRuntime> }): ReactElement | null {
+  const parentCtx = useShenbi();
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
 
@@ -342,6 +376,7 @@ function ModelContent({
       runtime,
       resolver,
       mode: parentCtx.mode,
+      modelFileChain,
       ...(parentCtx.fileLoader ? { fileLoader: parentCtx.fileLoader } : {}),
       ...(parentCtx.gatewayLoader ? { gatewayLoader: parentCtx.gatewayLoader } : {}),
       ...(parentCtx.gatewayExecutor ? { gatewayExecutor: parentCtx.gatewayExecutor } : {}),
@@ -357,6 +392,7 @@ function ModelContent({
       runtime,
       resolver,
       parentCtx.mode,
+      modelFileChain,
       parentCtx.fileLoader,
       parentCtx.gatewayLoader,
       parentCtx.gatewayExecutor,

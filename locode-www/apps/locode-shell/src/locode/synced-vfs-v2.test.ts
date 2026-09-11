@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { IDBFactory, IDBRequest } from 'fake-indexeddb';
+import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
 import { IndexedDBFileSystemAdapter } from '@shenbi/editor-core';
 import { LocodeApiError, type LocodeApiClient, type LocodeRequestOptions } from './client';
 import { disposeLocodeDraftLinkStore, saveLocodeDraftLink } from './draft-link-store';
@@ -9,6 +9,7 @@ import type { WorkspaceSyncCommitCommand } from './workspace-sync-protocol';
 describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
   beforeEach(() => {
     vi.stubGlobal('IDBRequest', IDBRequest);
+    vi.stubGlobal('IDBKeyRange', IDBKeyRange);
     vi.stubGlobal('indexedDB', new IDBFactory());
   });
 
@@ -93,154 +94,176 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     adapter.dispose();
   });
 
-  it('loads only manifest metadata at startup and fetches file content on first read', async () => {
-    const calls: Array<{ path: string; options?: LocodeRequestOptions }> = [];
-    const now = Date.now();
-    const client = {
-      request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
-        calls.push({ path, ...(options ? { options } : {}) });
-        if (path === '/app/module/list/app-v2') {
-          return [
-            { moduleId: 'app-v2_files', applicationId: 'app-v2', moduleName: '文件' },
-            { moduleId: 'app-v2_flow', applicationId: 'app-v2', moduleName: '流程' },
-            { moduleId: 'app-v2_db', applicationId: 'app-v2', moduleName: '数据资源' },
-          ];
-        }
-        if (path === '/app/workspace/app-v2/snapshot') {
-          return {
-            applicationId: 'app-v2',
-            mode: 'v2',
-            revision: '12',
-            minRetainedRevision: '8',
-            fileTree: {
-              version: 1,
+  it.each([1, 100, 1000, 3000])(
+    'loads only metadata for %i files and fetches only the opened file',
+    async (count) => {
+      const calls: Array<{ path: string; options?: LocodeRequestOptions }> = [];
+      const now = Date.now();
+      const client = {
+        request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
+          calls.push({ path, ...(options ? { options } : {}) });
+          if (path === '/app/module/list/app-v2') {
+            return [
+              { moduleId: 'app-v2_files', applicationId: 'app-v2', moduleName: '文件' },
+              { moduleId: 'app-v2_flow', applicationId: 'app-v2', moduleName: '流程' },
+              { moduleId: 'app-v2_db', applicationId: 'app-v2', moduleName: '数据资源' },
+            ];
+          }
+          if (path === '/app/workspace/app-v2/snapshot') {
+            return {
               applicationId: 'app-v2',
-              updatedAt: new Date(now).toISOString(),
-              nodes: [
-                {
-                  id: 'page-remote',
-                  type: 'file',
-                  fileType: 'page',
-                  name: '远端页面',
-                  parentId: null,
-                  remoteId: 'draft-remote',
-                  remoteModuleId: 'app-v2_files',
-                  createdAt: now,
-                  updatedAt: now,
-                  nodeRevision: '12',
-                  contentRevision: '12',
-                },
-              ],
-              tombstones: [],
-            },
-            workspaceSync: {
-              protocolVersion: 2,
               mode: 'v2',
               revision: '12',
               minRetainedRevision: '8',
-            },
-          };
-        }
-        if (path === '/app/workspace/app-v2/contents:batch') {
-          return {
-            applicationId: 'app-v2',
-            items: [
-              {
-                remoteId: 'draft-remote',
-                fileType: 'page',
-                status: 'ok',
-                draft: {
-                  pageId: 'draft-remote',
-                  pageName: '远端页面',
-                  pageDefinition: {
+              fileTree: {
+                version: 1,
+                applicationId: 'app-v2',
+                updatedAt: new Date(now).toISOString(),
+                nodes: [
+                  {
                     id: 'page-remote',
+                    type: 'file',
+                    fileType: 'page',
                     name: '远端页面',
-                    body: [],
+                    parentId: null,
+                    remoteId: 'draft-remote',
+                    remoteModuleId: 'app-v2_files',
+                    createdAt: now,
+                    updatedAt: now,
+                    nodeRevision: '12',
+                    contentRevision: '12',
                   },
-                  dataStructure: {},
-                },
+                  ...Array.from({ length: count - 1 }, (_, index) => ({
+                    id: `unopened-${index}`,
+                    type: 'file',
+                    fileType: index % 2 ? 'api' : 'page',
+                    name: `未打开文件-${index}`,
+                    parentId: null,
+                    remoteId: `draft-unopened-${index}`,
+                    remoteModuleId: 'app-v2_files',
+                    createdAt: now,
+                    updatedAt: now,
+                    nodeRevision: '12',
+                    contentRevision: '12',
+                  })),
+                ],
+                tombstones: [],
               },
-            ],
-          };
-        }
-        throw new Error(`unexpected request: ${path}`);
-      }),
-    } as unknown as LocodeApiClient;
-    const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: 'v2-test' });
-    const adapter = new LocodeSyncedVfsAdapter({
-      applicationId: 'app-v2',
-      baseVfs,
-      client,
-      workspaceSyncV2: true,
-    });
+              workspaceSync: {
+                protocolVersion: 2,
+                mode: 'v2',
+                revision: '12',
+                minRetainedRevision: '8',
+              },
+            };
+          }
+          if (path === '/app/workspace/app-v2/contents:batch') {
+            return {
+              applicationId: 'app-v2',
+              items: [
+                {
+                  remoteId: 'draft-remote',
+                  fileType: 'page',
+                  status: 'ok',
+                  draft: {
+                    pageId: 'draft-remote',
+                    pageName: '远端页面',
+                    pageDefinition: {
+                      id: 'page-remote',
+                      name: '远端页面',
+                      body: [],
+                    },
+                    dataStructure: {},
+                  },
+                },
+              ],
+            };
+          }
+          throw new Error(`unexpected request: ${path}`);
+        }),
+      } as unknown as LocodeApiClient;
+      const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: 'v2-test' });
+      const adapter = new LocodeSyncedVfsAdapter({
+        applicationId: 'app-v2',
+        baseVfs,
+        client,
+        workspaceSyncV2: true,
+      });
 
-    await adapter.initialize('project-v2');
-    await adapter.getSyncSummary('project-v2');
+      await adapter.initialize('project-v2');
+      await adapter.getSyncSummary('project-v2');
 
-    const snapshot = await adapter.getSnapshot('project-v2');
-    expect(snapshot.nodes).toEqual([
-      expect.objectContaining({
-        id: 'page-remote',
-        syncStatus: 'metadata-only',
-        contentCached: false,
-      }),
-    ]);
-    expect(calls.some(({ path }) => /\/page\/info\/draft\//.test(path))).toBe(false);
-    expect(calls.some(({ path }) => path.endsWith('/contents:batch'))).toBe(false);
+      const snapshot = await adapter.getSnapshot('project-v2');
+      expect(snapshot.nodes).toHaveLength(count);
+      expect(snapshot.nodes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: 'page-remote',
+            syncStatus: 'metadata-only',
+            contentCached: false,
+          }),
+        ]),
+      );
+      expect(calls.some(({ path }) => /\/page\/info\/draft\//.test(path))).toBe(false);
+      expect(calls.some(({ path }) => path.endsWith('/contents:batch'))).toBe(false);
 
-    const [versionedRead, firstRead] = await Promise.all([
-      adapter.readFileVersioned('project-v2', 'page-remote'),
-      adapter.readFile('project-v2', 'page-remote'),
-    ]);
-    const secondRead = await adapter.readFile('project-v2', 'page-remote');
-    expect(versionedRead.content).toEqual(firstRead);
-    expect(firstRead).toEqual(expect.objectContaining({ id: 'draft-remote', name: '远端页面' }));
-    expect(secondRead).toEqual(firstRead);
-    expect(calls.filter(({ path }) => path.endsWith('/contents:batch'))).toHaveLength(1);
-    expect(calls.some(({ path }) => /\/page\/info\/draft\//.test(path))).toBe(false);
-    adapter.dispose();
+      const [versionedRead, firstRead] = await Promise.all([
+        adapter.readFileVersioned('project-v2', 'page-remote'),
+        adapter.readFile('project-v2', 'page-remote'),
+      ]);
+      const secondRead = await adapter.readFile('project-v2', 'page-remote');
+      expect(versionedRead.content).toEqual(firstRead);
+      expect(firstRead).toEqual(expect.objectContaining({ id: 'draft-remote', name: '远端页面' }));
+      expect(secondRead).toEqual(firstRead);
+      expect(calls.filter(({ path }) => path.endsWith('/contents:batch'))).toHaveLength(1);
+      expect(calls.some(({ path }) => /\/page\/info\/draft\//.test(path))).toBe(false);
+      adapter.dispose();
 
-    const restartCalls: string[] = [];
-    const restartClient = {
-      request: vi.fn(async (path: string) => {
-        restartCalls.push(path);
-        if (path === '/app/module/list/app-v2') {
-          return [
-            { moduleId: 'app-v2_files', applicationId: 'app-v2', moduleName: '文件' },
-            { moduleId: 'app-v2_flow', applicationId: 'app-v2', moduleName: '流程' },
-            { moduleId: 'app-v2_db', applicationId: 'app-v2', moduleName: '数据资源' },
-          ];
-        }
-        if (path === '/app/workspace/app-v2/changes') {
-          return {
-            applicationId: 'app-v2',
-            mode: 'v2',
-            revision: '12',
-            minRetainedRevision: '8',
-            resetRequired: false,
-            changes: [],
-          };
-        }
-        throw new Error(`unexpected restart request: ${path}`);
-      }),
-    } as unknown as LocodeApiClient;
-    const restarted = new LocodeSyncedVfsAdapter({
-      applicationId: 'app-v2',
-      baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: 'v2-test' }),
-      client: restartClient,
-      workspaceSyncV2: true,
-    });
+      const restartCalls: string[] = [];
+      const restartClient = {
+        request: vi.fn(async (path: string) => {
+          restartCalls.push(path);
+          if (path === '/app/module/list/app-v2') {
+            return [
+              { moduleId: 'app-v2_files', applicationId: 'app-v2', moduleName: '文件' },
+              { moduleId: 'app-v2_flow', applicationId: 'app-v2', moduleName: '流程' },
+              { moduleId: 'app-v2_db', applicationId: 'app-v2', moduleName: '数据资源' },
+            ];
+          }
+          if (path === '/app/workspace/app-v2/changes') {
+            return {
+              applicationId: 'app-v2',
+              mode: 'v2',
+              revision: '12',
+              minRetainedRevision: '8',
+              resetRequired: false,
+              changes: [],
+            };
+          }
+          throw new Error(`unexpected restart request: ${path}`);
+        }),
+      } as unknown as LocodeApiClient;
+      const restarted = new LocodeSyncedVfsAdapter({
+        applicationId: 'app-v2',
+        baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: 'v2-test' }),
+        client: restartClient,
+        workspaceSyncV2: true,
+      });
 
-    await restarted.initialize('project-v2');
-    await restarted.getSyncSummary('project-v2');
+      await restarted.initialize('project-v2');
+      await restarted.getSyncSummary('project-v2');
 
-    expect(restartCalls).toContain('/app/workspace/app-v2/changes');
-    expect(restartCalls).not.toContain('/app/workspace/app-v2/snapshot');
-    await expect(restarted.listTree('project-v2')).resolves.toEqual([
-      expect.objectContaining({ id: 'page-remote' }),
-    ]);
-    restarted.dispose();
-  });
+      expect(restartCalls).toContain('/app/workspace/app-v2/changes');
+      expect(restartCalls).not.toContain('/app/workspace/app-v2/snapshot');
+      const restoredTree = await restarted.listTree('project-v2');
+      expect(restoredTree).toHaveLength(count);
+      expect(restoredTree).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: 'page-remote' })]),
+      );
+      restarted.dispose();
+    },
+    20000,
+  );
 
   it('excludes recovery files from snapshots and indexed search results used by agents', async () => {
     const scopeKey = 'tenant:recovery|user:agent';

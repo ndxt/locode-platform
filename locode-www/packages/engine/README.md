@@ -81,3 +81,10 @@ Ant Design 原生月份格。设计态重复日期格只允许一个模板实例
 
 - 架构背景：[`docs/active/architecture-overview.md`](../../docs/active/architecture-overview.md)
 - 旧的冻结说明：[`docs/active/architecture-contract-freeze-v1.md`](../../docs/active/architecture-contract-freeze-v1.md)
+
+## 编辑态与嵌套页面
+
+设计态只挂载 `useDesignRuntime`，不创建业务运行时；默认 state 和 params 可用于布局预览，
+但生命周期、自动数据源和 watcher 不执行。嵌套 Model 同样遵守该边界。
+`ShenbiPage.fileId` 可传入真实 VFS ID（省略时使用 schema.id），内部上下文通过
+`modelFileChain` 传播祖先引用链。循环引用在加载前终止，最多允许 32 层嵌套；兄弟节点可复用同一文件。

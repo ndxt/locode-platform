@@ -10,6 +10,7 @@ function renderModel(
   props: Record<string, unknown>,
   options: {
     mode?: 'design' | 'runtime';
+    modelFileChain?: string[];
     fileLoader?: ((fileId: string) => Promise<any>) | undefined;
     nestedModuleRegistry?: Map<string, any>;
     message?: Record<string, any>;
@@ -27,6 +28,7 @@ function renderModel(
           runtime,
           resolver,
           mode: options.mode ?? 'design',
+          ...(options.modelFileChain ? { modelFileChain: options.modelFileChain } : {}),
           ...(options.fileLoader ? { fileLoader: options.fileLoader } : {}),
           ...(options.nestedModuleRegistry
             ? { nestedModuleRegistry: options.nestedModuleRegistry }
@@ -221,5 +223,89 @@ describe('Model builtin', () => {
     });
 
     expect(await screen.findByText('子页面弹窗内容')).toBeTruthy();
+  });
+});
+
+describe('Model runtime isolation and reference limits', () => {
+  it('does not execute design lifecycle and preserves host/default params', async () => {
+    const mounted = vi.fn();
+    const schema = {
+      id: 'child',
+      params: { title: 'Default' },
+      body: { component: 'Text', props: { children: '{{params.title}}' } },
+      lifecycle: {
+        onMount: [{ type: 'emit', event: 'ready' }],
+        onUnmount: [{ type: 'emit', event: 'ready' }],
+      },
+    };
+    const view = renderModel(
+      { fileId: 'child', params: { title: 'Override' }, onReady: mounted },
+      {
+        fileLoader: async () => schema,
+        components: { Text: (props: any) => createElement('span', null, props.children) },
+      },
+    );
+    await screen.findByText('Override');
+    view.unmount();
+    expect(mounted).not.toHaveBeenCalled();
+    const live = renderModel(
+      { fileId: 'child', onReady: mounted },
+      { mode: 'runtime', fileLoader: async () => schema },
+    );
+    await waitFor(() => expect(mounted).toHaveBeenCalledTimes(1));
+    live.unmount();
+    await waitFor(() => expect(mounted).toHaveBeenCalledTimes(2));
+  });
+
+  it.each(['design', 'runtime'] as const)(
+    'stops A → B → A in %s mode before loading A again',
+    async (mode) => {
+      const loader = vi.fn(async (id: string) => ({
+        id,
+        body: { component: 'Model', props: { fileId: id === 'A' ? 'B' : 'A' } },
+      }));
+      renderModel(
+        { fileId: 'B' },
+        { mode, modelFileChain: ['A'], fileLoader: loader, components: { Model } },
+      );
+      await screen.findByText('页面模块循环引用: A → B → A');
+      expect(loader).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('blocks self references without fetching and caps depth at 32 nested pages', () => {
+    const loader = vi.fn();
+    const view = renderModel({ fileId: 'A' }, { modelFileChain: ['A'], fileLoader: loader });
+    expect(screen.getByText('页面模块循环引用: A → A')).toBeTruthy();
+    expect(loader).not.toHaveBeenCalled();
+    view.unmount();
+    renderModel(
+      { fileId: 'next' },
+      { modelFileChain: Array.from({ length: 33 }, (_, i) => `p${i}`), fileLoader: loader },
+    );
+    expect(screen.getByText('页面模块嵌套超过 32 层: next')).toBeTruthy();
+    expect(loader).not.toHaveBeenCalled();
+  });
+
+  it('allows legal nesting and sibling reuse of the same page', async () => {
+    const loader = vi.fn(async (id: string) => ({
+      id,
+      body:
+        id === 'parent'
+          ? [
+              { component: 'Model', props: { fileId: 'leaf' } },
+              { component: 'Model', props: { fileId: 'leaf' } },
+            ]
+          : { component: 'Text', props: { children: 'Leaf' } },
+    }));
+    renderModel(
+      { fileId: 'parent' },
+      {
+        fileLoader: loader,
+        components: { Model, Text: (props: any) => createElement('span', null, props.children) },
+      },
+    );
+    await waitFor(() => expect(screen.getAllByText('Leaf')).toHaveLength(2));
+    expect(loader).toHaveBeenCalledTimes(3);
   });
 });

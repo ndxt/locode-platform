@@ -69,3 +69,9 @@
 ## 参考
 
 - 宿主层说明：[`packages/editor-ui/README.md`](../editor-ui/README.md)
+
+## IndexedDB 缓存升级
+
+`IndexedDBFileSystemAdapterOptions.syncDigestMigration` 允许宿主提供带版本的同步摘要转换函数。
+转换只修改同步状态的两个摘要字段，通过游标每批最多处理 100 条；进度和数据在同一事务提交。
+旧作用域缓存迁移同样分批复制并保存进度，不再同时加载所有文档。租户归属与目标缓存优先规则保持不变。

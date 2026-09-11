@@ -1,3 +1,4 @@
+import { draftDigest, normalizeDraftDigest, draftDigestMigration } from './draft-digest';
 import {
   FILE_TYPE_EXTENSIONS,
   IndexedDBFileSystemAdapter,
@@ -68,6 +69,8 @@ import { LocodeApiClient, LocodeApiError } from './client';
 import { splitPageSchemaForDraft } from './page-draft-payload';
 import {
   listLocodeDraftLinks,
+  listLocodeDraftLinkMetadata,
+  type LocodeDraftLinkMetadata,
   loadLocodeDraftLink,
   removeLocodeDraftLink,
   removeLocodeDraftLinks,
@@ -605,11 +608,13 @@ function areOnlyAgentRuntimeNodes(nodes: FSNodeMetadata[]): boolean {
 }
 
 function getDraftDigest(node: FSNodeMetadata, content: FileContent): string {
-  return JSON.stringify({
-    fileType: node.fileType,
-    name: getNodeName(node, content),
-    content,
-  });
+  return draftDigest(
+    JSON.stringify({
+      fileType: node.fileType,
+      name: getNodeName(node, content),
+      content,
+    }),
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1849,7 +1854,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   >();
 
   constructor(private readonly options: LocodeSyncedVfsOptions) {
-    this.baseVfs = options.baseVfs ?? new IndexedDBFileSystemAdapter();
+    this.baseVfs =
+      options.baseVfs ??
+      new IndexedDBFileSystemAdapter({ syncDigestMigration: draftDigestMigration });
     this.client = options.client ?? new LocodeApiClient();
     this.syncPersistence = hasWorkspaceSyncPersistence(this.baseVfs) ? this.baseVfs : undefined;
     this.workspaceSyncClient = new LocodeWorkspaceSyncClient(options.applicationId, this.client);
@@ -1984,7 +1991,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     projectId: string,
     nodes: FSNodeMetadata[],
   ): Promise<FSNodeMetadata[]> {
-    const links = await this.listDraftLinks(projectId).catch(() => []);
+    const links = await listLocodeDraftLinkMetadata(projectId, this.options.scopeKey).catch(
+      () => [],
+    );
     const linkByFileId = new Map(links.map((link) => [link.fileId, link]));
     const recoveryFileIds = new Set(
       links.filter((link) => link.visibility === 'recovery').map((link) => link.fileId),
@@ -2498,7 +2507,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const verifiedClean =
         link.syncStatus === 'synced' &&
         Boolean(link.lastSyncedDigest) &&
-        link.lastSyncedDigest === localDigest;
+        normalizeDraftDigest(link.lastSyncedDigest) === localDigest;
       if (verifiedClean) continue;
       await persistence.putFileSyncState(projectId, {
         fileId: node.id,
@@ -3517,7 +3526,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
 
   private async decorateCachedApiSwaggerNodes(
     nodes: FSNodeMetadata[],
-    linkByFileId: ReadonlyMap<string, LocodeDraftLink>,
+    linkByFileId: ReadonlyMap<string, LocodeDraftLinkMetadata>,
   ): Promise<FSNodeMetadata[]> {
     const apiNodes = nodes.filter((node) => node.type === 'file' && node.fileType === 'api');
     if (apiNodes.length === 0) {
@@ -4619,8 +4628,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const nextDigest = getDraftDigest(owner, projectFiles as unknown as FileContent);
       if (
         ownerLink?.syncStatus === 'synced' &&
-        ownerLink.lastSyncedDigest === nextDigest &&
-        ownerLink.lastPublishedDigest === nextDigest
+        normalizeDraftDigest(ownerLink.lastSyncedDigest) === nextDigest &&
+        normalizeDraftDigest(ownerLink.lastPublishedDigest) === nextDigest
       ) {
         if (useWorkspaceSyncV2 && this.syncPersistence && versionedWrite) {
           await this.syncPersistence.putFileSyncState(projectId, {
@@ -4699,8 +4708,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         : getDraftDigest(persistedNode, content);
     if (
       existingLink?.syncStatus === 'synced' &&
-      existingLink.lastSyncedDigest === nextDigest &&
-      existingLink.lastPublishedDigest === nextDigest
+      normalizeDraftDigest(existingLink.lastSyncedDigest) === nextDigest &&
+      normalizeDraftDigest(existingLink.lastPublishedDigest) === nextDigest
     ) {
       if (useWorkspaceSyncV2 && this.syncPersistence) {
         const currentState = await this.syncPersistence.getFileSyncState(projectId, fileId);
@@ -6986,7 +6995,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         return 'dirty';
       }
       const digest = getDraftDigest(node, content);
-      return digest !== link.lastSyncedDigest && digest !== link.lastPublishedDigest
+      return digest !== normalizeDraftDigest(link.lastSyncedDigest) &&
+        digest !== normalizeDraftDigest(link.lastPublishedDigest)
         ? 'dirty'
         : 'clean';
     } catch {

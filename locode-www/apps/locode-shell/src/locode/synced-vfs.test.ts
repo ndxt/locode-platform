@@ -1,3 +1,4 @@
+import { draftDigest } from './draft-digest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   FileContent,
@@ -60,6 +61,7 @@ vi.mock('./application', async () => {
 vi.mock('./draft-link-store', () => ({
   configureLocodeDraftLinkScope: vi.fn(() => () => undefined),
   listLocodeDraftLinks: listLocodeDraftLinksMock,
+  listLocodeDraftLinkMetadata: () => listLocodeDraftLinksMock(),
   loadLocodeDraftLink: loadLocodeDraftLinkMock,
   saveLocodeDraftLink: saveLocodeDraftLinkMock,
   saveLocodeDraftLinks: saveLocodeDraftLinksMock,
@@ -313,11 +315,13 @@ function createDatabaseDocument(name: string): FileContent {
 }
 
 function createDraftDigest(node: FSNodeMetadata, content: FileContent): string {
-  return JSON.stringify({
-    fileType: node.fileType,
-    name: node.name,
-    content,
-  });
+  return draftDigest(
+    JSON.stringify({
+      fileType: node.fileType,
+      name: node.name,
+      content,
+    }),
+  );
 }
 
 function createBaseVfs(node: FSNodeMetadata): VirtualFileSystemAdapter {
@@ -4621,35 +4625,44 @@ export default function Page() {
     ).rejects.toThrow('后台返回的页面ID与请求不一致: page-json-id -> backend-page-id');
   });
 
-  it('skips remote draft sync when saved content is unchanged from the last synced payload', async () => {
-    const node = createNode();
-    const baseVfs = createBaseVfs(node);
-    const client = { request: vi.fn(async () => ({ pageId: 'remote-page-1' })) };
-    const content = createPageSchema('Page 1');
-    const draftDigest = createDraftDigest(node, content);
+  it.each(['hashed', 'legacy', 'mixed'])(
+    'skips unchanged content with %s digests',
+    async (format) => {
+      const node = createNode();
+      const baseVfs = createBaseVfs(node);
+      const client = { request: vi.fn(async () => ({ pageId: 'remote-page-1' })) };
+      const content = createPageSchema('Page 1');
+      const draftDigest = createDraftDigest(node, content);
 
-    loadLocodeDraftLinkMock.mockResolvedValue({
-      projectId: 'app-1',
-      fileId: 'page-1',
-      fileType: 'page',
-      remoteId: 'remote-page-1',
-      syncStatus: 'synced',
-      lastSyncedDigest: draftDigest,
-      lastPublishedDigest: draftDigest,
-    });
+      loadLocodeDraftLinkMock.mockResolvedValue({
+        projectId: 'app-1',
+        fileId: 'page-1',
+        fileType: 'page',
+        remoteId: 'remote-page-1',
+        syncStatus: 'synced',
+        lastSyncedDigest:
+          format === 'hashed'
+            ? draftDigest
+            : JSON.stringify({ fileType: node.fileType, name: node.name, content }),
+        lastPublishedDigest:
+          format === 'legacy'
+            ? JSON.stringify({ fileType: node.fileType, name: node.name, content })
+            : draftDigest,
+      });
 
-    const adapter = new LocodeSyncedVfsAdapter({
-      applicationId: 'app-1',
-      baseVfs,
-      client: client as never,
-    });
+      const adapter = new LocodeSyncedVfsAdapter({
+        applicationId: 'app-1',
+        baseVfs,
+        client: client as never,
+      });
 
-    await adapter.writeFile('app-1', 'page-1', content);
+      await adapter.writeFile('app-1', 'page-1', content);
 
-    expect(baseVfs.writeFile).toHaveBeenCalledWith('app-1', 'page-1', content);
-    expect(ensureLocodeInternalModulesMock).not.toHaveBeenCalled();
-    expect(client.request).not.toHaveBeenCalled();
-  });
+      expect(baseVfs.writeFile).toHaveBeenCalledWith('app-1', 'page-1', content);
+      expect(ensureLocodeInternalModulesMock).not.toHaveBeenCalled();
+      expect(client.request).not.toHaveBeenCalled();
+    },
+  );
 
   it('skips mobile page remote draft sync when saved content is unchanged', async () => {
     const node = createMobileNode();

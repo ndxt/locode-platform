@@ -17,6 +17,8 @@ import { compileSchema } from '../compiler/schema';
 import { ShenbiContext, NodeRenderer, PageErrorBoundary } from './node-renderer';
 
 export interface ShenbiPageProps {
+  /** Actual VFS file ID when it differs from schema.id. */
+  fileId?: string | undefined;
   schema: PageSchema;
   resolver: ComponentResolver;
   runtime: PageRuntime;
@@ -41,6 +43,7 @@ export interface ShenbiPageProps {
 
 export function ShenbiPage({
   schema,
+  fileId,
   resolver,
   runtime,
   compiledBody,
@@ -77,6 +80,7 @@ export function ShenbiPage({
       runtime,
       resolver,
       mode,
+      modelFileChain: fileId || schema.id ? [fileId || schema.id!] : [],
       getPopupContainer,
       ...(fileLoader ? { fileLoader } : {}),
       ...(gatewayLoader ? { gatewayLoader } : {}),
@@ -92,6 +96,8 @@ export function ShenbiPage({
       runtime,
       resolver,
       mode,
+      fileId,
+      schema.id,
       getPopupContainer,
       fileLoader,
       gatewayLoader,
