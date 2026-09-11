@@ -2,10 +2,7 @@ package net.locode.platform.application.po;
 
 import com.centit.support.security.Md5Encoder;
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.Data;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
@@ -61,6 +58,7 @@ public class ApplicationDocument implements Serializable {
     @Schema(title = "文档摘要")
     private String docSummary;
 
+    @Basic(fetch = FetchType.LAZY)
     @Column(name = "DOC_CONTENT")
     @Schema(title = "文档内容")
     private String docContent;
