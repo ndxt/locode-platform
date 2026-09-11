@@ -7,6 +7,7 @@ export interface OntologyQueryOptions {
   ownerProperty: string;
   timeProperty: string;
   pageSize: number;
+  api?: { apiId: string; routeUrl: string; timeContract: 'server-local-calendar-date' };
 }
 
 /** Bounded read fragment for a reviewed owner-only projection.
@@ -46,9 +47,10 @@ export function generateOntologyQueryDraft(input: OntologyTransitionInput, optio
   return {
     runnable: false as const,
     kind: 'sql-query' as const,
+    outputRowTemplate: Object.fromEntries(options.properties.map((id, index) => [id, `=ontocol${index}`])),
     config: {
       databaseId: options.binding.serviceId,
-      querySql: `select ${options.properties.map(id => `${columns.get(id)} as ${id}`).join(', ')} from ${options.binding.tableName} where ${columns.get(options.ownerProperty)} = :queryOwner and ${columns.get(options.timeProperty)} >= :fromTime and ${columns.get(options.timeProperty)} < :toTime order by ${columns.get(options.timeProperty)} desc, ${columns.get(key)} desc`,
+      querySql: `select ${options.properties.map((id, index) => `${columns.get(id)} as ontocol${index}`).join(', ')} from ${options.binding.tableName} where ${columns.get(options.ownerProperty)} = :queryOwner and ${columns.get(options.timeProperty)} >= :fromTime and ${columns.get(options.timeProperty)} < :toTime order by ${columns.get(options.timeProperty)} desc, ${columns.get(key)} desc`,
       queryParams: { queryOwner: value('__session_user.userCode'),
         fromTime: value('validatedQuery.fromTime'), toTime: value('validatedQuery.toTime') },
       isAppendRequestParams: false,
@@ -69,4 +71,40 @@ export function generateOntologyQueryDraft(input: OntologyTransitionInput, optio
       'Verify database alias casing and real query behavior before publication; this first-page fragment is not a runtime object facade',
     ],
   };
+}
+
+/** Calendar-date API projection. Bounds are midnight in the backend JVM timezone,
+ * not caller timezone. Review that contract against the bound storage before use.
+ */
+export function generateOntologyQueryApiDraft(input: OntologyTransitionInput,
+  options: OntologyQueryOptions & { apiId: string; routeUrl: string; timeContract: 'server-local-calendar-date' }) {
+  if (!/^[A-Za-z0-9_-]+$/.test(options.apiId) || !options.routeUrl.startsWith('/') ||
+      options.timeContract !== 'server-local-calendar-date') throw new Error('Explicit API and reviewed time contract required');
+  const fragment = generateOntologyQueryDraft(input, options);
+  const value = (expression: string) => ({ __type__: 'variable', value: expression });
+  const date = (key: string) => `toDate(__request_params.${key}, 'yyyy-MM-dd')`;
+  const config = { ...fragment.config, queryParams: { ...fragment.config.queryParams,
+    fromTime: value(date('fromDate')), toTime: value(date('toDate')) } };
+  const nodes = [
+    { id: 'start', kind: 'start', config: { httpMethod: 'GET', path: options.routeUrl } },
+    { id: 'sessionGate', kind: 'branch', config: { conditions: [{ id: 'valid', name: 'Session', order: 1,
+      expression: 'isnotempty(__session_user.userCode)' }], elseBranch: true } },
+    { id: 'dateGate', kind: 'branch', config: { conditions: [{ id: 'valid', name: 'Dates', order: 1,
+      expression: `isnotempty(__request_params.fromDate) && isnotempty(__request_params.toDate) && formatdate(${date('fromDate')}, 'yyyy-MM-dd') == __request_params.fromDate && formatdate(${date('toDate')}, 'yyyy-MM-dd') == __request_params.toDate && ${date('fromDate')} < ${date('toDate')}` }], elseBranch: true } },
+    { id: 'sessionError', kind: 'end', config: { resultType: 'error', returnData: { code: 403, message: 'Login required' } } },
+    { id: 'dateError', kind: 'end', config: { resultType: 'error', returnData: { code: 701, message: 'Expected fromDate < toDate in yyyy-MM-dd format' } } },
+    { id: 'query', kind: 'sql-query', config },
+    { id: 'end', kind: 'end', config: { resultType: 'data', returnData: {
+      __type__: 'template', value: { '#query': fragment.outputRowTemplate } } } },
+  ].map((node, index) => ({ ...node, label: node.id, position: { x: index * 180, y: 120 } }));
+  const edges = [
+    ['start', 'request', 'sessionGate', 'condition'], ['sessionGate', 'valid', 'dateGate', 'condition'],
+    ['sessionGate', 'else', 'sessionError', 'result'], ['dateGate', 'else', 'dateError', 'result'],
+    ['dateGate', 'valid', 'query', 'params'], ['query', 'rows', 'end', 'result'],
+  ].map(([source, sourceHandle, target, targetHandle]) => ({ id: `${source}-${target}`, source, sourceHandle, target, targetHandle }));
+  return { runnable: false as const, document: { id: options.apiId, name: options.apiId, type: 'api-gateway' as const,
+    meta: { taskType: 'G', routeUrl: options.routeUrl, exitWhenError: true, transactionErrorPolicy: 'rollbackOnError' }, nodes, edges },
+    trace: { ...fragment.trace, timeContract: options.timeContract },
+    blockers: ['Authorize object and projected fields through the published API permissions',
+      'Verify backend timezone, database datetime type and output aliases before publication; first page only'] };
 }

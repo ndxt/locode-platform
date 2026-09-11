@@ -1,0 +1,52 @@
+{
+  "createdAt": "2026-09-11T09:36:12.266Z",
+  "applicationId": "TestOnt01",
+  "apply": true,
+  "steps": [
+    {
+      "operation": "publish-owner-query",
+      "verified": true
+    },
+    {
+      "operation": "read-own-first-page",
+      "count": 10,
+      "keys": [
+        "requestId",
+        "requestNo",
+        "reviewState",
+        "requestedAt"
+      ]
+    },
+    {
+      "operation": "reviewer-query-denied",
+      "code": 403
+    },
+    {
+      "operation": "forged-owner-pagination-and-invalid-dates",
+      "verified": true
+    }
+  ],
+  "source": "candidate projection; not a saved-model approval or M5 runtime execute receipt",
+  "trace": {
+    "ontologyId": "oilOutboundReview",
+    "objectId": "outboundRequest",
+    "binding": {
+      "serviceId": "Pczof9e0:H2",
+      "tableId": "jtZcFDT1SZuZgXm5IBgb0Q",
+      "tableName": "ont_test_outbound_request"
+    },
+    "properties": [
+      "requestId",
+      "requestNo",
+      "reviewState",
+      "requestedAt"
+    ],
+    "ownerProperty": "applicantId",
+    "timeProperty": "requestedAt",
+    "dataScope": "session-owner-only",
+    "timeRange": "[fromTime,toTime)",
+    "pageSize": 20,
+    "timeContract": "server-local-calendar-date"
+  },
+  "passed": true
+}

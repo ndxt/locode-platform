@@ -359,6 +359,10 @@ const LOCODE_BASE_TOOLS: Array<{
         options: { type: 'object', properties: {
           objectId: { type: 'string', minLength: 1 }, ownerProperty: { type: 'string', minLength: 1 },
           timeProperty: { type: 'string', minLength: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 200 },
+          api: { type: 'object', description: 'Optional complete GET draft with session and strict calendar-date guards. fromDate/toDate use backend timezone, inclusive/exclusive.', properties: {
+            apiId: { type: 'string', pattern: '^[A-Za-z0-9_-]+$' }, routeUrl: { type: 'string', pattern: '^/' },
+            timeContract: { const: 'server-local-calendar-date' },
+          }, required: ['apiId', 'routeUrl', 'timeContract'], additionalProperties: false },
           properties: { type: 'array', minItems: 1, maxItems: 100, uniqueItems: true, items: { type: 'string', minLength: 1 } },
           binding: { type: 'object', properties: {
             serviceId: { type: 'string', minLength: 1 }, tableId: { type: 'string', minLength: 1 },

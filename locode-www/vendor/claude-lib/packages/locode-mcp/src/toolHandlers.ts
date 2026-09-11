@@ -259,6 +259,11 @@ async function executeLocodeArtifactToolInternal(
       new Set(options.properties).size !== options.properties.length ||
       (parsed.candidateIds !== undefined && (!Array.isArray(parsed.candidateIds) || parsed.candidateIds.some(id => typeof id !== 'string'))))
       throw new Error('Explicit module, output properties, bounded page size and reviewed query binding are required');
+    if (options.api !== undefined && (!isRecord(options.api) ||
+      typeof options.api.apiId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(options.api.apiId) ||
+      typeof options.api.routeUrl !== 'string' || !options.api.routeUrl.startsWith('/') ||
+      options.api.timeContract !== 'server-local-calendar-date'))
+      throw new Error('Complete query API requires an explicit reviewed calendar-date contract');
     return await service.generateReviewedOntologyQuery(parsed.moduleId as string,
       options as unknown as Parameters<LocodeArtifactService['generateReviewedOntologyQuery']>[1],
       (parsed.candidateIds ?? []) as string[]);

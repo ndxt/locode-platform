@@ -480,3 +480,8 @@ node --import tsx test/runOilApprovalHttp.ts verify
 verify 使用 UserA/UserB 执行新建单据、提交、同意/驳回、重复调用、申请人拒绝及错单据节点拒绝；codefan用于只读业务表回读。每次会新增有标记的测试记录，保留供复核。`inspect`只读上次verify的流程/节点；`recover`只针对上次verify最后一条已完成驳回节点尝试回写，不创建或重新提交审批。各次运行的带时间戳报告留在core/target/ontology-generation/oil-outbound/。
 
 后端回归：`mvn -pl locode-platform-core test -DskipTests=false -Dtest=OilOutboundApprovalExecutionTest -B`（10/10）。前端协议/生成回归：`node --import tsx --test test/ontology.test.ts test/ontologyTransitionDraft.test.ts test/ontologyApprovalDraft.test.ts`（29/29）。本轮后端Java只增加测试，无需重启后台即可加载新发布的DDE/流程定义。页面仅为只读模型模板，正式M6交互方案仍待讨论。
+## 申请人查询生成与真实 HTTP 验证（2026-09-11）
+
+结果与边界见 [查询验证说明](./acceptance/oil-outbound-query-results.md)。MCP package目录执行 `node --import tsx test/runOilQueryHttp.ts --apply`，更新并发布TestOnt01既有 `ontOilQueryV1`、授权申请人测试角色，再执行UserA查询与UserB拒绝检查；不新建业务记录。去掉 `--apply` 只生成本地草稿。API参数 `fromDate/toDate` 为后台时区 `yyyy-MM-dd`，起日包含、止日不包含，仅返回有界第一页。
+
+通用引擎回归：先在MCP package运行 `node --import tsx test/generateOntologyQueryFixture.ts`，再在根目录以JDK17运行 `mvn -pl locode-platform-core test -DskipTests=false -Dtest=OntologyQueryExecutionTest -B`（3/3）。Node查询测试 `node --import tsx --test test/ontologyQueryDraft.test.ts`（4/4）。测试不代表M5对象门面、完整翻页或M6交互验收。

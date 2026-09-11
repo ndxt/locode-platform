@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { validateGatewayApiStaticDocument } from '@shenbi/schema';
 import { generateOntologyQueryDraft } from '../src/ontologyQueryDraft.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
@@ -18,7 +19,7 @@ test('owner query omits unselected fields, binds session identity and bounds the
   const result = generateOntologyQueryDraft(model(), options);
   assert.equal(result.runnable, false);
   assert.equal(result.config.querySql,
-    'select id as id, amount as amount from expense_record where owner = :queryOwner and created_at >= :fromTime and created_at < :toTime order by created_at desc, id desc');
+    'select id as ontocol0, amount as ontocol1 from expense_record where owner = :queryOwner and created_at >= :fromTime and created_at < :toTime order by created_at desc, id desc');
   assert.ok(!JSON.stringify(result).includes('privateNote'));
   assert.deepEqual(result.config.queryParams.queryOwner, { __type__: 'variable', value: '__session_user.userCode' });
   assert.equal(result.config.isAppendRequestParams, false);
@@ -67,10 +68,16 @@ test('both query tool names load reviewed definitions twice and reject malformed
     assert.equal(result.trace.dataScope, 'session-owner-only');
   }
   assert.equal(reads, 4);
+  const complete = await executeLocodeArtifactTool(service, QUERY, { moduleId: 'm', options: { ...options,
+    api: { apiId: 'expenseQuery', routeUrl: '/expense/query', timeContract: 'server-local-calendar-date' } } }) as any;
+  assert.equal(complete.runnable, false);
+  assert.equal(complete.designReviewId, 'r');
+  assert.equal(validateGatewayApiStaticDocument(complete.document).ok, true);
+  assert.equal(reads, 6);
   for (const invalid of [{}, { ...options, pageSize: 0 }, { ...options, properties: ['id', 'id'] }])
     await assert.rejects(executeLocodeArtifactTool(service, QUERY, { moduleId: 'm', options: invalid }));
-  assert.equal(reads, 4);
+  assert.equal(reads, 6);
   changeRevision = true;
   await assert.rejects(executeLocodeArtifactTool(service, QUERY, { moduleId: 'm', options }));
-  assert.equal(reads, 6);
+  assert.equal(reads, 8);
 });
