@@ -75,7 +75,6 @@ vi.mock('./application', () => ({
   createAndHydrateLocodeApplication: (...args: unknown[]) =>
     mocks.createAndHydrateLocodeApplication(...args),
   ensureLocodeInternalModules: (...args: unknown[]) => mocks.ensureLocodeInternalModules(...args),
-  getLocodeFileModuleId: (applicationId: string) => `${applicationId}_files`,
   getLocodeApplicationDetail: (...args: unknown[]) => mocks.getLocodeApplicationDetail(...args),
   getLocodePersonalAppSet: (...args: unknown[]) => mocks.getLocodePersonalAppSet(...args),
   listLocodeApplications: (...args: unknown[]) => mocks.listLocodeApplications(...args),
@@ -1077,10 +1076,8 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     const host = await renderHost(createContext('url-unit'));
 
     await waitForAssertion(() => {
-      expect(mocks.ensureLocodeInternalModules).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ topUnit: 'Tudaelci' }),
-      );
+      expect(host.result.previewShellProps.resolvedTopUnit).toBe('Tudaelci');
+      expect(mocks.ensureLocodeInternalModules).not.toHaveBeenCalled();
     });
     expect(host.result.previewShellProps.resolvedTopUnit).toBe('Tudaelci');
     expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe('Tudaelci');
@@ -1177,10 +1174,8 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     const host = await renderHost(createContext('url-unit'));
 
     await waitForAssertion(() => {
-      expect(mocks.ensureLocodeInternalModules).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ topUnit: 'user-unit' }),
-      );
+      expect(host.result.previewShellProps.resolvedTopUnit).toBe('user-unit');
+      expect(mocks.ensureLocodeInternalModules).not.toHaveBeenCalled();
     });
     expect(host.result.previewShellProps.resolvedTopUnit).toBe('user-unit');
     expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe(
@@ -1260,10 +1255,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
 
     await waitForAssertion(() => {
       expect(host.result.previewShellProps.resolvedTopUnit).toBe('list-unit');
-      const calls = mocks.ensureLocodeInternalModules.mock.calls;
-      expect(calls.length).toBeGreaterThan(0);
-      const lastCall = calls[calls.length - 1];
-      expect(lastCall?.[1]).toMatchObject({ topUnit: 'list-unit' });
+      expect(mocks.ensureLocodeInternalModules).not.toHaveBeenCalled();
     });
     expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe(
       'list-unit',
@@ -1278,10 +1270,8 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     const host = await renderHost(createContext('url-unit'));
 
     await waitForAssertion(() => {
-      expect(mocks.ensureLocodeInternalModules).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ topUnit: 'url-unit' }),
-      );
+      expect(host.result.previewShellProps.resolvedTopUnit).toBe('url-unit');
+      expect(mocks.ensureLocodeInternalModules).not.toHaveBeenCalled();
     });
     expect(host.result.previewShellProps.resolvedTopUnit).toBe('url-unit');
     expect((host.result.previewShellProps.vfsAdapter as any).options.getTopUnit()).toBe('url-unit');

@@ -63,7 +63,13 @@ public interface ApplicationDocumentManager {
 
     ApplicationDocument updateDocumentInfo(ApplicationDocument document, String userCode);
 
+    /** workspace 事务内按稳定 DOC_ID 保存普通文档，不允许系统单例或自动恢复已删除文档。 */
+    ApplicationDocument saveWorkspaceDocument(ApplicationDocument document, String userCode);
+
+
     void restoreDocument(String docId);
+
+    void updateTestStatistics(String applicationId, String targetId, JSONObject statistics, String userCode);
 
     void deleteDocumentPermanently(String docId);
 

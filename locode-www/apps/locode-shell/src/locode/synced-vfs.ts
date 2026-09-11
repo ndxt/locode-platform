@@ -66,11 +66,6 @@ import type {
   PluginDebugSessionState,
 } from '@shenbi/editor-plugin-api';
 import type { PageSchema } from '@shenbi/schema';
-import {
-  ensureLocodeInternalModules,
-  getLocodeFileModuleId,
-  getLocodeFlowModuleId,
-} from './application';
 import { LocodeApiClient, LocodeApiError } from './client';
 import { splitPageSchemaForDraft } from './page-draft-payload';
 import {
@@ -171,7 +166,10 @@ interface FlowDraftPayload {
   lastUpdateTime?: string;
 }
 
-type SharedFileTreeFileType = Extract<FileType, 'page' | 'mobile' | 'api' | 'flow' | 'react-page'>;
+type SharedFileTreeFileType = Extract<
+  FileType,
+  'page' | 'mobile' | 'api' | 'flow' | 'react-page' | 'md' | 'db' | 'document'
+>;
 
 interface SharedFileTreeDirectoryNode {
   id: string;
@@ -187,11 +185,12 @@ interface SharedFileTreeFileNode {
   id: string;
   type: 'file';
   fileType: SharedFileTreeFileType;
+  docType?: string | undefined;
   name: string;
   parentId: string | null;
   sortOrder?: number | undefined;
   remoteId: string;
-  remoteModuleId: string;
+
   createdAt: number;
   updatedAt: number;
   lastUpdateTime?: string | undefined;
@@ -221,6 +220,7 @@ interface RemoteDraftRef {
   id: string;
   name: string;
   fileType: SharedFileTreeFileType;
+  docType?: string | undefined;
   createdAt?: number | undefined;
   lastUpdateTime?: string | undefined;
   updatedAt?: number | undefined;
@@ -250,6 +250,7 @@ export interface LocodeRemoteFileTreeRefreshResult {
 
 interface LoadedSharedFileContent {
   fileType: SharedFileTreeFileType;
+  docType?: string | undefined;
   content: FileContent;
   lastUpdateTime?: string | undefined;
   remoteUpdatedAt?: number | undefined;
@@ -800,6 +801,13 @@ function applyTestsToGatewaySchemaProps(
   };
 }
 
+function isDocumentFileType(fileType: FileType | undefined): boolean {
+  return fileType === 'md' || fileType === 'db' || fileType === 'document';
+}
+function documentTypeForFile(fileType: FileType | undefined): string | undefined {
+  return fileType === 'md' ? 'requirement' : fileType === 'db' ? 'tableDesign' : undefined;
+}
+
 function isSharedFileType(
   fileType: FileType | string | undefined,
 ): fileType is SharedFileTreeFileType {
@@ -808,6 +816,9 @@ function isSharedFileType(
     fileType === 'mobile' ||
     fileType === 'api' ||
     fileType === 'flow' ||
+    fileType === 'md' ||
+    fileType === 'db' ||
+    fileType === 'document' ||
     fileType === REACT_PAGE_FILE_TYPE
   );
 }
@@ -903,12 +914,6 @@ function shouldBackfillRemoteVersion(
     Boolean(version.lastUpdateTime && lastUpdateTime !== version.lastUpdateTime) ||
     Boolean(version.remoteUpdatedAt !== undefined && remoteUpdatedAt !== version.remoteUpdatedAt)
   );
-}
-
-function getSharedRemoteModuleId(applicationId: string, fileType: SharedFileTreeFileType): string {
-  return fileType === 'flow'
-    ? getLocodeFlowModuleId(applicationId)
-    : getLocodeFileModuleId(applicationId);
 }
 
 function getSharedFileRemoteVersion(
@@ -1059,12 +1064,14 @@ function normalizeSharedFileTreeManifest(
         if (item.type !== 'file' || !isSharedFileType(fileType)) {
           throw new Error(`Shared file tree node ${index} has an invalid type or fileType`);
         }
+        const docType = firstString(item, ['docType']) ?? documentTypeForFile(fileType);
+        if (
+          isDocumentFileType(fileType) &&
+          (!docType || ['workspace', 'applicationMap', 'testStats'].includes(docType))
+        ) {
+          throw new Error(`Invalid ordinary document type for workspace node ${id}`);
+        }
         const remoteId = firstString(item, ['remoteId']) ?? id;
-        const remoteModuleId =
-          firstString(item, ['remoteModuleId']) ??
-          (fileType === 'flow'
-            ? getLocodeFlowModuleId(applicationId)
-            : getLocodeFileModuleId(applicationId));
         const remoteUpdatedAt = firstNumber(item, [
           'remoteUpdatedAt',
           'lastRemoteUpdatedAt',
@@ -1076,11 +1083,12 @@ function normalizeSharedFileTreeManifest(
             id,
             type: 'file',
             fileType,
+            ...(docType ? { docType } : {}),
             name,
             parentId,
             ...(sortOrder !== undefined ? { sortOrder } : {}),
             remoteId,
-            remoteModuleId,
+
             createdAt,
             updatedAt,
             ...(lastUpdateTime ? { lastUpdateTime } : {}),
@@ -1310,7 +1318,9 @@ function sharedManifestNodeToDiffItem(
     type: node.type,
     source: reason === 'metadataDifferent' ? 'both' : 'manifest',
     reason,
-    ...(node.type === 'file' ? { fileType: node.fileType } : {}),
+    ...(node.type === 'file'
+      ? { fileType: node.fileType, ...(node.docType ? { docType: node.docType } : {}) }
+      : {}),
     parentId: node.parentId,
     ...(detail ? { detail } : {}),
   };
@@ -1515,11 +1525,12 @@ function canonicalizeSharedFileTreeNode(node: SharedFileTreeNode): Record<string
     id: node.id,
     type: node.type,
     fileType: node.fileType,
+    ...(node.docType ? { docType: node.docType } : {}),
     name: node.name,
     parentId: node.parentId,
     sortOrder: node.sortOrder,
     remoteId: node.remoteId,
-    remoteModuleId: node.remoteModuleId,
+
     createdAt: node.createdAt,
     updatedAt: node.updatedAt,
     lastUpdateTime: node.lastUpdateTime,
@@ -1818,8 +1829,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   private readonly workspaceBroadcastChannel: BroadcastChannel | undefined;
 
   private disposed = false;
-
-  private ensureFileModulePromise: Promise<void> | null = null;
 
   private lastWorkspaceOperationCreatedAt = 0;
 
@@ -2182,7 +2191,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       outbox.configure('v2', storedRevision ?? '0', Date.now(), true);
     }
 
-    await this.ensureFileModule();
     if (
       storedMode === 'v2' &&
       cacheVersion === 2 &&
@@ -2335,7 +2343,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         id: node.id,
         name: node.name,
         type: node.type,
-        ...(node.type === 'file' ? { fileType: node.fileType } : {}),
+        ...(node.type === 'file'
+          ? { fileType: node.fileType, ...(node.docType ? { docType: node.docType } : {}) }
+          : {}),
         parentId: node.parentId,
         path: pathById.get(node.id)!,
         createdAt: node.createdAt,
@@ -2718,10 +2728,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           parentId: node.parentId,
           ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
           remoteId: state.remoteId!,
-          remoteModuleId: getSharedRemoteModuleId(
-            this.options.applicationId,
-            node.fileType as SharedFileTreeFileType,
-          ),
+
           createdAt: node.createdAt,
           updatedAt: node.updatedAt,
         };
@@ -3020,7 +3027,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             id: node.id,
             name: node.name,
             type: node.type,
-            ...(node.type === 'file' ? { fileType: node.fileType } : {}),
+            ...(node.type === 'file'
+              ? { fileType: node.fileType, ...(node.docType ? { docType: node.docType } : {}) }
+              : {}),
             parentId: node.parentId,
             path: pathById.get(node.id)!,
             createdAt: node.createdAt,
@@ -3644,7 +3653,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   async inspectSharedFileTree(projectId: string): Promise<SharedFileTreeInspectionResult> {
-    await this.ensureFileModule();
     const storageState = await this.readSharedFileTreeManifestStorage(
       projectId,
       'inspectSharedFileTree',
@@ -3708,15 +3716,20 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const scanGeneration = (this.remoteOrphanScanGenerationByProject.get(projectId) ?? 0) + 1;
     this.remoteOrphanScanGenerationByProject.set(projectId, scanGeneration);
     this.remoteOrphanScanCacheByProject.delete(projectId);
-    await this.ensureFileModule();
-    const fileModuleId = getLocodeFileModuleId(this.options.applicationId);
-    const flowModuleId = getLocodeFlowModuleId(this.options.applicationId);
-    const sources: RemoteOrphanScanError['source'][] = ['page', 'api', 'flow', 'recycle'];
+
+    const sources: RemoteOrphanScanError['source'][] = [
+      'page',
+      'api',
+      'flow',
+      'recycle',
+      'document',
+    ];
     const settled = await Promise.allSettled([
-      this.fetchAllRows(`/page/info/draft/module/${fileModuleId}`),
-      this.fetchAllRows(`/dde/info/draft/module/${fileModuleId}`),
-      this.fetchAllRows(`/flow/define/module/${flowModuleId}/map`),
+      this.fetchAllRows('/page/info/draft/query', { applicationId: this.options.applicationId }),
+      this.fetchAllRows('/dde/info/draft/query', { applicationId: this.options.applicationId }),
+      this.fetchAllRows('/flow/define/draft/query', { applicationId: this.options.applicationId }),
       this.fetchSharedRecycleRemoteIds(),
+      this.fetchDocumentRows(),
     ]);
     const errors: RemoteOrphanScanError[] = [];
     settled.forEach((entry, index) => {
@@ -3746,6 +3759,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       apiRows,
       flowRows,
       recycleResult.value,
+      settled[4]?.status === 'fulfilled' ? settled[4].value : [],
     );
     const storageState = await this.readSharedFileTreeManifestStorage(
       projectId,
@@ -3925,10 +3939,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           id: remote.id,
           type: 'file',
           fileType: remote.fileType,
+          ...(remote.docType ? { docType: remote.docType } : {}),
           name: remote.name,
           parentId: null,
           remoteId: remote.id,
-          remoteModuleId: getSharedRemoteModuleId(this.options.applicationId, remote.fileType),
+
           createdAt: remote.createdAt ?? Date.now(),
           updatedAt: remote.updatedAt ?? remote.createdAt ?? Date.now(),
           ...(remote.lastUpdateTime ? { lastUpdateTime: remote.lastUpdateTime } : {}),
@@ -3993,7 +4008,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               proposed.name,
               loaded.fileType,
               loaded.content,
-              { id: fileId },
+              { id: fileId, ...(remote.docType ? { docType: remote.docType } : {}) },
             );
             occupiedIds.add(node.id);
             created = true;
@@ -4026,10 +4041,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             id: node.id,
             type: 'file',
             fileType: loaded.fileType,
+            ...(remote.docType ? { docType: remote.docType } : {}),
             name: node.name,
             parentId: null,
             remoteId: remote.id,
-            remoteModuleId: getSharedRemoteModuleId(this.options.applicationId, loaded.fileType),
+
             createdAt: remote.createdAt ?? node.createdAt,
             updatedAt: remote.updatedAt ?? node.updatedAt,
             ...(loaded.lastUpdateTime ? { lastUpdateTime: loaded.lastUpdateTime } : {}),
@@ -4268,23 +4284,26 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     options?: CreateFileOptions,
   ): Promise<FSNodeMetadata> {
     const useWorkspaceSyncV2 = await this.shouldUseWorkspaceSyncV2(projectId);
-    const node = await this.baseVfs.createFile(
-      projectId,
-      parentId,
-      name,
-      fileType,
-      content,
-      options,
-    );
+    if (
+      isDocumentFileType(fileType) &&
+      !useWorkspaceSyncV2 &&
+      !(parentId && isAgentRuntimeNode(await this.baseVfs.getNode(projectId, parentId)))
+    ) {
+      throw new Error('普通文档需要 Workspace V2 同步');
+    }
+    const node = await this.baseVfs.createFile(projectId, parentId, name, fileType, content, {
+      ...options,
+      ...(isDocumentFileType(fileType)
+        ? {
+            id: options?.id ?? crypto.randomUUID().replace(/-/g, ''),
+            docType: options?.docType ?? documentTypeForFile(fileType),
+          }
+        : {}),
+    });
     if (isAgentRuntimeNode(node)) {
       return node;
     }
-    if (
-      isPageSchemaFileType(fileType) ||
-      fileType === 'api' ||
-      fileType === 'flow' ||
-      fileType === REACT_PAGE_FILE_TYPE
-    ) {
+    if (isSharedFileType(fileType)) {
       if (
         fileType === 'flow' &&
         getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined)
@@ -4320,7 +4339,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         this.notifyWorkspace(projectId);
         return node;
       }
-      await this.ensureFileModule();
+
       if (fileType === REACT_PAGE_FILE_TYPE) {
         await this.syncReactPageDraft(projectId, node, content, pendingLink);
       } else if (isPageSchemaFileType(fileType)) {
@@ -4403,14 +4422,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       id: node.id,
       type: 'file',
       fileType: node.fileType,
+      ...(node.docType ? { docType: node.docType } : {}),
       name: node.name,
       parentId: node.parentId,
       ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
       remoteId: state.remoteId,
-      remoteModuleId:
-        node.fileType === 'flow'
-          ? getLocodeFlowModuleId(this.options.applicationId)
-          : getLocodeFileModuleId(this.options.applicationId),
+
       createdAt: node.createdAt,
       updatedAt: node.updatedAt,
     };
@@ -4479,14 +4496,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       id: node.id,
       type: 'file',
       fileType: node.fileType,
+      ...(node.docType ? { docType: node.docType } : {}),
       name: node.name,
       parentId: node.parentId,
       ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
       remoteId: state?.remoteId ?? link?.remoteId ?? node.id,
-      remoteModuleId:
-        node.fileType === 'flow'
-          ? getLocodeFlowModuleId(this.options.applicationId)
-          : getLocodeFileModuleId(this.options.applicationId),
+
       createdAt: node.createdAt,
       updatedAt: node.updatedAt,
     };
@@ -4587,6 +4602,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       }
     }
     const useWorkspaceSyncV2 = await this.shouldUseWorkspaceSyncV2(projectId);
+    if (isDocumentFileType(node?.fileType) && !isAgentRuntimeNode(node) && !useWorkspaceSyncV2)
+      throw new Error('普通文档需要 Workspace V2 同步');
     const shouldTrackLocalRevision =
       useWorkspaceSyncV2 &&
       this.syncPersistence &&
@@ -4673,17 +4690,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         updatedAt: new Date().toISOString(),
       });
       this.notifyWorkspace(projectId, { changedFileIds: [owner.id] });
-      await this.ensureFileModule();
+
       await this.syncReactPageDraft(projectId, owner, ownerContent, ownerLink, projectFiles);
       return;
     }
     if (
       !persistedNode ||
       persistedNode.type !== 'file' ||
-      (!isPageSchemaFileType(persistedNode.fileType) &&
-        persistedNode.fileType !== 'api' &&
-        persistedNode.fileType !== 'flow' &&
-        persistedNode.fileType !== REACT_PAGE_FILE_TYPE)
+      !isSharedFileType(persistedNode.fileType)
     ) {
       return;
     }
@@ -4757,7 +4771,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       updatedAt: new Date().toISOString(),
     });
     this.notifyWorkspace(projectId, { changedFileIds: [persistedNode.id] });
-    await this.ensureFileModule();
+
     if (persistedNode.fileType === REACT_PAGE_FILE_TYPE) {
       await this.syncReactPageDraft(
         projectId,
@@ -4838,6 +4852,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         allNodes.push(requestedNode);
       }
     }
+    if (
+      allNodes.some(
+        (node) =>
+          requestedNodeIds.includes(node.id) &&
+          !isAgentRuntimeNode(node) &&
+          isDocumentFileType(node.fileType),
+      ) &&
+      !(await this.shouldUseWorkspaceSyncV2(projectId))
+    )
+      throw new Error('普通文档需要 Workspace V2 同步');
     const nodeById = new Map(allNodes.map((node) => [node.id, node]));
     const requestedSet = new Set(requestedNodeIds);
     const failures: DeleteNodesResult['failures'] = requestedNodeIds
@@ -5041,7 +5065,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
 
     return await runSharedFileTreeExclusive(this.options.applicationId, async () => {
-      await this.ensureFileModule();
       const storageState = await this.readSharedFileTreeManifestStorage(
         projectId,
         `deleteNodes:${batchId}`,
@@ -5066,6 +5089,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       type RemoteRecycleTarget = {
         remoteId: string;
         fileType: SharedFileTreeFileType;
+        docType?: string | undefined;
         nodeIds: string[];
       };
       const remoteTargetByRemoteId = new Map<string, RemoteRecycleTarget>();
@@ -5348,7 +5372,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const content = await this.baseVfs.readFile(projectId, nodeId);
     const existingLink = await this.loadDraftLink(projectId, nodeId);
     let pendingLink = await this.markV1DraftPending(projectId, renamedNode, existingLink);
-    await this.ensureFileModule();
+
     if (renamedNode.fileType === REACT_PAGE_FILE_TYPE) {
       await this.syncReactPageDraft(projectId, renamedNode, content, existingLink);
     } else if (isPageSchemaFileType(renamedNode.fileType)) {
@@ -5539,7 +5563,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           node.fileType === REACT_PAGE_FILE_TYPE),
     );
     if (copiedSharedFiles.length > 0) {
-      await this.ensureFileModule();
     }
     for (const node of copiedSharedFiles) {
       if (node.type !== 'file') {
@@ -5615,10 +5638,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
 
   async listRecycleFiles(projectId: string): Promise<RecycleFileMetadata[]> {
     void projectId;
-    const [pageRows, apiRows, flowRows] = await Promise.all([
+    const [pageRows, apiRows, flowRows, documentRows] = await Promise.all([
       this.fetchRecycleRows('/page/info/recycle'),
       this.fetchRecycleRows('/dde/info/recycle'),
       this.fetchRecycleRows('/flow/define/recycle'),
+      this.fetchDocumentRows(true),
     ]);
     return [
       ...pageRows
@@ -5651,6 +5675,26 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           }),
         )
         .filter((file): file is RecycleFileMetadata => Boolean(file)),
+      ...documentRows
+        .map((row) =>
+          buildRecycleFile(row, {
+            idKey: 'docId',
+            nameKey: 'docName',
+            fileType:
+              row.docType === 'requirement'
+                ? 'md'
+                : row.docType === 'tableDesign'
+                  ? 'db'
+                  : 'document',
+            extension:
+              row.docType === 'requirement'
+                ? 'md'
+                : row.docType === 'tableDesign'
+                  ? 'db.json'
+                  : 'document.json',
+          }),
+        )
+        .filter((file): file is RecycleFileMetadata => Boolean(file)),
     ].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0) || a.name.localeCompare(b.name));
   }
 
@@ -5660,6 +5704,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     );
     await Promise.all(
       targets.map((target) => {
+        if (isDocumentFileType(target.fileType)) {
+          return this.client.request(`/app/document/restore/${encodeURIComponent(target.id)}`, {
+            method: 'POST',
+          });
+        }
         if (target.fileType === 'page') {
           return this.client.request(`/page/info/recover/${target.id}`, { method: 'POST' });
         }
@@ -5673,7 +5722,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const manifestChanged = await runSharedFileTreeExclusive(
       this.options.applicationId,
       async (): Promise<boolean> => {
-        await this.ensureFileModule();
         const storageState = await this.readSharedFileTreeManifestStorage(
           projectId,
           'restoreRecycleFiles',
@@ -5749,6 +5797,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       .filter((target) => target.fileType === 'flow')
       .map((target) => target.id);
     await Promise.all([
+      ...targets
+        .filter((target) => isDocumentFileType(target.fileType))
+        .map((target) =>
+          this.client.request(`/app/document/recycle/${encodeURIComponent(target.id)}`, {
+            method: 'DELETE',
+          }),
+        ),
       pageIds.length
         ? this.client.request('/page/info/clearRecycle', { method: 'POST', body: pageIds })
         : Promise.resolve(),
@@ -5945,7 +6000,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     projectId: string,
     options: { refreshRemoteMetadata?: boolean } = {},
   ): Promise<HydrateResult | undefined> {
-    await this.ensureFileModule();
     if (readPendingSharedTombstones(this.options.applicationId, projectId).length > 0) {
       // Replay tombstones whose manifest upload previously failed before
       // reconciling, otherwise the orphan guard would pull their remote
@@ -6259,7 +6313,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       { projectId, reason, tombstones: tombstones.length },
       { stack: true },
     );
-    await this.ensureFileModule();
+
     const pendingTombstones = readPendingSharedTombstones(this.options.applicationId, projectId);
     const mergedTombstones =
       pendingTombstones.length > 0
@@ -6436,7 +6490,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         parentId: node.parentId,
         ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
         remoteId: link.remoteId,
-        remoteModuleId: getSharedRemoteModuleId(this.options.applicationId, node.fileType),
+
         createdAt: node.createdAt,
         updatedAt: node.updatedAt,
         ...(link.lastRemoteUpdateTime ? { lastUpdateTime: link.lastRemoteUpdateTime } : {}),
@@ -6525,6 +6579,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     fileType: SharedFileTreeFileType,
     remoteId: string,
   ): Promise<void> {
+    if (isDocumentFileType(fileType)) {
+      await this.client.request(`/app/document/${encodeURIComponent(remoteId)}`, {
+        method: 'DELETE',
+      });
+      return;
+    }
     if (isPageSchemaFileType(fileType) || fileType === REACT_PAGE_FILE_TYPE) {
       await this.client.request(`/page/info/recycle/${remoteId}`, { method: 'POST' });
       return;
@@ -6739,16 +6799,28 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
   }
 
+  private async fetchDocumentRows(deleted = false): Promise<Record<string, unknown>[]> {
+    const payload = await this.client.request<unknown>(
+      `/app/document/${deleted ? 'recycle' : 'list'}/${encodeURIComponent(this.options.applicationId)}`,
+    );
+    return extractRows(payload).filter(isRecord);
+  }
+
   private async fetchSharedRemoteDraftRefs(): Promise<Map<string, RemoteDraftRef>> {
-    const fileModuleId = getLocodeFileModuleId(this.options.applicationId);
-    const flowModuleId = getLocodeFlowModuleId(this.options.applicationId);
-    const [pageRows, apiRows, flowRows, recycledRemoteIds] = await Promise.all([
-      this.fetchAllRows(`/page/info/draft/module/${fileModuleId}`),
-      this.fetchAllRows(`/dde/info/draft/module/${fileModuleId}`),
-      this.fetchAllRows(`/flow/define/module/${flowModuleId}/map`),
+    const [pageRows, apiRows, flowRows, recycledRemoteIds, documentRows] = await Promise.all([
+      this.fetchAllRows('/page/info/draft/query', { applicationId: this.options.applicationId }),
+      this.fetchAllRows('/dde/info/draft/query', { applicationId: this.options.applicationId }),
+      this.fetchAllRows('/flow/define/draft/query', { applicationId: this.options.applicationId }),
       this.fetchSharedRecycleRemoteIds(),
+      this.fetchDocumentRows(),
     ]);
-    return this.buildSharedRemoteDraftRefs(pageRows, apiRows, flowRows, recycledRemoteIds);
+    return this.buildSharedRemoteDraftRefs(
+      pageRows,
+      apiRows,
+      flowRows,
+      recycledRemoteIds,
+      documentRows,
+    );
   }
 
   private buildSharedRemoteDraftRefs(
@@ -6756,6 +6828,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     apiRows: Record<string, unknown>[],
     flowRows: Record<string, unknown>[],
     recycledRemoteIds: Set<string>,
+    documentRows: Record<string, unknown>[] = [],
   ): Map<string, RemoteDraftRef> {
     const refs = new Map<string, RemoteDraftRef>();
     let skippedRecycledRefs = 0;
@@ -6844,6 +6917,27 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       });
     }
 
+    for (const row of documentRows) {
+      const id = firstString(row, ['docId']);
+      const docType = firstString(row, ['docType']);
+      if (
+        !id ||
+        !docType ||
+        ['workspace', 'applicationMap', 'testStats'].includes(docType) ||
+        recycledRemoteIds.has(id) ||
+        row.deleted === true ||
+        row.deleted === 'T'
+      )
+        continue;
+      refs.set(id, {
+        id,
+        name: firstString(row, ['docName']) ?? id,
+        fileType: docType === 'requirement' ? 'md' : docType === 'tableDesign' ? 'db' : 'document',
+        docType,
+        raw: row,
+      });
+    }
+
     if (skippedRecycledRefs > 0) {
       this.debug('remote-draft:skip-recycled', {
         applicationId: this.options.applicationId,
@@ -6924,10 +7018,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       }
       addRecycleRemoteIds(remoteIds, rows, request.idKey);
     });
+    addRecycleRemoteIds(remoteIds, await this.fetchDocumentRows(true), 'docId');
     return remoteIds;
   }
 
-  private async fetchAllRows(path: string): Promise<Record<string, unknown>[]> {
+  private async fetchAllRows(
+    path: string,
+    filters: Record<string, unknown> = {},
+  ): Promise<Record<string, unknown>[]> {
     const rows: Record<string, unknown>[] = [];
     const seenRowKeys = new Set<string>();
     for (let pageNo = 1; pageNo <= 1000; pageNo += 1) {
@@ -6935,6 +7033,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         query: {
           pageNo,
           pageSize: REMOTE_DRAFT_PAGE_SIZE,
+          ...filters,
         },
       });
       const pageRows = extractRows(response).filter(isRecord);
@@ -7622,6 +7721,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     node: SharedFileTreeFileNode,
     remote?: RemoteDraftRef,
   ): Promise<LoadedSharedFileContent | undefined> {
+    if (isDocumentFileType(node.fileType)) {
+      const response = await this.workspaceSyncClient.getContents([
+        { remoteId: node.remoteId, fileType: node.fileType },
+      ]);
+      const item = response.items[0];
+      return item?.status === 'ok'
+        ? this.decodeSharedFileContent(node, item.draft, remote)
+        : undefined;
+    }
     const path =
       node.fileType === 'api'
         ? `/dde/info/draft/${node.remoteId}`
@@ -7638,6 +7746,19 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     remote?: RemoteDraftRef,
   ): LoadedSharedFileContent | undefined {
     const raw = isRecord(draft) ? draft : (remote?.raw ?? {});
+    if (isDocumentFileType(node.fileType)) {
+      const content = raw.docContent;
+      return {
+        fileType: node.fileType,
+        content:
+          node.fileType === 'md'
+            ? String(content ?? '')
+            : typeof content === 'string'
+              ? JSON.parse(content)
+              : (content ?? {}),
+        ...extractDraftRemoteVersion(raw, getSharedFileRemoteVersion(node, remote)),
+      };
+    }
     if (node.fileType === REACT_PAGE_FILE_TYPE) {
       const projectDraft = extractReactPageProjectFromDraft(raw);
       const project = projectDraft
@@ -7703,7 +7824,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return {
         fileType: 'flow',
         content: backendFormatToFlowDocument(
-          flowJsonDesc,
+          { ...flowJsonDesc, moduleId: raw.moduleId },
           firstString(raw, ['flowCode']) ?? node.remoteId,
           firstString(raw, ['flowName']) ?? node.name,
         ) as unknown as FileContent,
@@ -7806,28 +7927,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       }
     }
     throw new Error(`Recycle pagination exceeded 1000 pages: ${path}`);
-  }
-
-  private async ensureFileModule(): Promise<void> {
-    if (!this.ensureFileModulePromise) {
-      this.ensureFileModulePromise = (async () => {
-        await ensureLocodeInternalModules(this.client, {
-          applicationId: this.options.applicationId,
-          ...(this.options.getTopUnit?.() ? { topUnit: this.options.getTopUnit?.() } : {}),
-          ...(this.options.getUserCode?.() ? { creator: this.options.getUserCode?.() } : {}),
-          createTime: new Date().toISOString(),
-        });
-      })().then(() => undefined);
-    }
-    const promise = this.ensureFileModulePromise;
-    try {
-      await promise;
-    } catch (error) {
-      if (this.ensureFileModulePromise === promise) {
-        this.ensureFileModulePromise = null;
-      }
-      throw error;
-    }
   }
 
   private async publishPageDraft(pageId: string): Promise<void> {
@@ -8043,14 +8142,23 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
     let draft: Record<string, unknown>;
-    let publish = true;
-    if (node.fileType === REACT_PAGE_FILE_TYPE) {
+    const publish = false;
+    if (isDocumentFileType(node.fileType)) {
+      node = { ...node, docType: node.docType ?? documentTypeForFile(node.fileType) };
+      if (!node.docType) throw new Error('普通文档缺少 docType，不能保存');
+      draft = {
+        docId: remoteId,
+        applicationId: this.options.applicationId,
+        docType: node.docType,
+        docName: node.name,
+        docContent: typeof content === 'string' ? content : JSON.stringify(content),
+      };
+    } else if (node.fileType === REACT_PAGE_FILE_TYPE) {
       const project = await this.collectReactPageProjectFiles(projectId, node, content);
       draft = {
         pageId: remoteId,
         pageName: getNodeName(node, project.source),
         applicationId: this.options.applicationId,
-        moduleId: getLocodeFileModuleId(this.options.applicationId),
         ...(topUnit ? { topUnit } : {}),
         pageDefinition: buildReactPageDraftPageDefinition(project.source, {
           entry: project.entry,
@@ -8060,7 +8168,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ...(userCode ? { lastUpdator: userCode } : {}),
         lastUpdateTime: now,
       } satisfies PageDraftPayload;
-      publish = false;
     } else if (isPageSchemaFileType(node.fileType)) {
       const pageSchema = normalizePageSchemaForDraft(node.fileType, content);
       const { pageDefinition, dataStructure } = splitPageSchemaForDraft(pageSchema);
@@ -8068,7 +8175,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         pageId: remoteId,
         pageName: getNodeName(node, content),
         applicationId: this.options.applicationId,
-        moduleId: getLocodeFileModuleId(this.options.applicationId),
         ...(topUnit ? { topUnit } : {}),
         pageDefinition,
         dataStructure,
@@ -8120,7 +8226,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         flowCode: remoteId,
         flowName: getNodeName(node, content),
         applicationId: this.options.applicationId,
-        moduleId: getLocodeFlowModuleId(this.options.applicationId),
+        moduleId: String(flowDocument?.attrs?.moduleId ?? ''),
         ...(topUnit ? { topUnit } : {}),
         ...(flowDocument ? { flowJsonDesc: flowDocumentToBackendFormat(flowDocument) } : {}),
         ...(flowDocument
@@ -8148,10 +8254,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         : {}),
       node: fsNodeToWorkspaceManifestNode(node, {
         remoteId,
-        remoteModuleId:
-          node.fileType === 'flow'
-            ? getLocodeFlowModuleId(this.options.applicationId)
-            : getLocodeFileModuleId(this.options.applicationId),
+
         ...(state?.remoteNodeRevision ? { nodeRevision: state.remoteNodeRevision } : {}),
         ...(state?.remoteContentRevision ? { contentRevision: state.remoteContentRevision } : {}),
       }),
@@ -8441,7 +8544,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       pageId: remoteId,
       pageName: getNodeName(node, source),
       applicationId: this.options.applicationId,
-      moduleId: getLocodeFileModuleId(this.options.applicationId),
       ...(topUnit ? { topUnit } : {}),
       pageDefinition: buildReactPageDraftPageDefinition(source, {
         entry: project.entry,
@@ -8503,7 +8605,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       pageId: remoteId,
       pageName: getNodeName(node, content),
       applicationId: this.options.applicationId,
-      moduleId: getLocodeFileModuleId(this.options.applicationId),
       ...(topUnit ? { topUnit } : {}),
       pageDefinition,
       dataStructure,
@@ -8662,7 +8763,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       flowCode: remoteId,
       flowName: getNodeName(node, content),
       applicationId: this.options.applicationId,
-      moduleId: getLocodeFlowModuleId(this.options.applicationId),
+      moduleId: String(flowDocument?.attrs?.moduleId ?? ''),
       ...(topUnit ? { topUnit } : {}),
       ...(flowDocument ? { flowJsonDesc: flowDocumentToBackendFormat(flowDocument) } : {}),
       ...(flowDocument

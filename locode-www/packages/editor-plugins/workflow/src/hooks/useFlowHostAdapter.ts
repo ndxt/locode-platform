@@ -1,3 +1,4 @@
+import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
 import { useCallback, useEffect, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
@@ -12,6 +13,9 @@ import type {
 } from '../types';
 
 export function useFlowHostAdapter(pluginContext?: PluginContext) {
+  const inspector = useFlowInspectorState();
+  const document = usePublishedFlowDocument(inspector.fileId);
+  const activeModuleId = document?.attrs?.moduleId;
   const [moduleContext, setModuleContext] = useState<FlowHostContext>({});
   const [loadingMap, setLoadingMap] = useState<Record<SectionKey, boolean>>({
     variables: false,
@@ -33,7 +37,7 @@ export function useFlowHostAdapter(pluginContext?: PluginContext) {
     }
     setModuleContext(nextContext);
     return nextContext;
-  }, [pluginContext]);
+  }, [pluginContext, activeModuleId]);
 
   useEffect(() => {
     void refreshModuleContext().catch((err) => {

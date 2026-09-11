@@ -20,7 +20,6 @@ import { LocodeSetPassDialog } from '../../../preview/src/locode/LocodeSetPassDi
 import { isPasswordExpiredError, useLocodeAuth } from './auth';
 import {
   createAndHydrateLocodeApplication,
-  ensureLocodeInternalModules,
   getLocodeApplicationDetail,
   getLocodePersonalAppSet,
   listLocodeApplications,
@@ -1068,41 +1067,6 @@ export function useLocodePreviewHost({
     locodeClient,
     notifyWarning,
     resolvedApplicationId,
-  ]);
-
-  useEffect(() => {
-    if (auth.state.status !== 'authenticated' || !activeLocodeProjectId) {
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      try {
-        await ensureLocodeInternalModules(locodeClient, {
-          applicationId: activeLocodeProjectId,
-          ...(resolvedTopUnit ? { topUnit: resolvedTopUnit } : {}),
-          ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
-          createTime: new Date().toISOString(),
-        });
-      } catch (error) {
-        if (!cancelled) {
-          notifyWarning(
-            error instanceof Error && error.message
-              ? `内部模块初始化失败：${error.message}`
-              : '内部模块初始化失败',
-          );
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    resolvedTopUnit,
-    auth.state.status,
-    auth.state.user?.userCode,
-    activeLocodeProjectId,
-    locodeClient,
-    notifyWarning,
   ]);
 
   useEffect(() => {

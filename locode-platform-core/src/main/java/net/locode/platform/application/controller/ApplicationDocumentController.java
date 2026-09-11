@@ -86,6 +86,16 @@ public class ApplicationDocumentController extends BaseController {
         return readContent(applicationId, null, docType, docName);
     }
 
+    @Operation(summary = "更新单个测试目标的统计", description = "锁定应用 testStats 文档并合并，保留其他目标统计")
+    @PutMapping("/test-stats/{applicationId}/{targetId}")
+    @WrapUpResponseBody
+    public void updateTestStatistics(@PathVariable String applicationId, @PathVariable String targetId,
+            @RequestBody JSONObject statistics, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkApplicationPower(applicationId, currentUser, true);
+        applicationDocumentManager.updateTestStatistics(applicationId, targetId, statistics, currentUser.getUserCode());
+    }
+
     @Operation(summary = "新增文档", description = "创建具有稳定 UUID 的文档")
     @PostMapping
     @WrapUpResponseBody

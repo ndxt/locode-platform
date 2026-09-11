@@ -874,6 +874,7 @@ export class IndexedDBFileSystemAdapter
       name,
       type: 'file',
       fileType,
+      ...(options?.docType ? { docType: options.docType } : {}),
       parentId,
       path,
       createdAt: now,

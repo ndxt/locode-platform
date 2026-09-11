@@ -752,7 +752,10 @@ const LOCODE_BASE_TOOLS: Array<{
       properties: {
         fileId: { type: 'string' },
         path: { type: 'string' },
-        fileType: { type: 'string', enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
+        fileType: {
+          type: 'string',
+          enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'document'],
+        },
       },
       additionalProperties: false,
     },
@@ -765,7 +768,10 @@ const LOCODE_BASE_TOOLS: Array<{
       type: 'object',
       properties: {
         query: { type: 'string' },
-        fileType: { type: 'string', enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
+        fileType: {
+          type: 'string',
+          enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'document'],
+        },
         limit: { type: 'number' },
       },
       additionalProperties: false,
@@ -1239,11 +1245,12 @@ function artifactBatchInputSchema(): ToolInputSchema {
           properties: {
             fileType: {
               type: 'string',
-              enum: ['page', 'mobile', 'api', 'flow', 'react-page'],
+              enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'document'],
             },
             fileId: { type: 'string' },
             name: { type: 'string' },
             moduleId: { type: 'string' },
+            docType: { type: 'string' },
             path: { type: 'string' },
             content: { type: 'object' },
             source: { type: 'string' },
@@ -1269,7 +1276,7 @@ function artifactBatchInputSchema(): ToolInputSchema {
             },
             {
               if: {
-                properties: { fileType: { const: 'react-page' } },
+                properties: { fileType: { type: 'string', enum: ['react-page', 'md'] } },
                 required: ['fileType'],
               },
               then: { required: ['source'] },

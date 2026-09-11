@@ -65,13 +65,19 @@ public class FlowDefineController extends BaseController {
     public PageQueryResult<FlowInfo> listFlowDrafts(PageDesc pageDesc, HttpServletRequest request) {
         Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
         String moduleId = StringBaseOpt.castObjectToString(filterMap.get("moduleId"));
-        if (StringUtils.isBlank(moduleId)) {
+        String applicationId = StringBaseOpt.castObjectToString(filterMap.get("applicationId"));
+        if (StringUtils.isBlank(moduleId) && StringUtils.isBlank(applicationId)) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 I18nSupport.getMessage("error.611.module_id_required"));
         }
         filterMap.put("deleted", false);
         filterMap.put("flowVersion", 0);
-        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
+        if (StringUtils.isNotBlank(applicationId)) {
+            applicationManager.checkApplicationDeveloper(applicationId, SessionDataUtils.assertGetSessionUser(request).getUserCode());
+        }
+        if (StringUtils.isNotBlank(moduleId)) {
+            FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, false);
+        }
         List<FlowInfo> flowDrafts = flowDefine.listFlowInfos(filterMap, pageDesc);
         return PageQueryResult.createResult(flowDrafts, pageDesc);
     }

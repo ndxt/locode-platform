@@ -53,8 +53,7 @@ vi.mock('./application', async () => {
   const actual = await vi.importActual<typeof import('./application')>('./application');
   return {
     ...actual,
-    ensureLocodeInternalModules: (...args: Parameters<typeof actual.ensureLocodeInternalModules>) =>
-      ensureLocodeInternalModulesMock(...args),
+    ensureLocodeInternalModules: (...args: unknown[]) => ensureLocodeInternalModulesMock(...args),
   };
 });
 
@@ -535,9 +534,9 @@ function createSharedFileTreeRequest(fileTree: Record<string, unknown>) {
         return manifest;
       }
       if (
-        path === '/page/info/draft/module/app-1_files' ||
-        path === '/dde/info/draft/module/app-1_files' ||
-        path === '/flow/define/module/app-1_flow/map' ||
+        path === '/page/info/draft/query' ||
+        path === '/dde/info/draft/query' ||
+        path === '/flow/define/draft/query' ||
         path === '/page/info/recycle' ||
         path === '/dde/info/recycle' ||
         path === '/flow/define/recycle'
@@ -605,7 +604,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: '请假申请',
           parentId: 'dir-attendance',
           remoteId: 'remote-page-1',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -616,7 +615,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: '请假查询',
           parentId: 'dir-attendance',
           remoteId: 'remote-api-1',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -627,7 +626,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: '报销代码页',
           parentId: 'dir-attendance',
           remoteId: 'remote-react-page-1',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -640,7 +639,7 @@ describe('LocodeSyncedVfsAdapter', () => {
       if (path === FILE_TREE_PATH) {
         return fileTree;
       }
-      if (path === '/page/info/draft/module/app-1_files') {
+      if (path === '/page/info/draft/query') {
         return {
           objList: [
             { pageId: 'remote-page-1', pageName: '请假申请' },
@@ -654,10 +653,10 @@ describe('LocodeSyncedVfsAdapter', () => {
           ],
         };
       }
-      if (path === '/dde/info/draft/module/app-1_files') {
+      if (path === '/dde/info/draft/query') {
         return { objList: [{ optApiId: 'remote-api-1', optName: '请假查询' }] };
       }
-      if (path === '/flow/define/module/app-1_flow/map') {
+      if (path === '/flow/define/draft/query') {
         return { objList: [] };
       }
       if (path === '/page/info/draft/remote-page-1') {
@@ -910,7 +909,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: '其他浏览器页面',
           parentId: null,
           remoteId: 'remote-only-page',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -997,7 +996,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: 'Manifest 名称',
           parentId: null,
           remoteId: 'remote-same-page',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -1008,7 +1007,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: '远端页面',
           parentId: null,
           remoteId: 'remote-manifest-only-page',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -1329,7 +1328,7 @@ describe('LocodeSyncedVfsAdapter', () => {
               name: 'session_1',
               parentId: 'agent-root',
               remoteId: 'agent-session-1',
-              remoteModuleId: 'app-1_files',
+
               createdAt: 1,
               updatedAt: 1,
             },
@@ -1377,7 +1376,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: 'Page 1',
           parentId: null,
           remoteId: 'remote-page-1',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -1427,7 +1426,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: 'Page 1',
           parentId: null,
           remoteId: 'remote-page-1',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -1490,9 +1489,7 @@ describe('LocodeSyncedVfsAdapter', () => {
       id: 'page-manifest-1',
     });
 
-    expect(request.mock.calls.map(([path]) => path)).not.toContain(
-      '/page/info/draft/module/app-1_files',
-    );
+    expect(request.mock.calls.map(([path]) => path)).not.toContain('/page/info/draft/query');
     expect(request.mock.calls.map(([path]) => path)).not.toContain(
       '/page/info/draft/page-manifest-1',
     );
@@ -1502,7 +1499,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         type: 'file',
         fileType: 'page',
         remoteId: 'page-manifest-1',
-        remoteModuleId: 'app-1_files',
+
         lastUpdateTime: '2026-01-05T00:00:00.000Z',
         remoteUpdatedAt,
       }),
@@ -1552,7 +1549,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         // 清单缺失：GET 返回空对象，PUT 记录回写
         return options?.body ?? {};
       }
-      if (path === '/page/info/draft/module/app-1_files') {
+      if (path === '/page/info/draft/query') {
         return {
           objList: [
             {
@@ -1563,10 +1560,10 @@ describe('LocodeSyncedVfsAdapter', () => {
           ],
         };
       }
-      if (path === '/dde/info/draft/module/app-1_files') {
+      if (path === '/dde/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/flow/define/module/app-1_flow/map') {
+      if (path === '/flow/define/draft/query') {
         return { objList: [] };
       }
       if (path === '/page/info/draft/remote-linked-page') {
@@ -1587,9 +1584,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
     expect(vfs.createFile).not.toHaveBeenCalled();
     expect(vfs.writeFile).not.toHaveBeenCalled();
-    expect(request.mock.calls.map(([path]) => path)).not.toContain(
-      '/page/info/draft/module/app-1_files',
-    );
+    expect(request.mock.calls.map(([path]) => path)).not.toContain('/page/info/draft/query');
     // 清单内容未变化时不回写（legacy 迁移写已随旧存储路径删除）
     expect(getTableDesignPutFileTree(request)).toBeUndefined();
     expect(saveLocodeDraftLinksMock).toHaveBeenCalledWith([
@@ -1615,7 +1610,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         // 清单缺失：GET 返回空对象，PUT 记录回写
         return options?.body ?? {};
       }
-      if (path === '/page/info/draft/module/app-1_files') {
+      if (path === '/page/info/draft/query') {
         return {
           objList: [
             {
@@ -1626,10 +1621,10 @@ describe('LocodeSyncedVfsAdapter', () => {
           ],
         };
       }
-      if (path === '/dde/info/draft/module/app-1_files') {
+      if (path === '/dde/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/flow/define/module/app-1_flow/map') {
+      if (path === '/flow/define/draft/query') {
         return { objList: [] };
       }
       if (path === '/page/info/draft/remote-page-match') {
@@ -1696,13 +1691,13 @@ describe('LocodeSyncedVfsAdapter', () => {
         // 清单缺失：GET 返回空对象，PUT 记录回写
         return options?.body ?? {};
       }
-      if (path === '/page/info/draft/module/app-1_files') {
+      if (path === '/page/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/dde/info/draft/module/app-1_files') {
+      if (path === '/dde/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/flow/define/module/app-1_flow/map') {
+      if (path === '/flow/define/draft/query') {
         return { objList: [] };
       }
       return {};
@@ -1746,7 +1741,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: localNode.name,
           parentId: null,
           remoteId: 'remote-page-1',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -1786,9 +1781,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(request.mock.calls.map(([path]) => path)).not.toContain(
       '/page/info/draft/remote-page-1',
     );
-    expect(request.mock.calls.map(([path]) => path)).not.toContain(
-      '/page/info/draft/module/app-1_files',
-    );
+    expect(request.mock.calls.map(([path]) => path)).not.toContain('/page/info/draft/query');
   });
 
   it('hydrates only manifest-referenced files during initialization', async () => {
@@ -1805,7 +1798,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: '新增页面',
           parentId: null,
           remoteId: 'remote-page-1',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -1834,15 +1827,9 @@ describe('LocodeSyncedVfsAdapter', () => {
     await adapter.initialize('app-1');
 
     expect(request.mock.calls.map(([path]) => path)).toContain('/page/info/draft/remote-page-1');
-    expect(request.mock.calls.map(([path]) => path)).not.toContain(
-      '/page/info/draft/module/app-1_files',
-    );
-    expect(request.mock.calls.map(([path]) => path)).not.toContain(
-      '/dde/info/draft/module/app-1_files',
-    );
-    expect(request.mock.calls.map(([path]) => path)).not.toContain(
-      '/flow/define/module/app-1_flow/map',
-    );
+    expect(request.mock.calls.map(([path]) => path)).not.toContain('/page/info/draft/query');
+    expect(request.mock.calls.map(([path]) => path)).not.toContain('/dde/info/draft/query');
+    expect(request.mock.calls.map(([path]) => path)).not.toContain('/flow/define/draft/query');
     expect(vfs.createFile).toHaveBeenCalledTimes(1);
   });
 
@@ -1864,7 +1851,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: localNode.name,
           parentId: null,
           remoteId: 'remote-page-1',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
           remoteUpdatedAt,
@@ -1886,7 +1873,7 @@ describe('LocodeSyncedVfsAdapter', () => {
       if (path === FILE_TREE_PATH) {
         return fileTree;
       }
-      if (path === '/page/info/draft/module/app-1_files') {
+      if (path === '/page/info/draft/query') {
         return {
           objList: [
             {
@@ -1897,10 +1884,10 @@ describe('LocodeSyncedVfsAdapter', () => {
           ],
         };
       }
-      if (path === '/dde/info/draft/module/app-1_files') {
+      if (path === '/dde/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/flow/define/module/app-1_flow/map') {
+      if (path === '/flow/define/draft/query') {
         return { objList: [] };
       }
       if (path === '/page/info/draft/remote-page-1') {
@@ -1917,8 +1904,8 @@ describe('LocodeSyncedVfsAdapter', () => {
     await adapter.refreshRemoteFileTree('app-1');
 
     expect(request).toHaveBeenCalledWith(
-      '/page/info/draft/module/app-1_files',
-      expect.objectContaining({ query: { pageNo: 1, pageSize: 500 } }),
+      '/page/info/draft/query',
+      expect.objectContaining({ query: { pageNo: 1, pageSize: 500, applicationId: 'app-1' } }),
     );
     expect(request.mock.calls.map(([path]) => path)).not.toContain(
       '/page/info/draft/remote-page-1',
@@ -1944,7 +1931,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: localNode.name,
           parentId: null,
           remoteId: 'remote-page-1',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
           remoteUpdatedAt,
@@ -1965,7 +1952,7 @@ describe('LocodeSyncedVfsAdapter', () => {
       if (path === FILE_TREE_PATH) {
         return fileTree;
       }
-      if (path === '/page/info/draft/module/app-1_files') {
+      if (path === '/page/info/draft/query') {
         return {
           code: 0,
           data: [
@@ -1977,10 +1964,10 @@ describe('LocodeSyncedVfsAdapter', () => {
           ],
         };
       }
-      if (path === '/dde/info/draft/module/app-1_files') {
+      if (path === '/dde/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/flow/define/module/app-1_flow/map') {
+      if (path === '/flow/define/draft/query') {
         return { objList: [] };
       }
       if (path === '/page/info/draft/remote-page-1') {
@@ -2024,7 +2011,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: localNode.name,
           parentId: null,
           remoteId: 'remote-page-raw',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
           lastUpdateTime: '2026-01-03 10:00:00',
@@ -2045,7 +2032,7 @@ describe('LocodeSyncedVfsAdapter', () => {
       if (path === FILE_TREE_PATH) {
         return fileTree;
       }
-      if (path === '/page/info/draft/module/app-1_files') {
+      if (path === '/page/info/draft/query') {
         return {
           objList: [
             {
@@ -2056,10 +2043,10 @@ describe('LocodeSyncedVfsAdapter', () => {
           ],
         };
       }
-      if (path === '/dde/info/draft/module/app-1_files') {
+      if (path === '/dde/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/flow/define/module/app-1_flow/map') {
+      if (path === '/flow/define/draft/query') {
         return { objList: [] };
       }
       if (path === '/page/info/draft/remote-page-raw') {
@@ -2107,7 +2094,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: localNode.name,
           parentId: null,
           remoteId: 'remote-page-1',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
           remoteUpdatedAt: oldRemoteUpdatedAt,
@@ -2129,7 +2116,7 @@ describe('LocodeSyncedVfsAdapter', () => {
       if (path === FILE_TREE_PATH) {
         return fileTree;
       }
-      if (path === '/page/info/draft/module/app-1_files') {
+      if (path === '/page/info/draft/query') {
         return {
           objList: [
             {
@@ -2140,10 +2127,10 @@ describe('LocodeSyncedVfsAdapter', () => {
           ],
         };
       }
-      if (path === '/dde/info/draft/module/app-1_files') {
+      if (path === '/dde/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/flow/define/module/app-1_flow/map') {
+      if (path === '/flow/define/draft/query') {
         return { objList: [] };
       }
       if (path === '/page/info/draft/remote-page-1') {
@@ -2197,7 +2184,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: localNode.name,
           parentId: null,
           remoteId: 'remote-page-1',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
           remoteUpdatedAt: oldRemoteUpdatedAt,
@@ -2219,7 +2206,7 @@ describe('LocodeSyncedVfsAdapter', () => {
       if (path === FILE_TREE_PATH) {
         return fileTree;
       }
-      if (path === '/page/info/draft/module/app-1_files') {
+      if (path === '/page/info/draft/query') {
         return {
           objList: [
             {
@@ -2230,10 +2217,10 @@ describe('LocodeSyncedVfsAdapter', () => {
           ],
         };
       }
-      if (path === '/dde/info/draft/module/app-1_files') {
+      if (path === '/dde/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/flow/define/module/app-1_flow/map') {
+      if (path === '/flow/define/draft/query') {
         return { objList: [] };
       }
       if (path === '/page/info/draft/remote-page-1') {
@@ -2270,7 +2257,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: '其他用户页面',
           parentId: null,
           remoteId: 'other-user-page',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -2345,7 +2332,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: '目录内页面',
           parentId: 'shared-dir',
           remoteId: 'remote-child-page',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -2416,13 +2403,13 @@ describe('LocodeSyncedVfsAdapter', () => {
       if (path === FILE_TREE_PATH) {
         return fileTree;
       }
-      if (path === '/page/info/draft/module/app-1_files') {
+      if (path === '/page/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/dde/info/draft/module/app-1_files') {
+      if (path === '/dde/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/flow/define/module/app-1_flow/map') {
+      if (path === '/flow/define/draft/query') {
         return { objList: [] };
       }
       return {};
@@ -2447,7 +2434,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         // 清单缺失：GET 返回空对象，PUT 记录回写
         return options?.body ?? {};
       }
-      if (path === '/page/info/draft/module/app-1_files') {
+      if (path === '/page/info/draft/query') {
         return {
           objList: [
             {
@@ -2458,10 +2445,10 @@ describe('LocodeSyncedVfsAdapter', () => {
           ],
         };
       }
-      if (path === '/dde/info/draft/module/app-1_files') {
+      if (path === '/dde/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/flow/define/module/app-1_flow/map') {
+      if (path === '/flow/define/draft/query') {
         return { objList: [] };
       }
       if (path === '/page/info/draft/remote-page-orphan') {
@@ -2516,9 +2503,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     }
 
     expect(request.mock.calls.map(([path]) => path)).not.toContain(FILE_TREE_PATH);
-    expect(request.mock.calls.map(([path]) => path)).not.toContain(
-      '/page/info/draft/module/app-1_files',
-    );
+    expect(request.mock.calls.map(([path]) => path)).not.toContain('/page/info/draft/query');
     expect(request.mock.calls.map(([path]) => path)).not.toContain(
       '/page/info/draft/remote-page-orphan',
     );
@@ -2567,18 +2552,20 @@ describe('LocodeSyncedVfsAdapter', () => {
           if (options?.method === 'PUT') tableDesign = options.body ?? {};
           return tableDesign;
         }
-        if (path === '/page/info/draft/module/app-1_files') {
+        if (path === '/page/info/draft/query') {
           return {
             objList: [{ pageId: localNode.id, pageName: localNode.name }],
             pageDesc: { totalRows: 1 },
           };
         }
         if (
-          path === '/dde/info/draft/module/app-1_files' ||
-          path === '/flow/define/module/app-1_flow/map' ||
+          path === '/dde/info/draft/query' ||
+          path === '/flow/define/draft/query' ||
           path === '/page/info/recycle' ||
           path === '/dde/info/recycle' ||
-          path === '/flow/define/recycle'
+          path === '/flow/define/recycle' ||
+          path.startsWith('/app/document/list/') ||
+          path.startsWith('/app/document/recycle/')
         ) {
           return { objList: [], pageDesc: { totalRows: 0 } };
         }
@@ -2640,7 +2627,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           }
           return tableDesign;
         }
-        if (path === '/page/info/draft/module/app-1_files') {
+        if (path === '/page/info/draft/query') {
           return {
             objList: [
               { pageId: 'beeb78c3', pageName: '商品库存详情抽屉' },
@@ -2649,16 +2636,15 @@ describe('LocodeSyncedVfsAdapter', () => {
             pageDesc: { totalRows: 2 },
           };
         }
-        if (
-          path === '/dde/info/draft/module/app-1_files' ||
-          path === '/flow/define/module/app-1_flow/map'
-        ) {
+        if (path === '/dde/info/draft/query' || path === '/flow/define/draft/query') {
           return { objList: [], pageDesc: { totalRows: 0 } };
         }
         if (
           path === '/page/info/recycle' ||
           path === '/dde/info/recycle' ||
-          path === '/flow/define/recycle'
+          path === '/flow/define/recycle' ||
+          path.startsWith('/app/document/list/') ||
+          path.startsWith('/app/document/recycle/')
         ) {
           return { objList: [], pageDesc: { totalRows: 0 } };
         }
@@ -2735,10 +2721,10 @@ describe('LocodeSyncedVfsAdapter', () => {
         if (path === FILE_TREE_PATH) {
           return options?.method === 'PUT' ? (options.body ?? {}) : fileTree;
         }
-        if (path === '/page/info/draft/module/app-1_files') {
+        if (path === '/page/info/draft/query') {
           return { objList: [] };
         }
-        if (path === '/dde/info/draft/module/app-1_files') {
+        if (path === '/dde/info/draft/query') {
           return {
             objList: [
               {
@@ -2749,13 +2735,15 @@ describe('LocodeSyncedVfsAdapter', () => {
             ],
           };
         }
-        if (path === '/flow/define/module/app-1_flow/map') {
+        if (path === '/flow/define/draft/query') {
           return { objList: [] };
         }
         if (
           path === '/page/info/recycle' ||
           path === '/dde/info/recycle' ||
-          path === '/flow/define/recycle'
+          path === '/flow/define/recycle' ||
+          path.startsWith('/app/document/list/') ||
+          path.startsWith('/app/document/recycle/')
         ) {
           return { objList: [], pageDesc: { totalRows: 0 } };
         }
@@ -2790,13 +2778,51 @@ describe('LocodeSyncedVfsAdapter', () => {
         name: '孤儿接口',
       }),
     ]);
-    expect(request.mock.calls.map(([path]) => path)).toContain(
-      '/dde/info/draft/module/app-1_files',
-    );
+    expect(request.mock.calls.map(([path]) => path)).toContain('/dde/info/draft/query');
     expect(request.mock.calls.map(([path]) => path)).not.toContain(
       '/dde/info/draft/remote-api-orphan',
     );
     expect(getTableDesignPutFileTree(request)).toBeUndefined();
+  });
+
+  it('includes ordinary documents in inventory and recycle without paging singleton lists', async () => {
+    const { vfs } = createStatefulBaseVfs();
+    const documents = Array.from({ length: 501 }, (_, index) => ({
+      docId: `document-${index}`,
+      docName: `Document ${index}`,
+      docType: 'ontology',
+    }));
+    const request = vi.fn(async (path: string) => {
+      if (path === FILE_TREE_PATH)
+        return { version: 1, applicationId: 'app-1', nodes: [], tombstones: [] };
+      if (path === '/app/document/list/app-1')
+        return [
+          ...documents,
+          { docId: 'workspace', docType: 'workspace' },
+          { docId: 'stats', docType: 'testStats' },
+        ];
+      if (path === '/app/document/recycle/app-1')
+        return [{ docId: 'deleted-doc', docName: 'Deleted', docType: 'requirement' }];
+      return [];
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: vfs,
+      client: { request } as never,
+    });
+    const scan = await adapter.scanRemoteOrphans('app-1');
+    expect(scan.status).toBe('complete');
+    expect(scan.items).toHaveLength(501);
+    expect(scan.items.every((item) => item.fileType === 'document')).toBe(true);
+    expect(request.mock.calls.filter(([path]) => path === '/app/document/list/app-1')).toHaveLength(
+      1,
+    );
+    const recycled = await adapter.listRecycleFiles('app-1');
+    expect(recycled).toEqual([expect.objectContaining({ id: 'deleted-doc', fileType: 'md' })]);
+    await adapter.deleteRecycleFiles('app-1', recycled);
+    expect(request).toHaveBeenCalledWith('/app/document/recycle/deleted-doc', { method: 'DELETE' });
+    expect(request.mock.calls.some(([path]) => path === '/flow/define/clearRecycle')).toBe(false);
+    adapter.dispose();
   });
 
   it('marks a partial orphan scan and blocks destructive recycle', async () => {
@@ -2812,17 +2838,17 @@ describe('LocodeSyncedVfsAdapter', () => {
       if (path === FILE_TREE_PATH) {
         return fileTree;
       }
-      if (path === '/page/info/draft/module/app-1_files') {
+      if (path === '/page/info/draft/query') {
         return {
           objList: [{ pageId: 'page-orphan', pageName: '孤儿页面' }],
           pageDesc: { totalRows: 1 },
         };
       }
-      if (path === '/dde/info/draft/module/app-1_files') {
+      if (path === '/dde/info/draft/query') {
         throw new Error('api metadata unavailable');
       }
       if (
-        path === '/flow/define/module/app-1_flow/map' ||
+        path === '/flow/define/draft/query' ||
         path === '/page/info/recycle' ||
         path === '/dde/info/recycle' ||
         path === '/flow/define/recycle'
@@ -2880,7 +2906,7 @@ describe('LocodeSyncedVfsAdapter', () => {
             },
           };
         }
-        if (path === '/page/info/draft/module/app-1_files') {
+        if (path === '/page/info/draft/query') {
           const pageNo = options?.query?.pageNo ?? 1;
           return {
             objList:
@@ -2891,11 +2917,13 @@ describe('LocodeSyncedVfsAdapter', () => {
           };
         }
         if (
-          path === '/dde/info/draft/module/app-1_files' ||
-          path === '/flow/define/module/app-1_flow/map' ||
+          path === '/dde/info/draft/query' ||
+          path === '/flow/define/draft/query' ||
           path === '/page/info/recycle' ||
           path === '/dde/info/recycle' ||
-          path === '/flow/define/recycle'
+          path === '/flow/define/recycle' ||
+          path.startsWith('/app/document/list/') ||
+          path.startsWith('/app/document/recycle/')
         ) {
           return { objList: [], pageDesc: { totalRows: 0 } };
         }
@@ -2914,11 +2942,11 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(result.items).toHaveLength(501);
     expect(
       request.mock.calls
-        .filter(([path]) => path === '/page/info/draft/module/app-1_files')
+        .filter(([path]) => path === '/page/info/draft/query')
         .map(([, options]) => options?.query),
     ).toEqual([
-      { pageNo: 1, pageSize: 500 },
-      { pageNo: 2, pageSize: 500 },
+      { applicationId: 'app-1', pageNo: 1, pageSize: 500 },
+      { applicationId: 'app-1', pageNo: 2, pageSize: 500 },
     ]);
     expect(
       request.mock.calls.some(([path]) => /^\/page\/info\/draft\/remote-page-/.test(path)),
@@ -2939,7 +2967,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: '页面一',
           parentId: null,
           remoteId: 'remote-page-1',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -2950,7 +2978,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: '页面二',
           parentId: null,
           remoteId: 'remote-page-2',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -3080,10 +3108,10 @@ describe('LocodeSyncedVfsAdapter', () => {
         if (path === FILE_TREE_PATH) {
           return options?.method === 'PUT' ? (options.body ?? {}) : fileTree;
         }
-        if (path === '/page/info/draft/module/app-1_files') {
+        if (path === '/page/info/draft/query') {
           return { objList: [] };
         }
-        if (path === '/dde/info/draft/module/app-1_files') {
+        if (path === '/dde/info/draft/query') {
           return {
             objList: [
               {
@@ -3094,13 +3122,15 @@ describe('LocodeSyncedVfsAdapter', () => {
             ],
           };
         }
-        if (path === '/flow/define/module/app-1_flow/map') {
+        if (path === '/flow/define/draft/query') {
           return { objList: [] };
         }
         if (
           path === '/page/info/recycle' ||
           path === '/dde/info/recycle' ||
-          path === '/flow/define/recycle'
+          path === '/flow/define/recycle' ||
+          path.startsWith('/app/document/list/') ||
+          path.startsWith('/app/document/recycle/')
         ) {
           return { objList: [], pageDesc: { totalRows: 0 } };
         }
@@ -3134,7 +3164,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         if (path === FILE_TREE_PATH) {
           return options?.method === 'PUT' ? (options.body ?? {}) : {};
         }
-        if (path === '/page/info/draft/module/app-1_files') {
+        if (path === '/page/info/draft/query') {
           return {
             objList: [
               {
@@ -3145,10 +3175,10 @@ describe('LocodeSyncedVfsAdapter', () => {
             ],
           };
         }
-        if (path === '/dde/info/draft/module/app-1_files') {
+        if (path === '/dde/info/draft/query') {
           return { objList: [] };
         }
-        if (path === '/flow/define/module/app-1_flow/map') {
+        if (path === '/flow/define/draft/query') {
           return { objList: [] };
         }
         if (path === '/page/info/recycle') {
@@ -3200,7 +3230,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: localNode.name,
           parentId: null,
           remoteId: 'remote-page-deleted',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -3212,7 +3242,7 @@ describe('LocodeSyncedVfsAdapter', () => {
         if (path === FILE_TREE_PATH) {
           return options?.method === 'PUT' ? (options.body ?? {}) : fileTree;
         }
-        if (path === '/page/info/draft/module/app-1_files') {
+        if (path === '/page/info/draft/query') {
           return {
             objList: [
               {
@@ -3223,10 +3253,10 @@ describe('LocodeSyncedVfsAdapter', () => {
             ],
           };
         }
-        if (path === '/dde/info/draft/module/app-1_files') {
+        if (path === '/dde/info/draft/query') {
           return { objList: [] };
         }
-        if (path === '/flow/define/module/app-1_flow/map') {
+        if (path === '/flow/define/draft/query') {
           return { objList: [] };
         }
         if (path === '/page/info/recycle') {
@@ -3285,7 +3315,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           name: localNode.name,
           parentId: null,
           remoteId: 'remote-page-1',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -3296,13 +3326,13 @@ describe('LocodeSyncedVfsAdapter', () => {
       if (path === FILE_TREE_PATH) {
         return fileTree;
       }
-      if (path === '/page/info/draft/module/app-1_files') {
+      if (path === '/page/info/draft/query') {
         return { objList: [{ pageId: 'remote-page-1', pageName: localNode.name }] };
       }
-      if (path === '/dde/info/draft/module/app-1_files') {
+      if (path === '/dde/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/flow/define/module/app-1_flow/map') {
+      if (path === '/flow/define/draft/query') {
         return { objList: [] };
       }
       if (path === '/page/info/draft/remote-page-1') {
@@ -3407,7 +3437,6 @@ describe('LocodeSyncedVfsAdapter', () => {
       nodes: pageNodes.map((node) => ({
         ...node,
         remoteId: `remote-${node.id}`,
-        remoteModuleId: 'app-1_files',
       })),
       tombstones: [],
     };
@@ -3495,7 +3524,6 @@ describe('LocodeSyncedVfsAdapter', () => {
           nodes: pageNodes.map((node) => ({
             ...node,
             remoteId: `remote-${node.id}`,
-            remoteModuleId: 'app-1_files',
           })),
           tombstones: [],
         },
@@ -3581,7 +3609,6 @@ describe('LocodeSyncedVfsAdapter', () => {
           nodes: [firstNode, secondNode].map((node) => ({
             ...node,
             remoteId: `remote-${node.id}`,
-            remoteModuleId: 'app-1_files',
           })),
           tombstones: [],
         },
@@ -3662,7 +3689,6 @@ describe('LocodeSyncedVfsAdapter', () => {
         ...pageNodes.map((node) => ({
           ...node,
           remoteId: `remote-${node.id}`,
-          remoteModuleId: 'app-1_files',
         })),
       ],
       tombstones: [],
@@ -3775,7 +3801,7 @@ describe('LocodeSyncedVfsAdapter', () => {
           }
           return tableDesign;
         }
-        if (path === '/page/info/draft/module/app-1_files') {
+        if (path === '/page/info/draft/query') {
           return {
             objList: [{ pageId: 'remote-restored-page', pageName: '恢复页面' }],
             pageDesc: { totalRows: 1 },
@@ -3789,11 +3815,13 @@ describe('LocodeSyncedVfsAdapter', () => {
           };
         }
         if (
-          path === '/dde/info/draft/module/app-1_files' ||
-          path === '/flow/define/module/app-1_flow/map' ||
+          path === '/dde/info/draft/query' ||
+          path === '/flow/define/draft/query' ||
           path === '/page/info/recycle' ||
           path === '/dde/info/recycle' ||
-          path === '/flow/define/recycle'
+          path === '/flow/define/recycle' ||
+          path.startsWith('/app/document/list/') ||
+          path.startsWith('/app/document/recycle/')
         ) {
           return { objList: [], pageDesc: { totalRows: 0 } };
         }
@@ -3840,7 +3868,6 @@ describe('LocodeSyncedVfsAdapter', () => {
                 {
                   ...pageNode,
                   remoteId: 'remote-page-1',
-                  remoteModuleId: 'app-1_files',
                 },
               ],
               tombstones: [],
@@ -3884,7 +3911,6 @@ describe('LocodeSyncedVfsAdapter', () => {
             {
               ...pageNode,
               remoteId: 'remote-page-1',
-              remoteModuleId: 'app-1_files',
             },
           ],
           tombstones: [],
@@ -4444,7 +4470,7 @@ export default function Page() {
           name: 'sc-datav Demo2 源码复制',
           parentId: null,
           remoteId: 'react-page-demo2',
-          remoteModuleId: 'app-1_files',
+
           createdAt: 1,
           updatedAt: 1,
         },
@@ -4456,13 +4482,13 @@ export default function Page() {
       if (path === FILE_TREE_PATH) {
         return fileTree;
       }
-      if (path === '/page/info/draft/module/app-1_files') {
+      if (path === '/page/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/dde/info/draft/module/app-1_files') {
+      if (path === '/dde/info/draft/query') {
         return { objList: [] };
       }
-      if (path === '/flow/define/module/app-1_flow/map') {
+      if (path === '/flow/define/draft/query') {
         return { objList: [] };
       }
       if (path === '/page/info/draft/react-page-demo2') {
@@ -4764,7 +4790,7 @@ export default function Page() {
 
     await adapter.writeFile('app-1', 'page-1', nextContent);
 
-    expect(ensureLocodeInternalModulesMock).toHaveBeenCalledTimes(1);
+    expect(ensureLocodeInternalModulesMock).not.toHaveBeenCalled();
     expect(client.request).toHaveBeenNthCalledWith(1, '/page/info/draft/remote-page-1');
     expect(client.request).toHaveBeenNthCalledWith(
       2,
@@ -5063,7 +5089,7 @@ export default function Page() {
     expect(removeLocodeDraftLinkMock).toHaveBeenCalledWith('app-1', 'mobile-1');
   });
 
-  it('keeps db documents on the local VFS path without remote draft sync', async () => {
+  it('rejects document writes without Workspace V2 instead of sending them as workflows', async () => {
     ensureLocodeInternalModulesMock.mockClear();
     saveLocodeDraftLinkMock.mockClear();
     const node = createDbNode();
@@ -5077,15 +5103,15 @@ export default function Page() {
       client: client as never,
     });
 
-    await adapter.writeFile('app-1', 'db-1', content);
+    await expect(adapter.writeFile('app-1', 'db-1', content)).rejects.toThrow('Workspace V2');
 
-    expect(baseVfs.writeFile).toHaveBeenCalledWith('app-1', 'db-1', content);
+    expect(baseVfs.writeFile).not.toHaveBeenCalled();
     expect(ensureLocodeInternalModulesMock).not.toHaveBeenCalled();
     expect(saveLocodeDraftLinkMock).not.toHaveBeenCalled();
     expect(client.request).not.toHaveBeenCalled();
   });
 
-  it('deletes db documents locally without syncing the shared file tree manifest', async () => {
+  it('rejects document deletion without Workspace V2 before local changes', async () => {
     ensureLocodeInternalModulesMock.mockClear();
     const node = createDbNode();
     const baseVfs = createBaseVfs(node);
@@ -5097,10 +5123,10 @@ export default function Page() {
       client: client as never,
     });
 
-    await adapter.deleteFile('app-1', 'db-1');
+    await expect(adapter.deleteFile('app-1', 'db-1')).rejects.toThrow('Workspace V2');
 
-    expect(baseVfs.deleteFile).toHaveBeenCalledWith('app-1', 'db-1');
-    expect(removeLocodeDraftLinkMock).toHaveBeenCalledWith('app-1', 'db-1');
+    expect(baseVfs.deleteFile).not.toHaveBeenCalled();
+    expect(removeLocodeDraftLinkMock).not.toHaveBeenCalled();
     expect(ensureLocodeInternalModulesMock).not.toHaveBeenCalled();
     expect(client.request).not.toHaveBeenCalled();
   });
@@ -5543,7 +5569,7 @@ export default function Page() {
           name: pageNode.name,
           parentId: sourceDir.id,
           remoteId: storedLink.remoteId,
-          remoteModuleId: 'app-1_files',
+
           createdAt: pageNode.createdAt,
           updatedAt: pageNode.updatedAt,
         },

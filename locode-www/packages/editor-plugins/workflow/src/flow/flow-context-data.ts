@@ -7,11 +7,6 @@ const contextSnapshotInflight = new Map<string, Promise<FlowContextSnapshot>>();
 const contextSnapshotListeners = new Set<
   (moduleId: string, snapshot: FlowContextSnapshot) => void
 >();
-const moduleContextInflight = new WeakMap<
-  NonNullable<PluginContext['commands']>['execute'],
-  Promise<FlowHostContext>
->();
-
 function cloneContextSnapshot(snapshot: FlowContextSnapshot): FlowContextSnapshot {
   return {
     variables: snapshot.variables.map((item) => ({ ...item })),
@@ -31,7 +26,10 @@ export function invalidateFlowContextSnapshot(moduleId?: string | undefined): vo
   contextSnapshotInflight.clear();
 }
 
-export function setFlowContextSnapshot(moduleId: string | undefined, snapshot: FlowContextSnapshot): void {
+export function setFlowContextSnapshot(
+  moduleId: string | undefined,
+  snapshot: FlowContextSnapshot,
+): void {
   const normalizedModuleId = moduleId?.trim();
   if (!normalizedModuleId) {
     return;
@@ -61,25 +59,11 @@ export async function loadFlowModuleContext(
   if (!execute) {
     return undefined;
   }
-  if (!options?.force) {
-    const inflight = moduleContextInflight.get(execute);
-    if (inflight) {
-      return { ...(await inflight) };
-    }
-  }
-
-  const request = executeFlowHostCommand(
+  return await executeFlowHostCommand(
     pluginContext,
     FLOW_HOST_COMMAND_IDS.getModuleContext,
     undefined,
   );
-  moduleContextInflight.set(execute, request);
-  try {
-    const context = await request;
-    return { ...context };
-  } finally {
-    moduleContextInflight.delete(execute);
-  }
 }
 
 export async function loadFlowContextSnapshot(
@@ -111,10 +95,10 @@ export async function loadFlowContextSnapshot(
   }
 
   const request = Promise.all([
-    executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listVariables, undefined),
-    executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listStages, undefined),
-    executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listRoles, undefined),
-    executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listOrganizes, undefined),
+    executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listVariables, undefined, moduleId),
+    executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listStages, undefined, moduleId),
+    executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listRoles, undefined, moduleId),
+    executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listOrganizes, undefined, moduleId),
   ]).then(([variables, stages, roles, organizes]) => ({
     variables: variables.map((item) => ({ ...item })),
     stages: stages.map((item) => ({ ...item })),

@@ -120,7 +120,6 @@ export function fsNodeToWorkspaceManifestNode(
   node: FSNodeMetadata,
   remote: {
     remoteId?: string | undefined;
-    remoteModuleId?: string | undefined;
     nodeRevision?: string | undefined;
     contentRevision?: string | undefined;
   } = {},
@@ -131,11 +130,11 @@ export function fsNodeToWorkspaceManifestNode(
     name: node.name,
     parentId: node.parentId,
     ...(node.fileType ? { fileType: node.fileType } : {}),
+    ...(node.docType ? { docType: node.docType } : {}),
     ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
     createdAt: node.createdAt,
     updatedAt: node.updatedAt,
     ...(remote.remoteId ? { remoteId: remote.remoteId } : {}),
-    ...(remote.remoteModuleId ? { remoteModuleId: remote.remoteModuleId } : {}),
     ...(remote.nodeRevision ? { nodeRevision: remote.nodeRevision } : {}),
     ...(remote.contentRevision ? { contentRevision: remote.contentRevision } : {}),
   };

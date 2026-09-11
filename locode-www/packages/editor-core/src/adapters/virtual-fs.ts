@@ -12,6 +12,7 @@ import type {
 } from '../workspace-sync';
 
 export interface CreateFileOptions {
+  docType?: string | undefined;
   id?: string | undefined;
   /** Reject atomically when another writer has already created the same workspace path. */
   expectedPathAbsent?: boolean | undefined;
@@ -111,7 +112,7 @@ export interface RemoteOrphanDraftMetadata {
 }
 
 export interface RemoteOrphanScanError {
-  source: 'page' | 'api' | 'flow' | 'recycle';
+  source: 'page' | 'api' | 'flow' | 'recycle' | 'document';
   message: string;
 }
 
@@ -133,7 +134,7 @@ export interface RemoteOrphanBatchResult {
   failures: RemoteOrphanBatchFailure[];
 }
 
-export type RecycleFileType = Extract<FileType, 'page' | 'api' | 'flow'>;
+export type RecycleFileType = Extract<FileType, 'page' | 'api' | 'flow' | 'md' | 'db' | 'document'>;
 
 export interface RecycleFileTarget {
   id: string;

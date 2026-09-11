@@ -127,6 +127,47 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     }
 
     @Override
+    public ApplicationDocument saveWorkspaceDocument(ApplicationDocument input, String userCode) {
+        if (StringUtils.isBlank(input.getDocId()) || StringUtils.isBlank(input.getApplicationId())
+                || StringUtils.isBlank(input.getDocType())
+                || ApplicationDocument.isSingletonDocType(input.getDocType())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "workspace 仅能保存有明确身份的普通文档");
+        }
+        ApplicationDocument existing = applicationDocumentDao.getDocumentById(input.getDocId());
+        if (existing != null) {
+            if (Boolean.TRUE.equals(existing.isDeleted())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "请先恢复回收站中的文档");
+            }
+            return updateDocumentInfo(input, userCode);
+        }
+        if (!input.getDocId().matches("[0-9a-fA-F]{32}")) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新文档 DOC_ID 必须为 UUID32");
+        }
+        ApplicationDocument document = newDocument(input.getDocId(), input.getApplicationId(), null,
+            input.getDocType(), input.getDocName());
+        fillContent(document, input.getDocContent(), userCode, DatetimeOpt.currentUtilDate());
+        applicationDocumentDao.saveDocument(document);
+        return document;
+    }
+
+    @Override
+    public void updateTestStatistics(String applicationId, String targetId, JSONObject statistics, String userCode) {
+        if (StringUtils.isBlank(targetId) || statistics == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "测试目标和统计信息不能为空");
+        }
+        ApplicationDocument document = lockDocument(applicationId, null, ApplicationDocument.DOC_TYPE_TEST_STATS, null);
+        JSONObject content = StringUtils.isBlank(document.getDocContent()) ? new JSONObject() : JSON.parseObject(document.getDocContent());
+        JSONObject targets = content.getJSONObject("statsByTargetId");
+        if (targets == null) targets = new JSONObject();
+        targets.put(targetId, statistics);
+        content.put("statsByTargetId", targets);
+        content.put("version", 1);
+        Date now = DatetimeOpt.currentUtilDate();
+        content.put("updatedAt", now.toInstant().toString());
+        updateLockedDocument(document, content.toJSONString(), userCode, now);
+    }
+
+    @Override
     public void restoreDocument(String docId) {
         ApplicationDocument document = applicationDocumentDao.getDocumentById(docId);
         if (document == null) return;

@@ -2661,110 +2661,200 @@ export function createLocodeAdminCommandBindings({
       : {}) as LocodeAdminCommandBindings),
     ...((locodeFlowApi && locodeFlowCommandContext && locodeDatabaseApiClient
       ? {
-          [FLOW_HOST_COMMAND_IDS.getModuleContext]: () =>
-            getLocodeFlowModuleContext(locodeFlowCommandContext),
-          'locode.flow.listInternalFlowOptions': () =>
-            listLocodeInternalFlowModuleOptions(locodeFlowCommandContext, locodeFlowApi),
-          [FLOW_HOST_COMMAND_IDS.listInsideUnitExpressions]: () =>
-            listLocodeFlowInsideUnitExpressions(locodeFlowCommandContext, locodeFlowApi),
-          [FLOW_HOST_COMMAND_IDS.listRoleTypes]: () =>
-            listLocodeFlowRoleTypes(locodeFlowCommandContext, locodeFlowApi),
+          [FLOW_HOST_COMMAND_IDS.getModuleContext]: (payload: unknown) =>
+            getLocodeFlowModuleContext({
+              ...locodeFlowCommandContext,
+              moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+            }),
+          'locode.flow.listInternalFlowOptions': (payload: unknown) =>
+            listLocodeInternalFlowModuleOptions(
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
+              locodeFlowApi,
+            ),
+          [FLOW_HOST_COMMAND_IDS.listInsideUnitExpressions]: (payload: unknown) =>
+            listLocodeFlowInsideUnitExpressions(
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
+              locodeFlowApi,
+            ),
+          [FLOW_HOST_COMMAND_IDS.listRoleTypes]: (payload: unknown) =>
+            listLocodeFlowRoleTypes(
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
+              locodeFlowApi,
+            ),
           [FLOW_HOST_COMMAND_IDS.listRolesByType]: (payload: unknown) =>
             listLocodeFlowRolesByType(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowApi,
               String((payload as { roleType?: string } | undefined)?.roleType ?? ''),
             ),
-          [FLOW_HOST_COMMAND_IDS.listSystemRoles]: () =>
-            listLocodeFlowSystemRoles(locodeFlowCommandContext, locodeFlowApi),
-          [FLOW_HOST_COMMAND_IDS.listVariables]: () =>
-            listLocodeFlowVariables(locodeFlowCommandContext, locodeFlowApi),
+          [FLOW_HOST_COMMAND_IDS.listSystemRoles]: (payload: unknown) =>
+            listLocodeFlowSystemRoles(
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
+              locodeFlowApi,
+            ),
+          [FLOW_HOST_COMMAND_IDS.listVariables]: (payload: unknown) =>
+            listLocodeFlowVariables(
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
+              locodeFlowApi,
+            ),
           [FLOW_HOST_COMMAND_IDS.createVariable]: (payload: unknown) =>
             createLocodeFlowVariable(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowApi,
               locodeDatabaseApiClient,
               (payload ?? {}) as Record<string, unknown>,
             ),
           [FLOW_HOST_COMMAND_IDS.updateVariable]: (payload: unknown) =>
             updateLocodeFlowVariable(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowApi,
               locodeDatabaseApiClient,
               (payload ?? {}) as Record<string, unknown>,
             ),
           [FLOW_HOST_COMMAND_IDS.deleteVariable]: (payload: unknown) =>
             deleteLocodeFlowVariable(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowApi,
               locodeDatabaseApiClient,
               ((payload ?? {}) as FlowHostDeletePayload).code,
             ),
-          [FLOW_HOST_COMMAND_IDS.listStages]: () =>
-            listLocodeFlowStages(locodeFlowCommandContext, locodeFlowApi),
+          [FLOW_HOST_COMMAND_IDS.listStages]: (payload: unknown) =>
+            listLocodeFlowStages(
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
+              locodeFlowApi,
+            ),
           [FLOW_HOST_COMMAND_IDS.createStage]: (payload: unknown) =>
             createLocodeFlowStage(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowApi,
               locodeDatabaseApiClient,
               (payload ?? {}) as Record<string, unknown>,
             ),
           [FLOW_HOST_COMMAND_IDS.updateStage]: (payload: unknown) =>
             updateLocodeFlowStage(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowApi,
               locodeDatabaseApiClient,
               (payload ?? {}) as Record<string, unknown>,
             ),
           [FLOW_HOST_COMMAND_IDS.deleteStage]: (payload: unknown) =>
             deleteLocodeFlowStage(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowApi,
               locodeDatabaseApiClient,
               ((payload ?? {}) as FlowHostDeletePayload).code,
             ),
-          [FLOW_HOST_COMMAND_IDS.listRoles]: () =>
-            listLocodeFlowRoles(locodeFlowCommandContext, locodeFlowApi),
+          [FLOW_HOST_COMMAND_IDS.listRoles]: (payload: unknown) =>
+            listLocodeFlowRoles(
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
+              locodeFlowApi,
+            ),
           [FLOW_HOST_COMMAND_IDS.createRole]: (payload: unknown) =>
             createLocodeFlowRole(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowApi,
               locodeDatabaseApiClient,
               (payload ?? {}) as Record<string, unknown>,
             ),
           [FLOW_HOST_COMMAND_IDS.updateRole]: (payload: unknown) =>
             updateLocodeFlowRole(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowApi,
               locodeDatabaseApiClient,
               (payload ?? {}) as Record<string, unknown>,
             ),
           [FLOW_HOST_COMMAND_IDS.deleteRole]: (payload: unknown) =>
             deleteLocodeFlowRole(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowApi,
               locodeDatabaseApiClient,
               ((payload ?? {}) as FlowHostDeletePayload).code,
             ),
-          [FLOW_HOST_COMMAND_IDS.listOrganizes]: () =>
-            listLocodeFlowOrganizes(locodeFlowCommandContext, locodeFlowApi),
+          [FLOW_HOST_COMMAND_IDS.listOrganizes]: (payload: unknown) =>
+            listLocodeFlowOrganizes(
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
+              locodeFlowApi,
+            ),
           [FLOW_HOST_COMMAND_IDS.createOrganize]: (payload: unknown) =>
             createLocodeFlowOrganize(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowApi,
               locodeDatabaseApiClient,
               (payload ?? {}) as Record<string, unknown>,
             ),
           [FLOW_HOST_COMMAND_IDS.updateOrganize]: (payload: unknown) =>
             updateLocodeFlowOrganize(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowApi,
               locodeDatabaseApiClient,
               (payload ?? {}) as Record<string, unknown>,
             ),
           [FLOW_HOST_COMMAND_IDS.deleteOrganize]: (payload: unknown) =>
             deleteLocodeFlowOrganize(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowApi,
               locodeDatabaseApiClient,
               ((payload ?? {}) as FlowHostDeletePayload).code,
@@ -2813,8 +2903,10 @@ export function createLocodeAdminCommandBindings({
             locodeFlowInstanceApi?.deleteInstanceVariable(
               (payload ?? {}) as FlowInstanceVariablePayload,
             ),
-          [FLOW_HOST_COMMAND_IDS.listUsers]: () => locodeFlowInstanceApi?.listUsers(flowTopUnit),
-          [FLOW_HOST_COMMAND_IDS.listUnits]: () => locodeFlowInstanceApi?.listUnits(flowTopUnit),
+          [FLOW_HOST_COMMAND_IDS.listUsers]: (payload: unknown) =>
+            locodeFlowInstanceApi?.listUsers(flowTopUnit),
+          [FLOW_HOST_COMMAND_IDS.listUnits]: (payload: unknown) =>
+            locodeFlowInstanceApi?.listUnits(flowTopUnit),
           [FLOW_HOST_COMMAND_IDS.getInstanceGraph]: (payload: unknown) =>
             locodeFlowInstanceApi?.getInstanceGraph(
               (payload ?? {}) as {
@@ -2867,26 +2959,38 @@ export function createLocodeAdminCommandBindings({
             }),
           [FLOW_HOST_COMMAND_IDS.listFlowLogs]: (payload: unknown) =>
             listLocodeFlowLogs(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowInstanceApi,
               String((payload as { flowInstId?: string } | undefined)?.flowInstId ?? ''),
             ),
           [FLOW_HOST_COMMAND_IDS.listFlowWarnings]: (payload: unknown) =>
             listLocodeFlowWarnings(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowInstanceApi,
               String((payload as { flowInstId?: string } | undefined)?.flowInstId ?? ''),
             ),
           [FLOW_HOST_COMMAND_IDS.listFlowUserLogs]: (payload: unknown) =>
             listLocodeFlowUserLogs(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowInstanceApi,
               String((payload as { userCode?: string } | undefined)?.userCode ?? ''),
             ),
           [FLOW_HOST_COMMAND_IDS.listFlowNodeLogs]: (payload: unknown) => {
             const p = (payload ?? {}) as { flowInstId?: string; nodeInstId?: string };
             return listLocodeFlowNodeLogs(
-              locodeFlowCommandContext,
+              {
+                ...locodeFlowCommandContext,
+                moduleId: String((payload as { moduleId?: string } | undefined)?.moduleId ?? ''),
+              },
               locodeFlowInstanceApi,
               String(p.flowInstId ?? ''),
               String(p.nodeInstId ?? ''),

@@ -427,6 +427,7 @@ async function readTestStats(context: PluginContext): Promise<unknown | undefine
 
 async function writeTestStats(
   context: PluginContext,
+  targetId: string,
   testStats: Record<string, unknown>,
 ): Promise<boolean> {
   const backend = getPluginBackendAccess(context);
@@ -435,14 +436,13 @@ async function writeTestStats(
   if (!applicationId || !backend.canRequest() || !requestBackend) {
     return false;
   }
-  await requestBackend(`/app/document`, {
-    method: 'PUT',
-    body: {
-      applicationId,
-      docType: 'testStats',
-      docContent: JSON.stringify(testStats),
+  await requestBackend(
+    `/app/document/test-stats/${encodeURIComponent(applicationId)}/${encodeURIComponent(targetId)}`,
+    {
+      method: 'PUT',
+      body: testStats,
     },
-  });
+  );
   return true;
 }
 
@@ -465,16 +465,10 @@ export async function saveTestCaseStatsForTarget(
   const statsDoc = parseJsonRecord(testStats);
   const statsByTargetId = parseJsonRecord(statsDoc.statsByTargetId);
   const currentTargetStats = parseJsonRecord(statsByTargetId[target.id]);
-  return writeTestStats(
-    context,
-    buildTestCenterStatsPayload({
-      ...statsByTargetId,
-      [target.id]: {
-        ...currentTargetStats,
-        ...serializeTestCaseStats(target, stats),
-      },
-    }),
-  );
+  return writeTestStats(context, target.id, {
+    ...currentTargetStats,
+    ...serializeTestCaseStats(target, stats),
+  });
 }
 
 async function writeBackendDraft(

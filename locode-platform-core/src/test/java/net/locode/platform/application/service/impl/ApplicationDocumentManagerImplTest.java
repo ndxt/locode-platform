@@ -1,5 +1,6 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.po.ApplicationDocument;
 import org.junit.jupiter.api.BeforeEach;
@@ -20,6 +21,7 @@ class ApplicationDocumentManagerImplTest {
         documents = new HashMap<>();
         ApplicationDocumentDao dao = Mockito.mock(ApplicationDocumentDao.class);
         Mockito.when(dao.getDocumentById(Mockito.anyString())).thenAnswer(call -> documents.get(call.getArgument(0)));
+        Mockito.when(dao.getDocumentForUpdate(Mockito.anyString())).thenAnswer(call -> documents.get(call.getArgument(0)));
         Mockito.doAnswer(call -> {
             ApplicationDocument doc = call.getArgument(0);
             documents.put(doc.getDocId(), doc);
@@ -73,4 +75,36 @@ class ApplicationDocumentManagerImplTest {
         Assertions.assertThrows(RuntimeException.class, () -> manager.createDocument("app", "module", "workspace", "name", "{}", "creator"));
         Assertions.assertThrows(RuntimeException.class, () -> manager.deleteDocument(doc.getDocId()));
     }
+    @Test
+    void workspaceWritesKeepProvidedIdentityAndRejectCrossApplicationOrRecycledOverwrite() {
+        ApplicationDocument input = new ApplicationDocument();
+        input.setDocId("0123456789abcdef0123456789abcdef");
+        input.setApplicationId("app");
+        input.setDocType("requirement");
+        input.setDocName("design.md");
+        input.setDocContent("original");
+        ApplicationDocument saved = manager.saveWorkspaceDocument(input, "author");
+        Assertions.assertEquals(input.getDocId(), saved.getDocId());
+        input.setApplicationId("another-app");
+        Assertions.assertThrows(RuntimeException.class, () -> manager.saveWorkspaceDocument(input, "editor"));
+        Assertions.assertEquals("original", manager.getDocumentContent(saved.getDocId()));
+        input.setApplicationId("app");
+        manager.deleteDocument(saved.getDocId());
+        Assertions.assertThrows(RuntimeException.class, () -> manager.saveWorkspaceDocument(input, "editor"));
+        Assertions.assertTrue(saved.isDeleted());
+        input.setDocType("workspace");
+        Assertions.assertThrows(RuntimeException.class, () -> manager.saveWorkspaceDocument(input, "editor"));
+    }
+
+    @Test
+    void updatingOneTestTargetPreservesOtherTargetsInTheApplicationSingleton() {
+        manager.updateTestStatistics("app", "api-one", JSONObject.of("total", 3), "author");
+        manager.updateTestStatistics("app", "page-two", JSONObject.of("total", 7), "author");
+        manager.updateTestStatistics("app", "api-one", JSONObject.of("total", 5), "editor");
+        JSONObject targets = manager.getDocumentJson(ApplicationDocument.buildSingletonDocId("app", "testStats"))
+            .getJSONObject("statsByTargetId");
+        Assertions.assertEquals(5, targets.getJSONObject("api-one").getIntValue("total"));
+        Assertions.assertEquals(7, targets.getJSONObject("page-two").getIntValue("total"));
+    }
+
 }
