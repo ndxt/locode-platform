@@ -1,12 +1,10 @@
+import type { GatewayHistoryStore } from './hooks/useGatewayHistory';
 // ---------------------------------------------------------------------------
 // Gateway Plugin Manifest
 // ---------------------------------------------------------------------------
 
 import React from 'react';
-import {
-  defineEditorPlugin,
-  type EditorPluginManifest,
-} from '@shenbi/editor-plugin-api';
+import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import { GatewayNodePanel } from './components/GatewayNodePanel';
 import { GatewayEditor } from './components/GatewayEditor';
 import {
@@ -21,7 +19,11 @@ import {
   isGatewayDocumentSchema,
   resolveGatewayNodeSchemas,
 } from './gateway-diagnostics';
-import { applyGatewayMetaToDocument, getGatewayDebugHttpMethod, getGatewayRouteUrl } from './backend-flow';
+import {
+  applyGatewayMetaToDocument,
+  getGatewayDebugHttpMethod,
+  getGatewayRouteUrl,
+} from './backend-flow';
 import { inferGatewayInputSchema, inferGatewayOutputSchema } from './gateway-context';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
 
@@ -32,10 +34,11 @@ function isGatewayContextBadgeDiagnostic(diagnostic: {
   code: string;
   anchors?: { nodeId?: string | undefined } | undefined;
 }) {
-  return diagnostic.level === 'error' && (
-    !diagnostic.anchors?.nodeId
-    || diagnostic.code.startsWith('GW_CONTEXT_')
-    || diagnostic.code.startsWith('GW_COMMAND_ENUM_')
+  return (
+    diagnostic.level === 'error' &&
+    (!diagnostic.anchors?.nodeId ||
+      diagnostic.code.startsWith('GW_CONTEXT_') ||
+      diagnostic.code.startsWith('GW_COMMAND_ENUM_'))
   );
 }
 
@@ -44,7 +47,9 @@ function getGatewayOutlineBadgeCount(fileId?: string): number {
     return 0;
   }
   const diagnostics = useDiagnosticStore.getState().getFileDiagnostics(fileId);
-  return diagnostics.filter((diagnostic) => diagnostic.level === 'error' && diagnostic.anchors?.nodeId).length;
+  return diagnostics.filter(
+    (diagnostic) => diagnostic.level === 'error' && diagnostic.anchors?.nodeId,
+  ).length;
 }
 
 function getGatewayContextBadgeCount(fileId?: string): number {
@@ -59,7 +64,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-export function createGatewayPlugin(): EditorPluginManifest {
+export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorPluginManifest {
   return defineEditorPlugin({
     id: 'shenbi.plugin.gateway',
     name: 'API 工作流编辑器',
@@ -90,10 +95,7 @@ export function createGatewayPlugin(): EditorPluginManifest {
           render: () => <GatewayContextPanel />,
         },
       ],
-      inspectorTabs: [
-        createGatewayInspectorPropsTab(),
-        createGatewayInspectorLogicTab(),
-      ],
+      inspectorTabs: [createGatewayInspectorPropsTab(), createGatewayInspectorLogicTab()],
       canvasRenderers: [
         {
           id: 'gateway-canvas',
@@ -104,21 +106,40 @@ export function createGatewayPlugin(): EditorPluginManifest {
             const interaction = context.canvasHost.interaction;
             return (
               <GatewayEditor
-                {...(context.content ? { documentSchema: context.content as unknown as import('./types').GatewayDocumentSchema } : {})}
-                {...(context.environment?.pluginContext ? { pluginContext: context.environment.pluginContext } : {})}
+                historyStore={historyStore}
+                {...(context.content
+                  ? {
+                      documentSchema:
+                        context.content as unknown as import('./types').GatewayDocumentSchema,
+                    }
+                  : {})}
+                {...(context.environment?.pluginContext
+                  ? { pluginContext: context.environment.pluginContext }
+                  : {})}
                 {...(hostAdapter ? { hostAdapter } : {})}
-                {...(interaction.activeTool ? { activeCanvasTool: interaction.activeTool as import('@shenbi/editor-ui').CanvasToolMode } : {})}
-                {...(interaction.setActiveTool ? { setActiveCanvasTool: interaction.setActiveTool as (mode: import('@shenbi/editor-ui').CanvasToolMode) => void } : {})}
-                {...(interaction.onRuntimeReady ? { onCanvasRuntimeReady: interaction.onRuntimeReady } : {})}
+                {...(interaction.activeTool
+                  ? {
+                      activeCanvasTool:
+                        interaction.activeTool as import('@shenbi/editor-ui').CanvasToolMode,
+                    }
+                  : {})}
+                {...(interaction.setActiveTool
+                  ? {
+                      setActiveCanvasTool: interaction.setActiveTool as (
+                        mode: import('@shenbi/editor-ui').CanvasToolMode,
+                      ) => void,
+                    }
+                  : {})}
+                {...(interaction.onRuntimeReady
+                  ? { onCanvasRuntimeReady: interaction.onRuntimeReady }
+                  : {})}
                 {...(context.document ? { documentContext: context.document } : {})}
               />
             );
           },
         },
       ],
-      diagnosticProviders: [
-        gatewayDiagnosticProvider,
-      ],
+      diagnosticProviders: [gatewayDiagnosticProvider],
       commands: [
         {
           id: RESOLVE_GATEWAY_SCHEMA_COMMAND_ID,
@@ -142,7 +163,10 @@ export function createGatewayPlugin(): EditorPluginManifest {
                 file: {
                   id: fileId || document.id,
                   type: 'api',
-                  name: typeof payloadRecord.fileName === 'string' ? payloadRecord.fileName : document.name,
+                  name:
+                    typeof payloadRecord.fileName === 'string'
+                      ? payloadRecord.fileName
+                      : document.name,
                 },
                 content: document as unknown as Record<string, unknown>,
                 pluginContext: context,
@@ -151,7 +175,8 @@ export function createGatewayPlugin(): EditorPluginManifest {
             );
             return {
               fileId: fileId || document.id,
-              fileName: typeof payloadRecord.fileName === 'string' ? payloadRecord.fileName : document.name,
+              fileName:
+                typeof payloadRecord.fileName === 'string' ? payloadRecord.fileName : document.name,
               httpMethod: getGatewayDebugHttpMethod(document),
               taskType: document.meta?.taskType,
               requestBodyType: document.meta?.requestBodyType,

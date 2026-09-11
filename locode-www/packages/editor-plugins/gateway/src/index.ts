@@ -47,3 +47,5 @@ export {
 } from './types';
 export type { PortDataType, ContractPort } from './types';
 export { isPortTypeCompatible, isValidConnection } from './validation';
+
+export { GatewayHistoryStore } from './hooks/useGatewayHistory';

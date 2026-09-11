@@ -530,6 +530,34 @@ describe('createEditor', () => {
     expect(editor.history.getSize()).toBe(0);
   });
 
+  it.each([100, 1000])('releases %i saved sessions and reloads fresh content', async (count) => {
+    let revision = 1;
+    const vfs = createMemoryVFS();
+    vfs.readFile = async (_project, id) => ({ id, name: `revision-${revision}`, body: [] });
+    vfs.getNode = async (_project, id) => ({
+      id,
+      name: id,
+      path: `/${id}`,
+      type: 'file',
+      fileType: 'page',
+      parentId: null,
+      createdAt: 0,
+      updatedAt: 0,
+    });
+    const tabs = new TabManager();
+    const editor = createEditor({ vfs, projectId: 'project-1', tabManager: tabs });
+    for (let i = 0; i < count; i++) {
+      const fileId = `file-${i}`;
+      await editor.commands.execute('tab.open', { fileId });
+      await editor.commands.execute('tab.closeSaved');
+      expect(editor.sessions.getSession(fileId)).toBeUndefined();
+    }
+    expect(tabs.getTabs()).toHaveLength(0);
+    revision = 2;
+    await editor.commands.execute('tab.open', { fileId: 'file-0' });
+    expect(editor.state.getSchema().name).toBe('revision-2');
+  });
+
   it('registers tab commands when tab manager is configured', () => {
     const editor = createEditor({
       tabManager: new TabManager(),

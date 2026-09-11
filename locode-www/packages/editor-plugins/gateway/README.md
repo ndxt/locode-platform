@@ -80,3 +80,9 @@ API/Gateway 节点属性规范见 [`docs/active/setter-conditional-dependency-sp
 - 页面 / 接口上下文 Schema 设计：[`docs/active/context-value-schema-design.md`](../../../docs/active/context-value-schema-design.md)
 - Setter 条件依赖与默认值规范：[`docs/active/setter-conditional-dependency-spec.md`](../../../docs/active/setter-conditional-dependency-spec.md)
 - 插件协议：[`packages/editor-plugins/api/README.md`](../api/README.md)
+
+## 历史生命周期
+
+`createGatewayPlugin(historyStore?)` 可接收宿主按工作区创建的 `GatewayHistoryStore`。
+宿主通过标签订阅释放已关闭文件，工作区退出时断开并释放缓存；切换标签保留撤销历史。
+未注入 store 的独立编辑器只保留组件生命周期内的历史，不使用模块全局缓存。

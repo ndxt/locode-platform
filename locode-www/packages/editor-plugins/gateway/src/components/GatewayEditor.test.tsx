@@ -1,3 +1,4 @@
+import { GatewayHistoryStore } from '../hooks/useGatewayHistory';
 import React from 'react';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -87,7 +88,9 @@ describe('GatewayEditor', () => {
   it('does not reset the canvas document when hostAdapter identity changes for the same file', async () => {
     gatewayCanvasSpy.mockClear();
     const firstAdapter = createHostAdapter();
-    const { rerender } = render(<GatewayEditor hostAdapter={firstAdapter} documentSchema={initialDocument} />);
+    const { rerender } = render(
+      <GatewayEditor hostAdapter={firstAdapter} documentSchema={initialDocument} />,
+    );
     expect(screen.getAllByTestId('gateway-canvas').length).toBeGreaterThan(0);
 
     const secondAdapter = createHostAdapter({
@@ -160,7 +163,9 @@ describe('GatewayEditor', () => {
     gatewayCanvasSpy.mockClear();
     const firstSaveDocument = vi.fn(async () => undefined);
     const firstAdapter = createHostAdapter({ saveDocument: firstSaveDocument });
-    const { rerender } = render(<GatewayEditor hostAdapter={firstAdapter} documentSchema={initialDocument} />);
+    const { rerender } = render(
+      <GatewayEditor hostAdapter={firstAdapter} documentSchema={initialDocument} />,
+    );
 
     await act(async () => {
       await Promise.resolve();
@@ -275,28 +280,30 @@ describe('GatewayEditor', () => {
       vi.advanceTimersByTime(200);
     });
 
-    expect(syncSchema).toHaveBeenCalledWith(expect.objectContaining({
-      id: 'api-1',
-      name: 'Billing API',
-      type: 'api-gateway',
-      meta: expect.objectContaining({
-        taskType: 'G',
-        routeUrl: '/',
-      }),
-      nodes: [
-        expect.objectContaining({
-          id: 'start-1',
-          kind: 'start',
-          label: '开始',
-          position: { x: 120, y: 200 },
-          config: expect.objectContaining({
-            path: '/',
-            httpMethod: 'GET',
-          }),
+    expect(syncSchema).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'api-1',
+        name: 'Billing API',
+        type: 'api-gateway',
+        meta: expect.objectContaining({
+          taskType: 'G',
+          routeUrl: '/',
         }),
-      ],
-      edges: [],
-    }));
+        nodes: [
+          expect.objectContaining({
+            id: 'start-1',
+            kind: 'start',
+            label: '开始',
+            position: { x: 120, y: 200 },
+            config: expect.objectContaining({
+              path: '/',
+              httpMethod: 'GET',
+            }),
+          }),
+        ],
+        edges: [],
+      }),
+    );
     expect(syncSchema.mock.calls.at(-1)?.[0]).not.toHaveProperty('viewport');
     expect(saveHandlers.length).toBeGreaterThan(0);
 
@@ -306,28 +313,30 @@ describe('GatewayEditor', () => {
       await Promise.resolve();
     });
 
-    expect(syncSchema).toHaveBeenCalledWith(expect.objectContaining({
-      id: 'api-1',
-      name: 'Billing API',
-      type: 'api-gateway',
-      meta: expect.objectContaining({
-        taskType: 'G',
-        routeUrl: '/',
-      }),
-      nodes: [
-        expect.objectContaining({
-          id: 'start-1',
-          kind: 'start',
-          label: '开始',
-          position: { x: 120, y: 200 },
-          config: expect.objectContaining({
-            path: '/',
-            httpMethod: 'GET',
-          }),
+    expect(syncSchema).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'api-1',
+        name: 'Billing API',
+        type: 'api-gateway',
+        meta: expect.objectContaining({
+          taskType: 'G',
+          routeUrl: '/',
         }),
-      ],
-      edges: [],
-    }));
+        nodes: [
+          expect.objectContaining({
+            id: 'start-1',
+            kind: 'start',
+            label: '开始',
+            position: { x: 120, y: 200 },
+            config: expect.objectContaining({
+              path: '/',
+              httpMethod: 'GET',
+            }),
+          }),
+        ],
+        edges: [],
+      }),
+    );
     expect(syncSchema.mock.calls.at(-1)?.[0]).not.toHaveProperty('viewport');
   });
 
@@ -414,32 +423,35 @@ describe('GatewayEditor', () => {
       viewport: { x: 10, y: 20, zoom: 1.1 },
     });
 
-    expect(replaceDocument).toHaveBeenCalledWith(expect.objectContaining({
-      id: 'api-1',
-      name: 'Billing API',
-      type: 'api-gateway',
-      meta: expect.objectContaining({
-        taskType: 'G',
-        routeUrl: '/',
-      }),
-      nodes: [
-        expect.objectContaining({
-          id: 'start-1',
-          kind: 'start',
-          label: '开始',
-          position: { x: 120, y: 200 },
-          config: expect.objectContaining({
-            path: '/',
-            httpMethod: 'GET',
-          }),
+    expect(replaceDocument).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'api-1',
+        name: 'Billing API',
+        type: 'api-gateway',
+        meta: expect.objectContaining({
+          taskType: 'G',
+          routeUrl: '/',
         }),
-      ],
-      edges: [],
-    }));
+        nodes: [
+          expect.objectContaining({
+            id: 'start-1',
+            kind: 'start',
+            label: '开始',
+            position: { x: 120, y: 200 },
+            config: expect.objectContaining({
+              path: '/',
+              httpMethod: 'GET',
+            }),
+          }),
+        ],
+        edges: [],
+      }),
+    );
     expect(replaceDocument.mock.calls.at(-1)?.[0]).not.toHaveProperty('viewport');
   });
 
   it('preserves undo history after switching away from and back to the same gateway tab', async () => {
+    const historyStore = new GatewayHistoryStore(() => new Set(['api-1']));
     gatewayCanvasSpy.mockClear();
     const undoHandlers: Array<() => void> = [];
     const documentContext = {
@@ -475,6 +487,7 @@ describe('GatewayEditor', () => {
 
     const firstRender = render(
       <GatewayEditor
+        historyStore={historyStore}
         documentSchema={initialDocument}
         hostAdapter={createHostAdapter()}
         documentContext={documentContext}
@@ -505,6 +518,7 @@ describe('GatewayEditor', () => {
     gatewayCanvasSpy.mockClear();
     render(
       <GatewayEditor
+        historyStore={historyStore}
         documentSchema={modifiedDocument}
         hostAdapter={createHostAdapter()}
         documentContext={documentContext}

@@ -6,12 +6,53 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { History, type HistorySnapshot } from '@shenbi/editor-core';
 import type { GatewayDocumentSchema } from '../types';
 
-interface GatewayHistoryCacheEntry {
+export interface GatewayHistoryCacheEntry {
   snapshot: HistorySnapshot<GatewayDocumentSchema>;
   savedSnapshot: GatewayDocumentSchema;
 }
 
-const gatewayHistoryCache = new Map<string, GatewayHistoryCacheEntry>();
+/** Owned by one workspace; closed-file leases cannot repopulate the cache. */
+export class GatewayHistoryStore {
+  private entries = new Map<string, GatewayHistoryCacheEntry>();
+  private leases = new Map<string, symbol>();
+  private active = true;
+
+  constructor(private readonly getOpenFileIds: () => ReadonlySet<string>) {}
+
+  retainOpenFiles(): void {
+    const open = this.getOpenFileIds();
+    for (const key of this.leases.keys()) {
+      if (!open.has(key)) {
+        this.entries.delete(key);
+        this.leases.delete(key);
+      }
+    }
+  }
+
+  connect(subscribe: (callback: () => void) => () => void): () => void {
+    this.active = true;
+    this.retainOpenFiles();
+    const unsubscribe = subscribe(() => this.retainOpenFiles());
+    return () => {
+      unsubscribe();
+      this.active = false;
+      this.entries.clear();
+    };
+  }
+
+  acquire(key: string) {
+    const token = this.leases.get(key) ?? Symbol(key);
+    this.leases.set(key, token);
+    return {
+      get: () => this.entries.get(key),
+      set: (entry: GatewayHistoryCacheEntry) => {
+        if (this.active && this.leases.get(key) === token && this.getOpenFileIds().has(key)) {
+          this.entries.set(key, entry);
+        }
+      },
+    };
+  }
+}
 
 export interface GatewayHistoryState {
   /** Current document state */
@@ -44,10 +85,15 @@ export function useGatewayHistory(
   initialDocument: GatewayDocumentSchema,
   options?: {
     cacheKey?: string | undefined;
+    store?: GatewayHistoryStore | undefined;
   },
 ): GatewayHistoryState {
   const cacheKey = options?.cacheKey;
-  const cachedEntry = cacheKey ? gatewayHistoryCache.get(cacheKey) : undefined;
+  const cache = useMemo(
+    () => (cacheKey ? options?.store?.acquire(cacheKey) : undefined),
+    [cacheKey, options?.store],
+  );
+  const cachedEntry = cache?.get();
   const historyRef = useRef<History<GatewayDocumentSchema> | null>(null);
   if (!historyRef.current) {
     historyRef.current = new History(initialDocument, { maxSize: 100 });
@@ -58,7 +104,9 @@ export function useGatewayHistory(
 
   const history = historyRef.current;
   const [document, setDocument] = useState(history.getCurrent());
-  const [isDirty, setIsDirty] = useState(cachedEntry ? cachedEntry.snapshot.current !== cachedEntry.savedSnapshot : false);
+  const [isDirty, setIsDirty] = useState(
+    cachedEntry ? cachedEntry.snapshot.current !== cachedEntry.savedSnapshot : false,
+  );
   const [canUndo, setCanUndo] = useState(history.canUndo());
   const [canRedo, setCanRedo] = useState(history.canRedo());
   const [isLocked, setIsLocked] = useState(false);
@@ -67,14 +115,14 @@ export function useGatewayHistory(
   const savedSnapshotRef = useRef(cachedEntry?.savedSnapshot ?? initialDocument);
 
   const persistCache = useCallback(() => {
-    if (!cacheKey) {
+    if (!cache) {
       return;
     }
-    gatewayHistoryCache.set(cacheKey, {
+    cache.set({
       snapshot: historyRef.current!.exportSnapshot(),
       savedSnapshot: savedSnapshotRef.current,
     });
-  }, [cacheKey]);
+  }, [cache]);
 
   const syncHistoryFlags = useCallback(() => {
     const h = historyRef.current!;
@@ -82,14 +130,17 @@ export function useGatewayHistory(
     setCanRedo(h.canRedo());
   }, []);
 
-  const pushState = useCallback((doc: GatewayDocumentSchema) => {
-    const h = historyRef.current!;
-    h.push(doc);
-    setDocument(doc);
-    setIsDirty(true);
-    syncHistoryFlags();
-    persistCache();
-  }, [persistCache, syncHistoryFlags]);
+  const pushState = useCallback(
+    (doc: GatewayDocumentSchema) => {
+      const h = historyRef.current!;
+      h.push(doc);
+      setDocument(doc);
+      setIsDirty(true);
+      syncHistoryFlags();
+      persistCache();
+    },
+    [persistCache, syncHistoryFlags],
+  );
 
   const undo = useCallback(() => {
     const h = historyRef.current!;
@@ -120,17 +171,20 @@ export function useGatewayHistory(
     persistCache();
   }, [persistCache]);
 
-  const reset = useCallback((doc: GatewayDocumentSchema) => {
-    const h = historyRef.current!;
-    h.clear(doc);
-    savedSnapshotRef.current = doc;
-    setDocument(doc);
-    setIsDirty(false);
-    setCanUndo(false);
-    setCanRedo(false);
-    setIsLocked(false);
-    persistCache();
-  }, [persistCache]);
+  const reset = useCallback(
+    (doc: GatewayDocumentSchema) => {
+      const h = historyRef.current!;
+      h.clear(doc);
+      savedSnapshotRef.current = doc;
+      setDocument(doc);
+      setIsDirty(false);
+      setCanUndo(false);
+      setCanRedo(false);
+      setIsLocked(false);
+      persistCache();
+    },
+    [persistCache],
+  );
 
   const lock = useCallback(() => {
     const h = historyRef.current!;
@@ -153,18 +207,34 @@ export function useGatewayHistory(
     persistCache();
   }, [persistCache]);
 
-  return useMemo(() => ({
-    document,
-    isDirty,
-    canUndo,
-    canRedo,
-    pushState,
-    undo,
-    redo,
-    markSaved,
-    reset,
-    lock,
-    commit,
-    isLocked,
-  }), [document, isDirty, canUndo, canRedo, pushState, undo, redo, markSaved, reset, lock, commit, isLocked]);
+  return useMemo(
+    () => ({
+      document,
+      isDirty,
+      canUndo,
+      canRedo,
+      pushState,
+      undo,
+      redo,
+      markSaved,
+      reset,
+      lock,
+      commit,
+      isLocked,
+    }),
+    [
+      document,
+      isDirty,
+      canUndo,
+      canRedo,
+      pushState,
+      undo,
+      redo,
+      markSaved,
+      reset,
+      lock,
+      commit,
+      isLocked,
+    ],
+  );
 }

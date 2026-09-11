@@ -25,7 +25,7 @@ import {
 } from '../backend-flow';
 import { inferGatewayInputSchema } from '../gateway-context';
 import type { GatewayHostAdapter } from '../gateway-host-adapter';
-import { useGatewayHistory } from '../hooks/useGatewayHistory';
+import { useGatewayHistory, type GatewayHistoryStore } from '../hooks/useGatewayHistory';
 
 function getDocumentSignature(document: GatewayDocumentSchema): string {
   return JSON.stringify(document);
@@ -78,6 +78,7 @@ function parseJsonValue(source: string): unknown {
 }
 
 export interface GatewayEditorProps {
+  historyStore?: GatewayHistoryStore | undefined;
   /** Document schema from .api.json (if existing file) */
   documentSchema?: GatewayDocumentSchema;
   pluginContext?: PluginContext | undefined;
@@ -94,6 +95,7 @@ export interface GatewayEditorProps {
 }
 
 export function GatewayEditor({
+  historyStore,
   documentSchema,
   pluginContext,
   onDirty,
@@ -120,6 +122,7 @@ export function GatewayEditor({
     stripGatewayViewport(applyGatewayMetaToDocument(documentSchema ?? fallbackDocument)),
     {
       cacheKey: hostAdapter?.fileId ?? documentSchema?.id,
+      store: historyStore,
     },
   );
 

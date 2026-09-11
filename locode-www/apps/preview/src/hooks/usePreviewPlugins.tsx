@@ -1,4 +1,5 @@
-import { useMemo, useRef } from 'react';
+import { GatewayHistoryStore } from '@shenbi/editor-plugin-gateway';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   createWorkspaceFilesHostAdapter,
   type FilesHostAdapter,
@@ -40,6 +41,7 @@ import type {
 } from '../preview-types';
 
 interface UsePreviewPluginsOptions {
+  workspaceProjectId?: string | undefined;
   appMode: import('../preview-types').AppMode;
   previewT: (...args: any[]) => string;
   filesT: (...args: any[]) => string;
@@ -77,6 +79,7 @@ function createRefProxy<T extends object>(ref: { current: T }): T {
 }
 
 export function usePreviewPlugins({
+  workspaceProjectId,
   appMode,
   previewT,
   filesT,
@@ -107,6 +110,27 @@ export function usePreviewPlugins({
   const workspaceProxy = useMemo(() => createRefProxy(workspaceRef), []);
   const canvasProxy = useMemo(() => createRefProxy(canvasRef), []);
   const projectProxy = useMemo(() => createRefProxy(projectRef), []);
+
+  const gatewayHistoryStore = useMemo(
+    () =>
+      new GatewayHistoryStore(
+        () =>
+          new Set(
+            workspaceRef.current.tabManager
+              .getTabs()
+              .filter((tab) => tab.kind === 'file')
+              .map((tab) => tab.fileId),
+          ),
+      ),
+    [workspaceProjectId, vfs, locode?.topUnit, locode?.userCode],
+  );
+  useEffect(
+    () =>
+      gatewayHistoryStore.connect((callback) =>
+        workspaceRef.current.tabManager.subscribe(callback),
+      ),
+    [gatewayHistoryStore],
+  );
 
   const diagnosticFiles = useDiagnosticStore((state) => state.files);
   const problemCountByFileId = useMemo(() => {
@@ -212,6 +236,7 @@ export function usePreviewPlugins({
   return useMemo(() => {
     const context = {
       appMode,
+      gatewayHistoryStore,
       project: projectProxy,
       workspace: workspaceProxy,
       workspaceEvents,
@@ -243,6 +268,7 @@ export function usePreviewPlugins({
 
     return resolvePreviewPlugins(context as any);
   }, [
+    gatewayHistoryStore,
     appMode,
     executeAppCommand,
     filesT,
