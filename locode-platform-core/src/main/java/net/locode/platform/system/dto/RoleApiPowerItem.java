@@ -6,12 +6,15 @@ import lombok.Data;
 import java.io.Serializable;
 
 @Data
-@Schema(title = "角色接口权限项")
+@Schema(title = "角色功能权限项")
 public class RoleApiPowerItem implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    @Schema(title = "接口 ID")
+    @Schema(title = "权限类型", description = "A：接口；M：模块菜单")
+    private String powerType;
+
+    @Schema(title = "权限目标 ID", description = "A 存接口 ID，M 存模块 ID")
     private String optApiId;
 
     @Schema(title = "数据范围代码",

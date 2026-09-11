@@ -1139,7 +1139,8 @@ CREATE TABLE `f_role_info` (
 
 CREATE TABLE `f_role_power` (
                                 `ROLE_CODE` varchar(32) NOT NULL COMMENT '角色代码',
-                                `OPT_API_ID` varchar(32) NOT NULL COMMENT '操作代码',
+                                `OPT_API_ID` varchar(32) NOT NULL COMMENT '权限目标ID：A为接口，M为模块',
+                                `POWER_TYPE` varchar(1) NOT NULL DEFAULT 'A' COMMENT 'A：接口，M：模块菜单',
                                 `last_updator` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '更新人',
                                 `OPT_SCOPE_CODES` varchar(1000) DEFAULT NULL COMMENT '数据权限[集合]',
                                 `LAST_UPDATE_TIME` datetime DEFAULT NULL COMMENT '更新时间',

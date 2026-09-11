@@ -8,7 +8,8 @@ import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
-import net.locode.platform.application.service.ApplicationDocumentManager;
+import net.locode.platform.dde.dao.RolePowerDao;
+import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -36,7 +37,7 @@ public class ModuleManagerImpl implements ModuleManager {
     private ApplicationInfoDao applicationInfoDao;
 
     @Autowired
-    private ApplicationDocumentManager applicationDocumentManager;
+    private RolePowerDao rolePowerDao;
 
     @Override
     public ModuleInfo createModule(ModuleInfo moduleInfo, UserInfo currentUser) {
@@ -54,8 +55,14 @@ public class ModuleManagerImpl implements ModuleManager {
 
     @Override
     public void deleteModule(ModuleInfo moduleInfo) {
-        // 级联删除模块的设计文档（需求描述、ER 设计等）
-        applicationDocumentManager.deleteModuleDocuments(moduleInfo.getModuleId());
+        if ("C".equals(moduleInfo.getModuleType())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "通用模块不能删除");
+        }
+        if (moduleInfoDao.hasBusinessDependencies(moduleInfo.getModuleId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                "模块仍有关联接口、流程上下文或子模块，请先处理业务归属后再删除");
+        }
+        rolePowerDao.deleteTargetPower(RolePower.POWER_TYPE_MODULE, moduleInfo.getModuleId());
         moduleInfoDao.deleteModule(moduleInfo.getModuleId());
     }
 

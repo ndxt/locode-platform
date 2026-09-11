@@ -108,35 +108,56 @@ public class RolePowerManagerImpl implements RolePowerManager {
     // 角色权限管理接口实现
     @Override
     public void saveRolePower(RolePower rolePower) {
+        ApplicationInfo application = getPowerApplication(rolePower.getPowerType(), rolePower.getOptApiId());
+        requireApplicationRole(rolePower.getRoleCode(), application.getApplicationId(), true);
+        assertPowerScope(rolePower.getPowerType(), rolePower.getOptApiId(), rolePower.getOptScopeCodes());
         rolePower.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         rolePowerDao.mergeObject(rolePower);
         SecurityMetadata.evictRolePowerCache(rolePower.getOptApiId());
     }
 
     @Override
-    public void deleteRolePower(String roleCode, String optApiId) {
-        RolePower pk = new RolePower();
-        pk.setRoleCode(roleCode);
-        pk.setOptApiId(optApiId);
-        rolePowerDao.deleteObject(pk);
+    public void deleteRolePower(String roleCode, String powerType, String optApiId) {
+        ApplicationInfo application = getPowerApplication(powerType, optApiId);
+        requireApplicationRole(roleCode, application.getApplicationId(), true);
+        rolePowerDao.deleteObjectsByProperties(Map.of(
+            "roleCode", roleCode, "powerType", powerType, "optApiId", optApiId));
         SecurityMetadata.evictRolePowerCache(optApiId);
+    }
+
+    @Override
+    public ApplicationInfo getPowerApplication(String powerType, String optApiId) {
+        assertPowerType(powerType);
+        if (StringUtils.isBlank(optApiId)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "权限目标不能为空");
+        }
+        String applicationId = rolePowerDao.findTargetApplicationId(powerType, optApiId);
+        ApplicationInfo application = StringUtils.isBlank(applicationId) ? null
+            : applicationInfoDao.getObjectById(applicationId);
+        if (application == null) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "权限目标或所属应用不存在");
+        }
+        return application;
     }
 
     @Override
     public List<RolePower> listRolePowersByRole(String topUnit, String roleCode) {
         if(Strings.CS.equalsAny(roleCode, ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
             return rolePowerDao.listObjectsBySql(
-                    "select a.ROLE_CODE, a.OPT_API_ID, a.LAST_UPDATOR, a.OPT_SCOPE_CODES, a.LAST_UPDATE_TIME " +
-                            "from F_ROLE_POWER a join F_OPT_API_INFO b on (a.OPT_API_ID = b.OPT_API_ID) " +
-                            "where a.ROLE_CODE = ? and b.TOP_UNIT = ?",
-                    new Object[]{roleCode, topUnit});
+                    "select a.ROLE_CODE, a.OPT_API_ID, a.POWER_TYPE, a.LAST_UPDATOR, a.OPT_SCOPE_CODES, a.LAST_UPDATE_TIME " +
+                            "from F_ROLE_POWER a where a.ROLE_CODE = ? and ((a.POWER_TYPE = 'A' and (exists " +
+                            "(select 1 from F_OPT_API_INFO b where b.OPT_API_ID = a.OPT_API_ID and b.TOP_UNIT = ?) " +
+                            "or exists (select 1 from F_OPT_API_DRAFT d where d.OPT_API_ID = a.OPT_API_ID and d.TOP_UNIT = ?))) " +
+                            "or (a.POWER_TYPE = 'M' and exists (select 1 from F_MODULE_INFO m join F_APPLICATION_INFO app " +
+                            "on m.APPLICATION_ID = app.APPLICATION_ID where m.MODULE_ID = a.OPT_API_ID and app.TOP_UNIT = ?)))",
+                    new Object[]{roleCode, topUnit, topUnit, topUnit});
         }
         return rolePowerDao.listObjectsByProperties(Map.of("roleCode", roleCode));
     }
 
     @Override
     public List<RolePower> listRolePowersByOptApi(String optApiId) {
-        return rolePowerDao.listObjectsByProperties(Map.of("optApiId", optApiId));
+        return rolePowerDao.listObjectsByProperties(Map.of("optApiId", optApiId, "powerType", RolePower.POWER_TYPE_API));
     }
 
     @Override
@@ -166,55 +187,46 @@ public class RolePowerManagerImpl implements RolePowerManager {
         }
 
         Set<String> managedApiIds = normalizeIds(request.getManagedApiIds(), "可管理接口");
-        Map<String, String> requestedScopes = normalizeRequestedPowers(
-            roleCode, request.getPowers(), managedApiIds);
-        Set<String> referencedApiIds = new LinkedHashSet<>(managedApiIds);
-        referencedApiIds.addAll(requestedScopes.keySet());
+        Set<String> managedModuleIds = normalizeIds(request.getManagedModuleIds(), "可管理模块");
+        Map<String, RoleApiPowerItem> requestedPowers = normalizeRequestedPowers(
+            roleCode, request.getPowers(), managedApiIds, managedModuleIds);
         Set<String> actualApplicationApiIds = rolePowerDao.filterApiIdsByApplication(
-            referencedApiIds, applicationId);
-        Set<String> currentlyManagedPowerIds = new LinkedHashSet<>();
-        for (RolePower power : current) {
-            if (managedApiIds.contains(power.getOptApiId())) {
-                currentlyManagedPowerIds.add(power.getOptApiId());
-            }
+            managedApiIds, applicationId);
+        Set<String> actualModuleIds = rolePowerDao.filterModuleIdsByApplication(managedModuleIds, applicationId);
+        if (!actualApplicationApiIds.containsAll(managedApiIds) || !actualModuleIds.containsAll(managedModuleIds)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "权限目标不存在或不属于当前应用");
         }
-        if (!actualApplicationApiIds.containsAll(requestedScopes.keySet())
-            || !actualApplicationApiIds.containsAll(currentlyManagedPowerIds)) {
-            Set<String> invalidApiIds = new LinkedHashSet<>(requestedScopes.keySet());
-            invalidApiIds.addAll(currentlyManagedPowerIds);
-            invalidApiIds.removeAll(actualApplicationApiIds);
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                I18nSupport.getMessage("error.611.api_not_in_application",
-                    String.join(",", invalidApiIds)));
-        }
-        // 本地尚未同步的文件不会产生权限记录；跨应用或内部菜单接口也不能进入替换集合。
-        managedApiIds.retainAll(actualApplicationApiIds);
+        Set<String> managedIds = new LinkedHashSet<>(managedApiIds);
+        managedIds.addAll(managedModuleIds);
 
         Map<String, RolePower> currentByApiId = new LinkedHashMap<>();
         for (RolePower rolePower : current) {
             currentByApiId.put(rolePower.getOptApiId(), rolePower);
         }
-        for (Map.Entry<String, String> entry : requestedScopes.entrySet()) {
-            assertWritableScope(entry.getKey(), entry.getValue());
+        for (RoleApiPowerItem item : requestedPowers.values()) {
+            assertPowerScope(item.getPowerType(), item.getOptApiId(), item.getOptScopeCodes());
         }
 
         Set<String> affectedApiIds = new LinkedHashSet<>();
-        for (String apiId : managedApiIds) {
+        for (String apiId : managedIds) {
             RolePower oldPower = currentByApiId.get(apiId);
-            if (!requestedScopes.containsKey(apiId)) {
+            if (!requestedPowers.containsKey(apiId)) {
                 if (oldPower != null) {
                     rolePowerDao.deleteObject(oldPower);
                     affectedApiIds.add(apiId);
                 }
                 continue;
             }
-            String nextScope = requestedScopes.get(apiId);
-            if (oldPower != null && Objects.equals(oldPower.getOptScopeCodes(), nextScope)) {
+            RoleApiPowerItem requested = requestedPowers.get(apiId);
+            String nextScope = requested.getOptScopeCodes();
+            if (oldPower != null && Objects.equals(oldPower.getOptScopeCodes(), nextScope)
+                && Objects.equals(oldPower.getPowerType(), requested.getPowerType())) {
                 continue;
             }
             RolePower nextPower = new RolePower();
             nextPower.setRoleCode(roleCode);
             nextPower.setOptApiId(apiId);
+            nextPower.setPowerType(requested.getPowerType());
             nextPower.setOptScopeCodes(nextScope);
             nextPower.setLastUpdator(lastUpdator);
             nextPower.setLastUpdateTime(DatetimeOpt.currentUtilDate());
@@ -274,9 +286,9 @@ public class RolePowerManagerImpl implements RolePowerManager {
         return result;
     }
 
-    private static Map<String, String> normalizeRequestedPowers(
-        String roleCode, List<RoleApiPowerItem> powers, Set<String> managedApiIds) {
-        Map<String, String> result = new LinkedHashMap<>();
+    private static Map<String, RoleApiPowerItem> normalizeRequestedPowers(
+        String roleCode, List<RoleApiPowerItem> powers, Set<String> managedApiIds, Set<String> managedModuleIds) {
+        Map<String, RoleApiPowerItem> result = new LinkedHashMap<>();
         if (powers == null) {
             return result;
         }
@@ -286,7 +298,10 @@ public class RolePowerManagerImpl implements RolePowerManager {
                     I18nSupport.getMessage("error.611.role_api_power_blank_api_id"));
             }
             String apiId = item.getOptApiId().trim();
-            if (!managedApiIds.contains(apiId)) {
+            assertPowerType(item.getPowerType());
+            Set<String> managedIds = RolePower.POWER_TYPE_API.equals(item.getPowerType())
+                ? managedApiIds : managedModuleIds;
+            if (!managedIds.contains(apiId)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.role_api_power_unmanaged_api", apiId));
             }
@@ -295,9 +310,27 @@ public class RolePowerManagerImpl implements RolePowerManager {
                     I18nSupport.getMessage("error.611.role_api_power_duplicate_api",
                         roleCode, apiId));
             }
-            result.put(apiId, item.getOptScopeCodes());
+            item.setOptApiId(apiId);
+            result.put(apiId, item);
         }
         return result;
+    }
+
+    private static void assertPowerType(String powerType) {
+        if (!RolePower.POWER_TYPE_API.equals(powerType) && !RolePower.POWER_TYPE_MODULE.equals(powerType)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "权限类型必须为 A 或 M");
+        }
+    }
+
+    private void assertPowerScope(String powerType, String targetId, String scope) {
+        assertPowerType(powerType);
+        if (RolePower.POWER_TYPE_MODULE.equals(powerType)) {
+            if (scope != null) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "模块权限不能设置接口数据范围");
+            }
+        } else {
+            assertWritableScope(targetId, scope);
+        }
     }
 
     /**
@@ -321,7 +354,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
         }
     }
 
-    private static RoleApiPowerSyncResult buildRoleApiPowerResult(
+    private RoleApiPowerSyncResult buildRoleApiPowerResult(
         String roleCode, String applicationId, List<RolePower> powers) {
         List<RoleApiPowerItem> items = new ArrayList<>();
         if (powers != null) {
@@ -329,6 +362,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
                 .sorted(Comparator.comparing(RolePower::getOptApiId))
                 .forEach(power -> {
                     RoleApiPowerItem item = new RoleApiPowerItem();
+                    item.setPowerType(power.getPowerType());
                     item.setOptApiId(power.getOptApiId());
                     item.setOptScopeCodes(power.getOptScopeCodes());
                     items.add(item);
@@ -338,14 +372,16 @@ public class RolePowerManagerImpl implements RolePowerManager {
         result.setRoleCode(roleCode);
         result.setApplicationId(applicationId);
         result.setPowers(items);
-        result.setFingerprint(fingerprint(items));
+        result.setFingerprint(fingerprint(items, rolePowerDao.listPermissionTopology(applicationId)));
         return result;
     }
 
-    private static String fingerprint(List<RoleApiPowerItem> items) {
+    private static String fingerprint(List<RoleApiPowerItem> items, List<String> topology) {
         StringBuilder canonical = new StringBuilder();
+        topology.forEach(item -> canonical.append(item).append('\n'));
         for (RoleApiPowerItem item : items) {
-            canonical.append(item.getOptApiId()).append('\u0000')
+            canonical.append(item.getPowerType()).append('\u0000')
+                .append(item.getOptApiId()).append('\u0000')
                 .append(item.getOptScopeCodes() == null ? "<null>" : item.getOptScopeCodes())
                 .append('\n');
         }

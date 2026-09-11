@@ -73,15 +73,21 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
                                   String applicationId, String moduleId,
                                   String apiTag, String taskType,
                                   String keyword, String cursor) {
+        if (StringUtils.isAnyBlank(topUnit, userCode)) {
+            return new JSONArray();
+        }
+        List<String> roleCodes = SecurityMetadata.getUserRolesByTopUnit(topUnit, userCode);
+        if (roleCodes == null || roleCodes.isEmpty()) {
+            return new JSONArray();
+        }
         StringBuilder sql = new StringBuilder(
             "select distinct api.OPT_API_ID, api.OPT_NAME, api.OPT_DESC, api.route_url, " +
             "api.task_type, api.api_tag, api.APPLICATION_ID, api.MODULE_ID, api.EXT_PROPS " +
             "from F_ROLE_POWER rp " +
             "inner join F_OPT_API_INFO api on rp.OPT_API_ID = api.OPT_API_ID " +
-             "inner join f_user_role ur on ur.ROLE_CODE = rp.ROLE_CODE  " +
-            "where ur.user_code = :userCode " +
+            "where rp.POWER_TYPE = 'A' and rp.ROLE_CODE in (:roleCodes) and api.TOP_UNIT = :topUnit " +
             "and api.is_deleted = 'F' and api.opt_status = 'N' and api.publish_time is not null ");
-        Map<String, Object> params = CollectionsOpt.createHashMap( "userCode", userCode);
+        Map<String, Object> params = CollectionsOpt.createHashMap("roleCodes", roleCodes, "topUnit", topUnit);
 
         if (StringUtils.isNotBlank(applicationId)) {
             sql.append("and api.APPLICATION_ID = :applicationId ");
@@ -234,7 +240,7 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
         String sqlSen = "select count(distinct a.OPT_API_ID) as api_count " +
                 "  from f_opt_api_info a join f_role_power b on a.OPT_API_ID = b.OPT_API_ID " +
                 "  join f_user_role c on b.ROLE_CODE  = c.ROLE_CODE  " +
-                "  where a.is_deleted ='F' and a.APPLICATION_ID = ? and c.USER_CODE = ?";
+                "  where b.POWER_TYPE = 'A' and a.is_deleted ='F' and a.APPLICATION_ID = ? and c.USER_CODE = ?";
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(optApiInfoDao, sqlSen,
                 new Object[]{applicationId, userCode}), 0);
     }

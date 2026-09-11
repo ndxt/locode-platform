@@ -194,8 +194,33 @@ public class UserAuthManagerImpl implements UserAuthManager {
 
     @Override
     public List<TreeNode<ModuleInfo>> listUserOptModules(String userCode, String applicationId) {
-        List<ModuleInfo > modules =moduleInfoDao.listUserOptModules(applicationId, userCode);
-        return CollectionsOpt.storedAsTree(modules,
+        ApplicationInfo application = applicationInfoDao.getObjectById(applicationId);
+        if (application == null) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "应用不存在");
+        }
+        List<String> roles = SecurityMetadata.getUserRolesByTopUnit(application.getTopUnit(), userCode);
+        List<ModuleInfo> modules = moduleInfoDao.listUserOptModules(applicationId, roles);
+        // 补齐纯目录祖先，但未授权祖先不能借此开放入口页面。
+        java.util.Map<String, ModuleInfo> ancestors = new java.util.LinkedHashMap<>();
+        for (ModuleInfo module : moduleInfoDao.listModulesByApp(applicationId, false)) {
+            ancestors.put(module.getModuleId(), module);
+        }
+        java.util.Set<String> included = new java.util.HashSet<>();
+        modules.forEach(module -> included.add(module.getModuleId()));
+        java.util.List<ModuleInfo> treeModules = new java.util.ArrayList<>(modules);
+        for (ModuleInfo module : modules) {
+            String parentId = module.getPreModuleId();
+            while (StringUtils.isNotBlank(parentId) && included.add(parentId)) {
+                ModuleInfo parent = ancestors.get(parentId);
+                if (parent == null) {
+                    break;
+                }
+                parent.setPageCode(null);
+                treeModules.add(parent);
+                parentId = parent.getPreModuleId();
+            }
+        }
+        return CollectionsOpt.storedAsTree(treeModules,
                 CollectionsOpt.mapParentAndChild(ModuleInfo::getModuleId , ModuleInfo::getPreModuleId));
     }
 }

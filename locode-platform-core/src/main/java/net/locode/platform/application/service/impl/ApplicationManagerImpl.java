@@ -273,7 +273,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         existingApp.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         // 删除角色、角色权限、用户角色关系（删除前先收集受影响的 API 与用户，用于刷新鉴权缓存）
         List<RoleInfo> roles = roleInfoDao.listAllRoleByApplication(applicationId);
-        Set<String> affectedApiIds = new HashSet<>();
+        Set<String> affectedApiIds = new HashSet<>(rolePowerDao.listApplicationApiPowerIds(applicationId));
         Set<String> affectedUserCodes = new HashSet<>();
         if(roles != null && !roles.isEmpty()){
             for (RoleInfo role : roles){
