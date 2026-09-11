@@ -457,3 +457,9 @@ node --import tsx test/syncOntologyAcceptanceProject.ts --apply # 写入需求�
 `mcp__locode_ontology__transition_draft` 输入：moduleId、lifecycleId、transitionId、binding（serviceId/tableId/tableName）、storedKeyExpression、可选 candidateIds（最多20个且不重复）。必须已有有效设计评审，所选候选须 accepted。结果只包含条件回写片段、评审依据与尚待补齐的执行约束，不会写数据库或发布工件。
 
 定向运行：MCP package 下 `node --import tsx --test test/ontology.test.ts test/ontologyTransitionDraft.test.ts`。最新两组分别13及11项通过；覆盖模拟 HTTP 读上下文、变更拒绝和生成契约，不替代真实会话/业务执行。后端设计评审更新仍需部署后进行真实联合验证。
+
+## 2026-09-11 新后台候选真实 HTTP 验证
+
+core install、后台 forceCreation package 后重启，已核对嵌入 core SHA256 与本地构建一致。PID 仍以后台 target/ontology-runtime/backend.pid 为准，服务保持运行。
+
+MCP package 目录运行 `node --import tsx test/runOntologyCandidateHttp.ts`：读取本文 UserD/UserA 账号，7项真实HTTP检查通过。测试写入 TestOnt01 通用模块候选 `technical-http-review-fixture`，最终标记 deferred，保留审计，不用于业务生成；重复运行按当前revision更新。报告：`acceptance/ontology-candidate-http.json`，运行输出在 core/target/ontology-candidate-http.json。不记录token，不自动评审或发布业务模型。该验证不代表真实MCP协议、Agent推理或业务闭环验收。

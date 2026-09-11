@@ -1,0 +1,17 @@
+{
+  "createdAt": "2026-09-11T08:36:45.874Z",
+  "applicationId": "TestOnt01",
+  "moduleId": "ijMR5mihToOJWwyoEmzkPA",
+  "candidateId": "technical-http-review-fixture",
+  "passed": true,
+  "checks": [
+    "developer-save-pending",
+    "stale-save-rejected",
+    "deferred-review-persisted",
+    "list-summary-only",
+    "applicant-list-denied",
+    "applicant-detail-denied",
+    "unreviewed-generation-denied"
+  ],
+  "note": "Real HTTP; no business approval, publication or execution performed."
+}
