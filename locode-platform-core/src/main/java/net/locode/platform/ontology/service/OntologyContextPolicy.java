@@ -36,7 +36,8 @@ public class OntologyContextPolicy {
                 if ("hide".equals(property.getString("sensitive"))
                         || inferred(definition, "properties", id + "." + prop)
                         || !allowedProperty(object, prop, policies, roles)) { continue; }
-                properties.add(pick(property, "id", "displayName", "description", "type", "enumRef", "sensitive"));
+                properties.add(pick(property, "id", "displayName", "description", "type", "enumRef",
+                        "sensitive", "source"));
             }
             JSONObject item = pick(object, "id", "displayName", "description", "aliases", "group");
             item.put("properties", properties);
@@ -46,7 +47,8 @@ public class OntologyContextPolicy {
                 Set<String> names = new HashSet<>();
                 properties.forEach(p -> names.add(((JSONObject) p).getString("id")));
                 if (names.containsAll(key.getJSONArray("properties"))) {
-                    item.put("key", new JSONObject().fluentPut("properties", key.getJSONArray("properties")));
+                    item.put("key", new JSONObject().fluentPut("properties", key.getJSONArray("properties"))
+                            .fluentPut("source", key.getJSONObject("source")));
                 }
             }
             objects.add(item);
@@ -60,7 +62,8 @@ public class OntologyContextPolicy {
                     || inferred(definition, "actions", action.getString("id"))
                     || (policy != null && (!allows(policies.get(policy), roles)
                         || !action.getString("target").equals(policies.get(policy).getString("object"))))) { continue; }
-            JSONObject item = pick(action, "id", "displayName", "description", "kind", "target", "group");
+            JSONObject item = pick(action, "id", "displayName", "description", "kind", "target", "group",
+                    "implementation");
             if (security != null) { item.put("security", pick(security, "risk", "confirmation")); }
             actions.add(item);
         }
@@ -69,7 +72,7 @@ public class OntologyContextPolicy {
         for (JSONObject link : array(definition, "links")) {
             if (visible.contains(link.getString("from")) && visible.contains(link.getString("to"))
                     && !inferred(definition, "links", link.getString("id"))) {
-                links.add(pick(link, "id", "displayName", "from", "to", "cardinality", "group"));
+                links.add(pick(link, "id", "displayName", "from", "to", "cardinality", "group", "source"));
             }
         }
         definition.put("links", links);
@@ -79,7 +82,7 @@ public class OntologyContextPolicy {
         for (JSONObject lifecycle : array(definition, "lifecycles")) {
             if (visible.contains(lifecycle.getString("object"))
                     && !inferred(definition, "lifecycles", lifecycle.getString("id"))) {
-                lifecycles.add(pick(lifecycle, "id", "displayName", "object"));
+                lifecycles.add(pick(lifecycle, "id", "displayName", "object", "source"));
             }
         }
         definition.put("lifecycles", lifecycles);

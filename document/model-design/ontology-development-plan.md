@@ -845,6 +845,7 @@ ontology.get_impact
 - 进度（2026-09-11）：增加只读 `ontology_schema`，从 `/app/ontology/meta/schema` 返回服务端实际校验契约；与浏览器 Runtime 使用同一注册表和 handler。MCP/Runtime/脱敏回归 15 项通过，真实登录后工具列表含 6 个本体工具，`ontology_schema` 实际调用成功。上下文响应字段采用后端现有 `version`，不另造 `ontologyVersion`。
 - 进度（2026-09-11，M3 上下文闭合）：新增 `/app/ontology/context/scope/{applicationId}/{moduleId}` 和只读 `ontology_scope`，返回模块内各本体的发布存储 ID、语义 ID、版本及来源依赖 hash。summary/full/neighborhood 统一返回 `ontologyId`、`version`、`sourceVersion`；即使触发 32 KiB 截断也保留这些元数据。Preview 将当前路由的 applicationId/moduleId 注入 Agent，活动文档快照进入会话元数据；外部 MCP 显式传 moduleId。真实脚本以 scope 返回的存储 ID 调 summary，并校验本体版本和来源版本一致。
 - 验证（2026-09-11）：后端上下文/Meta/持久化 8 项通过、1 个未配置 MySQL 分支跳过；MCP 本体和 Runtime 15 项通过；Preview 插件装配 18 项通过；MCP、bridge、Preview 类型检查通过。强制重打包后真实登录 HTTP/MCP 冒烟 `passed=true`，发现 7 个本体工具，scope 与 summary 均返回发布版本 2 及相同来源依赖 hash。草稿 451 条诊断保持不变，未发布或改写业务数据。
+- 安全裁剪补充（2026-09-11）：可见对象属性、对象键、关系、动作实现和生命周期摘要保留 Schema 白名单内的来源绑定，供 full 上下文解释来源版本；被隐藏属性及不可见对象的来源仍随元素整体移除。安全与上下文回归 9 项通过。
 
 ### ONT-M3-004 locode-bridge 工具接入
 

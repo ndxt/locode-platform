@@ -61,7 +61,8 @@ class OntologySecurityTest {
     @Test void policyFilteringRemovesDeniedObjectsHiddenPropertiesAndDanglingLinks() {
         JSONObject definition = JSONObject.parseObject("""
                 {"objects":[{"id":"order","policyRefs":["p"],"properties":[
-                    {"id":"id","type":"string"},{"id":"secret","type":"string","sensitive":"hide"}]},
+                    {"id":"id","type":"string","source":{"kind":"column","tableId":"orders","column":"ID","version":"v1"}},
+                    {"id":"secret","type":"string","sensitive":"hide","source":{"kind":"column","tableId":"orders","column":"SECRET","version":"v1"}}]},
                     {"id":"private","policyRefs":["unknown"]}],
                  "policies":[{"id":"p","object":"order","operations":["discover"],"roles":["reader"]}],
                  "links":[{"id":"leak","from":"order","to":"private"}],
@@ -71,6 +72,9 @@ class OntologySecurityTest {
         JSONObject allowed = policy.filter(definition, Set.of("reader"));
         assertEquals(1, allowed.getJSONArray("objects").size());
         assertEquals(1, allowed.getJSONArray("objects").getJSONObject(0).getJSONArray("properties").size());
+        assertEquals("ID", allowed.getJSONArray("objects").getJSONObject(0).getJSONArray("properties")
+                .getJSONObject(0).getJSONObject("source").getString("column"));
+        assertTrue(!allowed.toJSONString().contains("SECRET"));
         assertTrue(allowed.getJSONArray("links").isEmpty());
         assertTrue(allowed.getJSONArray("actions").isEmpty());
         assertTrue(policy.filter(definition, Set.of()).getJSONArray("objects").isEmpty());
