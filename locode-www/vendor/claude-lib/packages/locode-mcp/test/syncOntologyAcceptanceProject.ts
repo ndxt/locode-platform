@@ -6,7 +6,9 @@ import { flowDocumentToBackendFormat, extractFlowAttrs } from '../src/flowDraft.
 import { gatewayDocumentToBackendFlow, buildGatewayExtProps, buildGatewaySchemaProps } from '../src/gatewayDraft.js';
 
 const apply = process.argv[2] === '--apply';
-if (process.argv.length > 3 || (process.argv[2] && !apply)) throw new Error('Use --apply or omit for inspection');
+const approvalOnly = process.argv[3] === '--approval-only';
+if (process.argv.length > 4 || (process.argv[2] && !apply) || (process.argv[3] && !approvalOnly))
+  throw new Error('Use --apply [--approval-only] or omit for inspection');
 const root = new URL('../../../../../../', import.meta.url);
 const output = new URL('locode-platform-core/target/ontology-generation/oil-outbound/', root);
 await mkdir(output, { recursive: true });
@@ -38,19 +40,21 @@ const files = [
   ['api', 'ontOilSaveV1.api.json', 'ontOilSaveV1'],
   ['api', 'ontOilSubmitV1.api.json', 'ontOilSubmitV1'],
   ['api', 'ontOilQueryV1.api.json', 'ontOilQueryV1'],
+  ['api', 'ontOilApproveV1.api.json', 'ontOilApproveV1'],
+  ['api', 'ontOilRejectV1.api.json', 'ontOilRejectV1'],
   ['flow', 'ontOilReviewV1.flow.json', 'ontOilReviewV1'],
 ] as const;
 const paths = { page: '/page/info/draft', api: '/dde/info/draft', flow: '/flow/define/draft' };
 const report: any = { applicationId, moduleId, mode: apply ? 'apply' : 'inspect', createdAt: new Date().toISOString(),
   existingDocuments: documents.map((d: any) => ({ docId: d.docId, moduleId: d.moduleId, docType: d.docType, docName: d.docName })),
   existingOntologyId: existingModel?.ontologyId ?? null, artifacts: [], requirements: [] };
-async function checkpoint() { await writeFile(new URL('project-sync-report.json', output), JSON.stringify(report, null, 2)); }
+async function checkpoint() { await writeFile(new URL(approvalOnly ? 'approval-sync-report.json' : 'project-sync-report.json', output), JSON.stringify(report, null, 2)); }
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 const source = JSON.parse(await readFile(new URL('document/model-design/acceptance/oil-outbound-source.json', root), 'utf8'));
 if (hash(await readFile(new URL('document/model-design/test-case-doc/oil-warehouse-mag.docx', root))) !== source.source.sha256)
   throw new Error('Original requirement changed; re-extract before syncing');
 const requirement = await readFile(new URL('document/model-design/acceptance/testont01-requirements.md', root), 'utf8');
-if (apply) {
+if (apply && !approvalOnly) {
   for (const scope of [applicationId, moduleId]) {
     const previous = documents.find((d: any) => d.moduleId === scope && d.docType === 'requirement' && !d.docName);
     if (previous) {
@@ -79,6 +83,7 @@ if (apply) {
   await checkpoint();
 }
 for (const [kind, file, id] of files) {
+  if (approvalOnly && id !== 'ontOilApproveV1' && id !== 'ontOilRejectV1') continue;
   const document = JSON.parse(await readFile(new URL(file, output), 'utf8'));
   document.id = id;
   const listing = await request(kind === 'flow'

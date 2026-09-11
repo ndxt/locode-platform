@@ -1,0 +1,94 @@
+{
+  "createdAt": "2026-09-11T09:06:16.534Z",
+  "mode": "verify",
+  "applicationId": "TestOnt01",
+  "steps": [
+    {
+      "operation": "save",
+      "decision": "approve",
+      "requestId": "9de32226e7bb426bba3efd01217920a0"
+    },
+    {
+      "operation": "submit",
+      "requestId": "9de32226e7bb426bba3efd01217920a0",
+      "flowInstId": "9a015a09a6784ba19f10e0d296908858",
+      "flowCode": "ontOilReviewV1",
+      "reviewState": "pending"
+    },
+    {
+      "operation": "applicant-review-denied",
+      "code": 403
+    },
+    {
+      "operation": "review-repeat",
+      "decision": "approve",
+      "nodeInstId": "e7ba7d4d53b64eedb090641873198dd6",
+      "result": {
+        "objectKey": "9de32226e7bb426bba3efd01217920a0",
+        "flowInstId": "9a015a09a6784ba19f10e0d296908858",
+        "nodeInstId": "e7ba7d4d53b64eedb090641873198dd6",
+        "state": "approved",
+        "approvalResult": "agree"
+      }
+    },
+    {
+      "operation": "review-readback-repeat",
+      "decision": "approve",
+      "nodeInstId": "e7ba7d4d53b64eedb090641873198dd6",
+      "result": {
+        "objectKey": "9de32226e7bb426bba3efd01217920a0",
+        "flowInstId": "9a015a09a6784ba19f10e0d296908858",
+        "nodeInstId": "e7ba7d4d53b64eedb090641873198dd6",
+        "state": "approved",
+        "approvalResult": "agree"
+      },
+      "verified": true
+    },
+    {
+      "operation": "save",
+      "decision": "reject",
+      "requestId": "7aae56ddd44c4bd886e2a291616e3ed1"
+    },
+    {
+      "operation": "submit",
+      "requestId": "7aae56ddd44c4bd886e2a291616e3ed1",
+      "flowInstId": "1cfdb2c04ed34160bb95d287203cb0a1",
+      "flowCode": "ontOilReviewV1",
+      "reviewState": "pending"
+    },
+    {
+      "operation": "applicant-review-denied",
+      "code": 403
+    },
+    {
+      "operation": "foreign-record-task-denied",
+      "code": 701
+    },
+    {
+      "operation": "review-repeat",
+      "decision": "reject",
+      "nodeInstId": "6d56b38836ef48bdb1b7c178060c2548",
+      "result": {
+        "objectKey": "7aae56ddd44c4bd886e2a291616e3ed1",
+        "flowInstId": "1cfdb2c04ed34160bb95d287203cb0a1",
+        "nodeInstId": "6d56b38836ef48bdb1b7c178060c2548",
+        "state": "rejected",
+        "approvalResult": "reject"
+      }
+    },
+    {
+      "operation": "review-readback-repeat",
+      "decision": "reject",
+      "nodeInstId": "6d56b38836ef48bdb1b7c178060c2548",
+      "result": {
+        "objectKey": "7aae56ddd44c4bd886e2a291616e3ed1",
+        "flowInstId": "1cfdb2c04ed34160bb95d287203cb0a1",
+        "nodeInstId": "6d56b38836ef48bdb1b7c178060c2548",
+        "state": "rejected",
+        "approvalResult": "reject"
+      },
+      "verified": true
+    }
+  ],
+  "passed": true
+}

@@ -107,10 +107,11 @@ const flow: LocodeFlowDocument = {
       properties: {
         nodeName: '单据审核',
         nodeCode: 'review',
+        optCode: 'ontOilRequestPageV1',
         optType: 'A',
         roleType: 'BJ',
         roleCode: 'oilReviewer',
-        optParam: JSON.stringify({ approve: { mode: 'S', dedup: false, reject: 'end' } }),
+        optParam: JSON.stringify({ mode: 'view', approve: { mode: 'S', dedup: false, reject: 'end' } }),
         nodeDesc:
           '创建实例时由受信任 DDE 设置 oilReviewer=UserB；禁止自审须在提交/办理接口验证。审核完成不扣库存。',
       },
@@ -157,8 +158,8 @@ const report = {
   blockers: [
     '查询 API 的接口权限及数据范围尚未绑定；可保存设计草稿，尚不能开放执行',
     '申请时间查询和明细查询未接入',
-    '流程 review.optCode 尚未绑定办理页，不能发布',
-    '审核办理及结果回写尚未完成，固定 UserB 和禁止自审需要真实流程验收',
+    'review.optCode 绑定已有只读模型模板；页面数据加载和办理交互仍待M6方案讨论后接通，后端验收走HTTP',
+    '审核办理/回写由独立审批生成器交付；本生成器不代替对应双账号及恢复测试报告',
     '本生成器只校验查询与流程结构；保存/提交的执行证据需引用各自测试报告，完整闭环待验收',
   ],
 };

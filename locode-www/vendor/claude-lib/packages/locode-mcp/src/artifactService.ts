@@ -1,4 +1,5 @@
 import { generateOntologyTransitionDraft, type OntologyTransitionInput } from './ontologyTransitionDraft.js';
+import { generateOntologyApprovalDraft } from './ontologyApprovalDraft.js';
 import { selectOntologyGenerationCandidates, type OntologyGenerationCandidate } from './ontologyCandidateSelection.js';
 import {
   validateGatewayApiStaticDocument,
@@ -483,6 +484,18 @@ export class LocodeArtifactService {
     options: Parameters<typeof generateOntologyTransitionDraft>[1],
     candidateIds: string[] = [],
   ) {
+    return this.generateReviewedOntology(moduleId, candidateIds,
+      input => generateOntologyTransitionDraft(input, options));
+  }
+
+  async generateReviewedOntologyApproval(moduleId: string,
+    options: Parameters<typeof generateOntologyApprovalDraft>[1], candidateIds: string[] = []) {
+    return this.generateReviewedOntology(moduleId, candidateIds,
+      input => generateOntologyApprovalDraft(input, options));
+  }
+
+  private async generateReviewedOntology<T extends object>(moduleId: string, candidateIds: string[],
+    generate: (input: OntologyTransitionInput) => T) {
     if (candidateIds.length > 20 || new Set(candidateIds).size !== candidateIds.length ||
         candidateIds.some(id => !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(id)))
       throw new Error('Select at most 20 distinct valid candidate IDs');
@@ -505,7 +518,7 @@ export class LocodeArtifactService {
     if (candidates.some((candidate, i) => !candidate || candidate.candidateId !== candidateIds[i]))
       throw new Error('Candidate response identity does not match the requested selection');
     const selection = selectOntologyGenerationCandidates(definition, candidates);
-    const fragment = generateOntologyTransitionDraft(selection.input, options);
+    const fragment = generate(selection.input);
     // These reads are not an atomic snapshot. Reject changes observed during generation;
     // publication must independently revalidate these receipts and storage bindings.
     const latest = await this.getOntologyGenerationContext(moduleId) as Record<string, any>;

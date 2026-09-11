@@ -11,7 +11,7 @@ test('design mode exposes ontology discovery and diagnostics without enabling bu
       locodeArtifactService: service,
     }).createTools({ planMode: { enabled: false } } as never);
     for (const suffix of ['schema', 'scope', 'summary', 'full', 'neighborhood', 'validate', 'drift',
-      'candidates', 'transition_draft', 'action_preview']) {
+      'candidates', 'transition_draft', 'approval_draft', 'action_preview']) {
       const name = `mcp__locode_ontology__${suffix}`;
       const tool = tools.find((candidate) => candidate.name === name);
       assert.ok(tool, `${chatMode}: ${name}`);

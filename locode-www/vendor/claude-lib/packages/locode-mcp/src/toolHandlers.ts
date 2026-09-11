@@ -65,6 +65,7 @@ import {
   LOCODE_ONTOLOGY_SCOPE_TOOL_NAME,
   LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME,
   LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME,
+  LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME,
   LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME,
   LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
@@ -245,6 +246,21 @@ async function executeLocodeArtifactToolInternal(
   if (name === LOCODE_CONTEXT_GET_TOOL_NAME) return await service.getContext();
   // Ontology 本体只读工具（M3-003）：已发布版本上下文 + 草稿校验/漂移诊断，均无写副作用
   if (name === LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME) return await service.getOntologySchema();
+  if (name === LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    const options = isRecord(parsed.options) ? parsed.options : {};
+    const binding = isRecord(options.binding) ? options.binding : {};
+    const fields = [parsed.moduleId, ...['apiId', 'routeUrl', 'lifecycleId', 'transitionId', 'applicantProperty',
+      'reviewerUserCode', 'flowCode', 'nodeCode'].map(key => options[key]), binding.serviceId, binding.tableId, binding.tableName];
+    if (fields.some(value => typeof value !== 'string' || !value.trim() || value.length > 1024) ||
+        !['agree', 'reject'].includes(options.approvalResult as string) ||
+        (parsed.candidateIds !== undefined && (!Array.isArray(parsed.candidateIds) ||
+          parsed.candidateIds.some(value => typeof value !== 'string'))))
+      throw new Error('Explicit module and complete reviewed approval options are required');
+    return await service.generateReviewedOntologyApproval(parsed.moduleId as string,
+      options as unknown as Parameters<LocodeArtifactService['generateReviewedOntologyApproval']>[1],
+      (parsed.candidateIds ?? []) as string[]);
+  }
   if (name === LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     const binding = isRecord(parsed.binding) ? parsed.binding : {};

@@ -1,0 +1,19 @@
+{
+  "createdAt": "2026-09-11T09:04:36.950Z",
+  "mode": "recover",
+  "applicationId": "TestOnt01",
+  "steps": [
+    {
+      "operation": "recover-rejection",
+      "result": {
+        "objectKey": "6230a17ef866421f895a352e60a3c193",
+        "flowInstId": "bb62afa1e5fa479db77c80fc7327b52e",
+        "nodeInstId": "174ca0f46a21499e937f57306fc9cd34",
+        "state": "rejected",
+        "approvalResult": "reject"
+      },
+      "verified": true
+    }
+  ],
+  "passed": true
+}

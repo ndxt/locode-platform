@@ -3,6 +3,7 @@ export const LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME = 'mcp__locode_ontology__schema';
 export const LOCODE_ONTOLOGY_SCOPE_TOOL_NAME = 'mcp__locode_ontology__scope';
 export const LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME = 'mcp__locode_ontology__candidates';
 export const LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME = 'mcp__locode_ontology__transition_draft';
+export const LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME = 'mcp__locode_ontology__approval_draft';
 export const LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME = 'mcp__locode_ontology__summary';
 export const LOCODE_ONTOLOGY_FULL_TOOL_NAME = 'mcp__locode_ontology__full';
 export const LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME = 'mcp__locode_ontology__neighborhood';
@@ -344,6 +345,34 @@ const LOCODE_BASE_TOOLS: Array<{
       },
       required: ['moduleId', 'lifecycleId', 'transitionId', 'binding', 'storedKeyExpression'],
       additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME,
+    description: 'Generate a complete approval/writeback DDE draft for a reviewed single-reviewer terminal workflow. Loads approved design and explicit accepted candidates, checks revisions again, binds persisted record to workflow, uses session identity, rejects self-review and reconciles completed decisions on retry. Only supports state effects. Workflow binding and reviewer must be explicitly reviewed. Does not save, publish or execute; runtime permissions and cross-resource recovery require real acceptance.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        moduleId: { type: 'string', minLength: 1 },
+        candidateIds: { type: 'array', maxItems: 20, uniqueItems: true,
+          items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' } },
+        options: {
+          type: 'object',
+          properties: {
+            apiId: { type: 'string', minLength: 1 }, routeUrl: { type: 'string', pattern: '^/' },
+            lifecycleId: { type: 'string', minLength: 1 }, transitionId: { type: 'string', minLength: 1 },
+            applicantProperty: { type: 'string', minLength: 1 }, reviewerUserCode: { type: 'string', minLength: 1 },
+            flowCode: { type: 'string', minLength: 1 }, nodeCode: { type: 'string', minLength: 1 },
+            approvalResult: { enum: ['agree', 'reject'] },
+            binding: { type: 'object', properties: {
+              serviceId: { type: 'string', minLength: 1 }, tableId: { type: 'string', minLength: 1 },
+              tableName: { type: 'string', pattern: '^[a-zA-Z_][a-zA-Z0-9_]*$' },
+            }, required: ['serviceId', 'tableId', 'tableName'], additionalProperties: false },
+          },
+          required: ['apiId', 'routeUrl', 'lifecycleId', 'transitionId', 'applicantProperty',
+            'reviewerUserCode', 'flowCode', 'nodeCode', 'approvalResult', 'binding'], additionalProperties: false,
+        },
+      }, required: ['moduleId', 'options'], additionalProperties: false,
     },
   },
   {

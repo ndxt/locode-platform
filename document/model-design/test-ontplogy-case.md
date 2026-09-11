@@ -463,3 +463,20 @@ node --import tsx test/syncOntologyAcceptanceProject.ts --apply # 写入需求�
 core install、后台 forceCreation package 后重启，已核对嵌入 core SHA256 与本地构建一致。PID 仍以后台 target/ontology-runtime/backend.pid 为准，服务保持运行。
 
 MCP package 目录运行 `node --import tsx test/runOntologyCandidateHttp.ts`：读取本文 UserD/UserA 账号，7项真实HTTP检查通过。测试写入 TestOnt01 通用模块候选 `technical-http-review-fixture`，最终标记 deferred，保留审计，不用于业务生成；重复运行按当前revision更新。报告：`acceptance/ontology-candidate-http.json`，运行输出在 core/target/ontology-candidate-http.json。不记录token，不自动评审或发布业务模型。该验证不代表真实MCP协议、Agent推理或业务闭环验收。
+
+## 审批生成与双账号 HTTP 闭环（2026-09-11）
+
+结果及证据统一见 `acceptance/oil-outbound-approval-results.md`。在 `locode-www/vendor/claude-lib/packages/locode-mcp` 目录运行：
+
+```powershell
+node --import tsx test/generateOilApprovalDrafts.ts
+node --import tsx test/syncOntologyAcceptanceProject.ts --apply --approval-only
+node --import tsx test/runOilApprovalHttp.ts provision
+node --import tsx test/runOilApprovalHttp.ts verify
+```
+
+生成命令更新同意/驳回图及Java测试fixture；同步命令仅更新两个审批草稿，不覆盖需求和已存本体。provision 发布既有只读页面模板、更新/发布本轮流程及3个API，并授权测试角色；重复运行会产生新流程版本，不是只读检查。仅更新API时使用 `publish-apis`，避免重复发布流程。
+
+verify 使用 UserA/UserB 执行新建单据、提交、同意/驳回、重复调用、申请人拒绝及错单据节点拒绝；codefan用于只读业务表回读。每次会新增有标记的测试记录，保留供复核。`inspect`只读上次verify的流程/节点；`recover`只针对上次verify最后一条已完成驳回节点尝试回写，不创建或重新提交审批。各次运行的带时间戳报告留在core/target/ontology-generation/oil-outbound/。
+
+后端回归：`mvn -pl locode-platform-core test -DskipTests=false -Dtest=OilOutboundApprovalExecutionTest -B`（8/8）。前端协议/生成回归：`node --import tsx --test test/ontology.test.ts test/ontologyTransitionDraft.test.ts test/ontologyApprovalDraft.test.ts`（29/29）。本轮后端Java只增加测试，无需重启后台即可加载新发布的DDE/流程定义。页面仅为只读模型模板，正式M6交互方案仍待讨论。
