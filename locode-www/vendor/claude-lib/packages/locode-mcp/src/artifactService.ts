@@ -444,9 +444,13 @@ export class LocodeArtifactService {
   // ---- Ontology（本体层只读工具，M3-003；全部只读已发布版本或草稿诊断，不产生副作用）----
 
   /** 本体紧凑摘要（对象/动作），供 AI 意图检索 */
-  async getOntologySummary(ontologyId: string): Promise<unknown> {
+  async getOntologySummary(
+    ontologyId: string,
+    options: { keyword?: string; limit?: number } = {},
+  ): Promise<unknown> {
     return await this.client.request(
       `/app/ontology/context/summary/${encodeURIComponent(ontologyId)}`,
+      { query: options },
     );
   }
 
@@ -458,9 +462,14 @@ export class LocodeArtifactService {
   }
 
   /** 对象一跳关系邻域 */
-  async getOntologyNeighborhood(ontologyId: string, objectId: string): Promise<unknown> {
+  async getOntologyNeighborhood(
+    ontologyId: string,
+    objectId: string,
+    options: { depth?: number; limit?: number } = {},
+  ): Promise<unknown> {
     return await this.client.request(
       `/app/ontology/context/neighborhood/${encodeURIComponent(ontologyId)}/${encodeURIComponent(objectId)}`,
+      { query: options },
     );
   }
 

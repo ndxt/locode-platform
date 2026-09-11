@@ -1,0 +1,140 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
+import { LocodeArtifactService } from '../src/artifactService.js';
+import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
+import {
+  LOCODE_ARTIFACT_TOOLS,
+  resolveLocodeToolWireName,
+  LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME as SUMMARY,
+  LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME as NEIGHBORHOOD,
+} from '../src/toolDefinitions.js';
+
+function fixture() {
+  const requests: URL[] = [];
+  const payload = { ontologyId: 'scope/id', version: 3, objects: [], truncated: false };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis',
+    fetchImpl: async (url, init) => {
+      requests.push(new URL(String(url)));
+      assert.equal(init?.method ?? 'GET', 'GET');
+      return new Response(JSON.stringify({ code: 0, data: payload }), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    },
+  });
+  return { service, requests, payload };
+}
+
+test('ontology summary forwards encoded search and budget, preserving backend metadata', async () => {
+  const { service, requests, payload } = fixture();
+  const result = await executeLocodeArtifactTool(service, SUMMARY, {
+    ontologyId: 'scope/id',
+    keyword: '  travel & approval  ',
+    limit: 12,
+  });
+  assert.deepEqual(result, payload);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.pathname, '/apis/app/ontology/context/summary/scope%2Fid');
+  assert.equal(requests[0]?.searchParams.get('keyword'), 'travel & approval');
+  assert.equal(requests[0]?.searchParams.get('limit'), '12');
+});
+
+test('ontology neighborhood forwards depth and limit; omitted options retain defaults', async () => {
+  const { service, requests } = fixture();
+  await executeLocodeArtifactTool(service, NEIGHBORHOOD, {
+    ontologyId: 'scope/id',
+    objectId: 'order/id',
+    depth: 2,
+    limit: 7,
+  });
+  assert.equal(
+    requests[0]?.pathname,
+    '/apis/app/ontology/context/neighborhood/scope%2Fid/order%2Fid',
+  );
+  assert.equal(requests[0]?.searchParams.get('depth'), '2');
+  assert.equal(requests[0]?.searchParams.get('limit'), '7');
+  await executeLocodeArtifactTool(service, SUMMARY, { ontologyId: 'scope/id' });
+  assert.equal(requests[1]?.search, '');
+});
+
+test('invalid ontology options are rejected before network access', async () => {
+  const { service, requests } = fixture();
+  for (const limit of [0, -1, 201, 1.5, '10', null]) {
+    await assert.rejects(
+      executeLocodeArtifactTool(service, SUMMARY, { ontologyId: 'id', limit }),
+      /limit/,
+    );
+  }
+  await assert.rejects(
+    executeLocodeArtifactTool(service, SUMMARY, { ontologyId: 'id', keyword: 7 }),
+    /keyword/,
+  );
+  for (const depth of [0, 3, 1.5, '2', null]) {
+    await assert.rejects(
+      executeLocodeArtifactTool(service, NEIGHBORHOOD, {
+        ontologyId: 'id',
+        objectId: 'object',
+        depth,
+      }),
+      /depth/,
+    );
+  }
+  assert.equal(requests.length, 0);
+});
+
+test('ontology discovery schemas advertise the supported options', () => {
+  const summary = LOCODE_ARTIFACT_TOOLS.find(
+    (tool) => tool.name === resolveLocodeToolWireName(SUMMARY),
+  )!;
+  const neighborhood = LOCODE_ARTIFACT_TOOLS.find(
+    (tool) => tool.name === resolveLocodeToolWireName(NEIGHBORHOOD),
+  )!;
+  const summarySchema = summary.inputSchema as { properties: Record<string, unknown> };
+  const neighborhoodSchema = neighborhood.inputSchema as { properties: Record<string, unknown> };
+  assert.ok(summarySchema.properties.keyword);
+  assert.ok(summarySchema.properties.limit);
+  assert.ok(neighborhoodSchema.properties.depth);
+  assert.ok(neighborhoodSchema.properties.limit);
+});
+
+test('browser runtime and external MCP share ontology results without write effects', async () => {
+  const { service } = fixture();
+  let refreshes = 0;
+  const tools = createLocodeArtifactRuntimeTools(service, {
+    refreshWorkspace: () => {
+      refreshes++;
+    },
+  });
+  for (const [name, input] of [
+    [SUMMARY, { ontologyId: 'scope/id', keyword: 'travel', limit: 4 }],
+    [NEIGHBORHOOD, { ontologyId: 'scope/id', objectId: 'order', depth: 2, limit: 4 }],
+  ] as const) {
+    const tool = tools.find((candidate) => candidate.name === name)!;
+    assert.deepEqual(tool.effects, { workspace: 'none', external: 'read' });
+    const expected = await executeLocodeArtifactTool(
+      service,
+      resolveLocodeToolWireName(name),
+      input,
+    );
+    const iterator = tool.execute(input, {
+      toolUseId: 'ontology-test',
+      services: {
+        sessionId: 'ontology-test',
+        currentDirectory: '',
+        permissionChannel: {
+          async *request() {
+            throw new Error('Read-only discovery must not request write approval');
+          },
+        },
+      },
+    } as never);
+    let step = await iterator.next();
+    while (!step.done) step = await iterator.next();
+    assert.equal(step.value.isError, undefined);
+    assert.deepEqual(step.value.data, expected);
+  }
+  assert.equal(refreshes, 0);
+});

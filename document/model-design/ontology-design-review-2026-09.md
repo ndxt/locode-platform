@@ -103,3 +103,7 @@ preview 不调用写接口再回滚来模拟：只执行已证明只读的计算
 | [Stardog](https://www.stardog.com/features/)、[Graph Studio 官方说明](https://cloud.rapidminer.com/help/docs/data/connect/graph/) | 知识图谱/语义集成可供比较；后者说明与 Anzo 的承接关系及 RDF/OWL/SPARQL 路线，非 Locode 首期依赖 |
 
 原 Siemens 产品 URL 本次直接读取失败，使用上列官方说明核对；原腾讯 FDE 文章 `https://view.inews.qq.com/a/20260722A0D6TL00` 本次读取失败，不能声称重新核验了全文。Atlan 排行文章仅作二手背景；Foundry 营销主页未取得有用正文，以官方技术文档为准。JSON Schema 校验不等价于 OWL/SHACL 推理，定义图邻域也不等价于实例图查询；原参考分析中的“印证”只表示方向相似。
+
+## 8. 开发中案例的证据限制（2026-09-10 用户更正）
+
+商务厅为真实开发中的项目，现有工作流设计尚未确认，Oracle 不能连接。既有 API/页面/流程的存在性与引用可用于验证适配器，但不能证明业务设计成熟。保留用户已认可的对象候选范围及定义发现范围；生命周期、状态转换、动作契约和基数独立待确认。当前 M3 不依赖该项目流程完成，采用明确标注的隔离模型验证工具行为；不将其测试结果记作真实业务闭环验收。本轮停止 Oracle 重试。

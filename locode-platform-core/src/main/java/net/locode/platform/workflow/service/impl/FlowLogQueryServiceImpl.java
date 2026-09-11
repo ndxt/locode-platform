@@ -28,9 +28,10 @@ public class FlowLogQueryServiceImpl implements FlowLogQueryService {
     @Override
     public List<? extends OperationLog> listFlowActionLogs(String flowInstId, String topUnit) {
         if (optLogManager == null) return Collections.emptyList();
-        Map<String, Object> filter = CollectionsOpt.createHashMap("optTag", flowInstId, "topUnit", topUnit,
+        Map<String, Object> filter = CollectionsOpt.createHashMap("optTag", flowInstId, "moduleId", "workflow",
             "orderBy", "optTime desc");
-        return optLogManager.listOptLog("workflow", filter, -1, -1);
+        // The ES searcher requires a positive page size; keep this unpaged view bounded.
+        return optLogManager.listOptLog(topUnit, filter, 1, 200);
     }
 
     @Override

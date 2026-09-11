@@ -316,7 +316,7 @@ public class FlowManagerController extends BaseController {
         return flowLogQueryService.listNodeActionLogs(flowInstId, nodeInstId);
     }
 
-    @Operation(summary = "流程操作日志")
+    @Operation(summary = "流程操作日志", description = "按时间倒序返回最近200条；更多记录通过系统日志分页接口查询")
     @GetMapping("/flowLogs/{flowInstId}")
     @WrapUpResponseBody
     public List<? extends OperationLog> listFlowLogs(@PathVariable String flowInstId, HttpServletRequest request) {

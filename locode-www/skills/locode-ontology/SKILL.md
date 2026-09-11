@@ -1,0 +1,24 @@
+---
+name: locode-ontology
+description: Designs and reviews Locode business ontology models and consumes published object/action context when generating artifacts for an application that uses ontology.
+---
+
+# Locode Ontology
+
+Use for business object modelling or artifact generation with an existing ontology. Ontology is optional: when the application has no ontology, or the user chooses to omit it, continue the ordinary API/DB/Page/Flow workflow. Do not create a model merely to satisfy this skill.
+
+## Discover before generating
+
+1. Read current application/module context and existing artifacts. Obtain the ontologyId from an accessible definition; never infer it from a table name or copy another application's identifier.
+2. Inspect available tool schemas. Use `ontology_summary` with the business keyword, then `ontology_full` for a selected object and `ontology_neighborhood` only for needed relationships. Use the advertised parameter limits rather than a copied parameter table.
+3. Keep the returned `ontologyId`, `version`, and truncation indication with the generation evidence. A truncated or denied response does not prove an object is absent. Refine the query; never bypass the filter through direct database reads.
+4. Reuse the approved object identity, property meaning and action contract when proposing API/DB/Page/Flow changes. Definition discovery grants neither business data access nor action execution.
+5. For draft review use `ontology_validate` and `ontology_drift` within the current application/module. Their diagnostics are draft evidence, not a published contract. Never mark inferred items verified solely to clear warnings.
+
+## Read only what the task needs
+
+- Model identity, sources and relationships: [references/objects-actions.md](references/objects-actions.md).
+- Retrieval evidence and generation handoff: [references/context-generation.md](references/context-generation.md).
+- Validation, confirmation and permissions: [references/validation-security.md](references/validation-security.md).
+
+In Web/virtual workspaces, read these references using their exact `skill://locode-ontology/references/...` URI through the resource reader. Do not run local commands in a virtual workspace.

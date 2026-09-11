@@ -31,7 +31,7 @@ import { syncLocodeSkills } from '../../../scripts/sync-locode-skills.mjs';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-test('manifest exposes all ten Locode skills', async () => {
+test('manifest exposes all registered Locode skills', async () => {
   const manifest = loadManifest();
   const packageMetadata = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
   assert.equal(manifest.bundleVersion, '1.2.1');
@@ -49,6 +49,14 @@ test('manifest exposes all ten Locode skills', async () => {
     );
   }
   assert.match(readSkillFile('locode'), /^---\nname: locode\n/);
+  assert.ok(manifest.skills.some((skill) => skill.name === 'locode-ontology'));
+  assert.deepEqual(manifest.routing.ontology, ['locode', 'locode-ontology']);
+  for (const route of ['api', 'db', 'page', 'flow']) {
+    assert.ok(!manifest.routing[route].includes('locode-ontology'), 'ontology remains optional');
+  }
+  for (const reference of ['objects-actions', 'context-generation', 'validation-security']) {
+    assert.ok(readSkillFile('locode-ontology', `references/${reference}.md`).length > 0);
+  }
   assert.throws(
     () => readSkillFile('locode', 'scripts/validate-skill-content.mjs'),
     /Skill file not found/,

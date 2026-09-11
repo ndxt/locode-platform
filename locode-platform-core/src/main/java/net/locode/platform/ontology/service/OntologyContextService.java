@@ -14,15 +14,13 @@ import java.util.Date;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 语义上下文服务（ONT-M2-106）：向 AI/Agent 与前端提供按粒度裁剪的本体语义。
  * 三级粒度：summary（意图检索）/ full（对象详情）/ neighborhood（关系邻域）。
  * 数据只取已发布版本（草稿不参与运行时）；sensitive=hide 属性不进上下文（ONT-POL-033）；
- * inferred 元素不进上下文（低置信度候选不进 AI 上下文）。
+ * inferred 元素不进入本服务提供的可信发布上下文。
  */
 @Service
 public class OntologyContextService {
@@ -56,13 +54,21 @@ public class OntologyContextService {
             return null;
         }
         int boundedLimit = boundedLimit(limit);
+        String search = StringUtils.trimToNull(keyword);
+        List<JSONObject> visibleObjects = visibleObjects(definition);
+        Set<String> matchedObjects = new HashSet<>();
+        for (JSONObject object : visibleObjects) {
+            if (matchesKeyword(object, search)) {
+                matchedObjects.add(object.getString("id"));
+            }
+        }
         JSONObject context = new JSONObject();
         putMetadata(context, ontologyId, snapshot.version());
         context.put("displayName", definition.getString("displayName"));
         JSONArray objects = new JSONArray();
         boolean truncated = false;
-        for (JSONObject object : visibleObjects(definition)) {
-            if (!matchesKeyword(object, keyword)) {
+        for (JSONObject object : visibleObjects) {
+            if (!matchedObjects.contains(object.getString("id"))) {
                 continue;
             }
             if (objects.size() >= boundedLimit) {
@@ -72,6 +78,7 @@ public class OntologyContextService {
             JSONObject item = new JSONObject();
             item.put("id", object.getString("id"));
             item.put("displayName", object.getString("displayName"));
+            item.put("description", object.getString("description"));
             item.put("aliases", object.getJSONArray("aliases"));
             item.put("group", object.getString("group"));
             JSONObject key = object.getJSONObject("key");
@@ -81,7 +88,8 @@ public class OntologyContextService {
         context.put("objects", objects);
         JSONArray actions = new JSONArray();
         for (JSONObject action : visibleActions(definition)) {
-            if (!matchesAction(action, keyword)) {
+            if (!matchesAction(action, search)
+                    && !matchedObjects.contains(action.getString("target"))) {
                 continue;
             }
             if (objects.size() + actions.size() >= boundedLimit) {
@@ -91,6 +99,7 @@ public class OntologyContextService {
             JSONObject item = new JSONObject();
             item.put("id", action.getString("id"));
             item.put("displayName", action.getString("displayName"));
+            item.put("description", action.getString("description"));
             item.put("kind", action.getString("kind"));
             item.put("target", action.getString("target"));
             JSONObject security = action.getJSONObject("security");
@@ -296,7 +305,8 @@ public class OntologyContextService {
         }
         if (StringUtils.containsIgnoreCase(object.getString("id"), keyword)
                 || StringUtils.containsIgnoreCase(object.getString("displayName"), keyword)
-                || StringUtils.containsIgnoreCase(object.getString("group"), keyword)) {
+                || StringUtils.containsIgnoreCase(object.getString("group"), keyword)
+                || StringUtils.containsIgnoreCase(object.getString("description"), keyword)) {
             return true;
         }
         JSONArray aliases = object.getJSONArray("aliases");
@@ -314,7 +324,8 @@ public class OntologyContextService {
         return StringUtils.isBlank(keyword)
                 || StringUtils.containsIgnoreCase(action.getString("id"), keyword)
                 || StringUtils.containsIgnoreCase(action.getString("displayName"), keyword)
-                || StringUtils.containsIgnoreCase(action.getString("target"), keyword);
+                || StringUtils.containsIgnoreCase(action.getString("target"), keyword)
+                || StringUtils.containsIgnoreCase(action.getString("description"), keyword);
     }
 
     private record DefinitionSnapshot(JSONObject definition, int version) {

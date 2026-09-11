@@ -290,6 +290,17 @@ const LOCODE_BASE_TOOLS: Array<{
           description:
             'Published storage ID returned by /app/ontology/published/{applicationId}/{moduleId}/{slug}; not the semantic slug. Results are caller-filtered and may be truncated at 32 KiB.',
         },
+        keyword: {
+          type: 'string',
+          description:
+            'Search visible object names, aliases and business descriptions, including related discoverable actions.',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 200,
+          description: 'Combined object/action limit; defaults to 50.',
+        },
       },
       required: ['ontologyId'],
       additionalProperties: false,
@@ -316,7 +327,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME,
     description:
-      'Read the one-hop neighborhood of an ontology object: links with direction/cardinality and neighbor object summaries from the published ontology version.',
+      'Read the one- or two-hop neighborhood of an ontology object: links with direction/cardinality and neighbor object summaries from the published ontology version.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -326,6 +337,13 @@ const LOCODE_BASE_TOOLS: Array<{
             'Published storage ID returned by /app/ontology/published/{applicationId}/{moduleId}/{slug}; not the semantic slug. Results are caller-filtered and may be truncated at 32 KiB.',
         },
         objectId: { type: 'string' },
+        depth: { type: 'integer', minimum: 1, maximum: 2, description: 'Defaults to 1.' },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 200,
+          description: 'Maximum neighbors; defaults to 50.',
+        },
       },
       required: ['ontologyId', 'objectId'],
       additionalProperties: false,

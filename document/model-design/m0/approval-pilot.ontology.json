@@ -351,7 +351,24 @@
     }
   },
   "x-business-confirmation": {
-    "status": "pending",
-    "proposal": "Only definition discovery for application-authorized role Rh58wj0b; commands remain undiscoverable and Agent execute is disabled."
+    "status": "partially-confirmed",
+    "confirmedAt": "2026-09-10",
+    "confirmedBy": "user-in-current-conversation",
+    "reviewedCandidateSha256": "cd19b2589463ef456e0e4f7a59a11c570d776dc0e4bb1f205189f8025c6c8965",
+    "confirmedScope": [
+      "approvalCase and applicationDetail as candidate business objects; V_OPT_APPLY_INFO is a read model",
+      "Definition discovery requires application access and role Rh58wj0b; applicant name hidden; commands not exposed to Agent execution"
+    ],
+    "pending": [
+      "DJ_ID cardinality and historical exceptions",
+      "business state mapping",
+      "complete action contracts and runtime validation",
+      "existing workflow design requires business review; published artifact status is not approval"
+    ],
+    "authorizationBoundary": "Definition discovery only; no instance-read or business-write permission granted. No blanket provenance confirmation or publication.",
+    "projectStatus": "in-development",
+    "workflowDesignStatus": "unconfirmed-by-business",
+    "oracleEvidenceStatus": "unavailable-no-further-retries-this-round",
+    "usageBoundary": "Development-time reference only; not a confirmed end-to-end business acceptance baseline."
   }
 }

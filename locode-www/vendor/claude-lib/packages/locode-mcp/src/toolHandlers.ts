@@ -244,7 +244,15 @@ async function executeLocodeArtifactToolInternal(
     if (typeof parsed.ontologyId !== 'string' || !parsed.ontologyId.trim()) {
       throw new Error('ontologyId is required.');
     }
-    return await service.getOntologySummary(parsed.ontologyId.trim());
+    if (parsed.keyword !== undefined && typeof parsed.keyword !== 'string') {
+      throw new Error('keyword must be a string.');
+    }
+    return await service.getOntologySummary(parsed.ontologyId.trim(), {
+      ...(typeof parsed.keyword === 'string' && parsed.keyword.trim()
+        ? { keyword: parsed.keyword.trim() }
+        : {}),
+      ...ontologyIntegerOption(parsed, 'limit', 200),
+    });
   }
   if (name === LOCODE_ONTOLOGY_FULL_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
@@ -264,7 +272,10 @@ async function executeLocodeArtifactToolInternal(
     if (typeof parsed.objectId !== 'string' || !parsed.objectId.trim()) {
       throw new Error('objectId is required.');
     }
-    return await service.getOntologyNeighborhood(parsed.ontologyId.trim(), parsed.objectId.trim());
+    return await service.getOntologyNeighborhood(parsed.ontologyId.trim(), parsed.objectId.trim(), {
+      ...ontologyIntegerOption(parsed, 'depth', 2),
+      ...ontologyIntegerOption(parsed, 'limit', 200),
+    });
   }
   if (name === LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
@@ -1160,4 +1171,17 @@ function readFileOperations(input: unknown): LocodeFileOperation[] {
       ? { afterNodeId: operation.afterNodeId }
       : {}),
   }));
+}
+
+function ontologyIntegerOption(
+  input: Record<string, unknown>,
+  field: 'limit' | 'depth',
+  maximum: number,
+): Partial<Record<'limit' | 'depth', number>> {
+  const value = input[field];
+  if (value === undefined) return {};
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > maximum) {
+    throw new Error(`${field} must be an integer between 1 and ${maximum}.`);
+  }
+  return { [field]: value };
 }

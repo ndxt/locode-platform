@@ -167,3 +167,11 @@ http://localhost:5173/?id=<applicationId>&debugSyncedVfs=1
 ```
 
 Then check Chrome DevTools Console for `[LocodeSyncedVfs]` messages.
+
+## Ontology discovery options
+
+The published ontology summary accepts optional `keyword` and `limit` (1–200, default 50).
+Search includes business descriptions and related discoverable actions. Neighborhood accepts
+`depth` (1–2, default 1) and `limit` (1–200, default 50). Both retain backend version and
+truncation metadata; results remain caller-filtered. These tools read definitions, not business
+instances, and do not confirm inferred models or execute business actions.
