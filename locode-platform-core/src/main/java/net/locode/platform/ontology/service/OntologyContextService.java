@@ -63,7 +63,7 @@ public class OntologyContextService {
             }
         }
         JSONObject context = new JSONObject();
-        putMetadata(context, ontologyId, snapshot.version());
+        putMetadata(context, ontologyId, snapshot);
         context.put("displayName", definition.getString("displayName"));
         JSONArray objects = new JSONArray();
         boolean truncated = false;
@@ -140,7 +140,7 @@ public class OntologyContextService {
             detail.put("properties", visible);
         }
         JSONObject result = new JSONObject();
-        putMetadata(result, ontologyId, snapshot.version());
+        putMetadata(result, ontologyId, snapshot);
         result.put("object", detail);
         result.put("links", linksOf(definition, objectId));
         result.put("actions", actionsOf(definition, objectId));
@@ -169,7 +169,7 @@ public class OntologyContextService {
             return null;
         }
         JSONObject result = new JSONObject();
-        putMetadata(result, ontologyId, snapshot.version());
+        putMetadata(result, ontologyId, snapshot);
         JSONObject center = new JSONObject();
         center.put("id", objectId);
         center.put("displayName", object.getString("displayName"));
@@ -252,8 +252,9 @@ public class OntologyContextService {
         String cacheKey = ontologyId + ":" + define.getVersion();
         DefinitionSnapshot cached = definitionCache.get(cacheKey, key ->
                 new DefinitionSnapshot(JSONObject.parseObject(define.getDefinitionJson()),
-                        define.getVersion()));
-        return new DefinitionSnapshot(contextPolicy.filter(cached.definition()), cached.version());
+                        define.getVersion(), define.getDependencyHash()));
+        return new DefinitionSnapshot(contextPolicy.filter(cached.definition()), cached.version(),
+                cached.dependencyHash());
     }
 
     /** Hard transport budget (32 KiB UTF-8), independent of user-provided description size. */
@@ -281,15 +282,38 @@ public class OntologyContextService {
                 return result;
             }
         }
-        return new JSONObject().fluentPut("version", result.get("version"))
+        return new JSONObject().fluentPut("ontologyId", result.get("ontologyId"))
+                .fluentPut("version", result.get("version"))
+                .fluentPut("sourceVersion", result.get("sourceVersion"))
                 .fluentPut("generatedAt", result.get("generatedAt"))
                 .fluentPut("truncated", true).fluentPut("reason", "context-budget-exceeded");
     }
 
-    private void putMetadata(JSONObject result, String ontologyId, int version) {
+    private void putMetadata(JSONObject result, String ontologyId, DefinitionSnapshot snapshot) {
         result.put("ontologyId", ontologyId);
-        result.put("version", version);
+        result.put("version", snapshot.version());
+        result.put("sourceVersion", new JSONObject()
+                .fluentPut("dependencyHash", snapshot.dependencyHash())
+                .fluentPut("bindingCount", countSourceBindings(snapshot.definition())));
         result.put("generatedAt", new Date());
+    }
+
+    private int countSourceBindings(Object value) {
+        if (value instanceof JSONObject object) {
+            int count = object.containsKey("source") && object.get("source") instanceof JSONObject ? 1 : 0;
+            for (Object child : object.values()) {
+                count += countSourceBindings(child);
+            }
+            return count;
+        }
+        if (value instanceof JSONArray array) {
+            int count = 0;
+            for (Object child : array) {
+                count += countSourceBindings(child);
+            }
+            return count;
+        }
+        return 0;
     }
 
     private int boundedLimit(Integer limit) {
@@ -328,7 +352,7 @@ public class OntologyContextService {
                 || StringUtils.containsIgnoreCase(action.getString("description"), keyword);
     }
 
-    private record DefinitionSnapshot(JSONObject definition, int version) {
+    private record DefinitionSnapshot(JSONObject definition, int version, String dependencyHash) {
     }
 
     private record NeighborStep(String objectId, int depth) {

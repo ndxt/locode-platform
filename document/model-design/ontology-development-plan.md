@@ -843,6 +843,8 @@ ontology.get_impact
   - 工具调用不产生生产副作用。
 - 进度（2026-09-09，待验证）：locode-mcp 新增 5 个只读工具——`mcp__locode_ontology__summary/full/neighborhood`（已发布版本上下文，经后端 `/app/ontology/context/*`）、`mcp__locode_ontology__validate/drift`（草稿校验与漂移诊断）；工具定义/服务方法/处理器分发齐备，包类型检查通过；既有 17 个失败用例与 HEAD 一致（存量问题，与本次无关）。待办：响应带 ontologyVersion、越权过滤的端到端验证（需运行环境）。
 - 进度（2026-09-11）：增加只读 `ontology_schema`，从 `/app/ontology/meta/schema` 返回服务端实际校验契约；与浏览器 Runtime 使用同一注册表和 handler。MCP/Runtime/脱敏回归 15 项通过，真实登录后工具列表含 6 个本体工具，`ontology_schema` 实际调用成功。上下文响应字段采用后端现有 `version`，不另造 `ontologyVersion`。
+- 进度（2026-09-11，M3 上下文闭合）：新增 `/app/ontology/context/scope/{applicationId}/{moduleId}` 和只读 `ontology_scope`，返回模块内各本体的发布存储 ID、语义 ID、版本及来源依赖 hash。summary/full/neighborhood 统一返回 `ontologyId`、`version`、`sourceVersion`；即使触发 32 KiB 截断也保留这些元数据。Preview 将当前路由的 applicationId/moduleId 注入 Agent，活动文档快照进入会话元数据；外部 MCP 显式传 moduleId。真实脚本以 scope 返回的存储 ID 调 summary，并校验本体版本和来源版本一致。
+- 验证（2026-09-11）：后端上下文/Meta/持久化 8 项通过、1 个未配置 MySQL 分支跳过；MCP 本体和 Runtime 15 项通过；Preview 插件装配 18 项通过；MCP、bridge、Preview 类型检查通过。强制重打包后真实登录 HTTP/MCP 冒烟 `passed=true`，发现 7 个本体工具，scope 与 summary 均返回发布版本 2 及相同来源依赖 hash。草稿 451 条诊断保持不变，未发布或改写业务数据。
 
 ### ONT-M3-004 locode-bridge 工具接入
 
@@ -858,6 +860,7 @@ ontology.get_impact
 - 验收：
   - preview 中的 Agent 与外部 MCP 返回同一语义结果；
   - context 不含其他应用的本体。
+- 进度（2026-09-11）：Preview 宿主将当前 applicationId/moduleId 注入浏览器 Agent，模块发现工具默认使用当前 moduleId，活动文档写入会话元数据；浏览器 Runtime 与 stdio MCP 继续共用同一工具定义、handler 和后端上下文接口。作用域工具始终使用 `LocodeArtifactService` 已绑定的 applicationId，调用参数不能改写应用范围；后端再次执行模块访问校验。Preview 装配和 Runtime 只读副作用回归已补齐，真实浏览器对话式验收仍归 ACC-ONTO-003 集中执行。
 
 ### ONT-M3-005 技能库和知识引用
 

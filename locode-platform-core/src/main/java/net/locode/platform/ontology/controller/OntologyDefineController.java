@@ -116,6 +116,33 @@ public class OntologyDefineController extends BaseController {
         return definition == null ? null : ontologyContextService.summary(ontologyId, keyword, limit);
     }
 
+    @Operation(summary = "发现模块本体", description = "列出当前应用模块范围内每个本体的最新已发布版本，"
+            + "供 Preview Agent 和外部 MCP 在读取上下文前解析存储ID")
+    @GetMapping("/context/scope/{applicationId}/{moduleId}")
+    @WrapUpResponseBody
+    public JSONObject contextScope(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkModulePower(applicationId, moduleId, currentUser, false);
+        JSONArray ontologies = new JSONArray();
+        for (OntologyDefine define : ontologyManager.listLatestPublishedByScope(applicationId, moduleId)) {
+            JSONObject definition = JSONObject.parseObject(define.getDefinitionJson());
+            ontologies.add(new JSONObject()
+                    .fluentPut("ontologyId", define.getOntologyId())
+                    .fluentPut("semanticId", definition.getString("ontologyId"))
+                    .fluentPut("displayName", definition.getString("displayName"))
+                    .fluentPut("version", define.getVersion())
+                    .fluentPut("sourceVersion", new JSONObject()
+                            .fluentPut("dependencyHash", define.getDependencyHash()))
+                    .fluentPut("publishedAt", define.getPublishTime()));
+        }
+        return new JSONObject().fluentPut("applicationId", applicationId)
+                .fluentPut("moduleId", moduleId).fluentPut("ontologies", ontologies)
+                .fluentPut("total", ontologies.size());
+    }
+
     @Operation(summary = "对象详情上下文", description = "属性（hide 除外）、关系、关联动作与生命周期")
     @GetMapping("/context/full/{ontologyId}/{objectId}")
     @WrapUpResponseBody

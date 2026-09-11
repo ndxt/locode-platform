@@ -310,6 +310,7 @@ const MCP_ACTIVITY_RETRY_MAX_MS = 30_000;
 
 export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions {
   applicationId: string;
+  moduleId?: string;
   client?: LocodeBackendClient;
   mcpClientId?: string;
   mcpClientName?: string;
@@ -392,6 +393,10 @@ export class LocodeArtifactService {
     return this.options.applicationId;
   }
 
+  get moduleId(): string | undefined {
+    return normalizeString(this.options.moduleId);
+  }
+
   async cleanupStages(): Promise<void> {
     await this.stageRepository.cleanup();
   }
@@ -446,6 +451,13 @@ export class LocodeArtifactService {
   /** 服务端结构校验实际使用的唯一 JSON Schema */
   async getOntologySchema(): Promise<unknown> {
     return await this.client.request('/app/ontology/meta/schema');
+  }
+
+  /** 当前应用模块内最新已发布本体，用于解析存储 ontologyId 与版本 */
+  async getOntologyScope(moduleId: string): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/context/scope/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}`,
+    );
   }
 
   /** 本体紧凑摘要（对象/动作），供 AI 意图检索 */

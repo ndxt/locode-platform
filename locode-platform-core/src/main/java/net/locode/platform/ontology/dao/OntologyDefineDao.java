@@ -41,6 +41,13 @@ public class OntologyDefineDao extends BaseDaoImpl<OntologyDefine, JSONObject> {
         return max == null ? 1 : Integer.parseInt(max.toString()) + 1;
     }
 
+    public List<OntologyDefine> listPublishedByScope(String applicationId, String moduleId) {
+        return listObjectsBySql(
+                "select * from F_ONTOLOGY_DEFINE where APPLICATION_ID = ? and MODULE_ID = ? "
+                        + "and PUBLISH_STATE = ? order by ONTOLOGY_ID, VERSION desc",
+                new Object[]{applicationId, moduleId, OntologyDefine.PUBLISH_STATE_PUBLISHED});
+    }
+
     public boolean hasLegacyIdentity(String applicationId, String moduleId, String slug, String storageId) {
         List<OntologyDefine> definitions = listObjectsByProperties(CollectionsOpt.createHashMap(
                 "applicationId", applicationId, "moduleId", moduleId));

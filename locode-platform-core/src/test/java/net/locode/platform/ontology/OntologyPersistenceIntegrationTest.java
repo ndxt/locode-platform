@@ -8,6 +8,7 @@ import net.locode.platform.application.service.impl.ApplicationDocumentManagerIm
 import net.locode.platform.ontology.binding.OntologyDriftDetector;
 import net.locode.platform.ontology.dao.*;
 import net.locode.platform.ontology.migration.OntologyIdentityMigration;
+import net.locode.platform.ontology.po.OntologyDefine;
 import net.locode.platform.ontology.service.*;
 import net.locode.platform.ontology.service.impl.OntologyManagerImpl;
 import net.locode.platform.ontology.utils.OntologyIdentity;
@@ -103,6 +104,10 @@ class OntologyPersistenceIntegrationTest {
             } finally { pool.shutdownNow(); }
             String id = OntologyIdentity.storageId("t", "a", "m", "orders");
             assertEquals(2, definitions.getLatestPublished(id).getVersion());
+            List<OntologyDefine> scoped = manager.listLatestPublishedByScope("a", "m");
+            assertEquals(1, scoped.size());
+            assertEquals(id, scoped.get(0).getOntologyId());
+            assertEquals(2, scoped.get(0).getVersion());
             JSONObject snapshot = JSONObject.parseObject(definitions.getLatestPublished(id).getDefinitionJson());
             assertEquals(2, snapshot.getJSONObject("version").getIntValue("number"));
             assertEquals("published", snapshot.getJSONObject("version").getString("state"));

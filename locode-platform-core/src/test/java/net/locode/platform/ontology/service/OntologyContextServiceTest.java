@@ -34,6 +34,7 @@ class OntologyContextServiceTest {
         OntologyDefine define = new OntologyDefine();
         define.setOntologyId("order-center");
         define.setVersion(3);
+        define.setDependencyHash("source-hash-v3");
         define.setDefinitionJson(definition.toJSONString());
         when(manager.getLatestPublished("order-center")).thenReturn(define);
 
@@ -41,6 +42,9 @@ class OntologyContextServiceTest {
         JSONObject neighborhood = service.neighborhood("order-center", "order", 2, 1);
 
         assertEquals(3, summary.getIntValue("version"));
+        assertEquals("source-hash-v3",
+                summary.getJSONObject("sourceVersion").getString("dependencyHash"));
+        assertEquals(0, summary.getJSONObject("sourceVersion").getIntValue("bindingCount"));
         assertEquals(1, summary.getJSONArray("objects").size());
         assertEquals(1, neighborhood.getJSONArray("neighbors").size());
         assertTrue(neighborhood.getBooleanValue("truncated"));

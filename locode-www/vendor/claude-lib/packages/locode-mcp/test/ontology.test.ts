@@ -7,6 +7,7 @@ import {
   LOCODE_ARTIFACT_TOOLS,
   resolveLocodeToolWireName,
   LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME as SCHEMA,
+  LOCODE_ONTOLOGY_SCOPE_TOOL_NAME as SCOPE,
   LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME as SUMMARY,
   LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME as NEIGHBORHOOD,
 } from '../src/toolDefinitions.js';
@@ -16,6 +17,7 @@ function fixture() {
   const payload = { ontologyId: 'scope/id', version: 3, objects: [], truncated: false };
   const service = new LocodeArtifactService({
     applicationId: 'app1',
+    moduleId: 'module1',
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis',
     fetchImpl: async (url, init) => {
@@ -35,6 +37,31 @@ test('ontology schema reads the canonical backend contract without application i
   assert.deepEqual(result, payload);
   assert.equal(requests.length, 1);
   assert.equal(requests[0]?.pathname, '/apis/app/ontology/meta/schema');
+});
+
+test('ontology scope defaults to the embedded module and remains inside the configured application', async () => {
+  const { service, requests, payload } = fixture();
+  const result = await executeLocodeArtifactTool(service, SCOPE, {});
+  assert.deepEqual(result, payload);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.pathname, '/apis/app/ontology/context/scope/app1/module1');
+
+  await executeLocodeArtifactTool(service, SCOPE, { moduleId: 'module/other' });
+  assert.equal(requests[1]?.pathname, '/apis/app/ontology/context/scope/app1/module%2Fother');
+});
+
+test('ontology scope fails closed when neither input nor host provides a module', async () => {
+  let requests = 0;
+  const unscoped = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    fetchImpl: async () => {
+      requests++;
+      return new Response('{}');
+    },
+  });
+  await assert.rejects(executeLocodeArtifactTool(unscoped, SCOPE, {}), /moduleId is required/);
+  assert.equal(requests, 0);
 });
 
 test('ontology summary forwards encoded search and budget, preserving backend metadata', async () => {
@@ -119,6 +146,7 @@ test('browser runtime and external MCP share ontology results without write effe
   });
   for (const [name, input] of [
     [SCHEMA, {}],
+    [SCOPE, {}],
     [SUMMARY, { ontologyId: 'scope/id', keyword: 'travel', limit: 4 }],
     [NEIGHBORHOOD, { ontologyId: 'scope/id', objectId: 'order', depth: 2, limit: 4 }],
   ] as const) {

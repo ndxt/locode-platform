@@ -1,5 +1,6 @@
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
 export const LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME = 'mcp__locode_ontology__schema';
+export const LOCODE_ONTOLOGY_SCOPE_TOOL_NAME = 'mcp__locode_ontology__scope';
 export const LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME = 'mcp__locode_ontology__summary';
 export const LOCODE_ONTOLOGY_FULL_TOOL_NAME = 'mcp__locode_ontology__full';
 export const LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME = 'mcp__locode_ontology__neighborhood';
@@ -284,6 +285,21 @@ const LOCODE_BASE_TOOLS: Array<{
     description:
       'Read the canonical Locode business ontology JSON Schema used by server-side validation. Use this for generators and local validation instead of maintaining a copied schema.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_ONTOLOGY_SCOPE_TOOL_NAME,
+    description:
+      'Discover the latest published ontologies in one application module. Use this before summary when the published storage ontologyId is unknown. Embedded Preview defaults moduleId from the current route.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        moduleId: {
+          type: 'string',
+          description: 'Business module ID. Optional only when the host provides the current module.',
+        },
+      },
+      additionalProperties: false,
+    },
   },
   {
     name: LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME,

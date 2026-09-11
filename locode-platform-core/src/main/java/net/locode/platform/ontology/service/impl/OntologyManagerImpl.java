@@ -236,6 +236,18 @@ public class OntologyManagerImpl implements OntologyManager {
 
     @Override
     @Transactional(readOnly = true)
+    public List<OntologyDefine> listLatestPublishedByScope(String applicationId, String moduleId) {
+        access.requireModule(applicationId, moduleId);
+        java.util.LinkedHashMap<String, OntologyDefine> latest = new java.util.LinkedHashMap<>();
+        for (OntologyDefine define : ontologyDefineDao.listPublishedByScope(applicationId, moduleId)) {
+            access.requireDefinition(define);
+            latest.putIfAbsent(define.getOntologyId(), define);
+        }
+        return new java.util.ArrayList<>(latest.values());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public JSONObject getDraftRevisions(String applicationId, String moduleId) {
         access.requireModule(applicationId, moduleId);
         return draftStore.getRevisions(applicationId, moduleId);

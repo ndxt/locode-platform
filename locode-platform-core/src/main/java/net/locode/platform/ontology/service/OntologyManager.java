@@ -53,4 +53,9 @@ public interface OntologyManager {
      * 发布版本列表（新版本在前）
      */
     List<OntologyDefine> listVersions(String ontologyId);
+
+    /**
+     * 模块范围内每个本体的最新已发布版本。
+     */
+    List<OntologyDefine> listLatestPublishedByScope(String applicationId, String moduleId);
 }

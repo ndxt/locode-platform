@@ -174,8 +174,12 @@ Then check Chrome DevTools Console for `[LocodeSyncedVfs]` messages.
 offline validators do not need a copied contract. The other ontology tools consume a published
 definition or diagnose a module draft.
 
+Call `ontology_scope` with a module ID to discover the latest published storage `ontologyId`,
+semantic ID, ontology version, and aggregate source dependency hash. The embedded Preview runtime
+uses the module from the current route when it is available; external MCP callers pass `moduleId`.
+
 The published ontology summary accepts optional `keyword` and `limit` (1–200, default 50).
 Search includes business descriptions and related discoverable actions. Neighborhood accepts
-`depth` (1–2, default 1) and `limit` (1–200, default 50). Both retain backend version and
-truncation metadata; results remain caller-filtered. These tools read definitions, not business
+`depth` (1–2, default 1) and `limit` (1–200, default 50). Context responses retain `ontologyId`,
+ontology `version`, aggregate `sourceVersion`, and truncation metadata; results remain caller-filtered. These tools read definitions, not business
 instances, and do not confirm inferred models or execute business actions.

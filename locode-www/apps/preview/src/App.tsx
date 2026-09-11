@@ -675,6 +675,7 @@ export interface PreviewShellAppProps {
   locodeDatabaseHost?:
     | {
         applicationId?: string;
+        moduleId?: string;
         topUnit?: string;
         userCode?: string;
         tenantRole?: string;
@@ -1668,6 +1669,7 @@ function PreviewShellAppContent({
         ?.kind !== 'workbench',
   });
   const locodeHostApplicationId = locodeDatabaseHost?.applicationId;
+  const locodeHostModuleId = locodeDatabaseHost?.moduleId;
   const locodeHostTopUnit = locodeDatabaseHost?.topUnit;
   const locodeHostUserCode = locodeDatabaseHost?.userCode;
   const locodeHostTenantRole = locodeDatabaseHost?.tenantRole;
@@ -1678,6 +1680,7 @@ function PreviewShellAppContent({
       hasLocodeDatabaseHost
         ? {
             ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
+            ...(locodeHostModuleId ? { moduleId: locodeHostModuleId } : {}),
             ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
             ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
             ...(locodeHostTenantRole ? { tenantRole: locodeHostTenantRole } : {}),
@@ -1687,6 +1690,7 @@ function PreviewShellAppContent({
     [
       hasLocodeDatabaseHost,
       locodeHostApplicationId,
+      locodeHostModuleId,
       locodeHostIsSystemAdmin,
       locodeHostTenantRole,
       locodeHostTopUnit,
@@ -3370,6 +3374,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   const locodeDatabaseHost = useMemo(
     () => ({
       ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
+      ...(context.moduleId ? { moduleId: context.moduleId } : {}),
       ...(resolvedHostTopUnit !== undefined ? { topUnit: resolvedHostTopUnit } : {}),
       ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
       ...(previewShellProps.resolvedTenantRole
@@ -3384,6 +3389,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       auth.state.user?.loginName,
       previewShellProps.resolvedTenantRole,
       projectBootstrap.projectId,
+      context.moduleId,
       resolvedHostTopUnit,
     ],
   );

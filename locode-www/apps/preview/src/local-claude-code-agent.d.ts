@@ -16,6 +16,7 @@ declare module '@local/claude-code-agent-locode-bridge' {
     getProjectName?: (() => string | undefined) | undefined;
     getLocodeContext?: (() => {
       applicationId?: string | undefined;
+      moduleId?: string | undefined;
       topUnit?: string | undefined;
       userCode?: string | undefined;
     }) | undefined;
