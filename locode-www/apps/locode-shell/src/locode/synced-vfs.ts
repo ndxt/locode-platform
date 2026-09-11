@@ -1,3 +1,9 @@
+import {
+  readOutboxMetadata,
+  readOutboxRecord,
+  readConflictMetadata,
+  readConflictRecord,
+} from '@shenbi/editor-core';
 import { draftDigest, normalizeDraftDigest, draftDigestMigration } from './draft-digest';
 import {
   FILE_TYPE_EXTENSIONS,
@@ -1707,28 +1713,11 @@ function getNodeName(node: FSNodeMetadata, content: FileContent): string {
 }
 
 async function decorateDbNodeDisplayName(
-  projectId: string,
-  baseVfs: VirtualFileSystemAdapter,
+  _projectId: string,
+  _baseVfs: VirtualFileSystemAdapter,
   node: FSNodeMetadata,
 ): Promise<FSNodeMetadata> {
-  if (node.type !== 'file' || node.fileType !== 'db') {
-    return node;
-  }
-
-  const content = await baseVfs.readFile(projectId, node.id).catch(() => undefined);
-  if (!content) {
-    return node;
-  }
-
-  const displayName = getNodeName(node, content);
-  if (displayName === node.name) {
-    return node;
-  }
-
-  return {
-    ...node,
-    name: displayName,
-  };
+  return node.fileType === 'db' && node.displayName ? { ...node, name: node.displayName } : node;
 }
 
 function getRemoteId(payload: unknown, keys: string[]): string | undefined {
@@ -2799,7 +2788,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
     const [outboxSummary, conflicts] = await Promise.all([
       outbox.getSummary(),
-      persistence.listWorkspaceConflicts(projectId),
+      readConflictMetadata(persistence, projectId),
     ]);
     const summary = { ...outboxSummary, conflicts: conflicts.length };
     const bootstrapError = this.workspaceSyncBootstrapErrorByProject.get(projectId);
@@ -2811,11 +2800,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   async getSyncDetails(projectId: string): Promise<WorkspaceSyncDetails> {
     await this.ensureWorkspaceSyncReady(projectId);
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
-    const [outboxSummary, records, rawConflicts] = await Promise.all([
-      outbox.getSummary(),
-      this.syncPersistence?.listOutboxRecords(projectId) ?? [],
-      this.syncPersistence?.listWorkspaceConflicts(projectId) ?? [],
+    const [records, rawConflicts] = await Promise.all([
+      this.syncPersistence ? readOutboxMetadata(this.syncPersistence, projectId) : [],
+      this.syncPersistence ? readConflictMetadata(this.syncPersistence, projectId) : [],
     ]);
+    const outboxSummary = await outbox.getSummary(records);
     const conflicts = await this.decorateWorkspaceConflicts(projectId, rawConflicts);
     const bootstrapError = this.workspaceSyncBootstrapErrorByProject.get(projectId);
     const reconciledSummary = { ...outboxSummary, conflicts: conflicts.length };
@@ -3146,14 +3135,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     mergedContent?: FileContent,
   ): Promise<void> {
     if (!this.syncPersistence) return;
-    const conflict = (await this.syncPersistence.listWorkspaceConflicts(projectId)).find(
-      (item) => item.id === conflictId,
-    );
+    const conflict = await readConflictRecord(this.syncPersistence, projectId, conflictId);
     if (!conflict) return;
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
-    const conflictedOperations = (await this.syncPersistence.listOutboxRecords(projectId)).filter(
-      (record) => record.id === conflict.operationId,
+    const conflictedOperation = await readOutboxRecord(
+      this.syncPersistence,
+      projectId,
+      conflict.operationId,
     );
+    const conflictedOperations = conflictedOperation ? [conflictedOperation] : [];
     // Fetch first. The durable conflict and failed operation remain the recovery point
     // until either the remote value is applied or a replacement local operation exists.
     const snapshot = await this.workspaceSyncClient.getSnapshot();
@@ -8257,8 +8247,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     projectId: string,
     outbox: WorkspaceSyncOutbox,
   ): Promise<void> {
-    const records = await this.syncPersistence!.listOutboxRecords(projectId);
-    for (const record of records.filter((candidate) => candidate.state === 'preparing')) {
+    const records = await readOutboxMetadata(this.syncPersistence!, projectId);
+    for (const metadata of records.filter((candidate) => candidate.state === 'preparing')) {
+      const record = await readOutboxRecord(this.syncPersistence!, projectId, metadata.id);
+      if (!record || record.state !== 'preparing') continue;
       const command = record.payload as WorkspaceSyncCommitCommand;
       const deleteOnly = command.operations.every((operation) => operation.kind === 'delete');
       const localNodes = await Promise.all(
@@ -8287,7 +8279,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const [snapshot, states, records, links] = await Promise.all([
       this.getSnapshot(projectId),
       this.syncPersistence!.listFileSyncStates(projectId),
-      this.syncPersistence!.listOutboxRecords(projectId),
+      readOutboxMetadata(this.syncPersistence!, projectId),
       this.listDraftLinks(projectId).catch(() => []),
     ]);
     const queuedIds = new Set(records.flatMap((record) => record.aggregateIds));

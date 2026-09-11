@@ -44,6 +44,8 @@ export function isPageSchemaFileType(
 // ---------------------------------------------------------------------------
 
 export interface FSNodeMetadata {
+  /** Presentation label, independent of filename/path. */
+  displayName?: string | undefined;
   id: string;
   name: string;
   type: 'file' | 'directory';

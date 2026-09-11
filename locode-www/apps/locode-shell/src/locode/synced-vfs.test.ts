@@ -5287,6 +5287,7 @@ export default function Page() {
   it('uses the db document name as the visible node name for editor tabs', async () => {
     const node = {
       ...createDbNode(),
+      displayName: 'AI日志',
       name: '__db_resource__svc-1',
       path: '/__db_resource__svc-1.db.json',
     };
@@ -5300,6 +5301,7 @@ export default function Page() {
 
     const result = await adapter.getNode('app-1', 'db-1');
 
+    expect(baseVfs.readFile).not.toHaveBeenCalled();
     expect(result?.name).toBe('AI日志');
     expect(result?.path).toBe('/__db_resource__svc-1.db.json');
   });
@@ -5307,6 +5309,7 @@ export default function Page() {
   it('uses the generated DB AI context resourceName as the visible tab name', async () => {
     const node = {
       ...createDbNode(),
+      displayName: 'AI测试数据库',
       id: '__db_resource__svc-1__context',
       name: '__db_resource__svc-1__context',
       path: '/__db_resource__svc-1__context.db.json',
@@ -5328,6 +5331,7 @@ export default function Page() {
 
     const result = await adapter.getNode('app-1', '__db_resource__svc-1__context');
 
+    expect(baseVfs.readFile).not.toHaveBeenCalled();
     expect(result?.name).toBe('AI测试数据库');
     expect(result?.path).toBe('/__db_resource__svc-1__context.db.json');
   });

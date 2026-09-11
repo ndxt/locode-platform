@@ -1,0 +1,168 @@
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
+import { IDBFactory, IDBKeyRange, IDBRequest, IDBObjectStore } from 'fake-indexeddb';
+import { IndexedDBFileSystemAdapter } from './indexeddb-fs';
+
+async function seed(count: number) {
+  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+    const request = indexedDB.open('shenbi-vfs-metadata', 2);
+    request.onupgradeneeded = () => {
+      for (const [name, keyPath] of [
+        ['fs_nodes', 'id'],
+        ['fs_content', 'fileId'],
+        ['fs_outbox', 'id'],
+        ['fs_conflicts', 'id'],
+      ]) {
+        const store = request.result.createObjectStore(name!, { keyPath: keyPath! });
+        if (name === 'fs_nodes') {
+          store.createIndex('by-parent', 'parentId');
+          store.createIndex('by-path', 'path', { unique: true });
+        }
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const transaction = db.transaction(
+    ['fs_nodes', 'fs_content', 'fs_outbox', 'fs_conflicts'],
+    'readwrite',
+  );
+  transaction
+    .objectStore('fs_nodes')
+    .put({
+      id: 'db',
+      name: 'resource',
+      type: 'file',
+      fileType: 'db',
+      parentId: null,
+      path: '/resource.db.json',
+      createdAt: 1,
+      updatedAt: 1,
+    });
+  transaction
+    .objectStore('fs_content')
+    .put({ fileId: 'db', content: { name: '展示名称', data: 'x'.repeat(65536) } });
+  for (let i = 0; i < count; i++)
+    transaction
+      .objectStore('fs_outbox')
+      .put({
+        id: `op-${String(i).padStart(4, '0')}`,
+        projectId: 'metadata',
+        transactionId: String(i),
+        aggregateIds: ['db'],
+        localRevisions: { db: 1 },
+        state: 'pending',
+        attempts: 0,
+        nextAttemptAt: 0,
+        createdAt: i,
+        updatedAt: i,
+        payload: { text: 'x'.repeat(65536) },
+      });
+  transaction
+    .objectStore('fs_conflicts')
+    .put({
+      id: 'conflict',
+      projectId: 'metadata',
+      fileId: 'db',
+      operationId: 'op-0000',
+      reason: 'conflict',
+      createdAt: 0,
+      local: { text: 'x'.repeat(65536) },
+      remote: { text: 'y'.repeat(65536) },
+    });
+  await new Promise<void>((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error);
+  });
+  db.close();
+}
+
+describe('derived workspace metadata', () => {
+  beforeEach(() => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    vi.stubGlobal('IDBKeyRange', IDBKeyRange);
+    vi.stubGlobal('IDBRequest', IDBRequest);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+  it.each([100, 1000])(
+    'migrates %i records without bulk payload reads and maintains mirrors',
+    async (count) => {
+      await seed(count);
+      const original = IDBObjectStore.prototype.getAll;
+      vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function (
+        this: IDBObjectStore,
+        ...args: Parameters<IDBObjectStore['getAll']>
+      ) {
+        if (['fs_content', 'fs_outbox', 'fs_conflicts'].includes(this.name))
+          throw new Error('Bulk payload read');
+        return original.apply(this, args);
+      });
+      const adapter = new IndexedDBFileSystemAdapter();
+      const metadata = await adapter.listOutboxMetadata('metadata');
+      expect(metadata).toHaveLength(count);
+      expect(metadata.every((record) => !('payload' in record))).toBe(true);
+      const conflicts = await adapter.listWorkspaceConflictMetadata('metadata');
+      expect(conflicts[0]).not.toHaveProperty('local');
+      expect(conflicts[0]).not.toHaveProperty('remote');
+      expect((await adapter.getNode('metadata', 'db'))?.displayName).toBe('展示名称');
+      const row = (await adapter.getOutboxRecord('metadata', 'op-0000'))!;
+      await adapter.putOutboxRecord('metadata', { ...row, state: 'failed' });
+      expect((await adapter.listOutboxMetadata('metadata'))[0]?.state).toBe('failed');
+      await adapter.deleteOutboxRecord('metadata', 'op-0000');
+      await adapter.deleteWorkspaceConflict('metadata', 'conflict');
+      expect(await adapter.listOutboxMetadata('metadata')).toHaveLength(count - 1);
+      expect(await adapter.listWorkspaceConflictMetadata('metadata')).toEqual([]);
+      await adapter.writeFile('metadata', 'db', { resourceName: '新名称' });
+      expect((await adapter.getNode('metadata', 'db'))?.displayName).toBe('新名称');
+      adapter.dispose();
+      const get = IDBObjectStore.prototype.get;
+      vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(function (
+        this: IDBObjectStore,
+        key: IDBValidKey | IDBKeyRange,
+      ) {
+        if (this.name === 'fs_content') throw new Error('Warm tree read content');
+        return get.call(this, key);
+      });
+      const warm = new IndexedDBFileSystemAdapter();
+      expect((await warm.listTree('metadata'))[0]?.displayName).toBe('新名称');
+      warm.dispose();
+    },
+  );
+  it('rebuilds derived records during legacy scope copy and isolates other tenants', async () => {
+    await seed(120);
+    const owner = new IndexedDBFileSystemAdapter({ scopeKey: 'tenant:owner|user:one' });
+    const other = new IndexedDBFileSystemAdapter({ scopeKey: 'tenant:other|user:one' });
+    await owner.initialize('metadata');
+    await other.initialize('metadata');
+    expect(await owner.listOutboxMetadata('metadata')).toHaveLength(120);
+    expect(await owner.listWorkspaceConflictMetadata('metadata')).toHaveLength(1);
+    expect((await owner.getNode('metadata', 'db'))?.displayName).toBe('展示名称');
+    expect(await other.listOutboxMetadata('metadata')).toEqual([]);
+    expect(await other.listTree('metadata')).toEqual([]);
+    owner.dispose();
+    other.dispose();
+  });
+  it('resumes a failed batch without skipping or losing queued operations', async () => {
+    await seed(250);
+    const put = IDBObjectStore.prototype.put;
+    let projected = 0;
+    const failure = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      ...args: Parameters<IDBObjectStore['put']>
+    ) {
+      if (this.name === 'fs_outbox_metadata' && ++projected === 150) {
+        this.transaction.abort();
+        throw new Error('interrupt');
+      }
+      return put.apply(this, args);
+    });
+    const adapter = new IndexedDBFileSystemAdapter();
+    await expect(adapter.listOutboxMetadata('metadata')).rejects.toThrow();
+    failure.mockRestore();
+    expect(await adapter.listOutboxMetadata('metadata')).toHaveLength(250);
+    expect((await adapter.getOutboxRecord('metadata', 'op-0149'))?.payload).toBeDefined();
+    adapter.dispose();
+  });
+});
