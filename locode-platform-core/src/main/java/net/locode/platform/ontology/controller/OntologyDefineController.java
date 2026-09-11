@@ -81,6 +81,15 @@ public class OntologyDefineController extends BaseController {
     @Autowired
     private net.locode.platform.ontology.service.OntologyCandidateManager candidates;
 
+    @Operation(summary = "分页读取独立本体候选清单", description = "开发者范围；仅返回修订和评审状态，不返回内容及历史")
+    @GetMapping("/candidates/{applicationId}/{moduleId}")
+    @WrapUpResponseBody
+    public JSONObject listCandidates(@PathVariable String applicationId, @PathVariable String moduleId,
+                                     @RequestParam(required = false) Integer offset,
+                                     @RequestParam(required = false) Integer limit) {
+        return candidates.list(applicationId, moduleId, offset, limit);
+    }
+
     @Operation(summary = "读取独立本体候选", description = "开发者范围，候选不参与本体草稿合并或发布")
     @GetMapping("/candidates/{applicationId}/{moduleId}/{candidateId}")
     @WrapUpResponseBody

@@ -1,6 +1,7 @@
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
 export const LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME = 'mcp__locode_ontology__schema';
 export const LOCODE_ONTOLOGY_SCOPE_TOOL_NAME = 'mcp__locode_ontology__scope';
+export const LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME = 'mcp__locode_ontology__candidates';
 export const LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME = 'mcp__locode_ontology__summary';
 export const LOCODE_ONTOLOGY_FULL_TOOL_NAME = 'mcp__locode_ontology__full';
 export const LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME = 'mcp__locode_ontology__neighborhood';
@@ -299,6 +300,19 @@ const LOCODE_BASE_TOOLS: Array<{
           description:
             'Business module ID. Optional only when the host provides the current module.',
         },
+        offset: { type: 'integer', minimum: 0, maximum: 2147483647 },
+        limit: { type: 'integer', minimum: 1, maximum: 200 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME,
+    description: 'List independent design candidates in one module. Requires developer access. Returns IDs, review status, revision and content hash only; no candidate is automatically accepted or selected for generation. Follow nextOffset; pages are not a snapshot.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        moduleId: { type: 'string', minLength: 1 },
         offset: { type: 'integer', minimum: 0, maximum: 2147483647 },
         limit: { type: 'integer', minimum: 1, maximum: 200 },
       },

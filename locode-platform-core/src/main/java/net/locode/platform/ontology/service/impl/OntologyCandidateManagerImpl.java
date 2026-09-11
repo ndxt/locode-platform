@@ -16,6 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.Set;
+import java.util.List;
+import java.util.Comparator;
 
 /** Separate document type: candidates never enter OntologyDraftStore's merged definition. */
 @Service
@@ -24,6 +26,32 @@ public class OntologyCandidateManagerImpl implements OntologyCandidateManager {
     public static final String DOC_TYPE = "ontoCandidate";
     @Autowired private ApplicationDocumentManager documents;
     @Autowired private OntologyAccess access;
+
+    @Override
+    @Transactional(readOnly = true)
+    public JSONObject list(String applicationId, String moduleId, Integer requestedOffset, Integer requestedLimit) {
+        access.requireModule(applicationId, moduleId, true);
+        int offset = requestedOffset == null ? 0 : requestedOffset;
+        int limit = requestedLimit == null ? 50 : requestedLimit;
+        if (offset < 0 || limit < 1 || limit > 200) throw invalid("offset 必须非负，limit 必须在 1～200 之间");
+        List<ApplicationDocument> rows = documents.listDocumentSummaries(applicationId, moduleId, DOC_TYPE)
+                .stream().sorted(Comparator.comparing(ApplicationDocument::getDocName)).toList();
+        int start = Math.min(offset, rows.size());
+        int end = start + Math.min(limit, rows.size() - start);
+        JSONArray items = new JSONArray();
+        for (ApplicationDocument row : rows.subList(start, end)) {
+            JSONObject candidate = documents.getDocumentJson(applicationId, moduleId, DOC_TYPE, row.getDocName());
+            if (candidate == null) throw invalid("候选清单已变化，请重新读取");
+            JSONObject item = new JSONObject();
+            for (String key : List.of("candidateId", "category", "status", "revision", "contentHash", "updatedBy", "updatedAt"))
+                item.put(key, candidate.get(key));
+            items.add(item);
+        }
+        boolean hasMore = end < rows.size();
+        return JSONObject.of("applicationId", applicationId, "moduleId", moduleId, "candidates", items,
+                "total", rows.size(), "offset", offset, "limit", limit, "returned", items.size(),
+                "hasMore", hasMore, "nextOffset", hasMore ? end : null);
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -83,6 +111,8 @@ public class OntologyCandidateManagerImpl implements OntologyCandidateManager {
                 "user", access.currentUser(), "time", new Date()));
         stored.put("status", decision);
         stored.put("revision", baseVersion + 1);
+        stored.put("updatedBy", access.currentUser());
+        stored.put("updatedAt", new Date());
         return write(row, stored);
     }
 

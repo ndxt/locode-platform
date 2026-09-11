@@ -63,6 +63,7 @@ import {
   LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
   LOCODE_ONTOLOGY_ACTION_PREVIEW_TOOL_NAME,
   LOCODE_ONTOLOGY_SCOPE_TOOL_NAME,
+  LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME,
   LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME,
   LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
@@ -255,7 +256,7 @@ async function executeLocodeArtifactToolInternal(
     return await service.previewOntologyAction(parsed.ontologyId.trim(), parsed.actionId.trim(),
       parsed.expectedVersion as number, (parsed.parameters ?? {}) as Record<string, unknown>);
   }
-  if (name === LOCODE_ONTOLOGY_SCOPE_TOOL_NAME) {
+  if (name === LOCODE_ONTOLOGY_SCOPE_TOOL_NAME || name === LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     if (
       parsed.moduleId !== undefined &&
@@ -279,10 +280,13 @@ async function executeLocodeArtifactToolInternal(
     ) {
       throw new Error('offset must be an integer between 0 and 2147483647.');
     }
-    return await service.getOntologyScope(moduleId, {
+    const options = {
       ...(typeof parsed.offset === 'number' ? { offset: parsed.offset } : {}),
       ...ontologyIntegerOption(parsed, 'limit', 200),
-    });
+    };
+    return name === LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME
+      ? await service.listOntologyCandidates(moduleId, options)
+      : await service.getOntologyScope(moduleId, options);
   }
   if (name === LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};

@@ -434,3 +434,9 @@ node --import tsx test/syncOntologyAcceptanceProject.ts --apply # 写入需求�
 ```
 
 依赖已生成的 `locode-platform-core/target/ontology-generation/oil-outbound/` 工件及本地 8080 后台。脚本从本文读取测试账号，令牌只保存在内存；执行报告与覆盖前备份写入上述 target 目录。重复 apply 会更新相同标识并递增本体草稿版本，不新增重复工件；会覆盖这些验收工件的当前草稿，使用前应核对本地生成内容。后续 M6 使用该基线比较有无本体约束时的 Agent 生成结果、需求追踪和业务行为，不能以草稿数量代替验收结论。
+
+## 候选清单接口（2026-09-11，代码待部署）
+
+开发者 GET `/app/ontology/candidates/TestOnt01/ijMR5mihToOJWwyoEmzkPA?offset=0&limit=50`；MCP 工具 `mcp__locode_ontology__candidates`。返回 `candidates/total/offset/limit/returned/hasMore/nextOffset`；清单不携带候选正文和历史，不自动确认候选。授权检查在读取文档之前完成。分页不是快照，候选变化时重新发现并按单条当前 revision/hash 评审。
+
+定向验证：`mvn -pl locode-platform-core test -DskipTests=false -Dtest=OntologyCandidateManagerTest,OntologyCandidatePersistenceTest,OntologyDocumentWriteGuardTest -B`，4/4；MCP package 下 `node --import tsx --test test/ontology.test.ts test/ontologyTransitionDraft.test.ts`，21/21。以上是本地自动化证据，新增接口尚未计入已运行后台的真实登录验证。

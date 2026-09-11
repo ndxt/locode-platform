@@ -456,6 +456,14 @@ export class LocodeArtifactService {
   }
 
   /** Developer-only reviewed design input. Does not grant runtime action permissions. */
+  async listOntologyCandidates(moduleId: string, options: { offset?: number; limit?: number } = {}): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/candidates/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}`,
+      { query: options },
+    );
+  }
+
+  /** Developer-only reviewed design input. Does not grant runtime action permissions. */
   async getOntologyGenerationContext(moduleId: string): Promise<unknown> {
     return await this.client.request(
       `/app/ontology/draft/generation-context/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}`,

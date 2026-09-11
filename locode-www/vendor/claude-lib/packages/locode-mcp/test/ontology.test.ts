@@ -8,6 +8,7 @@ import {
   resolveLocodeToolWireName,
   LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME as SCHEMA,
   LOCODE_ONTOLOGY_SCOPE_TOOL_NAME as SCOPE,
+  LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME as CANDIDATES,
   LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME as SUMMARY,
   LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME as NEIGHBORHOOD,
   LOCODE_ONTOLOGY_ACTION_PREVIEW_TOOL_NAME as ACTION_PREVIEW,
@@ -31,6 +32,22 @@ function fixture() {
   });
   return { service, requests, payload };
 }
+
+test('candidate discovery shares internal and external pagination and cannot change application scope', async () => {
+  const { service, requests } = fixture();
+  for (const name of [CANDIDATES, resolveLocodeToolWireName(CANDIDATES)]) {
+    await executeLocodeArtifactTool(service, name, { moduleId: 'm/1', offset: 2, limit: 3 });
+  }
+  assert.equal(requests.length, 2);
+  for (const url of requests) {
+    assert.equal(url.pathname, '/apis/app/ontology/candidates/app1/m%2F1');
+    assert.equal(url.searchParams.get('offset'), '2');
+    assert.equal(url.searchParams.get('limit'), '3');
+  }
+  await assert.rejects(executeLocodeArtifactTool(service, CANDIDATES, { offset: -1 }));
+  await assert.rejects(executeLocodeArtifactTool(service, CANDIDATES, { limit: 201 }));
+  assert.equal(requests.length, 2);
+});
 
 test('action preview forwards literal input and preserves blocked execution for internal and wire names', async () => {
   const requests: string[] = [];
