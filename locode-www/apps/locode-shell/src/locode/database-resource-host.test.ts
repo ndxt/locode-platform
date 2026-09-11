@@ -20,9 +20,9 @@ import {
   listLocodeBoundDatabaseResourceOptions,
   listLocodeDatabaseMetadataTableOptions,
   listLocodeDatabaseResourceList,
-  listLocodeReferenceableDatabaseResources,
   createLocodeDatabaseDraftTable,
   openLocodeDatabaseResourceDraft,
+  openLocodeTableDesignDocumentDraft,
   persistLocodeDatabaseResourceTableDesign,
   persistLocodeDatabaseSchemaProjectionPositions,
   publishLocodeDatabaseDraftTable,
@@ -32,7 +32,6 @@ import {
   syncLocodeDatabaseSingleTableMetadata,
   syncLocodeDatabaseMetadataTables,
   testLocodeDatabaseResourceConnection,
-  unbindLocodeDatabaseResource,
   updateLocodeDatabaseMetadataColumnBehavior,
   updateLocodeDatabaseResource,
   type LocodeDatabaseCommandContext,
@@ -371,7 +370,6 @@ function createUnifiedModuleTableDesignSnapshot(
 function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDatabaseResourceApi {
   return {
     listResources: vi.fn(async () => []),
-    listAllResources: vi.fn(async () => []),
     listMetadataTableOptions: vi.fn(async () => []),
     getResourceDetail: vi.fn(async () => ({
       serviceId: 'svc-1',
@@ -385,12 +383,6 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
     updateResource: vi.fn(async () => {
       throw new Error('not implemented');
     }),
-    bindResource: vi.fn(async () => {
-      throw new Error('not implemented');
-    }),
-    syncResourceModules: vi.fn(async () => undefined),
-    deleteResourceModule: vi.fn(async () => undefined),
-    unbindResource: vi.fn(async () => undefined),
     deleteResource: vi.fn(async () => undefined),
     readTableData: vi.fn(async () => ({
       rows: [],
@@ -457,6 +449,87 @@ describe('database resource host helpers', () => {
     expect(first.properties?.orderId?.kind).toBe('number');
     expect(second.properties?.orderId?.kind).toBe('number');
     expect(readMetadataTableSchema).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens a tableDesign document draft by docId without a bound resource', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-doc-open-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const docResource = { serviceId: 'svc-doc-1', serviceName: '模块设计库' };
+    const tableDesign = createModuleTableDesignSnapshot(
+      docResource,
+      createSchemaBundle(docResource, {
+        metadataTables: [
+          {
+            id: 'meta-orders',
+            tableName: 'orders',
+            position: { x: 10, y: 20 },
+            columns: [],
+          },
+        ],
+      }),
+    );
+    const readTableDesignDocument = vi.fn(async () => tableDesign);
+    const api = createApi({ readTableDesignDocument });
+
+    const result = await openLocodeTableDesignDocumentDraft(context, api, {
+      docId: 'doc-module-1',
+    });
+
+    expect(readTableDesignDocument).toHaveBeenCalledWith({ docId: 'doc-module-1' });
+    expect(result?.resource).toMatchObject({ serviceId: 'doc-module-1' });
+    expect(result?.schemaBundleSource).toBe('module');
+    expect(result?.schemaBundle?.metadata.tables[0]?.tableName).toBe('orders');
+    expect(result?.document.nodes.length).toBeGreaterThan(0);
+    // 本地草稿按 docId 组织（binding + AI context 文件）
+    const bindings = await listLocodeDatabaseDraftBindings(persistence, 'app-doc-open-1');
+    expect(bindings.some((binding) => binding.serviceId === 'doc-module-1')).toBe(true);
+    expect(filesystem.files.get(result!.fileId)?.name).toBe(
+      getLocodeDatabaseAiContextFileName('doc-module-1'),
+    );
+  });
+
+  it('persists a docId-opened document draft back to its own docId', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-doc-save-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const docResource = { serviceId: 'svc-doc-1', serviceName: '模块设计库' };
+    const tableDesign = createModuleTableDesignSnapshot(
+      docResource,
+      createSchemaBundle(docResource),
+    );
+    const writeResourceTableDesign = vi.fn(async () => undefined);
+    const api = createApi({
+      readTableDesignDocument: vi.fn(async () => tableDesign),
+      readResourceTableDesign: vi.fn(async () => undefined),
+      writeResourceTableDesign,
+    });
+
+    const opened = await openLocodeTableDesignDocumentDraft(context, api, {
+      docId: 'doc-module-1',
+    });
+    expect(opened).toBeDefined();
+
+    await persistLocodeDatabaseResourceTableDesign(context, api, {
+      fileId: opened!.fileId,
+    });
+
+    expect(writeResourceTableDesign).toHaveBeenCalledWith(
+      expect.objectContaining({
+        applicationId: 'app-doc-save-1',
+        resource: expect.objectContaining({ serviceId: 'doc-module-1' }),
+      }),
+    );
   });
 
   it('does not cache an inflight metadata table schema after a forced Diff invalidates it', async () => {
@@ -738,7 +811,6 @@ describe('database resource host helpers', () => {
       ],
     });
     const api = createApi({
-      ensureResourceModule: vi.fn(async () => undefined),
       readResourceTableDesign: vi.fn(async () =>
         createModuleTableDesignSnapshot(resource, schemaBundle),
       ),
@@ -752,11 +824,6 @@ describe('database resource host helpers', () => {
 
     expect(opened?.schemaBundleSource).toBe('module');
     expect(opened?.schemaBundle?.metadata.tables[0]?.tableName).toBe('USERS');
-    expect(api.ensureResourceModule).toHaveBeenCalledWith({
-      applicationId: 'app-module-1',
-      topUnit: 'unit-1',
-      resource,
-    });
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
     expect(api.writeResourceTableDesign).not.toHaveBeenCalled();
     expect(filesystem.files.get(opened!.fileId)?.name).toBe(
@@ -941,7 +1008,6 @@ describe('database resource host helpers', () => {
     });
     const tableDesignDeferred = createDeferred<LocodeDatabaseModuleTableDesignSnapshot>();
     const api = createApi({
-      ensureResourceModule: vi.fn(async () => undefined),
       readResourceTableDesign: vi.fn(async () => tableDesignDeferred.promise),
       writeResourceTableDesign: vi.fn(async () => undefined),
     });
@@ -997,7 +1063,6 @@ describe('database resource host helpers', () => {
     >();
     const scanDeferred = createDeferred<DatabaseSchemaBundle>();
     const api = createApi({
-      ensureResourceModule: vi.fn(async () => undefined),
       readResourceTableDesign: vi.fn(async () => tableDesignDeferred.promise),
       scanSchemaBundle: vi.fn(async () => scanDeferred.promise),
       writeResourceTableDesign: vi.fn(async () => undefined),
@@ -2367,7 +2432,6 @@ describe('database resource host helpers', () => {
       ],
     });
     const api = createApi({
-      ensureResourceModule: vi.fn(async () => undefined),
       readResourceTableDesign: vi.fn(async () => undefined),
       writeResourceTableDesign: vi.fn(async () => undefined),
       scanSchemaBundle: vi.fn(async () => schemaBundle),
@@ -2399,11 +2463,6 @@ describe('database resource host helpers', () => {
 
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
     expect(api.readResourceTableDesign).not.toHaveBeenCalled();
-    expect(api.ensureResourceModule).toHaveBeenCalledWith({
-      applicationId: 'app-save-position-1',
-      topUnit: 'unit-1',
-      resource,
-    });
     expect(api.writeResourceTableDesign).toHaveBeenCalledWith({
       applicationId: 'app-save-position-1',
       resource,
@@ -2465,7 +2524,6 @@ describe('database resource host helpers', () => {
       ],
     });
     const api = createApi({
-      ensureResourceModule: vi.fn(async () => undefined),
       readResourceTableDesign: vi.fn(async () => undefined),
       writeResourceTableDesign: vi.fn(async () => undefined),
       scanSchemaBundle: vi.fn(async () => schemaBundle),
@@ -3397,7 +3455,6 @@ describe('database resource host helpers', () => {
       canCreate: false,
       disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
     });
-    expect(api.syncResourceModules).not.toHaveBeenCalled();
   });
 
   it('cleans unbound local DB AI files when resource list refreshes', async () => {
@@ -3821,114 +3878,6 @@ describe('database resource host helpers', () => {
     });
   });
 
-  it('syncs internal resource directories when listing bound database resources', async () => {
-    const persistence = createMemoryPersistence();
-    const filesystem = createMemoryFilesystem();
-    const api = createApi({
-      listResources: vi.fn(async () => [
-        {
-          serviceId: 'svc-1',
-          serviceName: 'AI测试库',
-          dbtype: 'mysql' as const,
-        },
-      ]),
-    });
-
-    await listLocodeDatabaseResourceList(
-      {
-        applicationId: 'app-1',
-        topUnit: 'unit-1',
-        filesystem,
-        persistence,
-      },
-      api,
-    );
-
-    expect(api.syncResourceModules).toHaveBeenCalledWith({
-      applicationId: 'app-1',
-      topUnit: 'unit-1',
-      resources: [
-        {
-          serviceId: 'svc-1',
-          serviceName: 'AI测试库',
-          dbtype: 'mysql',
-        },
-      ],
-    });
-  });
-
-  it('returns a disabled referenceable list without calling the backend when topUnit is missing', async () => {
-    const listAllResources = vi.fn(async () => []);
-    const api = createApi({
-      listAllResources,
-    });
-
-    await expect(
-      listLocodeReferenceableDatabaseResources(
-        {
-          applicationId: 'app-1',
-        },
-        api,
-      ),
-    ).resolves.toEqual({
-      resources: [],
-      canBind: false,
-      disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
-    });
-
-    expect(listAllResources).not.toHaveBeenCalled();
-  });
-
-  it('filters out already bound resources from the referenceable resource list', async () => {
-    const persistence = createMemoryPersistence();
-    const filesystem = createMemoryFilesystem();
-    const listAllResources = vi.fn(async () => [
-      {
-        serviceId: 'svc-1',
-        serviceName: '已绑定 PostgreSQL',
-        dbtype: 'postgresql' as const,
-      },
-      {
-        serviceId: 'svc-2',
-        serviceName: '共享 MySQL',
-        dbtype: 'mysql' as const,
-      },
-    ]);
-    const api = createApi({
-      listResources: vi.fn(async () => [
-        {
-          serviceId: 'svc-1',
-          serviceName: '已绑定 PostgreSQL',
-          dbtype: 'postgresql' as const,
-        },
-      ]),
-      listAllResources,
-    });
-
-    await expect(
-      listLocodeReferenceableDatabaseResources(
-        {
-          applicationId: 'app-1',
-          topUnit: 'unit-1',
-          filesystem,
-          persistence,
-        },
-        api,
-      ),
-    ).resolves.toEqual({
-      resources: [
-        {
-          serviceId: 'svc-2',
-          serviceName: '共享 MySQL',
-          dbtype: 'mysql',
-        },
-      ],
-      canBind: true,
-    });
-
-    expect(listAllResources).toHaveBeenCalledWith({ topUnit: 'unit-1' });
-  });
-
   it('builds bound database resource options and invalidates the host cache after update', async () => {
     const context: LocodeDatabaseCommandContext = {
       applicationId: 'app-options-1',
@@ -4160,166 +4109,6 @@ describe('database resource host helpers', () => {
 
     expect(refreshed.options.map((option) => option.value)).toEqual(['meta-new']);
     expect(listMetadataTableOptions).toHaveBeenCalledTimes(2);
-  });
-
-  it('invalidates grouped metadata table options after unbind removes the resource', async () => {
-    const persistence = createMemoryPersistence();
-    const filesystem = createMemoryFilesystem();
-    const context: LocodeDatabaseCommandContext = {
-      applicationId: 'app-metadata-2',
-      topUnit: 'unit-1',
-      filesystem,
-      persistence,
-    };
-    const listResources = vi
-      .fn()
-      .mockResolvedValueOnce([
-        {
-          serviceId: 'svc-metadata-2',
-          serviceName: '主库',
-          dbtype: 'postgresql' as const,
-        },
-      ])
-      .mockResolvedValueOnce([]);
-    const listMetadataTableOptions = vi.fn().mockResolvedValueOnce([
-      {
-        tableId: 'meta-1',
-        tableName: 'CUSTOMER',
-      },
-    ]);
-    const api = createApi({
-      listResources,
-      listMetadataTableOptions,
-    });
-
-    const first = await listLocodeDatabaseMetadataTableOptions(context, api);
-    await unbindLocodeDatabaseResource(context, api, {
-      resourceId: 'svc-metadata-2',
-    });
-    const refreshed = await listLocodeDatabaseMetadataTableOptions(context, api);
-
-    expect(first.options).toEqual([
-      {
-        value: 'meta-1',
-        label: 'CUSTOMER',
-        groupLabel: '主库 (postgresql)',
-      },
-    ]);
-    expect(refreshed).toEqual({ options: [] });
-    expect(listResources).toHaveBeenCalledTimes(2);
-    expect(listMetadataTableOptions).toHaveBeenCalledTimes(1);
-  });
-
-  it('unbinds a resource from the application without deleting the resource itself', async () => {
-    const persistence = createMemoryPersistence();
-    const filesystem = createMemoryFilesystem();
-    const context: LocodeDatabaseCommandContext = {
-      applicationId: 'app-1',
-      topUnit: 'unit-1',
-      filesystem,
-      persistence,
-    };
-    const api = createApi({
-      scanSchemaBundle: vi.fn(async (resource) =>
-        createSchemaBundle(resource, {
-          physicalTables: [
-            {
-              id: 'physical-users',
-              tableName: 'USERS',
-              position: { x: 10, y: 20 },
-              columns: [{ name: 'ID', type: 'BIGINT' }],
-            },
-          ],
-        }),
-      ),
-      writeResourceTableDesign: vi.fn(async () => undefined),
-    });
-
-    const opened = await openLocodeDatabaseResourceDraft(context, api, {
-      resource: {
-        serviceId: 'svc-1',
-        serviceName: '本地 PostgreSQL',
-        dbtype: 'postgresql',
-      },
-      openTab: false,
-    });
-    await enqueueLocodeDatabaseDiffScan(context, api, {
-      fileId: opened!.fileId,
-      force: true,
-    });
-    expect(filesystem.files.size).toBe(2);
-
-    await unbindLocodeDatabaseResource(context, api, {
-      resourceId: 'svc-1',
-    });
-
-    expect(api.unbindResource).toHaveBeenCalledWith({
-      applicationId: 'app-1',
-      resourceId: 'svc-1',
-    });
-    expect(api.deleteResourceModule).toHaveBeenCalledWith({
-      applicationId: 'app-1',
-      resourceId: 'svc-1',
-    });
-    expect(api.deleteResource).not.toHaveBeenCalled();
-    expect(filesystem.files.size).toBe(0);
-
-    await expect(
-      listLocodeDatabaseResourceList(context, {
-        ...api,
-        listResources: vi.fn(async () => []),
-      }),
-    ).resolves.toEqual({
-      resources: [],
-      canCreate: true,
-    });
-  });
-
-  it('removes stale AI context files by resource id when unbinding without a draft binding', async () => {
-    const persistence = createMemoryPersistence();
-    const filesystem = createMemoryFilesystem();
-    const context: LocodeDatabaseCommandContext = {
-      applicationId: 'app-stale-context-1',
-      topUnit: 'unit-1',
-      filesystem,
-      persistence,
-    };
-    const api = createApi();
-    const resourceId = 'svc-stale-context';
-    const contextFileName = getLocodeDatabaseAiContextFileName(resourceId);
-    const tableContextFileName = getLocodeDatabaseAiTableContextFileName(resourceId, 'users');
-    const otherTableContextFileName = getLocodeDatabaseAiTableContextFileName(
-      'svc-other-context',
-      'users',
-    );
-
-    await filesystem.createFile(contextFileName, 'db', {
-      type: 'database-er-ai-context',
-      resourceId,
-      tables: [],
-    });
-    await filesystem.createFile(tableContextFileName, 'db', {
-      type: 'database-er-ai-table-context',
-      resourceId,
-      tableName: 'users',
-      columns: [],
-    });
-    await filesystem.createFile(otherTableContextFileName, 'db', {
-      type: 'database-er-ai-table-context',
-      resourceId: 'svc-other-context',
-      tableName: 'users',
-      columns: [],
-    });
-
-    await unbindLocodeDatabaseResource(context, api, { resourceId });
-
-    expect(api.unbindResource).toHaveBeenCalledWith({
-      applicationId: 'app-stale-context-1',
-      resourceId,
-    });
-    expect(Array.from(filesystem.files.values()).map((file) => file.name)).toEqual([
-      otherTableContextFileName,
-    ]);
   });
 
   it('tests a connection with the current topUnit injected by the host context', async () => {

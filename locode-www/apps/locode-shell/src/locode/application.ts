@@ -59,7 +59,7 @@ export interface LocodeModuleInfo {
   raw: Record<string, unknown>;
 }
 
-type LocodeInternalModuleKind = 'file' | 'flow' | 'resource';
+type LocodeInternalModuleKind = 'file' | 'flow';
 
 const locodeModuleListInflight = new Map<string, Promise<LocodeModuleInfo[]>>();
 const locodeModuleListSuccess = new Map<string, LocodeModuleInfo[]>();
@@ -393,6 +393,10 @@ export function getLocodeFlowModuleId(applicationId: string): string {
   return `${applicationId}_flow`;
 }
 
+/**
+ * @deprecated 资源模块机制已退役（数据库资源文档改为应用级 tableDesign 文档），
+ * 仅保留供存量 {appId}_db 模块的隐藏判断
+ */
 export function getLocodeResourceModuleId(applicationId: string): string {
   return `${applicationId}_db`;
 }
@@ -405,7 +409,7 @@ function getLocodeInternalModuleSpecs(
   moduleId: string;
   moduleName: string;
 }> {
-  const requestedKinds = new Set<LocodeInternalModuleKind>(kinds ?? ['file', 'flow', 'resource']);
+  const requestedKinds = new Set<LocodeInternalModuleKind>(kinds ?? ['file', 'flow']);
   const specs: Array<{
     kind: LocodeInternalModuleKind;
     moduleId: string;
@@ -420,11 +424,6 @@ function getLocodeInternalModuleSpecs(
       kind: 'flow',
       moduleId: getLocodeFlowModuleId(applicationId),
       moduleName: '内部流程模块（勿删）',
-    },
-    {
-      kind: 'resource',
-      moduleId: getLocodeResourceModuleId(applicationId),
-      moduleName: '内部资源模块（勿删）',
     },
   ];
   return specs.filter((spec) => requestedKinds.has(spec.kind));
@@ -676,24 +675,6 @@ export async function ensureLocodeFlowModule(
       kinds: ['flow'],
     })
   ).find((module) => module.moduleId === flowModuleId);
-}
-
-export async function ensureLocodeResourceModule(
-  client: LocodeApiClient,
-  input: {
-    applicationId: string;
-    topUnit?: string | undefined;
-    creator?: string | undefined;
-    createTime?: string | undefined;
-  },
-): Promise<LocodeModuleInfo | undefined> {
-  const resourceModuleId = getLocodeResourceModuleId(input.applicationId);
-  return (
-    await ensureLocodeInternalModules(client, {
-      ...input,
-      kinds: ['resource'],
-    })
-  ).find((module) => module.moduleId === resourceModuleId);
 }
 
 export async function createAndHydrateLocodeApplication(

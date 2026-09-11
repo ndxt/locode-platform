@@ -23,11 +23,9 @@ import type {
   DatabaseDraftTableColumnsSaveInput,
   DatabaseMetadataColumnBehaviorUpdateInput,
   DatabaseMetadataRelationSaveInput,
-  DatabaseResourceBindInput,
   DatabaseResourceCreateInput,
   DatabaseResourceDraftOpenInput,
   DatabaseResourceTableDesignPersistInput,
-  DatabaseResourceUnbindInput,
   DatabaseResourceUpdateInput,
   DatabaseSchemaBundleReadInput,
   DatabaseSchemaProjectionPositionPersistInput,
@@ -69,9 +67,9 @@ import type {
   LocodeDatabaseResourceApi,
 } from './database-resources';
 import {
-  bindLocodeDatabaseResource,
-  createAndBindLocodeDatabaseResource,
   createLocodeDatabaseDraftTable,
+  createLocodeTableDesignDocumentEntry,
+  deleteLocodeTableDesignDocumentEntry,
   enqueueLocodeDatabaseDiffScan,
   getLocodeDatabaseMetadataTableSchema,
   getLocodeDatabaseResourceDetail,
@@ -79,8 +77,9 @@ import {
   listLocodeBoundDatabaseResourceOptions,
   listLocodeDatabaseMetadataTableOptions,
   listLocodeDatabaseResourceList,
-  listLocodeReferenceableDatabaseResources,
+  listLocodeTableDesignDocumentList,
   openLocodeDatabaseResourceDraft,
+  openLocodeTableDesignDocumentDraft,
   persistLocodeDatabaseResourceTableDesign,
   persistLocodeDatabaseSchemaProjectionPositions,
   previewLocodeDatabaseDraftTablePublishSql,
@@ -92,7 +91,6 @@ import {
   syncLocodeDatabaseMetadataTables,
   syncLocodeDatabaseSingleTableMetadata,
   testLocodeDatabaseResourceConnection,
-  unbindLocodeDatabaseResource,
   updateLocodeDatabaseResource,
   updateLocodeDatabaseMetadataColumnBehavior,
   type LocodeDatabaseCommandContext,
@@ -2522,6 +2520,26 @@ export function createLocodeAdminCommandBindings({
             listLocodeDatabaseFieldTypeLabels(locodeDatabaseCommandContext, locodeDatabaseApi),
           'locode.database.listResources': () =>
             listLocodeDatabaseResourceList(locodeDatabaseCommandContext, locodeDatabaseApi),
+          'locode.database.listTableDesignDocuments': () =>
+            listLocodeTableDesignDocumentList(locodeDatabaseCommandContext, locodeDatabaseApi),
+          'locode.database.createTableDesignDocument': (payload: unknown) =>
+            createLocodeTableDesignDocumentEntry(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as { docName: string },
+            ),
+          'locode.database.deleteTableDesignDocument': (payload: unknown) =>
+            deleteLocodeTableDesignDocumentEntry(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as { docId: string },
+            ),
+          'locode.database.openTableDesignDocument': (payload: unknown) =>
+            openLocodeTableDesignDocumentDraft(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as { docId: string; openTab?: boolean },
+            ),
           'locode.database.listBoundResourceOptions': () =>
             listLocodeBoundDatabaseResourceOptions(locodeDatabaseCommandContext, locodeDatabaseApi),
           'locode.database.listMetadataTableOptions': (payload: unknown) =>
@@ -2536,11 +2554,6 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseApi,
               (payload ?? {}) as { tableId: string; resourceId?: string },
             ),
-          'locode.database.listReferenceableResources': () =>
-            listLocodeReferenceableDatabaseResources(
-              locodeDatabaseCommandContext,
-              locodeDatabaseApi,
-            ),
           'locode.database.getResourceDetail': (payload: unknown) =>
             getLocodeDatabaseResourceDetail(
               locodeDatabaseCommandContext,
@@ -2553,29 +2566,11 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseApi,
               payload as DatabaseResourceCreateInput,
             ),
-          'locode.database.createAndBindResource': (payload: unknown) =>
-            createAndBindLocodeDatabaseResource(
-              locodeDatabaseCommandContext,
-              locodeDatabaseApi,
-              payload as DatabaseResourceCreateInput,
-            ),
-          'locode.database.bindResource': (payload: unknown) =>
-            bindLocodeDatabaseResource(
-              locodeDatabaseCommandContext,
-              locodeDatabaseApi,
-              payload as DatabaseResourceBindInput,
-            ),
           'locode.database.updateResource': (payload: unknown) =>
             updateLocodeDatabaseResource(
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
               payload as DatabaseResourceUpdateInput,
-            ),
-          'locode.database.unbindResource': (payload: unknown) =>
-            unbindLocodeDatabaseResource(
-              locodeDatabaseCommandContext,
-              locodeDatabaseApi,
-              payload as DatabaseResourceUnbindInput,
             ),
           'locode.database.openResourceDraft': (payload: unknown) =>
             openLocodeDatabaseResourceDraft(

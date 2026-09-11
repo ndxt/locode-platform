@@ -1061,6 +1061,7 @@ export function AdminApplicationView({
                 >
                   <Popconfirm
                     title={`解除资源关联（${row.serviceName || row.serviceId || row.resourceId || '-'}）？`}
+                    description="解除关联将同时删除该数据库的应用级 ER 设计文档。"
                     okText="解除"
                     cancelText="取消"
                     onConfirm={(event) => {

@@ -1,9 +1,9 @@
 # 应用-数据库资源绑定逻辑重构计划
 
-> 状态：**暂缓实施**（2026-09-09 分析完成并经用户确认；待页面彻底重构时统一执行，届时先复核 §6 决策点与行号）
-> 日期：2026-09-09
+> 状态：**已实施完毕**（2026-09-11 在 master 上落地，含用户验收后的两点修正：所有 tableDesign 文档可打开、存量迁移撤销；执行记录与实际偏差见 §8）
+> 日期：2026-09-09 定稿 / 2026-09-11 实施
 > 前置：[application-document-refactor-plan.md](./application-document-refactor-plan.md)（`F_APPLICATION_DOCUMENT` 已落地，tableDesign 文档已支持 DOC_NAME 多文档与 docId 寻址）
-> 范围：应用与数据库资源（DataService）的绑定/解绑链路收口 + IDE 数据库面板文档列表化 + 资源模块机制退役
+> 范围：应用与数据库资源（DataService）的绑定/解绑链路收口 + IDE 数据库面板文档列表化 + 资源模块机制退役（**存量不迁移，新旧关联方式并存**）
 >
 > 注：文中行号以 2026-09-09 HEAD（feature/ontology 分支）为准，实施时以符号搜索为准。
 
@@ -200,28 +200,34 @@ tableDesign 文档**不在绑定时创建**，而在首次「打开资源 / 扫�
 │   └── 营销模块（营销模块）
 ```
 
-**打开与保存**（文档为中心的新链路，替代「资源→模块→文档」旧链路）：
+**打开与保存**（文档为中心的新链路，替代「资源→模块→文档」旧链路；实际实现按用户验收要求**所有文档都可打开**，行为与重构前一致）：
 
-| 场景 | 行为 |
+| 场景 | 实际实现 |
 |---|---|
-| 打开文档 | `GET /app/document/{docId}` → docContent → 装配画布。`resourceId` 存在且在绑定列表中 → 解析出资源上下文（连接、扫描、物理库差异、发布均可用）；无 resourceId（模块级文档）→ 仅 ER 图编辑（tables/relations 布局），资源依赖操作禁用（见 D3） |
-| 保存画布 | `PUT /app/document`（docId 寻址，body 含 docContent），替代现元组写 `writeLocodeDatabaseResourceTableDesign` |
-| 打开应用级文档的草稿 | 沿用 `__db_resource__{serviceId}__context` + draft binding 机制（serviceId 取自 docContent.resourceId，机制不变）；模块级文档第一版不建 AI context 快照（无资源可扫） |
-| 新建/删除/重命名文档 | 面板提供：`POST /app/document`（空白 ER 文档，可选关联某资源）、`DELETE /app/document/{docId}`、重命名走 docName 更新——均为**文档级**操作，属开发者设计职责，与资源绑定（管理员职责）正交，故保留在 IDE（见 D5） |
+| 打开有资源关联的文档 | 走资源链路 `locode.database.openResourceDraft`（连接、扫描、物理库差异、发布均可用）；资源关联对应用级与存量模块级文档都成立（resolve 三层兼容，见下） |
+| 打开无资源关联的文档（模块级/空白设计） | 新命令 `locode.database.openTableDesignDocument({docId})`：以 **docId 为草稿定位键**（伪 resource `{serviceId: docId}`），AI context 文件、draft binding、保存回写均按 docId 寻址；画布完整可编辑，仅无物理库可扫描 |
+| 保存画布 | `PUT /app/document`（docId 寻址，body 含 docContent）；`resolveApplicationTableDesignDocId` 三层匹配：**应用级 resourceId（新默认）→ 模块级 resourceId（存量旧关联兜底）→ docId 直配**；resolve 不到时按应用级元组 upsert 兜底（防保存丢失） |
+| 打开资源文档的草稿 | 沿用 `__db_resource__{serviceId}__context` + draft binding 机制（serviceId 取自 docContent.resourceId，机制不变）；无资源文档同样建 AI context 快照，键为 `__db_resource__{docId}__context` |
+| 新建/删除文档 | 面板提供：`POST /app/document`（应用级空白 ER 文档，初始内容含 `format:'unified'` 可直接打开）、`DELETE /app/document/{docId}`；**重命名未实现**（后端 PUT 仅更新 content，且改名破坏 resourceId 反查线索，见 D5 裁剪） |
 
-**store 键改造**（沿用 application-document-refactor-plan §11.3/11.4 的分析）：`useDatabaseErStore` 的文档键从 fileId（资源标识）演进为 **docId 主键**；`activeDatabaseId` 高亮从 `endsWith('_'+serviceId)` 后缀猜测改为 docId 精确匹配（删除模块后缀规则 `DatabaseSidebarPanel.tsx:112-130` 的第 4 条分支）。
+**store 键未改造**（实际实现）：`useDatabaseErStore` 的文档键仍为 fileId（AI context 草稿文件）；高亮判定在原有 `endsWith('_'+serviceId)` 基础上增加 docId 精确匹配分支（`isTableDesignDocumentActive`）。docId 主键化留待后续画布重构。
 
-**资源列表（绑定状态）在面板中的去留**：文档列表已完整反映绑定结果（每库一份应用级文档）；「编辑连接」「物理库扫描」等资源操作挂到对应应用级文档行尾（见 D4）。绑定/解绑本身不在 IDE 提供任何入口。
+**资源列表（绑定状态）在面板中的去留**：文档列表已完整反映绑定结果（有资源关联的文档行带资源上下文）；「编辑连接」等资源操作挂到对应文档行尾（见 D4）。绑定/解绑本身不在 IDE 提供任何入口。
 
 ### 3.5 资源模块同步机制退役
 
 §3.3 已列出删除清单。补充退役后的语义变化：
 - IDE 打开时不再有任何模块创建/删除副作用（面板只读文档列表 + 打开文档）；
 - 管理页面绑定/解绑即刻生效（后端事务内建/删文档），无需等 IDE 对账；
-- `cleanupUnboundDatabaseDraftArtifacts`（database-resource-host.ts:1031-1060，本地已解绑资源的草稿清理）保留——仍依赖绑定列表判断，无害且必要；
-- 存量「绑定但从未打开过 IDE」的应用：迁移 SQL 直接补齐文档（见 3.6 第 2 条），不再依赖 sync 补建。
+- `cleanupUnboundDatabaseDraftArtifacts`（database-resource-host.ts，本地已解绑资源的草稿清理）保留——仍依赖绑定列表判断，并**保留以 docId 为键的文档草稿**（无资源文档画布不属于绑定资源，不能当孤儿清理）；
+- 存量「绑定但从未打开过 IDE」的应用：无需迁移（D1 改为不迁移），首次保存时 write 兜底 upsert 自动建应用级文档。
 
 ### 3.6 存量数据迁移（`document/sql/p10_migrate_resource_module_documents.sql`）
+
+> **⚠ 已撤销（2026-09-11，用户决定）**：新关联方式（应用级文档）与旧关联方式（资源模块下文档）
+> 并存不冲突，存量数据无需迁移，本节 SQL 已删除。读取侧 `resolveApplicationTableDesignDocId`
+> 做了三层兼容（应用级 resourceId 优先 → 模块级 resourceId 兜底 → docId 直配），
+> 旧文档继续作为对应资源的设计文档生效。以下为历史方案存档。
 
 ```sql
 -- 1. 资源模块下 tableDesign 文档 → 应用级（MODULE_ID=APPLICATION_ID，重算 DOC_ID，DOC_NAME=模块名即数据库名）
@@ -253,93 +259,168 @@ tableDesign 文档**不在绑定时创建**，而在首次「打开资源 / 扫�
 
 ---
 
-## 4. 改动清单（文件级汇总）
+## 4. 改动清单（实际落地）
 
-### 后端（locode-platform-core，4 文件 + 1 SQL + 1 测试）
+### 后端（locode-platform-core，5 文件）
 
 | 文件 | 改动 |
 |---|---|
-| `application/service/impl/ApplicationResourcesManagerImpl.java` | `configureApplicationResources` 追加「resourceType=1 时确保应用级 tableDesign 文档存在」+ asDefault 补齐；`deleteApplicationResource` 追加「resourceType=1 时删对应应用级文档」；注入 `ApplicationDocumentManager` 与 `DataServiceDao`（或 MetaDataCache） |
+| `application/service/impl/ApplicationResourcesManagerImpl.java` | `configureApplicationResources` 追加「resourceType=1 时确保应用级 tableDesign 文档存在」+ asDefault 补齐；`deleteApplicationResource` 追加「resourceType=1 时删对应应用级文档」；注入 `ApplicationDocumentManager` 与 `DataServiceDao` |
 | `application/service/ApplicationResourcesManager.java` | javadoc 同步（绑定/解绑的文档级联语义） |
-| `resource/controller/DataServiceController.java` | 无代码改动；Swagger 描述可补充「同时创建 ER 设计文档」 |
-| `application/controller/ApplicationController.java` | 无代码改动（DELETE 端点描述补充文档级联提示） |
-| `document/sql/p10_migrate_resource_module_documents.sql` | 新增（§3.6） |
-| `document/createTables.sql`、`locode-background-apis/src/test/resources/schema.sql` | 无表结构变化，不动 |
-| `src/test/java/.../ApplicationResourcesManagerImplTest.java` | 新增用例：绑定建文档（幂等/同名后缀/asDefault）、解绑删文档（resourceType=2 不删）、resourceId 匹配删除 |
+| `application/po/ApplicationResources.java` | 补 `RES_TYPE_DATA_SERVICE = "1"` 常量 |
+| `resource/service/impl/DataSchemaServiceImpl.java` | 顺手修复 `mapToFieldType` 单参重载缺失 |
+| `src/test/java/.../ApplicationResourcesManagerImplTest.java` | 新增 9 用例：绑定建文档（幂等/同名后缀/asDefault）、解绑删文档（resourceType=2 不删）、resourceId 匹配删除 |
 
-### 前端（locode-www，约 10 文件源码 + 5-6 测试）
+~~`document/sql/p10_migrate_resource_module_documents.sql`~~：实施后按用户决定**撤销**（存量不迁移，新旧关联方式并存，见 §3.6）。
+
+### 前端（locode-www，实际 13 文件源码 + 5 测试 + 文档）
 
 | 文件 | 改动 |
 |---|---|
-| `packages/editor-plugins/database-er/src/panels/DatabaseSidebarPanel.tsx` | 删引用/解绑/新增资源入口（§3.3）；列表改文档列表（§3.4）；高亮改 docId |
-| `packages/editor-plugins/database-er/src/panels/DatabaseResourceReferenceModal.tsx`、`database-resource-reference-items.ts`、`database-resource-reference-batch.ts`、`DatabaseResourceCreateModal.tsx` | 删除 |
-| `packages/editor-plugins/database-er/src/store.ts` | 文档键 fileId → docId（§3.4） |
-| `apps/locode-shell/src/locode/admin-command-bindings.ts` | 删 4 个命令注册（§3.3） |
-| `apps/locode-shell/src/locode/database-resource-host.ts` | 删 4 个编排函数；`readSchemaBundleFromModuleTableDesign` 改造为按文档装配（docId 读 + docContent.resourceId 反查资源）；`persistLocodeDatabaseResourceTableDesign` 去除 `ensureResourceModule` 兜底；`listLocodeDatabaseResourceList` 去除 sync 调用 |
-| `apps/locode-shell/src/locode/database-resources.ts` | 删 §3.3 列出的 10 个函数；`read/writeResourceTableDesign` 改 docId 寻址；新增 `listLocodeTableDesignDocuments`（list 端点） |
-| `apps/locode-shell/src/locode/application.ts` | 删 `ensureLocodeInternalModules` 的 resource kind |
-| `apps/locode-shell/src/locode/README.database-resource-loading.md` | 更新分层说明（文档为中心的加载链路） |
-| 测试 | `database-resources.test.ts`（删 bind/unbind/sync/module 用例、读写 mock 改 docId）、`database-resource-host.test.ts`（删编排用例）、`useLocodePreviewHost.test.tsx`、DatabaseSidebarPanel 相关测试同步 |
+| `packages/editor-plugins/database-er/src/panels/DatabaseSidebarPanel.tsx` | 删引用/解绑/新增资源入口（§3.3）；列表改文档列表（应用级/模块级分组）；所有文档可打开（资源链路 / docId 命令）；高亮支持 docId 键 |
+| `packages/editor-plugins/database-er/src/panels/DatabaseResourceReferenceModal.tsx` 及 items/batch/display/transfer 5 文件 + 各自测试 | 删除 |
+| `packages/editor-plugins/database-er/src/panels/DatabaseResourceCreateModal.tsx` | **保留**（D4：编辑连接挂文档行尾，mode="edit" 实例在用；仅删新建/查看两个实例） |
+| `packages/editor-plugins/database-er/src/types.ts` | 新增 `DatabaseTableDesignDocumentItem/ListResult`；删引用弹窗相关类型；`locodeResource.moduleId` 改可选 @deprecated |
+| `packages/editor-plugins/database-er/src/document.ts` | `normalizeLocodeResourceRef` 放宽 moduleId 可选 |
+| `packages/editor-plugins/database-er/src/styles/er.css` | 新增 `database-sidebar__group-label` |
+| `apps/locode-shell/src/locode/admin-command-bindings.ts` | 删 4 个命令注册；新增 `listTableDesignDocuments / createTableDesignDocument / deleteTableDesignDocument / openTableDesignDocument` 4 个命令注册 |
+| `apps/locode-shell/src/locode/database-resource-host.ts` | 删 4 个编排函数与资源模块编排；`read/writeResourceTableDesign` 走 docId 解析；新增 `listLocodeTableDesignDocumentList / create/deleteLocodeTableDesignDocumentEntry / openLocodeTableDesignDocumentDraft`；孤儿草稿清理保留 docId 键 |
+| `apps/locode-shell/src/locode/database-resources.ts` | 删 §3.3 列出的资源模块函数与 bind/unbind workflow；`read/writeResourceTableDesign` 改 docId 三层寻址；新增 `listLocodeTableDesignDocuments / read/writeLocodeTableDesignDocument / create/deleteLocodeTableDesignDocument` 与 docId 缓存 |
+| `apps/locode-shell/src/locode/application.ts` | 删 `ensureLocodeInternalModules` 的 resource kind；`getLocodeResourceModuleId` @deprecated 保留（backend-vfs 存量模块隐藏判断在用） |
+| `apps/locode-shell/src/locode/README.database-resource-loading.md` | 更新：§1 新旧关联方式并存边界、§3.3 三层寻址时序图、§3.4 按文档打开 |
+| `packages/editor-plugins/admin/src/components/AdminApplicationView.tsx` | D7：数据库解绑 Popconfirm 加「解除关联将同时删除该数据库的应用级 ER 设计文档」 |
+| 测试 | `database-resources.test.ts` / `database-resource-host.test.ts` / `application.test.ts` 删退役用例、按新端点重写并补三层 resolve/docId 打开用例；`DatabaseSidebarPanel.test.tsx` 重写为文档列表语义（11 用例） |
 
-**前后端同批发布**（沿用文档重构的既定原则）：旧「前端建模块」代码删除与后端「建文档」逻辑上线同一次提交窗口，无重叠期；迁移 SQL 先于前端发版执行。
-
----
-
-## 5. 实施步骤
-
-**阶段 0 — 后端收口（约 0.5-1 天）**
-1. `ApplicationResourcesManagerImpl` 绑定建文档 + 解绑删文档 + asDefault 补齐；javadoc 同步；单测补齐。
-2. 验证：`mvn test -DskipTests=false`（application 相关用例）。
-
-**阶段 1 — 存量迁移（约 0.5 天，含演练）**
-3. 编写 `p10_migrate_resource_module_documents.sql`（迁移 + 补建 + 删模块），测试库演练并按 §3.6 检查清单核对。
-
-**阶段 2 — IDE 退役旧机制 + 面板文档化（约 2 天，前后端同批）**
-4. 删除 §3.3 全部入口与函数；`database-resources.ts` 读写改 docId 寻址。
-5. `DatabaseSidebarPanel` 改文档列表（应用级/模块级分组）、打开/保存/新建/删除/重命名交互、高亮改 docId；store 键改造。
-6. `database-resource-host.ts` 打开链路改造（文档→resourceId→资源上下文；模块级文档降级为纯 ER 编辑）。
-7. 测试同步：删过时用例、补文档列表/打开/保存用例；`pnpm lint && pnpm test`。
-
-**阶段 3 — 收尾（约 0.5 天）**
-8. `README.database-resource-loading.md` 更新；管理页面解绑提示文案（D7 通过后）。
-9. 全量回归：后端 `mvn test -DskipTests=false`；前端 locode-shell / database-er / dictionary / admin 各包测试。
-
-**总工作量评估：约 3-4 人日**（后端 1 + 前端 2 + 迁移演练 0.5-1）。
+**store 未改造**：`useDatabaseErStore` 文档键仍为 fileId（AI context 草稿），docId 主键化留待画布重构（§3.4）。
 
 ---
 
-## 6. 决策点（待确认）
+## 5. 实施步骤（实际执行情况）
 
-| # | 问题 | 推荐 | 备选 |
-|---|---|---|---|
-| D1 | 存量资源模块处置 | **迁移**：资源模块文档升级为应用级 + 删资源模块与 `{appId}_db`（模块树干净、语义统一） | 保留存量模块级文档（面板也能列出），仅新绑定走应用级——`{appId}_db` 永久残留 |
-| D2 | 同名数据库的 DOC_NAME 冲突 | 绑定建文档时若 DOC_NAME 已被**其他 resourceId** 占用，自动用 `serviceName(serviceId)` 兜底；docContent.resourceId 为权威关联 | 直接报错要求管理员先改资源名 |
-| D3 | 模块级文档在数据库面板的能力边界 | 仅 ER 图编辑（tables/relations/布局）；扫描物理库/差异对比/发布等资源依赖操作仅对应用级文档（有 resourceId 且在绑定列表）开放 | 为模块级文档引入「选库关联」能力（复杂度高，建议二期） |
-| D4 | 面板形态 | **单列表按层级分组**（应用级=数据库设计 / 模块级=模块设计），资源操作（编辑连接、扫描）挂应用级行尾 | 双分组（资源组+文档组）；或纯文档列表不含任何资源操作（编辑连接完全归管理页面） |
-| D5 | IDE 是否提供文档新建/删除/重命名 | 提供（`POST/DELETE /app/document` + docName 更新）——文档是开发者设计资产，与资源绑定（管理员职责）正交 | 不提供，文档只能由绑定/解绑产生（少了自由设计空间） |
-| D6 | asDefault（默认库）语义 | 后端 `configureApplicationResources` 补齐：应用首个绑定的数据库资源 `asDefault='T'`（对齐原 IDE workflow；后端目前无消费方，但保持数据语义完整，成本一行） | 不补，字段自然全部为 'F'，未来需要时再说 |
-| D7 | 管理页面解绑提示 | 增加：「解除关联将同时删除该数据库的应用级 ER 设计文档」（后端即将级联删文档，UI 需告知） | 不加提示（与现状 IDE 解绑行为一致，但管理页管理员可能不知情） |
-| D8 | 文档 type 常量 `database-er-module-table-design` | 沿用（无读取判断逻辑，改名无收益有迁移成本） | 改为 `database-er-table-design`（名称更准确，需同步前端常量与存量 JSON） |
+**阶段 0 — 后端收口** ✅
+1. `ApplicationResourcesManagerImpl` 绑定建文档 + 解绑删文档 + asDefault 补齐；javadoc 同步；单测 9 用例。
+2. 验证：`mvn -pl locode-platform-core test` 791 全过。
+
+**阶段 1 — 存量迁移** ❌ **已撤销**（用户决定：新旧关联方式并存不冲突，存量不迁移；曾编写 p10 SQL 后删除）
+
+**阶段 2 — IDE 退役旧机制 + 面板文档化** ✅
+4. 删除 §3.3 全部入口与函数；`database-resources.ts` 读写改 docId 寻址（三层兼容：应用级 resourceId → 模块级 resourceId → docId 直配）。
+5. `DatabaseSidebarPanel` 改文档列表（应用级/模块级分组）、打开/新建/删除交互、高亮支持 docId；**store 键未改造**（fileId 保留）；**重命名未实现**（D5 裁剪）。
+6. `database-resource-host.ts` 打开链路改造；**模块级/无资源文档同样可打开**（`openTableDesignDocumentDraft`，docId 草稿定位键——用户验收修正，非降级为只读）。
+7. 测试同步：删过时用例、补文档列表/打开/保存/docId 用例；lint + vitest 全绿。
+
+**阶段 3 — 收尾** ✅
+8. `README.database-resource-loading.md` 更新；管理页面解绑提示文案（D7）。
+9. 全量回归：后端 791 / 前端 shell 405 + database-er 188 全过。
 
 ---
 
-## 7. 风险与回归
+## 6. 决策点（最终采纳情况）
 
-| 风险 | 缓解 |
+| # | 问题 | 最终采纳 |
+|---|---|---|
+| D1 | 存量资源模块处置 | **备选方案**：保留存量模块级文档不迁移，仅新绑定走应用级（用户验收后推翻原推荐；读取侧三层兼容使旧文档继续生效） |
+| D2 | 同名数据库的 DOC_NAME 冲突 | 按推荐：DOC_NAME 冲突时 `serviceName(serviceId)` 兜底；docContent.resourceId 为权威关联 |
+| D3 | 模块级文档在数据库面板的能力边界 | **修正**：模块级/无资源文档全功能打开（docId 画布），非降级只读；扫描等资源依赖操作因无资源上下文自然不可用 |
+| D4 | 面板形态 | 按推荐：单列表按层级分组（数据库设计/模块设计），编辑连接挂有资源关联的文档行尾 |
+| D5 | IDE 是否提供文档新建/删除/重命名 | 部分采纳：新建+删除实现；**重命名未做**（后端 PUT 仅更新 content，且改名破坏 resourceId 反查线索） |
+| D6 | asDefault（默认库）语义 | 按推荐：后端补齐，应用首个绑定资源 `asDefault='T'` |
+| D7 | 管理页面解绑提示 | 按推荐：Popconfirm 加「解除关联将同时删除该数据库的应用级 ER 设计文档」 |
+| D8 | 文档 type 常量 `database-er-module-table-design` | 按推荐：沿用 |
+
+---
+
+## 7. 风险与回归（实际处置）
+
+| 风险 | 实际处置 |
 |---|---|
-| 迁移 SQL 重算 DOC_ID 后，用户本地 draft binding / 打开的旧画布指向旧文档 | draft binding 按 serviceId 组织不受影响；文档按 docId 重新打开即可；发版说明提示 |
-| 解绑级联删文档造成设计稿丢失 | D7 提示 + 表结构本体（TableStruct/已发布表）不动，仅丢 ER 画布布局与关系图；如需更强保障可先做「解绑前导出文档」—暂不建议 |
-| IDE 正在编辑的文档被管理员解绑删除，保存时 404 | 前端保存失败统一提示「资源已被管理员解除关联」，画布转本地只读副本（小改动，阶段 2 一并做） |
-| 删除 sync 机制后，绕过正常入口的脏数据（手工建的 `{appId}_{serviceId}` 模块）残留 | 迁移 SQL 第 3/4 条已清理 `{appId}_db` 体系；手工建的其他模块不属于清理范围 |
-| 模块级文档打开的画布兼容性（无 resourceId 的 tableDesign 格式） | `buildSchemaBundleFromModuleTableDesign` 对缺失字段已有空白初始化路径；阶段 2 用真实模块文档回归 |
-| 测试删改量大（database-resources.test.ts 中 bind/unbind/sync 相关） | 属预期删除（被测函数整体退役）；保留并改造读写/发布/扫描用例 |
+| ~~迁移 SQL 重算 DOC_ID 后旧画布指向旧文档~~ | 已随 p10 撤销不存在（存量不迁移） |
+| 解绑级联删文档造成设计稿丢失 | D7 提示已加；表结构本体（TableStruct/已发布表）不动；**注意：级联删除仅针对应用级文档，存量模块级文档解绑时保留** |
+| IDE 正在编辑的文档被管理员解绑删除，保存时 404 | 未做「画布转本地只读副本」：write 侧元组 upsert 兜底使保存自动重建应用级文档，数据不丢 |
+| 删除 sync 机制后脏数据残留 | 不清理（D1 改为不迁移）：存量 `{appId}_{serviceId}` 模块与文档原地保留并继续可用；新绑定不再产生资源模块 |
+| 模块级文档打开的画布兼容性（无 resourceId 格式） | parse 已放宽（resourceId/resourceName/scannedAt 可空）+ docId 画布链路实测回归 |
+| 测试删改量大 | 已完成：删退役用例、按新端点重写，shell 405 / database-er 188 全过 |
 
 ---
 
 ## 8. 执行记录
 
-### 2026-09-09 分析定稿，暂缓实施
+### 2026-09-09 分析定稿（原定暂缓，后于 09-11 实施）
 
 - [x] 两处入口（管理页面 admin 插件 / IDE database-er 插件）绑定、解绑、创建本地数据库链路分析完成，一致性结论见 §1.4。
 - [x] 重构方案（§3）、文件级改动清单（§4）、实施步骤（§5）、8 个决策点（§6）成稿。
-- [ ] **暂缓实施**（用户决定）：资源绑定收口后端、IDE 入口退役、面板文档列表化、p10 存量迁移，待后续页面彻底重构时统一执行。实施前注意：行号基于 2026-09-09 HEAD（feature/ontology），需复核 §3.3/§4 的函数与行号是否漂移。
+- [x] **2026-09-11 已在 master 上全部实施**（见下方执行记录）。
+
+### 2026-09-11 在 master 上执行完毕（阶段 0-3 全部落地）
+
+**阶段 0：后端绑定/解绑收口**
+
+- `ApplicationResourcesManagerImpl.configureApplicationResources` 绑定时自动建应用级 tableDesign 文档（`MODULE_ID=APPLICATION_ID`、`DOC_NAME=serviceName`、`docContent.resourceId` 为权威关联，DOC_ID 按确定性 MD5 元组生成）；解绑时级联删除对应文档；`asDefault` 语义保留。
+- `ApplicationResourcesManager` javadoc 同步；`ApplicationResources.PO` 补 `RES_TYPE_DATA_SERVICE="1"` 常量。
+- 顺手修复 `DataSchemaServiceImpl.mapToFieldType` 单参重载缺失。
+- 新增 `ApplicationResourcesManagerImplTest` 9 用例（绑定建文档/重复绑定幂等/解绑删文档/解绑保留其他资源文档/asDefault 等）。
+
+**阶段 1：p10 存量迁移 SQL**（~~`document/sql/p10_migrate_resource_module_documents.sql`~~——当日稍后按用户决定撤销删除，见下方修正节）
+
+- 0 节预检查（资源模块清单/文档数/DOC_NAME 冲突/同名模块/挂页面 API）→ 1 节 UPDATE 升级存量文档（MODULE_ID 归一应用级、DOC_NAME=MODULE_NAME、JSON_SET 补 resourceId、重算 DOC_ID）→ 2 节 INSERT 补建绑定但无文档的资源 → 3/4 节删除 `{appId}_{serviceId}` 资源模块与空 `{appId}_db` → 演练检查清单。
+
+**阶段 2a：IDE 入口退役与资源模块机制删除**
+
+- 删除 IDE 命令链：`locode.database.bindResource / unbindResource / createAndBindResource / listReferenceableResources`（admin-command-bindings、database-resource-host 编排函数、database-resources API 成员与实现全链删除）。
+- 删除 `ensureLocodeResourceModule` / `syncLocodeDatabaseResourceModules` / `deleteLocodeDatabaseResourceModule` / `listLocodeAllDatabaseResources` 等资源模块函数；`application.ts` 内部模块仅剩 file/flow。
+- 删除 DatabaseResourceReferenceModal 及 5 个配套文件（items/batch/display/transfer + 测试）。
+- `locodeResource.moduleId` 改可选 @deprecated；draft binding（serviceId 组织）不动。
+
+**阶段 2b：文档读写 docId 化**
+
+- `read/writeLocodeDatabaseResourceTableDesign` 接口签名不变，内部走 `resolveApplicationTableDesignDocId`（列表摘要 → 应用级逐份 GET 匹配 `docContent.resourceId` → `Map<{appId}::{resourceId}, docId>` 缓存）；write resolve 不到时按应用级元组 upsert 兜底（命名与后端一致，防保存丢失）。
+- 新增 `listTableDesignDocuments / readTableDesignDocument / createTableDesignDocument / deleteTableDesignDocument` API 与命令 `locode.database.listTableDesignDocuments / createTableDesignDocument / deleteTableDesignDocument`。
+- 命令返回类型定义在插件 `types.ts`（依赖方向 locode-shell → 插件）。
+
+**阶段 2c：面板文档列表化（D4 单列表按层级分组）**
+
+- `DatabaseSidebarPanel` locode 模式渲染文档列表：「数据库设计」（应用级）+「模块设计」（模块级）两组；应用级行点击有 resource 时打开资源画布，行尾保留编辑连接（CreateModal mode="edit" 实例保留）+ 删除文档；~~模块级 v1 只列举，点击提示暂不支持打开~~（该裁剪当日被用户否决，已改为 docId 全功能打开，见下方修正节）。
+- 头部「引用资源」按钮退役，Plus 按钮改为「新建设计文档」（D5：新建=应用级无 resourceId 空白文档；不做重命名）。
+- er.css 新增 `database-sidebar__group-label`。
+
+**阶段 3：收尾**
+
+- D7：admin 插件数据库解绑 Popconfirm 增加 description「解除关联将同时删除该数据库的应用级 ER 设计文档」（字典解绑不加）。
+- `README.database-resource-loading.md`：§1 固定边界补文档/资源关联权威说明；新增 §3.3「tableDesign 文档寻址（docId 化）」时序图与兜底语义。
+- 测试修复与新增：application.test / database-resources.test / database-resource-host.test 删除退役用例并按新端点重写 read/write/兜底 upsert 断言；DatabaseSidebarPanel.test.tsx 重写为文档列表语义（11 用例：分组渲染/打开/模块级提示/加载去重/失败恢复/高亮/新建/删除/取消删除）。
+
+**回归结果**
+
+- 后端：`mvn -pl locode-platform-core test` 791 全过（含新增 9 用例）。
+- 前端：locode-shell vitest 399 全过；database-er vitest 188 全过；admin 插件 tsc 干净。
+- lint：改动文件 0 错误（`security.ts`/`admin-host-adapter.ts`/`admin-validation.ts` 存量问题与本次无关，未动）。
+
+**执行中的裁剪与偏差**
+
+- §3.3 原计划「整删 DatabaseResourceCreateModal.tsx」，按 D4（编辑连接保留挂应用级行尾）保留该文件，仅删除新建（mode 默认）与查看（mode="view"）两个实例。
+- §7 风险表「IDE 正在编辑的文档被管理员解绑删除 → 画布转本地只读副本」未实现：write 侧已有元组 upsert 兜底（保存自动重建文档），提示语待后续真实场景验证后再补。
+- ~~模块级文档打开（需 binding 泛化 + store docId 化）推迟，属画布重构范围~~（当日被用户否决，已实现 docId 全功能打开，见下方修正节；store fileId 键保留未改属画布重构范围）。
+
+### 2026-09-11 用户反馈修正：所有 tableDesign 文档可打开 + p10 迁移撤销
+
+用户验收后两点修正，均已落地：
+
+1. **所有 tableDesign 文档均可打开画布**（此前模块级文档点击提示「暂不支持在 IDE 打开」，与预期不符）：
+   - 打开行为保持与重构前一致，变更的只是文档与应用的关联方式；
+   - 新增命令 `locode.database.openTableDesignDocument({docId})`（host `openLocodeTableDesignDocumentDraft`）：
+     模块级文档、无资源关联的空白设计文档以 **docId 为草稿定位键**打开（伪 resource
+     `{serviceId: docId}`，AI context / draft binding / 保存回写均按 docId 寻址）；
+   - `resolveApplicationTableDesignDocId` 改为三层匹配：**应用级 resourceId（新默认）→
+     模块级 resourceId（存量旧关联）→ docId 直配**；同一资源新旧文档并存时应用级优先；
+   - parse 放宽：`resourceId/resourceName/scannedAt` 允许为空（模块级/空白文档无资源身份）；
+     新建空白文档初始内容补 `format:'unified'` + `scannedAt`，天然可解析；
+   - 资源画布的孤儿 binding 清理保留以 docId 为键的草稿（探测与文档列表两条链路都带保留集）；
+   - 面板：应用级/模块级行统一渲染，有 resource 走资源链路（含编辑连接），无 resource 走 docId 命令；
+     高亮判定支持 docId 键。
+
+2. **p10 存量迁移 SQL 撤销**（`document/sql/p10_migrate_resource_module_documents.sql` 已删除）：
+   新关联方式（应用级文档）与旧关联方式（`{appId}_{serviceId}` 模块下文档）**并存不冲突**，
+   存量数据原地保留、无需迁移；resolve 的模块级兜底使旧文档继续作为对应资源的设计文档生效。
+
+回归：shell vitest 405 全过（+6：三层 resolve/parse 放宽/docId 回写/docId 打开/保存回写/模块级点击）、
+database-er vitest 188 全过（模块级打开用例改写）、tsc 与 lint 干净。
