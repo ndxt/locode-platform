@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { mkdtempSync, readFileSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { generateOntologyTransitionDraft, type OntologyTransitionInput } from '../src/ontologyTransitionDraft.js';
+
+function model(objectId = 'request', actionId = 'approve', to = 'approved'): OntologyTransitionInput {
+  const source = { tableId: 'table-1', serviceId: 'resource-1' };
+  return {
+    ontologyId: 'test-model',
+    objects: [{ id: objectId, key: { properties: ['id'], source }, properties: [
+      { id: 'id', source: { ...source, column: 'record_id' } },
+      { id: 'status', source: { ...source, column: 'record_status' } },
+    ] }],
+    lifecycles: [{ id: 'lifecycle', object: objectId, stateProperty: 'status',
+      states: ['pending', to], transitions: [{ id: 'decision', action: actionId, from: ['pending'], to }] }],
+    actions: [{ id: actionId, target: objectId, kind: 'command',
+      effects: [{ kind: 'state', property: 'status', to }] }],
+  };
+}
+const options = {
+  lifecycleId: 'lifecycle', transitionId: 'decision',
+  binding: { serviceId: 'resource-1', tableId: 'table-1', tableName: 'test_record' },
+  storedKeyExpression: 'loadedRecord.id',
+};
+
+test('approval, rejection and non-approval transitions share a model-driven projection', () => {
+  for (const [object, action, state] of [['request', 'approve', 'approved'], ['request', 'reject', 'rejected'], ['task', 'finish', 'completed']]) {
+    const result = generateOntologyTransitionDraft(model(object, action, state), options);
+    assert.equal(result.config.runParams.targetState, state);
+    assert.equal(result.trace.actionId, action);
+    assert.equal(result.trace.objectId, object);
+    assert.equal(result.runnable, false);
+    assert.equal(result.expectedAffectedRows, 1);
+    assert.equal(result.transactionErrorPolicy, 'rollbackOnError');
+    assert.equal(result.config.isAppendRequestParams, false);
+    assert.ok(result.config.runSql.includes('record_status in (:sourceState0)'));
+  }
+});
+
+test('model changes update bound parameters and trace without interpolating state values into SQL', () => {
+  const original = model();
+  const changed = model('request', 'approve', "approved' OR 1=1 --");
+  const before = generateOntologyTransitionDraft(original, options);
+  const after = generateOntologyTransitionDraft(changed, options);
+  assert.equal(before.config.runSql, after.config.runSql);
+  assert.notEqual(before.trace.to, after.trace.to);
+  assert.equal(after.config.runParams.targetState, "approved' OR 1=1 --");
+  assert.deepEqual(after.config.runParams.objectKey, { __type__: 'variable', value: 'loadedRecord.id' });
+});
+
+test('mismatched effects, read actions, wrong targets and missing candidates cannot generate a fragment', () => {
+  for (const mutate of [
+    (m: OntologyTransitionInput) => { m.actions![0]!.effects![0]!.to = 'rejected'; },
+    (m: OntologyTransitionInput) => { m.actions![0]!.kind = 'query'; },
+    (m: OntologyTransitionInput) => { m.actions![0]!.target = 'other'; },
+    (m: OntologyTransitionInput) => { m.actions = []; },
+    (m: OntologyTransitionInput) => { m.lifecycles = []; },
+    (m: OntologyTransitionInput) => { m.objects[0]!.properties[1]!.source!.tableId = 'drift'; },
+    (m: OntologyTransitionInput) => { m.lifecycles![0]!.transitions[0]!.from = ['unknown']; },
+    (m: OntologyTransitionInput) => { m.lifecycles![0]!.transitions[0]!.from = ['approved']; },
+    (m: OntologyTransitionInput) => { m.objects[0]!.key.properties.push('other'); },
+    (m: OntologyTransitionInput) => { m.objects[0]!.properties[1]!.source!.column = 'record_id'; },
+    (m: OntologyTransitionInput) => { m.actions!.push(m.actions![0]!); },
+  ]) {
+    const input = model(); mutate(input);
+    assert.throws(() => generateOntologyTransitionDraft(input, options));
+  }
+  assert.throws(() => generateOntologyTransitionDraft(model(), {
+    ...options, binding: { ...options.binding, tableName: 'test_record;delete' },
+  }));
+});
+
+test('multiple source states remain separate positional binding candidates', () => {
+  const input = model();
+  input.lifecycles![0]!.states!.push('queued');
+  input.lifecycles![0]!.transitions[0]!.from.push('queued');
+  const before = structuredClone(input);
+  const result = generateOntologyTransitionDraft(input, options);
+  assert.equal(result.config.runParams.sourceState1, 'queued');
+  assert.ok(result.config.runSql.includes(':sourceState0, :sourceState1'));
+  assert.deepEqual(input, before);
+});
+
+test('offline runner records input evidence and refuses to overwrite a reviewed output', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'ontology-transition-'));
+  const input = join(directory, 'model.json');
+  const settings = join(directory, 'options.json');
+  const output = join(directory, 'fragment.json');
+  try {
+    writeFileSync(input, JSON.stringify(model()));
+    writeFileSync(settings, JSON.stringify(options));
+    const run = () => spawnSync(process.execPath,
+      ['--import', 'tsx', 'test/generateOntologyTransitionDraft.ts', input, settings, output],
+      { cwd: fileURLToPath(new URL('../', import.meta.url)), encoding: 'utf8' });
+    const first = run();
+    assert.equal(first.status, 0, first.stderr);
+    const bytes = readFileSync(output, 'utf8');
+    const result = JSON.parse(bytes);
+    assert.match(result.sourceSha256, /^[0-9a-f]{64}$/);
+    assert.match(result.optionsSha256, /^[0-9a-f]{64}$/);
+    assert.equal(result.runnable, false);
+    assert.notEqual(run().status, 0);
+    assert.equal(readFileSync(output, 'utf8'), bytes);
+  } finally {
+    for (const file of [input, settings, output]) {
+      try { unlinkSync(file); } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+    }
+    rmdirSync(directory);
+  }
+});

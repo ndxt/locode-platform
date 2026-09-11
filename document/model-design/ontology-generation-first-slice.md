@@ -188,3 +188,20 @@ UserD 在 Studio 中看到的仍是 M0.1 界面。当前新增成果主要是上
 回归覆盖审批通过/驳回、非审批任务完成、同一审核动作多个显式结果，以及跨对象错绑、借用其他动作目标状态两类反例。CrossArtifactValidatorTest 5、SemanticGraphValidatorTest 1、OntologyCloseoutTest 7，共 13/13 通过。
 
 边界：仅对 canonical actions/lifecycles 声明做一致性核对；不推断未绑定的候选 action intent，不验证动作实际执行效果，不自动注册实现，也不证明工作流与业务库原子性。油料候选仍未形成已发布审批 action，实际办理/回写尚未完成。后续优先补齐候选评审与工件映射证据，避免只在测试生成脚本中硬编码业务规则后声称本体能力完成。
+
+## 14. 生命周期到条件回写片段的通用投影（2026-09-11）
+
+新增 MCP 包内部辅助函数 generateOntologyTransitionDraft，消费 canonical objects/actions/lifecycles 的结构和调用方核查过的表绑定。选择转换后核对动作类型及归属、state effect、源/目标状态、单字段稳定键、列及资源绑定，生成既有 sql-run 的条件更新配置。所有状态值使用绑定参数；业务主键采用调用方指定的已存记录表达式，不拼接请求值或从名称猜测表名。模型中不存在 canonical lifecycle/action 时拒绝生成，不能从油料测试约定推造已发布动作。
+
+输出包含模型/对象/动作/转换及物理绑定溯源、expectedAffectedRows=1、rollbackOnError 要求和待完成项。仅生成回写片段，不包含权限或任务归属验证，不编译其他 effects，也不承诺流程与资源库原子性；runnable 固定 false。暂不支持复合键、自循环转换或需要方言引用的标识符，以免把不完整规则当成完整实现。该函数尚未注册为 MCP 工具或接入编辑器。
+
+离线入口（在 locode-mcp 包目录运行）：
+
+```powershell
+node --import tsx test/generateOntologyTransitionDraft.ts model.json options.json output.json
+node --import tsx --test test/ontologyTransitionDraft.test.ts
+```
+
+options.json 指定 lifecycleId、transitionId、binding（serviceId/tableId/tableName）、storedKeyExpression。输入需先通过 canonical Schema 和调用方权限检查；此入口不是 Schema 或权限服务。输出文件必须不存在，记录原始模型及 options 的 SHA-256，防止覆盖已评审结果。油料候选缺少 canonical 审批 action/lifecycle，因此仍不能通过此入口完成实际审批生成；后续候选评审/绑定是明确依赖。
+
+验证覆盖通过/驳回/普通任务完成、模型变更传播、状态参数化、多源状态、动作错绑/缺失/重复、状态效果冲突、字段绑定漂移和输出防覆盖。5 项 Node 测试、MCP TypeScript 检查通过；没有运行数据库或真实工作流，不作为业务执行验收。目标复盘：本轮开始将测试生成器里的状态回写规律沉淀为通用投影，油料没有成为通用代码中的特例。
