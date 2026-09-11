@@ -1,9 +1,10 @@
 import { GatewayHistoryStore } from '@shenbi/editor-plugin-gateway';
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   createWorkspaceFilesHostAdapter,
   type FilesHostAdapter,
   useDiagnosticStore,
+  connectDebugWorkspace,
 } from '@shenbi/editor-ui';
 import { type VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import { createLocodeDictionaryAdminHostAdapter } from '../features/admin/dictionary-admin-host';
@@ -130,6 +131,27 @@ export function usePreviewPlugins({
         workspaceRef.current.tabManager.subscribe(callback),
       ),
     [gatewayHistoryStore],
+  );
+
+  const debugScope = useMemo(
+    () => ({}),
+    [appMode, workspaceProjectId, vfs, locode?.topUnit, locode?.userCode],
+  );
+  useLayoutEffect(
+    () =>
+      connectDebugWorkspace(
+        debugScope,
+        () =>
+          new Set(
+            workspaceRef.current.tabManager
+              .getTabs()
+              .filter((tab) => tab.kind === 'file')
+              .map((tab) => tab.fileId),
+          ),
+        (callback) => workspaceRef.current.tabManager.subscribe(callback),
+        appMode === 'shell',
+      ),
+    [debugScope, appMode],
   );
 
   const diagnosticFiles = useDiagnosticStore((state) => state.files);

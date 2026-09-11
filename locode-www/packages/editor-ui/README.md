@@ -96,3 +96,9 @@ Gateway 接口上下文不在 `editor-ui` 实现，属于 `packages/editor-plugi
 - 插件协议冻结：[`packages/editor-plugins/api/README.md`](../editor-plugins/api/README.md)
 - 页面 / 接口上下文 Schema 设计：[`docs/active/context-value-schema-design.md`](../../docs/active/context-value-schema-design.md)
 - 跨包冻结结论：[`docs/active/platform-plugin-lifecycle-and-service-freeze.md`](../../docs/active/platform-plugin-lifecycle-and-service-freeze.md)
+
+## 调试数据生命周期
+
+宿主用 `connectDebugWorkspace` 绑定工作区和打开文件集合，关闭释放执行数据、拒绝迟到回调。
+trace 每文件最多 500 条/8 MiB，请求日志最多 200 条/4 MiB，单条详情 64 KiB，展示数据共享 32 MiB 估算预算。
+预算只限制展示副本；实时状态编辑按需读取完整状态，禁止把截断预览写回业务状态。

@@ -42,6 +42,13 @@ export function PageDebugPanel({ fileId, fileName }: { fileId: string; fileName?
     [entries, selectedEntryId],
   );
 
+  React.useEffect(() => {
+    if (selectedEntryId && !selectedEntry) {
+      setSelectedEntryId(null);
+      setInspectionMode('live');
+    }
+  }, [selectedEntryId, selectedEntry]);
+
   const activeSnapshot =
     inspectionMode === 'history' && selectedEntry
       ? ({
@@ -54,12 +61,21 @@ export function PageDebugPanel({ fileId, fileName }: { fileId: string; fileName?
 
   // i18n
   const titleText = i18n.t('console.pageDebug.title', { ns: 'editorUi', defaultValue: 'Debug' });
-  const continueText = i18n.t('console.pageDebug.continue', { ns: 'editorUi', defaultValue: 'Continue' });
-  const stepOverText = i18n.t('console.pageDebug.stepOver', { ns: 'editorUi', defaultValue: 'Step Over' });
+  const continueText = i18n.t('console.pageDebug.continue', {
+    ns: 'editorUi',
+    defaultValue: 'Continue',
+  });
+  const stepOverText = i18n.t('console.pageDebug.stepOver', {
+    ns: 'editorUi',
+    defaultValue: 'Step Over',
+  });
   const clearText = i18n.t('console.pageDebug.clear', { ns: 'editorUi', defaultValue: 'Clear' });
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-bg-canvas text-[12px] text-text-primary">
+      {(runtimeSnapshot?.truncated || selectedEntry?.truncated) && (
+        <div role="status">调试详情已按容量限制截断，业务数据保持完整。</div>
+      )}
       {/* ── Header ── */}
       <div className="flex items-center gap-3 border-b border-border-ide bg-bg-panel px-3 py-2">
         <div className="flex items-center gap-2">
@@ -143,9 +159,13 @@ export function PageDebugPanel({ fileId, fileName }: { fileId: string; fileName?
         {/* Left: State Inspector (~320px) */}
         <section className="flex min-h-0 w-[350px] shrink-0 flex-col border-r border-border-ide bg-bg-panel">
           <DebugStateInspector
+            runtimeIdentity={fileState?.runtime}
+            readLiveStateJson={() => usePageDebugStore.getState().readLiveStateJson(fileId)}
             snapshot={activeSnapshot}
             mode={inspectionMode}
-            historyLabel={selectedEntry ? `${selectedEntry.actionType} · ${selectedEntry.actionKey}` : undefined}
+            historyLabel={
+              selectedEntry ? `${selectedEntry.actionType} · ${selectedEntry.actionKey}` : undefined
+            }
             onReturnToLive={handleReturnToLive}
             onApplyState={(text) => applyStateJson(fileId, text)}
             onRefresh={() => refreshRuntimeSnapshot(fileId)}
@@ -154,25 +174,19 @@ export function PageDebugPanel({ fileId, fileName }: { fileId: string; fileName?
 
         {/* Right: Timeline (Flexible) */}
         <section className="flex min-h-0 flex-1 flex-col bg-bg-canvas overflow-hidden">
-           <DebugTimeline
-             entries={entries}
-             selectedEntryId={selectedEntryId}
-             onSelectEntry={handleSelectEntry}
-           />
+          <DebugTimeline
+            entries={entries}
+            selectedEntryId={selectedEntryId}
+            onSelectEntry={handleSelectEntry}
+          />
         </section>
       </div>
 
       {isParamsModalOpen && (
-        <PageDebugParamsModal
-          fileId={fileId}
-          onClose={() => setIsParamsModalOpen(false)}
-        />
+        <PageDebugParamsModal fileId={fileId} onClose={() => setIsParamsModalOpen(false)} />
       )}
       {isMethodRunnerOpen && (
-        <DebugMethodRunner
-          fileId={fileId}
-          onClose={() => setIsMethodRunnerOpen(false)}
-        />
+        <DebugMethodRunner fileId={fileId} onClose={() => setIsMethodRunnerOpen(false)} />
       )}
     </div>
   );

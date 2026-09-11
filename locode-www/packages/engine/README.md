@@ -88,3 +88,8 @@ Ant Design 原生月份格。设计态重复日期格只允许一个模板实例
 但生命周期、自动数据源和 watcher 不执行。嵌套 Model 同样遵守该边界。
 `ShenbiPage.fileId` 可传入真实 VFS ID（省略时使用 schema.id），内部上下文通过
 `modelFileChain` 传播祖先引用链。循环引用在加载前终止，最多允许 32 层嵌套；兄弟节点可复用同一文件。
+
+## 调试采集预算
+
+`captureDebugValue` 在复制时限制展示数据的体积、层级、集合及字符串长度，不调用业务对象的 getter/toJSON。
+动作调试支持执行代次取消；未匹配 console 日志的动作不构造日志快照或响应副本。

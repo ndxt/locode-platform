@@ -1,3 +1,4 @@
+import { getDebugFileGeneration, isDebugGenerationCurrent } from '@shenbi/editor-ui';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { useExecutionStore, useRuntimeLogStore, type GatewayDebugTarget } from '@shenbi/editor-ui';
@@ -198,6 +199,7 @@ export function GatewayEditor({
 
       executionStore.startExecution(debugTarget);
 
+      const debugGeneration = getDebugFileGeneration(activeLogFileId);
       void (async () => {
         try {
           const currentDocument = applyGatewayMetaToDocument(history.document);
@@ -257,6 +259,7 @@ export function GatewayEditor({
                 const runtime = createGatewayRuntime(currentDocument as any);
                 return runtime.execute(req as any, executionStore.runTargetNodeId || undefined);
               })();
+          if (!isDebugGenerationCurrent(activeLogFileId, debugGeneration)) return;
           executionStore.setExecutionResult(res as any, debugTarget);
           recordGatewayExecutionResult(activeLogFileId, res as any, {
             gatewayFileId: activeLogFileId,
@@ -277,6 +280,7 @@ export function GatewayEditor({
             logs: [],
             duration: 0,
           };
+          if (!isDebugGenerationCurrent(activeLogFileId, debugGeneration)) return;
           executionStore.setExecutionResult(errorResult as any, debugTarget);
           recordGatewayExecutionResult(activeLogFileId, errorResult as any, {
             gatewayFileId: activeLogFileId,

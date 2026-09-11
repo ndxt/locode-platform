@@ -13,6 +13,7 @@ import { ResizableSplitPane } from './ResizableSplitPane';
 export function ExecutionOutput() {
   const {
     lastResult,
+    resultTruncated,
     isRunning,
     debugTarget,
     debugDraft,
@@ -99,6 +100,7 @@ export function ExecutionOutput() {
             {!lastResult && !isRunning && (
               <span className="shrink-0 text-[11px] text-text-muted">等待执行</span>
             )}
+            {resultTruncated && <div role="status">调试响应已截断，业务响应保持完整。</div>}
             {lastResult && (
               <>
                 <div className="flex shrink-0 items-center gap-1.5">

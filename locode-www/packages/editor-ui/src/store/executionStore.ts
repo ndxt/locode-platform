@@ -1,3 +1,5 @@
+import { enforceDebugBudget, registerDebugBudgetSource } from './debug-data-budget';
+import { captureDebugValue } from '@shenbi/engine';
 import { create } from 'zustand';
 import type { GatewayExecutionResult } from '@shenbi/engine';
 import type { ContextValueSchema } from '@shenbi/schema';
@@ -63,6 +65,8 @@ export function getGatewayDebugTargetKey(target: GatewayDebugTarget | null | und
 }
 
 export interface ExecutionState {
+  resultEstimatedBytes: number;
+  resultTruncated: boolean;
   isRunning: boolean;
   lastResult: GatewayExecutionResult | null;
   activeExecutionTargetKey: string;
@@ -98,6 +102,8 @@ export interface ExecutionState {
 }
 
 export const useExecutionStore = create<ExecutionState>((set) => ({
+  resultEstimatedBytes: 0,
+  resultTruncated: false,
   isRunning: false,
   lastResult: null,
   activeExecutionTargetKey: '',
@@ -184,8 +190,17 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
         return {};
       }
 
+      const captured = captureDebugValue(result);
       return {
-        lastResult: result,
+        resultEstimatedBytes: captured.estimatedBytes,
+        resultTruncated: captured.truncated,
+        lastResult: {
+          ...captured.value,
+          status: result.status,
+          duration: result.duration,
+          logs: captured.value.logs ?? [],
+          ...(captured.truncated ? { debugTruncated: true } : {}),
+        },
         isRunning: false,
         activeExecutionTargetKey: '',
         lastResultTargetKey: resultTargetKey,
@@ -206,3 +221,14 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
       showOutput: show !== undefined ? show : !state.showOutput,
     })),
 }));
+
+registerDebugBudgetSource(() => [
+  {
+    bytes: useExecutionStore.getState().lastResult
+      ? useExecutionStore.getState().resultEstimatedBytes
+      : 0,
+    timestamp: Date.now(),
+    remove: () => useExecutionStore.getState().clearResult(),
+  },
+]);
+useExecutionStore.subscribe(enforceDebugBudget);
