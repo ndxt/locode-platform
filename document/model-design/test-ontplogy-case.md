@@ -440,3 +440,14 @@ node --import tsx test/syncOntologyAcceptanceProject.ts --apply # 写入需求�
 开发者 GET `/app/ontology/candidates/TestOnt01/ijMR5mihToOJWwyoEmzkPA?offset=0&limit=50`；MCP 工具 `mcp__locode_ontology__candidates`。返回 `candidates/total/offset/limit/returned/hasMore/nextOffset`；清单不携带候选正文和历史，不自动确认候选。授权检查在读取文档之前完成。分页不是快照，候选变化时重新发现并按单条当前 revision/hash 评审。
 
 定向验证：`mvn -pl locode-platform-core test -DskipTests=false -Dtest=OntologyCandidateManagerTest,OntologyCandidatePersistenceTest,OntologyDocumentWriteGuardTest -B`，4/4；MCP package 下 `node --import tsx --test test/ontology.test.ts test/ontologyTransitionDraft.test.ts`，21/21。以上是本地自动化证据，新增接口尚未计入已运行后台的真实登录验证。
+
+## 本体发布评审迁移（2026-09-11，部署后生效）
+
+旧草稿直接 publish 将返回 `ONT-REV-702`。正确顺序为：
+
+1. GET `/app/ontology/draft/revisions/{app}/{module}`。
+2. POST `/app/ontology/draft/stage/{app}/{module}`，body `{ "expectedRevisions": 上一步结果 }`。
+3. 核对该设计内容后，POST `/app/ontology/draft/approve/{app}/{module}`，body `{ "reviewId": stage返回值, "contentHash": stage返回值, "comment": "具体评审依据" }`。
+4. 再进行 publication-preview 和 publish；warning 确认使用评审完成后的当前 token。
+
+不要让旧测试脚本把自动 stage/approve 当作业务签认。技术集成 fixture 中的批准仅用于测试状态机；真实 TestOnt01 仍按已确认需求和生成内容逐项核对。修改根草稿或任一分组后需重新评审。已有发布版本不需要回填评审回执，历史读取不受影响。

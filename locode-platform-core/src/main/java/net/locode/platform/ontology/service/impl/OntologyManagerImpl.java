@@ -168,7 +168,7 @@ public class OntologyManagerImpl implements OntologyManager {
         }
         access.requireScope(merged, app, moduleId);
         JSONObject revisions = draftStore.getRevisions(applicationId, moduleId);
-        if (!revisions.equals(expectedRevisions)) {
+        if (!OntologyDesignReview.sameRevisions(revisions, expectedRevisions)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-VER-301 草稿修订已变化，请重新读取");
         }
         List<OntologyDiagnostic> diagnostics = ontologyValidationService.validate(merged);
@@ -250,6 +250,9 @@ public class OntologyManagerImpl implements OntologyManager {
         }
         access.requireScope(merged, app, moduleId);
         ontologyId = OntologyIdentity.storageId(app.getTopUnit(), applicationId, moduleId, ontologyId);
+        // Both publish overloads require the same reviewed content and group revisions.
+        // Check before adding publication metadata, which is not part of the reviewed draft.
+        OntologyDesignReview.requireApproved(merged, draftStore.getRevisions(applicationId, moduleId));
         if (ontologyDefineDao.hasLegacyIdentity(applicationId, moduleId, merged.getString("ontologyId"), ontologyId)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "ONT-VER-303 请先执行本体身份迁移，禁止拆分已有发布历史");

@@ -14,6 +14,45 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 
 class OntologyDesignReviewTest {
+    @Test
+    void revisionComparisonSurvivesJsonStorageWithoutCoercingStringsOrIgnoringGroups() {
+        Assertions.assertTrue(OntologyDesignReview.sameRevisions(JSONObject.of("", 1L), JSONObject.of("", 1)));
+        Assertions.assertFalse(OntologyDesignReview.sameRevisions(JSONObject.of("", 1L), JSONObject.of("", "1")));
+        Assertions.assertFalse(OntologyDesignReview.sameRevisions(JSONObject.of("", 1L), JSONObject.of("", 1, "g", 1)));
+        Assertions.assertFalse(OntologyDesignReview.sameRevisions(JSONObject.of("", 1L), JSONObject.of("", 2)));
+    }
+
+    @Test
+    void publishRejectsMissingStagedOrStaleApprovalBeforeWritingPublishedData() {
+        OntologyManagerImpl manager = new OntologyManagerImpl();
+        OntologyAccess access = Mockito.mock(OntologyAccess.class);
+        OntologyDraftStore store = Mockito.mock(OntologyDraftStore.class);
+        net.locode.platform.ontology.dao.OntologyDefineDao definitions =
+                Mockito.mock(net.locode.platform.ontology.dao.OntologyDefineDao.class);
+        ReflectionTestUtils.setField(manager, "access", access);
+        ReflectionTestUtils.setField(manager, "draftStore", store);
+        ReflectionTestUtils.setField(manager, "ontologyDefineDao", definitions);
+        ApplicationInfo app = new ApplicationInfo(); app.setTopUnit("tenant");
+        Mockito.when(access.requireModule("a", "m", true)).thenReturn(app);
+        Mockito.when(access.currentUser()).thenReturn("u");
+        JSONObject model = definition();
+        JSONObject revisions = JSONObject.of("", 1);
+        Mockito.when(store.getMergedDraft("a", "m")).thenReturn(model);
+        Mockito.when(store.getRevisions("a", "m")).thenReturn(revisions);
+        Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u"));
+        JSONObject stage = OntologyDesignReview.stage(model, revisions, "u");
+        model.put(OntologyDesignReview.FIELD, stage);
+        Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u", "warning-token"));
+        model.put(OntologyDesignReview.FIELD, OntologyDesignReview.approve(model, revisions,
+                stage.getString("reviewId"), stage.getString("contentHash"), "u", "checked"));
+        model.put("displayName", "changed after review");
+        Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u", "warning-token"));
+        model.remove("displayName");
+        Mockito.when(store.getRevisions("a", "m")).thenReturn(JSONObject.of("", 1, "group", 1));
+        Assertions.assertThrows(ObjectException.class, () -> manager.publishOntology("a", "m", "u"));
+        Mockito.verifyNoInteractions(definitions);
+    }
+
     private JSONObject definition() {
         return JSONObject.of("ontologyId", "test", "version", JSONObject.of("number", 1, "state", "draft"),
                 "provenance", JSONObject.of("objects", JSONObject.of("request", JSONObject.of("status", "inferred"))));

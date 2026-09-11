@@ -157,6 +157,9 @@ class OntologyStage5IntegrationTest {
                 tx.execute(s -> manager.saveDraft(appId, module, "commands", group, 0, user));
                 var diagnostics = validation.validate(store.getMergedDraft(appId, module));
                 Assertions.assertFalse(validation.hasBlockingError(diagnostics), () -> JSONObject.toJSONString(diagnostics));
+                var stage = tx.execute(s -> manager.stageDraft(appId, module, store.getRevisions(appId, module)));
+                tx.execute(s -> manager.approveDraft(appId, module, stage.getString("reviewId"),
+                        stage.getString("contentHash"), "Integration fixture design reviewed; not a business sign-off"));
                 ObjectException warning = Assertions.assertThrows(ObjectException.class,
                         () -> tx.execute(s -> manager.publishOntology(appId, module, user)));
                 JSONObject receipt = (JSONObject) warning.getObjectData();

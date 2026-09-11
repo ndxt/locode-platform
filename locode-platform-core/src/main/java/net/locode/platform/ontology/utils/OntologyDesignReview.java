@@ -42,7 +42,7 @@ public final class OntologyDesignReview {
         if (receipt == null || !"staged".equals(receipt.getString("status"))
                 || StringUtils.isBlank(reviewId) || !reviewId.equals(receipt.getString("reviewId"))
                 || StringUtils.isBlank(contentHash) || !contentHash.equals(receipt.getString("contentHash"))
-                || !contentHash.equals(hash(definition)) || !revisions.equals(receipt.getJSONObject("draftRevisions"))) {
+                || !contentHash.equals(hash(definition)) || !sameRevisions(revisions, receipt.getJSONObject("draftRevisions"))) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-REV-701 评审记录失效，请重新暂存并评审");
         }
         if (StringUtils.isBlank(comment) || comment.length() > 4000) {
@@ -60,8 +60,15 @@ public final class OntologyDesignReview {
         JSONObject receipt = definition.getJSONObject(FIELD);
         if (receipt == null || !"approved".equals(receipt.getString("status"))
                 || !hash(definition).equals(receipt.getString("contentHash"))
-                || !revisions.equals(receipt.getJSONObject("draftRevisions"))) {
+                || !sameRevisions(revisions, receipt.getJSONObject("draftRevisions"))) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-REV-702 当前草稿尚未完成有效设计评审");
         }
+    }
+
+    /** JSON round trips may turn small Long revisions into Integer values. */
+    public static boolean sameRevisions(JSONObject expected, JSONObject actual) {
+        return expected != null && actual != null
+                && JSONObject.toJSONString(OntologyPublication.canonical(expected))
+                .equals(JSONObject.toJSONString(OntologyPublication.canonical(actual)));
     }
 }

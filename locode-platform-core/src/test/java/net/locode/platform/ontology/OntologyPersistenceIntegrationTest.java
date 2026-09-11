@@ -98,6 +98,11 @@ class OntologyPersistenceIntegrationTest {
                 };
                 Future<Boolean> first = pool.submit(save); Future<Boolean> second = pool.submit(save); start.countDown();
                 assertNotEquals(first.get(120, TimeUnit.SECONDS), second.get(120, TimeUnit.SECONDS));
+                assertThrows(com.centit.support.common.ObjectException.class,
+                        () -> tx.execute(status -> manager.publishOntology("a", "m", "u")));
+                var stage = tx.execute(status -> manager.stageDraft("a", "m", store.getRevisions("a", "m")));
+                tx.execute(status -> manager.approveDraft("a", "m", stage.getString("reviewId"),
+                        stage.getString("contentHash"), "Reviewed test fixture"));
                 Callable<Integer> publish = () -> tx.execute(status -> manager.publishOntology("a", "m", "u").getVersion());
                 Future<Integer> pub1 = pool.submit(publish); Future<Integer> pub2 = pool.submit(publish);
                 assertEquals(Set.of(1, 2), Set.of(pub1.get(120, TimeUnit.SECONDS), pub2.get(120, TimeUnit.SECONDS)));
@@ -115,6 +120,11 @@ class OntologyPersistenceIntegrationTest {
             tx.execute(status -> manager.saveDraft("a", "m", "group", group, 0, "u"));
             tx.execute(status -> manager.saveDraft("a", "m", "group", group, 1, "u"));
             assertEquals(2, store.getRevisions("a", "m").getIntValue("group"));
+            assertThrows(com.centit.support.common.ObjectException.class,
+                    () -> tx.execute(status -> manager.publishOntology("a", "m", "u")));
+            var restaged = tx.execute(status -> manager.stageDraft("a", "m", store.getRevisions("a", "m")));
+            tx.execute(status -> manager.approveDraft("a", "m", restaged.getString("reviewId"),
+                    restaged.getString("contentHash"), "Reviewed changed group fixture"));
             doThrow(new IllegalStateException("injected index failure")).when(dependencies).saveIndexBatch(anyList());
             assertThrows(IllegalStateException.class, () -> tx.execute(status -> manager.publishOntology("a", "m", "u")));
             assertEquals(2, definitions.getLatestPublished(id).getVersion());
