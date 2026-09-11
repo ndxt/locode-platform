@@ -244,6 +244,12 @@ async function executeLocodeArtifactToolInternal(
   if (name === LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME) return await service.getOntologySchema();
   if (name === LOCODE_ONTOLOGY_SCOPE_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
+    if (
+      parsed.moduleId !== undefined &&
+      (typeof parsed.moduleId !== 'string' || !parsed.moduleId.trim())
+    ) {
+      throw new Error('moduleId must be a non-empty string.');
+    }
     const moduleId =
       typeof parsed.moduleId === 'string' && parsed.moduleId.trim()
         ? parsed.moduleId.trim()
@@ -261,7 +267,13 @@ async function executeLocodeArtifactToolInternal(
     if (parsed.keyword !== undefined && typeof parsed.keyword !== 'string') {
       throw new Error('keyword must be a string.');
     }
+    if (parsed.offset !== undefined &&
+        (typeof parsed.offset !== 'number' || !Number.isInteger(parsed.offset) ||
+         parsed.offset < 0 || parsed.offset > 2147483647)) {
+      throw new Error('offset must be an integer between 0 and 2147483647.');
+    }
     return await service.getOntologySummary(parsed.ontologyId.trim(), {
+      ...(typeof parsed.offset === 'number' ? { offset: parsed.offset } : {}),
       ...(typeof parsed.keyword === 'string' && parsed.keyword.trim()
         ? { keyword: parsed.keyword.trim() }
         : {}),

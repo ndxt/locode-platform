@@ -200,6 +200,7 @@ test('all application-scoped MCP tools expose applicationId', () => {
     'skill_list',
     'skill_read',
     'id_generate',
+    'ontology_schema',
   ]);
 
   for (const tool of LOCODE_ARTIFACT_TOOLS) {

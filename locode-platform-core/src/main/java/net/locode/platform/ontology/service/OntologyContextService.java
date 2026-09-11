@@ -48,6 +48,16 @@ public class OntologyContextService {
 
     @Transactional(readOnly = true)
     public JSONObject summary(String ontologyId, String keyword, Integer limit) {
+        return summary(ontologyId, keyword, limit, 0);
+    }
+
+    @Transactional(readOnly = true)
+    public JSONObject summary(String ontologyId, String keyword, Integer limit, Integer offset) {
+        int start = offset == null ? 0 : offset;
+        if (start < 0) {
+            throw new com.centit.support.common.ObjectException(
+                    com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR, "offset 不能小于 0");
+        }
         DefinitionSnapshot snapshot = loadPublishedDefinition(ontologyId);
         JSONObject definition = snapshot == null ? null : snapshot.definition();
         if (definition == null) {
@@ -66,14 +76,11 @@ public class OntologyContextService {
         putMetadata(context, ontologyId, snapshot);
         context.put("displayName", definition.getString("displayName"));
         JSONArray objects = new JSONArray();
-        boolean truncated = false;
+        List<JSONObject> objectItems = new ArrayList<>();
+        List<JSONObject> actionItems = new ArrayList<>();
         for (JSONObject object : visibleObjects) {
             if (!matchedObjects.contains(object.getString("id"))) {
                 continue;
-            }
-            if (objects.size() >= boundedLimit) {
-                truncated = true;
-                break;
             }
             JSONObject item = new JSONObject();
             item.put("id", object.getString("id"));
@@ -83,7 +90,7 @@ public class OntologyContextService {
             item.put("group", object.getString("group"));
             JSONObject key = object.getJSONObject("key");
             item.put("key", key == null ? null : key.getJSONArray("properties"));
-            objects.add(item);
+            objectItems.add(item);
         }
         context.put("objects", objects);
         JSONArray actions = new JSONArray();
@@ -91,10 +98,6 @@ public class OntologyContextService {
             if (!matchesAction(action, search)
                     && !matchedObjects.contains(action.getString("target"))) {
                 continue;
-            }
-            if (objects.size() + actions.size() >= boundedLimit) {
-                truncated = true;
-                break;
             }
             JSONObject item = new JSONObject();
             item.put("id", action.getString("id"));
@@ -104,10 +107,38 @@ public class OntologyContextService {
             item.put("target", action.getString("target"));
             JSONObject security = action.getJSONObject("security");
             item.put("risk", security == null ? null : security.getString("risk"));
-            actions.add(item);
+            actionItems.add(item);
         }
         context.put("actions", actions);
-        context.put("truncated", truncated);
+        int total = objectItems.size() + actionItems.size();
+        context.put("offset", start);
+        context.put("total", total);
+        // Reserve space for pagination metadata. A long ontology label must not block paging.
+        if (responseBytes(context) > 30000) { context.remove("displayName"); }
+        int returned = 0;
+        boolean compacted = false;
+        for (int index = start; index < total && returned < boundedLimit; index++) {
+            boolean isObject = index < objectItems.size();
+            JSONObject item = isObject ? objectItems.get(index) : actionItems.get(index - objectItems.size());
+            JSONArray destination = isObject ? objects : actions;
+            destination.add(item);
+            if (responseBytes(context) > 32000) {
+                destination.remove(destination.size() - 1);
+                if (returned > 0) { break; }
+                // Keep an addressable entry when one description alone exceeds the budget.
+                JSONObject compact = new JSONObject().fluentPut("id", item.get("id"))
+                        .fluentPut("detailsOmitted", true);
+                if (!isObject) { compact.put("target", item.get("target")); }
+                destination.add(compact);
+                compacted = true;
+            }
+            returned++;
+        }
+        boolean hasMore = (long) start + returned < total;
+        context.put("returned", returned);
+        context.put("hasMore", hasMore);
+        if (hasMore) { context.put("nextOffset", start + returned); }
+        context.put("truncated", hasMore || compacted);
         return boundedResponse(context);
     }
 
@@ -142,6 +173,11 @@ public class OntologyContextService {
         JSONObject result = new JSONObject();
         putMetadata(result, ontologyId, snapshot);
         result.put("object", detail);
+        result.put("valueTypes", valueTypesOf(definition, detail));
+        // Definition discovery is not a complete executable generation contract.
+        // This static list does not disclose whether a hidden element exists.
+        result.put("omittedContractSections", List.of("property.computed", "action.parameters",
+                "action.preconditions", "action.effects", "lifecycle.transitions"));
         result.put("links", linksOf(definition, objectId));
         result.put("actions", actionsOf(definition, objectId));
         result.put("lifecycle", lifecycleOf(definition, objectId));
@@ -257,6 +293,10 @@ public class OntologyContextService {
                 cached.dependencyHash());
     }
 
+    private int responseBytes(JSONObject value) {
+        return value.toJSONString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+    }
+
     /** Hard transport budget (32 KiB UTF-8), independent of user-provided description size. */
     private JSONObject boundedResponse(JSONObject result) {
         final int budget = 32768;
@@ -265,7 +305,7 @@ public class OntologyContextService {
             return result;
         }
         result.put("truncated", true);
-        for (String field : new String[]{"neighbors", "actions", "links", "objects"}) {
+        for (String field : new String[]{"neighbors", "actions", "links", "objects", "valueTypes"}) {
             JSONArray items = result.getJSONArray(field);
             while (items != null && !items.isEmpty()) {
                 items.remove(items.size() - 1);
@@ -422,6 +462,32 @@ public class OntologyContextService {
                 if (StringUtils.equals(objectId, link.getString("from"))
                         || StringUtils.equals(objectId, link.getString("to"))) {
                     result.add(link);
+                }
+            }
+        }
+        return result;
+    }
+
+    private JSONArray valueTypesOf(JSONObject definition, JSONObject object) {
+        Set<String> refs = new HashSet<>();
+        JSONArray properties = object.getJSONArray("properties");
+        if (properties != null) {
+            for (JSONObject property : properties.toJavaList(JSONObject.class)) {
+                if (StringUtils.isNotBlank(property.getString("enumRef"))) {
+                    refs.add(property.getString("enumRef"));
+                }
+            }
+        }
+        JSONArray result = new JSONArray();
+        JSONArray types = definition.getJSONArray("valueTypes");
+        if (types != null) {
+            for (JSONObject type : types.toJavaList(JSONObject.class)) {
+                if (refs.contains(type.getString("id")) && !isInferred(definition, "valueTypes", type.getString("id"))) {
+                    JSONObject item = new JSONObject();
+                    for (String field : List.of("id", "type", "values", "format", "unit", "pattern")) {
+                        if (type.containsKey(field)) { item.put(field, type.get(field)); }
+                    }
+                    result.add(item);
                 }
             }
         }

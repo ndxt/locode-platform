@@ -304,7 +304,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME,
     description:
-      'Read the compact summary of a published business ontology (objects with ids/labels/aliases/keys/groups and actions with kind/risk/target). Inferred elements and hide-sensitive properties are excluded. Use this first for intent retrieval before drilling into full/neighborhood.',
+      'Read the compact summary of a published business ontology (objects with ids/labels/aliases/keys/groups and actions with kind/risk/target). Inferred elements and hide-sensitive properties are excluded. Follow nextOffset while hasMore; keep the same keyword and restart if version or caller permissions change. detailsOmitted entries can be explored with full. Use this first before full/neighborhood.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -323,6 +323,12 @@ const LOCODE_BASE_TOOLS: Array<{
           minimum: 1,
           maximum: 200,
           description: 'Combined object/action limit; defaults to 50.',
+        },
+        offset: {
+          type: 'integer',
+          minimum: 0,
+          maximum: 2147483647,
+          description: 'Offset in caller-filtered results (objects then actions); defaults to 0.',
         },
       },
       required: ['ontologyId'],

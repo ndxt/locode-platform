@@ -37,7 +37,7 @@ public class OntologyContextPolicy {
                         || inferred(definition, "properties", id + "." + prop)
                         || !allowedProperty(object, prop, policies, roles)) { continue; }
                 properties.add(pick(property, "id", "displayName", "description", "type", "enumRef",
-                        "sensitive", "source"));
+                        "required", "title", "derived", "constraints", "scale", "unit", "sensitive", "source"));
             }
             JSONObject item = pick(object, "id", "displayName", "description", "aliases", "group");
             item.put("properties", properties);

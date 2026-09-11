@@ -71,6 +71,12 @@ function validate(schema, value, location, errors) {
     validate(resolved, value, location, errors);
     return;
   }
+  for (const branch of schema.allOf || []) validate(branch, value, location, errors);
+  if (schema.if !== undefined) {
+    const conditionErrors = [];
+    validate(schema.if, value, location, conditionErrors);
+    validate(conditionErrors.length ? schema.else : schema.then, value, location, errors);
+  }
   if (schema.const !== undefined && !Object.is(value, schema.const))
     errors.push(`${location}: must equal ${JSON.stringify(schema.const)}`);
   if (schema.enum && !schema.enum.some((item) => Object.is(item, value)))

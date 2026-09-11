@@ -13,6 +13,42 @@ import java.util.ArrayList;
 public final class OntologyPublication {
     private OntologyPublication() { }
 
+    /** Technical publication precheck only; never records semantic approval or changes the input. */
+    public static JSONObject preview(JSONObject definition, List<OntologyDiagnostic> diagnostics, String user) {
+        JSONObject copy = JSONObject.parseObject(definition.toJSONString());
+        List<OntologyDiagnostic> checks = new ArrayList<>(diagnostics);
+        JSONObject result = new JSONObject().fluentPut("kind", "publication-precheck")
+                .fluentPut("scope", copy.getJSONObject("scope"))
+                .fluentPut("draftRevisions", copy.getJSONObject("x-draft-revisions"))
+                .fluentPut("reviewer", user).fluentPut("diagnostics", checks);
+        JSONObject content = JSONObject.parseObject(copy.toJSONString());
+        content.remove("x-publish-review");
+        try {
+            byte[] bytes = JSONObject.toJSONString(canonical(content)).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            result.put("contentHash", java.util.HexFormat.of().formatHex(
+                    java.security.MessageDigest.getInstance("SHA-256").digest(bytes)));
+        } catch (java.security.NoSuchAlgorithmException error) {
+            throw new IllegalStateException("SHA-256 unavailable", error);
+        }
+        try {
+            enforce(copy, checks, null, user);
+            result.put("status", "ready");
+            result.put("requiresWarningConfirmation", false);
+        } catch (ObjectException error) {
+            if (error.getMessage().startsWith("ONT-PUB-601")) {
+                result.put("status", "blocked");
+                result.put("requiresWarningConfirmation", false);
+            } else if (error.getMessage().startsWith("ONT-PUB-602")) {
+                result.put("status", "confirmation-required");
+                result.put("requiresWarningConfirmation", true);
+                result.put("confirmationToken", ((JSONObject) error.getObjectData()).getString("confirmationToken"));
+            } else {
+                throw error;
+            }
+        }
+        return result;
+    }
+
     public static void enforce(JSONObject definition, List<OntologyDiagnostic> diagnostics,
                                String confirmedToken, String user) {
         JSONObject provenance = definition.getJSONObject("provenance");

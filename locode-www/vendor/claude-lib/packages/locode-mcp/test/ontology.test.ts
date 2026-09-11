@@ -64,18 +64,30 @@ test('ontology scope fails closed when neither input nor host provides a module'
   assert.equal(requests, 0);
 });
 
+test('ontology scope rejects malformed explicit modules instead of using the host module', async () => {
+  const { service, requests } = fixture();
+  for (const moduleId of ['', '  ', null, 7, false, [], {}]) {
+    for (const name of [SCOPE, resolveLocodeToolWireName(SCOPE)]) {
+      await assert.rejects(executeLocodeArtifactTool(service, name, { moduleId }), /moduleId/);
+    }
+  }
+  assert.equal(requests.length, 0);
+});
+
 test('ontology summary forwards encoded search and budget, preserving backend metadata', async () => {
   const { service, requests, payload } = fixture();
   const result = await executeLocodeArtifactTool(service, SUMMARY, {
     ontologyId: 'scope/id',
     keyword: '  travel & approval  ',
     limit: 12,
+    offset: 8,
   });
   assert.deepEqual(result, payload);
   assert.equal(requests.length, 1);
   assert.equal(requests[0]?.pathname, '/apis/app/ontology/context/summary/scope%2Fid');
   assert.equal(requests[0]?.searchParams.get('keyword'), 'travel & approval');
   assert.equal(requests[0]?.searchParams.get('limit'), '12');
+  assert.equal(requests[0]?.searchParams.get('offset'), '8');
 });
 
 test('ontology neighborhood forwards depth and limit; omitted options retain defaults', async () => {
@@ -98,6 +110,11 @@ test('ontology neighborhood forwards depth and limit; omitted options retain def
 
 test('invalid ontology options are rejected before network access', async () => {
   const { service, requests } = fixture();
+  for (const offset of [-1, 0.5, '2', null, 2147483648]) {
+    await assert.rejects(
+      executeLocodeArtifactTool(service, SUMMARY, { ontologyId: 'id', offset }), /offset/,
+    );
+  }
   for (const limit of [0, -1, 201, 1.5, '10', null]) {
     await assert.rejects(
       executeLocodeArtifactTool(service, SUMMARY, { ontologyId: 'id', limit }),
@@ -132,6 +149,7 @@ test('ontology discovery schemas advertise the supported options', () => {
   const neighborhoodSchema = neighborhood.inputSchema as { properties: Record<string, unknown> };
   assert.ok(summarySchema.properties.keyword);
   assert.ok(summarySchema.properties.limit);
+  assert.ok(summarySchema.properties.offset);
   assert.ok(neighborhoodSchema.properties.depth);
   assert.ok(neighborhoodSchema.properties.limit);
 });

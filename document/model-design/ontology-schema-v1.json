@@ -183,6 +183,8 @@
           ]
         },
         "enumRef": { "type": "string", "description": "引用 valueTypes[].id（type=enum 时必填）" },
+        "scale": { "type": "integer", "minimum": 0, "maximum": 18, "description": "数值允许的小数位数；不是总位数。省略表示未确定，不默认为金额精度" },
+        "unit": { "type": "string", "minLength": 1, "description": "业务计量单位；不自动转换或推断币种" },
         "required": { "type": "boolean", "default": false },
         "title": { "type": "boolean", "description": "是否对象标题属性" },
         "sensitive": {
@@ -212,6 +214,7 @@
           "items": { "$ref": "#/$defs/constraint" }
         }
       },
+      "allOf": [{"if": {"required": ["scale"]}, "then": {"properties": {"type": {"enum": ["integer", "number", "money"]}}}}, {"if": {"properties": {"type": {"const": "integer"}}, "required": ["type"]}, "then": {"properties": {"scale": {"const": 0}}}}],
       "patternProperties": { "^x-": {} }, "additionalProperties": false
     },
     "valueType": {

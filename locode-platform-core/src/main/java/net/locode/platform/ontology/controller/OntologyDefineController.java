@@ -76,6 +76,17 @@ public class OntologyDefineController extends BaseController {
     @Autowired
     private net.locode.platform.ontology.service.OntologyAccess access;
 
+    @Operation(summary = "发布前技术检查", description = "开发者查看阻断诊断、分组修订和 warning 确认信息；"
+            + "不修改草稿、不代表业务批准，发布时仍重新校验")
+    @PostMapping("/draft/publication-preview/{applicationId}/{moduleId}")
+    @WrapUpResponseBody
+    public JSONObject previewPublication(@PathVariable String applicationId, @PathVariable String moduleId,
+                                        HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        checkModulePower(applicationId, moduleId, currentUser, true);
+        return ontologyManager.previewPublication(applicationId, moduleId);
+    }
+
     @Operation(summary = "逆向建模向导预览", description = "表结构候选 + 生命周期骨架 + 编译检查 + "
             + "API/页面存量清单（全部 inferred 候选，不写草稿）")
     @PostMapping("/reverse/preview/{applicationId}/{moduleId}")
@@ -111,9 +122,10 @@ public class OntologyDefineController extends BaseController {
             @Parameter(description = "本体ID", required = true) @PathVariable String ontologyId,
             @Parameter(description = "关键词过滤（对象/动作）") @RequestParam(required = false) String keyword,
             @Parameter(description = "最大记录数，服务端上限 200") @RequestParam(required = false) Integer limit,
+            @Parameter(description = "过滤后对象及动作的起始位置，默认 0") @RequestParam(required = false) Integer offset,
             HttpServletRequest request) {
         OntologyDefine definition = checkPublishedReadable(ontologyId, request);
-        return definition == null ? null : ontologyContextService.summary(ontologyId, keyword, limit);
+        return definition == null ? null : ontologyContextService.summary(ontologyId, keyword, limit, offset);
     }
 
     @Operation(summary = "发现模块本体", description = "列出当前应用模块范围内每个本体的最新已发布版本，"

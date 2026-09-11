@@ -463,7 +463,7 @@ export class LocodeArtifactService {
   /** 本体紧凑摘要（对象/动作），供 AI 意图检索 */
   async getOntologySummary(
     ontologyId: string,
-    options: { keyword?: string; limit?: number } = {},
+    options: { keyword?: string; limit?: number; offset?: number } = {},
   ): Promise<unknown> {
     return await this.client.request(
       `/app/ontology/context/summary/${encodeURIComponent(ontologyId)}`,

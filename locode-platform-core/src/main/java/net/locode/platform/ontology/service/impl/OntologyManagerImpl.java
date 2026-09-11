@@ -124,6 +124,38 @@ public class OntologyManagerImpl implements OntologyManager {
      * 发布：合并草稿 → 快照（版本递增、不可变）→ 重建三张索引，同事务
      */
     @Override
+    @Transactional(readOnly = true)
+    public JSONObject previewPublication(String applicationId, String moduleId) {
+        var app = access.requireModule(applicationId, moduleId, true);
+        JSONObject revisions = draftStore.getRevisions(applicationId, moduleId);
+        JSONObject draft = draftStore.getMergedDraft(applicationId, moduleId);
+        if (draft == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未找到模块本体草稿");
+        }
+        JSONObject merged = JSONObject.parseObject(draft.toJSONString());
+        access.requireScope(merged, app, moduleId);
+        List<OntologyDiagnostic> diagnostics = new ArrayList<>(ontologyValidationService.validate(merged));
+        if (!(merged.get("objects") instanceof JSONArray objects) || objects.isEmpty()) {
+            diagnostics.add(new OntologyDiagnostic("error", "ONT-PUB-601", "objects",
+                    "本体定义缺少对象（objects 为空）", "OntologyManager"));
+        }
+        if (!ontologyValidationService.hasBlockingError(diagnostics)) {
+            diagnostics.addAll(driftDetector.detectSnapshot(applicationId, moduleId, merged));
+        }
+        String slug = merged.getString("ontologyId");
+        if (StringUtils.isNotBlank(slug) && ontologyDefineDao.hasLegacyIdentity(applicationId, moduleId, slug,
+                OntologyIdentity.storageId(app.getTopUnit(), applicationId, moduleId, slug))) {
+            diagnostics.add(new OntologyDiagnostic("error", "ONT-VER-303", "ontologyId",
+                    "请先执行本体身份迁移，禁止拆分已有发布历史", "OntologyManager"));
+        }
+        if (!revisions.equals(draftStore.getRevisions(applicationId, moduleId))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-VER-301 草稿已变化，请重新检查");
+        }
+        merged.put("x-draft-revisions", revisions);
+        return OntologyPublication.preview(merged, diagnostics, access.currentUser());
+    }
+
+    @Override
     public OntologyDefine publishOntology(String applicationId, String moduleId, String userCode) {
         return publishOntology(applicationId, moduleId, userCode, null);
     }
