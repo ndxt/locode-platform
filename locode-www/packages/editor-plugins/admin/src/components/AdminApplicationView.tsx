@@ -61,7 +61,7 @@ import { ResizableSplitPane } from '@shenbi/editor-ui';
 import centitIcon from '../assets/centit_icon.png';
 import '../styles/admin-view.css';
 
-const EMPTY_FILTERS: AdminApplicationFilters = { appName: '' };
+const EMPTY_FILTERS: AdminApplicationFilters = { appName: '', involved: true };
 const DEFAULT_PAGE_SIZE = 20;
 const INITIAL_PAGINATION: AdminListPaginationState = {
   current: 1,
@@ -249,7 +249,11 @@ function isApplicationLocalFileDatabase(row: AdminApplicationResourceRow): boole
 }
 
 function buildListQuery(filters: AdminApplicationFilters): Record<string, string> {
-  return filters.appName.trim() ? { appName: filters.appName.trim() } : {};
+  const query: Record<string, string> = { involved: String(filters.involved) };
+  if (filters.appName.trim()) {
+    query.appName = filters.appName.trim();
+  }
+  return query;
 }
 
 function normalizeUploadFile(payload: unknown, fallbackName: string): UploadFile | undefined {
@@ -457,7 +461,7 @@ export function AdminApplicationView({
           },
         });
         if (!result.ok) {
-          notifyWarning(result.reason ?? '我的应用列表读取失败。');
+          notifyWarning(result.reason ?? '应用列表读取失败。');
           setApplications([]);
           setTotal(0);
           setSelectedId('');
@@ -480,7 +484,7 @@ export function AdminApplicationView({
         });
         listLoadedKeyRef.current = requestKey;
       } catch (error) {
-        notifyError(error instanceof Error ? error.message : '我的应用列表读取失败。');
+        notifyError(error instanceof Error ? error.message : '应用列表读取失败。');
       } finally {
         if (listInFlightKeyRef.current === requestKey) {
           listInFlightKeyRef.current = '';
@@ -654,10 +658,7 @@ export function AdminApplicationView({
   }, []);
 
   const openApplicationUrl = useCallback(
-    async (
-      action: 'preview' | 'openIde' | 'openDocuments',
-      application: AdminApplicationRow,
-    ) => {
+    async (action: 'preview' | 'openIde' | 'openDocuments', application: AdminApplicationRow) => {
       const result = await invoke(action, {
         applicationId: application.applicationId,
         topUnit: application.topUnit,
@@ -665,17 +666,23 @@ export function AdminApplicationView({
       });
       if (!result.ok) {
         const actionLabel =
-          action === 'preview' ? '应用运行地址' : action === 'openIde' ? 'IDE 地址' : '帮助文档地址';
-        notifyWarning(
-          result.reason ?? `${actionLabel}获取失败。`,
-        );
+          action === 'preview'
+            ? '应用运行地址'
+            : action === 'openIde'
+              ? 'IDE 地址'
+              : '帮助文档地址';
+        notifyWarning(result.reason ?? `${actionLabel}获取失败。`);
         return;
       }
       const payload = unwrapPayload(result.data);
       const url = isRecord(payload) ? pickString(payload, 'url') : String(payload ?? '');
       if (!url) {
         const actionLabel =
-          action === 'preview' ? '应用运行地址' : action === 'openIde' ? 'IDE 地址' : '帮助文档地址';
+          action === 'preview'
+            ? '应用运行地址'
+            : action === 'openIde'
+              ? 'IDE 地址'
+              : '帮助文档地址';
         notifyWarning(`${actionLabel}为空。`);
         return;
       }
@@ -697,6 +704,19 @@ export function AdminApplicationView({
     setPagination(INITIAL_PAGINATION);
     void loadApplications(EMPTY_FILTERS, INITIAL_PAGINATION);
   }, [loadApplications]);
+
+  // 勾选/取消"我参与的"立即生效：回到第一页并重新加载列表
+  const toggleInvolved = useCallback(
+    (involved: boolean) => {
+      const nextFilters: AdminApplicationFilters = { ...draftFilters, involved };
+      const nextPagination = { current: 1, pageSize: pagination.pageSize };
+      setDraftFilters(nextFilters);
+      setFilters(nextFilters);
+      setPagination(nextPagination);
+      void loadApplications(nextFilters, nextPagination);
+    },
+    [draftFilters, loadApplications, pagination.pageSize],
+  );
 
   const applicationTableColumns = useMemo<TableColumnsType<AdminApplicationRow>>(
     () => [
@@ -1154,7 +1174,15 @@ export function AdminApplicationView({
   const listPanel = (
     <div className="admin-catalog-list">
       <div className="admin-section-title">
-        <span>我的应用列表</span>
+        <div className="admin-section-title__main">
+          <span>应用列表</span>
+          <Checkbox
+            checked={filters.involved}
+            onChange={(event) => toggleInvolved(event.target.checked)}
+          >
+            我参与的
+          </Checkbox>
+        </div>
         <div className="admin-menu-tools">
           <Tooltip title="新建应用">
             <Button
@@ -1179,7 +1207,12 @@ export function AdminApplicationView({
           size="small"
           placeholder="请输入应用名称"
           value={draftFilters.appName}
-          onChange={(event) => setDraftFilters({ appName: getAdminInputEventValue(event) })}
+          onChange={(event) =>
+            setDraftFilters((previous) => ({
+              ...previous,
+              appName: getAdminInputEventValue(event),
+            }))
+          }
           onPressEnter={applyFilters}
         />
         <div className="admin-params__actions">
@@ -1586,7 +1619,7 @@ export function AdminApplicationView({
                 <Input
                   value={deleteConfirmApplicationId}
                   {...(deleteConfirmApplicationId &&
-                    deleteConfirmApplicationId !== deletePreview.applicationId
+                  deleteConfirmApplicationId !== deletePreview.applicationId
                     ? { status: 'error' as const }
                     : {})}
                   onChange={(event) => setDeleteConfirmApplicationId(event.target.value)}
@@ -1636,33 +1669,33 @@ export function AdminApplicationView({
         <div className="app-pull-modal">
           {pullType === 'database'
             ? databasePageModule && (
-              <AdminDatabaseView
-                viewId="admin.resource.database"
-                pageModule={databasePageModule}
-                pluginContext={pluginContext}
-                runtimeContext={runtimeContext}
-                selectionMode
-                selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
-                disabledServiceIds={serviceRows.map((row) =>
-                  getApplicationResourceId(row, 'database'),
-                )}
-                onSelectionChange={setSelectedPullDatabases}
-              />
-            )
+                <AdminDatabaseView
+                  viewId="admin.resource.database"
+                  pageModule={databasePageModule}
+                  pluginContext={pluginContext}
+                  runtimeContext={runtimeContext}
+                  selectionMode
+                  selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
+                  disabledServiceIds={serviceRows.map((row) =>
+                    getApplicationResourceId(row, 'database'),
+                  )}
+                  onSelectionChange={setSelectedPullDatabases}
+                />
+              )
             : dictionaryPageModule && (
-              <AdminDictionaryView
-                viewId="admin.resource.dictionary"
-                pageModule={dictionaryPageModule}
-                pluginContext={pluginContext}
-                runtimeContext={runtimeContext}
-                selectionMode
-                selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}
-                disabledCatalogIds={dictionaryRows.map((row) =>
-                  getApplicationResourceId(row, 'dictionary'),
-                )}
-                onSelectionChange={setSelectedPullDictionary}
-              />
-            )}
+                <AdminDictionaryView
+                  viewId="admin.resource.dictionary"
+                  pageModule={dictionaryPageModule}
+                  pluginContext={pluginContext}
+                  runtimeContext={runtimeContext}
+                  selectionMode
+                  selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}
+                  disabledCatalogIds={dictionaryRows.map((row) =>
+                    getApplicationResourceId(row, 'dictionary'),
+                  )}
+                  onSelectionChange={setSelectedPullDictionary}
+                />
+              )}
         </div>
       </Modal>
     </section>

@@ -775,6 +775,8 @@ export interface AdminUnitsBlockProps extends Omit<
 
 export interface AdminApplicationFilters {
   appName: string;
+  /** 我参与的：true 时仅列出当前用户在 f_work_group 中的应用 */
+  involved: boolean;
 }
 
 export interface AdminApplicationViewProps {

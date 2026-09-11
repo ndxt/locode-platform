@@ -90,9 +90,11 @@ function supportsApplicationAction(context: AdminHostAdapterContext): boolean {
 
 function buildListQuery(input: AdminListCommandParams): Record<string, unknown> {
   const appName = firstQueryString(input.query, ['appName', 'keyword']);
+  // "我参与的"复选框透传；缺省（旧插件/其它调用方）保持 true 兼容原行为
+  const involved = firstQueryString(input.query, ['involved']) !== 'false';
   return {
     topUnit: input.topUnit,
-    involved: true,
+    involved,
     ...(appName ? { '(like)appName_lk': appName } : {}),
     ...(input.page?.pageNo ? { pageNo: input.page.pageNo } : {}),
     ...(input.page?.pageSize ? { pageSize: input.page.pageSize } : {}),
