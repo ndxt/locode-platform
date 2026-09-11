@@ -470,7 +470,7 @@ export class LocodeArtifactService {
       application,
       modules,
       artifacts,
-      defaultModuleIds: { api: modules.find((module) => module.moduleType === 'C')?.moduleId },
+      defaultModuleIds: { api: `${this.applicationId}_common` },
       skills: [
         'locode',
         'locode-api',
@@ -1109,9 +1109,7 @@ export class LocodeArtifactService {
               ['moduleId'],
             ) ??
             existing?.moduleId ??
-            (artifact.fileType === 'api'
-              ? context?.modules.find((module) => module.moduleType === 'C')?.moduleId
-              : undefined))
+            (artifact.fileType === 'api' ? `${this.applicationId}_common` : undefined))
           : undefined;
       if (artifact.fileType === 'flow' && !moduleId) {
         issues.push({

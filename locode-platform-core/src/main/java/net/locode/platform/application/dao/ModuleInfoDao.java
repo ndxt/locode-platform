@@ -46,8 +46,9 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
         return children != null && !children.isEmpty();
     }
     public ModuleInfo getCommonModule(String applicationId) {
-        return this.getObjectByProperties(CollectionsOpt.createHashMap(
-                "applicationId", applicationId, "moduleType", "C"));
+        ModuleInfo module = this.getObjectById(ModuleInfo.commonModuleId(applicationId));
+        return module != null && applicationId.equals(module.getApplicationId())
+                && "C".equals(module.getModuleType()) ? module : null;
     }
 
     /**

@@ -57,7 +57,7 @@ public class ApplicationController  extends BaseController {
     private WorkGroupManager workGroupManager;
 
     /**
-     * 1. 新增应用（项目）：创建项目、项目组成员、内置模块（应用入口和通用模块）
+     * 1. 新增应用（项目）：创建项目、项目组成员、通用模块
      */
     @Operation(summary = "新增应用", description = "创建新的应用项目，包括项目组成员和内置模块")
     @PostMapping

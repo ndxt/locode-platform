@@ -173,21 +173,35 @@ public class ExchangeManagerImpl implements ExchangeManager {
                 //check moduleId : 这部分代码是一个模式代码，多个模块有点类似但又不完全一样
                 String oldModuleId = moduleInfo.getModuleId();
                 boolean isNew;
-                String newModuleId = moduleInfoDao.findSimilarModule(appId, moduleInfo.getSourceId(), moduleInfo.getModuleName());
-                if (StringUtils.isBlank(newModuleId)) {
-                    String dbAppId = moduleInfoDao.findApplicationId(oldModuleId);
-                    if (StringUtils.isBlank(dbAppId)) { // 不存在不用改变id
-                        isNew = true;
-                        newModuleId = oldModuleId;
-                    } else if (appId.equals(dbAppId)) { // 存在并且在同一个应用中，覆盖，也不用改变id
-                        isNew = false;
-                        newModuleId = oldModuleId;
-                    } else { // 存在在其他应用中，新创建
-                        isNew = true;
-                        newModuleId = UuidOpt.getUuidAsString22();
+                String newModuleId;
+                if ("C".equals(moduleInfo.getModuleType())) {
+                    newModuleId = ModuleInfo.commonModuleId(appId);
+                    ModuleInfo existingCommon = moduleInfoDao.getObjectById(newModuleId);
+                    if (existingCommon != null && (!appId.equals(existingCommon.getApplicationId())
+                            || !"C".equals(existingCommon.getModuleType()))) {
+                        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "通用模块标识被非通用模块占用");
                     }
+                    isNew = existingCommon == null;
                 } else {
-                    isNew = false;
+                    newModuleId = moduleInfoDao.findSimilarModule(appId, moduleInfo.getSourceId(), moduleInfo.getModuleName());
+                    if (StringUtils.isBlank(newModuleId)) {
+                        String dbAppId = moduleInfoDao.findApplicationId(oldModuleId);
+                        if (StringUtils.isBlank(dbAppId)) { // 不存在不用改变id
+                            isNew = true;
+                            newModuleId = oldModuleId;
+                        } else if (appId.equals(dbAppId)) { // 存在并且在同一个应用中，覆盖，也不用改变id
+                            isNew = false;
+                            newModuleId = oldModuleId;
+                        } else { // 存在在其他应用中，新创建
+                            isNew = true;
+                            newModuleId = UuidOpt.getUuidAsString22();
+                        }
+                    } else {
+                        isNew = false;
+                    }
+                    if (ModuleInfo.commonModuleId(appId).equals(newModuleId)) {
+                        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "普通模块不能使用通用模块标识");
+                    }
                 }
                 //end of check
                 moduleInfo.setModuleId(newModuleId);

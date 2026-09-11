@@ -45,6 +45,7 @@ public class ModuleManagerImpl implements ModuleManager {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.611.application_id_blank"));
         }
         if ("C".equals(moduleInfo.getModuleType()) || "A".equals(moduleInfo.getModuleType())
+                || StringUtils.equals(moduleInfo.getModuleId(), ModuleInfo.commonModuleId(moduleInfo.getApplicationId()))
                 || StringUtils.equals(moduleInfo.getModuleId(), moduleInfo.getApplicationId() + "_files")
                 || StringUtils.equals(moduleInfo.getModuleId(), moduleInfo.getApplicationId() + "_flow")) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能创建内部模块；通用模块由应用初始化创建");
@@ -60,7 +61,8 @@ public class ModuleManagerImpl implements ModuleManager {
 
     @Override
     public void deleteModule(ModuleInfo moduleInfo) {
-        if ("C".equals(moduleInfo.getModuleType())) {
+        if ("C".equals(moduleInfo.getModuleType())
+                || StringUtils.equals(moduleInfo.getModuleId(), ModuleInfo.commonModuleId(moduleInfo.getApplicationId()))) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "通用模块不能删除");
         }
         if (moduleInfoDao.hasBusinessDependencies(moduleInfo.getModuleId())) {

@@ -36,9 +36,9 @@
 
 ### R2：清理内部模块后，维持每个应用唯一通用模块
 
-**代码事实：** `ModuleInfoDao.getCommonModule` 只按 applicationId、moduleType=C 查找；但 shell 的 `ensureLocodeInternalModules` 创建 `_files`、`_flow` 时也使用 C。`ApplicationManagerImpl.createDefaultModules` 创建的真正通用模块同样是 C。
+**重构前代码事实：** `ModuleInfoDao.getCommonModule` 只按 applicationId、moduleType=C 查找；但 shell 的 `ensureLocodeInternalModules` 创建 `_files`、`_flow` 时也使用 C。`ApplicationManagerImpl.createDefaultModules` 创建的真正通用模块同样是 C。
 
-**处理结论：** 此项不再需要兼容设计。按用户最新前提，开发库修复引用后删除 `_files`、`_flow`，其他误用 C 的记录按实际用途整理；之后保证每个应用仅一个 C，`getCommonModule` 可以继续按 applicationId + moduleType=C 解析。
+**处理结论：** 此项不再需要兼容设计。按用户最新前提，开发库修复引用后删除 `_files`、`_flow`，其他误用 C 的记录按实际用途整理；之后保证每个应用仅一个 C，通用模块 ID 固定为 `applicationId + "_common"`；`getCommonModule` 按该主键查询并校验所属应用和 C 类型。删除同时检查固定 ID 和 C 类型，普通模块不得占用固定 ID。
 
 不增加 commonModuleId 配置指针、历史别名或查找兜底。后端、shell、MCP、Agent 的创建/保存入口全部停止补建内部模块；正常模块管理也要维持 C 的唯一性。
 

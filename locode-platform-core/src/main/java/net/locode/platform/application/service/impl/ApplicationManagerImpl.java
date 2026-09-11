@@ -139,7 +139,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         applicationInfo.setAppStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE); // 开发中状态
         // 保存应用信息
         applicationInfoDao.saveNewObject(applicationInfo);
-        // 创建内置模块（应用入口和通用模块）
+        // 创建通用模块
         createDefaultModules(applicationInfo.getApplicationId(), currentUser);
         //设置项目经理
         setApplicationManager(applicationInfo, applicationInfo.getProjectManager(), currentUser);
@@ -176,6 +176,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         Date currentTime = DatetimeOpt.currentUtilDate();
         ModuleInfo moduleInfo = new ModuleInfo();
         moduleInfo.setApplicationId(applicationId);
+        moduleInfo.setModuleId(ModuleInfo.commonModuleId(applicationId));
         moduleInfo.setModuleName("通用模块");
         moduleInfo.setModuleType("C");
         moduleInfo.setIsInToolbar(BooleanBaseOpt.ONE_CHAR_FALSE);

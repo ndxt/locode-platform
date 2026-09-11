@@ -3751,6 +3751,7 @@ test('LocodeArtifactService submits unindexed api drafts through workspace upser
       return jsonResponse({ code: 0, data: [] });
     },
   });
+  assert.equal((await service.getContext()).defaultModuleIds.api, 'app1_common');
   const stage = await service.stageArtifacts([{ fileType: 'api', content: apiDoc }]);
   assert.equal(stage.ok, true);
   const result = await service.commitStage(stage.stageId!);

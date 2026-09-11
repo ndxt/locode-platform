@@ -63,9 +63,15 @@ class ModuleManagerImplTest {
     @Test
     void ordinaryModuleCreationCannotReintroduceInternalModules() {
         for (ModuleInfo input : new ModuleInfo[]{module("entry", "A"), module("common", "C"),
-                module("app_files", "O"), module("app_flow", "O")}) {
+                module("app_common", "O"), module("app_files", "O"), module("app_flow", "O")}) {
             Assertions.assertThrows(ObjectException.class, () -> manager.createModule(input, new UserInfo()));
         }
         Mockito.verifyNoInteractions(moduleDao);
     }
+    @Test
+    void fixedCommonIdCannotBeDeletedEvenWhenItsTypeIsIncorrect() {
+        Assertions.assertThrows(ObjectException.class, () -> manager.deleteModule(module("app_common", "O")));
+        Mockito.verifyNoInteractions(moduleDao, powerDao);
+    }
+
 }
