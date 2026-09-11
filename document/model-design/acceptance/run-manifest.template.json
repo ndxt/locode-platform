@@ -1,0 +1,53 @@
+{
+  "formatVersion": 1,
+  "runId": null,
+  "status": "not-prepared",
+  "codeCommit": null,
+  "workingDiffHash": null,
+  "fixtureSha256": null,
+  "accounts": [
+    {
+      "alias": "D",
+      "purpose": "模型和工件开发，不自动授予办理权限",
+      "userCode": null,
+      "verified": false
+    },
+    {
+      "alias": "A",
+      "purpose": "申请人，仅本人业务范围",
+      "userCode": null,
+      "verified": false
+    },
+    {
+      "alias": "B",
+      "purpose": "审批人，仅分配给自己的待办",
+      "userCode": null,
+      "verified": false
+    },
+    {
+      "alias": "U",
+      "purpose": "无权用户，有有效登录但无本场景权限",
+      "userCode": null,
+      "verified": false
+    }
+  ],
+  "resources": {
+    "topUnit": null,
+    "applicationId": null,
+    "moduleId": null,
+    "ontologyId": null,
+    "ontologyVersion": null,
+    "otherApplicationId": null,
+    "otherTenantId": null,
+    "otherTenantApplicationId": null,
+    "noOntologyModuleId": null
+  },
+  "artifacts": [],
+  "evidenceDirectory": null,
+  "cleanup": {
+    "status": "not-started",
+    "ownedResourceIds": [],
+    "retainedEvidence": []
+  },
+  "cases": []
+}

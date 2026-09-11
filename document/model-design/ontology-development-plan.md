@@ -1,5 +1,9 @@
 # Locode 业务本体层详细开发计划
 
+> DEV-01 离线输入进展（2026-09-11）：[验收基线包](./acceptance/README.md)已包含普通业务/已有数据建模模板、精确金额及跨日统计 fixture、账号资源清单和 36 条待执行记录；10 项离线校验回归通过。真实账号/资源仍待准备，不计联合验收通过。下一步推进 DEV-02 的候选与确认依据分离及草稿状态契约。
+
+> 2026-09-11 执行方式更新：采用[本体层 M1～M6 联合验收方案与开发覆盖清单](./ontology-m1-m6-joint-acceptance.md)。先固定需求、主路径和分支用例，连续推进 M3～M6，开发期间保留自动化门禁，最后集中业务验收。具体工作顺序按该方案 DEV-01～09 执行；原任务编号、验收条件和历史记录保留，不能将隔离切片通过等同于全部里程碑完成。
+
 > 2026-09-10 收尾实施更新：[验证结果与剩余门禁](./m1-m2-closeout-results.md)、[接口及迁移契约](./ontology-closeout-api-and-migration.md)。首轮提交 `1e65d51fd` 已推送；第二轮已完成审批工件事实映射及 H2/MySQL 定义服务闭环，业务语义与角色范围见 [确认单](./m0/approval-business-mapping.md)。真实 HTTP/MCP 会话联调已在后续轮次完成；真实业务执行与业务确认仍未完成，尚不宣布全部验收。
 
 > 关联方案：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md)
@@ -844,7 +848,7 @@ ontology.get_impact
 - 进度（2026-09-09，待验证）：locode-mcp 新增 5 个只读工具——`mcp__locode_ontology__summary/full/neighborhood`（已发布版本上下文，经后端 `/app/ontology/context/*`）、`mcp__locode_ontology__validate/drift`（草稿校验与漂移诊断）；工具定义/服务方法/处理器分发齐备，包类型检查通过；既有 17 个失败用例与 HEAD 一致（存量问题，与本次无关）。待办：响应带 ontologyVersion、越权过滤的端到端验证（需运行环境）。
 - 进度（2026-09-11）：增加只读 `ontology_schema`，从 `/app/ontology/meta/schema` 返回服务端实际校验契约；与浏览器 Runtime 使用同一注册表和 handler。MCP/Runtime/脱敏回归 15 项通过，真实登录后工具列表含 6 个本体工具，`ontology_schema` 实际调用成功。上下文响应字段采用后端现有 `version`，不另造 `ontologyVersion`。
 - 进度（2026-09-11，M3 上下文闭合）：新增 `/app/ontology/context/scope/{applicationId}/{moduleId}` 和只读 `ontology_scope`，返回模块内各本体的发布存储 ID、语义 ID、版本及来源依赖 hash。summary/full/neighborhood 统一返回 `ontologyId`、`version`、`sourceVersion`；即使触发 32 KiB 截断也保留这些元数据。Preview 将当前路由的 applicationId/moduleId 注入 Agent，活动文档快照进入会话元数据；外部 MCP 显式传 moduleId。真实脚本以 scope 返回的存储 ID 调 summary，并校验本体版本和来源版本一致。
-- 验证（2026-09-11）：后端上下文/Meta/持久化 8 项通过、1 个未配置 MySQL 分支跳过；MCP 本体和 Runtime 15 项通过；Preview 插件装配 18 项通过；MCP、bridge、Preview 类型检查通过。强制重打包后真实登录 HTTP/MCP 冒烟 `passed=true`，发现 7 个本体工具，scope 与 summary 均返回发布版本 2 及相同来源依赖 hash。草稿 451 条诊断保持不变，未发布或改写业务数据。
+- 验证（2026-09-11）：后端上下文/Meta/持久化共 8 项，7 项通过、1 个未配置 MySQL 分支跳过；MCP 本体和 Runtime 15 项通过；Preview 插件装配 18 项通过；MCP、bridge、Preview 类型检查通过。强制重打包后真实登录 HTTP/MCP 冒烟 `passed=true`，发现 7 个本体工具，scope 与 summary 均返回发布版本 2 及相同来源依赖 hash。草稿 451 条诊断保持不变，未发布或改写业务数据。
 - 安全裁剪补充（2026-09-11）：可见对象属性、对象键、关系、动作实现和生命周期摘要保留 Schema 白名单内的来源绑定，供 full 上下文解释来源版本；被隐藏属性及不可见对象的来源仍随元素整体移除。安全与上下文回归 9 项通过。
 
 ### ONT-M3-004 locode-bridge 工具接入
@@ -2484,6 +2488,8 @@ M3-005 更新（2026-09-11）：新增无第三方运行时依赖的 `validate-o
 
 ### 最终集中验收待办
 
+执行与覆盖矩阵统一见[联合验收方案第 4～8 节](./ontology-m1-m6-joint-acceptance.md)：审批主路径、已有数据统计辅路径及权限/并发/失败等分支映射以下 ACC 项。当前状态不因方案编制而改变；Oracle、451 条诊断处置、业务签认和三个真实需求作为 EXT-01～04 单列。
+
 以下事项不阻塞 M3 的定义检索、工具契约和技能开发，统一放到专门验收阶段执行：
 
 - `ACC-ONTO-001`：使用申请人、审批人两个独立账号验证待办隔离、非办理人提交拒绝和审批职责分离。
@@ -2494,3 +2500,16 @@ M3-005 更新（2026-09-11）：新增无第三方运行时依赖的 `validate-o
 - `ACC-ONTO-006`：由业务负责人签认对象边界、动作语义、角色范围和验收结果。阶段5与隔离流程的技术测试不能替代该签认。
 
 集中验收应保存账号角色、请求标识、版本、终态、拒绝证据和清理结果，但不得在仓库中写入密码、会话 token 或业务敏感明细。
+
+### M3 设计模式工具入口补齐（2026-09-11）
+
+- 修复 Agent 设计模式白名单遗漏本体工具的问题：schema、scope、summary、full、neighborhood、validate、drift 七项工具现在可用于设计模式；沿用只读副作用声明和后端权限检查。
+- `ontology_scope` 仅在调用方未提供 moduleId 时使用宿主模块。显式传入空字符串、空白、null、数字、布尔或对象时立即拒绝，不发起请求，不静默改换检索范围。
+- 回归：MCP 本体/Runtime 16 项、设计模式工具装配 1 项、applicationId 发现契约 1 项通过；MCP 与 bridge 的本地 TypeScript 检查通过。设计模式保留既有工件暂存能力，本次没有增加本体发布或业务执行工具。
+- 本次属于 M3-004 入口修复，不代表真实浏览器 Agent 验收完成。草稿管理与评审发布衔接、固定业务问题集及无本体对照仍按原计划继续；业务验收事项统一保留在 ACC-ONTO 清单。
+
+### M3 摘要分页开发记录（2026-09-11）
+
+`summary` 新增可选 offset（默认 0），HTTP、MCP 和浏览器 Runtime 共用同一契约。响应提供 total、returned、hasMore、nextOffset，基于权限过滤后的对象优先、动作随后顺序续读；不提供隐藏元素计数。达到传输预算时按实际返回条数推进，超长单条保留 id/target 并标记 detailsOmitted，避免跳项或无法前进。跨页须保持相同关键词；发布版本或调用者权限发生变化时从第一页重读，当前不提供跨请求快照锁定。
+
+后端上下文与权限 11 项、MCP/Runtime 16 项测试通过，MCP TypeScript 检查通过。本轮尚未重启后端或进行真实 HTTP 分页验收。scope 列表分页及全量解析的容量优化仍未完成，不能据此认定 M3 的全部容量要求已验收。
