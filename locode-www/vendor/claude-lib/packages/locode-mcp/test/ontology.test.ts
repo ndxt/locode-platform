@@ -64,6 +64,28 @@ test('ontology scope fails closed when neither input nor host provides a module'
   assert.equal(requests, 0);
 });
 
+test('ontology scope forwards pagination for internal and external names and rejects invalid bounds', async () => {
+  const { service, requests } = fixture();
+  for (const name of [SCOPE, resolveLocodeToolWireName(SCOPE)]) {
+    await executeLocodeArtifactTool(service, name, { offset: 50, limit: 25 });
+    assert.equal(requests.at(-1)?.searchParams.get('offset'), '50');
+    assert.equal(requests.at(-1)?.searchParams.get('limit'), '25');
+    const count = requests.length;
+    for (const input of [
+      { offset: -1 },
+      { offset: 1.5 },
+      { offset: '2' },
+      { offset: 2147483648 },
+      { limit: 0 },
+      { limit: 201 },
+      { limit: null },
+    ]) {
+      await assert.rejects(executeLocodeArtifactTool(service, name, input), /offset|limit/);
+    }
+    assert.equal(requests.length, count);
+  }
+});
+
 test('ontology scope rejects malformed explicit modules instead of using the host module', async () => {
   const { service, requests } = fixture();
   for (const moduleId of ['', '  ', null, 7, false, [], {}]) {
@@ -112,7 +134,8 @@ test('invalid ontology options are rejected before network access', async () => 
   const { service, requests } = fixture();
   for (const offset of [-1, 0.5, '2', null, 2147483648]) {
     await assert.rejects(
-      executeLocodeArtifactTool(service, SUMMARY, { ontologyId: 'id', offset }), /offset/,
+      executeLocodeArtifactTool(service, SUMMARY, { ontologyId: 'id', offset }),
+      /offset/,
     );
   }
   for (const limit of [0, -1, 201, 1.5, '10', null]) {

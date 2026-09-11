@@ -257,7 +257,19 @@ async function executeLocodeArtifactToolInternal(
     if (!moduleId) {
       throw new Error('moduleId is required when the host has no current module.');
     }
-    return await service.getOntologyScope(moduleId);
+    if (
+      parsed.offset !== undefined &&
+      (typeof parsed.offset !== 'number' ||
+        !Number.isInteger(parsed.offset) ||
+        parsed.offset < 0 ||
+        parsed.offset > 2147483647)
+    ) {
+      throw new Error('offset must be an integer between 0 and 2147483647.');
+    }
+    return await service.getOntologyScope(moduleId, {
+      ...(typeof parsed.offset === 'number' ? { offset: parsed.offset } : {}),
+      ...ontologyIntegerOption(parsed, 'limit', 200),
+    });
   }
   if (name === LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
@@ -267,9 +279,13 @@ async function executeLocodeArtifactToolInternal(
     if (parsed.keyword !== undefined && typeof parsed.keyword !== 'string') {
       throw new Error('keyword must be a string.');
     }
-    if (parsed.offset !== undefined &&
-        (typeof parsed.offset !== 'number' || !Number.isInteger(parsed.offset) ||
-         parsed.offset < 0 || parsed.offset > 2147483647)) {
+    if (
+      parsed.offset !== undefined &&
+      (typeof parsed.offset !== 'number' ||
+        !Number.isInteger(parsed.offset) ||
+        parsed.offset < 0 ||
+        parsed.offset > 2147483647)
+    ) {
       throw new Error('offset must be an integer between 0 and 2147483647.');
     }
     return await service.getOntologySummary(parsed.ontologyId.trim(), {

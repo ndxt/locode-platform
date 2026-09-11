@@ -454,9 +454,13 @@ export class LocodeArtifactService {
   }
 
   /** 当前应用模块内最新已发布本体，用于解析存储 ontologyId 与版本 */
-  async getOntologyScope(moduleId: string): Promise<unknown> {
+  async getOntologyScope(
+    moduleId: string,
+    options: { offset?: number; limit?: number } = {},
+  ): Promise<unknown> {
     return await this.client.request(
       `/app/ontology/context/scope/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}`,
+      { query: options },
     );
   }
 

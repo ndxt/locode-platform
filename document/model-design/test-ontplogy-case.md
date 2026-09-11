@@ -377,6 +377,8 @@ mvn -pl locode-platform-core '-Dtest=OilOutboundSubmitProjectionTest' '-DskipTes
 
 ### 条件提交 SQL 回归（2026-09-11 续）
 
+M3 模块发现分页定向回归：仓库根执行 `mvn -pl locode-platform-core '-Dtest=OntologyScopePageTest,OntologyContextServiceTest,OntologySecurityTest' '-DskipTests=false' test -B`；MCP 包执行 `node --import tsx --test test/ontology.test.ts test/runtimeTools.test.ts`。本轮均 17/17 通过。部署后 `/app/ontology/context/scope/{applicationId}/{moduleId}` 可传 offset/limit，按 hasMore/nextOffset 继续读取；默认50，上限200。此处是离线测试结果，不是新接口真实 HTTP 验收。
+
 ```powershell
 mvn -pl locode-platform-core '-Dtest=OilOutboundSubmitProjectionTest,OilOutboundClaimIntegrationTest' '-DskipTests=false' test -B
 ```

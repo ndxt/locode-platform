@@ -22,6 +22,7 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.ontology.po.OntologyDefine;
 import net.locode.platform.ontology.binding.OntologyDriftDetector;
 import net.locode.platform.ontology.service.OntologyContextService;
+import net.locode.platform.ontology.service.OntologyScopePage;
 import net.locode.platform.ontology.service.OntologyImpactService;
 import net.locode.platform.ontology.service.OntologyManager;
 import net.locode.platform.ontology.reverse.ReverseModelingManager;
@@ -135,24 +136,13 @@ public class OntologyDefineController extends BaseController {
     public JSONObject contextScope(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
+            @Parameter(description = "起始位置，默认0") @RequestParam(required = false) Integer offset,
+            @Parameter(description = "每页数量，默认50，上限200") @RequestParam(required = false) Integer limit,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkModulePower(applicationId, moduleId, currentUser, false);
-        JSONArray ontologies = new JSONArray();
-        for (OntologyDefine define : ontologyManager.listLatestPublishedByScope(applicationId, moduleId)) {
-            JSONObject definition = JSONObject.parseObject(define.getDefinitionJson());
-            ontologies.add(new JSONObject()
-                    .fluentPut("ontologyId", define.getOntologyId())
-                    .fluentPut("semanticId", definition.getString("ontologyId"))
-                    .fluentPut("displayName", definition.getString("displayName"))
-                    .fluentPut("version", define.getVersion())
-                    .fluentPut("sourceVersion", new JSONObject()
-                            .fluentPut("dependencyHash", define.getDependencyHash()))
-                    .fluentPut("publishedAt", define.getPublishTime()));
-        }
-        return new JSONObject().fluentPut("applicationId", applicationId)
-                .fluentPut("moduleId", moduleId).fluentPut("ontologies", ontologies)
-                .fluentPut("total", ontologies.size());
+        return OntologyScopePage.build(applicationId, moduleId,
+                ontologyManager.listLatestPublishedByScope(applicationId, moduleId), offset, limit);
     }
 
     @Operation(summary = "对象详情上下文", description = "属性（hide 除外）、关系、关联动作与生命周期")

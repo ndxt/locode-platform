@@ -289,14 +289,17 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ONTOLOGY_SCOPE_TOOL_NAME,
     description:
-      'Discover the latest published ontologies in one application module. Use this before summary when the published storage ontologyId is unknown. Embedded Preview defaults moduleId from the current route.',
+      'Discover the latest published ontologies in one application module. Follow nextOffset while hasMore; stable storage-ID order, default 50 per page. Restart discovery when publications or permissions change; pages are not a snapshot. Use before summary when storage ontologyId is unknown. Embedded Preview defaults moduleId from the current route.',
     inputSchema: {
       type: 'object',
       properties: {
         moduleId: {
           type: 'string',
-          description: 'Business module ID. Optional only when the host provides the current module.',
+          description:
+            'Business module ID. Optional only when the host provides the current module.',
         },
+        offset: { type: 'integer', minimum: 0, maximum: 2147483647 },
+        limit: { type: 'integer', minimum: 1, maximum: 200 },
       },
       additionalProperties: false,
     },
