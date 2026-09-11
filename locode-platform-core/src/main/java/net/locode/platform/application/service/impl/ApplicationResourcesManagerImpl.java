@@ -1,14 +1,21 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import lombok.extern.slf4j.Slf4j;
+import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ApplicationResourcesDao;
+import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
+import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -31,6 +38,9 @@ import java.util.Map;
 @Transactional
 public class ApplicationResourcesManagerImpl implements ApplicationResourcesManager {
 
+    /** tableDesign 文档内容的 type 标识，与前端 database-er 画布写入格式一致 */
+    private static final String TABLE_DESIGN_CONTENT_TYPE = "database-er-module-table-design";
+
     @Autowired
     private ApplicationResourcesDao applicationResourcesDao;
 
@@ -39,6 +49,12 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
 
     @Autowired
     private DataServiceDao dataServiceDao;
+
+    @Autowired
+    private ApplicationDocumentDao applicationDocumentDao;
+
+    @Autowired
+    private ApplicationDocumentManager applicationDocumentManager;
 
     @Override
     public void assertDataServicePower(String serviceId, String userCode) {
@@ -82,7 +98,16 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
         applicationResources.setTopUnit(existingApp.getTopUnit());
         applicationResources.setAllotTime(DatetimeOpt.currentUtilDate());
         applicationResources.setAllotUser(currentUser.getUserCode());
+        // 应用首个绑定的数据库资源自动置为默认库
+        if (ApplicationResources.RES_TYPE_DATA_SERVICE.equals(applicationResources.getResourceType())
+                && !hasDefaultDatabaseResource(applicationResources.getApplicationId())) {
+            applicationResources.setAsDefault(BooleanBaseOpt.ONE_CHAR_TRUE);
+        }
         applicationResourcesDao.saveNewObject(applicationResources);
+        // 绑定数据库资源时确保应用级 tableDesign 文档存在（不再创建资源模块）
+        if (ApplicationResources.RES_TYPE_DATA_SERVICE.equals(applicationResources.getResourceType())) {
+            ensureApplicationTableDesignDocument(applicationResources, currentUser);
+        }
     }
 
     @Override
@@ -94,12 +119,126 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
 
     @Override
     public void deleteApplicationResource(String applicationId, String resourceId){
+        List<ApplicationResources> existing = applicationResourcesDao.listObjectsByProperties(
+                CollectionsOpt.createHashMap("applicationId", applicationId, "resourceId", resourceId));
+        ApplicationResources resources = (existing == null || existing.isEmpty()) ? null : existing.get(0);
         applicationResourcesDao.deleteObjectById(
                 CollectionsOpt.createHashMap("applicationId", applicationId, "resourceId", resourceId));
+        if (resources != null
+                && ApplicationResources.RES_TYPE_DATA_SERVICE.equals(resources.getResourceType())) {
+            deleteApplicationTableDesignDocument(applicationId, resourceId);
+        }
     }
 
     @Override
     public Map<String, Object> getApplicationStatistics(String applicationId) {
         return applicationInfoDao.statApplicationInfo(applicationId);
+    }
+
+    /**
+     * 应用当前是否已有默认库（asDefault='T' 的数据库资源）
+     */
+    private boolean hasDefaultDatabaseResource(String applicationId) {
+        List<ApplicationResources> resources = applicationResourcesDao.listObjectsByProperties(
+                CollectionsOpt.createHashMap("applicationId", applicationId,
+                        "resourceType", ApplicationResources.RES_TYPE_DATA_SERVICE));
+        if (resources == null) {
+            return false;
+        }
+        return resources.stream()
+                .anyMatch(r -> BooleanBaseOpt.ONE_CHAR_TRUE.equalsIgnoreCase(r.getAsDefault()));
+    }
+
+    /**
+     * 绑定数据库资源时确保应用级 tableDesign 文档存在：
+     * 文档挂在应用本身（MODULE_ID = APPLICATION_ID），DOC_NAME 为数据库名，
+     * docContent.resourceId 是资源与文档的权威关联字段，已存在则幂等跳过。
+     * 仅对数据库类型（serviceType='D'）的 DataService 资源建文档。
+     */
+    private void ensureApplicationTableDesignDocument(ApplicationResources resources, UserInfo currentUser) {
+        String applicationId = resources.getApplicationId();
+        String resourceId = resources.getResourceId();
+        DataService dataService = dataServiceDao.getDataServiceById(resourceId);
+        if (dataService == null || !DataService.TYPE_DATABASE.equals(dataService.getServiceType())) {
+            return;
+        }
+        List<ApplicationDocument> documents = applicationDocumentDao.listDocuments(
+                applicationId, applicationId, ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+        if (documents != null) {
+            for (ApplicationDocument document : documents) {
+                if (documentContainsResource(document.getDocContent(), resourceId)) {
+                    return;
+                }
+            }
+        }
+        String resourceName = StringUtils.defaultIfBlank(dataService.getServiceName(), resourceId).trim();
+        // 同应用绑定同名数据库时 DOC_NAME 兜底加资源 ID 后缀，避免确定性主键撞到已有文档
+        String docName = resourceName;
+        if (documents != null && isDocNameUsed(documents, docName)) {
+            docName = resourceName + "(" + resourceId + ")";
+        }
+        applicationDocumentManager.createDocument(applicationId, applicationId,
+                ApplicationDocument.DOC_TYPE_TABLE_DESIGN, docName,
+                buildInitialTableDesignContent(resourceId, resourceName), currentUser.getUserCode());
+    }
+
+    /**
+     * 解绑数据库资源时删除 docContent.resourceId 匹配的应用级 tableDesign 文档。
+     * 业务模块下的 tableDesign 文档不受影响；DataService 资源本体与表结构（TableStruct）保留。
+     */
+    private void deleteApplicationTableDesignDocument(String applicationId, String resourceId) {
+        List<ApplicationDocument> documents = applicationDocumentDao.listDocuments(
+                applicationId, applicationId, ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+        if (documents == null) {
+            return;
+        }
+        for (ApplicationDocument document : documents) {
+            if (documentContainsResource(document.getDocContent(), resourceId)) {
+                applicationDocumentManager.deleteDocument(document.getDocId());
+            }
+        }
+    }
+
+    /**
+     * tableDesign 文档内容是否关联指定资源（docContent.resourceId 匹配，内容异常按无关联处理）
+     */
+    private boolean documentContainsResource(String docContent, String resourceId) {
+        if (StringUtils.isBlank(docContent)) {
+            return false;
+        }
+        try {
+            JSONObject content = JSON.parseObject(docContent);
+            return content != null && StringUtils.equals(content.getString("resourceId"), resourceId);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean isDocNameUsed(List<ApplicationDocument> documents, String docName) {
+        for (ApplicationDocument document : documents) {
+            if (docName.equals(document.getDocName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 数据库资源的初始 tableDesign 文档内容（空 ER 设计，结构与前端 database-er 画布写入格式一致）
+     */
+    private String buildInitialTableDesignContent(String resourceId, String resourceName) {
+        JSONObject content = new JSONObject();
+        content.put("type", TABLE_DESIGN_CONTENT_TYPE);
+        content.put("version", 1);
+        content.put("resourceId", resourceId);
+        content.put("resourceName", resourceName);
+        content.put("tables", new JSONArray());
+        content.put("views", new JSONArray());
+        content.put("relations", new JSONArray());
+        JSONObject graph = new JSONObject();
+        graph.put("nodes", new JSONArray());
+        graph.put("edges", new JSONArray());
+        content.put("graph", graph);
+        return content.toJSONString();
     }
 }
