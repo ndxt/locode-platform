@@ -20,6 +20,7 @@ import java.util.Set;
 public class CrossArtifactValidator {
 
     public static final String CODE_STATE_INVALID = "ONT-SEM-106";
+    public static final String CODE_TRANSITION_ACTION_TARGET = "ONT-SEM-107";
 
     public List<OntologyDiagnostic> validate(JSONObject definition) {
         List<OntologyDiagnostic> diagnostics = new ArrayList<>();
@@ -37,6 +38,7 @@ public class CrossArtifactValidator {
     private void validateLifecycles(JSONObject definition, Map<String, JSONObject> objects,
                                     List<OntologyDiagnostic> diagnostics) {
         JSONArray lifecycles = definition.getJSONArray("lifecycles");
+        Map<String, JSONObject> actions = mapById(definition.getJSONArray("actions"));
         if (lifecycles == null) {
             return;
         }
@@ -45,6 +47,22 @@ public class CrossArtifactValidator {
             String lifecycleId = lifecycle.getString("id");
             String objectId = lifecycle.getString("object");
             JSONObject object = objects.get(objectId);
+            JSONArray actionTransitions = lifecycle.getJSONArray("transitions");
+            if (actionTransitions != null) {
+                for (int j = 0; j < actionTransitions.size(); j++) {
+                    JSONObject transition = actionTransitions.getJSONObject(j);
+                    JSONObject action = actions.get(transition.getString("action"));
+                    // Missing action references are diagnosed by ReferenceValidator.
+                    if (action != null && !StringUtils.equals(objectId, action.getString("target"))) {
+                        diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
+                                CODE_TRANSITION_ACTION_TARGET,
+                                "lifecycles." + lifecycleId + ".transitions[" + j + "].action",
+                                "生命周期转换引用的动作目标 " + action.getString("target")
+                                        + " 与生命周期对象 " + objectId + " 不一致",
+                                "CrossArtifactValidator").addRelated("action", action.getString("id")));
+                    }
+                }
+            }
             Set<String> propertyIds = propertyIds(object);
             String stateProperty = lifecycle.getString("stateProperty");
             if (StringUtils.isNotBlank(stateProperty) && !propertyIds.contains(stateProperty)) {
@@ -146,14 +164,15 @@ public class CrossArtifactValidator {
         }
         for (int i = 0; i < transitions.size(); i++) {
             JSONObject transition = transitions.getJSONObject(i);
-            if (StringUtils.equals(toState, transition.getString("to"))) {
+            if (StringUtils.equals(actionId, transition.getString("action"))
+                    && StringUtils.equals(toState, transition.getString("to"))) {
                 return;
             }
         }
         diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
                 CODE_STATE_INVALID, path + ".to",
                 "动作 " + actionId + " 声明迁移到状态 " + toState
-                        + "，但生命周期中没有对应 transition",
+                        + "，但生命周期中没有由该动作触发且目标状态一致的 transition",
                 "CrossArtifactValidator"));
     }
 
