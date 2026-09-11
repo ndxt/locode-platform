@@ -2,6 +2,7 @@ export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
 export const LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME = 'mcp__locode_ontology__schema';
 export const LOCODE_ONTOLOGY_SCOPE_TOOL_NAME = 'mcp__locode_ontology__scope';
 export const LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME = 'mcp__locode_ontology__candidates';
+export const LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME = 'mcp__locode_ontology__transition_draft';
 export const LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME = 'mcp__locode_ontology__summary';
 export const LOCODE_ONTOLOGY_FULL_TOOL_NAME = 'mcp__locode_ontology__full';
 export const LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME = 'mcp__locode_ontology__neighborhood';
@@ -316,6 +317,32 @@ const LOCODE_BASE_TOOLS: Array<{
         offset: { type: 'integer', minimum: 0, maximum: 2147483647 },
         limit: { type: 'integer', minimum: 1, maximum: 200 },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME,
+    description: 'Generate a conditional DDE state-write fragment from the current approved design and explicitly selected accepted candidates. Developer access required. Binding must come from verified table metadata; storedKeyExpression must reference a previously loaded record. Returns review evidence and blockers. Does not save, publish, execute, approve, authorize an actor, or bind a workflow task; runnable is always false.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        moduleId: { type: 'string', minLength: 1 },
+        lifecycleId: { type: 'string', minLength: 1 },
+        transitionId: { type: 'string', minLength: 1 },
+        binding: {
+          type: 'object',
+          properties: {
+            serviceId: { type: 'string', minLength: 1 },
+            tableId: { type: 'string', minLength: 1 },
+            tableName: { type: 'string', pattern: '^[a-zA-Z_][a-zA-Z0-9_]*$' },
+          },
+          required: ['serviceId', 'tableId', 'tableName'], additionalProperties: false,
+        },
+        storedKeyExpression: { type: 'string', minLength: 1, maxLength: 1024 },
+        candidateIds: { type: 'array', maxItems: 20, uniqueItems: true,
+          items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' } },
+      },
+      required: ['moduleId', 'lifecycleId', 'transitionId', 'binding', 'storedKeyExpression'],
       additionalProperties: false,
     },
   },

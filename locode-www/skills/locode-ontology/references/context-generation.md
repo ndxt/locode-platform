@@ -14,4 +14,10 @@ API generation uses action contracts and property types; DB design compares sour
 
 Missing ontology: continue ordinary artifact design when ontology is optional. Access denied: report the unavailable context and continue only work that does not rely on it. Inferred draft: propose reviewable mappings without claiming published business semantics. Empty search: refine business aliases or inspect an authorized known object; never assume absence from a single bounded result.
 
-The current five tools provide definition discovery and draft diagnostics, not an action execution gateway. Keep business execution and publication as distinct operations with their own permissions and evidence.
+The ontology tools provide definition discovery, draft diagnostics and explicit non-executing generation/preflight. Keep business execution and publication as distinct operations with their own permissions and evidence.
+
+For a reviewed design transition, use `ontology_candidates` to discover candidate IDs and their review status when needed. Select only the relevant accepted action/lifecycle candidates explicitly; do not bulk-select candidates or treat acceptance as publication. Call `ontology_transition_draft` with moduleId, lifecycleId, transitionId, verified storage binding (serviceId/tableId/tableName), storedKeyExpression referencing a loaded record, and optional candidateIds. Both the browser runtime and external MCP use the same handler.
+
+The tool loads the approved design, checks the selected candidates, generates a conditional state update, and rereads review/revision evidence to reject changes observed during generation. It returns designReviewId, designContentHash, draftRevisions, candidateEvidence, trace and blockers. This is not an atomic database snapshot: revalidate metadata and review evidence before integrating or publishing the artifact.
+
+The returned fragment is always `runnable=false`. It does not save files or platform drafts, approve a model, publish an API, execute SQL, check the current workflow task, or grant business authority. Integrate it only into an enclosing graph that authorizes the actor, binds the persisted record to the task, checks affectedRows equals one, and rolls back on error. Record unresolved workflow outcome and cross-resource recovery checks; do not silently remove the blockers.

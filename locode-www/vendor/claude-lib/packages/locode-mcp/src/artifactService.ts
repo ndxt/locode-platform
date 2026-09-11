@@ -505,8 +505,30 @@ export class LocodeArtifactService {
     if (candidates.some((candidate, i) => !candidate || candidate.candidateId !== candidateIds[i]))
       throw new Error('Candidate response identity does not match the requested selection');
     const selection = selectOntologyGenerationCandidates(definition, candidates);
+    const fragment = generateOntologyTransitionDraft(selection.input, options);
+    // These reads are not an atomic snapshot. Reject changes observed during generation;
+    // publication must independently revalidate these receipts and storage bindings.
+    const latest = await this.getOntologyGenerationContext(moduleId) as Record<string, any>;
+    const revisionKey = (value: unknown) => JSON.stringify(
+      Object.entries((value ?? {}) as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)),
+    );
+    if (latest?.contentHash !== context.contentHash ||
+        latest?.definition?.['x-design-review']?.reviewId !== review.reviewId ||
+        latest?.definition?.['x-design-review']?.status !== 'approved' ||
+        revisionKey(latest?.draftRevisions) !== revisionKey(context.draftRevisions)) {
+      throw new Error('Design changed during generation; reload and regenerate');
+    }
+    for (const evidence of selection.candidateEvidence) {
+      const current = await this.client.request(
+        `/app/ontology/candidates/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}/${encodeURIComponent(evidence.candidateId)}`,
+      ) as OntologyGenerationCandidate;
+      if (!current || current.candidateId !== evidence.candidateId || current.revision !== evidence.revision ||
+          current.contentHash !== evidence.contentHash || current.status !== 'accepted') {
+        throw new Error('Candidate changed during generation; reload and regenerate');
+      }
+    }
     return {
-      ...generateOntologyTransitionDraft(selection.input, options),
+      ...fragment,
       candidateEvidence: selection.candidateEvidence,
       designReviewId: review.reviewId,
       designContentHash: context.contentHash,

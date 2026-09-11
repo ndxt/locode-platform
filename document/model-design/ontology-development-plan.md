@@ -2579,3 +2579,11 @@ M3 发布入口已统一调用设计评审检查：无评审、仅 staged、根�
 真实 H2 集成发现并修复了修订号在 JSON 入库前后 Long/Integer 类型不同导致有效评审失效的问题；修订比较保留值与分组一致性，不接受字符串数字。已验证真实草稿保存→评审→发布、并发发布版本分配、分组修改后重审、索引失败事务回滚及来源漂移阻断。设计评审单测5/5，三个 H2 集成场景通过；对应三个外部数据库参数化分支未配置，跳过，不计实库验收。文档通用写入守卫1/1通过。代码尚未部署，真实 HTTP 复验待进行。
 
 部署后调用顺序：保存草稿→读取 revisions→stage(expectedRevisions)→人工核对返回 reviewId/contentHash 对应设计→approve(reviewId/contentHash/comment)→publication-preview→publish（如有 warning 携带当前 token）。修改草稿后从 stage 重新开始。M3 候选迁移、M4 办理与回写及 M5 完整执行仍待完成，尚不进入 M6。
+
+### 2026-09-11 M4 状态转换生成接入 Agent 工具
+
+新增 `mcp__locode_ontology__transition_draft`，将现有通用 lifecycle/action→DDE 条件回写生成器接入内嵌 Agent 与外部 MCP 的共享 handler。输入显式指定模块、生命周期、转换、核对后的存储绑定、已加载对象主键表达式及可选候选 ID；生成源是服务端已评审设计，不使用 Agent 自填的模型正文替代它。
+
+生成后再次读取设计评审/修订及所选候选 revision/hash/status，拒绝生成期间观察到的变化；这不是原子快照，后续集成和发布仍须重新核对。返回设计评审 ID/hash、分组修订、候选依据和语义 trace；不保存、不发布、不执行、不自动审批。`runnable=false` 及办理归属、affectedRows、回滚和跨资源恢复阻断项保留。知识交接说明已更新至本体技能 references/context-generation.md。
+
+定向验证：本体 MCP 13/13、转换生成11/11（包括设计/候选变更故障注入及双端工具名称），TypeScript 类型检查通过。未做真实 Agent 联合验收，M4 完整办理图及 M5 执行仍待推进。本轮未启动 M6。

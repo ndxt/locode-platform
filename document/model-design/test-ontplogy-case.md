@@ -451,3 +451,9 @@ node --import tsx test/syncOntologyAcceptanceProject.ts --apply # 写入需求�
 4. 再进行 publication-preview 和 publish；warning 确认使用评审完成后的当前 token。
 
 不要让旧测试脚本把自动 stage/approve 当作业务签认。技术集成 fixture 中的批准仅用于测试状态机；真实 TestOnt01 仍按已确认需求和生成内容逐项核对。修改根草稿或任一分组后需重新评审。已有发布版本不需要回填评审回执，历史读取不受影响。
+
+## M4 状态转换生成工具（2026-09-11）
+
+`mcp__locode_ontology__transition_draft` 输入：moduleId、lifecycleId、transitionId、binding（serviceId/tableId/tableName）、storedKeyExpression、可选 candidateIds（最多20个且不重复）。必须已有有效设计评审，所选候选须 accepted。结果只包含条件回写片段、评审依据与尚待补齐的执行约束，不会写数据库或发布工件。
+
+定向运行：MCP package 下 `node --import tsx --test test/ontology.test.ts test/ontologyTransitionDraft.test.ts`。最新两组分别13及11项通过；覆盖模拟 HTTP 读上下文、变更拒绝和生成契约，不替代真实会话/业务执行。后端设计评审更新仍需部署后进行真实联合验证。

@@ -7,6 +7,9 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { generateOntologyTransitionDraft, type OntologyTransitionInput } from '../src/ontologyTransitionDraft.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
+import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
+import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
+import { LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME as TRANSITION, resolveLocodeToolWireName } from '../src/toolDefinitions.js';
 import { selectOntologyGenerationCandidates, type OntologyGenerationCandidate } from '../src/ontologyCandidateSelection.js';
 
 function model(objectId = 'request', actionId = 'approve', to = 'approved'): OntologyTransitionInput {
@@ -73,9 +76,71 @@ test('accepted unbound candidates generate a fragment without entering the saved
   assert.equal(result.runnable, false);
   assert.deepEqual(base.actions, []);
   assert.deepEqual(base.lifecycles, []);
-  assert.equal(requests.length, 3);
+  assert.equal(requests.length, 6);
   candidates[0]!.status = 'deferred';
   await assert.rejects(service.generateReviewedOntologyTransition('module', options, ['action', 'lifecycle']));
+});
+
+test('transition tool uses reviewed context through both tool names and rejects malformed input before IO', async () => {
+  let reads = 0;
+  const service = new LocodeArtifactService({ applicationId: 'app', baseUrl: 'https://example.test',
+    fetchImpl: async (_url, init) => {
+      reads++;
+      assert.equal(init?.method ?? 'GET', 'GET');
+      const definition = { ...model(), 'x-design-review': { status: 'approved', reviewId: 'r', contentHash: 'h' } };
+      return new Response(JSON.stringify({ code: 0, data: { kind: 'reviewed-design-generation-context',
+        runnable: false, definition, contentHash: 'h', draftRevisions: { '': 1 } } }),
+      { headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+  for (const name of [TRANSITION, resolveLocodeToolWireName(TRANSITION)]) {
+    const result = await executeLocodeArtifactTool(service, name, { moduleId: 'm', ...options }) as any;
+    assert.equal(result.runnable, false);
+    assert.equal(result.designReviewId, 'r');
+    assert.equal(result.config.runParams.targetState, 'approved');
+  }
+  assert.equal(reads, 4);
+  for (const invalid of [{}, { moduleId: 'm', ...options, binding: null },
+    { moduleId: 'm', ...options, candidateIds: ['a', 'a'] },
+    { moduleId: 'm', ...options, binding: { ...options.binding, tableName: 'x;delete' } }]) {
+    await assert.rejects(executeLocodeArtifactTool(service, TRANSITION, invalid));
+  }
+  assert.equal(reads, 4);
+  const tool = createLocodeArtifactRuntimeTools(service).find(item => item.name === TRANSITION)!;
+  assert.deepEqual(tool.effects, { workspace: 'none', external: 'read' });
+});
+
+test('generation rejects a design revision changed between context reads', async () => {
+  let reads = 0;
+  const service = new LocodeArtifactService({ applicationId: 'app', baseUrl: 'https://example.test',
+    fetchImpl: async () => {
+      reads++;
+      return new Response(JSON.stringify({ code: 0, data: {
+        kind: 'reviewed-design-generation-context', runnable: false, contentHash: 'h',
+        draftRevisions: { '': reads }, definition: { ...model(),
+          'x-design-review': { status: 'approved', reviewId: 'r', contentHash: 'h' } },
+      } }), { headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+  await assert.rejects(service.generateReviewedOntologyTransition('m', options), /changed during generation/);
+});
+
+test('generation rejects a candidate re-reviewed while its fragment is being generated', async () => {
+  const full = model();
+  let candidateReads = 0;
+  const service = new LocodeArtifactService({ applicationId: 'app', baseUrl: 'https://example.test',
+    fetchImpl: async url => {
+      const context = { kind: 'reviewed-design-generation-context', runnable: false, contentHash: 'h',
+        draftRevisions: { '': 1 }, definition: { ...full, actions: [],
+          'x-design-review': { status: 'approved', reviewId: 'r', contentHash: 'h' } } };
+      const candidate = { candidateId: 'action', category: 'actions', content: full.actions![0],
+        status: 'accepted', contentHash: 'c', revision: ++candidateReads,
+        reviews: [{ decision: 'accepted', contentHash: 'c', user: 'reviewer' }] };
+      const payload = String(url).includes('/generation-context/') ? context : candidate;
+      return new Response(JSON.stringify({ code: 0, data: payload }), { headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+  await assert.rejects(service.generateReviewedOntologyTransition('m', options, ['action']), /Candidate changed/);
 });
 
 test('candidate selection rejects stale reviews, duplicates and collisions with existing model elements', () => {
