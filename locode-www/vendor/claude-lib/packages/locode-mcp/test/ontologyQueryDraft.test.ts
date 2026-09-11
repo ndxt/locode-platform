@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateOntologyQueryDraft } from '../src/ontologyQueryDraft.js';
+import { LocodeArtifactService } from '../src/artifactService.js';
+import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
+import { LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME as QUERY, resolveLocodeToolWireName } from '../src/toolDefinitions.js';
+
+const source = { serviceId: 'db', tableId: 'expense-table' };
+function model() {
+  return { ontologyId: 'expense', objects: [{ id: 'expense', key: { properties: ['id'], source },
+    properties: ['id', 'owner', 'createdAt', 'amount', 'privateNote'].map(id => ({ id,
+      source: { ...source, column: id === 'createdAt' ? 'created_at' : id } })) }] };
+}
+const options = { objectId: 'expense', binding: { ...source, tableName: 'expense_record' },
+  properties: ['id', 'amount'], ownerProperty: 'owner', timeProperty: 'createdAt', pageSize: 20 };
+
+test('owner query omits unselected fields, binds session identity and bounds the first page', () => {
+  const result = generateOntologyQueryDraft(model(), options);
+  assert.equal(result.runnable, false);
+  assert.equal(result.config.querySql,
+    'select id as id, amount as amount from expense_record where owner = :queryOwner and created_at >= :fromTime and created_at < :toTime order by created_at desc, id desc');
+  assert.ok(!JSON.stringify(result).includes('privateNote'));
+  assert.deepEqual(result.config.queryParams.queryOwner, { __type__: 'variable', value: '__session_user.userCode' });
+  assert.equal(result.config.isAppendRequestParams, false);
+  assert.equal(result.config.isReturnPageInfo, false);
+  assert.equal(result.config.limit, 20);
+});
+
+test('query refuses implicit columns, cross-resource fields and unsafe identifiers', () => {
+  for (const properties of [[], ['*'], ['id', 'id'], ['missing'], ['id;drop']])
+    assert.throws(() => generateOntologyQueryDraft(model(), { ...options, properties }));
+  const changed = model();
+  changed.objects[0]!.properties[1]!.source.serviceId = 'other-db';
+  assert.throws(() => generateOntologyQueryDraft(changed, options));
+  assert.throws(() => generateOntologyQueryDraft(model(), { ...options, binding: { ...options.binding, tableName: 'x;drop' } }));
+  const aliased = model();
+  aliased.objects[0]!.properties[1]!.source.column = 'id';
+  assert.throws(() => generateOntologyQueryDraft(aliased, options));
+});
+
+test('query refuses unbounded paging, composite identities and ambiguous filter roles', () => {
+  for (const pageSize of [0, -1, 201, 1.5, NaN, Infinity])
+    assert.throws(() => generateOntologyQueryDraft(model(), { ...options, pageSize }));
+  const composite = model();
+  composite.objects[0]!.key.properties.push('owner');
+  assert.throws(() => generateOntologyQueryDraft(composite, options));
+  assert.throws(() => generateOntologyQueryDraft(model(), { ...options, timeProperty: 'owner' }));
+});
+
+test('both query tool names load reviewed definitions twice and reject malformed options before IO', async () => {
+  let reads = 0;
+  let changeRevision = false;
+  const service = new LocodeArtifactService({ applicationId: 'app', baseUrl: 'https://example.test',
+    fetchImpl: async (_url, init) => {
+      reads++;
+      assert.equal(init?.method ?? 'GET', 'GET');
+      return new Response(JSON.stringify({ code: 0, data: { kind: 'reviewed-design-generation-context',
+        runnable: false, contentHash: 'h', draftRevisions: { '': changeRevision ? reads : 1 },
+        definition: { ...model(), 'x-design-review': { status: 'approved', reviewId: 'r', contentHash: 'h' } } } }),
+      { headers: { 'Content-Type': 'application/json' } });
+    },
+  });
+  for (const name of [QUERY, resolveLocodeToolWireName(QUERY)]) {
+    const result = await executeLocodeArtifactTool(service, name, { moduleId: 'm', options }) as any;
+    assert.equal(result.designReviewId, 'r');
+    assert.equal(result.runnable, false);
+    assert.equal(result.trace.dataScope, 'session-owner-only');
+  }
+  assert.equal(reads, 4);
+  for (const invalid of [{}, { ...options, pageSize: 0 }, { ...options, properties: ['id', 'id'] }])
+    await assert.rejects(executeLocodeArtifactTool(service, QUERY, { moduleId: 'm', options: invalid }));
+  assert.equal(reads, 4);
+  changeRevision = true;
+  await assert.rejects(executeLocodeArtifactTool(service, QUERY, { moduleId: 'm', options }));
+  assert.equal(reads, 6);
+});

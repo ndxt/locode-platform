@@ -66,6 +66,7 @@ import {
   LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME,
   LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME,
   LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME,
+  LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME,
   LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME,
   LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
@@ -246,6 +247,22 @@ async function executeLocodeArtifactToolInternal(
   if (name === LOCODE_CONTEXT_GET_TOOL_NAME) return await service.getContext();
   // Ontology 本体只读工具（M3-003）：已发布版本上下文 + 草稿校验/漂移诊断，均无写副作用
   if (name === LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME) return await service.getOntologySchema();
+  if (name === LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    const options = isRecord(parsed.options) ? parsed.options : {};
+    const binding = isRecord(options.binding) ? options.binding : {};
+    if ([parsed.moduleId, options.objectId, options.ownerProperty, options.timeProperty,
+      binding.serviceId, binding.tableId, binding.tableName].some(value => typeof value !== 'string' || !value.trim() || value.length > 1024) ||
+      !Number.isInteger(options.pageSize) || (options.pageSize as number) < 1 || (options.pageSize as number) > 200 ||
+      !Array.isArray(options.properties) || !options.properties.length || options.properties.length > 100 ||
+      options.properties.some(value => typeof value !== 'string' || !value.length || value.length > 1024) ||
+      new Set(options.properties).size !== options.properties.length ||
+      (parsed.candidateIds !== undefined && (!Array.isArray(parsed.candidateIds) || parsed.candidateIds.some(id => typeof id !== 'string'))))
+      throw new Error('Explicit module, output properties, bounded page size and reviewed query binding are required');
+    return await service.generateReviewedOntologyQuery(parsed.moduleId as string,
+      options as unknown as Parameters<LocodeArtifactService['generateReviewedOntologyQuery']>[1],
+      (parsed.candidateIds ?? []) as string[]);
+  }
   if (name === LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     const options = isRecord(parsed.options) ? parsed.options : {};

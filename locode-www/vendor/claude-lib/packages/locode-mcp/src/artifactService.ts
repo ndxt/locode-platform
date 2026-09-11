@@ -1,5 +1,6 @@
 import { generateOntologyTransitionDraft, type OntologyTransitionInput } from './ontologyTransitionDraft.js';
 import { generateOntologyApprovalDraft } from './ontologyApprovalDraft.js';
+import { generateOntologyQueryDraft } from './ontologyQueryDraft.js';
 import { selectOntologyGenerationCandidates, type OntologyGenerationCandidate } from './ontologyCandidateSelection.js';
 import {
   validateGatewayApiStaticDocument,
@@ -492,6 +493,12 @@ export class LocodeArtifactService {
     options: Parameters<typeof generateOntologyApprovalDraft>[1], candidateIds: string[] = []) {
     return this.generateReviewedOntology(moduleId, candidateIds,
       input => generateOntologyApprovalDraft(input, options));
+  }
+
+  async generateReviewedOntologyQuery(moduleId: string,
+    options: Parameters<typeof generateOntologyQueryDraft>[1], candidateIds: string[] = []) {
+    return this.generateReviewedOntology(moduleId, candidateIds,
+      input => generateOntologyQueryDraft(input, options));
   }
 
   private async generateReviewedOntology<T extends object>(moduleId: string, candidateIds: string[],

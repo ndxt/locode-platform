@@ -4,6 +4,7 @@ export const LOCODE_ONTOLOGY_SCOPE_TOOL_NAME = 'mcp__locode_ontology__scope';
 export const LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME = 'mcp__locode_ontology__candidates';
 export const LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME = 'mcp__locode_ontology__transition_draft';
 export const LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME = 'mcp__locode_ontology__approval_draft';
+export const LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME = 'mcp__locode_ontology__query_draft';
 export const LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME = 'mcp__locode_ontology__summary';
 export const LOCODE_ONTOLOGY_FULL_TOOL_NAME = 'mcp__locode_ontology__full';
 export const LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME = 'mcp__locode_ontology__neighborhood';
@@ -345,6 +346,26 @@ const LOCODE_BASE_TOOLS: Array<{
       },
       required: ['moduleId', 'lifecycleId', 'transitionId', 'binding', 'storedKeyExpression'],
       additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME,
+    description: 'Generate a bounded owner-only SQL query fragment from reviewed design and explicit accepted candidates. Requires explicit output fields, owner/time properties and storage binding. Uses session identity and validatedQuery time bounds, never request parameter passthrough. First page only. Does not read business data, save, publish or execute. Enclosing API still needs field permissions, session/time validation and database verification.',
+    inputSchema: {
+      type: 'object', properties: {
+        moduleId: { type: 'string', minLength: 1 },
+        candidateIds: { type: 'array', maxItems: 20, uniqueItems: true,
+          items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' } },
+        options: { type: 'object', properties: {
+          objectId: { type: 'string', minLength: 1 }, ownerProperty: { type: 'string', minLength: 1 },
+          timeProperty: { type: 'string', minLength: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 200 },
+          properties: { type: 'array', minItems: 1, maxItems: 100, uniqueItems: true, items: { type: 'string', minLength: 1 } },
+          binding: { type: 'object', properties: {
+            serviceId: { type: 'string', minLength: 1 }, tableId: { type: 'string', minLength: 1 },
+            tableName: { type: 'string', pattern: '^[A-Za-z_][A-Za-z0-9_]*$' },
+          }, required: ['serviceId', 'tableId', 'tableName'], additionalProperties: false },
+        }, required: ['objectId', 'ownerProperty', 'timeProperty', 'pageSize', 'properties', 'binding'], additionalProperties: false },
+      }, required: ['moduleId', 'options'], additionalProperties: false,
     },
   },
   {
