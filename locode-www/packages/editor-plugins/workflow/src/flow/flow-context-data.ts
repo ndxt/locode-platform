@@ -53,7 +53,7 @@ export function subscribeFlowContextSnapshot(
 
 export async function loadFlowModuleContext(
   pluginContext: PluginContext | undefined,
-  options?: { force?: boolean | undefined },
+  options?: { force?: boolean | undefined; moduleId?: string | undefined },
 ): Promise<FlowHostContext | undefined> {
   const execute = pluginContext?.commands?.execute;
   if (!execute) {
@@ -63,12 +63,13 @@ export async function loadFlowModuleContext(
     pluginContext,
     FLOW_HOST_COMMAND_IDS.getModuleContext,
     undefined,
+    options?.moduleId,
   );
 }
 
 export async function loadFlowContextSnapshot(
   pluginContext: PluginContext | undefined,
-  options?: { force?: boolean | undefined },
+  options?: { force?: boolean | undefined; moduleId?: string | undefined },
 ): Promise<FlowContextSnapshot | undefined> {
   if (!pluginContext?.commands?.execute) {
     return undefined;

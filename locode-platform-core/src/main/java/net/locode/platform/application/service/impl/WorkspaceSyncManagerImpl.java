@@ -182,6 +182,12 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         Date now = DatetimeOpt.currentUtilDate();
         String nowText = now.toInstant().toString();
 
+        JSONObject proposedManifest = deepCopy(manifest);
+        for (WorkspaceSyncOperation operation : command.getOperations()) {
+            validateExistingNodeIdentity(proposedManifest, operation);
+            proposedManifest = applyManifestOperation(proposedManifest, operation, revision, currentUser.getUserCode());
+        }
+        validateManifest(proposedManifest);
         Set<String> recycledObjects = new HashSet<>();
         for (WorkspaceSyncOperation operation : command.getOperations()) {
             validateExistingNodeIdentity(previousManifest, operation);
@@ -494,7 +500,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     private JSONObject normalizeWorkspaceSync(Object value) {
         JSONObject workspaceSync = object(value);
         workspaceSync.putIfAbsent("protocolVersion", 2);
-        workspaceSync.putIfAbsent("mode", "v1");
+        workspaceSync.putIfAbsent("mode", "v2");
         workspaceSync.putIfAbsent("revision", "0");
         workspaceSync.putIfAbsent("minRetainedRevision", workspaceSync.getString("revision"));
         workspaceSync.put("changes", array(workspaceSync.get("changes")));
@@ -1256,7 +1262,9 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                         I18nSupport.getMessage("error.611.workspace_node_type_invalid", id));
             }
             String name = node.getString("name");
-            if (StringUtils.isBlank(name) || name.contains("/") || name.contains("\\")) {
+            if (StringUtils.isBlank(name) || name.matches(".*[<>:\"/\\\\|?*\\p{Cntrl}].*") ||
+                    name.endsWith(".") || name.endsWith(" ") ||
+                    name.matches("(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\..*)?")) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         I18nSupport.getMessage("error.611.workspace_node_name_invalid", id));
             }
@@ -1281,6 +1289,14 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             } else if (StringUtils.isNotBlank(fileType)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         I18nSupport.getMessage("error.611.workspace_directory_filetype_forbidden", id));
+            }
+            String segment = canonicalPathSegment(type, fileType, name);
+            if (StringUtils.isBlank(node.getString("parentId")) && Set.of(
+                    ".git", "application.json", "workspace.json", "modules.json", "artifact-index.json",
+                    "services.json", "checkrules.json", "roleformulas.json", "applicationmap.json",
+                    "flowcontexts.json", "teststats.json", "dictionaries", "tablestructs", "files",
+                    "未归类", "回收站").contains(segment.toLowerCase(Locale.ROOT))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "根目录名称保留给应用配置或固定文件夹：" + segment);
             }
             String siblingKey = StringUtils.defaultString(node.getString("parentId"), "<root>") +
                     "|" + canonicalPathSegment(type, fileType, name).toLowerCase(Locale.ROOT);
@@ -1361,6 +1377,9 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             case "react-page" -> name + ".page.tsx";
             case "api" -> name + ".api.json";
             case "flow" -> name + ".flow.json";
+            case "md" -> name + ".md";
+            case "db" -> name + ".db.json";
+            case "document" -> name + ".document.json";
             default -> name;
         };
     }

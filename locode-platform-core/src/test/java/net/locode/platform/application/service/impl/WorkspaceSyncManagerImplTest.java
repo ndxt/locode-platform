@@ -139,4 +139,24 @@ class WorkspaceSyncManagerImplTest {
             child.getString("remoteId").equals(((JSONObject) value).getString("remoteId"))));
     }
 
+    @Test
+    void newEmptyWorkspaceAcceptsV2WithoutAnInternalModuleBootstrap() {
+        workspace.setDocContent("{}");
+        JSONObject result = manager.commit("app", command("requirement"), user);
+        Assertions.assertEquals("committed", result.getString("status"));
+        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(documents).updateLockedDocument(Mockito.eq(workspace), content.capture(), Mockito.eq("author"), Mockito.any());
+        Assertions.assertEquals("v2", JSON.parseObject(content.getValue()).getJSONObject("workspaceSync").getString("mode"));
+    }
+
+    @Test
+    void invalidPortablePathsAreRejectedBeforeDocumentWrites() {
+        for (String name : List.of("..", "CON", "trailing.", "trailing ", "bad:name", "bad/name")) {
+            WorkspaceSyncCommitCommand command = command("requirement");
+            command.getOperations().get(0).getNode().put("name", name);
+            Assertions.assertThrows(ObjectException.class, () -> manager.commit("app", command, user), name);
+        }
+        Mockito.verify(documents, Mockito.never()).saveWorkspaceDocument(Mockito.any(), Mockito.anyString());
+    }
+
 }
