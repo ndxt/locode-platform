@@ -41,7 +41,7 @@ public interface ApplicationDocumentManager {
     JSONObject getDocumentJson(String docId);
 
     /**
-     * 保存文档内容（按确定性主键：不存在则创建，存在则更新内容与摘要）
+     * 保存文档内容（系统单例按应用和类型定位，普通文档按唯一名称定位；重名时须使用 DOC_ID）
      *
      * @return 保存后的文档行
      */
@@ -49,7 +49,7 @@ public interface ApplicationDocumentManager {
                                      String docName, String content, String userCode);
 
     /**
-     * 新增文档（按确定性主键），已存在报 409 冲突
+     * 新增文档（普通文档生成独立 UUID，系统单例重复创建时报冲突）
      *
      * @return 创建的文档行
      */
@@ -60,6 +60,14 @@ public interface ApplicationDocumentManager {
      * 按 DOC_ID 更新文档内容，文档不存在返回 null
      */
     ApplicationDocument updateDocumentByDocId(String docId, String content, String userCode);
+
+    ApplicationDocument updateDocumentInfo(ApplicationDocument document, String userCode);
+
+    void restoreDocument(String docId);
+
+    void deleteDocumentPermanently(String docId);
+
+    List<ApplicationDocument> listDeletedDocuments(String applicationId);
 
     /**
      * 删除文档，不存在则忽略
@@ -72,17 +80,12 @@ public interface ApplicationDocumentManager {
     void deleteDocument(String docId);
 
     /**
-     * 删除模块的全部设计文档（模块删除级联用）
-     */
-    void deleteModuleDocuments(String moduleId);
-
-    /**
      * 应用下全部文档（不含 DOC_CONTENT 大字段）
      */
     List<ApplicationDocument> listDocumentSummaries(String applicationId);
 
     /**
-     * 应用下文档摘要列表（不含 DOC_CONTENT），可按模块/类型过滤
+     * 应用下文档摘要列表（不含 DOC_CONTENT），可按类型过滤；moduleId 不参与文件组织或筛选
      */
     List<ApplicationDocument> listDocumentSummaries(String applicationId, String moduleId, String docType);
 

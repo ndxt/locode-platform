@@ -4,6 +4,8 @@ import com.centit.support.security.Md5Encoder;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
+import lombok.Getter;
+import lombok.AccessLevel;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
 
@@ -12,7 +14,7 @@ import java.util.Date;
 
 /**
  * 应用设计文档：需求描述、ER 设计、工作区状态、应用地图、测试统计等设计期大字段内容的独立存储。
- * DOC_ID 为确定性主键：MD5(APPLICATION_ID/MODULE_ID/DOC_TYPE/DOC_NAME)，创建时计算，不随 DOC_NAME 变更。
+ * 普通文档使用稳定 UUID；系统单例按应用和类型生成确定性主键。
  */
 @Data
 @Entity
@@ -35,7 +37,7 @@ public class ApplicationDocument implements Serializable {
 
     @Id
     @Column(name = "DOC_ID")
-    @Schema(title = "文档ID", description = "MD5(APPLICATION_ID/MODULE_ID/DOC_TYPE/DOC_NAME)，创建时生成")
+    @Schema(title = "文档ID", description = "普通文档 UUID32；系统单例由应用ID和类型确定")
     private String docId;
 
     @Column(name = "APPLICATION_ID")
@@ -43,7 +45,7 @@ public class ApplicationDocument implements Serializable {
     private String applicationId;
 
     @Column(name = "MODULE_ID")
-    @Schema(title = "业务模块ID", description = "等于 APPLICATION_ID 时表示应用本身的文档")
+    @Schema(title = "业务模块ID", description = "可为空，不参与文档身份或文件目录")
     private String moduleId;
 
     @Column(name = "DOC_TYPE")
@@ -72,16 +74,29 @@ public class ApplicationDocument implements Serializable {
     @Schema(title = "最后更新时间")
     private Date lastUpdateTime;
 
-    /**
-     * 计算确定性文档ID：MD5(APPLICATION_ID/MODULE_ID/DOC_TYPE/DOC_NAME)，DOC_NAME 为空按空串参与。
-     * 与迁移 SQL 中 MySQL MD5(CONCAT_WS('/', ...)) 口径一致。
-     */
-    public static String buildDocId(String applicationId, String moduleId, String docType, String docName) {
-        return Md5Encoder.encode(String.join("/",
-                StringUtils.defaultString(applicationId),
-                StringUtils.defaultString(moduleId),
-                StringUtils.defaultString(docType),
-                StringUtils.defaultString(docName)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    @Column(name = "IS_DELETED")
+    @Schema(title = "是否逻辑删除", description = "T：已删除，F：正常")
+    @Getter(AccessLevel.NONE)
+    private Boolean deleted = false;
+
+    @Column(name = "CREATOR")
+    @Schema(title = "创建人")
+    private String creator;
+
+    @Column(name = "CREATE_TIME")
+    @Schema(title = "创建时间")
+    private Date createTime;
+
+    public Boolean isDeleted() {
+        return deleted;
+    }
+
+    public static String buildSingletonDocId(String applicationId, String docType) {
+        if (!isSingletonDocType(docType)) {
+            throw new IllegalArgumentException("普通文档必须使用 UUID 主键");
+        }
+        return Md5Encoder.encode((applicationId + "/" + docType)
+            .getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     /**
@@ -94,10 +109,4 @@ public class ApplicationDocument implements Serializable {
                 || DOC_TYPE_TEST_STATS.equals(docType);
     }
 
-    /**
-     * 是否为应用级文档：MODULE_ID 等于 APPLICATION_ID
-     */
-    public boolean isApplicationLevel() {
-        return StringUtils.equals(applicationId, moduleId);
-    }
 }

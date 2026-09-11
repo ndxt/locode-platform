@@ -1707,10 +1707,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             if (StringUtils.isBlank(doc.getDocContent())) {
                 continue;
             }
-            String dir = doc.isApplicationLevel()
-                    ? repPath + File.separator + "documents"
-                    : repPath + File.separator + "modules" + File.separator + doc.getModuleId()
-                            + File.separator + "documents";
+            String dir = repPath + File.separator + "documents";
             String fileName = docType
                     + (doc.getDocName() != null ? "." + doc.getDocId() : "")
                     + documentFileExt(docType);

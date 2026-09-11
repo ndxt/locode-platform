@@ -44,6 +44,11 @@ public class ModuleManagerImpl implements ModuleManager {
         if (StringUtils.isBlank(moduleInfo.getApplicationId())) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.611.application_id_blank"));
         }
+        if ("C".equals(moduleInfo.getModuleType()) || "A".equals(moduleInfo.getModuleType())
+                || StringUtils.equals(moduleInfo.getModuleId(), moduleInfo.getApplicationId() + "_files")
+                || StringUtils.equals(moduleInfo.getModuleId(), moduleInfo.getApplicationId() + "_flow")) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能创建内部模块；通用模块由应用初始化创建");
+        }
         Date now = DatetimeOpt.currentUtilDate();
         moduleInfo.setCreator(currentUser.getUserCode());
         moduleInfo.setCreateTime(now);
@@ -60,7 +65,7 @@ public class ModuleManagerImpl implements ModuleManager {
         }
         if (moduleInfoDao.hasBusinessDependencies(moduleInfo.getModuleId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                "模块仍有关联接口、流程上下文或子模块，请先处理业务归属后再删除");
+                "模块仍有关联接口、数据范围定义、流程上下文或子模块，请先处理业务归属后再删除");
         }
         rolePowerDao.deleteTargetPower(RolePower.POWER_TYPE_MODULE, moduleInfo.getModuleId());
         moduleInfoDao.deleteModule(moduleInfo.getModuleId());
@@ -73,6 +78,18 @@ public class ModuleManagerImpl implements ModuleManager {
 
     @Override
     public void updateModuleInfo(ModuleInfo dbModuleInfo, ModuleInfo moduleInfo, UserInfo currentUser) {
+        if (StringUtils.isNotBlank(moduleInfo.getApplicationId())
+                && !StringUtils.equals(dbModuleInfo.getApplicationId(), moduleInfo.getApplicationId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "模块不能移动到其他应用");
+        }
+        if (StringUtils.isBlank(moduleInfo.getModuleType())) {
+            moduleInfo.setModuleType(dbModuleInfo.getModuleType());
+        }
+        if (!StringUtils.equals(dbModuleInfo.getModuleType(), moduleInfo.getModuleType())
+                && ("C".equals(dbModuleInfo.getModuleType()) || "C".equals(moduleInfo.getModuleType())
+                    || "A".equals(moduleInfo.getModuleType()))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能修改通用模块类型或创建应用入口模块");
+        }
         dbModuleInfo.setPreModuleId(moduleInfo.getPreModuleId());
         dbModuleInfo.setModuleName(moduleInfo.getModuleName());
         dbModuleInfo.setModuleType(moduleInfo.getModuleType());

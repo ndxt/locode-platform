@@ -35,7 +35,7 @@ public class ApplicationDocumentDao extends BaseDaoImpl<ApplicationDocument, Str
      */
     public List<ApplicationDocument> listDocuments(String applicationId, String moduleId, String docType) {
         return this.listObjectsByProperties(CollectionsOpt.createHashMap(
-                "applicationId", applicationId, "moduleId", moduleId, "docType", docType));
+                "applicationId", applicationId, "docType", docType));
     }
 
     public void saveDocument(ApplicationDocument document) {
@@ -44,7 +44,7 @@ public class ApplicationDocumentDao extends BaseDaoImpl<ApplicationDocument, Str
 
     public void updateDocumentContent(ApplicationDocument document) {
         super.updateObject(new String[]{
-                "docName", "docSummary", "docContent", "lastUpdator", "lastUpdateTime"
+                "docName", "docSummary", "docContent", "lastUpdator", "lastUpdateTime", "deleted", "creator", "createTime"
         }, document);
     }
 
@@ -52,12 +52,4 @@ public class ApplicationDocumentDao extends BaseDaoImpl<ApplicationDocument, Str
         super.deleteObjectById(docId);
     }
 
-    /**
-     * 删除模块的全部设计文档（模块删除级联用）；应用级文档（MODULE_ID = APPLICATION_ID）不受影响
-     */
-    public void deleteDocumentsByModule(String moduleId) {
-        DatabaseOptUtils.doExecuteSql(this,
-                "delete from F_APPLICATION_DOCUMENT where MODULE_ID = ? and MODULE_ID <> APPLICATION_ID",
-                new Object[]{moduleId});
-    }
 }

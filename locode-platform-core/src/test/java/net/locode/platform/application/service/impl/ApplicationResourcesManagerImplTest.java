@@ -103,7 +103,7 @@ class ApplicationResourcesManagerImplTest {
         when(applicationInfoDao.getObjectById("app-1")).thenReturn(application);
         when(applicationResourcesDao.listObjectsByProperties(anyMap())).thenReturn(List.of());
         when(dataServiceDao.getDataServiceById("DB-1")).thenReturn(dataService("DB-1", "订单库"));
-        when(applicationDocumentDao.listDocuments("app-1", "app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+        when(applicationDocumentDao.listDocuments("app-1", null, ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
                 .thenReturn(List.of());
 
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
@@ -113,10 +113,11 @@ class ApplicationResourcesManagerImplTest {
             assertEquals("T", resources.getAsDefault());
             ArgumentCaptor<String> contentCaptor = ArgumentCaptor.forClass(String.class);
             verify(applicationDocumentManager).createDocument(
-                    eq("app-1"), eq("app-1"), eq(ApplicationDocument.DOC_TYPE_TABLE_DESIGN),
+                    eq("app-1"), isNull(), eq(ApplicationDocument.DOC_TYPE_TABLE_DESIGN),
                     eq("订单库"), contentCaptor.capture(), eq("user-1"));
             JSONObject content = JSON.parseObject(contentCaptor.getValue());
             assertEquals("DB-1", content.getString("resourceId"));
+            assertEquals("resource-binding", content.getString("managedBy"));
             assertEquals("订单库", content.getString("resourceName"));
         }
     }
@@ -128,7 +129,7 @@ class ApplicationResourcesManagerImplTest {
         UserInfo currentUser = user("user-1");
         when(applicationInfoDao.getObjectById("app-1")).thenReturn(application);
         when(dataServiceDao.getDataServiceById("DB-1")).thenReturn(dataService("DB-1", "订单库"));
-        when(applicationDocumentDao.listDocuments("app-1", "app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+        when(applicationDocumentDao.listDocuments("app-1", null, ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
                 .thenReturn(List.of(document("doc-1", "订单库",
                         "{\"resourceId\":\"DB-1\",\"tables\":[]}")));
 
@@ -147,7 +148,7 @@ class ApplicationResourcesManagerImplTest {
         when(applicationInfoDao.getObjectById("app-1")).thenReturn(application);
         when(applicationResourcesDao.listObjectsByProperties(anyMap())).thenReturn(List.of());
         when(dataServiceDao.getDataServiceById("DB-2")).thenReturn(dataService("DB-2", "订单库"));
-        when(applicationDocumentDao.listDocuments("app-1", "app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+        when(applicationDocumentDao.listDocuments("app-1", null, ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
                 .thenReturn(List.of(document("doc-1", "订单库",
                         "{\"resourceId\":\"DB-OTHER\",\"tables\":[]}")));
 
@@ -155,7 +156,7 @@ class ApplicationResourcesManagerImplTest {
             manager.configureApplicationResources(resources, currentUser);
 
             verify(applicationDocumentManager).createDocument(
-                    eq("app-1"), eq("app-1"), eq(ApplicationDocument.DOC_TYPE_TABLE_DESIGN),
+                    eq("app-1"), isNull(), eq(ApplicationDocument.DOC_TYPE_TABLE_DESIGN),
                     eq("订单库(DB-2)"), anyString(), eq("user-1"));
         }
     }
@@ -188,7 +189,7 @@ class ApplicationResourcesManagerImplTest {
         when(applicationResourcesDao.listObjectsByProperties(anyMap()))
                 .thenReturn(List.of(defaultResource));
         when(dataServiceDao.getDataServiceById("DB-2")).thenReturn(dataService("DB-2", "报表库"));
-        when(applicationDocumentDao.listDocuments("app-1", "app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+        when(applicationDocumentDao.listDocuments("app-1", null, ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
                 .thenReturn(List.of());
 
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
@@ -202,10 +203,10 @@ class ApplicationResourcesManagerImplTest {
     void deletesApplicationTableDesignDocumentWhenUnbindingDatabaseResource() {
         ApplicationResources resources = databaseResources("app-1", "DB-1");
         when(applicationResourcesDao.listObjectsByProperties(anyMap())).thenReturn(List.of(resources));
-        when(applicationDocumentDao.listDocuments("app-1", "app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+        when(applicationDocumentDao.listDocuments("app-1", null, ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
                 .thenReturn(List.of(
-                        document("doc-1", "订单库", "{\"resourceId\":\"DB-1\",\"tables\":[]}"),
-                        document("doc-2", "报表库", "{\"resourceId\":\"DB-2\",\"tables\":[]}")));
+                        document("doc-1", "订单库", "{\"managedBy\":\"resource-binding\",\"resourceId\":\"DB-1\",\"tables\":[]}"),
+                        document("doc-2", "报表库", "{\"resourceId\":\"DB-1\",\"tables\":[]}")));
 
         manager.deleteApplicationResource("app-1", "DB-1");
 

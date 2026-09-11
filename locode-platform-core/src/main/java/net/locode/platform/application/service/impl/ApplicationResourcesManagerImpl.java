@@ -151,7 +151,7 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
 
     /**
      * 绑定数据库资源时确保应用级 tableDesign 文档存在：
-     * 文档挂在应用本身（MODULE_ID = APPLICATION_ID），DOC_NAME 为数据库名，
+     * 文档归属应用，MODULE_ID 为空，DOC_NAME 为数据库名，
      * docContent.resourceId 是资源与文档的权威关联字段，已存在则幂等跳过。
      * 仅对数据库类型（serviceType='D'）的 DataService 资源建文档。
      */
@@ -163,37 +163,41 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
             return;
         }
         List<ApplicationDocument> documents = applicationDocumentDao.listDocuments(
-                applicationId, applicationId, ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+                applicationId, null, ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
         if (documents != null) {
             for (ApplicationDocument document : documents) {
                 if (documentContainsResource(document.getDocContent(), resourceId)) {
+                    if (Boolean.TRUE.equals(document.isDeleted())) {
+                        if (!isResourceManagedDocument(document)) continue;
+                        applicationDocumentManager.restoreDocument(document.getDocId());
+                    }
                     return;
                 }
             }
         }
         String resourceName = StringUtils.defaultIfBlank(dataService.getServiceName(), resourceId).trim();
-        // 同应用绑定同名数据库时 DOC_NAME 兜底加资源 ID 后缀，避免确定性主键撞到已有文档
+        // 同应用绑定同名数据库时 DOC_NAME 兜底加资源 ID 后缀，便于区分多个同名资源的设计稿
         String docName = resourceName;
         if (documents != null && isDocNameUsed(documents, docName)) {
             docName = resourceName + "(" + resourceId + ")";
         }
-        applicationDocumentManager.createDocument(applicationId, applicationId,
+        applicationDocumentManager.createDocument(applicationId, null,
                 ApplicationDocument.DOC_TYPE_TABLE_DESIGN, docName,
                 buildInitialTableDesignContent(resourceId, resourceName), currentUser.getUserCode());
     }
 
     /**
      * 解绑数据库资源时删除 docContent.resourceId 匹配的应用级 tableDesign 文档。
-     * 业务模块下的 tableDesign 文档不受影响；DataService 资源本体与表结构（TableStruct）保留。
+     * 仅处理标记 managedBy=resource-binding 的自动文档；DataService 资源本体与表结构（TableStruct）保留。
      */
     private void deleteApplicationTableDesignDocument(String applicationId, String resourceId) {
         List<ApplicationDocument> documents = applicationDocumentDao.listDocuments(
-                applicationId, applicationId, ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+                applicationId, null, ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
         if (documents == null) {
             return;
         }
         for (ApplicationDocument document : documents) {
-            if (documentContainsResource(document.getDocContent(), resourceId)) {
+            if (isResourceManagedDocument(document) && documentContainsResource(document.getDocContent(), resourceId)) {
                 applicationDocumentManager.deleteDocument(document.getDocId());
             }
         }
@@ -202,6 +206,15 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
     /**
      * tableDesign 文档内容是否关联指定资源（docContent.resourceId 匹配，内容异常按无关联处理）
      */
+    private boolean isResourceManagedDocument(ApplicationDocument document) {
+        try {
+            JSONObject content = JSON.parseObject(document.getDocContent());
+            return content != null && "resource-binding".equals(content.getString("managedBy"));
+        } catch (RuntimeException exception) {
+            return false;
+        }
+    }
+
     private boolean documentContainsResource(String docContent, String resourceId) {
         if (StringUtils.isBlank(docContent)) {
             return false;
@@ -230,6 +243,7 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
         JSONObject content = new JSONObject();
         content.put("type", TABLE_DESIGN_CONTENT_TYPE);
         content.put("version", 1);
+        content.put("managedBy", "resource-binding");
         content.put("resourceId", resourceId);
         content.put("resourceName", resourceName);
         content.put("tables", new JSONArray());
