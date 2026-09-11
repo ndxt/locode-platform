@@ -57,8 +57,8 @@ const query = {
         queryType: 'list',
         isAppendRequestParams: false,
         queryParams: {
-          requestNo_eq: '${__request_params.requestNo}',
-          collector_eq: '${__request_params.collector}',
+          requestNo_eq: { __type__: 'variable', value: '${__request_params.requestNo}' },
+          collector_eq: { __type__: 'variable', value: '${__request_params.collector}' },
         },
         pageNo: 1,
         pageSize: 20,
@@ -155,11 +155,11 @@ const report = {
   queryBackend: gatewayDocumentToBackendFlow(query),
   flowBackend: flowDocumentToBackendFormat(flow),
   blockers: [
-    '查询 API 的接口权限及数据范围尚未绑定；当前不得注册或开放执行',
+    '查询 API 的接口权限及数据范围尚未绑定；可保存设计草稿，尚不能开放执行',
     '申请时间查询和明细查询未接入',
     '流程 review.optCode 尚未绑定办理页，不能发布',
-    '保存/提交/审核 DDE 尚未交付，自审检查和固定 UserB 不能仅依赖前端',
-    '主从关系和级联保存尚未接通，尚无真实业务运行证据',
+    '审核办理及结果回写尚未完成，固定 UserB 和禁止自审需要真实流程验收',
+    '本生成器只校验查询与流程结构；保存/提交的执行证据需引用各自测试报告，完整闭环待验收',
   ],
 };
 await writeFile(new URL('ontOilQueryV1.api.json', output), JSON.stringify(query, null, 2));

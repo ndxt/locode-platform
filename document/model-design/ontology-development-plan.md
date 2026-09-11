@@ -2557,3 +2557,9 @@ full 上下文保留可见属性的 required/title/derived/constraints，附上�
 定向后端回归共 23 项通过（上下文 8、安全 4、发布预检 4、收尾 7），无失败或跳过。未重启部署，真实生成工件和对照收益尚未验收。下一步按[生成价值切片](./ontology-generation-first-slice.md) GEN-C 盘点可复用工件、记录未确认规则并生成最小草稿，不继续优先扩展通用运行治理。
 
 补充：已生成 acceptance/oil-outbound-candidate.ontology.json，两个对象及属性/关系保持 inferred，未知实现以待绑定意图记录，不虚构 API ID；canonical Schema 离线校验通过。新增超长枚举预算测试后上下文 9/9 通过，未部署。
+
+### 2026-09-11 TestOnt01 平台持久化进度
+
+已将原始油料仓库文档提炼为可追踪的需求基线，实际写入 TestOnt01 应用和通用模块；本体 oilOutboundReview v2、2 个页面、3 个接口和 1 个流程已保存草稿，并经真实登录 HTTP 回读核对。需求文件为 `acceptance/testont01-requirements.md`，入库证据为 `acceptance/testont01-project-sync-report.json`，标识及重跑方式见专用测试环境文档。
+
+该进度解决了本地生成结果未进入平台的问题；不改变 M3/M4/M5 未完成项及 M6 待验收状态。继续围绕本体对 Agent 生成准确性、需求一致性及平台组件复用的价值推进，下一步仍需补齐审核办理与结果回写等通用生成能力，并用本测试切片验证。用户已授权测试项目及开发库写入，无需因测试数据写入再次等待授权。

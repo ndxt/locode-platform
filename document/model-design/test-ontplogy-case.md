@@ -404,3 +404,33 @@ node --import tsx --test test/ontology.test.ts test/ontologyTransitionDraft.test
 候选 GET/PUT /app/ontology/candidates/{applicationId}/{moduleId}/{candidateId}，PUT 传 baseVersion/category/content/evidence；POST 末尾 /decision 传 baseVersion/contentHash/decision/reason。独立 ontoCandidate 文档不参与 ontology 草稿合并，accepted 不自动导入。
 
 运行预检 POST /app/ontology/runtime/{ontologyId}/actions/{actionId}/preview?expectedVersion=N，body 为参数对象。账号必须具备已发布动作和目标对象策略的 preview 权限，仅有 discover 不够。返回 executable=false 是当前预期，不能当成审批办理成功。MCP action_preview 与该接口一致。尚未进行这些新增接口的真实环境验收，单元测试中的权限和确认身份为隔离测试替身。
+
+## 2026-09-11 TestOnt01 实际入库基线
+
+用户已明确授权本文件列出的测试项目及开发库写入；后续开发和测试可直接创建、更新所需数据及工件。历史记录中的只读限制不再作为写入前置条件。
+
+通过 UserD 真实登录 HTTP，已将 `acceptance/testont01-requirements.md` 写入 TestOnt01 应用级及通用模块的默认 requirement 文档。内容从原始 docx 提炼，包含原文来源、REQ-01～11、已确认的简化规则和后续范围，不是原文复制。
+
+| 内容 | 平台标识 | 本轮状态 |
+| --- | --- | --- |
+| 应用需求 | 4fcd92f3a7c4d16327ffe480c0f02704 | 已保存，全文回读一致 |
+| 模块需求 | c74f5d4735735ee97e309d2424eed141 | 已保存，全文回读一致 |
+| 本体模型 | oilOutboundReview | 草稿 v2，关联需求文档及 SHA256 |
+| 申请单页面 | ontOilRequestPageV1 | 草稿已保存，页面定义及数据结构回读一致 |
+| 明细页面 | ontOilLinePageV1 | 草稿已保存，页面定义及数据结构回读一致 |
+| 保存接口 | ontOilSaveV1 | 草稿已更新，执行定义回读一致；已有发布版本 |
+| 提交接口 | ontOilSubmitV1 | 草稿已保存，执行定义回读一致 |
+| 查询接口 | ontOilQueryV1 | 草稿已保存，执行定义回读一致 |
+| 审核流程 | ontOilReviewV1 | 草稿已保存，流程定义回读一致 |
+
+所属模块：`ijMR5mihToOJWwyoEmzkPA`。证据：`acceptance/testont01-project-sync-report.json`。
+“草稿已保存”表示工件确实存在于平台数据库，不表示已发布、可完整执行或通过 M6 验收。审核办理页绑定、结果回写、查询数据范围及申请时间过滤、完整真实业务闭环仍需继续完成。现有首页展示不等于已打开上述草稿页面。
+
+同步脚本位于 `locode-www/vendor/claude-lib/packages/locode-mcp/test/syncOntologyAcceptanceProject.ts`。在该 package 目录运行：
+
+```powershell
+node --import tsx test/syncOntologyAcceptanceProject.ts         # 只读检查现有草稿
+node --import tsx test/syncOntologyAcceptanceProject.ts --apply # 写入需求、本体和已生成工件并回读
+```
+
+依赖已生成的 `locode-platform-core/target/ontology-generation/oil-outbound/` 工件及本地 8080 后台。脚本从本文读取测试账号，令牌只保存在内存；执行报告与覆盖前备份写入上述 target 目录。重复 apply 会更新相同标识并递增本体草稿版本，不新增重复工件；会覆盖这些验收工件的当前草稿，使用前应核对本地生成内容。后续 M6 使用该基线比较有无本体约束时的 Agent 生成结果、需求追踪和业务行为，不能以草稿数量代替验收结论。
