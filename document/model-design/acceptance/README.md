@@ -11,7 +11,7 @@
 | [run-manifest.template.json](./run-manifest.template.json) | 实际运行的代码、账号、作用域、工件版本和清理清单 |
 | [case-results.template.json](./case-results.template.json) | 32 个技术用例及 4 个外部待办的初始记录，全部 pending |
 
-1. 从测试环境文档执行离线 fixture 校验，获取文件内容 SHA-256。
+1. 从[本体专用环境文档](../test-ontplogy-case.md)执行离线 fixture 校验，获取文件内容 SHA-256；通用服务启动与数据库配置仍见平台测试环境。
 2. 将运行清单和用例模板复制到本地受控证据目录；分配 runId，登记代码版本和 fixtureSha256。不要直接把模板改成某一次运行结果。
 3. 实际准备身份和隔离资源后填入真实 ID。四个角色必须使用不同账号；D 的管理权限不构成业务办理权限。跨应用、跨租户、无本体资源也必须登记。
 4. 将合成 ID 映射为本轮真实业务主键，保留映射。fixture 中的 flowOptId=null 表示尚未生成真实实例，不表示已完成的生产记录没有流程。
@@ -30,7 +30,7 @@ fixture 的 business 是初始草稿数据；journeys 是预期事件序列。an
 - artifacts 登记表、API、页面、流程的真实 ID、来源、版本/hash、发布状态与所属 runId。未创建的工件保留待准备。
 - evidenceDirectory 和 cleanup.ownedResourceIds 就绪；测试结束前清理状态不能自动变为成功。
 
-本轮尚未查询、创建或授权真实账号及数据库资源。离线输入准备完成后可推进 DEV-02 的契约和实现；真实联合验收依然受上述门禁约束。
+用户已在[本体专用环境](../test-ontplogy-case.md)提供 UserD/A/B/U/M/O、两个租户及三个应用；模板保持可复用，不将 username 自动填为 userCode。尚未查询、创建或授权这些真实资源，也未验证登录、角色和模块；准备实际运行清单时需逐项核对。离线输入准备完成后可推进 DEV-02 的契约和实现；真实联合验收依然受上述门禁约束。
 
 ## 3. fixture 校验范围
 
