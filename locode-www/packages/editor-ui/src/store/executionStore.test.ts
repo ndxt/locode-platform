@@ -46,6 +46,28 @@ function resetExecutionStore() {
 describe('executionStore', () => {
   beforeEach(() => {
     resetExecutionStore();
+    useExecutionStore.getState().setWorkspaceIdentity({});
+  });
+
+  it('retains full request drafts by workspace and file without restoring execution results', () => {
+    const firstWorkspace = {};
+    const secondWorkspace = {};
+    const store = useExecutionStore.getState();
+    store.setWorkspaceIdentity(firstWorkspace);
+    store.setDebugTarget(firstTarget);
+    const body = JSON.stringify({ data: 'x'.repeat(100000) });
+    store.setDebugDraft({ body });
+    store.setDebugTarget(secondTarget);
+    expect(useExecutionStore.getState().debugDraft.body).toBe('{}');
+    store.setDebugTarget(firstTarget);
+    expect(useExecutionStore.getState().debugDraft.body).toBe(body);
+    store.setWorkspaceIdentity(secondWorkspace);
+    store.setDebugTarget(firstTarget);
+    expect(useExecutionStore.getState().debugDraft.body).toBe('{}');
+    store.setWorkspaceIdentity(firstWorkspace);
+    store.setDebugTarget(firstTarget);
+    expect(useExecutionStore.getState().debugDraft.body).toBe(body);
+    expect(useExecutionStore.getState().lastResult).toBeNull();
   });
 
   it('clears the gateway debug result when switching to another target', () => {

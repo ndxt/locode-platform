@@ -106,6 +106,7 @@ export function createGatewayPlugin(historyStore?: GatewayHistoryStore): EditorP
             const interaction = context.canvasHost.interaction;
             return (
               <GatewayEditor
+                key={`${historyStore?.identity ?? 'standalone'}:${context.file?.id ?? 'new'}`}
                 historyStore={historyStore}
                 {...(context.content
                   ? {

@@ -11,8 +11,11 @@ export interface GatewayHistoryCacheEntry {
   savedSnapshot: GatewayDocumentSchema;
 }
 
+let nextWorkspaceId = 0;
+
 /** Owned by one workspace; closed-file leases cannot repopulate the cache. */
 export class GatewayHistoryStore {
+  readonly identity = ++nextWorkspaceId;
   private entries = new Map<string, GatewayHistoryCacheEntry>();
   private leases = new Map<string, symbol>();
   private active = true;

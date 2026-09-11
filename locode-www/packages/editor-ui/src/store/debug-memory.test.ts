@@ -14,10 +14,36 @@ const event = (index: number, state: unknown): RuntimeActionDebugEvent => ({
   actionKey: 'method:test@0',
   depth: 0,
   timestamp: index,
-  contextSnapshot: { state: state as any, computed: {}, ds: {} },
+  contextSnapshot: { state: state as Record<string, unknown>, computed: {}, ds: {} },
 });
 
 describe('debug memory lifecycle', () => {
+  it('keeps configuration scoped across workspace return without restoring execution data', () => {
+    const first = {};
+    const second = {};
+    const connect = (scope: object) =>
+      connectDebugWorkspace(
+        scope,
+        () => new Set(['page']),
+        () => () => {},
+      );
+    let disconnect = connect(first);
+    usePageDebugStore.getState().toggleBreakpoint('page', 'first');
+    usePageDebugStore.getState().setMockParamsJson('page', '{"tenant":"first"}');
+    usePageDebugStore.getState().recordActionEvent('page', event(0, { large: 'x' }));
+    disconnect();
+    disconnect = connect(second);
+    expect(usePageDebugStore.getState().files.page?.breakpoints.first).toBeUndefined();
+    usePageDebugStore.getState().toggleBreakpoint('page', 'second');
+    disconnect();
+    disconnect = connect(first);
+    const restored = usePageDebugStore.getState().files.page;
+    expect(restored?.breakpoints).toEqual({ first: true });
+    expect(restored?.mockParamsJson).toBe('{"tenant":"first"}');
+    expect(restored?.trace).toHaveLength(0);
+    expect(restored?.runtime).toBeNull();
+    disconnect();
+  });
   it('bounds trace and logs globally, releases closed files, and rejects stale generations', async () => {
     const ids = new Set(Array.from({ length: 8 }, (_, i) => `page-${i}`));
     let notify = () => {};
@@ -35,14 +61,14 @@ describe('debug memory lifecycle', () => {
     for (const id of ids) {
       for (let i = 0; i < 220; i++) {
         usePageDebugStore.getState().recordActionEvent(id, event(i, state));
-        useRuntimeLogStore
-          .getState()
-          .recordGatewayExecutionResult(id, {
-            status: 200,
-            data: state,
-            duration: 1,
-            logs: [],
-          } as any);
+        useRuntimeLogStore.getState().recordGatewayExecutionResult(id, {
+          status: 200,
+          data: state,
+          duration: 1,
+          logs: [],
+        } as Parameters<
+          ReturnType<typeof useRuntimeLogStore.getState>['recordGatewayExecutionResult']
+        >[1]);
       }
     }
     const files = Object.values(usePageDebugStore.getState().files);

@@ -86,3 +86,9 @@ API/Gateway 节点属性规范见 [`docs/active/setter-conditional-dependency-sp
 `createGatewayPlugin(historyStore?)` 可接收宿主按工作区创建的 `GatewayHistoryStore`。
 宿主通过标签订阅释放已关闭文件，工作区退出时断开并释放缓存；切换标签保留撤销历史。
 未注入 store 的独立编辑器只保留组件生命周期内的历史，不使用模块全局缓存。
+
+## 历史与画布更新
+
+宿主通过 `createGatewayPlugin(historyStore?)` 注入工作区拥有的 `GatewayHistoryStore`，不扩展通用 PluginContext。宿主订阅真实打开的文件集合并在关闭/退出时释放缓存；切换标签保留 100 步历史，关闭后的旧写入租约失效。独立 `GatewayEditor` 未注入 store 时，历史随组件生命周期释放。不同工作区或文件切换会重新挂载文件编辑器，语言变化不重置历史缓存。
+
+查询节点元数据只依赖 nodeId/tableId 关系、文档和命令上下文。同一表在一轮加载中合并请求，过期结果被忽略；坐标、尺寸和选中状态更新不触发查询。连线纯选中只更新画布，真实连线修改才提交文档；拖动仍使用交互批次维护撤销。

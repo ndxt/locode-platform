@@ -286,21 +286,6 @@ function summarizeResponseValue(value: unknown, status?: number): string {
   return parts.join(', ');
 }
 
-function cloneErrorForConsole(error: Error): Record<string, unknown> {
-  const output: Record<string, unknown> = {
-    name: error.name,
-    message: error.message,
-  };
-  if (error.stack) {
-    output.stack = error.stack;
-  }
-  const errorRecord = error as unknown as Record<string, unknown>;
-  for (const key of Object.keys(error)) {
-    output[key] = safeCloneForConsole(errorRecord[key]);
-  }
-  return output;
-}
-
 function safeCloneForConsole(value: unknown): unknown {
   return captureDebugValue(value).value;
 }

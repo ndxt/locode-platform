@@ -1,0 +1,89 @@
+{
+  "fixture": "isolated storage + Model renderer; 64 KiB per document",
+  "results": [
+    {
+      "count": 100,
+      "legacy": false,
+      "startupMs": 123,
+      "warmStartupMs": 66,
+      "baselineHeap": 6659012,
+      "sampledPeakHeap": 8029108,
+      "retainedHeap": 8013784,
+      "treeBytes": 11891,
+      "fileLoads": 1,
+      "lifecycleRuns": 0,
+      "fullRecordReads": 0,
+      "domNodes": 9
+    },
+    {
+      "count": 100,
+      "legacy": true,
+      "startupMs": 508,
+      "warmStartupMs": 55,
+      "baselineHeap": 6613056,
+      "sampledPeakHeap": 18285696,
+      "retainedHeap": 8016612,
+      "treeBytes": 11891,
+      "fileLoads": 1,
+      "lifecycleRuns": 0,
+      "fullRecordReads": 0,
+      "domNodes": 9
+    },
+    {
+      "count": 1000,
+      "legacy": false,
+      "startupMs": 122,
+      "warmStartupMs": 72,
+      "baselineHeap": 6758820,
+      "sampledPeakHeap": 8715448,
+      "retainedHeap": 8111500,
+      "treeBytes": 119891,
+      "fileLoads": 1,
+      "lifecycleRuns": 0,
+      "fullRecordReads": 0,
+      "domNodes": 9
+    },
+    {
+      "count": 1000,
+      "legacy": true,
+      "startupMs": 3890,
+      "warmStartupMs": 61,
+      "baselineHeap": 6680412,
+      "sampledPeakHeap": 33792380,
+      "retainedHeap": 8107256,
+      "treeBytes": 119891,
+      "fileLoads": 1,
+      "lifecycleRuns": 0,
+      "fullRecordReads": 0,
+      "domNodes": 9
+    },
+    {
+      "count": 3000,
+      "legacy": false,
+      "startupMs": 119,
+      "warmStartupMs": 88,
+      "baselineHeap": 6770692,
+      "sampledPeakHeap": 8581500,
+      "retainedHeap": 8122384,
+      "treeBytes": 361891,
+      "fileLoads": 1,
+      "lifecycleRuns": 0,
+      "fullRecordReads": 0,
+      "domNodes": 9
+    },
+    {
+      "count": 3000,
+      "legacy": true,
+      "startupMs": 10652,
+      "warmStartupMs": 65,
+      "baselineHeap": 6680412,
+      "sampledPeakHeap": 51567928,
+      "retainedHeap": 8109712,
+      "treeBytes": 361891,
+      "fileLoads": 1,
+      "lifecycleRuns": 0,
+      "fullRecordReads": 0,
+      "domNodes": 9
+    }
+  ]
+}

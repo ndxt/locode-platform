@@ -17,6 +17,7 @@ export function connectDebugWorkspace(
   restrictToOpenFiles = true,
 ): () => void {
   if (setDebugWorkspaceIdentity(scope)) {
+    useExecutionStore.getState().setWorkspaceIdentity(scope);
     const store = usePageDebugStore.getState();
     if (currentScope)
       configurations.set(
@@ -67,5 +68,6 @@ export function connectDebugWorkspace(
       useRuntimeLogStore.getState().clearFileLogs(id);
     }
     useExecutionStore.getState().clearResult();
+    useExecutionStore.getState().setDebugTarget(null);
   };
 }

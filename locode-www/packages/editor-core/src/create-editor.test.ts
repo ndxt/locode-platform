@@ -558,6 +558,56 @@ describe('createEditor', () => {
     expect(editor.state.getSchema().name).toBe('revision-2');
   });
 
+  it.each(['tab.close', 'tab.closeAll', 'tab.closeOthers', 'preview', 'workbench'])(
+    'releases sessions before close notifications through %s',
+    async (entry) => {
+      const vfs = createMemoryVFS();
+      vfs.readFile = async (_project, id) => ({ id, name: id, body: [] });
+      vfs.getNode = async (_project, id) => ({
+        id,
+        name: id,
+        path: `/${id}`,
+        type: 'file',
+        fileType: 'page',
+        parentId: null,
+        createdAt: 0,
+        updatedAt: 0,
+      });
+      const tabs = new TabManager();
+      const editor = createEditor({ vfs, projectId: 'project', tabManager: tabs });
+      const closed: string[] = [];
+      editor.eventBus.on('tab:closed', ({ fileId }) => {
+        expect(editor.sessions.getSession(fileId)).toBeUndefined();
+        closed.push(fileId);
+      });
+      if (entry === 'tab.closeOthers')
+        await editor.commands.execute('tab.open', { fileId: 'keeper', preview: false });
+      for (let i = 0; i < 100; i++) {
+        const fileId = `file-${i}`;
+        await editor.commands.execute('tab.open', { fileId });
+        expect(editor.sessions.getSession(fileId)).toBeDefined();
+        if (entry === 'preview')
+          await editor.commands.execute('tab.open', { fileId: `replacement-${i}` });
+        else if (entry === 'workbench') {
+          await editor.commands.execute('workbench.openView', {
+            viewId: 'test-center',
+            label: '测试',
+          });
+          // Workbench previews replace only other workbench previews. Switching
+          // away from a file must retain its session until the file truly closes.
+          expect(editor.sessions.getSession(fileId)).toBeDefined();
+          await editor.commands.execute('tab.closeAll');
+        } else
+          await editor.commands.execute(entry, {
+            fileId: entry === 'tab.closeOthers' ? 'keeper' : fileId,
+          });
+        expect(editor.sessions.getSession(fileId)).toBeUndefined();
+        expect(closed).toContain(fileId);
+      }
+      if (entry === 'tab.closeOthers') expect(editor.sessions.getSession('keeper')).toBeDefined();
+    },
+  );
+
   it('registers tab commands when tab manager is configured', () => {
     const editor = createEditor({
       tabManager: new TabManager(),

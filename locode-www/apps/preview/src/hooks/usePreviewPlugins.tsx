@@ -133,10 +133,17 @@ export function usePreviewPlugins({
     [gatewayHistoryStore],
   );
 
-  const debugScope = useMemo(
-    () => ({}),
-    [appMode, workspaceProjectId, vfs, locode?.topUnit, locode?.userCode],
-  );
+  // Keep configuration identity when returning to a workspace; execution data is cleared on exit.
+  const debugScopes = useRef(new Map<string, object>());
+  const debugScope = useMemo(() => {
+    const key = JSON.stringify([appMode, workspaceProjectId, locode?.topUnit, locode?.userCode]);
+    let scope = debugScopes.current.get(key);
+    if (!scope) {
+      scope = {};
+      debugScopes.current.set(key, scope);
+    }
+    return scope;
+  }, [appMode, workspaceProjectId, vfs, locode?.topUnit, locode?.userCode]);
   useLayoutEffect(
     () =>
       connectDebugWorkspace(

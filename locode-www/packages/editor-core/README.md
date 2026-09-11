@@ -81,3 +81,7 @@
 IndexedDB v3 为 Outbox 和冲突提供不含正文的元数据镜像，以及按 ID 读取完整记录的可选能力。
 保存/删除在同一事务维护镜像；旧数据每批最多 100 条迁移，并与断点原子提交。
 新增派生 store 追加到作用域迁移顺序末尾。数据库文件 `displayName` 与正文同事务更新，文件树无需读取设计正文。
+
+## 局部 schema 修改与引用共享
+
+`patchSchemaNodeProps/Children/Events/EventMeta/Style/Logic/Columns` 沿 `treeId` 复制变化路径；未修改子树保持引用，内容相同返回原 schema。路径覆盖 body、dialogs、children、slots、props 内嵌节点及 columns 的 render/editRender。调用方应将 schema 视为不可变数据，撤销快照可共享未变化分支。节点添加、删除和移动继续使用原有算法。

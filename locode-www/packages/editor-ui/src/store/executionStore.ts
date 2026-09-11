@@ -65,6 +65,7 @@ export function getGatewayDebugTargetKey(target: GatewayDebugTarget | null | und
 }
 
 export interface ExecutionState {
+  setWorkspaceIdentity: (identity: object) => void;
   resultEstimatedBytes: number;
   resultTruncated: boolean;
   isRunning: boolean;
@@ -101,7 +102,32 @@ export interface ExecutionState {
   toggleOutput: (show?: boolean) => void;
 }
 
-export const useExecutionStore = create<ExecutionState>((set) => ({
+const draftConfigurations = new WeakMap<object, Map<string, GatewayDebugDraft>>();
+let executionWorkspace: object = {};
+function workspaceDrafts(): Map<string, GatewayDebugDraft> {
+  let drafts = draftConfigurations.get(executionWorkspace);
+  if (!drafts) {
+    drafts = new Map();
+    draftConfigurations.set(executionWorkspace, drafts);
+  }
+  return drafts;
+}
+
+export const useExecutionStore = create<ExecutionState>((set, get) => ({
+  setWorkspaceIdentity: (identity) => {
+    if (identity === executionWorkspace) return;
+    const state = get();
+    if (state.debugTarget?.fileId)
+      workspaceDrafts().set(state.debugTarget.fileId, state.debugDraft);
+    executionWorkspace = identity;
+    set({
+      debugTarget: null,
+      debugDraft: DEFAULT_GATEWAY_DEBUG_DRAFT,
+      lastRequestParams: { query: '{}', body: '{}' },
+      responseSchemaApplyRequest: null,
+    });
+    get().clearResult();
+  },
   resultEstimatedBytes: 0,
   resultTruncated: false,
   isRunning: false,
@@ -132,8 +158,20 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
         return { debugTarget: target };
       }
 
+      if (state.debugTarget?.fileId)
+        workspaceDrafts().set(state.debugTarget.fileId, state.debugDraft);
+      const draft = target?.fileId
+        ? (workspaceDrafts().get(target.fileId) ?? DEFAULT_GATEWAY_DEBUG_DRAFT)
+        : DEFAULT_GATEWAY_DEBUG_DRAFT;
+
       return {
         debugTarget: target,
+        debugDraft: draft,
+        lastRequestParams: {
+          query: draft.query,
+          body: draft.bodyMode === 'formData' ? draft.formData : draft.body,
+        },
+        responseSchemaApplyRequest: null,
         isRunning: false,
         lastResult: null,
         activeExecutionTargetKey: '',
@@ -210,6 +248,8 @@ export const useExecutionStore = create<ExecutionState>((set) => ({
   clearResult: () =>
     set({
       lastResult: null,
+      resultEstimatedBytes: 0,
+      resultTruncated: false,
       isRunning: false,
       activeExecutionTargetKey: '',
       lastResultTargetKey: '',
