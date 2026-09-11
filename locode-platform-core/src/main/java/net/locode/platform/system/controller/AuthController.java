@@ -164,14 +164,15 @@ public class AuthController extends BaseController {
         return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }
 
-    @Operation(summary = "测试用户登录", description = "登录名只能是 codefan、zk、tr")
+    @Operation(summary = "测试用户登录", description = "登录名只能是 codefan、zk、tr 和 User?")
     @RequestMapping(value = "/testLogin", method = RequestMethod.POST)
     @WrapUpResponseBody
     public JSONObject loginTest(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
         //LoginUtil.verifyCheckCode(request, loginInfo.getCheckCode());
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
-        assert Strings.CS.equalsAny(loginInfo.getUsername(), "codefan", "zk", "tr");
+        assert Strings.CS.equalsAny(loginInfo.getUsername(), "codefan", "zk", "tr",
+                "UserA", "UserB", "UserD", "UserU", "UserM", "UserO");
         UserInfo userInfo = userAuthManager.userLogin(loginInfo, request);
         return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }
