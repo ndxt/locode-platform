@@ -64,9 +64,13 @@ export function generateOntologyTransitionDraft(
   if (transition.from.includes(transition.to))
     throw new Error('Self transitions require a version or separate idempotency contract');
   const effects = action.effects ?? [];
-  if (!effects.some(x => x.kind === 'state' &&
-      (!x.property || x.property === state.id) && x.to === transition.to))
+  const stateEffects = effects.filter(x => x.kind === 'state' && (!x.property || x.property === state.id));
+  if (!stateEffects.length || stateEffects.some(x => x.to !== transition.to))
     throw new Error('Action effect does not match the selected state transition');
+  if (effects.some(x => x.kind === 'property' && x.property === state.id))
+    throw new Error('A property effect cannot independently overwrite the lifecycle state');
+  if (effects.some(x => x.kind === 'property' && x.property === key.id))
+    throw new Error('A transition cannot also change the object identity');
   for (const source of [object.key.source, key.source, state.source]) {
     if (!source || !options.binding.serviceId || !options.binding.tableId ||
         source.serviceId !== options.binding.serviceId || source.tableId !== options.binding.tableId)

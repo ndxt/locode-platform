@@ -32,6 +32,24 @@ const options = {
   storedKeyExpression: 'loadedRecord.id',
 };
 
+test('conflicting action effects cannot silently generate a partial state update', () => {
+  for (const effect of [
+    { kind: 'state', property: 'status', to: 'rejected' },
+    { kind: 'state', to: 'rejected' },
+    { kind: 'property', property: 'status', to: 'rejected' },
+    { kind: 'property', property: 'id', to: 'different-record' },
+  ]) {
+    const input = model();
+    input.actions![0]!.effects!.push(effect);
+    assert.throws(() => generateOntologyTransitionDraft(input, options));
+  }
+  const input = model();
+  input.actions![0]!.effects!.push({ kind: 'property', property: 'comment', to: 'checked' });
+  const fragment = generateOntologyTransitionDraft(input, options);
+  assert.equal(fragment.runnable, false);
+  assert.ok(fragment.blockers.some(item => item.includes('other action effects')));
+});
+
 test('service generates from reviewed backend context and propagates evidence without granting execution', async () => {
   const definition = { ...model(), 'x-design-review': { status: 'approved', reviewId: 'review-1', contentHash: 'hash-1' } };
   const payload = { kind: 'reviewed-design-generation-context', runnable: false,
