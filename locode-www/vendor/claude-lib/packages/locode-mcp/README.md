@@ -170,6 +170,10 @@ Then check Chrome DevTools Console for `[LocodeSyncedVfs]` messages.
 
 ## Ontology discovery options
 
+`ontology_schema` returns the canonical JSON Schema used by backend validation, so generators and
+offline validators do not need a copied contract. The other ontology tools consume a published
+definition or diagnose a module draft.
+
 The published ontology summary accepts optional `keyword` and `limit` (1–200, default 50).
 Search includes business descriptions and related discoverable actions. Neighborhood accepts
 `depth` (1–2, default 1) and `limit` (1–200, default 50). Both retain backend version and

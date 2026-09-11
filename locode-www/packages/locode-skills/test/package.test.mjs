@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -30,6 +31,8 @@ import { packageSkills } from '../../../scripts/package-skills.mjs';
 import { syncLocodeSkills } from '../../../scripts/sync-locode-skills.mjs';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const locodeWwwRoot = resolve(packageRoot, '..', '..');
+const repositoryRoot = resolve(locodeWwwRoot, '..');
 
 test('manifest exposes all registered Locode skills', async () => {
   const manifest = loadManifest();
@@ -61,6 +64,35 @@ test('manifest exposes all registered Locode skills', async () => {
     () => readSkillFile('locode', 'scripts/validate-skill-content.mjs'),
     /Skill file not found/,
   );
+});
+
+test('ontology skill validates files with the canonical schema and rejects unknown fields', async () => {
+  const tempRoot = await mkdtemp(join(tmpdir(), 'locode-ontology-validator-'));
+  const validator = join(
+    resolveCanonicalSkillsRoot(),
+    'locode-ontology',
+    'scripts',
+    'validate-ontology-json.mjs',
+  );
+  const schema = join(repositoryRoot, 'document', 'model-design', 'ontology-schema-v1.json');
+  const valid = join(repositoryRoot, 'document', 'model-design', 'm0', 'approval-pilot.ontology.json');
+  const invalid = join(tempRoot, 'invalid.ontology.json');
+  try {
+    const invalidDocument = JSON.parse(await readFile(valid, 'utf8'));
+    invalidDocument.unknownField = true;
+    await writeFile(invalid, JSON.stringify(invalidDocument));
+    const accepted = spawnSync(process.execPath, [validator, valid, '--schema', schema], {
+      encoding: 'utf8',
+    });
+    assert.equal(accepted.status, 0, accepted.stderr);
+    const rejected = spawnSync(process.execPath, [validator, invalid, '--schema', schema], {
+      encoding: 'utf8',
+    });
+    assert.equal(rejected.status, 1);
+    assert.match(rejected.stderr, /unknownField: additional property is not allowed/);
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
 });
 
 test('digest normalizes CRLF and ignores non-source garbage', async () => {

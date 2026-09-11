@@ -60,6 +60,7 @@ import {
   LOCODE_ONTOLOGY_DRIFT_TOOL_NAME,
   LOCODE_ONTOLOGY_FULL_TOOL_NAME,
   LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME,
+  LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
   LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME,
   LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
@@ -239,6 +240,7 @@ async function executeLocodeArtifactToolInternal(
   }
   if (name === LOCODE_CONTEXT_GET_TOOL_NAME) return await service.getContext();
   // Ontology 本体只读工具（M3-003）：已发布版本上下文 + 草稿校验/漂移诊断，均无写副作用
+  if (name === LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME) return await service.getOntologySchema();
   if (name === LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     if (typeof parsed.ontologyId !== 'string' || !parsed.ontologyId.trim()) {

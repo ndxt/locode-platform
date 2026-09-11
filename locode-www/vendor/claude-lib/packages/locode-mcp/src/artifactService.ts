@@ -443,6 +443,11 @@ export class LocodeArtifactService {
 
   // ---- Ontology（本体层只读工具，M3-003；全部只读已发布版本或草稿诊断，不产生副作用）----
 
+  /** 服务端结构校验实际使用的唯一 JSON Schema */
+  async getOntologySchema(): Promise<unknown> {
+    return await this.client.request('/app/ontology/meta/schema');
+  }
+
   /** 本体紧凑摘要（对象/动作），供 AI 意图检索 */
   async getOntologySummary(
     ontologyId: string,

@@ -6,24 +6,40 @@ import com.networknt.schema.JsonSchema;
 import com.networknt.schema.JsonSchemaFactory;
 import com.networknt.schema.SpecVersion;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
 /** The build packages the canonical document, rather than maintaining a second schema copy. */
 public final class OntologyJsonSchema {
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final JsonSchema SCHEMA = load();
+    private static final byte[] SCHEMA_BYTES = loadSchemaBytes();
+    private static final JsonSchema SCHEMA = loadSchema();
     private OntologyJsonSchema() { }
 
-    private static JsonSchema load() {
+    private static byte[] loadSchemaBytes() {
         try (InputStream input = OntologyJsonSchema.class.getResourceAsStream("/ontology/ontology-schema-v1.json")) {
             if (input == null) {
                 throw new IllegalStateException("Ontology schema resource missing");
             }
-            return JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(input);
+            return input.readAllBytes();
         } catch (java.io.IOException e) {
             throw new IllegalStateException("Cannot load ontology schema", e);
         }
+    }
+
+    private static JsonSchema loadSchema() {
+        try {
+            return JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012)
+                    .getSchema(MAPPER.readTree(SCHEMA_BYTES));
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("Cannot parse ontology schema", e);
+        }
+    }
+
+    /** Returns a defensive copy of the exact schema used by server-side validation. */
+    public static JSONObject document() {
+        return JSONObject.parseObject(new String(SCHEMA_BYTES, StandardCharsets.UTF_8));
     }
 
     public static List<OntologyDiagnostic> validate(JSONObject definition) {

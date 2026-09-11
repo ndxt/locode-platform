@@ -27,6 +27,16 @@ try {
  if(!token){ console.log(JSON.stringify(report)); process.exitCode=1; }
  else {
   const app='P5r46zx8',module='P5r46zx8_7jFPWQVQThagZUqYdhB9Sg';
+  for(const [name,path,field] of [
+   ['ontology-meta-schema','/app/ontology/meta/schema','$id'],
+   ['ontology-meta-object-types','/app/ontology/meta/object-types','definition'],
+   ['ontology-meta-actions','/app/ontology/meta/actions','definition'],
+   ['ontology-meta-functions','/app/ontology/meta/functions','definition'],
+   ['ontology-meta-policies','/app/ontology/meta/policies','definition'],
+  ]){
+   const meta=await request(path);
+   report.checks.push({name,http:meta.res.status,code:meta.payload.code,hasContract:!!meta.payload.data?.[field]});
+  }
   let slug;
   {
   const path=`/app/ontology/draft/${app}/${module}`;
@@ -60,7 +70,7 @@ try {
    await client.connect(transport);
    const list=await client.listTools(); const names=list.tools.map(t=>t.name).filter(n=>n.includes('ontology'));
    report.checks.push({name:'mcp-initialize-tools-list',ontologyTools:names});
-   for(const [name,args] of [['ontology_validate',{applicationId:app,moduleId:module}],...(slug?[['ontology_summary',{ontologyId:slug}]]:[])]) {
+   for(const [name,args] of [['ontology_schema',{}],['ontology_validate',{applicationId:app,moduleId:module}],...(slug?[['ontology_summary',{ontologyId:slug}]]:[])]) {
     if(!names.includes(name)){ report.checks.push({name,missing:true});continue; }
     console.error('[MCP] '+name);
     const result=await client.callTool({name,arguments:args},undefined,{timeout:300000});
@@ -70,8 +80,8 @@ try {
   }
  }
 } catch(error){report.error={name:error.name,message:String(error.message).replaceAll(password,'[REDACTED]').replaceAll(token||'__no_token__','[REDACTED]')};process.exitCode=1;}
-const requiredTools=['ontology_summary','ontology_full','ontology_neighborhood','ontology_validate','ontology_drift'];
-const failed=report.checks.filter(c=>c.name==='anonymous-draft-denied'?c.http!==401:c.missing||c.isError||('http' in c&&(c.http!==200||c.code!==0))||(c.name==='real-test-login'&&!c.hasSession)||(c.name==='draft-validation'&&!c.validArray)||(c.name==='authenticated-draft'&&!c.hasData)||(c.name==='mcp-initialize-tools-list'&&requiredTools.some(t=>!c.ontologyTools.includes(t))));
+const requiredTools=['ontology_schema','ontology_summary','ontology_full','ontology_neighborhood','ontology_validate','ontology_drift'];
+const failed=report.checks.filter(c=>c.name==='anonymous-draft-denied'?c.http!==401:c.missing||c.isError||('http' in c&&(c.http!==200||c.code!==0))||(c.name==='real-test-login'&&!c.hasSession)||(c.name.startsWith('ontology-meta-')&&!c.hasContract)||(c.name==='draft-validation'&&!c.validArray)||(c.name==='authenticated-draft'&&!c.hasData)||(c.name==='mcp-initialize-tools-list'&&requiredTools.some(t=>!c.ontologyTools.includes(t))));
 report.passed=!report.error&&!failed.length&&report.checks.some(c=>c.name==='draft-validation');
 if(!report.passed)process.exitCode=1;
 fs.mkdirSync(root+'/locode-platform-core/target',{recursive:true});

@@ -2,7 +2,7 @@
 
 Structural schema validity, semantic references, source freshness, implementation contracts, publish eligibility and business approval are separate checks. Use backend `ontology_validate` and `ontology_drift` for live diagnostics. A tool returning successfully does not mean diagnostics are empty or publication is allowed.
 
-Local repository verification currently uses `document/platform/scripts/Run-OntologyTests.ps1` (see the platform test environment document). Stage5 fixture regression verifies validators and persistence; it is not a CLI for arbitrary ontology documents. Arbitrary-file offline validation and machine-readable schema delivery remain separate development items; do not represent a syntax-only JSON parse as full validation.
+Local repository verification uses `document/platform/scripts/Run-OntologyTests.ps1` for service-level regression. For an arbitrary `.ontology.json` file, run `scripts/validate-ontology-json.mjs` with the canonical schema returned by `ontology_schema`. This offline check covers the JSON Schema contract; backend `ontology_validate` additionally checks references, semantic graph, source implementations and policies.
 
 Publication requires current draft revisions, authorized review and any current warning confirmation receipt. Do not reuse stale receipts after source/draft changes, invent reviewer identities, or bulk-change inferred to verified. Automated isolated fixtures may simulate review only in their test data.
 

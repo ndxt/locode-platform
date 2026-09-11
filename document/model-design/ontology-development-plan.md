@@ -814,6 +814,7 @@ GET /ontology/dependencies/{ontologyId}
   - summary/full/neighborhood 语义一致；
   - 结果包含本体版本和来源版本；
   - 支持 cursor 或分页，避免大租户一次返回全部内容。
+- 进度（2026-09-11）：新增 `/app/ontology/meta/schema|object-types|actions|functions|policies`。完整 Schema 与服务端 `OntologyJsonSchema` 校验器读取同一份打包资源；分项接口返回根属性、目标定义及完整 `$defs`，引用可解析。单元测试验证防御性副本、四类分项和原 Schema 校验一致性。上下文 summary/full/neighborhood 的版本、预算和权限过滤沿用既有实现；Meta 契约本身不含租户业务数据。
 
 ### ONT-M3-003 MCP 本体只读工具
 
@@ -841,6 +842,7 @@ ontology.get_impact
   - 使用同一业务问题，Agent 能先搜索对象/动作，再请求详细契约；
   - 工具调用不产生生产副作用。
 - 进度（2026-09-09，待验证）：locode-mcp 新增 5 个只读工具——`mcp__locode_ontology__summary/full/neighborhood`（已发布版本上下文，经后端 `/app/ontology/context/*`）、`mcp__locode_ontology__validate/drift`（草稿校验与漂移诊断）；工具定义/服务方法/处理器分发齐备，包类型检查通过；既有 17 个失败用例与 HEAD 一致（存量问题，与本次无关）。待办：响应带 ontologyVersion、越权过滤的端到端验证（需运行环境）。
+- 进度（2026-09-11）：增加只读 `ontology_schema`，从 `/app/ontology/meta/schema` 返回服务端实际校验契约；与浏览器 Runtime 使用同一注册表和 handler。MCP/Runtime/脱敏回归 15 项通过，真实登录后工具列表含 6 个本体工具，`ontology_schema` 实际调用成功。上下文响应字段采用后端现有 `version`，不另造 `ontologyVersion`。
 
 ### ONT-M3-004 locode-bridge 工具接入
 
@@ -2458,6 +2460,8 @@ M3 新增的审批定义检索回归包含 8 个固定关键词场景（对象/�
 ONT-M3-005 已新增 `locode-www/skills/locode-ontology/SKILL.md` 及对象/动作、上下文生成、校验安全三份引用文档。API/DB/Page/Flow 技能加入可选本体消费规则，技能包 manifest 新增独立 ontology 路由；原有工件路由不强制加载本体。规则使用真实工具名 summary/full/neighborhood/validate/drift 与响应字段 version，区分定义发现和业务执行授权，不复制工具参数限值。
 
 技能包构建及一致性检查通过（11 个技能），安装/资源读取/ZIP 与 npm 一致性/Vite 消费/工作流回归 12 项通过。该结果验证分发契约，不代表真实 Agent 业务使用已联合验收。M3-005 的任意本体文件离线 Schema 校验与机器可读 Schema 分发仍待实现，当前引用后端使用的唯一规范文件，不维护第二份手写 Schema。
+
+M3-005 更新（2026-09-11）：新增无第三方运行时依赖的 `validate-ontology-json.mjs`，从仓库规范文件或 `ontology_schema` 保存的临时文件加载 Schema，支持当前规范实际使用的约束关键字；真实审批试点本体通过，未知字段负例被拒绝。技能包行为/分发回归增至 13 项。离线脚本只覆盖 JSON Schema，跨工件、策略和来源检查继续由后端 `ontology_validate` 完成。`skill-creator` 官方 quick_validate 在本机因缺 PyYAML 未执行成功，仓库自身的 frontmatter/打包、资源读取和行为测试已通过；该工具环境项不影响产物运行。
 
 
 ### 真实 HTTP/MCP 与隔离审批复验结果（2026-09-11 07:56）

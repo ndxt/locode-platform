@@ -6,6 +6,7 @@ import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 import {
   LOCODE_ARTIFACT_TOOLS,
   resolveLocodeToolWireName,
+  LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME as SCHEMA,
   LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME as SUMMARY,
   LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME as NEIGHBORHOOD,
 } from '../src/toolDefinitions.js';
@@ -27,6 +28,14 @@ function fixture() {
   });
   return { service, requests, payload };
 }
+
+test('ontology schema reads the canonical backend contract without application input', async () => {
+  const { service, requests, payload } = fixture();
+  const result = await executeLocodeArtifactTool(service, SCHEMA, {});
+  assert.deepEqual(result, payload);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.pathname, '/apis/app/ontology/meta/schema');
+});
 
 test('ontology summary forwards encoded search and budget, preserving backend metadata', async () => {
   const { service, requests, payload } = fixture();
@@ -109,6 +118,7 @@ test('browser runtime and external MCP share ontology results without write effe
     },
   });
   for (const [name, input] of [
+    [SCHEMA, {}],
     [SUMMARY, { ontologyId: 'scope/id', keyword: 'travel', limit: 4 }],
     [NEIGHBORHOOD, { ontologyId: 'scope/id', objectId: 'order', depth: 2, limit: 4 }],
   ] as const) {
