@@ -47,7 +47,7 @@ class WorkspaceSyncManagerImplTest {
         operation.setFileType("md");
         operation.setRemoteId("0123456789abcdef0123456789abcdef");
         operation.setNode(JSON.parseObject("{\"id\":\"file-doc\",\"type\":\"file\",\"fileType\":\"md\","
-            + "\"name\":\"design.md\",\"createdAt\":1,\"updatedAt\":1," 
+            + "\"name\":\"design.md\",\"createdAt\":1,\"updatedAt\":1,"
             + "\"remoteId\":\"0123456789abcdef0123456789abcdef\"}"));
         operation.getNode().put("docType", docType);
         operation.setDraft(JSONObject.of("docContent", "# Design"));

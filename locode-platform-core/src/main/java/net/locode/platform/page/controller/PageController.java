@@ -135,6 +135,9 @@ public class PageController extends ResourceBaseController {
         PageDraft pageDraft = pageDefineManager.getPageDraft(pageId);
         SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
                 pageDraft.getApplicationId(), currentUser.getUserCode());
+        if (Boolean.TRUE.equals(pageDraft.isDeleted())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "页面已在回收站，请先恢复再预览");
+        }
         return pageDraft;
     }
 

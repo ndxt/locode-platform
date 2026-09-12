@@ -334,7 +334,7 @@ public abstract class DoApiController extends BaseController {
                     getI18nMessage("dde.405.request_type_not_match", request, optApiId));
         }
 
-        if (ConstantValue.RUN_TYPE_NORMAL.equals(runType) && !optApiInfo.canRunAsNormal()) {
+        if (optApiInfo.isDeleted() || (ConstantValue.RUN_TYPE_NORMAL.equals(runType) && !optApiInfo.canRunAsNormal())) {
             String errorApi = optApiId;
             if (optApiInfo.isDeleted()) {
                 errorApi = "在回收站：(" + optApiId + ")" + optApiInfo.getOptName();

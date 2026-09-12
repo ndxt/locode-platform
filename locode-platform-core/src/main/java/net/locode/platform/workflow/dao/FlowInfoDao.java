@@ -117,6 +117,10 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
      * @param flowCode 流程编号
      */
     public void deleteFlowByCode(String applicationId, String flowCode){
+        if (NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select count(*) from f_flow_instance where FLOW_CODE = ?", new Object[]{flowCode}), 0) > 0) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程仍有运行或历史实例，不能彻底删除定义");
+        }
         this.deleteObjectsByProperties(CollectionsOpt.createHashMap(
                 "applicationId", applicationId, "deleted", "T", "flowCode", flowCode));
     }

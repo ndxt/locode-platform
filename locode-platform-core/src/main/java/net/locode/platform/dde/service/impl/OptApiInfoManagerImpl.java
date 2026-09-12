@@ -147,6 +147,9 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         if (apiDraft == null) {
             return null;
         }
+        if (Boolean.TRUE.equals(apiDraft.isDeleted())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "接口已在回收站，请先恢复再发布");
+        }
 
         // 检查是否已存在发布的API
         OptApiInfo existingInfo = optApiInfoDao.getObjectById(optApiId);

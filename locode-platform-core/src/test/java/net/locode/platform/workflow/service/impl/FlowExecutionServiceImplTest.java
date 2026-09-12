@@ -44,6 +44,18 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class FlowExecutionServiceImplTest {
 
+    @Test
+    void recycledFlowCannotStartANewInstance() {
+        FlowInfo definition = new FlowInfo();
+        definition.setDeleted(true);
+        when(flowInfoDao.getFlowDefineWithReferencesById("recycled", 1)).thenReturn(definition);
+        CreateFlowOptions options = new CreateFlowOptions();
+        options.setFlowCode("recycled");
+        options.setFlowVersion(1);
+        assertThrows(ObjectException.class, () -> flowExecutionService.createInstanceInside(options, null));
+        verifyNoInteractions(flowInstanceDao, nodeInstanceDao);
+    }
+
     @Mock
     private FlowInfoDao flowInfoDao;
     @Mock

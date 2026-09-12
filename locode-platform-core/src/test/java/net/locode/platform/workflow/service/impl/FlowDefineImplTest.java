@@ -47,6 +47,17 @@ class FlowDefineImplTest {
 
     // -------------------- publishFlowDef --------------------
 
+    @Test
+    void recycledFlowCannotBePublished() {
+        FlowInfo draft = new FlowInfo();
+        draft.setDeleted(true);
+        when(flowInfoDao.getFlowDefineWithReferencesById("recycled", 0)).thenReturn(draft);
+        assertThrows(ObjectException.class, () -> flowDefine.publishFlowDef("recycled"));
+        verify(flowInfoDao).lockFlowDraft("recycled");
+        verify(flowInfoDao).getFlowDefineWithReferencesById("recycled", 0);
+        verifyNoMoreInteractions(flowInfoDao);
+    }
+
     /**
      * 不变式 6：发布时草稿中所有应被复制的业务字段必须原样落到新版本对象上。
      *

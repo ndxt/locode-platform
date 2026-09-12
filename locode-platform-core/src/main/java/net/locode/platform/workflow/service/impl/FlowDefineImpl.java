@@ -239,6 +239,9 @@ public class FlowDefineImpl implements FlowDefine {
         if (flowDef == null) {
             return 0;
         }
+        if (Boolean.TRUE.equals(flowDef.isDeleted())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程已在回收站，请先恢复再发布");
+        }
         if (flowDef.getFlowJsonDesc()==null) {
             throw new ObjectException(I18nSupport.getMessage("workflow.611.flow_no_content"));
         }

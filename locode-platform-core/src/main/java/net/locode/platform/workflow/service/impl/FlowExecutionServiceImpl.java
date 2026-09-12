@@ -217,7 +217,7 @@ public class FlowExecutionServiceImpl implements FlowExecutionService {
         }
         //获取流程信息
         FlowInfo wf = flowInfoDao.getFlowDefineWithReferencesById(options.getFlowCode(), options.getFlowVersion());
-        if (wf == null) {
+        if (wf == null || Boolean.TRUE.equals(wf.isDeleted())) {
             throw new ObjectException(WorkflowException.FlowDefineError,
                 getI18nMessage("error.604.flow_not_found", options.getClientLocale(), options.getFlowCode()));
         }
