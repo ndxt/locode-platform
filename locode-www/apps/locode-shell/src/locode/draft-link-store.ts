@@ -10,7 +10,7 @@ const STORE_NAME = 'draft_links';
 const LEGACY_MIGRATION_MARKER_FILE_ID = '__locode_legacy_scope_migration_v1__';
 
 export type LocodeDraftSyncStatus = 'pending' | 'synced';
-export type LocodeDraftVisibility = 'workspace' | 'recovery';
+export type LocodeDraftVisibility = 'workspace' | 'recovery' | 'unclassified';
 
 export interface LocodeDraftLink {
   projectId: string;

@@ -1,6 +1,9 @@
 import type { FSNodeMetadata, FSTreeNode } from './file-storage';
 
 interface InternalTreeNode {
+  virtualKind?: FSNodeMetadata['virtualKind'];
+  loadError?: string | undefined;
+  docType?: string | undefined;
   id: string;
   name: string;
   type: 'file' | 'directory';
@@ -28,6 +31,9 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
   for (const meta of nodes) {
     const treeNode: InternalTreeNode = {
       id: meta.id,
+      ...(meta.virtualKind ? { virtualKind: meta.virtualKind } : {}),
+      ...(meta.loadError ? { loadError: meta.loadError } : {}),
+      ...(meta.docType ? { docType: meta.docType } : {}),
       name: meta.name,
       type: meta.type,
       path: meta.path,

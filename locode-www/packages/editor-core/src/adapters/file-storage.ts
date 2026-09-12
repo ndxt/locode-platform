@@ -46,6 +46,8 @@ export function isPageSchemaFileType(
 // ---------------------------------------------------------------------------
 
 export interface FSNodeMetadata {
+  virtualKind?: 'unclassified' | undefined;
+  loadError?: string | undefined;
   /** Presentation label, independent of filename/path. */
   displayName?: string | undefined;
   id: string;
@@ -70,6 +72,8 @@ export interface FSNodeMetadata {
 export type FileContent = PageSchema | Record<string, unknown> | string;
 
 export interface FSTreeNode {
+  virtualKind?: 'unclassified' | undefined;
+  loadError?: string | undefined;
   id: string;
   name: string;
   type: 'file' | 'directory';

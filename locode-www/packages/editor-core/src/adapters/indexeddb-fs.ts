@@ -1798,7 +1798,13 @@ export class IndexedDBFileSystemAdapter
         removedFileIds.push(node.id);
         continue;
       }
-      if (mode === 'replace' && isKnownRemote && !remoteById.has(node.id) && !isProtected) {
+      if (
+        mode === 'replace' &&
+        isKnownRemote &&
+        !state?.unclassified &&
+        !remoteById.has(node.id) &&
+        !isProtected
+      ) {
         removedFileIds.push(node.id);
         continue;
       }

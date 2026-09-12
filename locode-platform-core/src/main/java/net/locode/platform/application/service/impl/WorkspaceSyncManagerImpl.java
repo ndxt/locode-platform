@@ -121,7 +121,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             item.put("remoteId", remoteId);
             item.put("fileType", fileType);
             Object draft = readDraft(applicationId, fileType, remoteId);
-            if (draft == null) {
+            if (draft == null || isDraftDeleted(draft)) {
                 item.put("status", "not_found");
             } else {
                 item.put("status", "ok");
@@ -182,6 +182,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         Date now = DatetimeOpt.currentUtilDate();
         String nowText = now.toInstant().toString();
 
+        validateUnclassifiedOperations(applicationId, manifest, command.getOperations());
         JSONObject proposedManifest = deepCopy(manifest);
         for (WorkspaceSyncOperation operation : command.getOperations()) {
             validateExistingNodeIdentity(proposedManifest, operation);
@@ -213,7 +214,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         result.put("transactionId", command.getTransactionId());
         result.put("revision", revision);
         result.put("nodes", committedNodes(manifest, command.getOperations()));
-        result.put("deletedNodeIds", deletedNodeIds(previousNodeIds, manifest));
+        result.put("deletedNodeIds", deletedNodeIds(previousNodeIds, manifest, command.getOperations()));
         if (command.getOperations().stream()
                 .anyMatch(operation -> "replaceManifest".equals(operation.getKind()))) {
             // A full replacement may stamp many node/content revisions. Returning the
@@ -594,6 +595,42 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
     }
 
+    private void validateUnclassifiedOperations(String applicationId, JSONObject manifest,
+            List<WorkspaceSyncOperation> operations) {
+        Set<String> registeredIds = new HashSet<>();
+        for (Object value : array(manifest.get("nodes"))) {
+            JSONObject node = object(value);
+            if ("file".equals(node.getString("type"))) registeredIds.add(node.getString("remoteId"));
+        }
+        Set<String> deletedIds = new HashSet<>();
+        for (Object value : array(manifest.get("tombstones"))) {
+            JSONObject tombstone = object(value);
+            deletedIds.add(tombstone.getString("remoteId"));
+        }
+        for (WorkspaceSyncOperation operation : operations) {
+            if (!Boolean.TRUE.equals(operation.getUnclassified())) continue;
+            if (!"upsert".equals(operation.getKind()) || operation.getNode() == null
+                    || !"file".equals(operation.getNode().getString("type"))
+                    || !Objects.equals(operationNodeId(operation), operation.getRemoteId())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "未归类保存必须使用对象 ID 作为节点 ID，且只能更新文件正文");
+            }
+            if (registeredIds.contains(operation.getRemoteId()) || deletedIds.contains(operation.getRemoteId())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "对象已归类或已有删除标记，请刷新文件清单");
+            }
+            Object draft = readDraft(applicationId, operation.getFileType(), operation.getRemoteId());
+            if (draft == null || isDraftDeleted(draft)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未归类对象不存在或已删除");
+            }
+        }
+    }
+
+    private boolean isDraftDeleted(Object draft) {
+        JSONObject json = (JSONObject) JSON.toJSON(draft);
+        Object deleted = json.get("deleted");
+        return Boolean.TRUE.equals(deleted) || "T".equals(deleted);
+    }
+
     private void recycleOperationTargets(String applicationId, JSONObject manifest,
             WorkspaceSyncOperation operation, Set<String> recycledObjects) {
         JSONArray nodes = array(manifest.get("nodes"));
@@ -659,6 +696,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             String revision,
             String userCode) {
         String kind = StringUtils.defaultString(operation.getKind());
+        if (Boolean.TRUE.equals(operation.getUnclassified())) return manifest;
         if ("replaceManifest".equals(kind)) {
             if (operation.getManifest() == null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -936,11 +974,12 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             summary.put("nodeId", operationNodeId(operation));
             summary.put("remoteId", operation.getRemoteId());
             summary.put("fileType", operation.getFileType());
+            if (Boolean.TRUE.equals(operation.getUnclassified())) summary.put("unclassified", true);
             summaries.add(summary);
         }
         change.put("operations", summaries);
         change.put("nodes", committedNodes(manifest, command.getOperations()));
-        JSONArray deletedIds = deletedNodeIds(previousNodeIds, manifest);
+        JSONArray deletedIds = deletedNodeIds(previousNodeIds, manifest, command.getOperations());
         change.put("deletedNodeIds", deletedIds);
         JSONArray tombstones = new JSONArray();
         for (Object value : array(manifest.get("tombstones"))) {
@@ -1157,10 +1196,15 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         return result;
     }
 
-    private JSONArray deletedNodeIds(Set<String> previousNodeIds, JSONObject manifest) {
+    private JSONArray deletedNodeIds(Set<String> previousNodeIds, JSONObject manifest,
+            List<WorkspaceSyncOperation> operations) {
         Set<String> remainingIds = manifestNodesById(manifest).keySet();
+        Set<String> candidates = new HashSet<>(previousNodeIds);
+        for (WorkspaceSyncOperation operation : operations) {
+            if ("delete".equals(operation.getKind())) candidates.add(operationNodeId(operation));
+        }
         JSONArray result = new JSONArray();
-        for (String nodeId : previousNodeIds) {
+        for (String nodeId : candidates) {
             if (!remainingIds.contains(nodeId)) result.add(nodeId);
         }
         return result;

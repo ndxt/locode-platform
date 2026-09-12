@@ -11,6 +11,9 @@ export type WorkspaceFileSyncStatus =
   | 'recovery';
 
 export interface WorkspaceFileSyncState {
+  /** Remote object cached locally without a workspace directory reference. */
+  unclassified?: boolean | undefined;
+  unclassifiedContentStale?: boolean | undefined;
   fileId: string;
   fileType?: FileType | undefined;
   remoteId?: string | undefined;

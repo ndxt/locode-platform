@@ -172,7 +172,8 @@ describe('bounded draft metadata migration', () => {
       await removeLocodeDraftLinks('large', ['00000']);
       expect(await listLocodeDraftLinkMetadata('large')).toHaveLength(count - 1);
     },
-    20000,
+    // Large legacy payloads exercise fake IndexedDB cursor/index updates as well as hashing.
+    60000,
   );
 
   it('resumes after an aborted batch and keeps the previously committed batch', async () => {

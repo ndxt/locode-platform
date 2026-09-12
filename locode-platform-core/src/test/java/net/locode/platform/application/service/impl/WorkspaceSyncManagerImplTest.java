@@ -159,4 +159,89 @@ class WorkspaceSyncManagerImplTest {
         Mockito.verify(documents, Mockito.never()).saveWorkspaceDocument(Mockito.any(), Mockito.anyString());
     }
 
+    private WorkspaceSyncCommitCommand unclassifiedCommand() {
+        WorkspaceSyncCommitCommand command = command("requirement");
+        WorkspaceSyncOperation operation = command.getOperations().get(0);
+        operation.setNodeId(operation.getRemoteId());
+        operation.getNode().put("id", operation.getRemoteId());
+        operation.setUnclassified(true);
+        return command;
+    }
+
+    @Test
+    void savingUnclassifiedDocumentUpdatesContentWithoutRegisteringDirectoryNode() {
+        WorkspaceSyncCommitCommand command = unclassifiedCommand();
+        String remoteId = command.getOperations().get(0).getRemoteId();
+        ApplicationDocument draft = new ApplicationDocument();
+        draft.setApplicationId("app");
+        draft.setDocType("requirement");
+        Mockito.when(documents.getDocumentById(remoteId)).thenReturn(draft);
+        JSONObject result = manager.commit("app", command, user);
+        Assertions.assertEquals("1", result.getString("revision"));
+        Assertions.assertTrue(result.getJSONArray("nodes").isEmpty());
+        Mockito.verify(documents).saveWorkspaceDocument(Mockito.any(), Mockito.eq("author"));
+        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(documents).updateLockedDocument(Mockito.eq(workspace), content.capture(), Mockito.eq("author"), Mockito.any());
+        JSONObject stored = JSON.parseObject(content.getValue());
+        Assertions.assertTrue(stored.getJSONObject("fileTree").getJSONArray("nodes").isEmpty());
+        Assertions.assertTrue(stored.getJSONObject("workspaceSync").getJSONArray("changes").getJSONObject(0)
+            .getJSONArray("operations").getJSONObject(0).getBooleanValue("unclassified"));
+        workspace.setDocContent(content.getValue());
+        WorkspaceSyncCommitCommand stale = unclassifiedCommand();
+        stale.setOperationId("other-client-write");
+        stale.setTransactionId("other-transaction");
+        stale.setClientId("other-client");
+        Assertions.assertThrows(ObjectException.class, () -> manager.commit("app", stale, user));
+        Mockito.verify(documents, Mockito.times(1)).saveWorkspaceDocument(Mockito.any(), Mockito.eq("author"));
+    }
+
+    @Test
+    void unclassifiedSaveCannotDetachRegisteredObjectOrResurrectDeletedOne() {
+        WorkspaceSyncCommitCommand command = unclassifiedCommand();
+        JSONObject node = command.getOperations().get(0).getNode();
+        workspace.setDocContent(JSONObject.of("workspaceSync", JSONObject.of("mode", "v2", "revision", "0"),
+            "fileTree", JSONObject.of("nodes", List.of(node))).toJSONString());
+        Assertions.assertThrows(ObjectException.class, () -> manager.commit("app", command, user));
+        workspace.setDocContent("{}");
+        ApplicationDocument deleted = new ApplicationDocument();
+        deleted.setApplicationId("app");
+        deleted.setDocType("requirement");
+        deleted.setDeleted(true);
+        Mockito.when(documents.getDocumentById(command.getOperations().get(0).getRemoteId())).thenReturn(deleted);
+        Assertions.assertThrows(ObjectException.class, () -> manager.commit("app", command, user));
+        Mockito.verify(documents, Mockito.never()).saveWorkspaceDocument(Mockito.any(), Mockito.anyString());
+    }
+
+    @Test
+    void ordinaryContentReadDoesNotReturnRecycledDocument() {
+        ApplicationDocument deleted = new ApplicationDocument();
+        deleted.setApplicationId("app");
+        deleted.setDocType("requirement");
+        deleted.setDeleted(true);
+        Mockito.when(documents.getDocumentById("deleted")).thenReturn(deleted);
+        JSONObject response = manager.getContents("app", com.alibaba.fastjson2.JSONArray.of(
+            JSONObject.of("fileType", "md", "remoteId", "deleted")));
+        Assertions.assertEquals("not_found", response.getJSONArray("items").getJSONObject(0).getString("status"));
+    }
+
+    @Test
+    void deletingUnclassifiedDocumentEmitsDeletionToOtherClients() {
+        WorkspaceSyncCommitCommand command = unclassifiedCommand();
+        WorkspaceSyncOperation operation = command.getOperations().get(0);
+        operation.setUnclassified(false);
+        operation.setKind("delete");
+        ApplicationDocument draft = new ApplicationDocument();
+        draft.setApplicationId("app");
+        draft.setDocType("requirement");
+        Mockito.when(documents.getDocumentById(operation.getRemoteId())).thenReturn(draft);
+        JSONObject result = manager.commit("app", command, user);
+        Assertions.assertTrue(result.getJSONArray("deletedNodeIds").contains(operation.getNodeId()));
+        Mockito.verify(documents).deleteDocument(operation.getRemoteId());
+        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(documents).updateLockedDocument(Mockito.eq(workspace), content.capture(), Mockito.eq("author"), Mockito.any());
+        JSONObject change = JSON.parseObject(content.getValue()).getJSONObject("workspaceSync")
+            .getJSONArray("changes").getJSONObject(0);
+        Assertions.assertTrue(change.getJSONArray("deletedNodeIds").contains(operation.getNodeId()));
+    }
+
 }

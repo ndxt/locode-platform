@@ -53,6 +53,7 @@ export interface WorkspaceSyncChange {
   requiresSnapshot?: boolean | undefined;
   operations: Array<{
     kind: string;
+    unclassified?: boolean | undefined;
     nodeId: string;
     remoteId?: string | undefined;
     fileType?: FileType | undefined;
@@ -71,6 +72,7 @@ export interface WorkspaceSyncOperation {
   draft?: Record<string, unknown> | undefined;
   manifest?: Record<string, unknown> | undefined;
   publish?: boolean | undefined;
+  unclassified?: boolean | undefined;
 }
 
 export interface WorkspaceSyncCommitCommand {

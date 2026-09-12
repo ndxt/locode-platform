@@ -1,4 +1,9 @@
 import {
+  UNCLASSIFIED_ROOT_ID,
+  isUnclassifiedNode,
+  projectUnclassifiedFiles,
+} from './unclassified-files';
+import {
   readOutboxMetadata,
   readOutboxRecord,
   readConflictMetadata,
@@ -1842,6 +1847,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
 
   private readonly hydratedAtByProject = new Map<string, number>();
 
+  private readonly unclassifiedScanTasks = new Map<string, Promise<void>>();
+  private readonly unclassifiedMaterializeTasks = new Map<string, Promise<void>>();
   private readonly remoteOrphanScanCacheByProject = new Map<string, RemoteOrphanScanCache>();
 
   private readonly remoteOrphanScanGenerationByProject = new Map<string, number>();
@@ -1998,6 +2005,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     );
     const visibleNodes = nodes.filter(
       (node) =>
+        !isUnclassifiedNode(node) &&
         !recoveryFileIds.has(node.id) &&
         (node.type !== 'file' ||
           node.fileType !== 'db' ||
@@ -2379,6 +2387,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       },
     );
     if (!result.applied) return false;
+    this.invalidateRemoteOrphanScan(projectId);
+    for (const state of await persistence.listFileSyncStates(projectId)) {
+      if (state.unclassified && state.status === 'clean') {
+        await persistence.putFileSyncState(projectId, { ...state, unclassifiedContentStale: true });
+      }
+    }
     const [existingLinks, appliedStates] = await Promise.all([
       this.listDraftLinks(projectId).catch(() => []),
       persistence.listFileSyncStates(projectId),
@@ -2564,6 +2578,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const responseNode = responseNodeById.get(fileId);
       const nextState: WorkspaceFileSyncState = {
         ...state,
+        unclassified: isUnclassifiedNode(node),
+        unclassifiedContentStale: false,
         status: 'clean',
         ...(responseNode?.nodeRevision ? { remoteNodeRevision: responseNode.nodeRevision } : {}),
         ...(responseNode?.contentRevision
@@ -2580,6 +2596,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           fileId,
           fileType: node.fileType,
           remoteId: responseNode?.remoteId ?? existingLink?.remoteId ?? fileId,
+          visibility: isUnclassifiedNode(node) ? 'unclassified' : 'workspace',
           syncStatus: 'synced',
           ...(content !== undefined
             ? {
@@ -2599,6 +2616,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     );
     await this.removeDraftLinks(projectId, [...deletedFileIds]).catch(() => undefined);
     await persistence.advanceWorkspaceRevision(projectId, response.revision);
+    this.invalidateRemoteOrphanScan(projectId);
     const recycleChanged = deleteOperationIds.size > 0;
     this.broadcastWorkspaceChange(projectId, 'committed', response.revision, recycleChanged);
     this.notifyWorkspace(projectId, recycleChanged ? { recycleChanged: true } : undefined);
@@ -2637,32 +2655,161 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     });
   }
 
+  private async unclassifiedProjection(
+    projectId: string,
+    localNodes: FSNodeMetadata[],
+  ): Promise<FSNodeMetadata[]> {
+    if (!this.options.workspaceSyncV2) return [];
+    if (!this.remoteOrphanScanCacheByProject.has(projectId)) {
+      let task = this.unclassifiedScanTasks.get(projectId);
+      if (!task) {
+        task = this.scanRemoteOrphans(projectId)
+          .then(() => undefined)
+          .catch((error) => {
+            this.remoteOrphanScanCacheByProject.set(projectId, {
+              result: {
+                status: 'error',
+                items: [],
+                errors: [{ source: 'document', message: errorMessage(error) }],
+                scannedAt: new Date().toISOString(),
+              },
+              refs: new Map(),
+            });
+          })
+          .finally(() => this.unclassifiedScanTasks.delete(projectId));
+        this.unclassifiedScanTasks.set(projectId, task);
+      }
+      await task;
+    }
+    const cache = this.remoteOrphanScanCacheByProject.get(projectId);
+    const localIds = new Set(localNodes.map((node) => node.id));
+    const pendingDeletes = new Set(
+      ((await this.syncPersistence?.listFileSyncStates(projectId)) ?? [])
+        .filter(
+          (state) =>
+            !localIds.has(state.fileId) &&
+            ['pending', 'syncing', 'error', 'conflict'].includes(state.status),
+        )
+        .map((state) => state.fileId),
+    );
+    const items = (cache?.result.items ?? [])
+      .filter((item) => !pendingDeletes.has(item.remoteId))
+      .map((item) => ({ ...item, docType: cache?.refs.get(item.remoteId)?.docType }));
+    if (cache?.result.status !== 'complete') {
+      const seen = new Set(items.map((item) => item.remoteId));
+      for (const node of localNodes) {
+        if (
+          node.type !== 'file' ||
+          node.parentId !== UNCLASSIFIED_ROOT_ID ||
+          !isSharedFileType(node.fileType) ||
+          seen.has(node.id)
+        )
+          continue;
+        items.push({
+          remoteId: node.id,
+          name: node.name,
+          fileType: node.fileType,
+          docType: node.docType,
+          proposedName: node.name,
+          proposedPath: node.path,
+          pathConflict: false,
+          hasLocalSnapshot: true,
+        });
+      }
+    }
+    const projection = projectUnclassifiedFiles(items, localNodes);
+    if (cache && cache.result.status !== 'complete')
+      projection[0]!.loadError =
+        cache.result.errors.map((error) => error.message).join('; ') || '清单未完整加载';
+    return projection;
+  }
+
+  private async materializeUnclassifiedFile(projectId: string, fileId: string): Promise<void> {
+    if (!this.options.workspaceSyncV2) return;
+    if (await this.baseVfs.getNode(projectId, fileId)) {
+      const state = await this.syncPersistence?.getFileSyncState(projectId, fileId);
+      if (state?.unclassifiedContentStale && state.status === 'clean')
+        await this.loadRemoteWorkspaceFile(projectId, fileId, { force: true });
+      return;
+    }
+    const key = `${projectId}:${fileId}`;
+    const active = this.unclassifiedMaterializeTasks.get(key);
+    if (active) return await active;
+    const task = (async () => {
+      const projection = await this.unclassifiedProjection(
+        projectId,
+        await this.baseVfs.listTree(projectId),
+      );
+      const node = projection.find(
+        (candidate) => candidate.id === fileId && candidate.type === 'file',
+      );
+      const remote = this.remoteOrphanScanCacheByProject.get(projectId)?.refs.get(fileId);
+      if (!node || !remote) return;
+      const loaded = await this.loadSharedFileContent(
+        { ...node, type: 'file', fileType: remote.fileType, remoteId: remote.id, parentId: null },
+        remote,
+      );
+      if (!loaded) throw new Error('未归类对象已不存在，请刷新');
+      if (!(await this.baseVfs.getNode(projectId, UNCLASSIFIED_ROOT_ID))) {
+        await this.baseVfs
+          .createDirectory(projectId, null, '未归类', { id: UNCLASSIFIED_ROOT_ID })
+          .catch(async (error) => {
+            if (!(await this.baseVfs.getNode(projectId, UNCLASSIFIED_ROOT_ID))) throw error;
+          });
+      }
+      await this.baseVfs.createFile(
+        projectId,
+        UNCLASSIFIED_ROOT_ID,
+        node.name,
+        loaded.fileType,
+        loaded.content,
+        { id: fileId, ...(remote.docType ? { docType: remote.docType } : {}) },
+      );
+      if (loaded.reactPageProject) {
+        await this.ensureReactPageProjectModules(projectId, node, loaded.reactPageProject);
+      }
+      await this.saveDraftLink({
+        projectId,
+        fileId,
+        fileType: loaded.fileType,
+        remoteId: remote.id,
+        visibility: 'unclassified',
+        syncStatus: 'synced',
+        lastSyncedDigest: getDraftDigest(node, loaded.content),
+      });
+      await this.syncPersistence?.putFileSyncState(projectId, {
+        fileId,
+        fileType: loaded.fileType,
+        remoteId: remote.id,
+        status: 'clean',
+        localRevision: 0,
+        unclassified: true,
+        updatedAt: Date.now(),
+      });
+    })();
+    this.unclassifiedMaterializeTasks.set(key, task);
+    try {
+      await task;
+    } finally {
+      this.unclassifiedMaterializeTasks.delete(key);
+    }
+  }
+
   async listTree(projectId: string): Promise<FSNodeMetadata[]> {
-    this.debug('listTree:start', { projectId }, { stack: true });
     const nodes = await this.baseVfs.listTree(projectId);
-    const decoratedNodes = await this.decorateVisibleWorkspaceNodes(projectId, nodes);
-    this.debug('listTree:done', {
+    const projection = await this.unclassifiedProjection(projectId, nodes);
+    const visible = await this.decorateVisibleWorkspaceNodes(
       projectId,
-      totalNodes: nodes.length,
-      visibleNodes: decoratedNodes.length,
-    });
-    return decoratedNodes;
+      nodes.filter((node) => !isUnclassifiedNode(node)),
+    );
+    return [...visible, ...projection];
   }
 
   async getSnapshot(projectId: string) {
-    if (this.baseVfs.getSnapshot) {
-      const snapshot = await this.baseVfs.getSnapshot(projectId);
-      return {
-        ...snapshot,
-        nodes: await this.decorateVisibleWorkspaceNodes(projectId, snapshot.nodes),
-      };
-    }
-    return {
-      projectId,
-      version: Date.now(),
-      nodes: await this.listTree(projectId),
-      createdAt: Date.now(),
-    };
+    const snapshot = this.baseVfs.getSnapshot
+      ? await this.baseVfs.getSnapshot(projectId)
+      : { projectId, version: Date.now(), createdAt: Date.now() };
+    return { ...snapshot, nodes: await this.listTree(projectId) };
   }
 
   async searchWorkspace(
@@ -2966,7 +3113,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const rawNodeById = new Map<string, WorkspaceSyncManifestNode>();
     for (const node of localSnapshot.nodes) {
       const state = stateById.get(node.id);
-      if (!state) continue;
+      if (!state || state.unclassified || isUnclassifiedNode(node)) continue;
       if (node.type === 'file' && (!isSharedFileType(node.fileType) || !state.remoteId)) continue;
       rawNodeById.set(
         node.id,
@@ -3057,6 +3204,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       { mode: 'merge', expectedRevision, revision },
     );
     if (!result.applied) return false;
+    this.invalidateRemoteOrphanScan(projectId);
     const appliedStates = new Map(
       (await persistence.listFileSyncStates(projectId)).map((state) => [state.fileId, state]),
     );
@@ -3120,6 +3268,19 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         reason: '远端文件与本地未同步修改冲突，已保留本地版本',
         createdAt: Date.now(),
       });
+    }
+    for (const change of changes) {
+      for (const operation of change.operations) {
+        if (!operation.unclassified) continue;
+        const state = await persistence.getFileSyncState(projectId, operation.nodeId);
+        if (state?.unclassified && state.status === 'clean') {
+          await persistence.putFileSyncState(projectId, {
+            ...state,
+            unclassifiedContentStale: true,
+          });
+          changedIds.add(operation.nodeId);
+        }
+      }
     }
     const changedFileIds = Array.from(new Set([...changedIds, ...deletedIds]));
     this.notifyWorkspace(projectId, {
@@ -4283,6 +4444,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     content: FileContent,
     options?: CreateFileOptions,
   ): Promise<FSNodeMetadata> {
+    if (parentId === UNCLASSIFIED_ROOT_ID) throw new Error('未归类不是普通目录，请选择文件目录');
     const useWorkspaceSyncV2 = await this.shouldUseWorkspaceSyncV2(projectId);
     if (
       isDocumentFileType(fileType) &&
@@ -4440,6 +4602,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       await this.syncPersistence!.writeRemoteFileAtomic(projectId, fileId, loaded.content, {
         ...state,
         status: 'clean',
+        unclassifiedContentStale: false,
         updatedAt: Date.now(),
       });
     } catch (error) {
@@ -4454,7 +4617,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       fileType: loaded.fileType,
       remoteId: state.remoteId,
       syncStatus: 'synced',
-      visibility: 'workspace',
+      visibility: isUnclassifiedNode(node) ? 'unclassified' : 'workspace',
       lastSyncedDigest: getDraftDigest(node, loaded.content),
       ...(link?.lastPublishedDigest ? { lastPublishedDigest: link.lastPublishedDigest } : {}),
       ...(loaded.lastUpdateTime ? { lastRemoteUpdateTime: loaded.lastUpdateTime } : {}),
@@ -4475,6 +4638,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   async readFile(projectId: string, fileId: string): Promise<FileContent> {
+    await this.materializeUnclassifiedFile(projectId, fileId);
     try {
       return await this.baseVfs.readFile(projectId, fileId);
     } catch (localError) {
@@ -4484,6 +4648,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   async readRemoteFile(projectId: string, fileId: string): Promise<FileContent> {
+    await this.materializeUnclassifiedFile(projectId, fileId);
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (node?.type !== 'file' || !isSharedFileType(node.fileType)) {
       throw new Error(`文件不支持远端快照读取: ${fileId}`);
@@ -4542,6 +4707,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   async readFileVersioned(projectId: string, fileId: string): Promise<VersionedFileContent> {
+    await this.materializeUnclassifiedFile(projectId, fileId);
     if (this.baseVfs.readFileVersioned) {
       try {
         return await this.baseVfs.readFileVersioned(projectId, fileId);
@@ -4594,6 +4760,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     content: FileContent,
     atomicOptions?: WorkspaceAtomicWriteOptions,
   ): Promise<void> {
+    await this.materializeUnclassifiedFile(projectId, fileId);
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (node?.type === 'file' && node.fileType === 'flow') {
       const blockReason = getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined);
@@ -4836,6 +5003,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   async deleteNodes(projectId: string, nodeIds: string[]): Promise<DeleteNodesResult> {
+    if (nodeIds.includes(UNCLASSIFIED_ROOT_ID))
+      return {
+        deletedNodeIds: [],
+        failures: [{ nodeId: UNCLASSIFIED_ROOT_ID, message: '未归类是固定目录，不能删除' }],
+      };
+    for (const id of nodeIds) await this.materializeUnclassifiedFile(projectId, id);
     const batchId = `${this.debugId}-${++syncedVfsDeleteBatchSeq}`;
     const requestedNodeIds = [...new Set(nodeIds.map((nodeId) => nodeId.trim()).filter(Boolean))];
     if (requestedNodeIds.length === 0) {
@@ -5262,6 +5435,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     name: string,
     options?: CreateDirectoryOptions,
   ): Promise<FSNodeMetadata> {
+    if (parentId === UNCLASSIFIED_ROOT_ID) throw new Error('未归类不能创建子目录');
     const useWorkspaceSyncV2 = await this.shouldUseWorkspaceSyncV2(projectId);
     const node = await this.baseVfs.createDirectory(projectId, parentId, name, options);
     if (isAgentRuntimeNode(node)) {
@@ -5301,6 +5475,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   async rename(projectId: string, nodeId: string, newName: string): Promise<FSNodeMetadata> {
+    if (nodeId === UNCLASSIFIED_ROOT_ID) throw new Error('未归类是固定目录，不能重命名');
+    await this.materializeUnclassifiedFile(projectId, nodeId);
     const useWorkspaceSyncV2 = await this.shouldUseWorkspaceSyncV2(projectId);
     const renamedNode = useWorkspaceSyncV2
       ? await this.baseVfs.rename(projectId, nodeId, newName, { trackSync: true })
@@ -5407,6 +5583,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     newParentId: string | null,
     afterNodeId?: string | null,
   ): Promise<FSNodeMetadata> {
+    if (nodeId === UNCLASSIFIED_ROOT_ID || newParentId === UNCLASSIFIED_ROOT_ID)
+      throw new Error('不能移动固定目录或拖入未归类');
+    await this.materializeUnclassifiedFile(projectId, nodeId);
     const useWorkspaceSyncV2 = await this.shouldUseWorkspaceSyncV2(projectId);
     const node = useWorkspaceSyncV2
       ? await this.baseVfs.move(projectId, nodeId, newParentId, afterNodeId, {
@@ -5482,6 +5661,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     targetParentId: string | null,
     options?: CopyNodeOptions,
   ): Promise<CopyNodeResult> {
+    if (nodeId === UNCLASSIFIED_ROOT_ID || targetParentId === UNCLASSIFIED_ROOT_ID)
+      throw new Error('不能复制固定目录或复制到未归类');
+    await this.materializeUnclassifiedFile(projectId, nodeId);
     if (!this.baseVfs.copy) {
       throw new Error('VFS copy is not supported');
     }
@@ -5609,7 +5791,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   async getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined> {
     const node = await this.baseVfs.getNode(projectId, nodeId);
     if (!node) {
-      return node;
+      return (
+        await this.unclassifiedProjection(projectId, await this.baseVfs.listTree(projectId))
+      ).find((item) => item.id === nodeId);
     }
     if (await this.isRecoveryFile(projectId, node)) {
       return undefined;
@@ -5620,7 +5804,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   async getNodeByPath(projectId: string, path: string): Promise<FSNodeMetadata | undefined> {
     const node = await this.baseVfs.getNodeByPath(projectId, path);
     if (!node) {
-      return node;
+      return (
+        await this.unclassifiedProjection(projectId, await this.baseVfs.listTree(projectId))
+      ).find((item) => item.path === path);
     }
     if (await this.isRecoveryFile(projectId, node)) {
       return undefined;
@@ -7148,6 +7334,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         id: node.id,
         remoteId: link.remoteId,
       });
+      if (link.visibility === 'unclassified' && !belongsToManifest && !tombstoned) continue;
       const shouldRecover = !belongsToManifest && !tombstoned;
       if (shouldRecover && link.visibility !== 'recovery') {
         changedLinks.push({
@@ -8139,6 +8326,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
     const now = new Date().toISOString();
     const remoteId = existingLink?.remoteId ?? node.id;
+    const unclassified = node.parentId === UNCLASSIFIED_ROOT_ID;
+    if (unclassified) node = { ...node, parentId: null };
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
     let draft: Record<string, unknown>;
@@ -8245,6 +8434,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const state = await this.syncPersistence?.getFileSyncState(projectId, node.id);
     return {
       kind: 'upsert',
+      ...(unclassified ? { unclassified: true } : {}),
       nodeId: node.id,
       remoteId,
       fileType: node.fileType,
@@ -8390,8 +8580,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const linkById = new Map(links.map((link) => [link.fileId, link]));
     const candidates = snapshot.nodes
       .filter((node) => {
-        if (queuedIds.has(node.id) || isAgentRuntimeNode(node)) return false;
+        if (queuedIds.has(node.id) || isAgentRuntimeNode(node) || node.id === UNCLASSIFIED_ROOT_ID)
+          return false;
         const state = stateById.get(node.id);
+        if (node.path.startsWith('/未归类/') && !state) return false;
         if (state?.status === 'recovery' || state?.status === 'conflict') return false;
         if (state && !['local-only', 'pending', 'syncing'].includes(state.status)) return false;
         if (node.type === 'directory') return true;

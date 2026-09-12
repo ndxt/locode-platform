@@ -302,6 +302,32 @@ describe('FileExplorer', () => {
     };
   }
 
+  it('protects the unclassified root while allowing its files to open and rename', async () => {
+    const callbacks = renderExplorer({
+      tree: [
+        {
+          id: 'unclassified',
+          name: '未归类',
+          type: 'directory',
+          path: '/未归类',
+          virtualKind: 'unclassified',
+          children: [
+            { id: 'loose', name: '说明', type: 'file', fileType: 'md', path: '/未归类/说明.md' },
+          ],
+        },
+      ],
+      initialExpandedIds: ['unclassified'],
+    });
+    expect(getNodeRow('unclassified')).toHaveAttribute('draggable', 'false');
+    fireEvent.contextMenu(getNodeRow('unclassified'));
+    expect(screen.queryByText('删除')).not.toBeInTheDocument();
+    fireEvent.doubleClick(screen.getByText('未归类'));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    fireEvent.doubleClick(screen.getByText('说明'));
+    expect(await screen.findByRole('textbox')).toBeInTheDocument();
+    expect(callbacks.onDeleteNode).not.toHaveBeenCalled();
+  });
+
   it('shows an explicit loaded-empty state inside an expanded directory', async () => {
     renderExplorer({
       tree: nestedMultiSelectTree,

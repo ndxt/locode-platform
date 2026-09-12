@@ -127,7 +127,12 @@ export interface FileExplorerRecycleBinProps {
   onClear?: (() => void | Promise<void>) | undefined;
 }
 
-type ExplorerNodeKind = 'normal' | 'recycle-root' | 'recycle-file' | 'recycle-status';
+type ExplorerNodeKind =
+  | 'normal'
+  | 'recycle-root'
+  | 'recycle-file'
+  | 'recycle-status'
+  | 'unclassified-root';
 type RecycleStatusKind = 'loading' | 'empty' | 'error';
 
 interface ExplorerTreeNode extends FSTreeNode {
@@ -147,11 +152,13 @@ const RECYCLE_ROOT_ID = '__locode_recycle_bin__';
 const RECYCLE_STATUS_PREFIX = `${RECYCLE_ROOT_ID}:status:`;
 
 function getExplorerNodeKind(node: ExplorerTreeNode | null | undefined): ExplorerNodeKind {
-  return node?.explorerKind ?? 'normal';
+  return node?.virtualKind === 'unclassified'
+    ? 'unclassified-root'
+    : (node?.explorerKind ?? 'normal');
 }
 
 function isRecycleNode(node: ExplorerTreeNode | null | undefined): boolean {
-  return getExplorerNodeKind(node) !== 'normal';
+  return getExplorerNodeKind(node).startsWith('recycle-');
 }
 
 function isSelectableNodeKind(kind: ExplorerNodeKind): boolean {
@@ -450,7 +457,7 @@ function filterHiddenExplorerNodes(
     if (node.type === 'directory') {
       const rawChildren = node.children ?? [];
       const visibleChildren = filterHiddenExplorerNodes(rawChildren, visibleFileTypes);
-      if (visibleFileTypes && visibleChildren.length === 0) {
+      if (!node.virtualKind && visibleFileTypes && visibleChildren.length === 0) {
         return [];
       }
       return [{ ...node, ...(node.children ? { children: visibleChildren } : {}) }];
@@ -1668,7 +1675,8 @@ function TreeNodeItem({
       onOpenFile(node.id);
       return;
     }
-    if (!readOnly && !isRenaming && !isRecycleNode(node)) onStartRename(node.id);
+    if (!readOnly && !isRenaming && !isRecycleNode(node) && !node.virtualKind)
+      onStartRename(node.id);
   };
 
   const commitOrCancel = () => {
@@ -1748,7 +1756,9 @@ function TreeNodeItem({
           outlineOffset: -1,
           transition: 'background 0.1s',
         }}
-        draggable={!readOnly && !isRenaming && !!onDragStart && !isRecycleNode(node)}
+        draggable={
+          !readOnly && !isRenaming && !!onDragStart && !isRecycleNode(node) && !node.virtualKind
+        }
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
         onContextMenu={(e) => {
@@ -1870,6 +1880,11 @@ function TreeNodeItem({
         ) : (
           <span className="flex min-w-0 flex-1 items-center truncate gap-1.5" title={node.name}>
             <span className={`min-w-0 truncate ${isDirty ? 'italic' : ''}`}>{node.name}</span>
+            {node.virtualKind && node.loadError ? (
+              <span role="alert" title={node.loadError}>
+                加载失败，请刷新
+              </span>
+            ) : null}
             {hasProblems ? (
               <span
                 className="inline-flex h-[15px] min-w-[15px] shrink-0 items-center justify-center rounded-full border border-red-500/40 bg-red-500/20 px-1 text-[10px] text-red-500"
@@ -2596,6 +2611,7 @@ export function FileExplorer({
   const processedTree = useMemo(() => {
     const sortNodes = (nodes: FSTreeNode[]): FSTreeNode[] => {
       const sorted = [...nodes].sort((a, b) => {
+        if (Boolean(a.virtualKind) !== Boolean(b.virtualKind)) return a.virtualKind ? 1 : -1;
         if (a.type !== b.type) return a.type === 'directory' ? -1 : 1;
         let cmp = 0;
         if (sortBy === 'name') {
@@ -2621,7 +2637,7 @@ export function FileExplorer({
       for (const node of nodes) {
         if (node.type === 'directory') {
           const processedChildren = node.children ? filterNodes(node.children) : [];
-          if (filterType === 'all' || processedChildren.length > 0) {
+          if (node.virtualKind || filterType === 'all' || processedChildren.length > 0) {
             filtered.push({ ...node, children: sortNodes(processedChildren) });
           }
         } else {
@@ -2945,6 +2961,10 @@ export function FileExplorer({
 
   const handleNodeClick = useCallback(
     (event: React.MouseEvent, node: ExplorerTreeNode): boolean => {
+      if (node.virtualKind) {
+        setFocusedId(node.id);
+        return true;
+      }
       const explorerKind = getExplorerNodeKind(node);
       if (explorerKind === 'recycle-status') {
         return false;
@@ -3010,7 +3030,7 @@ export function FileExplorer({
     (event: React.MouseEvent, node: ExplorerTreeNode) => {
       event.preventDefault();
       event.stopPropagation();
-      if (readOnly) {
+      if (readOnly || node.virtualKind) {
         return;
       }
       const explorerKind = getExplorerNodeKind(node);
@@ -3372,9 +3392,18 @@ export function FileExplorer({
           if (onDeleteNodes) {
             await onDeleteNodes(targetNodeIds);
           } else {
+            const failedIds: string[] = [];
             for (const nodeId of targetNodeIds) {
-              await onDeleteNode(nodeId);
+              try {
+                await onDeleteNode(nodeId);
+              } catch {
+                failedIds.push(nodeId);
+              }
             }
+            if (failedIds.length > 0) {
+              setSelectedIds((prev) => new Set([...prev, ...failedIds]));
+            }
+            onRefresh();
           }
         } catch {
           // Host callbacks already surface the operation failure.
@@ -3390,6 +3419,7 @@ export function FileExplorer({
       readOnly,
       onDeleteNode,
       onDeleteNodes,
+      onRefresh,
       nodeLookup,
       orderedNodeIds,
       pruneNestedNodeIds,
@@ -3545,7 +3575,12 @@ export function FileExplorer({
 
   const handleDragStart = useCallback(
     (e: React.DragEvent, nodeId: string) => {
-      if (renamingId || creating || isRecycleNode(nodeLookup.get(nodeId))) {
+      if (
+        renamingId ||
+        creating ||
+        nodeLookup.get(nodeId)?.virtualKind ||
+        isRecycleNode(nodeLookup.get(nodeId))
+      ) {
         e.preventDefault();
         return;
       }
@@ -3562,7 +3597,12 @@ export function FileExplorer({
       e.stopPropagation();
       const ds = dragStateRef.current;
       if (!ds) return;
-      if (isRecycleNode(node) || isRecycleNode(nodeLookup.get(ds.dragNodeId))) {
+      if (
+        node.virtualKind ||
+        nodeLookup.get(parentLookup.get(node.id) ?? '')?.virtualKind ||
+        isRecycleNode(node) ||
+        isRecycleNode(nodeLookup.get(ds.dragNodeId))
+      ) {
         e.dataTransfer.dropEffect = 'none';
         if (ds.targetNodeId !== null) updateDragState({ ...ds, targetNodeId: null });
         clearAutoExpandTimer();
