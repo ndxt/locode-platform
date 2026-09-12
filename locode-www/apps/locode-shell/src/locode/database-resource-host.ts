@@ -1968,9 +1968,8 @@ export async function listLocodeDatabaseResourceList(
 }
 
 /**
- * 数据库面板文档列表：应用下全部 tableDesign 文档（应用级 + 模块级）。
- * 所有文档逐份读取解析 docContent.resourceId 并关联绑定资源
- * （应用级=收口后新关联方式，模块级=存量旧关联方式，两者并存）；
+ * 数据库面板文档列表：应用下全部 tableDesign 文档。
+ * 逐份读取 docContent.resourceId 并关联绑定资源；模块字段不参与文档分类。
  * 无资源关联的文档按 docId 组织本地草稿，打开时以 docId 为定位键
  */
 export async function listLocodeTableDesignDocumentList(
@@ -2005,7 +2004,6 @@ export async function listLocodeTableDesignDocumentList(
 
   const documents: DatabaseTableDesignDocumentItem[] = [];
   for (const summary of summaries) {
-    const applicationLevel = summary.moduleId === applicationId;
     // 列表端点不含文档内容，逐份读取解析资源关联（文档数与绑定库数同量级，量小）
     const content = await api
       .readTableDesignDocument({ docId: summary.docId })
@@ -2018,7 +2016,6 @@ export async function listLocodeTableDesignDocumentList(
       docId: summary.docId,
       docName: summary.docName,
       moduleId: summary.moduleId,
-      applicationLevel,
       ...(resourceId ? { resourceId } : {}),
       ...(resource ? { resource: { ...resource } } : {}),
       ...(draftFileId ? { draftFileId } : {}),
@@ -2054,7 +2051,6 @@ export async function createLocodeTableDesignDocumentEntry(
     docId: summary.docId,
     docName: summary.docName,
     moduleId: summary.moduleId,
-    applicationLevel: true,
   };
 }
 

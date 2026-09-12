@@ -2741,19 +2741,7 @@ export async function writeLocodeDatabaseResourceTableDesign(
     await writeLocodeTableDesignDocument(client, docId, docContent);
     return;
   }
-  // 找不到已关联文档（绑定早于收口上线且迁移未跑等）：按应用级元组 upsert 兜底，
-  // 命名规则与后端绑定建文档一致，避免画布保存被静默丢弃
-  await client.request(`/app/document`, {
-    method: 'PUT',
-    body: {
-      applicationId,
-      moduleId: applicationId,
-      docType: 'tableDesign',
-      docName: input.resource.serviceName.trim() || resourceId,
-      docContent: JSON.stringify(docContent),
-    },
-  });
-  clearApplicationTableDesignDocIdCache(applicationId);
+  throw new Error('数据库资源没有关联的设计文档，请先创建设计文档');
 }
 
 export interface LocodeTableDesignDocumentSummary {
@@ -2796,7 +2784,7 @@ function normalizeTableDesignDocumentSummary(
 }
 
 /**
- * 应用下全部 tableDesign 文档摘要（应用级 + 模块级），列表端点不含文档内容
+ * 应用下全部 tableDesign 文档摘要，列表端点不含文档内容。
  */
 export async function listLocodeTableDesignDocuments(
   client: LocodeApiClient,
@@ -2926,10 +2914,7 @@ function applicationTableDesignDocIdCacheDelete(docId: string): void {
 
 /**
  * 按资源 ID 解析其关联的 tableDesign 文档 docId（docContent.resourceId 为权威关联）。
- * 摘要列表不含内容，需逐份读取匹配；匹配顺序：
- * 1. 应用级文档（moduleId === applicationId，收口后的新默认关联方式）
- * 2. 模块级文档（存量 {appId}_{serviceId} 模块下的旧关联方式，与前者并存不迁移）
- * 3. resourceId 实为 docId（按文档打开的画布，草稿定位键即 docId）
+ * 按文档打开时优先使用明确的 docId；按资源打开时要求唯一关联，不通过模块猜测。
  */
 async function resolveApplicationTableDesignDocId(
   client: LocodeApiClient,
@@ -2942,27 +2927,15 @@ async function resolveApplicationTableDesignDocId(
     return cached;
   }
   const summaries = await listLocodeTableDesignDocuments(client, applicationId);
-  let applicationLevelMatched: string | undefined;
-  let moduleLevelMatched: string | undefined;
-  for (const summary of summaries) {
-    const content = await readLocodeTableDesignDocument(client, summary.docId).catch(
-      () => undefined,
-    );
-    if (!content?.resourceId) {
-      continue;
-    }
-    if (content.resourceId === resourceId) {
-      if (summary.moduleId === applicationId) {
-        applicationLevelMatched = summary.docId;
-      } else {
-        moduleLevelMatched ??= summary.docId;
-      }
+  let resolved = summaries.find((summary) => summary.docId === resourceId)?.docId;
+  if (!resolved) {
+    for (const summary of summaries) {
+      const content = await readLocodeTableDesignDocument(client, summary.docId);
+      if (content?.resourceId !== resourceId) continue;
+      if (resolved) throw new Error('数据库资源关联了多份设计文档，请按文档打开');
+      resolved = summary.docId;
     }
   }
-  const resolved =
-    applicationLevelMatched ??
-    moduleLevelMatched ??
-    summaries.find((summary) => summary.docId === resourceId)?.docId;
   if (resolved) {
     applicationTableDesignDocIdCache.set(cacheKey, resolved);
   }

@@ -127,7 +127,6 @@ function createApplicationLevelDocument(overrides: Record<string, unknown> = {})
     docId: 'doc-app-1-svc-1',
     docName: '测试数据库',
     moduleId: 'app-1',
-    applicationLevel: true,
     resourceId: 'svc-1',
     resource: { ...BOUND_RESOURCE },
     ...overrides,
@@ -139,7 +138,6 @@ function createModuleLevelDocument(overrides: Record<string, unknown> = {}) {
     docId: 'doc-module-1-orders',
     docName: '订单模块',
     moduleId: 'module-orders',
-    applicationLevel: false,
     ...overrides,
   };
 }
@@ -157,8 +155,10 @@ function mockLocodeDocumentList(options?: {
     }
     if (command === 'locode.database.listTableDesignDocuments') {
       return {
-        documents:
-          options?.documents ?? [createApplicationLevelDocument(), createModuleLevelDocument()],
+        documents: options?.documents ?? [
+          createApplicationLevelDocument(),
+          createModuleLevelDocument(),
+        ],
         canCreate: true,
       };
     }
@@ -181,14 +181,13 @@ describe('DatabaseSidebarPanel', () => {
     vi.spyOn(window, 'prompt').mockReset();
   });
 
-  it('renders application and module level design document groups in locode mode', async () => {
+  it('lists design documents without module-based groups in locode mode', async () => {
     mockLocodeDocumentList();
 
     render(<DatabaseSidebarPanel context={createContext()} />);
 
-    expect(await screen.findByText('数据库设计')).toBeInTheDocument();
-    expect(screen.getByText('模块设计')).toBeInTheDocument();
-    expect(screen.getByText('测试数据库')).toBeInTheDocument();
+    expect(await screen.findByText('测试数据库')).toBeInTheDocument();
+    expect(screen.queryByText('模块设计')).not.toBeInTheDocument();
     expect(screen.getByText('订单模块')).toBeInTheDocument();
     expect(screen.getByTitle('新建设计文档')).toBeInTheDocument();
     expect(screen.getByTitle('编辑连接')).toBeInTheDocument();
@@ -483,7 +482,9 @@ describe('DatabaseSidebarPanel', () => {
     fireEvent.click(screen.getByTitle('新建设计文档'));
 
     await waitFor(() => {
-      expect(feedbackAccess.notifications.success).toHaveBeenCalledWith('已创建设计文档「新设计」。');
+      expect(feedbackAccess.notifications.success).toHaveBeenCalledWith(
+        '已创建设计文档「新设计」。',
+      );
     });
     expect(await screen.findByText('新设计')).toBeInTheDocument();
   });

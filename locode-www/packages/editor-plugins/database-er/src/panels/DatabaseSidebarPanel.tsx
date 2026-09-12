@@ -149,7 +149,7 @@ function isTableDesignDocumentActive(
   }
   return Boolean(
     doc.draftFileId &&
-      (activeDatabaseId === doc.draftFileId || activeDatabaseId.endsWith(`_${doc.docId}`)),
+    (activeDatabaseId === doc.draftFileId || activeDatabaseId.endsWith(`_${doc.docId}`)),
   );
 }
 
@@ -978,7 +978,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
               ? '正在加载数据库设计文档...'
               : '当前应用还没有数据库设计文档'}
           </div>
-          {tableDesignDocuments.disabledReason ?? locodeResources.disabledReason ? (
+          {(tableDesignDocuments.disabledReason ?? locodeResources.disabledReason) ? (
             <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-text-muted)' }}>
               {tableDesignDocuments.disabledReason ?? locodeResources.disabledReason}
             </div>
@@ -996,10 +996,6 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     );
   };
 
-  const applicationLevelDocuments = tableDesignDocuments.documents.filter(
-    (doc) => doc.applicationLevel,
-  );
-  const moduleLevelDocuments = tableDesignDocuments.documents.filter((doc) => !doc.applicationLevel);
   const hasTableDesignDocuments = tableDesignDocuments.documents.length > 0;
 
   const renderTableDesignDocument = (doc: DatabaseTableDesignDocumentItem) => {
@@ -1020,7 +1016,6 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
           className="database-sidebar__resource-main"
           disabled={isOpening}
           aria-busy={isOpening}
-          title={doc.applicationLevel ? undefined : `模块设计文档 · ${doc.moduleId}`}
           onClick={() => {
             handleOpenTableDesignDocument(doc);
           }}
@@ -1101,24 +1096,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
           {sidebarMode === 'locode'
             ? !hasTableDesignDocuments
               ? renderEmptyState()
-              : [
-                  ...(applicationLevelDocuments.length > 0
-                    ? [
-                        <div key="__application-design-group" className="database-sidebar__group-label">
-                          数据库设计
-                        </div>,
-                        ...applicationLevelDocuments.map((doc) => renderTableDesignDocument(doc)),
-                      ]
-                    : []),
-                  ...(moduleLevelDocuments.length > 0
-                    ? [
-                        <div key="__module-design-group" className="database-sidebar__group-label">
-                          模块设计
-                        </div>,
-                        ...moduleLevelDocuments.map((doc) => renderTableDesignDocument(doc)),
-                      ]
-                    : []),
-                ]
+              : tableDesignDocuments.documents.map(renderTableDesignDocument)
             : databaseOptions.length === 0
               ? renderEmptyState()
               : databaseOptions.map((database) => {

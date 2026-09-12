@@ -2861,7 +2861,7 @@ describe('database resources adapters', () => {
     ).resolves.toBeUndefined();
   });
 
-  it('prefers the application-level document over the legacy module-level one for the same resource', async () => {
+  it('rejects ambiguous resource links regardless of document module', async () => {
     const resource = {
       serviceId: 'svc-dual',
       serviceName: '双文档库',
@@ -2916,17 +2916,16 @@ describe('database resources adapters', () => {
         applicationId: 'app-1',
         resource,
       }),
-    ).resolves.toBeDefined();
-    // 应用级优先：resolve 探测 + 最终读取共访问应用级文档两次，旧模块文档仅被探测一次
+    ).rejects.toThrow('数据库资源关联了多份设计文档');
     expect(
       requestMock.mock.calls.filter(([path]) => path === '/app/document/doc-app-level'),
-    ).toHaveLength(2);
+    ).toHaveLength(1);
     expect(
       requestMock.mock.calls.filter(([path]) => path === '/app/document/doc-legacy-module'),
     ).toHaveLength(1);
   });
 
-  it('falls back to the legacy module-level document when no application-level one exists', async () => {
+  it('resolves a unique resource link regardless of document module', async () => {
     const resource = {
       serviceId: 'svc-legacy',
       serviceName: '存量模块库',
@@ -3097,7 +3096,7 @@ describe('database resources adapters', () => {
     });
   });
 
-  it('falls back to tuple upsert when no application-level document matches the resource', async () => {
+  it('rejects saving a resource without a linked document', async () => {
     const resource = {
       serviceId: 'svc-fallback',
       serviceName: '兜底库',
@@ -3144,30 +3143,22 @@ describe('database resources adapters', () => {
       }),
     } as unknown as LocodeApiClient;
 
-    await writeLocodeDatabaseResourceTableDesign(client, {
-      applicationId: 'app-1',
-      resource,
-      schemaBundle,
-      document: {
-        id: 'svc-fallback',
-        name: '兜底库',
-        databaseType: 'mysql' as const,
-        nodes: [],
-        edges: [],
-        groups: [],
-      },
-    });
-
-    expect(client.request).toHaveBeenCalledWith('/app/document', {
-      method: 'PUT',
-      body: expect.objectContaining({
+    await expect(
+      writeLocodeDatabaseResourceTableDesign(client, {
         applicationId: 'app-1',
-        moduleId: 'app-1',
-        docType: 'tableDesign',
-        docName: '兜底库',
-        docContent: expect.stringContaining('"resourceId":"svc-fallback"'),
+        resource,
+        schemaBundle,
+        document: {
+          id: 'svc-fallback',
+          name: '兜底库',
+          databaseType: 'mysql' as const,
+          nodes: [],
+          edges: [],
+          groups: [],
+        },
       }),
-    });
+    ).rejects.toThrow('数据库资源没有关联的设计文档');
+    expect(client.request).toHaveBeenCalledTimes(1);
   });
 });
 

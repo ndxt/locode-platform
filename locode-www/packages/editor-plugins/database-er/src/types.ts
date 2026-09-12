@@ -154,9 +154,7 @@ export interface DatabaseTableDesignDocumentItem {
   docId: string;
   docName: string;
   moduleId: string;
-  /** 应用级文档（moduleId === applicationId），数据库资源文档均为此级 */
-  applicationLevel: boolean;
-  /** 应用级文档关联的数据库资源 ID（docContent.resourceId） */
+  /** 文档关联的数据库资源 ID（docContent.resourceId） */
   resourceId?: string;
   /** 关联资源在本地已打开的草稿文件 */
   draftFileId?: string;
