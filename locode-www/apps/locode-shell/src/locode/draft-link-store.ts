@@ -1,5 +1,5 @@
-import { compactDraftDigests } from './draft-digest';
 import type { FileType } from '@shenbi/editor-core';
+import { compactDraftDigests } from './draft-digest';
 
 const DB_NAME = 'locode-draft-links';
 const DB_VERSION = 3;
@@ -10,7 +10,7 @@ const STORE_NAME = 'draft_links';
 const LEGACY_MIGRATION_MARKER_FILE_ID = '__locode_legacy_scope_migration_v1__';
 
 export type LocodeDraftSyncStatus = 'pending' | 'synced';
-export type LocodeDraftVisibility = 'workspace' | 'recovery' | 'unclassified';
+export type LocodeDraftVisibility = 'workspace' | 'recovery';
 
 export interface LocodeDraftLink {
   projectId: string;

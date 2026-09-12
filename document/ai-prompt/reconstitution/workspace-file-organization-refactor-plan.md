@@ -1,5 +1,7 @@
 # Workspace 文件组织与业务类别权限重构方案及执行计划
 
+> 2026-09-12 修订：取消本文早期方案中的固定“未归类/未分类”目录及孤儿扫描。所有设计文件创建时必须登记 workspace 节点；开发库存量通过 SQL 修复。回收站继续保留，展示 is_deleted='T' 的文档、页面、接口和流程。离线包只采用新格式，不保留旧版本兼容。详见 [反省与修正](workspace-refactor-retrospective.md)。
+
 > 状态：待确认，尚未实施。
 >
 > 日期：2026-09-11。代码基线：`codex/refactor-project-structure`，起点为 `master` / `origin/master` 的 `b535113a9`。

@@ -76,7 +76,7 @@ public final class WorkspaceArchive {
                 if (!artifact.fileType().equals(node.getString("fileType"))
                         || !Objects.equals(artifact.docType(), node.getString("docType"))) throw invalid("工件与目录类型不一致：" + remoteId);
                 registered.add(remoteId);
-                addEntry(entries, contents, occupied, artifact, node.getString("id"), path, true);
+                addEntry(entries, contents, occupied, artifact, node.getString("id"), path);
             } else {
                 if (!occupied.add(path.toLowerCase(Locale.ROOT))) throw invalid("路径重复：" + path);
             }
@@ -84,17 +84,10 @@ public final class WorkspaceArchive {
             for (String field : NODE_FIELDS) if (node.containsKey(field)) portable.put(field, node.get(field));
             portableNodes.add(portable);
         }
-        for (Artifact artifact : byId.values()) {
-            if (registered.contains(artifact.remoteId())) continue;
-            String base = artifact.name();
-            String path = "未归类/" + base + WorkspaceFilePaths.extension(artifact.fileType());
-            int suffix = 0;
-            while (occupied.contains(path.toLowerCase(Locale.ROOT))) {
-                String idSuffix = checksum(artifact.remoteId()).substring(0, 12);
-                path = "未归类/" + base + "__" + idSuffix + (suffix++ == 0 ? "" : "_" + suffix)
-                    + WorkspaceFilePaths.extension(artifact.fileType());
-            }
-            addEntry(entries, contents, occupied, artifact, null, path, false);
+        if (!registered.equals(byId.keySet())) {
+            Set<String> missing = new TreeSet<>(byId.keySet());
+            missing.removeAll(registered);
+            throw invalid("对象缺少 workspace 文件节点，请先修复数据：" + missing);
         }
         JSONObject workspace = JSONObject.of("version", 1, "applicationId", applicationId, "nodes", portableNodes);
         JSONObject index = JSONObject.of("formatVersion", FORMAT_VERSION, "sourceApplicationId", applicationId,
@@ -104,12 +97,12 @@ public final class WorkspaceArchive {
     }
 
     private static void addEntry(JSONArray entries, Map<String, String> contents, Set<String> occupied,
-                                 Artifact artifact, String nodeId, String path, boolean registered) {
+                                 Artifact artifact, String nodeId, String path) {
         if (!occupied.add(path.toLowerCase(Locale.ROOT))) throw invalid("路径重复：" + path);
         contents.put(path, artifact.content());
         entries.add(JSONObject.of("remoteId", artifact.remoteId(), "fileType", artifact.fileType(),
             "name", artifact.name(), "docType", artifact.docType(), "nodeId", nodeId, "path", path,
-            "registered", registered, "sha256", checksum(artifact.content()),
+            "sha256", checksum(artifact.content()),
             "metadata", artifact.metadata() == null ? new JSONObject() : JSON.parseObject(artifact.metadata().toJSONString())));
     }
 
@@ -166,17 +159,11 @@ public final class WorkspaceArchive {
             if (StringUtils.isBlank(id) || !ids.add(id) || StringUtils.isBlank(path)
                     || !occupied.add(path.toLowerCase(Locale.ROOT))) throw invalid("工件身份或路径重复/缺失");
             if (!path.endsWith(WorkspaceFilePaths.extension(fileType))) throw invalid("路径扩展名与工件类型不一致：" + path);
-            if (!(entry.get("registered") instanceof Boolean)) throw invalid("缺少工件登记状态");
-            if (entry.getBooleanValue("registered")) {
-                String nodeId = entry.getString("nodeId");
-                JSONObject node = nodes.get(nodeId);
-                if (node == null || !seenNodes.add(nodeId) || !id.equals(node.getString("remoteId"))
-                        || !fileType.equals(node.getString("fileType")) || !path.equals(paths.get(nodeId))
-                        || !Objects.equals(entry.getString("docType"), node.getString("docType"))) throw invalid("工件索引与 workspace 引用不一致：" + id);
-            } else if (!path.startsWith("未归类/") || path.substring(4).contains("/")
-                    || StringUtils.isNotBlank(entry.getString("nodeId"))) {
-                throw invalid("未归类工件必须位于固定目录且没有节点引用：" + id);
-            }
+            String nodeId = entry.getString("nodeId");
+            JSONObject node = nodes.get(nodeId);
+            if (node == null || !seenNodes.add(nodeId) || !id.equals(node.getString("remoteId"))
+                    || !fileType.equals(node.getString("fileType")) || !path.equals(paths.get(nodeId))
+                    || !Objects.equals(entry.getString("docType"), node.getString("docType"))) throw invalid("工件索引与 workspace 引用不一致：" + id);
             String content = readFile(absoluteRoot, path);
             if (!checksum(content).equals(entry.getString("sha256"))) throw invalid("工件内容校验失败：" + path);
             validateContent(fileType, content);

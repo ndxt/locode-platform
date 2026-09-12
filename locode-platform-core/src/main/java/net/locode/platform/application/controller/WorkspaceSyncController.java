@@ -85,46 +85,6 @@ public class WorkspaceSyncController extends BaseController {
         }
     }
 
-    @Operation(summary = "切换项目工作区同步模式")
-    @PostMapping("/{applicationId}/mode")
-    @WrapUpResponseBody
-    public JSONObject setMode(
-            @PathVariable String applicationId,
-            @RequestBody JSONObject body,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        return workspaceSyncManager.setMode(applicationId, body.getString("mode"), currentUser);
-    }
-
-    @Operation(summary = "读取文件树清单", description = "v1 同步路径读取共享文件树")
-    @GetMapping("/{applicationId}/fileTree")
-    @WrapUpResponseBody
-    public JSONObject getFileTree(
-            @Parameter(description = "应用ID") @PathVariable String applicationId,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        return workspaceSyncManager.getFileTree(applicationId);
-    }
-
-    @Operation(summary = "回写文件树清单", description = "v1 同步路径整体回写文件树；v2 模式拒绝，须走 commit")
-    @PutMapping("/{applicationId}/fileTree")
-    @WrapUpResponseBody
-    public JSONObject updateFileTree(
-            @Parameter(description = "应用ID") @PathVariable String applicationId,
-            @RequestBody JSONObject manifest,
-            HttpServletRequest request,
-            HttpServletResponse response) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        try {
-            return workspaceSyncManager.updateFileTree(applicationId, manifest, currentUser);
-        } catch (ObjectException e) {
-            return writeConflictIfPresent(e, response);
-        }
-    }
-
     /**
      * 工作区冲突（409）：冲突负载存放在 ObjectException 的 objectData 中，原样返回给前端
      */

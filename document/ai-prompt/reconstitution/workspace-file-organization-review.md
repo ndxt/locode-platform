@@ -1,5 +1,7 @@
 # 文件组织方式重构方案审核
 
+> 2026-09-12 修订：取消本文早期方案中的固定“未归类/未分类”目录及孤儿扫描。所有设计文件创建时必须登记 workspace 节点；开发库存量通过 SQL 修复。回收站继续保留，展示 is_deleted='T' 的文档、页面、接口和流程。离线包只采用新格式，不保留旧版本兼容。详见 [反省与修正](workspace-refactor-retrospective.md)。
+
 > 审核日期：2026-09-11。
 > 基线：当前 `codex/refactor-project-structure` 分支代码、[总体架构](../../platform/architecture.md)及[最新重构方案](./workspace-file-organization-refactor-plan.md)。
 > 状态：方案审核意见，尚未实施。以下建议不替代用户已确认的需求，也不表示已获得实施授权。

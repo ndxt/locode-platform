@@ -10,9 +10,9 @@
 
 - `workspace.json`：`version: 1`、`applicationId`、`nodes`。节点只保留身份、类型、名称、父节点、排序和创建/更新时间；不导出 revision、changes、操作回执、客户端信息、路径缓存、墓碑。
 - `artifact-index.json`：`formatVersion: 1`、`sourceApplicationId`、`contentState`（draft/published）、`workspaceSha256`、`artifacts`、`excluded`。
-- 每个 artifacts 项：`remoteId`、`fileType`、`name`、`docType`、`nodeId`、`path`、`registered`、`sha256`、`metadata`。metadata 存储领域转换时不能从编辑器规范正文还原的元数据，不承担目录组织。
+- 每个 artifacts 项：`remoteId`、`fileType`、`name`、`docType`、`nodeId`、`path`、`sha256`、`metadata`。metadata 存储领域转换时不能从编辑器规范正文还原的元数据，不承担目录组织。
 - 登记文件路径完全由 workspace 的父节点和名称计算，忽略输入 path 缓存。支持 `.page.json`、`.mobile.json`、`.page.tsx`、`.api.json`、`.flow.json`、`.md`、`.db.json`、`.document.json`。
-- 未登记工件导出到“未归类/”，索引 registered=false、nodeId=null，不添加 workspace 节点。同名工件按对象 ID 排序，以对象 ID 的固定摘要后缀消歧；输入枚举顺序不影响结果。
+- 所有工件必须有对应的 workspace 节点，nodeId 必填；不提供“未归类”目录或未登记分支。缺少节点属于数据不一致，导出报错并先通过 SQL 修复。
 - 缺少正文的登记工件必须有明确的排除原因，否则拒绝准备包；排除后同步去掉目录文件引用。发布版由上层提供“尚未发布”等原因，不能把草稿假装成发布内容。
 - 普通文档保留 docType 和空 Markdown。workspace/applicationMap/testStats 不作为普通文档打包。回收对象拒绝进入普通版本包。
 

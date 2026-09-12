@@ -12,8 +12,6 @@ export type WorkspaceFileSyncStatus =
 
 export interface WorkspaceFileSyncState {
   /** Remote object cached locally without a workspace directory reference. */
-  unclassified?: boolean | undefined;
-  unclassifiedContentStale?: boolean | undefined;
   fileId: string;
   fileType?: FileType | undefined;
   remoteId?: string | undefined;
@@ -52,7 +50,7 @@ export interface WorkspaceAtomicWriteOptions {
 }
 
 export interface WorkspaceSyncSummary {
-  mode: 'v1' | 'v2';
+  mode: 'v2';
   revision: string;
   pending: number;
   syncing: number;

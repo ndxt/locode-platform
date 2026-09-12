@@ -2,7 +2,6 @@
 // Gateway Runtime Types — thin adapter over unified ComponentContract
 // ---------------------------------------------------------------------------
 
-import { Position, type Node, type Edge } from '@xyflow/react';
 import type {
   ComponentContract,
   ContextValueSchema,
@@ -11,10 +10,11 @@ import type {
   PortDataType,
 } from '@shenbi/schema';
 import { gatewayContractByKind, PORT_TYPE_COLORS } from '@shenbi/schema';
+import { Position, type Edge, type Node } from '@xyflow/react';
 
 // Re-export shared types and constants so existing consumers keep working
-export type { PortDataType, ContractPort };
 export { PORT_TYPE_COLORS };
+export type { ContractPort, PortDataType };
 
 /** Gateway node kind enum — the runtime identifier used in React Flow */
 export type GatewayNodeKind =
@@ -46,6 +46,7 @@ export type GatewayNodeKind =
   | 'job-run-control'
   // HTTP / Module
   | 'http'
+  | 'htmlParse'
   | 'call-module'
   // Data Processing
   | 'define-data'

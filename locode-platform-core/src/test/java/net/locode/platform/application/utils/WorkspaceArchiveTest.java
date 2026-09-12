@@ -54,15 +54,9 @@ class WorkspaceArchiveTest {
     }
 
     @Test
-    void unclassifiedDuplicatesHaveStableDistinctPathsAndStayOutsideWorkspace() throws Exception {
-        List<WorkspaceArchive.Artifact> artifacts = List.of(artifact("b", "说明", "B"), artifact("a", "说明", "A"));
-        WorkspaceArchive.Prepared first = WorkspaceArchive.prepare("app", manifest(), artifacts, Map.of(), false);
-        WorkspaceArchive.Prepared reversed = WorkspaceArchive.prepare("app", manifest(), List.of(artifacts.get(1), artifacts.get(0)), Map.of(), false);
-        Assertions.assertEquals(first.contents(), reversed.contents());
-        Assertions.assertEquals(2, first.contents().size());
-        Assertions.assertTrue(first.contents().keySet().stream().allMatch(path -> path.startsWith("未归类/")));
-        WorkspaceArchive.write(directory, first);
-        Assertions.assertTrue(WorkspaceArchive.read(directory).workspace().getJSONArray("nodes").isEmpty());
+    void objectsWithoutWorkspaceNodesAreRejected() {
+        Assertions.assertThrows(ObjectException.class, () -> WorkspaceArchive.prepare("app", manifest(),
+            List.of(artifact("doc", "说明", "正文")), Map.of(), false));
     }
 
     @Test
@@ -106,10 +100,10 @@ class WorkspaceArchiveTest {
 
     @Test
     void preflightRejectsEscapingPathsAndUnsupportedFormat() throws Exception {
-        WorkspaceArchive.Prepared prepared = WorkspaceArchive.prepare("app", manifest(), List.of(artifact("doc", "说明", "x")), Map.of(), false);
+        WorkspaceArchive.Prepared prepared = WorkspaceArchive.prepare("app", manifest(document("node", "doc", "说明", null)), List.of(artifact("doc", "说明", "x")), Map.of(), false);
         WorkspaceArchive.write(directory, prepared);
         JSONObject index = prepared.index();
-        index.getJSONArray("artifacts").getJSONObject(0).put("path", "未归类/../outside.md");
+        index.getJSONArray("artifacts").getJSONObject(0).put("path", "../outside.md");
         Files.writeString(directory.resolve("artifact-index.json"), index.toJSONString());
         Assertions.assertThrows(ObjectException.class, () -> WorkspaceArchive.read(directory));
         index.put("formatVersion", 999);
@@ -120,10 +114,10 @@ class WorkspaceArchiveTest {
     @Test
     void existingConfigurationIsNeverOverwritten() throws Exception {
         Files.writeString(directory.resolve("workspace.json"), "existing");
-        WorkspaceArchive.Prepared prepared = WorkspaceArchive.prepare("app", manifest(), List.of(artifact("doc", "说明", "x")), Map.of(), false);
+        WorkspaceArchive.Prepared prepared = WorkspaceArchive.prepare("app", manifest(document("node", "doc", "说明", null)), List.of(artifact("doc", "说明", "x")), Map.of(), false);
         Assertions.assertThrows(ObjectException.class, () -> WorkspaceArchive.write(directory, prepared));
         Assertions.assertEquals("existing", Files.readString(directory.resolve("workspace.json")));
-        Assertions.assertFalse(Files.exists(directory.resolve("未归类")));
+        Assertions.assertFalse(Files.exists(directory.resolve("说明.md")));
     }
 
     @Test
@@ -136,7 +130,7 @@ class WorkspaceArchiveTest {
 
     @Test
     void recycledMetadataIsRejectedOnReadEvenWithValidContentChecksum() throws Exception {
-        WorkspaceArchive.Prepared prepared = WorkspaceArchive.prepare("app", manifest(), List.of(artifact("doc", "说明", "x")), Map.of(), false);
+        WorkspaceArchive.Prepared prepared = WorkspaceArchive.prepare("app", manifest(document("node", "doc", "说明", null)), List.of(artifact("doc", "说明", "x")), Map.of(), false);
         WorkspaceArchive.write(directory, prepared);
         JSONObject index = prepared.index();
         for (Object flag : List.of(true, "T")) {

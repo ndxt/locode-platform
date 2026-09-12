@@ -47,3 +47,7 @@ Files 插件不直接操作宿主私有状态，统一通过命令执行器工�
 
 - 协议来源：[`packages/editor-plugins/api/README.md`](../api/README.md)
 - 命令来源：[`packages/editor-core/README.md`](../../editor-core/README.md)
+
+## 文件组织边界
+
+文件树只展示 workspace 登记节点；创建文件时确定目录（应用根目录也是有效位置）。不提供固定未归类目录或孤儿扫描入口。回收站独立展示逻辑删除的文档、页面、接口和流程，保留恢复、彻底删除及清空操作。

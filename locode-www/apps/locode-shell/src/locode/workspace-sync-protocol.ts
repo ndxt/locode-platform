@@ -1,7 +1,7 @@
 import type { FileContent, FileType, FSNodeMetadata } from '@shenbi/editor-core';
 import { LocodeApiClient } from './client';
 
-export type WorkspaceSyncMode = 'v1' | 'v2';
+export type WorkspaceSyncMode = 'v2';
 
 export interface WorkspaceSyncManifestNode extends Record<string, unknown> {
   id: string;
@@ -53,7 +53,6 @@ export interface WorkspaceSyncChange {
   requiresSnapshot?: boolean | undefined;
   operations: Array<{
     kind: string;
-    unclassified?: boolean | undefined;
     nodeId: string;
     remoteId?: string | undefined;
     fileType?: FileType | undefined;
@@ -72,7 +71,6 @@ export interface WorkspaceSyncOperation {
   draft?: Record<string, unknown> | undefined;
   manifest?: Record<string, unknown> | undefined;
   publish?: boolean | undefined;
-  unclassified?: boolean | undefined;
 }
 
 export interface WorkspaceSyncCommitCommand {
@@ -209,14 +207,6 @@ export class LocodeWorkspaceSyncClient {
       body: command,
       signal,
       timeoutMs: 60_000,
-    });
-  }
-
-  setMode(mode: WorkspaceSyncMode): Promise<WorkspaceSyncSnapshotResponse> {
-    return this.client.request(`/app/workspace/${encodeURIComponent(this.applicationId)}/mode`, {
-      method: 'POST',
-      body: { mode },
-      timeoutMs: 30_000,
     });
   }
 }

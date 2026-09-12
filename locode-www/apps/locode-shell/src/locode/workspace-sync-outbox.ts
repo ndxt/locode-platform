@@ -1,14 +1,14 @@
-import {
-  readOutboxMetadata,
-  readOutboxRecord,
-  type WorkspaceOutboxMetadata,
-} from '@shenbi/editor-core';
 import type {
   WorkspaceConflictRecord,
   WorkspaceFileSyncStatus,
   WorkspaceOutboxRecord,
   WorkspaceSyncPersistenceCapability,
   WorkspaceSyncSummary,
+} from '@shenbi/editor-core';
+import {
+  readOutboxMetadata,
+  readOutboxRecord,
+  type WorkspaceOutboxMetadata,
 } from '@shenbi/editor-core';
 import { LocodeApiError } from './client';
 import {
@@ -99,11 +99,9 @@ export class WorkspaceSyncOutbox {
 
   private disposed = false;
 
-  private mode: 'v1' | 'v2' = 'v1';
-
   private revision = '0';
 
-  private paused = false;
+  private paused = true;
 
   private lastPulledAt: number | undefined;
 
@@ -122,14 +120,13 @@ export class WorkspaceSyncOutbox {
     }
   }
 
-  configure(mode: 'v1' | 'v2', revision: string, pulledAt = Date.now(), paused = false): void {
-    this.mode = mode;
+  configure(revision: string, pulledAt = Date.now(), paused = false): void {
     if (compareRevision(revision, this.revision) >= 0) {
       this.revision = revision;
     }
     this.paused = paused;
     this.lastPulledAt = pulledAt;
-    if (mode === 'v2' && !paused) this.schedule(0);
+    if (!paused) this.schedule(0);
   }
 
   getRevision(): string {
@@ -139,7 +136,7 @@ export class WorkspaceSyncOutbox {
   async enqueue(record: WorkspaceOutboxRecord): Promise<void> {
     await this.persistence.putOutboxRecord(this.projectId, record);
     this.callbacks.onChanged?.();
-    if (this.mode === 'v2' && !this.paused) this.schedule(500);
+    if (!this.paused) this.schedule(500);
   }
 
   async retry(operationId: string): Promise<void> {
@@ -170,7 +167,7 @@ export class WorkspaceSyncOutbox {
   }
 
   async flush(): Promise<void> {
-    if (this.disposed || this.paused || this.mode !== 'v2' || !isOnline()) return;
+    if (this.disposed || this.paused || !isOnline()) return;
     if (this.flushPromise) return await this.flushPromise;
     this.flushPromise = withCrossTabOutboxLock(this.projectId, () =>
       this.flushReadyRecords(),
@@ -191,7 +188,7 @@ export class WorkspaceSyncOutbox {
     }
     const activeErrorMessage = this.lastError ?? activeErrorRecords[0]?.lastError;
     return {
-      mode: this.mode,
+      mode: 'v2',
       revision: this.revision,
       pending: records.filter((record) => ['preparing', 'pending', 'retry'].includes(record.state))
         .length,
@@ -217,7 +214,7 @@ export class WorkspaceSyncOutbox {
   private readonly handleOnline = () => this.schedule(0);
 
   private schedule(delayMs: number): void {
-    if (this.disposed || this.paused || this.mode !== 'v2') return;
+    if (this.disposed || this.paused) return;
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = setTimeout(
       () => {

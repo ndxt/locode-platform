@@ -69,7 +69,9 @@ class WorkspaceArtifactCodecTest {
             "creator", "author", "applicationId", "source");
         JSONObject markdown = JSONObject.of("docId", "md", "docName", "需求", "docType", "requirement", "docContent", "");
         List<WorkspaceArchive.Artifact> artifacts = List.of(WorkspaceArtifactCodec.encode("document", document), WorkspaceArtifactCodec.encode("md", markdown));
-        WorkspaceArchive.Prepared prepared = WorkspaceArchive.prepare("source", JSONObject.of("version", 1, "applicationId", "source", "nodes", new JSONArray()), artifacts, Map.of(), false);
+        WorkspaceArchive.Prepared prepared = WorkspaceArchive.prepare("source", JSONObject.of("version", 1, "applicationId", "source", "nodes", JSONArray.of(
+            JSONObject.of("id", "doc", "remoteId", "doc", "type", "file", "fileType", "document", "name", "本体", "docType", "ontology", "parentId", null),
+            JSONObject.of("id", "md", "remoteId", "md", "type", "file", "fileType", "md", "name", "需求", "docType", "requirement", "parentId", null))), artifacts, Map.of(), false);
         WorkspaceArchive.write(directory, prepared);
         WorkspaceArchive.Prepared read = WorkspaceArchive.read(directory);
         for (Object value : read.index().getJSONArray("artifacts")) {

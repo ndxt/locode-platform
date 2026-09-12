@@ -1,20 +1,3 @@
-import {
-  outboxMetadata,
-  conflictMetadata,
-  type WorkspaceOutboxMetadata,
-  type WorkspaceConflictMetadata,
-} from '../workspace-sync';
-import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
-import { FILE_TYPE_EXTENSIONS as EXTENSIONS } from './file-storage';
-import type {
-  CopyNodeOptions,
-  CopyNodeResult,
-  CreateDirectoryOptions,
-  CreateFileOptions,
-  DeleteNodesResult,
-  VirtualFileSystemAdapter,
-  WorkspaceTrackedMutationOptions,
-} from './virtual-fs';
 import type {
   VersionedFileContent,
   WorkspaceConflictRecord,
@@ -29,6 +12,23 @@ import type {
   WorkspaceSnapshot,
   WorkspaceSyncPersistenceCapability,
 } from '../workspace-sync';
+import {
+  conflictMetadata,
+  outboxMetadata,
+  type WorkspaceConflictMetadata,
+  type WorkspaceOutboxMetadata,
+} from '../workspace-sync';
+import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
+import { FILE_TYPE_EXTENSIONS as EXTENSIONS } from './file-storage';
+import type {
+  CopyNodeOptions,
+  CopyNodeResult,
+  CreateDirectoryOptions,
+  CreateFileOptions,
+  DeleteNodesResult,
+  VirtualFileSystemAdapter,
+  WorkspaceTrackedMutationOptions,
+} from './virtual-fs';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -1798,13 +1798,7 @@ export class IndexedDBFileSystemAdapter
         removedFileIds.push(node.id);
         continue;
       }
-      if (
-        mode === 'replace' &&
-        isKnownRemote &&
-        !state?.unclassified &&
-        !remoteById.has(node.id) &&
-        !isProtected
-      ) {
+      if (mode === 'replace' && isKnownRemote && !remoteById.has(node.id) && !isProtected) {
         removedFileIds.push(node.id);
         continue;
       }
