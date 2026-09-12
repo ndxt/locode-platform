@@ -115,7 +115,8 @@ public class TableStruct {
 
     @SuppressWarnings("unchecked")
     public MetaTable toTableInfo(DBType dt){
-        MetaTable tableInfo = new MetaTable();
+        JSONObject orm = metadataJson == null ? null : metadataJson.getJSONObject("orm");
+        MetaTable tableInfo = orm == null ? new MetaTable() : orm.toJavaObject(MetaTable.class);
         tableInfo.setTableId(this.tableId);
         tableInfo.setTableName(this.tableName.trim());
         tableInfo.setTableLabelName(this.tableLabelName);
@@ -127,7 +128,8 @@ public class TableStruct {
             if (columns instanceof List<?> columnList) {
                 for (Object col : columnList) {
                     if (col instanceof Map<?, ?> columnMap) {
-                        MetaColumn column = new MetaColumn();
+                        MetaColumn column = JSONObject.from(columnMap).toJavaObject(MetaColumn.class);
+                        column.setTableId(this.tableId);
                         Map<String, Object> colMap = (Map<String, Object>) columnMap;
                         column.setColumnName(StringBaseOpt.castObjectToString(colMap.get("columnName")));
                         column.setFieldLabelName(StringBaseOpt.castObjectToString(colMap.get("fieldLabelName")));
@@ -140,7 +142,7 @@ public class TableStruct {
                         //公用属性
                         column.setScale(NumberBaseOpt.castObjectToInteger(colMap.get("scale"), 0));
                         column.setColumnType(FieldType.mapToDatabaseType(column.getFieldType(), dt));
-                        column.setColumnOrder(NumberBaseOpt.castObjectToInteger(colMap.get("index"), 0));
+                        if (colMap.containsKey("index")) column.setColumnOrder(NumberBaseOpt.castObjectToInteger(colMap.get("index"), 0));
                         if(StringUtils.isNotBlank(column.getColumnName())) {
                             tableInfo.addColumn(column);
                         }
@@ -256,10 +258,11 @@ public class TableStruct {
         this.setTableType(metaTable.getTableType());
         this.setLastUpdator(metaTable.getLastUpdator());
         this.setLastUpdateTime(metaTable.getLastUpdateTime());
-        // 将 MetaColumn 列表转换为 JSON 并存入 metadataJson 字段
-        if (metaTable.getColumns() != null && !metaTable.getColumns().isEmpty()) {
-            this.setTableColumns(metaTable.getColumns());
-        }
+        // 草稿保留 ORM 属性和表关系；字段正文只保留一份。
+        JSONObject orm = (JSONObject) JSON.toJSON(metaTable);
+        orm.remove("columns"); orm.remove("parents");
+        this.metadataJson.put("orm", orm);
+        this.setTableColumns(metaTable.getColumns() == null ? List.of() : metaTable.getColumns());
     }
 
     public String buildCreateTableSql(final DBType dbType){

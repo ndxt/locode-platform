@@ -100,6 +100,8 @@ public interface ApplicationDocumentManager {
      */
     List<ApplicationDocument> listApplicationDocuments(String applicationId);
 
+    List<ApplicationDocument> listApplicationDocumentsWithContent(String applicationId);
+
     /**
      * insert-or-lock-update 并发通道：对确定性主键先 SELECT ... FOR UPDATE，
      * 不存在则 INSERT 空行，撞主键冲突后回退加锁读取。事务内使用。

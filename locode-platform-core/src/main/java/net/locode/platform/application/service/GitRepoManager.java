@@ -76,12 +76,12 @@ public interface GitRepoManager {
     String cloneLocalRepository(ApplicationInfo applicationInfo) throws Exception;
 
     /**
-     * 检出指定提交（不改变工作目录，仅切换HEAD指针）
+     * 将指定提交的完整文件树导出到空目录，不改变仓库状态
      * @param applicationInfo 应用信息
      * @param commitId 提交ID
      * @throws Exception 异常
      */
-    void checkoutCommit(ApplicationInfo applicationInfo, String commitId) throws Exception;
+    void exportCommit(ApplicationInfo applicationInfo, String commitId, java.nio.file.Path destination) throws Exception;
 
     /**
      * 构建本地仓库路径
@@ -90,15 +90,7 @@ public interface GitRepoManager {
      */
     String buildLocalRepoPath(ApplicationInfo applicationInfo);
 
-    /**
-     * 获取单个文件的提交历史（git log -- filePath）
-     * 仓库不存在时返回空数组（不抛异常，让上层优雅降级）
-     * @param applicationInfo 应用信息
-     * @param filePath 文件路径（相对于仓库根目录）
-     * @param maxCount 最大返回数量，<=0 时默认50
-     * @return 提交记录数组，每条包含 commitId、shortCommitId、message、author、authorEmail、time
-     */
-    JSONArray getFileHistory(ApplicationInfo applicationInfo, String filePath, int maxCount) throws Exception;
+
 
     /**
      * 获取指定提交中某个文件的内容（git show commitId:filePath）
@@ -110,25 +102,8 @@ public interface GitRepoManager {
      */
     String getFileContentAtCommit(ApplicationInfo applicationInfo, String commitId, String filePath) throws Exception;
 
-    /**
-     * 获取单个文件在两个提交之间的内容差异（unified diff 格式）
-     * 两版本内容相同时返回空字符串
-     * @param applicationInfo 应用信息
-     * @param commitId1 旧版本 commit SHA
-     * @param commitId2 新版本 commit SHA
-     * @param filePath 文件路径（相对于仓库根目录）
-     * @return unified diff 格式字符串
-     */
-    String getFileDiff(ApplicationInfo applicationInfo, String commitId1, String commitId2, String filePath) throws Exception;
 
-    /**
-     * 将单个文件回滚到指定版本（前进式回滚：读旧内容 → 写回 → 新提交）
-     * @param applicationInfo 应用信息
-     * @param commitId 目标版本 commit SHA
-     * @param filePath 文件路径（相对于仓库根目录）
-     * @param commitMessage 新提交的 commit message
-     * @return JSONObject 包含：newCommitId, shortCommitId, message, restoredFromCommitId, filePath, time
-     */
-    JSONObject rollbackFile(ApplicationInfo applicationInfo, String commitId, String filePath, String commitMessage) throws Exception;
+
+
 
 }

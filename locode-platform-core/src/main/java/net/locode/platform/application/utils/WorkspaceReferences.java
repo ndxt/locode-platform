@@ -18,7 +18,7 @@ public final class WorkspaceReferences {
         Map.entry("docId", "document"), Map.entry("resourceId", "service"), Map.entry("serviceId", "service"),
         Map.entry("tableId", "table"), Map.entry("parentTableId", "table"), Map.entry("childTableId", "table"),
         Map.entry("viewId", "table"), Map.entry("catalogCode", "catalog"), Map.entry("referenceData", "catalog"),
-        Map.entry("ruleId", "rule"), Map.entry("formulaCode", "formula"),
+        Map.entry("relationId", "relation"), Map.entry("checkRuleId", "rule"), Map.entry("ruleId", "rule"), Map.entry("formulaCode", "formula"),
         Map.entry("fileId", "file"), Map.entry("pageFileId", "file"), Map.entry("gatewayFileId", "file"),
         Map.entry("targetFileId", "file"), Map.entry("logoFileId", "file"), Map.entry("folderId", "folder"));
     private static final Set<String> JSON_FIELDS = Set.of(

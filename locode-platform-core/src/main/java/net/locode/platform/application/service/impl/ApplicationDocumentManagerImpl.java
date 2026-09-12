@@ -143,7 +143,7 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         if (!input.getDocId().matches("[0-9a-fA-F]{32}")) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新文档 DOC_ID 必须为 UUID32");
         }
-        ApplicationDocument document = newDocument(input.getDocId(), input.getApplicationId(), null,
+        ApplicationDocument document = newDocument(input.getDocId(), input.getApplicationId(), input.getModuleId(),
             input.getDocType(), input.getDocName());
         fillContent(document, input.getDocContent(), userCode, DatetimeOpt.currentUtilDate());
         applicationDocumentDao.saveDocument(document);
@@ -232,6 +232,12 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     @Transactional(readOnly = true)
     public List<ApplicationDocument> listApplicationDocuments(String applicationId) {
         return applicationDocumentDao.listDocumentsByApplication(applicationId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ApplicationDocument> listApplicationDocumentsWithContent(String applicationId) {
+        return applicationDocumentDao.listDocumentsWithContent(applicationId, null);
     }
 
     /**

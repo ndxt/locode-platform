@@ -26,16 +26,21 @@ public class ApplicationDocumentDao extends BaseDaoImpl<ApplicationDocument, Str
     }
 
     public List<ApplicationDocument> listDocumentsByApplication(String applicationId) {
-        return this.listObjectsByProperties(
-                CollectionsOpt.createHashMap("applicationId", applicationId));
+        return this.listObjectsByProperties(CollectionsOpt.createHashMap("applicationId", applicationId));
     }
 
     /**
-     * 按模块与类型列出文档（含内容）
+     * 按应用与类型列出文档元数据（不含正文）
      */
     public List<ApplicationDocument> listDocuments(String applicationId, String moduleId, String docType) {
-        return this.listObjectsByProperties(CollectionsOpt.createHashMap(
-                "applicationId", applicationId, "docType", docType));
+        return this.listObjectsByProperties(CollectionsOpt.createHashMap("applicationId", applicationId, "docType", docType));
+    }
+
+    /** 完整正文读取；docType 为空时读取应用全部文档，用于离线导出等批量内容处理。 */
+    public List<ApplicationDocument> listDocumentsWithContent(String applicationId, String docType) {
+        return docType == null
+            ? listObjectsBySql("select * from F_APPLICATION_DOCUMENT where APPLICATION_ID = ?", new Object[]{applicationId})
+            : listObjectsBySql("select * from F_APPLICATION_DOCUMENT where APPLICATION_ID = ? and DOC_TYPE = ?", new Object[]{applicationId, docType});
     }
 
     public void saveDocument(ApplicationDocument document) {

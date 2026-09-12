@@ -5,7 +5,6 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.algorithm.DatetimeOpt;
-import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.ZipCompressor;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
@@ -33,8 +32,6 @@ import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.framework.common.I18nSupport;
-import net.locode.platform.framework.common.ResponseData;
-import net.locode.platform.resource.po.TableStruct;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -46,7 +43,6 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
 import java.util.stream.Stream;
@@ -285,8 +281,12 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             saveJsonToFile(flowContexts, repPath + File.separator + "flowContexts.json");
 
             // 9. 导出元数据
-            JSONArray metadataArray = exchangeManager.exportMetaData(tableIds);
+            JSONArray metadataArray = exchangeManager.exportTableDesigns(tableIds, isPublished);
             versionArtifacts.stampSources(appId, "table", "tableId", metadataArray);
+            for (Object value : metadataArray) {
+                JSONArray relations = ((JSONObject) value).getJSONArray("relations");
+                if (relations != null) versionArtifacts.stampSources(appId, "relation", "relationId", relations);
+            }
             for (Object obj : metadataArray) {
                 if (obj instanceof JSONObject metaDataJson) {
                     String tableId = metaDataJson.getString("tableId");
@@ -502,9 +502,11 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     private void importVersion(String applicationId, String versionId, JSONArray resourceMapping, String optUser, boolean publish) {
         ApplicationInfo application = applicationInfoDao.getObjectById(applicationId);
         if (application == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用不存在：" + applicationId);
+        Path extracted = null;
         try {
-            checkoutVersionIfNeeded(application, applicationId, versionId);
-            String root = gitRepoManager.buildLocalRepoPath(application);
+            extracted = Files.createTempDirectory("locode-version-import-");
+            gitRepoManager.exportCommit(application, resolveVersionCommit(applicationId, versionId), extracted);
+            String root = extracted.toString();
             WorkspaceArchive.Prepared archive = preflightVersion(Path.of(root));
             Map<String, String> services = buildServiceIdMap(root, applicationId, resourceMapping);
             WorkspaceVersionArtifacts.ImportPlan plan = versionArtifacts.plan(applicationId, archive);
@@ -513,10 +515,10 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             String topUnit = application.getTopUnit();
             mappings.put("module", importApplicationAndModules(root, topUnit, applicationId, optUser));
             mappings.put("catalog", importDictionaries(root, topUnit, applicationId, optUser));
+            mappings.put("rule", exchangeManager.importDataCheckRules(topUnit, readArray(Path.of(root, "checkRules.json")), optUser));
             Map<String, String> tables = new HashMap<>();
             importTableStructs(root, topUnit, plan, tables, optUser);
             mappings.put("table", tables);
-            mappings.put("rule", exchangeManager.importDataCheckRules(topUnit, readArray(Path.of(root, "checkRules.json")), optUser));
             mappings.put("formula", exchangeManager.importRoleFormulas(topUnit, readArray(Path.of(root, "roleFormulas.json")), optUser));
             importAttachments(Path.of(root), plan, topUnit, optUser);
             for (String moduleId : new HashSet<>(mappings.get("module").values())) {
@@ -539,6 +541,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             versionArtifacts.commit(plan, optUser, publish);
         } catch (Exception e) {
             throw new ObjectException("离线版本导入失败：" + e.getMessage(), e);
+        } finally {
+            if (extracted != null) FileSystemOpt.deleteDirect(extracted.toString());
         }
     }
 
@@ -552,7 +556,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         importVersion(applicationId, versionId, null, optUser, true);
     }
 
-//7. 下载版本，这个没有想好怎么处理，一个想法是在创建版本的时候，在backup目录中创建一个备份文件
+// 从指定提交生成下载包
 
     /**
      * 7. 下载版本 - 创建版本的备份文件并返回下载路径
@@ -576,50 +580,20 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
 
             // 如果有Git提交ID，从Git仓库导出
             if (StringUtils.isNotBlank(version.getGitCommitId())) {
-                // 1. 保存当前分支状态
-                String currentCommit = gitRepoManager.getLocalRepositoryInfo(applicationInfo, 1)
-                        .getJSONObject(0).getString("commitId");
-
+                Path temporary = Files.createTempDirectory("locode-version-download-");
                 try {
-                    // 2. 检出对应提交
-                    gitRepoManager.checkoutCommit(applicationInfo, version.getGitCommitId());
-
-                    // 3. 使用临时目录来打包
-                    String tempDir = SystemTempFileUtils.getTempDirectory() + File.separator +
-                            "export_" + version.getApplicationId() + "_" + DatetimeOpt.currentUtilDate().getTime();
-                    FileSystemOpt.createDirect(tempDir);
-
-                    // 4. 复制Git仓库文件到临时目录（排除.git目录）
-                    String localRepoPath = applicationProperties.getApp().getRepoDir() + File.separator +
-                            applicationInfo.getApplicationId();
-                    copyRepoFilesToTemp(localRepoPath, tempDir);
-
-                    // 5. 打包成ZIP
-                    ZipCompressor.compress(zipFilePath, tempDir);
-
-                    // 6. 清理临时目录
-                    FileSystemOpt.deleteDirect(tempDir);
-
-                } finally {
-                    // 7. 恢复到原来的提交
-                    if (currentCommit != null) {
-                        try {
-                            gitRepoManager.checkoutCommit(applicationInfo, currentCommit);
-                        } catch (Exception e) {
-                            log.warn("恢复Git提交失败 - commitId: {}", currentCommit, e);
-                        }
-                    }
-                }
+                    gitRepoManager.exportCommit(applicationInfo, version.getGitCommitId(), temporary);
+                    preflightVersion(temporary);
+                    ZipCompressor.compress(zipFilePath, temporary.toString());
+                } finally { FileSystemOpt.deleteDirect(temporary.toString()); }
             } else if (StringUtils.isNotBlank(version.getBackupFilePath())) {
                 // 如果已有备份文件，直接复制
-                Files.copy(Path.of(version.getBackupFilePath()), Path.of(zipFilePath));
+                try (InputStream input = fileManager.loadFileStream(applicationInfo.getTopUnit(), version.getBackupFilePath())) {
+                    Files.copy(input, Path.of(zipFilePath));
+                }
             } else {
                 throw new ObjectException(I18nSupport.getMessage("error.611.version_no_file"));
             }
-
-            // 更新备份文件路径
-            version.setBackupFilePath(zipFilePath);
-            applicationVersionDao.updateObject(version);
 
             log.info("下载版本成功 - versionId: {}, filePath: {}", version.getAppVersionId(), zipFilePath);
 
@@ -750,7 +724,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             // 删除备份文件（如果存在）
             if (StringUtils.isNotBlank(version.getBackupFilePath())) {
                 try {
-                    FileSystemOpt.deleteFile(version.getBackupFilePath());
+                    fileManager.deleteFile(version.getBackupFilePath());
                     log.debug("已删除备份文件: {}", version.getBackupFilePath());
                 } catch (Exception e) {
                     log.warn("删除备份文件失败: {}", version.getBackupFilePath(), e);
@@ -781,22 +755,14 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     }
 
     /**
-     * 检出指定版本对应的 Git 提交（versionId 为空时不操作）
+     * 解析版本对应的 Git 提交；未指定版本时读取 HEAD。
      */
-    private void checkoutVersionIfNeeded(ApplicationInfo applicationInfo, String applicationId, String versionId) throws Exception {
-        if (StringUtils.isBlank(versionId)) {
-            return;
-        }
+    private String resolveVersionCommit(String applicationId, String versionId) {
+        if (StringUtils.isBlank(versionId)) return "HEAD";
         ApplicationVersion version = applicationVersionDao.getObjectById(versionId);
-        if (version == null) {
-            throw new ObjectException(I18nSupport.getMessage("error.604.version_not_found", versionId));
-        }
-        if (!version.getApplicationId().equals(applicationId)) {
-            throw new ObjectException(I18nSupport.getMessage("error.611.version_app_mismatch"));
-        }
-        if (StringUtils.isNotBlank(version.getGitCommitId())) {
-            gitRepoManager.checkoutCommit(applicationInfo, version.getGitCommitId());
-        }
+        if (version == null || !applicationId.equals(version.getApplicationId()) || StringUtils.isBlank(version.getGitCommitId()))
+            throw new ObjectException("版本不存在或不属于当前应用");
+        return version.getGitCommitId();
     }
 
     /**
@@ -806,7 +772,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         Map<String, String> mapping = new HashMap<>();
         Set<String> available = new HashSet<>();
         for (Object value : exchangeManager.exportDataService(applicationId).getJSONArray("services"))
-            available.add(((JSONObject) value).getString("serviceId"));
+            available.add(JSONObject.from(value).getString("serviceId"));
         if (resourceMapping != null) for (Object value : resourceMapping) {
             JSONObject item = (JSONObject) value;
             String source = item.getString("oldResourceId"), target = item.getString("newResourceId");
@@ -874,6 +840,24 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                 imported.add(table);
             }
         }
+        Map<String, String> relationIds = new HashMap<>();
+        JSONObject relationSources = WorkspaceVersionArtifacts.sourceRegistry(plan, "relation");
+        for (JSONObject table : imported) {
+            JSONArray relations = table.getJSONArray("relations");
+            if (relations == null) continue;
+            for (Object value : relations) {
+                JSONObject relation = (JSONObject) value;
+                for (String field : List.of("parentTableId", "childTableId"))
+                    if (!tableIds.containsKey(relation.getString(field))) throw new ObjectException("关系引用的表不在版本包中");
+                String id = relation.getString("relationId");
+                if (StringUtils.isBlank(id)) throw new ObjectException("关系缺少 ID");
+                String origin = StringUtils.defaultIfBlank(relation.getString("sourceId"), id);
+                String target = sourceApp.equals(plan.applicationId()) ? id : relationSources.getString(origin);
+                if (StringUtils.isBlank(target)) target = com.centit.support.algorithm.UuidOpt.getUuidAsString22();
+                relationSources.put(origin, target); relationIds.put(id, target);
+            }
+        }
+        plan.mappings().put("relation", relationIds);
         plan.mappings().put("table", tableIds);
         for (JSONObject table : imported) {
             JSONObject mapped = (JSONObject) WorkspaceReferences.rewrite(table, plan.mappings());
@@ -897,7 +881,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     /** 导出根目录单例配置，并收集 ER 文档引用的表。 */
     private List<String> exportApplicationDocuments(String appId, String root) throws IOException {
         List<String> tableIds = new ArrayList<>();
-        for (ApplicationDocument doc : applicationDocumentManager.listApplicationDocuments(appId)) {
+        for (ApplicationDocument doc : applicationDocumentManager.listApplicationDocumentsWithContent(appId)) {
             if (Boolean.TRUE.equals(doc.isDeleted())) continue;
             if (ApplicationDocument.DOC_TYPE_APPLICATION_MAP.equals(doc.getDocType())
                     || ApplicationDocument.DOC_TYPE_TEST_STATS.equals(doc.getDocType()))
@@ -908,37 +892,6 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             }
         }
         return tableIds;
-    }
-
-    /**
-     * 复制Git仓库文件到临时目录（排除.git目录）
-     *
-     * @param sourceDir 仓库路径
-     * @param targetDir 临时目录路径
-     * @throws IOException IO异常
-     */
-    // 原代码位置应该在 copyRepoFilesToTemp 方法中
-    private void copyRepoFilesToTemp(String sourceDir, String targetDir) throws IOException {
-        Path sourcePath = Paths.get(sourceDir);
-        Path targetPath = Paths.get(targetDir);
-
-        try (Stream<Path> walk = Files.walk(sourcePath)) {
-            walk.filter(path -> !path.toString().contains(File.separator + ".git" + File.separator))
-                    .filter(path -> !path.toString().endsWith(File.separator + ".git"))
-                    .forEach(sourceFile -> {
-                        try {
-                            Path targetFile = targetPath.resolve(sourcePath.relativize(sourceFile));
-                            if (Files.isDirectory(sourceFile)) {
-                                Files.createDirectories(targetFile);
-                            } else {
-                                Files.copy(sourceFile, targetFile, StandardCopyOption.REPLACE_EXISTING);
-                            }
-                        } catch (IOException e) {
-                            log.error("复制文件失败: {}", sourceFile, e);
-                            throw new ObjectException(I18nSupport.getMessage("error.500.file_copy_failed", e.getMessage()), e);
-                        }
-                    });
-        }
     }
 
 }

@@ -357,6 +357,7 @@ public class TableStructManagerImpl implements TableStructManager {
                 metaColumnDao.saveNewObject(p);
             }
        }
+        metaTableDao.updateOrmConfigField(pendingTable);
         // 发布 TableStruct 到 MetaTable 后失效元数据缓存，使新结构即时生效
         metaDataCache.evictTableInfo(pendingTable.getTableId());
     }
@@ -615,6 +616,9 @@ public class TableStructManagerImpl implements TableStructManager {
 
             List<String> sqlList = makeAlterTableSqlList(databaseInfo, struct, pTable);
             if (sqlList.isEmpty()) {
+                savePendingToMeta(recorder, pTable);
+                struct.setPublishStatus("S");
+                tableStructDao.updateObject(struct);
                 String noChangeMsg = I18nSupport.getMessage("info.200.publish_no_change");
                 return ResponseData.makeErrorMessageWithData(noChangeMsg, 2, noChangeMsg);
             }
@@ -666,8 +670,8 @@ public class TableStructManagerImpl implements TableStructManager {
     @Override
     public ResponseData publishModuleTables(ModuleInfo curModule, UserInfo recorder) {
         // 合并模块下全部 tableDesign 文档的表与关联（模块可有多份 ER 设计文档）
-        List<ApplicationDocument> designDocs = applicationDocumentDao.listDocuments(
-                curModule.getApplicationId(), curModule.getModuleId(),
+        List<ApplicationDocument> designDocs = applicationDocumentDao.listDocumentsWithContent(
+                curModule.getApplicationId(),
                 ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
         List<String> tableIds = new ArrayList<>();
         List<MetaRelation> relations = new ArrayList<>();

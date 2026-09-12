@@ -63,7 +63,7 @@ class WorkspaceVersionPackageTest {
         org.mockito.Mockito.when(exchange.exportApplicationInfo("source"))
             .thenReturn(com.centit.support.common.LeftRightPair.of(app, List.of()));
         org.mockito.Mockito.when(exchange.exportDataService("source")).thenReturn(JSONObject.of("services", new JSONArray()));
-        org.mockito.Mockito.when(exchange.exportMetaData(org.mockito.Mockito.any())).thenReturn(new JSONArray());
+        org.mockito.Mockito.when(exchange.exportTableDesigns(org.mockito.Mockito.any(), org.mockito.Mockito.anyBoolean())).thenReturn(new JSONArray());
         org.mockito.Mockito.when(artifacts.export("source", false)).thenReturn(WorkspaceArchive.prepare("source",
             JSONObject.of("version", 1, "applicationId", "source", "nodes", new JSONArray()), List.of(), Map.of(), false));
         org.mockito.Mockito.when(git.createVersionCommit(org.mockito.Mockito.eq(app), org.mockito.Mockito.any(), org.mockito.Mockito.anyString()))

@@ -39,10 +39,11 @@ public class WorkspaceVersionArtifacts {
     public void stampSources(String applicationId, String family, String idField, JSONArray values) {
         JSONObject sources = workspaceSync.getSnapshot(applicationId).getJSONObject("fileTree").getJSONObject("archiveSources");
         JSONObject familySources = sources == null ? null : sources.getJSONObject(family);
-        for (Object value : values) {
-            JSONObject item = (JSONObject) value;
+        for (int i = 0; i < values.size(); i++) {
+            JSONObject item = JSONObject.from(values.get(i));
+            values.set(i, item);
             String id = item.getString(idField);
-            String source = id;
+            String source = StringUtils.defaultIfBlank(item.getString("sourceId"), id);
             if (familySources != null) for (String key : familySources.keySet())
                 if (id.equals(familySources.getString(key))) source = key;
             item.put("sourceId", source);
@@ -77,7 +78,7 @@ public class WorkspaceVersionArtifacts {
         // 回收站对象不随活动 workspace 导出，即使仍保留已发布版本。
         if (manifest.getJSONArray("tombstones") != null) for (Object value : manifest.getJSONArray("tombstones"))
             objects.remove(((JSONObject) value).getString("remoteId"));
-        for (ApplicationDocument document : documents.listApplicationDocuments(applicationId)) {
+        for (ApplicationDocument document : documents.listApplicationDocumentsWithContent(applicationId)) {
             if (Boolean.TRUE.equals(document.isDeleted()) || ApplicationDocument.isSingletonDocType(document.getDocType())) continue;
             objects.put(document.getDocId(), (JSONObject) JSON.toJSON(document));
         }

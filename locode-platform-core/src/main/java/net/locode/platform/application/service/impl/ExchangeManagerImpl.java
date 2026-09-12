@@ -1,5 +1,6 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
@@ -247,6 +248,33 @@ public class ExchangeManagerImpl implements ExchangeManager {
         return json;
     }
 
+    /** 草稿包优先读取表设计，保留尚未发布的字段、ORM 配置和关系。 */
+    public JSONArray exportTableDesigns(Collection<String> tableIds, boolean published) {
+        JSONArray result = new JSONArray();
+        Set<String> pending = new LinkedHashSet<>(tableIds);
+        Set<String> exported = new HashSet<>();
+        while (!pending.isEmpty()) {
+            String id = pending.iterator().next(); pending.remove(id);
+            if (!exported.add(id)) continue;
+            TableStruct draft = published ? null : tableStructDao.getObjectById(id);
+            MetaTable table;
+            if (draft != null) table = draft.toTableInfo(com.centit.support.database.utils.DBType.MySql);
+            else {
+                table = metaTableDao.getMetaTableWithColumnsById(id);
+                if (table == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "引用表不存在：" + id);
+                metaTableDao.fetchObjectReference(table, "relations");
+            }
+            JSONObject json = (JSONObject) JSON.toJSON(table);
+            json.put("columns", JSON.toJSON(table.getColumns()));
+            json.put("sourceId", draft == null ? id : StringUtils.defaultIfBlank(draft.getSourceId(), id));
+            result.add(json);
+            if (table.getRelations() != null) for (var relation : table.getRelations()) {
+                pending.add(relation.getParentTableId()); pending.add(relation.getChildTableId());
+            }
+        }
+        return result;
+    }
+
     /**
      * 导入元数据 4 - 1 更改表结构设计信息
      *
@@ -298,6 +326,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
                 tableStruct.setPublishStatus("N");
             }
         }
+        tableStruct.setSourceId(StringUtils.defaultIfBlank(tableJson.getString("sourceId"), metaTable.getTableId()));
         tableStruct.setTableId(newTableId);
         tableJson.put("tableId", newTableId);
         if (isNew) {
@@ -939,19 +968,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
      */
     @Override
     public JSONArray exportFileFolders(String appId) {
-        // 查询folderName为static及其所有子文件夹
-        FileFolderInfo staticFolders = fileFolderInfoDao.getObjectByProperties(
-                CollectionsOpt.createHashMap("libraryId", appId, "folderName", "static"));
-        // 获取static文件夹下的所有子文件夹
-        List<FileFolderInfo> allFolders = new ArrayList<>();
-        allFolders.add(staticFolders);
-        // 递归获取所有子文件夹
-        List<FileFolderInfo> subFolders = fileFolderInfoDao.listSubFolders(staticFolders.getFolderId());
-        allFolders.addAll(subFolders);
-        // 树状排序，确保父文件夹在子文件夹之前
-        CollectionsOpt.sortAsTree(allFolders, CollectionsOpt.mapParentAndChild(
-                FileFolderInfo::getFolderId, FileFolderInfo::getParentFolder));
-        return JSONArray.from(allFolders);
+        return JSONArray.from(fileFolderInfoDao.listObjectsByProperties(Map.of("libraryId", appId)));
     }
 
     /**
