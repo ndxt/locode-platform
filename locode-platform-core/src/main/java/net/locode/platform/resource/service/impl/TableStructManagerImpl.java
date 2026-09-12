@@ -13,10 +13,6 @@ import com.centit.support.database.metadata.SimpleTableInfo;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.metadata.TableInfo;
 import com.centit.support.database.utils.*;
-import net.locode.platform.application.po.ApplicationDocument;
-import net.locode.platform.application.po.ModuleInfo;
-import net.locode.platform.application.dao.ApplicationDocumentDao;
-import net.locode.platform.application.utils.TableDesignJsonUtils;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.dao.*;
@@ -68,16 +64,10 @@ public class TableStructManagerImpl implements TableStructManager {
     protected MetaColumnDao metaColumnDao;
 
     @Autowired
-    protected MetaRelationDao metaRelationDao;
-
-    @Autowired
     protected MetaDataManager metaDataManager;
 
     @Autowired
     protected MetaPublishLogDao metaPublishLogDao;
-
-    @Autowired
-    protected ApplicationDocumentDao applicationDocumentDao;
 
     @Override
     public void saveTableStruct(TableStruct tableStruct) {
@@ -103,22 +93,15 @@ public class TableStructManagerImpl implements TableStructManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.702.table_already_exists", tableStruct.getTableName()));
         }
+        if (!Strings.CS.equals(tableStruct.getServiceId(), dbStruct.getServiceId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.702.table_cannot_change_database", tableStruct.getTableName()));
+        }
         if("N".equals(dbStruct.getPublishStatus())){
             tableStruct.setPublishStatus("N");
         }else {
-            DataService databaseInfo = metaDataCache.getDataService(tableStruct.getServiceId());
-            MetaTable dbTable =  metaDataCache.getTableInfo(dbStruct.getTableId());
-            if(tableStruct.getServiceId() !=null && !Strings.CS.equals(dbTable.getServiceId(), dbStruct.getServiceId())){
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                        I18nSupport.getMessage("error.702.table_cannot_change_database", tableStruct.getTableName()));
-            }
-            MetaTable pTable = tableStruct.toTableInfo(databaseInfo.getDBType());
-            List<String> sqlList = makeAlterTableSqlList(databaseInfo, tableStruct, pTable);
-            if (sqlList.isEmpty()) { // 没有变化无需发布
-                tableStruct.setPublishStatus("S");
-            } else {
-                tableStruct.setPublishStatus("W");
-            }
+            // ORM 配置也属于待发布内容，不能仅凭没有 DDL 差异就标记已发布。
+            tableStruct.setPublishStatus("W");
         }
         tableStructDao.updateObject(tableStruct);
     }
@@ -655,79 +638,6 @@ public class TableStructManagerImpl implements TableStructManager {
             logger.error(e.getMessage());
             return ResponseData.makeErrorMessageWithData(e.getMessage(), 1, I18nSupport.getMessage("error.704.publish_failed") + e.getMessage());
         }
-    }
-
-    private boolean checkRelationWellDefined(MetaRelation relation) {
-        return StringUtils.isNotBlank(relation.getRelationName()) &&
-                StringUtils.isNotBlank(relation.getParentTableId()) &&
-                StringUtils.isNotBlank(relation.getChildTableId()) &&
-                relation.getRelationDetail()!=null &&
-                !relation.getRelationDetail().isEmpty() &&
-                metaTableDao.isTableExist(relation.getParentTableId()) &&
-                metaTableDao.isTableExist(relation.getChildTableId());
-    }
-
-    @Override
-    public ResponseData publishModuleTables(ModuleInfo curModule, UserInfo recorder) {
-        // 合并模块下全部 tableDesign 文档的表与关联（模块可有多份 ER 设计文档）
-        List<ApplicationDocument> designDocs = applicationDocumentDao.listDocumentsWithContent(
-                curModule.getApplicationId(),
-                ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
-        List<String> tableIds = new ArrayList<>();
-        List<MetaRelation> relations = new ArrayList<>();
-        if (designDocs != null) {
-            for (ApplicationDocument doc : designDocs) {
-                JSONObject design = StringUtils.isBlank(doc.getDocContent())
-                        ? null : JSON.parseObject(doc.getDocContent());
-                List<String> ids = TableDesignJsonUtils.extraReferenceTables(design, "TV");
-                if (ids != null) {
-                    tableIds.addAll(ids);
-                }
-                List<MetaRelation> rels = TableDesignJsonUtils.extraReferenceRelations(design);
-                if (rels != null) {
-                    relations.addAll(rels);
-                }
-            }
-        }
-        tableIds = tableIds.stream().distinct().toList();
-        int successTable =0, failTable =0 , successRel =0, failRel =0;
-        if(tableIds!=null && !tableIds.isEmpty()) {
-            for (String tableId : tableIds) {
-                TableStruct struct = tableStructDao.getObjectById(tableId);
-                ResponseData res = publishTable(struct, recorder);
-                if(res.getCode()==0){
-                    successTable++;
-                } else if(res.getCode() !=2) {
-                    failTable++;
-                }
-            }
-        }
-        if(relations!=null && !relations.isEmpty()){
-            for(MetaRelation relation : relations){
-                if(checkRelationWellDefined(relation)){
-                    MetaRelation dbRel = metaRelationDao.getRelationByName(relation.getParentTableId(),
-                            relation.getChildTableId(),  relation.getRelationName());
-                    if(dbRel==null){
-                        metaRelationDao.saveNewObject(relation);
-                    }else{
-                        relation.setRelationId(dbRel.getRelationId());
-                        metaRelationDao.updateObject(relation);
-                    }
-                    successRel++;
-                }else{
-                    failRel++;
-                }
-            }
-        }
-
-        return  ResponseData.makeErrorMessageWithData(
-                CollectionsOpt.createHashMap("successTables", successTable,
-                        "failTables", failTable,
-                        "successRelations", successRel,
-                        "failRelations", failRel
-                        ), 0,
-                I18nSupport.getMessage("info.200.publish_module_summary",
-                        successTable, failTable, successRel, failRel));
     }
 
     @Override

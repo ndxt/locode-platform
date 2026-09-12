@@ -61,6 +61,79 @@ class WorkspaceSyncManagerImplTest {
     }
 
     @Test
+    void serverDocumentWritesKeepDirectoryAndRecycleStateTogether() {
+        java.util.Map<String, ApplicationDocument> stored = new java.util.HashMap<>();
+        Mockito.when(documents.getDocumentById(Mockito.anyString())).thenAnswer(call -> stored.get(call.getArgument(0)));
+        Mockito.doAnswer(call -> {
+            ApplicationDocument doc = call.getArgument(0);
+            stored.put(doc.getDocId(), doc);
+            return doc;
+        }).when(documents).saveWorkspaceDocument(Mockito.any(), Mockito.eq("author"));
+        Mockito.doAnswer(call -> {
+            workspace.setDocContent(call.getArgument(1));
+            return null;
+        }).when(documents).updateLockedDocument(Mockito.eq(workspace), Mockito.anyString(), Mockito.eq("author"), Mockito.any());
+        Mockito.doAnswer(call -> { stored.get(call.getArgument(0)).setDeleted(true); return null; })
+                .when(documents).deleteDocument(Mockito.anyString());
+        Mockito.doAnswer(call -> { stored.get(call.getArgument(0)).setDeleted(false); return null; })
+                .when(documents).restoreDocument(Mockito.anyString());
+        Mockito.doAnswer(call -> { stored.remove(call.getArgument(0)); return null; })
+                .when(documents).deleteDocumentPermanently(Mockito.anyString());
+        workspace.setDocContent("{\"workspaceSync\":{\"mode\":\"v2\",\"revision\":\"0\"},"
+                + "\"fileTree\":{\"nodes\":[{\"id\":\"folder\",\"type\":\"directory\",\"name\":\"设计\",\"createdAt\":1,\"updatedAt\":1}]}}");
+        ApplicationDocument draft = new ApplicationDocument();
+        draft.setApplicationId("app");
+        draft.setDocType("requirement");
+        draft.setDocName("需求");
+        draft.setDocContent("initial");
+        ApplicationDocument created = (ApplicationDocument) manager.commitArtifact("app",
+                WorkspaceSyncOperation.document("create", draft, "folder"), user);
+        Assertions.assertTrue(created.getDocId().matches("[0-9a-f]{32}"));
+        WorkspaceSyncOperation update = WorkspaceSyncOperation.document("update", created, null);
+        update.getNode().remove("name");
+        update.getDraft().put("docContent", "changed");
+        manager.commitArtifact("app", update, user);
+        JSONObject file = JSON.parseObject(workspace.getDocContent()).getJSONObject("fileTree").getJSONArray("nodes").getJSONObject(1);
+        Assertions.assertEquals("folder", file.getString("parentId"));
+        Assertions.assertEquals("需求", file.getString("name"));
+        Assertions.assertEquals("changed", stored.get(created.getDocId()).getDocContent());
+        manager.commitArtifact("app", WorkspaceSyncOperation.document("delete", created, null), user);
+        JSONObject deleted = JSON.parseObject(workspace.getDocContent());
+        Assertions.assertEquals(1, deleted.getJSONObject("fileTree").getJSONArray("tombstones").size());
+        // 删除原目录后恢复文件，应明确回到根目录。
+        deleted.getJSONObject("fileTree").getJSONArray("nodes").clear();
+        workspace.setDocContent(deleted.toJSONString());
+        manager.commitArtifact("app", WorkspaceSyncOperation.document("restore", created, null), user);
+        file = JSON.parseObject(workspace.getDocContent()).getJSONObject("fileTree").getJSONArray("nodes").getJSONObject(0);
+        Assertions.assertNull(file.getString("parentId"));
+        Assertions.assertFalse(stored.get(created.getDocId()).isDeleted());
+        manager.commitArtifact("app", WorkspaceSyncOperation.document("delete", created, null), user);
+        manager.commitArtifact("app", WorkspaceSyncOperation.document("purge", created, null), user);
+        Assertions.assertTrue(stored.isEmpty());
+        Assertions.assertTrue(JSON.parseObject(workspace.getDocContent()).getJSONObject("fileTree").getJSONArray("tombstones").isEmpty());
+    }
+
+    @Test
+    void serverUpdateRejectsUndocumentedObjectInsteadOfCreatingAnOrphanFallback() {
+        ApplicationDocument document = new ApplicationDocument();
+        document.setDocId("0123456789abcdef0123456789abcdef");
+        document.setApplicationId("app");
+        document.setDocType("requirement");
+        Mockito.when(documents.getDocumentById(document.getDocId())).thenReturn(document);
+        Assertions.assertThrows(ObjectException.class, () -> manager.commitArtifact("app",
+                WorkspaceSyncOperation.document("update", document, null), user));
+        Mockito.verify(documents, Mockito.never()).saveWorkspaceDocument(Mockito.any(), Mockito.anyString());
+    }
+
+    @Test
+    void contentWritesCannotChangeRecycleState() {
+        WorkspaceSyncCommitCommand command = command("requirement");
+        command.getOperations().get(0).getDraft().put("deleted", true);
+        Assertions.assertThrows(ObjectException.class, () -> manager.commit("app", command, user));
+        Mockito.verify(documents, Mockito.never()).saveWorkspaceDocument(Mockito.any(), Mockito.anyString());
+    }
+
+    @Test
     void archiveReplacementAndDraftWritesShareOneCommitButHttpCannotCombineThem() {
         WorkspaceSyncCommitCommand command = command("requirement");
         WorkspaceSyncOperation replace = new WorkspaceSyncOperation();

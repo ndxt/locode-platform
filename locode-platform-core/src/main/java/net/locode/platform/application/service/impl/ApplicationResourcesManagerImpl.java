@@ -15,7 +15,8 @@ import net.locode.platform.application.dao.ApplicationResourcesDao;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
-import net.locode.platform.application.service.ApplicationDocumentManager;
+import net.locode.platform.application.dto.WorkspaceSyncOperation;
+import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -54,7 +55,7 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
     private ApplicationDocumentDao applicationDocumentDao;
 
     @Autowired
-    private ApplicationDocumentManager applicationDocumentManager;
+    private WorkspaceSyncManager workspaceSyncManager;
 
     @Override
     public void assertDataServicePower(String serviceId, String userCode) {
@@ -118,7 +119,7 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
     }
 
     @Override
-    public void deleteApplicationResource(String applicationId, String resourceId){
+    public void deleteApplicationResource(String applicationId, String resourceId, UserInfo currentUser){
         List<ApplicationResources> existing = applicationResourcesDao.listObjectsByProperties(
                 CollectionsOpt.createHashMap("applicationId", applicationId, "resourceId", resourceId));
         ApplicationResources resources = (existing == null || existing.isEmpty()) ? null : existing.get(0);
@@ -126,7 +127,7 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
                 CollectionsOpt.createHashMap("applicationId", applicationId, "resourceId", resourceId));
         if (resources != null
                 && ApplicationResources.RES_TYPE_DATA_SERVICE.equals(resources.getResourceType())) {
-            deleteApplicationTableDesignDocument(applicationId, resourceId);
+            deleteApplicationTableDesignDocument(applicationId, resourceId, currentUser);
         }
     }
 
@@ -162,14 +163,15 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
         if (dataService == null || !DataService.TYPE_DATABASE.equals(dataService.getServiceType())) {
             return;
         }
-        List<ApplicationDocument> documents = applicationDocumentDao.listDocuments(
-                applicationId, null, ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+        List<ApplicationDocument> documents = applicationDocumentDao.listDocumentsWithContent(
+                applicationId, ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
         if (documents != null) {
             for (ApplicationDocument document : documents) {
                 if (documentContainsResource(document.getDocContent(), resourceId)) {
                     if (Boolean.TRUE.equals(document.isDeleted())) {
                         if (!isResourceManagedDocument(document)) continue;
-                        applicationDocumentManager.restoreDocument(document.getDocId());
+                        workspaceSyncManager.commitArtifact(applicationId,
+                                WorkspaceSyncOperation.document("restore", document, null), currentUser);
                     }
                     return;
                 }
@@ -181,24 +183,30 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
         if (documents != null && isDocNameUsed(documents, docName)) {
             docName = resourceName + "(" + resourceId + ")";
         }
-        applicationDocumentManager.createDocument(applicationId, null,
-                ApplicationDocument.DOC_TYPE_TABLE_DESIGN, docName,
-                buildInitialTableDesignContent(resourceId, resourceName), currentUser.getUserCode());
+        ApplicationDocument document = new ApplicationDocument();
+        document.setApplicationId(applicationId);
+        document.setDocType(ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+        document.setDocName(docName);
+        document.setDocContent(buildInitialTableDesignContent(resourceId, resourceName));
+        workspaceSyncManager.commitArtifact(applicationId,
+                WorkspaceSyncOperation.document("create", document, null), currentUser);
     }
 
     /**
      * 解绑数据库资源时删除 docContent.resourceId 匹配的应用级 tableDesign 文档。
      * 仅处理标记 managedBy=resource-binding 的自动文档；DataService 资源本体与表结构（TableStruct）保留。
      */
-    private void deleteApplicationTableDesignDocument(String applicationId, String resourceId) {
-        List<ApplicationDocument> documents = applicationDocumentDao.listDocuments(
-                applicationId, null, ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+    private void deleteApplicationTableDesignDocument(String applicationId, String resourceId, UserInfo currentUser) {
+        List<ApplicationDocument> documents = applicationDocumentDao.listDocumentsWithContent(
+                applicationId, ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
         if (documents == null) {
             return;
         }
         for (ApplicationDocument document : documents) {
-            if (isResourceManagedDocument(document) && documentContainsResource(document.getDocContent(), resourceId)) {
-                applicationDocumentManager.deleteDocument(document.getDocId());
+            if (!Boolean.TRUE.equals(document.isDeleted()) && isResourceManagedDocument(document)
+                    && documentContainsResource(document.getDocContent(), resourceId)) {
+                workspaceSyncManager.commitArtifact(applicationId,
+                        WorkspaceSyncOperation.document("delete", document, null), currentUser);
             }
         }
     }

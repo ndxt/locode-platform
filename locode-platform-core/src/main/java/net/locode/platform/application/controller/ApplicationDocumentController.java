@@ -7,6 +7,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.dto.WorkspaceSyncOperation;
+import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationDocumentManager;
@@ -35,13 +37,16 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
 
-@Tag(name = "应用设计文档接口", description = "应用/模块设计期文档（需求、ER设计、测试统计等）的统一读写")
+@Tag(name = "应用设计文档接口", description = "应用设计期文档（需求、ER设计、测试统计等）的统一读写")
 @Controller
 @RequestMapping("/app/document")
 public class ApplicationDocumentController extends BaseController {
 
     @Autowired
     private ApplicationDocumentManager applicationDocumentManager;
+
+    @Autowired
+    private WorkspaceSyncManager workspaceSyncManager;
 
     @Autowired
     private ApplicationManager applicationManager;
@@ -102,15 +107,15 @@ public class ApplicationDocumentController extends BaseController {
     @WrapUpResponseBody
     public ApplicationDocument createDocument(
             @Parameter(description = "文档信息") @RequestBody(required = false) ApplicationDocument document,
+            @RequestParam(required = false) String parentId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         validateDocument(document);
         assertOrdinaryDocument(document);
         checkApplicationPower(document.getApplicationId(), currentUser, true);
         validateContent(document.getDocType(), document.getDocContent());
-        ApplicationDocument created = applicationDocumentManager.createDocument(
-                document.getApplicationId(), document.getModuleId(), document.getDocType(),
-                document.getDocName(), document.getDocContent(), currentUser.getUserCode());
+        ApplicationDocument created = (ApplicationDocument) workspaceSyncManager.commitArtifact(
+                document.getApplicationId(), WorkspaceSyncOperation.document("create", document, parentId), currentUser);
         logOperation(created.getApplicationId(), "create", created, currentUser, request);
         return created;
     }
@@ -122,22 +127,23 @@ public class ApplicationDocumentController extends BaseController {
             @Parameter(description = "文档信息") @RequestBody(required = false) ApplicationDocument document,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        validateDocument(document);
-        assertOrdinaryDocument(document);
-        validateContent(document.getDocType(), document.getDocContent());
-        if (StringUtils.isNotBlank(document.getDocId())) {
-            ApplicationDocument existing = loadDocument(document.getDocId());
-            assertOrdinaryDocument(existing);
-            if (!StringUtils.equals(existing.getApplicationId(), document.getApplicationId())
-                    || !StringUtils.equals(existing.getDocType(), document.getDocType())) {
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能变更文档所属应用或类型");
-            }
-            checkApplicationPower(existing.getApplicationId(), currentUser, true);
-            ApplicationDocument updated = applicationDocumentManager.updateDocumentInfo(document, currentUser.getUserCode());
-            logOperation(existing.getApplicationId(), "update", existing, currentUser, request);
-            return updated;
+        if (document == null || StringUtils.isBlank(document.getDocId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "修改文档必须指定 docId");
         }
-        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "修改文档必须指定 docId");
+        ApplicationDocument existing = loadDocument(document.getDocId());
+        assertOrdinaryDocument(existing);
+        if ((document.getApplicationId() != null && !existing.getApplicationId().equals(document.getApplicationId()))
+                || (document.getDocType() != null && !existing.getDocType().equals(document.getDocType()))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能变更文档所属应用或类型");
+        }
+        checkApplicationPower(existing.getApplicationId(), currentUser, true);
+        validateContent(existing.getDocType(), document.getDocContent());
+        existing.setDocContent(document.getDocContent());
+        if (document.getDocName() != null) existing.setDocName(document.getDocName());
+        ApplicationDocument updated = (ApplicationDocument) workspaceSyncManager.commitArtifact(
+                existing.getApplicationId(), WorkspaceSyncOperation.document("update", existing, null), currentUser);
+        logOperation(existing.getApplicationId(), "update", existing, currentUser, request);
+        return updated;
     }
 
     @Operation(summary = "删除文档", description = "按 DOC_ID 删除，不存在则忽略")
@@ -149,7 +155,9 @@ public class ApplicationDocumentController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationDocument document = loadDocument(docId);
         checkApplicationPower(document.getApplicationId(), currentUser, true);
-        applicationDocumentManager.deleteDocument(docId);
+        assertOrdinaryDocument(document);
+        workspaceSyncManager.commitArtifact(document.getApplicationId(),
+                WorkspaceSyncOperation.document("delete", document, null), currentUser);
         logOperation(document.getApplicationId(), "delete", document, currentUser, request);
         return ResponseData.makeSuccessResponse();
     }
@@ -169,7 +177,8 @@ public class ApplicationDocumentController extends BaseController {
         ApplicationDocument document = loadDocument(docId);
         assertOrdinaryDocument(document);
         checkApplicationPower(document.getApplicationId(), SessionDataUtils.assertGetSessionUser(request), true);
-        applicationDocumentManager.restoreDocument(docId);
+        workspaceSyncManager.commitArtifact(document.getApplicationId(),
+                WorkspaceSyncOperation.document("restore", document, null), SessionDataUtils.assertGetSessionUser(request));
     }
 
     @DeleteMapping("/recycle/{docId}")
@@ -179,7 +188,8 @@ public class ApplicationDocumentController extends BaseController {
         ApplicationDocument document = loadDocument(docId);
         assertOrdinaryDocument(document);
         checkApplicationPower(document.getApplicationId(), SessionDataUtils.assertGetSessionUser(request), true);
-        applicationDocumentManager.deleteDocumentPermanently(docId);
+        workspaceSyncManager.commitArtifact(document.getApplicationId(),
+                WorkspaceSyncOperation.document("purge", document, null), SessionDataUtils.assertGetSessionUser(request));
     }
 
     /**

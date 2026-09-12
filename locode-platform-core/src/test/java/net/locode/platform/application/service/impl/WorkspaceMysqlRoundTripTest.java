@@ -5,19 +5,21 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import net.locode.platform.application.dao.*;
+import net.locode.platform.application.dto.WorkspaceSyncOperation;
 import net.locode.platform.application.po.*;
 import net.locode.platform.application.service.ArtifactModuleResolver;
 import net.locode.platform.application.utils.*;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.dde.service.impl.OptApiInfoManagerImpl;
 import net.locode.platform.file.service.FileManager;
+import net.locode.platform.file.service.impl.FileManagerImpl;
+import net.locode.platform.file.service.impl.SystemFileStore;
 import net.locode.platform.page.service.impl.PageDefineManagerImpl;
 import net.locode.platform.resource.dao.TableStructDao;
 import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.workflow.service.impl.FlowDefineImpl;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
-import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
@@ -41,10 +43,11 @@ class WorkspaceMysqlRoundTripTest {
     private WorkspaceSyncManagerImpl sync;
     private ApplicationDocumentManagerImpl documents;
     private GitRepoManagerImpl git;
+    private FileManager files;
 
     private Connection connect(JSONObject config) throws Exception {
         return DriverManager.getConnection("jdbc:mysql://" + config.getString("host") + ":" + config.getIntValue("port")
-            + "/" + config.getString("database") + "?useSSL=false&serverTimezone=UTC&connectTimeout=4000&socketTimeout=20000&allowMultiQueries=true",
+            + "/" + config.getString("database") + "?useSSL=false&serverTimezone=UTC&connectTimeout=30000&socketTimeout=60000&allowMultiQueries=true",
             config.getString("user"), config.getString("password"));
     }
 
@@ -85,20 +88,21 @@ class WorkspaceMysqlRoundTripTest {
         transaction = new TransactionTemplate(new DataSourceTransactionManager(dataSource));
         ApplicationProperties properties = new ApplicationProperties();
         ApplicationProperties.AppConfig appConfig = new ApplicationProperties.AppConfig();
-        appConfig.setRepoDir(root.resolve("repos").toString()); properties.setApp(appConfig);
+        appConfig.setRepoDir(root.resolve("repos").toString());
+        appConfig.setFileDir(root.resolve("storage").toString());
+        properties.setApp(appConfig);
         git = new GitRepoManagerImpl(properties);
         versions = new ApplicationVersionManagerImpl(); artifacts = new WorkspaceVersionArtifacts();
         sync = new WorkspaceSyncManagerImpl(); documents = new ApplicationDocumentManagerImpl();
-        FileManager files = Mockito.mock(FileManager.class);
-        Mockito.when(files.saveFile(Mockito.any(), Mockito.any())).thenReturn("test-backup");
-        beans.addAll(List.of(versions, artifacts, sync, documents, git, properties, files,
+        files = new FileManagerImpl();
+        beans.addAll(List.of(versions, artifacts, sync, documents, git, properties, files, new SystemFileStore(properties),
             new ExchangeManagerImpl(), new ArtifactModuleResolver(), new PageDefineManagerImpl(),
             new OptApiInfoManagerImpl(), new FlowDefineImpl()));
         for (int i = 0; i < beans.size(); i++) wire(beans.get(i));
         for (String app : List.of("source", "target")) {
             jdbc.update("INSERT INTO f_application_info(APPLICATION_ID,APP_NAME,TOP_UNIT,APP_TYPE) VALUES (?,?,?,?)", app, app, "tenant", "A");
             jdbc.update("INSERT INTO f_module_info(MODULE_ID,APPLICATION_ID,MODULE_NAME,MODULE_TYPE) VALUES (?,?,?,?)", app + "_common", app, "通用", "C");
-            documents.saveDocument(app, null, "workspace", null, JSONObject.of("fileTree", JSONObject.of("version", 1,
+            documents.saveSingletonDocument(app, "workspace", JSONObject.of("fileTree", JSONObject.of("version", 1,
                 "applicationId", app, "nodes", new JSONArray(), "tombstones", new JSONArray()),
                 "workspaceSync", JSONObject.of("mode", "v2", "revision", "0")).toJSONString(), "tester");
         }
@@ -160,7 +164,16 @@ class WorkspaceMysqlRoundTripTest {
             tx(() -> exchange.importTableStruct("tenant", "source", table, "tester"));
         }
         ApplicationVersion version = new ApplicationVersion(); version.setApplicationId("source"); version.setVersionLabel("v1"); version.setCreator("tester");
+        byte[] attachment = "真实附件内容\nworkspace 往返".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var file = new net.locode.platform.file.po.FileInfo();
+        file.setFileName("说明.txt"); file.setFileCatalog("A"); file.setLibraryId("source");
+        file.setApplicationId("source"); file.setTopUnit("tenant"); file.setFileOwner("tester");
+        String sourceFile = tx(() -> files.saveFile(file, new java.io.ByteArrayInputStream(attachment)));
         tx(() -> versions.createVersionFromDraft(version));
+        Assertions.assertNotNull(version.getBackupFilePath());
+        try (var backup = files.loadFileStream("tenant", version.getBackupFilePath())) {
+            Assertions.assertTrue(backup.readAllBytes().length > attachment.length);
+        }
         ApplicationInfo target = ((ApplicationInfoDao) beans.stream().filter(ApplicationInfoDao.class::isInstance).findFirst().orElseThrow()).getObjectById("target");
         Path packageRoot = Files.createDirectory(root.resolve("source-package"));
         git.exportCommit(((ApplicationInfoDao) beans.stream().filter(ApplicationInfoDao.class::isInstance).findFirst().orElseThrow()).getObjectById("source"), version.getGitCommitId(), packageRoot);
@@ -168,6 +181,11 @@ class WorkspaceMysqlRoundTripTest {
         tx(() -> { versions.importVersionToDraft("target", null, JSONArray.of(JSONObject.of("oldResourceId", "source-service", "newResourceId", "target-service")), "tester"); return null; });
         JSONObject first = sync.getSnapshot("target").getJSONObject("fileTree");
         JSONObject ids = first.getJSONObject("archiveSources");
+        String targetFile = ids.getJSONObject("file").getString(sourceFile);
+        Assertions.assertNotEquals(sourceFile, targetFile);
+        try (var input = files.loadFileStream("tenant", targetFile)) {
+            Assertions.assertArrayEquals(attachment, input.readAllBytes());
+        }
         String targetPage = ids.getJSONObject("page").getString("page");
         String targetApi = ids.getJSONObject("api").getString("api");
         Assertions.assertNotEquals("page", targetPage);
@@ -177,6 +195,7 @@ class WorkspaceMysqlRoundTripTest {
         Assertions.assertTrue(jdbc.queryForObject("SELECT PAGE_DEFINITION FROM f_page_draft WHERE PAGE_ID=?", String.class, targetPage).contains(targetApi));
         Assertions.assertEquals("target_common", jdbc.queryForObject("SELECT MODULE_ID FROM f_opt_api_draft WHERE OPT_API_ID=?", String.class, targetApi));
         tx(() -> { versions.importVersionToDraft("target", null, JSONArray.of(JSONObject.of("oldResourceId", "source-service", "newResourceId", "target-service")), "tester"); return null; });
+        Assertions.assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM f_file_info WHERE library_id='target'", Integer.class));
         Assertions.assertEquals(ids, sync.getSnapshot("target").getJSONObject("fileTree").getJSONObject("archiveSources"));
         Assertions.assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM f_page_draft WHERE APPLICATION_ID='target'", Integer.class));
         ApplicationVersion second = new ApplicationVersion(); second.setApplicationId("target"); second.setVersionLabel("v2"); second.setCreator("tester");
@@ -224,5 +243,33 @@ class WorkspaceMysqlRoundTripTest {
             var plan = artifacts.plan("target", exported); artifacts.commit(plan, "tester", false); throw new IllegalStateException("force rollback");
         }));
         Assertions.assertEquals(before, documents.getDocumentContent("target", null, "workspace", null));
+        var user = new net.locode.platform.system.po.UserInfo();
+        user.setUserCode("tester");
+        ApplicationDocument document = new ApplicationDocument();
+        document.setApplicationId("target");
+        document.setDocType("requirement");
+        document.setDocName("REST 文档");
+        document.setDocContent("正文");
+        ApplicationDocument created = tx(() -> (ApplicationDocument) sync.commitArtifact("target",
+                WorkspaceSyncOperation.document("create", document, null), user));
+        Assertions.assertEquals("正文", documents.getDocumentContent(created.getDocId()));
+        String savedWorkspace = documents.getDocumentContent("target", null, "workspace", null);
+        Assertions.assertThrows(RuntimeException.class, () -> tx(() -> {
+            sync.commitArtifact("target", WorkspaceSyncOperation.document("delete", created, null), user);
+            throw new IllegalStateException("rollback document and directory");
+        }));
+        Assertions.assertFalse(documents.getDocumentById(created.getDocId()).isDeleted());
+        Assertions.assertEquals(savedWorkspace, documents.getDocumentContent("target", null, "workspace", null));
+        tx(() -> sync.commitArtifact("target", WorkspaceSyncOperation.document("delete", created, null), user));
+        Assertions.assertTrue(documents.getDocumentById(created.getDocId()).isDeleted());
+        tx(() -> sync.commitArtifact("target", WorkspaceSyncOperation.document("restore", created, null), user));
+        Assertions.assertFalse(documents.getDocumentById(created.getDocId()).isDeleted());
+        tx(() -> sync.commitArtifact("target", WorkspaceSyncOperation.document("delete", created, null), user));
+        tx(() -> sync.commitArtifact("target", WorkspaceSyncOperation.document("purge", created, null), user));
+        Assertions.assertNull(documents.getDocumentById(created.getDocId()));
+        JSONArray tombstones = documents.getDocumentJson("target", null, "workspace", null)
+                .getJSONObject("fileTree").getJSONArray("tombstones");
+        Assertions.assertTrue(tombstones.stream().noneMatch(value -> created.getDocId()
+                .equals(((JSONObject) value).getString("remoteId"))));
     }
 }

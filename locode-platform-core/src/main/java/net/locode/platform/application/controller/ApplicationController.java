@@ -258,7 +258,7 @@ public class ApplicationController  extends BaseController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        applicationResourcesManager.deleteApplicationResource(applicationId, resourceId);
+        applicationResourcesManager.deleteApplicationResource(applicationId, resourceId, currentUser);
     }
 
     /**

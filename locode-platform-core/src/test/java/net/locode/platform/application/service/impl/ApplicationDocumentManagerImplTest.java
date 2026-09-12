@@ -33,10 +33,20 @@ class ApplicationDocumentManagerImplTest {
         ReflectionTestUtils.setField(manager, "applicationDocumentDao", dao);
     }
 
+    private ApplicationDocument create(String name, String content) {
+        ApplicationDocument document = new ApplicationDocument();
+        document.setDocId(java.util.UUID.randomUUID().toString().replace("-", ""));
+        document.setApplicationId("app");
+        document.setDocType("requirement");
+        document.setDocName(name);
+        document.setDocContent(content);
+        return manager.saveWorkspaceDocument(document, "creator");
+    }
+
     @Test
     void ordinaryDocumentsHaveIndependentStableIdsAndCreatorMetadata() {
-        ApplicationDocument first = manager.createDocument("app", null, "requirement", "same", "before", "creator");
-        ApplicationDocument second = manager.createDocument("app", null, "requirement", "same", "other", "creator");
+        ApplicationDocument first = create("same", "before");
+        ApplicationDocument second = create("same", "other");
         Assertions.assertNotEquals(first.getDocId(), second.getDocId());
         Assertions.assertEquals(32, first.getDocId().length());
         Assertions.assertNull(first.getModuleId());
@@ -46,7 +56,7 @@ class ApplicationDocumentManagerImplTest {
         patch.setDocType("requirement");
         patch.setDocName("renamed");
         patch.setDocContent("after");
-        ApplicationDocument updated = manager.updateDocumentInfo(patch, "editor");
+        ApplicationDocument updated = manager.saveWorkspaceDocument(patch, "editor");
         Assertions.assertEquals(first.getDocId(), updated.getDocId());
         Assertions.assertEquals("renamed", updated.getDocName());
         Assertions.assertEquals("creator", updated.getCreator());
@@ -56,7 +66,7 @@ class ApplicationDocumentManagerImplTest {
 
     @Test
     void recycleRestoreAndPermanentDeleteAreSeparateOperations() {
-        ApplicationDocument doc = manager.createDocument("app", null, "requirement", "doc", "body", "creator");
+        ApplicationDocument doc = create("doc", "body");
         Assertions.assertThrows(RuntimeException.class, () -> manager.deleteDocumentPermanently(doc.getDocId()));
         manager.deleteDocument(doc.getDocId());
         Assertions.assertNull(manager.getDocumentContent(doc.getDocId()));
@@ -70,9 +80,9 @@ class ApplicationDocumentManagerImplTest {
 
     @Test
     void singletonIdentityIgnoresModuleAndCannotBeRecycled() {
-        ApplicationDocument doc = manager.createDocument("app", null, "workspace", null, "{}", "creator");
+        ApplicationDocument doc = manager.saveSingletonDocument("app", "workspace", "{}", "creator");
         Assertions.assertEquals(ApplicationDocument.buildSingletonDocId("app", "workspace"), doc.getDocId());
-        Assertions.assertThrows(RuntimeException.class, () -> manager.createDocument("app", "module", "workspace", "name", "{}", "creator"));
+        Assertions.assertThrows(RuntimeException.class, () -> manager.saveSingletonDocument("app", "requirement", "{}", "creator"));
         Assertions.assertThrows(RuntimeException.class, () -> manager.deleteDocument(doc.getDocId()));
     }
     @Test

@@ -12,6 +12,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.application.dto.WorkspaceSyncOperation;
+import org.springframework.transaction.annotation.Transactional;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.I18nSupport;
@@ -46,6 +49,9 @@ import java.util.Map;
 @Controller
 @RequestMapping("/flow/define")
 public class FlowDefineController extends BaseController {
+
+    @Autowired
+    private WorkspaceSyncManager workspaceSyncManager;
 
     @Autowired
     private FlowDefine flowDefine;
@@ -126,7 +132,8 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "新增流程定义")
     @PostMapping("/draft")
     @WrapUpResponseBody
-    public ResponseData createFlowDefine(@RequestBody FlowInfo flowInfo, HttpServletRequest request) {
+    public ResponseData createFlowDefine(@RequestBody FlowInfo flowInfo,
+            @RequestParam(required = false) String parentId, HttpServletRequest request) {
         String topUnit;
         if (StringUtils.isNotBlank(flowInfo.getModuleId())) {
             ModuleInfo moduleInfo = FlowOptAuthUtil.assertModule(
@@ -143,7 +150,10 @@ public class FlowDefineController extends BaseController {
             flowInfo.setTopUnit(applicationInfo.getTopUnit());
             topUnit = flowInfo.getTopUnit();
         }
-        flowDefine.saveNewFlowDefine(flowInfo);
+        WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("create", "flow",
+                flowInfo.getFlowCode(), flowInfo.getFlowName(), flowInfo);
+        operation.getNode().put("parentId", parentId);
+        workspaceSyncManager.commitArtifact(flowInfo.getApplicationId(), operation, SessionDataUtils.assertGetSessionUser(request));
         OperationLogCenter.log(OperationLog.create()
             .module("workflow").method("create")
             .user(SessionDataUtils.getSessionUserCode(request))
@@ -166,7 +176,8 @@ public class FlowDefineController extends BaseController {
         flowInfo.setApplicationId(dbFlow.getApplicationId());
         flowInfo.setModuleId(dbFlow.getModuleId());
         flowInfo.setTopUnit(dbFlow.getTopUnit());
-        flowDefine.updateFlowDefine(flowInfo);
+        workspaceSyncManager.commitArtifact(flowInfo.getApplicationId(),
+                WorkspaceSyncOperation.artifact("update", "flow", flowInfo.getFlowCode(), flowInfo.getFlowName(), flowInfo), currentUser);
     }
 
     @Operation(summary = "获取流程图JSON")
@@ -236,7 +247,9 @@ public class FlowDefineController extends BaseController {
     public ResponseData moveToRecycleBin(@PathVariable String flowCode, HttpServletRequest request) {
         FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
             "workflow", "delete", "移动流程到回收站：" + flowCode);
-        flowDefine.moveToRecycleBin(flowCode);
+        FlowInfo draft = flowDefine.getFlowInfo(flowCode, 0);
+        workspaceSyncManager.commitArtifact(draft.getApplicationId(),
+                WorkspaceSyncOperation.artifact("delete", "flow", flowCode, null, null), SessionDataUtils.assertGetSessionUser(request));
         return ResponseData.makeSuccessResponse();
     }
 
@@ -246,12 +259,15 @@ public class FlowDefineController extends BaseController {
     public ResponseData recoverFromRecycleBin(@PathVariable String flowCode, HttpServletRequest request) {
         FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
             "workflow", "update", "从回收站恢复流程：" + flowCode);
-        flowDefine.recoverFromRecycleBin(flowCode);
+        FlowInfo draft = flowDefine.getFlowInfo(flowCode, 0);
+        workspaceSyncManager.commitArtifact(draft.getApplicationId(),
+                WorkspaceSyncOperation.artifact("restore", "flow", flowCode, null, null), SessionDataUtils.assertGetSessionUser(request));
         return ResponseData.makeSuccessResponse();
     }
 
     @Operation(summary = "从回收站删除流程", description = "永久删除回收站中的流程")
     @PostMapping("/clearRecycle")
+    @Transactional
     @WrapUpResponseBody
     public void deleteFromRecycleBin(@RequestBody JSONArray flowCodes, HttpServletRequest request) {
         List<String> flowCodeList = flowCodes.toJavaList(String.class);
@@ -260,23 +276,31 @@ public class FlowDefineController extends BaseController {
         if(dbFlow==null) return;
         FlowOptAuthUtil.assertAndLogApplication(applicationManager, dbFlow.getApplicationId(), request, true,
             "workflow", "delete", "永久删除页面：" + flowCodes.toJSONString());
-        flowDefine.deleteFromRecycleBin(dbFlow.getApplicationId(), flowCodeList);
+        for (String id : flowCodeList) {
+            workspaceSyncManager.commitArtifact(dbFlow.getApplicationId(),
+                    WorkspaceSyncOperation.artifact("purge", "flow", id, null, null), SessionDataUtils.assertGetSessionUser(request));
+        }
     }
 
     @Operation(summary = "复制流程")
     @PostMapping("/copy")
     @WrapUpResponseBody
-    public ResponseData copyWorkFlow(@RequestBody FlowCopyCommand params, HttpServletRequest request) {
+    public ResponseData copyWorkFlow(@RequestBody FlowCopyCommand params,
+            @RequestParam(required = false) String parentId, HttpServletRequest request) {
         String flowCode = params.getFlowCode();
         FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
             "workflow", "create", "复制流程：" + flowCode);
-        String newFlowCode = flowDefine.copyWorkFlow(params);
-        if (StringUtils.isBlank(newFlowCode)) {
+        FlowInfo copy = flowDefine.prepareFlowCopy(params);
+        if (copy == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                 I18nSupport.getMessage("error.604.flow_not_found"));
         }
+        WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("create", "flow", null, copy.getFlowName(), copy);
+        operation.getNode().put("parentId", parentId);
+        FlowInfo created = (FlowInfo) workspaceSyncManager.commitArtifact(copy.getApplicationId(), operation,
+                SessionDataUtils.assertGetSessionUser(request));
         JSONObject result = new JSONObject();
-        result.put("flowCode", newFlowCode);
+        result.put("flowCode", created.getFlowCode());
         return ResponseData.makeResponseData(result);
     }
 

@@ -346,6 +346,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                 FileInfo backup = new FileInfo();
                 backup.setFileName(versionLabel + ".zip"); backup.setFileType("zip");
                 backup.setLibraryId("backup"); backup.setFileOwner(optUser);
+                backup.setTopUnit(applicationInfo.getTopUnit()); backup.setApplicationId(appId);
                 try (InputStream input = Files.newInputStream(Path.of(compressedPath))) {
                     appVersion.setBackupFilePath(fileManager.saveFile(backup, input));
                 }
@@ -533,7 +534,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             }
             for (String docType : List.of(ApplicationDocument.DOC_TYPE_APPLICATION_MAP, ApplicationDocument.DOC_TYPE_TEST_STATS)) {
                 Path file = Path.of(root, docType + ".json");
-                if (Files.exists(file)) applicationDocumentManager.saveDocument(applicationId, null, docType, null,
+                if (Files.exists(file)) applicationDocumentManager.saveSingletonDocument(applicationId, docType,
                     JSON.toJSONString(WorkspaceReferences.rewrite(readObject(file), mappings)), optUser);
             }
             ApplicationInfo importedApplication = applicationInfoDao.getObjectById(applicationId);

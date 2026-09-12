@@ -3,9 +3,13 @@ package net.locode.platform.application.service;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.dto.WorkspaceSyncCommitCommand;
+import net.locode.platform.application.dto.WorkspaceSyncOperation;
 import net.locode.platform.system.po.UserInfo;
 
 public interface WorkspaceSyncManager {
+    /** 服务端领域入口：锁定当前目录后创建、更新、删除、恢复或彻底删除单个工件。 */
+    Object commitArtifact(String applicationId, WorkspaceSyncOperation operation, UserInfo currentUser);
+
     JSONObject getSnapshot(String applicationId);
 
     JSONObject getChanges(String applicationId, String sinceRevision);

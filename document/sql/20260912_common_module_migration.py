@@ -50,8 +50,8 @@ def execute(conn, statements):
                 pass
 
 
-def snapshot(conn, filters, lock=False):
-    return {table: query(conn, f"SELECT * FROM `{table}` WHERE {condition}" + (" FOR UPDATE" if lock else ""))
+def snapshot(conn, filters, lock=False, projections=None):
+    return {table: query(conn, f"SELECT {(projections or {}).get(table, chr(42))} FROM `{table}` WHERE {condition}" + (" FOR UPDATE" if lock else ""))
             for table, condition in filters.items()}
 
 
@@ -151,6 +151,50 @@ def sql_changes(conn, before, after, columns):
     return statements, counts
 
 
+def run_verified(dev, config, output, filters, columns, transform, apply, label="mapped_modules", projections=None):
+    tables = list(filters)
+    before = snapshot(dev, filters, projections=projections)
+    ddl = {table: query(dev, f"SHOW CREATE TABLE `{table}`")[0]["Create Table"] for table in tables}
+    (output / "backup.json").write_text(encode(before), encoding="utf-8")
+    (output / "schema.json").write_text(encode(ddl), encoding="utf-8")
+    after, mapping = transform(before, columns)
+    statements, counts = sql_changes(dev, before, after, columns)
+    (output / "migration.sql").write_text("-- 由同目录私有备份生成；请使用生成脚本执行以校验并发变化。\nSTART TRANSACTION;\n" + ";\n".join(statements) + ";\nCOMMIT;\n", encoding="utf-8")
+    print(encode({label: len(mapping), "changed_rows": counts, "statements": len(statements)}), flush=True)
+    dev.rollback()
+    with connect(config["test"]) as test:
+        execute(test, [ddl[table].replace("CREATE TABLE", "CREATE TEMPORARY TABLE", 1) for table in tables])
+        print("Temporary test schema ready", flush=True)
+        for table in tables:
+            with test.cursor() as cur:
+                for start in range(0, len(before[table]), 100):
+                    batch = before[table][start:start + 100]
+                    keys = list(batch[0])
+                    cur.executemany(f"INSERT INTO `{table}` (" + ",".join(f"`{k}`" for k in keys) + ") VALUES (" + ",".join("%s" for _ in keys) + ")", [tuple(row[k] for k in keys) for row in batch])
+        test.commit()
+        execute(test, statements)
+        actual = snapshot(test, filters, projections=projections)
+        for table in tables:
+            assert digest(actual[table]) == digest(after[table]), f"{table} 演练结果与计划不一致"
+        repeated, _ = transform(actual, columns)
+        assert not sql_changes(test, actual, repeated, columns)[0], "迁移不幂等"
+        test.rollback()
+        for table, rows in snapshot(test, filters, projections=projections).items():
+            assert digest(rows) == digest(before[table]), f"{table} 事务回滚失败"
+        print("MySQL rehearsal, idempotence and rollback passed", flush=True)
+    if apply:
+        dev.begin()
+        current = snapshot(dev, filters, lock=True, projections=projections)
+        for table in tables:
+            assert digest(current[table]) == digest(before[table]), f"{table} 在演练期间发生变化，请重新生成计划"
+        execute(dev, statements)
+        for table, rows in snapshot(dev, filters, projections=projections).items():
+            assert digest(rows) == digest(after[table]), f"{table} 开发库结果不一致，回滚"
+        dev.commit()
+        print("Development migration committed", flush=True)
+    (output / "result.json").write_text(encode({"applied": apply, label: len(mapping), "changed_rows": counts, "verified_at": str(datetime.datetime.now())}), encoding="utf-8")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--connections", type=Path, required=True)
@@ -184,46 +228,7 @@ def main():
             filters[table] = " OR ".join(conditions) or "0"
         for table in ("f_application_info", "f_role_power"):
             filters[table] = "1"
-        before = snapshot(dev, filters)
-        ddl = {table: query(dev, f"SHOW CREATE TABLE `{table}`")[0]["Create Table"] for table in tables}
-        (args.output / "backup.json").write_text(encode(before), encoding="utf-8")
-        (args.output / "schema.json").write_text(encode(ddl), encoding="utf-8")
-        after, mapping = migrate(before, columns)
-        statements, counts = sql_changes(dev, before, after, columns)
-        (args.output / "migration.sql").write_text("-- 由同目录私有备份生成；请使用生成脚本执行以校验并发变化。\nSTART TRANSACTION;\n" + ";\n".join(statements) + ";\nCOMMIT;\n", encoding="utf-8")
-        print(encode({"mapped_modules": len(mapping), "changed_rows": counts, "statements": len(statements)}), flush=True)
-        dev.rollback()
-        with connect(config["test"]) as test:
-            execute(test, [ddl[table].replace("CREATE TABLE", "CREATE TEMPORARY TABLE", 1) for table in tables])
-            print("Temporary test schema ready", flush=True)
-            for table in tables:
-                with test.cursor() as cur:
-                    for start in range(0, len(before[table]), 100):
-                        batch = before[table][start:start + 100]
-                        keys = list(batch[0])
-                        cur.executemany(f"INSERT INTO `{table}` (" + ",".join(f"`{k}`" for k in keys) + ") VALUES (" + ",".join("%s" for _ in keys) + ")", [tuple(row[k] for k in keys) for row in batch])
-            test.commit()
-            execute(test, statements)
-            actual = snapshot(test, filters)
-            for table in tables:
-                assert digest(actual[table]) == digest(after[table]), f"{table} 演练结果与计划不一致"
-            repeated, _ = migrate(actual, columns)
-            assert not sql_changes(test, actual, repeated, columns)[0], "迁移不幂等"
-            test.rollback()
-            for table, rows in snapshot(test, filters).items():
-                assert digest(rows) == digest(before[table]), f"{table} 事务回滚失败"
-            print("MySQL rehearsal, idempotence and rollback passed", flush=True)
-        if args.apply:
-            dev.begin()
-            current = snapshot(dev, filters, lock=True)
-            for table in tables:
-                assert digest(current[table]) == digest(before[table]), f"{table} 在演练期间发生变化，请重新生成计划"
-            execute(dev, statements)
-            for table, rows in snapshot(dev, filters).items():
-                assert digest(rows) == digest(after[table]), f"{table} 开发库结果不一致，回滚"
-            dev.commit()
-            print("Development migration committed", flush=True)
-        (args.output / "result.json").write_text(encode({"applied": args.apply, "mapped_modules": len(mapping), "changed_rows": counts, "verified_at": str(datetime.datetime.now())}), encoding="utf-8")
+        run_verified(dev, config, args.output, filters, columns, migrate, args.apply)
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ import static org.mockito.Mockito.*;
 
 /**
  * 针对 {@link FlowDefineImpl} 的 {@link FlowDefineImpl#publishFlowDef(String)}
- * 与 {@link FlowDefineImpl#copyWorkFlow(FlowCopyCommand)} 两个方法的 Mockito 单元测试。
+ * 与 {@link FlowDefineImpl#prepareFlowCopy(FlowCopyCommand)} 两个方法的 Mockito 单元测试。
  *
  * <p>设计要点：
  * <ul>
@@ -179,91 +179,36 @@ class FlowDefineImplTest {
         verify(flowInfoDao, never()).saveNewObject(any());
     }
 
-    // -------------------- copyWorkFlow --------------------
-
-    /**
-     * 关键不变式：复制流程时 sourceId 必须等于源流程的原始 flowCode，
-     * 新流程的 flowCode 必须是新生成的 UUID（不等于源 flowCode），版本重置为 0。
-     *
-     * <p>实现是直接在源对象上覆盖 flowCode，所以 captor 抓到的就是被修改后的源对象；
-     * 这里用 captor 校验保存时的最终字段值。
-     */
     @Test
-    void copyWorkFlowSetsSourceIdToOriginalCodeAndGeneratesNewCode() {
-        FlowCopyCommand cmd = new FlowCopyCommand();
-        cmd.setFlowCode("source-flow-code");
-        cmd.setVersion(2);
-        cmd.setFlowName("复制后的流程名");
-
+    void preparesIndependentCopyWithoutSavingOrChangingTheSource() {
+        FlowCopyCommand command = new FlowCopyCommand();
+        command.setFlowCode("source");
+        command.setVersion(2);
+        command.setFlowName("复制后的流程");
         FlowInfo source = new FlowInfo();
-        source.setFlowCode("source-flow-code");
+        source.setFlowCode("source");
         source.setFlowVersion(2);
-        source.setFlowName("原始流程名");
-        source.setApplicationId("app-a");
-        source.setTopUnit("tenant-a");
-
-        when(flowInfoDao.getFlowDefineById("source-flow-code", 2)).thenReturn(source);
-
-        String newFlowCode = flowDefine.copyWorkFlow(cmd);
-
-        // 返回值与保存对象的 flowCode 一致，且都是新生成的
-        assertNotNull(newFlowCode);
-        assertNotEquals("source-flow-code", newFlowCode);
-
-        ArgumentCaptor<FlowInfo> savedCaptor = ArgumentCaptor.forClass(FlowInfo.class);
-        verify(flowInfoDao).saveNewObject(savedCaptor.capture());
-        FlowInfo saved = savedCaptor.getValue();
-
-        // sourceId 必须是源流程的原始 code（不是新生成的 UUID，也不是 null）
-        assertEquals("source-flow-code", saved.getSourceId());
-        // 新 flowCode 是新生成的，且与返回值一致
-        assertEquals(newFlowCode, saved.getFlowCode());
-        assertNotEquals("source-flow-code", saved.getFlowCode());
-        // 版本重置为 0
-        assertEquals(0, saved.getFlowVersion());
-        // 名称采用命令中的新名称
-        assertEquals("复制后的流程名", saved.getFlowName());
+        source.setSourceId("import-source");
+        source.setApplicationId("app");
+        source.setModuleId("module");
+        when(flowInfoDao.getFlowDefineById("source", 2)).thenReturn(source);
+        FlowInfo copy = flowDefine.prepareFlowCopy(command);
+        assertNull(copy.getFlowCode());
+        assertNull(copy.getSourceId());
+        assertEquals(0, copy.getFlowVersion());
+        assertEquals("复制后的流程", copy.getFlowName());
+        assertEquals("module", copy.getModuleId());
+        assertEquals("source", source.getFlowCode());
+        assertEquals(2, source.getFlowVersion());
+        verify(flowInfoDao, never()).saveNewObject(any());
     }
 
-    /**
-     * 命令中 version 为 null 时必须按 0 处理（即复制草稿）。
-     */
     @Test
-    void copyWorkFlowDefaultsVersionToZeroWhenNull() {
-        FlowCopyCommand cmd = new FlowCopyCommand();
-        cmd.setFlowCode("source-flow-code");
-        cmd.setVersion(null);
-        cmd.setFlowName("新流程");
-
-        FlowInfo source = new FlowInfo();
-        source.setFlowCode("source-flow-code");
-        source.setFlowVersion(0);
-
-        when(flowInfoDao.getFlowDefineById("source-flow-code", 0)).thenReturn(source);
-
-        String newFlowCode = flowDefine.copyWorkFlow(cmd);
-
-        assertNotNull(newFlowCode);
-        assertEquals("source-flow-code", source.getSourceId());
-        assertEquals(0, source.getFlowVersion());
-        verify(flowInfoDao).getFlowDefineById("source-flow-code", 0);
-    }
-
-    /**
-     * 源流程不存在时返回 null，且不应执行任何保存。
-     */
-    @Test
-    void copyWorkFlowReturnsNullWhenSourceNotFound() {
-        FlowCopyCommand cmd = new FlowCopyCommand();
-        cmd.setFlowCode("no-such-flow");
-        cmd.setVersion(1);
-        cmd.setFlowName("whatever");
-
-        when(flowInfoDao.getFlowDefineById("no-such-flow", 1)).thenReturn(null);
-
-        String result = flowDefine.copyWorkFlow(cmd);
-
-        assertNull(result);
+    void preparesDraftByDefaultAndReturnsNullForMissingSource() {
+        FlowCopyCommand command = new FlowCopyCommand();
+        command.setFlowCode("missing");
+        assertNull(flowDefine.prepareFlowCopy(command));
+        verify(flowInfoDao).getFlowDefineById("missing", 0);
         verify(flowInfoDao, never()).saveNewObject(any());
     }
 

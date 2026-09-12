@@ -34,7 +34,7 @@ public interface ApplicationResourcesManager {
      * @param applicationId 应用ID
      * @param resourceId 资源ID
      */
-    void deleteApplicationResource(String applicationId, String resourceId);
+    void deleteApplicationResource(String applicationId, String resourceId, UserInfo currentUser);
 
     /**
      * 11. 统计应用中的模块和接口信息

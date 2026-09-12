@@ -24,9 +24,9 @@ public class ApplicationDocument implements Serializable {
 
     private static final long serialVersionUID = 1L;
 
-    /** 需求描述（应用级或模块级，单例） */
+    /** 需求文档（普通文件，可多份） */
     public static final String DOC_TYPE_REQUIREMENT = "requirement";
-    /** 模块 ER 设计（模块级，单例） */
+    /** ER 设计文档（普通文件，可多份） */
     public static final String DOC_TYPE_TABLE_DESIGN = "tableDesign";
     /** 工作区同步状态（应用级，单例） */
     public static final String DOC_TYPE_WORKSPACE = "workspace";
@@ -53,7 +53,7 @@ public class ApplicationDocument implements Serializable {
     private String docType;
 
     @Column(name = "DOC_NAME")
-    @Schema(title = "文档名称", description = "可变更；单例类型为空，未来同类型多文档时区分用")
+    @Schema(title = "文档名称", description = "可变更；普通文档可多份，系统单例名称为空")
     private String docName;
 
     @Column(name = "DOC_SUMMARY")
@@ -101,7 +101,7 @@ public class ApplicationDocument implements Serializable {
 
     /**
      * 是否为单例文档类型：workspace/applicationMap/testStats 只允许无名默认文档（DOC_NAME 恒为空）；
-     * requirement/tableDesign 允许按 DOC_NAME 区分的多份文档。
+     * requirement/tableDesign 允许多份文档，按稳定 DOC_ID 区分。
      */
     public static boolean isSingletonDocType(String docType) {
         return DOC_TYPE_WORKSPACE.equals(docType)

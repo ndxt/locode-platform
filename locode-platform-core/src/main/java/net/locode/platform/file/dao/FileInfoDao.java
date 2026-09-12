@@ -9,6 +9,9 @@ import net.locode.platform.file.po.FileInfo;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.StringJoiner;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -30,14 +33,21 @@ public class FileInfoDao extends BaseDaoImpl<FileInfo, String> {
     }
 
     public FileInfo fetchFileInfoByContent(FileInfo fileInfo){
-        return this.getObjectByProperties(
-                Map.of(
-                "fileMd5", fileInfo.getFileMd5(),
-                "fileName", fileInfo.getFileName(),
-                "folderId", fileInfo.getFolderId(),
-                "fileOwner", fileInfo.getFileOwner()
-                )
-        );
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("file_md5", fileInfo.getFileMd5());
+        fields.put("file_name", fileInfo.getFileName());
+        fields.put("library_id", fileInfo.getLibraryId());
+        fields.put("top_unit", fileInfo.getTopUnit());
+        fields.put("folder_id", fileInfo.getFolderId());
+        fields.put("file_owner", fileInfo.getFileOwner());
+        StringJoiner filter = new StringJoiner(" AND ", " WHERE ", "");
+        List<Object> values = new ArrayList<>();
+        fields.forEach((column, value) -> {
+            filter.add(column + (value == null ? " IS NULL" : " = ?"));
+            if (value != null) values.add(value);
+        });
+        List<FileInfo> files = listObjectsByFilter(filter.toString(), values.toArray());
+        return files.isEmpty() ? null : files.get(0);
     }
     //根据library_id = ? AND file_catalog IN ('A', 'B')进行查找
     /**

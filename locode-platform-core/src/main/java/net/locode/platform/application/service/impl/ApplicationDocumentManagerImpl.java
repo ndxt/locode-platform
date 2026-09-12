@@ -65,64 +65,14 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     }
 
     @Override
-    public ApplicationDocument saveDocument(String applicationId, String moduleId, String docType,
-                                            String docName, String content, String userCode) {
-        String docId = resolveDocId(applicationId, moduleId, docType, docName);
-        ApplicationDocument document = StringUtils.isBlank(docId) ? null : applicationDocumentDao.getDocumentById(docId);
-        Date now = DatetimeOpt.currentUtilDate();
-        if (document == null) {
-            if (StringUtils.isBlank(docId)) docId = java.util.UUID.randomUUID().toString().replace("-", "");
-            document = newDocument(docId, applicationId, moduleId,
-                    docType, ApplicationDocument.isSingletonDocType(docType) ? null : docName);
-            fillContent(document, content, userCode, now);
-            applicationDocumentDao.saveDocument(document);
-        } else {
-            fillContent(document, content, userCode, now);
-            applicationDocumentDao.updateDocumentContent(document);
-        }
-        return document;
-    }
-
-    @Override
-    public ApplicationDocument createDocument(String applicationId, String moduleId, String docType,
-                                              String docName, String content, String userCode) {
-        String normalizedDocName = ApplicationDocument.isSingletonDocType(docType) ? null : docName;
-        String docId = ApplicationDocument.isSingletonDocType(docType)
-            ? ApplicationDocument.buildSingletonDocId(applicationId, docType)
-            : java.util.UUID.randomUUID().toString().replace("-", "");
-        if (applicationDocumentDao.getDocumentById(docId) != null) {
-            throw new ObjectException(409, "文档已存在: " + docType
-                    + (StringUtils.isNotBlank(normalizedDocName) ? "（" + normalizedDocName + "）" : ""));
-        }
-        ApplicationDocument document = newDocument(docId, applicationId,
-                moduleId, docType, normalizedDocName);
+    public ApplicationDocument saveSingletonDocument(String applicationId, String docType, String content, String userCode) {
+        String docId = ApplicationDocument.buildSingletonDocId(applicationId, docType);
+        ApplicationDocument document = applicationDocumentDao.getDocumentById(docId);
+        boolean creating = document == null;
+        if (creating) document = newDocument(docId, applicationId, null, docType, null);
         fillContent(document, content, userCode, DatetimeOpt.currentUtilDate());
-        applicationDocumentDao.saveDocument(document);
-        return document;
-    }
-
-    @Override
-    public ApplicationDocument updateDocumentByDocId(String docId, String content, String userCode) {
-        ApplicationDocument document = StringUtils.isBlank(docId) ? null : applicationDocumentDao.getDocumentById(docId);
-        if (document == null || Boolean.TRUE.equals(document.isDeleted())) {
-            return null;
-        }
-        fillContent(document, content, userCode, DatetimeOpt.currentUtilDate());
-        applicationDocumentDao.updateDocumentContent(document);
-        return document;
-    }
-
-    @Override
-    public ApplicationDocument updateDocumentInfo(ApplicationDocument input, String userCode) {
-        ApplicationDocument document = applicationDocumentDao.getDocumentById(input.getDocId());
-        if (document == null || Boolean.TRUE.equals(document.isDeleted())) return null;
-        if (!StringUtils.equals(document.getApplicationId(), input.getApplicationId())
-                || !StringUtils.equals(document.getDocType(), input.getDocType())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能变更文档所属应用或类型");
-        }
-        document.setDocName(input.getDocName());
-        fillContent(document, input.getDocContent(), userCode, DatetimeOpt.currentUtilDate());
-        applicationDocumentDao.updateDocumentContent(document);
+        if (creating) applicationDocumentDao.saveDocument(document);
+        else applicationDocumentDao.updateDocumentContent(document);
         return document;
     }
 
@@ -138,7 +88,14 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
             if (Boolean.TRUE.equals(existing.isDeleted())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "请先恢复回收站中的文档");
             }
-            return updateDocumentInfo(input, userCode);
+            if (!StringUtils.equals(existing.getApplicationId(), input.getApplicationId())
+                    || !StringUtils.equals(existing.getDocType(), input.getDocType())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能变更文档所属应用或类型");
+            }
+            existing.setDocName(input.getDocName());
+            fillContent(existing, input.getDocContent(), userCode, DatetimeOpt.currentUtilDate());
+            applicationDocumentDao.updateDocumentContent(existing);
+            return existing;
         }
         if (!input.getDocId().matches("[0-9a-fA-F]{32}")) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "新文档 DOC_ID 必须为 UUID32");

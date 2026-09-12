@@ -8,7 +8,8 @@ import net.locode.platform.application.dao.ApplicationResourcesDao;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
-import net.locode.platform.application.service.ApplicationDocumentManager;
+import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.application.dto.WorkspaceSyncOperation;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.po.DataService;
@@ -43,7 +44,7 @@ class ApplicationResourcesManagerImplTest {
     private ApplicationDocumentDao applicationDocumentDao;
 
     @Mock
-    private ApplicationDocumentManager applicationDocumentManager;
+    private WorkspaceSyncManager workspaceSyncManager;
 
     private ApplicationResourcesManagerImpl manager;
 
@@ -54,7 +55,7 @@ class ApplicationResourcesManagerImplTest {
         ReflectionTestUtils.setField(manager, "applicationResourcesDao", applicationResourcesDao);
         ReflectionTestUtils.setField(manager, "dataServiceDao", dataServiceDao);
         ReflectionTestUtils.setField(manager, "applicationDocumentDao", applicationDocumentDao);
-        ReflectionTestUtils.setField(manager, "applicationDocumentManager", applicationDocumentManager);
+        ReflectionTestUtils.setField(manager, "workspaceSyncManager", workspaceSyncManager);
     }
 
     @Test
@@ -73,7 +74,7 @@ class ApplicationResourcesManagerImplTest {
             assertTrue(resources.getAllotTime() != null);
             verify(applicationResourcesDao).saveNewObject(resources);
             // resourceType=2（字典）不触发文档创建
-            verify(applicationDocumentManager, never()).createDocument(any(), any(), any(), any(), any(), any());
+            verifyNoInteractions(workspaceSyncManager);
         }
     }
 
@@ -103,7 +104,7 @@ class ApplicationResourcesManagerImplTest {
         when(applicationInfoDao.getObjectById("app-1")).thenReturn(application);
         when(applicationResourcesDao.listObjectsByProperties(anyMap())).thenReturn(List.of());
         when(dataServiceDao.getDataServiceById("DB-1")).thenReturn(dataService("DB-1", "订单库"));
-        when(applicationDocumentDao.listDocuments("app-1", null, ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+        when(applicationDocumentDao.listDocumentsWithContent("app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
                 .thenReturn(List.of());
 
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
@@ -111,11 +112,12 @@ class ApplicationResourcesManagerImplTest {
 
             // 首个绑定的数据库资源自动置为默认库
             assertEquals("T", resources.getAsDefault());
-            ArgumentCaptor<String> contentCaptor = ArgumentCaptor.forClass(String.class);
-            verify(applicationDocumentManager).createDocument(
-                    eq("app-1"), isNull(), eq(ApplicationDocument.DOC_TYPE_TABLE_DESIGN),
-                    eq("订单库"), contentCaptor.capture(), eq("user-1"));
-            JSONObject content = JSON.parseObject(contentCaptor.getValue());
+            ArgumentCaptor<WorkspaceSyncOperation> operation = ArgumentCaptor.forClass(WorkspaceSyncOperation.class);
+            verify(workspaceSyncManager).commitArtifact(eq("app-1"), operation.capture(), eq(currentUser));
+            assertEquals("create", operation.getValue().getKind());
+            assertEquals("db", operation.getValue().getFileType());
+            assertEquals("订单库", operation.getValue().getNode().getString("name"));
+            JSONObject content = JSON.parseObject(operation.getValue().getDraft().getString("docContent"));
             assertEquals("DB-1", content.getString("resourceId"));
             assertEquals("resource-binding", content.getString("managedBy"));
             assertEquals("订单库", content.getString("resourceName"));
@@ -129,14 +131,14 @@ class ApplicationResourcesManagerImplTest {
         UserInfo currentUser = user("user-1");
         when(applicationInfoDao.getObjectById("app-1")).thenReturn(application);
         when(dataServiceDao.getDataServiceById("DB-1")).thenReturn(dataService("DB-1", "订单库"));
-        when(applicationDocumentDao.listDocuments("app-1", null, ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+        when(applicationDocumentDao.listDocumentsWithContent("app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
                 .thenReturn(List.of(document("doc-1", "订单库",
                         "{\"resourceId\":\"DB-1\",\"tables\":[]}")));
 
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
             manager.configureApplicationResources(resources, currentUser);
 
-            verify(applicationDocumentManager, never()).createDocument(any(), any(), any(), any(), any(), any());
+            verifyNoInteractions(workspaceSyncManager);
         }
     }
 
@@ -148,16 +150,15 @@ class ApplicationResourcesManagerImplTest {
         when(applicationInfoDao.getObjectById("app-1")).thenReturn(application);
         when(applicationResourcesDao.listObjectsByProperties(anyMap())).thenReturn(List.of());
         when(dataServiceDao.getDataServiceById("DB-2")).thenReturn(dataService("DB-2", "订单库"));
-        when(applicationDocumentDao.listDocuments("app-1", null, ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+        when(applicationDocumentDao.listDocumentsWithContent("app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
                 .thenReturn(List.of(document("doc-1", "订单库",
                         "{\"resourceId\":\"DB-OTHER\",\"tables\":[]}")));
 
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
             manager.configureApplicationResources(resources, currentUser);
 
-            verify(applicationDocumentManager).createDocument(
-                    eq("app-1"), isNull(), eq(ApplicationDocument.DOC_TYPE_TABLE_DESIGN),
-                    eq("订单库(DB-2)"), anyString(), eq("user-1"));
+            verify(workspaceSyncManager).commitArtifact(eq("app-1"),
+                    argThat(operation -> "订单库(DB-2)".equals(operation.getNode().getString("name"))), eq(currentUser));
         }
     }
 
@@ -174,7 +175,7 @@ class ApplicationResourcesManagerImplTest {
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
             manager.configureApplicationResources(resources, currentUser);
 
-            verify(applicationDocumentManager, never()).createDocument(any(), any(), any(), any(), any(), any());
+            verifyNoInteractions(workspaceSyncManager);
         }
     }
 
@@ -189,7 +190,7 @@ class ApplicationResourcesManagerImplTest {
         when(applicationResourcesDao.listObjectsByProperties(anyMap()))
                 .thenReturn(List.of(defaultResource));
         when(dataServiceDao.getDataServiceById("DB-2")).thenReturn(dataService("DB-2", "报表库"));
-        when(applicationDocumentDao.listDocuments("app-1", null, ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+        when(applicationDocumentDao.listDocumentsWithContent("app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
                 .thenReturn(List.of());
 
         try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
@@ -203,16 +204,17 @@ class ApplicationResourcesManagerImplTest {
     void deletesApplicationTableDesignDocumentWhenUnbindingDatabaseResource() {
         ApplicationResources resources = databaseResources("app-1", "DB-1");
         when(applicationResourcesDao.listObjectsByProperties(anyMap())).thenReturn(List.of(resources));
-        when(applicationDocumentDao.listDocuments("app-1", null, ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+        when(applicationDocumentDao.listDocumentsWithContent("app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
                 .thenReturn(List.of(
                         document("doc-1", "订单库", "{\"managedBy\":\"resource-binding\",\"resourceId\":\"DB-1\",\"tables\":[]}"),
                         document("doc-2", "报表库", "{\"resourceId\":\"DB-1\",\"tables\":[]}")));
 
-        manager.deleteApplicationResource("app-1", "DB-1");
+        manager.deleteApplicationResource("app-1", "DB-1", user("user-1"));
 
         verify(applicationResourcesDao).deleteObjectById(anyMap());
-        verify(applicationDocumentManager).deleteDocument("doc-1");
-        verify(applicationDocumentManager, never()).deleteDocument("doc-2");
+        verify(workspaceSyncManager).commitArtifact(eq("app-1"),
+                argThat(operation -> "delete".equals(operation.getKind()) && "doc-1".equals(operation.getRemoteId())), any());
+        verifyNoMoreInteractions(workspaceSyncManager);
     }
 
     @Test
@@ -220,10 +222,10 @@ class ApplicationResourcesManagerImplTest {
         ApplicationResources resources = resources("app-1", null);
         when(applicationResourcesDao.listObjectsByProperties(anyMap())).thenReturn(List.of(resources));
 
-        manager.deleteApplicationResource("app-1", "DICT-1");
+        manager.deleteApplicationResource("app-1", "DICT-1", user("user-1"));
 
         verify(applicationResourcesDao).deleteObjectById(anyMap());
-        verifyNoInteractions(applicationDocumentManager);
+        verifyNoInteractions(workspaceSyncManager);
     }
 
     private static ApplicationInfo application(String applicationId, String topUnit) {

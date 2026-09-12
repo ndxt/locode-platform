@@ -40,28 +40,8 @@ public interface ApplicationDocumentManager {
      */
     JSONObject getDocumentJson(String docId);
 
-    /**
-     * 保存文档内容（系统单例按应用和类型定位，普通文档按唯一名称定位；重名时须使用 DOC_ID）
-     *
-     * @return 保存后的文档行
-     */
-    ApplicationDocument saveDocument(String applicationId, String moduleId, String docType,
-                                     String docName, String content, String userCode);
-
-    /**
-     * 新增文档（普通文档生成独立 UUID，系统单例重复创建时报冲突）
-     *
-     * @return 创建的文档行
-     */
-    ApplicationDocument createDocument(String applicationId, String moduleId, String docType,
-                                       String docName, String content, String userCode);
-
-    /**
-     * 按 DOC_ID 更新文档内容，文档不存在返回 null
-     */
-    ApplicationDocument updateDocumentByDocId(String docId, String content, String userCode);
-
-    ApplicationDocument updateDocumentInfo(ApplicationDocument document, String userCode);
+    /** 保存系统单例；普通文件只能通过 workspace 保存。 */
+    ApplicationDocument saveSingletonDocument(String applicationId, String docType, String content, String userCode);
 
     /** workspace 事务内按稳定 DOC_ID 保存普通文档，不允许系统单例或自动恢复已删除文档。 */
     ApplicationDocument saveWorkspaceDocument(ApplicationDocument document, String userCode);
