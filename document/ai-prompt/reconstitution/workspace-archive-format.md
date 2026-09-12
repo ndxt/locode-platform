@@ -4,7 +4,7 @@
 
 本文件记录 P6 的基础组件契约。`WorkspaceArchive` 已实现工件包准备、磁盘读写和预检，`WorkspaceFilePaths` 实现由节点关系计算跨平台相对路径；在线 workspace 已复用文件扩展名规则。
 
-**ApplicationVersionManagerImpl 的旧导出/导入入口尚未切换。** 页面、React 页面、普通文档和工作流的领域转换组件已经实现；API 转换、配置/附件完整预检、来源映射持久化和目标 workspace 提交仍属于后续开发。不能将组件测试通过解释为离线版本功能已完成。
+**ApplicationVersionManagerImpl 的旧导出/导入入口尚未切换。** 页面、React 页面、普通文档、API 和工作流的领域转换组件已经实现；配置/附件完整预检、来源映射持久化和目标 workspace 提交仍属于后续开发。不能将组件测试通过解释为离线版本功能已完成。
 
 ## 文件与索引
 
@@ -40,3 +40,12 @@
 - 格式预检：拒绝正文/索引身份不一致、非法 React 模块路径、流程重复节点、悬空连线、无效分组出口、缺失参数包装字段和不合法分支条件。离线包读取阶段也拒绝 deleted=true/T 的普通工件。
 
 工作流两端共用 `locode-platform-core/src/test/resources/workspace/workflow-codec.json` 契约样例。它由现有前端转换函数生成，Java 测试验证离线转换结果，前端测试验证样例仍符合当前编辑器；修改一端格式时需同时更新另一端。此样例验证格式转换，不替代领域落库、跨应用引用重写或完整离线往返测试。
+
+
+### API 转换与共享端口契约
+
+`WorkspaceGatewayCodec` 支持从 schemaProps.gatewayEditorDocument 读取编辑器图，也支持由 dataOptDescJson 运行图还原编辑器图；接口所属模块、请求方式/路由、参数、日志级别和作业配置参与双向转换。保存同时生成运行图和编辑器图，保留 schemaProps/extProps 及未参与转换的领域、图、节点和连线元数据。原运行边的 edgeType（包括 P）保留在附加元数据中，不因编辑器缺少该字段而强制改为 T。
+
+节点类型及默认端口来自前端生成的 `src/main/resources/workspace/gateway-codec-contracts.json`。在 `locode-www/packages/locode-mcp` 目录执行 `node --import tsx ../../scripts/generate-workspace-gateway-contracts.ts` 可以重新生成；前端契约测试比对所有当前节点，变更后不能只更新生成文件而遗漏后端转换测试。
+
+共享 gateway-codec.json 样例覆盖已存编辑器图和运行图两种来源，以及分支、循环、脚本、数据处理、作业参数和 HTML 解析节点。比对发现并修复前端 htmlParse 被错误转换为 html-parse 的问题。导入拒绝重复身份、悬空连线、未匹配的分支出口及已禁用的 ELSE 出口。

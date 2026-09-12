@@ -94,6 +94,7 @@ const FRONTEND_TO_BACKEND_KIND: Partial<Record<GatewayNodeKind, string>> = {
 };
 
 const BACKEND_TO_FRONTEND_KIND: Record<string, GatewayNodeKind> = {
+  htmlParse: 'htmlParse',
   results: 'end',
   cycle: 'loop-start',
   finishCycle: 'loop-end',

@@ -21,6 +21,7 @@ public final class WorkspaceArtifactCodec {
         if (fileType == null || entity == null) throw invalid("缺少工件类型或数据");
         JSONObject metadata = copy(entity);
         if ("flow".equals(fileType)) return WorkspaceFlowCodec.encode(entity);
+        if ("api".equals(fileType)) return WorkspaceGatewayCodec.encode(entity);
         if (DOCUMENT_TYPES.contains(fileType)) {
             String content = entity.getString("docContent");
             if (content == null) throw invalid("文档正文缺失：" + entity.getString("docId"));
@@ -77,6 +78,7 @@ public final class WorkspaceArtifactCodec {
         String fileType = required(entry, "fileType");
         String remoteId = required(entry, "remoteId");
         if ("flow".equals(fileType)) return WorkspaceFlowCodec.decode(entry, content);
+        if ("api".equals(fileType)) return WorkspaceGatewayCodec.decode(entry, content);
         JSONObject entity = copy(object(entry.get("metadata"), "metadata"));
         if (DOCUMENT_TYPES.contains(fileType)) {
             if (!"md".equals(fileType)) parseJson(content);
