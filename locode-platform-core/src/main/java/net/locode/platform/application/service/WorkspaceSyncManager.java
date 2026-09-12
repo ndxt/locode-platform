@@ -14,4 +14,7 @@ public interface WorkspaceSyncManager {
 
     JSONObject commit(String applicationId, WorkspaceSyncCommitCommand command, UserInfo currentUser);
 
+    /** 仅供离线导入在同一事务内提交完整目录和全部草稿，不暴露为 HTTP 接口。 */
+    JSONObject commitArchive(String applicationId, WorkspaceSyncCommitCommand command, UserInfo currentUser);
+
 }

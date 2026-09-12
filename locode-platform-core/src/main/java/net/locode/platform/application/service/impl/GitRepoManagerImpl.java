@@ -68,7 +68,6 @@ public class GitRepoManagerImpl implements GitRepoManager {
     private static final String COMMIT_MSG_PREFIX = "Batch add files: ";
 
     private final ApplicationProperties applicationProperties;
-    private final Set<String> createdDirectories = ConcurrentHashMap.newKeySet();
     @Autowired
     private FileManager fileManager;
 
@@ -193,7 +192,13 @@ public class GitRepoManagerImpl implements GitRepoManager {
             checkoutBranch(git, configInfo.getLocalBranch());
 
             // 批量复制文件到仓库目录
-            List<String> relativePaths = copyFilesToRepo(filePaths, localRepoPath);
+            List<String> relativePaths = new ArrayList<>(filePaths);
+            Path repo = Path.of(localRepoPath).toAbsolutePath().normalize();
+            for (String relative : relativePaths) {
+                Path file = repo.resolve(relative).normalize();
+                if (Path.of(relative).isAbsolute() || !file.startsWith(repo) || relative.startsWith(".git")
+                        || !Files.isRegularFile(file)) throw new IOException("无效仓库文件：" + relative);
+            }
 
             // 批量添加文件到索引
             addFilesToIndex(git, relativePaths);
@@ -262,48 +267,48 @@ public class GitRepoManagerImpl implements GitRepoManager {
         return pushMessage.toString();
     }
 
-    /**
-     * 批量复制文件到仓库目录
-     */
-    private List<String> copyFilesToRepo(List<String> filePaths, String localRepoPath) throws IOException {
+    /** 完整版本按源根目录保留相对路径，移除上一版本中已不存在的受控文件。 */
+    @Override
+    public JSONObject createVersionCommit(ApplicationInfo applicationInfo, Path sourceRoot, String message) throws Exception {
+        validateApplicationInfo(applicationInfo);
+        Path source = sourceRoot.toAbsolutePath().normalize();
+        Path target = Path.of(buildLocalRepoPath(applicationInfo)).toAbsolutePath().normalize();
+        if (source.equals(target)) throw new IOException("版本暂存目录不能是目标仓库");
+        initLocalRepository(target.toString());
         List<String> relativePaths = new ArrayList<>();
-        Set<String> createdDirsInThisOperation = new HashSet<>(); // 记录本次操作中已创建的目录
-
-        for (String filePath : filePaths) {
-            File sourceFile = new File(filePath);
-            if (!sourceFile.exists()) {
-                log.warn("源文件不存在，跳过: {}", filePath);
-                continue;
+        try (var files = Files.walk(source)) {
+            for (Path file : files.filter(Files::isRegularFile).sorted().toList()) {
+                if (Files.isSymbolicLink(file)) throw new IOException("版本文件不能是链接");
+                String relative = source.relativize(file).toString().replace('\\', '/');
+                if (relative.equals(".git") || relative.startsWith(".git/")) throw new IOException("版本包不能包含 .git");
+                relativePaths.add(relative);
             }
-
-            String relativePath = getRelativePath(filePath);
-            File destFile = new File(localRepoPath, relativePath);
-
-            // 获取目标目录路径
-            String destDirPath = destFile.getParent();
-            if (destDirPath != null) {
-                // 检查是否已创建过此目录（本次操作或之前操作）
-                if (!createdDirectories.contains(destDirPath) && !createdDirsInThisOperation.contains(destDirPath)) {
-                    Files.createDirectories(new File(destDirPath).toPath());
-                    createdDirectories.add(destDirPath);      // 添加到全局缓存
-                    createdDirsInThisOperation.add(destDirPath); // 添加到本次操作缓存
-                    log.debug("创建目录: {}", destDirPath);
-                }
+        }
+        try (Git git = Git.open(target.toFile())) {
+            checkoutBranch(git, parseGitConfig(applicationInfo.getGitConfig()).getLocalBranch());
+            Set<String> current = new HashSet<>(relativePaths);
+            var index = git.getRepository().readDirCache();
+            List<String> removed = new ArrayList<>();
+            for (int i = 0; i < index.getEntryCount(); i++) {
+                String path = index.getEntry(i).getPathString();
+                if (!current.contains(path)) removed.add(path);
             }
-
-            // 复制文件
-            Files.copy(sourceFile.toPath(), destFile.toPath(), StandardCopyOption.REPLACE_EXISTING);
-            relativePaths.add(relativePath);
-            log.debug("文件复制: {} -> {}", filePath, relativePath);
+            if (!removed.isEmpty()) {
+                var remove = git.rm();
+                for (String path : removed) remove.addFilepattern(path);
+                remove.call();
+            }
+            for (String relative : relativePaths) {
+                Path destination = target.resolve(relative).normalize();
+                if (!destination.startsWith(target)) throw new IOException("版本路径越界");
+                for (Path parent = destination; parent != null && parent.startsWith(target); parent = parent.getParent())
+                    if (Files.isSymbolicLink(parent)) throw new IOException("仓库目标包含链接");
+                Files.createDirectories(destination.getParent());
+                Files.copy(source.resolve(relative), destination, StandardCopyOption.REPLACE_EXISTING);
+            }
         }
-
-        if (relativePaths.isEmpty()) {
-            throw new IOException("没有文件被复制到仓库目录");
-        }
-
-        return relativePaths;
+        return createCommit(applicationInfo, relativePaths, message);
     }
-
 
     /**
      * 批量添加文件到Git索引
@@ -737,6 +742,10 @@ public class GitRepoManagerImpl implements GitRepoManager {
      * 切换分支
      */
     private void checkoutBranch(Git git, String branch) throws Exception {
+        if (git.getRepository().resolve("HEAD") == null) {
+            git.getRepository().updateRef("HEAD").link("refs/heads/" + branch);
+            return;
+        }
         ObjectId objectId = git.getRepository().resolve(branch);
         git.checkout()
                 .setName(branch)
@@ -755,19 +764,6 @@ public class GitRepoManagerImpl implements GitRepoManager {
     public String buildLocalRepoPath(ApplicationInfo applicationInfo) {
         return applicationProperties.getApp().getRepoDir() + File.separator +
                 applicationInfo.getApplicationId();
-    }
-
-    /**
-     * 获取相对路径
-     */
-    private String getRelativePath(String fullPath) {
-        String baseDir = applicationProperties.getApp().getHome();
-        if (baseDir != null && fullPath.startsWith(baseDir)) {
-            String relative = fullPath.substring(baseDir.length());
-            relative = relative.replace("\\", "/").replaceAll("^/+", "");
-            return relative;
-        }
-        return fullPath.substring(fullPath.lastIndexOf(File.separator) + 1);
     }
 
     /**

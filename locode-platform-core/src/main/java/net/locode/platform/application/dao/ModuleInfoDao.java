@@ -61,16 +61,10 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
                 new Object[]{applicationId});
     }
 
-    public String findSimilarModule(String applicationId, String sourceId, String moduleName){
-        String moduleId = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select MODULE_ID from F_MODULE_INFO where APPLICATION_ID = ? and SOURCE_ID = ?",
-                new Object[]{applicationId, sourceId}));
-        if(StringUtils.isNotBlank(moduleId)){
-            return moduleId;
-        }
+    public String findModuleBySourceId(String applicationId, String sourceId) {
         return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select MODULE_ID from F_MODULE_INFO where APPLICATION_ID = ? and SOURCE_ID is null and MODULE_NAME = ?",
-                new Object[]{applicationId, moduleName}));
+            "select MODULE_ID from F_MODULE_INFO where APPLICATION_ID = ? and SOURCE_ID = ?",
+            new Object[]{applicationId, sourceId}));
     }
 
     public String findApplicationId(String moduleId){

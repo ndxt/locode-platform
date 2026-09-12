@@ -17,6 +17,8 @@ public interface GitRepoManager {
      * 创建本地提交（仅本地操作）
      * @return 提交结果，包含 commitId、message 等信息
      */
+    JSONObject createVersionCommit(ApplicationInfo applicationInfo, java.nio.file.Path sourceRoot, String commitMessage) throws Exception;
+
     JSONObject createCommit(ApplicationInfo applicationInfo, List<String> filePath, String commitMessage) throws Exception;
 
     /**

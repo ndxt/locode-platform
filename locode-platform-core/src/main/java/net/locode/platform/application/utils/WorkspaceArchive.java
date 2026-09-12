@@ -100,10 +100,33 @@ public final class WorkspaceArchive {
                                  Artifact artifact, String nodeId, String path) {
         if (!occupied.add(path.toLowerCase(Locale.ROOT))) throw invalid("路径重复：" + path);
         contents.put(path, artifact.content());
-        entries.add(JSONObject.of("remoteId", artifact.remoteId(), "fileType", artifact.fileType(),
+        JSONObject entry = JSONObject.of("remoteId", artifact.remoteId(), "fileType", artifact.fileType(),
             "name", artifact.name(), "docType", artifact.docType(), "nodeId", nodeId, "path", path,
             "sha256", checksum(artifact.content()),
-            "metadata", artifact.metadata() == null ? new JSONObject() : JSON.parseObject(artifact.metadata().toJSONString())));
+            "metadata", artifact.metadata() == null ? new JSONObject() : JSON.parseObject(artifact.metadata().toJSONString()));
+        if ("react-page".equals(artifact.fileType())) {
+            JSONObject config = entry.getJSONObject("metadata").getJSONObject("pageDefinition").getJSONObject("config");
+            JSONObject modules = config.getJSONObject("modules");
+            JSONArray sources = new JSONArray();
+            if (modules != null) for (String module : new TreeSet<>(modules.keySet())) {
+                String sourcePath = modulePath(path, module);
+                if (!occupied.add(sourcePath.toLowerCase(Locale.ROOT))) throw invalid("React 源码路径重复：" + sourcePath);
+                String content = modules.getString(module);
+                contents.put(sourcePath, content);
+                sources.add(JSONObject.of("module", module, "path", sourcePath, "sha256", checksum(content)));
+            }
+            config.remove("modules");
+            entry.put("sourceFiles", sources);
+        }
+        entries.add(entry);
+    }
+
+    private static String modulePath(String pagePath, String module) {
+        if (module == null) throw invalid("React 源码缺少模块路径");
+        String relative = module.startsWith("./") ? module.substring(2) : module;
+        if (relative.contains("\\")) throw invalid("非法 React 源码路径");
+        for (String segment : relative.split("/", -1)) WorkspaceFilePaths.validateName(segment);
+        return pagePath.substring(0, pagePath.length() - ".page.tsx".length()) + ".modules/" + relative;
     }
 
     /** 调用前准备全包；写入拒绝覆盖已有路径，根配置可以由调用者单独导出。 */
@@ -168,6 +191,22 @@ public final class WorkspaceArchive {
             if (!checksum(content).equals(entry.getString("sha256"))) throw invalid("工件内容校验失败：" + path);
             validateContent(fileType, content);
             contents.put(path, content);
+            if ("react-page".equals(fileType)) {
+                JSONArray sources = entry.getJSONArray("sourceFiles");
+                if (sources == null) throw invalid("React 页面缺少源码索引");
+                JSONObject modules = new JSONObject();
+                for (Object sourceValue : sources) {
+                    JSONObject source = (JSONObject) sourceValue;
+                    String module = source.getString("module");
+                    String sourcePath = modulePath(path, module);
+                    if (!sourcePath.equals(source.getString("path")) || modules.containsKey(module)
+                            || !occupied.add(sourcePath.toLowerCase(Locale.ROOT))) throw invalid("React 源码索引重复或路径不一致");
+                    String sourceContent = readFile(absoluteRoot, sourcePath);
+                    if (!checksum(sourceContent).equals(source.getString("sha256"))) throw invalid("React 源码校验失败：" + sourcePath);
+                    modules.put(module, sourceContent); contents.put(sourcePath, sourceContent);
+                }
+                entry.getJSONObject("metadata").getJSONObject("pageDefinition").getJSONObject("config").put("modules", modules);
+            }
         }
         if (seenNodes.size() != nodes.size()) throw invalid("workspace 存在没有工件的文件引用");
         return new Prepared(workspace, index, Collections.unmodifiableMap(contents));

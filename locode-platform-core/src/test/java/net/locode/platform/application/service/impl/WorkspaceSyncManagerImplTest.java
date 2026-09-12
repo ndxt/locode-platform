@@ -61,6 +61,25 @@ class WorkspaceSyncManagerImplTest {
     }
 
     @Test
+    void archiveReplacementAndDraftWritesShareOneCommitButHttpCannotCombineThem() {
+        WorkspaceSyncCommitCommand command = command("requirement");
+        WorkspaceSyncOperation replace = new WorkspaceSyncOperation();
+        replace.setKind("replaceManifest");
+        replace.setManifest(JSONObject.of("nodes", List.of(command.getOperations().get(0).getNode()),
+            "archiveSources", JSONObject.of("document", JSONObject.of("source", "target"))));
+        command.setOperations(List.of(replace, command.getOperations().get(0)));
+        Assertions.assertThrows(ObjectException.class, () -> manager.commit("app", command, user));
+        Mockito.verifyNoInteractions(documents);
+        JSONObject result = manager.commitArchive("app", command, user);
+        Assertions.assertEquals("committed", result.getString("status"));
+        Mockito.verify(documents).saveWorkspaceDocument(Mockito.any(), Mockito.eq("author"));
+        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(documents).updateLockedDocument(Mockito.eq(workspace), content.capture(), Mockito.eq("author"), Mockito.any());
+        Assertions.assertEquals("target", JSON.parseObject(content.getValue()).getJSONObject("fileTree")
+            .getJSONObject("archiveSources").getJSONObject("document").getString("source"));
+    }
+
+    @Test
     void documentCommitSavesContentAndWorkspaceReferenceWithTheSameIdentity() {
         JSONObject result = manager.commit("app", command("requirement"), user);
         Assertions.assertEquals("committed", result.getString("status"));

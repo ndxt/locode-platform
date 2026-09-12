@@ -141,7 +141,17 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             String applicationId,
             WorkspaceSyncCommitCommand command,
             UserInfo currentUser) {
-        validateCommand(command);
+        return commit(applicationId, command, currentUser, false);
+    }
+
+    @Override
+    public JSONObject commitArchive(String applicationId, WorkspaceSyncCommitCommand command, UserInfo currentUser) {
+        return commit(applicationId, command, currentUser, true);
+    }
+
+    private JSONObject commit(String applicationId, WorkspaceSyncCommitCommand command,
+            UserInfo currentUser, boolean archive) {
+        validateCommand(command, archive);
         LockedWorkspace locked = lockWorkspace(applicationId);
         JSONObject workspaceSync = locked.workspaceSync();
         if (!"v2".equalsIgnoreCase(workspaceSync.getString("mode"))) {
@@ -245,7 +255,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         return result;
     }
 
-    private void validateCommand(WorkspaceSyncCommitCommand command) {
+    private void validateCommand(WorkspaceSyncCommitCommand command, boolean archive) {
         if (command == null || StringUtils.isBlank(command.getOperationId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.field_required", "operationId"));
@@ -266,7 +276,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.field_required", "operations"));
         }
-        if (command.getOperations().size() > 100) {
+        if (!archive && command.getOperations().size() > 100) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.workspace_commit_limit"));
         }
@@ -276,7 +286,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                 .filter(operation -> operation != null &&
                         "replaceManifest".equals(operation.getKind()))
                 .count();
-        if (replaceCount > 0 && command.getOperations().size() != 1) {
+        if (replaceCount > 1 || (!archive && replaceCount > 0 && command.getOperations().size() != 1)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.workspace_replace_manifest_only"));
         }

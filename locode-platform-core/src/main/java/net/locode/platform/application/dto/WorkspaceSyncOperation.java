@@ -38,7 +38,7 @@ public class WorkspaceSyncOperation implements Serializable {
     @Schema(title = "草稿负载")
     private JSONObject draft;
 
-    @Schema(title = "兼容 Manifest，仅迁移工具可使用")
+    @Schema(title = "完整工作区清单，用于目录替换及离线导入")
     private JSONObject manifest;
 
 

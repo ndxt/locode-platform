@@ -82,6 +82,21 @@ class WorkspaceArtifactCodecTest {
     }
 
     @Test
+    void reactModulesAreStoredAsOwnedSourceFilesAndReadBack() throws Exception {
+        JSONObject draft = JSONObject.of("pageId", "page", "pageName", "React", "pageDefinition", JSONObject.of("config",
+            JSONObject.of("type", "react-page", "source", "export default () => null", "modules", JSONObject.of("lib/helper.ts", "export const value = 1"))));
+        WorkspaceArchive.Prepared prepared = WorkspaceArchive.prepare("app", JSONObject.of("version", 1, "applicationId", "app",
+            "nodes", JSONArray.of(JSONObject.of("id", "page", "remoteId", "page", "type", "file", "fileType", "react-page", "name", "React", "parentId", null))),
+            List.of(WorkspaceArtifactCodec.encode("react-page", draft)), Map.of(), false);
+        WorkspaceArchive.write(directory, prepared);
+        Assertions.assertEquals("export const value = 1", java.nio.file.Files.readString(directory.resolve("React.modules/lib/helper.ts")));
+        WorkspaceArchive.Prepared read = WorkspaceArchive.read(directory);
+        JSONObject entry = read.index().getJSONArray("artifacts").getJSONObject(0);
+        JSONObject restored = WorkspaceArtifactCodec.decode(entry, read.contents().get(entry.getString("path")));
+        Assertions.assertEquals(draft, restored);
+    }
+
+    @Test
     void mismatchedIdentityAndInvalidReactModulePathsAreRejected() {
         WorkspaceArchive.Artifact artifact = WorkspaceArtifactCodec.encode("page", JSONObject.of("pageId", "p", "pageName", "Page",
             "pageDefinition", JSONObject.of("body", new JSONObject())));
