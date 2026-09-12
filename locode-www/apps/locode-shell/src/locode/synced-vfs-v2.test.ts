@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { IDBFactory, IDBRequest } from 'fake-indexeddb';
 import { IndexedDBFileSystemAdapter } from '@shenbi/editor-core';
+import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocodeApiError, type LocodeApiClient, type LocodeRequestOptions } from './client';
 import { disposeLocodeDraftLinkStore, saveLocodeDraftLink } from './draft-link-store';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
@@ -9,6 +9,7 @@ import type { WorkspaceSyncCommitCommand } from './workspace-sync-protocol';
 describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
   beforeEach(() => {
     vi.stubGlobal('IDBRequest', IDBRequest);
+    vi.stubGlobal('IDBKeyRange', IDBKeyRange);
     vi.stubGlobal('indexedDB', new IDBFactory());
   });
 
@@ -16,6 +17,82 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     disposeLocodeDraftLinkStore();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('restores documents, pages, APIs and flows with their workspace nodes in one commit', async () => {
+    const applicationId = 'restore-app';
+    const projectId = 'restore-project';
+    const types = ['md', 'page', 'api', 'flow', 'ontology'] as const;
+    const deleted = types.map((fileType) => ({
+      id: fileType,
+      remoteId: fileType,
+      type: 'file',
+      fileType,
+      name: fileType,
+      parentId: 'removed-directory',
+      deletedAt: '2026-01-01',
+      deletedBy: 'author',
+      ...(fileType === 'md'
+        ? { docType: 'requirement' }
+        : fileType === 'ontology'
+          ? { docType: 'ontology' }
+          : {}),
+    }));
+    let revision = '0';
+    let nodes: Record<string, unknown>[] = [];
+    let tombstones: Record<string, unknown>[] = deleted;
+    const snapshot = () => ({
+      applicationId,
+      mode: 'v2',
+      revision,
+      minRetainedRevision: '0',
+      fileTree: { version: 1, applicationId, nodes, tombstones },
+      workspaceSync: { protocolVersion: 2, mode: 'v2', revision, minRetainedRevision: '0' },
+    });
+    const commits: WorkspaceSyncCommitCommand[] = [];
+    const client = {
+      request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
+        if (path.endsWith('/snapshot')) return snapshot();
+        if (path.includes('/changes')) return { revision, resetRequired: true, changes: [] };
+        if (path.endsWith('/commit')) {
+          const command = options?.body as WorkspaceSyncCommitCommand;
+          commits.push(command);
+          nodes = command.operations.map((op) => ({ ...op.node, nodeRevision: '1' }));
+          tombstones = [];
+          revision = '1';
+          return { status: 'committed', revision, fileTree: snapshot().fileTree };
+        }
+        if (path.endsWith('/contents')) return { items: [] };
+        throw new Error('Unexpected request: ' + path);
+      }),
+    } as unknown as LocodeApiClient;
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId,
+      client,
+      baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: 'restore-test' }),
+      scopeKey: 'restore-test',
+    });
+    try {
+      await adapter.initialize(projectId);
+      await adapter.getSyncSummary(projectId);
+      await adapter.restoreRecycleFiles(
+        projectId,
+        types.map((fileType) => ({ id: fileType, fileType })),
+      );
+      expect(commits).toHaveLength(1);
+      expect(commits[0]?.operations.map((op) => op.kind)).toEqual(types.map(() => 'restore'));
+      expect(commits[0]?.operations.every((op) => op.node?.parentId === null)).toBe(true);
+      expect(commits[0]?.operations.every((op) => !('deletedAt' in op.node!))).toBe(true);
+      expect((await adapter.listTree(projectId)).map((node) => node.id).sort()).toEqual(
+        [...types].sort(),
+      );
+      expect(client.request).not.toHaveBeenCalledWith(
+        expect.stringContaining('/recover/'),
+        expect.anything(),
+      );
+    } finally {
+      adapter.dispose();
+    }
   });
 
   it('surfaces a paused V2 bootstrap failure in sync details while keeping local mode usable', async () => {
@@ -73,7 +150,6 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       applicationId: 'app-bootstrap-error',
       baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: 'bootstrap-error-test' }),
       client,
-      workspaceSyncV2: true,
       workspaceSyncBootstrapRetryMs: 10,
     });
 
@@ -93,154 +169,175 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     adapter.dispose();
   });
 
-  it('loads only manifest metadata at startup and fetches file content on first read', async () => {
-    const calls: Array<{ path: string; options?: LocodeRequestOptions }> = [];
-    const now = Date.now();
-    const client = {
-      request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
-        calls.push({ path, ...(options ? { options } : {}) });
-        if (path === '/app/module/list/app-v2') {
-          return [
-            { moduleId: 'app-v2_files', applicationId: 'app-v2', moduleName: '文件' },
-            { moduleId: 'app-v2_flow', applicationId: 'app-v2', moduleName: '流程' },
-            { moduleId: 'app-v2_db', applicationId: 'app-v2', moduleName: '数据资源' },
-          ];
-        }
-        if (path === '/app/workspace/app-v2/snapshot') {
-          return {
-            applicationId: 'app-v2',
-            mode: 'v2',
-            revision: '12',
-            minRetainedRevision: '8',
-            fileTree: {
-              version: 1,
+  it.each([1, 100, 1000, 3000])(
+    'loads only metadata for %i files and fetches only the opened file',
+    async (count) => {
+      const calls: Array<{ path: string; options?: LocodeRequestOptions }> = [];
+      const now = Date.now();
+      const client = {
+        request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
+          calls.push({ path, ...(options ? { options } : {}) });
+          if (path === '/app/module/list/app-v2') {
+            return [
+              { moduleId: 'app-v2_files', applicationId: 'app-v2', moduleName: '文件' },
+              { moduleId: 'app-v2_flow', applicationId: 'app-v2', moduleName: '流程' },
+              { moduleId: 'app-v2_db', applicationId: 'app-v2', moduleName: '数据资源' },
+            ];
+          }
+          if (path === '/app/workspace/app-v2/snapshot') {
+            return {
               applicationId: 'app-v2',
-              updatedAt: new Date(now).toISOString(),
-              nodes: [
-                {
-                  id: 'page-remote',
-                  type: 'file',
-                  fileType: 'page',
-                  name: '远端页面',
-                  parentId: null,
-                  remoteId: 'draft-remote',
-                  remoteModuleId: 'app-v2_files',
-                  createdAt: now,
-                  updatedAt: now,
-                  nodeRevision: '12',
-                  contentRevision: '12',
-                },
-              ],
-              tombstones: [],
-            },
-            workspaceSync: {
-              protocolVersion: 2,
               mode: 'v2',
               revision: '12',
               minRetainedRevision: '8',
-            },
-          };
-        }
-        if (path === '/app/workspace/app-v2/contents:batch') {
-          return {
-            applicationId: 'app-v2',
-            items: [
-              {
-                remoteId: 'draft-remote',
-                fileType: 'page',
-                status: 'ok',
-                draft: {
-                  pageId: 'draft-remote',
-                  pageName: '远端页面',
-                  pageDefinition: {
+              fileTree: {
+                version: 1,
+                applicationId: 'app-v2',
+                updatedAt: new Date(now).toISOString(),
+                nodes: [
+                  {
                     id: 'page-remote',
+                    type: 'file',
+                    fileType: 'page',
                     name: '远端页面',
-                    body: [],
+                    parentId: null,
+                    remoteId: 'draft-remote',
+                    remoteModuleId: 'app-v2_files',
+                    createdAt: now,
+                    updatedAt: now,
+                    nodeRevision: '12',
+                    contentRevision: '12',
                   },
-                  dataStructure: {},
-                },
+                  ...Array.from({ length: count - 1 }, (_, index) => ({
+                    id: `unopened-${index}`,
+                    type: 'file',
+                    fileType: index % 2 ? 'api' : 'page',
+                    name: `未打开文件-${index}`,
+                    parentId: null,
+                    remoteId: `draft-unopened-${index}`,
+                    remoteModuleId: 'app-v2_files',
+                    createdAt: now,
+                    updatedAt: now,
+                    nodeRevision: '12',
+                    contentRevision: '12',
+                  })),
+                ],
+                tombstones: [],
               },
-            ],
-          };
-        }
-        throw new Error(`unexpected request: ${path}`);
-      }),
-    } as unknown as LocodeApiClient;
-    const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: 'v2-test' });
-    const adapter = new LocodeSyncedVfsAdapter({
-      applicationId: 'app-v2',
-      baseVfs,
-      client,
-      workspaceSyncV2: true,
-    });
+              workspaceSync: {
+                protocolVersion: 2,
+                mode: 'v2',
+                revision: '12',
+                minRetainedRevision: '8',
+              },
+            };
+          }
+          if (path === '/app/workspace/app-v2/contents:batch') {
+            return {
+              applicationId: 'app-v2',
+              items: [
+                {
+                  remoteId: 'draft-remote',
+                  fileType: 'page',
+                  status: 'ok',
+                  draft: {
+                    pageId: 'draft-remote',
+                    pageName: '远端页面',
+                    pageDefinition: {
+                      id: 'page-remote',
+                      name: '远端页面',
+                      body: [],
+                    },
+                    dataStructure: {},
+                  },
+                },
+              ],
+            };
+          }
+          throw new Error(`unexpected request: ${path}`);
+        }),
+      } as unknown as LocodeApiClient;
+      const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: 'v2-test' });
+      const adapter = new LocodeSyncedVfsAdapter({
+        applicationId: 'app-v2',
+        baseVfs,
+        client,
+      });
 
-    await adapter.initialize('project-v2');
-    await adapter.getSyncSummary('project-v2');
+      await adapter.initialize('project-v2');
+      await adapter.getSyncSummary('project-v2');
 
-    const snapshot = await adapter.getSnapshot('project-v2');
-    expect(snapshot.nodes).toEqual([
-      expect.objectContaining({
-        id: 'page-remote',
-        syncStatus: 'metadata-only',
-        contentCached: false,
-      }),
-    ]);
-    expect(calls.some(({ path }) => /\/page\/info\/draft\//.test(path))).toBe(false);
-    expect(calls.some(({ path }) => path.endsWith('/contents:batch'))).toBe(false);
+      const snapshot = await adapter.getSnapshot('project-v2');
+      expect(snapshot.nodes).toHaveLength(count);
 
-    const [versionedRead, firstRead] = await Promise.all([
-      adapter.readFileVersioned('project-v2', 'page-remote'),
-      adapter.readFile('project-v2', 'page-remote'),
-    ]);
-    const secondRead = await adapter.readFile('project-v2', 'page-remote');
-    expect(versionedRead.content).toEqual(firstRead);
-    expect(firstRead).toEqual(expect.objectContaining({ id: 'draft-remote', name: '远端页面' }));
-    expect(secondRead).toEqual(firstRead);
-    expect(calls.filter(({ path }) => path.endsWith('/contents:batch'))).toHaveLength(1);
-    expect(calls.some(({ path }) => /\/page\/info\/draft\//.test(path))).toBe(false);
-    adapter.dispose();
+      expect(snapshot.nodes).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: 'page-remote',
+            syncStatus: 'metadata-only',
+            contentCached: false,
+          }),
+        ]),
+      );
+      expect(calls.some(({ path }) => /\/page\/info\/draft\/(?!query)/.test(path))).toBe(false);
+      expect(calls.some(({ path }) => path.endsWith('/contents:batch'))).toBe(false);
 
-    const restartCalls: string[] = [];
-    const restartClient = {
-      request: vi.fn(async (path: string) => {
-        restartCalls.push(path);
-        if (path === '/app/module/list/app-v2') {
-          return [
-            { moduleId: 'app-v2_files', applicationId: 'app-v2', moduleName: '文件' },
-            { moduleId: 'app-v2_flow', applicationId: 'app-v2', moduleName: '流程' },
-            { moduleId: 'app-v2_db', applicationId: 'app-v2', moduleName: '数据资源' },
-          ];
-        }
-        if (path === '/app/workspace/app-v2/changes') {
-          return {
-            applicationId: 'app-v2',
-            mode: 'v2',
-            revision: '12',
-            minRetainedRevision: '8',
-            resetRequired: false,
-            changes: [],
-          };
-        }
-        throw new Error(`unexpected restart request: ${path}`);
-      }),
-    } as unknown as LocodeApiClient;
-    const restarted = new LocodeSyncedVfsAdapter({
-      applicationId: 'app-v2',
-      baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: 'v2-test' }),
-      client: restartClient,
-      workspaceSyncV2: true,
-    });
+      const [versionedRead, firstRead] = await Promise.all([
+        adapter.readFileVersioned('project-v2', 'page-remote'),
+        adapter.readFile('project-v2', 'page-remote'),
+      ]);
+      const secondRead = await adapter.readFile('project-v2', 'page-remote');
+      expect(versionedRead.content).toEqual(firstRead);
+      expect(firstRead).toEqual(expect.objectContaining({ id: 'draft-remote', name: '远端页面' }));
+      expect(secondRead).toEqual(firstRead);
+      expect(calls.filter(({ path }) => path.endsWith('/contents:batch'))).toHaveLength(1);
+      expect(calls.some(({ path }) => /\/page\/info\/draft\/(?!query)/.test(path))).toBe(false);
+      adapter.dispose();
 
-    await restarted.initialize('project-v2');
-    await restarted.getSyncSummary('project-v2');
+      const restartCalls: string[] = [];
+      const restartClient = {
+        request: vi.fn(async (path: string) => {
+          restartCalls.push(path);
+          if (path === '/app/module/list/app-v2') {
+            return [
+              { moduleId: 'app-v2_files', applicationId: 'app-v2', moduleName: '文件' },
+              { moduleId: 'app-v2_flow', applicationId: 'app-v2', moduleName: '流程' },
+              { moduleId: 'app-v2_db', applicationId: 'app-v2', moduleName: '数据资源' },
+            ];
+          }
+          if (path === '/app/workspace/app-v2/changes') {
+            return {
+              applicationId: 'app-v2',
+              mode: 'v2',
+              revision: '12',
+              minRetainedRevision: '8',
+              resetRequired: false,
+              changes: [],
+            };
+          }
+          throw new Error(`unexpected restart request: ${path}`);
+        }),
+      } as unknown as LocodeApiClient;
+      const restarted = new LocodeSyncedVfsAdapter({
+        applicationId: 'app-v2',
+        baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: 'v2-test' }),
+        client: restartClient,
+      });
 
-    expect(restartCalls).toContain('/app/workspace/app-v2/changes');
-    expect(restartCalls).not.toContain('/app/workspace/app-v2/snapshot');
-    await expect(restarted.listTree('project-v2')).resolves.toEqual([
-      expect.objectContaining({ id: 'page-remote' }),
-    ]);
-    restarted.dispose();
-  });
+      await restarted.initialize('project-v2');
+      await restarted.getSyncSummary('project-v2');
+
+      expect(restartCalls).toContain('/app/workspace/app-v2/changes');
+      expect(restartCalls).not.toContain('/app/workspace/app-v2/snapshot');
+      const restoredTree = await restarted.listTree('project-v2');
+      expect(restoredTree).toHaveLength(count);
+      expect(restoredTree).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: 'page-remote' })]),
+      );
+      restarted.dispose();
+    },
+    20000,
+  );
 
   it('excludes recovery files from snapshots and indexed search results used by agents', async () => {
     const scopeKey = 'tenant:recovery|user:agent';
@@ -270,7 +367,6 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       baseVfs,
       client: { request: vi.fn() } as unknown as LocodeApiClient,
       scopeKey,
-      workspaceSyncV2: true,
     });
 
     await expect(adapter.listTree(projectId)).resolves.toEqual([]);
@@ -357,7 +453,6 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       baseVfs,
       client,
       scopeKey: 'atomic-write-test',
-      workspaceSyncV2: true,
     });
     await adapter.initialize(projectId);
     await adapter.getSyncSummary(projectId);
@@ -469,7 +564,6 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       baseVfs,
       client,
       scopeKey: 'missing-content-test',
-      workspaceSyncV2: true,
     });
 
     await adapter.initialize(projectId);
@@ -610,7 +704,6 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       baseVfs,
       client,
       scopeKey: 'path-conflict-test',
-      workspaceSyncV2: true,
     });
     await adapter.initialize(projectId);
     await expect(adapter.getSyncSummary(projectId)).resolves.toEqual(
@@ -646,126 +739,6 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         conflicts: [],
       }),
     );
-    adapter.dispose();
-  });
-
-  it('commits an orphan restore inside the file-tree lock without re-entering the outbox lock', async () => {
-    const projectId = 'project-orphan-restore';
-    const applicationId = 'app-orphan-restore';
-    let revision = 1;
-    let serverFileTree: Record<string, unknown> = {
-      version: 1,
-      applicationId,
-      updatedAt: new Date(0).toISOString(),
-      nodes: [],
-      tombstones: [],
-    };
-    const snapshot = () => ({
-      applicationId,
-      mode: 'v2',
-      revision: String(revision),
-      minRetainedRevision: '1',
-      fileTree: structuredClone(serverFileTree),
-      workspaceSync: {
-        protocolVersion: 2,
-        mode: 'v2',
-        revision: String(revision),
-        minRetainedRevision: '1',
-      },
-    });
-    const commits: WorkspaceSyncCommitCommand[] = [];
-    const client = {
-      request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
-        if (path === `/app/module/list/${applicationId}`) {
-          return [
-            { moduleId: `${applicationId}_files`, applicationId, moduleName: '文件' },
-            { moduleId: `${applicationId}_flow`, applicationId, moduleName: '流程' },
-            { moduleId: `${applicationId}_db`, applicationId, moduleName: '数据资源' },
-          ];
-        }
-        if (path === `/app/workspace/${applicationId}/snapshot`) return snapshot();
-        if (path === `/page/info/draft/module/${applicationId}_files`) {
-          return {
-            objList: [{ pageId: 'orphan-page', pageName: '孤儿页面' }],
-            pageDesc: { totalRows: 1 },
-          };
-        }
-        if (
-          path === `/dde/info/draft/module/${applicationId}_files` ||
-          path === `/flow/define/module/${applicationId}_flow/map` ||
-          path === '/page/info/recycle' ||
-          path === '/dde/info/recycle' ||
-          path === '/flow/define/recycle'
-        ) {
-          return { objList: [], pageDesc: { totalRows: 0 } };
-        }
-        if (path === '/page/info/draft/orphan-page') {
-          return {
-            pageId: 'orphan-page',
-            pageName: '孤儿页面',
-            pageDefinition: { id: 'orphan-page', name: '孤儿页面', body: [] },
-            dataStructure: {},
-          };
-        }
-        if (path === `/app/workspace/${applicationId}/commit`) {
-          const command = structuredClone(options?.body) as WorkspaceSyncCommitCommand;
-          commits.push(command);
-          const manifest = command.operations[0]?.manifest;
-          if (!manifest) throw new Error('replaceManifest payload missing');
-          revision += 1;
-          const rawNodes = Array.isArray(manifest.nodes) ? manifest.nodes : [];
-          serverFileTree = {
-            ...manifest,
-            updatedAt: new Date().toISOString(),
-            nodes: rawNodes.map((node) => ({
-              ...(node as Record<string, unknown>),
-              nodeRevision: String(revision),
-              contentRevision: String(revision),
-            })),
-          };
-          return {
-            status: 'committed',
-            applicationId,
-            operationId: command.operationId,
-            transactionId: command.transactionId,
-            revision: String(revision),
-            nodes: [],
-            deletedNodeIds: [],
-            fileTree: structuredClone(serverFileTree),
-          };
-        }
-        throw new Error(`unexpected request: ${path}`);
-      }),
-    } as unknown as LocodeApiClient;
-    const adapter = new LocodeSyncedVfsAdapter({
-      applicationId,
-      baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: 'orphan-restore-v2-test' }),
-      client,
-      scopeKey: 'orphan-restore-v2-test',
-      workspaceSyncV2: true,
-    });
-    await adapter.initialize(projectId);
-    await adapter.getSyncSummary(projectId);
-    await adapter.scanRemoteOrphans(projectId);
-
-    const restored = await Promise.race([
-      adapter.restoreRemoteOrphans(projectId, ['orphan-page']),
-      new Promise<never>((_resolve, reject) => {
-        setTimeout(() => reject(new Error('orphan restore deadlocked')), 1_500);
-      }),
-    ]);
-
-    expect(restored).toEqual({ succeededRemoteIds: ['orphan-page'], failures: [] });
-    expect(commits).toHaveLength(1);
-    expect(commits[0]).toEqual(
-      expect.objectContaining({
-        baseRevision: '1',
-        operations: [expect.objectContaining({ kind: 'replaceManifest' })],
-      }),
-    );
-    await expect(adapter.listTree(projectId)).resolves.toEqual([
-      expect.objectContaining({ id: 'orphan-page', name: '孤儿页面' }),
-    ]);
     adapter.dispose();
   });
 
@@ -852,7 +825,6 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       baseVfs,
       client,
       scopeKey: 'large-delete-test',
-      workspaceSyncV2: true,
     });
     await adapter.initialize(projectId);
     await adapter.getSyncSummary(projectId);
@@ -962,7 +934,6 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: 'search-short-circuit-test' }),
       client,
       scopeKey: 'search-short-circuit-test',
-      workspaceSyncV2: true,
     });
     await adapter.initialize(projectId);
     await adapter.getSyncSummary(projectId);
@@ -1060,7 +1031,6 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: 'delete-conflict-test' }),
       client,
       scopeKey: 'delete-conflict-test',
-      workspaceSyncV2: true,
     });
     await adapter.initialize(projectId);
     await adapter.getSyncSummary(projectId);
@@ -1102,4 +1072,167 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
 
     adapter.dispose();
   });
+  it.each([
+    { fileType: 'md' as const, docType: 'requirement', original: '# Before', updated: '# After' },
+    {
+      fileType: 'db' as const,
+      docType: 'tableDesign',
+      original: { tables: [] },
+      updated: { tables: [{ name: 'orders' }] },
+    },
+    {
+      fileType: 'ontology' as const,
+      docType: 'ontology',
+      original: { entities: [], version: { number: 1 } },
+      updated: { entities: ['order'], version: { number: 1 } },
+    },
+  ])(
+    'loads, saves and recycles $docType through typed workspace operations',
+    async ({ fileType, docType, original, updated }) => {
+      const id = '0123456789abcdef0123456789abcdef';
+      const node = {
+        id,
+        remoteId: id,
+        type: 'file',
+        fileType,
+        docType,
+        name: 'Design',
+        parentId: 'models-dir',
+        createdAt: 1,
+        updatedAt: 1,
+        nodeRevision: '1',
+        contentRevision: '1',
+      };
+      const commits: WorkspaceSyncCommitCommand[] = [];
+      let revision = 1;
+      const client = {
+        request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
+          if (path.endsWith('/snapshot'))
+            return {
+              applicationId: 'app-doc',
+              mode: 'v2',
+              revision: '1',
+              minRetainedRevision: '1',
+              fileTree: {
+                version: 1,
+                applicationId: 'app-doc',
+                updatedAt: '',
+                nodes: [
+                  {
+                    id: 'models-dir',
+                    type: 'directory',
+                    name: '模型设计',
+                    parentId: null,
+                    createdAt: 1,
+                    updatedAt: 1,
+                  },
+                  node,
+                ],
+                tombstones: [],
+              },
+              workspaceSync: {
+                protocolVersion: 2,
+                mode: 'v2',
+                revision: '1',
+                minRetainedRevision: '1',
+              },
+            };
+          if (path.endsWith('/contents:batch'))
+            return {
+              applicationId: 'app-doc',
+              items: [
+                {
+                  remoteId: id,
+                  fileType,
+                  status: 'ok',
+                  draft: {
+                    docId: id,
+                    applicationId: 'app-doc',
+                    docType,
+                    docContent: typeof original === 'string' ? original : JSON.stringify(original),
+                  },
+                },
+              ],
+            };
+          if (path.endsWith('/commit')) {
+            const command = structuredClone(options?.body) as WorkspaceSyncCommitCommand;
+            commits.push(command);
+            revision += 1;
+            return {
+              status: 'committed',
+              applicationId: 'app-doc',
+              operationId: command.operationId,
+              transactionId: command.transactionId,
+              revision: String(revision),
+              nodes: command.operations
+                .filter((op) => op.kind !== 'delete')
+                .map((op) => ({
+                  ...op.node,
+                  nodeRevision: String(revision),
+                  contentRevision: String(revision),
+                })),
+              deletedNodeIds: command.operations
+                .filter((op) => op.kind === 'delete')
+                .map((op) => op.nodeId),
+            };
+          }
+          throw new Error(`Unexpected request: ${path}`);
+        }),
+      } as unknown as LocodeApiClient;
+      const adapter = new LocodeSyncedVfsAdapter({
+        applicationId: 'app-doc',
+        getTopUnit: () => 'tenant',
+        client,
+        baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: `document-${fileType}` }),
+      });
+      try {
+        await adapter.initialize('project-doc');
+        expect(await adapter.readFile('project-doc', id)).toEqual(original);
+        await adapter.writeFile('project-doc', id, updated);
+        await adapter.flushPendingChanges('project-doc');
+        const saved = commits
+          .flatMap((command) => command.operations)
+          .find((op) => op.kind === 'upsert')!;
+        expect(saved.node?.docType).toBe(docType);
+        expect(saved.draft?.docContent).toBe(
+          typeof updated === 'string' ? updated : JSON.stringify(updated),
+        );
+        expect(saved.publish).toBe(false);
+        if (fileType === 'ontology') {
+          const created = await adapter.createFile(
+            'project-doc',
+            'models-dir',
+            '新模型',
+            'ontology',
+            { scope: { moduleId: 'other' } },
+          );
+          await adapter.flushPendingChanges('project-doc');
+          const operation = commits
+            .flatMap((command) => command.operations)
+            .find((op) => op.nodeId === created.id)!;
+          expect(created.id).toMatch(/^[a-f0-9]{32}$/);
+          expect(operation.node?.parentId).toBe('models-dir');
+          expect(operation.node?.docType).toBe('ontology');
+          const model = JSON.parse(operation.draft?.docContent as string);
+          expect(model.$schema).toBe('locode.business-ontology/v1');
+          expect(model.scope).toEqual({
+            topUnit: 'tenant',
+            applicationId: 'app-doc',
+            moduleId: 'other',
+          });
+          expect(model.version.baseVersion).toBeUndefined();
+        }
+
+        await adapter.deleteFile('project-doc', id);
+        await adapter.flushPendingChanges('project-doc');
+        expect(commits.flatMap((command) => command.operations)).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ kind: 'delete', fileType, remoteId: id }),
+          ]),
+        );
+      } finally {
+        adapter.dispose();
+      }
+    },
+  );
 });

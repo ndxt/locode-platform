@@ -2,7 +2,6 @@ package net.locode.platform.resource.service;
 
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
-import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.system.po.UserInfo;
@@ -33,8 +32,6 @@ public interface TableStructManager {
     List<TableStruct> listDatabaseTables(String databaseId, Map<String, Object> filterMap, PageDesc pageDesc);
 
     ResponseData publishTable(TableStruct struct, UserInfo recorder);
-
-    ResponseData publishModuleTables(ModuleInfo curModule, UserInfo recorder);
 
     ResponseData publishDatabaseTables(String databaseId, UserInfo recorder);
 

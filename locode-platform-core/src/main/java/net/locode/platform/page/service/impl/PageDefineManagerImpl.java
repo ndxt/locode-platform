@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.page.dao.PageDefineDao;
 import net.locode.platform.page.dao.PageDraftDao;
@@ -68,6 +69,9 @@ public class PageDefineManagerImpl implements PageDefineManager {
         PageDraft pageDraft = pageDraftDao.getObjectById(pageId);
         if (pageDraft == null) {
             return null;
+        }
+        if (Boolean.TRUE.equals(pageDraft.isDeleted())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "页面已在回收站，请先恢复再发布");
         }
 
         // 检查是否已存在发布的页面

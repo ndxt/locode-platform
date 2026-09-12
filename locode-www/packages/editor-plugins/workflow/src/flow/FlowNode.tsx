@@ -1,5 +1,5 @@
-import React, { useRef } from 'react';
-import { Handle, Position, type NodeProps } from '@xyflow/react';
+import React, { useEffect, useRef } from 'react';
+import { Handle, Position, useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import { FloatingTooltip } from '@shenbi/editor-ui';
 import {
   Bot,
@@ -154,6 +154,15 @@ export function FlowNodeView({ id, data, selected }: NodeProps<FlowCanvasNode>) 
   const nodeRef = useRef<HTMLDivElement>(null);
   const { onNodePortChange, onNodePortPreviewChange, onNodePortReset, onSelectNode } =
     useFlowCanvasCallbacks();
+  const updateNodeInternals = useUpdateNodeInternals();
+  // 端口/分支路由把手集合变化时（选中物化、拖拽调整、增删流转线）主动触发 RF 重测
+  // handleBounds——节点对象携带 measured 后 RF 不再自动重测，缺这一步线会锚到过时坐标。
+  const handleSignature = `${(data.sourceHandleIds ?? []).join(',')}|${readNodePorts(data.ports)
+    .map((port) => `${port.id}:${port.kind}:${port.side}:${port.offset}`)
+    .join(',')}`;
+  useEffect(() => {
+    updateNodeInternals(id);
+  }, [id, handleSignature, updateNodeInternals]);
   if (!isFlowNodeType(data.nodeType)) {
     return null;
   }

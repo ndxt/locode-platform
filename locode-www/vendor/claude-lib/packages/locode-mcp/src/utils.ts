@@ -64,14 +64,6 @@ export function createId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(16).slice(2)}`;
 }
 
-export function getLocodeFileModuleId(applicationId: string): string {
-  return `${applicationId}_files`;
-}
-
-export function getLocodeFlowModuleId(applicationId: string): string {
-  return `${applicationId}_flow`;
-}
-
 export function basename(path: string | undefined): string | undefined {
   if (!path) return undefined;
   const normalized = path.replace(/\\/g, '/').replace(/\/+$/g, '');

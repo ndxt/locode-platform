@@ -5,12 +5,14 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.application.utils.WorkspaceFilePaths;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dto.WorkspaceSyncCommitCommand;
 import net.locode.platform.application.dto.WorkspaceSyncOperation;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationDocumentManager;
+import net.locode.platform.application.service.ArtifactModuleResolver;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.service.OptApiInfoManager;
@@ -53,6 +55,92 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
 
     @Autowired
     private FlowDefine flowDefine;
+
+    @Autowired
+    private ArtifactModuleResolver artifactModuleResolver;
+
+    @Override
+    public Object commitArtifact(String applicationId, WorkspaceSyncOperation operation, UserInfo currentUser) {
+        String action = operation.getKind();
+        if (!Set.of("create", "update", "delete", "restore", "purge").contains(action)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不支持的工件操作：" + action);
+        }
+        LockedWorkspace locked = lockWorkspace(applicationId);
+        JSONObject manifest = normalizeManifest(locked.workspaceDoc().get("fileTree"), applicationId);
+        String remoteId = operation.getRemoteId();
+        Object existing = readDraft(applicationId, operation.getFileType(), remoteId);
+        boolean recycled = "restore".equals(action) || "purge".equals(action);
+        JSONObject node = null;
+        for (Object value : array(manifest.get(recycled ? "tombstones" : "nodes"))) {
+            JSONObject candidate = object(value);
+            if (StringUtils.isNotBlank(remoteId) && remoteId.equals(candidate.getString("remoteId"))) {
+                node = deepCopy(candidate);
+                break;
+            }
+        }
+        if ("create".equals(action)) {
+            if (existing != null || node != null) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工件已存在");
+            }
+            remoteId = StringUtils.defaultIfBlank(remoteId, UUID.randomUUID().toString().replace("-", ""));
+            node = deepCopy(object(operation.getNode()));
+            node.put("id", remoteId);
+            node.put("remoteId", remoteId);
+            node.put("type", "file");
+            node.put("fileType", operation.getFileType());
+            node.put("createdAt", System.currentTimeMillis());
+        } else {
+            if (node == null || existing == null || isDraftDeleted(existing) != recycled) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工件状态或 workspace 登记不一致：" + remoteId);
+            }
+            String fileType = node.getString("fileType");
+            if (!Objects.equals(fileType, operation.getFileType()) &&
+                    !(isPageType(fileType) && isPageType(operation.getFileType()))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "工件类型与 workspace 不一致");
+            }
+            operation.setFileType(fileType);
+            if ("update".equals(action) && operation.getNode() != null && operation.getNode().containsKey("name")) {
+                node.put("name", operation.getNode().get("name"));
+            }
+        }
+        if ("restore".equals(action)) {
+            String parentId = node.getString("parentId");
+            if (StringUtils.isNotBlank(parentId) && findNode(array(manifest.get("nodes")), parentId) == null) {
+                node.remove("parentId");
+            }
+            node.remove("deletedAt");
+            node.remove("deletedBy");
+        }
+        node.put("updatedAt", System.currentTimeMillis());
+        operation.setNode(node);
+        operation.setNodeId(node.getString("id"));
+        operation.setRemoteId(remoteId);
+        if ("create".equals(action) || "update".equals(action)) {
+            if (operation.getDraft() == null) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "保存工件必须提供正文");
+            }
+            operation.setKind("upsert");
+        } else if ("purge".equals(action)) {
+            if (isDocumentType(operation.getFileType())) applicationDocumentManager.deleteDocumentPermanently(remoteId);
+            else if (isPageType(operation.getFileType())) pageDefineManager.deleteFromRecycleBin(applicationId, List.of(remoteId));
+            else if ("api".equals(operation.getFileType())) optApiInfoManager.deleteFromRecycleBin(applicationId, List.of(remoteId));
+            else if ("flow".equals(operation.getFileType())) flowDefine.deleteFromRecycleBin(applicationId, List.of(remoteId));
+            String removedId = remoteId;
+            JSONArray tombstones = array(manifest.get("tombstones"));
+            tombstones.removeIf(value -> removedId.equals(object(value).getString("remoteId")));
+            manifest.put("tombstones", tombstones);
+            operation.setKind("replaceManifest");
+            operation.setManifest(manifest);
+        }
+        WorkspaceSyncCommitCommand command = new WorkspaceSyncCommitCommand();
+        command.setOperationId(UUID.randomUUID().toString());
+        command.setTransactionId(command.getOperationId());
+        command.setClientId("server");
+        command.setBaseRevision(locked.workspaceSync().getString("revision"));
+        command.setOperations(List.of(operation));
+        commit(applicationId, command, currentUser);
+        return "purge".equals(action) ? null : readDraft(applicationId, operation.getFileType(), remoteId);
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -117,7 +205,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             item.put("remoteId", remoteId);
             item.put("fileType", fileType);
             Object draft = readDraft(applicationId, fileType, remoteId);
-            if (draft == null) {
+            if (draft == null || isDraftDeleted(draft)) {
                 item.put("status", "not_found");
             } else {
                 item.put("status", "ok");
@@ -136,7 +224,17 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             String applicationId,
             WorkspaceSyncCommitCommand command,
             UserInfo currentUser) {
-        validateCommand(command);
+        return commit(applicationId, command, currentUser, false);
+    }
+
+    @Override
+    public JSONObject commitArchive(String applicationId, WorkspaceSyncCommitCommand command, UserInfo currentUser) {
+        return commit(applicationId, command, currentUser, true);
+    }
+
+    private JSONObject commit(String applicationId, WorkspaceSyncCommitCommand command,
+            UserInfo currentUser, boolean archive) {
+        validateCommand(command, archive);
         LockedWorkspace locked = lockWorkspace(applicationId);
         JSONObject workspaceSync = locked.workspaceSync();
         if (!"v2".equalsIgnoreCase(workspaceSync.getString("mode"))) {
@@ -178,8 +276,23 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         Date now = DatetimeOpt.currentUtilDate();
         String nowText = now.toInstant().toString();
 
+        JSONObject proposedManifest = deepCopy(manifest);
         for (WorkspaceSyncOperation operation : command.getOperations()) {
-            applyDraftOperation(applicationId, operation, currentUser, now);
+            validateExistingNodeIdentity(proposedManifest, operation);
+            proposedManifest = applyManifestOperation(proposedManifest, operation, revision, currentUser.getUserCode());
+        }
+        validateManifest(proposedManifest);
+        Set<String> recycledObjects = new HashSet<>();
+        for (WorkspaceSyncOperation operation : command.getOperations()) {
+            validateExistingNodeIdentity(previousManifest, operation);
+        }
+        for (WorkspaceSyncOperation operation : command.getOperations()) {
+            validateExistingNodeIdentity(manifest, operation);
+            if ("delete".equals(operation.getKind())) {
+                recycleOperationTargets(applicationId, manifest, operation, recycledObjects);
+            } else {
+                applyDraftOperation(applicationId, operation, currentUser, now);
+            }
             manifest = applyManifestOperation(manifest, operation, revision, currentUser.getUserCode());
         }
         manifest.put("applicationId", applicationId);
@@ -194,7 +307,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         result.put("transactionId", command.getTransactionId());
         result.put("revision", revision);
         result.put("nodes", committedNodes(manifest, command.getOperations()));
-        result.put("deletedNodeIds", deletedNodeIds(previousNodeIds, manifest));
+        result.put("deletedNodeIds", deletedNodeIds(previousNodeIds, manifest, command.getOperations()));
         if (command.getOperations().stream()
                 .anyMatch(operation -> "replaceManifest".equals(operation.getKind()))) {
             // A full replacement may stamp many node/content revisions. Returning the
@@ -225,81 +338,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         return result;
     }
 
-    @Override
-    public JSONObject setMode(String applicationId, String mode, UserInfo currentUser) {
-        if (!"v1".equalsIgnoreCase(mode) && !"v2".equalsIgnoreCase(mode)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    I18nSupport.getMessage("error.611.workspace_sync_mode_invalid"));
-        }
-        LockedWorkspace locked = lockWorkspace(applicationId);
-        JSONObject manifest = normalizeManifest(locked.workspaceDoc().get("fileTree"), applicationId);
-        validateManifest(manifest);
-        JSONObject workspaceSync = locked.workspaceSync();
-        Date now = DatetimeOpt.currentUtilDate();
-        String nowText = now.toInstant().toString();
-        if ("v2".equalsIgnoreCase(mode) &&
-                !"v2".equalsIgnoreCase(workspaceSync.getString("mode"))) {
-            long nextRevision = Math.max(
-                    1L,
-                    parseRevision(workspaceSync.getString("revision"), 0L) + 1L);
-            workspaceSync = new JSONObject();
-            workspaceSync.put("protocolVersion", 2);
-            workspaceSync.put("mode", "v2");
-            workspaceSync.put("revision", String.valueOf(nextRevision));
-            workspaceSync.put("minRetainedRevision", String.valueOf(nextRevision));
-            workspaceSync.put("changes", new JSONArray());
-            workspaceSync.put("recentOperations", new JSONArray());
-            stampMissingRevisions(manifest, String.valueOf(nextRevision));
-        } else {
-            workspaceSync.put("protocolVersion", 2);
-            workspaceSync.put("mode", mode.toLowerCase(Locale.ROOT));
-            if (StringUtils.isBlank(workspaceSync.getString("revision"))) {
-                workspaceSync.put("revision", "0");
-            }
-        }
-        workspaceSync.put("updatedAt", nowText);
-        workspaceSync.put("updatedBy", currentUser.getUserCode());
-        locked.workspaceDoc().put("fileTree", manifest);
-        locked.workspaceDoc().put("workspaceSync", workspaceSync);
-        applicationDocumentManager.updateLockedDocument(
-                locked.document(), locked.workspaceDoc().toJSONString(), currentUser.getUserCode(), now);
-        return buildSnapshot(applicationId, locked.workspaceDoc());
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public JSONObject getFileTree(String applicationId) {
-        assertApplicationId(applicationId);
-        JSONObject workspaceDoc = object(applicationDocumentManager.getDocumentJson(
-                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null));
-        return normalizeManifest(workspaceDoc.get("fileTree"), applicationId);
-    }
-
-    /**
-     * v1 模式文件树整体回写：服务端在锁内仅替换 fileTree 子树，
-     * mode/revision/changes/recentOperations 等同步状态只能由 commit/setMode 修改。
-     */
-    @Override
-    public JSONObject updateFileTree(String applicationId, JSONObject manifest, UserInfo currentUser) {
-        LockedWorkspace locked = lockWorkspace(applicationId);
-        JSONObject workspaceSync = locked.workspaceSync();
-        if ("v2".equalsIgnoreCase(workspaceSync.getString("mode"))) {
-            throw conflict("WORKSPACE_SYNC_V2_REQUIRED",
-                    "当前项目已启用工作区同步 V2，文件树请通过 commit 提交",
-                    workspaceSync, false, new JSONArray());
-        }
-        JSONObject nextManifest = normalizeManifest(manifest, applicationId);
-        validateManifest(nextManifest);
-        Date now = DatetimeOpt.currentUtilDate();
-        nextManifest.put("updatedAt", now.toInstant().toString());
-        nextManifest.put("updatedBy", currentUser.getUserCode());
-        locked.workspaceDoc().put("fileTree", nextManifest);
-        applicationDocumentManager.updateLockedDocument(
-                locked.document(), locked.workspaceDoc().toJSONString(), currentUser.getUserCode(), now);
-        return nextManifest;
-    }
-
-    private void validateCommand(WorkspaceSyncCommitCommand command) {
+    private void validateCommand(WorkspaceSyncCommitCommand command, boolean archive) {
         if (command == null || StringUtils.isBlank(command.getOperationId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.field_required", "operationId"));
@@ -320,7 +359,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.field_required", "operations"));
         }
-        if (command.getOperations().size() > 100) {
+        if (!archive && command.getOperations().size() > 100) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.workspace_commit_limit"));
         }
@@ -330,7 +369,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                 .filter(operation -> operation != null &&
                         "replaceManifest".equals(operation.getKind()))
                 .count();
-        if (replaceCount > 0 && command.getOperations().size() != 1) {
+        if (replaceCount > 1 || (!archive && replaceCount > 0 && command.getOperations().size() != 1)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.workspace_replace_manifest_only"));
         }
@@ -395,11 +434,27 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             String fileType = StringUtils.defaultIfBlank(
                     operation.getFileType(), operation.getNode().getString("fileType"));
             validateFileType(fileType);
+            if (!fileType.equals(operation.getNode().getString("fileType"))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "操作与目录节点的文件类型不一致");
+            }
+            operation.setFileType(fileType);
+            if (isDocumentType(fileType)) {
+                validateDocumentType(fileType, operation.getNode().getString("docType"));
+                if (Boolean.TRUE.equals(operation.getPublish())) {
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "普通文档没有发布操作");
+                }
+            }
             if (StringUtils.isBlank(operation.getRemoteId()) &&
                     StringUtils.isBlank(operation.getNode().getString("remoteId"))) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         I18nSupport.getMessage("error.611.workspace_remote_id_required", nodeId));
             }
+            String remoteId = StringUtils.defaultIfBlank(operation.getRemoteId(),
+                operation.getNode().getString("remoteId"));
+            if (!remoteId.equals(operation.getNode().getString("remoteId"))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "操作与目录节点的对象 ID 不一致");
+            }
+            operation.setRemoteId(remoteId);
             if ("upsert".equals(kind) && operation.getDraft() == null) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         I18nSupport.getMessage("error.611.workspace_draft_payload_required", nodeId));
@@ -411,7 +466,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     }
 
     private void validateFileType(String fileType) {
-        if (!Set.of("page", "mobile", "react-page", "api", "flow").contains(fileType)) {
+        if (!Set.of("page", "mobile", "react-page", "api", "flow", "md", "db", "document", "ontology").contains(fileType)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.workspace_file_type_unsupported", fileType));
         }
@@ -465,7 +520,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     private JSONObject normalizeWorkspaceSync(Object value) {
         JSONObject workspaceSync = object(value);
         workspaceSync.putIfAbsent("protocolVersion", 2);
-        workspaceSync.putIfAbsent("mode", "v1");
+        workspaceSync.putIfAbsent("mode", "v2");
         workspaceSync.putIfAbsent("revision", "0");
         workspaceSync.putIfAbsent("minRetainedRevision", workspaceSync.getString("revision"));
         workspaceSync.put("changes", array(workspaceSync.get("changes")));
@@ -559,6 +614,72 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
     }
 
+
+    private boolean isDraftDeleted(Object draft) {
+        JSONObject json = (JSONObject) JSON.toJSON(draft);
+        Object deleted = json.get("deleted");
+        return Boolean.TRUE.equals(deleted) || "T".equals(deleted);
+    }
+
+    private void recycleOperationTargets(String applicationId, JSONObject manifest,
+            WorkspaceSyncOperation operation, Set<String> recycledObjects) {
+        JSONArray nodes = array(manifest.get("nodes"));
+        Set<String> targetIds = collectSubtreeIds(nodes, operationNodeId(operation));
+        targetIds.add(operationNodeId(operation));
+        boolean foundFile = false;
+        for (Object value : nodes) {
+            JSONObject node = object(value);
+            if (!targetIds.contains(node.getString("id")) || !"file".equals(node.getString("type"))) {
+                continue;
+            }
+            foundFile = true;
+            String remoteId = node.getString("remoteId");
+            if (recycledObjects.add(remoteId)) {
+                recycleDraft(applicationId, node.getString("fileType"), remoteId);
+            }
+        }
+        if (!foundFile && StringUtils.isNotBlank(operation.getRemoteId()) &&
+                StringUtils.isNotBlank(operation.getFileType()) && recycledObjects.add(operation.getRemoteId())) {
+            recycleDraft(applicationId, operation.getFileType(), operation.getRemoteId());
+        }
+    }
+
+    private void validateExistingNodeIdentity(JSONObject manifest, WorkspaceSyncOperation operation) {
+        Map<String, JSONObject> existing = manifestNodesById(manifest);
+        if ("replaceManifest".equals(operation.getKind())) {
+            for (Object value : array(operation.getManifest().get("nodes"))) {
+                JSONObject node = object(value);
+                assertNodeIdentity(existing.get(node.getString("id")), node);
+            }
+            return;
+        }
+        JSONObject node = existing.get(operationNodeId(operation));
+        if (node == null) {
+            return;
+        }
+        if ("delete".equals(operation.getKind())) {
+            if ((StringUtils.isNotBlank(operation.getRemoteId()) &&
+                    !Objects.equals(operation.getRemoteId(), node.getString("remoteId"))) ||
+                (StringUtils.isNotBlank(operation.getFileType()) &&
+                    !Objects.equals(operation.getFileType(), node.getString("fileType")))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "删除操作与已有文件对象不一致");
+            }
+        } else {
+            assertNodeIdentity(node, operation.getNode());
+        }
+    }
+
+    private void assertNodeIdentity(JSONObject existing, JSONObject incoming) {
+        if (existing == null || incoming == null) {
+            return;
+        }
+        for (String field : List.of("type", "fileType", "remoteId", "docType")) {
+            if (!Objects.equals(existing.getString(field), incoming.getString(field))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "目录节点不能改变已有文件的对象标识或类型");
+            }
+        }
+    }
+
     private JSONObject applyManifestOperation(
             JSONObject manifest,
             WorkspaceSyncOperation operation,
@@ -584,10 +705,20 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         JSONArray nodes = array(manifest.get("nodes"));
         JSONArray tombstones = array(manifest.get("tombstones"));
         if ("delete".equals(kind)) {
+            JSONObject deletedNode = findNode(nodes, nodeId);
             Set<String> removedIds = collectSubtreeIds(nodes, nodeId);
             removedIds.add(nodeId);
+            for (Object value : nodes) {
+                JSONObject removed = object(value);
+                if (removedIds.contains(removed.getString("id"))) {
+                    JSONObject removedTombstone = deepCopy(removed);
+                    removedTombstone.put("deletedAt", new Date().toInstant().toString());
+                    removedTombstone.put("deletedBy", userCode);
+                    mergeTombstone(tombstones, removedTombstone);
+                }
+            }
             nodes.removeIf(value -> removedIds.contains(object(value).getString("id")));
-            JSONObject tombstone = operation.getTombstone() == null
+            JSONObject tombstone = deletedNode != null ? deepCopy(deletedNode) : operation.getTombstone() == null
                     ? new JSONObject()
                     : deepCopy(operation.getTombstone());
             tombstone.put("id", nodeId);
@@ -643,21 +774,38 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         if (!"upsert".equals(kind) || operation.getDraft() == null) {
             return;
         }
+        Object stored = readDraft(applicationId, operation.getFileType(), remoteId);
+        if ((stored != null && isDraftDeleted(stored)) || isDraftDeleted(operation.getDraft())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "回收状态只能通过删除或恢复操作变更");
+        }
+        JSONObject draftData = deepCopy(operation.getDraft());
+        draftData.put("deleted", false);
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectExcludeLazyById(applicationId);
         if (applicationInfo == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.604.application_not_found"));
         }
         String fileType = operation.getFileType();
-        if (isPageType(fileType)) {
-            PageDraft draft = operation.getDraft().toJavaObject(PageDraft.class);
-            PageDraft existing = pageDefineManager.getPageDraft(remoteId);
-            if (existing != null) {
-                assertApplication(applicationId, existing.getApplicationId(), remoteId);
+        if (isDocumentType(fileType)) {
+            ApplicationDocument draft = draftData.toJavaObject(ApplicationDocument.class);
+            String docType = operation.getNode().getString("docType");
+            validateDocumentType(fileType, docType);
+            if (StringUtils.isNotBlank(draft.getDocType()) && !docType.equals(draft.getDocType())) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文档正文与目录节点的类型不一致");
             }
+            draft.setDocId(remoteId);
+            draft.setApplicationId(applicationId);
+            draft.setDocType(docType);
+            draft.setDocName(operation.getNode().getString("name"));
+            applicationDocumentManager.saveWorkspaceDocument(draft, currentUser.getUserCode());
+            return;
+        }
+        if (isPageType(fileType)) {
+            PageDraft draft = draftData.toJavaObject(PageDraft.class);
+            PageDraft existing = (PageDraft) stored;
             draft.setPageId(remoteId);
             draft.setApplicationId(applicationId);
-            draft.setModuleId(fileModuleId(applicationId));
+
             draft.setTopUnit(applicationInfo.getTopUnit());
             draft.setLastUpdator(currentUser.getUserCode());
             draft.setLastUpdateTime(now);
@@ -672,14 +820,11 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             return;
         }
         if ("api".equals(fileType)) {
-            OptApiDraft draft = operation.getDraft().toJavaObject(OptApiDraft.class);
-            OptApiDraft existing = optApiInfoManager.getOptApiDraft(remoteId);
-            if (existing != null) {
-                assertApplication(applicationId, existing.getApplicationId(), remoteId);
-            }
+            OptApiDraft draft = draftData.toJavaObject(OptApiDraft.class);
+            OptApiDraft existing = (OptApiDraft) stored;
             draft.setOptApiId(remoteId);
             draft.setApplicationId(applicationId);
-            draft.setModuleId(fileModuleId(applicationId));
+
             draft.setTopUnit(applicationInfo.getTopUnit());
             draft.setLastUpdator(currentUser.getUserCode());
             draft.setLastUpdateTime(now);
@@ -696,15 +841,14 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             return;
         }
         if ("flow".equals(fileType)) {
-            FlowInfo draft = operation.getDraft().toJavaObject(FlowInfo.class);
-            FlowInfo existing = flowDefine.getFlowInfo(remoteId, 0);
-            if (existing != null) {
-                assertApplication(applicationId, existing.getApplicationId(), remoteId);
-            }
+            FlowInfo draft = draftData.toJavaObject(FlowInfo.class);
+            FlowInfo existing = (FlowInfo) stored;
             draft.setFlowCode(remoteId);
             draft.setFlowVersion(0);
             draft.setApplicationId(applicationId);
-            draft.setModuleId(flowModuleId(applicationId));
+            draft.setModuleId(artifactModuleResolver.requireFlowModule(applicationId,
+                StringUtils.isNotBlank(draft.getModuleId()) ? draft.getModuleId()
+                    : existing == null ? null : existing.getModuleId()));
             draft.setTopUnit(applicationInfo.getTopUnit());
             draft.setLastUpdator(currentUser.getUserCode());
             draft.setLastUpdateTime(now);
@@ -722,6 +866,14 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     private Object readDraft(String applicationId, String fileType, String remoteId) {
         if (StringUtils.isBlank(remoteId) || StringUtils.isBlank(fileType)) {
             return null;
+        }
+        if (isDocumentType(fileType)) {
+            ApplicationDocument draft = applicationDocumentManager.getDocumentById(remoteId);
+            if (draft != null) {
+                assertApplication(applicationId, draft.getApplicationId(), remoteId);
+                validateDocumentType(fileType, draft.getDocType());
+            }
+            return draft;
         }
         if (isPageType(fileType)) {
             PageDraft draft = pageDefineManager.getPageDraft(remoteId);
@@ -752,7 +904,9 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         if (draft == null) {
             return;
         }
-        if (isPageType(fileType)) {
+        if (isDocumentType(fileType)) {
+            applicationDocumentManager.deleteDocument(remoteId);
+        } else if (isPageType(fileType)) {
             pageDefineManager.moveToRecycleBin(remoteId);
         } else if ("api".equals(fileType)) {
             optApiInfoManager.moveToRecycleBin(remoteId);
@@ -767,7 +921,9 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.604.workspace_draft_not_found", remoteId));
         }
-        if (isPageType(fileType)) {
+        if (isDocumentType(fileType)) {
+            applicationDocumentManager.restoreDocument(remoteId);
+        } else if (isPageType(fileType)) {
             pageDefineManager.recoverFromRecycleBin(remoteId);
         } else if ("api".equals(fileType)) {
             optApiInfoManager.recoverFromRecycleBin(remoteId);
@@ -809,7 +965,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
         change.put("operations", summaries);
         change.put("nodes", committedNodes(manifest, command.getOperations()));
-        JSONArray deletedIds = deletedNodeIds(previousNodeIds, manifest);
+        JSONArray deletedIds = deletedNodeIds(previousNodeIds, manifest, command.getOperations());
         change.put("deletedNodeIds", deletedIds);
         JSONArray tombstones = new JSONArray();
         for (Object value : array(manifest.get("tombstones"))) {
@@ -941,7 +1097,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             }
             boolean metadataChanged = existing == null || anyFieldChanged(
                     existing, node,
-                    "type", "fileType", "name", "parentId", "sortOrder", "remoteId");
+                    "type", "fileType", "docType", "name", "parentId", "sortOrder", "remoteId");
             if (!metadataChanged) {
                 continue;
             }
@@ -1026,10 +1182,15 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         return result;
     }
 
-    private JSONArray deletedNodeIds(Set<String> previousNodeIds, JSONObject manifest) {
+    private JSONArray deletedNodeIds(Set<String> previousNodeIds, JSONObject manifest,
+            List<WorkspaceSyncOperation> operations) {
         Set<String> remainingIds = manifestNodesById(manifest).keySet();
+        Set<String> candidates = new HashSet<>(previousNodeIds);
+        for (WorkspaceSyncOperation operation : operations) {
+            if ("delete".equals(operation.getKind())) candidates.add(operationNodeId(operation));
+        }
         JSONArray result = new JSONArray();
-        for (String nodeId : previousNodeIds) {
+        for (String nodeId : candidates) {
             if (!remainingIds.contains(nodeId)) result.add(nodeId);
         }
         return result;
@@ -1057,7 +1218,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             JSONObject previous = previousById.get(node.getString("id"));
             boolean metadataChanged = previous == null || anyFieldChanged(
                     previous, node,
-                    "type", "fileType", "name", "parentId", "sortOrder", "remoteId");
+                    "type", "fileType", "docType", "name", "parentId", "sortOrder", "remoteId");
             boolean contentChanged = previous == null || anyFieldChanged(
                     previous, node,
                     "updatedAt", "lastUpdateTime", "remoteUpdatedAt", "remoteId", "fileType");
@@ -1131,7 +1292,9 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                         I18nSupport.getMessage("error.611.workspace_node_type_invalid", id));
             }
             String name = node.getString("name");
-            if (StringUtils.isBlank(name) || name.contains("/") || name.contains("\\")) {
+            if (StringUtils.isBlank(name) || name.matches(".*[<>:\"/\\\\|?*\\p{Cntrl}].*") ||
+                    name.endsWith(".") || name.endsWith(" ") ||
+                    name.matches("(?i)(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(\\..*)?")) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         I18nSupport.getMessage("error.611.workspace_node_name_invalid", id));
             }
@@ -1143,6 +1306,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             String fileType = node.getString("fileType");
             if ("file".equals(type)) {
                 validateFileType(fileType);
+                if (isDocumentType(fileType)) validateDocumentType(fileType, node.getString("docType"));
                 if (StringUtils.isBlank(node.getString("remoteId"))) {
                     throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                             I18nSupport.getMessage("error.611.workspace_remote_id_required", id));
@@ -1155,6 +1319,10 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             } else if (StringUtils.isNotBlank(fileType)) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                         I18nSupport.getMessage("error.611.workspace_directory_filetype_forbidden", id));
+            }
+            String segment = canonicalPathSegment(type, fileType, name);
+            if (StringUtils.isBlank(node.getString("parentId")) && WorkspaceFilePaths.isReservedRoot(segment)) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "根目录名称保留给应用配置或固定文件夹：" + segment);
             }
             String siblingKey = StringUtils.defaultString(node.getString("parentId"), "<root>") +
                     "|" + canonicalPathSegment(type, fileType, name).toLowerCase(Locale.ROOT);
@@ -1228,15 +1396,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     }
 
     private String canonicalPathSegment(String type, String fileType, String name) {
-        if (!"file".equals(type)) return name;
-        return switch (fileType) {
-            case "page" -> name + ".page.json";
-            case "mobile" -> name + ".mobile.json";
-            case "react-page" -> name + ".page.tsx";
-            case "api" -> name + ".api.json";
-            case "flow" -> name + ".flow.json";
-            default -> name;
-        };
+        return WorkspaceFilePaths.segment(type, fileType, name);
     }
 
     private void trimArray(JSONArray values, int maxCount, int maxBytes) {
@@ -1283,18 +1443,25 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
     }
 
+    private boolean isDocumentType(String fileType) {
+        return "md".equals(fileType) || "db".equals(fileType) || "document".equals(fileType) || "ontology".equals(fileType);
+    }
+
+    private void validateDocumentType(String fileType, String docType) {
+        if (StringUtils.isBlank(docType) || ApplicationDocument.isSingletonDocType(docType)
+                || ("md".equals(fileType) && !"requirement".equals(docType))
+                || ("db".equals(fileType) && !"tableDesign".equals(docType))
+                || ("ontology".equals(fileType) && !"ontology".equals(docType))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文档类型与 workspace 文件类型不匹配，系统单例不能进入文件树");
+        }
+    }
+
     private boolean isPageType(String fileType) {
         return "page".equals(fileType) || "mobile".equals(fileType) ||
                 "react-page".equals(fileType);
     }
 
-    private String fileModuleId(String applicationId) {
-        return applicationId + "_files";
-    }
 
-    private String flowModuleId(String applicationId) {
-        return applicationId + "_flow";
-    }
 
     private JSONObject object(Object value) {
         if (value instanceof JSONObject jsonObject) {

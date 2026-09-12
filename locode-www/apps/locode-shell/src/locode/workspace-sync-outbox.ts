@@ -5,6 +5,11 @@ import type {
   WorkspaceSyncPersistenceCapability,
   WorkspaceSyncSummary,
 } from '@shenbi/editor-core';
+import {
+  readOutboxMetadata,
+  readOutboxRecord,
+  type WorkspaceOutboxMetadata,
+} from '@shenbi/editor-core';
 import { LocodeApiError } from './client';
 import {
   LocodeWorkspaceSyncClient,
@@ -94,11 +99,9 @@ export class WorkspaceSyncOutbox {
 
   private disposed = false;
 
-  private mode: 'v1' | 'v2' = 'v1';
-
   private revision = '0';
 
-  private paused = false;
+  private paused = true;
 
   private lastPulledAt: number | undefined;
 
@@ -117,14 +120,13 @@ export class WorkspaceSyncOutbox {
     }
   }
 
-  configure(mode: 'v1' | 'v2', revision: string, pulledAt = Date.now(), paused = false): void {
-    this.mode = mode;
+  configure(revision: string, pulledAt = Date.now(), paused = false): void {
     if (compareRevision(revision, this.revision) >= 0) {
       this.revision = revision;
     }
     this.paused = paused;
     this.lastPulledAt = pulledAt;
-    if (mode === 'v2' && !paused) this.schedule(0);
+    if (!paused) this.schedule(0);
   }
 
   getRevision(): string {
@@ -134,13 +136,11 @@ export class WorkspaceSyncOutbox {
   async enqueue(record: WorkspaceOutboxRecord): Promise<void> {
     await this.persistence.putOutboxRecord(this.projectId, record);
     this.callbacks.onChanged?.();
-    if (this.mode === 'v2' && !this.paused) this.schedule(500);
+    if (!this.paused) this.schedule(500);
   }
 
   async retry(operationId: string): Promise<void> {
-    const record = (await this.persistence.listOutboxRecords(this.projectId)).find(
-      (candidate) => candidate.id === operationId,
-    );
+    const record = await readOutboxRecord(this.persistence, this.projectId, operationId);
     if (!record || !['failed', 'retry'].includes(record.state)) return;
     const retrying: WorkspaceOutboxRecord = {
       ...record,
@@ -157,9 +157,7 @@ export class WorkspaceSyncOutbox {
   }
 
   async discard(operationId: string): Promise<void> {
-    const record = (await this.persistence.listOutboxRecords(this.projectId)).find(
-      (candidate) => candidate.id === operationId,
-    );
+    const record = await readOutboxRecord(this.persistence, this.projectId, operationId);
     if (!record || record.state !== 'failed') return;
     await this.persistence.deleteOutboxRecord(this.projectId, operationId);
     await this.markAggregateStates(record, 'error', '该同步任务已由用户放弃');
@@ -169,7 +167,7 @@ export class WorkspaceSyncOutbox {
   }
 
   async flush(): Promise<void> {
-    if (this.disposed || this.paused || this.mode !== 'v2' || !isOnline()) return;
+    if (this.disposed || this.paused || !isOnline()) return;
     if (this.flushPromise) return await this.flushPromise;
     this.flushPromise = withCrossTabOutboxLock(this.projectId, () =>
       this.flushReadyRecords(),
@@ -179,8 +177,8 @@ export class WorkspaceSyncOutbox {
     return await this.flushPromise;
   }
 
-  async getSummary(): Promise<WorkspaceSyncSummary> {
-    const records = await this.persistence.listOutboxRecords(this.projectId);
+  async getSummary(metadata?: WorkspaceOutboxMetadata[]): Promise<WorkspaceSyncSummary> {
+    const records = metadata ?? (await readOutboxMetadata(this.persistence, this.projectId));
     const activeErrorRecords = records
       .filter((record) => ['retry', 'failed', 'conflict'].includes(record.state))
       .sort((left, right) => right.updatedAt - left.updatedAt || right.id.localeCompare(left.id));
@@ -190,7 +188,7 @@ export class WorkspaceSyncOutbox {
     }
     const activeErrorMessage = this.lastError ?? activeErrorRecords[0]?.lastError;
     return {
-      mode: this.mode,
+      mode: 'v2',
       revision: this.revision,
       pending: records.filter((record) => ['preparing', 'pending', 'retry'].includes(record.state))
         .length,
@@ -216,7 +214,7 @@ export class WorkspaceSyncOutbox {
   private readonly handleOnline = () => this.schedule(0);
 
   private schedule(delayMs: number): void {
-    if (this.disposed || this.paused || this.mode !== 'v2') return;
+    if (this.disposed || this.paused) return;
     if (this.timer !== undefined) clearTimeout(this.timer);
     this.timer = setTimeout(
       () => {
@@ -235,11 +233,13 @@ export class WorkspaceSyncOutbox {
     if (storedRevision && compareRevision(storedRevision, this.revision) > 0) {
       this.revision = storedRevision;
     }
-    const records = (await this.persistence.listOutboxRecords(this.projectId)).sort(
+    const records = (await readOutboxMetadata(this.persistence, this.projectId)).sort(
       (left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id),
     );
-    for (const record of records) {
-      if (this.disposed || !isOnline()) return;
+    for (const metadata of records) {
+      if (this.disposed || this.paused || !isOnline()) return;
+      const record = await readOutboxRecord(this.persistence, this.projectId, metadata.id);
+      if (!record) continue;
       // The outbox is strictly ordered. A permanent failure, conflict, or unfinished
       // local transaction must be resolved before a newer mutation may reach the server.
       if (['preparing', 'failed', 'conflict'].includes(record.state)) return;
@@ -250,13 +250,12 @@ export class WorkspaceSyncOutbox {
       }
       if (!(await this.sendRecord(record))) break;
     }
-    const remaining = await this.persistence.listOutboxRecords(this.projectId);
-    const next = remaining
-      .filter((record) => ['pending', 'retry', 'sending'].includes(record.state))
-      .sort(
-        (left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id),
-      )[0];
-    if (next) this.schedule(Math.max(0, next.nextAttemptAt - Date.now()));
+    const remaining = await readOutboxMetadata(this.persistence, this.projectId);
+    const next = remaining.sort(
+      (left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id),
+    )[0];
+    if (next && ['pending', 'retry', 'sending'].includes(next.state))
+      this.schedule(Math.max(0, next.nextAttemptAt - Date.now()));
   }
 
   private async sendRecord(record: WorkspaceOutboxRecord): Promise<boolean> {

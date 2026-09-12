@@ -1401,9 +1401,21 @@ function registerVFSCommands(
                   ? createDefaultApiContent(args.name)
                   : fileType === 'flow'
                     ? createDefaultFlowContent(args.name)
-                    : fileType === 'menu'
-                      ? createDefaultMenuContent(args.name)
-                      : createDefaultPageFileContent(fileType, args.name);
+                    : fileType === 'ontology'
+                      ? {
+                          $schema: 'locode.business-ontology/v1',
+                          ontologyId: 'model',
+                          displayName: args.name,
+                          version: { number: 1, baseVersion: 0, state: 'draft' },
+                          scope: {},
+                          objects: [],
+                          links: [],
+                          actions: [],
+                          groups: [],
+                        }
+                      : fileType === 'menu'
+                        ? createDefaultMenuContent(args.name)
+                        : createDefaultPageFileContent(fileType, args.name);
       const node = await vfs.createFile(
         projectId,
         parentId,
@@ -1671,6 +1683,10 @@ function registerTabCommands(
   vfs?: VirtualFileSystemAdapter,
   projectId?: string,
 ): void {
+  const releaseClosedFile = (fileId: string): void => {
+    sessions.removeSession(fileId);
+    eventBus.emit('tab:closed', { fileId });
+  };
   const ensureSessionForTab = (tab: TabState) => {
     if (!isFileTabState(tab)) {
       return undefined;
@@ -1837,7 +1853,7 @@ function registerTabCommands(
       );
 
       if (openResult.replacedFileId) {
-        eventBus.emit('tab:closed', { fileId: openResult.replacedFileId });
+        releaseClosedFile(openResult.replacedFileId);
       }
       if (!existingTab) {
         eventBus.emit('tab:opened', { fileId: tabId });
@@ -1918,8 +1934,7 @@ function registerTabCommands(
         },
       );
       if (openResult.replacedFileId) {
-        sessions.removeSession(openResult.replacedFileId);
-        eventBus.emit('tab:closed', { fileId: openResult.replacedFileId });
+        releaseClosedFile(openResult.replacedFileId);
       }
       eventBus.emit('tab:opened', { fileId });
       if (activate) {
@@ -1997,8 +2012,7 @@ function registerTabCommands(
           { activate, preview },
         );
         if (openResult.replacedFileId) {
-          sessions.removeSession(openResult.replacedFileId);
-          eventBus.emit('tab:closed', { fileId: openResult.replacedFileId });
+          releaseClosedFile(openResult.replacedFileId);
         }
         eventBus.emit('tab:opened', { fileId });
         if (activate) {
@@ -2064,8 +2078,7 @@ function registerTabCommands(
       const wasActive = tabManager.getActiveTabId() === fileId;
 
       tabManager.closeTab(fileId);
-      sessions.removeSession(fileId);
-      eventBus.emit('tab:closed', { fileId });
+      releaseClosedFile(fileId);
 
       if (wasActive) {
         const nextTab = tabManager.getActiveTab();
@@ -2289,12 +2302,9 @@ function registerTabCommands(
       }
 
       tabManager.closeOtherTabs(fileId);
-      for (const closedId of closedIds) {
-        sessions.removeSession(closedId);
-      }
 
       for (const closedId of closedIds) {
-        eventBus.emit('tab:closed', { fileId: closedId });
+        releaseClosedFile(closedId);
       }
 
       if (currentActiveId !== fileId) {
@@ -2316,10 +2326,7 @@ function registerTabCommands(
       const closedIds = tabManager.getTabs().map((t) => t.fileId);
       tabManager.closeAllTabs();
       for (const closedId of closedIds) {
-        sessions.removeSession(closedId);
-      }
-      for (const closedId of closedIds) {
-        eventBus.emit('tab:closed', { fileId: closedId });
+        releaseClosedFile(closedId);
       }
       await restoreEmptyEditor();
     },
@@ -2344,7 +2351,7 @@ function registerTabCommands(
       tabManager.closeSavedTabs();
 
       for (const closedId of closedIds) {
-        eventBus.emit('tab:closed', { fileId: closedId });
+        releaseClosedFile(closedId);
       }
 
       const nextActiveTab = tabManager.getActiveTab();

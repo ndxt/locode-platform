@@ -23,8 +23,8 @@ public class DataServiceDao extends BaseDaoImpl<DataService, String> {
     public Map<String, String> getFilterField() {
         Map<String, String> filterField = new HashMap<>();
         filterField.put("databaseName", CodeBook.LIKE_HQL_ID);
-        filterField.put("applicationId", "service_id in (select service_id from f_application_resources " +
-            "where application_id=:applicationId)");
+        filterField.put("applicationId", "service_id in (select resource_id from f_application_resources " +
+            "where application_id=:applicationId and resource_type='1')");
         filterField.put("databaseUrl", CodeBook.LIKE_HQL_ID);
         filterField.put("dataDesc", CodeBook.LIKE_HQL_ID);
         filterField.put("serviceIds","service_id in (:serviceIds)");

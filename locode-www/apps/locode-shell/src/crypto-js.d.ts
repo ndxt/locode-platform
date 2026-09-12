@@ -1,5 +1,6 @@
 declare module 'crypto-js' {
   namespace CryptoJS {
+    function SHA256(value: string): lib.WordArray;
     namespace lib {
       interface WordArray {
         words: number[];

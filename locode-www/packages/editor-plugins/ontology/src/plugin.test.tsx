@@ -1,7 +1,7 @@
 import React from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createOntologyStudioPlugin, ONTOLOGY_STUDIO_PANEL_ID, ONTOLOGY_STUDIO_VIEW_ID } from './plugin';
+import { createOntologyStudioPlugin } from './plugin';
 import { OntologySidePanel } from './components/OntologySidePanel';
 import { OntologyStudioApp } from './components/OntologyStudioApp';
 import { studioStore } from './store';
@@ -12,26 +12,12 @@ afterEach(() => {
 });
 
 describe('ontology studio plugin', () => {
-  it('registers activity item above sitemap (order 10 < 20) with panel and view', () => {
+  it('edits model files without a separate navigation entry', () => {
     const plugin = createOntologyStudioPlugin();
-    const activity = plugin.contributes?.activityBarItems?.find(
-      (item) => item.id === 'ontology-studio',
-    );
-    expect(activity?.order).toBe(10);
-    expect(activity?.order).toBeLessThan(20);
-    expect(activity?.target).toEqual({
-      type: 'workbenchMode',
-      modeId: 'ide',
-      panelId: ONTOLOGY_STUDIO_PANEL_ID,
-      viewId: ONTOLOGY_STUDIO_VIEW_ID,
-      label: '本体设计',
-    });
-    expect(
-      plugin.contributes?.primaryPanels?.some((item) => item.id === ONTOLOGY_STUDIO_PANEL_ID),
-    ).toBe(true);
-    expect(
-      plugin.contributes?.workbenchViews?.some((item) => item.id === ONTOLOGY_STUDIO_VIEW_ID),
-    ).toBe(true);
+    expect(plugin.contributes?.activityBarItems ?? []).toEqual([]);
+    expect(plugin.contributes?.primaryPanels ?? []).toEqual([]);
+    expect(plugin.contributes?.workbenchViews ?? []).toEqual([]);
+    expect(plugin.contributes?.canvasRenderers?.[0]?.fileTypes).toEqual(['ontology']);
   });
 });
 

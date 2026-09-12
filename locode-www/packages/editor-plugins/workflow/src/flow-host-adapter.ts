@@ -1,3 +1,4 @@
+import { getFlowInspectorState, getPublishedFlowDocument } from './flow-store';
 import type { CanvasRendererRenderContext, PluginContext } from '@shenbi/editor-plugin-api';
 import { getPluginFeedbackAccess, getPluginStorageAccess } from '@shenbi/editor-plugin-api';
 import type { FlowHostAdapter, FlowHostCommandId, FlowHostCommandMap } from './types';
@@ -62,12 +63,16 @@ export async function executeFlowHostCommand<TCommandId extends FlowHostCommandI
   pluginContext: PluginContext | undefined,
   commandId: TCommandId,
   payload: FlowHostCommandMap[TCommandId]['payload'],
+  moduleId = getPublishedFlowDocument(getFlowInspectorState().fileId)?.attrs?.moduleId,
 ): Promise<FlowHostCommandMap[TCommandId]['result']> {
   const execute = pluginContext?.commands?.execute;
   if (!execute) {
     throw new Error('当前宿主未提供流程管理命令能力');
   }
-  return (await execute(commandId, payload)) as FlowHostCommandMap[TCommandId]['result'];
+  return (await execute(commandId, {
+    ...(payload && typeof payload === 'object' ? payload : {}),
+    moduleId,
+  })) as FlowHostCommandMap[TCommandId]['result'];
 }
 
 export function stripFlowFileExtension(fileName: string): string {

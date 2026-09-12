@@ -1,10 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   WorkspaceConflictRecord,
   WorkspaceFileSyncState,
   WorkspaceOutboxRecord,
   WorkspaceSyncPersistenceCapability,
 } from '@shenbi/editor-core';
+import { outboxMetadata } from '@shenbi/editor-core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocodeApiError } from './client';
 import { WorkspaceSyncOutbox } from './workspace-sync-outbox';
 import type {
@@ -84,6 +85,44 @@ describe('WorkspaceSyncOutbox', () => {
     vi.useRealTimers();
   });
 
+  it.each([100, 1000])(
+    'reads %i queued payloads one at a time and no payload for summaries',
+    async (count) => {
+      const { persistence, records } = createPersistence();
+      for (let i = 0; i < count; i++) {
+        const record = createRecord(`op-${i}`, `file-${i}`, i);
+        (record.payload as Record<string, unknown>).large = 'x'.repeat(65536);
+        records.set(record.id, record);
+      }
+      let inFlight = false;
+      persistence.listOutboxRecords = vi.fn(async () => {
+        throw new Error('Bulk payload read');
+      });
+      persistence.listOutboxMetadata = vi.fn(async () => [...records.values()].map(outboxMetadata));
+      persistence.getOutboxRecord = vi.fn(async (_project, id) => {
+        expect(inFlight).toBe(false);
+        inFlight = true;
+        return records.get(id);
+      });
+      const client = {
+        commit: vi.fn(async (command: WorkspaceSyncCommitCommand) => {
+          expect(inFlight).toBe(true);
+          inFlight = false;
+          return committed(command, '2');
+        }),
+      } as unknown as LocodeWorkspaceSyncClient;
+      const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
+      expect((await outbox.getSummary()).pending).toBe(count);
+      expect(persistence.getOutboxRecord).not.toHaveBeenCalled();
+      outbox.configure('1');
+      await outbox.flush();
+      expect(client.commit).toHaveBeenCalledTimes(count);
+      expect(persistence.listOutboxRecords).not.toHaveBeenCalled();
+      expect(records.size).toBe(0);
+      outbox.dispose();
+    },
+  );
+
   it('serializes records and rebases each first attempt onto the last committed revision', async () => {
     const { persistence, records, states } = createPersistence();
     states.set('file-1', {
@@ -108,7 +147,7 @@ describe('WorkspaceSyncOutbox', () => {
     const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
     await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
     await outbox.enqueue(createRecord('operation-2', 'file-2', 2));
-    outbox.configure('v2', '5');
+    outbox.configure('5');
 
     await outbox.flush();
 
@@ -136,7 +175,7 @@ describe('WorkspaceSyncOutbox', () => {
     const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
     await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
     await outbox.enqueue(createRecord('operation-2', 'file-2', 2));
-    outbox.configure('v2', '5');
+    outbox.configure('5');
 
     await outbox.flush();
     await outbox.flush();
@@ -172,7 +211,7 @@ describe('WorkspaceSyncOutbox', () => {
     const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
     await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
     await outbox.enqueue(createRecord('operation-2', 'file-2', 2));
-    outbox.configure('v2', '5');
+    outbox.configure('5');
 
     await outbox.flush();
     await outbox.flush();
@@ -202,7 +241,7 @@ describe('WorkspaceSyncOutbox', () => {
     } as unknown as LocodeWorkspaceSyncClient;
     const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
     await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
-    outbox.configure('v2', '5');
+    outbox.configure('5');
 
     await outbox.flush();
     await expect(outbox.getSummary()).resolves.toEqual(
@@ -248,7 +287,7 @@ describe('WorkspaceSyncOutbox', () => {
     } as unknown as LocodeWorkspaceSyncClient;
     const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
     await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
-    outbox.configure('v2', '5');
+    outbox.configure('5');
 
     await outbox.flush();
 
@@ -279,7 +318,7 @@ describe('WorkspaceSyncOutbox', () => {
     const outbox = new WorkspaceSyncOutbox('project-1', persistence, client);
     await outbox.enqueue(createRecord('operation-1', 'file-1', 1));
     await outbox.enqueue(createRecord('operation-2', 'file-2', 2));
-    outbox.configure('v2', '5');
+    outbox.configure('5');
 
     await outbox.flush();
     await outbox.flush();

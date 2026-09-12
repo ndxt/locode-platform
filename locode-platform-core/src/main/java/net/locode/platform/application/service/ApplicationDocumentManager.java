@@ -9,8 +9,7 @@ import java.util.List;
 /**
  * 应用设计文档管理：需求描述、ER 设计、工作区状态、应用地图、测试统计等
  * 设计期大字段内容的统一读写与并发控制。
- * 文档身份为确定性主键 MD5(APPLICATION_ID/MODULE_ID/DOC_TYPE/DOC_NAME)，
- * 同一身份写入即幂等更新；DOC_NAME 可变更，仅作展示用途。
+ * 普通文档使用稳定 UUID，系统单例使用应用级确定性主键；名称与目录不参与身份。
  */
 public interface ApplicationDocumentManager {
 
@@ -40,26 +39,20 @@ public interface ApplicationDocumentManager {
      */
     JSONObject getDocumentJson(String docId);
 
-    /**
-     * 保存文档内容（按确定性主键：不存在则创建，存在则更新内容与摘要）
-     *
-     * @return 保存后的文档行
-     */
-    ApplicationDocument saveDocument(String applicationId, String moduleId, String docType,
-                                     String docName, String content, String userCode);
+    /** 保存系统单例；普通文件只能通过 workspace 保存。 */
+    ApplicationDocument saveSingletonDocument(String applicationId, String docType, String content, String userCode);
 
-    /**
-     * 新增文档（按确定性主键），已存在报 409 冲突
-     *
-     * @return 创建的文档行
-     */
-    ApplicationDocument createDocument(String applicationId, String moduleId, String docType,
-                                       String docName, String content, String userCode);
+    /** workspace 事务内按稳定 DOC_ID 保存普通文档，不允许系统单例或自动恢复已删除文档。 */
+    ApplicationDocument saveWorkspaceDocument(ApplicationDocument document, String userCode);
 
-    /**
-     * 按 DOC_ID 更新文档内容，文档不存在返回 null
-     */
-    ApplicationDocument updateDocumentByDocId(String docId, String content, String userCode);
+
+    void restoreDocument(String docId);
+
+    void updateTestStatistics(String applicationId, String targetId, JSONObject statistics, String userCode);
+
+    void deleteDocumentPermanently(String docId);
+
+    List<ApplicationDocument> listDeletedDocuments(String applicationId);
 
     /**
      * 删除文档，不存在则忽略
@@ -72,17 +65,12 @@ public interface ApplicationDocumentManager {
     void deleteDocument(String docId);
 
     /**
-     * 删除模块的全部设计文档（模块删除级联用）
-     */
-    void deleteModuleDocuments(String moduleId);
-
-    /**
      * 应用下全部文档（不含 DOC_CONTENT 大字段）
      */
     List<ApplicationDocument> listDocumentSummaries(String applicationId);
 
     /**
-     * 应用下文档摘要列表（不含 DOC_CONTENT），可按模块/类型过滤
+     * 应用下文档摘要列表（不含 DOC_CONTENT），可按类型过滤；moduleId 不参与文件组织或筛选
      */
     List<ApplicationDocument> listDocumentSummaries(String applicationId, String moduleId, String docType);
 
@@ -91,9 +79,10 @@ public interface ApplicationDocumentManager {
      */
     List<ApplicationDocument> listApplicationDocuments(String applicationId);
 
+    List<ApplicationDocument> listApplicationDocumentsWithContent(String applicationId);
+
     /**
-     * 模块下某类型的全部文档内容（本体草稿合并读取等场景用），
-     * 键为 DOC_NAME（默认文档键为空串），内容为解析后的 JSON
+     * 应用下某类型的全部非回收文档正文；键为 DOC_ID，moduleId 不参与筛选。
      */
     java.util.Map<String, JSONObject> listDocumentJsons(String applicationId, String moduleId, String docType);
 

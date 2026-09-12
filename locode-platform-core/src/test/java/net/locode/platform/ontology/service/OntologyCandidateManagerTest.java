@@ -3,7 +3,6 @@ package net.locode.platform.ontology.service;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.po.ApplicationDocument;
-import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.ontology.service.impl.OntologyCandidateManagerImpl;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -14,15 +13,15 @@ class OntologyCandidateManagerTest {
     @Test
     void listPagesBeforeLoadingContentAndNeverReturnsCandidatePayloadOrHistory() {
         OntologyCandidateManagerImpl manager = new OntologyCandidateManagerImpl();
-        ApplicationDocumentManager documents = Mockito.mock(ApplicationDocumentManager.class);
+        OntologyDocumentStore documents = Mockito.mock(OntologyDocumentStore.class);
         OntologyAccess access = Mockito.mock(OntologyAccess.class);
         ReflectionTestUtils.setField(manager, "documents", documents);
         ReflectionTestUtils.setField(manager, "access", access);
-        ApplicationDocument a = new ApplicationDocument(); a.setDocName("a");
-        ApplicationDocument b = new ApplicationDocument(); b.setDocName("b");
+        ApplicationDocument a = new ApplicationDocument(); a.setDocName("a"); a.setDocId("a-id");
+        ApplicationDocument b = new ApplicationDocument(); b.setDocName("b"); b.setDocId("b-id");
         Mockito.when(documents.listDocumentSummaries("app", "module", "ontoCandidate"))
                 .thenReturn(java.util.List.of(b, a));
-        Mockito.when(documents.getDocumentJson("app", "module", "ontoCandidate", "a"))
+        Mockito.when(documents.getDocumentJsonById("a-id"))
                 .thenReturn(JSONObject.of("candidateId", "a", "status", "accepted", "revision", 2,
                         "contentHash", "hash", "content", JSONObject.of("secret", "payload"), "history", "private"));
         JSONObject page = manager.list("app", "module", 0, 1);
@@ -33,7 +32,7 @@ class OntologyCandidateManagerTest {
         Assertions.assertEquals("accepted", item.getString("status"));
         Assertions.assertFalse(item.containsKey("content"));
         Assertions.assertFalse(item.containsKey("history"));
-        Mockito.verify(documents, Mockito.never()).getDocumentJson("app", "module", "ontoCandidate", "b");
+        Mockito.verify(documents, Mockito.never()).getDocumentJsonById("b-id");
         JSONObject empty = manager.list("app", "module", Integer.MAX_VALUE, 200);
         Assertions.assertEquals(0, empty.getIntValue("returned"));
         Assertions.assertFalse(empty.getBooleanValue("hasMore"));
@@ -49,7 +48,7 @@ class OntologyCandidateManagerTest {
     @Test
     void candidateReviewIsVersionedAndContentChangesPreserveHistoryOutsideOntologyDocuments() {
         OntologyCandidateManagerImpl manager = new OntologyCandidateManagerImpl();
-        ApplicationDocumentManager documents = Mockito.mock(ApplicationDocumentManager.class);
+        OntologyDocumentStore documents = Mockito.mock(OntologyDocumentStore.class);
         OntologyAccess access = Mockito.mock(OntologyAccess.class);
         ReflectionTestUtils.setField(manager, "documents", documents);
         ReflectionTestUtils.setField(manager, "access", access);

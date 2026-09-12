@@ -1,6 +1,7 @@
 package net.locode.platform.system.service;
 
 import com.alibaba.fastjson2.JSONArray;
+import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.system.dto.RoleApiPowerSyncRequest;
 import net.locode.platform.system.dto.RoleApiPowerSyncResult;
@@ -27,11 +28,13 @@ public interface RolePowerManager {
     // 角色权限管理接口
     void saveRolePower(RolePower rolePower);
 
-    void deleteRolePower(String roleCode, String optApiId);
+    void deleteRolePower(String roleCode, String powerType, String optApiId);
+
+    ApplicationInfo getPowerApplication(String powerType, String optApiId);
 
     List<RolePower> listRolePowersByRole(String topUnit, String roleCode);
 
-    List<RolePower> listRolePowersByOptApi(String optApiId);
+    List<RolePower> listRolePowersByTarget(String powerType, String optApiId);
 
     RoleApiPowerSyncResult getRoleApiPowers(String roleCode, String applicationId);
 

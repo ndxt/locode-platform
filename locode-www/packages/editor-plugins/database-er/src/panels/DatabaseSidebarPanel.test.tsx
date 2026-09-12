@@ -3,7 +3,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyDatabaseDocument } from '../document';
 import { useDatabaseErStore } from '../store';
-import type { DatabaseResourceDraftOpenResult, DatabaseResourceListResult } from '../types';
+import type {
+  DatabaseResourceDraftOpenResult,
+  DatabaseResourceListResult,
+  DatabaseTableDesignDocumentListResult,
+} from '../types';
 import { DatabaseSidebarPanel } from './DatabaseSidebarPanel';
 
 vi.setConfig({ testTimeout: 15_000 });
@@ -22,6 +26,7 @@ const {
   const readFileMock = vi.fn();
   const feedbackAccess = {
     notifications: {
+      info: vi.fn(),
       warning: vi.fn(),
       error: vi.fn(),
       success: vi.fn(),
@@ -109,64 +114,163 @@ function createDeferred<T = void>() {
   return { promise, resolve, reject };
 }
 
+/** 绑定资源 svc-1 的应用级文档 + 一个模块级文档 */
+const BOUND_RESOURCE = {
+  serviceId: 'svc-1',
+  serviceName: '测试数据库',
+  dbtype: 'postgresql' as const,
+  serviceUrl: 'jdbc:postgresql://db.local:5432/demo',
+};
+
+function createApplicationLevelDocument(overrides: Record<string, unknown> = {}) {
+  return {
+    docId: 'doc-app-1-svc-1',
+    docName: '测试数据库',
+    moduleId: 'app-1',
+    resourceId: 'svc-1',
+    resource: { ...BOUND_RESOURCE },
+    ...overrides,
+  };
+}
+
+function createModuleLevelDocument(overrides: Record<string, unknown> = {}) {
+  return {
+    docId: 'doc-module-1-orders',
+    docName: '订单模块',
+    moduleId: 'module-orders',
+    ...overrides,
+  };
+}
+
+function mockLocodeDocumentList(options?: {
+  documents?: DatabaseTableDesignDocumentListResult['documents'];
+  resources?: DatabaseResourceListResult['resources'];
+}) {
+  executeMock.mockImplementation(async (command: string) => {
+    if (command === 'locode.database.listResources') {
+      return {
+        resources: options?.resources ?? [{ ...BOUND_RESOURCE }],
+        canCreate: true,
+      };
+    }
+    if (command === 'locode.database.listTableDesignDocuments') {
+      return {
+        documents: options?.documents ?? [
+          createApplicationLevelDocument(),
+          createModuleLevelDocument(),
+        ],
+        canCreate: true,
+      };
+    }
+    return undefined;
+  });
+}
+
 describe('DatabaseSidebarPanel', () => {
   beforeEach(() => {
     resetStore();
     executeMock.mockReset();
     queryFileOptionsMock.mockClear();
     readFileMock.mockReset();
+    feedbackAccess.notifications.info.mockReset();
     feedbackAccess.notifications.warning.mockReset();
     feedbackAccess.notifications.error.mockReset();
     feedbackAccess.notifications.success.mockReset();
     feedbackAccess.dialogs.confirm.mockReset();
     feedbackAccess.dialogs.confirm.mockResolvedValue(true);
+    vi.spyOn(window, 'prompt').mockReset();
   });
 
-  it('shows only the reference entry in locode mode and keeps row actions', async () => {
+  it('lists design documents without module-based groups in locode mode', async () => {
+    mockLocodeDocumentList();
+
+    render(<DatabaseSidebarPanel context={createContext()} />);
+
+    expect(await screen.findByText('测试数据库')).toBeInTheDocument();
+    expect(screen.queryByText('模块设计')).not.toBeInTheDocument();
+    expect(screen.getByText('订单模块')).toBeInTheDocument();
+    expect(screen.getByTitle('新建设计文档')).toBeInTheDocument();
+    expect(screen.getByTitle('编辑连接')).toBeInTheDocument();
+    expect(screen.getAllByTitle('删除设计文档')).toHaveLength(2);
+    expect(screen.queryByTitle('解除绑定')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '引用资源' })).not.toBeInTheDocument();
+  });
+
+  it('opens the bound resource when clicking an application-level document', async () => {
+    mockLocodeDocumentList();
+
+    render(<DatabaseSidebarPanel context={createContext()} />);
+
+    fireEvent.click((await screen.findByText('测试数据库')).closest('button')!);
+
+    await waitFor(() => {
+      expect(executeMock).toHaveBeenCalledWith(
+        'locode.database.openResourceDraft',
+        expect.objectContaining({
+          resource: expect.objectContaining({ serviceId: 'svc-1' }),
+          openTab: true,
+        }),
+      );
+    });
+  });
+
+  it('opens a module-level document through the docId command', async () => {
+    const openDeferred = createDeferred<DatabaseResourceDraftOpenResult | undefined>();
+    mockLocodeDocumentList();
     executeMock.mockImplementation(async (command: string) => {
       if (command === 'locode.database.listResources') {
+        return { resources: [{ ...BOUND_RESOURCE }], canCreate: true };
+      }
+      if (command === 'locode.database.listTableDesignDocuments') {
         return {
-          resources: [
-            {
-              serviceId: 'svc-1',
-              serviceName: '测试数据库',
-              dbtype: 'postgresql',
-              serviceUrl: 'jdbc:mysql://db.local:3306/demo?useSSL=false',
-              draftFileId: 'file-1',
-            },
-          ],
+          documents: [createApplicationLevelDocument(), createModuleLevelDocument()],
           canCreate: true,
         };
+      }
+      if (command === 'locode.database.openTableDesignDocument') {
+        return await openDeferred.promise;
       }
       return undefined;
     });
 
     render(<DatabaseSidebarPanel context={createContext()} />);
 
-    expect(await screen.findByRole('button', { name: '引用资源' })).toBeInTheDocument();
-    expect(screen.queryByTitle('新建数据库连接')).not.toBeInTheDocument();
-    expect(screen.getByText('测试数据库')).toBeInTheDocument();
-    expect(screen.getByLabelText('MySQL')).toHaveStyle({
-      color: 'rgb(0, 117, 143)',
-      backgroundColor: 'rgb(231, 243, 247)',
+    const documentButton = (await screen.findByText('订单模块')).closest('button');
+    fireEvent.click(documentButton!);
+
+    expect(await screen.findByText('打开中...')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(executeMock).toHaveBeenCalledWith('locode.database.openTableDesignDocument', {
+        docId: 'doc-module-1-orders',
+        openTab: true,
+      });
     });
-    expect(screen.getByTitle('编辑连接')).toBeInTheDocument();
-    expect(screen.getByTitle('解除绑定')).toBeInTheDocument();
+
+    openDeferred.resolve({
+      resource: {
+        serviceId: 'doc-module-1-orders',
+        serviceName: '订单模块',
+      },
+      fileId: 'file-doc-1',
+      document: createEmptyDatabaseDocument('订单模块', 'mysql'),
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('打开中...')).not.toBeInTheDocument();
+    });
+    expect(useDatabaseErStore.getState().activeDatabaseId).toBe('file-doc-1');
   });
 
   it('shows row loading and deduplicates repeated clicks while opening a resource', async () => {
     const openDeferred = createDeferred<DatabaseResourceDraftOpenResult | undefined>();
+    mockLocodeDocumentList();
     executeMock.mockImplementation(async (command: string) => {
       if (command === 'locode.database.listResources') {
+        return { resources: [{ ...BOUND_RESOURCE }], canCreate: true };
+      }
+      if (command === 'locode.database.listTableDesignDocuments') {
         return {
-          resources: [
-            {
-              serviceId: 'svc-1',
-              serviceName: '测试数据库',
-              dbtype: 'mysql',
-              draftFileId: 'file-1',
-            },
-          ],
+          documents: [createApplicationLevelDocument(), createModuleLevelDocument()],
           canCreate: true,
         };
       }
@@ -187,7 +291,6 @@ describe('DatabaseSidebarPanel', () => {
     expect(await screen.findByText('打开中...')).toBeInTheDocument();
     expect(resourceButton).toBeDisabled();
     expect(screen.getByTitle('编辑连接')).toBeDisabled();
-    expect(screen.getByTitle('解除绑定')).toBeDisabled();
     expect(
       executeMock.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
     ).toHaveLength(1);
@@ -212,14 +315,11 @@ describe('DatabaseSidebarPanel', () => {
     const openDeferred = createDeferred<DatabaseResourceDraftOpenResult | undefined>();
     executeMock.mockImplementation(async (command: string) => {
       if (command === 'locode.database.listResources') {
+        return { resources: [{ ...BOUND_RESOURCE }], canCreate: true };
+      }
+      if (command === 'locode.database.listTableDesignDocuments') {
         return {
-          resources: [
-            {
-              serviceId: 'svc-1',
-              serviceName: '测试数据库',
-              dbtype: 'mysql',
-            },
-          ],
+          documents: [createApplicationLevelDocument()],
           canCreate: true,
         };
       }
@@ -255,6 +355,12 @@ describe('DatabaseSidebarPanel', () => {
       if (command === 'locode.database.listResources') {
         return await listResourcesPromise;
       }
+      if (command === 'locode.database.listTableDesignDocuments') {
+        return {
+          documents: [createApplicationLevelDocument({ docName: '测试数据库' })],
+          canCreate: true,
+        };
+      }
       return undefined;
     });
 
@@ -284,20 +390,9 @@ describe('DatabaseSidebarPanel', () => {
   });
 
   it('marks the active locode resource by module file id before draft binding is hydrated', async () => {
-    executeMock.mockImplementation(async (command: string) => {
-      if (command === 'locode.database.listResources') {
-        return {
-          resources: [
-            {
-              serviceId: 'svc-1',
-              serviceName: 'AI测试库',
-              dbtype: 'mysql',
-            },
-          ],
-          canCreate: true,
-        };
-      }
-      return undefined;
+    mockLocodeDocumentList({
+      documents: [createApplicationLevelDocument({ docName: 'AI测试库' })],
+      resources: [{ ...BOUND_RESOURCE, serviceName: 'AI测试库' }],
     });
 
     render(
@@ -331,20 +426,9 @@ describe('DatabaseSidebarPanel', () => {
       edges: [],
       groups: [],
     });
-    executeMock.mockImplementation(async (command: string) => {
-      if (command === 'locode.database.listResources') {
-        return {
-          resources: [
-            {
-              serviceId: 'svc-1',
-              serviceName: 'AI测试库',
-              dbtype: 'mysql',
-            },
-          ],
-          canCreate: true,
-        };
-      }
-      return undefined;
+    mockLocodeDocumentList({
+      documents: [createApplicationLevelDocument({ docName: 'AI测试库' })],
+      resources: [{ ...BOUND_RESOURCE, serviceName: 'AI测试库' }],
     });
 
     render(
@@ -365,359 +449,92 @@ describe('DatabaseSidebarPanel', () => {
     });
   });
 
-  it('uses the shared confirm dialog before unbinding a resource', async () => {
-    executeMock.mockImplementation(async (command: string) => {
+  it('creates a design document from the header action', async () => {
+    vi.spyOn(window, 'prompt').mockReturnValue('新设计');
+    let documents = [createApplicationLevelDocument()];
+    executeMock.mockImplementation(async (command: string, payload?: any) => {
       if (command === 'locode.database.listResources') {
-        return {
-          resources: [
-            {
-              serviceId: 'svc-1',
-              serviceName: '测试数据库',
-              dbtype: 'mysql',
-              draftFileId: 'file-1',
-            },
-          ],
-          canCreate: true,
-        };
+        return { resources: [{ ...BOUND_RESOURCE }], canCreate: true };
       }
-      if (command === 'locode.database.unbindResource') {
+      if (command === 'locode.database.listTableDesignDocuments') {
+        return { documents, canCreate: true };
+      }
+      if (command === 'locode.database.createTableDesignDocument') {
+        expect(payload).toEqual({ docName: '新设计' });
+        documents = [
+          ...documents,
+          createApplicationLevelDocument({
+            docId: 'doc-app-1-new',
+            docName: '新设计',
+            resourceId: undefined,
+            resource: undefined,
+            draftFileId: undefined,
+          }),
+        ];
         return undefined;
-      }
-      if (command === 'locode.database.listReferenceableResources') {
-        return {
-          resources: [],
-          canBind: true,
-        };
       }
       return undefined;
     });
 
-    const locodeResource = {
-      applicationId: 'app-1',
-      serviceId: 'svc-1',
-      moduleId: 'app-1_svc-1',
-      serviceName: '测试数据库',
-    };
-    useDatabaseErStore.getState().setDocument('file-1', {
-      ...createEmptyDatabaseDocument('测试数据库', 'mysql'),
-      locodeResource,
+    render(<DatabaseSidebarPanel context={createContext()} />);
+
+    await screen.findByText('测试数据库');
+    fireEvent.click(screen.getByTitle('新建设计文档'));
+
+    await waitFor(() => {
+      expect(feedbackAccess.notifications.success).toHaveBeenCalledWith(
+        '已创建设计文档「新设计」。',
+      );
     });
-    useDatabaseErStore.getState().setDocument('context-file-1', {
-      ...createEmptyDatabaseDocument('测试数据库上下文', 'mysql'),
-      locodeResource,
+    expect(await screen.findByText('新设计')).toBeInTheDocument();
+  });
+
+  it('deletes a design document after confirmation', async () => {
+    mockLocodeDocumentList({
+      documents: [createApplicationLevelDocument(), createModuleLevelDocument()],
     });
-    useDatabaseErStore.getState().setActiveDatabaseId('file-1');
 
     render(<DatabaseSidebarPanel context={createContext()} />);
 
-    fireEvent.click(await screen.findByTitle('解除绑定'));
+    await screen.findByText('测试数据库');
+    fireEvent.click(screen.getAllByTitle('删除设计文档')[0]!);
 
     await waitFor(() => {
       expect(feedbackAccess.dialogs.confirm).toHaveBeenCalledWith(
-        '确认解除应用与资源「测试数据库」的绑定吗？资源本身不会被删除。',
+        expect.stringContaining('确认删除「测试数据库」的设计文档吗？'),
       );
     });
-
     await waitFor(() => {
-      expect(executeMock).toHaveBeenCalledWith('locode.database.unbindResource', {
-        resourceId: 'svc-1',
+      expect(executeMock).toHaveBeenCalledWith('locode.database.deleteTableDesignDocument', {
+        docId: 'doc-app-1-svc-1',
       });
     });
-
     await waitFor(() => {
-      const state = useDatabaseErStore.getState();
-      expect(state.activeDatabaseId).toBeUndefined();
-      expect(state.documentsByFileId['file-1']).toBeUndefined();
-      expect(state.documentsByFileId['context-file-1']).toBeUndefined();
+      expect(feedbackAccess.notifications.success).toHaveBeenCalledWith(
+        '已删除设计文档「测试数据库」。',
+      );
     });
   });
 
-  it('shows only unbound resources in the reference modal and binds selected cards without auto-open', async () => {
-    let boundResources = [
-      {
-        serviceId: 'svc-1',
-        serviceName: '已绑定 PostgreSQL',
-        dbtype: 'postgresql' as const,
-        draftFileId: 'file-1',
-      },
-    ];
-    const allResources = [
-      ...boundResources,
-      {
-        serviceId: 'svc-2',
-        serviceName: '共享 MySQL',
-        dbtype: 'mysql' as const,
-      },
-    ];
-    const callOrder: string[] = [];
-
-    executeMock.mockImplementation(async (command: string, payload?: any) => {
-      switch (command) {
-        case 'locode.database.listResources':
-          return {
-            resources: boundResources,
-            canCreate: true,
-          };
-        case 'locode.database.listReferenceableResources':
-          return {
-            resources: allResources,
-            canBind: true,
-          };
-        case 'locode.database.unbindResource':
-          callOrder.push(`unbind:${payload.resourceId}`);
-          boundResources = boundResources.filter(
-            (resource) => resource.serviceId !== payload.resourceId,
-          );
-          return undefined;
-        case 'locode.database.bindResource':
-          callOrder.push(`bind:${payload.resource.serviceId}`);
-          boundResources = [
-            ...boundResources,
-            {
-              ...payload.resource,
-              draftFileId: `file-${payload.resource.serviceId}`,
-            },
-          ];
-          return {
-            resource: payload.resource,
-            fileId: `file-${payload.resource.serviceId}`,
-            document: createEmptyDatabaseDocument(payload.resource.serviceName, 'mysql'),
-          };
-        default:
-          return undefined;
-      }
+  it('skips document deletion when confirmation is dismissed', async () => {
+    feedbackAccess.dialogs.confirm.mockResolvedValue(false);
+    mockLocodeDocumentList({
+      documents: [createApplicationLevelDocument()],
     });
 
     render(<DatabaseSidebarPanel context={createContext()} />);
 
-    fireEvent.click(await screen.findByRole('button', { name: '引用资源' }));
-
-    expect(screen.queryByLabelText('选择资源 已绑定 PostgreSQL')).not.toBeInTheDocument();
-
-    fireEvent.click(await screen.findByLabelText('选择资源 共享 MySQL'));
+    await screen.findByText('测试数据库');
+    fireEvent.click(screen.getByTitle('删除设计文档'));
 
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: '关联资源' })).toBeEnabled();
+      expect(feedbackAccess.dialogs.confirm).toHaveBeenCalled();
     });
-
-    fireEvent.click(screen.getByRole('button', { name: '关联资源' }));
-
-    await waitFor(() => {
-      expect(callOrder).toEqual(['bind:svc-2']);
-    });
-
-    expect(executeMock).toHaveBeenCalledWith('locode.database.bindResource', {
-      resource: expect.objectContaining({
-        serviceId: 'svc-2',
-        serviceName: '共享 MySQL',
-      }),
-      openTab: false,
-    });
-    expect(executeMock).not.toHaveBeenCalledWith(
-      'locode.database.unbindResource',
-      expect.anything(),
-    );
-  });
-
-  it('opens resource detail and can launch create flow from the reference modal', async () => {
-    let boundResources = [
-      {
-        serviceId: 'svc-1',
-        serviceName: '已绑定 PostgreSQL',
-        dbtype: 'postgresql' as const,
-        draftFileId: 'file-1',
-      },
-    ];
-    const allResources = [
-      ...boundResources,
-      {
-        serviceId: 'svc-2',
-        serviceName: '共享 MySQL',
-        dbtype: 'mysql' as const,
-        serviceUrl: 'jdbc:mysql://db.local:3306/demo',
-        serviceDesc: '共享联调库',
-      },
-    ];
-
-    executeMock.mockImplementation(async (command: string, payload?: any) => {
-      switch (command) {
-        case 'locode.database.listResources':
-          return {
-            resources: boundResources,
-            canCreate: true,
-          };
-        case 'locode.database.listReferenceableResources':
-          return {
-            resources: allResources.filter(
-              (resource) =>
-                !boundResources.some(
-                  (boundResource) => boundResource.serviceId === resource.serviceId,
-                ),
-            ),
-            canBind: true,
-          };
-        case 'locode.database.getResourceDetail':
-          return {
-            serviceId: payload.resourceId,
-            serviceName: '共享 MySQL',
-            dbtype: 'mysql',
-            serviceUrl: 'jdbc:mysql://db.local:3306/demo',
-            serviceDesc: '共享联调库',
-            username: 'root',
-            password: 'secret',
-          };
-        default:
-          return undefined;
-      }
-    });
-
-    render(<DatabaseSidebarPanel context={createContext()} />);
-
-    fireEvent.click(await screen.findByRole('button', { name: '引用资源' }));
-    fireEvent.click(await screen.findByRole('button', { name: '查看信息' }));
-
-    await waitFor(() => {
-      expect(screen.getByText('资源信息 · 共享 MySQL')).toBeInTheDocument();
-    });
-    await waitFor(() => {
-      expect(screen.getByDisplayValue('root')).toBeInTheDocument();
-    });
-    expect(screen.queryByText('secret')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '测试连接' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '创建并绑定' })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: /关\s*闭/ }));
-    fireEvent.click(screen.getByRole('button', { name: '新增资源' }));
-
-    expect(await screen.findByText('新建数据库连接')).toBeInTheDocument();
-  });
-
-  it('keeps the reference dialog open when launching the create resource dialog', async () => {
-    executeMock.mockImplementation(async (command: string) => {
-      switch (command) {
-        case 'locode.database.listResources':
-          return {
-            resources: [],
-            canCreate: true,
-          };
-        case 'locode.database.listReferenceableResources':
-          return {
-            resources: [],
-            canCreate: true,
-            canBind: true,
-          };
-        default:
-          return undefined;
-      }
-    });
-
-    render(<DatabaseSidebarPanel context={createContext()} />);
-
-    fireEvent.click(await screen.findByRole('button', { name: '引用资源' }));
-    fireEvent.click(await screen.findByRole('button', { name: '新增资源' }));
-
-    expect(await screen.findByText('新建数据库连接')).toBeInTheDocument();
-    expect(screen.getByText('当前没有可引用的数据库资源')).toBeInTheDocument();
-  });
-
-  it('marks a resource as selected from the detail dialog footer before saving references', async () => {
-    let boundResources = [
-      {
-        serviceId: 'svc-1',
-        serviceName: '已绑定 PostgreSQL',
-        dbtype: 'postgresql' as const,
-        draftFileId: 'file-1',
-      },
-    ];
-    const allResources = [
-      ...boundResources,
-      {
-        serviceId: 'svc-2',
-        serviceName: '共享 MySQL',
-        dbtype: 'mysql' as const,
-        serviceUrl: 'jdbc:mysql://db.local:3306/demo',
-        serviceDesc: '共享联调库',
-      },
-    ];
-
-    executeMock.mockImplementation(async (command: string, payload?: any) => {
-      switch (command) {
-        case 'locode.database.listResources':
-          return {
-            resources: boundResources,
-            canCreate: true,
-          };
-        case 'locode.database.listReferenceableResources':
-          return {
-            resources: allResources.filter(
-              (resource) =>
-                !boundResources.some(
-                  (boundResource) => boundResource.serviceId === resource.serviceId,
-                ),
-            ),
-            canBind: true,
-          };
-        case 'locode.database.getResourceDetail':
-          return {
-            serviceId: payload.resourceId,
-            serviceName: '共享 MySQL',
-            dbtype: 'mysql',
-            serviceUrl: 'jdbc:mysql://db.local:3306/demo',
-            serviceDesc: '共享联调库',
-            username: 'root',
-            password: 'secret',
-          };
-        case 'locode.database.bindResource':
-          boundResources = [
-            ...boundResources,
-            {
-              ...payload.resource,
-              draftFileId: `file-${payload.resource.serviceId}`,
-            },
-          ];
-          return {
-            resource: payload.resource,
-            fileId: `file-${payload.resource.serviceId}`,
-            document: createEmptyDatabaseDocument(payload.resource.serviceName, 'mysql'),
-          };
-        default:
-          return undefined;
-      }
-    });
-
-    render(<DatabaseSidebarPanel context={createContext()} />);
-
-    fireEvent.click(await screen.findByRole('button', { name: '引用资源' }));
-    fireEvent.click(await screen.findByRole('button', { name: '查看信息' }));
-
-    await waitFor(() => {
-      expect(screen.getByText('资源信息 · 共享 MySQL')).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: '加入待关联' }));
-
-    await waitFor(() => {
-      expect(screen.queryByText('资源信息 · 共享 MySQL')).not.toBeInTheDocument();
-    });
-
     expect(
-      executeMock.mock.calls.some(([command]) => command === 'locode.database.bindResource'),
+      executeMock.mock.calls.some(
+        ([command]) => command === 'locode.database.deleteTableDesignDocument',
+      ),
     ).toBe(false);
-
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: '关联资源' })).toBeEnabled();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: '关联资源' }));
-
-    await waitFor(() => {
-      expect(executeMock).toHaveBeenCalledWith('locode.database.bindResource', {
-        resource: expect.objectContaining({
-          serviceId: 'svc-2',
-          serviceName: '共享 MySQL',
-        }),
-        openTab: false,
-      });
-    });
+    expect(screen.getByText('测试数据库')).toBeInTheDocument();
   });
 });

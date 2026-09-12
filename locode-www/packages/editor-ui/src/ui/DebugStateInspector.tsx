@@ -13,6 +13,8 @@ import { i18n } from '@shenbi/i18n';
 import type { PageDebugRuntimeSnapshot } from '../store/pageDebugStore';
 
 interface DebugStateInspectorProps {
+  runtimeIdentity?: unknown;
+  readLiveStateJson?: (() => string) | undefined;
   /** The snapshot to display (either live or historical) */
   snapshot: PageDebugRuntimeSnapshot | undefined;
   /** Whether we are currently looking at a historical snapshot */
@@ -92,26 +94,26 @@ function TreeNode({ name, value, depth, changedKeys, path }: TreeNodeProps) {
         ) : (
           <span className="inline-block w-[10px] shrink-0" />
         )}
-        <span className={`shrink-0 font-semibold ${depth === 0 ? 'text-primary' : 'text-violet-400'}`}>
+        <span
+          className={`shrink-0 font-semibold ${depth === 0 ? 'text-primary' : 'text-violet-400'}`}
+        >
           {name}
         </span>
         <span className="text-text-muted">:</span>
         {expandable ? (
           <span className="truncate text-text-secondary">{getPreview(value)}</span>
         ) : (
-          <span className={`truncate ${primitiveColorClass(value)}`}>
-            {formatPrimitive(value)}
-          </span>
+          <span className={`truncate ${primitiveColorClass(value)}`}>{formatPrimitive(value)}</span>
         )}
       </button>
       {expandable && expanded ? (
         <div>
           {(Array.isArray(value) ? value : Object.entries(value as Record<string, unknown>)).map(
             (item, index) => {
-              const childName = Array.isArray(value) ? String(index) : (item as [string, unknown])[0];
-              const childValue = Array.isArray(value)
-                ? item
-                : (item as [string, unknown])[1];
+              const childName = Array.isArray(value)
+                ? String(index)
+                : (item as [string, unknown])[0];
+              const childValue = Array.isArray(value) ? item : (item as [string, unknown])[1];
               const childPath = `${path}.${childName}`;
               return (
                 <TreeNode
@@ -142,9 +144,16 @@ export function DebugStateInspector({
   onReturnToLive,
   onApplyState,
   onRefresh,
+  readLiveStateJson,
+  runtimeIdentity,
 }: DebugStateInspectorProps) {
   const [editMode, setEditMode] = React.useState(false);
+  const editRuntimeRef = React.useRef(runtimeIdentity);
   const [editDraft, setEditDraft] = React.useState('');
+  React.useEffect(() => {
+    setEditMode(false);
+    setEditDraft('');
+  }, [runtimeIdentity]);
   const [editError, setEditError] = React.useState<string | null>(null);
   const [changedKeys, setChangedKeys] = React.useState<Set<string>>(new Set());
   const prevSnapshotRef = React.useRef<Record<string, unknown> | null>(null);
@@ -173,12 +182,25 @@ export function DebugStateInspector({
   }, [snapshot?.updatedAt, snapshot?.state, mode]);
 
   const handleEnterEdit = () => {
-    setEditDraft(JSON.stringify(snapshot?.state ?? {}, null, 2));
+    if (mode === 'history' || (snapshot?.truncated && !readLiveStateJson)) return;
+    editRuntimeRef.current = runtimeIdentity;
+    try {
+      setEditDraft(
+        readLiveStateJson ? readLiveStateJson() : JSON.stringify(snapshot?.state ?? {}, null, 2),
+      );
+    } catch (error) {
+      setEditError(String(error));
+      return;
+    }
     setEditError(null);
     setEditMode(true);
   };
 
   const handleApply = () => {
+    if (editRuntimeRef.current !== runtimeIdentity) {
+      setEditError('运行实例已切换，请重新读取状态');
+      return;
+    }
     const result = onApplyState(editDraft);
     if (!result.ok) {
       setEditError(result.error);
@@ -186,11 +208,13 @@ export function DebugStateInspector({
     }
     setEditError(null);
     setEditMode(false);
+    setEditDraft('');
     onRefresh();
   };
 
   const handleCancel = () => {
     setEditMode(false);
+    setEditDraft('');
     setEditError(null);
   };
 
@@ -208,7 +232,9 @@ export function DebugStateInspector({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {/* Dynamic Header */}
-      <div className={`flex items-center gap-2 border-b border-border-ide p-2 ${mode === 'history' ? 'bg-primary/10' : 'bg-bg-activity-bar'}`}>
+      <div
+        className={`flex items-center gap-2 border-b border-border-ide p-2 ${mode === 'history' ? 'bg-primary/10' : 'bg-bg-activity-bar'}`}
+      >
         {mode === 'history' ? (
           <>
             <button
@@ -219,17 +245,21 @@ export function DebugStateInspector({
               <ArrowLeft size={14} className="text-primary" />
             </button>
             <div className="min-w-0 flex-1">
-              <div className="text-[10px] uppercase tracking-wide text-primary font-bold">Historical Snapshot</div>
+              <div className="text-[10px] uppercase tracking-wide text-primary font-bold">
+                Historical Snapshot
+              </div>
               <div className="truncate text-[11px] text-text-secondary">{historyLabel}</div>
             </div>
           </>
         ) : (
           <>
             <div className="flex-1">
-              <div className="text-[10px] uppercase tracking-wide text-text-muted font-bold">Live State</div>
+              <div className="text-[10px] uppercase tracking-wide text-text-muted font-bold">
+                Live State
+              </div>
               <div className="text-[11px] text-emerald-400 flex items-center gap-1">
-                 <span className="h-1 w-1 rounded-full bg-emerald-400 animate-pulse" />
-                 Synchronized
+                <span className="h-1 w-1 rounded-full bg-emerald-400 animate-pulse" />
+                Synchronized
               </div>
             </div>
             {!editMode && (
@@ -256,9 +286,7 @@ export function DebugStateInspector({
               className="min-h-[120px] flex-1 resize-none rounded border border-border-ide bg-bg-panel p-2 font-mono text-[12px] outline-none focus:border-primary"
               spellCheck={false}
             />
-            {editError ? (
-              <div className="mt-1 text-[11px] text-red-400">{editError}</div>
-            ) : null}
+            {editError ? <div className="mt-1 text-[11px] text-red-400">{editError}</div> : null}
             <div className="mt-2 flex items-center gap-2">
               <button
                 type="button"
@@ -284,7 +312,14 @@ export function DebugStateInspector({
               <Activity size={10} /> State
             </div>
             {Object.entries(snapshot.state).map(([key, value]) => (
-              <TreeNode key={key} name={key} value={value} depth={0} changedKeys={changedKeys} path={`state.${key}`} />
+              <TreeNode
+                key={key}
+                name={key}
+                value={value}
+                depth={0}
+                changedKeys={changedKeys}
+                path={`state.${key}`}
+              />
             ))}
 
             {hasComputed && (

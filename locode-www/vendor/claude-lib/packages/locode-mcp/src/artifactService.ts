@@ -200,8 +200,6 @@ import {
   extractList,
   firstNumber,
   firstString,
-  getLocodeFileModuleId,
-  getLocodeFlowModuleId,
   isRecord,
   normalizeString,
   parseOptionalJsonObject,
@@ -215,7 +213,7 @@ interface StagedArtifact {
   input: LocodeArtifactInput;
   fileId: string;
   name: string;
-  moduleId: string;
+  moduleId?: string;
   path?: string;
   operation: 'create' | 'update';
 }
@@ -254,10 +252,10 @@ interface SharedFileTreeFileNode {
   id: string;
   type: 'file';
   fileType: LocodeArtifactType;
+  docType?: string;
   name: string;
   parentId: string | null;
   remoteId: string;
-  remoteModuleId: string;
   createdAt: number;
   updatedAt: number;
   sortOrder?: number;
@@ -331,7 +329,7 @@ type LocodeApplicationContext = {
   application: LocodeApplicationInfo;
   modules: LocodeModuleInfo[];
   artifacts: LocodeArtifactRef[];
-  defaultModuleIds: { page: string; api: string; flow: string };
+  defaultModuleIds: { api?: string };
   skills: string[];
   applicationMap: LocodeApplicationMapSummary;
   skillBundle: {
@@ -645,11 +643,7 @@ export class LocodeArtifactService {
       application,
       modules,
       artifacts,
-      defaultModuleIds: {
-        page: getLocodeFileModuleId(this.applicationId),
-        api: getLocodeFileModuleId(this.applicationId),
-        flow: getLocodeFlowModuleId(this.applicationId),
-      },
+      defaultModuleIds: { api: `${this.applicationId}_common` },
       skills: [
         'locode',
         'locode-api',
@@ -1089,6 +1083,27 @@ export class LocodeArtifactService {
     fileType?: LocodeArtifactType;
   }): Promise<{ ref: LocodeArtifactRef; content?: Record<string, unknown>; source?: string }> {
     const ref = await this.resolveArtifactRef(input);
+    if (isDocumentArtifact(ref.fileType)) {
+      const result = await this.client.request<{
+        items: Array<{ status: string; draft?: Record<string, unknown> }>;
+      }>(`/app/workspace/${encodeURIComponent(this.applicationId)}/contents:batch`, {
+        method: 'POST',
+        body: [{ remoteId: ref.fileId, fileType: ref.fileType }],
+      });
+      const draft = result.items[0]?.draft;
+      if (!draft || result.items[0]?.status !== 'ok') throw new Error('Document not found.');
+      ref.raw = { ...ref.raw, ...draft };
+      return ref.fileType === 'md'
+        ? { ref, source: String(draft.docContent ?? '') }
+        : {
+            ref,
+            content:
+              typeof draft.docContent === 'string'
+                ? JSON.parse(draft.docContent)
+                : (draft.docContent as Record<string, unknown>),
+          };
+    }
+
     if (ref.fileType === REACT_PAGE_FILE_TYPE) {
       const draft = await this.client.request<unknown>(`/page/info/draft/${ref.fileId}`);
       const source = isRecord(draft) ? extractReactPageSourceFromDraft(draft) : undefined;
@@ -1122,7 +1137,7 @@ export class LocodeArtifactService {
     return {
       ref,
       content: backendFormatToFlowDocument(
-        isRecord(raw.flowJsonDesc) ? raw.flowJsonDesc : {},
+        { ...(isRecord(raw.flowJsonDesc) ? raw.flowJsonDesc : {}), moduleId: raw.moduleId },
         firstString(raw, ['flowCode']) ?? ref.fileId,
         firstString(raw, ['flowName']) ?? ref.name,
       ) as unknown as Record<string, unknown>,
@@ -1247,13 +1262,36 @@ export class LocodeArtifactService {
     ]);
     const staged = artifacts.map((artifact): StagedArtifact => {
       const fileId =
-        normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact) ?? createShortId();
+        normalizeString(artifact.fileId) ??
+        (isDocumentArtifact(artifact.fileType)
+          ? crypto.randomUUID().replace(/-/g, '')
+          : (artifactIdFromContent(artifact) ?? createShortId()));
       const name =
         normalizeString(artifact.name) ??
         artifactNameFromContent(artifact) ??
         nameFromPath(artifact.path) ??
         fileId;
-      const moduleId = storageModuleId(this.applicationId, artifact.fileType);
+      const existing = context?.artifacts.find((item) => item.fileId === fileId);
+      const moduleId =
+        artifact.fileType === 'api' || artifact.fileType === 'flow'
+          ? (normalizeString(artifact.moduleId) ??
+            firstString(
+              parseOptionalJsonObject(
+                artifact.fileType === 'api' ? artifact.content?.meta : artifact.content?.attrs,
+              ),
+              ['moduleId'],
+            ) ??
+            existing?.moduleId ??
+            (artifact.fileType === 'api' ? `${this.applicationId}_common` : undefined))
+          : undefined;
+      if (artifact.fileType === 'flow' && !moduleId) {
+        issues.push({
+          artifactIndex: artifacts.indexOf(artifact),
+          severity: 'error',
+          message: '流程必须选择实际业务模块（moduleId）。',
+        });
+        validation.ok = false;
+      }
       const path = resolveStagedArtifactDisplayPath(
         { input: artifact, fileId, name },
         context?.modules,
@@ -1276,16 +1314,20 @@ export class LocodeArtifactService {
       };
     }
     const stageId = createId('locode-stage');
-    await this.stageRepository.put(
-      createStageRecord({
-        id: stageId,
-        kind: 'artifact',
-        applicationId: this.applicationId,
-        authContextHash: this.stageAuthContextHash,
-        payload: staged,
-        stepIds: staged.map((artifact) => `artifact:${artifact.fileId}`),
-      }),
+    const record = createStageRecord({
+      id: stageId,
+      kind: 'artifact',
+      applicationId: this.applicationId,
+      authContextHash: this.stageAuthContextHash,
+      payload: staged,
+      stepIds: staged.map((artifact) => `artifact:${artifact.fileId}`),
+    });
+    record.preparedRequest = await this.prepareArtifactWorkspaceCommit(
+      staged,
+      context?.application ?? (await this.getApplicationInfo()),
+      stageId,
     );
+    await this.stageRepository.put(record);
     return {
       ...validation,
       stageId,
@@ -1316,44 +1358,50 @@ export class LocodeArtifactService {
       await this.stageRepository.update(stage);
       try {
         const application = await this.getApplicationInfo();
-        await this.ensureInternalModules(application);
-        const committed: LocodeCommitResult['committed'] = [];
-        const syncedArtifacts: Array<{ artifact: StagedArtifact; result: unknown }> = [];
-        for (let index = 0; index < stage.payload.length; index += 1) {
-          const artifact = stage.payload[index]!;
-          const step = stage.steps[index]!;
-          if (step.state === 'completed' && isRecord(step.result)) {
-            const committedEntry =
-              step.result as unknown as LocodeCommitResult['committed'][number];
-            committed.push(committedEntry);
-            syncedArtifacts.push({ artifact, result: committedEntry.result });
-            continue;
-          }
-          const result = await this.writeArtifact(artifact, application);
-          const publishResult = await this.publishArtifact(artifact);
-          const committedEntry: LocodeCommitResult['committed'][number] = {
-            fileId: artifact.fileId,
-            fileType: artifact.input.fileType,
-            name: artifact.name,
-            moduleId: artifact.moduleId,
-            operation: artifact.operation,
-            result,
-            published: true,
-            publishResult,
-          };
-          committed.push(committedEntry);
-          syncedArtifacts.push({ artifact, result });
-          step.state = 'completed';
-          step.result = committedEntry;
-          step.completedAt = new Date().toISOString();
-          stage.updatedAt = step.completedAt;
+
+        if (!stage.preparedRequest) {
+          stage.preparedRequest = await this.prepareArtifactWorkspaceCommit(
+            stage.payload,
+            application,
+            stage.id,
+          );
           await this.stageRepository.update(stage);
         }
-        const workspaceCheckpoint = await this.syncSharedFileTreeManifest(
-          syncedArtifacts,
-          application,
+        const response = await this.client.request<unknown>(
+          `/app/workspace/${encodeURIComponent(this.applicationId)}/commit`,
+          { method: 'POST', body: stage.preparedRequest },
         );
-        if (workspaceCheckpoint) await this.writeMcpWorkspaceChange(workspaceCheckpoint);
+        if (
+          !isRecord(response) ||
+          response.status !== 'committed' ||
+          !firstString(response, ['revision'])
+        ) {
+          throw new Error(
+            'Workspace commit did not return a valid receipt; retry this stage with the same request.',
+          );
+        }
+        const committed: LocodeCommitResult['committed'] = stage.payload.map((artifact) => ({
+          fileId: artifact.fileId,
+          fileType: artifact.input.fileType,
+          name: artifact.name,
+          moduleId: artifact.moduleId,
+          operation: artifact.operation,
+          result: response,
+          published: false,
+          publishResult: null,
+        }));
+        const syncedArtifacts = stage.payload.map((artifact) => ({ artifact, result: response }));
+        for (let index = 0; index < stage.steps.length; index += 1) {
+          stage.steps[index]!.state = 'completed';
+          stage.steps[index]!.result = committed[index];
+          stage.steps[index]!.completedAt = new Date().toISOString();
+        }
+        await this.stageRepository.update(stage);
+        const workspaceCheckpoint = {
+          revision: String(response.revision),
+          updatedAt: new Date().toISOString(),
+        };
+        await this.writeMcpWorkspaceChange(workspaceCheckpoint);
         const applicationMapWarnings: string[] = [];
         for (const { artifact } of syncedArtifacts) {
           const nodeId = normalizeString(artifact.input.applicationMapNodeId);
@@ -1535,114 +1583,106 @@ export class LocodeArtifactService {
       await this.stageRepository.update(stage);
       try {
         const application = await this.getApplicationInfo();
-        const storageState = await this.readSharedFileTreeManifest(application);
-        const isRevisionedStage = staged.baseRevision !== undefined;
-        if (isRevisionedStage && storageState.workspaceRevision === undefined) {
-          throw fileOperationStageStale(
-            '工作区已不再以 V2 模式提供版本号，请重新读取文件树并暂存操作。',
-          );
-        }
-        if (
-          isRevisionedStage &&
-          !staged.preparedManifest &&
-          storageState.workspaceRevision !== staged.baseRevision
-        ) {
-          throw fileOperationStageStale(
-            `工作区版本已从 ${staged.baseRevision} 变为 ${storageState.workspaceRevision}，请重新读取文件树并暂存操作。`,
-          );
-        }
-        await this.ensureInternalModules(application);
-
-        let committed: LocodeFileOperationPreview[];
-        let manifestToWrite = staged.preparedManifest;
-        if (manifestToWrite) {
-          committed = staged.operations.map((_, index) => {
-            const preview =
-              (stage.steps[index]?.result as LocodeFileOperationPreview | undefined) ??
-              staged.preview.find((item) => item.operationIndex === index);
-            if (!preview) {
-              throw new Error(`Staged file operation ${index} is missing its preview.`);
-            }
-            return preview;
-          });
-        } else {
-          let nodes = [...storageState.manifest.nodes];
-          committed = [];
+        const committed = staged.preview;
+        if (!stage.preparedRequest) {
+          const state = await this.readSharedFileTreeManifest(application);
+          if (state.workspaceRevision !== staged.baseRevision) {
+            throw fileOperationStageStale('工作区版本已变化，请重新读取文件树并暂存操作。');
+          }
+          let nodes = [...state.manifest.nodes];
+          const drafts = new Map<string, Record<string, unknown>>();
           for (let index = 0; index < staged.operations.length; index += 1) {
             const operation = staged.operations[index]!;
-            const step = stage.steps[index]!;
-            const operationOptions = {
+            const plannedIds = staged.plannedIds[index] ?? [];
+            const issues = validateSingleFileOperation(nodes, operation, index, plannedIds);
+            if (issues.length) throw new Error(issues.map((issue) => issue.message).join('; '));
+            const applied = await this.applyFileOperation(nodes, operation, {
               application,
               operationIndex: index,
-              plannedIds: staged.plannedIds[index] ?? [],
-            };
-            const validation = validateSingleFileOperation(
-              nodes,
-              operation,
-              index,
-              operationOptions.plannedIds,
-            );
-            if (validation.length > 0) {
-              throw new Error(
-                validation.map((issue) => issue.message).join('; ') ||
-                  `Invalid file operation at index ${index}`,
-              );
-            }
-            if (step.state === 'completed') {
-              const replay = await this.applyFileOperation(nodes, operation, {
-                ...operationOptions,
-                persistDrafts: false,
+              plannedIds,
+            });
+            nodes = applied.nodes;
+            for (const [id, draft] of applied.drafts) drafts.set(id, draft);
+          }
+          const oldNodes = new Map(state.manifest.nodes.map((node) => [node.id, node]));
+          const nextIds = new Set(nodes.map((node) => node.id));
+          const operations: Record<string, unknown>[] = [];
+          for (const node of state.manifest.nodes) {
+            if (!nextIds.has(node.id))
+              operations.push({
+                kind: 'delete',
+                nodeId: node.id,
+                ...(node.type === 'file'
+                  ? { fileType: node.fileType, remoteId: node.remoteId }
+                  : {}),
               });
-              nodes = replay.nodes;
-              committed.push(
-                (step.result as LocodeFileOperationPreview | undefined) ?? replay.preview,
-              );
-              continue;
-            }
-            const result = await this.applyFileOperation(nodes, operation, operationOptions);
-            nodes = result.nodes;
-            committed.push(result.preview);
-            step.state = 'completed';
-            step.result = result.preview;
-            step.completedAt = new Date().toISOString();
-            stage.updatedAt = step.completedAt;
-            await this.stageRepository.update(stage);
           }
-          const fileTreeUpdatedAt = new Date().toISOString();
-          manifestToWrite = {
-            ...storageState.manifest,
+          for (const node of nodes) {
+            const draft = drafts.get(node.id);
+            if (!draft && JSON.stringify(oldNodes.get(node.id)) === JSON.stringify(node)) continue;
+            operations.push({
+              kind: draft ? 'upsert' : 'metadata',
+              nodeId: node.id,
+              node,
+              ...(node.type === 'file' ? { fileType: node.fileType, remoteId: node.remoteId } : {}),
+              ...(draft ? { draft, publish: false } : {}),
+            });
+          }
+          staged.preparedManifest = {
+            ...state.manifest,
             nodes,
-            updatedAt: fileTreeUpdatedAt,
-            ...(firstString(application.raw, ['lastUpdator', 'creator'])
-              ? { updatedBy: firstString(application.raw, ['lastUpdator', 'creator']) }
-              : {}),
+            updatedAt: new Date().toISOString(),
           };
-          if (isRevisionedStage) {
-            staged.preparedManifest = manifestToWrite;
-            stage.updatedAt = new Date().toISOString();
-            await this.stageRepository.update(stage);
+          if (
+            drafts.size === 0 &&
+            !operations.some((operation) => operation.kind === 'delete' && operation.fileType)
+          ) {
+            operations.splice(0, operations.length, {
+              kind: 'replaceManifest',
+              nodeId: '*',
+              manifest: staged.preparedManifest,
+            });
           }
+          if (operations.length > 100)
+            throw new Error('Too many draft changes; split the file operation stage.');
+          stage.preparedRequest = JSON.parse(
+            JSON.stringify({
+              operationId: staged.workspaceOperationId ?? stage.id,
+              transactionId: staged.workspaceTransactionId ?? stage.id,
+              clientId: 'locode-mcp',
+              baseRevision: staged.baseRevision,
+              operations,
+            }),
+          );
+          await this.stageRepository.update(stage);
         }
-
+        const manifestToWrite = staged.preparedManifest!;
         let writeResult: SharedFileTreeWriteResult;
         try {
-          writeResult = await this.writeSharedFileTreeManifest(
-            manifestToWrite,
-            staged.baseRevision ?? storageState.workspaceRevision,
-            staged.workspaceOperationId && staged.workspaceTransactionId
-              ? {
-                  operationId: staged.workspaceOperationId,
-                  transactionId: staged.workspaceTransactionId,
-                }
-              : undefined,
+          const response = await this.client.request<unknown>(
+            `/app/workspace/${encodeURIComponent(this.applicationId)}/commit`,
+            { method: 'POST', body: stage.preparedRequest },
           );
-        } catch (error) {
-          if (error instanceof LocodeBackendError && error.status === 409) {
-            throw fileOperationStageStale(
-              `工作区版本发生冲突：${error.message}。请重新读取文件树并暂存操作。`,
-            );
+          if (
+            !isRecord(response) ||
+            response.status !== 'committed' ||
+            !firstString(response, ['revision'])
+          ) {
+            throw new Error('Workspace file operation commit returned an invalid receipt.');
           }
+          writeResult = {
+            revision: String(response.revision),
+            idempotentReplay: response.idempotentReplay === true,
+          };
+        } catch (error) {
+          if (error instanceof LocodeBackendError && error.status === 409)
+            throw fileOperationStageStale(error.message);
           throw error;
+        }
+        for (let index = 0; index < stage.steps.length; index += 1) {
+          stage.steps[index]!.state = 'completed';
+          stage.steps[index]!.result = committed[index];
+          stage.steps[index]!.completedAt = new Date().toISOString();
         }
         const fileTreeUpdatedAt = manifestToWrite.updatedAt;
         await this.writeMcpWorkspaceChange({
@@ -1866,10 +1906,7 @@ export class LocodeArtifactService {
     const rawDraft = isRecord(draft) ? draft : {};
     const extProps = parseOptionalJsonObject(rawDraft.extProps) ?? {};
     const application = await this.getApplicationInfo();
-    const moduleId =
-      ref.moduleId ??
-      firstString(rawDraft, ['moduleId']) ??
-      storageModuleId(this.applicationId, 'api');
+    const moduleId = ref.moduleId ?? firstString(rawDraft, ['moduleId']);
     const artifact: StagedArtifact = {
       input: {
         fileType: 'api',
@@ -2025,7 +2062,7 @@ export class LocodeArtifactService {
       },
       fileId: ref.fileId,
       name: ref.name,
-      moduleId: ref.moduleId ?? storageModuleId(this.applicationId, 'api'),
+      moduleId: ref.moduleId ?? firstString(ref.raw, ['moduleId']),
       path: ref.path,
       operation: 'update',
     };
@@ -2172,7 +2209,7 @@ export class LocodeArtifactService {
       },
       fileId: ref.fileId,
       name: ref.name,
-      moduleId: ref.moduleId ?? storageModuleId(this.applicationId, ref.fileType),
+      moduleId: ref.moduleId ?? firstString(ref.raw, ['moduleId']),
       path: ref.path,
       operation: 'update',
     };
@@ -2331,7 +2368,7 @@ export class LocodeArtifactService {
         },
         fileId: ref.fileId,
         name: ref.name,
-        moduleId: ref.moduleId ?? storageModuleId(this.applicationId, 'api'),
+        moduleId: ref.moduleId ?? firstString(ref.raw, ['moduleId']),
         path: ref.path,
         operation: 'update',
       },
@@ -2387,7 +2424,7 @@ export class LocodeArtifactService {
         },
         fileId: ref.fileId,
         name: ref.name,
-        moduleId: ref.moduleId ?? storageModuleId(this.applicationId, ref.fileType),
+        moduleId: ref.moduleId ?? firstString(ref.raw, ['moduleId']),
         path: ref.path,
         operation: 'update',
       },
@@ -2856,31 +2893,48 @@ export class LocodeArtifactService {
     const displayPathMap = await this.readSharedFileTreeManifest(application)
       .then((state) => buildSharedFileTreeDisplayPathMap(state.manifest.nodes))
       .catch(() => new Map<string, string>());
-    const pageModuleNameByPageId = buildPageModuleNameByPageId(modules);
-    const nested = await Promise.all(
-      modules.map(async (module) => {
-        const [pages, apis, flows] = await Promise.all([
-          this.fetchAllRows(`/page/info/draft/module/${module.moduleId}`).catch(() => []),
-          this.fetchAllRows(`/dde/info/draft/module/${module.moduleId}`).catch(() => []),
-          this.fetchAllRows(`/flow/define/module/${module.moduleId}/map`).catch(() => []),
-        ]);
-        return [
-          ...pages.map((page) =>
-            normalizePageRef(page, module, { displayPathMap, pageModuleNameByPageId }),
-          ),
-          ...apis.map((api) => normalizeApiRef(api, module, { displayPathMap })),
-          ...flows.map((flow) => normalizeFlowRef(flow, module, { displayPathMap })),
-        ].filter((item): item is LocodeArtifactRef => Boolean(item));
-      }),
-    );
-    return nested.flat();
+    const [pages, apis, flows, documents] = await Promise.all([
+      this.fetchAllRows('/page/info/draft/query', { applicationId: this.applicationId }),
+      this.fetchAllRows('/dde/info/draft/query', { applicationId: this.applicationId }),
+      this.fetchAllRows('/flow/define/draft/query', { applicationId: this.applicationId }),
+      this.client
+        .request<unknown>(`/app/document/list/${encodeURIComponent(this.applicationId)}`)
+        .then((payload) => extractList(payload).filter(isRecord)),
+    ]);
+    const documentRefs = documents
+      .filter((row) => !['workspace', 'applicationMap', 'testStats'].includes(String(row.docType)))
+      .map((row): LocodeArtifactRef | null => {
+        const fileId = firstString(row, ['docId']);
+        if (!fileId) return null;
+        const fileType =
+          row.docType === 'requirement' ? 'md' : row.docType === 'tableDesign' ? 'db' : 'document';
+        const name = firstString(row, ['docName']) ?? fileId;
+        return {
+          fileId,
+          fileType,
+          name,
+          raw: row,
+          path:
+            displayPathMap.get(artifactKey(fileType, fileId)) ??
+            `未归类/${artifactFileName(name, fileType)}`,
+        };
+      });
+    return [
+      ...documentRefs,
+      ...pages.map((page) => normalizePageRef(page, { displayPathMap })),
+      ...apis.map((api) => normalizeApiRef(api, { displayPathMap })),
+      ...flows.map((flow) => normalizeFlowRef(flow, { displayPathMap })),
+    ].filter((item): item is LocodeArtifactRef => Boolean(item));
   }
 
-  private async fetchAllRows(path: string): Promise<Record<string, unknown>[]> {
+  private async fetchAllRows(
+    path: string,
+    filters: Record<string, string> = {},
+  ): Promise<Record<string, unknown>[]> {
     const rows: Record<string, unknown>[] = [];
-    for (let pageNo = 1; pageNo <= 20; pageNo += 1) {
+    for (let pageNo = 1; ; pageNo += 1) {
       const payload = await this.client.request<unknown>(path, {
-        query: { pageNo, pageSize: 500 },
+        query: { ...filters, pageNo, pageSize: 500 },
       });
       const pageRows = extractList(payload).filter(isRecord);
       rows.push(...pageRows);
@@ -2888,11 +2942,11 @@ export class LocodeArtifactService {
       if (
         (totalRows !== undefined && rows.length >= totalRows) ||
         (totalRows === undefined && pageRows.length < 500)
-      ) {
-        break;
-      }
+      )
+        return rows;
+      if (pageRows.length === 0 || pageNo >= 1000)
+        throw new Error('Incomplete application artifact inventory.');
     }
-    return rows;
   }
 
   private async resolveArtifactRef(input: {
@@ -2935,144 +2989,157 @@ export class LocodeArtifactService {
     };
   }
 
-  private async ensureInternalModules(application: LocodeApplicationInfo): Promise<void> {
-    const modules = await this.listModules();
-    const moduleIds = new Set(modules.map((module) => module.moduleId));
-    const specs = [
-      { moduleId: getLocodeFileModuleId(this.applicationId), moduleName: '内部文件模块（勿删）' },
-      { moduleId: getLocodeFlowModuleId(this.applicationId), moduleName: '内部流程模块（勿删）' },
-    ];
-    for (const spec of specs) {
-      if (moduleIds.has(spec.moduleId)) continue;
-      await this.client.request('/app/module', {
-        method: 'POST',
-        body: {
-          moduleId: spec.moduleId,
-          applicationId: this.applicationId,
-          preModuleId: '',
-          moduleName: spec.moduleName,
-          moduleType: 'C',
-          isInToolbar: 'F',
-          ...(application.topUnit ? { topUnit: application.topUnit } : {}),
-        },
+  private async prepareArtifactWorkspaceCommit(
+    artifacts: StagedArtifact[],
+    application: LocodeApplicationInfo,
+    stageId: string,
+  ): Promise<Record<string, unknown>> {
+    const state = await this.readSharedFileTreeManifest(application);
+    if (state.workspaceRevision === undefined) throw new Error('Workspace V2 is required.');
+    let nodes = [...state.manifest.nodes];
+    const operations: Record<string, unknown>[] = [];
+    const now = Date.now();
+    for (const artifact of artifacts) {
+      const existing = nodes.find(
+        (node): node is SharedFileTreeFileNode =>
+          node.type === 'file' && node.remoteId === artifact.fileId,
+      );
+      const path = resolveArtifactPathInfo(artifact);
+      let parentId = existing?.parentId ?? null;
+      if (artifact.path || !existing) {
+        const result = ensureManifestDirectories(nodes, path.directories, now);
+        const knownIds = new Set(nodes.map((node) => node.id));
+        for (const directory of result.nodes) {
+          if (!knownIds.has(directory.id))
+            operations.push({ kind: 'metadata', nodeId: directory.id, node: directory });
+        }
+        nodes = result.nodes;
+        parentId = result.parentId;
+      }
+      const node: SharedFileTreeFileNode = {
+        ...existing,
+        id: existing?.id ?? artifact.fileId,
+        type: 'file',
+        fileType: artifact.input.fileType,
+        ...(isDocumentArtifact(artifact.input.fileType)
+          ? { docType: artifact.input.docType ?? defaultDocumentType(artifact.input.fileType) }
+          : {}),
+        name: artifact.name,
+        parentId,
+        remoteId: artifact.fileId,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: now,
+      };
+      operations.push({
+        kind: 'upsert',
+        nodeId: node.id,
+        remoteId: node.remoteId,
+        fileType: node.fileType,
+        node,
+        draft: this.buildArtifactDraft(artifact, application),
+        publish: false,
       });
+      nodes = [...nodes.filter((item) => item.id !== node.id), node];
     }
+    if (operations.length > 100)
+      throw new Error(
+        'A workspace commit supports at most 100 file and directory operations; split this stage.',
+      );
+    return JSON.parse(
+      JSON.stringify({
+        operationId: stageId,
+        transactionId: stageId,
+        clientId: 'locode-mcp',
+        baseRevision: state.workspaceRevision,
+        operations,
+      }),
+    );
+  }
+
+  private buildArtifactDraft(
+    artifact: StagedArtifact,
+    application: LocodeApplicationInfo,
+  ): Record<string, unknown> {
+    const common = {
+      applicationId: this.applicationId,
+      ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+      ...(application.appName ? { appName: application.appName } : {}),
+    };
+    if (isDocumentArtifact(artifact.input.fileType)) {
+      return {
+        docId: artifact.fileId,
+        applicationId: this.applicationId,
+        docType: artifact.input.docType ?? defaultDocumentType(artifact.input.fileType),
+        docName: artifact.name,
+        docContent:
+          artifact.input.fileType === 'md'
+            ? (artifact.input.source ?? '')
+            : JSON.stringify(artifact.input.content),
+      };
+    }
+    if (artifact.input.fileType === REACT_PAGE_FILE_TYPE) {
+      return {
+        ...common,
+        pageId: artifact.fileId,
+        pageName: artifact.name,
+        pageDefinition: buildReactPageDraftPageDefinition(artifact.input.source ?? ''),
+        dataStructure: {},
+      };
+    }
+    if (artifact.input.fileType === 'page' || artifact.input.fileType === 'mobile') {
+      const schema = normalizeLocodePageSchema(artifact.input.content as unknown as PageSchema);
+      return {
+        ...common,
+        pageId: artifact.fileId,
+        pageName: artifact.name,
+        ...splitPageSchemaForDraft(schema),
+      };
+    }
+    if (artifact.input.fileType === 'api') {
+      const document = artifact.input.content as unknown as LocodeGatewayDocument;
+      return {
+        ...common,
+        optApiId: artifact.fileId,
+        optName: artifact.name,
+        moduleId: artifact.moduleId,
+        dataOptDescJson: gatewayDocumentToBackendFlow(document),
+        schemaProps: buildGatewaySchemaProps(document),
+        extProps: buildGatewayExtProps(document),
+        routeUrl: getGatewayRouteUrl(document),
+        taskType: document.meta?.taskType ?? 'G',
+        taskCron: document.meta?.taskCron,
+        requestBodyType: document.meta?.requestBodyType,
+        optDesc: document.meta?.optDesc,
+        exitWhenError: document.meta?.exitWhenError,
+        logLevel: document.meta?.logLevel,
+        apiTag: document.meta?.apiTag,
+        fakeData: document.meta?.fakeData,
+      };
+    }
+    const document = artifact.input.content as unknown as LocodeFlowDocument;
+    return {
+      ...common,
+      flowCode: artifact.fileId,
+      flowName: artifact.name,
+      flowJsonDesc: flowDocumentToBackendFormat(document),
+      ...extractFlowAttrs(document),
+      moduleId: artifact.moduleId,
+    };
   }
 
   private async writeArtifact(
     artifact: StagedArtifact,
     application: LocodeApplicationInfo,
   ): Promise<unknown> {
-    const method = artifact.operation === 'update' ? 'PUT' : 'POST';
-    if (artifact.input.fileType === REACT_PAGE_FILE_TYPE) {
-      return await this.client.request('/page/info/draft', {
-        method,
-        body: {
-          pageId: artifact.fileId,
-          applicationId: this.applicationId,
-          moduleId: artifact.moduleId,
-          pageName: artifact.name,
-          pageDefinition: buildReactPageDraftPageDefinition(artifact.input.source ?? ''),
-          dataStructure: {},
-          ...(application.topUnit ? { topUnit: application.topUnit } : {}),
-          ...(application.appName ? { appName: application.appName } : {}),
-        },
-      });
-    }
-    if (artifact.input.fileType === 'page' || artifact.input.fileType === 'mobile') {
-      const schema = normalizeLocodePageSchema(artifact.input.content as unknown as PageSchema);
-      const { pageDefinition, dataStructure } = splitPageSchemaForDraft(schema);
-      const body = {
-        pageId: artifact.fileId,
-        applicationId: this.applicationId,
-        moduleId: artifact.moduleId,
-        pageName: artifact.name,
-        pageDefinition,
-        dataStructure,
-        ...(application.topUnit ? { topUnit: application.topUnit } : {}),
-        ...(application.appName ? { appName: application.appName } : {}),
-      };
-      try {
-        return await this.client.request('/page/info/draft', { method, body });
-      } catch (error) {
-        if (!isUnindexedDraftCreateCollision(method, error)) throw error;
-        return await this.client.request('/page/info/draft', { method: 'PUT', body });
-      }
-    }
-    if (artifact.input.fileType === 'api') {
-      const gatewayDocument = artifact.input.content as unknown as LocodeGatewayDocument;
-      const body = {
-        optApiId: artifact.fileId,
-        applicationId: this.applicationId,
-        moduleId: artifact.moduleId,
-        optName: artifact.name,
-        dataOptDescJson: gatewayDocumentToBackendFlow(gatewayDocument),
-        schemaProps: buildGatewaySchemaProps(gatewayDocument),
-        extProps: buildGatewayExtProps(gatewayDocument),
-        routeUrl: getGatewayRouteUrl(gatewayDocument),
-        taskType: gatewayDocument.meta?.taskType ?? 'G',
-        taskCron: gatewayDocument.meta?.taskCron,
-        requestBodyType: gatewayDocument.meta?.requestBodyType,
-        optDesc: gatewayDocument.meta?.optDesc,
-        exitWhenError: gatewayDocument.meta?.exitWhenError,
-        logLevel: gatewayDocument.meta?.logLevel,
-        apiTag: gatewayDocument.meta?.apiTag,
-        fakeData: gatewayDocument.meta?.fakeData,
-        ...(application.topUnit ? { topUnit: application.topUnit } : {}),
-        ...(application.appName ? { appName: application.appName } : {}),
-      };
-      try {
-        return await this.client.request('/dde/info/draft', { method, body });
-      } catch (error) {
-        if (!isUnindexedDraftCreateCollision(method, error)) throw error;
-        return await this.client.request('/dde/info/draft', { method: 'PUT', body });
-      }
-    }
-    const flowDocument = artifact.input.content as unknown as LocodeFlowDocument;
-    const body = {
-      flowCode: artifact.fileId,
-      flowName: artifact.name,
-      applicationId: this.applicationId,
-      moduleId: artifact.moduleId,
-      flowJsonDesc: flowDocumentToBackendFormat(flowDocument),
-      ...extractFlowAttrs(flowDocument),
-      ...(application.topUnit ? { topUnit: application.topUnit } : {}),
-      ...(application.appName ? { appName: application.appName } : {}),
-    };
-    try {
-      return await this.client.request('/flow/define/draft', { method, body });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      const isLegacyDraftCollision =
-        method === 'POST' &&
-        message.includes('Duplicate entry') &&
-        message.includes('f_flow_define.PRIMARY');
-      if (!isLegacyDraftCollision) throw error;
-
-      // Imported legacy workflows can exist in f_flow_define without a Locode file-tree ref.
-      // In that case staging correctly looks like a create, while the workflow backend needs
-      // the existing version-0 draft to be updated in place before publishing a new version.
-      return await this.client.request('/flow/define/draft', { method: 'PUT', body });
-    }
-  }
-
-  private async publishArtifact(artifact: StagedArtifact): Promise<unknown> {
-    if (
-      artifact.input.fileType === 'page' ||
-      artifact.input.fileType === 'mobile' ||
-      artifact.input.fileType === REACT_PAGE_FILE_TYPE
-    ) {
-      return await this.client.request(`/page/info/publish/${artifact.fileId}`, {
-        method: 'POST',
-      });
-    }
-    if (artifact.input.fileType === 'api') {
-      return await this.client.request(`/dde/info/publish/${artifact.fileId}`, {
-        method: 'POST',
-      });
-    }
-    return await this.client.request(`/flow/define/publish/${artifact.fileId}`, {
-      method: 'POST',
+    const path =
+      artifact.input.fileType === 'api'
+        ? '/dde/info/draft'
+        : artifact.input.fileType === 'flow'
+          ? '/flow/define/draft'
+          : '/page/info/draft';
+    return await this.client.request(path, {
+      method: artifact.operation === 'update' ? 'PUT' : 'POST',
+      body: this.buildArtifactDraft(artifact, application),
     });
   }
 
@@ -3085,7 +3152,12 @@ export class LocodeArtifactService {
       plannedIds: string[];
       persistDrafts?: boolean;
     },
-  ): Promise<{ nodes: SharedFileTreeNode[]; preview: LocodeFileOperationPreview }> {
+  ): Promise<{
+    nodes: SharedFileTreeNode[];
+    preview: LocodeFileOperationPreview;
+    drafts: Map<string, Record<string, unknown>>;
+  }> {
+    const drafts = new Map<string, Record<string, unknown>>();
     const source = resolveFileOperationNode(nodes, operation);
     if (operation.action !== 'mkdir' && !source) {
       throw new Error(`File tree node not found for operation ${options.operationIndex}`);
@@ -3100,12 +3172,15 @@ export class LocodeArtifactService {
       const newName = normalizeString(operation.newName);
       if (!newName) throw new Error('newName is required for rename.');
       if (source.type === 'file' && options.persistDrafts !== false) {
-        await this.syncCopiedOrRenamedFileDraft(
-          source,
-          newName,
-          source.remoteId,
-          options.application,
-          'update',
+        drafts.set(
+          source.id,
+          await this.buildCopiedOrRenamedFileDraft(
+            source,
+            newName,
+            source.remoteId,
+            options.application,
+            'update',
+          ),
         );
       }
     }
@@ -3119,41 +3194,47 @@ export class LocodeArtifactService {
         const copiedIndex = options.plannedIds.indexOf(copiedNode.id);
         const sourceNode = sourceSubtree[copiedIndex];
         if (!sourceNode || sourceNode.type !== 'file') continue;
-        await this.syncCopiedOrRenamedFileDraft(
-          sourceNode,
-          copiedNode.name,
-          copiedNode.remoteId,
-          options.application,
-          'create',
+        drafts.set(
+          copiedNode.id,
+          await this.buildCopiedOrRenamedFileDraft(
+            sourceNode,
+            copiedNode.name,
+            copiedNode.remoteId,
+            options.application,
+            'create',
+          ),
         );
       }
     }
-    return result;
+    return { ...result, drafts };
   }
 
-  private async syncCopiedOrRenamedFileDraft(
+  private async buildCopiedOrRenamedFileDraft(
     source: SharedFileTreeFileNode,
     name: string,
     remoteId: string,
     application: LocodeApplicationInfo,
     operation: 'create' | 'update',
-  ): Promise<void> {
+  ): Promise<Record<string, unknown>> {
     const read = await this.readFile({ fileId: source.remoteId, fileType: source.fileType });
     const copiedInput = normalizeCopiedFileOperationInput(read, source.fileType, remoteId, name);
     const staged: StagedArtifact = {
       input: {
         fileType: source.fileType,
+        docType: source.docType ?? firstString(read.ref.raw, ['docType']),
         fileId: remoteId,
         name,
         ...copiedInput,
       },
       fileId: remoteId,
       name,
-      moduleId: storageModuleId(this.applicationId, source.fileType),
+      moduleId: firstString(
+        parseOptionalJsonObject(copiedInput.content?.meta ?? copiedInput.content?.attrs),
+        ['moduleId'],
+      ),
       operation,
     };
-    await this.writeArtifact(staged, application);
-    await this.publishArtifact(staged);
+    return this.buildArtifactDraft(staged, application);
   }
 
   private async syncSharedFileTreeManifest(
@@ -3192,7 +3273,6 @@ export class LocodeArtifactService {
         name: pathInfo.fileName,
         parentId: directoryResult.parentId,
         remoteId: artifact.fileId,
-        remoteModuleId: storageModuleId(this.applicationId, artifact.input.fileType),
         createdAt: existingFile?.createdAt ?? now,
         updatedAt: now,
         ...(existingFile?.sortOrder !== undefined ? { sortOrder: existingFile.sortOrder } : {}),
@@ -3253,56 +3333,17 @@ export class LocodeArtifactService {
   }
 
   private async readSharedFileTreeManifest(
-    application: LocodeApplicationInfo,
+    _application: LocodeApplicationInfo,
   ): Promise<SharedFileTreeStorageState> {
-    const workspaceSnapshot = await this.readWorkspaceSnapshotWhenSupported();
-    if (isRecord(workspaceSnapshot) && workspaceSnapshot.mode === 'v2') {
-      const workspaceState = normalizeSharedFileTreeManifestState(
-        workspaceSnapshot.fileTree,
-        this.applicationId,
+    const snapshot = await this.readWorkspaceSnapshotWhenSupported();
+    if (!isRecord(snapshot) || snapshot.mode !== 'v2' || !firstString(snapshot, ['revision'])) {
+      throw new Error(
+        'Workspace V2 snapshot is required; repair the development workspace data before writing.',
       );
-      if (workspaceState.exists) {
-        return {
-          ...workspaceState,
-          workspaceRevision: firstString(workspaceSnapshot, ['revision']) ?? '0',
-        };
-      }
     }
-    const fileModuleId = getLocodeFileModuleId(this.applicationId);
-    const tableDesign = await this.client
-      .request<unknown>(`/app/module/tableDesign/${fileModuleId}`)
-      .catch(() => undefined);
-    const tableState = extractSharedFileTreeManifestFromTableDesign(
-      tableDesign,
-      this.applicationId,
-    );
-    if (tableState.exists) return tableState;
-
-    const moduleInfo = await this.client
-      .request<unknown>(`/app/module/${fileModuleId}`)
-      .catch(() => undefined);
-    const moduleConfig = isRecord(moduleInfo)
-      ? parseOptionalJsonObject(moduleInfo.moduleConfig)
-      : undefined;
-    const locodeIde = parseOptionalJsonObject(moduleConfig?.locodeIde);
-    const legacyState = normalizeSharedFileTreeManifestState(
-      locodeIde?.fileTree,
-      this.applicationId,
-    );
-    if (legacyState.exists) return legacyState;
-
-    const updatedBy = firstString(application.raw, ['lastUpdator', 'creator']);
-    return {
-      exists: false,
-      manifest: {
-        version: 1,
-        applicationId: this.applicationId,
-        updatedAt: new Date().toISOString(),
-        ...(updatedBy ? { updatedBy } : {}),
-        nodes: [],
-        tombstones: [],
-      },
-    };
+    const state = normalizeSharedFileTreeManifestState(snapshot.fileTree, this.applicationId);
+    if (!state.exists) throw new Error('Workspace snapshot has no valid file manifest.');
+    return { ...state, workspaceRevision: String(snapshot.revision) };
   }
 
   private async writeSharedFileTreeManifest(
@@ -3342,37 +3383,13 @@ export class LocodeArtifactService {
         ...(response.idempotentReplay === true ? { idempotentReplay: true } : {}),
       };
     }
-    const workspaceSnapshot = await this.readWorkspaceSnapshotWhenSupported();
-    if (isRecord(workspaceSnapshot) && workspaceSnapshot.mode === 'v2') {
-      throw new Error('工作区已启用 V2，请重新读取最新文件树后再提交');
-    }
-    const fileModuleId = getLocodeFileModuleId(this.applicationId);
-    const tableDesign = await this.readFileModuleTableDesign();
-    const locodeIde = parseOptionalJsonObject(tableDesign.locodeIde) ?? {};
-    await this.client.request(`/app/module/tableDesign/${fileModuleId}`, {
-      method: 'PUT',
-      body: {
-        ...tableDesign,
-        locodeIde: {
-          ...locodeIde,
-          fileTree: manifest,
-        },
-      },
-    });
-    return {};
+    throw new Error('A workspace revision is required; reload the file tree before writing.');
   }
 
-  private async readWorkspaceSnapshotWhenSupported(): Promise<unknown | undefined> {
-    try {
-      return await this.client.request<unknown>(
-        `/app/workspace/${encodeURIComponent(this.applicationId)}/snapshot`,
-      );
-    } catch (error) {
-      if (error instanceof LocodeBackendError && (error.status === 404 || error.status === 405)) {
-        return undefined;
-      }
-      throw error;
-    }
+  private async readWorkspaceSnapshotWhenSupported(): Promise<unknown> {
+    return await this.client.request<unknown>(
+      `/app/workspace/${encodeURIComponent(this.applicationId)}/snapshot`,
+    );
   }
 
   private async writeTestCenterStats(
@@ -3382,29 +3399,10 @@ export class LocodeArtifactService {
       | LocodePageTestCasesSaveResult['stats']
       | LocodeTestCaseStats,
   ): Promise<void> {
-    const fileModuleId = getLocodeFileModuleId(this.applicationId);
-    const tableDesign = await this.readFileModuleTableDesign();
-    const locodeIde = parseOptionalJsonObject(tableDesign.locodeIde) ?? {};
-    const testCenterStats = parseOptionalJsonObject(locodeIde.testCenterStats) ?? {};
-    const previousStats = parseOptionalJsonObject(testCenterStats.statsByTargetId) ?? {};
-    await this.client.request(`/app/module/tableDesign/${fileModuleId}`, {
-      method: 'PUT',
-      body: {
-        ...tableDesign,
-        locodeIde: {
-          ...locodeIde,
-          testCenterStats: {
-            ...testCenterStats,
-            version: 1,
-            updatedAt: new Date().toISOString(),
-            statsByTargetId: {
-              ...previousStats,
-              [ref.fileId]: stats,
-            },
-          },
-        },
-      },
-    });
+    await this.client.request(
+      `/app/document/test-stats/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(ref.fileId)}`,
+      { method: 'PUT', body: stats },
+    );
   }
 
   private async writeMcpStatus(input: { source?: string; lastToolName?: string }): Promise<void> {
@@ -3600,12 +3598,6 @@ export class LocodeArtifactService {
     } catch {
       // Realtime notification is best effort; the map commit has already succeeded.
     }
-  }
-
-  private async readFileModuleTableDesign(): Promise<Record<string, unknown>> {
-    const fileModuleId = getLocodeFileModuleId(this.applicationId);
-    const payload = await this.client.request<unknown>(`/app/module/tableDesign/${fileModuleId}`);
-    return parseOptionalJsonObject(payload) ?? {};
   }
 }
 
@@ -6118,6 +6110,33 @@ function validateArtifactInput(
       message: 'fileType must be page, mobile, api, flow, or react-page.',
     });
   }
+  if (isDocumentArtifact(artifact.fileType)) {
+    const docType = artifact.docType ?? defaultDocumentType(artifact.fileType);
+    if (
+      !docType ||
+      ['workspace', 'applicationMap', 'testStats'].includes(docType) ||
+      (artifact.fileType === 'md' && docType !== 'requirement') ||
+      (artifact.fileType === 'db' && docType !== 'tableDesign')
+    ) {
+      issues.push({
+        artifactIndex,
+        severity: 'error',
+        message: '普通文档必须有匹配的 docType，系统单例不能进入文件树。',
+      });
+    }
+    if (!(artifact.name || artifact.path))
+      issues.push({ artifactIndex, severity: 'error', message: '文档必须提供名称或路径。' });
+    if (
+      artifact.fileType === 'md' ? typeof artifact.source !== 'string' : !isRecord(artifact.content)
+    ) {
+      issues.push({
+        artifactIndex,
+        severity: 'error',
+        message: 'Markdown 使用 source，JSON 文档使用 content。',
+      });
+    }
+    return issues;
+  }
   if (artifact.fileType === REACT_PAGE_FILE_TYPE) {
     if (!REACT_PAGE_CODE_USE_CASES.has(artifact.codePageUseCase as ReactPageCodeUseCase)) {
       issues.push({
@@ -6249,11 +6268,7 @@ function normalizeModuleInfo(value: unknown): LocodeModuleInfo | null {
 
 function normalizePageRef(
   value: Record<string, unknown>,
-  module: LocodeModuleInfo,
-  options: {
-    displayPathMap: Map<string, string>;
-    pageModuleNameByPageId: Map<string, string>;
-  },
+  options: { displayPathMap: Map<string, string> },
 ): LocodeArtifactRef | null {
   const fileId = firstString(value, ['pageId']);
   const name = firstString(value, ['pageName']);
@@ -6266,15 +6281,14 @@ function normalizePageRef(
     fileId,
     fileType,
     name,
-    fallbackPath: `${module.moduleName}/${artifactFileName(name, fileType)}`,
+    fallbackPath: `未归类/${artifactFileName(name, fileType)}`,
     displayPathMap: options.displayPathMap,
-    defaultDirectory: options.pageModuleNameByPageId.get(fileId),
   });
   return {
     fileId,
     fileType,
     name,
-    moduleId: module.moduleId,
+    moduleId: firstString(value, ['moduleId']),
     path,
     raw: value,
   };
@@ -6282,7 +6296,6 @@ function normalizePageRef(
 
 function normalizeApiRef(
   value: Record<string, unknown>,
-  module: LocodeModuleInfo,
   options: { displayPathMap: Map<string, string> },
 ): LocodeArtifactRef | null {
   const fileId = firstString(value, ['optApiId']);
@@ -6292,14 +6305,14 @@ function normalizeApiRef(
     fileId,
     fileType: 'api',
     name,
-    fallbackPath: `${module.moduleName}/${name}.api.json`,
+    fallbackPath: `未归类/${name}.api.json`,
     displayPathMap: options.displayPathMap,
   });
   return {
     fileId,
     fileType: 'api',
     name,
-    moduleId: module.moduleId,
+    moduleId: firstString(value, ['moduleId']),
     path,
     ...(firstString(value, ['routeUrl']) ? { routeUrl: firstString(value, ['routeUrl']) } : {}),
     raw: value,
@@ -6308,7 +6321,6 @@ function normalizeApiRef(
 
 function normalizeFlowRef(
   value: Record<string, unknown>,
-  module: LocodeModuleInfo,
   options: { displayPathMap: Map<string, string> },
 ): LocodeArtifactRef | null {
   const fileId = firstString(value, ['flowCode']);
@@ -6318,14 +6330,14 @@ function normalizeFlowRef(
     fileId,
     fileType: 'flow',
     name,
-    fallbackPath: `${module.moduleName}/${name}.flow.json`,
+    fallbackPath: `未归类/${name}.flow.json`,
     displayPathMap: options.displayPathMap,
   });
   return {
     fileId,
     fileType: 'flow',
     name,
-    moduleId: module.moduleId,
+    moduleId: firstString(value, ['moduleId']),
     path,
     raw: value,
   };
@@ -6410,26 +6422,9 @@ function resolveArtifactRefDisplayPath(options: {
 
 function resolveStagedArtifactDisplayPath(
   artifact: Pick<StagedArtifact, 'input' | 'fileId' | 'name'>,
-  modules: LocodeModuleInfo[] | undefined,
+  _modules: LocodeModuleInfo[] | undefined,
 ): string | undefined {
-  const normalizedInputPath = normalizeArtifactDisplayPath(artifact.input.path);
-  if (normalizedInputPath?.path && !shouldUseDefaultDirectory(normalizedInputPath)) {
-    return normalizedInputPath.path;
-  }
-
-  const moduleDirectory = moduleDisplayNameForId(modules, artifact.input.moduleId);
-  if (moduleDirectory) {
-    return `${moduleDirectory}/${artifactFileName(artifact.name, artifact.input.fileType)}`;
-  }
-
-  if (artifact.input.fileType === 'page' || artifact.input.fileType === 'mobile') {
-    const pageModuleDirectory = buildPageModuleNameByPageId(modules ?? []).get(artifact.fileId);
-    if (pageModuleDirectory) {
-      return `${pageModuleDirectory}/${artifactFileName(artifact.name, artifact.input.fileType)}`;
-    }
-  }
-
-  return normalizedInputPath?.path;
+  return normalizeArtifactDisplayPath(artifact.input.path)?.path;
 }
 
 function moduleDisplayNameForId(
@@ -6466,11 +6461,18 @@ function shouldUseDefaultDirectory(
   return normalizedPath.strippedInternalRoot || !hasDirectory;
 }
 
+function isDocumentArtifact(fileType: string): boolean {
+  return fileType === 'md' || fileType === 'db' || fileType === 'document';
+}
+function defaultDocumentType(fileType: string): string | undefined {
+  return fileType === 'md' ? 'requirement' : fileType === 'db' ? 'tableDesign' : undefined;
+}
+
 function artifactFileName(name: string, fileType: LocodeArtifactType): string {
   if (fileType === REACT_PAGE_FILE_TYPE) {
     return `${name}.page.tsx`;
   }
-  return `${name}.${fileType}.json`;
+  return fileType === 'md' ? `${name}.md` : `${name}.${fileType}.json`;
 }
 
 function extractTotalRows(payload: unknown): number | undefined {
@@ -6483,7 +6485,7 @@ function extractTotalRows(payload: unknown): number | undefined {
 }
 
 function artifactIdFromContent(artifact: LocodeArtifactInput): string | undefined {
-  if (!artifact.content) return undefined;
+  if (!artifact.content || isDocumentArtifact(artifact.fileType)) return undefined;
   return firstString(artifact.content, ['id']);
 }
 
@@ -6499,14 +6501,9 @@ function artifactNameFromContent(artifact: LocodeArtifactInput): string | undefi
 function nameFromPath(path: string | undefined): string | undefined {
   return basename(path)
     ?.replace(/\.page\.tsx$/i, '')
-    ?.replace(/\.(?:page|mobile|api|flow)\.json$/i, '')
+    ?.replace(/\.(?:page|mobile|api|flow|db|document)\.json$/i, '')
+    ?.replace(/\.md$/i, '')
     .replace(/\.json$/i, '');
-}
-
-function storageModuleId(applicationId: string, fileType: LocodeArtifactType): string {
-  return fileType === 'flow'
-    ? getLocodeFlowModuleId(applicationId)
-    : getLocodeFileModuleId(applicationId);
 }
 
 function artifactKey(fileType: LocodeArtifactType, fileId: string): string {
@@ -6555,10 +6552,10 @@ function normalizeSharedFileTreeManifestState(
 }
 
 function normalizeSharedFileTreeNode(value: unknown): SharedFileTreeNode[] {
-  if (!isRecord(value)) return [];
+  if (!isRecord(value)) throw new Error('Invalid workspace node');
   const id = firstString(value, ['id']);
   const name = firstString(value, ['name']);
-  if (!id || !name) return [];
+  if (!id || !name) throw new Error('Workspace node requires id and name');
   const parentId = normalizeParentId(value.parentId);
   const createdAt = normalizeTimestamp(value.createdAt) ?? Date.now();
   const updatedAt = normalizeTimestamp(value.updatedAt) ?? createdAt;
@@ -6577,9 +6574,16 @@ function normalizeSharedFileTreeNode(value: unknown): SharedFileTreeNode[] {
     ];
   }
   const fileType = firstString(value, ['fileType']);
-  if (value.type !== 'file' || !isArtifactFileType(fileType)) return [];
+  if (value.type !== 'file' || !isArtifactFileType(fileType))
+    throw new Error('Unsupported workspace node type');
+  const docType = firstString(value, ['docType']) ?? defaultDocumentType(fileType);
+  if (
+    isDocumentArtifact(fileType) &&
+    (!docType || ['workspace', 'applicationMap', 'testStats'].includes(docType))
+  ) {
+    throw new Error('Invalid workspace document type');
+  }
   const remoteId = firstString(value, ['remoteId']) ?? id;
-  const remoteModuleId = firstString(value, ['remoteModuleId']) ?? '';
   const lastUpdateTime = firstString(value, ['lastUpdateTime']);
   const remoteUpdatedAt = normalizeTimestamp(value.remoteUpdatedAt);
   return [
@@ -6587,10 +6591,10 @@ function normalizeSharedFileTreeNode(value: unknown): SharedFileTreeNode[] {
       id,
       type: 'file',
       fileType,
+      ...(docType ? { docType } : {}),
       name,
       parentId,
       remoteId,
-      remoteModuleId,
       createdAt,
       updatedAt,
       ...(sortOrder !== undefined ? { sortOrder } : {}),
@@ -6625,6 +6629,9 @@ function isArtifactFileType(value: unknown): value is LocodeArtifactType {
     value === 'mobile' ||
     value === 'api' ||
     value === 'flow' ||
+    value === 'md' ||
+    value === 'db' ||
+    value === 'document' ||
     value === REACT_PAGE_FILE_TYPE
   );
 }
@@ -6950,8 +6957,8 @@ function planFileOperationIds(
     if (idCount > 0) {
       const ids: string[] = [];
       for (let plannedIndex = 0; plannedIndex < idCount; plannedIndex += 1) {
-        let id = createShortId();
-        while (usedIds.has(id)) id = createShortId();
+        let id = crypto.randomUUID().replace(/-/g, '');
+        while (usedIds.has(id)) id = crypto.randomUUID().replace(/-/g, '');
         usedIds.add(id);
         ids.push(id);
       }
@@ -7335,10 +7342,10 @@ function copySharedNodeSubtree(
       sourceId: node.id,
       type: 'file',
       fileType: node.fileType,
+      ...(node.docType ? { docType: node.docType } : {}),
       name,
       parentId,
       remoteId: id,
-      remoteModuleId: node.remoteModuleId,
       createdAt: options.now,
       updatedAt: options.now,
       ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
@@ -7367,6 +7374,8 @@ function normalizeCopiedFileOperationInput(
   id: string,
   name: string,
 ): Pick<LocodeArtifactInput, 'content' | 'source' | 'codePageUseCase'> {
+  if (fileType === 'md') return { source: read.source ?? '' };
+  if (isDocumentArtifact(fileType)) return { content: structuredClone(read.content ?? {}) };
   if (fileType === REACT_PAGE_FILE_TYPE) {
     return {
       source: read.source ?? '',

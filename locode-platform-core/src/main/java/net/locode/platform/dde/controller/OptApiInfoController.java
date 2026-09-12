@@ -9,6 +9,9 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.application.dto.WorkspaceSyncOperation;
+import org.springframework.transaction.annotation.Transactional;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
@@ -42,6 +45,9 @@ import java.util.Map;
 public class OptApiInfoController extends ResourceBaseController {
 
     @Autowired
+    private WorkspaceSyncManager workspaceSyncManager;
+
+    @Autowired
     private OptApiInfoManager optApiInfoManager;
 
     @Autowired
@@ -49,6 +55,16 @@ public class OptApiInfoController extends ResourceBaseController {
 
     @Autowired
     private ModuleManager moduleManager;
+
+    @GetMapping("/application/{applicationId}/permissions")
+    @WrapUpResponseBody
+    @Operation(summary = "查询应用完整接口权限清单")
+    public JSONArray listPermissionInventory(@PathVariable String applicationId,
+            HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, user.getUserCode());
+        return optApiInfoManager.listPermissionInventory(applicationId);
+    }
 
     @Operation(summary = "获取租户api接口树，用于全局角色定义")
     @GetMapping("/apiTree/{topUnit}")
@@ -102,11 +118,15 @@ public class OptApiInfoController extends ResourceBaseController {
     @RecordOperationLog(content = "创建API：{optApiDraft.optName}", module = "optApi", method = "create", topUnit = "optApiDraft.topUnit")
     public OptApiDraft createOptApiDraft(
             @Parameter(description = "API草稿信息", required = true) @RequestBody OptApiDraft optApiDraft,
+            @RequestParam(required = false) String parentId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         optApiDraft.setCreator(currentUser.getUserCode());
         optApiDraft.setLastUpdator(currentUser.getUserCode());
-        return optApiInfoManager.createOptApiDraft(optApiDraft);
+        WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("create", "api",
+                optApiDraft.getOptApiId(), optApiDraft.getOptName(), optApiDraft);
+        operation.getNode().put("parentId", parentId);
+        return (OptApiDraft) workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(), operation, currentUser);
     }
 
     @Operation(summary = "修改API草稿", description = "更新已有的API草稿")
@@ -120,7 +140,8 @@ public class OptApiInfoController extends ResourceBaseController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         optApiDraft.setLastUpdator(currentUser.getUserCode());
-        return optApiInfoManager.updateOptApiDraft(optApiDraft);
+        return (OptApiDraft) workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(),
+                WorkspaceSyncOperation.artifact("update", "api", optApiDraft.getOptApiId(), optApiDraft.getOptName(), optApiDraft), currentUser);
     }
 
     @Operation(summary = "根据API草稿信息", description = "根据API草稿信息")
@@ -187,7 +208,8 @@ public class OptApiInfoController extends ResourceBaseController {
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("移动API到回收站：" + optApiDraft.getOptName() + "(" + optApiId + ")"));
 
-        optApiInfoManager.moveToRecycleBin(optApiId);
+        workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(),
+                WorkspaceSyncOperation.artifact("delete", "api", optApiId, null, null), currentUser);
     }
 
     @Operation(summary = "从回收站恢复API", description = "从回收站恢复API草稿和已发布信息")
@@ -207,11 +229,13 @@ public class OptApiInfoController extends ResourceBaseController {
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("从回收站恢复API：" + optApiDraft.getOptName() + "(" + optApiId + ")"));
 
-        optApiInfoManager.recoverFromRecycleBin(optApiId);
+        workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(),
+                WorkspaceSyncOperation.artifact("restore", "api", optApiId, null, null), currentUser);
     }
 
     @Operation(summary = "从回收站删除API", description = "永久删除回收站中的API")
     @PostMapping("/clearRecycle")
+    @Transactional
     @WrapUpResponseBody
     public void deleteOptApiFromRecycleBin(@RequestBody JSONArray optApiIds,
             HttpServletRequest  request) {
@@ -223,7 +247,10 @@ public class OptApiInfoController extends ResourceBaseController {
         SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
                 optApiDraft.getApplicationId(), currentUser.getUserCode());
 
-        optApiInfoManager.deleteFromRecycleBin(optApiDraft.getApplicationId(), optApiIdList);
+        for (String id : optApiIdList) {
+            workspaceSyncManager.commitArtifact(optApiDraft.getApplicationId(),
+                    WorkspaceSyncOperation.artifact("purge", "api", id, null, null), currentUser);
+        }
 
         OperationLogCenter.log(OperationLog.create()
             .module("optApi").method("delete")

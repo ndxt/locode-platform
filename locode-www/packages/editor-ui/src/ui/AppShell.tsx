@@ -49,6 +49,7 @@ import type { JobStatusController } from './ApiLogsPanel';
 import { StatusBar } from './StatusBar';
 import { resolvePrimaryPanels, type PrimaryPanelContribution } from './primary-panels';
 import { MarkdownDocumentEditor } from './MarkdownDocumentEditor';
+import { JsonDocumentEditor } from './JsonDocumentEditor';
 import '../styles/editor-ui.css';
 import { startDocumentResize, useResize } from '../hooks/useResize';
 import { useCanvasDocumentContext } from '../hooks/useCanvasDocumentContext';
@@ -4672,6 +4673,13 @@ export function AppShell({
                   document={canvasDocContext.context}
                   isDirty={activeFileTab.isDirty}
                   isGenerating={activeFileTab.isGenerating}
+                  readOnlyReason={activeFileTab.readOnlyReason}
+                />
+              ) : activeFileTab?.fileType === 'document' ? (
+                <JsonDocumentEditor
+                  key={activeFileTab.fileId}
+                  content={canvasRendererContent}
+                  document={canvasDocContext.context}
                   readOnlyReason={activeFileTab.readOnlyReason}
                 />
               ) : activeCanvasRenderer ? (

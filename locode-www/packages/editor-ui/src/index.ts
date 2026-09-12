@@ -65,3 +65,6 @@ export * from './diagnostics/semanticDiagnosticProvider';
 export * from './diagnostics/componentDataBindingChecker';
 export * from './diagnostics/cross-file-schema-resolver';
 export * from './diagnostics/diagnostic-serializer';
+
+export { connectDebugWorkspace } from './store/debug-data-lifecycle';
+export { getDebugFileGeneration, isDebugGenerationCurrent } from './store/debug-data-budget';

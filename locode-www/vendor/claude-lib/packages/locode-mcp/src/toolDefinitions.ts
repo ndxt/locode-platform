@@ -388,7 +388,7 @@ const LOCODE_BASE_TOOLS: Array<{
             lifecycleId: { type: 'string', minLength: 1 }, transitionId: { type: 'string', minLength: 1 },
             applicantProperty: { type: 'string', minLength: 1 }, reviewerUserCode: { type: 'string', minLength: 1 },
             flowCode: { type: 'string', minLength: 1 }, nodeCode: { type: 'string', minLength: 1 },
-            approvalResult: { enum: ['agree', 'reject'] },
+            approvalResult: { type: 'string', enum: ['agree', 'reject'] },
             binding: { type: 'object', properties: {
               serviceId: { type: 'string', minLength: 1 }, tableId: { type: 'string', minLength: 1 },
               tableName: { type: 'string', pattern: '^[a-zA-Z_][a-zA-Z0-9_]*$' },
@@ -999,7 +999,10 @@ const LOCODE_BASE_TOOLS: Array<{
       properties: {
         fileId: { type: 'string' },
         path: { type: 'string' },
-        fileType: { type: 'string', enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
+        fileType: {
+          type: 'string',
+          enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'document'],
+        },
       },
       additionalProperties: false,
     },
@@ -1012,7 +1015,10 @@ const LOCODE_BASE_TOOLS: Array<{
       type: 'object',
       properties: {
         query: { type: 'string' },
-        fileType: { type: 'string', enum: ['page', 'mobile', 'api', 'flow', 'react-page'] },
+        fileType: {
+          type: 'string',
+          enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'document'],
+        },
         limit: { type: 'number' },
       },
       additionalProperties: false,
@@ -1487,11 +1493,12 @@ function artifactBatchInputSchema(): ToolInputSchema {
           properties: {
             fileType: {
               type: 'string',
-              enum: ['page', 'mobile', 'api', 'flow', 'react-page'],
+              enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'document'],
             },
             fileId: { type: 'string' },
             name: { type: 'string' },
             moduleId: { type: 'string' },
+            docType: { type: 'string' },
             path: { type: 'string' },
             content: { type: 'object' },
             source: { type: 'string' },
@@ -1517,7 +1524,7 @@ function artifactBatchInputSchema(): ToolInputSchema {
             },
             {
               if: {
-                properties: { fileType: { const: 'react-page' } },
+                properties: { fileType: { type: 'string', enum: ['react-page', 'md'] } },
                 required: ['fileType'],
               },
               then: { required: ['source'] },

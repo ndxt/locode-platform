@@ -27,11 +27,11 @@ describe('permission backend state', () => {
         roleCode: 'reader',
         fingerprint: 'fp-1',
         powers: [
-          { optApiId: 'api-all', optScopeCodes: 'all' },
-          { optApiId: 'api-filtered', optScopeCodes: 'scope-a, scope-b' },
-          { optApiId: 'api-single', optScopeCodes: 'scope-a' },
-          { optApiId: 'api-empty', optScopeCodes: '' },
-          { optApiId: 'api-null', optScopeCodes: null },
+          { powerType: 'A', optApiId: 'api-all', optScopeCodes: 'all' },
+          { powerType: 'A', optApiId: 'api-filtered', optScopeCodes: 'scope-a, scope-b' },
+          { powerType: 'A', optApiId: 'api-single', optScopeCodes: 'scope-a' },
+          { powerType: 'A', optApiId: 'api-empty', optScopeCodes: '' },
+          { powerType: 'A', optApiId: 'api-null', optScopeCodes: null },
         ],
       },
       'fallback',
@@ -40,6 +40,7 @@ describe('permission backend state', () => {
     expect(state).toEqual({
       roleCode: 'reader',
       fingerprint: 'fp-1',
+      menuIds: [],
       apiIds: ['api-all', 'api-filtered', 'api-single', 'api-empty', 'api-null'],
       scopes: [
         { roleId: 'reader', apiId: 'api-all', mode: 'all', scopeCodes: [], rawScopeCodes: 'all' },
@@ -86,8 +87,8 @@ describe('permission backend state', () => {
           roleCode: 'reader',
           fingerprint: 'fp-current',
           powers: [
-            { optApiId: 'api-1', optScopeCodes: 'all' },
-            { optApiId: 'api-not-in-workspace', optScopeCodes: 'scope-old' },
+            { powerType: 'A', optApiId: 'api-1', optScopeCodes: 'all' },
+            { powerType: 'A', optApiId: 'api-not-in-workspace', optScopeCodes: 'scope-old' },
           ],
         };
       }
@@ -181,9 +182,7 @@ describe('permission backend state', () => {
     expect(getPermissionStateSnapshot().dataScopeOptions).toEqual([]);
 
     // 模拟数据范围定义页新建了一条记录后强制刷新共享选项
-    scopeRows = [
-      { optScopeCode: 'scope-test', scopeName: 'test', moduleId: 'module-dashboard' },
-    ];
+    scopeRows = [{ optScopeCode: 'scope-test', scopeName: 'test', moduleId: 'module-dashboard' }];
     await refreshDataScopeOptions(context);
     expect(getPermissionStateSnapshot().dataScopeOptions).toEqual([]);
 

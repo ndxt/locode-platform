@@ -1,0 +1,511 @@
+{
+  "defaults": {
+    "taskType": "G",
+    "routeUrl": "/",
+    "requestBodyType": "obj",
+    "exitWhenError": false,
+    "logLevel": 1
+  },
+  "contracts": {
+    "start": {
+      "input": "input",
+      "output": "request",
+      "backendType": "start"
+    },
+    "end": {
+      "input": "result",
+      "output": "output",
+      "backendType": "results"
+    },
+    "sql-query": {
+      "input": "params",
+      "output": "rows",
+      "backendType": "sqlQuery"
+    },
+    "branch": {
+      "input": "condition",
+      "output": "true",
+      "backendType": "branch"
+    },
+    "loop-start": {
+      "input": "items",
+      "output": "item",
+      "backendType": "cycle"
+    },
+    "loop-end": {
+      "input": "input",
+      "output": "output",
+      "backendType": "finishCycle"
+    },
+    "loop-break": {
+      "input": "input",
+      "output": "output",
+      "backendType": "jumpCycle"
+    },
+    "loop-continue": {
+      "input": "input",
+      "output": "output",
+      "backendType": "jumpCycle"
+    },
+    "query": {
+      "input": "params",
+      "output": "result",
+      "backendType": "query"
+    },
+    "update": {
+      "input": "data",
+      "output": "result",
+      "backendType": "update"
+    },
+    "sql-run": {
+      "input": "params",
+      "output": "result",
+      "backendType": "sqlRun"
+    },
+    "sql-analyze": {
+      "input": "params",
+      "output": "result",
+      "backendType": "sqlAnalyze"
+    },
+    "schema-inspect": {
+      "input": "params",
+      "output": "result",
+      "backendType": "schemaInspect"
+    },
+    "record-match": {
+      "input": "left",
+      "output": "matched",
+      "backendType": "recordMatch"
+    },
+    "job-context": {
+      "input": "params",
+      "output": "value",
+      "backendType": "jobContext"
+    },
+    "job-submit": {
+      "input": "params",
+      "output": "run",
+      "backendType": "jobSubmit"
+    },
+    "job-dependency": {
+      "input": "params",
+      "output": "dependency",
+      "backendType": "jobDependency"
+    },
+    "job-run-query": {
+      "input": "params",
+      "output": "runs",
+      "backendType": "jobRunQuery"
+    },
+    "job-run-control": {
+      "input": "params",
+      "output": "result",
+      "backendType": "jobRunControl"
+    },
+    "sql-write": {
+      "input": "data",
+      "output": "result",
+      "backendType": "sqlWrite"
+    },
+    "commit": {
+      "input": "input",
+      "output": "output",
+      "backendType": "commit"
+    },
+    "http": {
+      "input": "request",
+      "output": "response",
+      "backendType": "http"
+    },
+    "htmlParse": {
+      "input": "html",
+      "output": "rows",
+      "backendType": "htmlParse"
+    },
+    "call-module": {
+      "input": "params",
+      "output": "result",
+      "backendType": "callModule"
+    },
+    "define-data": {
+      "input": "input",
+      "output": "output",
+      "backendType": "defineData"
+    },
+    "map": {
+      "input": "input",
+      "output": "output",
+      "backendType": "map"
+    },
+    "filter": {
+      "input": "input",
+      "output": "output",
+      "backendType": "filter"
+    },
+    "append": {
+      "input": "input",
+      "output": "output",
+      "backendType": "append"
+    },
+    "desensitize": {
+      "input": "input",
+      "output": "output",
+      "backendType": "desensitize"
+    },
+    "assignment": {
+      "input": "input",
+      "output": "output",
+      "backendType": "assignment"
+    },
+    "check": {
+      "input": "input",
+      "output": "output",
+      "backendType": "check"
+    },
+    "stat": {
+      "input": "input",
+      "output": "output",
+      "backendType": "stat"
+    },
+    "inter-line": {
+      "input": "input",
+      "output": "output",
+      "backendType": "interLine"
+    },
+    "cross-table": {
+      "input": "input",
+      "output": "output",
+      "backendType": "crossTable"
+    },
+    "sort": {
+      "input": "input",
+      "output": "output",
+      "backendType": "sort"
+    },
+    "sort-as-tree": {
+      "input": "input",
+      "output": "output",
+      "backendType": "sortAsTree"
+    },
+    "to-tree": {
+      "input": "input",
+      "output": "output",
+      "backendType": "toTree"
+    },
+    "join": {
+      "input": "left",
+      "output": "output",
+      "backendType": "join"
+    },
+    "union": {
+      "input": "left",
+      "output": "output",
+      "backendType": "union"
+    },
+    "intersect": {
+      "input": "left",
+      "output": "output",
+      "backendType": "intersect"
+    },
+    "minus": {
+      "input": "main",
+      "output": "output",
+      "backendType": "minus"
+    },
+    "compare": {
+      "input": "old",
+      "output": "output",
+      "backendType": "compare"
+    },
+    "script": {
+      "input": "input",
+      "output": "output",
+      "backendType": "script"
+    },
+    "encrypt": {
+      "input": "input",
+      "output": "output",
+      "backendType": "encrypt"
+    },
+    "decipher": {
+      "input": "input",
+      "output": "output",
+      "backendType": "decipher"
+    },
+    "signature": {
+      "input": "input",
+      "output": "output",
+      "backendType": "signature"
+    },
+    "es-query": {
+      "input": "params",
+      "output": "result",
+      "backendType": "esQuery"
+    },
+    "es-write": {
+      "input": "data",
+      "output": "result",
+      "backendType": "esWrite"
+    },
+    "redis-read": {
+      "input": "key",
+      "output": "value",
+      "backendType": "redisRead"
+    },
+    "redis-write": {
+      "input": "data",
+      "output": "result",
+      "backendType": "redisWrite"
+    },
+    "excel-in": {
+      "input": "file",
+      "output": "data",
+      "backendType": "excelIn"
+    },
+    "excel-out": {
+      "input": "data",
+      "output": "file",
+      "backendType": "excelOut"
+    },
+    "zip": {
+      "input": "input",
+      "output": "output",
+      "backendType": "zip"
+    },
+    "report": {
+      "input": "data",
+      "output": "file",
+      "backendType": "report"
+    },
+    "mark-shade": {
+      "input": "input",
+      "output": "output",
+      "backendType": "markShade"
+    },
+    "qr-code": {
+      "input": "data",
+      "output": "image",
+      "backendType": "qrCode"
+    },
+    "file-load": {
+      "input": "file",
+      "output": "content",
+      "backendType": "fileLoad"
+    },
+    "file-save": {
+      "input": "file",
+      "output": "result",
+      "backendType": "fileSave"
+    },
+    "file-delete": {
+      "input": "file",
+      "output": "result",
+      "backendType": "fileDelete"
+    },
+    "file-auth": {
+      "input": "file",
+      "output": "result",
+      "backendType": "fileAuth"
+    },
+    "chart-image": {
+      "input": "data",
+      "output": "image",
+      "backendType": "chartImage"
+    },
+    "to-pdf": {
+      "input": "file",
+      "output": "pdf",
+      "backendType": "toPdf"
+    },
+    "ftp-upload": {
+      "input": "file",
+      "output": "result",
+      "backendType": "ftpUpload"
+    },
+    "ftp-download": {
+      "input": "path",
+      "output": "file",
+      "backendType": "ftpDownload"
+    },
+    "file-check": {
+      "input": "file",
+      "output": "result",
+      "backendType": "fileCheck"
+    },
+    "file-merge": {
+      "input": "files",
+      "output": "file",
+      "backendType": "fileMerge"
+    },
+    "csv-read": {
+      "input": "file",
+      "output": "data",
+      "backendType": "csvRead"
+    },
+    "csv-write": {
+      "input": "data",
+      "output": "file",
+      "backendType": "csvWrite"
+    },
+    "obj-read": {
+      "input": "file",
+      "output": "object",
+      "backendType": "objRead"
+    },
+    "obj-write": {
+      "input": "object",
+      "output": "file",
+      "backendType": "objWrite"
+    },
+    "sqlite-out": {
+      "input": "data",
+      "output": "result",
+      "backendType": "sqliteOut"
+    },
+    "sqlite-in": {
+      "input": "params",
+      "output": "data",
+      "backendType": "sqliteIn"
+    },
+    "create-flow": {
+      "input": "params",
+      "output": "flowId",
+      "backendType": "createFlow"
+    },
+    "submit-flow": {
+      "input": "flowId",
+      "output": "result",
+      "backendType": "submitFlow"
+    },
+    "task-list": {
+      "input": "params",
+      "output": "tasks",
+      "backendType": "taskList"
+    },
+    "task-manager": {
+      "input": "task",
+      "output": "result",
+      "backendType": "taskManager"
+    },
+    "flow-runtime": {
+      "input": "flowId",
+      "output": "result",
+      "backendType": "flowRuntime"
+    },
+    "flow-status": {
+      "input": "flowId",
+      "output": "status",
+      "backendType": "flowStatus"
+    },
+    "flow-dispatch": {
+      "input": "flowId",
+      "output": "result",
+      "backendType": "flowDispatch"
+    },
+    "flow-script": {
+      "input": "input",
+      "output": "output",
+      "backendType": "flowScript"
+    },
+    "flow-query": {
+      "input": "params",
+      "output": "records",
+      "backendType": "flowQuery"
+    },
+    "flow-stats": {
+      "input": "params",
+      "output": "stats",
+      "backendType": "flowStats"
+    },
+    "view-flow": {
+      "input": "flowId",
+      "output": "view",
+      "backendType": "viewFlow"
+    },
+    "unit-filter": {
+      "input": "params",
+      "output": "units",
+      "backendType": "unitFilter"
+    },
+    "user-filter": {
+      "input": "params",
+      "output": "users",
+      "backendType": "userFilter"
+    },
+    "user-manager": {
+      "input": "user",
+      "output": "result",
+      "backendType": "userManager"
+    },
+    "unit-manager": {
+      "input": "unit",
+      "output": "result",
+      "backendType": "unitManager"
+    },
+    "user-role-m": {
+      "input": "data",
+      "output": "result",
+      "backendType": "userRoleM"
+    },
+    "user-unit-m": {
+      "input": "data",
+      "output": "result",
+      "backendType": "userUnitM"
+    },
+    "user-role-q": {
+      "input": "params",
+      "output": "roles",
+      "backendType": "userRoleQ"
+    },
+    "user-unit-q": {
+      "input": "params",
+      "output": "units",
+      "backendType": "userUnitQ"
+    },
+    "dictionary": {
+      "input": "params",
+      "output": "data",
+      "backendType": "dictionary"
+    },
+    "notice": {
+      "input": "notice",
+      "output": "result",
+      "backendType": "notice"
+    },
+    "log-write": {
+      "input": "log",
+      "output": "result",
+      "backendType": "logWrite"
+    },
+    "log-query": {
+      "input": "params",
+      "output": "logs",
+      "backendType": "logQuery"
+    },
+    "serial-number": {
+      "input": "params",
+      "output": "serialNo",
+      "backendType": "serialNumber"
+    },
+    "session-data": {
+      "input": "data",
+      "output": "result",
+      "backendType": "sessionData"
+    },
+    "work-calendar": {
+      "input": "params",
+      "output": "calendar",
+      "backendType": "workCalendar"
+    },
+    "metadata": {
+      "input": "input",
+      "output": "metadata",
+      "backendType": "metadata"
+    },
+    "data-definition": {
+      "input": "input",
+      "output": "output",
+      "backendType": "dataDefinition"
+    }
+  }
+}

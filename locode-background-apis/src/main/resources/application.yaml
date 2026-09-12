@@ -144,6 +144,7 @@ framework:
       - "${LOCODE_PUBLIC_ORIGIN:https://cloud.centit.com}"
       - "http://localhost:*"
       - "http://127.0.0.1:*"
+      - "http://192.168.133.23:*"   # 局域网开发机，供其它机器经 Vite 代理访问
     allowed-methods: GET,POST,PUT,DELETE,OPTIONS
     allowed-headers: "*"
     allow-credentials: true

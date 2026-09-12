@@ -2810,6 +2810,7 @@ function PreviewShellAppContent({
   );
 
   const plugins = usePreviewPlugins({
+    workspaceProjectId,
     appMode,
     previewT: previewT as (...args: any[]) => string,
     filesT: filesT as (...args: any[]) => string,

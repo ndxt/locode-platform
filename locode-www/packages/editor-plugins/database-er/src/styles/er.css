@@ -2972,6 +2972,14 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   padding: 6px 6px 8px;
   border-bottom: 1px solid var(--color-border);
 }
+
+.database-sidebar__group-label {
+  padding: 4px 7px 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--color-text-muted);
+  user-select: none;
+}
 .database-sidebar__resource-item {
   display: flex;
   align-items: center;

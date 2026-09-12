@@ -7,4 +7,5 @@ public interface ApplicationDocumentWriteGuard {
     boolean supports(String docType);
     String beforeWrite(ApplicationDocument current, String content, String userCode);
     void beforeDelete(ApplicationDocument current);
+    default void beforeRestore(ApplicationDocument current) { beforeDelete(current); }
 }

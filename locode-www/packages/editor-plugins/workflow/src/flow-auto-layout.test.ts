@@ -578,7 +578,7 @@ describe('workflow auto layout', () => {
     ]);
   });
 
-  it('keeps frontend ports out of backend payload', () => {
+  it('persists frontend ports into the backend payload', () => {
     const document = createLinearDocument();
     document.nodes[0]!.ports = [
       {
@@ -592,7 +592,15 @@ describe('workflow auto layout', () => {
 
     const backendPayload = flowDocumentToBackendFormat(document);
 
-    expect(JSON.stringify(backendPayload)).not.toContain('ports');
+    expect(backendPayload.nodeList[0]?.ports).toEqual([
+      {
+        id: 'source:edge-1',
+        kind: 'source',
+        side: 'bottom',
+        offset: 0.5,
+        mode: 'auto',
+      },
+    ]);
     expect(backendPayload.nodeList[0]?.nodeId).toBe('start-1');
   });
 

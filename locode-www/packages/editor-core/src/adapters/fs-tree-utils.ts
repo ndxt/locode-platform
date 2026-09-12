@@ -1,6 +1,7 @@
 import type { FSNodeMetadata, FSTreeNode } from './file-storage';
 
 interface InternalTreeNode {
+  docType?: string | undefined;
   id: string;
   name: string;
   type: 'file' | 'directory';
@@ -28,6 +29,7 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
   for (const meta of nodes) {
     const treeNode: InternalTreeNode = {
       id: meta.id,
+      ...(meta.docType ? { docType: meta.docType } : {}),
       name: meta.name,
       type: meta.type,
       path: meta.path,

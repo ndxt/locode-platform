@@ -1,3 +1,10 @@
+import { captureDebugValue, DEBUG_DATA_LIMITS } from '@shenbi/engine';
+import {
+  isDebugGenerationCurrent,
+  trimDebugEntries,
+  enforceDebugBudget,
+  registerDebugBudgetSource,
+} from './debug-data-budget';
 import { create } from 'zustand';
 import {
   createRuntimeDebugRequestId,
@@ -14,6 +21,8 @@ export interface RuntimeLogFileContext {
 }
 
 export interface RuntimeRequestLogEntry {
+  estimatedBytes?: number;
+  truncated?: boolean;
   requestId: string;
   source: RuntimeDebugSource;
   phase: 'running' | 'success' | 'error';
@@ -43,6 +52,7 @@ interface RuntimeLogStoreState {
     fileId: string,
     result: GatewayExecutionResult,
     request?: RuntimeDebugRequestInfo,
+    generation?: unknown,
   ) => void;
   clearFileLogs: (fileId: string) => void;
   clearAllLogs: () => void;
@@ -61,6 +71,13 @@ function applyDebugEventToFileState(
   event: RuntimeDebugEvent,
   nextErrorToken: number,
 ): { next: RuntimeLogFileState; nextErrorToken: number } {
+  const captured = captureDebugValue({
+    request: event.request,
+    response: event.response,
+    error: event.error,
+    traceLogs: event.traceLogs,
+  });
+  const details = captured.value;
   const entries = current.entries.slice();
   const index = entries.findIndex((entry) => entry.requestId === event.requestId);
 
@@ -70,7 +87,9 @@ function applyDebugEventToFileState(
       source: event.source,
       phase: 'running',
       startedAt: event.timestamp,
-      request: event.request,
+      request: details.request ?? {},
+      estimatedBytes: captured.estimatedBytes,
+      truncated: captured.truncated,
     };
     if (index >= 0) {
       entries[index] = startEntry;
@@ -80,7 +99,7 @@ function applyDebugEventToFileState(
     return {
       next: {
         ...current,
-        entries,
+        entries: trimDebugEntries(entries, DEBUG_DATA_LIMITS.logCount, DEBUG_DATA_LIMITS.logBytes),
         runningCount: current.runningCount + 1,
       },
       nextErrorToken,
@@ -88,9 +107,12 @@ function applyDebugEventToFileState(
   }
 
   const phase: RuntimeRequestLogEntry['phase'] = event.phase === 'error' ? 'error' : 'success';
-  const resolvedStartAt = index >= 0
-    ? entries[index]!.startedAt
-    : (event.duration !== undefined ? event.timestamp - event.duration : event.timestamp);
+  const resolvedStartAt =
+    index >= 0
+      ? entries[index]!.startedAt
+      : event.duration !== undefined
+        ? event.timestamp - event.duration
+        : event.timestamp;
   const completedEntry: RuntimeRequestLogEntry = {
     requestId: event.requestId,
     source: event.source,
@@ -99,10 +121,12 @@ function applyDebugEventToFileState(
     endedAt: event.timestamp,
     ...(event.duration !== undefined ? { duration: event.duration } : {}),
     ...(event.status !== undefined ? { status: event.status } : {}),
-    request: event.request,
-    ...(event.response !== undefined ? { response: event.response } : {}),
-    ...(event.error !== undefined ? { error: event.error } : {}),
-    ...(event.traceLogs ? { traceLogs: event.traceLogs } : {}),
+    request: details.request ?? {},
+    estimatedBytes: captured.estimatedBytes,
+    truncated: captured.truncated,
+    ...(event.response !== undefined ? { response: details.response } : {}),
+    ...(event.error !== undefined ? { error: details.error } : {}),
+    ...(event.traceLogs ? { traceLogs: details.traceLogs } : {}),
   };
   if (index >= 0) {
     entries[index] = completedEntry;
@@ -129,7 +153,7 @@ function applyDebugEventToFileState(
   return {
     next: {
       ...current,
-      entries,
+      entries: trimDebugEntries(entries, DEBUG_DATA_LIMITS.logCount, DEBUG_DATA_LIMITS.logBytes),
       runningCount,
       latestErrorToken,
     },
@@ -142,60 +166,95 @@ export const useRuntimeLogStore = create<RuntimeLogStoreState>((set) => ({
   files: {},
   nextErrorToken: 1,
   setActiveFile: (file) => set({ activeFile: file }),
-  recordDebugEvent: (fileId, event) => set((state) => {
-    const current = state.files[fileId] ?? createEmptyFileState();
-    const result = applyDebugEventToFileState(current, event, state.nextErrorToken);
-    return {
-      files: {
-        ...state.files,
-        [fileId]: result.next,
-      },
-      nextErrorToken: result.nextErrorToken,
-    };
-  }),
-  recordGatewayExecutionResult: (fileId, result, request) => set((state) => {
-    const requestId = createRuntimeDebugRequestId('callGateway');
-    const endedAt = Date.now();
-    const startedAt = endedAt - Math.max(0, result.duration);
-    const current = state.files[fileId] ?? createEmptyFileState();
+  recordDebugEvent: (fileId, event) =>
+    set((state) => {
+      if (!isDebugGenerationCurrent(fileId)) return state;
+      const current = state.files[fileId] ?? createEmptyFileState();
+      const result = applyDebugEventToFileState(current, event, state.nextErrorToken);
+      return {
+        files: {
+          ...state.files,
+          [fileId]: result.next,
+        },
+        nextErrorToken: result.nextErrorToken,
+      };
+    }),
+  recordGatewayExecutionResult: (fileId, result, request, generation) =>
+    set((state) => {
+      if (!isDebugGenerationCurrent(fileId, generation)) return state;
+      const requestId = createRuntimeDebugRequestId('callGateway');
+      const endedAt = Date.now();
+      const startedAt = endedAt - Math.max(0, result.duration);
+      const current = state.files[fileId] ?? createEmptyFileState();
 
-    let nextFile = applyDebugEventToFileState(current, {
-      source: 'callGateway',
-      phase: 'start',
-      requestId,
-      timestamp: startedAt,
-      request: request ?? {},
-    }, state.nextErrorToken);
+      let nextFile = applyDebugEventToFileState(
+        current,
+        {
+          source: 'callGateway',
+          phase: 'start',
+          requestId,
+          timestamp: startedAt,
+          request: request ?? {},
+        },
+        state.nextErrorToken,
+      );
 
-    const phase = result.error ? 'error' : 'success';
-    nextFile = applyDebugEventToFileState(nextFile.next, {
-      source: 'callGateway',
-      phase,
-      requestId,
-      timestamp: endedAt,
-      duration: result.duration,
-      status: result.status,
-      request: request ?? {},
-      response: result.data,
-      ...(result.error ? { error: result.error } : {}),
-      traceLogs: result.logs,
-    }, nextFile.nextErrorToken);
+      const phase = result.error ? 'error' : 'success';
+      nextFile = applyDebugEventToFileState(
+        nextFile.next,
+        {
+          source: 'callGateway',
+          phase,
+          requestId,
+          timestamp: endedAt,
+          duration: result.duration,
+          status: result.status,
+          request: request ?? {},
+          response: result.data,
+          ...(result.error ? { error: result.error } : {}),
+          traceLogs: result.logs,
+        },
+        nextFile.nextErrorToken,
+      );
 
-    return {
-      files: {
-        ...state.files,
-        [fileId]: nextFile.next,
-      },
-      nextErrorToken: nextFile.nextErrorToken,
-    };
-  }),
-  clearFileLogs: (fileId) => set((state) => {
-    if (!state.files[fileId]) {
-      return state;
-    }
-    const nextFiles = { ...state.files };
-    delete nextFiles[fileId];
-    return { files: nextFiles };
-  }),
+      return {
+        files: {
+          ...state.files,
+          [fileId]: nextFile.next,
+        },
+        nextErrorToken: nextFile.nextErrorToken,
+      };
+    }),
+  clearFileLogs: (fileId) =>
+    set((state) => {
+      if (!state.files[fileId]) {
+        return state;
+      }
+      const nextFiles = { ...state.files };
+      delete nextFiles[fileId];
+      return { files: nextFiles };
+    }),
   clearAllLogs: () => set({ files: {} }),
 }));
+
+registerDebugBudgetSource(() =>
+  Object.entries(useRuntimeLogStore.getState().files).flatMap(([fileId, file]) =>
+    file.entries.map((entry) => ({
+      bytes: entry.estimatedBytes ?? 0,
+      timestamp: entry.startedAt,
+      remove: () =>
+        useRuntimeLogStore.setState((state) => ({
+          files: {
+            ...state.files,
+            [fileId]: {
+              ...state.files[fileId]!,
+              entries: state.files[fileId]!.entries.filter(
+                (item) => item.requestId !== entry.requestId,
+              ),
+            },
+          },
+        })),
+    })),
+  ),
+);
+useRuntimeLogStore.subscribe(enforceDebugBudget);

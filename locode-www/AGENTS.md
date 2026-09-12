@@ -286,7 +286,6 @@ pnpm test:plugin-context-boundaries
 - `apps/locode-shell/src/locode/application.ts`
   - Application/module helpers including module list loading and hidden file-module initialization.
   - Start here when requests hit `/app/module/list/*` or module bootstrap behavior is involved.
-- `apps/locode-shell/src/locode/backend-vfs.ts`
   - Alternative backend-facing VFS implementation with eager tree reloads.
   - Useful for understanding server-backed tree reads, rename/move/delete behavior, and shell-only resource operations.
 - `apps/locode-shell/src/locode/client.ts`

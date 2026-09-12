@@ -600,7 +600,7 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     id: 'shenbi.plugin.gateway',
     order: 50,
     when: () => true,
-    create: () => createGatewayPlugin(),
+    create: (context) => createGatewayPlugin(context.gatewayHistoryStore),
   },
   {
     id: 'shenbi.plugin.workflow',

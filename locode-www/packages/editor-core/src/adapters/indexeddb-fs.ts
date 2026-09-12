@@ -1,14 +1,3 @@
-import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
-import { FILE_TYPE_EXTENSIONS as EXTENSIONS } from './file-storage';
-import type {
-  CopyNodeOptions,
-  CopyNodeResult,
-  CreateDirectoryOptions,
-  CreateFileOptions,
-  DeleteNodesResult,
-  VirtualFileSystemAdapter,
-  WorkspaceTrackedMutationOptions,
-} from './virtual-fs';
 import type {
   VersionedFileContent,
   WorkspaceConflictRecord,
@@ -23,6 +12,23 @@ import type {
   WorkspaceSnapshot,
   WorkspaceSyncPersistenceCapability,
 } from '../workspace-sync';
+import {
+  conflictMetadata,
+  outboxMetadata,
+  type WorkspaceConflictMetadata,
+  type WorkspaceOutboxMetadata,
+} from '../workspace-sync';
+import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
+import { FILE_TYPE_EXTENSIONS as EXTENSIONS } from './file-storage';
+import type {
+  CopyNodeOptions,
+  CopyNodeResult,
+  CreateDirectoryOptions,
+  CreateFileOptions,
+  DeleteNodesResult,
+  VirtualFileSystemAdapter,
+  WorkspaceTrackedMutationOptions,
+} from './virtual-fs';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -118,7 +124,9 @@ function collectNodeSubtree(nodes: FSNodeMetadata[], rootId: string): FSNodeMeta
   return result;
 }
 
-const DB_VERSION = 2;
+const DB_VERSION = 3;
+const OUTBOX_METADATA_STORE = 'fs_outbox_metadata';
+const CONFLICT_METADATA_STORE = 'fs_conflict_metadata';
 const SYNC_STATE_STORE = 'fs_sync_state';
 const SYNC_BASE_STORE = 'fs_sync_base';
 const OUTBOX_STORE = 'fs_outbox';
@@ -139,9 +147,46 @@ const ALL_STORE_NAMES = [
   CONFLICT_STORE,
   WORKSPACE_META_STORE,
   SEARCH_INDEX_STORE,
+  OUTBOX_METADATA_STORE,
+  CONFLICT_METADATA_STORE,
 ] as const;
 
+async function readCursorBatch(
+  db: IDBDatabase,
+  storeName: string,
+  after?: IDBValidKey,
+): Promise<Array<{ key: IDBValidKey; value: unknown }>> {
+  return await tx(
+    db,
+    storeName,
+    'readonly',
+    (transaction) =>
+      new Promise((resolve, reject) => {
+        const batch: Array<{ key: IDBValidKey; value: unknown }> = [];
+        const request = transaction
+          .objectStore(storeName)
+          .openCursor(after === undefined ? undefined : IDBKeyRange.lowerBound(after, true));
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (!cursor) {
+            resolve(batch);
+            return;
+          }
+          batch.push({ key: cursor.primaryKey, value: cursor.value });
+          if (batch.length === 100) resolve(batch);
+          else cursor.continue();
+        };
+        request.onerror = () => reject(request.error);
+      }),
+  );
+}
+
 export interface IndexedDBFileSystemAdapterOptions {
+  /** Optional host-owned digest format migration; runs in bounded cursor transactions. */
+  syncDigestMigration?: {
+    version: string;
+    normalize: (value: string | undefined) => string | undefined;
+  };
   /** Tenant/user scope. It is hashed before becoming part of the browser database name. */
   scopeKey?: string | undefined;
 }
@@ -234,6 +279,9 @@ function openDB(name: string, version = DB_VERSION): Promise<IDBDatabase> {
     const request = indexedDB.open(name, version);
     request.onupgradeneeded = () => {
       const db = request.result;
+      for (const name of [OUTBOX_METADATA_STORE, CONFLICT_METADATA_STORE]) {
+        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, { keyPath: 'id' });
+      }
       if (!db.objectStoreNames.contains('fs_nodes')) {
         const nodeStore = db.createObjectStore('fs_nodes', { keyPath: 'id' });
         nodeStore.createIndex('by-parent', 'parentId', { unique: false });
@@ -284,7 +332,10 @@ function tx<T>(
   fn: (tx: IDBTransaction) => IDBRequest<T> | Promise<T>,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
-    const transaction = db.transaction(storeNames, mode);
+    const transaction = db.transaction(
+      [...new Set(typeof storeNames === 'string' ? [storeNames] : storeNames)],
+      mode,
+    );
     let result: T;
     let resolved = false;
 
@@ -431,9 +482,19 @@ export class IndexedDBFileSystemAdapter
     const cached = this.dbCache.get(name);
     if (cached) return await cached;
     const promise = openDB(name)
-      .then((db) => {
+      .then(async (db) => {
         this.dbInstances.add(db);
-        return db;
+        try {
+          if (this.options.scopeKey?.trim())
+            await this.ensureScopeIdentity(db, this.options.scopeKey.trim());
+          await this.compactSyncDigests(db);
+          await this.projectDerivedMetadata(db);
+          return db;
+        } catch (error) {
+          db.close();
+          this.dbInstances.delete(db);
+          throw error;
+        }
       })
       .catch((error) => {
         this.dbCache.delete(name);
@@ -441,6 +502,162 @@ export class IndexedDBFileSystemAdapter
       });
     this.dbCache.set(name, promise);
     return await promise;
+  }
+
+  private async projectDerivedMetadata(db: IDBDatabase): Promise<void> {
+    for (const source of [OUTBOX_STORE, CONFLICT_STORE, 'fs_nodes']) {
+      const key = `derived-metadata:v1:${source}`;
+      let done = false;
+      while (!done) {
+        await tx<void>(
+          db,
+          [
+            source,
+            WORKSPACE_META_STORE,
+            OUTBOX_METADATA_STORE,
+            CONFLICT_METADATA_STORE,
+            'fs_content',
+          ],
+          'readwrite',
+          (transaction) =>
+            new Promise<void>((resolve, reject) => {
+              const meta = transaction.objectStore(WORKSPACE_META_STORE);
+              const progress = meta.get(key);
+              progress.onerror = () => reject(progress.error);
+              progress.onsuccess = () => {
+                const saved = progress.result?.value as
+                  | { done?: boolean; lastKey?: IDBValidKey }
+                  | undefined;
+                if (saved?.done) {
+                  done = true;
+                  resolve();
+                  return;
+                }
+                const request = transaction
+                  .objectStore(source)
+                  .openCursor(
+                    saved?.lastKey !== undefined
+                      ? IDBKeyRange.lowerBound(saved.lastKey, true)
+                      : undefined,
+                  );
+                let count = 0;
+                request.onerror = () => reject(request.error);
+                request.onsuccess = () => {
+                  const cursor = request.result;
+                  if (!cursor) {
+                    done = true;
+                    meta.put({ key, value: { done: true }, updatedAt: Date.now() });
+                    resolve();
+                    return;
+                  }
+                  void (async () => {
+                    if (source === OUTBOX_STORE)
+                      transaction
+                        .objectStore(OUTBOX_METADATA_STORE)
+                        .put(outboxMetadata(cursor.value));
+                    else if (source === CONFLICT_STORE)
+                      transaction
+                        .objectStore(CONFLICT_METADATA_STORE)
+                        .put(conflictMetadata(cursor.value));
+                    else if ((cursor.value as FSNodeMetadata).fileType === 'db') {
+                      const row = await getByKey<{ content: FileContent }>(
+                        transaction.objectStore('fs_content'),
+                        cursor.primaryKey,
+                      );
+                      if (row)
+                        cursor.update({
+                          ...cursor.value,
+                          ...databaseDisplayName('db', row.content),
+                        });
+                    }
+                    meta.put({ key, value: { lastKey: cursor.primaryKey }, updatedAt: Date.now() });
+                    if (++count < 100) cursor.continue();
+                    else resolve();
+                  })().catch((error) => {
+                    try {
+                      transaction.abort();
+                    } catch {
+                      /* already aborted */
+                    }
+                    reject(error);
+                  });
+                };
+              };
+            }),
+        );
+      }
+    }
+  }
+
+  private normalizeSyncState(state: WorkspaceFileSyncState): WorkspaceFileSyncState {
+    const migration = this.options.syncDigestMigration;
+    if (!migration) return state;
+    return {
+      ...state,
+      ...(state.lastSyncedDigest
+        ? { lastSyncedDigest: migration.normalize(state.lastSyncedDigest) }
+        : {}),
+      ...(state.lastPublishedDigest
+        ? { lastPublishedDigest: migration.normalize(state.lastPublishedDigest) }
+        : {}),
+    };
+  }
+
+  private async compactSyncDigests(db: IDBDatabase): Promise<void> {
+    const migration = this.options.syncDigestMigration;
+    if (!migration) return;
+    const key = `sync-digest-migration:${migration.version}`;
+    let done = false;
+    while (!done) {
+      await tx<void>(
+        db,
+        [SYNC_STATE_STORE, WORKSPACE_META_STORE],
+        'readwrite',
+        (transaction) =>
+          new Promise<void>((resolve, reject) => {
+            const meta = transaction.objectStore(WORKSPACE_META_STORE);
+            const progress = meta.get(key);
+            progress.onsuccess = () => {
+              const value = progress.result?.value as
+                | { done?: boolean; lastKey?: IDBValidKey }
+                | undefined;
+              if (value?.done) {
+                done = true;
+                resolve();
+                return;
+              }
+              const request = transaction
+                .objectStore(SYNC_STATE_STORE)
+                .openCursor(
+                  value?.lastKey !== undefined
+                    ? IDBKeyRange.lowerBound(value.lastKey, true)
+                    : undefined,
+                );
+              let count = 0;
+              request.onsuccess = () => {
+                const cursor = request.result;
+                if (!cursor) {
+                  done = true;
+                  meta.put({ key, value: { done: true }, updatedAt: Date.now() });
+                  resolve();
+                  return;
+                }
+                try {
+                  cursor.update(this.normalizeSyncState(cursor.value));
+                  meta.put({ key, value: { lastKey: cursor.primaryKey }, updatedAt: Date.now() });
+                  if (++count < 100) cursor.continue();
+                  else resolve();
+                } catch (error) {
+                  transaction.abort();
+                  reject(error);
+                }
+              };
+              request.onerror = () => reject(request.error);
+            };
+            progress.onerror = () => reject(progress.error);
+          }),
+      );
+    }
   }
 
   async initialize(projectId: string): Promise<void> {
@@ -522,36 +739,102 @@ export class IndexedDBFileSystemAdapter
           } satisfies WorkspaceMetaRecord),
         );
       };
-      if (targetNodes.length > 0) {
+      const copying = await tx<WorkspaceMetaRecord | undefined>(
+        targetDb,
+        WORKSPACE_META_STORE,
+        'readonly',
+        (transaction) =>
+          getByKey(
+            transaction.objectStore(WORKSPACE_META_STORE),
+            `${LEGACY_SCOPE_MIGRATION_META_KEY}:progress`,
+          ),
+      );
+      if (targetNodes.length > 0 && !copying) {
         await markMigrationComplete();
         return;
       }
 
       const legacyDb = await openDB(dbName(projectId));
       try {
-        const snapshots = await Promise.all(
-          ALL_STORE_NAMES.map(async (storeName) => {
-            if (!legacyDb.objectStoreNames.contains(storeName)) return [storeName, []] as const;
-            const values = await tx<unknown[]>(legacyDb, storeName, 'readonly', (transaction) =>
-              getAll<unknown>(transaction.objectStore(storeName)),
-            );
-            return [storeName, values] as const;
-          }),
+        // Persist progress with each batch, so partial copies can resume after reload.
+        const progressKey = `${LEGACY_SCOPE_MIGRATION_META_KEY}:progress`;
+        const progress = await tx<WorkspaceMetaRecord | undefined>(
+          targetDb,
+          WORKSPACE_META_STORE,
+          'readonly',
+          (transaction) => getByKey(transaction.objectStore(WORKSPACE_META_STORE), progressKey),
         );
-        if (snapshots.every(([, values]) => values.length === 0)) {
-          await markMigrationComplete();
-          return;
+        const saved = progress?.value as { storeIndex: number; lastKey?: IDBValidKey } | undefined;
+        for (
+          let storeIndex = saved?.storeIndex ?? 0;
+          storeIndex < ALL_STORE_NAMES.length;
+          storeIndex++
+        ) {
+          const storeName = ALL_STORE_NAMES[storeIndex]!;
+          if (
+            !legacyDb.objectStoreNames.contains(storeName) ||
+            storeName === OUTBOX_METADATA_STORE ||
+            storeName === CONFLICT_METADATA_STORE
+          )
+            continue;
+          let lastKey = storeIndex === saved?.storeIndex ? saved.lastKey : undefined;
+          while (true) {
+            const batch = await readCursorBatch(legacyDb, storeName, lastKey);
+            if (batch.length === 0) break;
+            const transaction = targetDb.transaction(
+              [
+                ...new Set([
+                  storeName,
+                  WORKSPACE_META_STORE,
+                  OUTBOX_METADATA_STORE,
+                  CONFLICT_METADATA_STORE,
+                  'fs_nodes',
+                  'fs_content',
+                ]),
+              ],
+              'readwrite',
+            );
+            const store = transaction.objectStore(storeName);
+            for (const entry of batch) {
+              if (
+                storeName === WORKSPACE_META_STORE &&
+                (entry.key === SCOPE_IDENTITY_META_KEY ||
+                  String(entry.key).startsWith('legacy-scope-migration:') ||
+                  String(entry.key).startsWith('sync-digest-migration:') ||
+                  String(entry.key).startsWith('derived-metadata:'))
+              )
+                continue;
+              store.put(
+                storeName === SYNC_STATE_STORE
+                  ? this.normalizeSyncState(entry.value as WorkspaceFileSyncState)
+                  : entry.value,
+              );
+              if (storeName === OUTBOX_STORE)
+                transaction
+                  .objectStore(OUTBOX_METADATA_STORE)
+                  .put(outboxMetadata(entry.value as WorkspaceOutboxRecord));
+              if (storeName === CONFLICT_STORE)
+                transaction
+                  .objectStore(CONFLICT_METADATA_STORE)
+                  .put(conflictMetadata(entry.value as WorkspaceConflictRecord));
+              if (storeName === 'fs_content') {
+                const row = entry.value as { fileId: string; content: FileContent };
+                const request = transaction.objectStore('fs_nodes').get(row.fileId);
+                request.onsuccess = () => {
+                  if (request.result?.fileType === 'db')
+                    transaction
+                      .objectStore('fs_nodes')
+                      .put({ ...request.result, ...databaseDisplayName('db', row.content) });
+                };
+              }
+            }
+            lastKey = batch[batch.length - 1]!.key;
+            transaction
+              .objectStore(WORKSPACE_META_STORE)
+              .put({ key: progressKey, value: { storeIndex, lastKey }, updatedAt: Date.now() });
+            await waitForTransaction(transaction, 'IndexedDB legacy workspace migration failed');
+          }
         }
-        const stores = snapshots
-          .map(([storeName]) => storeName)
-          .filter((storeName) => targetDb.objectStoreNames.contains(storeName));
-        const transaction = targetDb.transaction(stores, 'readwrite');
-        for (const [storeName, values] of snapshots) {
-          if (!targetDb.objectStoreNames.contains(storeName)) continue;
-          const store = transaction.objectStore(storeName);
-          for (const value of values) store.put(cloneJsonValue(value));
-        }
-        await waitForTransaction(transaction, 'IndexedDB legacy workspace migration failed');
         await markMigrationComplete();
       } finally {
         legacyDb.close();
@@ -591,6 +874,7 @@ export class IndexedDBFileSystemAdapter
       name,
       type: 'file',
       fileType,
+      ...(options?.docType ? { docType: options.docType } : {}),
       parentId,
       path,
       createdAt: now,
@@ -623,6 +907,7 @@ export class IndexedDBFileSystemAdapter
         transaction.abort();
         return;
       }
+      Object.assign(node, databaseDisplayName(fileType, content));
       nodeStore.put(node);
       transaction.objectStore('fs_content').put({
         fileId: nodeId,
@@ -1153,6 +1438,8 @@ export class IndexedDBFileSystemAdapter
         const sourceContent = source ? contentByFileId.get(source.id) : undefined;
         const copiedContent = normalizeCopiedFileContent(sourceContent, copiedNode);
         if (copiedContent !== undefined) {
+          Object.assign(copiedNode, databaseDisplayName(copiedNode.fileType, copiedContent));
+          nodeStore.put(copiedNode);
           contentStore.put({
             fileId: copiedNode.id,
             content: copiedContent,
@@ -1355,6 +1642,7 @@ export class IndexedDBFileSystemAdapter
         updatedAt: Math.max(currentNode.updatedAt, now),
         size: JSON.stringify(content).length,
       };
+      Object.assign(updatedNode, databaseDisplayName(updatedNode.fileType, content));
       nodeStore.put(updatedNode);
       contentStore.put({ fileId, content, updatedAt: now });
       searchStore.put({ fileId, text: searchableText(content), updatedAt: now });
@@ -1710,7 +1998,7 @@ export class IndexedDBFileSystemAdapter
   async putFileSyncState(projectId: string, state: WorkspaceFileSyncState): Promise<void> {
     const db = await this.getDB(projectId);
     await tx<void>(db, SYNC_STATE_STORE, 'readwrite', (transaction) =>
-      putRecord(transaction.objectStore(SYNC_STATE_STORE), state),
+      putRecord(transaction.objectStore(SYNC_STATE_STORE), this.normalizeSyncState(state)),
     );
   }
 
@@ -1718,6 +2006,34 @@ export class IndexedDBFileSystemAdapter
     const db = await this.getDB(projectId);
     await tx<void>(db, SYNC_STATE_STORE, 'readwrite', (transaction) =>
       deleteRecord(transaction.objectStore(SYNC_STATE_STORE), fileId),
+    );
+  }
+
+  async listOutboxMetadata(projectId: string): Promise<WorkspaceOutboxMetadata[]> {
+    const db = await this.getDB(projectId);
+    return tx(db, OUTBOX_METADATA_STORE, 'readonly', (transaction) =>
+      getAll<WorkspaceOutboxMetadata>(transaction.objectStore(OUTBOX_METADATA_STORE)),
+    );
+  }
+  async getOutboxRecord(projectId: string, id: string): Promise<WorkspaceOutboxRecord | undefined> {
+    const db = await this.getDB(projectId);
+    return tx(db, OUTBOX_STORE, 'readonly', (transaction) =>
+      getByKey<WorkspaceOutboxRecord>(transaction.objectStore(OUTBOX_STORE), id),
+    );
+  }
+  async listWorkspaceConflictMetadata(projectId: string): Promise<WorkspaceConflictMetadata[]> {
+    const db = await this.getDB(projectId);
+    return tx(db, CONFLICT_METADATA_STORE, 'readonly', (transaction) =>
+      getAll<WorkspaceConflictMetadata>(transaction.objectStore(CONFLICT_METADATA_STORE)),
+    );
+  }
+  async getWorkspaceConflict(
+    projectId: string,
+    id: string,
+  ): Promise<WorkspaceConflictRecord | undefined> {
+    const db = await this.getDB(projectId);
+    return tx(db, CONFLICT_STORE, 'readonly', (transaction) =>
+      getByKey<WorkspaceConflictRecord>(transaction.objectStore(CONFLICT_STORE), id),
     );
   }
 
@@ -1730,16 +2046,22 @@ export class IndexedDBFileSystemAdapter
 
   async putOutboxRecord(projectId: string, record: WorkspaceOutboxRecord): Promise<void> {
     const db = await this.getDB(projectId);
-    await tx<void>(db, OUTBOX_STORE, 'readwrite', (transaction) =>
-      putRecord(transaction.objectStore(OUTBOX_STORE), record),
-    );
+    await tx<void>(db, [OUTBOX_STORE, OUTBOX_METADATA_STORE], 'readwrite', async (transaction) => {
+      await Promise.all([
+        putRecord(transaction.objectStore(OUTBOX_STORE), record),
+        putRecord(transaction.objectStore(OUTBOX_METADATA_STORE), outboxMetadata(record)),
+      ]);
+    });
   }
 
   async deleteOutboxRecord(projectId: string, operationId: string): Promise<void> {
     const db = await this.getDB(projectId);
-    await tx<void>(db, OUTBOX_STORE, 'readwrite', (transaction) =>
-      deleteRecord(transaction.objectStore(OUTBOX_STORE), operationId),
-    );
+    await tx<void>(db, [OUTBOX_STORE, OUTBOX_METADATA_STORE], 'readwrite', async (transaction) => {
+      await Promise.all([
+        deleteRecord(transaction.objectStore(OUTBOX_STORE), operationId),
+        deleteRecord(transaction.objectStore(OUTBOX_METADATA_STORE), operationId),
+      ]);
+    });
   }
 
   async listWorkspaceConflicts(projectId: string): Promise<WorkspaceConflictRecord[]> {
@@ -1751,15 +2073,31 @@ export class IndexedDBFileSystemAdapter
 
   async putWorkspaceConflict(projectId: string, conflict: WorkspaceConflictRecord): Promise<void> {
     const db = await this.getDB(projectId);
-    await tx<void>(db, CONFLICT_STORE, 'readwrite', (transaction) =>
-      putRecord(transaction.objectStore(CONFLICT_STORE), conflict),
+    await tx<void>(
+      db,
+      [CONFLICT_STORE, CONFLICT_METADATA_STORE],
+      'readwrite',
+      async (transaction) => {
+        await Promise.all([
+          putRecord(transaction.objectStore(CONFLICT_STORE), conflict),
+          putRecord(transaction.objectStore(CONFLICT_METADATA_STORE), conflictMetadata(conflict)),
+        ]);
+      },
     );
   }
 
   async deleteWorkspaceConflict(projectId: string, conflictId: string): Promise<void> {
     const db = await this.getDB(projectId);
-    await tx<void>(db, CONFLICT_STORE, 'readwrite', (transaction) =>
-      deleteRecord(transaction.objectStore(CONFLICT_STORE), conflictId),
+    await tx<void>(
+      db,
+      [CONFLICT_STORE, CONFLICT_METADATA_STORE],
+      'readwrite',
+      async (transaction) => {
+        await Promise.all([
+          deleteRecord(transaction.objectStore(CONFLICT_STORE), conflictId),
+          deleteRecord(transaction.objectStore(CONFLICT_METADATA_STORE), conflictId),
+        ]);
+      },
     );
   }
 
@@ -1971,6 +2309,7 @@ export class IndexedDBFileSystemAdapter
         updatedAt: now,
         size,
       };
+      Object.assign(updatedNode, databaseDisplayName(updatedNode.fileType, content));
       nodeStore.put(updatedNode);
       contentStore.put({ fileId, content, updatedAt: now });
       searchStore.put({ fileId, text: searchableText(content), updatedAt: now });
@@ -2123,6 +2462,8 @@ export class IndexedDBFileSystemAdapter
         // Copy file content if exists
         const content = contentMap.get(node.id);
         if (content) {
+          Object.assign(newNode, databaseDisplayName(newNode.fileType, content));
+          nodeStore.put(newNode);
           contentStore.put({ fileId: newId, content });
         }
       }
@@ -2137,4 +2478,16 @@ export class IndexedDBFileSystemAdapter
 function normalizeRequestedNodeId(id: string | undefined): string | undefined {
   const normalized = id?.trim();
   return normalized ? normalized : undefined;
+}
+
+function databaseDisplayName(
+  fileType: FileType | undefined,
+  content: FileContent,
+): { displayName?: string | undefined } {
+  if (fileType !== 'db') return {};
+  const record =
+    typeof content === 'object' && content !== null ? (content as Record<string, unknown>) : {};
+  const name = typeof record.name === 'string' ? record.name.trim() : '';
+  const resourceName = typeof record.resourceName === 'string' ? record.resourceName.trim() : '';
+  return { displayName: name || resourceName || undefined };
 }

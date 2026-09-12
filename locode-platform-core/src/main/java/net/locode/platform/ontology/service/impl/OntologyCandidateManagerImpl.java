@@ -4,7 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.po.ApplicationDocument;
-import net.locode.platform.application.service.ApplicationDocumentManager;
+import net.locode.platform.ontology.service.OntologyDocumentStore;
 import net.locode.platform.ontology.service.OntologyAccess;
 import net.locode.platform.ontology.service.OntologyCandidateManager;
 import net.locode.platform.ontology.utils.OntologyDesignReview;
@@ -24,7 +24,7 @@ import java.util.Comparator;
 @Transactional
 public class OntologyCandidateManagerImpl implements OntologyCandidateManager {
     public static final String DOC_TYPE = "ontoCandidate";
-    @Autowired private ApplicationDocumentManager documents;
+    @Autowired private OntologyDocumentStore documents;
     @Autowired private OntologyAccess access;
 
     @Override
@@ -40,7 +40,7 @@ public class OntologyCandidateManagerImpl implements OntologyCandidateManager {
         int end = start + Math.min(limit, rows.size() - start);
         JSONArray items = new JSONArray();
         for (ApplicationDocument row : rows.subList(start, end)) {
-            JSONObject candidate = documents.getDocumentJson(applicationId, moduleId, DOC_TYPE, row.getDocName());
+            JSONObject candidate = documents.getDocumentJsonById(row.getDocId());
             if (candidate == null) throw invalid("候选清单已变化，请重新读取");
             JSONObject item = new JSONObject();
             for (String key : List.of("candidateId", "category", "status", "revision", "contentHash", "updatedBy", "updatedAt"))

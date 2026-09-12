@@ -919,6 +919,50 @@ export function getTreeIdBySchemaNodeId(
   return undefined;
 }
 
+/** Compare only changed values; shared subtrees terminate immediately. */
+function patchValuesEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  return (
+    leftKeys.length === rightKeys.length &&
+    leftKeys.every(
+      (key) =>
+        Object.prototype.hasOwnProperty.call(right, key) &&
+        patchValuesEqual(
+          (left as Record<string, unknown>)[key],
+          (right as Record<string, unknown>)[key],
+        ),
+    )
+  );
+}
+
+function commitNodePatch(
+  schema: PageSchema,
+  treeId: string,
+  original: SchemaNode,
+  node: SchemaNode,
+): PageSchema {
+  if (patchValuesEqual(original, node)) return schema;
+  const tokens = treeId.split('.').filter(Boolean);
+  const replace = (value: unknown, index: number): unknown => {
+    if (index === tokens.length) return node;
+    const key = tokens[index]!;
+    const container = value as Record<string, unknown>;
+    const copy = Array.isArray(value) ? [...value] : { ...container };
+    Object.defineProperty(copy, key, {
+      value: replace(container[key], index + 1),
+      enumerable: true,
+      configurable: true,
+      writable: true,
+    });
+    return copy;
+  };
+  return replace(schema, 0) as PageSchema;
+}
+
 export function patchSchemaNodeProps(
   schema: PageSchema,
   treeId: string | undefined,
@@ -928,11 +972,9 @@ export function patchSchemaNodeProps(
     return schema;
   }
 
-  const nextSchema = deepCloneSchema(schema);
-  const node = getSchemaNodeByTreeId(nextSchema, treeId);
-  if (!node) {
-    return schema;
-  }
+  const originalNode = getSchemaNodeByTreeId(schema, treeId);
+  if (!originalNode) return schema;
+  const node = { ...originalNode };
 
   const currentProps: Record<string, PropValue> =
     node.props && typeof node.props === 'object' && !Array.isArray(node.props)
@@ -944,7 +986,7 @@ export function patchSchemaNodeProps(
     ...(patch as Record<string, PropValue>),
   };
 
-  return nextSchema;
+  return commitNodePatch(schema, treeId, originalNode, node);
 }
 
 export function patchSchemaNodeChildren(
@@ -956,11 +998,9 @@ export function patchSchemaNodeChildren(
     return schema;
   }
 
-  const nextSchema = deepCloneSchema(schema);
-  const node = getSchemaNodeByTreeId(nextSchema, treeId);
-  if (!node) {
-    return schema;
-  }
+  const originalNode = getSchemaNodeByTreeId(schema, treeId);
+  if (!originalNode) return schema;
+  const node = { ...originalNode };
 
   if (children === undefined) {
     delete node.children;
@@ -968,7 +1008,7 @@ export function patchSchemaNodeChildren(
     node.children = children as SchemaNode['children'];
   }
 
-  return nextSchema;
+  return commitNodePatch(schema, treeId, originalNode, node);
 }
 
 export function patchSchemaNodeEvents(
@@ -980,11 +1020,9 @@ export function patchSchemaNodeEvents(
     return schema;
   }
 
-  const nextSchema = deepCloneSchema(schema);
-  const node = getSchemaNodeByTreeId(nextSchema, treeId);
-  if (!node) {
-    return schema;
-  }
+  const originalNode = getSchemaNodeByTreeId(schema, treeId);
+  if (!originalNode) return schema;
+  const node = { ...originalNode };
 
   const currentEvents: Record<string, ActionChain> =
     node.events && typeof node.events === 'object' && !Array.isArray(node.events)
@@ -997,7 +1035,7 @@ export function patchSchemaNodeEvents(
   };
   node.events = nextEvents;
 
-  return nextSchema;
+  return commitNodePatch(schema, treeId, originalNode, node);
 }
 
 export function patchSchemaNodeEventMeta(
@@ -1009,11 +1047,9 @@ export function patchSchemaNodeEventMeta(
     return schema;
   }
 
-  const nextSchema = deepCloneSchema(schema);
-  const node = getSchemaNodeByTreeId(nextSchema, treeId);
-  if (!node) {
-    return schema;
-  }
+  const originalNode = getSchemaNodeByTreeId(schema, treeId);
+  if (!originalNode) return schema;
+  const node = { ...originalNode };
 
   const currentEventMeta: EventMetaDef =
     node.eventMeta && typeof node.eventMeta === 'object' && !Array.isArray(node.eventMeta)
@@ -1041,7 +1077,7 @@ export function patchSchemaNodeEventMeta(
     node.eventMeta = nextEventMeta;
   }
 
-  return nextSchema;
+  return commitNodePatch(schema, treeId, originalNode, node);
 }
 
 export function patchSchemaNodeStyle(
@@ -1053,11 +1089,9 @@ export function patchSchemaNodeStyle(
     return schema;
   }
 
-  const nextSchema = deepCloneSchema(schema);
-  const node = getSchemaNodeByTreeId(nextSchema, treeId);
-  if (!node) {
-    return schema;
-  }
+  const originalNode = getSchemaNodeByTreeId(schema, treeId);
+  if (!originalNode) return schema;
+  const node = { ...originalNode };
 
   if (Object.prototype.hasOwnProperty.call(patch, 'style')) {
     const nextStyle = patch.style;
@@ -1068,7 +1102,7 @@ export function patchSchemaNodeStyle(
     }
   }
 
-  return nextSchema;
+  return commitNodePatch(schema, treeId, originalNode, node);
 }
 
 export function patchSchemaNodeLogic(
@@ -1080,11 +1114,9 @@ export function patchSchemaNodeLogic(
     return schema;
   }
 
-  const nextSchema = deepCloneSchema(schema);
-  const node = getSchemaNodeByTreeId(nextSchema, treeId);
-  if (!node) {
-    return schema;
-  }
+  const originalNode = getSchemaNodeByTreeId(schema, treeId);
+  if (!originalNode) return schema;
+  const node = { ...originalNode };
 
   const keys: Array<'if' | 'show' | 'loop'> = ['if', 'show', 'loop'];
   for (const key of keys) {
@@ -1099,7 +1131,7 @@ export function patchSchemaNodeLogic(
     (node as Record<string, unknown>)[key] = value;
   }
 
-  return nextSchema;
+  return commitNodePatch(schema, treeId, originalNode, node);
 }
 
 export function patchSchemaNodeColumns(
@@ -1111,15 +1143,13 @@ export function patchSchemaNodeColumns(
     return schema;
   }
 
-  const nextSchema = deepCloneSchema(schema);
-  const node = getSchemaNodeByTreeId(nextSchema, treeId);
-  if (!node) {
-    return schema;
-  }
+  const originalNode = getSchemaNodeByTreeId(schema, treeId);
+  if (!originalNode) return schema;
+  const node = { ...originalNode };
 
   if (columns == null) {
     delete node.columns;
-    return nextSchema;
+    return commitNodePatch(schema, treeId, originalNode, node);
   }
 
   if (!Array.isArray(columns)) {
@@ -1127,7 +1157,7 @@ export function patchSchemaNodeColumns(
   }
 
   node.columns = columns as NonNullable<SchemaNode['columns']>;
-  return nextSchema;
+  return commitNodePatch(schema, treeId, originalNode, node);
 }
 
 export function getDefaultSelectedNodeId(treeNodes: EditorTreeNode[]): string | undefined {

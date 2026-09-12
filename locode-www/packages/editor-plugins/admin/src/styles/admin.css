@@ -243,6 +243,16 @@
   font-weight: 720;
 }
 
+.admin-section-title__main {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.admin-section-title__main .ant-checkbox-wrapper {
+  font-weight: 400;
+}
+
 .admin-menu-tools {
   display: inline-flex;
   align-items: center;

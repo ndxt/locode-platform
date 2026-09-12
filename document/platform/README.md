@@ -10,6 +10,7 @@
 | 文档 | 内容 | 状态 |
 | --- | --- | --- |
 | [architecture.md](./architecture.md) | 平台总体架构（第二版，2026-09-01 从 `document/ai-prompt/model-design/` 迁入） | 基线 |
+| [file-and-permission-organization.md](./file-and-permission-organization.md) | workspace 文件/文档身份、模块权限、回收站、离线交换与开发约束 | 组织契约；切换状态见文末 |
 | [01-跨工件清单与发布依赖.md](./01-跨工件清单与发布依赖.md) | 细化项 1：页面/API/流程/表/菜单/模块之间的引用事实、发布依赖顺序与影响分析缺口 | 细化稿 |
 | [02-统一权限模型与Agent授权边界.md](./02-统一权限模型与Agent授权边界.md) | 细化项 2：七层权限现状盘点、Agent 工具授权矩阵与审计输出口径 | 细化稿 |
 | [03-工件JSON共同元模型.md](./03-工件JSON共同元模型.md) | 细化项 3：四类工件 JSON 的共同骨架与本体层候选字段清单 | 细化稿 |

@@ -1,52 +1,49 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Braces,
-  ChevronRight,
-  ChevronDown,
-  FileCode,
-  FileText,
-  FileJson,
-  Folder,
-  FolderOpen,
-  FolderPlus,
-  RefreshCw,
-  ChevronsDownUp,
-  Trash2,
-  Pencil,
-  Save,
-  Database,
-  Workflow,
-  BookOpen,
-  FilePlus,
-  FolderInput,
-  Copy,
-  Plug,
-  CloudCog,
-  CloudDownload,
-  CloudUpload,
-  GitMerge,
-  Filter,
-  Check,
-  ArrowUp,
-  ArrowDown,
-  Loader2,
-  RotateCcw,
-  Smartphone,
-} from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
 import type {
   FSTreeNode,
   FileType,
   RecycleFileMetadata,
   RecycleFileTarget,
-  RemoteOrphanBatchResult,
-  RemoteOrphanScanResult,
   SharedFileTreeInspectionResult,
   SharedFileTreeSyncMode,
   WorkspaceSyncDetails,
 } from '@shenbi/editor-core';
 import { useTranslation } from '@shenbi/i18n';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import type { LucideIcon } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  BookOpen,
+  Braces,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronsDownUp,
+  CloudCog,
+  CloudDownload,
+  CloudUpload,
+  Copy,
+  Database,
+  FileCode,
+  FilePlus,
+  FileText,
+  Filter,
+  Folder,
+  FolderInput,
+  FolderOpen,
+  FolderPlus,
+  GitMerge,
+  Loader2,
+  Pencil,
+  Plug,
+  RefreshCw,
+  RotateCcw,
+  Smartphone,
+  Trash2,
+  Workflow,
+  Waypoints,
+} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
 import './i18n';
 
@@ -77,7 +74,12 @@ export interface FileExplorerProps {
   onFocusedIdChange?: ((focusedId: string | undefined) => void) | undefined;
   onSelectFile?: ((fileId: string) => void) | undefined;
   onOpenFile: (fileId: string) => void;
-  onCreateFile: (parentId: string | null, name: string, fileType: FileType) => void;
+  onCreateFile: (
+    parentId: string | null,
+    name: string,
+    fileType: FileType,
+    content?: Record<string, unknown>,
+  ) => void;
   onCreateDirectory: (parentId: string | null, name: string) => void;
   onDeleteNode: (nodeId: string) => void | Promise<void>;
   onDeleteNodes?: ((nodeIds: string[]) => void | Promise<void>) | undefined;
@@ -107,12 +109,6 @@ export interface FileExplorerProps {
   onResolveWorkspaceConflict?:
     | ((conflictId: string, resolution: 'keep-local' | 'accept-remote') => Promise<void>)
     | undefined;
-  remoteOrphanScan?: RemoteOrphanScanResult | undefined;
-  remoteOrphanLoading?: boolean | undefined;
-  remoteOrphanError?: string | undefined;
-  onScanRemoteOrphans?: (() => Promise<RemoteOrphanScanResult | undefined>) | undefined;
-  onRestoreRemoteOrphans?: ((remoteIds: string[]) => Promise<RemoteOrphanBatchResult>) | undefined;
-  onRecycleRemoteOrphans?: ((remoteIds: string[]) => Promise<RemoteOrphanBatchResult>) | undefined;
   confirmDelete?: ((message: string) => boolean | Promise<boolean>) | undefined;
   dialogPortal?: React.ReactNode;
 }
@@ -151,7 +147,7 @@ function getExplorerNodeKind(node: ExplorerTreeNode | null | undefined): Explore
 }
 
 function isRecycleNode(node: ExplorerTreeNode | null | undefined): boolean {
-  return getExplorerNodeKind(node) !== 'normal';
+  return getExplorerNodeKind(node).startsWith('recycle-');
 }
 
 function isSelectableNodeKind(kind: ExplorerNodeKind): boolean {
@@ -279,7 +275,7 @@ interface DirectoryPickerOption {
   depth: number;
 }
 
-type FileExplorerFilterType = 'all' | 'page' | 'mobile' | 'api' | 'flow' | 'md';
+type FileExplorerFilterType = 'all' | 'page' | 'mobile' | 'api' | 'flow' | 'ontology' | 'md';
 type FileExplorerSortBy = 'name' | 'type' | 'updatedAt';
 
 // ─── File type definitions ───────────────────────────────────────────────────
@@ -295,6 +291,13 @@ interface FileTypeOption {
 const HIDDEN_EXPLORER_FILE_TYPES = new Set<FileType>(['db']);
 
 const FILE_TYPE_OPTIONS: FileTypeOption[] = [
+  {
+    fileType: 'ontology',
+    labelZh: '模型',
+    labelEn: 'Model',
+    icon: Waypoints,
+    iconColor: 'text-teal-400',
+  },
   { fileType: 'page', labelZh: '页面', labelEn: 'Page', icon: FileCode, iconColor: 'text-primary' },
   {
     fileType: 'react-page',
@@ -349,7 +352,7 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
 ];
 
 const FILE_CREATION_OPTIONS = FILE_TYPE_OPTIONS.filter((option) =>
-  ['page', 'react-page', 'react-page-module', 'mobile', 'api', 'flow', 'md'].includes(
+  ['page', 'react-page', 'react-page-module', 'mobile', 'api', 'flow', 'ontology', 'md'].includes(
     option.fileType,
   ),
 );
@@ -364,6 +367,7 @@ const FILE_TYPE_ORDER: Record<string, number> = {
   db: 7,
   dict: 8,
   md: 9,
+  ontology: 10,
 };
 
 function getFileIcon(fileType?: FileType): LucideIcon {
@@ -377,6 +381,8 @@ function getFileIcon(fileType?: FileType): LucideIcon {
       return Smartphone;
     case 'api':
       return Plug;
+    case 'ontology':
+      return Waypoints;
     case 'flow':
       return Workflow;
     case 'db':
@@ -403,6 +409,8 @@ function getFileIconColorValue(fileType?: FileType, _isActive?: boolean): string
       return '#818cf8';
     case 'api':
       return '#4ade80';
+    case 'ontology':
+      return '#2dd4bf';
     case 'flow':
       return '#c084fc';
     case 'db':
@@ -429,6 +437,8 @@ function getFileTypeColor(fileType: FileType): string {
       return '#818cf8';
     case 'api':
       return '#4ade80';
+    case 'ontology':
+      return '#2dd4bf';
     case 'flow':
       return '#c084fc';
     case 'db':
@@ -729,6 +739,12 @@ function FilterSortDropdown({
           <span>{t('filter.flow', '流程')}</span>
         </MenuItemBtn>
       )}
+      {(!visibleFileTypes || visibleFileTypes.has('ontology')) && (
+        <MenuItemBtn onClick={() => setFilterType('ontology')}>
+          <span style={{ width: 14 }}>{filterType === 'ontology' && <Check size={14} />}</span>
+          <span>{t('filter.ontology', '模型')}</span>
+        </MenuItemBtn>
+      )}
       {(!visibleFileTypes || visibleFileTypes.has('md')) && (
         <MenuItemBtn
           onClick={() => {
@@ -827,12 +843,6 @@ function SharedFileTreeSyncDropdown({
   onDiscardSyncOperation,
   onResolveWorkspaceConflict,
   confirmAction,
-  orphanScan,
-  orphanLoading,
-  orphanError,
-  onScanOrphans,
-  onRestoreOrphans,
-  onRecycleOrphans,
   onSelect,
   onClose,
   onMouseEnter,
@@ -855,12 +865,6 @@ function SharedFileTreeSyncDropdown({
     | ((conflictId: string, resolution: 'keep-local' | 'accept-remote') => Promise<void>)
     | undefined;
   confirmAction?: ((message: string) => boolean | Promise<boolean>) | undefined;
-  orphanScan?: RemoteOrphanScanResult | undefined;
-  orphanLoading?: boolean | undefined;
-  orphanError?: string | undefined;
-  onScanOrphans?: (() => Promise<RemoteOrphanScanResult | undefined>) | undefined;
-  onRestoreOrphans?: ((remoteIds: string[]) => Promise<RemoteOrphanBatchResult>) | undefined;
-  onRecycleOrphans?: ((remoteIds: string[]) => Promise<RemoteOrphanBatchResult>) | undefined;
   onSelect: (mode: SharedFileTreeSyncMode) => void;
   onClose: () => void;
   onMouseEnter?: React.MouseEventHandler<HTMLDivElement> | undefined;
@@ -868,31 +872,7 @@ function SharedFileTreeSyncDropdown({
   t: (key: string, _def: string, values?: Record<string, string | number>) => string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [orphanQuery, setOrphanQuery] = useState('');
-  const [selectedOrphanIds, setSelectedOrphanIds] = useState<Set<string>>(() => new Set());
-  const [orphanActionLoading, setOrphanActionLoading] = useState(false);
   const [syncActionId, setSyncActionId] = useState<string | undefined>();
-
-  const visibleOrphans = useMemo(() => {
-    const query = orphanQuery.trim().toLocaleLowerCase();
-    if (!query) {
-      return orphanScan?.items ?? [];
-    }
-    return (orphanScan?.items ?? []).filter(
-      (item) =>
-        item.name.toLocaleLowerCase().includes(query) ||
-        item.remoteId.toLocaleLowerCase().includes(query) ||
-        item.proposedPath.toLocaleLowerCase().includes(query),
-    );
-  }, [orphanQuery, orphanScan]);
-
-  useEffect(() => {
-    const availableIds = new Set((orphanScan?.items ?? []).map((item) => item.remoteId));
-    setSelectedOrphanIds((current) => {
-      const next = new Set(Array.from(current).filter((id) => availableIds.has(id)));
-      return next.size === current.size ? current : next;
-    });
-  }, [orphanScan]);
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -970,38 +950,6 @@ function SharedFileTreeSyncDropdown({
       .slice(0, 2)
       .map((item) => item.name)
       .join('、');
-
-  const runOrphanAction = async (action: 'restore' | 'recycle') => {
-    const remoteIds = Array.from(selectedOrphanIds);
-    const callback = action === 'restore' ? onRestoreOrphans : onRecycleOrphans;
-    if (remoteIds.length === 0 || !callback || orphanActionLoading) {
-      return;
-    }
-    if (action === 'recycle') {
-      const confirmed = await confirmAction?.(
-        t(
-          'sync.confirmOrphanRecycle',
-          '将选中的 {{count}} 个孤儿草稿移入回收站？这些草稿仍可从回收站恢复。',
-          { count: remoteIds.length },
-        ),
-      );
-      if (confirmed === false) {
-        return;
-      }
-    }
-    setOrphanActionLoading(true);
-    try {
-      const result = await callback(remoteIds);
-      const succeeded = new Set(result.succeededRemoteIds);
-      setSelectedOrphanIds(
-        (current) => new Set(Array.from(current).filter((id) => !succeeded.has(id))),
-      );
-    } catch {
-      // The host owns user-facing error reporting; prevent an unhandled event promise here.
-    } finally {
-      setOrphanActionLoading(false);
-    }
-  };
 
   const runSyncAction = async (id: string, action: () => Promise<void>) => {
     if (syncActionId) return;
@@ -1283,167 +1231,7 @@ function SharedFileTreeSyncDropdown({
           </div>
         )}
       </div>
-      {onScanOrphans ? (
-        <div
-          style={{
-            padding: '8px 10px',
-            borderBottom: '1px solid var(--color-border-ide)',
-            display: 'grid',
-            gap: 7,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text-primary)' }}>
-              {t('sync.orphanTitle', '孤儿草稿恢复')}
-            </span>
-            <button
-              type="button"
-              disabled={Boolean(orphanLoading || orphanActionLoading)}
-              onClick={() => void onScanOrphans().catch(() => undefined)}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 4,
-                border: 0,
-                background: 'transparent',
-                color: 'var(--color-primary)',
-                cursor: orphanLoading ? 'wait' : 'pointer',
-                fontSize: 12,
-              }}
-            >
-              {orphanLoading ? (
-                <Loader2 size={12} className="animate-spin" />
-              ) : (
-                <RefreshCw size={12} />
-              )}
-              {t('sync.orphanScan', '扫描')}
-            </button>
-          </div>
-          {orphanError ? (
-            <div style={{ fontSize: 12, color: 'var(--color-danger)' }}>{orphanError}</div>
-          ) : null}
-          {orphanScan ? (
-            <>
-              <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                {orphanScan.status === 'complete'
-                  ? t('sync.orphanCount', '发现 {{count}} 个 Manifest 外草稿', {
-                      count: orphanScan.items.length,
-                    })
-                  : t('sync.orphanPartial', '扫描不完整，已禁用批量回收')}
-              </div>
-              {orphanScan.items.length > 0 ? (
-                <>
-                  <input
-                    value={orphanQuery}
-                    onChange={(event) => setOrphanQuery(event.target.value)}
-                    placeholder={t('sync.orphanSearch', '搜索名称或远端 ID')}
-                    style={{
-                      width: '100%',
-                      height: 28,
-                      boxSizing: 'border-box',
-                      borderRadius: 4,
-                      border: '1px solid var(--color-border-ide)',
-                      background: 'var(--color-bg-input, var(--color-bg-panel))',
-                      color: 'var(--color-text-primary)',
-                      padding: '0 8px',
-                      fontSize: 12,
-                    }}
-                  />
-                  <div style={{ maxHeight: 210, overflowY: 'auto', display: 'grid', gap: 2 }}>
-                    {visibleOrphans.slice(0, 100).map((item) => (
-                      <label
-                        key={item.remoteId}
-                        title={`${item.remoteId}\n${item.proposedPath}`}
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: '16px minmax(0, 1fr) auto',
-                          alignItems: 'center',
-                          gap: 6,
-                          padding: '4px 2px',
-                          fontSize: 12,
-                          color: 'var(--color-text-primary)',
-                          cursor: 'pointer',
-                        }}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={selectedOrphanIds.has(item.remoteId)}
-                          onChange={(event) => {
-                            setSelectedOrphanIds((current) => {
-                              const next = new Set(current);
-                              if (event.target.checked) next.add(item.remoteId);
-                              else next.delete(item.remoteId);
-                              return next;
-                            });
-                          }}
-                        />
-                        <span style={{ minWidth: 0 }}>
-                          <span
-                            style={{
-                              display: 'block',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {item.name}
-                          </span>
-                          <span
-                            style={{
-                              display: 'block',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                              color: 'var(--color-text-secondary)',
-                              fontSize: 11,
-                            }}
-                          >
-                            {item.proposedPath}
-                          </span>
-                        </span>
-                        <span style={{ color: 'var(--color-text-secondary)', fontSize: 11 }}>
-                          {item.hasLocalSnapshot
-                            ? t('sync.orphanLocalSnapshot', '本地快照')
-                            : item.fileType}
-                        </span>
-                      </label>
-                    ))}
-                    {visibleOrphans.length > 100 ? (
-                      <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
-                        {t('sync.orphanLimited', '仅显示前 100 项，请使用搜索缩小范围')}
-                      </div>
-                    ) : null}
-                  </div>
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6 }}>
-                    <button
-                      type="button"
-                      disabled={selectedOrphanIds.size === 0 || orphanActionLoading}
-                      onClick={() => void runOrphanAction('restore')}
-                    >
-                      {t('sync.orphanRestore', '恢复选中项')}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={
-                        selectedOrphanIds.size === 0 ||
-                        orphanActionLoading ||
-                        orphanScan.status !== 'complete'
-                      }
-                      onClick={() => void runOrphanAction('recycle')}
-                    >
-                      {t('sync.orphanRecycle', '移入回收站')}
-                    </button>
-                  </div>
-                </>
-              ) : null}
-            </>
-          ) : (
-            <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-              {t('sync.orphanHint', '仅扫描元数据，恢复时才读取文件内容')}
-            </div>
-          )}
-        </div>
-      ) : null}
+
       {items.map((item) => (
         <MenuItemBtn
           key={item.mode}
@@ -1473,12 +1261,13 @@ function InlineCreateInput({
   depth: number;
   type: 'file' | 'directory';
   fileType?: FileType | undefined;
-  onCommit: (name: string) => void;
+  onCommit: (name: string, content?: Record<string, unknown>) => void;
   onCancel: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState('');
   const committedRef = useRef(false);
+  const [moduleId, setModuleId] = useState('');
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -1488,7 +1277,10 @@ function InlineCreateInput({
     if (committedRef.current) return;
     committedRef.current = true;
     if (value.trim()) {
-      onCommit(value.trim());
+      onCommit(
+        value.trim(),
+        fileType === 'ontology' ? { scope: { moduleId: moduleId.trim() } } : undefined,
+      );
     } else {
       onCancel();
     }
@@ -1499,7 +1291,7 @@ function InlineCreateInput({
 
   return (
     <div
-      className="relative flex h-[22px] items-center gap-[3px] px-2 text-[13px]"
+      className="relative flex flex-wrap items-center gap-[3px] px-2 text-[13px]"
       style={{ paddingLeft: `${depth * 16 + 8}px` }}
     >
       {Array.from({ length: depth }, (_, i) => (
@@ -1533,8 +1325,26 @@ function InlineCreateInput({
             onCancel();
           }
         }}
-        onBlur={commit}
+        onBlur={fileType === 'ontology' ? undefined : commit}
       />
+      {fileType === 'ontology' && (
+        <div className="flex w-full flex-col gap-1 py-1">
+          <input
+            aria-label="模型作用域模块"
+            placeholder="模块 ID（留空使用通用模块）"
+            className="min-w-0 border rounded bg-transparent px-1"
+            value={moduleId}
+            onChange={(event) => setModuleId(event.target.value)}
+          />
+          <span className="text-xs text-text-secondary">
+            每个模块一个顶层模型；目录与模块独立。
+          </span>
+          <div className="flex gap-2">
+            <button onClick={commit}>创建模型</button>
+            <button onClick={onCancel}>取消</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1561,7 +1371,7 @@ interface TreeNodeItemProps {
   onCommitRename: (id: string, newName: string) => void;
   onCancelRename: () => void;
   onContextMenu: (event: React.MouseEvent, node: ExplorerTreeNode) => void;
-  onCommitCreate: (name: string) => void;
+  onCommitCreate: (name: string, content?: Record<string, unknown>) => void;
   onCancelCreate: () => void;
   onClickNode: (event: React.MouseEvent, node: ExplorerTreeNode) => boolean;
   dragState: DragState | null;
@@ -1628,6 +1438,7 @@ function TreeNodeItem({
   const rowRef = useRef<HTMLDivElement>(null);
   const [renameValue, setRenameValue] = useState(node.name);
   const committedRef = useRef(false);
+  const [moduleId, setModuleId] = useState('');
 
   const showCreateInput = isDir && isExpanded && creating?.parentId === node.id;
 
@@ -2503,12 +2314,6 @@ export function FileExplorer({
   onRetrySyncOperation,
   onDiscardSyncOperation,
   onResolveWorkspaceConflict,
-  remoteOrphanScan,
-  remoteOrphanLoading,
-  remoteOrphanError,
-  onScanRemoteOrphans,
-  onRestoreRemoteOrphans,
-  onRecycleRemoteOrphans,
   confirmDelete,
   dialogPortal,
 }: FileExplorerProps) {
@@ -2575,6 +2380,7 @@ export function FileExplorer({
         fileType === 'mobile' ||
         fileType === 'api' ||
         fileType === 'flow' ||
+        fileType === 'ontology' ||
         fileType === 'md'
       ) {
         filterTypes.push(fileType);
@@ -3232,7 +3038,7 @@ export function FileExplorer({
   );
 
   const commitCreate = useCallback(
-    (name: string) => {
+    (name: string, content?: Record<string, unknown>) => {
       if (!creating) return;
       if (readOnly) {
         setCreating(null);
@@ -3241,7 +3047,8 @@ export function FileExplorer({
       if (creating.type === 'directory') {
         onCreateDirectory(creating.parentId, name);
       } else {
-        onCreateFile(creating.parentId, name, creating.fileType ?? 'page');
+        if (content) onCreateFile(creating.parentId, name, creating.fileType ?? 'page', content);
+        else onCreateFile(creating.parentId, name, creating.fileType ?? 'page');
       }
       setCreating(null);
     },
@@ -3372,9 +3179,18 @@ export function FileExplorer({
           if (onDeleteNodes) {
             await onDeleteNodes(targetNodeIds);
           } else {
+            const failedIds: string[] = [];
             for (const nodeId of targetNodeIds) {
-              await onDeleteNode(nodeId);
+              try {
+                await onDeleteNode(nodeId);
+              } catch {
+                failedIds.push(nodeId);
+              }
             }
+            if (failedIds.length > 0) {
+              setSelectedIds((prev) => new Set([...prev, ...failedIds]));
+            }
+            onRefresh();
           }
         } catch {
           // Host callbacks already surface the operation failure.
@@ -3390,6 +3206,7 @@ export function FileExplorer({
       readOnly,
       onDeleteNode,
       onDeleteNodes,
+      onRefresh,
       nodeLookup,
       orderedNodeIds,
       pruneNestedNodeIds,
@@ -3974,6 +3791,9 @@ export function FileExplorer({
                 />
               </span>
             )}
+            {filterType === 'ontology' && (
+              <Waypoints size={14} aria-label={t('filter.ontology', '模型')} />
+            )}
             {filterType === 'md' && (
               <span
                 title={t('filter.activeMd', '当前过滤：文档')}
@@ -4151,12 +3971,6 @@ export function FileExplorer({
           onDiscardSyncOperation={onDiscardSyncOperation}
           onResolveWorkspaceConflict={onResolveWorkspaceConflict}
           confirmAction={confirmDelete}
-          orphanScan={remoteOrphanScan}
-          orphanLoading={remoteOrphanLoading}
-          orphanError={remoteOrphanError}
-          onScanOrphans={onScanRemoteOrphans}
-          onRestoreOrphans={onRestoreRemoteOrphans}
-          onRecycleOrphans={onRecycleRemoteOrphans}
           onSelect={(mode) => void handleSharedFileTreeSync(mode)}
           onClose={() => {
             clearTimeout(syncDropdownCloseTimerRef.current);

@@ -238,6 +238,7 @@ export const FLOW_NODE_DEFINITION_BY_TYPE: Record<FlowNodeType, FlowNodeDefiniti
   );
 
 export interface FlowDocumentAttrs extends Record<string, unknown> {
+  moduleId?: string | undefined;
   flowName?: string | undefined;
   flowTag?: string | undefined;
   timeLimit?: string | undefined;
@@ -1135,6 +1136,11 @@ export interface BackendFlowNode {
   noticeMessage?: string | undefined;
   nodeDesc?: string | undefined;
   iconPos?: { x: number; y: number } | undefined;
+  /**
+   * 节点上连线的锚点端口（手动拖拽调整线的起止位置后产生）。
+   * side 为端口所在节点边，offset 为在该边上的比例位置（0~1）。
+   */
+  ports?: FlowNodePort[] | undefined;
 }
 
 export interface BackendFlowTrans {
@@ -1147,6 +1153,10 @@ export interface BackendFlowTrans {
   timeLimit?: string | undefined;
   canIgnore?: unknown | undefined;
   transDesc?: string | undefined;
+  /** 线在起始节点上的挂接端口 id，对应起始节点 ports 中的一项 */
+  sourceHandle?: string | null | undefined;
+  /** 线在结束节点上的挂接端口 id，对应结束节点 ports 中的一项 */
+  targetHandle?: string | null | undefined;
   lineAttrs?:
     | {
         textPos?: { x: number; y: number } | undefined;
@@ -1163,6 +1173,7 @@ export interface BackendFlowDocument {
 }
 
 export interface BackendFlowAttrs {
+  moduleId?: string | undefined;
   flowName?: string | undefined;
   flowTag?: string | undefined;
   flowDesc?: string | undefined;

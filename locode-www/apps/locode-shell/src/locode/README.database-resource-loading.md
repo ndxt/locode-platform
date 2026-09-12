@@ -24,6 +24,12 @@
 当前实现有几个固定约束，改逻辑前先确认是不是要动这些边界：
 
 - UI 不直接调用后端接口，只通过 host command。
+- ER 设计文档（`docType=tableDesign`）与资源的关联方式**新旧并存**（不迁移存量数据）：
+  - 新方式（收口后的默认）：后端 `configureApplicationResources` 绑定时自动建**应用级文档**
+    （`moduleId === applicationId`），解绑时级联删除；`docContent.resourceId` 是权威关联；
+  - 旧方式（存量）：`{appId}_{serviceId}` 模块下的文档继续原地生效，读写兼容；
+  - IDE 侧不再维护资源模块同步机制（不再新建 `{appId}_db` / `{appId}_{serviceId}` 模块）；
+  - 所有 tableDesign 文档（应用级/模块级/无资源空白设计）都可在面板打开，见 §3.3。
 - host 层负责：
   - 打开隐藏 `.db` 草稿文件
   - 复用 shallow / authoritative 缓存
@@ -137,6 +143,55 @@ sequenceDiagram
 - 普通 Diff 运行中收到 `force=true` 时，强制扫描会等待当前扫描结束后重新排队，不复用旧结果。
 - `refreshSchemaBundle=true` 或 `force=true` 时，会按 `resourceId` 清除元数据表清单与字段 schema 缓存，确保外部 MCP 发布/同步后重新读取后端权威状态。
 - 任一阶段失败，整次 authoritative scan 失败，不用半成品覆盖旧缓存。
+
+### 3.3 tableDesign 文档寻址（docId 化）
+
+打开/保存资源设计时，host 通过 `readResourceTableDesign` / `writeResourceTableDesign` 读写文档，
+两者内部都先做 docId 解析（`resolveApplicationTableDesignDocId`）：
+
+```mermaid
+sequenceDiagram
+  participant Host as database-resource-host
+  participant API as database-resources
+  participant Doc as /app/document
+
+  Host->>API: readResourceTableDesign / writeResourceTableDesign({applicationId, resource})
+  API->>API: applicationTableDesignDocIdCache 命中则直接返回 docId
+  API->>Doc: GET /app/document/list/{appId}?docType=tableDesign（摘要列表，无内容）
+  loop 每份文档
+    API->>Doc: GET /app/document/{docId}
+    API->>API: 解析 docContent.resourceId 并匹配
+  end
+  Note over API: 匹配顺序：应用级 resourceId（新）→ 模块级 resourceId（存量）→ docId 直配
+  alt 读
+    API->>Doc: GET /app/document/{matchedDocId}
+    API-->>Host: LocodeDatabaseModuleTableDesignSnapshot | undefined
+  else 写（resolve 到 docId）
+    API->>Doc: PUT /app/document {docId, docContent}
+  else 写（resolve 不到，兜底）
+    API->>Doc: PUT /app/document {applicationId, moduleId: applicationId, docType, docName: serviceName, docContent}
+  end
+```
+
+关键点：
+
+- 列表端点不含文档内容，因此按 resourceId 反查必须逐份读取文档；
+  文档数与绑定库数同量级，量小，且解析结果进缓存（`{appId}::{resourceId} -> docId`）。
+- 同一资源在应用级与旧模块级都有文档时**应用级优先**；旧模块级文档继续作为兜底生效（存量不迁移）。
+- 写侧 resolve 不到时按应用级元组 upsert 兜底，命名规则与后端绑定建文档一致，避免画布保存被静默丢弃。
+- 面板文档列表命令 `locode.database.listTableDesignDocuments` 同样基于列表端点 +
+  逐份读取 resourceId 关联绑定资源（应用级与模块级文档都参与关联）。
+
+### 3.4 按文档打开（docId 画布）
+
+模块级文档与无资源关联的空白设计文档没有数据库资源身份，打开走独立命令
+`locode.database.openTableDesignDocument({docId})`（host `openLocodeTableDesignDocumentDraft`）：
+
+- 以 **docId 作为草稿定位键**：伪 resource `{serviceId: docId, serviceName: resourceName}`，
+  AI context 文件（`__db_resource__{docId}__context`）、draft binding 均按 docId 组织；
+- 画布保存链路不变（`persistResourceTableDesign` → `writeResourceTableDesign`），
+  resolve 的 docId 直配兜底使命令自然回写原文档；
+- 解绑资源画布与文档画布互不干扰：资源绑定列表的孤儿清理会保留以 docId 为键的 binding。
 
 ## 4. 请求目录
 

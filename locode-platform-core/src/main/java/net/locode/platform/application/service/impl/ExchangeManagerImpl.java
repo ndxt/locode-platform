@@ -1,5 +1,6 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
@@ -33,7 +34,7 @@ import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.resource.dao.*;
 import net.locode.platform.resource.po.*;
 import net.locode.platform.workflow.dao.*;
-import net.locode.platform.workflow.po.FlowInfo;
+import net.locode.platform.workflow.po.*;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -119,9 +120,10 @@ public class ExchangeManagerImpl implements ExchangeManager {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(appId);
         if (applicationInfo == null) return null;
         //设置导入导出跟踪id
-        moduleInfoDao.updateSourceId(appId);
+
         // 模块列表不再携带设计文档大字段（已迁入文档表）
         List<ModuleInfo> modules = moduleInfoDao.listModulesByApp(appId, false);
+        for (ModuleInfo module : modules) module.setSourceId(StringUtils.defaultIfBlank(module.getSourceId(), module.getModuleId()));
         //树状排序，确保父模块在子模块之前
         CollectionsOpt.sortAsTree(modules, CollectionsOpt.mapParentAndChild(
                 ModuleInfo::getModuleId, ModuleInfo::getPreModuleId));
@@ -145,6 +147,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
                 messageSource.getMessage("error.604.application_not_found", null, LocaleContextHolder.getLocale()));
         }
         ApplicationInfo appInfo = json.getObject("applicationInfo", ApplicationInfo.class);
+        boolean sameApplication = appId.equals(appInfo.getApplicationId());
         appInfo.setApplicationId(appId);
         //设置不变的量
         appInfo.setAppName(applicationInfo.getAppName());
@@ -155,14 +158,6 @@ public class ExchangeManagerImpl implements ExchangeManager {
         appInfo.setLastUpdateTime(toDay);
         appInfo.setTopUnit(topUnit);
         applicationInfoDao.updateObject(appInfo);
-        // 需求描述已迁入设计文档表（导入格式不变：旧包 applicationInfo.requirementDesc 转存文档表，命名取应用名）
-        String appRequirementDesc = json.getJSONObject("applicationInfo") == null
-                ? null : json.getJSONObject("applicationInfo").getString("requirementDesc");
-        if(StringUtils.isNotBlank(appRequirementDesc)) {
-            applicationDocumentManager.saveDocument(appId, null,
-                    ApplicationDocument.DOC_TYPE_REQUIREMENT, applicationInfo.getAppName(),
-                    appRequirementDesc, optUser);
-        }
         JSONArray moduleJsons = json.getJSONArray("modules");
         Map<String, String> moduleIdMap = new HashMap<>();
         if (moduleJsons != null) {
@@ -172,22 +167,27 @@ public class ExchangeManagerImpl implements ExchangeManager {
                 moduleInfo.setApplicationId(appId);
                 //check moduleId : 这部分代码是一个模式代码，多个模块有点类似但又不完全一样
                 String oldModuleId = moduleInfo.getModuleId();
+                moduleInfo.setSourceId(StringUtils.defaultIfBlank(moduleInfo.getSourceId(), oldModuleId));
                 boolean isNew;
-                String newModuleId = moduleInfoDao.findSimilarModule(appId, moduleInfo.getSourceId(), moduleInfo.getModuleName());
-                if (StringUtils.isBlank(newModuleId)) {
-                    String dbAppId = moduleInfoDao.findApplicationId(oldModuleId);
-                    if (StringUtils.isBlank(dbAppId)) { // 不存在不用改变id
-                        isNew = true;
-                        newModuleId = oldModuleId;
-                    } else if (appId.equals(dbAppId)) { // 存在并且在同一个应用中，覆盖，也不用改变id
-                        isNew = false;
-                        newModuleId = oldModuleId;
-                    } else { // 存在在其他应用中，新创建
-                        isNew = true;
-                        newModuleId = UuidOpt.getUuidAsString22();
+                String newModuleId;
+                if ("C".equals(moduleInfo.getModuleType())) {
+                    newModuleId = ModuleInfo.commonModuleId(appId);
+                    ModuleInfo existingCommon = moduleInfoDao.getObjectById(newModuleId);
+                    if (existingCommon != null && (!appId.equals(existingCommon.getApplicationId())
+                            || !"C".equals(existingCommon.getModuleType()))) {
+                        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "通用模块标识被非通用模块占用");
                     }
+                    isNew = existingCommon == null;
                 } else {
-                    isNew = false;
+                    newModuleId = sameApplication ? oldModuleId : moduleInfoDao.findModuleBySourceId(appId, moduleInfo.getSourceId());
+                    if (StringUtils.isBlank(newModuleId)) newModuleId = UuidOpt.getUuidAsString22();
+                    ModuleInfo existing = moduleInfoDao.getObjectById(newModuleId);
+                    if (existing != null && !appId.equals(existing.getApplicationId()))
+                        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "模块 ID 属于其他应用");
+                    isNew = existing == null;
+                    if (ModuleInfo.commonModuleId(appId).equals(newModuleId)) {
+                        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "普通模块不能使用通用模块标识");
+                    }
                 }
                 //end of check
                 moduleInfo.setModuleId(newModuleId);
@@ -204,62 +204,15 @@ public class ExchangeManagerImpl implements ExchangeManager {
                 } else {
                     moduleInfoDao.updateObject(moduleInfo);
                 }
-                // 设计文档已迁入文档表（导入格式不变：模块 JSON 上的 requirementDesc/tableDesignJson 转存）
-                importModuleDesignDocuments(appId, moduleInfo.getModuleId(), moduleJson, optUser);
+
                 //仅仅记录id变化的对应关系，用于后续的变换
-                if (!Strings.CS.equals(oldModuleId, newModuleId)) {
-                    moduleIdMap.put(oldModuleId, newModuleId);
-                }
+                moduleIdMap.put(oldModuleId, newModuleId);
             }
         }
         //TODO 在页面导入后的工作
         // 1. 需要更改模块入口页面id ModuleInfo::pageCode
         // 2. 替换 tableDesignJson json字段中的 tableId
         return moduleIdMap;
-    }
-
-    /**
-     * 导入模块的设计文档：requirementDesc → requirement 文档；tableDesignJson → tableDesign 文档；
-     * _files 模块的 locodeIde 子树拆分为应用级 workspace/applicationMap/testStats 文档。
-     */
-    private void importModuleDesignDocuments(String appId, String moduleId, JSONObject moduleJson,
-                                             String optUser) {
-        String requirementDesc = moduleJson.getString("requirementDesc");
-        if (StringUtils.isNotBlank(requirementDesc)) {
-            applicationDocumentManager.saveDocument(appId, moduleId,
-                    ApplicationDocument.DOC_TYPE_REQUIREMENT, moduleJson.getString("moduleName"),
-                    requirementDesc, optUser);
-        }
-        JSONObject tableDesign = moduleJson.getJSONObject("tableDesignJson");
-        if (tableDesign == null || tableDesign.isEmpty()) {
-            return;
-        }
-        JSONObject locodeIde = tableDesign.getJSONObject("locodeIde");
-        tableDesign.remove("locodeIde");
-        if (!tableDesign.isEmpty()) {
-            applicationDocumentManager.saveDocument(appId, moduleId,
-                    ApplicationDocument.DOC_TYPE_TABLE_DESIGN, moduleJson.getString("moduleName"),
-                    tableDesign.toJSONString(), optUser);
-        }
-        if (locodeIde == null || locodeIde.isEmpty()) {
-            return;
-        }
-        JSONObject applicationMap = locodeIde.getJSONObject("applicationMap");
-        locodeIde.remove("applicationMap");
-        JSONObject testStats = locodeIde.getJSONObject("testCenterStats");
-        locodeIde.remove("testCenterStats");
-        if (!locodeIde.isEmpty()) {
-            applicationDocumentManager.saveDocument(appId, null,
-                    ApplicationDocument.DOC_TYPE_WORKSPACE, null, locodeIde.toJSONString(), optUser);
-        }
-        if (applicationMap != null && !applicationMap.isEmpty()) {
-            applicationDocumentManager.saveDocument(appId, null,
-                    ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null, applicationMap.toJSONString(), optUser);
-        }
-        if (testStats != null && !testStats.isEmpty()) {
-            applicationDocumentManager.saveDocument(appId, null,
-                    ApplicationDocument.DOC_TYPE_TEST_STATS, null, testStats.toJSONString(), optUser);
-        }
     }
 
     /**
@@ -293,6 +246,33 @@ public class ExchangeManagerImpl implements ExchangeManager {
             json.add(metaTable);
         }
         return json;
+    }
+
+    /** 草稿包优先读取表设计，保留尚未发布的字段、ORM 配置和关系。 */
+    public JSONArray exportTableDesigns(Collection<String> tableIds, boolean published) {
+        JSONArray result = new JSONArray();
+        Set<String> pending = new LinkedHashSet<>(tableIds);
+        Set<String> exported = new HashSet<>();
+        while (!pending.isEmpty()) {
+            String id = pending.iterator().next(); pending.remove(id);
+            if (!exported.add(id)) continue;
+            TableStruct draft = published ? null : tableStructDao.getObjectById(id);
+            MetaTable table;
+            if (draft != null) table = draft.toTableInfo(com.centit.support.database.utils.DBType.MySql);
+            else {
+                table = metaTableDao.getMetaTableWithColumnsById(id);
+                if (table == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "引用表不存在：" + id);
+                metaTableDao.fetchObjectReference(table, "relations");
+            }
+            JSONObject json = (JSONObject) JSON.toJSON(table);
+            json.put("columns", JSON.toJSON(table.getColumns()));
+            json.put("sourceId", draft == null ? id : StringUtils.defaultIfBlank(draft.getSourceId(), id));
+            result.add(json);
+            if (table.getRelations() != null) for (var relation : table.getRelations()) {
+                pending.add(relation.getParentTableId()); pending.add(relation.getChildTableId());
+            }
+        }
+        return result;
     }
 
     /**
@@ -346,6 +326,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
                 tableStruct.setPublishStatus("N");
             }
         }
+        tableStruct.setSourceId(StringUtils.defaultIfBlank(tableJson.getString("sourceId"), metaTable.getTableId()));
         tableStruct.setTableId(newTableId);
         tableJson.put("tableId", newTableId);
         if (isNew) {
@@ -679,32 +660,27 @@ public class ExchangeManagerImpl implements ExchangeManager {
         return pageIdMap;
     }
 
-    private LeftRightPair<String, Boolean> fetchPageDraftId(String appId, String moduleId,
-                                                            String pageId, String sourceId, String pageName) {
-        String newPageId = pageDraftDao.findSimilarPage(appId, moduleId, sourceId, pageName);
-        if (StringUtils.isNotBlank(newPageId)) {
-            return LeftRightPair.of(newPageId, false);
-        }
+    private LeftRightPair<String, Boolean> fetchPageDraftId(String appId, String pageId, String sourceId, boolean crossApplication) {
+        if (StringUtils.isBlank(pageId)) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入工件缺少对象 ID");
         String dbAppId = pageDraftDao.findApplicationId(pageId);
-        if (StringUtils.isBlank(dbAppId)) { // 不存在不用改变id
-            return LeftRightPair.of(pageId, true);
-        }
-        if (appId.equals(dbAppId)) { // 存在并且在同一个应用中，覆盖，也不用改变id
-            return LeftRightPair.of(pageId, false);
-        }
-        // 存在在其他应用中，新创建
-        return LeftRightPair.of(UuidOpt.getUuidAsString22(), true);
+        if (appId.equals(dbAppId)) return LeftRightPair.of(pageId, false);
+        String importedId = pageDraftDao.findPageBySourceId(appId, sourceId);
+        if (StringUtils.isNotBlank(importedId)) return LeftRightPair.of(importedId, false);
+        return LeftRightPair.of(!crossApplication && StringUtils.isBlank(dbAppId) ? pageId : UuidOpt.getUuidAsString22(), true);
     }
 
     @Override
     public LeftRightPair<String, String> importPageDraft(String topUnit, String appId, JSONObject json, String optUser) {
         PageDraft pageDraft = json.toJavaObject(PageDraft.class);
+        boolean crossApplication = StringUtils.isNotBlank(pageDraft.getApplicationId()) && !appId.equals(pageDraft.getApplicationId());
         pageDraft.setTopUnit(topUnit);
         pageDraft.setApplicationId(appId);
         String oldPageId = pageDraft.getPageId();
+        pageDraft.setSourceId(StringUtils.defaultIfBlank(pageDraft.getSourceId(), oldPageId));
         Date toDay = DatetimeOpt.currentUtilDate();
-        LeftRightPair<String, Boolean> pair = fetchPageDraftId(appId, pageDraft.getModuleId(),
-                oldPageId, pageDraft.getSourceId(), pageDraft.getPageName());
+        LeftRightPair<String, Boolean> pair = fetchPageDraftId(appId, oldPageId, pageDraft.getSourceId(), crossApplication);
+        PageDraft existingPage = pageDraftDao.getObjectById(pair.getLeft());
+        if (existingPage != null && Boolean.TRUE.equals(existingPage.isDeleted())) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入页面已在回收站，不能自动恢复");
         pageDraft.setPageId(pair.getLeft());
         pageDraft.setLastUpdator(optUser);
         pageDraft.setLastUpdateTime(toDay);
@@ -774,32 +750,27 @@ public class ExchangeManagerImpl implements ExchangeManager {
         return apiIdMap;
     }
 
-    private LeftRightPair<String, Boolean> fetchOptApiId(String appId, String moduleId,
-                                                         String apiId, String sourceId, String optName) {
-        String newApiId = optApiDraftDao.findSimilarApi(appId, moduleId, sourceId, optName);
-        if (StringUtils.isNotBlank(newApiId)) {
-            return LeftRightPair.of(newApiId, false);
-        }
+    private LeftRightPair<String, Boolean> fetchOptApiId(String appId, String apiId, String sourceId, boolean crossApplication) {
+        if (StringUtils.isBlank(apiId)) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入工件缺少对象 ID");
         String dbAppId = optApiDraftDao.findApplicationId(apiId);
-        if (StringUtils.isBlank(dbAppId)) { // 不存在不用改变id
-            return LeftRightPair.of(apiId, true);
-        }
-        if (appId.equals(dbAppId)) { // 存在并且在同一个应用中，覆盖，也不用改变id
-            return LeftRightPair.of(apiId, false);
-        }
-        // 存在在其他应用中，新创建
-        return LeftRightPair.of(UuidOpt.getUuidAsString22(), true);
+        if (appId.equals(dbAppId)) return LeftRightPair.of(apiId, false);
+        String importedId = optApiDraftDao.findApiBySourceId(appId, sourceId);
+        if (StringUtils.isNotBlank(importedId)) return LeftRightPair.of(importedId, false);
+        return LeftRightPair.of(!crossApplication && StringUtils.isBlank(dbAppId) ? apiId : UuidOpt.getUuidAsString22(), true);
     }
 
     @Override
     public LeftRightPair<String, String> importOptApiDraft(String topUnit, String appId, JSONObject json, String optUser) {
         OptApiDraft apiDraft = json.toJavaObject(OptApiDraft.class);
+        boolean crossApplication = StringUtils.isNotBlank(apiDraft.getApplicationId()) && !appId.equals(apiDraft.getApplicationId());
         apiDraft.setApplicationId(appId);
         apiDraft.setTopUnit(topUnit);
         String oldApiId = apiDraft.getOptApiId();
+        apiDraft.setSourceId(StringUtils.defaultIfBlank(apiDraft.getSourceId(), oldApiId));
         Date toDay = DatetimeOpt.currentUtilDate();
-        LeftRightPair<String, Boolean> pair = fetchOptApiId(appId, apiDraft.getModuleId(), oldApiId,
-                apiDraft.getSourceId(), apiDraft.getOptName());
+        LeftRightPair<String, Boolean> pair = fetchOptApiId(appId, oldApiId, apiDraft.getSourceId(), crossApplication);
+        OptApiDraft existingApi = optApiDraftDao.getObjectById(pair.getLeft());
+        if (existingApi != null && Boolean.TRUE.equals(existingApi.isDeleted())) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入接口已在回收站，不能自动恢复");
         apiDraft.setOptApiId(pair.getLeft());
         apiDraft.setLastUpdator(optUser);
         apiDraft.setLastUpdateTime(toDay);
@@ -844,6 +815,33 @@ public class ExchangeManagerImpl implements ExchangeManager {
      * @return JSON格式: {flowRoles:[], flowOrganizes:[], flowStages:[], flowVariables:[]}
      */
     @Override
+    public void importFlowContextDefines(String moduleId, JSONObject context) {
+        flowRoleDefineDao.deleteObjectsByProperties(Map.of("moduleId", moduleId));
+        for (Object value : context.getJSONArray("flowRoles")) {
+            FlowRoleDefine item = ((JSONObject) value).toJavaObject(FlowRoleDefine.class);
+            item.setModuleId(moduleId);
+            flowRoleDefineDao.saveNewObject(item);
+        }
+        flowOrganizeDefineDao.deleteObjectsByProperties(Map.of("moduleId", moduleId));
+        for (Object value : context.getJSONArray("flowOrganizes")) {
+            FlowOrganizeDefine item = ((JSONObject) value).toJavaObject(FlowOrganizeDefine.class);
+            item.setModuleId(moduleId);
+            flowOrganizeDefineDao.saveNewObject(item);
+        }
+        flowStageDefineDao.deleteObjectsByProperties(Map.of("moduleId", moduleId));
+        for (Object value : context.getJSONArray("flowStages")) {
+            FlowStageDefine item = ((JSONObject) value).toJavaObject(FlowStageDefine.class);
+            item.setModuleId(moduleId);
+            flowStageDefineDao.saveNewObject(item);
+        }
+        flowVariableDefineDao.deleteObjectsByProperties(Map.of("moduleId", moduleId));
+        for (Object value : context.getJSONArray("flowVariables")) {
+            FlowVariableDefine item = ((JSONObject) value).toJavaObject(FlowVariableDefine.class);
+            item.setModuleId(moduleId);
+            flowVariableDefineDao.saveNewObject(item);
+        }
+    }
+
     public JSONObject exportFlowContextDefines(String moduleId) {
         JSONObject result = new JSONObject();
         // 获取应用下所有模块
@@ -914,21 +912,16 @@ public class ExchangeManagerImpl implements ExchangeManager {
         return flowCodeMap;
     }
 
-    private LeftRightPair<String, Boolean> fetchFlowCode(String appId, String moduleId,
-                                                         String oldFlowCode, String sourceId, String flowName) {
-        String newFlowCode = flowInfoDao.findSimilarFlow(appId, moduleId, sourceId, flowName);
-        if (StringUtils.isNotBlank(newFlowCode)) {
-            return LeftRightPair.of(newFlowCode, false);
-        }
+    private LeftRightPair<String, Boolean> fetchFlowCode(String appId, String oldFlowCode, String sourceId, boolean crossApplication) {
+        if (StringUtils.isBlank(oldFlowCode)) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入工件缺少对象 ID");
         String dbAppId = flowInfoDao.findApplicationId(oldFlowCode);
-        if (StringUtils.isBlank(dbAppId)) { // 不存在不用改变id
-            return LeftRightPair.of(oldFlowCode, true);
+        if (appId.equals(dbAppId)) {
+            boolean needsDraft = flowInfoDao.getObjectById(JSONObject.of("flowCode", oldFlowCode, "flowVersion", 0)) == null;
+            return LeftRightPair.of(oldFlowCode, needsDraft);
         }
-        if (appId.equals(dbAppId)) { // 存在并且在同一个应用中，覆盖，也不用改变id
-            return LeftRightPair.of(oldFlowCode, false);
-        }
-        // 存在在其他应用中，新创建
-        return LeftRightPair.of(UuidOpt.getUuidAsString22(), true);
+        String importedId = flowInfoDao.findFlowBySourceId(appId, sourceId);
+        if (StringUtils.isNotBlank(importedId)) return LeftRightPair.of(importedId, false);
+        return LeftRightPair.of(!crossApplication && StringUtils.isBlank(dbAppId) ? oldFlowCode : UuidOpt.getUuidAsString22(), true);
     }
 
     /**
@@ -945,14 +938,17 @@ public class ExchangeManagerImpl implements ExchangeManager {
     public LeftRightPair<String, String> importFlowDefine(String topUnit, String appId, JSONObject json, String optUser) {
         // 这里需要使用FlowInfo的具体类，暂时使用Map处理
         FlowInfo flowInfo = json.toJavaObject(FlowInfo.class);
+        boolean crossApplication = StringUtils.isNotBlank(flowInfo.getApplicationId()) && !appId.equals(flowInfo.getApplicationId());
         String oldFlowCode = flowInfo.getFlowCode();
+        flowInfo.setSourceId(StringUtils.defaultIfBlank(flowInfo.getSourceId(), oldFlowCode));
         flowInfo.setTopUnit(topUnit);
         flowInfo.setApplicationId(appId);
         flowInfo.setLastUpdator(optUser);
         flowInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         // 检查流程是否已存在
-        LeftRightPair<String, Boolean> pair = fetchFlowCode(appId, flowInfo.getModuleId(), oldFlowCode,
-                flowInfo.getSourceId(), flowInfo.getFlowName());
+        LeftRightPair<String, Boolean> pair = fetchFlowCode(appId, oldFlowCode, flowInfo.getSourceId(), crossApplication);
+        FlowInfo existingFlow = flowInfoDao.getObjectById(JSONObject.of("flowCode", pair.getLeft(), "flowVersion", 0));
+        if (existingFlow != null && Boolean.TRUE.equals(existingFlow.isDeleted())) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入流程已在回收站，不能自动恢复");
         flowInfo.setFlowCode(pair.getLeft());
         flowInfo.setFlowVersion(0);
         if (pair.getRight()) {
@@ -972,19 +968,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
      */
     @Override
     public JSONArray exportFileFolders(String appId) {
-        // 查询folderName为static及其所有子文件夹
-        FileFolderInfo staticFolders = fileFolderInfoDao.getObjectByProperties(
-                CollectionsOpt.createHashMap("libraryId", appId, "folderName", "static"));
-        // 获取static文件夹下的所有子文件夹
-        List<FileFolderInfo> allFolders = new ArrayList<>();
-        allFolders.add(staticFolders);
-        // 递归获取所有子文件夹
-        List<FileFolderInfo> subFolders = fileFolderInfoDao.listSubFolders(staticFolders.getFolderId());
-        allFolders.addAll(subFolders);
-        // 树状排序，确保父文件夹在子文件夹之前
-        CollectionsOpt.sortAsTree(allFolders, CollectionsOpt.mapParentAndChild(
-                FileFolderInfo::getFolderId, FileFolderInfo::getParentFolder));
-        return JSONArray.from(allFolders);
+        return JSONArray.from(fileFolderInfoDao.listObjectsByProperties(Map.of("libraryId", appId)));
     }
 
     /**

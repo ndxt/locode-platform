@@ -3,7 +3,6 @@ package net.locode.platform.ontology.service;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.po.ApplicationDocument;
-import net.locode.platform.application.service.ApplicationDocumentManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -13,9 +12,9 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * 本体草稿存储：封装 ApplicationDocumentManager（DOC_TYPE=ontology）。
+ * 本体草稿存储：使用 UUID 文档及 workspace 事务（DOC_TYPE=ontology）。
  * 默认（无名）文档存顶层定义（scope/groups 清单/共享值类型/策略/跨组 Link），
- * 分组命名文档（DOC_NAME=groupId）存该组的 objects/links/actions/lifecycles。
+ * 分组文档（正文 x-ontology-group=groupId）存该组的 objects/links/actions/lifecycles。
  * 合并读取 = 校验与发布的逻辑定义来源（ADR-6，见 ontology-storage-design.md §2）。
  */
 @Service
@@ -29,7 +28,12 @@ public class OntologyDraftStore {
     };
 
     @Autowired
-    private ApplicationDocumentManager documentManager;
+    private OntologyDocumentStore documentManager;
+
+    public String getDefaultDraftId(String applicationId, String moduleId) {
+        ApplicationDocument row = documentManager.find(applicationId, moduleId, DOC_TYPE, null);
+        return row == null ? null : row.getDocId();
+    }
 
     /**
      * 读取顶层（默认）草稿文档内容，不存在返回 null

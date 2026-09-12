@@ -299,8 +299,7 @@ public class OntologyManagerImpl implements OntologyManager {
         define.setDependencyHash(computeDependencyHash(merged));
         JSONObject defaultDraft = draftStore.getDefaultDraft(applicationId, moduleId);
         if (defaultDraft != null) {
-            define.setSourceDraftId(ApplicationDocument.buildDocId(
-                    applicationId, moduleId, OntologyDraftStore.DOC_TYPE, null));
+            define.setSourceDraftId(draftStore.getDefaultDraftId(applicationId, moduleId));
         }
         define.setPublishedBy(userCode);
         define.setPublishTime(new Date());

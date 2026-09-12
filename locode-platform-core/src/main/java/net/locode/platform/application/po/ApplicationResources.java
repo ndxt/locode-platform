@@ -16,6 +16,9 @@ import java.util.Date;
 @Schema(title = "应用资源授权表")
 public class ApplicationResources {
 
+    /** 资源类别：数据与服务（数据库等 DataService 资源） */
+    public static final String RES_TYPE_DATA_SERVICE = "1";
+
     @Id
     @Column(name = "APPLICATION_ID")
     @Schema(title = "业务系统ID")

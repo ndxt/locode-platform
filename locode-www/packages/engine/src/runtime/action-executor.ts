@@ -1,3 +1,4 @@
+import { captureDebugValue } from './debug-capture';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 import type {
@@ -178,25 +179,11 @@ function emitRuntimeDebugEvent(options: ExecutorOptions, event: RuntimeDebugEven
 }
 
 function emitRuntimeActionDebugEvent(options: ExecutorOptions, event: RuntimeActionDebugEvent) {
-  options.onActionDebugEvent?.(event);
+  if (!options.actionDebugController?.isCancelled?.()) options.onActionDebugEvent?.(event);
 }
 
 function hasActionDebug(options: ExecutorOptions): boolean {
   return Boolean(options.onActionDebugEvent || options.actionDebugController);
-}
-
-function hasActionConsoleLogs(consoleLogs: PageDebugConsoleLogsDef | undefined): boolean {
-  return Boolean(
-    Object.keys(consoleLogs?.actions ?? {}).length > 0 ||
-    Object.keys(consoleLogs?.methods ?? {}).length > 0,
-  );
-}
-
-function shouldLogActionConsole(
-  frame: RuntimeActionFrame,
-  consoleLogs: PageDebugConsoleLogsDef | undefined,
-): boolean {
-  return Boolean(consoleLogs?.actions?.[frame.actionKey] || consoleLogs?.methods?.[frame.scope.id]);
 }
 
 function buildActionPath(pathPrefix: string | undefined, index: number): string {
@@ -299,50 +286,8 @@ function summarizeResponseValue(value: unknown, status?: number): string {
   return parts.join(', ');
 }
 
-function cloneErrorForConsole(error: Error): Record<string, unknown> {
-  const output: Record<string, unknown> = {
-    name: error.name,
-    message: error.message,
-  };
-  if (error.stack) {
-    output.stack = error.stack;
-  }
-  const errorRecord = error as unknown as Record<string, unknown>;
-  for (const key of Object.keys(error)) {
-    output[key] = safeCloneForConsole(errorRecord[key]);
-  }
-  return output;
-}
-
 function safeCloneForConsole(value: unknown): unknown {
-  if (
-    value === null ||
-    value === undefined ||
-    typeof value === 'string' ||
-    typeof value === 'number' ||
-    typeof value === 'boolean'
-  ) {
-    return value;
-  }
-  if (typeof value === 'bigint' || typeof value === 'symbol') {
-    return String(value);
-  }
-  if (typeof value === 'function') {
-    return `[Function ${(value as { name?: string }).name || 'anonymous'}]`;
-  }
-  if (value instanceof Error) {
-    return cloneErrorForConsole(value);
-  }
-  try {
-    const json = JSON.stringify(value);
-    return json === undefined ? String(value) : JSON.parse(json);
-  } catch {
-    try {
-      return String(value);
-    } catch {
-      return '[Unserializable value]';
-    }
-  }
+  return captureDebugValue(value).value;
 }
 
 function createActionConsoleContext(ctx: ExpressionContext): Record<string, unknown> {
@@ -860,6 +805,23 @@ export async function executeActions(
   options: ExecutorOptions,
   executionOptions: RuntimeActionExecutionOptions = {},
 ): Promise<void> {
+  const controller = options.actionDebugController;
+  if (controller?.getGeneration) {
+    const generation = controller.getGeneration();
+    options = {
+      ...options,
+      actionDebugController: {
+        ...controller,
+        getGeneration: undefined,
+        isCancelled: () => controller.isCancelled?.(generation) ?? false,
+      },
+    };
+    executionOptions = { ...executionOptions, generation };
+  }
+  const dispatchCurrent = dispatch;
+  dispatch = (action) => {
+    if (!options.actionDebugController?.isCancelled?.()) dispatchCurrent(action);
+  };
   const executionId = executionOptions.executionId ?? createRuntimeActionExecutionId();
   const scope = executionOptions.scope ?? DEFAULT_ACTION_SCOPE;
   const pathPrefix = executionOptions.pathPrefix;
@@ -868,14 +830,19 @@ export async function executeActions(
     executionId,
     scope,
     depth,
+    generation: executionOptions.generation,
     ...(pathPrefix !== undefined ? { pathPrefix } : {}),
   };
 
   for (let index = 0; index < actions.length; index += 1) {
+    if (options.actionDebugController?.isCancelled?.()) return;
     const action = actions[index]!;
     const actionPath = buildActionPath(pathPrefix, index);
     const actionDebugEnabled = hasActionDebug(options);
-    const actionConsoleLogEnabled = hasActionConsoleLogs(options.consoleLogs);
+    const actionConsoleLogEnabled = Boolean(
+      options.consoleLogs?.actions?.[buildActionKey(scope, actionPath)] ||
+      options.consoleLogs?.methods?.[scope.id],
+    );
 
     let beforeFrame: RuntimeActionFrame | null = null;
     let actionStartedAt = 0;
@@ -884,8 +851,9 @@ export async function executeActions(
 
     if (actionDebugEnabled || actionConsoleLogEnabled) {
       beforeFrame = createActionFrame(ctx, executionId, scope, action, actionPath, depth);
+      beforeFrame.executionGeneration = executionOptions.generation;
       actionStartedAt = beforeFrame.timestamp;
-      actionConsoleLogActive = shouldLogActionConsole(beforeFrame, options.consoleLogs);
+      actionConsoleLogActive = actionConsoleLogEnabled;
       if (actionConsoleLogActive) {
         emitActionConsoleLog('before', beforeFrame, action, ctx, actionStartedAt);
       }
@@ -905,6 +873,7 @@ export async function executeActions(
           ...(pauseControl.reason !== undefined ? { reason: pauseControl.reason } : {}),
         });
         await options.actionDebugController?.waitForResume?.(beforeFrame);
+        if (options.actionDebugController?.isCancelled?.()) return;
         emitRuntimeActionDebugEvent(options, {
           ...beforeFrame,
           phase: 'resume',
@@ -918,7 +887,9 @@ export async function executeActions(
         case 'setState': {
           const key = resolveValue(action.key, ctx);
           const value = resolveValue(action.value, ctx);
-          actionConsoleOutcome = createSetStateOutcome(action, String(key), value);
+          actionConsoleOutcome = actionConsoleLogActive
+            ? createSetStateOutcome(action, String(key), value)
+            : undefined;
           dispatch({ type: 'SET', key: String(key), value });
           break;
         }
@@ -940,13 +911,15 @@ export async function executeActions(
             },
             depth: depth + 1,
           });
-          actionConsoleOutcome = {
-            summary: `CALL method ${action.name} -> done`,
-            details: {
-              name: action.name,
-              params: safeCloneForConsole(resolvedParams),
-            },
-          };
+          actionConsoleOutcome = actionConsoleLogActive
+            ? {
+                summary: `CALL method ${action.name} -> done`,
+                details: {
+                  name: action.name,
+                  params: safeCloneForConsole(resolvedParams),
+                },
+              }
+            : undefined;
           break;
         }
         case 'callModuleMethod': {
@@ -963,14 +936,16 @@ export async function executeActions(
           }
           const resolvedParams = resolveValue(cmm.params ?? {}, ctx);
           await invoker.invokeMethod(cmm.name, resolvedParams as Record<string, unknown>);
-          actionConsoleOutcome = {
-            summary: `CALL module ${moduleNodeId}.${cmm.name} -> done`,
-            details: {
-              moduleNodeId,
-              name: cmm.name,
-              params: safeCloneForConsole(resolvedParams),
-            },
-          };
+          actionConsoleOutcome = actionConsoleLogActive
+            ? {
+                summary: `CALL module ${moduleNodeId}.${cmm.name} -> done`,
+                details: {
+                  moduleNodeId,
+                  name: cmm.name,
+                  params: safeCloneForConsole(resolvedParams),
+                },
+              }
+            : undefined;
           break;
         }
         case 'fetch': {
@@ -1043,12 +1018,14 @@ export async function executeActions(
                 depth: depth + 1,
               }),
             );
-            actionConsoleOutcome = createResponseOutcome(
-              'FETCH',
-              dataSourceDef ? String(action.datasource) : `${method} ${url}`,
-              responseData,
-              responseStatus,
-            );
+            actionConsoleOutcome = actionConsoleLogActive
+              ? createResponseOutcome(
+                  'FETCH',
+                  dataSourceDef ? String(action.datasource) : `${method} ${url}`,
+                  responseData,
+                  responseStatus,
+                )
+              : undefined;
             emitRuntimeDebugEvent(options, {
               source: 'fetch',
               phase: 'success',
@@ -1088,21 +1065,23 @@ export async function executeActions(
                 depth: depth + 1,
               }),
             );
-            actionConsoleOutcome = {
-              ...createErrorOutcome(
-                'FETCH',
-                dataSourceDef ? String(action.datasource) : `${method} ${url}`,
-                error,
-              ),
-              details: {
-                target: dataSourceDef ? String(action.datasource) : `${method} ${url}`,
-                ...(responseStatus !== undefined ? { status: responseStatus } : {}),
-                ...(responseData !== undefined
-                  ? { response: safeCloneForConsole(responseData) }
-                  : {}),
-                error: safeCloneForConsole(error),
-              },
-            };
+            actionConsoleOutcome = actionConsoleLogActive
+              ? {
+                  ...createErrorOutcome(
+                    'FETCH',
+                    dataSourceDef ? String(action.datasource) : `${method} ${url}`,
+                    error,
+                  ),
+                  details: {
+                    target: dataSourceDef ? String(action.datasource) : `${method} ${url}`,
+                    ...(responseStatus !== undefined ? { status: responseStatus } : {}),
+                    ...(responseData !== undefined
+                      ? { response: safeCloneForConsole(responseData) }
+                      : {}),
+                    error: safeCloneForConsole(error),
+                  },
+                }
+              : undefined;
             emitRuntimeDebugEvent(options, {
               source: 'fetch',
               phase: 'error',
@@ -1154,13 +1133,15 @@ export async function executeActions(
             const result =
               action.result === undefined ? undefined : resolveValue(action.result, ctx);
             await options.router?.back?.(result);
-            actionConsoleOutcome = {
-              summary:
-                result === undefined
-                  ? 'NAVIGATE back -> done'
-                  : `NAVIGATE back -> ${formatValueSummary(result)}`,
-              result: result === undefined ? 'back' : result,
-            };
+            actionConsoleOutcome = actionConsoleLogActive
+              ? {
+                  summary:
+                    result === undefined
+                      ? 'NAVIGATE back -> done'
+                      : `NAVIGATE back -> ${formatValueSummary(result)}`,
+                  result: result === undefined ? 'back' : result,
+                }
+              : undefined;
             break;
           }
           const to = resolveValue(action.to, ctx);
@@ -1169,13 +1150,15 @@ export async function executeActions(
           } else {
             await options.router?.push?.(to);
           }
-          actionConsoleOutcome = {
-            summary: `NAVIGATE ${formatValueSummary(to)} -> ${action.replace ? 'replace' : 'push'}`,
-            result: to,
-            details: {
-              replace: Boolean(action.replace),
-            },
-          };
+          actionConsoleOutcome = actionConsoleLogActive
+            ? {
+                summary: `NAVIGATE ${formatValueSummary(to)} -> ${action.replace ? 'replace' : 'push'}`,
+                result: to,
+                details: {
+                  replace: Boolean(action.replace),
+                },
+              }
+            : undefined;
           break;
         }
         case 'message': {
@@ -1184,19 +1167,23 @@ export async function executeActions(
           const fn = options.message?.[level];
           if (fn) {
             fn(content);
-            actionConsoleOutcome = {
-              summary: `MESSAGE ${level} ${formatValueSummary(content)}`,
-              result: content,
-            };
+            actionConsoleOutcome = actionConsoleLogActive
+              ? {
+                  summary: `MESSAGE ${level} ${formatValueSummary(content)}`,
+                  result: content,
+                }
+              : undefined;
             break;
           }
 
           const mod = await loadAntdModule();
           mod?.message?.[level]?.(content);
-          actionConsoleOutcome = {
-            summary: `MESSAGE ${level} ${formatValueSummary(content)}`,
-            result: content,
-          };
+          actionConsoleOutcome = actionConsoleLogActive
+            ? {
+                summary: `MESSAGE ${level} ${formatValueSummary(content)}`,
+                result: content,
+              }
+            : undefined;
           break;
         }
         case 'notification': {
@@ -1251,13 +1238,15 @@ export async function executeActions(
               confirmConfig.onCancel = onCancel;
             }
             options.confirm(confirmConfig);
-            actionConsoleOutcome = {
-              summary: `CONFIRM ${confirmType} ${formatValueSummary(title)}`,
-              result: title,
-              details: {
-                content: safeCloneForConsole(content),
-              },
-            };
+            actionConsoleOutcome = actionConsoleLogActive
+              ? {
+                  summary: `CONFIRM ${confirmType} ${formatValueSummary(title)}`,
+                  result: title,
+                  details: {
+                    content: safeCloneForConsole(content),
+                  },
+                }
+              : undefined;
             break;
           }
 
@@ -1285,13 +1274,15 @@ export async function executeActions(
               { title, content, confirmType },
             );
           }
-          actionConsoleOutcome = {
-            summary: `CONFIRM ${confirmType} ${formatValueSummary(title)}`,
-            result: title,
-            details: {
-              content: safeCloneForConsole(content),
-            },
-          };
+          actionConsoleOutcome = actionConsoleLogActive
+            ? {
+                summary: `CONFIRM ${confirmType} ${formatValueSummary(title)}`,
+                result: title,
+                details: {
+                  content: safeCloneForConsole(content),
+                },
+              }
+            : undefined;
           break;
         }
         case 'modal': {
@@ -1325,10 +1316,12 @@ export async function executeActions(
                 depth: depth + 1,
               }),
             );
-            actionConsoleOutcome = {
-              summary: `VALIDATE ${action.formRef} -> ok ${formatValueSummary(validateResult)}`,
-              result: validateResult,
-            };
+            actionConsoleOutcome = actionConsoleLogActive
+              ? {
+                  summary: `VALIDATE ${action.formRef} -> ok ${formatValueSummary(validateResult)}`,
+                  result: validateResult,
+                }
+              : undefined;
           } catch (error) {
             const errorCtx: ExpressionContext = { ...ctx, error, errorInfo: error };
             await executeIfPresent(
@@ -1341,7 +1334,9 @@ export async function executeActions(
                 depth: depth + 1,
               }),
             );
-            actionConsoleOutcome = createErrorOutcome('VALIDATE', action.formRef, error);
+            actionConsoleOutcome = actionConsoleLogActive
+              ? createErrorOutcome('VALIDATE', action.formRef, error)
+              : undefined;
           }
           break;
         }
@@ -1539,7 +1534,9 @@ export async function executeActions(
             } else {
               await showDefaultErrorMessage(options, error);
             }
-            actionConsoleOutcome = createErrorOutcome('DOWNLOAD Gateway', fileId, error);
+            actionConsoleOutcome = actionConsoleLogActive
+              ? createErrorOutcome('DOWNLOAD Gateway', fileId, error)
+              : undefined;
             if (action.onFinally) {
               await executeActions(action.onFinally, ctx, dispatch, options, {
                 executionId,
@@ -1574,12 +1571,14 @@ export async function executeActions(
                 depth: depth + 1,
               });
             }
-            actionConsoleOutcome = createResponseOutcome(
-              'DOWNLOAD Gateway',
-              fileId,
-              { filename: result.filename ?? request.filename, url: result.url },
-              result.status,
-            );
+            actionConsoleOutcome = actionConsoleLogActive
+              ? createResponseOutcome(
+                  'DOWNLOAD Gateway',
+                  fileId,
+                  { filename: result.filename ?? request.filename, url: result.url },
+                  result.status,
+                )
+              : undefined;
           } catch (error: any) {
             const errorCtx: ExpressionContext = { ...ctx, error };
             if (action.onError && action.onError.length > 0) {
@@ -1592,16 +1591,18 @@ export async function executeActions(
             } else {
               await showDefaultErrorMessage(options, error);
             }
-            actionConsoleOutcome = {
-              ...createErrorOutcome('DOWNLOAD Gateway', fileId, error),
-              details: {
-                gatewayFileId: fileId,
-                method: request.method,
-                query: request.query as Record<string, unknown>,
-                data: request.body,
-                error: safeCloneForConsole(error),
-              },
-            };
+            actionConsoleOutcome = actionConsoleLogActive
+              ? {
+                  ...createErrorOutcome('DOWNLOAD Gateway', fileId, error),
+                  details: {
+                    gatewayFileId: fileId,
+                    method: request.method,
+                    query: request.query as Record<string, unknown>,
+                    data: request.body,
+                    error: safeCloneForConsole(error),
+                  },
+                }
+              : undefined;
           } finally {
             if (action.onFinally) {
               await executeActions(action.onFinally, ctx, dispatch, options, {
@@ -1612,9 +1613,11 @@ export async function executeActions(
               });
             }
           }
-          actionConsoleOutcome = actionConsoleOutcome ?? {
-            summary: `DOWNLOAD Gateway ${fileId} -> ${Date.now() - startedAt}ms`,
-          };
+          actionConsoleOutcome = actionConsoleLogActive
+            ? (actionConsoleOutcome ?? {
+                summary: `DOWNLOAD Gateway ${fileId} -> ${Date.now() - startedAt}ms`,
+              })
+            : undefined;
           break;
         }
         case 'callGateway': {
@@ -1623,13 +1626,15 @@ export async function executeActions(
           const startedAt = Date.now();
           if (!options.gatewayExecutor && !options.gatewayLoader) {
             console.warn('callGateway: gatewayExecutor/gatewayLoader is not configured, skipping.');
-            actionConsoleOutcome = {
-              summary: `CALL Gateway ${fileId} -> skipped`,
-              details: {
-                gatewayFileId: fileId,
-                reason: 'gatewayExecutor/gatewayLoader is not configured',
-              },
-            };
+            actionConsoleOutcome = actionConsoleLogActive
+              ? {
+                  summary: `CALL Gateway ${fileId} -> skipped`,
+                  details: {
+                    gatewayFileId: fileId,
+                    reason: 'gatewayExecutor/gatewayLoader is not configured',
+                  },
+                }
+              : undefined;
             break;
           }
           let request: GatewayRequest | undefined;
@@ -1678,12 +1683,9 @@ export async function executeActions(
                   depth: depth + 1,
                 });
               }
-              actionConsoleOutcome = createResponseOutcome(
-                'CALL Gateway',
-                fileId,
-                result.data,
-                result.status,
-              );
+              actionConsoleOutcome = actionConsoleLogActive
+                ? createResponseOutcome('CALL Gateway', fileId, result.data, result.status)
+                : undefined;
               emitRuntimeDebugEvent(options, {
                 source: 'callGateway',
                 phase: 'success',
@@ -1721,12 +1723,9 @@ export async function executeActions(
                 depth: depth + 1,
               });
             }
-            actionConsoleOutcome = createResponseOutcome(
-              'CALL Gateway',
-              fileId,
-              result.data,
-              result.status,
-            );
+            actionConsoleOutcome = actionConsoleLogActive
+              ? createResponseOutcome('CALL Gateway', fileId, result.data, result.status)
+              : undefined;
             emitRuntimeDebugEvent(options, {
               source: 'callGateway',
               phase: 'success',
@@ -1781,22 +1780,24 @@ export async function executeActions(
               },
               error,
             });
-            actionConsoleOutcome = {
-              ...createErrorOutcome('CALL Gateway', fileId, error),
-              details: {
-                gatewayFileId: fileId,
-                ...(request
-                  ? {
-                      method: request.method,
-                      path: request.path,
-                      query: request.query as Record<string, unknown>,
-                      headers: request.headers,
-                      data: request.body,
-                    }
-                  : {}),
-                error: safeCloneForConsole(error),
-              },
-            };
+            actionConsoleOutcome = actionConsoleLogActive
+              ? {
+                  ...createErrorOutcome('CALL Gateway', fileId, error),
+                  details: {
+                    gatewayFileId: fileId,
+                    ...(request
+                      ? {
+                          method: request.method,
+                          path: request.path,
+                          query: request.query as Record<string, unknown>,
+                          headers: request.headers,
+                          data: request.body,
+                        }
+                      : {}),
+                    error: safeCloneForConsole(error),
+                  },
+                }
+              : undefined;
           } finally {
             if (action.onFinally) {
               await executeActions(action.onFinally, ctx, dispatch, options, {

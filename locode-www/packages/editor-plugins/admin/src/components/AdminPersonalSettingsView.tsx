@@ -288,6 +288,8 @@ export function AdminPersonalSettingsView({
   const [verifyModalLoading, setVerifyModalLoading] = useState(false);
   const [verifyCaptchaLoading, setVerifyCaptchaLoading] = useState(false);
   const [verifyCaptchaUrl, setVerifyCaptchaUrl] = useState('');
+  const [passwordCaptchaLoading, setPasswordCaptchaLoading] = useState(false);
+  const [passwordCaptchaUrl, setPasswordCaptchaUrl] = useState('');
   const [verifyRequest, setVerifyRequest] = useState<{
     verifyType: string;
     sendValue: string;
@@ -441,6 +443,14 @@ export function AdminPersonalSettingsView({
     };
   }, [verifyCaptchaUrl]);
 
+  useEffect(() => {
+    return () => {
+      if (passwordCaptchaUrl.startsWith('blob:')) {
+        URL.revokeObjectURL(passwordCaptchaUrl);
+      }
+    };
+  }, [passwordCaptchaUrl]);
+
   const avatarUrl = getAvatarPreviewUrl(profile);
   const statusTag = useMemo(() => userStatusLabel(profile.userStatus), [profile.userStatus]);
   const tenantEditorIsCreate = tenantEditorMode === 'create';
@@ -500,6 +510,28 @@ export function AdminPersonalSettingsView({
       notifyError(error instanceof Error ? error.message : '校验码加载失败。');
     } finally {
       setVerifyCaptchaLoading(false);
+    }
+  }, [invoke, notifyError]);
+
+  const refreshPasswordCaptcha = useCallback(async () => {
+    setPasswordCaptchaLoading(true);
+    try {
+      const result = await invoke('loadVerifyCaptcha');
+      if (!result.ok) {
+        throw new Error(result.reason ?? '验证码加载失败。');
+      }
+      const payload = isRecord(result.data) ? result.data : {};
+      const nextUrl = pickString(payload, 'captchaUrl');
+      setPasswordCaptchaUrl((current) => {
+        if (current.startsWith('blob:')) {
+          URL.revokeObjectURL(current);
+        }
+        return nextUrl;
+      });
+    } catch (error) {
+      notifyError(error instanceof Error ? error.message : '验证码加载失败。');
+    } finally {
+      setPasswordCaptchaLoading(false);
     }
   }, [invoke, notifyError]);
 
@@ -643,14 +675,17 @@ export function AdminPersonalSettingsView({
       username: profile.userCode,
       password: values.password,
       newPassword: values.newPassword,
+      checkCode: values.checkCode,
     });
     if (!result.ok) {
       notifyError(result.reason ?? '修改失败。');
+      passwordForm.setFieldValue('checkCode', '');
+      void refreshPasswordCaptcha();
       return;
     }
     notifySuccess('密码已变更');
     setPasswordOpen(false);
-  }, [invoke, notifyError, notifySuccess, passwordForm, profile.userCode]);
+  }, [invoke, notifyError, notifySuccess, passwordForm, profile.userCode, refreshPasswordCaptcha]);
 
   const openBlankOutAccount = useCallback(() => {
     blankOutAccountForm.resetFields();
@@ -1186,7 +1221,10 @@ export function AdminPersonalSettingsView({
                     size="small"
                     className="admin-icon-button"
                     icon={<KeyRound size={16} />}
-                    onClick={() => setPasswordOpen(true)}
+                    onClick={() => {
+                      setPasswordOpen(true);
+                      void refreshPasswordCaptcha();
+                    }}
                   />
                 </Tooltip>
                 <Tooltip title="注销账号">
@@ -1702,6 +1740,52 @@ export function AdminPersonalSettingsView({
           >
             <Input.Password />
           </Form.Item>
+          <Form.Item
+            label="验证码"
+            name="checkCode"
+            rules={[{ required: true, message: '请输入验证码' }]}
+          >
+            <Input
+              placeholder="请输入验证码"
+              autoComplete="off"
+              suffix={
+                <button
+                  type="button"
+                  onClick={() => void refreshPasswordCaptcha()}
+                  title="点击刷新验证码"
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: 72,
+                    height: 22,
+                    border: 'none',
+                    background: 'transparent',
+                    overflow: 'hidden',
+                    cursor: 'pointer',
+                    padding: 0,
+                  }}
+                >
+                  {passwordCaptchaLoading ? (
+                    <Spin size="small" />
+                  ) : passwordCaptchaUrl ? (
+                    <Image
+                      src={passwordCaptchaUrl}
+                      alt="验证码"
+                      width={72}
+                      height={22}
+                      preview={false}
+                      style={{ objectFit: 'contain' }}
+                    />
+                  ) : (
+                    <span style={{ fontSize: 12, color: 'var(--locode-color-primary, #2563eb)' }}>
+                      点击刷新
+                    </span>
+                  )}
+                </button>
+              }
+            />
+          </Form.Item>
         </Form>
       </Modal>
 
@@ -1782,7 +1866,7 @@ export function AdminPersonalSettingsView({
               : verifyRequest.sendValue === 'E'
                 ? '邮箱'
                 : verifyRequest.sendValue
-          }`}
+        }`}
         open={verifyModalOpen}
         centered
         mask={{ closable: false }}
@@ -1856,11 +1940,7 @@ export function AdminPersonalSettingsView({
         onOk={() => void submitTenantEditor()}
         onCancel={closeTenantEditor}
       >
-        <Form
-          form={tenantForm}
-          className="admin-modal-form"
-          labelCol={{ span: 4 }}
-        >
+        <Form form={tenantForm} className="admin-modal-form" labelCol={{ span: 4 }}>
           <Form.Item name="ownUser" hidden>
             <Input />
           </Form.Item>

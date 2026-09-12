@@ -11,6 +11,7 @@ export type WorkspaceFileSyncStatus =
   | 'recovery';
 
 export interface WorkspaceFileSyncState {
+  /** Remote object cached locally without a workspace directory reference. */
   fileId: string;
   fileType?: FileType | undefined;
   remoteId?: string | undefined;
@@ -49,7 +50,7 @@ export interface WorkspaceAtomicWriteOptions {
 }
 
 export interface WorkspaceSyncSummary {
-  mode: 'v1' | 'v2';
+  mode: 'v2';
   revision: string;
   pending: number;
   syncing: number;
@@ -108,6 +109,8 @@ export interface WorkspaceOutboxRecord {
   lastError?: string | undefined;
 }
 
+export type WorkspaceOutboxMetadata = Omit<WorkspaceOutboxRecord, 'payload'>;
+
 export interface WorkspaceConflictRecord {
   id: string;
   projectId: string;
@@ -128,6 +131,8 @@ export interface WorkspaceConflictRecord {
   localContentMissing?: boolean | undefined;
   createdAt: number;
 }
+
+export type WorkspaceConflictMetadata = Omit<WorkspaceConflictRecord, 'base' | 'local' | 'remote'>;
 
 export interface WorkspaceMetaRecord {
   key: string;
@@ -208,6 +213,13 @@ export interface WorkspaceSyncPersistenceCapability {
   getFileSyncState(projectId: string, fileId: string): Promise<WorkspaceFileSyncState | undefined>;
   putFileSyncState(projectId: string, state: WorkspaceFileSyncState): Promise<void>;
   deleteFileSyncState(projectId: string, fileId: string): Promise<void>;
+  listOutboxMetadata?(projectId: string): Promise<WorkspaceOutboxMetadata[]>;
+  getOutboxRecord?(projectId: string, id: string): Promise<WorkspaceOutboxRecord | undefined>;
+  listWorkspaceConflictMetadata?(projectId: string): Promise<WorkspaceConflictMetadata[]>;
+  getWorkspaceConflict?(
+    projectId: string,
+    id: string,
+  ): Promise<WorkspaceConflictRecord | undefined>;
   listOutboxRecords(projectId: string): Promise<WorkspaceOutboxRecord[]>;
   putOutboxRecord(projectId: string, record: WorkspaceOutboxRecord): Promise<void>;
   deleteOutboxRecord(projectId: string, operationId: string): Promise<void>;
@@ -229,4 +241,47 @@ export function hasWorkspaceSyncPersistence(
     typeof candidate.listOutboxRecords === 'function' &&
     typeof candidate.putOutboxRecord === 'function',
   );
+}
+
+export function outboxMetadata(record: WorkspaceOutboxRecord): WorkspaceOutboxMetadata {
+  const { payload: _payload, ...metadata } = record;
+  return metadata;
+}
+export function conflictMetadata(record: WorkspaceConflictRecord): WorkspaceConflictMetadata {
+  const { base: _base, local: _local, remote: _remote, ...metadata } = record;
+  return metadata;
+}
+export async function readOutboxMetadata(
+  persistence: WorkspaceSyncPersistenceCapability,
+  projectId: string,
+): Promise<WorkspaceOutboxMetadata[]> {
+  return persistence.listOutboxMetadata
+    ? persistence.listOutboxMetadata(projectId)
+    : (await persistence.listOutboxRecords(projectId)).map(outboxMetadata);
+}
+export async function readOutboxRecord(
+  persistence: WorkspaceSyncPersistenceCapability,
+  projectId: string,
+  id: string,
+): Promise<WorkspaceOutboxRecord | undefined> {
+  return persistence.getOutboxRecord
+    ? persistence.getOutboxRecord(projectId, id)
+    : (await persistence.listOutboxRecords(projectId)).find((record) => record.id === id);
+}
+export async function readConflictMetadata(
+  persistence: WorkspaceSyncPersistenceCapability,
+  projectId: string,
+): Promise<WorkspaceConflictMetadata[]> {
+  return persistence.listWorkspaceConflictMetadata
+    ? persistence.listWorkspaceConflictMetadata(projectId)
+    : (await persistence.listWorkspaceConflicts(projectId)).map(conflictMetadata);
+}
+export async function readConflictRecord(
+  persistence: WorkspaceSyncPersistenceCapability,
+  projectId: string,
+  id: string,
+): Promise<WorkspaceConflictRecord | undefined> {
+  return persistence.getWorkspaceConflict
+    ? persistence.getWorkspaceConflict(projectId, id)
+    : (await persistence.listWorkspaceConflicts(projectId)).find((record) => record.id === id);
 }

@@ -1,0 +1,941 @@
+{
+  "source": {
+    "flowCode": "flow",
+    "flowName": "测试流程",
+    "moduleId": "business",
+    "flowTag": "tag",
+    "timeLimit": "1d",
+    "expireOpt": "O",
+    "warningParam": "{}",
+    "flowDesc": "说明",
+    "flowJsonDesc": {
+      "nodeList": [
+        {
+          "nodeId": "n0",
+          "nodeName": "节点0",
+          "nodeCode": "code0",
+          "nodeType": "A",
+          "iconPos": {
+            "x": 0,
+            "y": 120
+          }
+        },
+        {
+          "nodeId": "n1",
+          "nodeName": "节点1",
+          "nodeCode": "code1",
+          "nodeType": "C",
+          "iconPos": {
+            "x": 100,
+            "y": 120
+          },
+          "optParam": {
+            "pageId": "page"
+          }
+        },
+        {
+          "nodeId": "n2",
+          "nodeName": "节点2",
+          "nodeCode": "code2",
+          "nodeType": "D",
+          "optType": "S",
+          "iconPos": {
+            "x": 200,
+            "y": 120
+          },
+          "optParam": {
+            "script": "return 1"
+          }
+        },
+        {
+          "nodeId": "n3",
+          "nodeName": "节点3",
+          "nodeCode": "code3",
+          "nodeType": "D",
+          "optType": "M",
+          "iconPos": {
+            "x": 300,
+            "y": 120
+          },
+          "optParam": {
+            "eventParam": "{}"
+          }
+        },
+        {
+          "nodeId": "n4",
+          "nodeName": "节点4",
+          "nodeCode": "code4",
+          "nodeType": "D",
+          "optType": "C",
+          "iconPos": {
+            "x": 400,
+            "y": 120
+          },
+          "optParam": {
+            "apiId": "api"
+          }
+        },
+        {
+          "nodeId": "n5",
+          "nodeName": "节点5",
+          "nodeCode": "code5",
+          "nodeType": "S",
+          "iconPos": {
+            "x": 500,
+            "y": 120
+          }
+        },
+        {
+          "nodeId": "n6",
+          "nodeName": "节点6",
+          "nodeCode": "code6",
+          "nodeType": "E",
+          "optType": "M",
+          "iconPos": {
+            "x": 600,
+            "y": 120
+          },
+          "optParam": {
+            "eventParam": "{}"
+          }
+        },
+        {
+          "nodeId": "n7",
+          "nodeName": "节点7",
+          "nodeCode": "code7",
+          "nodeType": "F",
+          "iconPos": {
+            "x": 700,
+            "y": 120
+          }
+        },
+        {
+          "nodeId": "n8",
+          "nodeName": "节点8",
+          "nodeCode": "code8",
+          "nodeType": "R",
+          "optType": "D",
+          "iconPos": {
+            "x": 800,
+            "y": 120
+          }
+        },
+        {
+          "nodeId": "n9",
+          "nodeName": "节点9",
+          "nodeCode": "code9",
+          "nodeType": "R",
+          "optType": "H",
+          "iconPos": {
+            "x": 900,
+            "y": 120
+          }
+        },
+        {
+          "nodeId": "n10",
+          "nodeName": "节点10",
+          "nodeCode": "code10",
+          "nodeType": "R",
+          "optType": "G",
+          "iconPos": {
+            "x": 1000,
+            "y": 120
+          }
+        },
+        {
+          "nodeId": "n11",
+          "nodeName": "节点11",
+          "nodeCode": "code11",
+          "nodeType": "R",
+          "optType": "E",
+          "iconPos": {
+            "x": 1100,
+            "y": 120
+          }
+        },
+        {
+          "nodeId": "n12",
+          "nodeName": "节点12",
+          "nodeCode": "code12",
+          "nodeType": "R",
+          "optType": "R",
+          "iconPos": {
+            "x": 1200,
+            "y": 120
+          }
+        }
+      ],
+      "transList": [
+        {
+          "transId": "t",
+          "startNodeId": "n8",
+          "endNodeId": "n7",
+          "transCondition": "else",
+          "transName": "ELSE",
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ]
+    }
+  },
+  "document": {
+    "id": "flow",
+    "name": "测试流程",
+    "type": "workflow-flow",
+    "attrs": {
+      "flowName": "测试流程",
+      "moduleId": "business",
+      "flowTag": "tag",
+      "timeLimit": "1d",
+      "expireOpt": "O",
+      "warningParam": "{}",
+      "flowDesc": "说明"
+    },
+    "nodes": [
+      {
+        "id": "n0",
+        "type": "start",
+        "x": 0,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点0",
+          "nodeCode": "code0",
+          "nodeType": "A",
+          "label": "开始"
+        }
+      },
+      {
+        "id": "n1",
+        "type": "commonly",
+        "x": 100,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点1",
+          "nodeCode": "code1",
+          "nodeType": "C",
+          "label": "交互操作",
+          "optParam": "{\"pageId\":\"page\"}"
+        }
+      },
+      {
+        "id": "n2",
+        "type": "auto",
+        "x": 200,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点2",
+          "nodeCode": "code2",
+          "nodeType": "D",
+          "label": "自动执行",
+          "optType": "S",
+          "optParam": "return 1"
+        }
+      },
+      {
+        "id": "n3",
+        "type": "auto",
+        "x": 300,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点3",
+          "nodeCode": "code3",
+          "nodeType": "D",
+          "label": "自动执行",
+          "optType": "M",
+          "optParam": "{}"
+        }
+      },
+      {
+        "id": "n4",
+        "type": "auto",
+        "x": 400,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点4",
+          "nodeCode": "code4",
+          "nodeType": "D",
+          "label": "自动执行",
+          "optType": "C",
+          "optParam": "{\"apiId\":\"api\"}"
+        }
+      },
+      {
+        "id": "n5",
+        "type": "child",
+        "x": 500,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点5",
+          "nodeCode": "code5",
+          "nodeType": "S",
+          "label": "子流程"
+        }
+      },
+      {
+        "id": "n6",
+        "type": "synchro",
+        "x": 600,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点6",
+          "nodeCode": "code6",
+          "nodeType": "E",
+          "label": "同步",
+          "optType": "M",
+          "optParam": "{}"
+        }
+      },
+      {
+        "id": "n7",
+        "type": "end",
+        "x": 700,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点7",
+          "nodeCode": "code7",
+          "nodeType": "F",
+          "label": "结束"
+        }
+      },
+      {
+        "id": "n8",
+        "type": "branch",
+        "x": 800,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点8",
+          "nodeCode": "code8",
+          "nodeType": "R",
+          "label": "分支",
+          "routerType": "D"
+        }
+      },
+      {
+        "id": "n9",
+        "type": "parallel",
+        "x": 900,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点9",
+          "nodeCode": "code9",
+          "nodeType": "R",
+          "label": "并行",
+          "routerType": "H"
+        }
+      },
+      {
+        "id": "n10",
+        "type": "instance",
+        "x": 1000,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点10",
+          "nodeCode": "code10",
+          "nodeType": "R",
+          "label": "多实例",
+          "routerType": "G"
+        }
+      },
+      {
+        "id": "n11",
+        "type": "converge",
+        "x": 1100,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点11",
+          "nodeCode": "code11",
+          "nodeType": "R",
+          "label": "汇聚",
+          "routerType": "E"
+        }
+      },
+      {
+        "id": "n12",
+        "type": "youli",
+        "x": 1200,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点12",
+          "nodeCode": "code12",
+          "nodeType": "R",
+          "label": "游离",
+          "routerType": "R"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "t",
+        "startNodeId": "n8",
+        "endNodeId": "n7",
+        "type": "customLine",
+        "sourceHandle": "out",
+        "targetHandle": "in",
+        "properties": {
+          "transName": "ELSE",
+          "transCondition": "else"
+        }
+      }
+    ],
+    "groups": [],
+    "variables": [],
+    "stages": [],
+    "roles": [],
+    "organizes": []
+  },
+  "persisted": {
+    "nodeList": [
+      {
+        "nodeId": "n0",
+        "nodeName": "节点0",
+        "nodeCode": "code0",
+        "nodeType": "A",
+        "iconPos": {
+          "x": 0,
+          "y": 120
+        }
+      },
+      {
+        "nodeId": "n1",
+        "nodeName": "节点1",
+        "nodeCode": "code1",
+        "nodeType": "C",
+        "iconPos": {
+          "x": 100,
+          "y": 120
+        },
+        "optParam": {
+          "pageId": "page"
+        }
+      },
+      {
+        "nodeId": "n2",
+        "nodeName": "节点2",
+        "nodeCode": "code2",
+        "nodeType": "D",
+        "iconPos": {
+          "x": 200,
+          "y": 120
+        },
+        "optType": "S",
+        "optParam": {
+          "script": "return 1"
+        }
+      },
+      {
+        "nodeId": "n3",
+        "nodeName": "节点3",
+        "nodeCode": "code3",
+        "nodeType": "D",
+        "iconPos": {
+          "x": 300,
+          "y": 120
+        },
+        "optType": "M",
+        "optParam": {
+          "eventParam": "{}"
+        }
+      },
+      {
+        "nodeId": "n4",
+        "nodeName": "节点4",
+        "nodeCode": "code4",
+        "nodeType": "D",
+        "iconPos": {
+          "x": 400,
+          "y": 120
+        },
+        "optType": "C",
+        "optParam": "{\"apiId\":\"api\"}"
+      },
+      {
+        "nodeId": "n5",
+        "nodeName": "节点5",
+        "nodeCode": "code5",
+        "nodeType": "S",
+        "iconPos": {
+          "x": 500,
+          "y": 120
+        }
+      },
+      {
+        "nodeId": "n6",
+        "nodeName": "节点6",
+        "nodeCode": "code6",
+        "nodeType": "E",
+        "iconPos": {
+          "x": 600,
+          "y": 120
+        },
+        "optType": "M",
+        "optParam": {
+          "eventParam": "{}"
+        }
+      },
+      {
+        "nodeId": "n7",
+        "nodeName": "节点7",
+        "nodeCode": "code7",
+        "nodeType": "F",
+        "iconPos": {
+          "x": 700,
+          "y": 120
+        }
+      },
+      {
+        "nodeId": "n8",
+        "nodeName": "节点8",
+        "nodeCode": "code8",
+        "nodeType": "R",
+        "iconPos": {
+          "x": 800,
+          "y": 120
+        },
+        "optType": "D"
+      },
+      {
+        "nodeId": "n9",
+        "nodeName": "节点9",
+        "nodeCode": "code9",
+        "nodeType": "R",
+        "iconPos": {
+          "x": 900,
+          "y": 120
+        },
+        "optType": "H"
+      },
+      {
+        "nodeId": "n10",
+        "nodeName": "节点10",
+        "nodeCode": "code10",
+        "nodeType": "R",
+        "iconPos": {
+          "x": 1000,
+          "y": 120
+        },
+        "optType": "G"
+      },
+      {
+        "nodeId": "n11",
+        "nodeName": "节点11",
+        "nodeCode": "code11",
+        "nodeType": "R",
+        "iconPos": {
+          "x": 1100,
+          "y": 120
+        },
+        "optType": "E"
+      },
+      {
+        "nodeId": "n12",
+        "nodeName": "节点12",
+        "nodeCode": "code12",
+        "nodeType": "R",
+        "iconPos": {
+          "x": 1200,
+          "y": 120
+        },
+        "optType": "R"
+      }
+    ],
+    "transList": [
+      {
+        "transId": "t",
+        "transName": "ELSE",
+        "startNodeId": "n8",
+        "endNodeId": "n7",
+        "transCondition": "else",
+        "sourceHandle": "out",
+        "targetHandle": "in"
+      }
+    ]
+  },
+  "grouped": {
+    "id": "flow",
+    "name": "测试流程",
+    "type": "workflow-flow",
+    "attrs": {
+      "flowName": "测试流程",
+      "moduleId": "business",
+      "flowTag": "tag",
+      "timeLimit": "1d",
+      "expireOpt": "O",
+      "warningParam": "{}",
+      "flowDesc": "说明"
+    },
+    "nodes": [
+      {
+        "id": "n0",
+        "type": "start",
+        "x": 0,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点0",
+          "nodeCode": "code0",
+          "nodeType": "A",
+          "label": "开始"
+        }
+      },
+      {
+        "id": "n1",
+        "type": "commonly",
+        "x": 100,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点1",
+          "nodeCode": "code1",
+          "nodeType": "C",
+          "label": "交互操作",
+          "optParam": "{\"pageId\":\"page\"}"
+        }
+      },
+      {
+        "id": "n2",
+        "type": "auto",
+        "x": 200,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点2",
+          "nodeCode": "code2",
+          "nodeType": "D",
+          "label": "自动执行",
+          "optType": "S",
+          "optParam": "return 1"
+        }
+      },
+      {
+        "id": "n3",
+        "type": "auto",
+        "x": 300,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点3",
+          "nodeCode": "code3",
+          "nodeType": "D",
+          "label": "自动执行",
+          "optType": "M",
+          "optParam": "{}"
+        }
+      },
+      {
+        "id": "n4",
+        "type": "auto",
+        "x": 400,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点4",
+          "nodeCode": "code4",
+          "nodeType": "D",
+          "label": "自动执行",
+          "optType": "C",
+          "optParam": "{\"apiId\":\"api\"}"
+        }
+      },
+      {
+        "id": "n5",
+        "type": "child",
+        "x": 500,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点5",
+          "nodeCode": "code5",
+          "nodeType": "S",
+          "label": "子流程"
+        }
+      },
+      {
+        "id": "n6",
+        "type": "synchro",
+        "x": 600,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点6",
+          "nodeCode": "code6",
+          "nodeType": "E",
+          "label": "同步",
+          "optType": "M",
+          "optParam": "{}"
+        }
+      },
+      {
+        "id": "n7",
+        "type": "end",
+        "x": 700,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点7",
+          "nodeCode": "code7",
+          "nodeType": "F",
+          "label": "结束"
+        }
+      },
+      {
+        "id": "n8",
+        "type": "branch",
+        "x": 800,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点8",
+          "nodeCode": "code8",
+          "nodeType": "R",
+          "label": "分支",
+          "routerType": "D"
+        }
+      },
+      {
+        "id": "n9",
+        "type": "parallel",
+        "x": 900,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点9",
+          "nodeCode": "code9",
+          "nodeType": "R",
+          "label": "并行",
+          "routerType": "H"
+        }
+      },
+      {
+        "id": "n10",
+        "type": "instance",
+        "x": 1000,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点10",
+          "nodeCode": "code10",
+          "nodeType": "R",
+          "label": "多实例",
+          "routerType": "G"
+        }
+      },
+      {
+        "id": "n11",
+        "type": "converge",
+        "x": 1100,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点11",
+          "nodeCode": "code11",
+          "nodeType": "R",
+          "label": "汇聚",
+          "routerType": "E"
+        }
+      },
+      {
+        "id": "n12",
+        "type": "youli",
+        "x": 1200,
+        "y": 120,
+        "properties": {
+          "nodeName": "节点12",
+          "nodeCode": "code12",
+          "nodeType": "R",
+          "label": "游离",
+          "routerType": "R"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "in",
+        "type": "customLine",
+        "startNodeId": "n0",
+        "endNodeId": "g",
+        "properties": {}
+      },
+      {
+        "id": "out",
+        "type": "customLine",
+        "startNodeId": "g",
+        "endNodeId": "n7",
+        "sourceHandle": "group-exit-exit",
+        "properties": {}
+      }
+    ],
+    "groups": [
+      {
+        "id": "g",
+        "name": "分组",
+        "entryNodeId": "n1",
+        "exits": [
+          {
+            "id": "exit",
+            "nodeId": "n6"
+          }
+        ]
+      }
+    ],
+    "variables": [],
+    "stages": [],
+    "roles": [],
+    "organizes": []
+  },
+  "groupedPersisted": {
+    "nodeList": [
+      {
+        "nodeId": "n0",
+        "nodeName": "节点0",
+        "nodeCode": "code0",
+        "nodeType": "A",
+        "iconPos": {
+          "x": 0,
+          "y": 120
+        }
+      },
+      {
+        "nodeId": "n1",
+        "nodeName": "节点1",
+        "nodeCode": "code1",
+        "nodeType": "C",
+        "iconPos": {
+          "x": 100,
+          "y": 120
+        },
+        "optParam": {
+          "pageId": "page"
+        }
+      },
+      {
+        "nodeId": "n2",
+        "nodeName": "节点2",
+        "nodeCode": "code2",
+        "nodeType": "D",
+        "iconPos": {
+          "x": 200,
+          "y": 120
+        },
+        "optType": "S",
+        "optParam": {
+          "script": "return 1"
+        }
+      },
+      {
+        "nodeId": "n3",
+        "nodeName": "节点3",
+        "nodeCode": "code3",
+        "nodeType": "D",
+        "iconPos": {
+          "x": 300,
+          "y": 120
+        },
+        "optType": "M",
+        "optParam": {
+          "eventParam": "{}"
+        }
+      },
+      {
+        "nodeId": "n4",
+        "nodeName": "节点4",
+        "nodeCode": "code4",
+        "nodeType": "D",
+        "iconPos": {
+          "x": 400,
+          "y": 120
+        },
+        "optType": "C",
+        "optParam": "{\"apiId\":\"api\"}"
+      },
+      {
+        "nodeId": "n5",
+        "nodeName": "节点5",
+        "nodeCode": "code5",
+        "nodeType": "S",
+        "iconPos": {
+          "x": 500,
+          "y": 120
+        }
+      },
+      {
+        "nodeId": "n6",
+        "nodeName": "节点6",
+        "nodeCode": "code6",
+        "nodeType": "E",
+        "iconPos": {
+          "x": 600,
+          "y": 120
+        },
+        "optType": "M",
+        "optParam": {
+          "eventParam": "{}"
+        }
+      },
+      {
+        "nodeId": "n7",
+        "nodeName": "节点7",
+        "nodeCode": "code7",
+        "nodeType": "F",
+        "iconPos": {
+          "x": 700,
+          "y": 120
+        }
+      },
+      {
+        "nodeId": "n8",
+        "nodeName": "节点8",
+        "nodeCode": "code8",
+        "nodeType": "R",
+        "iconPos": {
+          "x": 800,
+          "y": 120
+        },
+        "optType": "D"
+      },
+      {
+        "nodeId": "n9",
+        "nodeName": "节点9",
+        "nodeCode": "code9",
+        "nodeType": "R",
+        "iconPos": {
+          "x": 900,
+          "y": 120
+        },
+        "optType": "H"
+      },
+      {
+        "nodeId": "n10",
+        "nodeName": "节点10",
+        "nodeCode": "code10",
+        "nodeType": "R",
+        "iconPos": {
+          "x": 1000,
+          "y": 120
+        },
+        "optType": "G"
+      },
+      {
+        "nodeId": "n11",
+        "nodeName": "节点11",
+        "nodeCode": "code11",
+        "nodeType": "R",
+        "iconPos": {
+          "x": 1100,
+          "y": 120
+        },
+        "optType": "E"
+      },
+      {
+        "nodeId": "n12",
+        "nodeName": "节点12",
+        "nodeCode": "code12",
+        "nodeType": "R",
+        "iconPos": {
+          "x": 1200,
+          "y": 120
+        },
+        "optType": "R"
+      }
+    ],
+    "transList": [
+      {
+        "transId": "in",
+        "startNodeId": "n0",
+        "endNodeId": "n1"
+      },
+      {
+        "transId": "out",
+        "startNodeId": "n6",
+        "endNodeId": "n7"
+      }
+    ]
+  }
+}

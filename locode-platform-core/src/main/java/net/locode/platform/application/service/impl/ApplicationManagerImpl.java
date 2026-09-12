@@ -139,7 +139,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         applicationInfo.setAppStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE); // 开发中状态
         // 保存应用信息
         applicationInfoDao.saveNewObject(applicationInfo);
-        // 创建内置模块（应用入口和通用模块）
+        // 创建通用模块
         createDefaultModules(applicationInfo.getApplicationId(), currentUser);
         //设置项目经理
         setApplicationManager(applicationInfo, applicationInfo.getProjectManager(), currentUser);
@@ -174,24 +174,17 @@ public class ApplicationManagerImpl implements ApplicationManager {
     }
     private void createDefaultModules(String applicationId, UserInfo currentUser) {
         Date currentTime = DatetimeOpt.currentUtilDate();
-        // 创建应用入口模块
         ModuleInfo moduleInfo = new ModuleInfo();
         moduleInfo.setApplicationId(applicationId);
-        moduleInfo.setModuleName("应用入口");
-        moduleInfo.setModuleType("A");
-        moduleInfo.setIsInToolbar(BooleanBaseOpt.ONE_CHAR_FALSE /*"F"*/);
+        moduleInfo.setModuleId(ModuleInfo.commonModuleId(applicationId));
+        moduleInfo.setModuleName("通用模块");
+        moduleInfo.setModuleType("C");
+        moduleInfo.setIsInToolbar(BooleanBaseOpt.ONE_CHAR_FALSE);
         moduleInfo.setOrderInd(1L);
         moduleInfo.setCreator(currentUser.getUserCode());
         moduleInfo.setCreateTime(currentTime);
         moduleInfo.setLastUpdator(currentUser.getUserCode());
         moduleInfo.setLastUpdateTime(currentTime);
-        moduleInfoDao.saveNewObject(moduleInfo);
-
-        // 创建通用模块
-        moduleInfo.setModuleId(null);
-        moduleInfo.setModuleName("通用模块");
-        moduleInfo.setModuleType("C");
-        moduleInfo.setOrderInd(2L);
         moduleInfoDao.saveNewObject(moduleInfo);
     }
 
@@ -273,7 +266,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         existingApp.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         // 删除角色、角色权限、用户角色关系（删除前先收集受影响的 API 与用户，用于刷新鉴权缓存）
         List<RoleInfo> roles = roleInfoDao.listAllRoleByApplication(applicationId);
-        Set<String> affectedApiIds = new HashSet<>();
+        Set<String> affectedApiIds = new HashSet<>(rolePowerDao.listApplicationApiPowerIds(applicationId));
         Set<String> affectedUserCodes = new HashSet<>();
         if(roles != null && !roles.isEmpty()){
             for (RoleInfo role : roles){

@@ -24,6 +24,8 @@ export interface LocodeStageRecord<TPayload = unknown, TResult = unknown> {
   state: LocodeStageState;
   steps: LocodeStageStep[];
   result?: TResult;
+  /** Persist the exact atomic request before sending, so uncertain responses can be retried safely. */
+  preparedRequest?: Record<string, unknown>;
   error?: string;
   createdAt: string;
   updatedAt: string;

@@ -137,11 +137,12 @@ public class FileManagerImpl implements FileManager {
 
     @Override
     public String saveFile(FileInfo fileInfo, InputStream is) throws IOException {
-        String filePath = net.locode.platform.file.utils.SystemTempFileUtils.getTempFilePath(fileInfo.getFileId());
+        String filePath = SystemTempFileUtils.getRandomTempFilePath();
         FileIOOpt.writeInputStreamToFile(is, filePath);
         String fileMd5 = FileMD5Maker.makeFileMD5(new File(filePath));
         fileInfo.setFileMd5(fileMd5);
         FileStoreInfo fileStoreInfo = fileStore.saveFile(fileMd5, filePath, false);
+        fileInfo.setFileSize(fileStoreInfo.getFileSize());
         fileStoreInfoDao.mergeFileStoreInfo(fileStoreInfo);
         saveFileInfo(fileInfo);
         return fileInfo.getFileId();

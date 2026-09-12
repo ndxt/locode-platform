@@ -1,8 +1,8 @@
-import React from 'react';
+import type { FSTreeNode, SharedFileTreeInspectionResult } from '@shenbi/editor-core';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileExplorer } from './FileExplorer';
-import type { FSTreeNode, SharedFileTreeInspectionResult } from '@shenbi/editor-core';
 
 const tree: FSTreeNode[] = [
   {
@@ -281,12 +281,6 @@ describe('FileExplorer', () => {
         sharedFileTreeInspectionError={overrides.sharedFileTreeInspectionError}
         onInspectSharedFileTree={overrides.onInspectSharedFileTree}
         onSyncSharedFileTree={overrides.onSyncSharedFileTree}
-        remoteOrphanScan={overrides.remoteOrphanScan}
-        remoteOrphanLoading={overrides.remoteOrphanLoading}
-        remoteOrphanError={overrides.remoteOrphanError}
-        onScanRemoteOrphans={overrides.onScanRemoteOrphans}
-        onRestoreRemoteOrphans={overrides.onRestoreRemoteOrphans}
-        onRecycleRemoteOrphans={overrides.onRecycleRemoteOrphans}
         confirmDelete={overrides.confirmDelete}
       />,
     );
@@ -533,117 +527,6 @@ describe('FileExplorer', () => {
     expect(onInspectSharedFileTree).toHaveBeenCalledTimes(1);
   });
 
-  it('scans and restores selected manifest-external drafts without opening them', async () => {
-    const remoteOrphanScan = {
-      status: 'complete' as const,
-      items: [
-        {
-          remoteId: 'beeb78c3',
-          name: '商品库存详情抽屉',
-          fileType: 'page' as const,
-          proposedName: '商品库存详情抽屉',
-          proposedPath: '/商品库存详情抽屉.page.json',
-          pathConflict: false,
-          hasLocalSnapshot: true,
-        },
-      ],
-      errors: [],
-      scannedAt: '2026-08-04T00:00:00.000Z',
-    };
-    const onScanRemoteOrphans = vi.fn(async () => remoteOrphanScan);
-    const onRestoreRemoteOrphans = vi.fn(async () => ({
-      succeededRemoteIds: ['beeb78c3'],
-      failures: [],
-    }));
-    renderExplorer({
-      sharedFileTreeInspection,
-      onInspectSharedFileTree: vi.fn(async () => sharedFileTreeInspection),
-      onSyncSharedFileTree: vi.fn(async () => undefined),
-      remoteOrphanScan,
-      onScanRemoteOrphans,
-      onRestoreRemoteOrphans,
-      onRecycleRemoteOrphans: vi.fn(async () => ({
-        succeededRemoteIds: [],
-        failures: [],
-      })),
-    });
-
-    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
-    expect(await screen.findByText('孤儿草稿恢复')).toBeInTheDocument();
-    expect(screen.getByText('商品库存详情抽屉')).toBeInTheDocument();
-    expect(screen.getByText('/商品库存详情抽屉.page.json')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('扫描'));
-    expect(onScanRemoteOrphans).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('checkbox'));
-    fireEvent.click(screen.getByText('恢复选中项'));
-
-    await waitFor(() => {
-      expect(onRestoreRemoteOrphans).toHaveBeenCalledWith(['beeb78c3']);
-    });
-  });
-
-  it('keeps the manifest panel open while scanning and recycles selected orphan drafts', async () => {
-    vi.useFakeTimers();
-    try {
-      const remoteOrphanScan = {
-        status: 'complete' as const,
-        items: [
-          {
-            remoteId: 'beeb78c3',
-            name: '商品库存详情抽屉',
-            fileType: 'page' as const,
-            proposedName: '商品库存详情抽屉',
-            proposedPath: '/商品库存详情抽屉.page.json',
-            pathConflict: false,
-            hasLocalSnapshot: true,
-          },
-        ],
-        errors: [],
-        scannedAt: '2026-08-04T00:00:00.000Z',
-      };
-      const onScanRemoteOrphans = vi.fn(async () => remoteOrphanScan);
-      const onRecycleRemoteOrphans = vi.fn(async () => ({
-        succeededRemoteIds: ['beeb78c3'],
-        failures: [],
-      }));
-      const confirmDelete = vi.fn(() => true);
-      renderExplorer({
-        sharedFileTreeInspection,
-        onInspectSharedFileTree: vi.fn(async () => sharedFileTreeInspection),
-        onSyncSharedFileTree: vi.fn(async () => undefined),
-        remoteOrphanScan,
-        onScanRemoteOrphans,
-        onRestoreRemoteOrphans: vi.fn(async () => ({
-          succeededRemoteIds: [],
-          failures: [],
-        })),
-        onRecycleRemoteOrphans,
-        confirmDelete,
-      });
-
-      const syncButton = screen.getByRole('button', { name: '同步 Manifest' });
-      fireEvent.click(syncButton);
-      fireEvent.blur(syncButton);
-      fireEvent.click(screen.getByText('扫描'));
-      await vi.advanceTimersByTimeAsync(300);
-
-      expect(screen.getByText('孤儿草稿恢复')).toBeInTheDocument();
-      expect(onScanRemoteOrphans).toHaveBeenCalledTimes(1);
-
-      fireEvent.click(screen.getByRole('checkbox'));
-      fireEvent.click(screen.getByText('移入回收站'));
-      await vi.runAllTimersAsync();
-
-      expect(confirmDelete).toHaveBeenCalledWith(
-        '将选中的 1 个孤儿草稿移入回收站？这些草稿仍可从回收站恢复。',
-      );
-      expect(onRecycleRemoteOrphans).toHaveBeenCalledWith(['beeb78c3']);
-      expect(screen.getByText('孤儿草稿恢复')).toBeInTheDocument();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
   it('does not show manifest sync action when unsupported', async () => {
     renderExplorer();
 
@@ -701,6 +584,19 @@ describe('FileExplorer', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(onCreateFile).toHaveBeenCalledWith(null, '审批流程', 'flow');
+  });
+
+  it('模型创建携带独立的作用域选择，保留文件目录参数', async () => {
+    const { onCreateFile } = renderExplorer();
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+    fireEvent.click(await screen.findByText('模型'));
+    const inputs = await screen.findAllByRole('textbox');
+    fireEvent.change(inputs[0]!, { target: { value: '订单模型' } });
+    fireEvent.change(screen.getByLabelText('模型作用域模块'), { target: { value: 'sales' } });
+    fireEvent.click(screen.getByRole('button', { name: '创建模型' }));
+    expect(onCreateFile).toHaveBeenCalledWith(null, '订单模型', 'ontology', {
+      scope: { moduleId: 'sales' },
+    });
   });
 
   it('可按流程筛选文件树并保留包含流程的目录', async () => {

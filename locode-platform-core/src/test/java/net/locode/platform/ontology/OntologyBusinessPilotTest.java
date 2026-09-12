@@ -65,21 +65,21 @@ class OntologyBusinessPilotTest {
             try {
                 jdbc.execute("create table F_MODULE_INFO (MODULE_ID varchar(64) primary key)");
                 jdbc.update("insert into F_MODULE_INFO values (?)", module);
-                jdbc.execute("create table F_APPLICATION_DOCUMENT (DOC_ID varchar(32) primary key, APPLICATION_ID varchar(32), MODULE_ID varchar(64), DOC_TYPE varchar(32), DOC_NAME varchar(64), DOC_SUMMARY varchar(200), DOC_CONTENT longtext, LAST_UPDATOR varchar(32), LAST_UPDATE_TIME timestamp)");
+                jdbc.execute("create table F_APPLICATION_DOCUMENT (DOC_ID varchar(32) primary key, APPLICATION_ID varchar(32), MODULE_ID varchar(64), DOC_TYPE varchar(32), DOC_NAME varchar(64), DOC_SUMMARY varchar(200), DOC_CONTENT longtext, IS_DELETED char(1) default 'F', CREATOR varchar(32), CREATE_TIME timestamp, LAST_UPDATOR varchar(32), LAST_UPDATE_TIME timestamp)");
                 String ddl = Files.readString(Path.of("../document/sql/p10_create_f_ontology.sql")).replaceAll("(?m)^--.*$", "");
                 for (String sql : ddl.split(";")) { if (!sql.isBlank()) { jdbc.execute(sql); } }
                 var docs = new ApplicationDocumentManagerImpl();
                 wire(docs, "applicationDocumentDao", OntologyPersistenceIntegrationTest.dao(new ApplicationDocumentDao(), ds));
-                var store = new OntologyDraftStore(); wire(store, "documentManager", docs);
+                var store = new OntologyDraftStore(); wire(store, "documentManager", OntologyWorkspaceFixture.store(docs));
                 var tx = new TransactionTemplate(new DataSourceTransactionManager(ds));
-                tx.execute(s -> docs.saveDocument(appId, module, "tableDesign", null, fixture.getJSONObject("sourceDesign").toJSONString(), user));
+                tx.execute(s -> OntologyWorkspaceFixture.saveSource(docs, appId, module, fixture.getJSONObject("sourceDesign").toJSONString(), user));
 
                 // Only external persistence/auth is stubbed: adapters, all validators and drift run real code.
                 Map<String, OptApiInfo> apiFacts = new HashMap<>();
                 for (Object value : fixture.getJSONObject("sources").getJSONArray("apis")) {
                     JSONObject fact = (JSONObject) value;
                     OptApiInfo api = new OptApiInfo(); api.setOptApiId(fact.getString("id"));
-                    api.setOptName(fact.getString("name")); api.setApplicationId(appId); api.setModuleId(appId + "_files");
+                    api.setOptName(fact.getString("name")); api.setApplicationId(appId); api.setModuleId(appId + "_common");
                     api.setTaskType(fact.getString("taskType")); api.setOptStatus("N"); api.setDeleted(false);
                     api.setPublishTime(new Date(fact.getLongValue("publishTime"))); api.setExtProps(fact.getJSONObject("contract"));
                     apiFacts.put(api.getOptApiId(), api);
@@ -99,7 +99,7 @@ class OntologyBusinessPilotTest {
                 var pages = new PageOntologyBindingAdapter(); wire(pages, "pageDefineDao", pageDao);
                 JSONObject flowFact = fixture.getJSONObject("sources").getJSONObject("workflow");
                 FlowInfo flow = new FlowInfo(); flow.setFlowCode(flowFact.getString("id")); flow.setFlowVersion(flowFact.getIntValue("version"));
-                flow.setApplicationId(appId); flow.setModuleId(appId + "_flow"); flow.setFlowState("E"); flow.setDeleted(false);
+                flow.setApplicationId(appId); flow.setModuleId(module); flow.setFlowState("E"); flow.setDeleted(false);
                 var flowDao = Mockito.mock(FlowInfoDao.class);
                 Mockito.when(flowDao.getLastVersionFlowByCode(flow.getFlowCode())).thenReturn(flow);
                 Mockito.when(flowDao.getFlowDefineById(flow.getFlowCode(), flow.getFlowVersion())).thenReturn(flow);
@@ -188,7 +188,7 @@ class OntologyBusinessPilotTest {
                                 .removeIf(c -> "BIZSTATE".equals(((JSONObject) c).getString("name")));
                     }
                 }
-                tx.execute(s -> docs.saveDocument(appId, module, "tableDesign", null, changedDesign.toJSONString(), user));
+                tx.execute(s -> OntologyWorkspaceFixture.saveSource(docs, appId, module, changedDesign.toJSONString(), user));
                 var broken = drift.detectSnapshot(appId, module, store.getMergedDraft(appId, module));
                 Assertions.assertTrue(broken.stream().anyMatch(d -> "error".equals(d.getSeverity()) && d.getPath().contains("bizstate")));
                 Assertions.assertThrows(ObjectException.class, () -> tx.execute(s -> manager.publishOntology(appId, module, user)));

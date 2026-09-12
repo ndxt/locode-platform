@@ -338,13 +338,16 @@ export function GatewayCanvas({
   const [layoutDirection, setLayoutDirection] = useState<GatewayAutoLayoutDirection>(() =>
     inferGatewayAutoLayoutDirection(nodes, edges),
   );
-  const querySchemaInputs = useMemo(
-    () =>
-      nodes
-        .map((node) => ({ nodeId: node.id, tableId: getQueryNodeTableId(node) }))
-        .filter((entry): entry is { nodeId: string; tableId: string } => Boolean(entry.tableId)),
-    [nodes],
+  const querySchemaSignature = JSON.stringify(
+    nodes
+      .map((node) => ({ nodeId: node.id, tableId: getQueryNodeTableId(node) }))
+      .filter((entry) => Boolean(entry.tableId)),
   );
+  const querySchemaInputs = useMemo(
+    () => JSON.parse(querySchemaSignature) as Array<{ nodeId: string; tableId: string }>,
+    [querySchemaSignature],
+  );
+  const executeSchemaCommand = pluginContext?.commands?.execute;
   const [queryNodeSchemas, setQueryNodeSchemas] = useState<Record<string, ContextValueSchema>>({});
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
@@ -451,20 +454,26 @@ export function GatewayCanvas({
   documentTestsRef.current = documentTests;
 
   React.useEffect(() => {
-    const executeCommand = pluginContext?.commands?.execute;
+    const executeCommand = executeSchemaCommand;
     if (!executeCommand || querySchemaInputs.length === 0) {
       setQueryNodeSchemas({});
       return undefined;
     }
 
     let cancelled = false;
+    const requests = new Map<string, Promise<unknown>>();
     void (async () => {
       const entries = await Promise.all(
         querySchemaInputs.map(async ({ nodeId, tableId }) => {
           try {
-            const result = await executeCommand('locode.database.getMetadataTableSchema', {
-              tableId,
-            });
+            let request = requests.get(tableId);
+            if (!request) {
+              request = Promise.resolve(
+                executeCommand('locode.database.getMetadataTableSchema', { tableId }),
+              );
+              requests.set(tableId, request);
+            }
+            const result = await request;
             return isContextValueSchema(result) ? ([nodeId, result] as const) : undefined;
           } catch {
             return undefined;
@@ -484,7 +493,7 @@ export function GatewayCanvas({
     return () => {
       cancelled = true;
     };
-  }, [pluginContext, querySchemaInputs]);
+  }, [executeSchemaCommand, querySchemaInputs, documentId]);
 
   const emitDocumentChange = useCallback(
     (nextNodes: GatewayNode[], nextEdges: GatewayEdge[]) => {
@@ -547,8 +556,8 @@ export function GatewayCanvas({
     (changes) => {
       const next = applyEdgeChanges(changes, edges) as GatewayEdge[];
       onEdgesChangeProp(next);
-      emitDocumentChange(nodesRef.current, next);
       if (changes.some((c) => c.type !== 'select')) {
+        emitDocumentChange(nodesRef.current, next);
         onDirty?.();
       }
     },

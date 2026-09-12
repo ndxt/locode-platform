@@ -16,6 +16,12 @@ import java.util.Date;
 @Schema(title = "业务模块")
 public class ModuleInfo {
 
+    /** 通用模块使用应用级确定性标识，普通业务模块仍使用 UUID。 */
+    public static String commonModuleId(String applicationId) {
+        return applicationId + "_common";
+    }
+
+
     @Id
     @Column(name = "MODULE_ID")
     @Schema(title = "业务模块ID")

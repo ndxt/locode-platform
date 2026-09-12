@@ -864,15 +864,18 @@ CREATE TABLE `f_module_info` (
 -- locodetest.f_application_document definition
 
 CREATE TABLE `F_APPLICATION_DOCUMENT` (
-                                `DOC_ID` varchar(32) NOT NULL COMMENT '文档ID（MD5(APPLICATION_ID/MODULE_ID/DOC_TYPE/DOC_NAME)）',
+                                `DOC_ID` varchar(32) NOT NULL COMMENT '文档ID，普通文档UUID，系统单例按应用与类型确定',
                                 `APPLICATION_ID` varchar(32) NOT NULL COMMENT '业务系统ID',
-                                `MODULE_ID` varchar(32) NOT NULL COMMENT '业务模块ID，等于 APPLICATION_ID 时表示应用本身的文档',
+                                `MODULE_ID` varchar(32) DEFAULT NULL COMMENT '可为空，不参与文档身份或目录',
                                 `DOC_TYPE` varchar(16) NOT NULL COMMENT '文档类型: requirement/tableDesign/workspace/applicationMap/testStats，后续扩展',
                                 `DOC_NAME` varchar(100) DEFAULT NULL COMMENT '文档名称，可变更；单例类型为 NULL',
                                 `DOC_SUMMARY` varchar(200) DEFAULT NULL COMMENT '文档摘要',
                                 `DOC_CONTENT` longtext COMMENT '文档内容',
                                 `LAST_UPDATOR` varchar(32) DEFAULT NULL COMMENT '最后更新人',
                                 `LAST_UPDATE_TIME` datetime DEFAULT NULL COMMENT '最后更新时间',
+                                `IS_DELETED` varchar(1) NOT NULL DEFAULT 'F' COMMENT '是否逻辑删除',
+                                `CREATOR` varchar(32) DEFAULT NULL COMMENT '创建人',
+                                `CREATE_TIME` datetime DEFAULT NULL COMMENT '创建时间',
                                 PRIMARY KEY (`DOC_ID`),
                                 KEY `ind_app_module` (`APPLICATION_ID`, `MODULE_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
@@ -1139,7 +1142,8 @@ CREATE TABLE `f_role_info` (
 
 CREATE TABLE `f_role_power` (
                                 `ROLE_CODE` varchar(32) NOT NULL COMMENT '角色代码',
-                                `OPT_API_ID` varchar(32) NOT NULL COMMENT '操作代码',
+                                `OPT_API_ID` varchar(32) NOT NULL COMMENT '权限目标ID：A为接口，M为模块',
+                                `POWER_TYPE` varchar(1) NOT NULL DEFAULT 'A' COMMENT 'A：接口，M：模块菜单',
                                 `last_updator` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '更新人',
                                 `OPT_SCOPE_CODES` varchar(1000) DEFAULT NULL COMMENT '数据权限[集合]',
                                 `LAST_UPDATE_TIME` datetime DEFAULT NULL COMMENT '更新时间',

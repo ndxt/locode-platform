@@ -56,7 +56,7 @@ class OntologyPersistenceIntegrationTest {
             jdbc.execute("insert into F_MODULE_INFO values ('m')");
             jdbc.execute("create table F_APPLICATION_DOCUMENT (DOC_ID varchar(32) primary key, APPLICATION_ID varchar(32), "
                     + "MODULE_ID varchar(32), DOC_TYPE varchar(32), DOC_NAME varchar(64), DOC_SUMMARY varchar(200), "
-                    + "DOC_CONTENT longtext, LAST_UPDATOR varchar(32), LAST_UPDATE_TIME timestamp)");
+                    + "DOC_CONTENT longtext, IS_DELETED char(1) default 'F', CREATOR varchar(32), CREATE_TIME timestamp, LAST_UPDATOR varchar(32), LAST_UPDATE_TIME timestamp)");
             String ddl = Files.readString(Path.of("../document/sql/p10_create_f_ontology.sql"))
                     .replaceAll("(?m)^--.*$", "");
             for (String statement : ddl.split(";")) { if (!statement.isBlank()) { jdbc.execute(statement); } }
@@ -65,7 +65,7 @@ class OntologyPersistenceIntegrationTest {
             ApplicationDocumentManagerImpl documents = new ApplicationDocumentManagerImpl();
             ReflectionTestUtils.setField(documents, "applicationDocumentDao", documentDao);
             OntologyDraftStore store = new OntologyDraftStore();
-            ReflectionTestUtils.setField(store, "documentManager", documents);
+            ReflectionTestUtils.setField(store, "documentManager", OntologyWorkspaceFixture.store(documents));
             OntologyDefineDao definitions = dao(new OntologyDefineDao(), source);
             OntologyDependencyDao dependencies = spy(dao(new OntologyDependencyDao(), source));
             OntologyManagerImpl manager = new OntologyManagerImpl();

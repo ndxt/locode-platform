@@ -10,6 +10,9 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.application.dto.WorkspaceSyncOperation;
+import org.springframework.transaction.annotation.Transactional;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -41,6 +44,9 @@ import java.util.Map;
 @Controller
 @RequestMapping("/page/info")
 public class PageController extends ResourceBaseController {
+
+    @Autowired
+    private WorkspaceSyncManager workspaceSyncManager;
 
     @Autowired
     private PageDefineManager pageDefineManager;
@@ -92,10 +98,18 @@ public class PageController extends ResourceBaseController {
     @RecordOperationLog(content = "创建页面：{pageDraft.pageName}", module = "page", method = "create", topUnit = "pageDraft.topUnit")
     public PageDraft createPageDraft(
             @Parameter(description = "页面草稿信息", required = true) @RequestBody PageDraft pageDraft,
+            @RequestParam(required = false) String parentId,
+            @RequestParam String fileType,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         pageDraft.setLastUpdator(currentUser.getUserCode());
-        return pageDefineManager.createPageDraft(pageDraft);
+        if (!List.of("page", "mobile", "react-page").contains(fileType)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "无效的页面文件类型");
+        }
+        WorkspaceSyncOperation operation = WorkspaceSyncOperation.artifact("create", fileType,
+                pageDraft.getPageId(), pageDraft.getPageName(), pageDraft);
+        operation.getNode().put("parentId", parentId);
+        return (PageDraft) workspaceSyncManager.commitArtifact(pageDraft.getApplicationId(), operation, currentUser);
     }
 
     @Operation(summary = "修改页面草稿", description = "更新已有的页面草稿")
@@ -108,7 +122,8 @@ public class PageController extends ResourceBaseController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         pageDraft.setLastUpdator(currentUser.getUserCode());
-        return pageDefineManager.updatePageDraft(pageDraft);
+        return (PageDraft) workspaceSyncManager.commitArtifact(pageDraft.getApplicationId(),
+                WorkspaceSyncOperation.artifact("update", "page", pageDraft.getPageId(), pageDraft.getPageName(), pageDraft), currentUser);
     }
 
     @Operation(summary = "获取页面草稿", description = "根据页面ID获取页面草稿信息")
@@ -120,6 +135,9 @@ public class PageController extends ResourceBaseController {
         PageDraft pageDraft = pageDefineManager.getPageDraft(pageId);
         SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
                 pageDraft.getApplicationId(), currentUser.getUserCode());
+        if (Boolean.TRUE.equals(pageDraft.isDeleted())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "页面已在回收站，请先恢复再预览");
+        }
         return pageDraft;
     }
 
@@ -158,7 +176,8 @@ public class PageController extends ResourceBaseController {
             .topUnit(pageDraft.getTopUnit())
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("移动页面到回收站：" + pageDraft.getPageName() + "(" + pageId + ")"));
-        pageDefineManager.moveToRecycleBin(pageId);
+        workspaceSyncManager.commitArtifact(pageDraft.getApplicationId(),
+                WorkspaceSyncOperation.artifact("delete", "page", pageId, null, null), currentUser);
     }
 
     @Operation(summary = "查询回收站")
@@ -193,11 +212,13 @@ public class PageController extends ResourceBaseController {
             .topUnit(pageDraft.getTopUnit())
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("从回收站恢复页面：" + pageDraft.getPageName() + "(" + pageId + ")"));
-        pageDefineManager.recoverFromRecycleBin(pageId);
+        workspaceSyncManager.commitArtifact(pageDraft.getApplicationId(),
+                WorkspaceSyncOperation.artifact("restore", "page", pageId, null, null), currentUser);
     }
 
     @Operation(summary = "从回收站删除页面", description = "永久删除回收站中的页面")
     @PostMapping("/clearRecycle")
+    @Transactional
     @WrapUpResponseBody
     public void deletePageFromRecycleBin(@RequestBody JSONArray pageIds,
             HttpServletRequest request) {
@@ -209,7 +230,10 @@ public class PageController extends ResourceBaseController {
         SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
                 pageDraft.getApplicationId(), currentUser.getUserCode());
 
-        pageDefineManager.deleteFromRecycleBin(pageDraft.getApplicationId(), pageIdList);
+        for (String id : pageIdList) {
+            workspaceSyncManager.commitArtifact(pageDraft.getApplicationId(),
+                    WorkspaceSyncOperation.artifact("purge", "page", id, null, null), currentUser);
+        }
 
         OperationLogCenter.log(OperationLog.create()
                 .module("page").method("delete")

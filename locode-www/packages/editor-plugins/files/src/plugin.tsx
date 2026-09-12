@@ -1,8 +1,5 @@
 import type React from 'react';
-import {
-  defineEditorPlugin,
-  type EditorPluginManifest,
-} from '@shenbi/editor-plugin-api';
+import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import { FolderOpen } from 'lucide-react';
 import { i18n } from '@shenbi/i18n';
 import type { CreateFilesSidebarTabOptions } from './sidebar-tab';
@@ -23,17 +20,19 @@ export interface CreateFilesPluginOptions extends CreateFilesSidebarTabOptions {
 export function createFilesPlugin(options: CreateFilesPluginOptions): EditorPluginManifest {
   const panelId = options.panelId ?? 'files';
   const panelLabel = options.panelLabel ?? options.label ?? i18n.t('title', { ns: 'pluginFiles' });
-  const renderPrimaryPanel = options.renderPrimaryPanel ?? (() => (
-    <FilePanel
-      files={options.files}
-      activeFileId={options.activeFileId}
-      status={options.status}
-      onOpenFile={options.onOpenFile}
-      onSaveFile={options.onSaveFile}
-      onSaveAsFile={options.onSaveAsFile}
-      onRefresh={options.onRefresh}
-    />
-  ));
+  const renderPrimaryPanel =
+    options.renderPrimaryPanel ??
+    (() => (
+      <FilePanel
+        files={options.files}
+        activeFileId={options.activeFileId}
+        status={options.status}
+        onOpenFile={options.onOpenFile}
+        onSaveFile={options.onSaveFile}
+        onSaveAsFile={options.onSaveAsFile}
+        onRefresh={options.onRefresh}
+      />
+    ));
   return defineEditorPlugin({
     id: options.id ?? 'shenbi.plugin.files',
     name: options.name ?? i18n.t('pluginName', { ns: 'pluginFiles' }),
@@ -47,7 +46,7 @@ export function createFilesPlugin(options: CreateFilesPluginOptions): EditorPlug
           active: true,
           section: 'main',
           target: { type: 'panel', panelId },
-          relatedFileTypes: ['page', 'mobile', 'api', 'md', 'react-page'],
+          relatedFileTypes: ['page', 'mobile', 'api', 'md', 'react-page', 'ontology'],
         },
       ],
       primaryPanels: [

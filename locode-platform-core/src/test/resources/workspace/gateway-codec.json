@@ -1,0 +1,4595 @@
+{
+  "source": {
+    "optApiId": "api",
+    "optName": "接口",
+    "taskType": "P",
+    "routeUrl": "/test",
+    "requestBodyType": "obj",
+    "exitWhenError": false,
+    "logLevel": 7,
+    "moduleId": "business",
+    "optDesc": "描述",
+    "extProps": {
+      "futureExt": true,
+      "params": {
+        "p": {
+          "type": "string"
+        }
+      },
+      "job": {
+        "upstreamDeps": [
+          "a",
+          "b"
+        ],
+        "businessDateExpr": "today()",
+        "retryCount": 2,
+        "retryIntervalSeconds": 30,
+        "timeoutSeconds": 60,
+        "alertTargets": [
+          "owner"
+        ]
+      }
+    },
+    "schemaProps": {
+      "futureSchema": 1
+    },
+    "dataOptDescJson": {
+      "description": "描述",
+      "nodes": [
+        {
+          "id": "n0",
+          "type": "start",
+          "name": "start",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 0,
+            "y": 120
+          }
+        },
+        {
+          "id": "n1",
+          "type": "results",
+          "name": "end",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "returnData": "result"
+          },
+          "position": {
+            "x": 100,
+            "y": 120
+          }
+        },
+        {
+          "id": "n2",
+          "type": "script",
+          "name": "script",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "scriptText": "return 1",
+            "scriptType": "js"
+          },
+          "position": {
+            "x": 200,
+            "y": 120
+          }
+        },
+        {
+          "id": "n3",
+          "type": "branch",
+          "name": "branch",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 300,
+            "y": 120
+          }
+        },
+        {
+          "id": "n4",
+          "type": "cycle",
+          "name": "loop-start",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "source": "items",
+            "loopObject": "items"
+          },
+          "position": {
+            "x": 400,
+            "y": 120
+          }
+        },
+        {
+          "id": "n5",
+          "type": "finishCycle",
+          "name": "loop-end",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 500,
+            "y": 120
+          }
+        },
+        {
+          "id": "n6",
+          "type": "jumpCycle",
+          "name": "loop-break",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "endType": "break"
+          },
+          "position": {
+            "x": 600,
+            "y": 120
+          }
+        },
+        {
+          "id": "n7",
+          "type": "jumpCycle",
+          "name": "loop-continue",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "endType": "continue"
+          },
+          "position": {
+            "x": 700,
+            "y": 120
+          }
+        },
+        {
+          "id": "n8",
+          "type": "callModule",
+          "name": "call-module",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "optApiId": "other-api",
+            "requestParams": {
+              "a": 1
+            }
+          },
+          "position": {
+            "x": 800,
+            "y": 120
+          }
+        },
+        {
+          "id": "n9",
+          "type": "defineData",
+          "name": "define-data",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "jsonValue": {
+              "a": 1
+            }
+          },
+          "position": {
+            "x": 900,
+            "y": 120
+          }
+        },
+        {
+          "id": "n10",
+          "type": "update",
+          "name": "update",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "data": {
+              "__type__": "variable",
+              "value": "rows"
+            },
+            "relations": [
+              "detail"
+            ]
+          },
+          "position": {
+            "x": 1000,
+            "y": 120
+          }
+        },
+        {
+          "id": "n11",
+          "type": "filter",
+          "name": "filter",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "data": {
+              "__type__": "variable",
+              "value": "rows"
+            }
+          },
+          "position": {
+            "x": 1100,
+            "y": 120
+          }
+        },
+        {
+          "id": "n12",
+          "type": "append",
+          "name": "append",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "targetData": {
+              "__type__": "leftValue",
+              "value": "result"
+            }
+          },
+          "position": {
+            "x": 1200,
+            "y": 120
+          }
+        },
+        {
+          "id": "n13",
+          "type": "check",
+          "name": "check",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "targetData": {
+              "__type__": "leftValue",
+              "value": "result"
+            }
+          },
+          "position": {
+            "x": 1300,
+            "y": 120
+          }
+        },
+        {
+          "id": "n14",
+          "type": "htmlParse",
+          "name": "htmlParse",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 1400,
+            "y": 120
+          }
+        },
+        {
+          "id": "n15",
+          "type": "jobSubmit",
+          "name": "job-submit",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 1500,
+            "y": 120
+          }
+        },
+        {
+          "id": "n16",
+          "type": "query",
+          "name": "query",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 1600,
+            "y": 120
+          }
+        },
+        {
+          "id": "n17",
+          "type": "sqlQuery",
+          "name": "sql-query",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 1700,
+            "y": 120
+          }
+        },
+        {
+          "id": "n18",
+          "type": "redisRead",
+          "name": "redis-read",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 1800,
+            "y": 120
+          }
+        },
+        {
+          "id": "n19",
+          "type": "createFlow",
+          "name": "create-flow",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 1900,
+            "y": 120
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e0",
+          "sourceNodeId": "n0",
+          "targetNodeId": "n1",
+          "stepOrder": "1",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 50,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 0,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e1",
+          "sourceNodeId": "n1",
+          "targetNodeId": "n1",
+          "stepOrder": "2",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 100,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 100,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e2",
+          "sourceNodeId": "n2",
+          "targetNodeId": "n1",
+          "stepOrder": "3",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 150,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 200,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e3",
+          "sourceNodeId": "n4",
+          "targetNodeId": "n1",
+          "stepOrder": "4",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 250,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 400,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e4",
+          "sourceNodeId": "n5",
+          "targetNodeId": "n1",
+          "stepOrder": "5",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 300,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 500,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e5",
+          "sourceNodeId": "n6",
+          "targetNodeId": "n1",
+          "stepOrder": "6",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 350,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 600,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e6",
+          "sourceNodeId": "n7",
+          "targetNodeId": "n1",
+          "stepOrder": "7",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 400,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 700,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e7",
+          "sourceNodeId": "n8",
+          "targetNodeId": "n1",
+          "stepOrder": "8",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 450,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 800,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e8",
+          "sourceNodeId": "n9",
+          "targetNodeId": "n1",
+          "stepOrder": "9",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 500,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 900,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e9",
+          "sourceNodeId": "n10",
+          "targetNodeId": "n1",
+          "stepOrder": "10",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 550,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1000,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e10",
+          "sourceNodeId": "n11",
+          "targetNodeId": "n1",
+          "stepOrder": "11",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 600,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1100,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e11",
+          "sourceNodeId": "n12",
+          "targetNodeId": "n1",
+          "stepOrder": "12",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 650,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1200,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e12",
+          "sourceNodeId": "n13",
+          "targetNodeId": "n1",
+          "stepOrder": "13",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 700,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1300,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e13",
+          "sourceNodeId": "n14",
+          "targetNodeId": "n1",
+          "stepOrder": "14",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 750,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1400,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e14",
+          "sourceNodeId": "n15",
+          "targetNodeId": "n1",
+          "stepOrder": "15",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 800,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1500,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e15",
+          "sourceNodeId": "n16",
+          "targetNodeId": "n1",
+          "stepOrder": "16",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 850,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1600,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e16",
+          "sourceNodeId": "n17",
+          "targetNodeId": "n1",
+          "stepOrder": "17",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 900,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1700,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e17",
+          "sourceNodeId": "n18",
+          "targetNodeId": "n1",
+          "stepOrder": "18",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 950,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1800,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "b0",
+          "sourceNodeId": "n3",
+          "targetNodeId": "n4",
+          "stepOrder": "1",
+          "edgeType": "T",
+          "label": "条件一",
+          "expression": "x>1",
+          "layout": {
+            "labelPoint": {
+              "x": 350,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 300,
+                "y": 120
+              },
+              {
+                "x": 400,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "b1",
+          "sourceNodeId": "n3",
+          "targetNodeId": "n5",
+          "stepOrder": "2",
+          "edgeType": "T",
+          "label": "条件二",
+          "expression": "x>0",
+          "layout": {
+            "labelPoint": {
+              "x": 400,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 300,
+                "y": 120
+              },
+              {
+                "x": 500,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "b2",
+          "sourceNodeId": "n3",
+          "targetNodeId": "n6",
+          "stepOrder": "3",
+          "edgeType": "T",
+          "label": "否则",
+          "expression": "else",
+          "layout": {
+            "labelPoint": {
+              "x": 450,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 300,
+                "y": 120
+              },
+              {
+                "x": 600,
+                "y": 120
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "applicationId": "source",
+    "futureMetadata": true
+  },
+  "document": {
+    "id": "api",
+    "name": "接口",
+    "type": "api-gateway",
+    "nodes": [
+      {
+        "id": "n0",
+        "kind": "start",
+        "label": "start",
+        "position": {
+          "x": 0,
+          "y": 120
+        },
+        "config": {
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "path": "/test",
+          "httpMethod": "POST"
+        }
+      },
+      {
+        "id": "n1",
+        "kind": "end",
+        "label": "end",
+        "position": {
+          "x": 100,
+          "y": 120
+        },
+        "config": {
+          "returnData": "result",
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n2",
+        "kind": "script",
+        "label": "script",
+        "position": {
+          "x": 200,
+          "y": 120
+        },
+        "config": {
+          "scriptText": "return 1",
+          "scriptType": "js",
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n3",
+        "kind": "branch",
+        "label": "branch",
+        "position": {
+          "x": 300,
+          "y": 120
+        },
+        "config": {
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "conditions": [
+            {
+              "id": "condition-1",
+              "name": "条件一",
+              "expression": "x>1",
+              "order": 1
+            },
+            {
+              "id": "condition-2",
+              "name": "条件二",
+              "expression": "x>0",
+              "order": 2
+            }
+          ],
+          "elseBranch": true
+        }
+      },
+      {
+        "id": "n4",
+        "kind": "loop-start",
+        "label": "loop-start",
+        "position": {
+          "x": 400,
+          "y": 120
+        },
+        "config": {
+          "source": "items",
+          "loopObject": "items",
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n5",
+        "kind": "loop-end",
+        "label": "loop-end",
+        "position": {
+          "x": 500,
+          "y": 120
+        },
+        "config": {
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n6",
+        "kind": "loop-break",
+        "label": "loop-break",
+        "position": {
+          "x": 600,
+          "y": 120
+        },
+        "config": {
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n7",
+        "kind": "loop-continue",
+        "label": "loop-continue",
+        "position": {
+          "x": 700,
+          "y": 120
+        },
+        "config": {
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n8",
+        "kind": "call-module",
+        "label": "call-module",
+        "position": {
+          "x": 800,
+          "y": 120
+        },
+        "config": {
+          "optApiId": "other-api",
+          "requestParams": {
+            "a": 1
+          },
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n9",
+        "kind": "define-data",
+        "label": "define-data",
+        "position": {
+          "x": 900,
+          "y": 120
+        },
+        "config": {
+          "jsonValue": {
+            "a": 1
+          },
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n10",
+        "kind": "update",
+        "label": "update",
+        "position": {
+          "x": 1000,
+          "y": 120
+        },
+        "config": {
+          "data": {
+            "__type__": "variable",
+            "value": "rows"
+          },
+          "relations": [
+            "detail"
+          ],
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n11",
+        "kind": "filter",
+        "label": "filter",
+        "position": {
+          "x": 1100,
+          "y": 120
+        },
+        "config": {
+          "data": {
+            "__type__": "variable",
+            "value": "rows"
+          },
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n12",
+        "kind": "append",
+        "label": "append",
+        "position": {
+          "x": 1200,
+          "y": 120
+        },
+        "config": {
+          "targetData": {
+            "__type__": "leftValue",
+            "value": "result"
+          },
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n13",
+        "kind": "check",
+        "label": "check",
+        "position": {
+          "x": 1300,
+          "y": 120
+        },
+        "config": {
+          "targetData": {
+            "__type__": "leftValue",
+            "value": "result"
+          },
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n14",
+        "kind": "htmlParse",
+        "label": "htmlParse",
+        "position": {
+          "x": 1400,
+          "y": 120
+        },
+        "config": {
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n15",
+        "kind": "job-submit",
+        "label": "job-submit",
+        "position": {
+          "x": 1500,
+          "y": 120
+        },
+        "config": {
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n16",
+        "kind": "query",
+        "label": "query",
+        "position": {
+          "x": 1600,
+          "y": 120
+        },
+        "config": {
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n17",
+        "kind": "sql-query",
+        "label": "sql-query",
+        "position": {
+          "x": 1700,
+          "y": 120
+        },
+        "config": {
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n18",
+        "kind": "redis-read",
+        "label": "redis-read",
+        "position": {
+          "x": 1800,
+          "y": 120
+        },
+        "config": {
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      },
+      {
+        "id": "n19",
+        "kind": "create-flow",
+        "label": "create-flow",
+        "position": {
+          "x": 1900,
+          "y": 120
+        },
+        "config": {
+          "exceptionAsError": false,
+          "logLevel": "debug"
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "n0",
+        "sourceHandle": "request",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e1",
+        "source": "n1",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e2",
+        "source": "n2",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e3",
+        "source": "n4",
+        "sourceHandle": "item",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e4",
+        "source": "n5",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e5",
+        "source": "n6",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e6",
+        "source": "n7",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e7",
+        "source": "n8",
+        "sourceHandle": "result",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e8",
+        "source": "n9",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e9",
+        "source": "n10",
+        "sourceHandle": "result",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e10",
+        "source": "n11",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e11",
+        "source": "n12",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e12",
+        "source": "n13",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e13",
+        "source": "n14",
+        "sourceHandle": "rows",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e14",
+        "source": "n15",
+        "sourceHandle": "run",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e15",
+        "source": "n16",
+        "sourceHandle": "result",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e16",
+        "source": "n17",
+        "sourceHandle": "rows",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e17",
+        "source": "n18",
+        "sourceHandle": "value",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "b0",
+        "source": "n3",
+        "sourceHandle": "condition-1",
+        "target": "n4",
+        "targetHandle": "items"
+      },
+      {
+        "id": "b1",
+        "source": "n3",
+        "sourceHandle": "condition-2",
+        "target": "n5",
+        "targetHandle": "input"
+      },
+      {
+        "id": "b2",
+        "source": "n3",
+        "sourceHandle": "else",
+        "target": "n6",
+        "targetHandle": "input"
+      }
+    ],
+    "params": {
+      "p": {
+        "type": "string"
+      }
+    },
+    "meta": {
+      "taskType": "P",
+      "routeUrl": "/test",
+      "requestBodyType": "obj",
+      "exitWhenError": false,
+      "logLevel": 7,
+      "moduleId": "business",
+      "optDesc": "描述",
+      "jobUpstreamDeps": "a,b",
+      "jobBusinessDateExpr": "today()",
+      "jobRetryCount": "2",
+      "jobRetryIntervalSeconds": "30",
+      "jobTimeoutSeconds": "60",
+      "jobAlertTargets": "owner"
+    }
+  },
+  "persisted": {
+    "description": "描述",
+    "nodes": [
+      {
+        "id": "n0",
+        "type": "start",
+        "name": "start",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 0,
+          "y": 120
+        }
+      },
+      {
+        "id": "n1",
+        "type": "results",
+        "name": "end",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "returnData": "result"
+        },
+        "position": {
+          "x": 100,
+          "y": 120
+        }
+      },
+      {
+        "id": "n2",
+        "type": "script",
+        "name": "script",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "scriptText": "return 1",
+          "scriptType": "js"
+        },
+        "position": {
+          "x": 200,
+          "y": 120
+        }
+      },
+      {
+        "id": "n3",
+        "type": "branch",
+        "name": "branch",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 300,
+          "y": 120
+        }
+      },
+      {
+        "id": "n4",
+        "type": "cycle",
+        "name": "loop-start",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "source": "items",
+          "loopObject": "items"
+        },
+        "position": {
+          "x": 400,
+          "y": 120
+        }
+      },
+      {
+        "id": "n5",
+        "type": "finishCycle",
+        "name": "loop-end",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 500,
+          "y": 120
+        }
+      },
+      {
+        "id": "n6",
+        "type": "jumpCycle",
+        "name": "loop-break",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "endType": "break"
+        },
+        "position": {
+          "x": 600,
+          "y": 120
+        }
+      },
+      {
+        "id": "n7",
+        "type": "jumpCycle",
+        "name": "loop-continue",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "endType": "continue"
+        },
+        "position": {
+          "x": 700,
+          "y": 120
+        }
+      },
+      {
+        "id": "n8",
+        "type": "callModule",
+        "name": "call-module",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "optApiId": "other-api",
+          "requestParams": {
+            "a": 1
+          }
+        },
+        "position": {
+          "x": 800,
+          "y": 120
+        }
+      },
+      {
+        "id": "n9",
+        "type": "defineData",
+        "name": "define-data",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "jsonValue": {
+            "a": 1
+          }
+        },
+        "position": {
+          "x": 900,
+          "y": 120
+        }
+      },
+      {
+        "id": "n10",
+        "type": "update",
+        "name": "update",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "data": {
+            "__type__": "variable",
+            "value": "rows"
+          },
+          "relations": [
+            "detail"
+          ]
+        },
+        "position": {
+          "x": 1000,
+          "y": 120
+        }
+      },
+      {
+        "id": "n11",
+        "type": "filter",
+        "name": "filter",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "data": {
+            "__type__": "variable",
+            "value": "rows"
+          }
+        },
+        "position": {
+          "x": 1100,
+          "y": 120
+        }
+      },
+      {
+        "id": "n12",
+        "type": "append",
+        "name": "append",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "targetData": {
+            "__type__": "leftValue",
+            "value": "result"
+          }
+        },
+        "position": {
+          "x": 1200,
+          "y": 120
+        }
+      },
+      {
+        "id": "n13",
+        "type": "check",
+        "name": "check",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "targetData": {
+            "__type__": "leftValue",
+            "value": "result"
+          }
+        },
+        "position": {
+          "x": 1300,
+          "y": 120
+        }
+      },
+      {
+        "id": "n14",
+        "type": "htmlParse",
+        "name": "htmlParse",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 1400,
+          "y": 120
+        }
+      },
+      {
+        "id": "n15",
+        "type": "jobSubmit",
+        "name": "job-submit",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 1500,
+          "y": 120
+        }
+      },
+      {
+        "id": "n16",
+        "type": "query",
+        "name": "query",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 1600,
+          "y": 120
+        }
+      },
+      {
+        "id": "n17",
+        "type": "sqlQuery",
+        "name": "sql-query",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 1700,
+          "y": 120
+        }
+      },
+      {
+        "id": "n18",
+        "type": "redisRead",
+        "name": "redis-read",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 1800,
+          "y": 120
+        }
+      },
+      {
+        "id": "n19",
+        "type": "createFlow",
+        "name": "create-flow",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 1900,
+          "y": 120
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "sourceNodeId": "n0",
+        "targetNodeId": "n1",
+        "stepOrder": "1",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 50,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 0,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e1",
+        "sourceNodeId": "n1",
+        "targetNodeId": "n1",
+        "stepOrder": "2",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 100,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 100,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "n2",
+        "targetNodeId": "n1",
+        "stepOrder": "3",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 150,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 200,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "n4",
+        "targetNodeId": "n1",
+        "stepOrder": "4",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 250,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 400,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e4",
+        "sourceNodeId": "n5",
+        "targetNodeId": "n1",
+        "stepOrder": "5",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 300,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 500,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e5",
+        "sourceNodeId": "n6",
+        "targetNodeId": "n1",
+        "stepOrder": "6",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 350,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 600,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e6",
+        "sourceNodeId": "n7",
+        "targetNodeId": "n1",
+        "stepOrder": "7",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 400,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 700,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e7",
+        "sourceNodeId": "n8",
+        "targetNodeId": "n1",
+        "stepOrder": "8",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 450,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 800,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e8",
+        "sourceNodeId": "n9",
+        "targetNodeId": "n1",
+        "stepOrder": "9",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 500,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 900,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e9",
+        "sourceNodeId": "n10",
+        "targetNodeId": "n1",
+        "stepOrder": "10",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 550,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1000,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e10",
+        "sourceNodeId": "n11",
+        "targetNodeId": "n1",
+        "stepOrder": "11",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 600,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1100,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e11",
+        "sourceNodeId": "n12",
+        "targetNodeId": "n1",
+        "stepOrder": "12",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 650,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1200,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e12",
+        "sourceNodeId": "n13",
+        "targetNodeId": "n1",
+        "stepOrder": "13",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 700,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1300,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e13",
+        "sourceNodeId": "n14",
+        "targetNodeId": "n1",
+        "stepOrder": "14",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 750,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1400,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e14",
+        "sourceNodeId": "n15",
+        "targetNodeId": "n1",
+        "stepOrder": "15",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 800,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1500,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e15",
+        "sourceNodeId": "n16",
+        "targetNodeId": "n1",
+        "stepOrder": "16",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 850,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1600,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e16",
+        "sourceNodeId": "n17",
+        "targetNodeId": "n1",
+        "stepOrder": "17",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 900,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1700,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e17",
+        "sourceNodeId": "n18",
+        "targetNodeId": "n1",
+        "stepOrder": "18",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 950,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1800,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "b0",
+        "sourceNodeId": "n3",
+        "targetNodeId": "n4",
+        "stepOrder": "1",
+        "edgeType": "T",
+        "label": "条件一",
+        "expression": "x>1",
+        "layout": {
+          "labelPoint": {
+            "x": 350,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 300,
+              "y": 120
+            },
+            {
+              "x": 400,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "b1",
+        "sourceNodeId": "n3",
+        "targetNodeId": "n5",
+        "stepOrder": "2",
+        "edgeType": "T",
+        "label": "条件二",
+        "expression": "x>0",
+        "layout": {
+          "labelPoint": {
+            "x": 400,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 300,
+              "y": 120
+            },
+            {
+              "x": 500,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "b2",
+        "sourceNodeId": "n3",
+        "targetNodeId": "n6",
+        "stepOrder": "3",
+        "edgeType": "T",
+        "label": "否则",
+        "expression": "else",
+        "layout": {
+          "labelPoint": {
+            "x": 450,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 300,
+              "y": 120
+            },
+            {
+              "x": 600,
+              "y": 120
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "extProps": {
+    "futureExt": true,
+    "params": {
+      "p": {
+        "type": "string"
+      }
+    },
+    "job": {
+      "upstreamDeps": [
+        "a",
+        "b"
+      ],
+      "businessDateExpr": "today()",
+      "retryCount": 2,
+      "retryIntervalSeconds": 30,
+      "timeoutSeconds": 60,
+      "alertTargets": [
+        "owner"
+      ]
+    }
+  },
+  "storedSource": {
+    "optApiId": "api",
+    "optName": "接口",
+    "taskType": "P",
+    "routeUrl": "/test",
+    "requestBodyType": "obj",
+    "exitWhenError": false,
+    "logLevel": 7,
+    "moduleId": "business",
+    "optDesc": "描述",
+    "extProps": {
+      "futureExt": true,
+      "params": {
+        "p": {
+          "type": "string"
+        }
+      },
+      "job": {
+        "upstreamDeps": [
+          "a",
+          "b"
+        ],
+        "businessDateExpr": "today()",
+        "retryCount": 2,
+        "retryIntervalSeconds": 30,
+        "timeoutSeconds": 60,
+        "alertTargets": [
+          "owner"
+        ]
+      }
+    },
+    "schemaProps": {
+      "futureSchema": 1,
+      "gatewayEditorDocument": {
+        "id": "api",
+        "name": "接口",
+        "type": "api-gateway",
+        "nodes": [
+          {
+            "id": "n0",
+            "kind": "start",
+            "label": "start",
+            "position": {
+              "x": 0,
+              "y": 120
+            },
+            "config": {
+              "path": "/test",
+              "httpMethod": "POST"
+            }
+          },
+          {
+            "id": "n1",
+            "kind": "end",
+            "label": "end",
+            "position": {
+              "x": 100,
+              "y": 120
+            },
+            "config": {
+              "returnData": "result"
+            }
+          },
+          {
+            "id": "n2",
+            "kind": "script",
+            "label": "script",
+            "position": {
+              "x": 200,
+              "y": 120
+            },
+            "config": {
+              "scriptText": "return 1",
+              "scriptType": "js"
+            }
+          },
+          {
+            "id": "n3",
+            "kind": "branch",
+            "label": "branch",
+            "position": {
+              "x": 300,
+              "y": 120
+            },
+            "config": {
+              "conditions": [
+                {
+                  "id": "c1",
+                  "name": "条件一",
+                  "expression": "x>1",
+                  "order": 1
+                },
+                {
+                  "id": "c2",
+                  "name": "条件二",
+                  "expression": "x>0",
+                  "order": 2
+                }
+              ],
+              "elseBranch": true
+            }
+          },
+          {
+            "id": "n4",
+            "kind": "loop-start",
+            "label": "loop-start",
+            "position": {
+              "x": 400,
+              "y": 120
+            },
+            "config": {
+              "source": "items",
+              "loopObject": "items"
+            }
+          },
+          {
+            "id": "n5",
+            "kind": "loop-end",
+            "label": "loop-end",
+            "position": {
+              "x": 500,
+              "y": 120
+            },
+            "config": {}
+          },
+          {
+            "id": "n6",
+            "kind": "loop-break",
+            "label": "loop-break",
+            "position": {
+              "x": 600,
+              "y": 120
+            },
+            "config": {}
+          },
+          {
+            "id": "n7",
+            "kind": "loop-continue",
+            "label": "loop-continue",
+            "position": {
+              "x": 700,
+              "y": 120
+            },
+            "config": {}
+          },
+          {
+            "id": "n8",
+            "kind": "call-module",
+            "label": "call-module",
+            "position": {
+              "x": 800,
+              "y": 120
+            },
+            "config": {
+              "optApiId": "other-api",
+              "requestParams": {
+                "a": 1
+              }
+            }
+          },
+          {
+            "id": "n9",
+            "kind": "define-data",
+            "label": "define-data",
+            "position": {
+              "x": 900,
+              "y": 120
+            },
+            "config": {
+              "jsonValue": {
+                "a": 1
+              }
+            }
+          },
+          {
+            "id": "n10",
+            "kind": "update",
+            "label": "update",
+            "position": {
+              "x": 1000,
+              "y": 120
+            },
+            "config": {
+              "data": {
+                "__type__": "variable",
+                "value": "rows"
+              },
+              "relations": [
+                "detail"
+              ],
+              "withChildrenDeep": 1
+            }
+          },
+          {
+            "id": "n11",
+            "kind": "filter",
+            "label": "filter",
+            "position": {
+              "x": 1100,
+              "y": 120
+            },
+            "config": {
+              "data": {
+                "__type__": "variable",
+                "value": "rows"
+              }
+            }
+          },
+          {
+            "id": "n12",
+            "kind": "append",
+            "label": "append",
+            "position": {
+              "x": 1200,
+              "y": 120
+            },
+            "config": {
+              "targetData": {
+                "__type__": "leftValue",
+                "value": "result"
+              }
+            }
+          },
+          {
+            "id": "n13",
+            "kind": "check",
+            "label": "check",
+            "position": {
+              "x": 1300,
+              "y": 120
+            },
+            "config": {
+              "targetData": {
+                "__type__": "leftValue",
+                "value": "result"
+              }
+            }
+          },
+          {
+            "id": "n14",
+            "kind": "htmlParse",
+            "label": "htmlParse",
+            "position": {
+              "x": 1400,
+              "y": 120
+            },
+            "config": {}
+          },
+          {
+            "id": "n15",
+            "kind": "job-submit",
+            "label": "job-submit",
+            "position": {
+              "x": 1500,
+              "y": 120
+            },
+            "config": {}
+          },
+          {
+            "id": "n16",
+            "kind": "query",
+            "label": "query",
+            "position": {
+              "x": 1600,
+              "y": 120
+            },
+            "config": {}
+          },
+          {
+            "id": "n17",
+            "kind": "sql-query",
+            "label": "sql-query",
+            "position": {
+              "x": 1700,
+              "y": 120
+            },
+            "config": {}
+          },
+          {
+            "id": "n18",
+            "kind": "redis-read",
+            "label": "redis-read",
+            "position": {
+              "x": 1800,
+              "y": 120
+            },
+            "config": {}
+          },
+          {
+            "id": "n19",
+            "kind": "create-flow",
+            "label": "create-flow",
+            "position": {
+              "x": 1900,
+              "y": 120
+            },
+            "config": {}
+          }
+        ],
+        "edges": [
+          {
+            "id": "e0",
+            "source": "n0",
+            "sourceHandle": "request",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e1",
+            "source": "n1",
+            "sourceHandle": "output",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e2",
+            "source": "n2",
+            "sourceHandle": "output",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e3",
+            "source": "n4",
+            "sourceHandle": "item",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e4",
+            "source": "n5",
+            "sourceHandle": "output",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e5",
+            "source": "n6",
+            "sourceHandle": "output",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e6",
+            "source": "n7",
+            "sourceHandle": "output",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e7",
+            "source": "n8",
+            "sourceHandle": "result",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e8",
+            "source": "n9",
+            "sourceHandle": "output",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e9",
+            "source": "n10",
+            "sourceHandle": "result",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e10",
+            "source": "n11",
+            "sourceHandle": "output",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e11",
+            "source": "n12",
+            "sourceHandle": "output",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e12",
+            "source": "n13",
+            "sourceHandle": "output",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e13",
+            "source": "n14",
+            "sourceHandle": "rows",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e14",
+            "source": "n15",
+            "sourceHandle": "run",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e15",
+            "source": "n16",
+            "sourceHandle": "result",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e16",
+            "source": "n17",
+            "sourceHandle": "rows",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "e17",
+            "source": "n18",
+            "sourceHandle": "value",
+            "target": "n1",
+            "targetHandle": "result"
+          },
+          {
+            "id": "b0",
+            "source": "n3",
+            "sourceHandle": "c1",
+            "target": "n4",
+            "targetHandle": "input"
+          },
+          {
+            "id": "b1",
+            "source": "n3",
+            "sourceHandle": "c2",
+            "target": "n5",
+            "targetHandle": "input"
+          },
+          {
+            "id": "b2",
+            "source": "n3",
+            "sourceHandle": "else",
+            "target": "n6",
+            "targetHandle": "input"
+          }
+        ],
+        "params": {
+          "p": {
+            "type": "string"
+          }
+        },
+        "meta": {
+          "taskType": "P",
+          "routeUrl": "/test",
+          "requestBodyType": "obj",
+          "exitWhenError": false,
+          "logLevel": 7,
+          "moduleId": "business",
+          "optDesc": "描述",
+          "jobUpstreamDeps": "a,b",
+          "jobRetryCount": "2",
+          "jobRetryIntervalSeconds": "30",
+          "jobTimeoutSeconds": "60",
+          "jobBusinessDateExpr": "today()",
+          "jobAlertTargets": "owner"
+        },
+        "viewport": {
+          "x": 1,
+          "y": 2,
+          "zoom": 1.1
+        },
+        "tests": [
+          {
+            "name": "check"
+          }
+        ],
+        "futureDocument": "keep"
+      }
+    },
+    "dataOptDescJson": {
+      "description": "描述",
+      "nodes": [
+        {
+          "id": "n0",
+          "type": "start",
+          "name": "start",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 0,
+            "y": 120
+          }
+        },
+        {
+          "id": "n1",
+          "type": "results",
+          "name": "end",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "returnData": "result"
+          },
+          "position": {
+            "x": 100,
+            "y": 120
+          }
+        },
+        {
+          "id": "n2",
+          "type": "script",
+          "name": "script",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "scriptText": "return 1",
+            "scriptType": "js"
+          },
+          "position": {
+            "x": 200,
+            "y": 120
+          }
+        },
+        {
+          "id": "n3",
+          "type": "branch",
+          "name": "branch",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 300,
+            "y": 120
+          }
+        },
+        {
+          "id": "n4",
+          "type": "cycle",
+          "name": "loop-start",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "source": "items",
+            "loopObject": "items"
+          },
+          "position": {
+            "x": 400,
+            "y": 120
+          }
+        },
+        {
+          "id": "n5",
+          "type": "finishCycle",
+          "name": "loop-end",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 500,
+            "y": 120
+          }
+        },
+        {
+          "id": "n6",
+          "type": "jumpCycle",
+          "name": "loop-break",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "endType": "break"
+          },
+          "position": {
+            "x": 600,
+            "y": 120
+          }
+        },
+        {
+          "id": "n7",
+          "type": "jumpCycle",
+          "name": "loop-continue",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "endType": "continue"
+          },
+          "position": {
+            "x": 700,
+            "y": 120
+          }
+        },
+        {
+          "id": "n8",
+          "type": "callModule",
+          "name": "call-module",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "optApiId": "other-api",
+            "requestParams": {
+              "a": 1
+            }
+          },
+          "position": {
+            "x": 800,
+            "y": 120
+          }
+        },
+        {
+          "id": "n9",
+          "type": "defineData",
+          "name": "define-data",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "jsonValue": {
+              "a": 1
+            }
+          },
+          "position": {
+            "x": 900,
+            "y": 120
+          }
+        },
+        {
+          "id": "n10",
+          "type": "update",
+          "name": "update",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "data": {
+              "__type__": "variable",
+              "value": "rows"
+            },
+            "relations": [
+              "detail"
+            ]
+          },
+          "position": {
+            "x": 1000,
+            "y": 120
+          }
+        },
+        {
+          "id": "n11",
+          "type": "filter",
+          "name": "filter",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "data": {
+              "__type__": "variable",
+              "value": "rows"
+            }
+          },
+          "position": {
+            "x": 1100,
+            "y": 120
+          }
+        },
+        {
+          "id": "n12",
+          "type": "append",
+          "name": "append",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "targetData": {
+              "__type__": "leftValue",
+              "value": "result"
+            }
+          },
+          "position": {
+            "x": 1200,
+            "y": 120
+          }
+        },
+        {
+          "id": "n13",
+          "type": "check",
+          "name": "check",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {
+            "targetData": {
+              "__type__": "leftValue",
+              "value": "result"
+            }
+          },
+          "position": {
+            "x": 1300,
+            "y": 120
+          }
+        },
+        {
+          "id": "n14",
+          "type": "htmlParse",
+          "name": "htmlParse",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 1400,
+            "y": 120
+          }
+        },
+        {
+          "id": "n15",
+          "type": "jobSubmit",
+          "name": "job-submit",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 1500,
+            "y": 120
+          }
+        },
+        {
+          "id": "n16",
+          "type": "query",
+          "name": "query",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 1600,
+            "y": 120
+          }
+        },
+        {
+          "id": "n17",
+          "type": "sqlQuery",
+          "name": "sql-query",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 1700,
+            "y": 120
+          }
+        },
+        {
+          "id": "n18",
+          "type": "redisRead",
+          "name": "redis-read",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 1800,
+            "y": 120
+          }
+        },
+        {
+          "id": "n19",
+          "type": "createFlow",
+          "name": "create-flow",
+          "exceptionAsError": false,
+          "logLevel": "debug",
+          "callParams": {},
+          "position": {
+            "x": 1900,
+            "y": 120
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e0",
+          "sourceNodeId": "n0",
+          "targetNodeId": "n1",
+          "stepOrder": "1",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 50,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 0,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e1",
+          "sourceNodeId": "n1",
+          "targetNodeId": "n1",
+          "stepOrder": "2",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 100,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 100,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e2",
+          "sourceNodeId": "n2",
+          "targetNodeId": "n1",
+          "stepOrder": "3",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 150,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 200,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e3",
+          "sourceNodeId": "n4",
+          "targetNodeId": "n1",
+          "stepOrder": "4",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 250,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 400,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e4",
+          "sourceNodeId": "n5",
+          "targetNodeId": "n1",
+          "stepOrder": "5",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 300,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 500,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e5",
+          "sourceNodeId": "n6",
+          "targetNodeId": "n1",
+          "stepOrder": "6",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 350,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 600,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e6",
+          "sourceNodeId": "n7",
+          "targetNodeId": "n1",
+          "stepOrder": "7",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 400,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 700,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e7",
+          "sourceNodeId": "n8",
+          "targetNodeId": "n1",
+          "stepOrder": "8",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 450,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 800,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e8",
+          "sourceNodeId": "n9",
+          "targetNodeId": "n1",
+          "stepOrder": "9",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 500,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 900,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e9",
+          "sourceNodeId": "n10",
+          "targetNodeId": "n1",
+          "stepOrder": "10",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 550,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1000,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e10",
+          "sourceNodeId": "n11",
+          "targetNodeId": "n1",
+          "stepOrder": "11",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 600,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1100,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e11",
+          "sourceNodeId": "n12",
+          "targetNodeId": "n1",
+          "stepOrder": "12",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 650,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1200,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e12",
+          "sourceNodeId": "n13",
+          "targetNodeId": "n1",
+          "stepOrder": "13",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 700,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1300,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e13",
+          "sourceNodeId": "n14",
+          "targetNodeId": "n1",
+          "stepOrder": "14",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 750,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1400,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e14",
+          "sourceNodeId": "n15",
+          "targetNodeId": "n1",
+          "stepOrder": "15",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 800,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1500,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e15",
+          "sourceNodeId": "n16",
+          "targetNodeId": "n1",
+          "stepOrder": "16",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 850,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1600,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e16",
+          "sourceNodeId": "n17",
+          "targetNodeId": "n1",
+          "stepOrder": "17",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 900,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1700,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "e17",
+          "sourceNodeId": "n18",
+          "targetNodeId": "n1",
+          "stepOrder": "18",
+          "edgeType": "T",
+          "layout": {
+            "labelPoint": {
+              "x": 950,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 1800,
+                "y": 120
+              },
+              {
+                "x": 100,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "b0",
+          "sourceNodeId": "n3",
+          "targetNodeId": "n4",
+          "stepOrder": "1",
+          "edgeType": "T",
+          "label": "条件一",
+          "expression": "x>1",
+          "layout": {
+            "labelPoint": {
+              "x": 350,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 300,
+                "y": 120
+              },
+              {
+                "x": 400,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "b1",
+          "sourceNodeId": "n3",
+          "targetNodeId": "n5",
+          "stepOrder": "2",
+          "edgeType": "T",
+          "label": "条件二",
+          "expression": "x>0",
+          "layout": {
+            "labelPoint": {
+              "x": 400,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 300,
+                "y": 120
+              },
+              {
+                "x": 500,
+                "y": 120
+              }
+            ]
+          }
+        },
+        {
+          "id": "b2",
+          "sourceNodeId": "n3",
+          "targetNodeId": "n6",
+          "stepOrder": "3",
+          "edgeType": "T",
+          "label": "否则",
+          "expression": "else",
+          "layout": {
+            "labelPoint": {
+              "x": 450,
+              "y": 120
+            },
+            "pointsList": [
+              {
+                "x": 300,
+                "y": 120
+              },
+              {
+                "x": 600,
+                "y": 120
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "applicationId": "source",
+    "futureMetadata": true
+  },
+  "storedDocument": {
+    "id": "api",
+    "name": "接口",
+    "type": "api-gateway",
+    "nodes": [
+      {
+        "id": "n0",
+        "kind": "start",
+        "label": "start",
+        "position": {
+          "x": 0,
+          "y": 120
+        },
+        "config": {
+          "path": "/test",
+          "httpMethod": "POST"
+        }
+      },
+      {
+        "id": "n1",
+        "kind": "end",
+        "label": "end",
+        "position": {
+          "x": 100,
+          "y": 120
+        },
+        "config": {
+          "returnData": "result"
+        }
+      },
+      {
+        "id": "n2",
+        "kind": "script",
+        "label": "script",
+        "position": {
+          "x": 200,
+          "y": 120
+        },
+        "config": {
+          "scriptText": "return 1",
+          "scriptType": "js"
+        }
+      },
+      {
+        "id": "n3",
+        "kind": "branch",
+        "label": "branch",
+        "position": {
+          "x": 300,
+          "y": 120
+        },
+        "config": {
+          "conditions": [
+            {
+              "id": "c1",
+              "name": "条件一",
+              "expression": "x>1",
+              "order": 1
+            },
+            {
+              "id": "c2",
+              "name": "条件二",
+              "expression": "x>0",
+              "order": 2
+            }
+          ],
+          "elseBranch": true
+        }
+      },
+      {
+        "id": "n4",
+        "kind": "loop-start",
+        "label": "loop-start",
+        "position": {
+          "x": 400,
+          "y": 120
+        },
+        "config": {
+          "source": "items",
+          "loopObject": "items"
+        }
+      },
+      {
+        "id": "n5",
+        "kind": "loop-end",
+        "label": "loop-end",
+        "position": {
+          "x": 500,
+          "y": 120
+        },
+        "config": {}
+      },
+      {
+        "id": "n6",
+        "kind": "loop-break",
+        "label": "loop-break",
+        "position": {
+          "x": 600,
+          "y": 120
+        },
+        "config": {}
+      },
+      {
+        "id": "n7",
+        "kind": "loop-continue",
+        "label": "loop-continue",
+        "position": {
+          "x": 700,
+          "y": 120
+        },
+        "config": {}
+      },
+      {
+        "id": "n8",
+        "kind": "call-module",
+        "label": "call-module",
+        "position": {
+          "x": 800,
+          "y": 120
+        },
+        "config": {
+          "optApiId": "other-api",
+          "requestParams": {
+            "a": 1
+          }
+        }
+      },
+      {
+        "id": "n9",
+        "kind": "define-data",
+        "label": "define-data",
+        "position": {
+          "x": 900,
+          "y": 120
+        },
+        "config": {
+          "jsonValue": {
+            "a": 1
+          }
+        }
+      },
+      {
+        "id": "n10",
+        "kind": "update",
+        "label": "update",
+        "position": {
+          "x": 1000,
+          "y": 120
+        },
+        "config": {
+          "data": {
+            "__type__": "variable",
+            "value": "rows"
+          },
+          "relations": [
+            "detail"
+          ],
+          "withChildrenDeep": 1
+        }
+      },
+      {
+        "id": "n11",
+        "kind": "filter",
+        "label": "filter",
+        "position": {
+          "x": 1100,
+          "y": 120
+        },
+        "config": {
+          "data": {
+            "__type__": "variable",
+            "value": "rows"
+          }
+        }
+      },
+      {
+        "id": "n12",
+        "kind": "append",
+        "label": "append",
+        "position": {
+          "x": 1200,
+          "y": 120
+        },
+        "config": {
+          "targetData": {
+            "__type__": "leftValue",
+            "value": "result"
+          }
+        }
+      },
+      {
+        "id": "n13",
+        "kind": "check",
+        "label": "check",
+        "position": {
+          "x": 1300,
+          "y": 120
+        },
+        "config": {
+          "targetData": {
+            "__type__": "leftValue",
+            "value": "result"
+          }
+        }
+      },
+      {
+        "id": "n14",
+        "kind": "htmlParse",
+        "label": "htmlParse",
+        "position": {
+          "x": 1400,
+          "y": 120
+        },
+        "config": {}
+      },
+      {
+        "id": "n15",
+        "kind": "job-submit",
+        "label": "job-submit",
+        "position": {
+          "x": 1500,
+          "y": 120
+        },
+        "config": {}
+      },
+      {
+        "id": "n16",
+        "kind": "query",
+        "label": "query",
+        "position": {
+          "x": 1600,
+          "y": 120
+        },
+        "config": {}
+      },
+      {
+        "id": "n17",
+        "kind": "sql-query",
+        "label": "sql-query",
+        "position": {
+          "x": 1700,
+          "y": 120
+        },
+        "config": {}
+      },
+      {
+        "id": "n18",
+        "kind": "redis-read",
+        "label": "redis-read",
+        "position": {
+          "x": 1800,
+          "y": 120
+        },
+        "config": {}
+      },
+      {
+        "id": "n19",
+        "kind": "create-flow",
+        "label": "create-flow",
+        "position": {
+          "x": 1900,
+          "y": 120
+        },
+        "config": {}
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "source": "n0",
+        "sourceHandle": "request",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e1",
+        "source": "n1",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e2",
+        "source": "n2",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e3",
+        "source": "n4",
+        "sourceHandle": "item",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e4",
+        "source": "n5",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e5",
+        "source": "n6",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e6",
+        "source": "n7",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e7",
+        "source": "n8",
+        "sourceHandle": "result",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e8",
+        "source": "n9",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e9",
+        "source": "n10",
+        "sourceHandle": "result",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e10",
+        "source": "n11",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e11",
+        "source": "n12",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e12",
+        "source": "n13",
+        "sourceHandle": "output",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e13",
+        "source": "n14",
+        "sourceHandle": "rows",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e14",
+        "source": "n15",
+        "sourceHandle": "run",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e15",
+        "source": "n16",
+        "sourceHandle": "result",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e16",
+        "source": "n17",
+        "sourceHandle": "rows",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "e17",
+        "source": "n18",
+        "sourceHandle": "value",
+        "target": "n1",
+        "targetHandle": "result"
+      },
+      {
+        "id": "b0",
+        "source": "n3",
+        "sourceHandle": "c1",
+        "target": "n4",
+        "targetHandle": "input"
+      },
+      {
+        "id": "b1",
+        "source": "n3",
+        "sourceHandle": "c2",
+        "target": "n5",
+        "targetHandle": "input"
+      },
+      {
+        "id": "b2",
+        "source": "n3",
+        "sourceHandle": "else",
+        "target": "n6",
+        "targetHandle": "input"
+      }
+    ],
+    "params": {
+      "p": {
+        "type": "string"
+      }
+    },
+    "meta": {
+      "taskType": "P",
+      "routeUrl": "/test",
+      "requestBodyType": "obj",
+      "exitWhenError": false,
+      "logLevel": 7,
+      "moduleId": "business",
+      "optDesc": "描述",
+      "jobUpstreamDeps": "a,b",
+      "jobRetryCount": "2",
+      "jobRetryIntervalSeconds": "30",
+      "jobTimeoutSeconds": "60",
+      "jobBusinessDateExpr": "today()",
+      "jobAlertTargets": "owner"
+    },
+    "viewport": {
+      "x": 1,
+      "y": 2,
+      "zoom": 1.1
+    },
+    "tests": [
+      {
+        "name": "check"
+      }
+    ],
+    "futureDocument": "keep"
+  },
+  "storedPersisted": {
+    "description": "描述",
+    "nodes": [
+      {
+        "id": "n0",
+        "type": "start",
+        "name": "start",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 0,
+          "y": 120
+        }
+      },
+      {
+        "id": "n1",
+        "type": "results",
+        "name": "end",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "returnData": "result"
+        },
+        "position": {
+          "x": 100,
+          "y": 120
+        }
+      },
+      {
+        "id": "n2",
+        "type": "script",
+        "name": "script",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "scriptText": "return 1",
+          "scriptType": "js"
+        },
+        "position": {
+          "x": 200,
+          "y": 120
+        }
+      },
+      {
+        "id": "n3",
+        "type": "branch",
+        "name": "branch",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 300,
+          "y": 120
+        }
+      },
+      {
+        "id": "n4",
+        "type": "cycle",
+        "name": "loop-start",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "source": "items",
+          "loopObject": "items"
+        },
+        "position": {
+          "x": 400,
+          "y": 120
+        }
+      },
+      {
+        "id": "n5",
+        "type": "finishCycle",
+        "name": "loop-end",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 500,
+          "y": 120
+        }
+      },
+      {
+        "id": "n6",
+        "type": "jumpCycle",
+        "name": "loop-break",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "endType": "break"
+        },
+        "position": {
+          "x": 600,
+          "y": 120
+        }
+      },
+      {
+        "id": "n7",
+        "type": "jumpCycle",
+        "name": "loop-continue",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "endType": "continue"
+        },
+        "position": {
+          "x": 700,
+          "y": 120
+        }
+      },
+      {
+        "id": "n8",
+        "type": "callModule",
+        "name": "call-module",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "optApiId": "other-api",
+          "requestParams": {
+            "a": 1
+          }
+        },
+        "position": {
+          "x": 800,
+          "y": 120
+        }
+      },
+      {
+        "id": "n9",
+        "type": "defineData",
+        "name": "define-data",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "jsonValue": {
+            "a": 1
+          }
+        },
+        "position": {
+          "x": 900,
+          "y": 120
+        }
+      },
+      {
+        "id": "n10",
+        "type": "update",
+        "name": "update",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "data": {
+            "__type__": "variable",
+            "value": "rows"
+          },
+          "relations": [
+            "detail"
+          ]
+        },
+        "position": {
+          "x": 1000,
+          "y": 120
+        }
+      },
+      {
+        "id": "n11",
+        "type": "filter",
+        "name": "filter",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "data": {
+            "__type__": "variable",
+            "value": "rows"
+          }
+        },
+        "position": {
+          "x": 1100,
+          "y": 120
+        }
+      },
+      {
+        "id": "n12",
+        "type": "append",
+        "name": "append",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "targetData": {
+            "__type__": "leftValue",
+            "value": "result"
+          }
+        },
+        "position": {
+          "x": 1200,
+          "y": 120
+        }
+      },
+      {
+        "id": "n13",
+        "type": "check",
+        "name": "check",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {
+          "targetData": {
+            "__type__": "leftValue",
+            "value": "result"
+          }
+        },
+        "position": {
+          "x": 1300,
+          "y": 120
+        }
+      },
+      {
+        "id": "n14",
+        "type": "htmlParse",
+        "name": "htmlParse",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 1400,
+          "y": 120
+        }
+      },
+      {
+        "id": "n15",
+        "type": "jobSubmit",
+        "name": "job-submit",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 1500,
+          "y": 120
+        }
+      },
+      {
+        "id": "n16",
+        "type": "query",
+        "name": "query",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 1600,
+          "y": 120
+        }
+      },
+      {
+        "id": "n17",
+        "type": "sqlQuery",
+        "name": "sql-query",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 1700,
+          "y": 120
+        }
+      },
+      {
+        "id": "n18",
+        "type": "redisRead",
+        "name": "redis-read",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 1800,
+          "y": 120
+        }
+      },
+      {
+        "id": "n19",
+        "type": "createFlow",
+        "name": "create-flow",
+        "exceptionAsError": false,
+        "logLevel": "debug",
+        "callParams": {},
+        "position": {
+          "x": 1900,
+          "y": 120
+        }
+      }
+    ],
+    "edges": [
+      {
+        "id": "e0",
+        "sourceNodeId": "n0",
+        "targetNodeId": "n1",
+        "stepOrder": "1",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 50,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 0,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e1",
+        "sourceNodeId": "n1",
+        "targetNodeId": "n1",
+        "stepOrder": "2",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 100,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 100,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e2",
+        "sourceNodeId": "n2",
+        "targetNodeId": "n1",
+        "stepOrder": "3",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 150,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 200,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e3",
+        "sourceNodeId": "n4",
+        "targetNodeId": "n1",
+        "stepOrder": "4",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 250,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 400,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e4",
+        "sourceNodeId": "n5",
+        "targetNodeId": "n1",
+        "stepOrder": "5",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 300,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 500,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e5",
+        "sourceNodeId": "n6",
+        "targetNodeId": "n1",
+        "stepOrder": "6",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 350,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 600,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e6",
+        "sourceNodeId": "n7",
+        "targetNodeId": "n1",
+        "stepOrder": "7",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 400,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 700,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e7",
+        "sourceNodeId": "n8",
+        "targetNodeId": "n1",
+        "stepOrder": "8",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 450,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 800,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e8",
+        "sourceNodeId": "n9",
+        "targetNodeId": "n1",
+        "stepOrder": "9",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 500,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 900,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e9",
+        "sourceNodeId": "n10",
+        "targetNodeId": "n1",
+        "stepOrder": "10",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 550,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1000,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e10",
+        "sourceNodeId": "n11",
+        "targetNodeId": "n1",
+        "stepOrder": "11",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 600,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1100,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e11",
+        "sourceNodeId": "n12",
+        "targetNodeId": "n1",
+        "stepOrder": "12",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 650,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1200,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e12",
+        "sourceNodeId": "n13",
+        "targetNodeId": "n1",
+        "stepOrder": "13",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 700,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1300,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e13",
+        "sourceNodeId": "n14",
+        "targetNodeId": "n1",
+        "stepOrder": "14",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 750,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1400,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e14",
+        "sourceNodeId": "n15",
+        "targetNodeId": "n1",
+        "stepOrder": "15",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 800,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1500,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e15",
+        "sourceNodeId": "n16",
+        "targetNodeId": "n1",
+        "stepOrder": "16",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 850,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1600,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e16",
+        "sourceNodeId": "n17",
+        "targetNodeId": "n1",
+        "stepOrder": "17",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 900,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1700,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "e17",
+        "sourceNodeId": "n18",
+        "targetNodeId": "n1",
+        "stepOrder": "18",
+        "edgeType": "T",
+        "layout": {
+          "labelPoint": {
+            "x": 950,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 1800,
+              "y": 120
+            },
+            {
+              "x": 100,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "b0",
+        "sourceNodeId": "n3",
+        "targetNodeId": "n4",
+        "stepOrder": "1",
+        "edgeType": "T",
+        "label": "条件一",
+        "expression": "x>1",
+        "layout": {
+          "labelPoint": {
+            "x": 350,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 300,
+              "y": 120
+            },
+            {
+              "x": 400,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "b1",
+        "sourceNodeId": "n3",
+        "targetNodeId": "n5",
+        "stepOrder": "2",
+        "edgeType": "T",
+        "label": "条件二",
+        "expression": "x>0",
+        "layout": {
+          "labelPoint": {
+            "x": 400,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 300,
+              "y": 120
+            },
+            {
+              "x": 500,
+              "y": 120
+            }
+          ]
+        }
+      },
+      {
+        "id": "b2",
+        "sourceNodeId": "n3",
+        "targetNodeId": "n6",
+        "stepOrder": "3",
+        "edgeType": "T",
+        "label": "否则",
+        "expression": "else",
+        "layout": {
+          "labelPoint": {
+            "x": 450,
+            "y": 120
+          },
+          "pointsList": [
+            {
+              "x": 300,
+              "y": 120
+            },
+            {
+              "x": 600,
+              "y": 120
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -1,68 +1,26 @@
 import React from 'react';
-import { Waypoints } from 'lucide-react';
 import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
-import { OntologySidePanel } from './components/OntologySidePanel';
-import { OntologyStudioApp } from './components/OntologyStudioApp';
-import './styles.css';
+import { JsonDocumentEditor } from '@shenbi/editor-ui/json-document-editor';
 
-export const ONTOLOGY_STUDIO_PANEL_ID = 'ontology-studio-panel';
-export const ONTOLOGY_STUDIO_VIEW_ID = 'ontology-studio';
-
-export interface CreateOntologyStudioPluginOptions {
-  activityOrder?: number | undefined;
-}
-
-/**
- * Ontology Studio 插件：在 IDE 左侧导航最上方（网站地图 order=20 之上）注册入口。
- * 当前为 M0.1 原型（React + @xyflow/react，与其他插件同技术栈，演示数据）；
- * M6 按 ontology-development-plan.md §7.1 替换为真实实现，入口注册与 viewId 保持不变。
- */
-export function createOntologyStudioPlugin(
-  options: CreateOntologyStudioPluginOptions = {},
-): EditorPluginManifest {
-  const order = options.activityOrder ?? 10;
+/** 模型通过文件标签编辑；完整可视化设计器在此文件渲染扩展点继续实现。 */
+export function createOntologyStudioPlugin(): EditorPluginManifest {
   return defineEditorPlugin({
     id: 'shenbi.plugin.ontology-studio',
-    name: 'Ontology Studio',
+    name: 'Ontology Model',
     version: '0.1.0',
     contributes: {
-      activityBarItems: [
+      canvasRenderers: [
         {
-          id: 'ontology-studio',
-          modeId: 'ide',
-          label: '本体设计',
-          icon: Waypoints,
-          order,
-          section: 'main',
-          closeAuxiliaryOnSelect: false,
-          relatedViewIds: [ONTOLOGY_STUDIO_VIEW_ID],
-          target: {
-            type: 'workbenchMode',
-            modeId: 'ide',
-            panelId: ONTOLOGY_STUDIO_PANEL_ID,
-            viewId: ONTOLOGY_STUDIO_VIEW_ID,
-            label: '本体设计',
-          },
-        },
-      ],
-      primaryPanels: [
-        {
-          id: ONTOLOGY_STUDIO_PANEL_ID,
-          modeId: 'ide',
-          label: '本体设计',
-          icon: Waypoints,
-          order,
-          render: () => <OntologySidePanel />,
-        },
-      ],
-      workbenchViews: [
-        {
-          id: ONTOLOGY_STUDIO_VIEW_ID,
-          modeId: 'ide',
-          label: '本体设计',
-          icon: Waypoints,
-          order,
-          render: () => <OntologyStudioApp />,
+          id: 'ontology-model',
+          fileTypes: ['ontology'],
+          render: ({ file, content, document, surface }) => (
+            <JsonDocumentEditor
+              key={file.id}
+              content={content}
+              document={document}
+              readOnlyReason={surface.readOnly ? '当前模型只读' : undefined}
+            />
+          ),
         },
       ],
     },

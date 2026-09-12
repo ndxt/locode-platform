@@ -14,6 +14,7 @@ class OntologyDocumentWriteGuardTest {
         Mockito.when(access.currentUser()).thenReturn("u");
         OntologyDocumentWriteGuard guard = new OntologyDocumentWriteGuard();
         ReflectionTestUtils.setField(guard, "access", access);
+        ReflectionTestUtils.setField(guard, "documents", Mockito.mock(OntologyDocumentStore.class));
         ApplicationDocument document = new ApplicationDocument();
         document.setApplicationId("a");
         document.setModuleId("m");

@@ -3,7 +3,7 @@
 Locode MCP exposes live Locode backend context and artifact IO to external Codex clients. It does not
 generate page/API/flow JSON by itself; Codex should still load the `locode`, `locode-page`,
 `locode-api`, and `locode-flow` skills, then use these tools for context, validation, staging, and
-confirmed draft + publish commits.
+confirmed atomic workspace draft commits. Publishing is a separate explicit operation.
 
 JSON page generation remains the default. `react-page` TSX drafts are only for requests where the
 user explicitly confirms code-based page creation, or where the requested interface is impractical
@@ -183,3 +183,17 @@ Search includes business descriptions and related discoverable actions. Neighbor
 `depth` (1–2, default 1) and `limit` (1–200, default 50). Context responses retain `ontologyId`,
 ontology `version`, aggregate `sourceVersion`, and truncation metadata; results remain caller-filtered. These tools read definitions, not business
 instances, and do not confirm inferred models or execute business actions.
+
+## Workspace and module ownership
+
+Artifact staging captures an exact Workspace V2 request before confirmation. Committing sends the drafts
+and their directory nodes in one transaction. The stage retains that request for idempotent retries,
+including after an uncertain network response; it does not automatically publish drafts.
+
+Workspace paths are independent of business modules. Pages have no required module. APIs keep their
+selected business module and new unclassified APIs use the application's common module. Flows require
+an explicit business module for variables, roles, organizations and stages. Context inventory queries
+are application-wide. No `_files` or `_flow` modules are created or used as file containers.
+
+Test statistics are patched per target through `/app/document/test-stats/{applicationId}/{targetId}`;
+the backend merges the target under a lock on the application singleton, preserving other targets.

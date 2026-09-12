@@ -94,8 +94,8 @@ public interface FlowDefine {
     /**
      * 复制流程草稿或版本为一个新的流程
      * @param parameters 复制命令（源 flowCode/version 及新 flowName）
-     * @return 新流程代码
+     * @return 未保存的独立草稿；调用方通过 workspace 事务创建
      */
-    String copyWorkFlow(FlowCopyCommand parameters);
+    FlowInfo prepareFlowCopy(FlowCopyCommand parameters);
 
 }

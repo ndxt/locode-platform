@@ -31,9 +31,24 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
     public void deleteModule(String moduleId) {
         super.deleteObjectById(moduleId);
     }
+
+    public boolean hasBusinessDependencies(String moduleId) {
+        for (String table : List.of("F_OPT_API_DRAFT", "F_OPT_API_INFO", "F_FLOW_DEFINE",
+                "F_FLOW_VARIABLE_DEFINE", "F_FLOW_ROLE_DEFINE", "F_FLOW_ORGANIZE_DEFINE",
+                "F_FLOW_STAGE_DEFINE", "F_FLOW_INSTANCE", "F_ROLE_RELEGATE", "F_OPT_DATA_SCOPE")) {
+            Object count = DatabaseOptUtils.getScalarObjectQuery(this,
+                "select count(*) from " + table + " where MODULE_ID = ?", new Object[]{moduleId});
+            if (com.centit.support.algorithm.NumberBaseOpt.castObjectToLong(count, 0L) > 0) {
+                return true;
+            }
+        }
+        List<ModuleInfo> children = this.listObjectsByProperties(java.util.Map.of("preModuleId", moduleId));
+        return children != null && !children.isEmpty();
+    }
     public ModuleInfo getCommonModule(String applicationId) {
-        return this.getObjectByProperties(CollectionsOpt.createHashMap(
-                "applicationId", applicationId, "moduleType", "C"));
+        ModuleInfo module = this.getObjectById(ModuleInfo.commonModuleId(applicationId));
+        return module != null && applicationId.equals(module.getApplicationId())
+                && "C".equals(module.getModuleType()) ? module : null;
     }
 
     /**
@@ -46,16 +61,10 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
                 new Object[]{applicationId});
     }
 
-    public String findSimilarModule(String applicationId, String sourceId, String moduleName){
-        String moduleId = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select MODULE_ID from F_MODULE_INFO where APPLICATION_ID = ? and SOURCE_ID = ?",
-                new Object[]{applicationId, sourceId}));
-        if(StringUtils.isNotBlank(moduleId)){
-            return moduleId;
-        }
+    public String findModuleBySourceId(String applicationId, String sourceId) {
         return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select MODULE_ID from F_MODULE_INFO where APPLICATION_ID = ? and SOURCE_ID is null and MODULE_NAME = ?",
-                new Object[]{applicationId, moduleName}));
+            "select MODULE_ID from F_MODULE_INFO where APPLICATION_ID = ? and SOURCE_ID = ?",
+            new Object[]{applicationId, sourceId}));
     }
 
     public String findApplicationId(String moduleId){
@@ -78,13 +87,17 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
         return this.listObjectsByFilter(filter, parentIds.toArray());
     }
 
-    public List<ModuleInfo> listUserOptModules(String applicationId, String userCode){
-        return this.listObjectsByFilter(" where MODULE_ID in " +
-                        "(select distinct m.MODULE_ID from F_MODULE_INFO m join f_opt_api_info a on (m.MODULE_ID = a.MODULE_ID) " +
-                            "join f_role_power r on( a.OPT_API_ID = r.OPT_API_ID) " +
-                            "left join f_user_role u on( r.ROLE_CODE = u.ROLE_CODE) " +
-                            "where m.APPLICATION_ID = ? and ( r.ROLE_CODE = 'public' or u.USER_CODE = ? ) ) " +
-                            "order by ORDER_IND" ,
-                new Object[]{applicationId, userCode} );
+    public List<ModuleInfo> listUserOptModules(String applicationId, List<String> roleCodes){
+        if (roleCodes == null || roleCodes.isEmpty()) {
+            return java.util.Collections.emptyList();
+        }
+        String placeholders = String.join(",", java.util.Collections.nCopies(roleCodes.size(), "?"));
+        java.util.ArrayList<Object> params = new java.util.ArrayList<>();
+        params.add(applicationId);
+        params.addAll(roleCodes);
+        List<ModuleInfo> result = this.listObjectsByFilter(" where APPLICATION_ID = ? and MODULE_ID in " +
+            "(select OPT_API_ID from F_ROLE_POWER where POWER_TYPE = 'M' and ROLE_CODE in (" +
+            placeholders + ")) order by ORDER_IND", params.toArray());
+        return result == null ? java.util.Collections.emptyList() : result;
     }
 }

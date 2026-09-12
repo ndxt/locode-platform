@@ -1,5 +1,7 @@
 # M1/M2 收尾：接口与迁移说明
 
+> 2026-09-13 文件组织调整以 [模型接入 workspace](./ontology-workspace-integration.md) 为准：DOC_ID 改用 UUID32，DOC_NAME 不再是分组身份；领域修订保留，文件并发由 workspace 负责。
+
 日期：2026-09-10。关联 [收尾计划](./m1-m2-closeout-plan.md)。本轮不开放 Agent execute。
 
 ## 1. 身份和范围

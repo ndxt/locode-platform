@@ -35,6 +35,7 @@ export interface PermissionRoleMenuPermissionPayload {
 }
 
 export interface PermissionRoleApiDataPermissionPayload {
+  menuIds?: string[];
   roleId: string;
   apiIds: string[];
   dataScopes: PermissionRoleDataScope[];
@@ -206,7 +207,12 @@ export function requireApiDataPermissionPayload(
       throw new Error(`接口 ${apiId} 缺少明确数据范围配置。`);
     }
   }
-  return { roleId, apiIds, dataScopes };
+  return {
+    roleId,
+    apiIds,
+    dataScopes,
+    ...(record.menuIds === undefined ? {} : { menuIds: readStringArray(record.menuIds) }),
+  };
 }
 
 function ensureUniqueRoleCode(code: string, currentRoleId?: string) {
@@ -407,8 +413,9 @@ export function executeSavePermissionRoleMenuPermissionsCommand(
 export function executeSavePermissionRoleApiDataPermissionsCommand(
   payload: unknown,
 ): PermissionRoleCommandResultMap[typeof PERMISSION_ROLE_COMMAND_IDS.saveApiDataPermissions] {
-  const { roleId, apiIds, dataScopes } = requireApiDataPermissionPayload(payload);
+  const { roleId, apiIds, dataScopes, menuIds } = requireApiDataPermissionPayload(payload);
   findRole(roleId);
+  if (menuIds !== undefined) executeSavePermissionRoleMenuPermissionsCommand({ roleId, menuIds });
   const snapshot = getPermissionStateSnapshot();
   let nextApiGrants: PermissionRoleApiGrant[] = [];
   let nextDataScopes: PermissionRoleDataScope[] = [];

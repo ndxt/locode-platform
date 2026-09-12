@@ -2,7 +2,9 @@
 
 > 2026-09-10 收尾补充：[身份、修订、发布和迁移契约](./ontology-closeout-api-and-migration.md)。数据库 ONTOLOGY_ID 使用范围派生 ID，JSON 中保留语义 slug；同一模块的本体写入通过模块行锁串行化。本文原有按组存储结构保持，原有身份和并发说明以该补充为准。
 
-> 状态：设计定稿（M1 实施依据）
+> 2026-09-13：文件身份与目录组织更新为 [本体模型接入 workspace](./ontology-workspace-integration.md)，遵循 [平台文件与权限组织方式](../platform/file-and-permission-organization.md)。
+
+> 状态：M1 存储结构与 workspace 适配依据
 > 日期：2026-09-08
 > 关联：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md) §9、[ontology-development-plan.md](./ontology-development-plan.md) ONT-M1-004/005、[application-document-refactor-plan.md](../ai-prompt/reconsitution/application-document-refactor-plan.md)、ADR-6（[m0/ontology-terminology-and-boundaries.md](./m0/ontology-terminology-and-boundaries.md)）
 
@@ -12,18 +14,18 @@
 
 | 存储对象 | 载体 | 表 / 路径 | 是否新增 | 生命周期 |
 | --- | --- | --- | --- | --- |
-| 本体草稿（顶层定义） | 设计文档表 | `F_APPLICATION_DOCUMENT`（DOC_TYPE=ontology，无名默认文档） | 否（复用现有表） | 可改，lockDocument 并发 |
-| 本体草稿（分组定义） | 设计文档表 | `F_APPLICATION_DOCUMENT`（DOC_TYPE=ontology，DOC_NAME=groupId） | 否 | 可改，lockDocument 并发 |
+| 本体草稿（顶层定义） | 设计文档表 | `F_APPLICATION_DOCUMENT`（DOC_TYPE=ontology，正文 x-ontology-group 为空的顶层文档） | 否（复用现有表） | 可改，lockDocument 并发 |
+| 本体草稿（分组定义） | 设计文档表 | `F_APPLICATION_DOCUMENT`（DOC_TYPE=ontology，正文 x-ontology-group=groupId） | 否 | 可改，lockDocument 并发 |
 | 建模过程产物（假设清单、业务背景） | 草稿 JSON 子结构 | 同上 DOC_CONTENT 内部 | 否 | 随草稿 |
 | 本体发布快照 | 独立表 | `F_ONTOLOGY_DEFINE` | **是** | 不可变，按版本追加 |
 | 对象索引 | 独立表 | `F_ONTOLOGY_OBJECT_INDEX` | **是** | 随发布版本重建 |
 | 动作索引 | 独立表 | `F_ONTOLOGY_ACTION_INDEX` | **是** | 随发布版本重建 |
 | 依赖索引 | 独立表 | `F_ONTOLOGY_DEPENDENCY` | **是** | 随发布版本重建 |
 | 动作执行审计 | 独立表 | `F_ONTOLOGY_ACTION_AUDIT` | M5 预留（§6 草案） | 只追加 |
-| 版本仓库文件 | Git 仓库 | `modules/{mid}/documents/ontology.json`、`ontology.{docId}.json` | 否（文档导出机制扩展 docType） | 随导入导出/版本提交 |
+| 版本仓库文件 | Git 仓库 | workspace 登记的目录与文件名（`.ontology.json`） | 否（文档导出机制扩展 docType） | 随导入导出/版本提交 |
 | 需求文档 | 设计文档表 | `F_APPLICATION_DOCUMENT`（DOC_TYPE=requirement，已有） | 否 | 本体经 requirementRef 溯源段落 |
 
-明确不入库的内容：本体**实例数据**（留在业务库，经对象查询门面访问，ADR-1）；视图状态（组折叠、画布坐标，进前端 store，不进语义 diff）；workspace/testStats 等环境相关状态（文档表已有，与本体无关）。
+明确不入库的内容：本体**实例数据**（留在业务库，经对象查询门面访问，ADR-1）；视图状态（组折叠、画布坐标，进前端 store，不进语义 diff）；testStats 等环境状态；workspace 是模型文件目录的唯一组织依据。
 
 ## 2. 草稿存储：F_APPLICATION_DOCUMENT（现有表，无 DDL 变更）
 
@@ -33,18 +35,18 @@
 
 | 文档 | MODULE_ID | DOC_TYPE | DOC_NAME | 内容 |
 | --- | --- | --- | --- | --- |
-| 顶层定义 | 模块 ID | `ontology` | NULL（默认文档） | scope、schemaVersion、groups 清单、共享 valueTypes、policies、跨组 Link、provenance |
-| 分组定义 | 模块 ID | `ontology` | groupId | 该组的 objects、links（组内）、actions、lifecycles |
-| 应用级共享本体 | APPLICATION_ID | `ontology` | NULL / groupId | 共享值类型、通用对象（P4） |
+| 顶层定义 | 模块 ID | `ontology` | 显示文件名（正文分组标识为空） | scope、schemaVersion、groups 清单、共享 valueTypes、policies、跨组 Link、provenance |
+| 分组定义 | 模块 ID | `ontology` | 显示文件名（正文保存 groupId） | 该组的 objects、links（组内）、actions、lifecycles |
+| 应用级共享本体 | applicationId_common | `ontology` | 显示文件名 | 共享值类型、通用对象（P4） |
 
-- `DOC_ID` 沿用确定性主键口径：`MD5(CONCAT_WS('/', APPLICATION_ID, MODULE_ID, 'ontology', DOC_NAME或''))`，与 Java 侧 `Md5Encoder.encode(UTF-8)` 一致；
-- 小模块可以只有默认文档（全部定义都在顶层），对象增多后由 Studio 执行"按组拆分"（演进式，不强制）；DOC_NAME 参与确定性身份计算，改名须显式迁移身份及引用，不能假设自动保持历史；
+- `DOC_ID` 使用 UUID32，创建时同时登记 workspace；目录来自 parentId，文件名与分组身份均不参与主键生成；
+- 小模块可以只有默认文档（全部定义都在顶层），对象增多后由 Studio 执行"按组拆分"（演进式，不强制）；DOC_NAME 只表示文件名，改名与移动不改变 DOC_ID、语义分组或历史；
 - 草稿的内部状态字段（schemaVersion、baseVersion、status、contentHash、diagnostics）作为 definitionJson 的内部字段存于 DOC_CONTENT，不落独立列；
 - 校验与发布的**合并语义**：OntologyDraftStore 合并模块下全部 ontology 文档为一个逻辑定义（先例：`publishModuleTables` 合并模块全部 tableDesign 文档）；跨组 Link、共享 valueType 引用在合并后校验。
 
 ### 2.2 并发与审计
 
-- 写路径统一走 `ApplicationDocumentManager.lockDocument`（insert-or-lock-update），文档行锁之外，以模块行锁串行化本体写入，并校验草稿修订号；同模块不同组写入并非完全并行；
+- 文件写入走 workspace 提交及内容修订检查，领域 API 走 `OntologyDocumentStore`，按 workspace、模块、文档的顺序加锁；领域 API 保留草稿修订号校验，所有写入在同一事务更新 workspace。文件保存由服务端推进领域修订并使原批准失效；
 - 操作日志、lastUpdator/lastUpdateTime 由文档表机制记录；决策记录（ONT-EXT-003）随发布审计扩展。
 
 ## 3. 发布快照：F_ONTOLOGY_DEFINE（新增）
@@ -58,7 +60,7 @@ CREATE TABLE F_ONTOLOGY_DEFINE (
   VERSION         int          NOT NULL COMMENT '发布版本号，从 1 递增',
   TOP_UNIT        varchar(32)  NOT NULL COMMENT '租户ID',
   APPLICATION_ID  varchar(32)  NOT NULL COMMENT '业务系统ID',
-  MODULE_ID       varchar(32)  NOT NULL COMMENT '业务模块ID（应用级共享本体等于 APPLICATION_ID）',
+  MODULE_ID       varchar(32)  NOT NULL COMMENT '业务模块ID（应用级共享本体使用 applicationId_common）',
   PUBLISH_STATE   varchar(16)  NOT NULL DEFAULT 'published' COMMENT '发布状态: published/deprecated',
   DEFINITION_JSON longtext     NOT NULL COMMENT '合并后的完整本体定义 JSON（locode.business-ontology/v1）',
   DEPENDENCY_HASH varchar(64)  DEFAULT NULL COMMENT '发布时来源工件版本依赖 hash',

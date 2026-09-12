@@ -1,13 +1,13 @@
+import { inspectInstallation, installSkills, loadManifest, removeSkills } from '@locode2/skills';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { inspectInstallation, installSkills, loadManifest, removeSkills } from '@locode2/skills';
-import { startStdioServer } from '../../../vendor/claude-lib/packages/locode-mcp/src/server.js';
 import {
   LocodeBackendClient,
   LocodeBackendError,
   resolveLocodeAuthFromEnv,
 } from '../../../vendor/claude-lib/packages/locode-mcp/src/client.js';
 import { resolveLocalArtifactRoot } from '../../../vendor/claude-lib/packages/locode-mcp/src/localArtifactFiles.js';
+import { startStdioServer } from '../../../vendor/claude-lib/packages/locode-mcp/src/server.js';
 
 const packageMetadata = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8')) as {
   version: string;
@@ -158,7 +158,7 @@ async function doctor(argv: string[]): Promise<void> {
       );
       const mode = typeof snapshot?.mode === 'string' ? snapshot.mode : undefined;
       const revision = typeof snapshot?.revision === 'string' ? snapshot.revision : undefined;
-      if ((mode !== 'v1' && mode !== 'v2') || !revision) {
+      if (mode !== 'v2' || !revision) {
         throw new Error('workspace snapshot is missing mode or revision');
       }
       process.stdout.write(

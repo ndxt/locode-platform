@@ -108,6 +108,58 @@ class RolePowerManagerImplTest {
         assertNull(rolePowerDao.get("api-legacy").getOptScopeCodes());
     }
 
+    @Test
+    void synchronizesMenusAndApisWithoutImplicitlyGrantingOtherTargets() {
+        rolePowerDao.put(power("api-legacy", "scope-a"));
+        RoleApiPowerItem menu = item("module-1", null);
+        menu.setPowerType(RolePower.POWER_TYPE_MODULE);
+        RoleApiPowerSyncRequest request = request(manager.getRoleApiPowers("reader", "app-1").getFingerprint(),
+            List.of("api-1"), item("api-1", "all"), menu);
+        request.setManagedModuleIds(List.of("module-1", "module-2"));
+
+        manager.syncRoleApiPowers("reader", "app-1", "tester", request);
+
+        assertEquals("M", rolePowerDao.get("module-1").getPowerType());
+        assertNull(rolePowerDao.get("module-1").getOptScopeCodes());
+        assertEquals("A", rolePowerDao.get("api-1").getPowerType());
+        assertNull(rolePowerDao.get("module-2"));
+        assertEquals("scope-a", rolePowerDao.get("api-legacy").getOptScopeCodes());
+    }
+
+    @Test
+    void rejectsMenuDataScopeBeforeWritingAnyApi() {
+        RoleApiPowerItem menu = item("module-1", "all");
+        menu.setPowerType("M");
+        RoleApiPowerSyncRequest request = request(manager.getRoleApiPowers("reader", "app-1").getFingerprint(),
+            List.of("api-1"), item("api-1", "all"), menu);
+        request.setManagedModuleIds(List.of("module-1"));
+        assertThrows(ObjectException.class, () -> manager.syncRoleApiPowers("reader", "app-1", "tester", request));
+        assertNull(rolePowerDao.get("api-1"));
+        assertNull(rolePowerDao.get("module-1"));
+    }
+
+    @Test
+    void rejectsModuleFromAnotherApplication() {
+        RoleApiPowerItem menu = item("foreign-module", null);
+        menu.setPowerType("M");
+        RoleApiPowerSyncRequest request = request(manager.getRoleApiPowers("reader", "app-1").getFingerprint(),
+            List.of(), menu);
+        request.setManagedModuleIds(List.of("foreign-module"));
+        assertThrows(ObjectException.class, () -> manager.syncRoleApiPowers("reader", "app-1", "tester", request));
+        assertNull(rolePowerDao.get("foreign-module"));
+    }
+
+    @Test
+    void rejectsStaleModuleGroupingEvenWhenGrantsHaveNotChanged() {
+        RoleApiPowerSyncRequest request = request(manager.getRoleApiPowers("reader", "app-1").getFingerprint(),
+            List.of("api-1"), item("api-1", "all"));
+        rolePowerDao.topology = List.of("api-1 moved to module-2");
+        ObjectException error = assertThrows(ObjectException.class,
+            () -> manager.syncRoleApiPowers("reader", "app-1", "tester", request));
+        assertEquals(ResponseData.ERROR_FIELD_INPUT_CONFLICT, error.getExceptionCode());
+        assertNull(rolePowerDao.get("api-1"));
+    }
+
     private static RoleApiPowerSyncRequest request(String fingerprint, List<String> managedApiIds,
                                                    RoleApiPowerItem... powers) {
         RoleApiPowerSyncRequest request = new RoleApiPowerSyncRequest();
@@ -119,6 +171,7 @@ class RolePowerManagerImplTest {
 
     private static RoleApiPowerItem item(String apiId, String scopeCodes) {
         RoleApiPowerItem item = new RoleApiPowerItem();
+        item.setPowerType(RolePower.POWER_TYPE_API);
         item.setOptApiId(apiId);
         item.setOptScopeCodes(scopeCodes);
         return item;
@@ -126,6 +179,7 @@ class RolePowerManagerImplTest {
 
     private static RolePower power(String apiId, String scopeCodes) {
         RolePower power = new RolePower();
+        power.setPowerType(RolePower.POWER_TYPE_API);
         power.setRoleCode("reader");
         power.setOptApiId(apiId);
         power.setOptScopeCodes(scopeCodes);
@@ -136,6 +190,12 @@ class RolePowerManagerImplTest {
 
         private final Map<String, RolePower> powers = new LinkedHashMap<>();
         private final Set<String> applicationApiIds;
+        private List<String> topology = List.of();
+
+        @Override
+        public List<String> listPermissionTopology(String applicationId) {
+            return topology;
+        }
 
         MemoryRolePowerDao(Set<String> applicationApiIds) {
             this.applicationApiIds = applicationApiIds;
@@ -160,6 +220,13 @@ class RolePowerManagerImplTest {
                                                       String applicationId) {
             Set<String> result = new LinkedHashSet<>(apiIds);
             result.retainAll(applicationApiIds);
+            return result;
+        }
+
+        @Override
+        public Set<String> filterModuleIdsByApplication(Collection<String> moduleIds, String applicationId) {
+            Set<String> result = new LinkedHashSet<>(moduleIds);
+            result.retainAll(Set.of("module-1", "module-2"));
             return result;
         }
 
