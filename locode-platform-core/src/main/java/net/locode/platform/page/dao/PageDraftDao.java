@@ -7,6 +7,7 @@ import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.JpaMetadata;
@@ -51,17 +52,16 @@ public class PageDraftDao extends BaseDaoImpl<PageDraft, String> {
                 new Object[]{moduleId});
     }
 
-    public String findSimilarPage(String applicationId, String moduleId, String sourceId, String pageName) {
-        String pageId = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select page_id from f_page_draft where APPLICATION_ID = ? and SOURCE_ID = ?",
-                new Object[]{applicationId, sourceId}));
-        if(StringUtils.isNotBlank(pageId)){
-            return pageId;
-        }
-        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select page_id from f_page_draft where APPLICATION_ID = ? " +
-                        " and module_ID = ? and SOURCE_ID is null and page_Name = ?",
-                new Object[]{applicationId, moduleId, pageName}));
+    /** 导入按来源身份定位，名称和模块不参与对象匹配。 */
+    public String findPageBySourceId(String applicationId, String sourceId) {
+        if (StringUtils.isBlank(sourceId)) return null;
+        List<PageDraft> matches = listObjectsBySql(
+                "select * from f_page_draft where APPLICATION_ID = ? and SOURCE_ID = ?",
+                new Object[]{applicationId, sourceId});
+        if (matches == null || matches.isEmpty()) return null;
+        if (matches.size() != 1) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "目标应用存在重复的工件来源 ID：" + sourceId);
+        if (Boolean.TRUE.equals(matches.get(0).isDeleted())) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入对象已在回收站，请先明确恢复或创建副本");
+        return matches.get(0).getPageId();
     }
 
     public String findApplicationId(String pageId) {

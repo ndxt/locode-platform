@@ -8,6 +8,7 @@ import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.workflow.po.FlowInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -144,22 +145,21 @@ public class FlowInfoDao extends BaseDaoImpl<FlowInfo, JSONObject> {
                 new Object[]{moduleId});
     }
 
-    public String findSimilarFlow(String applicationId, String moduleId, String sourceId, String flowName) {
-        String flowCode = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select FLOW_CODE from f_flow_define where APPLICATION_ID = ? and SOURCE_ID = ?",
-                new Object[]{applicationId, sourceId}));
-        if(StringUtils.isNotBlank(flowCode)){
-            return flowCode;
-        }
-        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select FLOW_CODE from f_flow_define where APPLICATION_ID = ? " +
-                        " and MODULE_ID = ? and SOURCE_ID is null and FLOW_NAME = ?",
-                new Object[]{applicationId, moduleId, flowName}));
+    /** 导入按来源身份定位，名称和模块不参与对象匹配。 */
+    public String findFlowBySourceId(String applicationId, String sourceId) {
+        if (StringUtils.isBlank(sourceId)) return null;
+        List<FlowInfo> matches = listObjectsBySql(
+                "select * from f_flow_define where APPLICATION_ID = ? and SOURCE_ID = ? and FLOW_VERSION = 0",
+                new Object[]{applicationId, sourceId});
+        if (matches == null || matches.isEmpty()) return null;
+        if (matches.size() != 1) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "目标应用存在重复的工件来源 ID：" + sourceId);
+        if (Boolean.TRUE.equals(matches.get(0).isDeleted())) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入对象已在回收站，请先明确恢复或创建副本");
+        return matches.get(0).getFlowCode();
     }
 
     public String findApplicationId(String flowCode) {
         return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select APPLICATION_ID from f_flow_define where FLOW_CODE = ? and flow_version = 0",
+                "select distinct APPLICATION_ID from f_flow_define where FLOW_CODE = ?",
                 new Object[]{flowCode}));
     }
 }

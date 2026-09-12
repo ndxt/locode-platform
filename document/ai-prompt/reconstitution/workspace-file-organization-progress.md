@@ -72,3 +72,14 @@
 - 修复文件面板逐项删除在第一项失败后中断的问题，继续删除其余项并保留失败项选中。
 - 验证：shell src/locode 419 项通过；文件面板 57 项通过；后端 WorkspaceSyncManagerImplTest 12 项、ApplicationDocumentManagerImplTest 5 项通过。3000 条旧缓存迁移单测在本机约 23.4 秒完成，将该功能测试的超时从 20 秒放宽到 60 秒，断言未减少。
 - 数据库尚未修改。后续仍需完成直接领域 CRUD 联动、离线包导入导出、开发库 SQL 修复及最终平台说明文档。React 页面模块文件、恢复原目录以及完整端到端跨客户端操作仍需在整体验收中覆盖。
+
+
+## 离线交换基础与导入身份
+
+- 新增 WorkspaceArchive：按 workspace 生成可移植目录与 artifact-index，保留空 Markdown、文档类型和附加元数据；未归类稳定消歧且不自动登记；发布排除项同步移除假引用。写入不覆盖已有文件，读取完整工件后校验摘要、身份与路径，尚不执行数据库写入。
+- 新增 WorkspaceFilePaths，并让在线 workspace 复用规范扩展名规则。覆盖跨平台保留名、目录环、大小写路径冲突、相对路径和符号链接检查。
+- 修复现有 ExchangeManager 页面/API/流程导入身份：同应用已有对象 ID 优先；跨应用按 SOURCE_ID 更新，首次导入记录来源并生成目标 ID，不再按模块和名称合并对象。来源重复或目标已在回收站时明确拒绝。流程来源只匹配草稿，发布版本不制造重复匹配；仅发布流程可以用同一 ID 创建草稿。
+- 干净构建发现并补齐 ApplicationDocumentController 缺失的 JSONObject 导入。
+- P6 仍未完成：ApplicationVersionManagerImpl 主入口尚未接入新包，领域规范格式转换、普通文档来源映射持久化、配置/附件完整预检、引用重写及目标 workspace 提交仍待实施。基础契约记录在 workspace-archive-format.md，不应把组件测试当作完整版本往返验收。
+
+- 本轮验证：离线包 10 项、来源导入服务 10 项、H2 来源查询 6 项、workspace 12 项、通用模块 3 项，共 41 项通过；另一次 clean test 完成 core 及依赖模块干净构建，文档服务 5 项通过。未修改开发数据库。

@@ -693,32 +693,27 @@ public class ExchangeManagerImpl implements ExchangeManager {
         return pageIdMap;
     }
 
-    private LeftRightPair<String, Boolean> fetchPageDraftId(String appId, String moduleId,
-                                                            String pageId, String sourceId, String pageName) {
-        String newPageId = pageDraftDao.findSimilarPage(appId, moduleId, sourceId, pageName);
-        if (StringUtils.isNotBlank(newPageId)) {
-            return LeftRightPair.of(newPageId, false);
-        }
+    private LeftRightPair<String, Boolean> fetchPageDraftId(String appId, String pageId, String sourceId, boolean crossApplication) {
+        if (StringUtils.isBlank(pageId)) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入工件缺少对象 ID");
         String dbAppId = pageDraftDao.findApplicationId(pageId);
-        if (StringUtils.isBlank(dbAppId)) { // 不存在不用改变id
-            return LeftRightPair.of(pageId, true);
-        }
-        if (appId.equals(dbAppId)) { // 存在并且在同一个应用中，覆盖，也不用改变id
-            return LeftRightPair.of(pageId, false);
-        }
-        // 存在在其他应用中，新创建
-        return LeftRightPair.of(UuidOpt.getUuidAsString22(), true);
+        if (appId.equals(dbAppId)) return LeftRightPair.of(pageId, false);
+        String importedId = pageDraftDao.findPageBySourceId(appId, sourceId);
+        if (StringUtils.isNotBlank(importedId)) return LeftRightPair.of(importedId, false);
+        return LeftRightPair.of(!crossApplication && StringUtils.isBlank(dbAppId) ? pageId : UuidOpt.getUuidAsString22(), true);
     }
 
     @Override
     public LeftRightPair<String, String> importPageDraft(String topUnit, String appId, JSONObject json, String optUser) {
         PageDraft pageDraft = json.toJavaObject(PageDraft.class);
+        boolean crossApplication = StringUtils.isNotBlank(pageDraft.getApplicationId()) && !appId.equals(pageDraft.getApplicationId());
         pageDraft.setTopUnit(topUnit);
         pageDraft.setApplicationId(appId);
         String oldPageId = pageDraft.getPageId();
+        pageDraft.setSourceId(StringUtils.defaultIfBlank(pageDraft.getSourceId(), oldPageId));
         Date toDay = DatetimeOpt.currentUtilDate();
-        LeftRightPair<String, Boolean> pair = fetchPageDraftId(appId, pageDraft.getModuleId(),
-                oldPageId, pageDraft.getSourceId(), pageDraft.getPageName());
+        LeftRightPair<String, Boolean> pair = fetchPageDraftId(appId, oldPageId, pageDraft.getSourceId(), crossApplication);
+        PageDraft existingPage = pageDraftDao.getObjectById(pair.getLeft());
+        if (existingPage != null && Boolean.TRUE.equals(existingPage.isDeleted())) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入页面已在回收站，不能自动恢复");
         pageDraft.setPageId(pair.getLeft());
         pageDraft.setLastUpdator(optUser);
         pageDraft.setLastUpdateTime(toDay);
@@ -788,32 +783,27 @@ public class ExchangeManagerImpl implements ExchangeManager {
         return apiIdMap;
     }
 
-    private LeftRightPair<String, Boolean> fetchOptApiId(String appId, String moduleId,
-                                                         String apiId, String sourceId, String optName) {
-        String newApiId = optApiDraftDao.findSimilarApi(appId, moduleId, sourceId, optName);
-        if (StringUtils.isNotBlank(newApiId)) {
-            return LeftRightPair.of(newApiId, false);
-        }
+    private LeftRightPair<String, Boolean> fetchOptApiId(String appId, String apiId, String sourceId, boolean crossApplication) {
+        if (StringUtils.isBlank(apiId)) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入工件缺少对象 ID");
         String dbAppId = optApiDraftDao.findApplicationId(apiId);
-        if (StringUtils.isBlank(dbAppId)) { // 不存在不用改变id
-            return LeftRightPair.of(apiId, true);
-        }
-        if (appId.equals(dbAppId)) { // 存在并且在同一个应用中，覆盖，也不用改变id
-            return LeftRightPair.of(apiId, false);
-        }
-        // 存在在其他应用中，新创建
-        return LeftRightPair.of(UuidOpt.getUuidAsString22(), true);
+        if (appId.equals(dbAppId)) return LeftRightPair.of(apiId, false);
+        String importedId = optApiDraftDao.findApiBySourceId(appId, sourceId);
+        if (StringUtils.isNotBlank(importedId)) return LeftRightPair.of(importedId, false);
+        return LeftRightPair.of(!crossApplication && StringUtils.isBlank(dbAppId) ? apiId : UuidOpt.getUuidAsString22(), true);
     }
 
     @Override
     public LeftRightPair<String, String> importOptApiDraft(String topUnit, String appId, JSONObject json, String optUser) {
         OptApiDraft apiDraft = json.toJavaObject(OptApiDraft.class);
+        boolean crossApplication = StringUtils.isNotBlank(apiDraft.getApplicationId()) && !appId.equals(apiDraft.getApplicationId());
         apiDraft.setApplicationId(appId);
         apiDraft.setTopUnit(topUnit);
         String oldApiId = apiDraft.getOptApiId();
+        apiDraft.setSourceId(StringUtils.defaultIfBlank(apiDraft.getSourceId(), oldApiId));
         Date toDay = DatetimeOpt.currentUtilDate();
-        LeftRightPair<String, Boolean> pair = fetchOptApiId(appId, apiDraft.getModuleId(), oldApiId,
-                apiDraft.getSourceId(), apiDraft.getOptName());
+        LeftRightPair<String, Boolean> pair = fetchOptApiId(appId, oldApiId, apiDraft.getSourceId(), crossApplication);
+        OptApiDraft existingApi = optApiDraftDao.getObjectById(pair.getLeft());
+        if (existingApi != null && Boolean.TRUE.equals(existingApi.isDeleted())) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入接口已在回收站，不能自动恢复");
         apiDraft.setOptApiId(pair.getLeft());
         apiDraft.setLastUpdator(optUser);
         apiDraft.setLastUpdateTime(toDay);
@@ -928,21 +918,16 @@ public class ExchangeManagerImpl implements ExchangeManager {
         return flowCodeMap;
     }
 
-    private LeftRightPair<String, Boolean> fetchFlowCode(String appId, String moduleId,
-                                                         String oldFlowCode, String sourceId, String flowName) {
-        String newFlowCode = flowInfoDao.findSimilarFlow(appId, moduleId, sourceId, flowName);
-        if (StringUtils.isNotBlank(newFlowCode)) {
-            return LeftRightPair.of(newFlowCode, false);
-        }
+    private LeftRightPair<String, Boolean> fetchFlowCode(String appId, String oldFlowCode, String sourceId, boolean crossApplication) {
+        if (StringUtils.isBlank(oldFlowCode)) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入工件缺少对象 ID");
         String dbAppId = flowInfoDao.findApplicationId(oldFlowCode);
-        if (StringUtils.isBlank(dbAppId)) { // 不存在不用改变id
-            return LeftRightPair.of(oldFlowCode, true);
+        if (appId.equals(dbAppId)) {
+            boolean needsDraft = flowInfoDao.getObjectById(JSONObject.of("flowCode", oldFlowCode, "flowVersion", 0)) == null;
+            return LeftRightPair.of(oldFlowCode, needsDraft);
         }
-        if (appId.equals(dbAppId)) { // 存在并且在同一个应用中，覆盖，也不用改变id
-            return LeftRightPair.of(oldFlowCode, false);
-        }
-        // 存在在其他应用中，新创建
-        return LeftRightPair.of(UuidOpt.getUuidAsString22(), true);
+        String importedId = flowInfoDao.findFlowBySourceId(appId, sourceId);
+        if (StringUtils.isNotBlank(importedId)) return LeftRightPair.of(importedId, false);
+        return LeftRightPair.of(!crossApplication && StringUtils.isBlank(dbAppId) ? oldFlowCode : UuidOpt.getUuidAsString22(), true);
     }
 
     /**
@@ -959,14 +944,17 @@ public class ExchangeManagerImpl implements ExchangeManager {
     public LeftRightPair<String, String> importFlowDefine(String topUnit, String appId, JSONObject json, String optUser) {
         // 这里需要使用FlowInfo的具体类，暂时使用Map处理
         FlowInfo flowInfo = json.toJavaObject(FlowInfo.class);
+        boolean crossApplication = StringUtils.isNotBlank(flowInfo.getApplicationId()) && !appId.equals(flowInfo.getApplicationId());
         String oldFlowCode = flowInfo.getFlowCode();
+        flowInfo.setSourceId(StringUtils.defaultIfBlank(flowInfo.getSourceId(), oldFlowCode));
         flowInfo.setTopUnit(topUnit);
         flowInfo.setApplicationId(appId);
         flowInfo.setLastUpdator(optUser);
         flowInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         // 检查流程是否已存在
-        LeftRightPair<String, Boolean> pair = fetchFlowCode(appId, flowInfo.getModuleId(), oldFlowCode,
-                flowInfo.getSourceId(), flowInfo.getFlowName());
+        LeftRightPair<String, Boolean> pair = fetchFlowCode(appId, oldFlowCode, flowInfo.getSourceId(), crossApplication);
+        FlowInfo existingFlow = flowInfoDao.getObjectById(JSONObject.of("flowCode", pair.getLeft(), "flowVersion", 0));
+        if (existingFlow != null && Boolean.TRUE.equals(existingFlow.isDeleted())) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入流程已在回收站，不能自动恢复");
         flowInfo.setFlowCode(pair.getLeft());
         flowInfo.setFlowVersion(0);
         if (pair.getRight()) {

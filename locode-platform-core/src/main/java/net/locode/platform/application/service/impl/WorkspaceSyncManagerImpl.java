@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.application.utils.WorkspaceFilePaths;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dto.WorkspaceSyncCommitCommand;
 import net.locode.platform.application.dto.WorkspaceSyncOperation;
@@ -1414,18 +1415,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     }
 
     private String canonicalPathSegment(String type, String fileType, String name) {
-        if (!"file".equals(type)) return name;
-        return switch (fileType) {
-            case "page" -> name + ".page.json";
-            case "mobile" -> name + ".mobile.json";
-            case "react-page" -> name + ".page.tsx";
-            case "api" -> name + ".api.json";
-            case "flow" -> name + ".flow.json";
-            case "md" -> name + ".md";
-            case "db" -> name + ".db.json";
-            case "document" -> name + ".document.json";
-            default -> name;
-        };
+        return WorkspaceFilePaths.segment(type, fileType, name);
     }
 
     private void trimArray(JSONArray values, int maxCount, int maxBytes) {
