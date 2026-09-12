@@ -161,6 +161,8 @@ public final class WorkspaceArchive {
             String fileType = entry.getString("fileType");
             validateDocumentType(fileType, entry.getString("docType"));
             if (!(entry.get("metadata") instanceof JSONObject)) throw invalid("工件附加元数据必须为对象");
+            Object deleted = entry.getJSONObject("metadata").get("deleted");
+            if (Boolean.TRUE.equals(deleted) || "T".equals(deleted)) throw invalid("回收对象不能作为普通工件导入：" + id);
             if (StringUtils.isBlank(id) || !ids.add(id) || StringUtils.isBlank(path)
                     || !occupied.add(path.toLowerCase(Locale.ROOT))) throw invalid("工件身份或路径重复/缺失");
             if (!path.endsWith(WorkspaceFilePaths.extension(fileType))) throw invalid("路径扩展名与工件类型不一致：" + path);

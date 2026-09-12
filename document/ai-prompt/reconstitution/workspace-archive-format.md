@@ -4,7 +4,7 @@
 
 本文件记录 P6 的基础组件契约。`WorkspaceArchive` 已实现工件包准备、磁盘读写和预检，`WorkspaceFilePaths` 实现由节点关系计算跨平台相对路径；在线 workspace 已复用文件扩展名规则。
 
-**ApplicationVersionManagerImpl 的旧导出/导入入口尚未切换。** 领域对象到编辑器格式的转换、配置/附件完整预检、来源映射持久化和目标 workspace 提交仍属于后续开发。不能将组件测试通过解释为离线版本功能已完成。
+**ApplicationVersionManagerImpl 的旧导出/导入入口尚未切换。** 页面、React 页面、普通文档和工作流的领域转换组件已经实现；API 转换、配置/附件完整预检、来源映射持久化和目标 workspace 提交仍属于后续开发。不能将组件测试通过解释为离线版本功能已完成。
 
 ## 文件与索引
 
@@ -28,3 +28,15 @@
 ## 已落地的领域来源匹配
 
 页面、API、流程的现有导入服务已取消“模块 + 名称”兜底。目标应用已有同一对象 ID 时保留；否则按目标应用和 SOURCE_ID 查找，缺少来源时以源对象 ID 补齐。跨应用新建使用新 ID，再次导入不因名称或模块改变生成新对象。重复来源会报错，回收目标不会被自动恢复。流程只按草稿查来源，已有发布版但没有草稿时创建版本 0。普通文档的持久化来源映射仍待主入口集成。
+
+## 已落地的正文转换
+
+`WorkspaceArtifactCodec` 接收完整领域 JSON，生成 `WorkspaceArchive.Artifact`；读取时从索引和正文还原来源领域对象，目标应用、模块和对象 ID 由主导入流程显式映射。这些转换尚未接入版本服务入口。
+
+- 页面/移动页面：正文合并 pageDefinition 和 dataStructure，携带 id/name/surface；写回时拆分 state、params、methods、lifecycle、tests，并保留原有自定义数据字段的归属和被覆盖的页面定义值。领域附加字段留在索引 metadata。
+- React 页面：主体源码写入 `.page.tsx`；entry、modules、其他配置以及 dataStructure 保留在 metadata。模块路径须为可移植相对路径。**辅助源码当前仍在 metadata 中，还未拆成可在离线编辑器中直接引用的伴随文件**，完整模块项目离线验收待主流程集成。
+- 文档：Markdown 原样保留，包括空正文；其他普通文档验证 JSON，保留 docType、原名称与附加属性，不按已知文档种类裁剪内容。
+- 工作流：以 `flowJsonDesc` 为图源，输出 `workflow-flow` 的 nodes/edges/attrs；模块及流程属性从领域对象读取。保存时转换脚本/事件/PageBinding 参数、分组出入口及 ELSE 分支；保留原图、节点、参数包装和坐标中的附加元数据，不携带旧发布版本的 nodeList/transList 关系集合。空草稿保持空图，不人为添加开始/结束节点。
+- 格式预检：拒绝正文/索引身份不一致、非法 React 模块路径、流程重复节点、悬空连线、无效分组出口、缺失参数包装字段和不合法分支条件。离线包读取阶段也拒绝 deleted=true/T 的普通工件。
+
+工作流两端共用 `locode-platform-core/src/test/resources/workspace/workflow-codec.json` 契约样例。它由现有前端转换函数生成，Java 测试验证离线转换结果，前端测试验证样例仍符合当前编辑器；修改一端格式时需同时更新另一端。此样例验证格式转换，不替代领域落库、跨应用引用重写或完整离线往返测试。

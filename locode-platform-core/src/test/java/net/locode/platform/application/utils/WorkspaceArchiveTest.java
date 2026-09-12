@@ -135,6 +135,18 @@ class WorkspaceArchiveTest {
     }
 
     @Test
+    void recycledMetadataIsRejectedOnReadEvenWithValidContentChecksum() throws Exception {
+        WorkspaceArchive.Prepared prepared = WorkspaceArchive.prepare("app", manifest(), List.of(artifact("doc", "说明", "x")), Map.of(), false);
+        WorkspaceArchive.write(directory, prepared);
+        JSONObject index = prepared.index();
+        for (Object flag : List.of(true, "T")) {
+            index.getJSONArray("artifacts").getJSONObject(0).getJSONObject("metadata").put("deleted", flag);
+            Files.writeString(directory.resolve("artifact-index.json"), index.toJSONString());
+            Assertions.assertThrows(ObjectException.class, () -> WorkspaceArchive.read(directory));
+        }
+    }
+
+    @Test
     void malformedJsonAndMissingFileTypesAreRejected() {
         WorkspaceArchive.Artifact invalid = new WorkspaceArchive.Artifact("api", "api", "接口", null, new JSONObject(), "{bad");
         Assertions.assertThrows(ObjectException.class, () -> WorkspaceArchive.prepare("app", manifest(), List.of(invalid), Map.of(), false));
