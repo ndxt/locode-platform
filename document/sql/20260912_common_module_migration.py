@@ -20,7 +20,7 @@ def encode(value):
 
 
 def connect(config):
-    return pymysql.connect(**config, charset="utf8mb4", connect_timeout=5, read_timeout=60,
+    return pymysql.connect(**config, charset="utf8mb4", connect_timeout=30, read_timeout=60,
                            write_timeout=60, client_flag=CLIENT.MULTI_STATEMENTS,
                            cursorclass=pymysql.cursors.DictCursor)
 
@@ -51,8 +51,11 @@ def execute(conn, statements):
 
 
 def snapshot(conn, filters, lock=False, projections=None):
-    return {table: query(conn, f"SELECT {(projections or {}).get(table, chr(42))} FROM `{table}` WHERE {condition}" + (" FOR UPDATE" if lock else ""))
-            for table, condition in filters.items()}
+    rows = {}
+    for table, condition in filters.items():
+        rows[table] = query(conn, f"SELECT {(projections or {}).get(table, chr(42))} FROM `{table}` WHERE {condition}" + (" FOR UPDATE" if lock else ""))
+        print(f"Snapshot {table}: {len(rows[table])} rows", flush=True)
+    return rows
 
 
 def digest(rows):
@@ -171,7 +174,9 @@ def run_verified(dev, config, output, filters, columns, transform, apply, label=
                     batch = before[table][start:start + 100]
                     keys = list(batch[0])
                     cur.executemany(f"INSERT INTO `{table}` (" + ",".join(f"`{k}`" for k in keys) + ") VALUES (" + ",".join("%s" for _ in keys) + ")", [tuple(row[k] for k in keys) for row in batch])
+            print(f"Test fixture {table}: {len(before[table])} rows", flush=True)
         test.commit()
+        print("Applying migration in test transaction", flush=True)
         execute(test, statements)
         actual = snapshot(test, filters, projections=projections)
         for table in tables:
@@ -183,6 +188,7 @@ def run_verified(dev, config, output, filters, columns, transform, apply, label=
             assert digest(rows) == digest(before[table]), f"{table} 事务回滚失败"
         print("MySQL rehearsal, idempotence and rollback passed", flush=True)
     if apply:
+        print("Checking development snapshot under lock", flush=True)
         dev.begin()
         current = snapshot(dev, filters, lock=True, projections=projections)
         for table in tables:

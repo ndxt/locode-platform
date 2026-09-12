@@ -58,6 +58,7 @@ class TablePublishMysqlTest {
             };
             service.setServiceId("ddl-test"); service.setServiceType("D");
             service.setServiceUrl(url); service.setUsername(config.getString("user"));
+            service.setExtProps(JSONObject.of("maxWaitMillis", 60000, "maxTotal", 1, "minIdle", 0));
             target.metaDataCache = Mockito.mock(MetaDataCache.class);
             Mockito.when(target.metaDataCache.getDataService("ddl-test")).thenReturn(service);
             ProxyFactory factory = new ProxyFactory(target);
