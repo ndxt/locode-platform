@@ -17,7 +17,7 @@
 >
 > 审核后补充：项目尚未正式上线，不要求兼容旧客户端、旧接口或旧离线包。后续完全停止创建 `_files`、`_flow` 内部模块；开发库现有数据用一次性 SQL 修复并清理，不为旧数据保留运行时兼容分支。涉及 JSON 目录内容时使用数据库 JSON 能力或一次性数据整理脚本，不把迁移逻辑留在正常请求路径。
 >
-> 目录按本次要求使用 `document/ai-prompt/reconstitution/`；仓库已有的拼写不同的 `reconsitution/` 保持原样，不在本次整理中移动。
+> 目录按本次要求使用 `document/ai-prompt/workspace-organization/`；仓库已有的拼写不同的 `reconsitution/` 保持原样，不在本次整理中移动。
 
 ## 1. 目标与总体建议
 

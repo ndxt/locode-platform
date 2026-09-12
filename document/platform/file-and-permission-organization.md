@@ -81,7 +81,7 @@
 
 单对象 Git 历史、比较、提交和回滚按 artifact-index 的对象身份定位，改名、移动不改变对象身份。回滚生成新 Git 提交，保留当前路径及其他对象，不直接覆盖在线草稿；在线恢复需执行版本导入。React 主体与辅助文件一并处理。
 
-格式和预检细节见 [离线工件交换格式](../ai-prompt/reconstitution/workspace-archive-format.md)。
+格式和预检细节见 [离线工件交换格式](../ai-prompt/workspace-organization/workspace-archive-format.md)。
 
 ## 6. 切换与验收状态
 
@@ -91,6 +91,6 @@
 
 本地 77 项相关测试通过。VPN 恢复后的真实 MySQL 版本往返已完整通过：包含实际文件服务的附件/版本备份、跨应用重复导入、再次导出、来源/引用、字节比较、事务回滚及完整回收站生命周期。物理 DDL 与仅修改 ORM 配置时的发布测试也已通过。最后一轮使用 codefan 在江苏省商务厅租户验收，具体 HTTP、界面及自动化覆盖见下方交付核对。
 
-最新完成项、尚未完成项及验证证据统一记录在 [实施进度](../ai-prompt/reconstitution/workspace-file-organization-progress.md)，避免将设计契约误当成整体验收结论。
+最新完成项、尚未完成项及验证证据统一记录在 [实施进度](../ai-prompt/workspace-organization/workspace-file-organization-progress.md)，避免将设计契约误当成整体验收结论。
 
-2026-09-12 最终核对补齐草稿/发布页面 PC、移动正文查询的回收过滤。回收中的页面、API、流程须先恢复才能发布；页面草稿预览和 API 草稿调试也遵守回收状态。已回收流程不能创建新实例，已有实例仍可使用原定义；存在运行或历史实例时不能彻底删除定义。逐项完成状态和验收边界见 [交付核对](../ai-prompt/reconstitution/workspace-file-organization-final-audit.md)。
+2026-09-12 最终核对补齐草稿/发布页面 PC、移动正文查询的回收过滤。回收中的页面、API、流程须先恢复才能发布；页面草稿预览和 API 草稿调试也遵守回收状态。已回收流程不能创建新实例，已有实例仍可使用原定义；存在运行或历史实例时不能彻底删除定义。逐项完成状态和验收边界见 [交付核对](../ai-prompt/workspace-organization/workspace-file-organization-final-audit.md)。
