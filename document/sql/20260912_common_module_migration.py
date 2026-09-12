@@ -154,7 +154,7 @@ def sql_changes(conn, before, after, columns):
     return statements, counts
 
 
-def run_verified(dev, config, output, filters, columns, transform, apply, label="mapped_modules", projections=None):
+def run_verified(dev, config, output, filters, columns, transform, apply, label="mapped_modules", projections=None, rehearsal_data=None):
     tables = list(filters)
     before = snapshot(dev, filters, projections=projections)
     ddl = {table: query(dev, f"SHOW CREATE TABLE `{table}`")[0]["Create Table"] for table in tables}
@@ -165,27 +165,30 @@ def run_verified(dev, config, output, filters, columns, transform, apply, label=
     (output / "migration.sql").write_text("-- 由同目录私有备份生成；请使用生成脚本执行以校验并发变化。\nSTART TRANSACTION;\n" + ";\n".join(statements) + ";\nCOMMIT;\n", encoding="utf-8")
     print(encode({label: len(mapping), "changed_rows": counts, "statements": len(statements)}), flush=True)
     dev.rollback()
+    test_before, test_after = rehearsal_data(before, after, columns) if rehearsal_data else (before, after)
+    assert sql_changes(dev, test_before, test_after, columns)[0] == statements, "演练必须执行完全相同的 SQL"
+    test_filters = {table: "1" for table in tables}  # 临时表只含选定行，核验全部记录。
     with connect(config["test"]) as test:
         execute(test, [ddl[table].replace("CREATE TABLE", "CREATE TEMPORARY TABLE", 1) for table in tables])
         print("Temporary test schema ready", flush=True)
         for table in tables:
             with test.cursor() as cur:
-                for start in range(0, len(before[table]), 100):
-                    batch = before[table][start:start + 100]
+                for start in range(0, len(test_before[table]), 100):
+                    batch = test_before[table][start:start + 100]
                     keys = list(batch[0])
                     cur.executemany(f"INSERT INTO `{table}` (" + ",".join(f"`{k}`" for k in keys) + ") VALUES (" + ",".join("%s" for _ in keys) + ")", [tuple(row[k] for k in keys) for row in batch])
             print(f"Test fixture {table}: {len(before[table])} rows", flush=True)
         test.commit()
         print("Applying migration in test transaction", flush=True)
         execute(test, statements)
-        actual = snapshot(test, filters, projections=projections)
+        actual = snapshot(test, test_filters, projections=projections)
         for table in tables:
-            assert digest(actual[table]) == digest(after[table]), f"{table} 演练结果与计划不一致"
+            assert digest(actual[table]) == digest(test_after[table]), f"{table} 演练结果与计划不一致"
         repeated, _ = transform(actual, columns)
         assert not sql_changes(test, actual, repeated, columns)[0], "迁移不幂等"
         test.rollback()
-        for table, rows in snapshot(test, filters, projections=projections).items():
-            assert digest(rows) == digest(before[table]), f"{table} 事务回滚失败"
+        for table, rows in snapshot(test, test_filters, projections=projections).items():
+            assert digest(rows) == digest(test_before[table]), f"{table} 事务回滚失败"
         print("MySQL rehearsal, idempotence and rollback passed", flush=True)
     if apply:
         print("Checking development snapshot under lock", flush=True)

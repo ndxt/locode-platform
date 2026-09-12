@@ -1,39 +1,41 @@
-# 内部模块关系清理：待网络恢复后执行
+# 内部模块关系清理：已完成
 
-前置步骤 [workspace 数据迁移](./20260912_workspace_data_migration.md) 已于 2026-09-12 20:06 提交。内部模块内嵌的目录和设计已迁出，但本批关系清理**尚未提交开发库**，173 个旧内部模块仍保留。
+开发库于 **2026-09-12 22:21:50** 提交本批迁移，共执行 7,979 条 SQL，删除 173 个旧内部模块。前置 [workspace 数据迁移](./20260912_workspace_data_migration.md) 已迁出目录及两份设计文档。
+
+## 执行结果
+
+- 84 个应用均有固定通用模块 `applicationId + "_common"`；旧内部模块剩余 0 个。
+- 旧 `_files`、`_flow`、内部资源/元数据模块的模块列及声明的 JSON 模块引用已映射到本应用通用模块。
+- 工作流定义、运行实例、节点以及变量、角色、机构、阶段的关系同步迁移，保留业务记录。
+- 独立新连接复查全部 23 个 `MODULE_ID` / `PRE_MODULE_ID` 列，对这 173 个旧模块的引用均为 0。
+- 授权仍为 95 条 M、7 条 A，M 授权没有缺失的目标模块。
+
+## 脚本与私有备份
+
+脚本为 [20260912_internal_module_cleanup.py](./20260912_internal_module_cleanup.py)，复用 [迁移执行工具](./20260912_common_module_migration.py)。成功执行的私有目录：
+
+```text
+%TEMP%/locode-workspace-refactor/internal-modules-compact-verified/
+  backup.json       完整原始记录
+  schema.json       表定义
+  migration.sql     本次实际执行的 SQL
+  result.json       applied=true 及逐表结果
+  audit.json        独立连接复查结果
+```
+
+连接配置、原始业务数据和具体 SQL 保存在仓库外。后续确需重新迁移时使用新输出目录，由脚本重新生成计划，不直接重放旧 SQL：
 
 ```powershell
 python -X utf8 document/sql/20260912_internal_module_cleanup.py `
   --connections "$env:TEMP/locode-workspace-refactor/connections.json" `
-  --output "$env:TEMP/locode-workspace-refactor/internal-modules-next-run" `
+  --output "$env:TEMP/locode-workspace-refactor/internal-modules-new-run" `
   --apply
 ```
 
-output 必须使用新目录。工具先保存私有备份、DDL 和 SQL，在专用 test 库的会话临时表中演练、验证结果/幂等/回滚，再锁定开发库相关行、确认没有并发修改，最后执行。不要跳过演练直接重放旧 SQL。
+## 验证过程
 
-## 计划内容
+先保存完整快照、DDL 与 SQL，在专用 test 库的会话临时表中演练，逐表核对结果，验证幂等性及事务回滚；随后锁定开发库相关行，检查与初始快照一致，执行相同 SQL，完整核验写入结果后提交。提交后再用独立连接检查通用模块、旧引用和菜单授权目标，均通过。
 
-- 检查被删除模块的目录、需求及设计已迁出，检查目标固定通用模块存在。
-- 将旧 `_files`、`_flow`、内部资源/元数据模块的关系列及声明的 JSON 模块引用映射到本应用固定通用模块，保留工作流变量、角色、机构、阶段及运行中记录。
-- 复合主键发生变化时检查目标冲突，不丢弃冲突定义；同时核验 M 授权目标。
-- 完成引用转换后删除 173 个内部模块。
+为减少 VPN 下的传输，仅在测试副本中将主键不变、且本批 SQL 不修改的长文本替换为短占位值。每次运行强制验证缩减前后生成的 SQL 逐条完全相同。本次测试副本从 74,844,545 字节减至 5,444,065 字节；原始备份、正式写入和开发库前后核验仍使用完整数据。临时表核验读取全部装载记录。
 
-已生成的计划共 7,979 条 SQL，涉及模块、页面、API、文档、流程定义、流程实例/节点及上下文定义。备份及计划位于私有目录 `internal-modules-20260912-retry`，`stopped.json` 明确记录未应用。
-
-## 暂停原因
-
-第一次尝试在读取开发库备份时断连，没有写入。重试在临时表演练期间又遇到 VPN 不稳定；同时真实 MySQL 验收出现事务连接超时和新连接超时。按用户要求停止依赖数据库的后续工作，终止了仍处于测试库演练的进程。进程从未输出演练完成信息，也未进入开发库写入阶段。
-
-测试连接关闭后，其会话临时表自动清除。网络恢复后从上述脚本重新生成计划，完成清理再做最终引用完整性检查。
-
-## VPN 恢复后的再次尝试
-
-私有目录 `internal-modules-20260912-resumed` 已重新保存约 75 MB 备份、DDL 和同样的 7,979 条计划 SQL。测试库演练未报告完成；与此同时，实际 MySQL 验收和后台服务启动多次出现新连接或读取超时，放宽测试连接等待至 30 秒后仍失败。因此再次停止演练进程，未进入开发库提交阶段；该目录的 `stopped.json` 记录 `applied=false`。
-
-本批 173 个旧内部模块仍未删除。已提交的通用模块身份、菜单权限及 workspace 数据迁移不受影响。恢复时仍使用新输出目录重新生成计划。
-
-## `internal-modules-vpn-next` 执行记录
-
-重新连接后已完成开发库完整快照、7,979 条 SQL 计划，以及测试临时表中模块、流程和接口数据的装载。在继续装载 `f_page_define` 时，连接被远端重置（WinError 10054）。进程异常退出，尚未执行测试迁移 SQL，也未进入开发库写入阶段；私有目录的 `failed.json` 记录 `applied=false`。
-
-随后测试库和开发库的新连接均在 30 秒等待后超时（WinError 10060），因此无法改用开发库独立连接的会话临时表演练，该替代方案没有执行。本批 173 个旧内部模块继续保留。后续必须使用新输出目录重跑，不能直接重放旧计划 SQL。
+前几轮因连接超时或重置而停止，均未进入开发库写入阶段；失败记录保存在原私有输出目录，详细过程见 [实施进度](../ai-prompt/reconstitution/workspace-file-organization-progress.md)。两套 MySQL 的 `max_allowed_packet` 均为 50 MB，未将此前断连直接归因于数据包大小。

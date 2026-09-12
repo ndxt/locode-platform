@@ -48,6 +48,23 @@ def migrate(data, columns):
     return result, mapping
 
 
+def compact_rehearsal(before, after, columns):
+    """只缩减测试副本中未修改的大正文，原始备份和开发库核验保持完整。"""
+    small_before, small_after = copy.deepcopy(before), copy.deepcopy(after)
+    for table, rows in small_before.items():
+        keys = [column["COLUMN_NAME"] for column in columns[table] if column["COLUMN_KEY"] == "PRI"]
+        targets = {tuple(row[key] for key in keys): row for row in small_after[table]}
+        for row in rows:
+            target = targets.get(tuple(row[key] for key in keys))
+            if target is None:
+                continue
+            for key, value in row.items():
+                if key not in keys and isinstance(value, str) and len(value) > 256 and target[key] == value:
+                    row[key] = target[key] = "{}"
+    print(f"Rehearsal fixture bytes: {len(encode(before).encode('utf-8'))} -> {len(encode(small_before).encode('utf-8'))}", flush=True)
+    return small_before, small_after
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--connections", type=Path, required=True)
@@ -87,7 +104,7 @@ def main():
             if not any(key.lower() == "module_id" for key in keys):
                 identities = ["(" + ",".join(dev.escape(row[key]) for key in keys) + ")" for row in rows]
                 filters[table] = "(" + ",".join(f"`{key}`" for key in keys) + ") IN (" + ",".join(identities) + ")" if identities else "0"
-        common["run_verified"](dev, config, args.output, filters, columns, migrate, args.apply, "removed_internal_modules")
+        common["run_verified"](dev, config, args.output, filters, columns, migrate, args.apply, "removed_internal_modules", rehearsal_data=compact_rehearsal)
 
 
 if __name__ == "__main__":
