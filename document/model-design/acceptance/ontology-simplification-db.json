@@ -1,0 +1,15 @@
+{
+  "date": "2026-09-13",
+  "script": "20260913_ontology_simplification.sql",
+  "testMigration": "passed",
+  "testIdempotentReplay": "passed",
+  "devMigration": "passed_after_connection_recovery",
+  "publishedRows": 2,
+  "dependencyRows": 8378,
+  "changedPublishedRows": 2,
+  "deletedDerivedTables": [
+    "F_ONTOLOGY_OBJECT_INDEX",
+    "F_ONTOLOGY_ACTION_INDEX"
+  ],
+  "snapshotContentUnchanged": true
+}

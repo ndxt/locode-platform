@@ -37,8 +37,7 @@ import java.util.*;
 
 /** Full definition-service cycle using real source metadata, isolated persistence and simulated review. */
 class OntologyBusinessPilotTest {
-    private static final List<String> TABLES = List.of("F_ONTOLOGY_DEPENDENCY", "F_ONTOLOGY_ACTION_INDEX",
-            "F_ONTOLOGY_OBJECT_INDEX", "F_ONTOLOGY_DEFINE", "F_APPLICATION_DOCUMENT", "F_MODULE_INFO");
+    private static final List<String> TABLES = List.of("F_ONTOLOGY_DEPENDENCY", "F_ONTOLOGY_DEFINE", "F_APPLICATION_DOCUMENT", "F_MODULE_INFO");
     private static void wire(Object target, String name, Object value) { ReflectionTestUtils.setField(target, name, value); }
 
     @ParameterizedTest
@@ -123,8 +122,6 @@ class OntologyBusinessPilotTest {
                 var definitions = OntologyPersistenceIntegrationTest.dao(new OntologyDefineDao(), ds);
                 var dependencies = OntologyPersistenceIntegrationTest.dao(new OntologyDependencyDao(), ds);
                 var manager = new OntologyManagerImpl(); wire(manager, "draftStore", store); wire(manager, "ontologyDefineDao", definitions);
-                wire(manager, "objectIndexDao", OntologyPersistenceIntegrationTest.dao(new OntologyObjectIndexDao(), ds));
-                wire(manager, "actionIndexDao", OntologyPersistenceIntegrationTest.dao(new OntologyActionIndexDao(), ds));
                 wire(manager, "dependencyDao", dependencies); wire(manager, "access", access); wire(manager, "ontologyValidationService", validation); wire(manager, "driftDetector", drift);
 
                 var reverse = new MetaTableOntologyBindingAdapter(); wire(reverse, "documentManager", docs);

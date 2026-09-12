@@ -2,7 +2,7 @@ import React from 'react';
 import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import { JsonDocumentEditor } from '@shenbi/editor-ui/json-document-editor';
 
-/** 模型通过文件标签编辑；完整可视化设计器在此文件渲染扩展点继续实现。 */
+/** 模型通过文件标签编辑；按实际需要在此扩展模型维护。 */
 export function createOntologyStudioPlugin(): EditorPluginManifest {
   return defineEditorPlugin({
     id: 'shenbi.plugin.ontology-studio',

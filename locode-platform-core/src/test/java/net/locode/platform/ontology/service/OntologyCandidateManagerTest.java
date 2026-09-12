@@ -18,12 +18,11 @@ class OntologyCandidateManagerTest {
         ReflectionTestUtils.setField(manager, "documents", documents);
         ReflectionTestUtils.setField(manager, "access", access);
         ApplicationDocument a = new ApplicationDocument(); a.setDocName("a"); a.setDocId("a-id");
-        ApplicationDocument b = new ApplicationDocument(); b.setDocName("b"); b.setDocId("b-id");
-        Mockito.when(documents.listDocumentSummaries("app", "module", "ontoCandidate"))
-                .thenReturn(java.util.List.of(b, a));
-        Mockito.when(documents.getDocumentJsonById("a-id"))
-                .thenReturn(JSONObject.of("candidateId", "a", "status", "accepted", "revision", 2,
-                        "contentHash", "hash", "content", JSONObject.of("secret", "payload"), "history", "private"));
+        a.setDocContent(JSONObject.of("candidateId", "a", "status", "accepted", "revision", 2,
+                "contentHash", "hash", "content", JSONObject.of("secret", "payload"), "history", "private").toJSONString());
+        Mockito.when(documents.countDocuments("app", "module", "ontoCandidate")).thenReturn(2);
+        Mockito.when(documents.listDocumentPage("app", "module", "ontoCandidate", 0, 1))
+                .thenReturn(java.util.List.of(a));
         JSONObject page = manager.list("app", "module", 0, 1);
         Assertions.assertEquals(2, page.getIntValue("total"));
         Assertions.assertEquals(1, page.getIntValue("nextOffset"));
@@ -32,10 +31,10 @@ class OntologyCandidateManagerTest {
         Assertions.assertEquals("accepted", item.getString("status"));
         Assertions.assertFalse(item.containsKey("content"));
         Assertions.assertFalse(item.containsKey("history"));
-        Mockito.verify(documents, Mockito.never()).getDocumentJsonById("b-id");
         JSONObject empty = manager.list("app", "module", Integer.MAX_VALUE, 200);
         Assertions.assertEquals(0, empty.getIntValue("returned"));
         Assertions.assertFalse(empty.getBooleanValue("hasMore"));
+        Mockito.verify(documents, Mockito.never()).listDocumentPage("app", "module", "ontoCandidate", Integer.MAX_VALUE, 200);
         Mockito.clearInvocations(documents);
         Assertions.assertThrows(ObjectException.class, () -> manager.list("app", "module", -1, 1));
         Assertions.assertThrows(ObjectException.class, () -> manager.list("app", "module", 0, 201));

@@ -17,7 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.Set;
 import java.util.List;
-import java.util.Comparator;
 
 /** Separate document type: candidates never enter OntologyDraftStore's merged definition. */
 @Service
@@ -34,22 +33,22 @@ public class OntologyCandidateManagerImpl implements OntologyCandidateManager {
         int offset = requestedOffset == null ? 0 : requestedOffset;
         int limit = requestedLimit == null ? 50 : requestedLimit;
         if (offset < 0 || limit < 1 || limit > 200) throw invalid("offset 必须非负，limit 必须在 1～200 之间");
-        List<ApplicationDocument> rows = documents.listDocumentSummaries(applicationId, moduleId, DOC_TYPE)
-                .stream().sorted(Comparator.comparing(ApplicationDocument::getDocName)).toList();
-        int start = Math.min(offset, rows.size());
-        int end = start + Math.min(limit, rows.size() - start);
+        int total = documents.countDocuments(applicationId, moduleId, DOC_TYPE);
+        List<ApplicationDocument> rows = offset >= total ? List.of()
+                : documents.listDocumentPage(applicationId, moduleId, DOC_TYPE, offset, limit);
         JSONArray items = new JSONArray();
-        for (ApplicationDocument row : rows.subList(start, end)) {
-            JSONObject candidate = documents.getDocumentJsonById(row.getDocId());
+        for (ApplicationDocument row : rows) {
+            JSONObject candidate = JSONObject.parseObject(row.getDocContent());
             if (candidate == null) throw invalid("候选清单已变化，请重新读取");
             JSONObject item = new JSONObject();
             for (String key : List.of("candidateId", "category", "status", "revision", "contentHash", "updatedBy", "updatedAt"))
                 item.put(key, candidate.get(key));
             items.add(item);
         }
-        boolean hasMore = end < rows.size();
+        int end = Math.min(offset, total) + items.size();
+        boolean hasMore = end < total;
         return JSONObject.of("applicationId", applicationId, "moduleId", moduleId, "candidates", items,
-                "total", rows.size(), "offset", offset, "limit", limit, "returned", items.size(),
+                "total", total, "offset", offset, "limit", limit, "returned", items.size(),
                 "hasMore", hasMore, "nextOffset", hasMore ? end : null);
     }
 

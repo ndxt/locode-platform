@@ -2,7 +2,6 @@ package net.locode.platform.ontology.dao;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
-import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.ontology.po.OntologyDependency;
 import org.springframework.stereotype.Repository;
@@ -42,9 +41,4 @@ public class OntologyDependencyDao extends BaseDaoImpl<OntologyDependency, JSONO
         }
     }
 
-    public void deleteIndex(String ontologyId, int version) {
-        DatabaseOptUtils.doExecuteSql(this,
-                "delete from F_ONTOLOGY_DEPENDENCY where ONTOLOGY_ID = ? and VERSION = ?",
-                new Object[]{ontologyId, version});
-    }
 }

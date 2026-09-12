@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.common.ObjectException;
+import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.dto.WorkspaceSyncCommitCommand;
 import net.locode.platform.application.dto.WorkspaceSyncOperation;
@@ -30,22 +31,22 @@ public class OntologyDocumentStore {
     @Autowired private ApplicationDocumentDao documents;
     @Autowired private ObjectProvider<WorkspaceSyncManager> workspace;
 
-    @Transactional(readOnly = true)
-    public List<ApplicationDocument> listDocumentSummaries(String app, String module, String type) {
-        return documents.listDocuments(app, module, type).stream()
-            .filter(row -> !Boolean.TRUE.equals(row.isDeleted()) && StringUtils.equals(module, row.getModuleId()))
-            .toList();
+    private static final String SCOPE_SQL = " from F_APPLICATION_DOCUMENT where APPLICATION_ID = ?"
+        + " and MODULE_ID = ? and DOC_TYPE = ? and IS_DELETED = 'F'";
+
+    public int countDocuments(String app, String module, String type) {
+        return ((Number) DatabaseOptUtils.getScalarObjectQuery(documents, "select count(*)" + SCOPE_SQL,
+            new Object[]{app, module, type})).intValue();
+    }
+
+    public List<ApplicationDocument> listDocumentPage(String app, String module, String type, int offset, int limit) {
+        String sql = QueryUtils.buildLimitQuerySQL("select *" + SCOPE_SQL + " order by DOC_NAME, DOC_ID",
+            offset, limit, false, documents.getDBtype());
+        return documents.listObjectsBySql(sql, new Object[]{app, module, type});
     }
 
     private List<ApplicationDocument> scopedDocuments(String app, String module, String type) {
-        return documents.listDocumentsWithContent(app, type).stream()
-            .filter(row -> !Boolean.TRUE.equals(row.isDeleted()) && StringUtils.equals(module, row.getModuleId())).toList();
-    }
-
-    public JSONObject getDocumentJsonById(String id) {
-        ApplicationDocument row = documents.getDocumentById(id);
-        return row == null || Boolean.TRUE.equals(row.isDeleted()) || StringUtils.isBlank(row.getDocContent())
-            ? null : JSONObject.parseObject(row.getDocContent());
+        return documents.listObjectsBySql("select *" + SCOPE_SQL, new Object[]{app, module, type});
     }
 
     public String key(ApplicationDocument row) {

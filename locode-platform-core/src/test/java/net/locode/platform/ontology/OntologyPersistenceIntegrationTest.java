@@ -7,7 +7,6 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.impl.ApplicationDocumentManagerImpl;
 import net.locode.platform.ontology.binding.OntologyDriftDetector;
 import net.locode.platform.ontology.dao.*;
-import net.locode.platform.ontology.migration.OntologyIdentityMigration;
 import net.locode.platform.ontology.po.OntologyDefine;
 import net.locode.platform.ontology.service.*;
 import net.locode.platform.ontology.service.impl.OntologyManagerImpl;
@@ -33,8 +32,8 @@ import static org.mockito.Mockito.*;
 
 /** Real DAO/manager transactions; only authentication and unrelated source adapters are mocked. */
 class OntologyPersistenceIntegrationTest {
-    private static final List<String> TABLES = List.of("F_ONTOLOGY_ID_MIGRATION", "F_ONTOLOGY_DEPENDENCY",
-            "F_ONTOLOGY_ACTION_INDEX", "F_ONTOLOGY_OBJECT_INDEX", "F_ONTOLOGY_DEFINE",
+    private static final List<String> TABLES = List.of("F_ONTOLOGY_DEPENDENCY",
+            "F_ONTOLOGY_DEFINE",
             "F_APPLICATION_DOCUMENT", "F_MODULE_INFO");
 
     @ParameterizedTest @ValueSource(booleans = {false, true})
@@ -71,8 +70,6 @@ class OntologyPersistenceIntegrationTest {
             OntologyManagerImpl manager = new OntologyManagerImpl();
             ReflectionTestUtils.setField(manager, "draftStore", store);
             ReflectionTestUtils.setField(manager, "ontologyDefineDao", definitions);
-            ReflectionTestUtils.setField(manager, "objectIndexDao", dao(new OntologyObjectIndexDao(), source));
-            ReflectionTestUtils.setField(manager, "actionIndexDao", dao(new OntologyActionIndexDao(), source));
             ReflectionTestUtils.setField(manager, "dependencyDao", dependencies);
             OntologyAccess access = mock(OntologyAccess.class);
             ApplicationInfo app = new ApplicationInfo(); app.setApplicationId("a"); app.setTopUnit("t");
@@ -137,18 +134,13 @@ class OntologyPersistenceIntegrationTest {
                     () -> tx.execute(status -> manager.publishOntology("a", "m", "u")));
             assertEquals(2, definitions.getLatestPublished(id).getVersion());
 
-            // Legacy upgrade and rollback preserve both historical snapshots and index references.
-            for (String table : TABLES.subList(1, 5)) {
-                jdbc.update("update " + table + " set ONTOLOGY_ID = ? where ONTOLOGY_ID = ?", "orders", id);
-            }
-            try (Connection connection = source.getConnection()) {
-                OntologyIdentityMigration.prepare(connection);
-                connection.setAutoCommit(false);
-                assertEquals(2, OntologyIdentityMigration.migrate(connection)); connection.commit();
-                assertEquals(0, OntologyIdentityMigration.migrate(connection)); connection.commit();
-                assertEquals(2, OntologyIdentityMigration.rollback(connection)); connection.commit();
-            }
-            assertEquals(2, definitions.getLatestPublished("orders").getVersion());
+            OntologyDefine retired = JSONObject.parseObject(JSONObject.toJSONString(definitions.getLatestPublished(id)), OntologyDefine.class);
+            retired.setVersion(3);
+            retired.setPublishState(OntologyDefine.PUBLISH_STATE_DEPRECATED);
+            definitions.saveDefine(retired);
+            assertEquals(2, definitions.getLatestPublished(id).getVersion());
+            assertEquals(2, definitions.listLatestPublishedByScope("a", "m").get(0).getVersion());
+            assertEquals(3, definitions.listVersions(id).size());
         } finally {
             // Only tables with this test's random prefix are ever touched.
             try { for (String table : TABLES) { jdbc.execute("drop table if exists " + table); } }

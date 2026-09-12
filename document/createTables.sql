@@ -1484,11 +1484,11 @@ create view V_FLOW_INST_STATE as select aa.FLOW_INST_ID, group_concat(DISTINCT b
 -- 本体层（ontology）发布快照与运行索引，设计见 document/model-design/ontology-storage-design.md
 
 CREATE TABLE `F_ONTOLOGY_DEFINE` (
-                                `ONTOLOGY_ID` varchar(64) NOT NULL COMMENT '本体ID（语义 slug，模块内唯一）',
+                                `ONTOLOGY_ID` varchar(64) NOT NULL COMMENT '本体范围派生ID，语义slug保留在JSON中',
                                 `VERSION` int NOT NULL COMMENT '发布版本号，从 1 递增',
                                 `TOP_UNIT` varchar(32) NOT NULL COMMENT '租户ID',
                                 `APPLICATION_ID` varchar(32) NOT NULL COMMENT '业务系统ID',
-                                `MODULE_ID` varchar(32) NOT NULL COMMENT '业务模块ID（应用级共享本体等于 APPLICATION_ID）',
+                                `MODULE_ID` varchar(32) NOT NULL COMMENT '业务模块ID（应用级共享本体使用 applicationId_common）',
                                 `PUBLISH_STATE` varchar(16) NOT NULL DEFAULT 'published' COMMENT '发布状态: published/deprecated',
                                 `DEFINITION_JSON` longtext NOT NULL COMMENT '合并后的完整本体定义 JSON（locode.business-ontology/v1）',
                                 `DEPENDENCY_HASH` varchar(64) DEFAULT NULL COMMENT '发布时来源工件版本依赖 hash',
@@ -1500,36 +1500,7 @@ CREATE TABLE `F_ONTOLOGY_DEFINE` (
                                 KEY `ind_top_unit` (`TOP_UNIT`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE `F_ONTOLOGY_OBJECT_INDEX` (
-                                `ONTOLOGY_ID` varchar(64) NOT NULL COMMENT '本体ID',
-                                `VERSION` int NOT NULL COMMENT '发布版本号',
-                                `OBJECT_ID` varchar(64) NOT NULL COMMENT '对象类型ID',
-                                `GROUP_ID` varchar(64) DEFAULT NULL COMMENT '所属分组ID（未分组为 NULL）',
-                                `LABEL` varchar(200) NOT NULL COMMENT '对象显示名',
-                                `KEY_PROPERTY` varchar(64) DEFAULT NULL COMMENT '对象键属性（首个）',
-                                `SOURCE_TYPE` varchar(16) DEFAULT NULL COMMENT '主来源类型: table/dde-api/workflow/page/manual',
-                                `SOURCE_ID` varchar(64) DEFAULT NULL COMMENT '主来源ID（如 tableId）',
-                                `STATE` varchar(16) NOT NULL DEFAULT 'verified' COMMENT '来源状态: verified/inferred/stale/broken',
-                                `CONTENT_HASH` varchar(64) DEFAULT NULL COMMENT '对象定义片段 hash',
-                                PRIMARY KEY (`ONTOLOGY_ID`, `VERSION`, `OBJECT_ID`),
-                                KEY `ind_source` (`SOURCE_TYPE`, `SOURCE_ID`),
-                                KEY `ind_group` (`ONTOLOGY_ID`, `VERSION`, `GROUP_ID`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
-CREATE TABLE `F_ONTOLOGY_ACTION_INDEX` (
-                                `ONTOLOGY_ID` varchar(64) NOT NULL COMMENT '本体ID',
-                                `VERSION` int NOT NULL COMMENT '发布版本号',
-                                `ACTION_ID` varchar(64) NOT NULL COMMENT '动作类型ID',
-                                `TARGET_OBJECT` varchar(64) NOT NULL COMMENT '目标对象类型ID',
-                                `GROUP_ID` varchar(64) DEFAULT NULL COMMENT '所属分组ID',
-                                `KIND` varchar(16) NOT NULL COMMENT '动作种类: query/command/function-backed',
-                                `RISK` varchar(24) NOT NULL COMMENT '风险等级: read/proposal/reversible-write/approval/irreversible-write',
-                                `IMPLEMENTATION_TYPE` varchar(16) NOT NULL COMMENT '实现类型: dde-api/workflow/metaobject/function',
-                                `DISCOVERABLE` char(1) NOT NULL DEFAULT 'Y' COMMENT '是否对 AI/Agent 可发现: Y/N',
-                                `EXECUTABLE` char(1) NOT NULL DEFAULT 'N' COMMENT '是否允许 Agent 执行: Y/N（高风险默认 N）',
-                                PRIMARY KEY (`ONTOLOGY_ID`, `VERSION`, `ACTION_ID`),
-                                KEY `ind_target` (`ONTOLOGY_ID`, `VERSION`, `TARGET_OBJECT`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 CREATE TABLE `F_ONTOLOGY_DEPENDENCY` (
                                 `ONTOLOGY_ID` varchar(64) NOT NULL COMMENT '本体ID',

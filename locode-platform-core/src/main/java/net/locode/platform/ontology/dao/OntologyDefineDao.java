@@ -18,8 +18,9 @@ public class OntologyDefineDao extends BaseDaoImpl<OntologyDefine, JSONObject> {
     public OntologyDefine getLatestPublished(String ontologyId) {
         List<OntologyDefine> defines = listObjectsBySql(
                 "select * from F_ONTOLOGY_DEFINE where ONTOLOGY_ID = ? and PUBLISH_STATE = ? "
-                        + "order by VERSION desc",
-                new Object[]{ontologyId, OntologyDefine.PUBLISH_STATE_PUBLISHED});
+                        + "and VERSION = (select max(VERSION) from F_ONTOLOGY_DEFINE where ONTOLOGY_ID = ? and PUBLISH_STATE = ?)",
+                new Object[]{ontologyId, OntologyDefine.PUBLISH_STATE_PUBLISHED,
+                        ontologyId, OntologyDefine.PUBLISH_STATE_PUBLISHED});
         return defines == null || defines.isEmpty() ? null : defines.get(0);
     }
 
@@ -41,18 +42,12 @@ public class OntologyDefineDao extends BaseDaoImpl<OntologyDefine, JSONObject> {
         return max == null ? 1 : Integer.parseInt(max.toString()) + 1;
     }
 
-    public List<OntologyDefine> listPublishedByScope(String applicationId, String moduleId) {
+    public List<OntologyDefine> listLatestPublishedByScope(String applicationId, String moduleId) {
         return listObjectsBySql(
-                "select * from F_ONTOLOGY_DEFINE where APPLICATION_ID = ? and MODULE_ID = ? "
-                        + "and PUBLISH_STATE = ? order by ONTOLOGY_ID, VERSION desc",
+                "select d.* from F_ONTOLOGY_DEFINE d where d.APPLICATION_ID = ? and d.MODULE_ID = ? "
+                        + "and d.PUBLISH_STATE = ? and d.VERSION = (select max(v.VERSION) from F_ONTOLOGY_DEFINE v "
+                        + "where v.ONTOLOGY_ID = d.ONTOLOGY_ID and v.PUBLISH_STATE = d.PUBLISH_STATE) order by d.ONTOLOGY_ID",
                 new Object[]{applicationId, moduleId, OntologyDefine.PUBLISH_STATE_PUBLISHED});
-    }
-
-    public boolean hasLegacyIdentity(String applicationId, String moduleId, String slug, String storageId) {
-        List<OntologyDefine> definitions = listObjectsByProperties(CollectionsOpt.createHashMap(
-                "applicationId", applicationId, "moduleId", moduleId));
-        return definitions.stream().anyMatch(define -> !storageId.equals(define.getOntologyId())
-                && slug.equals(JSONObject.parseObject(define.getDefinitionJson()).getString("ontologyId")));
     }
 
     public void saveDefine(OntologyDefine define) {

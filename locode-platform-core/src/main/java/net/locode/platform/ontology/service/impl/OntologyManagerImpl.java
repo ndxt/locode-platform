@@ -5,14 +5,10 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import com.centit.support.security.Md5Encoder;
 import net.locode.platform.application.po.ApplicationDocument;
-import net.locode.platform.ontology.dao.OntologyActionIndexDao;
 import net.locode.platform.ontology.dao.OntologyDefineDao;
 import net.locode.platform.ontology.dao.OntologyDependencyDao;
-import net.locode.platform.ontology.dao.OntologyObjectIndexDao;
-import net.locode.platform.ontology.po.OntologyActionIndex;
 import net.locode.platform.ontology.po.OntologyDefine;
 import net.locode.platform.ontology.po.OntologyDependency;
-import net.locode.platform.ontology.po.OntologyObjectIndex;
 import net.locode.platform.ontology.service.OntologyDraftStore;
 import net.locode.platform.ontology.service.OntologyManager;
 import net.locode.platform.ontology.service.OntologyValidationService;
@@ -36,8 +32,7 @@ import java.util.List;
 import java.util.TreeSet;
 
 /**
- * 本体管理实现。发布流程：合并草稿 → 校验草稿完整性（M1 只做结构级基本检查，
- * 语义校验器 M2 接入）→ 快照 + 索引重建，同事务。
+ * 本体管理实现。发布流程：合并草稿 → 语义、来源及评审校验 → 保存快照与依赖索引，同事务。
  */
 @Service
 @Transactional
@@ -53,10 +48,6 @@ public class OntologyManagerImpl implements OntologyManager {
     private OntologyDraftStore draftStore;
     @Autowired
     private OntologyDefineDao ontologyDefineDao;
-    @Autowired
-    private OntologyObjectIndexDao objectIndexDao;
-    @Autowired
-    private OntologyActionIndexDao actionIndexDao;
     @Autowired
     private OntologyDependencyDao dependencyDao;
     @Autowired
@@ -144,12 +135,6 @@ public class OntologyManagerImpl implements OntologyManager {
         }
         if (!ontologyValidationService.hasBlockingError(diagnostics)) {
             diagnostics.addAll(driftDetector.detectSnapshot(applicationId, moduleId, merged));
-        }
-        String slug = merged.getString("ontologyId");
-        if (StringUtils.isNotBlank(slug) && ontologyDefineDao.hasLegacyIdentity(applicationId, moduleId, slug,
-                OntologyIdentity.storageId(app.getTopUnit(), applicationId, moduleId, slug))) {
-            diagnostics.add(new OntologyDiagnostic("error", "ONT-VER-303", "ontologyId",
-                    "请先执行本体身份迁移，禁止拆分已有发布历史", "OntologyManager"));
         }
         if (!revisions.equals(draftStore.getRevisions(applicationId, moduleId))) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-VER-301 草稿已变化，请重新检查");
@@ -253,10 +238,7 @@ public class OntologyManagerImpl implements OntologyManager {
         // Both publish overloads require the same reviewed content and group revisions.
         // Check before adding publication metadata, which is not part of the reviewed draft.
         OntologyDesignReview.requireApproved(merged, draftStore.getRevisions(applicationId, moduleId));
-        if (ontologyDefineDao.hasLegacyIdentity(applicationId, moduleId, merged.getString("ontologyId"), ontologyId)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "ONT-VER-303 请先执行本体身份迁移，禁止拆分已有发布历史");
-        }
+
         JSONArray objects = merged.getJSONArray("objects");
         if (objects == null || objects.isEmpty()) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "本体定义缺少对象（objects 为空）");
@@ -305,7 +287,7 @@ public class OntologyManagerImpl implements OntologyManager {
         define.setPublishTime(new Date());
         ontologyDefineDao.saveDefine(define);
 
-        rebuildIndexes(ontologyId, version, merged);
+        saveDependencies(ontologyId, version, merged);
         markDraftPublished(applicationId, moduleId, userCode);
         logger.info("本体已发布: ontologyId={}, version={}, applicationId={}, moduleId={}",
                 ontologyId, version, applicationId, moduleId);
@@ -343,12 +325,9 @@ public class OntologyManagerImpl implements OntologyManager {
     @Transactional(readOnly = true)
     public List<OntologyDefine> listLatestPublishedByScope(String applicationId, String moduleId) {
         access.requireModule(applicationId, moduleId);
-        java.util.LinkedHashMap<String, OntologyDefine> latest = new java.util.LinkedHashMap<>();
-        for (OntologyDefine define : ontologyDefineDao.listPublishedByScope(applicationId, moduleId)) {
-            access.requireDefinition(define);
-            latest.putIfAbsent(define.getOntologyId(), define);
-        }
-        return new java.util.ArrayList<>(latest.values());
+        List<OntologyDefine> definitions = ontologyDefineDao.listLatestPublishedByScope(applicationId, moduleId);
+        definitions.forEach(access::requireDefinition);
+        return definitions;
     }
 
     @Override
@@ -477,25 +456,6 @@ public class OntologyManagerImpl implements OntologyManager {
         return null;
     }
 
-    private String provenanceStatus(JSONObject provenance, String category, String elementId) {
-        if (provenance == null || elementId == null) {
-            return "verified";
-        }
-        JSONObject categoryMap = provenance.getJSONObject(category);
-        if (categoryMap == null) {
-            return "verified";
-        }
-        JSONObject entry = categoryMap.getJSONObject(elementId);
-        if (entry == null) {
-            return "verified";
-        }
-        return StringUtils.defaultIfBlank(entry.getString("status"), "verified");
-    }
-
-    private String md5(String content) {
-        return Md5Encoder.encode(content.getBytes(StandardCharsets.UTF_8));
-    }
-
     private void addDependency(List<OntologyDependency> rows, String ontologyId, int version,
                                String fromType, String fromId, String toType, String toId,
                                String kind, String requiredVersion) {
@@ -515,29 +475,21 @@ public class OntologyManagerImpl implements OntologyManager {
         rows.add(row);
     }
 
-    private void rebuildIndexes(String ontologyId, int version, JSONObject merged) {
+    private void saveDependencies(String ontologyId, int version, JSONObject merged) {
         JSONObject provenance = merged.getJSONObject("provenance");
-        List<OntologyObjectIndex> objectRows = new ArrayList<>();
-        List<OntologyActionIndex> actionRows = new ArrayList<>();
         List<OntologyDependency> dependencyRows = new ArrayList<>();
-        buildObjectIndex(ontologyId, version, merged, provenance, objectRows, dependencyRows);
+        buildObjectDependencies(ontologyId, version, merged, dependencyRows);
         buildLinkDependencies(ontologyId, version, merged, dependencyRows);
-        buildActionIndex(ontologyId, version, merged, provenance, actionRows, dependencyRows);
+        buildActionDependencies(ontologyId, version, merged, dependencyRows);
         buildLifecycleDependencies(ontologyId, version, merged, dependencyRows);
         buildProjectionDependencies(ontologyId, version, merged, dependencyRows);
         buildRequirementDependencies(ontologyId, version, provenance, dependencyRows);
 
-        objectIndexDao.deleteIndex(ontologyId, version);
-        actionIndexDao.deleteIndex(ontologyId, version);
-        dependencyDao.deleteIndex(ontologyId, version);
-        objectIndexDao.saveIndexBatch(objectRows);
-        actionIndexDao.saveIndexBatch(actionRows);
         dependencyDao.saveIndexBatch(dependencyRows);
     }
 
-    private void buildObjectIndex(String ontologyId, int version, JSONObject merged, JSONObject provenance,
-                                  List<OntologyObjectIndex> objectRows,
-                                  List<OntologyDependency> dependencyRows) {
+    private void buildObjectDependencies(String ontologyId, int version, JSONObject merged,
+                                          List<OntologyDependency> dependencyRows) {
         JSONArray objects = merged.getJSONArray("objects");
         if (objects == null) {
             return;
@@ -546,22 +498,7 @@ public class OntologyManagerImpl implements OntologyManager {
             JSONObject object = objects.getJSONObject(i);
             String objectId = object.getString("id");
             JSONObject key = object.getJSONObject("key");
-            JSONArray keyProps = key == null ? null : key.getJSONArray("properties");
             JSONObject keySource = key == null ? null : key.getJSONObject("source");
-
-            OntologyObjectIndex row =
-                    new OntologyObjectIndex();
-            row.setOntologyId(ontologyId);
-            row.setVersion(version);
-            row.setObjectId(objectId);
-            row.setGroupId(object.getString("group"));
-            row.setLabel(object.getString("displayName"));
-            row.setKeyProperty(keyProps == null || keyProps.isEmpty() ? null : keyProps.getString(0));
-            row.setSourceType(keySource == null ? null : keySource.getString("kind"));
-            row.setSourceId(sourceIdOf(keySource));
-            row.setState(provenanceStatus(provenance, "objects", objectId));
-            row.setContentHash(md5(object.toJSONString()));
-            objectRows.add(row);
 
             if (keySource != null) {
                 addDependency(dependencyRows, ontologyId, version, "object", objectId,
@@ -632,9 +569,8 @@ public class OntologyManagerImpl implements OntologyManager {
         }
     }
 
-    private void buildActionIndex(String ontologyId, int version, JSONObject merged, JSONObject provenance,
-                                  List<OntologyActionIndex> actionRows,
-                                  List<OntologyDependency> dependencyRows) {
+    private void buildActionDependencies(String ontologyId, int version, JSONObject merged,
+                                          List<OntologyDependency> dependencyRows) {
         JSONArray actions = merged.getJSONArray("actions");
         if (actions == null) {
             return;
@@ -644,21 +580,6 @@ public class OntologyManagerImpl implements OntologyManager {
             String actionId = action.getString("id");
             JSONObject implementation = action.getJSONObject("implementation");
             JSONObject security = action.getJSONObject("security");
-
-            OntologyActionIndex row =
-                    new OntologyActionIndex();
-            row.setOntologyId(ontologyId);
-            row.setVersion(version);
-            row.setActionId(actionId);
-            row.setTargetObject(action.getString("target"));
-            row.setGroupId(action.getString("group"));
-            row.setKind(action.getString("kind"));
-            row.setRisk(security == null ? null : security.getString("risk"));
-            row.setImplementationType(implementation == null ? null : implementation.getString("kind"));
-            row.setDiscoverable(action.getBooleanValue("discoverable", true) ? "Y" : "N");
-            // Agent 可执行白名单在 M5 权限评估后开放，发布索引默认 N（m0 权限矩阵：高风险默认关闭）
-            row.setExecutable("N");
-            actionRows.add(row);
 
             if (implementation != null) {
                 if (StringUtils.isNotBlank(implementation.getString("optApiId"))) {

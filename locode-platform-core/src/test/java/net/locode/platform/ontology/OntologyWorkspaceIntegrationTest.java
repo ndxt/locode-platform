@@ -10,6 +10,7 @@ import net.locode.platform.application.service.ApplicationDocumentWriteGuard;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.application.service.impl.ApplicationDocumentManagerImpl;
 import net.locode.platform.ontology.service.OntologyAccess;
+import net.locode.platform.ontology.service.OntologyDocumentStore;
 import net.locode.platform.ontology.service.OntologyDocumentWriteGuard;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,32 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class OntologyWorkspaceIntegrationTest {
+    @Test
+    void candidateQueryFiltersScopeBeforePagingAndUsesStableOrdering() {
+        var source = new DriverManagerDataSource("jdbc:h2:mem:ontology_page_" + UUID.randomUUID() + ";MODE=MySQL", "sa", "");
+        // Keep the database alive for all DAO calls in this test.
+        source.setUrl(source.getUrl() + ";DB_CLOSE_DELAY=-1");
+        var jdbc = new JdbcTemplate(source);
+        jdbc.execute("create table F_APPLICATION_DOCUMENT (DOC_ID varchar(32) primary key, APPLICATION_ID varchar(32), MODULE_ID varchar(32), DOC_TYPE varchar(32), DOC_NAME varchar(100), DOC_CONTENT longtext, IS_DELETED char(1) default 'F')");
+        for (String id : java.util.List.of("c", "a", "b", "d")) {
+            jdbc.update("insert into F_APPLICATION_DOCUMENT values (?, 'app', 'm', 'ontoCandidate', 'same', ?, 'F')",
+                    id, JSONObject.of("candidateId", id).toJSONString());
+        }
+        jdbc.execute("insert into F_APPLICATION_DOCUMENT values ('other-app', 'other', 'm', 'ontoCandidate', 'first', 'invalid JSON', 'F'),"
+                + "('other-module', 'app', 'other', 'ontoCandidate', 'first', 'invalid JSON', 'F'),"
+                + "('other-type', 'app', 'm', 'ontology', 'first', 'invalid JSON', 'F'),"
+                + "('deleted', 'app', 'm', 'ontoCandidate', 'first', 'invalid JSON', 'T')");
+        var store = new OntologyDocumentStore();
+        ReflectionTestUtils.setField(store, "documents", OntologyPersistenceIntegrationTest.dao(new ApplicationDocumentDao(), source));
+        assertEquals(4, store.countDocuments("app", "m", "ontoCandidate"));
+        var page = store.listDocumentPage("app", "m", "ontoCandidate", 1, 2);
+        assertEquals(java.util.List.of("b", "c"), page.stream().map(ApplicationDocument::getDocId).toList());
+        assertEquals("b", JSONObject.parseObject(page.get(0).getDocContent()).getString("candidateId"));
+        assertEquals(4, store.listDocumentJsons("app", "m", "ontoCandidate").size());
+        assertEquals("d", store.find("app", "m", "ontoCandidate", "d").getDocId());
+        jdbc.execute("drop all objects");
+    }
+
     @Test
     void fileAndDomainWritesShareIdentityFolderRevisionsAndRecycleTransaction() {
         var source = new DriverManagerDataSource("jdbc:h2:mem:ontology_workspace_" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1", "sa", "");

@@ -1,0 +1,28 @@
+{
+  "date": "2026-09-13",
+  "baseline": "78d78be44",
+  "businessSource": {
+    "backendAdded": 43,
+    "backendRemoved": 471,
+    "frontendAdded": 1,
+    "frontendRemoved": 1425,
+    "netRemoved": 1852
+  },
+  "backendCleanTest": {
+    "tests": 117,
+    "passed": 110,
+    "skipped": 7,
+    "failures": 0,
+    "errors": 0,
+    "selection": "Ontology*Test,Workspace*Test,ApplicationDocument*Test",
+    "snapshotRefresh": true
+  },
+  "allModulesCompile": "passed",
+  "frontendPluginTests": {
+    "passed": 1,
+    "failures": 0
+  },
+  "frontendPluginTypeCheck": "passed",
+  "frozenLockfileInstall": "passed",
+  "deployed": false
+}
