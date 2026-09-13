@@ -6,6 +6,7 @@ import {
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME,
   LOCODE_INTERNAL_TOOLS,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
@@ -132,6 +133,7 @@ export function createLocodeArtifactRuntimeTools(
             result.requiresConfirmation === false;
           if (
             definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
+            definition.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME ||
             (definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME &&
               isRecord(input) &&
               input.confirmWrite === true) ||

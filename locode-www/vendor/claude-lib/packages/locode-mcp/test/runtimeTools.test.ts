@@ -5,6 +5,7 @@ import {
   LOCODE_ID_GENERATE_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
@@ -22,6 +23,49 @@ test('browser runtime excludes filesystem-backed skill tools', () => {
   assert.equal(names.includes(LOCODE_SKILL_LIST_TOOL_NAME), false);
   assert.equal(names.includes(LOCODE_SKILL_READ_TOOL_NAME), false);
   assert.equal(names.includes(LOCODE_ID_GENERATE_TOOL_NAME), true);
+});
+
+test('file operation commit refreshes the host before a copied target is read', async () => {
+  let visibleCopy = false;
+  let failCommit = false;
+  let refreshes = 0;
+  const result = { status: 'completed', revision: '12', committed: [{ createdNodeIds: ['copy'] }] };
+  const tools = createLocodeArtifactRuntimeTools(
+    {
+      applicationId: 'app1',
+      commitFileOperationStage: async () => {
+        if (failCommit) throw new Error('stale stage');
+        return result;
+      },
+    } as never,
+    {
+      refreshWorkspace: async () => {
+        await Promise.resolve();
+        visibleCopy = true;
+        refreshes += 1;
+      },
+    },
+  );
+  const commit = tools.find((tool) => tool.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME)!;
+  const committed = await finishRuntimeDictionaryTool(
+    commit,
+    { stageId: 'copy-stage' },
+    'allow',
+    () => {},
+  );
+  assert.equal(committed.isError, undefined);
+  assert.equal(visibleCopy, true, 'The next edit delegation must see the copied target');
+  assert.deepEqual(JSON.parse(committed.content), result);
+  assert.equal(refreshes, 1);
+  failCommit = true;
+  const failed = await finishRuntimeDictionaryTool(
+    commit,
+    { stageId: 'stale-stage' },
+    'allow',
+    () => {},
+  );
+  assert.equal(failed.isError, true);
+  assert.equal(refreshes, 1, 'Failed commits must not masquerade as successful workspace changes');
 });
 
 test('all tool enum schemas declare an explicit type for strict providers', () => {
