@@ -1055,7 +1055,12 @@ function workOrderSchema(): RuntimeTool['inputSchema'] {
         required: ['fileId', 'moduleId', 'name', 'path', 'kind', 'mode', 'components'],
         additionalProperties: false,
       },
-      primaryKey: { type: 'string' },
+      primaryKey: {
+        type: 'string',
+        minLength: 1,
+        description:
+          'Required for list, form and detail pages, including read-only lists. Use the actual API/model record key, not a display row index. Other page kinds may omit it.',
+      },
       fields: {
         type: 'array',
         items: {
@@ -1123,6 +1128,13 @@ function workOrderSchema(): RuntimeTool['inputSchema'] {
       'referencedPages',
       'acceptanceCriteria',
     ],
+    if: {
+      properties: {
+        page: { properties: { kind: { enum: ['list', 'form', 'detail'] } }, required: ['kind'] },
+      },
+      required: ['page'],
+    },
+    then: { required: ['primaryKey'] },
     additionalProperties: false,
   };
 }
