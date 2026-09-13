@@ -143,3 +143,11 @@ Max 子任务 `agent_41c43e35-4065-4b0b-97f1-2004b77fea70` 的合法 body 节点
 Max `trace_94b93bfb-0ddb-4cd8-ad33-1c6330de3bcb` 已完成页面 `202dd10391fe03bcb10fbf` 的 submit、validate、diff、stage、commit 和后端读回；**仅保存链路通过，交互不通过**。子任务中断前产生的正文有未知 span；一次修复把请求体由含模板的 JSON 字符串改为整体对象表达式，但实际填写后仍从未同步的 state.rowValues 读取明细，捕获请求中产品/规格为空、数量缺失。方法入参的 values 顶层别名由当前运行时兼容支持，不将其误报为未定义；应按既有指引从已提交的 params.values.rowValues 收集当前可见行。已把真实交互证据反馈给原有页面 Agent 作局部修复。此处请求执行器仍为桩，不算真实保存业务或 P3 验收。
 
 Mini 使用 GLM-5 的独立尝试中，模型依据校验失败后自行删除 modelBasis，随后又删除 modelElementRef 继续委派。这不满足用户指定的模型输入要求，已中止该尝试并要求重新读取原模型文件、修正真实评审依据；不能计为本体增强成功。共享委派工具描述、过期评审错误和 locode-ontology 技能已明确纠错路径：重新读取所选草稿、保留依据，证据不可用则报告阻塞，不自动降级。无模型任务仍可正常省略依据。页面委派与模型校验54项回归及桥接层构建通过。后续仍需复验模型是否遵从指引；指引不是强制防绕过的安全机制。
+
+## 共享明细示例与备用模型（2026-09-13）
+
+发现 locode-page 的 editable-detail-table 示例与其增删行说明不一致：代码仍使用数组下标，且 condition 示例使用旧字段 when。已删除该固定下标路线，统一为稳定字符串 rowKey、Form 拥有可编辑值、当前行顺序白名单提交及 condition.if/else。示例净减少35行；没有增加油料专用生成器或改变平台运行时。
+
+直接抽取文档两个 JSON 片段组装页面，经共享静态校验所有类别通过；使用真实 ScenarioRuntimeView 与请求桩验证：空明细0请求，A/B/C输入11/22/33，删除B后保留11/33，新增D为空，必填不通过0请求，填44后只发送一次请求，details准确为item_1/11、item_3/33、item_4/44，无客户端行键和已删行。此为生成参考的可执行性验证，不冒充Agent生成结果或真实业务执行。原Max生成页和Mini模型闭环仍待完成。
+
+用户提供独立Kimi Coding服务，复用现有Anthropic适配器接入kimi/k3并保留Qwen默认。真实适配器文本探测正常结束，3100 /api/model/stream工具探测HTTP200，返回report_check与合法参数{"status":"ok"}，协议终态为tool_calls、malformedFrameCount=0。模型选项已列出kimi/k3。密钥仅在本地忽略环境文件中；完整技能、模型依据和工件委派仍须单独验收。
