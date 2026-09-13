@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 type RecordValue = Record<string, unknown>;
 const propertyTypes = [
@@ -100,11 +100,28 @@ export function ModelForm({
   value,
   onChange,
   readOnly,
+  reveal,
 }: {
   value: object;
   onChange: (value: object) => void;
   readOnly: boolean;
+  reveal?: { target: string; requestId: number } | undefined;
 }) {
+  const root = useRef<HTMLFieldSetElement>(null);
+  useEffect(() => {
+    if (!reveal) return;
+    const element = Array.from(
+      root.current?.querySelectorAll<HTMLElement>('[data-ontology-target]') ?? [],
+    ).find((element) => element.dataset.ontologyTarget === reveal.target);
+    if (!element) return;
+    let details = element.closest('details');
+    while (details) {
+      details.open = true;
+      details = details.parentElement?.closest('details') ?? null;
+    }
+    element.scrollIntoView?.({ block: 'center' });
+    element.focus();
+  }, [reveal]);
   if (
     !isRecord(value) ||
     value.$schema !== 'locode.business-ontology/v1' ||
@@ -127,7 +144,11 @@ export function ModelForm({
     onChange({ ...value, [collection]: items.map((item, i) => (i === index ? next : item)) });
   };
   return (
-    <fieldset disabled={readOnly} className="flex-1 min-h-0 overflow-auto space-y-4 border-0 p-1">
+    <fieldset
+      ref={root}
+      disabled={readOnly}
+      className="flex-1 min-h-0 overflow-auto space-y-4 border-0 p-1"
+    >
       <p className="text-sm text-text-secondary">
         维护业务含义与生成规则。已有 ID 保持稳定；语义 ID 改名、删除元素及高级规则请使用
         JSON，并完成后续校验。保存不代表批准或发布。
@@ -149,7 +170,13 @@ export function ModelForm({
               properties: properties.map((property, i) => (i === propertyIndex ? next : property)),
             });
           return (
-            <details key={`${index}:${item.id}`} open className="border rounded p-3 space-y-3">
+            <details
+              key={`${index}:${item.id}`}
+              open
+              tabIndex={-1}
+              data-ontology-target={`objects:${index}`}
+              className="border rounded p-3 space-y-3"
+            >
               <summary>
                 {String(item.displayName ?? item.id)} · {String(item.id)}
               </summary>
@@ -171,6 +198,8 @@ export function ModelForm({
                   key={`${propertyIndex}:${property.id}`}
                   className="border rounded p-2 grid grid-cols-2 gap-2"
                   aria-label={`属性 ${String(property.id)}`}
+                  tabIndex={-1}
+                  data-ontology-target={`objects:${index}:properties:${propertyIndex}`}
                 >
                   <legend>
                     {String(property.displayName ?? property.id)} · {String(property.id)}
@@ -329,6 +358,8 @@ export function ModelForm({
             key={`${index}:${link.id}`}
             className="border rounded p-3 grid grid-cols-2 gap-2"
             aria-label={`关系 ${String(link.id)}`}
+            tabIndex={-1}
+            data-ontology-target={`links:${index}`}
           >
             <legend>
               {String(link.displayName ?? link.id)} · {String(link.id)}

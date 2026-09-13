@@ -6,6 +6,8 @@ interface JsonDocumentEditorProps {
   content?: object | string | undefined;
   document?: CanvasRendererDocumentContext | undefined;
   readOnlyReason?: string | undefined;
+  /** A new request switches to the form without replacing content or history. */
+  formActivation?: number | undefined;
   renderForm?:
     | ((value: object, onChange: (value: object) => void, readOnly: boolean) => React.ReactNode)
     | undefined;
@@ -22,6 +24,7 @@ export function JsonDocumentEditor({
   document,
   readOnlyReason,
   renderForm,
+  formActivation,
 }: JsonDocumentEditorProps) {
   const serialized = typeof content === 'string' ? content : JSON.stringify(content ?? {}, null, 2);
   const [source, setSource] = useState(serialized);
@@ -30,6 +33,9 @@ export function JsonDocumentEditor({
   const history = useRef(new History(serialized, { maxSize: 100 }));
   const sourceRef = useRef(source);
   const lastEmitted = useRef(JSON.stringify(content));
+  useEffect(() => {
+    if (formActivation !== undefined) setView('form');
+  }, [formActivation]);
   useEffect(() => {
     if (JSON.stringify(content) === lastEmitted.current) return;
     lastEmitted.current = JSON.stringify(content);

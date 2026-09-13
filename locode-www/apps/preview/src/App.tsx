@@ -1891,6 +1891,12 @@ function PreviewShellAppContent({
       },
     ],
     commandHandlers: {
+      'workspace.refreshRemote': async () => {
+        if (appMode !== 'shell' || !runtimeProjectId)
+          throw new Error('当前模式不支持远端工作区同步');
+        await synchronizeExternalWorkspace({ requireRemote: true });
+        return { refreshed: true };
+      },
       'file.saveSchema': (payload) => {
         const activeTab = workspaceState.tabSnapshot.tabs.find(
           (tab) => tab.fileId === workspaceState.tabSnapshot.activeTabId,

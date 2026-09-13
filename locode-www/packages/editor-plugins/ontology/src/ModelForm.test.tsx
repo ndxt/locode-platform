@@ -8,6 +8,7 @@ import type {
   CanvasRendererRenderContext,
 } from '@shenbi/editor-plugin-api';
 import { createOntologyStudioPlugin } from './plugin';
+import { ModelForm } from './ModelForm';
 
 const model = {
   $schema: 'locode.business-ontology/v1',
@@ -85,6 +86,25 @@ function setup(readOnly = false, content: object | string = model) {
 }
 
 describe('model file form', () => {
+  it('opens and focuses a diagnostic target without modifying the document', () => {
+    const onChange = vi.fn();
+    const view = render(<ModelForm value={model} onChange={onChange} readOnly={false} />);
+    const details = view.container.querySelector('details')!;
+    details.open = false;
+    view.rerender(
+      <ModelForm
+        value={model}
+        onChange={onChange}
+        readOnly={false}
+        reveal={{ target: 'objects:0:properties:1', requestId: 1 }}
+      />,
+    );
+    expect(details.open).toBe(true);
+    expect((document.activeElement as HTMLElement).dataset.ontologyTarget).toBe(
+      'objects:0:properties:1',
+    );
+    expect(onChange).not.toHaveBeenCalled();
+  });
   it('offers canonical property types and retains incompatible precision until explicitly corrected', () => {
     const schema = JSON.parse(
       readFileSync(

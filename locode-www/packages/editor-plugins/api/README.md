@@ -35,6 +35,8 @@
 
 ## Accessor 风格
 
+在线 shell 宿主提供可选命令 `commands.execute('workspace.refreshRemote')`，无参数。成功返回 `{ refreshed: true }`，不支持远端同步或同步失败时抛错；调用方不得将空返回视为成功。该命令复用 workspace 增量同步和干净标签重载，保留脏标签，不强制覆盖工作副本。插件不应绕过命令访问私有 VFS；领域操作后仍须重新读取并校验正文及修订，命令成功不代表领域评审或发布成功。
+
 从包根导出的 `PluginContext` helper 现在只保留聚合 accessor，不再继续暴露零散字段级 helper。
 
 当前允许从 `@shenbi/editor-plugin-api` 根入口直接使用的 accessor：

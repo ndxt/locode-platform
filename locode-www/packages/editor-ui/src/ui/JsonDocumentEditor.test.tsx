@@ -72,6 +72,20 @@ it('shares history between form and JSON, preserves invalid drafts, and clears h
   expect(replaceDocument).toHaveBeenLastCalledWith({ name: 'original', rule: [1] });
   act(() => redo());
   expect(replaceDocument).toHaveBeenLastCalledWith({ name: 'changed', rule: [1] });
+  const changesBeforeReveal = replaceDocument.mock.calls.length;
+  view.rerender(
+    <JsonDocumentEditor
+      content={{ name: 'changed', rule: [1] }}
+      document={context}
+      renderForm={form}
+      formActivation={1}
+    />,
+  );
+  expect(screen.getByText('修改名称')).toBeInTheDocument();
+  expect(replaceDocument).toHaveBeenCalledTimes(changesBeforeReveal);
+  act(() => undo());
+  expect(replaceDocument).toHaveBeenLastCalledWith({ name: 'original', rule: [1] });
+  fireEvent.click(screen.getByRole('button', { name: 'JSON', exact: true }));
   view.rerender(
     <JsonDocumentEditor content={{ name: 'remote' }} document={context} renderForm={form} />,
   );

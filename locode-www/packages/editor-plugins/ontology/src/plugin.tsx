@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   defineEditorPlugin,
   type EditorPluginManifest,
@@ -16,16 +16,34 @@ function ModelEditor({
   environment,
 }: CanvasRendererRenderContext) {
   const [busy, setBusy] = useState(false);
+  const [reveal, setReveal] = useState<{ target: string; requestId: number }>();
+  const onReveal = useCallback(
+    (target: string) =>
+      setReveal((previous) => ({ target, requestId: (previous?.requestId ?? 0) + 1 })),
+    [],
+  );
+  const commands = environment?.pluginContext?.commands;
+  const refresh = useCallback(async () => {
+    const result = await commands?.execute?.('workspace.refreshRemote');
+    if (
+      !result ||
+      typeof result !== 'object' ||
+      !('refreshed' in result) ||
+      result.refreshed !== true
+    )
+      throw new Error('当前宿主未完成远端同步，请通过文件同步入口刷新后再校验');
+  }, [commands]);
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <JsonDocumentEditor
         content={content}
         document={document}
+        formActivation={reveal?.requestId}
         readOnlyReason={
           surface.readOnly ? '当前模型只读' : busy ? '正在核对后台草稿，请稍候' : undefined
         }
         renderForm={(value, onChange, readOnly) => (
-          <ModelForm value={value} onChange={onChange} readOnly={readOnly} />
+          <ModelForm value={value} onChange={onChange} readOnly={readOnly} reveal={reveal} />
         )}
       />
       <ModelReview
@@ -35,6 +53,8 @@ function ModelEditor({
         readOnly={Boolean(surface.readOnly)}
         backend={environment?.pluginContext?.backend}
         onBusy={setBusy}
+        onReveal={onReveal}
+        onRefresh={commands?.execute ? refresh : undefined}
       />
     </div>
   );

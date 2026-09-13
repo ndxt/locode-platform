@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { PluginBackendService } from '@shenbi/editor-plugin-api';
+import { diagnosticTarget } from './diagnostic-target';
 
 type Json = Record<string, unknown>;
 interface Diagnostic {
@@ -54,6 +55,8 @@ export function ModelReview({
   readOnly,
   backend,
   onBusy,
+  onReveal,
+  onRefresh,
 }: {
   content?: object | string | undefined;
   fileId?: string | undefined;
@@ -61,11 +64,16 @@ export function ModelReview({
   readOnly: boolean;
   backend?: PluginBackendService | undefined;
   onBusy: (busy: boolean) => void;
+  onReveal?: ((target: string) => void) | undefined;
+  onRefresh?: (() => Promise<void>) | undefined;
 }) {
   const [checkpoint, setCheckpoint] = useState<Checkpoint>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState<Json>();
+  const [comment, setComment] = useState('');
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [message, setMessage] = useState('');
   const requestId = useRef(0);
   const inFlight = useRef(false);
   const current = definitionOf(content);
@@ -85,6 +93,17 @@ export function ModelReview({
     isDirty === false,
   );
   const fresh = checkpoint?.stamp === stamp && checkpoint.backend === backend && ready && !receipt;
+  const staged = checkpoint?.definition['x-design-review'];
+  const canApprove =
+    fresh &&
+    record(staged) &&
+    staged.status === 'staged' &&
+    typeof staged.reviewId === 'string' &&
+    Boolean(staged.reviewId) &&
+    typeof staged.contentHash === 'string' &&
+    Boolean(staged.contentHash) &&
+    canonical(staged.draftRevisions) === canonical(checkpoint.revisions) &&
+    !checkpoint.diagnostics.some((item) => item.severity === 'error');
   const latest = useRef({ stamp, backend, isDirty });
   latest.current = { stamp, backend, isDirty };
   useEffect(() => {
@@ -93,6 +112,9 @@ export function ModelReview({
     setCheckpoint(undefined);
     setReceipt(undefined);
     setError('');
+    setComment('');
+    setAcknowledged(false);
+    setMessage('');
     setPending(false);
     onBusy(false);
     return () => {
@@ -100,7 +122,9 @@ export function ModelReview({
     };
   }, [stamp, backend, isDirty, onBusy]);
 
-  const run = async (stage: boolean) => {
+  const run = async (action: 'check' | 'stage' | 'approve' | 'refresh') => {
+    const stage = action === 'stage';
+    const approve = action === 'approve';
     if (
       !ready ||
       !backend ||
@@ -108,6 +132,13 @@ export function ModelReview({
       !moduleId ||
       !current ||
       inFlight.current ||
+      (action === 'refresh' && !onRefresh) ||
+      (approve &&
+        (!canApprove ||
+          readOnly ||
+          !acknowledged ||
+          !comment.trim() ||
+          comment.trim().length > 4000)) ||
       (stage &&
         (!fresh || readOnly || checkpoint.diagnostics.some((item) => item.severity === 'error')))
     )
@@ -124,22 +155,44 @@ export function ModelReview({
     setPending(true);
     onBusy(true);
     setError('');
-    if (!stage) setCheckpoint(undefined);
+    setMessage('');
+    if (action === 'check' || action === 'refresh') {
+      setCheckpoint(undefined);
+      setAcknowledged(false);
+      setComment('');
+    }
     try {
-      if (stage) {
-        const result = await backend.request<unknown>(`${base}/stage/${suffix}`, {
+      if (action === 'refresh') {
+        await onRefresh!();
+        if (active()) {
+          setReceipt(undefined);
+          setMessage('远端同步已完成，请重新校验当前文件。');
+        }
+        return;
+      }
+      if (stage || approve) {
+        const result = await backend.request<unknown>(`${base}/${action}/${suffix}`, {
           method: 'POST',
-          body: { expectedRevisions: checkpoint!.revisions },
+          body: approve
+            ? {
+                reviewId: (staged as Json).reviewId,
+                contentHash: (staged as Json).contentHash,
+                comment: comment.trim(),
+              }
+            : { expectedRevisions: checkpoint!.revisions },
         });
         if (!active()) return;
         if (
           !record(result) ||
-          result.status !== 'staged' ||
+          result.status !== (approve ? 'approved' : 'staged') ||
           typeof result.reviewId !== 'string' ||
           !result.reviewId ||
           typeof result.contentHash !== 'string' ||
           !result.contentHash ||
-          canonical(result.draftRevisions) !== canonical(checkpoint!.revisions)
+          canonical(result.draftRevisions) !== canonical(checkpoint!.revisions) ||
+          (approve &&
+            (result.reviewId !== (staged as Json).reviewId ||
+              result.contentHash !== (staged as Json).contentHash))
         )
           throw new Error('评审响应不完整；请刷新后台状态核实，不要重复提交');
         setReceipt(result);
@@ -223,7 +276,7 @@ export function ModelReview({
       if (active()) {
         setCheckpoint(undefined);
         setError(
-          (stage ? '评审提交未确认，请先刷新后台状态核实：' : '') +
+          (stage || approve ? '评审提交未确认，请先刷新后台状态核实：' : '') +
             (cause instanceof Error ? cause.message : '请求失败，请重试'),
         );
       }
@@ -247,7 +300,7 @@ export function ModelReview({
         </p>
       )}
       <div className="flex gap-3">
-        <button disabled={!ready || pending || Boolean(receipt)} onClick={() => void run(false)}>
+        <button disabled={!ready || pending || Boolean(receipt)} onClick={() => void run('check')}>
           {pending ? '处理中…' : '校验已保存草稿'}
         </button>
         <button
@@ -257,12 +310,18 @@ export function ModelReview({
             readOnly ||
             checkpoint?.diagnostics.some((item) => item.severity === 'error')
           }
-          onClick={() => void run(true)}
+          onClick={() => void run('stage')}
         >
           暂存设计评审
         </button>
+        {onRefresh && (
+          <button disabled={!ready || pending} onClick={() => void run('refresh')}>
+            同步远端模型
+          </button>
+        )}
       </div>
       {error && <p role="alert">{error}</p>}
+      {message && <p role="status">{message}</p>}
       {fresh && (
         <>
           <p role="status">
@@ -277,6 +336,23 @@ export function ModelReview({
                   {item.severity} · {item.code}
                 </strong>{' '}
                 <code>{item.path}</code>：{item.message}
+                {onReveal && (
+                  <button
+                    disabled={pending}
+                    onClick={() => {
+                      const target = diagnosticTarget(item.path, checkpoint.definition, current!);
+                      if (target) {
+                        setMessage('');
+                        onReveal(target);
+                      } else
+                        setMessage(
+                          '当前文件没有唯一对应的表单元素；请查看完整合并草稿中的其他分组或 JSON 规则。',
+                        );
+                    }}
+                  >
+                    定位
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -290,12 +366,43 @@ export function ModelReview({
               )}
             </pre>
           </details>
+          {canApprove && (
+            <fieldset disabled={readOnly || pending} className="space-y-2">
+              <legend>确认已暂存的设计评审</legend>
+              <p>
+                评审 {String(staged.reviewId)}；内容 {String(staged.contentHash)}
+              </p>
+              <label>
+                评审说明
+                <textarea
+                  value={comment}
+                  maxLength={4000}
+                  onChange={(event) => setComment(event.target.value)}
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={acknowledged}
+                  onChange={(event) => setAcknowledged(event.target.checked)}
+                />
+                我已核对本次完整草稿；此操作只确认设计评审，不确认推断业务事实、不授予业务执行权限。
+              </label>
+              <button
+                disabled={!acknowledged || !comment.trim() || comment.trim().length > 4000}
+                onClick={() => void run('approve')}
+              >
+                确认设计评审
+              </button>
+            </fieldset>
+          )}
         </>
       )}
       {receipt && (
         <div role="status">
-          评审已暂存：{String(receipt.reviewId)}
-          。后台修订已更新，请刷新或重开文件后继续；本地正文未被覆盖。
+          {receipt.status === 'approved' ? '评审已确认：' : '评审已暂存：'}
+          {String(receipt.reviewId)}
+          。后台修订已更新，请同步远端模型后继续；本地正文未被覆盖。此操作未发布模型。
           <details>
             <summary>评审回执</summary>
             <pre className="text-xs whitespace-pre-wrap">{JSON.stringify(receipt, null, 2)}</pre>

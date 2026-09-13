@@ -59,6 +59,111 @@ const check = () => fireEvent.click(screen.getByRole('button', { name: '校验�
 const stageButton = () => screen.getByRole('button', { name: '暂存设计评审' }) as HTMLButtonElement;
 
 describe('model review checkpoint', () => {
+  const staged = {
+    reviewId: 'saved-review',
+    contentHash: 'saved-hash',
+    status: 'staged',
+    draftRevisions: revisions,
+  };
+  function approvalSetup(response: unknown = { ...staged, status: 'approved' }, readOnly = false) {
+    const saved = { ...content, 'x-design-review': staged };
+    return setup(
+      backendWith({
+        '/app/document/server-doc': saved,
+        '/app/ontology/draft/app/sales': saved,
+        '/app/ontology/draft/approve/app/sales': response,
+      }),
+      { content: saved, readOnly },
+    );
+  }
+  it('requires an explicit explanation and acknowledgement and approves only the saved receipt', async () => {
+    const app = approvalSetup();
+    check();
+    const button = await screen.findByRole('button', { name: '确认设计评审' });
+    expect(button.matches(':disabled')).toBe(true);
+    fireEvent.change(screen.getByLabelText('评审说明'), {
+      target: { value: '  已核对需求和模型  ' },
+    });
+    expect(button.matches(':disabled')).toBe(true);
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(button);
+    await screen.findByText(/评审已确认：/);
+    expect(app.backend.request).toHaveBeenLastCalledWith('/app/ontology/draft/approve/app/sales', {
+      method: 'POST',
+      body: { reviewId: 'saved-review', contentHash: 'saved-hash', comment: '已核对需求和模型' },
+    });
+    expect(app.backend.request.mock.calls.some(([path]) => path.includes('/publish'))).toBe(false);
+  });
+  it.each([new Error('修订已变化'), { ...staged, status: 'approved', contentHash: 'other' }])(
+    'does not report approval for a failed or mismatched receipt',
+    async (response) => {
+      approvalSetup(response);
+      check();
+      await screen.findByRole('button', { name: '确认设计评审' });
+      fireEvent.change(screen.getByLabelText('评审说明'), { target: { value: '已核对' } });
+      fireEvent.click(screen.getByRole('checkbox'));
+      fireEvent.click(screen.getByRole('button', { name: '确认设计评审' }));
+      expect((await screen.findByRole('alert')).textContent).toContain('评审提交未确认');
+      expect(screen.queryByText(/评审已确认：/)).toBeNull();
+      expect(screen.queryByRole('button', { name: '确认设计评审' })).toBeNull();
+    },
+  );
+  it('disables approval in readonly mode and invalidates it after a local edit', async () => {
+    const app = approvalSetup(undefined, true);
+    check();
+    expect((await screen.findByLabelText('评审说明')).matches(':disabled')).toBe(true);
+    app.rerender(<ModelReview {...app.props} isDirty />);
+    expect(screen.queryByRole('button', { name: '确认设计评审' })).toBeNull();
+  });
+  it.each([false, true])(
+    'requires successful host refresh after staging, failure=%s',
+    async (fail) => {
+      const onRefresh = vi.fn(async () => {
+        if (fail) throw new Error('同步失败');
+      });
+      setup(backendWith(), { onRefresh });
+      check();
+      await waitFor(() => expect(stageButton().disabled).toBe(false));
+      fireEvent.click(stageButton());
+      await screen.findByText(/评审已暂存/);
+      fireEvent.click(screen.getByRole('button', { name: '同步远端模型' }));
+      if (fail) {
+        expect((await screen.findByRole('alert')).textContent).toContain('同步失败');
+        expect(screen.queryByText(/评审已暂存/)).not.toBeNull();
+      } else {
+        await screen.findByText(/远端同步已完成/);
+        expect(screen.queryByText(/评审已暂存/)).toBeNull();
+      }
+      expect(onRefresh).toHaveBeenCalledTimes(1);
+      expect(stageButton().disabled).toBe(true);
+    },
+  );
+  it('navigates only diagnostics that have a unique local form target', async () => {
+    const saved = { ...content, objects: [{ id: 'local' }] };
+    const onReveal = vi.fn();
+    setup(
+      backendWith({
+        '/app/document/server-doc': saved,
+        '/app/ontology/draft/app/sales': {
+          ...saved,
+          objects: [{ id: 'external' }, { id: 'local' }],
+        },
+        '/app/ontology/draft/validate/app/sales': [0, 1].map((index) => ({
+          severity: 'warning',
+          code: 'W',
+          path: `objects[${index}].name`,
+          message: '名称',
+        })),
+      }),
+      { content: saved, onReveal },
+    );
+    check();
+    const buttons = await screen.findAllByRole('button', { name: '定位' });
+    fireEvent.click(buttons[0]!);
+    expect(onReveal).not.toHaveBeenCalled();
+    fireEvent.click(buttons[1]!);
+    expect(onReveal).toHaveBeenCalledWith('objects:0');
+  });
   it('resolves the remote document through workspace, checks all group revisions and stages exactly that checkpoint', async () => {
     const app = setup(
       backendWith({
