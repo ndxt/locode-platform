@@ -1181,7 +1181,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
     description:
-      'Commit a previously staged Locode page/api/flow/react-page artifact batch after user confirmation. The saved drafts are published as formal runtime versions.',
+      'Commit a previously staged Locode page/api/flow/react-page artifact batch after user confirmation. This saves backend drafts and workspace files; it does not publish runtime versions. Use gateway_run with mode: draft to test an API draft.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1194,12 +1194,17 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_GATEWAY_RUN_TOOL_NAME,
     description:
-      'Run a published Locode Gateway API draft through /dde/run/{fileId} for representative request/response validation. In app runtime this asks for user confirmation.',
+      'Run a Locode Gateway API for representative request/response validation. Default mode published calls /dde/run/{fileId}; explicit mode draft calls /dde/runDraft/{fileId} without publishing and requires backend development permission. Both can mutate business data and ask for confirmation in app runtime. Draft tests do not prove published runtime permissions.',
     inputSchema: {
       type: 'object',
       properties: {
         fileId: { type: 'string' },
         method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+        mode: {
+          type: 'string',
+          enum: ['published', 'draft'],
+          description: 'Default published. Use draft after committing an unpublished API; draft supports GET, POST, PUT and DELETE.',
+        },
         query: { type: 'object' },
         body: {},
       },

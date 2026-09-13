@@ -54,8 +54,11 @@ document ids in model text.
     from raw ER files, screenshots, or file-search misses.
 14. Before staging or committing backend drafts, call `artifact_validate` and
     `artifact_diff` on the generated API JSON.
-15. After a confirmed commit of an API that can be safely exercised, call
-    `gateway_run` with a representative request to validate runtime input/output.
+15. Commit saves a backend draft; it does not publish a runtime version. After a confirmed commit
+    of an API authorized for testing, call `gateway_run` with `mode: "draft"` and a representative
+    request. Draft execution can write real data and requires development permission. Use the
+    default `published` mode only for an already published API; draft tests do not prove runtime
+    access permissions.
 16. Use complete examples only as final comparison anchors.
 17. Validate according to the Environment Rule.
 

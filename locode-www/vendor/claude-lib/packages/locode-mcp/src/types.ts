@@ -835,6 +835,7 @@ export interface LocodeDatabaseWriteResult {
 
 export interface LocodeGatewayRunInput {
   fileId: string;
+  mode?: 'published' | 'draft';
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
@@ -842,6 +843,7 @@ export interface LocodeGatewayRunInput {
 
 export interface LocodeGatewayRunResult {
   fileId: string;
+  mode?: 'published' | 'draft';
   method: string;
   status: number;
   data: unknown;

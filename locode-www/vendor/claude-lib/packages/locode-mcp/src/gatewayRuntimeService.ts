@@ -8,7 +8,12 @@ export class LocodeGatewayRuntimeService {
   async run(input: LocodeGatewayRunInput): Promise<LocodeGatewayRunResult> {
     const fileId = normalizeString(input.fileId);
     if (!fileId) throw new Error('fileId is required.');
+    const mode = input.mode ?? 'published';
+    if (mode !== 'published' && mode !== 'draft')
+      throw new Error('mode must be published or draft.');
     const method = normalizeMethod(input.method);
+    if (mode === 'draft' && method === 'PATCH')
+      throw new Error('Draft execution does not support PATCH.');
     const startedAt = Date.now();
     const requestOptions = {
       method,
@@ -19,9 +24,13 @@ export class LocodeGatewayRuntimeService {
     };
 
     try {
-      const data = await this.client.request<unknown>(`/dde/run/${fileId}`, requestOptions);
+      const data = await this.client.request<unknown>(
+        `/dde/${mode === 'draft' ? 'runDraft' : 'run'}/${fileId}`,
+        requestOptions,
+      );
       return {
         fileId,
+        mode,
         method,
         status: 200,
         data,
@@ -30,6 +39,7 @@ export class LocodeGatewayRuntimeService {
     } catch (error) {
       return {
         fileId,
+        mode,
         method,
         status: error instanceof LocodeBackendError && error.status ? error.status : 500,
         data: error instanceof LocodeBackendError ? error.payload : undefined,

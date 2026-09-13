@@ -14,6 +14,8 @@ import {
   LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
+  LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
+  LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
@@ -268,7 +270,7 @@ function runtimeInputSchema(
 }
 
 function locodeToolEffects(name: string): NonNullable<RuntimeTool['effects']> {
-  const pathRead = supportsWorkspaceArtifactPaths(name);
+  const pathRead = supportsWorkspaceArtifactPaths(name) || supportsWorkspaceApiReference(name);
   const externalWrite =
     name === LOCODE_ARTIFACT_STAGE_TOOL_NAME ||
     name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
@@ -294,6 +296,27 @@ async function hydrateRuntimeArtifactsFromPaths(
   currentDirectory: string,
   trustedReactPageCodeUseCase: LocodeReactPageCodeUseCase | undefined,
 ): Promise<unknown> {
+  if (
+    supportsWorkspaceApiReference(name) &&
+    isRecord(input) &&
+    !input.fileId &&
+    typeof input.path === 'string'
+  ) {
+    if (!workspace) throw new Error('Workspace service is required when API paths are used.');
+    const resolved = await workspace.resolvePath(input.path, currentDirectory);
+    const path = workspaceRelativeArtifactPath(workspace.cwd(), resolved);
+    const file = await workspace.readTextWithMetadata(resolved);
+    if (!file.exists) throw new Error('Workspace artifact does not exist: ' + input.path);
+    const artifact = runtimeArtifactFromFile(path, file.content, undefined, undefined);
+    if (
+      artifact.fileType !== 'api' ||
+      typeof artifact.fileId !== 'string' ||
+      !artifact.fileId.trim()
+    ) {
+      throw new Error('API test paths require an API document with a saved id.');
+    }
+    return { ...input, fileId: artifact.fileId.trim() };
+  }
   if (!supportsWorkspaceArtifactPaths(name)) {
     return input;
   }
@@ -327,16 +350,10 @@ async function hydrateRuntimeArtifactsFromPaths(
     const resolved = await workspace.resolvePath(path, currentDirectory);
     const file = await workspace.readTextWithMetadata(resolved);
     if (!file.exists) throw new Error(`Workspace artifact does not exist: ${path}`);
-    const root = workspace.cwd().replace(/\\/g, '/').replace(/\/+$/, '');
-    const normalizedPath = resolved.replace(/\\/g, '/');
-    const prefix = root + '/';
-    const inWorkspace = /^[A-Za-z]:\//.test(root)
-      ? normalizedPath.toLowerCase().startsWith(prefix.toLowerCase())
-      : normalizedPath.startsWith(prefix);
-    if (!inWorkspace) throw new Error('Artifact path is outside the workspace root.');
+    const projectPath = workspaceRelativeArtifactPath(workspace.cwd(), resolved);
     artifacts.push(
       runtimeArtifactFromFile(
-        normalizedPath.slice(prefix.length),
+        projectPath,
         file.content,
         entry.codePageUseCase,
         trustedReactPageCodeUseCase,
@@ -478,4 +495,22 @@ function errorToMessage(error: unknown): string {
 
 async function* noToolEvents(shouldYield = false): AsyncGenerator<never, void> {
   if (shouldYield) yield undefined as never;
+}
+
+function supportsWorkspaceApiReference(name: string): boolean {
+  return [
+    LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
+    LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
+  ].includes(name);
+}
+
+function workspaceRelativeArtifactPath(workspaceRoot: string, resolved: string): string {
+  const root = workspaceRoot.replace(/\\/g, '/').replace(/\/+$/, '');
+  const normalizedPath = resolved.replace(/\\/g, '/');
+  const prefix = root + '/';
+  const inWorkspace = /^[A-Za-z]:\//.test(root)
+    ? normalizedPath.toLowerCase().startsWith(prefix.toLowerCase())
+    : normalizedPath.startsWith(prefix);
+  if (!inWorkspace) throw new Error('Artifact path is outside the workspace root.');
+  return normalizedPath.slice(prefix.length);
 }

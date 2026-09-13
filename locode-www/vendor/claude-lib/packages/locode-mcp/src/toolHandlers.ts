@@ -882,8 +882,12 @@ async function executeLocodeArtifactToolInternal(
     if (typeof parsed.fileId !== 'string' || !parsed.fileId.trim()) {
       throw new Error('fileId is required.');
     }
+    if (parsed.mode !== undefined && parsed.mode !== 'published' && parsed.mode !== 'draft') {
+      throw new Error('mode must be published or draft.');
+    }
     return await service.runGateway({
       fileId: parsed.fileId.trim(),
+      ...(parsed.mode !== undefined ? { mode: parsed.mode } : {}),
       ...(typeof parsed.method === 'string' ? { method: parsed.method } : {}),
       ...(isRecord(parsed.query) ? { query: parsed.query } : {}),
       ...(Object.prototype.hasOwnProperty.call(parsed, 'body') ? { body: parsed.body } : {}),
