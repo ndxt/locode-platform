@@ -319,3 +319,11 @@ Mini先前为检查创建的临时副本 `_temp_check`（b78ee2dc2ca1426ea895159
 普通表 `p2_plain_compat` 已创建为未发布草稿，ID `zB53w0A9R8SpNVeOlAdkjQ`。真实Mini任务使用现有db_read_context按名称、ID、tableKey均无法读到：共用MCP实现此前只列运行元数据，未列表结构草稿。没有通过发布DDL绕过问题，也未从已发布字段重建草稿。
 
 修复同一个read_context：按资源合并元数据/草稿索引，按ID或名称关联，列表不加载所有草稿正文，仅选定表读取完整draftColumns；运行columns保持metadata优先，提供columnsSource及metadataTableId/draftTableId区别。元数据数据访问仍只接受真实metadata身份，草稿不能作为运行绑定；草稿访问拒绝直接返回失败，不伪装空结果。复现3项先失败，修复后连同既有工件服务共63项通过，MCP构建通过；真实继续编辑和保存待复验。
+
+### 普通表局部修改与自审业务分支复验（2026-09-14）
+
+Mini trace `trace_57b749e3-d043-40b2-be98-afc03bc7ca47` 已完成普通表草稿读取、完整字段保存和重读。独立调用共用服务，逐字段比较前后 draftColumns：仅 note 的 fieldLabelName/columnComment 从“备注”改为“补充说明”，主键、类型、长度、精度、可空性、顺序及另一列保持不变。仍只有草稿身份，未发布 DDL。证据：`p2-plain-db-context-before.json`、`p2-plain-db-context-after.json`。
+
+P3 自审前置复验另用新建隔离单据 `33fa25f6baa449eb838f43afdaccdf9b`，由 UserA 正常保存/提交后，管理员仅临时把该记录申请人改为已有审批权限的 UserB。UserB 对真实待办分别调用通过和驳回 API，均返回业务码701“业务记录不可办理或禁止自审”，不是权限403；两次后单据全文和任务列表均未改变。finally 已恢复原申请人并深比较确认原记录恢复，角色和流程定义未改。此构造用于隔离验证业务守卫，不冒充正常业务创建了一张自审流程。
+
+可复跑：`node document/model-design/scripts/ontology-purpose-self-review-acceptance.mjs`。每轮新增并保留一张待审核测试单据，临时所有者修改在 finally 恢复；时间戳报告和 latest 报告保存在 core target，失败时保留错误与恢复结果。该结果补充已有角色拒绝测试，完整办理界面和有/无模型收益对照仍待完成。
