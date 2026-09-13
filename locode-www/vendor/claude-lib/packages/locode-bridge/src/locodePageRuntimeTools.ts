@@ -544,10 +544,14 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
             type: { const: 'page' },
             body: { anyOf: [{ type: 'object' }, { type: 'array', items: { type: 'object' } }] },
             viewport: { type: 'object', description: 'Page viewport configuration.' },
-            state: { type: 'object', description: 'Named StateFieldDef entries with type and value.' },
+            state: {
+              type: 'object',
+              description: 'Named StateFieldDef entries with type and default.',
+            },
             methods: {
               type: 'object',
-              description: 'Named MethodDef entries. Include every method called by the page.',
+              description:
+                'Named MethodDef entries with a body ActionChain. Include every method called by the page.',
             },
             computed: { type: 'object', description: 'Named computed values used by bindings.' },
             params: { type: 'object' },

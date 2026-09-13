@@ -421,8 +421,8 @@ describe('Locode page writer agent', () => {
       type: 'page',
       body: [{ component: 'Container', id: 'root', children: [] }],
       viewport: { mode: 'content', widthMode: 'fluid' },
-      state: { count: { type: 'number', value: 0 } },
-      methods: { save: { actions: [] } },
+      state: { count: { type: 'number', default: 0 } },
+      methods: { save: { body: [] } },
     };
     const execution = await runToolWithEvents(
       submit,
@@ -502,27 +502,39 @@ describe('Locode page writer agent', () => {
     reject({ path: '/workspace/账号.page.json', page: basePage });
     expect(() =>
       admitRuntimeToolCall(
-        { id: 'valid-submit', name: LOCODE_PAGE_SUBMIT_TOOL_NAME, input: { page: { ...basePage, body: [{ component: 'Container' }] } } },
+        {
+          id: 'valid-submit',
+          name: LOCODE_PAGE_SUBMIT_TOOL_NAME,
+          input: { page: { ...basePage, body: [{ component: 'Container' }] } },
+        },
         [submit],
       ),
     ).not.toThrow();
   });
 
-  it.each(['list', 'form', 'detail', 'dashboard', 'workbench', 'custom'] as const)('checks %s record identity during input admission', (kind) => {
-    const delegate = createLocodePageRuntimeToolFactory().createTools(undefined)
-      .find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
-    const order = pageWorkOrder();
-    order.page.kind = kind;
-    delete order.primaryKey;
-    const admit = () => admitRuntimeToolCall({ id: 'identity-check', name: delegate.name, input: { work_order: order } }, [delegate]);
-    if (['list', 'form', 'detail'].includes(kind)) {
-      expect(admit).toThrowError(expect.objectContaining({ code: 'TOOL_INPUT_SCHEMA_INVALID' }));
-    } else {
+  it.each(['list', 'form', 'detail', 'dashboard', 'workbench', 'custom'] as const)(
+    'checks %s record identity during input admission',
+    (kind) => {
+      const delegate = createLocodePageRuntimeToolFactory()
+        .createTools(undefined)
+        .find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
+      const order = pageWorkOrder();
+      order.page.kind = kind;
+      delete order.primaryKey;
+      const admit = () =>
+        admitRuntimeToolCall(
+          { id: 'identity-check', name: delegate.name, input: { work_order: order } },
+          [delegate],
+        );
+      if (['list', 'form', 'detail'].includes(kind)) {
+        expect(admit).toThrowError(expect.objectContaining({ code: 'TOOL_INPUT_SCHEMA_INVALID' }));
+      } else {
+        expect(admit).not.toThrow();
+      }
+      order.primaryKey = 'itemId';
       expect(admit).not.toThrow();
-    }
-    order.primaryKey = 'itemId';
-    expect(admit).not.toThrow();
-  });
+    },
+  );
 
   it('reads only the bound edit target once and rejects target reads in create mode', async () => {
     const factory = createLocodePageRuntimeToolFactory();
