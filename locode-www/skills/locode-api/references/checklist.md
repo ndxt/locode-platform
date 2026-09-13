@@ -48,6 +48,8 @@ Use this checklist before finalizing Gateway API JSON.
   `config.sessionData`.
 - Mutating APIs, including create, update, delete, SQL write, and inventory deduction, set
   `meta.exitWhenError: true` unless the user explicitly requested best-effort continuation.
+- Atomic writes also set `meta.transactionErrorPolicy: "rollbackOnError"`; an error response
+  alone is not rollback evidence. Any intentionally partial commit has an explicit reason.
 - Single-table metadata `query`/`update` APIs have a corresponding `locode-db` metadata table.
 - Simple dictionary/user/unit metadata responses retain the code and expose the normalized
   `reference.displayPropertyName` (normally `*Desc`); Swagger marks display fields read-only and

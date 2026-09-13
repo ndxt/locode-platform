@@ -2,6 +2,42 @@ import { describe, expect, it } from 'vitest';
 import { validatePageStaticDocument } from './static-validation';
 import type { PageSchema } from '../../types';
 
+describe('node visibility directives', () => {
+  const page = (render: Record<string, unknown>) => ({
+    id: 'list',
+    name: 'List',
+    body: { id: 'table', component: 'Table', props: { columns: [{ key: 'actions', render }] } },
+  });
+  it('rejects the ignored visible field in a table row action', () => {
+    const result = validatePageStaticDocument(
+      page({ id: 'submit', component: 'Button', visible: "{{ record.reviewState === 'draft' }}" }),
+      { checks: ['schema'] },
+    );
+    expect(result.ok).toBe(false);
+    expect(result.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ruleId: 'node-visible-unsupported',
+          nodeId: 'submit',
+        }),
+      ]),
+    );
+  });
+  it('preserves if/show directives and component props.visible', () => {
+    const result = validatePageStaticDocument(
+      page({
+        id: 'submit',
+        component: 'Button',
+        if: false,
+        show: false,
+        props: { visible: false },
+      }),
+      { checks: ['schema'] },
+    );
+    expect(result.ok).toBe(true);
+  });
+});
+
 describe('page method shape', () => {
   const page = { id: 'form', name: 'Form', body: { id: 'root', component: 'Container' } };
   it.each([[], null, { save: [] }, { save: {} }, { save: { body: {} } }])(
@@ -82,7 +118,9 @@ describe('page executable action contracts', () => {
     const result = validatePageStaticDocument(
       {
         ...page,
-        methods: { search: { body: [{ type: 'callMethod', name: 'query', args: ['{{ event }}'] }] } },
+        methods: {
+          search: { body: [{ type: 'callMethod', name: 'query', args: ['{{ event }}'] }] },
+        },
       },
       { checks: ['schema'] },
     );

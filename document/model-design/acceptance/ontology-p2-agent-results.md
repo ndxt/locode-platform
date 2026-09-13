@@ -277,3 +277,23 @@ Mini真实恢复trace `trace_a6d1dce4-ae0f-4d50-ae5d-9430c7b33a80` 完成四工�
 用途查询页复制已返回真实ID `c5dc1dc94ea745eaa3cea0383e7184c0`、修订62，随后专用页面委派却报目标不存在。复制工具直接提交后台，但内嵌运行工具仅在普通artifact commit等分支调用refreshWorkspace，遗漏file_operation commit；远程文件读取与本地委派快照因此不一致。补齐这一既有刷新回调并等待完成后再返回，不更改文件组织协议、不重复创建副本。
 
 回归先复现“复制提交返回后目标仍不可见”，修复后文件/工件工具82项测试、MCP构建和Shell类型检查通过；提交失败不触发成功刷新。服务在两个Agent操作暂停后更新，后续继续原查询页及回滚探针副本，不把刷新或复制本身计为页面生成成功。
+
+### 用途查询真实用户验证（2026-09-14）
+
+Max/Kimi生成查询API `b1a109e628c7`，workspace修订61，发布后仅授予申请人角色执行。UserA实际HTTP查询返回自己的通过、驳回两张用途验收单；加入伪造的applicantId参数仍返回完全相同的结果，不包含codefan创建的单据。空日期和倒置日期均返回业务错误701。查询使用会话身份、绑定参数、申请时间区间及固定50行上限，未开放任意用户筛选。
+
+独立验证脚本最初把LocodeApiError的业务码错读为code；真实响应实际保存在status。保留初始失败报告，修正断言后对同一份原始响应重新核对通过，没有重发写请求或改动API来迎合测试。证据：core target中的p2-purpose-query-user-check.json及其assertion-failure副本。
+
+此处只证明查询API及用户隔离。查询增量页 `c5dc1dc94ea745eaa3cea0383e7184c0` 仍由现有页面writer生成；缺少primaryKey的调用被准入拒绝，未执行工具。补全工作单后已进入真实子任务，页面提交、交互与修改保留尚待验证，P2状态不因此提前完成。
+
+### 保存后错误回滚：真实失败样本（2026-09-14）
+
+Mini通过普通API局部编辑生成未发布探针 `60a4b0599c6342388055b6888923fde3`（修订64），保持保存节点、校验及连线，仅将保存后的终点改为701/P3_EXPECTED_ROLLBACK_AFTER_SAVE。独立HTTP执行确实到达该出口，但H2主表/明细计数由6/9变为7/10，因此**失败**。原保存API及副本未设置transactionErrorPolicy，平台按既有commitPartial策略提交；exitWhenError=true不能代替该策略。审批三API已显式配置rollbackOnError，本次不改变平台默认语义。
+
+失败记录和时间戳报告保留在core target；不清理数据掩盖失败。已要求原Mini只为保存API及探针补充meta.transactionErrorPolicy=rollbackOnError，随后重新校验、提交、独立重跑。新增可复跑脚本 `document/model-design/scripts/ontology-purpose-rollback-acceptance.mjs` 检查实际节点保持、策略、预期错误和物理行数；本条记录时修复与复验仍未完成。
+
+### 共用生成契约修正（2026-09-14）
+
+用途查询页writer子任务 `agent_16e7cc9f-b64a-4674-afcc-a31091e0f142` 生成并提交页面修订66（stage `locode-stage-mu08s27s-5daad41491e9b8`）。真实UserA渲染可查到用途、通过/驳回状态，原查询列保留，但终态仍显示提交按钮：生成稿在节点顶层使用了运行时不支持的visible。保留失败候选与交互报告，尚不算页面通过。
+
+复现发现共享静态校验还漏遍历props.columns中的render/editRender。现按运行时优先级读取直接columns或props.columns，复用已有遍历和校验；节点顶层visible明确报错并提示if/show，组件props.visible仍保留。真实失败形状的回归先失败、修复后通过。相关Schema测试24、MCP工件服务60、技能包13项通过，Schema类型检查及构建通过。生成指引同步说明条件渲染和原子写入的rollbackOnError策略；尚未把这一修复当作目标工件已重生成或回滚复验通过。

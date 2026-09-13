@@ -28,6 +28,11 @@ unique within the whole page document. This includes nodes nested under `Table.c
 `Table.columns[].editRender`, `dialogs`, `slots`, and prop-node content. Duplicate or missing ids
 can cause editor selection ambiguity and React list key warnings.
 
+Use node-level `if` for conditional rendering or `show` to hide a mounted node. A node-level
+`visible` field is not a runtime directive. For example, a draft-only row action uses
+`"if": "{{ record.reviewState === 'draft' }}"` on its rendered node. Component-specific
+`props.visible` is a separate component property and does not replace these directives.
+
 ## Action Basics
 
 - Use `setState` to update local state.

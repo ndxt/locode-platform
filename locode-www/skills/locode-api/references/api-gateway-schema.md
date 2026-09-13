@@ -25,6 +25,12 @@ An API document is a JSON object:
 - `exitWhenError: true` stops the flow only after a node returns an error response or throws an
   exception that is treated as an error. It does not convert a `check` node's failed-row output into
   an error by itself.
+- For atomic business writes, also set `meta.transactionErrorPolicy: "rollbackOnError"`.
+  `exitWhenError` alone does not roll back a normal `end` node returning `resultType: "error"`.
+  Omitting the transaction policy uses the platform's `commitPartial` default. Preserve an
+  explicitly intended partial/batch commit policy; do not claim rollback across independently
+  committed resources, external services, or explicit commit nodes. Verify failure after a write
+  by checking persisted data, not only the returned error code.
 
 ## Required Nodes
 

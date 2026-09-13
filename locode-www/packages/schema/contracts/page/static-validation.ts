@@ -134,10 +134,13 @@ export function collectPageStaticNodes(document: unknown): PageStaticNodeRef[] {
         walk(slotValue, `${path}.slots.${slotName}`);
       }
     }
-    if (Array.isArray(node.columns)) {
-      node.columns.forEach((column, index) => {
-        walk(column.render, `${path}.columns[${index}].render`);
-        walk(column.editRender, `${path}.columns[${index}].editRender`);
+    const columns = node.columns?.length ? node.columns : node.props?.columns;
+    const columnsPath = node.columns?.length ? `${path}.columns` : `${path}.props.columns`;
+    if (Array.isArray(columns)) {
+      columns.forEach((column, index) => {
+        if (!isRecord(column)) return;
+        walk(column.render, `${columnsPath}[${index}].render`);
+        walk(column.editRender, `${columnsPath}[${index}].editRender`);
       });
     }
     if (isRecord(node.errorBoundary)) {
@@ -210,6 +213,16 @@ function validateSchema(
 
   const idToPath = new Map<string, string>();
   for (const { node, path } of nodes) {
+    if (Object.prototype.hasOwnProperty.call(node, 'visible')) {
+      addIssue(issues, {
+        ruleId: 'node-visible-unsupported',
+        category: 'schema',
+        message: '节点 visible 不控制显示；条件渲染使用 if，保留挂载的显隐使用 show',
+        target: `${path}.visible`,
+        nodeId: node.id,
+        actual: node.visible,
+      });
+    }
     if (!node.id) continue;
     const previous = idToPath.get(node.id);
     if (previous) {
