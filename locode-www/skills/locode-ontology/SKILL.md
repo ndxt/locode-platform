@@ -15,11 +15,18 @@ publication. Validate bindings when supplied. Model publication is not execution
 
 ## Discover before generating
 
-1. Read current application/module context and existing artifacts. Use `ontology_scope` to obtain the published storage `ontologyId`; never infer it from a table name or copy another application's identifier. In Preview the current route supplies the module when available; otherwise pass `moduleId` explicitly.
+1. Read current application/module context and existing artifacts. For design work, read the selected ontology document by its actual file ID and follow its requirement/source references; preserve its draft revision and review evidence. An unpublished model can guide design. For published definition discovery, use `ontology_scope` to obtain the storage `ontologyId`; never infer it from a table name or copy another application's identifier. In Preview the current route supplies the module when available; otherwise pass `moduleId` explicitly.
 2. Inspect available tool schemas. Use `ontology_summary` with the business keyword, then `ontology_full` for a selected object and `ontology_neighborhood` only for needed relationships. Use `ontology_schema` when generating or validating definitions. Use the advertised parameter limits rather than a copied parameter table.
 3. Keep the returned `ontologyId`, `version`, `sourceVersion`, and truncation indication with the generation evidence. Confirm that scope discovery and detailed context report the same version before generating. A truncated or denied response does not prove an object is absent. Refine the query; never bypass the filter through direct database reads.
 4. Reuse the approved object identity, property meaning and action contract when proposing API/DB/Page/Flow changes. Definition discovery grants neither business data access nor action execution.
 5. For draft review use `ontology_validate` and `ontology_drift` within the current application/module. Their diagnostics are draft evidence, not a published contract. Never mark inferred items verified solely to clear warnings.
+
+## Compare against the agreed scope
+
+- Every required change needs a confirmed requirement/model rule, the affected artifact and property/node, and an observed mismatch. Separate verified gaps, checks still pending, and optional improvements.
+- Check each artifact's purpose. A master-record query page need not show every detail property; inspect an existing detail/form artifact before claiming it is missing or proposing another one.
+- A fixed business value does not by itself require a non-null database column. Compare the actual write contract and confirmed model constraints; do not silently strengthen required fields or other rules.
+- Preserve existing IDs and unrelated manual layout/labels. A rule already implemented should be reused. If evidence is missing or access is denied, report it as unverified rather than absent.
 
 ## Read only what the task needs
 
