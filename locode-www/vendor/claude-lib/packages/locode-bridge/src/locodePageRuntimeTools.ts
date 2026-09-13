@@ -945,6 +945,7 @@ function buildContextDelivery(
 }
 
 function contextResourceBudget(uri: string): number {
+  if (uri.endsWith('/form-submit.md')) return 1_400;
   if (uri.endsWith('/editable-detail-table.md')) return 1_600;
   if (uri.endsWith('/page-schema.md')) return 2_800;
   if (uri.endsWith('/page-patterns.md')) return 1_000;

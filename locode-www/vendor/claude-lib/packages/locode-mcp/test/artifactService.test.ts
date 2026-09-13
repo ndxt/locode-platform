@@ -4213,7 +4213,7 @@ test('LocodeArtifactService validates cross-artifact page and Gateway references
     },
     methods: {
       load: {
-        actions: [{ type: 'callGateway', gatewayFileId: 'api-post', method: 'GET' }],
+        body: [{ type: 'callGateway', gatewayFileId: 'api-post', method: 'GET' }],
       },
     },
   };
@@ -4243,7 +4243,7 @@ test('LocodeArtifactService validates cross-artifact page and Gateway references
         },
         methods: {
           load: {
-            actions: [{ type: 'callGateway', gatewayFileId: 'api-post', method: 'POST' }],
+            body: [{ type: 'callGateway', gatewayFileId: 'api-post', method: 'POST' }],
           },
         },
       },
@@ -5481,7 +5481,7 @@ test('Locode page test tools read context, validate static checks, and save page
     ],
     methods: {
       query: {
-        actions: [
+        body: [
           {
             type: 'callGateway',
             gatewayFileId: 'api-list',

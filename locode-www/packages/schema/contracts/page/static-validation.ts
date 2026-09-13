@@ -185,6 +185,28 @@ function validateSchema(
     });
   }
 
+  if (document.methods !== undefined) {
+    if (!isRecord(document.methods)) {
+      addIssue(issues, {
+        ruleId: 'page-methods-invalid',
+        category: 'schema',
+        target: 'methods',
+        message: '页面 methods 必须是按方法名组织的对象',
+      });
+    } else {
+      for (const [name, method] of Object.entries(document.methods)) {
+        if (!isRecord(method) || !Array.isArray(method.body)) {
+          addIssue(issues, {
+            ruleId: 'page-method-body-invalid',
+            category: 'schema',
+            target: `methods.${name}.body`,
+            message: `方法 ${name} 必须使用 { params?, body: ActionChain }，其中 body 为动作数组，不能直接把方法定义为数组`,
+          });
+        }
+      }
+    }
+  }
+
   const idToPath = new Map<string, string>();
   for (const { node, path } of nodes) {
     if (!node.id) continue;

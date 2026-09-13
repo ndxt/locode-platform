@@ -2,6 +2,27 @@ import { describe, expect, it } from 'vitest';
 import { validatePageStaticDocument } from './static-validation';
 import type { PageSchema } from '../../types';
 
+describe('page method shape', () => {
+  const page = { id: 'form', name: 'Form', body: { id: 'root', component: 'Container' } };
+  it.each([[], null, { save: [] }, { save: {} }, { save: { body: {} } }])(
+    'rejects malformed methods without silently passing static validation: %j',
+    (methods) => {
+      const result = validatePageStaticDocument({ ...page, methods }, { checks: ['schema'] });
+      expect(result.ok).toBe(false);
+      expect(result.issues.some((issue) => issue.ruleId.startsWith('page-method'))).toBe(true);
+    },
+  );
+  it('accepts absent methods and canonical empty action bodies', () => {
+    expect(validatePageStaticDocument(page, { checks: ['schema'] }).ok).toBe(true);
+    expect(
+      validatePageStaticDocument(
+        { ...page, methods: { save: { params: ['values'], body: [] } } },
+        { checks: ['schema'] },
+      ).ok,
+    ).toBe(true);
+  });
+});
+
 const validListPage: PageSchema = {
   id: 'page-list',
   name: '采购批次列表',

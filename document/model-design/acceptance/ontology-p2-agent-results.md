@@ -97,3 +97,7 @@ Max 真实尝试 trace_5039beff-5885-44dc-82bb-d49aae3389e2 在读完模型/API 
 后续真实复验发现页面子 Agent 虽已完成 submit，但 validate 返回 LOCODE_SKILL_REQUIRED：子会话未加载 locode、locode-application-map、locode-page、locode-page-theme，而其工具白名单缺少 Skill。该尝试不算验收通过；保存的正文快照存在组件 ID 缺失等问题，未通过阶段提交验收。现已补齐子 Agent 的 Skill 入口及工作顺序，技能就绪错误先补加载后复验，不重写页面规避。修改后55项定向测试与桥接层构建、Shell类型检查通过。
 
 Mini 首轮只读 trace_84d0e6a0-b573-4711-b1d5-4068f8c7eb81 未调用本体 Skill，并从文件名搜索推断工件缺失、将已确认隔离约定重新列为问题，结论不通过。已在 Mini 入口补充平台文件ID定位与技能使用原则；不能将重试后的改善冒充首轮正确率。后续独立会话复验继续进行。
+
+Mini 第二轮 trace_8da47fef-4396-472f-9457-6a0ae19967a2 已调用真实平台文件工具，但仍未主动加载本体 Skill，继续将未绑定推断为 API 缺失，并把审核约束错误要求到保存接口；仍不通过。显式要求按本体 Skill 复核后，trace_485bd07e-dd7a-45ad-b9f9-62a77a6e03e6 实际读取模型与5个API，撤回 query/submit/approve/reject 不存在、自审应由保存接口执行等错误，保留未读取页面/流程为“本轮未证实”，不再把 FIFO/库存扣减排除项当缺口。这只证明指导后的真实只读链路可用，不代表自主首次生成质量已通过。
+
+又发现浏览器共享静态校验遗漏方法定义形状：同一页面的 methods 直接使用数组，在线 validate 曾返回 ok=true，而 CLI 拒绝。已按 PageSchema.MethodDef 和引擎实际 method.body 执行方式补齐共享检查，未改变运行契约；把两个既有测试中的非规范 methods.actions 示例改为规范 body。共享静态校验16项、MCP工件服务58项通过；真实错误正文现在返回4条 page-method-body-invalid。表单技能摘要补齐方法/事件/提交值与ActionChain字段契约，准备上下文18072字符，规则完整且预算检查通过。技能包13项、委派/模型/迁移55项通过。生成页面依旧是待验收草稿，不因此前误通过而标记完成。
