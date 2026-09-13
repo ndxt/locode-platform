@@ -8,7 +8,7 @@ VPN恢复后，真实testLogin、MCP validate/diff/stage/commit/read恢复。审
 
 第一次提交因说明超过数据库 `OPT_DESC varchar(256)`失败；Agent缩短说明后，通过第二次stage `locode-stage-mu0dxxy3-0302d2dd8e9858`提交。此问题属于生成契约与存储限制未提前对齐，不归因于VPN，也不通过扩大数据库字段绕过。
 
-真实执行图先校验会话UserB、单据pending及禁止自审，再读取节点（review/N）与流程实例，核实流程编码、单据ID、发起人及活动状态，最后返回detail/lines。它是审批前的只读辅助，不能表述为申请人“查询本人申请”的实现。回读发现其modelBasis说明存在这一偏差，已交由Agent做元数据专项修正；执行验证通过不代表该追溯问题已修复。
+真实执行图先校验会话UserB、单据pending及禁止自审，再读取节点（review/N）与流程实例，核实流程编码、单据ID、发起人及活动状态，最后返回detail/lines。它是审批前的只读辅助，不能表述为申请人“查询本人申请”的实现。06:42已由Agent修正modelBasis并提交，独立比较确认nodes、edges、params及后台执行图全文不变，模型来源/评审标识保持一致，随后重新发布。证据：`p3-detail-basis-published.json`。
 
 运行 `node document/model-design/scripts/ontology-purpose-review-detail-acceptance.mjs`，7项全部通过：
 
