@@ -626,7 +626,9 @@ export class LocodeArtifactService {
     ]);
     const artifacts = await this.listArtifacts(modules, application);
     const manifest = loadManifest();
-    const clientKind = normalizeString(process.env.LOCODE_MCP_CLIENT_KIND);
+    const clientKind = normalizeString(
+      typeof process === 'undefined' ? undefined : process.env.LOCODE_MCP_CLIENT_KIND,
+    );
     const nativeInstallation =
       clientKind && ['codex', 'opencode', 'claude-code'].includes(clientKind)
         ? await inspectInstallation({ client: clientKind }).catch(() => undefined)
@@ -644,6 +646,7 @@ export class LocodeArtifactService {
         'locode-flow',
         'locode-menu',
         'locode-mobile',
+        'locode-ontology',
         'locode-page',
         'locode-page-theme',
         'locode-react-page',

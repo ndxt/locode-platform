@@ -14,7 +14,8 @@ export const qwenProfile: ModelProviderProfile = {
   webSearch: {
     chatEnableSearchModelPatterns: [/^qwen3\.5-plus/i],
     responsesWebSearchModelPatterns: [/^qwen3\.6-plus/i],
-    autoBaseURLPatterns: [/dashscope/i, /aliyuncs/i],
+    // Coding Plan shares the provider but does not expose the native search endpoint.
+    autoBaseURLPatterns: [/^https:\/\/dashscope(?:-intl|-us)?\.aliyuncs\.com\//i],
   },
   thinking: {
     chat: [{
