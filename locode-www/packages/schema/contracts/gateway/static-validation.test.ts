@@ -48,6 +48,34 @@ const validDocument = {
 };
 
 describe('validateGatewayApiStaticDocument', () => {
+  it('rejects a constant wrapper that the runtime would return as literal data', () => {
+    const validateReturnData = (returnData: unknown) =>
+      validateGatewayApiStaticDocument({
+        ...validDocument,
+        nodes: [
+          ...validDocument.nodes.slice(0, 2),
+          {
+            ...validDocument.nodes[2],
+            config: { resultType: 'data', returnData },
+          },
+        ],
+      });
+    const result = validateReturnData({
+      __type__: 'constant',
+      value: { message: '普通接口已就绪' },
+    });
+    expect(result.ok).toBe(false);
+    expect(result.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ruleId: 'expression-unsupported-constant-wrapper',
+          nodeId: 'node_end',
+        }),
+      ]),
+    );
+    expect(validateReturnData({ message: '普通接口已就绪' }).ok).toBe(true);
+  });
+
   it('passes a connected API document with valid ports', () => {
     const result = validateGatewayApiStaticDocument(validDocument);
 

@@ -525,6 +525,16 @@ function validateExpressions(issues: GatewayApiStaticIssue[], nodes: StaticGatew
   const nodeIds = new Set(nodes.map((node) => node.id));
   for (const node of nodes) {
     walkValues(node.config, `${node.id}.config`, (path, value) => {
+      if (isRecord(value) && value.__type__ === 'constant') {
+        addIssue(issues, {
+          ruleId: 'expression-unsupported-constant-wrapper',
+          category: 'expressions',
+          message: `参数 ${path} 使用了不支持的 constant 包装；常量应直接存储，否则运行时会返回包装对象`,
+          target: path,
+          nodeId: node.id,
+          actual: value,
+        });
+      }
       if (typeof value !== 'string') return;
       if (value.includes('{{') || value.includes('}}')) {
         addIssue(issues, {

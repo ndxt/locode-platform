@@ -327,3 +327,17 @@ Mini trace `trace_57b749e3-d043-40b2-be98-afc03bc7ca47` 已完成普通表草稿
 P3 自审前置复验另用新建隔离单据 `33fa25f6baa449eb838f43afdaccdf9b`，由 UserA 正常保存/提交后，管理员仅临时把该记录申请人改为已有审批权限的 UserB。UserB 对真实待办分别调用通过和驳回 API，均返回业务码701“业务记录不可办理或禁止自审”，不是权限403；两次后单据全文和任务列表均未改变。finally 已恢复原申请人并深比较确认原记录恢复，角色和流程定义未改。此构造用于隔离验证业务守卫，不冒充正常业务创建了一张自审流程。
 
 可复跑：`node document/model-design/scripts/ontology-purpose-self-review-acceptance.mjs`。每轮新增并保留一张待审核测试单据，临时所有者修改在 finally 恢复；时间戳报告和 latest 报告保存在 core target，失败时保留错误与恢复结果。该结果补充已有角色拒绝测试，完整办理界面和有/无模型收益对照仍待完成。
+
+### Max 普通页面生成与局部修改通过（2026-09-14）
+
+无模型 custom 页面 `10f914410708`，目录 `/出库申请/GF-05-06需求变更/普通页面兼容验收.page.json`。创建候选来自现有页面 writer `agent_e23ea849-3f57-4e83-91af-ef75a8ce10cd`，局部编辑来自同一专用能力 `agent_9b5cfdbd-a69b-4804-874f-cea5e7b710ed`；父 trace `trace_6cb67059-0676-4277-994f-18a24ef906a9` 完成两轮 validate/diff/stage/commit/read，最终修订76、stage `locode-stage-mu0andky-8e6620989e323`。工作单没有 modelBasis，也没有虚构主键或业务API。
+
+独立回读的完整页面JSON与首轮writer候选逐项一致，只有段落正文改为“普通页面局部修改已验证”。真实平台渲染中标题、按钮、布局保持，点击按钮显示“普通页面已就绪”，无API请求。证据：p2-plain-page-baseline/readback/interaction.json、p2-plain-page.png。测试最初错误读取draft外层moduleId及依赖旧AntD消息CSS类；按真实Schema字段及role=alert纠正后通过，未修改产品实现绕过测试。
+
+失败记录保留：任务恢复时父Agent错误选择另一目录，重复创建同一ID被拒绝；检查原sidechain后恢复原候选提交，没有重新分配ID或将父级手写替代物计作writer成果。这说明引导后的兼容路径可用，不能据此声称无干预首次成功或生成收益已经证明。
+
+### 普通接口真实执行发现常量包装错误（2026-09-14）
+
+Mini生成普通API `5a307d4df228`（修订75）及局部修改普通流程 `b3d19f27d593`（修订77），trace `trace_bb447b0c-26e8-4cb4-9553-0e206fcb9f4f`。流程独立HTTP深比较确认 flowJsonDesc 全文、节点/连线、角色和页面引用未变，模块/目录/身份保持，只有 flowDesc 追加约定说明；未发布或执行该流程。
+
+普通API静态验证和提交虽通过，真实GET runDraft却返回 `{__type__:"constant",value:{message:"普通接口已就绪"}}`，未返回目标数据，故不能计为完成。后台按既有协议把未知包装当普通对象返回，没有引擎异常。共享Gateway静态校验现拒绝此常量包装，并提示直接存常量，遵循已有value-expressions说明；不改变后台表达式协议。真实失败形状回归先失败后通过，Gateway/Page静态回归29项、更新Schema构建后MCP工件回归60项通过，Schema构建通过。原Mini继续按局部编辑修正该API，真实复验待完成。失败返回保留在p2-plain-api-execution-observed.json。
