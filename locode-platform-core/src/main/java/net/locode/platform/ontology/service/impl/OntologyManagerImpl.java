@@ -200,6 +200,14 @@ public class OntologyManagerImpl implements OntologyManager {
         if (merged == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "未找到本体草稿");
         access.requireScope(merged, app, moduleId);
         OntologyDesignReview.requireApproved(merged, revisions);
+        // Approval protects model edits; referenced platform artifacts can change independently.
+        List<OntologyDiagnostic> diagnostics = ontologyValidationService.validate(merged);
+        if (ontologyValidationService.hasBlockingError(diagnostics)) {
+            ObjectException error = new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "已评审模型的来源或工件校验失败，请修复后重新获取生成上下文");
+            error.setObjectData(diagnostics);
+            throw error;
+        }
         if (!revisions.equals(draftStore.getRevisions(applicationId, moduleId))) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "ONT-VER-301 草稿已变化，请重新读取");
         }

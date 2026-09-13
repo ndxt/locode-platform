@@ -6,6 +6,7 @@ import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.ontology.service.impl.OntologyManagerImpl;
 import net.locode.platform.ontology.utils.OntologyDesignReview;
+import net.locode.platform.ontology.validation.OntologyDiagnostic;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -117,6 +118,17 @@ class OntologyDesignReviewTest {
         Assertions.assertEquals(stage.getString("contentHash"), context.getString("contentHash"));
         context.getJSONObject("definition").put("ontologyId", "mutated-copy");
         Assertions.assertEquals("test", JSONObject.parseObject(root.getDocContent()).getString("ontologyId"));
+        // A source can disappear without changing the approved model or its revisions.
+        List<OntologyDiagnostic> brokenSources = List.of(new OntologyDiagnostic(
+                "error", "ONT-SEC-502", "$.objects[0].key.source.tableId",
+                "来源不在授权范围内", "OntologySourceScope"));
+        Mockito.when(validator.validate(Mockito.any())).thenReturn(brokenSources);
+        Mockito.when(validator.hasBlockingError(brokenSources)).thenReturn(true);
+        Assertions.assertThrows(ObjectException.class, () -> manager.getGenerationContext("a", "m"));
+        Assertions.assertEquals("approved", JSONObject.parseObject(root.getDocContent())
+                .getJSONObject("version").getString("state"));
+        Mockito.when(validator.validate(Mockito.any())).thenReturn(List.of());
+        Assertions.assertFalse(manager.getGenerationContext("a", "m").getBooleanValue("runnable"));
         JSONObject changed = JSONObject.parseObject(root.getDocContent());
         changed.put("displayName", "edited after review");
         root.setDocContent(changed.toJSONString());
