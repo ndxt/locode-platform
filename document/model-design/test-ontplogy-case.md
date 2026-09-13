@@ -545,3 +545,5 @@ GF-05/06 使用隔离验收副本新增“领用用途”：出库申请单的�
 基线需求副本 `d6967bb322804e0191a229a4d29c2c25`、用途变更需求副本 `031ed6f822a94a4b95bd7bf8edb9e1a4` 与各自原件正文一致，模型来源在本模块内重新绑定。新增业务信息仅为 `outboundRequest.purpose` 及其用户确认溯源；原动作仍允许暂不绑定实现。该设计批准不代表生成或业务验收已完成。
 
 真实生成使用 codefan 的 Web 测试会话、ShenBi Mini、kimi/k3；优先在已绑定测试资源中新建独立的用途验收表和保存接口，保留原工件供对照。实际生成ID及验证结果持续记录在 [P2 Agent 生成记录](./acceptance/ontology-p2-agent-results.md)，勿将建议名称当成已存在资源。
+
+已由真实Agent生成并发布的用途表（2026-09-14）：资源 `TestOnt01:H2`，主表 `p2_purpose_request` / `_B7-adZPSvm9Nx5CBgx0Zw`，明细 `p2_purpose_line` / `yOVQt4cRSQuvM3beooBGqQ`；元数据关系 `p2_request_lines` / `_moPhBT2Swm-N6xNDEd2Kg`。物理/元数据/草稿三层已回读一致。宿主数据库写工具的fileId是隐藏上下文 `__db_resource__TestOnt01_H2__context`，不能用资源ID代替；该缓存不进入项目文件树或远程同步。表层不能代替非空白、数量正数及审批权限的API/页面验证。

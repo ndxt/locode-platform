@@ -217,3 +217,5 @@ Max/Kimi从需求及现有流程/DDE契约生成独立流程，未读取本体�
 Mini/Kimi真实 trace `trace_b5f2d3b2-4fc3-41a5-8ab9-00207bf773d3` 读取用途模型修订3及两份需求，使用既有数据库工具生成、预览SQL并发布两张测试表。主表 `p2_purpose_request`，草稿/元数据ID `_B7-adZPSvm9Nx5CBgx0Zw`，8列含必填purpose；明细 `p2_purpose_line`，ID `yOVQt4cRSQuvM3beooBGqQ`，6列含DECIMAL(12,2)数量。关系 `p2_request_lines`，重读ID `_moPhBT2Swm-N6xNDEd2Kg`，request_id→request_id。均属于TestOnt01:H2，旧Pczof9e0:H2未修改。
 
 独立HTTP物理回读发现发布与读取使用不同H2文件路径：发布复用运行时定位，元数据扫描却直接使用持久化的其他机器路径。两表的元数据和草稿存在，物理层缺失，故不能把Agent口头“重读成功”作为物理验证。共享修复仅将JDBC元数据扫描切换为既有MetaDataCache取得的运行时资源，不更新共享数据库URL、不搬移数据库文件。回归先用两个不同H2库复现，修复后H2定位/元数据/列行为共17项测试通过；待后台重新安装启动后再次物理回读。用途API、页面、流程及GF-05/06完整验收尚未完成。
+
+后台已重新安装core、强制打包并重启，嵌入core与本轮产物SHA-256一致。修复后独立HTTP回读通过：两表均含physical/metadata/draft三层，分别8列/6列，草稿发布状态S；物理主键各一列，purpose非空、quantity scale=2。未重复发布或复制物理数据库。真实保存API生成已继续启动，表结构通过不扩大为四类工件及P3通过。
