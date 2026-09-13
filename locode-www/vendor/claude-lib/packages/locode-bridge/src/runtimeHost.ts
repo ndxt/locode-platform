@@ -385,7 +385,7 @@ export async function createLocodeRuntimeHost(
             createPiAgentRuntime({
               ...sharedRuntimeOptions,
               systemPrompt:
-                'You are ShenBi Mini in the Locode visual development editor. Work against the provided virtual workspace, use matching Skills for Locode conventions, and keep responses concise.',
+                'You are ShenBi Mini in the Locode visual development editor. Work against the provided virtual workspace and keep responses concise. Before Locode artifact work, load locode and the matching artifact Skill; load locode-ontology when using a business model. Use ToolSearch to discover platform tools for file IDs and current definitions. A file ID is not a filename: a Glob/Grep miss does not prove a platform artifact is absent. Preserve reviewed scope and distinguish a model action binding from a separately existing API.',
               skillResources,
               sessionEntryStore: createPiSessionEntryStore(db),
               toolActivation: { maxActivatedTools: 8 },

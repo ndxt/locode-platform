@@ -39,6 +39,7 @@ describe('Locode page writer agent', () => {
       requirePageWorkflowMilestones: true,
     });
     expect(writer?.tools).toContain(LOCODE_PAGE_SUBMIT_TOOL_NAME);
+    expect(writer?.tools).toContain('Skill');
     expect(writer?.tools).toContain('mcp__locode_page__validate');
     expect(writer?.tools).toContain('mcp__locode_page__diff');
     expect(writer?.tools).not.toContain('Write');
