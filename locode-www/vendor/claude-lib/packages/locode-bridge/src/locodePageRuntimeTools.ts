@@ -975,7 +975,7 @@ function workOrderSchema(): RuntimeTool['inputSchema'] {
       modelBasis: {
         type: 'object',
         description:
-          'Optional reviewed business model basis. Copy review/hash/revisions from the current model; never infer approval. Runtime resolves selected semantics for the existing page writer.',
+          'Optional for tasks without a model. For a model-based request, copy review/hash/revisions from the current approved ontology document; never infer approval or remove modelBasis to bypass validation. Reread the document to correct stale evidence. Runtime resolves selected semantics for the existing page writer.',
         properties: {
           moduleId: { type: 'string', minLength: 1 },
           reviewId: { type: 'string', minLength: 1 },

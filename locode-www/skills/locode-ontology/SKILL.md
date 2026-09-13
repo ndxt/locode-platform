@@ -20,6 +20,7 @@ publication. Validate bindings when supplied. Model publication is not execution
 3. Keep the returned `ontologyId`, `version`, `sourceVersion`, and truncation indication with the generation evidence. Confirm that scope discovery and detailed context report the same version before generating. A truncated or denied response does not prove an object is absent. Refine the query; never bypass the filter through direct database reads.
 4. Reuse the approved object identity, property meaning and action contract when proposing API/DB/Page/Flow changes. Definition discovery grants neither business data access nor action execution.
 5. For draft review use `ontology_validate` and `ontology_drift` within the current application/module. Their diagnostics are draft evidence, not a published contract. Never mark inferred items verified solely to clear warnings.
+6. When the user requests generation from a model, preserve that input throughout error recovery. If `modelBasis` review/hash/revisions or field mappings fail validation, reread the selected ontology file with `mcp__locode_file__read`, correct the evidence and retry. Do not remove `modelBasis` or `modelElementRef` to bypass the check, and do not substitute published scope discovery for reading the selected draft. Report missing or unapproved evidence as a blocker. Ordinary generation without a model remains available when the task does not require one.
 
 ## Compare against the agreed scope
 

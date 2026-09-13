@@ -136,7 +136,9 @@ export function resolveLocodePageModelBasis(
     review.contentHash !== selectedBasis.contentHash ||
     context.contentHash !== selectedBasis.contentHash
   )
-    throw new Error('Model review or contentHash is stale or unapproved.');
+    throw new Error(
+      'Model review or contentHash is stale or unapproved. Reread the selected ontology document with mcp__locode_file__read and copy its current approved review evidence; never invent approval. For a model-based request, do not remove modelBasis or field modelElementRef to bypass this error. Report unresolved review evidence as a blocker.',
+    );
   if (
     !sameRevisions(selectedBasis.draftRevisions, context.draftRevisions) ||
     !sameRevisions(selectedBasis.draftRevisions, review.draftRevisions)
