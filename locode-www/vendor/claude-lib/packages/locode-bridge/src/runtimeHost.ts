@@ -291,7 +291,14 @@ export async function createLocodeRuntimeHost(
           }),
         )
       : undefined;
+  const skillResources = createProxySkillResourceProvider({
+    listEndpoint: resolveAgentApiPath('/api/agent/skill-resources'),
+    readEndpoint: resolveAgentApiPath('/api/agent/skill-resource'),
+  });
   const baseToolRegistry = createLocodeRuntimeToolRegistry({
+    ...(engineId === 'pi'
+      ? { readSkillResource: (uri: string) => skillResources.readResource(uri) }
+      : {}),
     locodeDatabaseMcpTools: options.locodeDatabaseMcpTools,
     locodeMenuMcpTools: options.locodeMenuMcpTools,
     locodeArtifactService: options.locodeArtifactService,
@@ -379,10 +386,7 @@ export async function createLocodeRuntimeHost(
               ...sharedRuntimeOptions,
               systemPrompt:
                 'You are ShenBi Mini in the Locode visual development editor. Work against the provided virtual workspace, use matching Skills for Locode conventions, and keep responses concise.',
-              skillResources: createProxySkillResourceProvider({
-                listEndpoint: resolveAgentApiPath('/api/agent/skill-resources'),
-                readEndpoint: resolveAgentApiPath('/api/agent/skill-resource'),
-              }),
+              skillResources,
               sessionEntryStore: createPiSessionEntryStore(db),
               toolActivation: { maxActivatedTools: 8 },
             }),
@@ -498,6 +502,7 @@ export async function createLocodeRuntimeHost(
 }
 
 type LocodeRuntimeToolRegistryOptions = {
+  readSkillResource?: (uri: string) => Promise<unknown>;
   locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined;
   locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
   locodeArtifactService?: LocodeArtifactService | undefined;
@@ -523,6 +528,7 @@ export function createLocodeRuntimeToolRegistry(
     : { locodeDatabaseMcpTools: options };
   const pageTools = createLocodePageRuntimeToolFactory({
     runtimeIdentity: registryOptions.runtimeIdentity,
+    readSkillResource: registryOptions.readSkillResource,
     ...(registryOptions.locodeArtifactService
       ? {
           readModelContext: async (applicationId: string, moduleId: string) => {

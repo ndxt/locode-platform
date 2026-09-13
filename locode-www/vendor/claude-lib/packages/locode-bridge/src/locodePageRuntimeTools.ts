@@ -91,10 +91,12 @@ type PageWorkflowState = {
   deliveredTargetKeys: Set<string>;
   runtimeIdentity?: LocodeRuntimeIdentity;
   readModelContext?: (applicationId: string, moduleId: string) => Promise<unknown>;
+  readSkillResource?: (uri: string) => Promise<unknown>;
 };
 
 const PAGE_RESOURCE_CONTEXT_MAX_CHARS = 9_500;
 const PAGE_CONTEXT_DELIVERY_MAX_CHARS = 15_500;
+const PAGE_MODEL_CONTEXT_MAX_CHARS = 8_000;
 const AUTHORIZATION_TTL_MS = 30 * 60_000;
 const MAX_PAGE_SUBMISSIONS = 3;
 
@@ -102,6 +104,7 @@ export function createLocodePageRuntimeToolFactory(
   options: {
     runtimeIdentity?: LocodeRuntimeIdentity;
     readModelContext?: (applicationId: string, moduleId: string) => Promise<unknown>;
+    readSkillResource?: (uri: string) => Promise<unknown>;
   } = {},
 ): {
   createTools(
@@ -118,6 +121,7 @@ export function createLocodePageRuntimeToolFactory(
     deliveredTargetKeys: new Set(),
     runtimeIdentity: options.runtimeIdentity,
     readModelContext: options.readModelContext,
+    readSkillResource: options.readSkillResource,
   };
   return {
     createTools(_writeTool, validateTool, diffTool) {
@@ -246,6 +250,13 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
       } catch (error) {
         return toolError(errorMessage(error), 'LOCODE_PAGE_MODEL_BASIS_INVALID');
       }
+      const modelContextChars = modelContext ? JSON.stringify(modelContext).length : 0;
+      if (modelContextChars > PAGE_MODEL_CONTEXT_MAX_CHARS) {
+        return toolError(
+          `Selected model context exceeds ${PAGE_MODEL_CONTEXT_MAX_CHARS} characters. Narrow the selected business scope without truncating rules.`,
+          'LOCODE_PAGE_CONTEXT_TOO_LARGE',
+        );
+      }
       const workOrderHash = stableHash(modelContext ? { workOrder, modelContext } : workOrder);
       let contextPack: { text: string; hash: string; uris: string[]; omitted: string[] };
       try {
@@ -262,9 +273,10 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
         contextPack,
         modelContext,
       );
-      if (contextDelivery.length > PAGE_CONTEXT_DELIVERY_MAX_CHARS) {
+      const contextLimit = PAGE_CONTEXT_DELIVERY_MAX_CHARS + modelContextChars;
+      if (contextDelivery.length > contextLimit) {
         return toolError(
-          `The typed work order and deterministic context exceed ${PAGE_CONTEXT_DELIVERY_MAX_CHARS} characters. Remove duplicated prose from the work order without omitting fields, API contracts, or acceptance criteria.`,
+          `The typed work order and deterministic context exceed ${contextLimit} characters. Remove duplicated prose from the work order without omitting fields, API contracts, or acceptance criteria.`,
           'LOCODE_PAGE_CONTEXT_TOO_LARGE',
           {
             workOrderHash,
@@ -761,7 +773,9 @@ async function compileContextPack(
   context: ToolExecutionContext,
   state: PageWorkflowState,
 ): Promise<{ text: string; hash: string; uris: string[]; omitted: string[] }> {
-  if (!context.services.mcp) throw new Error('MCP resource service is unavailable.');
+  const readResource =
+    state.readSkillResource ?? context.services.mcp?.readResource.bind(context.services.mcp);
+  if (!readResource) throw new Error('Skill resource service is unavailable.');
   const required = requiredContextUris(workOrder);
   const optional = optionalComponentUris(workOrder.page.components);
   const sections: string[] = [];
@@ -771,8 +785,7 @@ async function compileContextPack(
   for (const uri of [...required, ...optional]) {
     let read = state.resourceCache.get(uri);
     if (!read) {
-      read = context.services.mcp
-        .readResource(uri)
+      read = readResource(uri)
         .then((resource) => extractResourceText(resource))
         .then((text) => {
           if (!text.trim()) throw new Error(`Empty skill resource: ${uri}`);
@@ -916,7 +929,7 @@ function buildContextDelivery(
   return [
     '## Structured work order',
     `Work order hash: ${workOrderHash}`,
-    JSON.stringify(workOrder, null, 2),
+    modelContext ? JSON.stringify(workOrder) : JSON.stringify(workOrder, null, 2),
     ...(modelContext
       ? [
           '',

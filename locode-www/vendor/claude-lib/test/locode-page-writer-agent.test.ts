@@ -54,6 +54,23 @@ describe('Locode page writer agent', () => {
     expect(writer?.noProgressStopTurns).toBeUndefined();
   });
 
+  it('delegates with the Mini skill resource provider without an MCP service', async () => {
+    const readSkillResource = vi.fn(async (uri: string) => ({
+      resource: { text: `contract for ${uri}` },
+    }));
+    const factory = createLocodePageRuntimeToolFactory({ readSkillResource });
+    const tools = factory.createTools(undefined);
+    const delegate = tools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
+    const result = await runTool(delegate, { work_order: pageWorkOrder() });
+    expect(result.isError).not.toBe(true);
+    expect(readSkillResource).toHaveBeenCalledWith('skill://locode-page/references/page-schema.md');
+    const context = tools.find((tool) => tool.name === LOCODE_PAGE_CONTEXT_TOOL_NAME)!;
+    const prepared = await runTool(context, {}, { agentId: 'child-1' });
+    expect(prepared.content).toContain(
+      'contract for skill://locode-page/references/page-schema.md',
+    );
+  });
+
   it('rejects an incomplete page work order before reading resources or starting a child', async () => {
     const factory = createLocodePageRuntimeToolFactory();
     const tools = factory.createTools(undefined);
@@ -155,88 +172,101 @@ describe('Locode page writer agent', () => {
     expect(prepared.content).toContain('editable-detail-table.md');
   });
 
-  it('delivers reviewed model semantics to the existing writer and rejects a stale model before writing', async () => {
-    const basis = {
-      moduleId: 'model-module',
-      reviewId: 'review-1',
-      contentHash: 'a'.repeat(64),
-      draftRevisions: { '': 5 },
-      objectIds: ['item'],
-    };
-    const definition = {
-      ontologyId: 'business',
-      scope: { applicationId: 'app-1', moduleId: 'model-module' },
-      'x-design-review': {
-        status: 'approved',
-        reviewId: basis.reviewId,
+  it.each(['MCP', 'skill-resource'])(
+    'delivers reviewed model semantics via %s and rejects a stale model before writing',
+    async (channel) => {
+      const basis = {
+        moduleId: 'model-module',
+        reviewId: 'review-1',
+        contentHash: 'a'.repeat(64),
+        draftRevisions: { '': 5 },
+        objectIds: ['item'],
+      };
+      const definition = {
+        ontologyId: 'business',
+        scope: { applicationId: 'app-1', moduleId: 'model-module' },
+        'x-design-review': {
+          status: 'approved',
+          reviewId: basis.reviewId,
+          contentHash: basis.contentHash,
+          draftRevisions: basis.draftRevisions,
+        },
+        objects: [
+          {
+            id: 'item',
+            displayName: 'Item',
+            properties: [
+              {
+                id: 'quantity',
+                displayName: 'Quantity',
+                type: 'number',
+                required: true,
+                scale: 2,
+                unit: 'kg',
+                description: '',
+              },
+            ],
+          },
+        ],
+      };
+      const raw = {
+        kind: 'reviewed-design-generation-context',
+        runnable: false,
+        definition,
         contentHash: basis.contentHash,
         draftRevisions: basis.draftRevisions,
-      },
-      objects: [
+      };
+      const readModelContext = vi.fn(async () => structuredClone(raw));
+      const readResource = vi.fn(async (uri: string) => ({ text: `contract for ${uri}` }));
+      const factory = createLocodePageRuntimeToolFactory({
+        readModelContext,
+        ...(channel === 'skill-resource' ? { readSkillResource: readResource } : {}),
+      });
+      const tools = factory.createTools(undefined);
+      const delegate = tools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
+      const pageContext = tools.find((tool) => tool.name === LOCODE_PAGE_CONTEXT_TOOL_NAME)!;
+      const submit = tools.find((tool) => tool.name === LOCODE_PAGE_SUBMIT_TOOL_NAME)!;
+      const workOrder = pageWorkOrder();
+      workOrder.modelBasis = basis;
+      workOrder.fields = [
         {
-          id: 'item',
-          displayName: 'Item',
-          properties: [
-            {
-              id: 'quantity',
-              displayName: 'Quantity',
-              type: 'number',
-              required: true,
-              scale: 2,
-              unit: 'kg',
-            },
-          ],
+          name: 'lines[].quantity',
+          label: 'Manual label',
+          type: 'number',
+          required: true,
+          usage: 'editable quantity',
+          modelElementRef: 'item.quantity',
         },
-      ],
-    };
-    const raw = {
-      kind: 'reviewed-design-generation-context',
-      runnable: false,
-      definition,
-      contentHash: basis.contentHash,
-      draftRevisions: basis.draftRevisions,
-    };
-    const readModelContext = vi.fn(async () => structuredClone(raw));
-    const factory = createLocodePageRuntimeToolFactory({ readModelContext });
-    const tools = factory.createTools(undefined);
-    const delegate = tools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
-    const pageContext = tools.find((tool) => tool.name === LOCODE_PAGE_CONTEXT_TOOL_NAME)!;
-    const submit = tools.find((tool) => tool.name === LOCODE_PAGE_SUBMIT_TOOL_NAME)!;
-    const workOrder = pageWorkOrder();
-    workOrder.modelBasis = basis;
-    workOrder.fields = [
-      {
-        name: 'lines[].quantity',
-        label: 'Manual label',
-        type: 'number',
-        required: true,
-        usage: 'editable quantity',
-        modelElementRef: 'item.quantity',
-      },
-    ];
-    const memory = createMemoryWorkspace();
-    const options = {
-      workspace: memory.workspace,
-      readResource: vi.fn(async (uri: string) => ({ text: `contract for ${uri}` })),
-    };
-    const delegated = await runTool(delegate, { work_order: workOrder }, options);
-    expect(delegated.isError).not.toBe(true);
-    expect(readModelContext).toHaveBeenCalledWith('app-1', 'model-module');
-    const delivered = await runTool(pageContext, {}, { ...options, agentId: 'child-1' });
-    expect(delivered.content).toContain('Verified business model basis');
-    expect(delivered.content).toContain('"scale":2');
-    expect(delivered.content).toContain('"unit":"kg"');
-    expect(delivered.content).toContain('lines[].quantity');
-    expect(delivered.content).toContain('Manual label');
-    raw.draftRevisions = { '': 6 };
-    const rejected = await runTool(
-      submit,
-      { page: submittedPage(workOrder) },
-      { ...options, agentId: 'child-1' },
-    );
-    expect(rejected.errorCode).toBe('LOCODE_PAGE_MODEL_BASIS_CHANGED');
-    expect(memory.writes).toHaveLength(0);
-  });
+      ];
+      const memory = createMemoryWorkspace();
+      const options = {
+        workspace: memory.workspace,
+        ...(channel === 'MCP' ? { readResource } : {}),
+      };
+      const delegated = await runTool(delegate, { work_order: workOrder }, options);
+      expect(delegated.isError).not.toBe(true);
+      expect(readModelContext).toHaveBeenCalledWith('app-1', 'model-module');
+      const delivered = await runTool(pageContext, {}, { ...options, agentId: 'child-1' });
+      expect(delivered.content).toContain('Verified business model basis');
+      expect(delivered.content).toContain('"scale":2');
+      expect(delivered.content).toContain('"unit":"kg"');
+      expect(delivered.content).toContain('lines[].quantity');
+      expect(delivered.content).toContain('Manual label');
+      definition.objects[0]!.properties[0]!.description = 'business rule '.repeat(800);
+      const oversized = await runTool(delegate, { work_order: workOrder }, options);
+      expect(oversized.errorCode).toBe('LOCODE_PAGE_CONTEXT_TOO_LARGE');
+      expect(oversized.content).toContain('without truncating rules');
+      definition.objects[0]!.properties[0]!.description = '';
+      raw.draftRevisions = { '': 6 };
+      const rejected = await runTool(
+        submit,
+        { page: submittedPage(workOrder) },
+        { ...options, agentId: 'child-1' },
+      );
+      expect(rejected.errorCode).toBe('LOCODE_PAGE_MODEL_BASIS_CHANGED');
+      expect(memory.writes).toHaveLength(0);
+    },
+  );
 
   it('rejects model basis without a context provider instead of silently generating without it', async () => {
     const factory = createLocodePageRuntimeToolFactory();
