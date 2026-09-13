@@ -8,6 +8,8 @@ VPN恢复后，真实testLogin、MCP validate/diff/stage/commit/read恢复。审
 
 第一次提交因说明超过数据库 `OPT_DESC varchar(256)`失败；Agent缩短说明后，通过第二次stage `locode-stage-mu0dxxy3-0302d2dd8e9858`提交。此问题属于生成契约与存储限制未提前对齐，不归因于VPN，也不通过扩大数据库字段绕过。
 
+07:14共享Gateway静态校验已补齐 `meta.optDesc` 256字符限制：超限明确报错，不截断内容。边界回归覆盖256/257中文字符和Unicode字符计数；页面/DDE共32项、MCP工件60项通过，Schema类型检查和构建通过。
+
 真实执行图先校验会话UserB、单据pending及禁止自审，再读取节点（review/N）与流程实例，核实流程编码、单据ID、发起人及活动状态，最后返回detail/lines。它是审批前的只读辅助，不能表述为申请人“查询本人申请”的实现。06:42已由Agent修正modelBasis并提交，独立比较确认nodes、edges、params及后台执行图全文不变，模型来源/评审标识保持一致，随后重新发布。证据：`p3-detail-basis-published.json`。
 
 运行 `node document/model-design/scripts/ontology-purpose-review-detail-acceptance.mjs`，7项全部通过：
@@ -33,3 +35,5 @@ Max/kimi/k3通过真实 `mcp__locode_page__delegate` 调用页面writer（`agent
 ## 后续
 
 已有页面writer开始生成审批办理页草稿，尚未取得实际办理UI通过证据。继续核对平台任务参数、页面绑定、流程新版本与新实例，再验证通过/驳回及查询回写。不得把详情接口通过当成完整UI闭环完成。
+
+审批页首轮trace `trace_fb4807ae-debe-421f-9bda-65402a393564`耗时18分27秒，在委派缺失work_order.primaryKey时结束（含一次定向重试），writer未执行；不能算成页面生成成功。已核对单据主键requestId、明细主键lineId，以及平台task-page-link.ts的nodeInstId标准上下文、objectKey从flowOptId映射契约。后续重试遇到开发页重新载入并回到登录状态，未取得新工件证据；恢复真实登录后，以完整需求和这些已核实契约启动新的Max生成。失败与环境恢复成本保留。

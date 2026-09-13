@@ -610,6 +610,23 @@ export function validateGatewayApiStaticDocument(
   const nodes = normalizeNodes(document.nodes);
   const edges = normalizeEdges(document.edges);
 
+  // Both DDE draft and published OPT_DESC columns are varchar(256).
+  const description = isRecord(document.meta) ? document.meta.optDesc : undefined;
+  if (
+    hasCheck(selectedChecks, 'graph') &&
+    typeof description === 'string' &&
+    Array.from(description).length > 256
+  ) {
+    addIssue(issues, {
+      ruleId: 'document-description-too-long',
+      category: 'graph',
+      message: '接口说明 meta.optDesc 不能超过256个字符；详细设计请保存在需求或模型文档中',
+      target: 'meta.optDesc',
+      expected: 256,
+      actual: Array.from(description).length,
+    });
+  }
+
   if (hasCheck(selectedChecks, 'graph')) validateGraph(issues, nodes, edges);
   if (hasCheck(selectedChecks, 'ports')) validatePorts(issues, nodes, edges);
   if (hasCheck(selectedChecks, 'control-flow')) validateControlFlow(issues, nodes, edges);

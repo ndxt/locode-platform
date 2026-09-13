@@ -48,6 +48,27 @@ const validDocument = {
 };
 
 describe('validateGatewayApiStaticDocument', () => {
+  it('checks the persisted API description limit without truncating the document', () => {
+    const document = {
+      ...validDocument,
+      meta: { ...validDocument.meta, optDesc: '说明'.repeat(128) },
+    };
+    expect(validateGatewayApiStaticDocument(document).ok).toBe(true);
+    document.meta.optDesc += '长';
+    expect(validateGatewayApiStaticDocument(document).issues).toEqual([
+      expect.objectContaining({
+        ruleId: 'document-description-too-long',
+        target: 'meta.optDesc',
+        expected: 256,
+        actual: 257,
+      }),
+    ]);
+    expect(document.meta.optDesc).toHaveLength(257);
+    document.meta.optDesc = '😀'.repeat(256);
+    expect(validateGatewayApiStaticDocument(document).ok).toBe(true);
+    expect(validateGatewayApiStaticDocument(document, { checks: ['ports'] }).ok).toBe(true);
+  });
+
   it('rejects a constant wrapper that the runtime would return as literal data', () => {
     const validateReturnData = (returnData: unknown) =>
       validateGatewayApiStaticDocument({
