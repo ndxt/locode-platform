@@ -488,11 +488,18 @@ function isAgentRuntimePath(path: string | undefined): boolean {
     normalizedPath.startsWith(`${AGENT_RUNTIME_ROOT_PATH}/`)
   );
 }
-function isAgentRuntimeNode(node: Pick<FSNodeMetadata, 'name' | 'path'> | undefined): boolean {
-  return Boolean(node && (node.name === '.agent-runtime' || isAgentRuntimePath(node.path)));
+function isLocalOnlyNode(
+  node: Pick<FSNodeMetadata, 'name' | 'path' | 'fileType'> | undefined,
+): boolean {
+  return Boolean(
+    node &&
+    (node.name === '.agent-runtime' ||
+      isAgentRuntimePath(node.path) ||
+      (node.fileType === 'db' && isLocodeDatabaseSnapshotFileName(node.name))),
+  );
 }
-function areOnlyAgentRuntimeNodes(nodes: FSNodeMetadata[]): boolean {
-  return nodes.length > 0 && nodes.every(isAgentRuntimeNode);
+function areOnlyLocalNodes(nodes: FSNodeMetadata[]): boolean {
+  return nodes.length > 0 && nodes.every(isLocalOnlyNode);
 }
 function getDraftDigest(node: FSNodeMetadata, content: FileContent): string {
   return draftDigest(
@@ -2874,7 +2881,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           }
         : {}),
     });
-    if (isAgentRuntimeNode(node)) {
+    if (isLocalOnlyNode(node)) {
       return node;
     }
     if (isSharedFileType(fileType)) {
@@ -3161,6 +3168,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       await this.ensureWorkspaceSyncReady(projectId);
     const shouldTrackLocalRevision =
       node?.type === 'file' &&
+      !isLocalOnlyNode(node) &&
       (isSharedFileType(node.fileType) || node.fileType === REACT_PAGE_MODULE_FILE_TYPE);
     const versionedWrite = shouldTrackLocalRevision
       ? await this.syncPersistence!.writeFileAtomic(projectId, fileId, content, atomicOptions)
@@ -3174,7 +3182,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       await this.baseVfs.writeFile(projectId, fileId, content);
     }
     const persistedNode = versionedWrite?.node ?? node;
-    if (isAgentRuntimeNode(persistedNode)) {
+    if (isLocalOnlyNode(persistedNode)) {
       return;
     }
     if (!versionedWrite) return;
@@ -3366,7 +3374,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
     const requiresSharedManifest = affectedNodes.some(
       (node) =>
-        !isAgentRuntimeNode(node) && (node.type === 'directory' || isSharedFileType(node.fileType)),
+        !isLocalOnlyNode(node) && (node.type === 'directory' || isSharedFileType(node.fileType)),
     );
     this.debug('delete-batch:start', {
       batchId,
@@ -3547,7 +3555,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (!this.workspaceSyncInitializedProjects.has(projectId))
       await this.ensureWorkspaceSyncReady(projectId);
     const node = await this.baseVfs.createDirectory(projectId, parentId, name, options);
-    if (isAgentRuntimeNode(node)) {
+    if (isLocalOnlyNode(node)) {
       return node;
     }
     {
@@ -3583,7 +3591,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (!this.workspaceSyncInitializedProjects.has(projectId))
       await this.ensureWorkspaceSyncReady(projectId);
     const renamedNode = await this.baseVfs.rename(projectId, nodeId, newName, { trackSync: true });
-    if (isAgentRuntimeNode(renamedNode)) {
+    if (isLocalOnlyNode(renamedNode)) {
       return renamedNode;
     }
     {
@@ -3648,7 +3656,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const node = await this.baseVfs.move(projectId, nodeId, newParentId, afterNodeId, {
       trackSync: true,
     });
-    if (isAgentRuntimeNode(node)) {
+    if (isLocalOnlyNode(node)) {
       return node;
     }
     {
@@ -3704,14 +3712,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (!this.workspaceSyncInitializedProjects.has(projectId))
       await this.ensureWorkspaceSyncReady(projectId);
     const result = await this.baseVfs.copy(projectId, nodeId, targetParentId, options);
-    if (areOnlyAgentRuntimeNodes(result.nodes)) {
+    if (areOnlyLocalNodes(result.nodes)) {
       return result;
     }
     {
       const operations: WorkspaceSyncOperation[] = [];
       const localRevisions: Record<string, number> = {};
       for (const copiedNode of result.nodes) {
-        if (isAgentRuntimeNode(copiedNode)) continue;
+        if (isLocalOnlyNode(copiedNode)) continue;
         if (copiedNode.type === 'directory') {
           operations.push({
             kind: 'metadata',
@@ -4063,7 +4071,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const sharedNodes: SharedFileTreeDiffItem[] = [];
     const skippedLocal: SharedFileTreeDiffItem[] = [];
     for (const node of nodes) {
-      if (isAgentRuntimeNode(node)) {
+      if (isLocalOnlyNode(node)) {
         continue;
       }
       if (node.type === 'directory') {
@@ -4890,6 +4898,33 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     outbox: WorkspaceSyncOutbox,
   ): Promise<void> {
     const records = await readOutboxMetadata(this.syncPersistence!, projectId);
+    // Older clients queued generated DB snapshots as ordinary documents. Preserve
+    // the local cache and discard only commands consisting entirely of these upserts.
+    for (const metadata of records) {
+      if (
+        !metadata.aggregateIds.length ||
+        !metadata.aggregateIds.every(isLocodeDatabaseSnapshotFileName)
+      )
+        continue;
+      const record = await readOutboxRecord(this.syncPersistence!, projectId, metadata.id);
+      const command = record?.payload as WorkspaceSyncCommitCommand | undefined;
+      if (
+        !command?.operations.length ||
+        !command.operations.every(
+          (operation) =>
+            operation.kind === 'upsert' &&
+            operation.fileType === 'db' &&
+            typeof operation.node?.name === 'string' &&
+            isLocodeDatabaseSnapshotFileName(operation.node.name) &&
+            isLocodeDatabaseSnapshotFileName(operation.nodeId),
+        )
+      )
+        continue;
+      await this.syncPersistence!.deleteOutboxRecord(projectId, metadata.id);
+      for (const id of metadata.aggregateIds)
+        await this.syncPersistence!.deleteFileSyncState(projectId, id);
+      await this.removeDraftLinks(projectId, metadata.aggregateIds);
+    }
     for (const metadata of records.filter((candidate) => candidate.state === 'preparing')) {
       const record = await readOutboxRecord(this.syncPersistence!, projectId, metadata.id);
       if (!record || record.state !== 'preparing') continue;
@@ -4928,7 +4963,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const linkById = new Map(links.map((link) => [link.fileId, link]));
     const candidates = snapshot.nodes
       .filter((node) => {
-        if (queuedIds.has(node.id) || isAgentRuntimeNode(node)) return false;
+        if (queuedIds.has(node.id) || isLocalOnlyNode(node)) return false;
         const state = stateById.get(node.id);
         if (state?.status === 'recovery' || state?.status === 'conflict') return false;
         if (state && !['local-only', 'pending', 'syncing'].includes(state.status)) return false;

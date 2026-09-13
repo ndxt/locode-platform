@@ -19,6 +19,92 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     vi.unstubAllGlobals();
   });
 
+  it('keeps hidden database AI snapshots readable without creating sync operations', async () => {
+    const projectId = 'local-ai-context';
+    const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
+    await baseVfs.initialize(projectId);
+    const legacyId = '__db_resource__legacy__context';
+    await baseVfs.createFile(
+      projectId,
+      null,
+      legacyId,
+      'db',
+      { tables: ['legacy'] },
+      { id: legacyId },
+    );
+    await baseVfs.putOutboxRecord(projectId, {
+      id: 'legacy-cache-write',
+      projectId,
+      transactionId: 'legacy-cache-write',
+      aggregateIds: [legacyId],
+      state: 'pending',
+      localRevisions: { [legacyId]: 1 },
+      attempts: 2,
+      nextAttemptAt: 0,
+      createdAt: 1,
+      updatedAt: 1,
+      payload: {
+        operations: [
+          { kind: 'upsert', nodeId: legacyId, fileType: 'db', node: { name: legacyId } },
+        ],
+      },
+    });
+    const commits: unknown[] = [];
+    const client = {
+      request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
+        if (path.endsWith('/snapshot'))
+          return {
+            applicationId: projectId,
+            mode: 'v2',
+            revision: '0',
+            minRetainedRevision: '0',
+            fileTree: { version: 1, applicationId: projectId, nodes: [] },
+            workspaceSync: {
+              protocolVersion: 2,
+              mode: 'v2',
+              revision: '0',
+              minRetainedRevision: '0',
+            },
+          };
+        if (path.includes('/changes')) return { revision: '0', resetRequired: false, changes: [] };
+        if (path.endsWith('/contents')) return { items: [] };
+        if (path.endsWith('/commit')) commits.push(options?.body);
+        return [];
+      }),
+    } as unknown as LocodeApiClient;
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: projectId,
+      client,
+      baseVfs,
+      scopeKey: projectId,
+    });
+    try {
+      await adapter.initialize(projectId);
+      await adapter.getSyncSummary(projectId);
+      expect(await baseVfs.listOutboxRecords(projectId)).toEqual([]);
+      expect(await adapter.readFile(projectId, legacyId)).toEqual({ tables: ['legacy'] });
+      for (const suffix of ['__context', '__table__orders']) {
+        const id = `__db_resource__test${suffix}`;
+        const node = await adapter.createFile(projectId, null, id, 'db', { tables: [] }, { id });
+        await adapter.writeFile(projectId, node.id, { tables: ['orders'] });
+        const before = await adapter.readFileVersioned(projectId, node.id);
+        await adapter.writeFileAtomic(
+          projectId,
+          node.id,
+          { tables: ['orders', 'lines'] },
+          { expectedLocalRevision: before.localRevision },
+        );
+        expect(await adapter.readFile(projectId, node.id)).toEqual({ tables: ['orders', 'lines'] });
+        expect(await baseVfs.getFileSyncState(projectId, node.id)).toBeUndefined();
+      }
+      await adapter.flushPendingChanges(projectId);
+      expect(commits).toEqual([]);
+      expect(await adapter.listTree(projectId)).toEqual([]);
+    } finally {
+      adapter.dispose();
+    }
+  });
+
   it('restores documents, pages, APIs and flows with their workspace nodes in one commit', async () => {
     const applicationId = 'restore-app';
     const projectId = 'restore-project';
