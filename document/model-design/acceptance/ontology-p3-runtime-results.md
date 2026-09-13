@@ -39,3 +39,19 @@ Max/kimi/k3通过真实 `mcp__locode_page__delegate` 调用页面writer（`agent
 审批页首轮trace `trace_fb4807ae-debe-421f-9bda-65402a393564`耗时18分27秒，在委派缺失work_order.primaryKey时结束（含一次定向重试），writer未执行；不能算成页面生成成功。已核对单据主键requestId、明细主键lineId，以及平台task-page-link.ts的nodeInstId标准上下文、objectKey从flowOptId映射契约。后续重试遇到开发页重新载入并回到登录状态，未取得新工件证据；恢复真实登录后，以完整需求和这些已核实契约启动新的Max生成。失败与环境恢复成本保留。
 
 第二轮trace `trace_41c2da1d-50a4-4439-a8a1-270962955463`先生成了完整合法工单，但双对象、approve/reject、生命周期、关系和办理权限的真实投影共9461字符，超过旧8000上限而未启动writer；缩减重试再次漏主键，结束失败。共同委派入口现将模型上下文上限调整为16000，保留完整语义和超限拒绝，不丢弃规则。MCP/技能两通道验证超过旧上限的完整规则可交付且更大载荷仍拒绝，相关64项通过，bridge构建通过。重新使用Agent原始完整工单（页面ID `8828ec67f847`）继续；这是显式工单指导的修复，不算首次自主成功。
+
+## 实际审批页的只读与错误恢复
+
+分工：页面JSON由平台内置ShenBi Max（Kimi k3）委派locode-page-writer生成和修正，Codex没有手写该页面替代生成器。Codex负责操作内嵌对话、补充已核实的技术契约、修复共享平台缺口、独立回读、测试发布和真实用户验收。失败后曾显式提供主键/任务参数，并重新提交神笔此前生成的完整工作单，因此属于有技术指导的生成修复，不是从一句业务需求开始的无人干预成功。人工指导与成本必须保留在收益判断中。
+
+07:37，页面 `8828ec67f847` 已由现有writer `agent_3d65d8a1-a006-45d9-9885-cde098821c18`生成，经过一次聚焦修复通过validate/diff，父级stage `locode-stage-mu0gaw26-e316ca8cba1b08`提交并回读。第一版错误的setState参数、callMethod名称等被静态校验拦截并修复，未把它计为成功。原完整modelBasis随工作单传给writer，后台页面实际归属同一GF目录，保留工作区修订证据。
+
+独立回读确认页面只调用详情/通过/驳回三个既有API，均为POST且传objectKey/nodeInstId。发布到测试项目后，在8890实际门户使用UserB登录（非请求桩），以下5项通过：
+
+- 对应待办的真实单据、领用用途和明细显示；只发详情请求。
+- 打开通过确认弹窗再取消，不产生办理请求。
+- 缺少任务参数时显示错误、无API请求且不显示办理按钮。
+- 注入受控详情HTTP500时，通过按钮禁用。
+- 解除注入，点击“重新加载”可从真实后台恢复详情及办理能力。
+
+此处复用旧待办但未办理，仍保留其pending状态。证据：`p3-review-page-readback.json`、`p3-review-page-published.json`、`p3-review-live-initial.json`、`p3-review-live-checks.json`。后续正在修改既有流程的页面绑定，尚未发布新流程版本或创建新实例；完整通过/驳回UI闭环仍未完成。
