@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createFilesHostCommandsPlugin,
@@ -87,6 +87,66 @@ describe('files-host-adapter', () => {
     const adapter = createWorkspaceFilesHostAdapter(workspace as never);
 
     expect(adapter.explorerProps.treeLoadState).toBe('error');
+  });
+
+  it('uses the current application backend for model creation and discards creation on application switch', async () => {
+    const workspace = createWorkspace();
+    const plugin = createFilesHostPlugin({
+      hostAdapter: createWorkspaceFilesHostAdapter(workspace as never),
+      files: [],
+      activeFileId: undefined,
+      status: 'idle',
+      onOpenFile: vi.fn(),
+      onSaveFile: vi.fn(),
+      onSaveAsFile: vi.fn(),
+      onRefresh: vi.fn(),
+    });
+    const panel = plugin.contributes?.primaryPanels?.[0];
+    let finishOldRequest: (value: unknown) => void = () => undefined;
+    const oldBackend = {
+      applicationId: 'old-app',
+      request: vi.fn(
+        () =>
+          new Promise((resolve) => {
+            finishOldRequest = resolve;
+          }),
+      ),
+    };
+    const newBackend = {
+      applicationId: 'new-app',
+      request: vi
+        .fn()
+        .mockResolvedValue([
+          { applicationId: 'new-app', moduleId: 'new-app_common', moduleName: '新应用通用模块' },
+        ]),
+    };
+    const renderPanel = (backend: typeof newBackend | typeof oldBackend) => (
+      <>{panel?.render({ environment: { pluginContext: { backend } } } as never)}</>
+    );
+    const view = render(renderPanel(oldBackend));
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+    fireEvent.click(await screen.findByText('模型'));
+    expect(oldBackend.request).toHaveBeenCalledExactlyOnceWith('/app/module/list/old-app');
+    view.rerender(renderPanel(newBackend));
+    await act(async () => {
+      finishOldRequest([
+        { applicationId: 'old-app', moduleId: 'old-app_common', moduleName: '旧模块' },
+      ]);
+    });
+    expect(screen.queryByLabelText('模型作用域模块')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+    fireEvent.click(await screen.findByText('模型'));
+    await screen.findByRole('option', { name: '新应用通用模块' });
+    expect(screen.queryByRole('option', { name: '旧模块' })).not.toBeInTheDocument();
+    expect(newBackend.request).toHaveBeenCalledExactlyOnceWith('/app/module/list/new-app');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '订单模型' } });
+    fireEvent.click(screen.getByRole('button', { name: '创建模型' }));
+    expect(workspace.handleCreateFile).toHaveBeenCalledExactlyOnceWith(
+      null,
+      '订单模型',
+      'ontology',
+      { scope: { moduleId: 'new-app_common' } },
+    );
   });
 
   it('renders a swagger badge for api files with generated swagger metadata', () => {

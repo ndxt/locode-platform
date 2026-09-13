@@ -1,5 +1,9 @@
 import type React from 'react';
-import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
+import {
+  defineEditorPlugin,
+  type EditorPluginManifest,
+  type SidebarTabRenderContext,
+} from '@shenbi/editor-plugin-api';
 import { FolderOpen } from 'lucide-react';
 import { i18n } from '@shenbi/i18n';
 import type { CreateFilesSidebarTabOptions } from './sidebar-tab';
@@ -14,7 +18,7 @@ export interface CreateFilesPluginOptions extends CreateFilesSidebarTabOptions {
   activityLabel?: string;
   panelLabel?: string;
   activityOrder?: number;
-  renderPrimaryPanel?: () => React.ReactNode;
+  renderPrimaryPanel?: (context: SidebarTabRenderContext) => React.ReactNode;
 }
 
 export function createFilesPlugin(options: CreateFilesPluginOptions): EditorPluginManifest {
