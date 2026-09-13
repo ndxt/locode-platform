@@ -9,6 +9,8 @@ const starts = (path: string, prefix: string) =>
 
 /** Resolve merged indexes/semantic paths to local form indexes; never guess across groups or duplicate IDs. */
 export function diagnosticTarget(path: string, merged: Entry, local: Entry): string | undefined {
+  // Source/Schema validators emit root-qualified JSON paths.
+  if (path.startsWith('$.')) path = path.slice(2);
   for (const collection of ['objects', 'links']) {
     const all = entries(merged[collection]);
     const localItems = entries(local[collection]);

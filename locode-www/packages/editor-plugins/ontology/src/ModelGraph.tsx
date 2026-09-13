@@ -1,0 +1,348 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ReactFlow,
+  Background,
+  Handle,
+  Position,
+  MarkerType,
+  applyNodeChanges,
+  type Node,
+  type NodeProps,
+  type ReactFlowInstance,
+} from '@xyflow/react';
+import '@xyflow/react/dist/style.css';
+import { CanvasToolRail, CanvasZoomHud } from '@shenbi/editor-ui/canvas-controls';
+import { label, modelGraph, objectSemantics, record, rows, type ModelEntry } from './model-graph';
+import { ActionDetails, ModelEvidence, PolicyDetails } from './SemanticDetails';
+import { LifecycleGraph } from './LifecycleGraph';
+
+type ObjectNode = Node<
+  { object: ModelEntry; actions: number; states: number; policies: number },
+  'businessObject'
+>;
+function ObjectCard({ data, selected }: NodeProps<ObjectNode>) {
+  const keys =
+    record(data.object.key) && Array.isArray(data.object.key.properties)
+      ? data.object.key.properties
+      : [];
+  return (
+    <div
+      style={{
+        width: 270,
+        border: `2px solid ${selected ? '#3b82f6' : 'var(--border-color, #94a3b8)'}`,
+        borderRadius: 8,
+        background: 'var(--node-bg, #fff)',
+        color: 'var(--text-primary, #1e293b)',
+        overflow: 'hidden',
+      }}
+    >
+      <Handle type="target" position={Position.Left} />
+      <div style={{ padding: '10px 12px', background: 'var(--bg-panel, #eff6ff)' }}>
+        <strong>{label(data.object.displayName) || label(data.object.id) || '未命名对象'}</strong>
+        <div style={{ fontSize: 11, opacity: 0.65 }}>{label(data.object.id)}</div>
+      </div>
+      <div style={{ padding: '6px 12px', fontSize: 12 }}>
+        {rows(data.object.properties).map((property, index) => (
+          <div
+            key={index}
+            style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '3px 0' }}
+          >
+            <span>
+              {keys.includes(property.id) ? '◆ ' : ''}
+              {label(property.displayName) || label(property.id)}
+              {property.required === true ? ' *' : ''}
+            </span>
+            <span style={{ opacity: 0.7 }}>
+              {label(property.type)}
+              {typeof property.scale === 'number' ? `(${property.scale})` : ''}{' '}
+              {label(property.unit)}
+            </span>
+          </div>
+        ))}
+        {!rows(data.object.properties).length && <p>尚未定义属性</p>}
+      </div>
+      <div
+        style={{
+          padding: '8px 12px',
+          borderTop: '1px solid var(--border-ide, #cbd5e1)',
+          fontSize: 11,
+        }}
+      >
+        动作 {data.actions} · 状态模型 {data.states} · 权限策略 {data.policies}
+      </div>
+      <Handle type="source" position={Position.Right} />
+    </div>
+  );
+}
+const nodeTypes = { businessObject: ObjectCard };
+const strings = (value: unknown) =>
+  Array.isArray(value) ? value.map(label).filter(Boolean).join('、') : label(value);
+
+export function ModelGraph({
+  value,
+  onChange,
+  readOnly,
+  reveal,
+  onEdit,
+}: {
+  value: object;
+  onChange: (value: object) => void;
+  readOnly: boolean;
+  reveal?: { target: string; requestId: number } | undefined;
+  onEdit: (target?: string) => void;
+}) {
+  const model = record(value) ? value : {};
+  const graph = useMemo(() => modelGraph(model), [value]);
+  const [selected, setSelected] = useState<string>();
+  const [mode, setMode] = useState<'select' | 'pan'>('select');
+  const [flow, setFlow] = useState<ReactFlowInstance<ObjectNode>>();
+  const [scale, setScale] = useState(1);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const initial = useMemo(
+    () =>
+      graph.objects.map((object, index): ObjectNode => {
+        const semantics = objectSemantics(model, label(object.id));
+        return {
+          id: `objects:${index}`,
+          type: 'businessObject',
+          position: { x: (index % 3) * 380, y: Math.floor(index / 3) * 430 },
+          data: {
+            object,
+            actions: semantics.actions.length,
+            states: semantics.lifecycles.length,
+            policies: semantics.policies.length,
+          },
+        };
+      }),
+    [graph],
+  );
+  const [nodes, setNodes] = useState<ObjectNode[]>(initial);
+  useEffect(() => {
+    setNodes((previous) =>
+      initial.map((node) => ({
+        ...node,
+        position:
+          previous.find((old) => old.id === node.id && old.data.object.id === node.data.object.id)
+            ?.position ?? node.position,
+      })),
+    );
+  }, [initial]);
+  useEffect(() => {
+    if (!reveal) return;
+    const target = reveal.target.split(':').slice(0, 2).join(':');
+    setSelected(target);
+    const edge = graph.edges.find((item) => item.id === target);
+    void flow?.fitView({
+      nodes: edge ? [{ id: edge.source }, { id: edge.target }] : [{ id: target }],
+      padding: 0.3,
+      maxZoom: 1,
+    });
+  }, [reveal, flow]);
+  const objectIndex = selected?.startsWith('objects:') ? Number(selected.split(':')[1]) : -1;
+  const object = graph.objects[objectIndex];
+  const linkIndex = selected?.startsWith('links:') ? Number(selected.split(':')[1]) : -1;
+  const link = rows(model.links)[linkIndex];
+  const item = object ?? link;
+  const semantics = object ? objectSemantics(model, label(object.id)) : undefined;
+  const fit = () => {
+    void flow?.fitView({ padding: 0.2, maxZoom: 1 });
+  };
+  const focus = () => {
+    if (selected)
+      void flow?.fitView({
+        nodes: [
+          {
+            id: object
+              ? selected
+              : (graph.edges.find((edge) => edge.id === selected)?.source ?? ''),
+          },
+        ],
+        padding: 0.3,
+        maxZoom: 1,
+      });
+  };
+  const patch = (field: string, next: string) => {
+    if (!item || readOnly || graph.issues.length) return;
+    const collection = object ? 'objects' : 'links';
+    const index = object ? objectIndex : linkIndex;
+    onChange({
+      ...model,
+      [collection]: rows(model[collection]).map((entry, i) =>
+        i === index ? { ...entry, [field]: next } : entry,
+      ),
+    });
+  };
+  if (
+    !Array.isArray(model.objects) ||
+    !model.objects.every(record) ||
+    (model.links !== undefined && (!Array.isArray(model.links) || !model.links.every(record)))
+  )
+    return <p role="alert">对象或关系集合格式不正确，请通过 JSON 修正；原文已保留。</p>;
+  return (
+    <div className="flex flex-1 min-h-0" style={{ minHeight: 390 }}>
+      <div className="relative flex-1 min-w-0" aria-label="业务对象逻辑画布">
+        <ReactFlow<ObjectNode>
+          nodes={nodes.map((node) => ({ ...node, selected: node.id === selected }))}
+          edges={graph.edges.map((edge) => ({
+            ...edge,
+            selected: edge.id === selected,
+            markerEnd: { type: MarkerType.ArrowClosed },
+          }))}
+          nodeTypes={nodeTypes}
+          onInit={setFlow}
+          onNodesChange={(changes) => setNodes((current) => applyNodeChanges(changes, current))}
+          onNodeClick={(_, node) => setSelected(node.id)}
+          onEdgeClick={(_, edge) => setSelected(edge.id)}
+          onPaneClick={() => setSelected(undefined)}
+          onMove={(_, viewport) => setScale(viewport.zoom)}
+          nodesDraggable={mode === 'select'}
+          nodesConnectable={false}
+          deleteKeyCode={null}
+          panOnDrag={mode === 'pan' ? true : [1, 2]}
+          selectionOnDrag={mode === 'select'}
+          fitView
+          fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
+          minZoom={0.15}
+          maxZoom={2}
+        >
+          <Background />
+        </ReactFlow>
+        <CanvasToolRail
+          activeTool={mode}
+          spacePanActive={false}
+          focusSelectionDisabled={!selected}
+          onSelectTool={() => setMode('select')}
+          onPanTool={() => setMode('pan')}
+          onFit={fit}
+          onCenter={fit}
+          onFocusSelection={focus}
+        />
+        <CanvasZoomHud
+          scale={scale}
+          menuOpen={menuOpen}
+          menuRef={menuRef}
+          onZoomOut={() => {
+            void flow?.zoomOut();
+          }}
+          onZoomIn={() => {
+            void flow?.zoomIn();
+          }}
+          onToggleMenu={() => setMenuOpen(!menuOpen)}
+          onSelectScale={(next) => {
+            void flow?.zoomTo(next);
+            setMenuOpen(false);
+          }}
+          onFit={fit}
+          showMinimap={false}
+        />
+        {!graph.objects.length && (
+          <div className="absolute top-8 left-16 bg-white border rounded p-4">
+            <p>尚无业务对象。从需求开始定义对象及其关联。</p>
+            <button onClick={() => onEdit()}>维护对象与关系</button>
+          </div>
+        )}
+      </div>
+      <aside
+        className="border-l p-3 overflow-auto space-y-3"
+        style={{ width: 320 }}
+        aria-label="业务语义详情"
+      >
+        <strong>{item ? label(item.displayName) || label(item.id) : '业务模型'}</strong>
+        <p className="text-xs">
+          选择对象或关系查看业务含义。◆ 主键，* 必填。布局拖拽仅用于当前视图，不改变业务规则。
+        </p>
+        {graph.issues.map((issue, index) => (
+          <p role="alert" key={index}>
+            {issue}
+          </p>
+        ))}
+        {item && (
+          <>
+            <label className="block">
+              名称
+              <input
+                className="border rounded w-full p-1"
+                value={label(item.displayName)}
+                readOnly={readOnly}
+                onChange={(event) => patch('displayName', event.target.value)}
+              />
+            </label>
+            <label className="block">
+              业务说明
+              <textarea
+                className="border rounded w-full p-1"
+                value={label(item.description)}
+                readOnly={readOnly}
+                onChange={(event) => patch('description', event.target.value)}
+              />
+            </label>
+            {link && (
+              <p>
+                {label(link.from)} → {label(link.to)} · {label(link.cardinality) || '基数待确认'}
+              </p>
+            )}
+            <button onClick={() => onEdit(selected)}>维护属性与关系</button>
+            <ModelEvidence
+              model={model}
+              collection={object ? 'objects' : 'links'}
+              id={label(item.id)}
+            />
+          </>
+        )}
+        {semantics && (
+          <>
+            <section>
+              <h3>业务动作</h3>
+              {!semantics.actions.length && <p>尚未定义正式动作</p>}
+              {semantics.actions.map((action, i) => (
+                <ActionDetails key={i} model={model} action={action} />
+              ))}
+            </section>
+            <section>
+              <h3>状态与业务流转</h3>
+              {!semantics.lifecycles.length && <p>尚未定义状态转换</p>}
+              {semantics.lifecycles.map((lifecycle, i) => (
+                <LifecycleGraph key={i} model={model} lifecycle={lifecycle} />
+              ))}
+            </section>
+            <section>
+              <h3>角色与权限</h3>
+              {!semantics.policies.length && <p>尚未配置权限策略，不代表允许访问</p>}
+              {semantics.policies.map((policy, i) => (
+                <PolicyDetails key={i} policy={policy} />
+              ))}
+              <p className="text-xs">模型权限用于需求确认；实际执行仍须平台授权。</p>
+            </section>
+            {!!semantics.intents.length && (
+              <section>
+                <h3>候选动作（未确认为正式动作）</h3>
+                {semantics.intents.map((intent, i) => (
+                  <p key={i}>
+                    {label(intent.id)}：{label(intent.note)}
+                  </p>
+                ))}
+              </section>
+            )}
+          </>
+        )}
+        <section>
+          <h3>待澄清问题</h3>
+          {Array.isArray(model['x-open-questions']) && model['x-open-questions'].length ? (
+            model['x-open-questions'].map((question, i) => (
+              <p key={i}>
+                {typeof question === 'string'
+                  ? question
+                  : record(question)
+                    ? label(question.question) || label(question.description) || label(question.id)
+                    : '未识别的问题格式，请核对 JSON'}
+              </p>
+            ))
+          ) : (
+            <p>未记录待澄清问题；不代表业务已经确认。</p>
+          )}
+        </section>
+      </aside>
+    </div>
+  );
+}

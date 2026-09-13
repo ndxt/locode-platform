@@ -7,6 +7,7 @@ import {
 import { JsonDocumentEditor } from '@shenbi/editor-ui/json-document-editor';
 import { ModelForm } from './ModelForm';
 import { ModelReview } from './ModelReview';
+import { ModelGraph } from './ModelGraph';
 
 function ModelEditor({
   file,
@@ -16,6 +17,7 @@ function ModelEditor({
   environment,
 }: CanvasRendererRenderContext) {
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<'graph' | 'form'>('graph');
   const [reveal, setReveal] = useState<{ target: string; requestId: number }>();
   const onReveal = useCallback(
     (target: string) =>
@@ -37,13 +39,37 @@ function ModelEditor({
     <div className="flex flex-col flex-1 min-h-0">
       <JsonDocumentEditor
         content={content}
+        formLabel="业务模型"
         document={document}
         formActivation={reveal?.requestId}
         readOnlyReason={
           surface.readOnly ? '当前模型只读' : busy ? '正在核对后台草稿，请稍候' : undefined
         }
         renderForm={(value, onChange, readOnly) => (
-          <ModelForm value={value} onChange={onChange} readOnly={readOnly} reveal={reveal} />
+          <>
+            <div className="flex gap-3" role="group" aria-label="业务模型视图">
+              <button aria-pressed={view === 'graph'} onClick={() => setView('graph')}>
+                逻辑视图
+              </button>
+              <button aria-pressed={view === 'form'} onClick={() => setView('form')}>
+                属性表单
+              </button>
+            </div>
+            {view === 'graph' ? (
+              <ModelGraph
+                value={value}
+                onChange={onChange}
+                readOnly={readOnly}
+                reveal={reveal}
+                onEdit={(target) => {
+                  setView('form');
+                  if (target) onReveal(target);
+                }}
+              />
+            ) : (
+              <ModelForm value={value} onChange={onChange} readOnly={readOnly} reveal={reveal} />
+            )}
+          </>
         )}
       />
       <ModelReview

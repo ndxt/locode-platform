@@ -71,6 +71,8 @@ function setup(readOnly = false, content: object | string = model) {
       surface: { readOnly },
     } as CanvasRendererRenderContext);
   const view = render(<>{renderFile('first', content)}</>);
+  const formButton = screen.queryByRole('button', { name: '属性表单' });
+  if (formButton) fireEvent.click(formButton);
   const latest = () => replaceDocument.mock.calls.at(-1)![0] as typeof model;
   return {
     ...view,
@@ -86,6 +88,18 @@ function setup(readOnly = false, content: object | string = model) {
 }
 
 describe('model file form', () => {
+  it('edits graph details through the shared document history without dropping business rules', () => {
+    const app = setup();
+    fireEvent.click(screen.getByRole('button', { name: '逻辑视图' }));
+    fireEvent.click(screen.getByText('申请单', { selector: 'strong' }));
+    fireEvent.change(screen.getByLabelText('名称'), { target: { value: '出库申请' } });
+    expect(app.latest().objects[0].displayName).toBe('出库申请');
+    expect(app.latest().actions).toEqual(model.actions);
+    expect(app.latest().objects[0].properties).toEqual(model.objects[0].properties);
+    app.undo();
+    expect(app.latest()).toEqual(model);
+  });
+
   it('opens and focuses a diagnostic target without modifying the document', () => {
     const onChange = vi.fn();
     const view = render(<ModelForm value={model} onChange={onChange} readOnly={false} />);
@@ -145,7 +159,7 @@ describe('model file form', () => {
     fireEvent.change(screen.getByRole('textbox', { name: '文档 JSON' }), {
       target: { value: JSON.stringify(changed) },
     });
-    fireEvent.click(screen.getByRole('button', { name: '模型表单' }));
+    fireEvent.click(screen.getByRole('button', { name: '业务模型' }));
     fireEvent.change(screen.getByLabelText('模型名称'), { target: { value: '出库模型' } });
     app.save();
     expect(app.latest()).toMatchObject({ displayName: '出库模型', 'x-json-note': '人工补充' });
@@ -196,6 +210,10 @@ describe('model file form', () => {
       JSON.stringify({ ...model, objects: [null] }, null, 2),
     );
     app.rerender(<>{app.renderFile('second', { ...model, displayName: '第二个文件' })}</>);
+    expect(screen.getByRole('button', { name: '逻辑视图' }).getAttribute('aria-pressed')).toBe(
+      'true',
+    );
+    fireEvent.click(screen.getByRole('button', { name: '属性表单' }));
     expect((screen.getByLabelText('模型名称') as HTMLInputElement).value).toBe('第二个文件');
   });
 

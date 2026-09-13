@@ -8,6 +8,7 @@ interface JsonDocumentEditorProps {
   readOnlyReason?: string | undefined;
   /** A new request switches to the form without replacing content or history. */
   formActivation?: number | undefined;
+  formLabel?: string | undefined;
   renderForm?:
     | ((value: object, onChange: (value: object) => void, readOnly: boolean) => React.ReactNode)
     | undefined;
@@ -25,6 +26,7 @@ export function JsonDocumentEditor({
   readOnlyReason,
   renderForm,
   formActivation,
+  formLabel = '模型表单',
 }: JsonDocumentEditorProps) {
   const serialized = typeof content === 'string' ? content : JSON.stringify(content ?? {}, null, 2);
   const [source, setSource] = useState(serialized);
@@ -117,7 +119,7 @@ export function JsonDocumentEditor({
       {renderForm && (
         <div className="flex gap-2" role="group" aria-label="模型编辑视图">
           <button aria-pressed={view === 'form'} disabled={!parsed} onClick={() => setView('form')}>
-            模型表单
+            {formLabel}
           </button>
           <button aria-pressed={view === 'json'} onClick={() => setView('json')}>
             JSON

@@ -9,6 +9,10 @@ describe('diagnostic targets', () => {
     links: [{ id: 'items' }],
   };
   it('maps merged indexes through semantic IDs, including reordered local properties', () => {
+    expect(diagnosticTarget('$.objects[1].properties[0].source.tableId', merged, local)).toBe(
+      'objects:0:properties:1',
+    );
+    expect(diagnosticTarget('$.links[0].source.relationId', merged, local)).toBe('links:0');
     expect(diagnosticTarget('objects[1].properties[0].scale', merged, local)).toBe(
       'objects:0:properties:1',
     );
