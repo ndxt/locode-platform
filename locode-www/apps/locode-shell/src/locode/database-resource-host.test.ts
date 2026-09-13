@@ -413,6 +413,52 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
 }
 
 describe('database resource host helpers', () => {
+  it('retains readable hidden DB contexts across picker refresh and draft creation', async () => {
+    const filesystem = createMemoryFilesystem();
+    const persistence = createMemoryPersistence();
+    const context = { applicationId: 'hidden-db-app', topUnit: 'unit-1', filesystem, persistence };
+    const resource = { serviceId: 'hidden-db-resource', serviceName: 'Hidden resource' };
+    const createDraftTable = vi.fn(
+      async (input: Parameters<NonNullable<LocodeDatabaseResourceApi['createDraftTable']>>[0]) => ({
+        id: 'hidden-draft-orders',
+        position: { x: 0, y: 0 },
+        tableName: input.tableName,
+        tableLabelName: input.tableLabelName,
+        columns: input.columns,
+        publishStatus: 'N' as const,
+      }),
+    );
+    const api = createApi({
+      listResources: vi.fn(async () => [resource]),
+      createDraftTable,
+      writeResourceTableDesign: vi.fn(async () => undefined),
+    });
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    expect(opened?.fileId).toBeTruthy();
+    filesystem.queryFileOptions = vi.fn(() => []);
+    const listed = await listLocodeDatabaseResourceList(context, api);
+    expect(listed.resources[0]?.draftFileId).toBe(opened!.fileId);
+    expect(await listLocodeDatabaseDraftBindings(persistence, context.applicationId)).toHaveLength(
+      1,
+    );
+    const reopened = await openLocodeDatabaseResourceDraft(context, api, {
+      fileId: opened!.fileId,
+      openTab: false,
+    });
+    expect(reopened?.fileId).toBe(opened!.fileId);
+    const result = await createLocodeDatabaseDraftTable(context, api, {
+      fileId: opened!.fileId,
+      tableName: 'orders',
+      tableLabelName: 'Orders',
+      columns: [{ name: 'id', type: 'string', isPrimaryKey: true, notNull: true }],
+    });
+    expect(result?.draft.tables.some((t) => t.id === 'hidden-draft-orders')).toBe(true);
+    expect(createDraftTable).toHaveBeenCalledOnce();
+  });
+
   beforeEach(() => {
     useBackgroundTaskStore.getState().reset();
   });

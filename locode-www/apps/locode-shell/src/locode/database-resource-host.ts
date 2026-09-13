@@ -1704,13 +1704,9 @@ async function resolveDraftFileId(
         fileId,
       );
       const fileOptions = getAvailableDatabaseFileOptions(context.filesystem);
-      const existingFileIds = new Set(fileOptions.map((item) => item.rawValue));
       const contextFileId = findAiContextFileId(fileOptions, resource.serviceId);
       if (binding?.serviceId === resource.serviceId && binding.contextSnapshotFileId) {
-        if (
-          existingFileIds.has(binding.contextSnapshotFileId) &&
-          (await fileExists(context.filesystem, binding.contextSnapshotFileId))
-        ) {
+        if (await fileExists(context.filesystem, binding.contextSnapshotFileId)) {
           return binding.contextSnapshotFileId;
         }
         if (contextFileId && (await fileExists(context.filesystem, contextFileId))) {
@@ -1739,13 +1735,9 @@ async function resolveDraftFileId(
     return binding?.contextSnapshotFileId;
   }
   const fileOptions = getAvailableDatabaseFileOptions(context.filesystem);
-  const existingFileIds = new Set(fileOptions.map((item) => item.rawValue));
   const contextFileId = findAiContextFileId(fileOptions, resource.serviceId);
   if (binding?.contextSnapshotFileId) {
-    if (
-      existingFileIds.has(binding.contextSnapshotFileId) &&
-      (await fileExists(context.filesystem, binding.contextSnapshotFileId))
-    ) {
+    if (await fileExists(context.filesystem, binding.contextSnapshotFileId)) {
       return binding.contextSnapshotFileId;
     }
     if (contextFileId && (await fileExists(context.filesystem, contextFileId))) {
@@ -1902,7 +1894,6 @@ async function buildDatabaseResourceListItems(
   }
   const bindings = await cleanupUnboundDatabaseDraftArtifacts(context, resources, options);
   const fileOptions = getAvailableDatabaseFileOptions(context.filesystem);
-  const existingFileIds = new Set(fileOptions.map((item) => item.rawValue));
   const bindingByServiceId = new Map(bindings.map((binding) => [binding.serviceId, binding]));
 
   return Promise.all(
@@ -1911,10 +1902,7 @@ async function buildDatabaseResourceListItems(
       const contextFileId = findAiContextFileId(fileOptions, resource.serviceId);
       let draftFileId: string | undefined;
       if (binding?.contextSnapshotFileId) {
-        if (
-          existingFileIds.has(binding.contextSnapshotFileId) &&
-          (await fileExists(context.filesystem!, binding.contextSnapshotFileId))
-        ) {
+        if (await fileExists(context.filesystem!, binding.contextSnapshotFileId)) {
           draftFileId = binding.contextSnapshotFileId;
         } else if (!contextFileId) {
           await removeLocalDatabaseDraftBinding(context, binding);
