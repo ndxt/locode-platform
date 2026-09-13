@@ -12,7 +12,7 @@ const assignTypeOptions = [
 
 export const assignmentProps: ContractProps = [
   propEntry('targetData', {
-    ...leftValueProp('目标数据集，指向需要添加派生字段的数据集'),
+    ...leftValueProp('赋值目标；直接赋值可创建新的顶层数据集，其他方式使用已有目标'),
     required: true,
   }),
   propEntry(
@@ -58,7 +58,7 @@ export const assignmentContract: GatewayNodeContract = {
   category: 'gateway-data-proc',
   icon: 'Equal',
   color: '#a855f7',
-  description: '给一个已存在的数据集进行赋值',
+  description: '给数据集赋值；直接赋值可创建新的顶层数据集',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: assignmentProps,
   ports: {

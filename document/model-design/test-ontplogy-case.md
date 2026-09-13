@@ -525,3 +525,7 @@ node node_modules/typescript/bin/tsc -p tsconfig.json
 ```
 
 生成证据及尚未覆盖的范围见 [P2 Agent 生成记录](./acceptance/ontology-p2-agent-results.md)，阶段状态仍统一查看开发计划第 4 节。
+
+本轮补充真实 UserD 浏览器验证：通过 `testLogin` 的会话进入已有 bootstrap 入口，模型逻辑图、API/流程编辑器及查询页画布可加载。普通页面画布内容位于 iframe，自动化应检查对应 frame，不能仅检查宿主正文。首次远端文件树加载较慢，可用文件工具栏“刷新”复核。
+
+内嵌 Agent 另依赖 AI Web API（本地默认 3100），不是 8080 的 Java API 服务。当前该进程和模型配置尚未提供，面板 `/api/agent/*` 为 500；补齐既有服务地址或 `WEB_API_ENV_FILE` 后，再验证面板实际生成。启动配置说明见 `locode-www/vendor/claude-lib/apps/web-api/README.md`，不要把当前会话的 MCP 成功记作面板模型调用成功。

@@ -188,7 +188,7 @@ function validateChildNode(properties: Record<string, unknown>): FlowValidationI
 }
 function validateDeadlineProperties(properties: Record<string, unknown>): FlowValidationIssue[] {
   const issues: FlowValidationIssue[] = [];
-  if (properties.limitType !== 'N' && isBlank(properties.timeLimit)) {
+  if ((normalizeText(properties.limitType) || 'N') !== 'N' && isBlank(properties.timeLimit)) {
     issues.push({ field: 'timeLimit', message: '请输入期限设置' });
   }
   if (properties.inheritType === '2' && isBlank(properties.inheritNodeCode)) {
@@ -269,8 +269,8 @@ export function validateEdgeDeadlineProperties(
   properties: Record<string, unknown>,
 ): FlowValidationIssue[] {
   const issues: FlowValidationIssue[] = [];
-  const limitType = normalizeText(properties.limitType);
-  const shouldShowTimeLimit = !limitType || (limitType !== 'N' && limitType !== 'I');
+  const limitType = normalizeText(properties.limitType) || 'I';
+  const shouldShowTimeLimit = limitType !== 'N' && limitType !== 'I';
   const edgeName = `连线（${properties.transName}）的`;
   if (shouldShowTimeLimit && isBlank(properties.timeLimit)) {
     issues.push({ field: 'timeLimit', message: `请输入${edgeName}期限设置` });
