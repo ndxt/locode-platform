@@ -286,6 +286,7 @@ async function hydrateRuntimeArtifactsFromPaths(
   input: unknown,
   workspace:
     | {
+        cwd(): string;
         resolvePath(path: string, cwd?: string): Promise<string>;
         readTextWithMetadata(path: string): Promise<{ exists: boolean; content: string }>;
       }
@@ -326,9 +327,16 @@ async function hydrateRuntimeArtifactsFromPaths(
     const resolved = await workspace.resolvePath(path, currentDirectory);
     const file = await workspace.readTextWithMetadata(resolved);
     if (!file.exists) throw new Error(`Workspace artifact does not exist: ${path}`);
+    const root = workspace.cwd().replace(/\\/g, '/').replace(/\/+$/, '');
+    const normalizedPath = resolved.replace(/\\/g, '/');
+    const prefix = root + '/';
+    const inWorkspace = /^[A-Za-z]:\//.test(root)
+      ? normalizedPath.toLowerCase().startsWith(prefix.toLowerCase())
+      : normalizedPath.startsWith(prefix);
+    if (!inWorkspace) throw new Error('Artifact path is outside the workspace root.');
     artifacts.push(
       runtimeArtifactFromFile(
-        path,
+        normalizedPath.slice(prefix.length),
         file.content,
         entry.codePageUseCase,
         trustedReactPageCodeUseCase,
