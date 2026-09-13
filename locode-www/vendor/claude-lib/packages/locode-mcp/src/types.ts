@@ -414,6 +414,10 @@ export interface LocodeDatabaseTableOption {
   tableId: string;
   tableName: string;
   tableLabelName?: string;
+  metadataTableId?: string;
+  draftTableId?: string;
+  hasMetadata?: boolean;
+  hasDraft?: boolean;
   raw: Record<string, unknown>;
 }
 
@@ -466,6 +470,13 @@ export interface LocodeDatabaseReadContextResult {
     tableName: string;
     tableLabelName?: string;
     columns: Record<string, unknown>[];
+    columnsSource?: 'metadata' | 'draft';
+    metadataTableId?: string;
+    draftTableId?: string;
+    hasMetadata?: boolean;
+    hasDraft?: boolean;
+    metadataColumns?: Record<string, unknown>[];
+    draftColumns?: Record<string, unknown>[];
     rawTable: Record<string, unknown>;
   };
   issues: string[];

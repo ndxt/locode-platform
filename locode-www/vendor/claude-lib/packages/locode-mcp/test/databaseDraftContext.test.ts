@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { LocodeArtifactService } from '../src/artifactService.js';
+
+function fixture(withMetadata = false, denyDrafts = false) {
+  const requests: string[] = [];
+  const draftColumns = [{ columnName: 'note', fieldType: 'S', maxLength: 100, mandatory: false }];
+  const metadataColumns = [{ columnName: 'note', propertyName: 'note', columnLength: 50 }];
+  const service = new LocodeArtifactService({
+    applicationId: 'app',
+    baseUrl: 'https://example.test',
+    fetchImpl: async (url) => {
+      const path = new URL(String(url)).pathname;
+      requests.push(path);
+      let data: unknown = [];
+      if (path.endsWith('/app/info/app')) data = { applicationId: 'app', topUnit: 'unit' };
+      else if (path.endsWith('/app/info/resources/services/app')) data = [{ serviceId: 'db' }];
+      else if (path.endsWith('/res/meta/tables/db'))
+        data = withMetadata ? [{ tableId: 'meta-1', tableName: 'SAMPLE' }] : [];
+      else if (path.endsWith('/res/table/list/db')) {
+        if (denyDrafts) return Response.json({ code: 403, message: 'draft access denied' });
+        data = [{ tableId: 'draft-1', tableName: 'SAMPLE', publishStatus: 'N' }];
+      } else if (path.endsWith('/res/table/draft-1')) {
+        data = {
+          tableId: 'draft-1',
+          tableName: 'SAMPLE',
+          serviceId: 'db',
+          metadataJson: { columns: draftColumns },
+        };
+      } else if (path.endsWith('/res/meta/table/meta-1'))
+        data = { tableId: 'meta-1', tableName: 'SAMPLE' };
+      else if (path.endsWith('/res/meta/columns/meta-1')) data = metadataColumns;
+      return Response.json({ code: 0, data });
+    },
+  });
+  return { service, requests, draftColumns, metadataColumns };
+}
+
+test('unpublished tables can be discovered and edited without publishing or metadata binding', async () => {
+  const { service, requests, draftColumns } = fixture();
+  const index = await service.readDatabaseContext();
+  assert.equal(index.context.tables.length, 1);
+  assert.equal(index.context.tables[0]?.hasDraft, true);
+  assert.equal(index.context.tables[0]?.hasMetadata, false);
+  assert.ok(
+    !requests.some((path) => path.endsWith('/res/table/draft-1')),
+    'Index must not load all draft bodies',
+  );
+  const selected = await service.readDatabaseContext({ tableKey: 'table:SAMPLE' });
+  assert.deepEqual(selected.tableContext?.draftColumns, draftColumns);
+  assert.equal(selected.tableContext?.columnsSource, 'draft');
+  assert.equal(selected.tableContext?.metadataTableId, undefined);
+  await assert.rejects(service.readDatabaseTableData({ tableId: 'draft-1' }), /目标表/);
+  assert.ok(
+    !requests.some((path) => path.includes('/res/data/')),
+    'Draft identity must not become a runtime binding',
+  );
+});
+
+test('draft-id lookup preserves runtime columns and exposes a separate editable draft baseline', async () => {
+  const { service, draftColumns, metadataColumns } = fixture(true);
+  const result = await service.readDatabaseContext({ tableId: 'draft-1' });
+  assert.equal(result.context.tables.length, 1, 'Same physical table must not be duplicated');
+  assert.equal(result.tableContext?.metadataTableId, 'meta-1');
+  assert.equal(result.tableContext?.draftTableId, 'draft-1');
+  assert.equal(result.tableContext?.columnsSource, 'metadata');
+  assert.deepEqual(result.tableContext?.columns, metadataColumns);
+  assert.deepEqual(result.tableContext?.draftColumns, draftColumns);
+});
+
+test('draft permission failure is not presented as an empty or complete context', async () => {
+  const { service } = fixture(true, true);
+  await assert.rejects(service.readDatabaseContext({ tableName: 'SAMPLE' }), /draft access denied/);
+});

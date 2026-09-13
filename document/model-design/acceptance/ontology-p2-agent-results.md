@@ -303,3 +303,19 @@ Mini通过普通API局部编辑生成未发布探针 `60a4b0599c6342388055b68889
 Mini完成两个API事务策略的最小修改并提交修订67；通过真实HTTP读取实际草稿后，确认原保存节点/校验/连线均未改变。独立脚本再次执行未发布探针，确实返回701/P3_EXPECTED_ROLLBACK_AFTER_SAVE，物理主表/明细计数保持7/10不变，回滚通过。初次失败的7/10基数保留，不删除失败数据后伪造“恢复为空”。此结果验证当前资源事务，不能推广为外部服务或多资源原子性证明。
 
 回滚脚本已同时核对两个API的显式策略和节点差异，支持仓库根目录直接运行：`node document/model-design/scripts/ontology-purpose-rollback-acceptance.mjs`。它不发布探针、不创建角色；每轮保留时间戳报告和latest报告。后续仅发布修正后的保存API，流程和探针不重复发布。
+
+### 用途查询增量页与真实提交通过（2026-09-14）
+
+查询页 `c5dc1dc94ea745eaa3cea0383e7184c0` 最终修订69。原生成由Max完成；热更新后本轮修复实际由Mini入口继续调用同一个页面writer，子任务 `agent_ecd6388b-0af4-431f-9d12-9d9e2397a862`，父trace `trace_1fc13570-2eb7-4817-92a5-7288f3686bae`，stage `locode-stage-mu09bxun-7e4366ac3b983`。按实际engine/session记录，不能因沿用浏览器标签而误记为Max。独立HTTP回读与最终writer正文深比较一致，五个原列、名称、宽度及查询/重置方法保留；显隐修复只把两个节点的visible改成if。
+
+UserA通过真实录入页创建 `5ecdbaa7bf68435c988e88fdab6f1b36`，单号 `a7ae836a0a8041279b0951a7a541b4c2`，用途“AI_TEST页面提交用途”。查询页空日期/倒置日期不发请求，合法日期实际查询并显示用途；通过/驳回行无提交入口，草稿行有入口，重置清空条件及表格。确认提交后恰好一次POST f047ddfb0e9b（仅requestId）和一次GET b1a109e628c7刷新，日期保留，状态显示待审核，按钮消失。管理员独立物理回读确认申请人UserA、用途未变、1条12.34升明细、状态pending。
+
+测试工具的图标按钮名称、Ant Design双字按钮空格导致的选择器失败单独保留；纠正选择器前没有发出提交POST，不重复创建或提交来覆盖失败。真实请求未使用桩。证据为core target中p2-purpose-query-preservation.json、p2-purpose-query-interactions.json、p2-purpose-applicant-save.json、p2-purpose-query-submit.json、p2-purpose-page-business-readback.json。
+
+Mini先前为检查创建的临时副本 `_temp_check`（b78ee2dc2ca1426ea895159f09d8bef3，修订65）已核对身份后经平台回收站接口回收，workspace修订68；未彻底删除、未改动失败探针或业务记录。P2继续普通单工件兼容性收尾；完整办理UI、自审及收益对照仍属P3待验。
+
+### 无模型表设计发现草稿上下文缺口（2026-09-14）
+
+普通表 `p2_plain_compat` 已创建为未发布草稿，ID `zB53w0A9R8SpNVeOlAdkjQ`。真实Mini任务使用现有db_read_context按名称、ID、tableKey均无法读到：共用MCP实现此前只列运行元数据，未列表结构草稿。没有通过发布DDL绕过问题，也未从已发布字段重建草稿。
+
+修复同一个read_context：按资源合并元数据/草稿索引，按ID或名称关联，列表不加载所有草稿正文，仅选定表读取完整draftColumns；运行columns保持metadata优先，提供columnsSource及metadataTableId/draftTableId区别。元数据数据访问仍只接受真实metadata身份，草稿不能作为运行绑定；草稿访问拒绝直接返回失败，不伪装空结果。复现3项先失败，修复后连同既有工件服务共63项通过，MCP构建通过；真实继续编辑和保存待复验。
