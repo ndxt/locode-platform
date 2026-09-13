@@ -213,6 +213,16 @@ function validateSchema(
 
   const idToPath = new Map<string, string>();
   for (const { node, path } of nodes) {
+    if (Object.prototype.hasOwnProperty.call(node, 'text')) {
+      addIssue(issues, {
+        ruleId: 'node-text-unsupported',
+        category: 'schema',
+        message: '节点顶层 text 不会渲染；按钮等文本内容使用 children，组件属性放入 props',
+        target: `${path}.text`,
+        nodeId: node.id,
+        actual: node.text,
+      });
+    }
     if (Object.prototype.hasOwnProperty.call(node, 'visible')) {
       addIssue(issues, {
         ruleId: 'node-visible-unsupported',
@@ -579,7 +589,22 @@ function validateActionParameters(
   for (const { path, actions } of collectActionChains(document)) {
     walkActions(actions, path, (action, actionPath) => {
       const contract = typeof action.type === 'string' ? getActionContract(action.type) : undefined;
-      if (!contract) return;
+      if (!contract) {
+        if (
+          typeof action.type === 'string' &&
+          (/^message\.(success|info|warning|error|loading)$/.test(action.type) ||
+            action.type === 'form.resetFields')
+        ) {
+          addIssue(issues, {
+            ruleId: 'action-alias-unsupported',
+            category: 'schema',
+            message: `页面动作 ${action.type} 不可执行；提示用 message + level，重置表单用 resetForm + formRef`,
+            target: `${actionPath}.type`,
+            actual: action.type,
+          });
+        }
+        return;
+      }
       if (action.type === 'callMethod' && Object.prototype.hasOwnProperty.call(action, 'args')) {
         addIssue(issues, {
           ruleId: 'method-args-unsupported',

@@ -78,6 +78,15 @@ When using the writer for an edit, keep edit mode and the current target as the 
 ## Hard Rules
 
 - Generate JSON page definitions only.
+- Button text belongs in node `children`, not top-level `text`. Check the rendered button label,
+  not just successful JSON validation.
+- `callGateway.onSuccess` receives `response` (the response data), not `result` or the transport
+  envelope. Bind the returned shape from the actual API contract; a successful HTTP call with an
+  empty table is not a successful query-page check.
+- Use platform actions: `{ "type": "message", "level": "error", "content": "..." }` and
+  `{ "type": "resetForm", "formRef": "actual-form-id" }`. `message.error` and
+  `form.resetFields` are UI-library method names, not ActionChain types. Reset Form-managed fields
+  through `resetForm`; clearing independent state alone does not clear their visible inputs.
 - New page files use their generated document id as top-level `id`; existing files preserve their
   real `id`.
 - For Chinese business output, page file names should use the user-facing Chinese business
@@ -182,7 +191,6 @@ Run the validator only when Node can access the real output root:
 ```bash
 node <skill-dir>/scripts/validate-page-json.mjs <output-root>
 ```
-
 
 ## Optional ontology context
 

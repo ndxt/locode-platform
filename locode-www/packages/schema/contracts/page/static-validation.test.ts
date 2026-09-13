@@ -2,6 +2,55 @@ import { describe, expect, it } from 'vitest';
 import { validatePageStaticDocument } from './static-validation';
 import type { PageSchema } from '../../types';
 
+describe('generated page contract mistakes', () => {
+  it('rejects ignored node text and invented actions in callbacks', () => {
+    const result = validatePageStaticDocument({
+      id: 'query-page',
+      name: 'Query',
+      body: { component: 'Button', id: 'search', text: '查询' },
+      methods: {
+        query: {
+          body: [
+            {
+              type: 'callGateway',
+              gatewayFileId: 'query-api',
+              method: 'GET',
+              onError: [{ type: 'message.error', content: '失败' }],
+              onFinally: [{ type: 'form.resetFields', componentId: 'search-form' }],
+            },
+          ],
+        },
+      },
+    });
+    expect(result.ok).toBe(false);
+    expect(result.issues.map((issue) => issue.ruleId)).toEqual(
+      expect.arrayContaining(['node-text-unsupported', 'action-alias-unsupported']),
+    );
+    expect(
+      result.issues.filter((issue) => issue.ruleId === 'action-alias-unsupported'),
+    ).toHaveLength(2);
+  });
+
+  it('accepts children, component text props and platform actions', () => {
+    const result = validatePageStaticDocument(
+      {
+        id: 'query-page',
+        name: 'Query',
+        body: {
+          component: 'Button',
+          id: 'search',
+          children: '查询',
+          props: { text: 'component-specific' },
+          events: { onClick: [{ type: 'message', level: 'info', content: '就绪' }] },
+        },
+        methods: { reset: { body: [{ type: 'resetForm', formRef: 'search-form' }] } },
+      },
+      { checks: ['schema'] },
+    );
+    expect(result.issues).toEqual([]);
+  });
+});
+
 describe('node visibility directives', () => {
   const page = (render: Record<string, unknown>) => ({
     id: 'list',
