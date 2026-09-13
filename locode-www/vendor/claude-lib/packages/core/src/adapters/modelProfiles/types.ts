@@ -34,6 +34,7 @@ export interface ModelProviderProfile {
     includeUsage?: boolean
     maxTokensField?: MaxTokensField
     toolChoice?: unknown
+    supportsRequiredToolChoice?: boolean
     retryStatusCodes?: number[]
   }
   reasoning?: {

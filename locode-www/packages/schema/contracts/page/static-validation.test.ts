@@ -80,6 +80,40 @@ describe('page executable action contracts', () => {
   });
 });
 
+describe('form submit validation', () => {
+  const check = (htmlType: string, clickMethod: string) =>
+    validatePageStaticDocument(
+      {
+        id: 'form-page',
+        name: 'Form',
+        body: {
+          component: 'Form',
+          events: {
+            onFinish: [{ type: 'callMethod', name: 'save', params: { values: '{{ event }}' } }],
+          },
+          children: [
+            {
+              component: 'Button',
+              props: { htmlType },
+              events: { onClick: [{ type: 'callMethod', name: clickMethod }] },
+            },
+          ],
+        },
+      },
+      { checks: ['forms'] },
+    );
+
+  it('rejects the same save method before and after form validation', () => {
+    expect(check('submit', 'save').issues.map((issue) => issue.ruleId)).toEqual([
+      'form-submit-method-duplicated',
+    ]);
+  });
+  it('preserves ordinary buttons and unrelated submit click actions', () => {
+    expect(check('button', 'save').ok).toBe(true);
+    expect(check('submit', 'trackClick').ok).toBe(true);
+  });
+});
+
 const validListPage: PageSchema = {
   id: 'page-list',
   name: '采购批次列表',

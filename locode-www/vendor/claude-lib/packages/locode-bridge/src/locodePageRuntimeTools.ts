@@ -542,7 +542,7 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
             name: { type: 'string', minLength: 1 },
             moduleId: { type: 'string', minLength: 1 },
             type: { const: 'page' },
-            body: { type: 'object' },
+            body: { anyOf: [{ type: 'object' }, { type: 'array', items: { type: 'object' } }] },
           },
           required: ['id', 'name', 'moduleId', 'type', 'body'],
           additionalProperties: true,
@@ -1206,7 +1206,9 @@ function validateSubmittedPage(
   if (value.moduleId !== workOrder.page.moduleId) {
     issues.push(`moduleId must equal ${workOrder.page.moduleId}`);
   }
-  if (!isRecord(value.body)) issues.push('body must be an object');
+  if (!isRecord(value.body) && !(Array.isArray(value.body) && value.body.every(isRecord))) {
+    issues.push('body must be a node object or an array of node objects');
+  }
   return issues.length
     ? { ok: false, message: `PageSchema does not match its work order: ${issues.join('; ')}.` }
     : { ok: true, value };

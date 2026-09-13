@@ -7,6 +7,10 @@ export const qwenProfile: ModelProviderProfile = {
     baseURLPatterns: [/dashscope/i, /aliyuncs/i],
     modelPatterns: [/qwen/i, /^qwq$/i],
   },
+  request: {
+    // DashScope Chat Completions accepts auto/none, not the required string.
+    supportsRequiredToolChoice: false,
+  },
   reasoning: {
     outputFields: ['reasoning_content', 'reasoning', 'thinking'],
     replay: 'never',

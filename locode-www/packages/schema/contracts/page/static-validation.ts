@@ -375,6 +375,29 @@ function hasValueChild(node: SchemaNode): boolean {
 
 function validateForms(issues: PageStaticIssue[], nodes: PageStaticNodeRef[]): void {
   for (const { node, path } of nodes) {
+    if (node.component === 'Button' && node.props?.htmlType === 'submit') {
+      const form = nodes
+        .filter((ref) => ref.node.component === 'Form' && path.startsWith(`${ref.path}.`))
+        .sort((a, b) => b.path.length - a.path.length)[0]?.node;
+      const finishMethods = new Set(
+        (form?.events?.onFinish ?? [])
+          .filter((action) => action.type === 'callMethod')
+          .map((action) => action.name),
+      );
+      if (
+        node.events?.onClick?.some(
+          (action) => action.type === 'callMethod' && finishMethods.has(action.name),
+        )
+      ) {
+        addIssue(issues, {
+          ruleId: 'form-submit-method-duplicated',
+          category: 'forms',
+          message: '提交按钮与 Form.onFinish 重复调用同一方法；只由 onFinish 传入校验后的表单值',
+          target: `${path}.events.onClick`,
+          nodeId: node.id,
+        });
+      }
+    }
     if (node.component === 'Form.Item' && hasValueChild(node) && !node.props?.name) {
       addIssue(issues, {
         ruleId: 'form-item-name-missing',

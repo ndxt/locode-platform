@@ -350,7 +350,7 @@ describe('Locode page writer agent', () => {
     expect(runSubagent).not.toHaveBeenCalled();
   });
 
-  it('submits PageSchema through its bound atomic path without requesting generic Write approval', async () => {
+  it('submits PageSchema node arrays through its bound atomic path without generic Write approval', async () => {
     const genericWriteExecute = vi.fn(async function* () {
       yield* [];
       throw new Error('page submit must not call generic Write');
@@ -404,7 +404,7 @@ describe('Locode page writer agent', () => {
       name: workOrder.page.name,
       moduleId: workOrder.page.moduleId,
       type: 'page',
-      body: { type: 'Container', id: 'root', children: [] },
+      body: [{ component: 'Container', id: 'root', children: [] }],
     };
     const execution = await runToolWithEvents(
       submit,
@@ -479,11 +479,12 @@ describe('Locode page writer agent', () => {
 
     reject({ page: JSON.stringify(basePage) });
     reject({ page: { ...basePage, body: undefined } });
+    reject({ page: { ...basePage, body: ['invalid-node'] } });
     reject({ page: { ...basePage, type: 'api' } });
     reject({ path: '/workspace/账号.page.json', page: basePage });
     expect(() =>
       admitRuntimeToolCall(
-        { id: 'valid-submit', name: LOCODE_PAGE_SUBMIT_TOOL_NAME, input: { page: basePage } },
+        { id: 'valid-submit', name: LOCODE_PAGE_SUBMIT_TOOL_NAME, input: { page: { ...basePage, body: [{ component: 'Container' }] } } },
         [submit],
       ),
     ).not.toThrow();
