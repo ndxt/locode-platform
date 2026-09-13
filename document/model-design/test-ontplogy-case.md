@@ -548,7 +548,7 @@ GF-05/06 使用隔离验收副本新增“领用用途”：出库申请单的�
 
 已由真实Agent生成并发布的用途表（2026-09-14）：资源 `TestOnt01:H2`，主表 `p2_purpose_request` / `_B7-adZPSvm9Nx5CBgx0Zw`，明细 `p2_purpose_line` / `yOVQt4cRSQuvM3beooBGqQ`；元数据关系 `p2_request_lines` / `_moPhBT2Swm-N6xNDEd2Kg`。物理/元数据/草稿三层已回读一致。宿主数据库写工具的fileId是隐藏上下文 `__db_resource__TestOnt01_H2__context`，不能用资源ID代替；该缓存不进入项目文件树或远程同步。表层不能代替非空白、数量正数及审批权限的API/页面验证。
 
-用途保存API `56efbc810574`，当前已验收草稿正文修订54、所属上述隔离模块，未发布。POST输入collector/department/purpose/lines，明细输入productName/specification/quantity；申请人、状态、单位由服务端确定，返回requestId/requestNo，级联输出p2_request_lines。真实主从保存及六种非法输入已通过，完整审批与发布权限另验。
+用途保存API `56efbc810574`，已验收草稿正文修订54、所属上述隔离模块，已于2026-09-14发布以衔接页面测试；codefan访问published入口的非空白规则预检通过。POST输入collector/department/purpose/lines，明细输入productName/specification/quantity；申请人、状态、单位由服务端确定，返回requestId/requestNo，级联输出p2_request_lines。真实主从保存及六种非法输入已通过，完整审批与各业务角色的运行权限另验。
 
 复验命令（仓库根目录，Node；后端按通用环境启动）：
 

@@ -22,6 +22,21 @@ import {
 } from '../packages/locode-bridge/src/locodePageRuntimeTools.js';
 
 describe('Locode page writer agent', () => {
+  it('exposes optional PageSchema behavior fields to the model without requiring them on static pages', () => {
+    const submit = createLocodePageRuntimeToolFactory()
+      .createTools(undefined)
+      .find((tool) => tool.name === LOCODE_PAGE_SUBMIT_TOOL_NAME)!;
+    const pageSchema = submit.inputSchema.properties!.page as {
+      properties: Record<string, unknown>;
+      required: string[];
+    };
+    for (const name of ['viewport', 'state', 'methods', 'computed', 'dataSources', 'lifecycle']) {
+      expect(pageSchema.properties[name]).toMatchObject({ type: 'object' });
+      expect(pageSchema.required).not.toContain(name);
+    }
+    expect(pageSchema.properties.watchers).toMatchObject({ type: 'array' });
+  });
+
   it('registers an object-submission page writer without arbitrary research or external writes', async () => {
     const provider = createLocodePageWriterAgentProvider({
       async listAgents() {
@@ -405,6 +420,9 @@ describe('Locode page writer agent', () => {
       moduleId: workOrder.page.moduleId,
       type: 'page',
       body: [{ component: 'Container', id: 'root', children: [] }],
+      viewport: { mode: 'content', widthMode: 'fluid' },
+      state: { count: { type: 'number', value: 0 } },
+      methods: { save: { actions: [] } },
     };
     const execution = await runToolWithEvents(
       submit,
