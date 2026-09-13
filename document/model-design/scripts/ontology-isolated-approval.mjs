@@ -20,7 +20,7 @@ async function req(route,method='GET',body,auth=true){
  return p.data;
 }
 try{
- const user=await req('/sys/auth/testLogin','POST',{username,password,loginSource:'ontology-isolated-approval',topUnit:'Txuy9xgj'},false);
+ const user=await req('/sys/auth/testLogin','POST',{username,password,loginSource:'web-ontology-isolated-approval',topUnit:'Txuy9xgj'},false);
  if(!token)throw new Error('Missing session');
  state.userCode=user.userCode;state.unitCode=user.primaryUnit||user.unitCode||'Txuy9xgj';save();
  const command=process.argv[2]||'inspect';

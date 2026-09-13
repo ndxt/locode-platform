@@ -23,7 +23,7 @@ async function session(role) {
   }
   const topUnit = role === 'O' ? 'Txuy9xgj' : 'Toftxj8v';
   const login = await request('/sys/auth/testLogin', 'POST', {
-    username: account[1], password: account[2].trim(), topUnit, loginSource: 'ontology-file-preflight',
+    username: account[1], password: account[2].trim(), topUnit, loginSource: 'web-ontology-file-preflight',
   });
   const row = { role, login: summary(login), hasSession: Boolean(token) };
   report.accounts.push(row);

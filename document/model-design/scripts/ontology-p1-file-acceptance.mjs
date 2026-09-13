@@ -48,7 +48,7 @@ async function session(role) {
     username: account[1],
     password: account[2].trim(),
     topUnit: "Toftxj8v",
-    loginSource: "ontology-p1-acceptance",
+    loginSource: "web-ontology-p1-acceptance",
   });
   check(login.code === 0 && token, `Login ${role} failed`);
   return request;

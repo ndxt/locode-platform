@@ -34,7 +34,7 @@ async function request(token, path, body) {
 }
 async function login(username, password, tenant) {
   const result = await request(null, '/sys/auth/testLogin', {
-    username, password, topUnit: tenant, loginSource: 'ontology-role-preparation',
+    username, password, topUnit: tenant, loginSource: 'web-ontology-role-preparation',
   });
   if (!result.token || !result.data?.userCode) throw new Error('Login did not establish an identified session');
   return result;
