@@ -573,6 +573,7 @@ export class PiAgentSession implements AgentSession {
       };
 
       const normalized = await this.normalizeInput(input, trace);
+      this.harness.replaceMessages(completeInterruptedPiToolGroups(this.harness.getMessages()));
       this.harness.appendMessages([normalized.message]);
       for (const skillName of preloadedSkillNames) {
         yield { type: 'skill_start', skill: skillName };
@@ -3921,4 +3922,31 @@ function isAbortError(error: unknown): boolean {
     (error instanceof DOMException && error.name === 'AbortError') ||
     (error instanceof Error && /abort|interrupt|cancel/i.test(`${error.name} ${error.message}`))
   );
+}
+
+// A stopped or reloaded turn may have persisted tool calls before their results.
+// Close only missing results; a missing write receipt never means the write failed.
+function completeInterruptedPiToolGroups(messages: RuntimeMessage[]): RuntimeMessage[] {
+  const completed = new Set(messages.filter((m) => m.role === 'tool').map((m) => m.toolCallId));
+  const output: RuntimeMessage[] = [];
+  for (let index = 0; index < messages.length; index += 1) {
+    const message = messages[index]!;
+    output.push(message);
+    const missing =
+      message.role === 'assistant'
+        ? message.toolCalls?.filter((call) => !completed.has(call.id))
+        : undefined;
+    if (!missing?.length) continue;
+    while (messages[index + 1]?.role === 'tool') output.push(messages[++index]!);
+    for (const call of missing) {
+      output.push(
+        toolRuntimeMessage(
+          call,
+          'Tool result unavailable because the previous turn ended before its receipt was saved. The operation may have taken effect. Inspect the target before retrying; this is not a success receipt.',
+          true,
+        ),
+      );
+    }
+  }
+  return output;
 }

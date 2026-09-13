@@ -4284,3 +4284,88 @@ test('Pi classifies a child permission lease timeout as incomplete in its termin
   assert.equal(terminalTrace?.data?.stopReason, 'waiting_permission');
   await runtime.dispose();
 });
+
+test('Pi resume repairs missing tool results without replaying uncertain writes', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const storage = createMemoryStorageAdapter();
+  const transcript: RuntimeMessage[] = [
+    { id: 'u', role: 'user', content: 'read and write' },
+    {
+      id: 'a',
+      role: 'assistant',
+      content: '',
+      toolCalls: [
+        { id: 'finished-read', name: 'Read', input: { file_path: 'read.txt' } },
+        {
+          id: 'missing-write',
+          name: 'Write',
+          input: { file_path: 'unknown.txt', content: 'unknown' },
+        },
+        {
+          id: 'unstarted-write',
+          name: 'Write',
+          input: { file_path: 'unstarted.txt', content: 'unknown' },
+        },
+      ],
+    },
+    {
+      id: 'r',
+      role: 'tool',
+      name: 'Read',
+      toolCallId: 'finished-read',
+      content: 'verified original result',
+    },
+    { id: 'previous-resume', role: 'user', content: 'previous resume after interruption' },
+  ];
+  await storage.writeTranscript?.('pi-interrupted-history', transcript, {
+    cwd: workspace.cwd(),
+    engineId: 'pi',
+  });
+  let requests = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    requests += 1;
+    const results = request.messages.filter((m) => m.role === 'tool');
+    assert.equal(results.length, 3);
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(results.find((m) => m.toolCallId === 'finished-read'))),
+      transcript[2],
+    );
+    for (const id of ['missing-write', 'unstarted-write']) {
+      const result = results.find((m) => m.toolCallId === id)!;
+      assert.equal(result.metadata?.isError, true);
+      assert.match(result.content, /unavailable/i);
+      assert.match(result.content, /inspect/i);
+      assert.ok(
+        request.messages.indexOf(result) <
+          request.messages.findIndex((m) => m.id === 'previous-resume'),
+      );
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'recovered-' + requests },
+      { type: 'text_delta', text: 'inspect before retrying' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    adapters: { model, workspace, storage, permissions: browserAutoPermission() },
+  });
+  const session = await runtime.createSession({
+    cwd: workspace.cwd(),
+    sessionId: 'pi-interrupted-history',
+    resume: true,
+  });
+  try {
+    const events = await collectBrowserEvents(session.send('continue'));
+    assert.equal(
+      events.some((e) => e.type === 'result' && e.isError),
+      false,
+      JSON.stringify(events),
+    );
+    await collectBrowserEvents(session.send('continue again'));
+    assert.equal(requests, 2);
+    assert.equal((await workspace.readTextWithMetadata('/workspace/unknown.txt')).exists, false);
+    assert.equal((await workspace.readTextWithMetadata('/workspace/unstarted.txt')).exists, false);
+  } finally {
+    await runtime.dispose();
+  }
+});
