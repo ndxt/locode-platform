@@ -552,6 +552,10 @@ GF-05/06 使用隔离验收副本新增“领用用途”：出库申请单的�
 
 用途增量录入页 `fc040a37e8cb4aefb608d44444731470`，路径 `/出库申请/GF-05-06需求变更/出库申请录入（用途增量验收）.page.json`，2026-09-14已提交修订59。由Max专用页面Agent在真实基线副本上局部修改；保持原有节点/布局/增删保值，仅增加用途及新保存API契约。真实渲染→平台执行器→已发布API→数据库回读已通过，测试记录 `c587f548e11548899af6c02d30e8c2ee` 保留1主表3明细。旧候选 `3cf50e9ebc43` 未通过增量保留检查，仅作失败对照，不作为最终验收页。完整审批与运行角色权限仍另验。
 
+用途审批四工件已于2026-09-14提交修订60并发布：提交`f047ddfb0e9b`（POST requestId）、通过`ba1315d64e57`、驳回`5fbf4f7d6c9d`（后二者POST objectKey/nodeInstId），流程`de59e0c34e0e`版本1。保存/提交授权申请人角色，办理授权审批人角色；角色权限写入需`powerType: "A"`。不重复发布流程，不重跑旧场景provision来配置这些新ID。
+
+仓库根目录运行 `node document/model-design/scripts/ontology-purpose-approval-acceptance.mjs`：验证已发布工件的真实申请、通过/驳回、重复办理和角色拒绝，已通过。脚本不会创建/发布工件或变更权限；每轮产生并保留两条业务申请及其流程，失败时也保留逐步记录，不自动重放。最新报告为`locode-platform-core/target/ontology-purpose-approval-latest.json`，另按启动时间保留历史报告。它只验证接口/流程运行，不能代替用途办理页面、自审分支、回滚或有/无模型比较。
+
 复验命令（仓库根目录，Node；后端按通用环境启动）：
 
 ```powershell
