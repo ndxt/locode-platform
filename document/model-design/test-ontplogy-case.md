@@ -1,5 +1,15 @@
 # 本体层研发专用测试环境
 
+## 2026-09-13 当前分支登录复验
+
+本机已先安装 core，再重新打包并启动 `feature/ontology` 后台；后台 jar 内嵌 core 的 SHA256 与本地构建一致。六账号 UserD/A/B/U/M/O 分别通过 testLogin、currentUser、loginInfo、userPower，租户与本文约定一致。UserD 可读取 TestOnt01 workspace；A/B/U/M/O 均返回业务 code=403（HTTP 200），不能仅根据 HTTP 状态判断授权成功。
+
+只读复验入口（仓库根目录）：`node document/model-design/scripts/ontology-file-http-preflight.mjs`。默认访问 `http://127.0.0.1:8080/apis`；可用 `ONTOLOGY_HTTP_BASE` 指定授权测试地址。账号从本文读取，token 只驻留内存，报告保存到 `locode-platform-core/target/ontology-file-http-preflight.json`。此脚本只读取模型并调用校验，不保存、批准或发布业务模型。
+
+本次读取 `oilOutboundReview / TestOnt01_common` 草稿修订 4，得到 **16 条 error**，因此尚不具备设计评审通过条件；模型保存/重开、并发和完整业务闭环仍待验收。当前进度仍统一维护在开发计划第 4 节。
+
+前端使用 `apps/locode-shell`，启动器参数为 `-localhost --host 0.0.0.0 --port 5173 --strictPort`，连接本机后台。当前仓库 `-local` 实际指向其他机器，不用于此次本机联调。页面地址 `http://localhost:5173/`；局域网访问使用本机实际 IP。后台 PID 和前端启动器 PID 分别写入 `locode-background-apis/target/ontology-runtime/backend.pid`、`frontend.pid`，不要复用历史 PID。
+
 > **2026-09-13 承接说明**：当前范围以 [开发计划第4节](./ontology-development-plan.md#milestone-progress) 为准。下文 2026-09-11 的测试结果、PID、端口和 M3～M6 待办属于历史记录。当前需重新部署 feature/ontology 后台和前端再联调；本次检查未发现 Java 进程及 8080/18080/5173 监听。旧模型批准已因迁移失效；复用脚本前核对当前模块/文档 ID、目录与 A/M 授权，固定通用模块为 `applicationId_common`，不得靠目录推导权限。现有账号资料和业务规则继续保留；独立运行时相关测试不纳入本期计划，既有 DDE/流程测试仍用于生成质量和业务验收。
 
 > 更新：2026-09-11。继承[平台通用测试环境](../platform/测试环境信息.md)的数据库、Redis、登录接口及服务构建/启停方法。本文负责本体角色、租户应用、需求资料、专用测试命令及历史证据。
