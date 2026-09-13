@@ -15,9 +15,27 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+const reusedApiPage = generatePageTemplate({
+  pageKind: 'list', pageId: 'existing-page-01', entityName: '复用验证',
+  apis: { query: 'existingQueryApi_01' }, operations: ['view'], detailPageId: 'existingDetailPage_01',
+  fields: [{ name: 'id', label: '主键' }, { name: 'name', label: '名称', searchable: true }],
+});
+assert(reusedApiPage.id === 'existing-page-01', 'preserve an existing page id');
+assert(JSON.stringify(reusedApiPage).includes('existingQueryApi_01'), 'reuse the actual API id');
+for (const invalidId of ['', '../page', 'page/id']) {
+  let rejected = false;
+  try {
+    generatePageTemplate({ pageKind: 'list', pageId: invalidId,
+      apis: { query: 'existingQueryApi_01' }, fields: [{ name: 'id', label: '主键' }] });
+  } catch { rejected = true; }
+  assert(rejected, 'reject empty or path-like document identifiers');
+}
+
 function writeJson(fileName, doc) {
   fs.writeFileSync(path.join(tmpDir, fileName), `${JSON.stringify(doc, null, 2)}\n`, 'utf8');
 }
+
+writeJson('reused.page.json', reusedApiPage);
 
 function apiDoc({ id, name, taskType, method, path: routePath, nodeKind, nodeId, nodeConfig }) {
   const startId = 'node_start';

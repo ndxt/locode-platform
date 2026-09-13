@@ -81,7 +81,7 @@ test('progressive workflow verifies commit results and authoritative read-back',
   assert.match(workflow, /`committed` contains exactly the current preallocated `fileId`/);
   assert.match(
     workflow,
-    /`published: true` for page, mobile, React Page, API, and flow[\s\n]+artifacts/,
+    /`published: false`; this is a successful draft commit, not a release/,
   );
   assert.doesNotMatch(workflow, /`published: false` for a React Page/);
   assertOrdered(workflow, [

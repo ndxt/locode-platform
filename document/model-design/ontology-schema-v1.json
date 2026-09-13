@@ -321,7 +321,7 @@
     },
     "actionType": {
       "type": "object",
-      "required": ["id", "displayName", "kind", "target", "implementation", "security"],
+      "required": ["id", "displayName", "kind", "target", "security"],
       "properties": {
         "id": { "$ref": "#/$defs/semanticId" },
         "displayName": { "type": "string", "minLength": 1 },
@@ -376,7 +376,7 @@
         },
         "implementation": {
           "type": "object",
-          "description": "Action 绑定已发布的实现工件，不内嵌业务逻辑",
+          "description": "可省略，表示待生成实现，不阻止业务模型设计、确认或发布；填写时必须绑定真实工件。模型发布不表示业务可执行",
           "required": ["kind"],
           "properties": {
             "kind": { "enum": ["dde-api", "workflow", "metaobject", "function"] },

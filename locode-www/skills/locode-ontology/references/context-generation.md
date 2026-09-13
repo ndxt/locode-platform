@@ -27,7 +27,7 @@ For a single-reviewer terminal approval, `ontology_approval_draft` generates the
 This tool returns a draft with blockers, not an execution permission or acceptance receipt. Before publication verify the actual workflow has one reviewer, dedup=false and reject=end, assign API permissions and test recovery with the actual storage. Test fixtures derived from user decisions must not be presented as an approved saved ontology or a successful autonomous Agent generation run.
 ### 按申请人范围生成查询片段
 
-`mcp__locode_ontology__query_draft` 从已评审设计及显式 accepted 候选生成 `sql-query` 片段。必须显式给出输出属性、ownerProperty、timeProperty、同表存储绑定及1~200的pageSize；不默认输出全部字段。所有字段与筛选属性必须绑定同表的独立合法列，按时间和主键稳定排序，仅生成第一页，不执行总数查询。
+`mcp__locode_ontology__query_draft` 从已评审对象设计生成 `sql-query` 片段，不接受未被查询生成消费的 candidateIds。必须显式给出输出属性、ownerProperty、timeProperty、同表存储绑定及1~200的pageSize；不默认输出全部字段。所有字段与筛选属性必须绑定同表的独立合法列，按时间和主键稳定排序，仅生成第一页，不执行总数查询。
 
 归属条件固定绑定 `__session_user.userCode`，时间区间固定为 `[validatedQuery.fromTime, validatedQuery.toTime)`，关闭请求参数自动合并。调用方必须先以服务端校验生成 typed `validatedQuery` 数据集，落实会话、业务数据及字段权限，再装配为完整API。此工具只生成草稿，不查询业务数据；必须核验数据库时间类型、时区、别名大小写与真实结果后发布，不能据此宣称M5对象门面完成。
 

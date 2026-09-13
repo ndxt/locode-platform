@@ -62,16 +62,16 @@ public class ImplementationValidator {
         for (int i = 0; i < actions.size(); i++) {
             JSONObject action = actions.getJSONObject(i);
             String actionId = action.getString("id");
+            validateReadActionEffects(action, "actions." + actionId, diagnostics);
             JSONObject implementation = action.getJSONObject("implementation");
             if (implementation == null) {
-                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_ERROR,
-                        CODE_BROKEN, "actions." + actionId + ".implementation",
-                        "动作 " + actionId + " 缺少实现绑定", "ImplementationValidator"));
+                diagnostics.add(new OntologyDiagnostic(OntologyDiagnostic.SEVERITY_WARNING,
+                        "ONT-IMPL-407", "actions." + actionId + ".implementation",
+                        "动作 " + actionId + " 待生成或绑定实现；模型发布不表示业务可执行", "ImplementationValidator"));
                 continue;
             }
             String kind = implementation.getString("kind");
             String path = "actions." + actionId + ".implementation";
-            validateReadActionEffects(action, path, diagnostics);
             switch (StringUtils.defaultString(kind)) {
                 case "dde-api" -> {
                     String optApiId = implementation.getString("optApiId");

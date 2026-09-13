@@ -2,6 +2,7 @@ package net.locode.platform.ontology.reverse;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationDocumentManager;
@@ -71,13 +72,6 @@ public class ReverseModelingManager {
                 .fluentPut("state", "draft")
                 .fluentPut("baseVersion", 0));
 
-        // 业务背景：默认引用模块需求文档（ADR-8：需求是 Agent 建模输入）
-        String requirement = documentManager.getDocumentContent(
-                applicationId, moduleId, "requirement", null);
-        if (StringUtils.isNotBlank(requirement)) {
-            preview.put("requirementBackground", requirement);
-        }
-
         // 快速建模：表结构候选（事实源，置信度 1.0）
         JSONObject tableFragment = tableAdapter.buildTableCandidates(applicationId, moduleId, serviceId);
         if (tableFragment != null) {
@@ -95,6 +89,14 @@ public class ReverseModelingManager {
 
         // 存量清单（供 Agent/用户绑定选择，不参与候选语义）
         JSONObject inventories = new JSONObject();
+        // 需求文档由 workspace 组织，可有多份；Agent 按稳定 docId 选择并读取正文。
+        JSONArray requirements = new JSONArray();
+        for (ApplicationDocument document : documentManager.listDocumentSummaries(
+                applicationId, null, "requirement")) {
+            requirements.add(JSONObject.of("docId", document.getDocId(),
+                    "docName", document.getDocName(), "lastUpdateTime", document.getLastUpdateTime()));
+        }
+        inventories.put("requirements", requirements);
         inventories.put("apis", ddeAdapter.listApiInventory(moduleId));
         inventories.put("pages", pageAdapter.listPageInventory(moduleId));
         preview.put("inventories", inventories);

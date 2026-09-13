@@ -6,6 +6,7 @@ export type LocodeArtifactType =
   | 'react-page'
   | 'md'
   | 'db'
+  | 'ontology'
   | 'document';
 
 import type {

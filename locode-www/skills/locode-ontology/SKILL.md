@@ -7,6 +7,12 @@ description: Designs and reviews Locode business ontology models and consumes pu
 
 Use for business object modelling or artifact generation with an existing ontology. Ontology is optional: when the application has no ontology, or the user chooses to omit it, continue the ordinary API/DB/Page/Flow workflow. Do not create a model merely to satisfy this skill.
 
+Design starts from requirements and domain knowledge. Model objects, actions, relationships,
+states and permissions before generating tables, APIs, pages and flows. An action does not need
+an existing implementation: omit `implementation` when pending. Never invent an API ID, hide
+design actions in extension fields, or require runtime readiness for model confirmation or model
+publication. Validate bindings when supplied. Model publication is not execution authorization.
+
 ## Discover before generating
 
 1. Read current application/module context and existing artifacts. Use `ontology_scope` to obtain the published storage `ontologyId`; never infer it from a table name or copy another application's identifier. In Preview the current route supplies the module when available; otherwise pass `moduleId` explicitly.

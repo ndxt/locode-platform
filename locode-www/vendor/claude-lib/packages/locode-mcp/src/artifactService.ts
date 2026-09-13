@@ -2882,9 +2882,9 @@ export class LocodeArtifactService {
     modules: LocodeModuleInfo[],
     application: LocodeApplicationInfo,
   ): Promise<LocodeArtifactRef[]> {
-    const displayPathMap = await this.readSharedFileTreeManifest(application)
-      .then((state) => buildSharedFileTreeDisplayPathMap(state.manifest.nodes))
-      .catch(() => new Map<string, string>());
+    const displayPathMap = await this.readSharedFileTreeManifest(application).then((state) =>
+      buildSharedFileTreeDisplayPathMap(state.manifest.nodes),
+    );
     const [pages, apis, flows, documents] = await Promise.all([
       this.fetchAllRows('/page/info/draft/query', { applicationId: this.applicationId }),
       this.fetchAllRows('/dde/info/draft/query', { applicationId: this.applicationId }),
@@ -2899,7 +2899,9 @@ export class LocodeArtifactService {
         const fileId = firstString(row, ['docId']);
         if (!fileId) return null;
         const fileType =
-          row.docType === 'requirement' ? 'md' : row.docType === 'tableDesign' ? 'db' : 'document';
+          row.docType === 'requirement' ? 'md'
+            : row.docType === 'tableDesign' ? 'db'
+              : row.docType === 'ontology' ? 'ontology' : 'document';
         const name = firstString(row, ['docName']) ?? fileId;
         return {
           fileId,
@@ -6108,7 +6110,8 @@ function validateArtifactInput(
       !docType ||
       ['workspace', 'applicationMap', 'testStats'].includes(docType) ||
       (artifact.fileType === 'md' && docType !== 'requirement') ||
-      (artifact.fileType === 'db' && docType !== 'tableDesign')
+      (artifact.fileType === 'db' && docType !== 'tableDesign') ||
+      (artifact.fileType === 'ontology' && docType !== 'ontology')
     ) {
       issues.push({
         artifactIndex,
@@ -6360,7 +6363,7 @@ function buildSharedFileTreeDisplayPathMap(nodes: SharedFileTreeNode[]): Map<str
   const map = new Map<string, string>();
   for (const node of nodes) {
     if (node.type !== 'file') continue;
-    const parts = [...directoryNamesFor(node.parentId, directories), node.name];
+    const parts = [...directoryNamesFor(node.parentId, directories), canonicalNodeName(node)];
     const normalized = normalizeArtifactDisplayPath(parts.join('/'));
     if (!normalized?.path) continue;
     map.set(artifactKey(node.fileType, node.remoteId), normalized.path);
@@ -6454,10 +6457,13 @@ function shouldUseDefaultDirectory(
 }
 
 function isDocumentArtifact(fileType: string): boolean {
-  return fileType === 'md' || fileType === 'db' || fileType === 'document';
+  return fileType === 'md' || fileType === 'db' || fileType === 'ontology' || fileType === 'document';
 }
 function defaultDocumentType(fileType: string): string | undefined {
-  return fileType === 'md' ? 'requirement' : fileType === 'db' ? 'tableDesign' : undefined;
+  if (fileType === 'md') return 'requirement';
+  if (fileType === 'db') return 'tableDesign';
+  if (fileType === 'ontology') return 'ontology';
+  return undefined;
 }
 
 function artifactFileName(name: string, fileType: LocodeArtifactType): string {
@@ -6623,6 +6629,7 @@ function isArtifactFileType(value: unknown): value is LocodeArtifactType {
     value === 'flow' ||
     value === 'md' ||
     value === 'db' ||
+    value === 'ontology' ||
     value === 'document' ||
     value === REACT_PAGE_FILE_TYPE
   );

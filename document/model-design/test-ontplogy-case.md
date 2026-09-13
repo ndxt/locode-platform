@@ -1,6 +1,6 @@
 # 本体层研发专用测试环境
 
-## 2026-09-13 P2 启动增量
+## 2026-09-13 P2 启动增量（历史资源修复记录）
 
 P1 开发及技术验收已完成，P2 已启动。经真实元数据核对和 UserD workspace 提交，恢复油料演示 ER 文档内两表、13 列和一条关系；`oilOutboundReview / TestOnt01_common` 校验现为 **0 error、18 warning**。模型仍是修订 4，未代签批准；下方 P1 的 16 条 error 为修复前历史结果。修复范围、文档 ID、验证和复验命令见 [P2 来源修复记录](./acceptance/ontology-p2-source-results.md)。此修复已经执行，不重复运行迁移或覆盖当前表设计。
 
@@ -510,3 +510,18 @@ verify 使用 UserA/UserB 执行新建单据、提交、同意/驳回、重复�
 结果与边界见 [查询验证说明](./acceptance/oil-outbound-query-results.md)。MCP package目录执行 `node --import tsx test/runOilQueryHttp.ts --apply`，更新并发布TestOnt01既有 `ontOilQueryV1`、授权申请人测试角色，再执行UserA查询与UserB拒绝检查；不新建业务记录。去掉 `--apply` 只生成本地草稿。API参数 `fromDate/toDate` 为后台时区 `yyyy-MM-dd`，起日包含、止日不包含，仅返回有界第一页。
 
 通用引擎回归：先在MCP package运行 `node --import tsx test/generateOntologyQueryFixture.ts`，再在根目录以JDK17运行 `mvn -pl locode-platform-core test -DskipTests=false -Dtest=OntologyQueryExecutionTest -B`（3/3）。Node查询测试 `node --import tsx --test test/ontologyQueryDraft.test.ts`（4/4）。测试不代表M5对象门面、完整翻页或M6交互验收。
+## 2026-09-13 P2 追加测试资源
+
+应用与模块继续使用 `TestOnt01 / TestOnt01_common`。已确认模型文档为 `41101b49a3774cfaf6ee57975b2d683c`（修订 5）；查询页面为文件目录 `/出库申请/我的出库申请.page.json`，页面 ID `2329a7bb931e`，依赖 `ontOilQueryV1`。生成及再生成的最后写入为 workspace 修订 18，属于草稿，不能直接视为已发布业务应用。
+
+检查生成结果可使用本文的 UserD 登录和文件入口；多需求文档逆向预览使用有租户开发权限的 codefan：`POST /apis/app/ontology/reverse/preview/TestOnt01/TestOnt01_common?serviceId=Pczof9e0%3AH2`。该接口返回需求候选清单，正文按 docId 另行读取。账号密码和通用服务启动方法沿用原有章节，不在验收记录中复制。
+
+本轮定向复验（MCP 包目录 `locode-www/vendor/claude-lib/packages/locode-mcp`）：
+
+```powershell
+node --import tsx --test test/ontologyWorkspace.test.ts test/artifactService.test.ts
+node --import tsx --test test/ontologyPageDraft.test.ts test/ontologyPageReconcile.test.ts test/ontologyNumericSchema.test.ts test/ontologyTableDraft.test.ts
+node node_modules/typescript/bin/tsc -p tsconfig.json
+```
+
+生成证据及尚未覆盖的范围见 [P2 Agent 生成记录](./acceptance/ontology-p2-agent-results.md)，阶段状态仍统一查看开发计划第 4 节。

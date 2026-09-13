@@ -46,7 +46,29 @@ node document/model-design/scripts/ontology-file-http-preflight.mjs
 
 部署已完成：先安装 core，停止本助手启动的后台，再使用 `mvn -f locode-background-apis/pom.xml package '-DskipTests' '-Dmaven.jar.forceCreation=true'` 强制生成新包。运行中的 Spring Boot 后台占用的是外层 background-apis JAR；不能在该进程仍运行时覆盖/重命名此包。本次初次普通增量打包虽然成功，但内嵌 core 仍旧，随后带运行进程的强制打包失败；纠正顺序后成功。最终内嵌 core 与本地 core 的 SHA-256 均为 `0EAFE9D78793FA3B184BA64855C687D0CB79CE451A882D63EEB39D84AB3761B1`，后台重新启动；运行 PID 以专用环境中记录的 pid 文件为准。
 
-## 尚未完成
+## 后续设计修正与待评审模型（2026-09-13）
+
+动作定义不再要求先绑定实际 API：canonical Schema 允许缺省 `implementation`，校验给出待实现 warning，模型确认与快照发布可先于 API 开发；已填写的绑定仍须通过原真实性和契约检查。新增回归 2 项通过，覆盖未绑定动作的 Schema/发布检查、查询禁止写效果和错误绑定拒绝；相关 MCP 测试 33 项、技能测试 13 项通过。新后台已部署并保持运行。本次能力适用于任意业务模型，测试业务规则没有加入生产校验器。
+
+TestOnt01 模型通过 workspace 保存为修订 **5**，保留两个对象、13 个属性、一条主从关系，新增六个正式动作以及状态/角色规则。动作全部未绑定 API；生成时再发现、复用或生成实现。修订 4 的来源修复证据仍为上节所述历史结果。
+
+| 模型部分 | 待评审的业务语义 |
+| --- | --- |
+| 对象与关系 | 出库申请单、明细；明细关联所属申请单 |
+| 查询 | 查询自己的申请及其明细；申请列表按申请时间筛选 |
+| 保存 | 创建草稿及明细，不包含已存单据的修改能力 |
+| 提交 | 申请人将自己的草稿转为待审核 |
+| 审核 | 固定 UserB 办理，禁止申请人自审；待审核 → 通过或驳回，两者为终态 |
+| 已确认边界 | 数量两位小数、单位升；规格、取货人及部门手填；通过不扣库存，无 FIFO、修改或作废 |
+| 待验证内容 | 对象/属性/关系及新增动作仍保留 inferred；四个写动作未补充实现层幂等键。不能据此认定可执行业务或运行验收通过 |
+
+真实完整校验：**0 error、39 warning、2 info**。warning 为 23 条推断元素、6 条对推断元素的引用、6 条待绑定实现、4 条未声明幂等键；info 为两个已约定终态无后继转换。诊断保存在本机 `locode-platform-core/target/ontology-p2-model-design-result.json`。
+
+已暂存具体版本供设计评审，尚未批准：`reviewId=0068e4b9-0fa0-4052-af07-7d1da9877ad8`，`draftRevisions={"":5}`，内容哈希 `657bf926e2deaacc95ff1735ec053bf653afbfec89d6adedb6484c30756adcfb`。评审针对这份具体模型是否可作为隔离 Agent 生成的输入；不自动将 inferred 改成 verified，也不授予业务执行权限。模型变化后须重新核对评审版本。
+
+后续确认：用户在本会话明确回复“认可，请继续后续的开发工作”。已于 2026-09-13 15:52 通过真实 approve 接口登记该 reviewId 和哈希，状态为 approved；推断及待实现标记保留。后续生成证据见 [P2 Agent 生成记录](./ontology-p2-agent-results.md)。
+
+## 其余来源验证及遗留事项
 
 真实 stdio MCP 输入复验：UserD 通过 `mcp__locode_file__read` 读取模型与恢复后的 ER 文档成功。MCP `fileId` 使用文档 `remoteId`，模型以普通 `document` 类型读取、ER 以 `db` 类型读取；不能把 workspace 节点 ID 当作远端文档 ID。初次误用节点 ID 被拒绝，修正参数后通过。运行记录分别在 `target/ontology-p2-mcp-file-input.json`（模型成功、重启打断 ER 读取的历史尝试）与 `target/ontology-p2-mcp-er-input.json`（ER 重试成功）。UserD 直接调用租户数据库上下文被拒绝，未扩大其权限；codefan 是用户明确确认的 `Toftxj8v` 租户管理员。
 

@@ -25,7 +25,7 @@ Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `m
 
 ## Ids
 
-- DB/page/API/flow document ids, offline single menu document id, and DB table node ids are 12-character lowercase hex ids.
+- Ordinary workspace documents (requirements, DB designs, ontology and other JSON documents) use UUID32 remote document ids. Page/API/flow identifiers follow their existing backend contracts; use `id_generate` for new identifiers and preserve imported or existing ids, which need not be short hexadecimal strings.
 - Generate ids with `id_generate` and `count`.
 - Keep a key-to-id map such as `menu`, `db`, `table`, `list`, `form`, `detail`, `query`, `get`, `save`, and `delete`.
 - For new files, the generated document id is the real workspace/backend `fileId`; write it as the JSON top-level `id` before creating the file.
