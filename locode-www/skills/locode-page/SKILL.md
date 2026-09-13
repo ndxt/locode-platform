@@ -56,6 +56,9 @@ ordinary page task. Model approval does not publish the generated page or author
 Preserve standalone page creation and local editing. A small change can use the existing editing
 tools without delegation or a model; do not regenerate the application or unrelated page content.
 When using the writer for an edit, keep edit mode and the current target as the baseline.
+An explicit user request to use the page writer applies to local edits too. Do not substitute
+parent Write/Edit when delegation fails or times out; report the actual result within the user's
+retry limit. This does not require delegation for ordinary edits that did not request it.
 
 ## Task Router
 
