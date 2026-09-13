@@ -569,3 +569,5 @@ node document/model-design/scripts/ontology-purpose-save-acceptance.mjs
 用途查询API `b1a109e628c7`（GET fromDate/toDate，起日含、止日不含，yyyy-MM-dd），已发布并授予申请人角色。查询页 `c5dc1dc94ea745eaa3cea0383e7184c0` 在 `/出库申请/GF-05-06需求变更/我的出库申请（用途增量验收）.page.json`，最终修订69。2026-09-14 UserA真实页面录入、按日期查询、确认提交、自动刷新到待审核均通过；通过/驳回单据不显示提交按钮。验收单 `5ecdbaa7bf68435c988e88fdab6f1b36` 保留为待审核，后续办理UI可沿用。当前用途流程的旧只读办理模板尚未替换，不能将本条扩大为完整办理UI已验收。
 
 自审业务守卫专项：`node document/model-design/scripts/ontology-purpose-self-review-acceptance.mjs`。已真实验证通过/驳回均拒绝自审（701而非角色403），单据和任务未变。脚本创建专用待审核单据，管理员只临时变更该单据的申请人以隔离业务分支，finally 恢复并核对；不改角色、定义或发布状态。每轮保留新增待办及时间戳报告。报告 `locode-platform-core/target/ontology-purpose-self-review-latest.json` 必须同时检查 passed 和 ownerRestored；失败后先核对恢复记录再重跑。
+
+P3审批详情只读验收准备：`node document/model-design/scripts/ontology-purpose-review-detail-acceptance.mjs`。目标API为`77d4ab11d98e`，须先完成生成、独立检查、发布和审批人授权；当前仅准备好脚本，尚未计为通过。读取上述自审专项成功且已恢复的最新待审核记录，检查UserB详情与明细、申请人/无权限用户拒绝、异单据任务拒绝、缺任务拒绝及伪造身份无效，调用前后核对单据/流程节点不变。不创建或修改业务数据，不发布或改权限。输出`ontology-purpose-review-detail-latest.json`及时间戳报告；若原待办已结束，应重新准备隔离fixture后执行。
