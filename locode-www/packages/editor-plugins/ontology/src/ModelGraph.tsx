@@ -75,8 +75,17 @@ function ObjectCard({ data, selected }: NodeProps<ObjectNode>) {
   );
 }
 const nodeTypes = { businessObject: ObjectCard };
-const strings = (value: unknown) =>
-  Array.isArray(value) ? value.map(label).filter(Boolean).join('、') : label(value);
+const constraintNames: Record<string, string> = {
+  gt: '大于',
+  gte: '大于或等于',
+  lt: '小于',
+  lte: '小于或等于',
+  eq: '等于',
+  neq: '不等于',
+  in: '允许值',
+  pattern: '格式匹配',
+  length: '长度',
+};
 
 export function ModelGraph({
   value,
@@ -94,6 +103,7 @@ export function ModelGraph({
   const model = record(value) ? value : {};
   const graph = useMemo(() => modelGraph(model), [value]);
   const [selected, setSelected] = useState<string>();
+  const [query, setQuery] = useState('');
   const [mode, setMode] = useState<'select' | 'pan'>('select');
   const [flow, setFlow] = useState<ReactFlowInstance<ObjectNode>>();
   const [scale, setScale] = useState(1);
@@ -145,19 +155,27 @@ export function ModelGraph({
   const link = rows(model.links)[linkIndex];
   const item = object ?? link;
   const semantics = object ? objectSemantics(model, label(object.id)) : undefined;
+  const matches = graph.objects
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) =>
+      [
+        entry.id,
+        entry.displayName,
+        ...rows(entry.properties).flatMap((property) => [property.id, property.displayName]),
+      ].some((text) => label(text).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),
+    );
   const fit = () => {
     void flow?.fitView({ padding: 0.2, maxZoom: 1 });
   };
   const focus = () => {
     if (selected)
       void flow?.fitView({
-        nodes: [
-          {
-            id: object
-              ? selected
-              : (graph.edges.find((edge) => edge.id === selected)?.source ?? ''),
-          },
-        ],
+        nodes: object
+          ? [{ id: selected }]
+          : (() => {
+              const edge = graph.edges.find((item) => item.id === selected);
+              return edge ? [{ id: edge.source }, { id: edge.target }] : [];
+            })(),
         padding: 0.3,
         maxZoom: 1,
       });
@@ -181,7 +199,38 @@ export function ModelGraph({
     return <p role="alert">对象或关系集合格式不正确，请通过 JSON 修正；原文已保留。</p>;
   return (
     <div className="flex flex-1 min-h-0" style={{ minHeight: 390 }}>
-      <div className="relative flex-1 min-w-0" aria-label="业务对象逻辑画布">
+      <div
+        className="relative flex-1 min-w-0"
+        aria-label="业务对象逻辑画布"
+        tabIndex={0}
+        onKeyDown={(event) => {
+          if (
+            (event.target as HTMLElement).closest(
+              'input, textarea, select, [contenteditable="true"]',
+            ) ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.altKey
+          )
+            return;
+          if (event.key.toLowerCase() === 'v') {
+            event.preventDefault();
+            setMode('select');
+          } else if (event.key.toLowerCase() === 'h') {
+            event.preventDefault();
+            setMode('pan');
+          } else if (event.shiftKey && event.code === 'Digit1') {
+            event.preventDefault();
+            fit();
+          } else if (event.shiftKey && event.code === 'Digit2') {
+            event.preventDefault();
+            fit();
+          } else if (event.shiftKey && event.code === 'Digit3') {
+            event.preventDefault();
+            focus();
+          }
+        }}
+      >
         <ReactFlow<ObjectNode>
           nodes={nodes.map((node) => ({ ...node, selected: node.id === selected }))}
           edges={graph.edges.map((edge) => ({
@@ -249,6 +298,36 @@ export function ModelGraph({
         aria-label="业务语义详情"
       >
         <strong>{item ? label(item.displayName) || label(item.id) : '业务模型'}</strong>
+        <label className="block">
+          查找对象或属性
+          <input
+            className="border rounded w-full p-1"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        {query.trim() && (
+          <div aria-label="对象搜索结果">
+            {matches.map(({ entry, index }) => (
+              <button
+                className="block"
+                key={index}
+                onClick={() => {
+                  setSelected(`objects:${index}`);
+                  void flow?.fitView({
+                    nodes: [{ id: `objects:${index}` }],
+                    padding: 0.3,
+                    maxZoom: 1,
+                  });
+                }}
+              >
+                定位：{label(entry.displayName) || label(entry.id)}
+              </button>
+            ))}
+            {!matches.length && <p role="status">没有匹配的对象或属性</p>}
+            <p className="text-xs">仅搜索当前模型的对象及属性，不改变正文。</p>
+          </div>
+        )}
         <p className="text-xs">
           选择对象或关系查看业务含义。◆ 主键，* 必填。布局拖拽仅用于当前视图，不改变业务规则。
         </p>
@@ -292,6 +371,60 @@ export function ModelGraph({
         )}
         {semantics && (
           <>
+            <section aria-label="关联对象">
+              <h3>关联对象</h3>
+              {graph.edges
+                .filter((edge) => edge.source === selected || edge.target === selected)
+                .map((edge) => {
+                  const target = edge.source === selected ? edge.target : edge.source;
+                  const neighbor = graph.objects[Number(target.split(':')[1])];
+                  return (
+                    <button
+                      className="block"
+                      key={edge.id}
+                      onClick={() => {
+                        setSelected(target);
+                        void flow?.fitView({
+                          nodes: [{ id: edge.source }, { id: edge.target }],
+                          padding: 0.3,
+                          maxZoom: 1,
+                        });
+                      }}
+                    >
+                      {edge.label} → {label(neighbor?.displayName) || label(neighbor?.id)}
+                    </button>
+                  );
+                })}
+            </section>
+            <section aria-label="属性业务规则">
+              <h3>属性与约束</h3>
+              {rows(object?.properties).map((property, index) => (
+                <details key={index}>
+                  <summary>{label(property.displayName) || label(property.id)}</summary>
+                  <p>{label(property.description)}</p>
+                  <p>
+                    {label(property.type)} · {property.required === true ? '必填' : '未声明必填'} ·
+                    单位 {label(property.unit) || '未声明'}
+                    {typeof property.scale === 'number' ? ` · 小数位 ${property.scale}` : ''}
+                  </p>
+                  {rows(property.constraints).map((constraint, i) => (
+                    <p key={i}>
+                      {constraintNames[label(constraint.rule)] || label(constraint.rule)}：
+                      {JSON.stringify(constraint.value) ?? label(constraint.expression)}{' '}
+                      {label(constraint.message)}
+                    </p>
+                  ))}
+                  <ModelEvidence
+                    model={model}
+                    collection="properties"
+                    id={`${label(object?.id)}.${label(property.id)}`}
+                  />
+                  <button onClick={() => onEdit(`${selected}:properties:${index}`)}>
+                    维护此属性
+                  </button>
+                </details>
+              ))}
+            </section>
             <section>
               <h3>业务动作</h3>
               {!semantics.actions.length && <p>尚未定义正式动作</p>}

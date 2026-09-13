@@ -88,6 +88,61 @@ function setup(readOnly = false, content: object | string = model) {
 }
 
 describe('model file form', () => {
+  it('navigates a relationship in read-only mode without changing its endpoints', () => {
+    const app = setup(true, {
+      ...model,
+      objects: [...model.objects, { id: 'line', displayName: '明细', properties: [] }],
+      links: [
+        { id: 'lines', displayName: '包含', from: 'order', to: 'line', cardinality: 'one-to-many' },
+      ],
+    });
+    fireEvent.click(screen.getByRole('button', { name: '逻辑视图' }));
+    fireEvent.click(screen.getByText('申请单', { selector: 'strong' }));
+    fireEvent.click(
+      within(screen.getByLabelText('关联对象')).getByRole('button', { name: /明细/ }),
+    );
+    expect((screen.getByLabelText('名称') as HTMLInputElement).value).toBe('明细');
+    expect(screen.getByLabelText('名称').hasAttribute('readonly')).toBe(true);
+    expect(app.replaceDocument).not.toHaveBeenCalled();
+  });
+  it('locates an object by property name without creating a document edit', () => {
+    const app = setup();
+    fireEvent.click(screen.getByRole('button', { name: '逻辑视图' }));
+    fireEvent.change(screen.getByLabelText('查找对象或属性'), { target: { value: '数量' } });
+    fireEvent.click(screen.getByRole('button', { name: '定位：申请单' }));
+    expect((screen.getByLabelText('名称') as HTMLInputElement).value).toBe('申请单');
+    expect(screen.getByText('大于：0')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('查找对象或属性'), {
+      target: { value: '不存在的名称' },
+    });
+    expect(screen.getByText('没有匹配的对象或属性')).toBeTruthy();
+    expect(app.replaceDocument).not.toHaveBeenCalled();
+  });
+
+  it('switches canvas tools with keyboard without intercepting text entry', () => {
+    const app = setup();
+    fireEvent.click(screen.getByRole('button', { name: '逻辑视图' }));
+    fireEvent.keyDown(screen.getByLabelText('业务对象逻辑画布'), { key: 'h' });
+    expect(
+      screen
+        .getByRole('button', { name: 'Hand Tool (H)' })
+        .classList.contains('canvas-chrome-button--active'),
+    ).toBe(true);
+    fireEvent.keyDown(screen.getByLabelText('查找对象或属性'), { key: 'v' });
+    expect(
+      screen
+        .getByRole('button', { name: 'Hand Tool (H)' })
+        .classList.contains('canvas-chrome-button--active'),
+    ).toBe(true);
+    fireEvent.keyDown(screen.getByLabelText('业务对象逻辑画布'), { key: 'v' });
+    expect(
+      screen
+        .getByRole('button', { name: 'Selection Tool (V)' })
+        .classList.contains('canvas-chrome-button--active'),
+    ).toBe(true);
+    expect(app.replaceDocument).not.toHaveBeenCalled();
+  });
+
   it('edits graph details through the shared document history without dropping business rules', () => {
     const app = setup();
     fireEvent.click(screen.getByRole('button', { name: '逻辑视图' }));
