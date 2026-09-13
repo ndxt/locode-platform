@@ -49,6 +49,61 @@ function recordToolRegistry(onExecute: () => void): ToolRegistry {
   };
 }
 
+test('Pi keeps multiple Skill results contiguous before inline instructions', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  let observed: RuntimeMessage[] = [];
+  let turns = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (turns++ === 0) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'skills' },
+        ...['one', 'two'].map((skill, index) => ({
+          type: 'tool_use_delta' as const,
+          index,
+          toolUseId: `skill-${skill}`,
+          name: 'Skill',
+          inputDelta: JSON.stringify({ skill }),
+        })),
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    observed = request.messages;
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'done' },
+      { type: 'text_delta', text: 'done' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      skills: {
+        listSkills: async () => ['one', 'two'].map((name) => ({ name, description: name })),
+        loadSkill: async (name) => ({ name, content: `Instructions for ${name}` }),
+      },
+    },
+  });
+  try {
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    await collectBrowserEvents(session.send('load both skills'));
+    assert.equal(turns, 2);
+    assert.deepEqual(
+      observed.map((message) => message.role),
+      ['user', 'assistant', 'tool', 'tool', 'user', 'user'],
+    );
+    assert.deepEqual(
+      observed.slice(2, 4).map((message) => message.toolCallId),
+      ['skill-one', 'skill-two'],
+    );
+    assert.match(JSON.stringify(observed.slice(4)), /Instructions for one/);
+    assert.match(JSON.stringify(observed.slice(4)), /Instructions for two/);
+  } finally {
+    await runtime.dispose();
+  }
+});
+
 test('Pi keeps a successful tool result when a context-patch skill refresh fails', async () => {
   const workspace = createMemoryWorkspaceAdapter();
   const traces: AgentTraceEvent[] = [];

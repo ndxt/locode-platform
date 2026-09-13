@@ -1177,7 +1177,7 @@ export function NodeRenderer({
                 return text;
               }
 
-              return renderChild(renderTarget, `col_${index}`, {
+              return renderChild(renderTarget, `col_${rowId ?? index}`, {
                 ...extraContext,
                 text,
                 record,

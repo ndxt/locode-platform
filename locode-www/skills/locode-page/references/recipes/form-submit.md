@@ -8,6 +8,9 @@ Use Form `events.onFinish` with `{ "type":"callMethod", "name":"save", "params":
 Define `methods.save` as `{ "params":["values"], "body":[...] }`; read submitted values from
 `params.values`, not invented `mainForm.values` or unsynchronized row metadata.
 The submit Button belongs inside the Form and uses `props.htmlType:"submit"`.
+Bind the save method only to Form `events.onFinish`, not also to the submit Button's
+`events.onClick`: the click happens before form validation and has no submitted values.
+Test invalid input produces no request and one valid submission produces exactly one request.
 
 Canonical actions: `setState` uses `key`/`value`; `callMethod` uses `name`/`params`;
 `message` uses `level`/`content`; `condition` uses `if`/`then`/`else`.

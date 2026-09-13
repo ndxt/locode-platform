@@ -14,6 +14,59 @@ describe('NodeRenderer', () => {
     vi.restoreAllMocks();
   });
 
+  it.each(['id', (record: { id: number }) => record.id])(
+    'Table rowKey %s preserves cell input when preceding rows are removed',
+    async (rowKey) => {
+      const TableLike = ({ dataSource, columns }: any) =>
+        createElement(
+          'div',
+          {},
+          dataSource.map((record: any, index: number) =>
+            createElement('div', { key: record.id }, columns[0].render(null, record, index)),
+          ),
+        );
+      const node: CompiledNode = {
+        Component: TableLike,
+        componentType: 'Table',
+        staticProps: { rowKey },
+        dynamicProps: { dataSource: expr('state.rows', (ctx) => ctx.state.rows) },
+        allDeps: ['state.rows'],
+        compiledColumns: [
+          {
+            config: { key: 'value' },
+            compiledRender: {
+              Component: 'input',
+              componentType: 'Input',
+              staticProps: { defaultValue: '' },
+              dynamicProps: { 'data-testid': expr('record.id', (ctx) => `cell-${ctx.record.id}`) },
+              allDeps: [],
+            },
+          },
+        ],
+      };
+      const resolver = createMockResolver();
+      const view = (ids: number[]) =>
+        createElement(
+          ShenbiContext,
+          {
+            value: {
+              runtime: createMockRuntime({ rows: ids.map((id) => ({ id })) }),
+              resolver,
+              mode: 'runtime',
+            },
+          },
+          createElement(NodeRenderer, { node }),
+        );
+      const { rerender } = render(view([0, 1, 2]));
+      await userEvent.type(screen.getByTestId('cell-2'), 'retained');
+      rerender(view([0, 2]));
+      expect(screen.getByTestId('cell-2')).toHaveProperty('value', 'retained');
+      rerender(view([0, 2, 3]));
+      expect(screen.getByTestId('cell-2')).toHaveProperty('value', 'retained');
+      expect(screen.getByTestId('cell-3')).toHaveProperty('value', '');
+    },
+  );
+
   it('静态渲染: Button 文本 props + children 正确渲染', () => {
     const node: CompiledNode = {
       id: 'btn_1',

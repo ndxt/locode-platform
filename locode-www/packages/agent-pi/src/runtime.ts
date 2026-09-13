@@ -1463,6 +1463,7 @@ export class PiAgentSession implements AgentSession {
         };
       }
 
+      const pendingNewMessages: RuntimeMessage[] = [];
       for (const batch of partitionPiToolCalls(completed.toolCalls)) {
         const results = yield* this.executePiToolBatch(batch, tools, state, {
           depth: options.depth,
@@ -1480,13 +1481,17 @@ export class PiAgentSession implements AgentSession {
               result.isError === true,
               result,
             ),
-            ...(result.newMessages ?? []),
           ]);
+          pendingNewMessages.push(...(result.newMessages ?? []));
           await this.applyContextPatch(result, state, modelTrace);
           recordPiToolResult(call.name, result, state);
         }
         await options.checkpoint?.('tool_batch');
       }
+      // Keep all results of one assistant tool-call group contiguous. Inline
+      // Skill instructions are user messages; interleaving them makes provider
+      // adapters discard the incomplete tool group and repeat the Skill calls.
+      harness.appendMessages(pendingNewMessages);
       this.emitTrace(turnTrace, {
         level: 'info',
         category: 'turn',
