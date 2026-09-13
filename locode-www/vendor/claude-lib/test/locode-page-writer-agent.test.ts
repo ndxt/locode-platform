@@ -331,6 +331,23 @@ describe('Locode page writer agent', () => {
       expect(delivered.content).toContain('lines[].quantity');
       expect(delivered.content).toContain('Manual label');
       definition.objects[0]!.properties[0]!.description = 'business rule '.repeat(800);
+      const freshTools = createLocodePageRuntimeToolFactory({
+        readModelContext,
+        ...(channel === 'skill-resource' ? { readSkillResource: readResource } : {}),
+      }).createTools(undefined);
+      const completeRules = await runTool(
+        freshTools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!,
+        { work_order: workOrder },
+        options,
+      );
+      expect(completeRules.isError).not.toBe(true);
+      const completeContext = await runTool(
+        freshTools.find((tool) => tool.name === LOCODE_PAGE_CONTEXT_TOOL_NAME)!,
+        {},
+        { ...options, agentId: 'child-1' },
+      );
+      expect(completeContext.content).toContain(definition.objects[0]!.properties[0]!.description);
+      definition.objects[0]!.properties[0]!.description = 'business rule '.repeat(2_000);
       const oversized = await runTool(delegate, { work_order: workOrder }, options);
       expect(oversized.errorCode).toBe('LOCODE_PAGE_CONTEXT_TOO_LARGE');
       expect(oversized.content).toContain('without truncating rules');

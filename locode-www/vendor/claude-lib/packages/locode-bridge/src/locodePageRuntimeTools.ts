@@ -96,7 +96,9 @@ type PageWorkflowState = {
 
 const PAGE_RESOURCE_CONTEXT_MAX_CHARS = 9_500;
 const PAGE_CONTEXT_DELIVERY_MAX_CHARS = 15_500;
-const PAGE_MODEL_CONTEXT_MAX_CHARS = 8_000;
+// A detail page may need both objects, their actions, lifecycle and reviewer policy.
+// Keep a bounded context without forcing callers to discard necessary business rules.
+const PAGE_MODEL_CONTEXT_MAX_CHARS = 16_000;
 const AUTHORIZATION_TTL_MS = 30 * 60_000;
 const MAX_PAGE_SUBMISSIONS = 3;
 
