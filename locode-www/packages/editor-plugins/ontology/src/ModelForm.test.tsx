@@ -88,6 +88,33 @@ function setup(readOnly = false, content: object | string = model) {
 }
 
 describe('model file form', () => {
+  it('edits a policy condition through the layer with shared undo and preserves restrictions', () => {
+    const source = {
+      ...model,
+      policies: [
+        {
+          id: 'approval',
+          object: 'order',
+          condition: 'status == 1',
+          roles: ['reviewer'],
+          operations: ['execute'],
+          'x-rule': '禁止自审',
+        },
+      ],
+    };
+    const app = setup(false, source);
+    fireEvent.click(screen.getByRole('button', { name: '逻辑视图' }));
+    fireEvent.change(screen.getByLabelText('语义图层'), { target: { value: 'policies' } });
+    fireEvent.change(screen.getByLabelText('选择图层元素'), { target: { value: 'policies:0' } });
+    expect(app.replaceDocument).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('权限条件表达式'), { target: { value: 'status == 2' } });
+    expect(app.latest()).toEqual({
+      ...source,
+      policies: [{ ...source.policies[0], condition: 'status == 2' }],
+    });
+    app.undo();
+    expect(app.latest()).toEqual(source);
+  });
   it('navigates a relationship in read-only mode without changing its endpoints', () => {
     const app = setup(true, {
       ...model,

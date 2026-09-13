@@ -15,6 +15,7 @@ import { CanvasToolRail, CanvasZoomHud } from '@shenbi/editor-ui/canvas-controls
 import { label, modelGraph, objectSemantics, record, rows, type ModelEntry } from './model-graph';
 import { ActionDetails, ModelEvidence, PolicyDetails } from './SemanticDetails';
 import { LifecycleGraph } from './LifecycleGraph';
+import { SemanticGraph } from './SemanticGraph';
 
 type ObjectNode = Node<
   { object: ModelEntry; actions: number; states: number; policies: number },
@@ -104,6 +105,7 @@ export function ModelGraph({
   const graph = useMemo(() => modelGraph(model), [value]);
   const [selected, setSelected] = useState<string>();
   const [query, setQuery] = useState('');
+  const [layer, setLayer] = useState<'objects' | 'actions' | 'policies'>('objects');
   const [mode, setMode] = useState<'select' | 'pan'>('select');
   const [flow, setFlow] = useState<ReactFlowInstance<ObjectNode>>();
   const [scale, setScale] = useState(1);
@@ -140,6 +142,7 @@ export function ModelGraph({
   }, [initial]);
   useEffect(() => {
     if (!reveal) return;
+    setLayer('objects');
     const target = reveal.target.split(':').slice(0, 2).join(':');
     setSelected(target);
     const edge = graph.edges.find((item) => item.id === target);
@@ -197,6 +200,32 @@ export function ModelGraph({
     (model.links !== undefined && (!Array.isArray(model.links) || !model.links.every(record)))
   )
     return <p role="alert">对象或关系集合格式不正确，请通过 JSON 修正；原文已保留。</p>;
+  if (layer !== 'objects')
+    return (
+      <div className="flex flex-col flex-1 min-h-0">
+        <label>
+          语义图层
+          <select
+            className="border"
+            value={layer}
+            onChange={(event) => setLayer(event.target.value as typeof layer)}
+          >
+            <option value="objects">对象与关系</option>
+            <option value="actions">业务动作</option>
+            <option value="policies">权限关联</option>
+          </select>
+        </label>
+        <div className="relative flex-1 min-h-0" style={{ minHeight: 390 }}>
+          <SemanticGraph
+            key={layer}
+            model={model}
+            layer={layer}
+            readOnly={readOnly}
+            onChange={onChange}
+          />
+        </div>
+      </div>
+    );
   return (
     <div className="flex flex-1 min-h-0" style={{ minHeight: 390 }}>
       <div
@@ -298,6 +327,18 @@ export function ModelGraph({
         aria-label="业务语义详情"
       >
         <strong>{item ? label(item.displayName) || label(item.id) : '业务模型'}</strong>
+        <label className="block">
+          语义图层
+          <select
+            className="w-full border"
+            value={layer}
+            onChange={(event) => setLayer(event.target.value as typeof layer)}
+          >
+            <option value="objects">对象与关系</option>
+            <option value="actions">业务动作</option>
+            <option value="policies">权限关联</option>
+          </select>
+        </label>
         <label className="block">
           查找对象或属性
           <input

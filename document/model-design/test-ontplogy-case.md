@@ -2,6 +2,8 @@
 
 ## 2026-09-13 当前分支登录复验
 
+11:18 P1 复验：UserD 登录、会话身份和 workspace 读取成功；带阶段标识的重试确认超时发生于 `POST /app/ontology/draft/validate/TestOnt01/TestOnt01_common`（脚本单请求时限 30 秒）。这不是登录失败，也不能直接判断为来源诊断通过或失败。未完成六账号全轮及真实保存/重开，不批准或发布模型。后续检查校验接口耗时及来源依赖，避免重复并发发起校验。报告位于 `locode-platform-core/target/ontology-file-http-preflight.json`，不含密码或 token。
+
 本机已先安装 core，再重新打包并启动 `feature/ontology` 后台；后台 jar 内嵌 core 的 SHA256 与本地构建一致。六账号 UserD/A/B/U/M/O 分别通过 testLogin、currentUser、loginInfo、userPower，租户与本文约定一致。UserD 可读取 TestOnt01 workspace；A/B/U/M/O 均返回业务 code=403（HTTP 200），不能仅根据 HTTP 状态判断授权成功。
 
 只读复验入口（仓库根目录）：`node document/model-design/scripts/ontology-file-http-preflight.mjs`。默认访问 `http://127.0.0.1:8080/apis`；可用 `ONTOLOGY_HTTP_BASE` 指定授权测试地址。账号从本文读取，token 只驻留内存，报告保存到 `locode-platform-core/target/ontology-file-http-preflight.json`。此脚本只读取模型并调用校验，不保存、批准或发布业务模型。

@@ -16,7 +16,7 @@ async function session(role) {
       headers: { 'Content-Type': 'application/json', Origin: new URL(base).origin, ...(token ? { 'x-auth-token': token } : {}) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       signal: AbortSignal.timeout(30000),
-    });
+    }).catch(error => { throw new Error(`${method} ${path}: ${error instanceof Error ? error.message : 'Request failed'}`); });
     if (path === '/sys/auth/testLogin') token = response.headers.get('x-auth-token');
     const json = await response.json();
     return { ...json, http: response.status };
