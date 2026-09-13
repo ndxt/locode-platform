@@ -547,3 +547,13 @@ GF-05/06 使用隔离验收副本新增“领用用途”：出库申请单的�
 真实生成使用 codefan 的 Web 测试会话、ShenBi Mini、kimi/k3；优先在已绑定测试资源中新建独立的用途验收表和保存接口，保留原工件供对照。实际生成ID及验证结果持续记录在 [P2 Agent 生成记录](./acceptance/ontology-p2-agent-results.md)，勿将建议名称当成已存在资源。
 
 已由真实Agent生成并发布的用途表（2026-09-14）：资源 `TestOnt01:H2`，主表 `p2_purpose_request` / `_B7-adZPSvm9Nx5CBgx0Zw`，明细 `p2_purpose_line` / `yOVQt4cRSQuvM3beooBGqQ`；元数据关系 `p2_request_lines` / `_moPhBT2Swm-N6xNDEd2Kg`。物理/元数据/草稿三层已回读一致。宿主数据库写工具的fileId是隐藏上下文 `__db_resource__TestOnt01_H2__context`，不能用资源ID代替；该缓存不进入项目文件树或远程同步。表层不能代替非空白、数量正数及审批权限的API/页面验证。
+
+用途保存API `56efbc810574`，当前已验收草稿正文修订54、所属上述隔离模块，未发布。POST输入collector/department/purpose/lines，明细输入productName/specification/quantity；申请人、状态、单位由服务端确定，返回requestId/requestNo，级联输出p2_request_lines。真实主从保存及六种非法输入已通过，完整审批与发布权限另验。
+
+复验命令（仓库根目录，Node；后端按通用环境启动）：
+
+```powershell
+node document/model-design/scripts/ontology-purpose-save-acceptance.mjs
+```
+
+脚本从本文读取codefan测试登录信息，默认访问localhost:8080/apis，可用ONTOLOGY_HTTP_BASE覆盖；不会输出凭据。核对应用与模块后执行六个非法请求及一个合法请求，每次成功运行会保留1主表+2明细测试数据，不自动清理。以后台本地时区运行以核对申请时间；测试期间避免其他任务同时向这两张表写入。详细结果写入 `locode-platform-core/target/ontology-purpose-save-acceptance.json`。仅验证草稿业务规则与持久化，不算已发布API授权及流程回滚通过。
