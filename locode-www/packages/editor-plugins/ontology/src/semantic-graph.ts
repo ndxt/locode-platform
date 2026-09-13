@@ -1,6 +1,10 @@
 import { label, record, rows, type ModelEntry } from './model-graph';
 
-export function semanticGraph(model: ModelEntry, layer: 'actions' | 'policies') {
+export function semanticGraph(
+  model: ModelEntry,
+  layer: 'actions' | 'policies',
+  focusObject?: string,
+) {
   const objects = rows(model.objects);
   const entries = rows(model[layer]);
   const nodes = objects.map((item, index) => ({
@@ -61,6 +65,23 @@ export function semanticGraph(model: ModelEntry, layer: 'actions' | 'policies') 
         label: '约束动作',
       });
     });
+  }
+  if (focusObject) {
+    const roots = nodes.filter(
+      (node) => node.data.collection === 'objects' && node.data.entry.id === focusObject,
+    );
+    if (roots.length === 1) {
+      const visible = new Set([roots[0]!.id]);
+      for (let i = 0; i < 2; i++)
+        edges.forEach((edge) => {
+          if (visible.has(edge.source)) visible.add(edge.target);
+        });
+      return {
+        nodes: nodes.filter((node) => visible.has(node.id)),
+        edges: edges.filter((edge) => visible.has(edge.source) && visible.has(edge.target)),
+        issues,
+      };
+    }
   }
   return { nodes, edges, issues };
 }

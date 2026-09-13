@@ -16,6 +16,7 @@ import java.util.*;
 /** Check ownership before looking up implementation contracts or drift details. */
 @Component
 public class OntologySourceScope {
+    private static final Set<String> SOURCE_FIELDS = Set.of("tableId", "relationId", "optApiId", "startApiId", "pageId", "flowCode", "docId");
     @Autowired private ApplicationDocumentManager documents;
     @Autowired private OptApiInfoDao apis;
     @Autowired private PageDefineDao pages;
@@ -37,17 +38,19 @@ public class OntologySourceScope {
             if (links != null) { links.forEach(link -> relations.add(link.getRelationId())); }
         }
         List<OntologyDiagnostic> result = new ArrayList<>();
-        visit(definition, "$", app, module, tables, relations, result);
+        visit(definition, "$", app, module, tables, relations, new HashMap<>(), result);
         return result;
     }
 
     private void visit(Object value, String path, String app, String module, Set<String> tables,
-                       Set<String> relations, List<OntologyDiagnostic> result) {
+                       Set<String> relations, Map<String, Boolean> decisions, List<OntologyDiagnostic> result) {
         if (value instanceof JSONObject object) {
             for (String field : object.keySet()) {
                 Object item = object.get(field);
                 if (item instanceof String id && StringUtils.isNotBlank(id)) {
-                    boolean allowed = switch (field) {
+                    if (!SOURCE_FIELDS.contains(field)) continue;
+                    String lookupKey = ("startApiId".equals(field) ? "optApiId" : field) + ":" + id;
+                    boolean allowed = decisions.computeIfAbsent(lookupKey, ignored -> switch (field) {
                         case "tableId" -> tables.contains(id);
                         case "relationId" -> relations.contains(id);
                         case "optApiId", "startApiId" -> {
@@ -67,17 +70,17 @@ public class OntologySourceScope {
                             yield doc == null || (app.equals(doc.getApplicationId()) && module.equals(doc.getModuleId()));
                         }
                         default -> true;
-                    };
+                    });
                     if (!allowed) {
                         result.add(new OntologyDiagnostic("error", "ONT-SEC-502", path + "." + field,
                                 "来源不存在或不在授权范围内", "OntologySourceScope"));
                     }
                 }
-                visit(item, path + "." + field, app, module, tables, relations, result);
+                visit(item, path + "." + field, app, module, tables, relations, decisions, result);
             }
         } else if (value instanceof List<?> list) {
             for (int i = 0; i < list.size(); i++) {
-                visit(list.get(i), path + "[" + i + "]", app, module, tables, relations, result);
+                visit(list.get(i), path + "[" + i + "]", app, module, tables, relations, decisions, result);
             }
         }
     }

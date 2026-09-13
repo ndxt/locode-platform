@@ -2,20 +2,27 @@
 
 ## 2026-09-13 当前分支登录复验
 
-11:18 P1 复验：UserD 登录、会话身份和 workspace 读取成功；带阶段标识的重试确认超时发生于 `POST /app/ontology/draft/validate/TestOnt01/TestOnt01_common`（脚本单请求时限 30 秒）。这不是登录失败，也不能直接判断为来源诊断通过或失败。未完成六账号全轮及真实保存/重开，不批准或发布模型。后续检查校验接口耗时及来源依赖，避免重复并发发起校验。报告位于 `locode-platform-core/target/ontology-file-http-preflight.json`，不含密码或 token。
+P1 收尾复验：六账号登录、身份、租户及 workspace 权限预检通过；草稿校验接口正常返回，现有业务模型仍有 16 条来源绑定 error。此前 11:18 的校验请求超时为历史失败，本次来源查询单请求内复用后重试通过，但不宣称全部网络超时根因已排除。
 
 本机已先安装 core，再重新打包并启动 `feature/ontology` 后台；后台 jar 内嵌 core 的 SHA256 与本地构建一致。六账号 UserD/A/B/U/M/O 分别通过 testLogin、currentUser、loginInfo、userPower，租户与本文约定一致。UserD 可读取 TestOnt01 workspace；A/B/U/M/O 均返回业务 code=403（HTTP 200），不能仅根据 HTTP 状态判断授权成功。
 
 只读复验入口（仓库根目录）：`node document/model-design/scripts/ontology-file-http-preflight.mjs`。默认访问 `http://127.0.0.1:8080/apis`；可用 `ONTOLOGY_HTTP_BASE` 指定授权测试地址。账号从本文读取，token 只驻留内存，报告保存到 `locode-platform-core/target/ontology-file-http-preflight.json`。此脚本只读取模型并调用校验，不保存、批准或发布业务模型。
 
-本次读取 `oilOutboundReview / TestOnt01_common` 草稿修订 4，得到 **16 条 error**，因此尚不具备设计评审通过条件；模型保存/重开、并发和完整业务闭环仍待验收。当前进度仍统一维护在开发计划第 4 节。
+本次读取 `oilOutboundReview / TestOnt01_common` 草稿修订 4，得到 **16 条 error**，因此尚不具备设计评审通过条件；模型目录内创建、保存/重开及过期修订写入拒绝已验收；完整业务闭环与真实业务签认仍待 P2/P3。当前进度仍统一维护在开发计划第 4 节。
 
 前端使用 `apps/locode-shell`，启动器参数为 `-localhost --host 0.0.0.0 --port 5173 --strictPort`，连接本机后台。当前仓库 `-local` 实际指向其他机器，不用于此次本机联调。页面地址 `http://localhost:5173/`；局域网访问使用本机实际 IP。后台 PID 和前端启动器 PID 分别写入 `locode-background-apis/target/ontology-runtime/backend.pid`、`frontend.pid`，不要复用历史 PID。
 
-> **2026-09-13 承接说明**：当前范围以 [开发计划第4节](./ontology-development-plan.md#milestone-progress) 为准。下文 2026-09-11 的测试结果、PID、端口和 M3～M6 待办属于历史记录。当前需重新部署 feature/ontology 后台和前端再联调；本次检查未发现 Java 进程及 8080/18080/5173 监听。旧模型批准已因迁移失效；复用脚本前核对当前模块/文档 ID、目录与 A/M 授权，固定通用模块为 `applicationId_common`，不得靠目录推导权限。现有账号资料和业务规则继续保留；独立运行时相关测试不纳入本期计划，既有 DDE/流程测试仍用于生成质量和业务验收。
+> **2026-09-13 承接说明**：当前范围以 [开发计划第4节](./ontology-development-plan.md#milestone-progress) 为准。下文 2026-09-11 的测试结果、PID、端口和 M3～M6 待办属于历史记录。本轮已重新部署 feature/ontology 后台和前端，8080/5173 保持运行；实际 PID 以 target 中 pid 文件和端口检查为准。旧模型批准已因迁移失效；复用脚本前核对当前模块/文档 ID、目录与 A/M 授权，固定通用模块为 `applicationId_common`，不得靠目录推导权限。现有账号资料和业务规则继续保留；独立运行时相关测试不纳入本期计划，既有 DDE/流程测试仍用于生成质量和业务验收。
 
 > 更新：2026-09-11。继承[平台通用测试环境](../platform/测试环境信息.md)的数据库、Redis、登录接口及服务构建/启停方法。本文负责本体角色、租户应用、需求资料、专用测试命令及历史证据。
 > 资源由用户提供；最新登录与角色实测见第 15 节。“已提供”与“已验证”分别记录，不代表业务闭环已验收。保留现有文件名 test-ontplogy-case.md，避免打断引用。
+
+
+P1 可写验收入口（仓库根目录）：`node document/model-design/scripts/ontology-p1-file-acceptance.mjs`。使用本文 UserD/UserU，经 `testLogin` 登录；无目录时建立“P1 文件验收”目录，创建唯一临时 ontology 分组，通过 workspace 保存并重开，然后验证过期修订拒绝及无权写入拒绝。finally 回收临时模型，目录保留复用。报告写入 `locode-platform-core/target/ontology-p1-file-acceptance.json`，本次 `passed=true, cleanup=true`。失败时先检查清理结果及唯一 group，创建响应不确定时先核实，不能盲目重跑。此命令会写测试库，不批准业务模型，也不执行库存或审批业务。
+
+组件及构建命令：在 `locode-www` 执行 `pnpm --filter @shenbi/editor-plugin-ontology test`、`pnpm --filter @shenbi/editor-plugin-ontology type-check`、`pnpm --filter @shenbi/editor-ui exec vitest run src/ui/JsonDocumentEditor.test.tsx src/hooks/useCanvasDocumentHistory.test.tsx`、`pnpm lint:plugin-context-boundaries` 和 `pnpm --filter @shenbi/locode-shell build`。后台新增定向测试为 `mvn -pl locode-platform-core -am test -Dtest=OntologySourceScopeTest -Dsurefire.failIfNoSpecifiedTests=false -DskipTests=false`，使用 Java 17。平台通用构建/启动步骤继续维护在平台测试环境文档，本文仅记录本体专用命令及资源。
+
+技术验收明细与后续业务待办见 [P1 验收记录](./acceptance/ontology-p1-results.md)。浏览器已验证实际组件及宿主历史；真实登录整页的业务模型签认仍需来源修复后执行，不与 HTTP 文件验收混为一项。
 
 ## 1. 当前租户、应用和待补资源
 

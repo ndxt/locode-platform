@@ -235,6 +235,17 @@ interface AppShellProps {
   onRevealNodeInExplorer?: ((nodeId: string) => void) | undefined;
   /** Called when a non-page canvas renderer changes dirty state (for TabManager integration) */
   onCanvasDocumentDirtyChange?: ((fileId: string, dirty: boolean) => void) | undefined;
+  getRendererHistory?:
+    | ((
+        fileId: string,
+      ) => { current: string; undoStack: string[]; redoStack: string[] } | undefined)
+    | undefined;
+  setRendererHistory?:
+    | ((
+        fileId: string,
+        snapshot: { current: string; undoStack: string[]; redoStack: string[] },
+      ) => void)
+    | undefined;
   /** Called when a non-page canvas renderer updates its document schema. */
   onCanvasDocumentSchemaChange?: ((fileId: string, schema: FileContent) => void) | undefined;
   /** Called when a non-page canvas renderer updates undo/redo availability. */
@@ -934,6 +945,8 @@ export function AppShell({
   onCanvasDocumentDirtyChange,
   onCanvasDocumentSchemaChange,
   onCanvasDocumentUndoRedoStateChange,
+  getRendererHistory,
+  setRendererHistory,
   onRendererSaveNotify,
   getRendererContent,
   rendererContentVersion,
@@ -3729,6 +3742,11 @@ export function AppShell({
     canRedo: false,
   });
   const canvasDocContext = useCanvasDocumentContext({
+    getHistorySnapshot: () =>
+      activeFileTab ? getRendererHistory?.(activeFileTab.fileId) : undefined,
+    setHistorySnapshot: (snapshot) => {
+      if (activeFileTab) setRendererHistory?.(activeFileTab.fileId, snapshot);
+    },
     fileId: activeFileTab?.fileId,
     fileType: activeFileTab?.fileType,
     onDirtyChange: React.useCallback(

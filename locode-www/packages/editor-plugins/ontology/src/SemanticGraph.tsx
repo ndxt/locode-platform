@@ -11,14 +11,25 @@ export function SemanticGraph({
   layer,
   readOnly,
   onChange,
+  focusObject,
 }: {
   model: ModelEntry;
   layer: 'actions' | 'policies';
   readOnly: boolean;
   onChange: (value: object) => void;
+  focusObject?: string | undefined;
 }) {
-  const graph = useMemo(() => semanticGraph(model, layer), [model, layer]);
-  const [selected, setSelected] = useState('');
+  const [localOnly, setLocalOnly] = useState(Boolean(focusObject));
+  const graph = useMemo(
+    () => semanticGraph(model, layer, localOnly ? focusObject : undefined),
+    [model, layer, focusObject, localOnly],
+  );
+  const [selected, setSelected] = useState(
+    () =>
+      graph.nodes.find(
+        (node) => node.data.collection === 'objects' && node.data.entry.id === focusObject,
+      )?.id ?? '',
+  );
   const [flow, setFlow] =
     useState<ReactFlowInstance<ReturnType<typeof semanticGraph>['nodes'][number]>>();
   const [scale, setScale] = useState(1);
@@ -76,6 +87,16 @@ export function SemanticGraph({
         />
       </div>
       <aside className="w-72 overflow-auto border-l p-3" aria-label="图层业务详情">
+        {focusObject && (
+          <label>
+            <input
+              type="checkbox"
+              checked={localOnly}
+              onChange={(event) => setLocalOnly(event.target.checked)}
+            />
+            仅看当前对象关联
+          </label>
+        )}
         <p>
           对象 → {layer === 'actions' ? '业务动作' : '权限策略 → 受约束动作'}
           。连线表示模型定义，不代表平台已经授权。

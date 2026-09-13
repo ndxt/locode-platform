@@ -1,0 +1,32 @@
+.ontology-model aside button {
+  border: 1px solid var(--border-color, #64748b);
+  border-radius: 4px;
+  padding: 3px 7px;
+  margin: 3px 4px 3px 0;
+  font-size: 12px;
+  text-align: left;
+}
+.ontology-model aside button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.ontology-model aside label {
+  display: block;
+  margin: 6px 0;
+}
+.ontology-model aside input:not([type='checkbox']),
+.ontology-model aside textarea,
+.ontology-model aside select {
+  width: 100%;
+  border: 1px solid var(--border-color, #64748b);
+  border-radius: 4px;
+  padding: 4px;
+}
+.ontology-model aside h3 {
+  font-weight: 600;
+  margin: 8px 0;
+}
+.ontology-model aside summary {
+  cursor: pointer;
+  padding: 4px 0;
+}

@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { RendererDocumentProvider, type FileType } from '@shenbi/editor-core';
+import { RendererDocumentProvider, type FileType, type HistorySnapshot } from '@shenbi/editor-core';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
 import type { DocumentProvider, FileContent } from '@shenbi/editor-core';
 
@@ -22,6 +22,8 @@ import type { DocumentProvider, FileContent } from '@shenbi/editor-core';
  * Also returns `dispatch` helpers for host-initiated save/undo/redo.
  */
 export function useCanvasDocumentContext(options: {
+  getHistorySnapshot?: (() => HistorySnapshot<string> | undefined) | undefined;
+  setHistorySnapshot?: ((snapshot: HistorySnapshot<string>) => void) | undefined;
   fileId?: string | undefined;
   fileType?: string | undefined;
   onDirtyChange: (dirty: boolean) => void;
@@ -88,7 +90,14 @@ export function useCanvasDocumentContext(options: {
   }, [origReplaceDocument, provider]);
 
   // The provider structurally satisfies CanvasRendererDocumentContext
-  const context = provider as unknown as CanvasRendererDocumentContext;
+  const context = useMemo(
+    () =>
+      Object.assign(provider, {
+        getHistorySnapshot: options.getHistorySnapshot,
+        setHistorySnapshot: options.setHistorySnapshot,
+      }) as CanvasRendererDocumentContext,
+    [provider, options.getHistorySnapshot, options.setHistorySnapshot],
+  );
 
   const dispatch = useMemo(
     () => ({

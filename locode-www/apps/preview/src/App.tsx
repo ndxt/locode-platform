@@ -3073,6 +3073,18 @@ function PreviewShellAppContent({
           },
           [fileEditor.commands],
         )}
+        getRendererHistory={(fileId) => {
+          const saved = tabManager.getHistorySnapshot(fileId);
+          if (
+            !saved ||
+            typeof saved.current !== 'string' ||
+            !saved.undoStack.every((value) => typeof value === 'string') ||
+            !saved.redoStack.every((value) => typeof value === 'string')
+          )
+            return undefined;
+          return saved as { current: string; undoStack: string[]; redoStack: string[] };
+        }}
+        setRendererHistory={(fileId, snapshot) => tabManager.saveHistorySnapshot(fileId, snapshot)}
         onCanvasDocumentUndoRedoStateChange={useCallback(
           (fileId: string, state: { canUndo: boolean; canRedo: boolean }) => {
             setRendererUndoRedoStateByFile((previous) => {

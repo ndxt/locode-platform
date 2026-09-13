@@ -6,6 +6,8 @@
 
 ## 这个包负责什么
 
+JSON renderer 跨文件历史通过 AppShell 的 `getRendererHistory` / `setRendererHistory` 转接到 `CanvasRendererDocumentContext`，由应用现有 TabManager 保存。切回仍打开文件恢复匹配正文的历史；关闭和远端替换重新初始化。此扩展不改变页面/Gateway 自有历史，不在 editor-ui 中另建文件状态仓库。
+
 - 宿主壳层与扩展点容器：
   - `AppShell`
   - `ActivityBar`

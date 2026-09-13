@@ -33,6 +33,21 @@ export function JsonDocumentEditor({
   const [error, setError] = useState('');
   const [view, setView] = useState<'form' | 'json'>(renderForm ? 'form' : 'json');
   const history = useRef(new History(serialized, { maxSize: 100 }));
+  const historyInitialized = useRef(false);
+  if (!historyInitialized.current) {
+    const saved = document?.getHistorySnapshot?.();
+    if (saved) {
+      let matches = saved.current === serialized;
+      try {
+        matches ||=
+          JSON.stringify(JSON.parse(saved.current)) === JSON.stringify(JSON.parse(serialized));
+      } catch {
+        /* Invalid text must match exactly. */
+      }
+      if (matches) history.current.importSnapshot(saved);
+    }
+    historyInitialized.current = true;
+  }
   const sourceRef = useRef(source);
   const lastEmitted = useRef(JSON.stringify(content));
   useEffect(() => {
@@ -46,6 +61,9 @@ export function JsonDocumentEditor({
     setSource(serialized);
     setError('');
   }, [content, serialized]);
+  useEffect(() => {
+    document?.setHistorySnapshot?.(history.current.exportSnapshot());
+  }, [document, source, content]);
   const publish = useCallback(
     (text: string) => {
       sourceRef.current = text;

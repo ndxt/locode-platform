@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { semanticGraph } from './semantic-graph';
 
+it('filters the selected object neighborhood without renumbering source indexes', () => {
+  const model = {
+    objects: [{ id: 'a' }, { id: 'b' }],
+    policies: [{ id: 'p', object: 'b' }],
+    actions: [{ id: 'act', target: 'b', security: { policy: 'p' } }],
+  };
+  const graph = semanticGraph(model, 'policies', 'b');
+  expect(graph.nodes.map((node) => node.id)).toEqual(['objects:1', 'policies:0', 'actions:0']);
+  expect(graph.edges).toHaveLength(2);
+});
+
 describe('semantic layers', () => {
   it('links only explicit object-policy-action associations', () => {
     const model = {

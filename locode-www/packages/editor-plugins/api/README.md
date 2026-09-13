@@ -2,6 +2,8 @@
 
 `@shenbi/editor-plugin-api` 是插件平台唯一的协议来源。任何插件接入、宿主接线、贡献点定义，都应以这个包为准。
 
+JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapshot` / `setHistorySnapshot`，快照为字符串正文的 current/undoStack/redoStack。宿主将其托管到现有打开标签的 TabManager；renderer 只恢复与当前正文匹配的快照。关闭标签后丢弃，外部内容替换重置；没有这些方法的宿主保持原有单次挂载历史，不要求插件自建全局缓存。
+
 ## 这个包负责什么
 
 - `PluginContext`

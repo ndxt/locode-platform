@@ -1,6 +1,7 @@
 import React, { useCallback, useState } from 'react';
 import {
   defineEditorPlugin,
+  getPluginStorageAccess,
   type EditorPluginManifest,
   type CanvasRendererRenderContext,
 } from '@shenbi/editor-plugin-api';
@@ -61,7 +62,11 @@ function ModelEditor({
                 value={value}
                 onChange={onChange}
                 readOnly={readOnly}
-                persistence={environment?.pluginContext?.persistence}
+                persistence={
+                  environment?.pluginContext
+                    ? getPluginStorageAccess(environment.pluginContext).persistence
+                    : undefined
+                }
                 layoutKey={
                   backend?.topUnit && backend.applicationId && backend.userCode
                     ? JSON.stringify([
