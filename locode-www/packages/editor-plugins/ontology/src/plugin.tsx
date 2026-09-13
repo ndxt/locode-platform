@@ -25,6 +25,7 @@ function ModelEditor({
     [],
   );
   const commands = environment?.pluginContext?.commands;
+  const backend = environment?.pluginContext?.backend;
   const refresh = useCallback(async () => {
     const result = await commands?.execute?.('workspace.refreshRemote');
     if (
@@ -60,6 +61,17 @@ function ModelEditor({
                 value={value}
                 onChange={onChange}
                 readOnly={readOnly}
+                persistence={environment?.pluginContext?.persistence}
+                layoutKey={
+                  backend?.topUnit && backend.applicationId && backend.userCode
+                    ? JSON.stringify([
+                        backend.topUnit,
+                        backend.applicationId,
+                        backend.userCode,
+                        file.id,
+                      ])
+                    : undefined
+                }
                 reveal={reveal}
                 onEdit={(target) => {
                   setView('form');

@@ -16,6 +16,7 @@ import { label, modelGraph, objectSemantics, record, rows, type ModelEntry } fro
 import { ActionDetails, ModelEvidence, PolicyDetails } from './SemanticDetails';
 import { LifecycleGraph } from './LifecycleGraph';
 import { SemanticGraph } from './SemanticGraph';
+import type { PluginPersistenceService } from '@shenbi/editor-plugin-api';
 
 type ObjectNode = Node<
   { object: ModelEntry; actions: number; states: number; policies: number },
@@ -94,12 +95,16 @@ export function ModelGraph({
   readOnly,
   reveal,
   onEdit,
+  persistence,
+  layoutKey,
 }: {
   value: object;
   onChange: (value: object) => void;
   readOnly: boolean;
   reveal?: { target: string; requestId: number } | undefined;
   onEdit: (target?: string) => void;
+  persistence?: PluginPersistenceService | undefined;
+  layoutKey?: string | undefined;
 }) {
   const model = record(value) ? value : {};
   const graph = useMemo(() => modelGraph(model), [value]);
@@ -111,6 +116,9 @@ export function ModelGraph({
   const [scale, setScale] = useState(1);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const layoutTouched = useRef(false);
+  const [layoutStatus, setLayoutStatus] = useState('');
+  const [savingLayout, setSavingLayout] = useState(false);
   const initial = useMemo(
     () =>
       graph.objects.map((object, index): ObjectNode => {
@@ -130,6 +138,62 @@ export function ModelGraph({
     [graph],
   );
   const [nodes, setNodes] = useState<ObjectNode[]>(initial);
+  useEffect(() => {
+    let active = true;
+    layoutTouched.current = false;
+    if (!persistence || !layoutKey) return;
+    void persistence
+      .getJSON<unknown>('ontology-layout', layoutKey)
+      .then((saved) => {
+        if (!active || layoutTouched.current || !record(saved)) return;
+        setNodes((current) =>
+          current.map((node) => {
+            const id = label(node.data.object.id);
+            const position = saved[id];
+            if (
+              !id ||
+              current.filter((item) => item.data.object.id === id).length !== 1 ||
+              !record(position) ||
+              typeof position.x !== 'number' ||
+              typeof position.y !== 'number' ||
+              !Number.isFinite(position.x) ||
+              !Number.isFinite(position.y)
+            )
+              return node;
+            return { ...node, position: { x: position.x, y: position.y } };
+          }),
+        );
+        setLayoutStatus('已恢复本机布局');
+      })
+      .catch(() => {
+        if (active) setLayoutStatus('布局读取失败，可继续使用默认布局');
+      });
+    return () => {
+      active = false;
+    };
+  }, [persistence, layoutKey]);
+  const saveLayout = async () => {
+    if (!persistence || !layoutKey || savingLayout) return;
+    setSavingLayout(true);
+    try {
+      const entries = nodes
+        .filter(
+          (node) =>
+            label(node.data.object.id) &&
+            nodes.filter((item) => item.data.object.id === node.data.object.id).length === 1,
+        )
+        .map((node) => [label(node.data.object.id), node.position]);
+      await persistence.setJSON('ontology-layout', layoutKey, Object.fromEntries(entries));
+      setLayoutStatus('本机布局已保存，不改变模型正文');
+    } catch {
+      setLayoutStatus('布局保存失败，请重试');
+    } finally {
+      setSavingLayout(false);
+    }
+  };
+  useEffect(() => {
+    if (layoutStatus === '已恢复本机布局') void flow?.fitView({ padding: 0.25, maxZoom: 1 });
+  }, [layoutStatus, flow]);
   useEffect(() => {
     setNodes((previous) =>
       initial.map((node) => ({
@@ -269,7 +333,11 @@ export function ModelGraph({
           }))}
           nodeTypes={nodeTypes}
           onInit={setFlow}
-          onNodesChange={(changes) => setNodes((current) => applyNodeChanges(changes, current))}
+          onNodesChange={(changes) => {
+            if (changes.some((change) => change.type === 'position' && change.position))
+              layoutTouched.current = true;
+            setNodes((current) => applyNodeChanges(changes, current));
+          }}
           onNodeClick={(_, node) => setSelected(node.id)}
           onEdgeClick={(_, edge) => setSelected(edge.id)}
           onPaneClick={() => setSelected(undefined)}
@@ -327,6 +395,17 @@ export function ModelGraph({
         aria-label="业务语义详情"
       >
         <strong>{item ? label(item.displayName) || label(item.id) : '业务模型'}</strong>
+        {persistence && layoutKey && (
+          <button
+            disabled={savingLayout}
+            onClick={() => {
+              void saveLayout();
+            }}
+          >
+            保存本机布局
+          </button>
+        )}
+        {layoutStatus && <p role="status">{layoutStatus}</p>}
         <label className="block">
           语义图层
           <select
