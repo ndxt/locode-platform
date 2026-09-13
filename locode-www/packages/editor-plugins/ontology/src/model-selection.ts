@@ -1,4 +1,4 @@
-import { label, record, type ModelEntry } from './model-graph';
+import { isSemanticId, label, record, type ModelEntry } from './model-graph';
 
 export function selectedDefinitions(model: ModelEntry, targets: string[]) {
   const result: ModelEntry = { objects: [], links: [] };
@@ -56,7 +56,7 @@ export function pasteDefinitions(model: ModelEntry, source: string) {
       throw new Error('对象或关系集合格式不正确');
     const ids = new Set(existing.map((entry) => entry.id));
     for (const entry of incoming) {
-      if (!/^[a-z][a-zA-Z0-9._-]*$/.test(label(entry.id)) || ids.has(entry.id))
+      if (!isSemanticId(entry.id) || ids.has(entry.id))
         throw new Error('请为粘贴元素填写新的、无重复的语义 ID，并核对关系端点');
       ids.add(entry.id);
     }

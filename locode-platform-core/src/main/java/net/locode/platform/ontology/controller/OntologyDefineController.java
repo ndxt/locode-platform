@@ -8,11 +8,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
-import net.locode.platform.application.service.ModuleManager;
-import net.locode.platform.framework.certification.SecurityMetadata;
-import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -58,9 +54,6 @@ public class OntologyDefineController extends BaseController {
     private ApplicationManager applicationManager;
 
     @Autowired
-    private ModuleManager moduleManager;
-
-    @Autowired
     private OntologyValidationService ontologyValidationService;
 
     @Autowired
@@ -76,8 +69,6 @@ public class OntologyDefineController extends BaseController {
     private ReverseModelingManager reverseModelingManager;
     @Autowired
     private net.locode.platform.ontology.service.OntologyAccess access;
-    @Autowired
-    private net.locode.platform.ontology.service.OntologyActionPreviewService actionPreview;
     @Autowired
     private net.locode.platform.ontology.service.OntologyCandidateManager candidates;
 
@@ -116,16 +107,6 @@ public class OntologyDefineController extends BaseController {
         if (body.getLong("baseVersion") == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "baseVersion 必填");
         return candidates.decide(applicationId, moduleId, candidateId, body.getLongValue("baseVersion"),
                 body.getString("contentHash"), body.getString("decision"), body.getString("reason"));
-    }
-
-    @Operation(summary = "动作定义预检", description = "要求独立 preview 权限及当前发布版本；未检查实例权限和前置条件，固定不可执行")
-    @PostMapping("/runtime/{ontologyId}/actions/{actionId}/preview")
-    @WrapUpResponseBody
-    public JSONObject previewAction(@PathVariable String ontologyId, @PathVariable String actionId,
-                                    @RequestParam int expectedVersion,
-                                    @RequestBody(required = false) JSONObject parameters, HttpServletRequest request) {
-        SessionDataUtils.assertGetSessionUser(request);
-        return actionPreview.preview(ontologyId, expectedVersion, actionId, parameters);
     }
 
     @Operation(summary = "暂存本体设计评审", description = "绑定当前草稿内容和全部分组修订，不确认推断业务事实")
@@ -211,8 +192,7 @@ public class OntologyDefineController extends BaseController {
             @Parameter(description = "最大记录数，服务端上限 200") @RequestParam(required = false) Integer limit,
             @Parameter(description = "过滤后对象及动作的起始位置，默认 0") @RequestParam(required = false) Integer offset,
             HttpServletRequest request) {
-        OntologyDefine definition = checkPublishedReadable(ontologyId, request);
-        return definition == null ? null : ontologyContextService.summary(ontologyId, keyword, limit, offset);
+        return ontologyContextService.summary(ontologyId, keyword, limit, offset);
     }
 
     @Operation(summary = "发现模块本体", description = "列出当前应用模块范围内每个本体的最新已发布版本，"
@@ -238,8 +218,7 @@ public class OntologyDefineController extends BaseController {
             @Parameter(description = "本体ID", required = true) @PathVariable String ontologyId,
             @Parameter(description = "对象ID", required = true) @PathVariable String objectId,
             HttpServletRequest request) {
-        OntologyDefine definition = checkPublishedReadable(ontologyId, request);
-        return definition == null ? null : ontologyContextService.full(ontologyId, objectId);
+        return ontologyContextService.full(ontologyId, objectId);
     }
 
     @Operation(summary = "对象关系邻域", description = "对象一跳关联（关系、方向、基数、邻居摘要）")
@@ -251,9 +230,7 @@ public class OntologyDefineController extends BaseController {
             @Parameter(description = "邻域深度：1 或 2") @RequestParam(defaultValue = "1") int depth,
             @Parameter(description = "最大邻居数，服务端上限 200") @RequestParam(required = false) Integer limit,
             HttpServletRequest request) {
-        OntologyDefine definition = checkPublishedReadable(ontologyId, request);
-        return definition == null ? null
-                : ontologyContextService.neighborhood(ontologyId, objectId, depth, limit);
+        return ontologyContextService.neighborhood(ontologyId, objectId, depth, limit);
     }
 
     @Operation(summary = "来源影响分析", description = "来源工件（表/API/流程/页面/需求章节）变更影响的本体元素")
@@ -302,19 +279,6 @@ public class OntologyDefineController extends BaseController {
             HttpServletRequest request) {
         SessionDataUtils.assertGetSessionUser(request);
         return ontologyImpactService.analyzeElement(ontologyId, fromType, fromId);
-    }
-
-    /**
-     * 已发布本体的可读性检查：存在且有应用读权限；返回非 null 表示可读
-     */
-    private OntologyDefine checkPublishedReadable(String ontologyId, HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        OntologyDefine define = ontologyManager.getLatestPublished(ontologyId);
-        if (define == null) {
-            return null;
-        }
-        checkApplicationPower(define.getApplicationId(), currentUser, false);
-        return define;
     }
 
     @Operation(summary = "校验本体草稿", description = "对合并后的草稿运行结构/引用/语义图校验，"
@@ -399,12 +363,8 @@ public class OntologyDefineController extends BaseController {
     public OntologyDefine getLatestPublished(
             @Parameter(description = "本体ID", required = true) @PathVariable String ontologyId,
             HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        OntologyDefine define = ontologyManager.getLatestPublished(ontologyId);
-        if (define != null) {
-            checkApplicationPower(define.getApplicationId(), currentUser, false);
-        }
-        return define;
+        SessionDataUtils.assertGetSessionUser(request);
+        return ontologyManager.getLatestPublished(ontologyId);
     }
 
     @Operation(summary = "本体发布版本列表", description = "新版本在前")
@@ -413,12 +373,8 @@ public class OntologyDefineController extends BaseController {
     public List<OntologyDefine> listVersions(
             @Parameter(description = "本体ID", required = true) @PathVariable String ontologyId,
             HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        List<OntologyDefine> versions = ontologyManager.listVersions(ontologyId);
-        if (versions != null && !versions.isEmpty()) {
-            checkApplicationPower(versions.get(0).getApplicationId(), currentUser, false);
-        }
-        return versions;
+        SessionDataUtils.assertGetSessionUser(request);
+        return ontologyManager.listVersions(ontologyId);
     }
 
     private void checkModulePower(String applicationId, String moduleId,
@@ -433,20 +389,6 @@ public class OntologyDefineController extends BaseController {
         ApplicationInfo app = access.requireModule(applicationId, moduleId);
         return ontologyManager.getLatestPublished(net.locode.platform.ontology.utils.OntologyIdentity
                 .storageId(app.getTopUnit(), applicationId, moduleId, slug));
-    }
-
-    private void checkApplicationPower(String applicationId, UserInfo currentUser, boolean needWrite) {
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        if (applicationInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    I18nSupport.getMessage("error.604.application_not_found"));
-        }
-        if (needWrite) {
-            SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(),
-                    applicationId, currentUser.getUserCode());
-        } else {
-            SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
-        }
     }
 
     private void logOperation(String applicationId, String method, String content,

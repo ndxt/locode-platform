@@ -12,16 +12,21 @@ import java.util.*;
 public class OntologyContextPolicy {
     @Autowired private OntologyAccess access;
 
-    public JSONObject filter(JSONObject raw) {
+    public JSONObject filter(String definitionJson) {
+        JSONObject raw = JSONObject.parseObject(definitionJson);
         JSONObject scope = raw.getJSONObject("scope");
         access.requireScope(raw, access.requireModule(scope.getString("applicationId"), scope.getString("moduleId")),
                 scope.getString("moduleId"));
         List<String> roles = SecurityMetadata.getUserRolesByTopUnit(scope.getString("topUnit"), access.currentUser());
-        return filter(raw, new HashSet<>(roles == null ? List.of() : roles));
+        return filterOwned(raw, new HashSet<>(roles == null ? List.of() : roles));
     }
 
     JSONObject filter(JSONObject raw, Set<String> roles) {
-        JSONObject definition = JSONObject.parseObject(raw.toJSONString());
+        return filterOwned(JSONObject.parseObject(raw.toJSONString()), roles);
+    }
+
+    /** The parsed definition belongs to this request; never share a caller-filtered result. */
+    private JSONObject filterOwned(JSONObject definition, Set<String> roles) {
         Map<String, JSONObject> policies = new HashMap<>();
         for (JSONObject policy : array(definition, "policies")) { policies.put(policy.getString("id"), policy); }
         Set<String> visible = new HashSet<>();

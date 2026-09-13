@@ -1,5 +1,7 @@
 # 本体层过度设计复审
 
+本文是 P0 历史记录；P1 完成后的本轮审核见 [P1 后精简复审](./ontology-p1-simplification-review.md)，当前进度只维护在开发计划第 4 节。
+
 日期：2026-09-13。基线：78d78be44，对照本地 master（60ba5ddef），使用 git diff --numstat master...HEAD。数字是新增行数，不能代替必要性判断。
 
 ## 代码量核对

@@ -4,6 +4,7 @@ import { validateGatewayApiStaticDocument } from '@shenbi/schema';
 import { generateOntologyQueryDraft } from '../src/ontologyQueryDraft.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
+import { validateLocodeToolInput } from '../src/toolInputValidation.js';
 import { LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME as QUERY, resolveLocodeToolWireName } from '../src/toolDefinitions.js';
 
 const source = { serviceId: 'db', tableId: 'expense-table' };
@@ -52,8 +53,9 @@ test('both query tool names load reviewed definitions twice and reject malformed
   let reads = 0;
   let changeRevision = false;
   const service = new LocodeArtifactService({ applicationId: 'app', baseUrl: 'https://example.test',
-    fetchImpl: async (_url, init) => {
+    fetchImpl: async (url, init) => {
       reads++;
+      assert.ok(new URL(String(url)).pathname.endsWith('/draft/generation-context/app/m'));
       assert.equal(init?.method ?? 'GET', 'GET');
       return new Response(JSON.stringify({ code: 0, data: { kind: 'reviewed-design-generation-context',
         runnable: false, contentHash: 'h', draftRevisions: { '': changeRevision ? reads : 1 },
@@ -77,6 +79,15 @@ test('both query tool names load reviewed definitions twice and reject malformed
   for (const invalid of [{}, { ...options, pageSize: 0 }, { ...options, properties: ['id', 'id'] }])
     await assert.rejects(executeLocodeArtifactTool(service, QUERY, { moduleId: 'm', options: invalid }));
   assert.equal(reads, 6);
+  for (const name of [QUERY, resolveLocodeToolWireName(QUERY)]) {
+    assert.doesNotThrow(() => validateLocodeToolInput(name, { moduleId: 'm', options }));
+    for (const candidateIds of [[], ['accepted-action']]) {
+      const input = { moduleId: 'm', options, candidateIds };
+      assert.throws(() => validateLocodeToolInput(name, input), /candidateIds/);
+      await assert.rejects(executeLocodeArtifactTool(service, name, input), /omit candidateIds/);
+    }
+  }
+  assert.equal(reads, 6, 'unsupported candidates must fail before backend access');
   changeRevision = true;
   await assert.rejects(executeLocodeArtifactTool(service, QUERY, { moduleId: 'm', options }));
   assert.equal(reads, 8);

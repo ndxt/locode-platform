@@ -4,6 +4,15 @@ export const record = (value: unknown): value is ModelEntry =>
 export const rows = (value: unknown): ModelEntry[] =>
   Array.isArray(value) ? value.filter(record) : [];
 export const label = (value: unknown): string => (typeof value === 'string' ? value : '');
+export const isSemanticId = (value: unknown): value is string =>
+  typeof value === 'string' && /^[a-z][a-zA-Z0-9._-]*$/.test(value);
+export const cardinalityNames: Record<string, string> = {
+  'one-to-one': '一对一',
+  'one-to-many': '一对多',
+  'many-to-one': '多对一',
+  'many-to-many': '多对多',
+};
+export const cardinalities = Object.keys(cardinalityNames);
 
 /** Projection only: identities and business rules remain in the source document. */
 export function modelGraph(value: ModelEntry) {

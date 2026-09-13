@@ -3,7 +3,6 @@ package net.locode.platform.ontology.dao;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
-import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.ontology.po.OntologyDefine;
 import org.springframework.stereotype.Repository;
 
@@ -22,11 +21,6 @@ public class OntologyDefineDao extends BaseDaoImpl<OntologyDefine, JSONObject> {
                 new Object[]{ontologyId, OntologyDefine.PUBLISH_STATE_PUBLISHED,
                         ontologyId, OntologyDefine.PUBLISH_STATE_PUBLISHED});
         return defines == null || defines.isEmpty() ? null : defines.get(0);
-    }
-
-    public OntologyDefine getDefine(String ontologyId, int version) {
-        return getObjectByProperties(CollectionsOpt.createHashMap(
-                "ontologyId", ontologyId, "version", version));
     }
 
     public List<OntologyDefine> listVersions(String ontologyId) {

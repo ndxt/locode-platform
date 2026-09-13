@@ -11,7 +11,7 @@ test('design mode exposes ontology discovery and diagnostics without enabling bu
       locodeArtifactService: service,
     }).createTools({ planMode: { enabled: false } } as never);
     for (const suffix of ['schema', 'scope', 'summary', 'full', 'neighborhood', 'validate', 'drift',
-      'candidates', 'transition_draft', 'approval_draft', 'query_draft', 'action_preview']) {
+      'candidates', 'transition_draft', 'approval_draft', 'query_draft']) {
       const name = `mcp__locode_ontology__${suffix}`;
       const tool = tools.find((candidate) => candidate.name === name);
       assert.ok(tool, `${chatMode}: ${name}`);
@@ -61,6 +61,8 @@ test('embedded design tools forward scoped requests and preserve non-executing r
     objects: [{ id: 'record', key: { properties: ['id'], source }, properties: [
       { id: 'id', source: { ...source, column: 'id' } },
       { id: 'state', source: { ...source, column: 'state' } },
+      { id: 'owner', source: { ...source, column: 'owner' } },
+      { id: 'createdAt', source: { ...source, column: 'created_at' } },
     ] }],
     lifecycles: [{ id: 'lifecycle', object: 'record', stateProperty: 'state', states: ['pending', 'done'],
       transitions: [{ id: 'finish', action: 'finish', from: ['pending'], to: 'done' }] }],
@@ -72,8 +74,7 @@ test('embedded design tools forward scoped requests and preserve non-executing r
       requests.push({ path, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
       const data = path.includes('/generation-context/')
         ? { kind: 'reviewed-design-generation-context', runnable: false, definition, contentHash: 'hash', draftRevisions: { '': 1 } }
-        : path.endsWith('/preview') ? { executable: false, sideEffects: false, checks: { parameters: 'passed' } }
-          : { candidates: [], total: 0, hasMore: false };
+        : { candidates: [], total: 0, hasMore: false };
       return new Response(JSON.stringify({ code: 0, data }), { headers: { 'Content-Type': 'application/json' } });
     },
   });
@@ -98,11 +99,17 @@ test('embedded design tools forward scoped requests and preserve non-executing r
   assert.equal(draft.runnable, false);
   assert.equal(draft.designReviewId, 'review');
   assert.equal(draft.config.runParams.targetState, 'done');
-  const preview = await run('action_preview', { ontologyId: 'model', actionId: 'finish',
-    expectedVersion: 1, parameters: { value: '${literal}' } });
-  assert.equal(preview.executable, false);
-  assert.equal(preview.sideEffects, false);
-  assert.equal(requests.length, 4);
-  assert.deepEqual(requests.map(item => item.method), ['GET', 'GET', 'GET', 'POST']);
-  assert.deepEqual(requests[3]?.body, { value: '${literal}' });
+  assert.equal(requests.length, 3);
+  assert.deepEqual(requests.map(item => item.method), ['GET', 'GET', 'GET']);
+  const query = await run('query_draft', { moduleId: 'module1', options: {
+    objectId: 'record', binding: { ...source, tableName: 'test_record' },
+    properties: ['id', 'state'], ownerProperty: 'owner', timeProperty: 'createdAt', pageSize: 20,
+  } });
+  assert.equal(query.runnable, false);
+  assert.equal(query.designReviewId, 'review');
+  assert.equal(query.config.queryParams.queryOwner.value, '__session_user.userCode');
+  assert.deepEqual(requests.slice(3).map(item => item.path), [
+    '/apis/app/ontology/draft/generation-context/app1/module1',
+    '/apis/app/ontology/draft/generation-context/app1/module1',
+  ]);
 });

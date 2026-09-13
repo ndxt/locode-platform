@@ -11,11 +11,6 @@ import java.util.List;
 @Repository("ontologyDependencyDao")
 public class OntologyDependencyDao extends BaseDaoImpl<OntologyDependency, JSONObject> {
 
-    public List<OntologyDependency> listIndex(String ontologyId, int version) {
-        return listObjectsByProperties(CollectionsOpt.createHashMap(
-                "ontologyId", ontologyId, "version", version));
-    }
-
     /**
      * 反向查询：来源工件变更影响哪些本体元素（ind_to）
      */

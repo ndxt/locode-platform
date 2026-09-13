@@ -32,10 +32,42 @@ test('approval graph is model-driven and validates against existing gateway cont
   assert.deepEqual(submit.config.userCode, { __type__: 'variable', value: '__session_user.userCode' });
   assert.equal(submit.config.approvalResult, 'agree');
   assert.equal(submit.config.optParams, undefined);
-  for (const id of ['writeState', 'recoverState']) {
-    const config = result.document.nodes.find(node => node.id === id)!.config;
-    assert.ok(config.runSql.includes('and owner = :expectedApplicant'));
-    assert.deepEqual(config.runParams.expectedApplicant, { __type__: 'variable', value: 'loadRecord.owner' });
+  assert.ok(write.config.runSql.includes('and owner = :expectedApplicant'));
+  assert.deepEqual(write.config.runParams.expectedApplicant, { __type__: 'variable', value: 'loadRecord.owner' });
+});
+
+test('fresh approval and recovery preserve guarded routes without resubmitting completed decisions', () => {
+  for (const approvalResult of ['agree', 'reject'] as const) {
+    const { document } = generateOntologyApprovalDraft(model(), { ...options, approvalResult });
+    assert.equal(validateGatewayApiStaticDocument(document).ok, true);
+    const walk = (choices: Record<string, string>) => {
+      const visited: string[] = [];
+      let id = 'completedGate';
+      while (true) {
+        assert.ok(!visited.includes(id), 'approval route must terminate');
+        visited.push(id);
+        const node = document.nodes.find(item => item.id === id)!;
+        if (node.kind === 'end') return visited;
+        const edges = document.edges.filter(edge => edge.source === id &&
+          (node.kind !== 'branch' || edge.sourceHandle === (choices[id] ?? 'valid')));
+        assert.equal(edges.length, 1, `unambiguous route from ${id}`);
+        id = edges[0]!.target;
+      }
+    };
+    const fresh = walk({ completedGate: 'else' });
+    const recovery = walk({ alreadyWritten: 'else' });
+    assert.ok(fresh.includes('submitReview'));
+    assert.ok(fresh.includes('outcomeGate'));
+    assert.ok(!recovery.includes('submitReview'));
+    assert.deepEqual(fresh.slice(fresh.indexOf('writeState')), ['writeState', 'writeGate', 'end']);
+    assert.deepEqual(recovery.slice(recovery.indexOf('recoverState')), ['recoverState', 'recoverGate', 'recoveryEnd']);
+    assert.deepEqual(walk({}), ['completedGate', 'alreadyWritten', 'alreadyEnd']);
+    assert.equal(walk({ alreadyWritten: 'else', recoverGate: 'else' }).at(-1), 'recoverGateError');
+    assert.equal(walk({ completedGate: 'else', writeGate: 'else' }).at(-1), 'writeGateError');
+    assert.equal(walk({ completedGate: 'else', outcomeGate: 'else' }).at(-1), 'outcomeGateError');
+    const writes = document.nodes.filter(node => node.kind === 'sql-run');
+    assert.equal(writes.length, 2);
+    assert.deepEqual(writes[0]!.config, writes[1]!.config);
   }
 });
 

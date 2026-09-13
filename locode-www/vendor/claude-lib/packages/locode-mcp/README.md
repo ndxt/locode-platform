@@ -1,9 +1,14 @@
 # Locode MCP
 
-Locode MCP exposes live Locode backend context and artifact IO to external Codex clients. It does not
-generate page/API/flow JSON by itself; Codex should still load the `locode`, `locode-page`,
-`locode-api`, and `locode-flow` skills, then use these tools for context, validation, staging, and
+Locode MCP exposes live Locode backend context, artifact IO and reviewed ontology projections to
+external agents. The agent chooses and assembles artifacts using the `locode`, `locode-page`,
+`locode-api`, and `locode-flow` skills, then uses these tools for context, validation, staging, and
 confirmed atomic workspace draft commits. Publishing is a separate explicit operation.
+
+Ontology tools support design and artifact generation. The independent `action_preview` placeholder
+has been removed; execution and parameter validation belong to the existing DDE/workflow paths.
+`query_draft` no longer accepts the unused `candidateIds` argument (including an empty array).
+Explicit candidate selection remains available for the transition generation that consumes it.
 
 JSON page generation remains the default. `react-page` TSX drafts are only for requests where the
 user explicitly confirms code-based page creation, or where the requested interface is impractical
@@ -183,6 +188,13 @@ Search includes business descriptions and related discoverable actions. Neighbor
 `depth` (1–2, default 1) and `limit` (1–200, default 50). Context responses retain `ontologyId`,
 ontology `version`, aggregate `sourceVersion`, and truncation metadata; results remain caller-filtered. These tools read definitions, not business
 instances, and do not confirm inferred models or execute business actions.
+
+`ontology_query_draft` generates the existing owner/time-bounded SQL fragment or complete GET
+Gateway draft from the approved object model. Pass `moduleId` and `options`; omit `candidateIds`
+(including an empty array). Queries do not consume action/lifecycle candidates. Both external MCP
+and embedded Agent calls reject that obsolete parameter before backend access. Approval and
+transition generation still support explicit accepted candidates. Query generation retains the
+two context reads, approval/revision checks, and returned design evidence.
 
 ## Workspace and module ownership
 

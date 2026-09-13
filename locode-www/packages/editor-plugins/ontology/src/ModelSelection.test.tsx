@@ -28,6 +28,12 @@ describe('object canvas selection', () => {
     fireEvent.click(second, { shiftKey: true });
     expect(first.classList.contains('selected')).toBe(true);
     expect(second.classList.contains('selected')).toBe(true);
+    fireEvent.pointerDown(second);
+    fireEvent.click(second, { shiftKey: true });
+    expect(first.classList.contains('selected')).toBe(true);
+    expect(second.classList.contains('selected')).toBe(false);
+    fireEvent.pointerDown(second);
+    fireEvent.click(second, { shiftKey: true });
     fireEvent.click(screen.getByText('删除选中定义'));
     expect(screen.getByRole('alert').textContent).toContain('引用');
     expect(onChange).not.toHaveBeenCalled();

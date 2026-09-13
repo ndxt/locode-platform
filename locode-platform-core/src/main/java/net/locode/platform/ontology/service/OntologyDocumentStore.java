@@ -132,12 +132,14 @@ public class OntologyDocumentStore {
             node = JSONObject.of("id", row.getDocId(), "remoteId", row.getDocId(), "type", "file",
                 "fileType", ApplicationDocument.DOC_TYPE_ONTOLOGY.equals(row.getDocType()) ? "ontology" : "document",
                 "docType", row.getDocType(), "name", row.getDocName(), "parentId", null, "createdAt", now.getTime());
-            nodes.add(node);
         }
         node.put("updatedAt", Math.max(now.getTime(), node.getLongValue("updatedAt") + 1));
         WorkspaceSyncOperation operation = new WorkspaceSyncOperation();
-        operation.setKind("replaceManifest");
-        operation.setManifest(manifest);
+        operation.setKind("metadata");
+        operation.setNodeId(node.getString("id"));
+        operation.setRemoteId(row.getDocId());
+        operation.setFileType(node.getString("fileType"));
+        operation.setNode(node);
         WorkspaceSyncCommitCommand command = new WorkspaceSyncCommitCommand();
         command.setOperationId(UUID.randomUUID().toString());
         command.setTransactionId(command.getOperationId());

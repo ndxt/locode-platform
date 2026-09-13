@@ -251,14 +251,6 @@ public class OntologyManagerImpl implements OntologyManager {
         }
         merged.put("x-draft-revisions", draftStore.getRevisions(applicationId, moduleId));
         OntologyPublication.enforce(merged, diagnostics, confirmationToken, userCode);
-        if (ontologyValidationService.hasBlockingError(diagnostics)) {
-            ObjectException exception = new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "本体定义存在 " + (int) diagnostics.stream()
-                            .filter(d -> OntologyDiagnostic.SEVERITY_ERROR.equals(d.getSeverity())).count()
-                            + " 个 error 级诊断，阻断发布");
-            exception.setObjectData(diagnostics);
-            throw exception;
-        }
         JSONObject scope = merged.getJSONObject("scope");
         String topUnit = scope == null ? null : scope.getString("topUnit");
         if (StringUtils.isBlank(topUnit)) {
@@ -269,7 +261,8 @@ public class OntologyManagerImpl implements OntologyManager {
         JSONObject publishedVersion = merged.getJSONObject("version");
         publishedVersion.put("number", version);
         publishedVersion.put("state", STATE_PUBLISHED);
-        publishedVersion.put("dependencyHash", computeDependencyHash(merged));
+        String dependencyHash = computeDependencyHash(merged);
+        publishedVersion.put("dependencyHash", dependencyHash);
         OntologyDefine define = new OntologyDefine();
         define.setOntologyId(ontologyId);
         define.setVersion(version);
@@ -278,7 +271,7 @@ public class OntologyManagerImpl implements OntologyManager {
         define.setModuleId(moduleId);
         define.setPublishState(OntologyDefine.PUBLISH_STATE_PUBLISHED);
         define.setDefinitionJson(merged.toJSONString());
-        define.setDependencyHash(computeDependencyHash(merged));
+        define.setDependencyHash(dependencyHash);
         JSONObject defaultDraft = draftStore.getDefaultDraft(applicationId, moduleId);
         if (defaultDraft != null) {
             define.setSourceDraftId(draftStore.getDefaultDraftId(applicationId, moduleId));
@@ -298,14 +291,6 @@ public class OntologyManagerImpl implements OntologyManager {
     @Transactional(readOnly = true)
     public OntologyDefine getLatestPublished(String ontologyId) {
         OntologyDefine define = ontologyDefineDao.getLatestPublished(ontologyId);
-        access.requireDefinition(define);
-        return define;
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public OntologyDefine getPublished(String ontologyId, int version) {
-        OntologyDefine define = ontologyDefineDao.getDefine(ontologyId, version);
         access.requireDefinition(define);
         return define;
     }

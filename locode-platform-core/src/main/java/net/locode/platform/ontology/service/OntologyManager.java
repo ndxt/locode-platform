@@ -55,11 +55,6 @@ public interface OntologyManager {
     OntologyDefine getLatestPublished(String ontologyId);
 
     /**
-     * 指定发布版本，不存在返回 null
-     */
-    OntologyDefine getPublished(String ontologyId, int version);
-
-    /**
      * 发布版本列表（新版本在前）
      */
     List<OntologyDefine> listVersions(String ontologyId);

@@ -61,7 +61,6 @@ import {
   LOCODE_ONTOLOGY_FULL_TOOL_NAME,
   LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME,
   LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
-  LOCODE_ONTOLOGY_ACTION_PREVIEW_TOOL_NAME,
   LOCODE_ONTOLOGY_SCOPE_TOOL_NAME,
   LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME,
   LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME,
@@ -249,6 +248,8 @@ async function executeLocodeArtifactToolInternal(
   if (name === LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME) return await service.getOntologySchema();
   if (name === LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
+    if (Object.hasOwn(parsed, 'candidateIds'))
+      throw new Error('Query generation uses the approved object model; omit candidateIds.');
     const options = isRecord(parsed.options) ? parsed.options : {};
     const binding = isRecord(options.binding) ? options.binding : {};
     if ([parsed.moduleId, options.objectId, options.ownerProperty, options.timeProperty,
@@ -256,8 +257,7 @@ async function executeLocodeArtifactToolInternal(
       !Number.isInteger(options.pageSize) || (options.pageSize as number) < 1 || (options.pageSize as number) > 200 ||
       !Array.isArray(options.properties) || !options.properties.length || options.properties.length > 100 ||
       options.properties.some(value => typeof value !== 'string' || !value.length || value.length > 1024) ||
-      new Set(options.properties).size !== options.properties.length ||
-      (parsed.candidateIds !== undefined && (!Array.isArray(parsed.candidateIds) || parsed.candidateIds.some(id => typeof id !== 'string'))))
+      new Set(options.properties).size !== options.properties.length)
       throw new Error('Explicit module, output properties, bounded page size and reviewed query binding are required');
     if (options.api !== undefined && (!isRecord(options.api) ||
       typeof options.api.apiId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(options.api.apiId) ||
@@ -265,8 +265,7 @@ async function executeLocodeArtifactToolInternal(
       options.api.timeContract !== 'server-local-calendar-date'))
       throw new Error('Complete query API requires an explicit reviewed calendar-date contract');
     return await service.generateReviewedOntologyQuery(parsed.moduleId as string,
-      options as unknown as Parameters<LocodeArtifactService['generateReviewedOntologyQuery']>[1],
-      (parsed.candidateIds ?? []) as string[]);
+      options as unknown as Parameters<LocodeArtifactService['generateReviewedOntologyQuery']>[1]);
   }
   if (name === LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
@@ -301,18 +300,6 @@ async function executeLocodeArtifactToolInternal(
       binding: { serviceId: binding.serviceId as string, tableId: binding.tableId as string,
         tableName: binding.tableName as string },
     }, (parsed.candidateIds ?? []) as string[]);
-  }
-  if (name === LOCODE_ONTOLOGY_ACTION_PREVIEW_TOOL_NAME) {
-    const parsed = isRecord(input) ? input : {};
-    if (typeof parsed.ontologyId !== 'string' || !parsed.ontologyId.trim() ||
-        typeof parsed.actionId !== 'string' || !parsed.actionId.trim() ||
-        !Number.isInteger(parsed.expectedVersion) || (parsed.expectedVersion as number) < 1 ||
-        (parsed.expectedVersion as number) > 2147483647 ||
-        (parsed.parameters !== undefined && !isRecord(parsed.parameters))) {
-      throw new Error('ontologyId, actionId, positive expectedVersion and an optional parameter object are required.');
-    }
-    return await service.previewOntologyAction(parsed.ontologyId.trim(), parsed.actionId.trim(),
-      parsed.expectedVersion as number, (parsed.parameters ?? {}) as Record<string, unknown>);
   }
   if (name === LOCODE_ONTOLOGY_SCOPE_TOOL_NAME || name === LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};

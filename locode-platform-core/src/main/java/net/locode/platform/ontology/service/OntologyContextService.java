@@ -33,24 +33,10 @@ public class OntologyContextService {
     @Autowired
     private OntologyContextPolicy contextPolicy;
 
-    private final com.github.benmanes.caffeine.cache.Cache<String, DefinitionSnapshot> definitionCache =
-            com.github.benmanes.caffeine.cache.Caffeine.newBuilder().maximumSize(128)
-                    .expireAfterAccess(java.time.Duration.ofMinutes(10)).build();
-
     /**
      * 紧凑摘要：对象（id/显示名/别名/键/分组）+ 动作（id/显示名/种类/风险/目标）。
      * 供 AI 意图检索；不含 inferred 元素与 hide 属性。
      */
-    @Transactional(readOnly = true)
-    public JSONObject summary(String ontologyId) {
-        return summary(ontologyId, null, DEFAULT_LIMIT);
-    }
-
-    @Transactional(readOnly = true)
-    public JSONObject summary(String ontologyId, String keyword, Integer limit) {
-        return summary(ontologyId, keyword, limit, 0);
-    }
-
     @Transactional(readOnly = true)
     public JSONObject summary(String ontologyId, String keyword, Integer limit, Integer offset) {
         int start = offset == null ? 0 : offset;
@@ -65,7 +51,7 @@ public class OntologyContextService {
         }
         int boundedLimit = boundedLimit(limit);
         String search = StringUtils.trimToNull(keyword);
-        List<JSONObject> visibleObjects = visibleObjects(definition);
+        List<JSONObject> visibleObjects = array(definition, "objects");
         Set<String> matchedObjects = new HashSet<>();
         for (JSONObject object : visibleObjects) {
             if (matchesKeyword(object, search)) {
@@ -94,7 +80,7 @@ public class OntologyContextService {
         }
         context.put("objects", objects);
         JSONArray actions = new JSONArray();
-        for (JSONObject action : visibleActions(definition)) {
+        for (JSONObject action : array(definition, "actions")) {
             if (!matchesAction(action, search)
                     && !matchedObjects.contains(action.getString("target"))) {
                 continue;
@@ -153,7 +139,7 @@ public class OntologyContextService {
             return null;
         }
         JSONObject object = findObject(definition, objectId);
-        if (object == null || isInferred(definition, "objects", objectId)) {
+        if (object == null) {
             return null;
         }
         JSONObject detail = object.clone();
@@ -164,9 +150,7 @@ public class OntologyContextService {
             for (int i = 0; i < properties.size(); i++) {
                 if (visible.size() >= MAX_LIMIT) { break; }
                 JSONObject property = properties.getJSONObject(i);
-                if (!"hide".equals(property.getString("sensitive"))) {
-                    visible.add(property);
-                }
+                visible.add(property);
             }
             detail.put("properties", visible);
         }
@@ -189,11 +173,6 @@ public class OntologyContextService {
      * 关系邻域：对象 + 一跳/两跳关联对象摘要
      */
     @Transactional(readOnly = true)
-    public JSONObject neighborhood(String ontologyId, String objectId) {
-        return neighborhood(ontologyId, objectId, 1, DEFAULT_LIMIT);
-    }
-
-    @Transactional(readOnly = true)
     public JSONObject neighborhood(String ontologyId, String objectId, int depth, Integer limit) {
         DefinitionSnapshot snapshot = loadPublishedDefinition(ontologyId);
         JSONObject definition = snapshot == null ? null : snapshot.definition();
@@ -201,7 +180,7 @@ public class OntologyContextService {
             return null;
         }
         JSONObject object = findObject(definition, objectId);
-        if (object == null || isInferred(definition, "objects", objectId)) {
+        if (object == null) {
             return null;
         }
         JSONObject result = new JSONObject();
@@ -246,12 +225,11 @@ public class OntologyContextService {
                     other = link.getString("from");
                     direction = "in";
                 }
-                if (StringUtils.isBlank(other) || isInferred(definition, "objects", other)) {
+                if (StringUtils.isBlank(other)) {
                     continue;
                 }
                 JSONObject neighborObject = findObject(definition, other);
-                if (neighborObject == null || !visited.add(other)
-                        || findNeighbor(result, other) != null) {
+                if (neighborObject == null || !visited.add(other)) {
                     continue;
                 }
                 int nextDepth = current.depth() + 1;
@@ -269,28 +247,13 @@ public class OntologyContextService {
         }
     }
 
-    private JSONObject findNeighbor(JSONArray neighbors, String objectId) {
-        for (int i = 0; i < neighbors.size(); i++) {
-            JSONObject neighbor = neighbors.getJSONObject(i);
-            JSONObject object = neighbor.getJSONObject("object");
-            if (object != null && StringUtils.equals(objectId, object.getString("id"))) {
-                return neighbor;
-            }
-        }
-        return null;
-    }
-
     private DefinitionSnapshot loadPublishedDefinition(String ontologyId) {
         OntologyDefine define = ontologyManager.getLatestPublished(ontologyId);
         if (define == null || StringUtils.isBlank(define.getDefinitionJson())) {
             return null;
         }
-        String cacheKey = ontologyId + ":" + define.getVersion();
-        DefinitionSnapshot cached = definitionCache.get(cacheKey, key ->
-                new DefinitionSnapshot(JSONObject.parseObject(define.getDefinitionJson()),
-                        define.getVersion(), define.getDependencyHash()));
-        return new DefinitionSnapshot(contextPolicy.filter(cached.definition()), cached.version(),
-                cached.dependencyHash());
+        return new DefinitionSnapshot(contextPolicy.filter(define.getDefinitionJson()), define.getVersion(),
+                define.getDependencyHash());
     }
 
     private int responseBytes(JSONObject value) {
@@ -398,33 +361,9 @@ public class OntologyContextService {
     private record NeighborStep(String objectId, int depth) {
     }
 
-    private List<JSONObject> visibleObjects(JSONObject definition) {
-        List<JSONObject> result = new ArrayList<>();
-        JSONArray objects = definition.getJSONArray("objects");
-        if (objects != null) {
-            for (int i = 0; i < objects.size(); i++) {
-                JSONObject object = objects.getJSONObject(i);
-                if (!isInferred(definition, "objects", object.getString("id"))) {
-                    result.add(object);
-                }
-            }
-        }
-        return result;
-    }
-
-    private List<JSONObject> visibleActions(JSONObject definition) {
-        List<JSONObject> result = new ArrayList<>();
-        JSONArray actions = definition.getJSONArray("actions");
-        if (actions != null) {
-            for (int i = 0; i < actions.size(); i++) {
-                JSONObject action = actions.getJSONObject(i);
-                if (action.getBooleanValue("discoverable", true)
-                        && !isInferred(definition, "actions", action.getString("id"))) {
-                    result.add(action);
-                }
-            }
-        }
-        return result;
+    private List<JSONObject> array(JSONObject definition, String field) {
+        JSONArray values = definition.getJSONArray(field);
+        return values == null ? List.of() : values.toJavaList(JSONObject.class);
     }
 
     private boolean isInferred(JSONObject definition, String category, String elementId) {
@@ -496,7 +435,7 @@ public class OntologyContextService {
 
     private JSONArray actionsOf(JSONObject definition, String objectId) {
         JSONArray result = new JSONArray();
-        for (JSONObject action : visibleActions(definition)) {
+        for (JSONObject action : array(definition, "actions")) {
             if (StringUtils.equals(objectId, action.getString("target"))) {
                 result.add(action);
             }

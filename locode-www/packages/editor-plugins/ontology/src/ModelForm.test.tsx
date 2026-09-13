@@ -88,6 +88,33 @@ function setup(readOnly = false, content: object | string = model) {
 }
 
 describe('model file form', () => {
+  it.each([false, true])(
+    'keeps unrelated relationship diagnostics while editing object details, readonly=%s',
+    (readOnly) => {
+      const source = {
+        ...model,
+        links: [{ id: 'unresolved', from: 'order', to: 'missing', cardinality: 'one-to-many' }],
+      };
+      const app = setup(readOnly, source);
+      fireEvent.click(screen.getByRole('button', { name: '逻辑视图' }));
+      fireEvent.click(screen.getByText('申请单', { selector: 'strong' }));
+      expect(screen.getByRole('alert').textContent).toContain('端点不存在或不唯一');
+      fireEvent.change(screen.getByLabelText('名称'), { target: { value: '出库申请' } });
+      fireEvent.change(screen.getByLabelText('业务说明'), { target: { value: '申请出库' } });
+      if (readOnly) {
+        expect(app.replaceDocument).not.toHaveBeenCalled();
+      } else {
+        expect(app.latest()).toEqual({
+          ...source,
+          objects: [{ ...source.objects[0], displayName: '出库申请', description: '申请出库' }],
+        });
+        expect(screen.getByRole('alert').textContent).toContain('端点不存在或不唯一');
+        app.undo();
+        app.undo();
+        expect(app.latest()).toEqual(source);
+      }
+    },
+  );
   it('edits a policy condition through the layer with shared undo and preserves restrictions', () => {
     const source = {
       ...model,

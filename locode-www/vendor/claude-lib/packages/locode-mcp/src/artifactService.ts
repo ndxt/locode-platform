@@ -470,14 +470,6 @@ export class LocodeArtifactService {
     );
   }
 
-  async previewOntologyAction(ontologyId: string, actionId: string, expectedVersion: number,
-    parameters: Record<string, unknown> = {}): Promise<unknown> {
-    return await this.client.request(
-      `/app/ontology/runtime/${encodeURIComponent(ontologyId)}/actions/${encodeURIComponent(actionId)}/preview`,
-      { method: 'POST', query: { expectedVersion }, body: parameters },
-    );
-  }
-
   async generateReviewedOntologyTransition(
     moduleId: string,
     options: Parameters<typeof generateOntologyTransitionDraft>[1],
@@ -494,8 +486,8 @@ export class LocodeArtifactService {
   }
 
   async generateReviewedOntologyQuery(moduleId: string,
-    options: Parameters<typeof generateOntologyQueryDraft>[1], candidateIds: string[] = []) {
-    return this.generateReviewedOntology(moduleId, candidateIds,
+    options: Parameters<typeof generateOntologyQueryDraft>[1]) {
+    return this.generateReviewedOntology(moduleId, [],
       input => options.api ? generateOntologyQueryApiDraft(input, { ...options, ...options.api })
         : generateOntologyQueryDraft(input, options));
   }

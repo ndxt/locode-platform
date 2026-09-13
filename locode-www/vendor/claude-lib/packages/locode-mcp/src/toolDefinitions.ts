@@ -10,7 +10,6 @@ export const LOCODE_ONTOLOGY_FULL_TOOL_NAME = 'mcp__locode_ontology__full';
 export const LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME = 'mcp__locode_ontology__neighborhood';
 export const LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME = 'mcp__locode_ontology__validate';
 export const LOCODE_ONTOLOGY_DRIFT_TOOL_NAME = 'mcp__locode_ontology__drift';
-export const LOCODE_ONTOLOGY_ACTION_PREVIEW_TOOL_NAME = 'mcp__locode_ontology__action_preview';
 export const LOCODE_APPLICATION_MAP_GET_TOOL_NAME = 'mcp__locode_application_map__get';
 export const LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME = 'mcp__locode_application_map__validate';
 export const LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME = 'mcp__locode_application_map__stage';
@@ -350,12 +349,10 @@ const LOCODE_BASE_TOOLS: Array<{
   },
   {
     name: LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME,
-    description: 'Generate a bounded owner-only SQL query fragment from reviewed design and explicit accepted candidates. Requires explicit output fields, owner/time properties and storage binding. Uses session identity and validatedQuery time bounds, never request parameter passthrough. First page only. Does not read business data, save, publish or execute. Enclosing API still needs field permissions, session/time validation and database verification.',
+    description: 'Generate a bounded owner-only SQL query fragment from the approved object model. Action and lifecycle candidates do not affect queries; omit candidateIds. Requires explicit output fields, owner/time properties and storage binding. Uses session identity and validatedQuery time bounds, never request parameter passthrough. First page only. Does not read business data, save, publish or execute. Enclosing API still needs field permissions, session/time validation and database verification.',
     inputSchema: {
       type: 'object', properties: {
         moduleId: { type: 'string', minLength: 1 },
-        candidateIds: { type: 'array', maxItems: 20, uniqueItems: true,
-          items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' } },
         options: { type: 'object', properties: {
           objectId: { type: 'string', minLength: 1 }, ownerProperty: { type: 'string', minLength: 1 },
           timeProperty: { type: 'string', minLength: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 200 },
@@ -398,21 +395,6 @@ const LOCODE_BASE_TOOLS: Array<{
             'reviewerUserCode', 'flowCode', 'nodeCode', 'approvalResult', 'binding'], additionalProperties: false,
         },
       }, required: ['moduleId', 'options'], additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_ONTOLOGY_ACTION_PREVIEW_TOOL_NAME,
-    description: 'Preflight a published action with explicit preview permission and an expected ontology version. Validates literal parameter types only. The current backend always returns executable=false; record permission, preconditions, implementation authorization and execution remain unavailable. Does not execute DDE, workflow, SQL or expressions.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        ontologyId: { type: 'string', minLength: 1 },
-        actionId: { type: 'string', minLength: 1 },
-        expectedVersion: { type: 'integer', minimum: 1, maximum: 2147483647 },
-        parameters: { type: 'object', additionalProperties: true },
-      },
-      required: ['ontologyId', 'actionId', 'expectedVersion'],
-      additionalProperties: false,
     },
   },
   {

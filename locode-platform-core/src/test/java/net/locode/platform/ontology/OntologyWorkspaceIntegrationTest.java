@@ -95,6 +95,10 @@ class OntologyWorkspaceIntegrationTest {
         });
         var snapshot = workspace.getSnapshot("app");
         assertNotEquals(before, snapshot.getString("revision"));
+        var changes = workspace.getChanges("app", before).getJSONArray("changes");
+        assertEquals(1, changes.size());
+        assertFalse(changes.getJSONObject(0).getBooleanValue("requiresSnapshot"));
+        assertEquals(1, changes.getJSONObject(0).getJSONArray("touchedNodeIds").size());
         var node = snapshot.getJSONObject("fileTree").getJSONArray("nodes").getJSONObject(1);
         assertEquals("folder", node.getString("parentId")); assertEquals("ontology", node.getString("fileType"));
         assertEquals("订单模型", node.getString("name"));

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { PluginBackendService } from '@shenbi/editor-plugin-api';
 import { diagnosticTarget } from './diagnostic-target';
+import { record } from './model-graph';
 
 type Json = Record<string, unknown>;
 interface Diagnostic {
@@ -16,8 +17,6 @@ interface Checkpoint {
   definition: Json;
   diagnostics: Diagnostic[];
 }
-const record = (value: unknown): value is Json =>
-  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 // JSON key order is not a document change; arrays (including model element order) remain ordered.
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
   Background,
@@ -12,7 +12,16 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { CanvasToolRail, CanvasZoomHud } from '@shenbi/editor-ui/canvas-controls';
-import { label, modelGraph, objectSemantics, record, rows, type ModelEntry } from './model-graph';
+import {
+  cardinalities,
+  cardinalityNames,
+  label,
+  modelGraph,
+  objectSemantics,
+  record,
+  rows,
+  type ModelEntry,
+} from './model-graph';
 import { ActionDetails, ModelEvidence, PolicyDetails } from './SemanticDetails';
 import { LifecycleGraph } from './LifecycleGraph';
 import { SemanticGraph } from './SemanticGraph';
@@ -161,6 +170,12 @@ export function ModelGraph({
     [graph],
   );
   const [nodes, setNodes] = useState<ObjectNode[]>(initial);
+  const select = useCallback((target?: string, targets = target ? [target] : []) => {
+    setSelected(target);
+    setNodes((current) =>
+      current.map((node) => ({ ...node, selected: targets.includes(node.id) })),
+    );
+  }, []);
   const pointerSelection = useRef<string[]>([]);
   useEffect(() => {
     let active = true;
@@ -220,30 +235,30 @@ export function ModelGraph({
   }, [layoutStatus, flow]);
   useEffect(() => {
     setNodes((previous) =>
-      initial.map((node) => ({
-        ...node,
-        selected:
-          previous.find((old) => old.data.object.id === node.data.object.id && old.id === node.id)
-            ?.selected ?? false,
-        position:
-          previous.find((old) => old.id === node.id && old.data.object.id === node.data.object.id)
-            ?.position ?? node.position,
-      })),
+      initial.map((node) => {
+        const old = previous.find(
+          (old) => old.id === node.id && old.data.object.id === node.data.object.id,
+        );
+        return {
+          ...node,
+          selected: old?.selected ?? false,
+          position: old?.position ?? node.position,
+        };
+      }),
     );
   }, [initial]);
   useEffect(() => {
     if (!reveal) return;
     setLayer('objects');
     const target = reveal.target.split(':').slice(0, 2).join(':');
-    setSelected(target);
-    setNodes((current) => current.map((node) => ({ ...node, selected: node.id === target })));
+    select(target);
     const edge = graph.edges.find((item) => item.id === target);
     void flow?.fitView({
       nodes: edge ? [{ id: edge.source }, { id: edge.target }] : [{ id: target }],
       padding: 0.3,
       maxZoom: 1,
     });
-  }, [reveal, flow]);
+  }, [reveal, flow, select]);
   const objectIndex = selected?.startsWith('objects:') ? Number(selected.split(':')[1]) : -1;
   const object = graph.objects[objectIndex];
   const linkIndex = selected?.startsWith('links:') ? Number(selected.split(':')[1]) : -1;
@@ -276,7 +291,7 @@ export function ModelGraph({
       });
   };
   const patch = (field: string, next: string) => {
-    if (!item || readOnly || graph.issues.length) return;
+    if (!item || readOnly) return;
     const collection = object ? 'objects' : 'links';
     const index = object ? objectIndex : linkIndex;
     onChange({
@@ -292,7 +307,7 @@ export function ModelGraph({
     if (readOnly || !selectedTargets.length) return;
     try {
       onChange(deleteDefinitions(model, selectedTargets));
-      setSelected(undefined);
+      select();
       setSelectionError('');
     } catch (error) {
       setSelectionError(error instanceof Error ? error.message : '删除失败');
@@ -382,8 +397,7 @@ export function ModelGraph({
             setNewLink(undefined);
             setPasteSource(undefined);
             setSelectionError('');
-            setSelected(undefined);
-            setNodes((current) => current.map((node) => ({ ...node, selected: false })));
+            select();
           } else if (event.key === 'Delete' || event.key === 'Backspace') {
             event.preventDefault();
             event.stopPropagation();
@@ -394,10 +408,7 @@ export function ModelGraph({
           } else if (event.key.toLowerCase() === 'h') {
             event.preventDefault();
             setMode('pan');
-          } else if (event.shiftKey && event.code === 'Digit1') {
-            event.preventDefault();
-            fit();
-          } else if (event.shiftKey && event.code === 'Digit2') {
+          } else if (event.shiftKey && ['Digit1', 'Digit2'].includes(event.code)) {
             event.preventDefault();
             fit();
           } else if (event.shiftKey && event.code === 'Digit3') {
@@ -424,16 +435,13 @@ export function ModelGraph({
             const ids = event.shiftKey ? new Set(pointerSelection.current) : new Set<string>();
             if (event.shiftKey && ids.has(node.id)) ids.delete(node.id);
             else ids.add(node.id);
-            setNodes((current) => current.map((item) => ({ ...item, selected: ids.has(item.id) })));
-            setSelected(ids.has(node.id) ? node.id : undefined);
+            select(ids.has(node.id) ? node.id : undefined, [...ids]);
           }}
           onEdgeClick={(_, edge) => {
-            setSelected(edge.id);
-            setNodes((current) => current.map((node) => ({ ...node, selected: false })));
+            select(edge.id);
           }}
           onPaneClick={() => {
-            setSelected(undefined);
-            setNodes((current) => current.map((node) => ({ ...node, selected: false })));
+            select();
           }}
           multiSelectionKeyCode="Shift"
           selectionKeyCode={null}
@@ -578,10 +586,11 @@ export function ModelGraph({
                 onChange={(event) => setNewLink({ ...newLink, cardinality: event.target.value })}
               >
                 <option value="">请选择</option>
-                <option value="one-to-one">一对一</option>
-                <option value="one-to-many">一对多</option>
-                <option value="many-to-one">多对一</option>
-                <option value="many-to-many">多对多</option>
+                {cardinalities.map((cardinality) => (
+                  <option key={cardinality} value={cardinality}>
+                    {cardinalityNames[cardinality]}
+                  </option>
+                ))}
               </select>
             </label>
             {linkError && <p role="alert">{linkError}</p>}
@@ -640,10 +649,7 @@ export function ModelGraph({
                 className="block"
                 key={index}
                 onClick={() => {
-                  setSelected(`objects:${index}`);
-                  setNodes((current) =>
-                    current.map((node) => ({ ...node, selected: node.id === `objects:${index}` })),
-                  );
+                  select(`objects:${index}`);
                   void flow?.fitView({
                     nodes: [{ id: `objects:${index}` }],
                     padding: 0.3,
@@ -713,10 +719,7 @@ export function ModelGraph({
                       className="block"
                       key={edge.id}
                       onClick={() => {
-                        setSelected(target);
-                        setNodes((current) =>
-                          current.map((node) => ({ ...node, selected: node.id === target })),
-                        );
+                        select(target);
                         void flow?.fitView({
                           nodes: [{ id: edge.source }, { id: edge.target }],
                           padding: 0.3,

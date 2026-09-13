@@ -1,6 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
+import {
+  cardinalities,
+  isSemanticId,
+  record as isRecord,
+  type ModelEntry as RecordValue,
+} from './model-graph';
 
-type RecordValue = Record<string, unknown>;
 const propertyTypes = [
   'string',
   'text',
@@ -14,10 +19,7 @@ const propertyTypes = [
   'objectKey',
   'json',
 ];
-const cardinalities = ['one-to-one', 'one-to-many', 'many-to-one', 'many-to-many'];
 const inputClass = 'rounded border bg-transparent px-2 py-1 min-w-0';
-const isRecord = (value: unknown): value is RecordValue =>
-  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 const isEntries = (value: unknown): value is RecordValue[] =>
   Array.isArray(value) && value.every((item) => isRecord(item) && typeof item.id === 'string');
 
@@ -41,7 +43,7 @@ function NewEntry({
         const data = new FormData(form);
         const id = String(data.get('id') ?? '').trim();
         const name = String(data.get('name') ?? '').trim();
-        if (!/^[a-z][a-zA-Z0-9._-]*$/.test(id) || !name) {
+        if (!isSemanticId(id) || !name) {
           setError('请填写有效语义 ID 和名称');
           return;
         }

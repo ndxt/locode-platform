@@ -34,7 +34,7 @@ F_ONTOLOGY_DEFINE 的主键为 ONTOLOGY_ID、VERSION。存储 ID 由租户、应
 
 ## 4. 依赖索引
 
-F_ONTOLOGY_DEPENDENCY 保存 object/property/link/action/lifecycle/projection 等元素对表、列、关系、API、流程、页面、策略和需求的引用。OntologyImpactService 是实际读取者，支持来源变更后的反向影响查询；定义预检与 Agent 上下文读取发布 JSON。
+F_ONTOLOGY_DEPENDENCY 保存 object/property/link/action/lifecycle/projection 等元素对表、列、关系、API、流程、页面、策略和需求的引用。OntologyImpactService 是实际读取者，支持来源变更后的反向影响查询；Agent 上下文读取发布 JSON。
 
 依赖索引通过 ONTOLOGY_ID、VERSION 关联发布快照取得作用域。查询必须经过服务端授权，反向查询不能暴露其他租户的引用。来源漂移诊断不会改写不可变发布定义。
 
@@ -48,7 +48,7 @@ F_ONTOLOGY_DEPENDENCY 保存 object/property/link/action/lifecycle/projection �
 
 用户于 2026-09-13 明确：独立运行时暂时不需要，只有用户主动提醒重启后才讨论，否则不得加入后续计划。不预建独立动作执行审计表、对象查询 ORM 或执行框架。
 
-如果重启，优先做调用现有 API/流程的薄层，复用已有权限和执行能力。现有动作定义预检保持只读；本期生成的工件仍由平台已有引擎运行。
+如果重启，优先做调用现有 API/流程的薄层，复用已有权限和执行能力。本期已删除独立动作预检占位入口；生成工件仍由平台已有引擎运行。
 
 ## 7. 开发库修复
 
