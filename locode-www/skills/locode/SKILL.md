@@ -9,6 +9,31 @@ Use this as the light entry point for Locode JSON definition work. Keep context 
 minimal DSL, route to only the artifact skills being written, use deterministic generators for
 standard CRUD, and load detailed references only when the current task needs them.
 
+## Shenbi Agent generation inputs
+
+Shenbi Agent is the platform's existing assistant. Support the same artifact workflow for:
+
+- requirements only;
+- a user-selected business ontology/model file;
+- a model together with selected requirement documents.
+
+Resolve named files through the current workspace and read their actual identities and contents.
+Use `locode-ontology` when a model is selected, then hand its relevant business semantics and
+source/revision evidence to the existing DB, page, API and flow generation capabilities below.
+Do not create a separate ontology application generator or require a model for requirements-only
+work. For joint input, identify conflicts between the model and requirements before dependent
+generation; do not silently overwrite either source or convert assumptions into confirmed rules.
+Use model properties for storage/form/API fields, action contracts for APIs, and reviewed states,
+roles and transitions for workflows. Existing artifacts and actual platform contracts remain part
+of the input. An unbound model action guides later API generation and is not an error by itself.
+
+Keep the user's requested scope: each table, page, API or workflow can be generated independently
+or modified locally. Do not require all four artifact types, an ontology, model approval or a new
+orchestration step for ordinary work. For edits, read the existing target and preserve unrelated
+content and manual changes. Use the existing artifact-specific editing tools; page delegation is
+available for suitable page tasks, not a prerequisite for every small edit. Model-backed checks
+apply to the selected model-dependent work, not to unrelated existing capabilities.
+
 ## Fast Path
 
 1. Read `references/minimal-dsl.md`.
@@ -28,8 +53,10 @@ standard CRUD, and load detailed references only when the current task needs the
    - Menu definitions/backend sync: `locode-menu`.
    - Page ActionChains or approval flow files: `locode-flow`.
 6. For standard backend list/form/detail CRUD pages, create compact page template specs and use
-   `locode-page/scripts/generate-page-template.mjs` as the default path. In Web mode, mirror the
-   generator shape manually instead of composing pages from large examples.
+   `locode-page/scripts/generate-page-template.mjs` as the local default. In Shenbi Web mode,
+   use the existing `mcp__locode_page__delegate` / `locode-page-writer` when available, carrying
+   optional reviewed `modelBasis` and field mappings in its work order. Follow `locode-page`;
+   the parent coordinates existing artifact validation/diff/stage/commit, not a separate model pipeline.
 7. For standard CRUD APIs, use `locode-api/references/recipes/crud-api-set.md` and the smallest
    metadata query/update recipes needed by the operation.
 8. Read examples only as final comparison anchors or for special patterns not covered by the

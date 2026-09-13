@@ -3,7 +3,26 @@
 Use this when a form page contains add/remove detail rows, line items, child-table rows, or an
 editable Table inside the same AntD `Form`.
 
-## Data shape
+## Generation contract for rows that can be added or removed
+
+Keep a stable client-only key for each row in `state.rows`, and use it as `Table.rowKey`.
+Render cells as SchemaNode objects. Let Form own editable values: for example,
+`Form.Item.name = ["rowValues", "{{ record.rowKey }}", "quantity"]` where the key is a
+non-numeric string. Set `preserve:false`; do not bind the child input's `value` separately.
+Use the same keyed pattern for every editable property. Use fixed initial form values;
+do not rebuild `initialValues` from stale row metadata after every add/remove.
+
+Add rows with fresh keys; remove by key. Surviving Form field names stay unchanged.
+Submit in current row order, explicitly whitelisting API fields from
+`params.values.rowValues[row.rowKey]`. Never submit the client-only key or removed rows.
+Do not use a display index as identity when rows can be deleted, reordered or paginated.
+Numeric precision, requiredness and unit come from the actual model/API contract, not the example.
+Verify A/B/C distinct values survive deleting B, then adding D, and inspect the submitted payload.
+
+The index-based example below applies only when row order and membership are fixed. It is not
+a deletion recipe; filtering row metadata alone does not synchronize indexed Form values.
+
+## Data shape for fixed rows
 
 - Keep row metadata in state, for example `state.details`: selected type id/name, remaining count,
   and any backend fields needed for submit.

@@ -523,6 +523,16 @@ export function createLocodeRuntimeToolRegistry(
     : { locodeDatabaseMcpTools: options };
   const pageTools = createLocodePageRuntimeToolFactory({
     runtimeIdentity: registryOptions.runtimeIdentity,
+    ...(registryOptions.locodeArtifactService
+      ? {
+          readModelContext: async (applicationId: string, moduleId: string) => {
+            const service = registryOptions.locodeArtifactService!;
+            if (service.applicationId !== applicationId)
+              throw new Error('Page model application scope mismatch.');
+            return service.getOntologyGenerationContext(moduleId);
+          },
+        }
+      : {}),
   });
   return {
     createTools(context) {
