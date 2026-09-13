@@ -46,7 +46,7 @@ Common pattern:
       "userCode": { "__type__": "template", "value": "=__request_body.userCode" },
       "userName": { "__type__": "template", "value": "=__request_body.userName" },
       "createdBy": { "__type__": "template", "value": "=__session_user.userCode" },
-      "createdTime": { "__type__": "template", "value": "=currentDate()" }
+      "createdTime": { "__type__": "template", "value": "=currentTimestamp()" }
     }
   }
 }

@@ -53,7 +53,8 @@ document ids in model text.
     `database-er-ai-context` / target `database-er-ai-table-context`; do not infer metadata state
     from raw ER files, screenshots, or file-search misses.
 14. Before staging or committing backend drafts, call `artifact_validate` and
-    `artifact_diff` on the generated API JSON.
+    `artifact_diff` on the generated API JSON. Then call `artifact_stage` and use its returned
+    `stageId` for commit; never invent or reuse an expired stage id.
 15. Commit saves a backend draft; it does not publish a runtime version. After a confirmed commit
     of an API authorized for testing, call `gateway_run` with `mode: "draft"` and a representative
     request. Draft execution can write real data and requires development permission. Use the

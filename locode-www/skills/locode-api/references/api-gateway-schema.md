@@ -16,6 +16,9 @@ An API document is a JSON object:
 
 ## Runtime Meta
 
+- `meta.moduleId` selects the actual business permission module. Preserve it when editing; when
+  a target module is specified, resolve and use its real id. A workspace folder does not select
+  a permission module. Omitting it uses the application's common module.
 - `meta.taskType` selects the request context roots described below.
 - For state-changing APIs such as create, update, delete, SQL write, and inventory deduction, set
   `meta.exitWhenError: true`. Use `false` only for explicit best-effort or batch-tolerant flows.
