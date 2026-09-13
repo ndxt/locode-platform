@@ -1,7 +1,44 @@
-import React from 'react';
-import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
+import React, { useState } from 'react';
+import {
+  defineEditorPlugin,
+  type EditorPluginManifest,
+  type CanvasRendererRenderContext,
+} from '@shenbi/editor-plugin-api';
 import { JsonDocumentEditor } from '@shenbi/editor-ui/json-document-editor';
 import { ModelForm } from './ModelForm';
+import { ModelReview } from './ModelReview';
+
+function ModelEditor({
+  file,
+  content,
+  document,
+  surface,
+  environment,
+}: CanvasRendererRenderContext) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="flex flex-col flex-1 min-h-0">
+      <JsonDocumentEditor
+        content={content}
+        document={document}
+        readOnlyReason={
+          surface.readOnly ? '当前模型只读' : busy ? '正在核对后台草稿，请稍候' : undefined
+        }
+        renderForm={(value, onChange, readOnly) => (
+          <ModelForm value={value} onChange={onChange} readOnly={readOnly} />
+        )}
+      />
+      <ModelReview
+        content={content}
+        fileId={file.id}
+        isDirty={file.isDirty}
+        readOnly={Boolean(surface.readOnly)}
+        backend={environment?.pluginContext?.backend}
+        onBusy={setBusy}
+      />
+    </div>
+  );
+}
 
 /** 模型通过文件标签编辑；按实际需要在此扩展模型维护。 */
 export function createOntologyStudioPlugin(): EditorPluginManifest {
@@ -14,17 +51,7 @@ export function createOntologyStudioPlugin(): EditorPluginManifest {
         {
           id: 'ontology-model',
           fileTypes: ['ontology'],
-          render: ({ file, content, document, surface }) => (
-            <JsonDocumentEditor
-              key={file.id}
-              content={content}
-              document={document}
-              readOnlyReason={surface.readOnly ? '当前模型只读' : undefined}
-              renderForm={(value, onChange, readOnly) => (
-                <ModelForm value={value} onChange={onChange} readOnly={readOnly} />
-              )}
-            />
-          ),
+          render: (context) => <ModelEditor key={context.file.id} {...context} />,
         },
       ],
     },
