@@ -2,6 +2,10 @@ package net.locode.platform.resource.service.impl;
 
 import com.centit.support.database.metadata.JdbcMetadata;
 import com.centit.support.database.metadata.SimpleTableInfo;
+import net.locode.platform.resource.dao.DataServiceDao;
+import net.locode.platform.resource.po.DataService;
+import net.locode.platform.resource.service.MetaDataCache;
+import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -12,8 +16,43 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class MetaDataManagerH2MetadataTest {
+
+    @Test
+    void readsPhysicalTablesFromTheSameResolvedResourceAsPublishing() throws Exception {
+        DataService persisted = new DataService();
+        persisted.setServiceId("h2_metadata_location:H2");
+        persisted.setServiceUrl("jdbc:h2:mem:metadata_old_location;DB_CLOSE_DELAY=-1");
+        persisted.setUsername("sa");
+        persisted.setPassword("");
+        DataService runtime = new DataService();
+        runtime.setServiceId(persisted.getServiceId());
+        runtime.setServiceUrl("jdbc:h2:mem:metadata_runtime_location;DB_CLOSE_DELAY=-1");
+        runtime.setUsername("sa");
+        runtime.setPassword("");
+        try (Connection connection = DriverManager.getConnection(runtime.getServiceUrl(), "sa", "");
+             Statement statement = connection.createStatement()) {
+            statement.execute("create table RUNTIME_PUBLISHED (ID bigint primary key)");
+        }
+        DataServiceDao dao = mock(DataServiceDao.class);
+        when(dao.getDataServiceById(persisted.getServiceId())).thenReturn(persisted);
+        MetaDataCache cache = mock(MetaDataCache.class);
+        when(cache.getDataService(runtime.getServiceId())).thenReturn(runtime);
+        MetaDataManagerImpl manager = new MetaDataManagerImpl();
+        ReflectionTestUtils.setField(manager, "dataServiceDao", dao);
+        ReflectionTestUtils.setField(manager, "metaDataCache", cache);
+        try {
+            SimpleTableInfo table = manager.getRealTableWithColumns(
+                runtime.getServiceId(), "RUNTIME_PUBLISHED");
+            assertNotNull(table, "物理元数据必须读取发布所使用的运行时数据库");
+            assertNotNull(table.findFieldByColumn("ID"));
+        } finally {
+            AbstractDBConnectPools.delDataSource(runtime);
+        }
+    }
 
     @Test
     void appendsH2BaseTablesWithoutDuplicatingFutureJdbcMetadataResults() throws Exception {
