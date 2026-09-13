@@ -2,6 +2,8 @@
 
 `@shenbi/editor-ui` 是编辑器宿主层。它负责壳层 UI、扩展点容器、宿主桥接和可复用的 host hooks，不应该再承载 Files / Setter / AI 的主业务实现。
 
+`@shenbi/editor-ui/json-document-editor` 提供 JSON 文档生命周期，可通过 `renderForm` 接入插件自己的表单。表单和 JSON 共用内容及 `editor-core` 的 History，保存/撤销/重做使用 `CanvasRendererDocumentContext`；插件不另建一份正文。无效 JSON 保留为宿主工作副本，但保存回调抛错，外部内容替换会重置历史。领域 Schema、业务规则及审批仍由插件和原有后台负责。
+
 ## 这个包负责什么
 
 - 宿主壳层与扩展点容器：
