@@ -61,7 +61,9 @@ describe('locode database MCP metadata sync tool', () => {
     const { createLocodeRuntimeToolRegistry, createLocodeSessionSkillReadiness } =
       await import('../packages/locode-bridge/src/runtimeHost.js');
     const readiness = createLocodeSessionSkillReadiness();
+    const clearCache = vi.fn();
     const trackedSkills = readiness.trackSkillProvider({
+      clearCache,
       async listSkills() {
         return [];
       },
@@ -106,6 +108,10 @@ describe('locode database MCP metadata sync tool', () => {
       };
       await trackedSkills.loadSkill('locode', skillContext);
       await trackedSkills.loadSkill('locode-db', skillContext);
+
+      trackedSkills.clearCache!();
+      expect(clearCache).toHaveBeenCalledOnce();
+      expect(readiness.providerForSession('another-session').readSkills.size).toBe(0);
 
       const allowed = await runTool(tool, input, container);
       expect(allowed.result.isError).toBeUndefined();

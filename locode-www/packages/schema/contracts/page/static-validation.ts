@@ -567,6 +567,14 @@ function validateActionParameters(
     walkActions(actions, path, (action, actionPath) => {
       const contract = typeof action.type === 'string' ? getActionContract(action.type) : undefined;
       if (!contract) return;
+      if (action.type === 'callMethod' && Object.prototype.hasOwnProperty.call(action, 'args')) {
+        addIssue(issues, {
+          ruleId: 'method-args-unsupported',
+          category: 'schema',
+          message: 'callMethod 使用 params 对象传递具名参数，args 数组不会传入方法',
+          target: `${actionPath}.args`,
+        });
+      }
       for (const param of Object.values(contract.params)) {
         if (!param.required || Object.prototype.hasOwnProperty.call(action, param.name)) continue;
         addIssue(issues, {

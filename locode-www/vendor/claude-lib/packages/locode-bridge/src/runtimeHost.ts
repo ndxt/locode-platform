@@ -655,7 +655,7 @@ export function createLocodeSessionSkillReadiness(): LocodeSessionSkillReadiness
         ...(provider.clearCache
           ? {
               clearCache() {
-                loadedSkillsBySession.clear();
+                // Refreshing the catalog does not undo successful loads in agent history.
                 provider.clearCache!();
               },
             }

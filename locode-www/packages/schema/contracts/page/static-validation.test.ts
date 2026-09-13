@@ -78,6 +78,21 @@ describe('page executable action contracts', () => {
     );
     expect(result.ok).toBe(true);
   });
+  it('rejects positional method arguments that the executor ignores', () => {
+    const result = validatePageStaticDocument(
+      {
+        ...page,
+        methods: { search: { body: [{ type: 'callMethod', name: 'query', args: ['{{ event }}'] }] } },
+      },
+      { checks: ['schema'] },
+    );
+    expect(result.issues).toContainEqual(
+      expect.objectContaining({
+        ruleId: 'method-args-unsupported',
+        target: 'methods.search.body[0].args',
+      }),
+    );
+  });
 });
 
 describe('form submit validation', () => {

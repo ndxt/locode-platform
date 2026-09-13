@@ -46,7 +46,7 @@ describe('Locode page writer agent', () => {
     expect(writer?.tools).not.toContain('Read');
     expect(writer?.tools).toContain(LOCODE_PAGE_READ_TARGET_TOOL_NAME);
     expect(writer?.tools).not.toContain('ReadMcpResource');
-    expect(writer?.tools).not.toContain('ReadSkillResource');
+    expect(writer?.tools).toContain('ReadSkillResource');
     expect(writer?.tools).not.toContain('mcp__locode_artifact__stage');
     expect(writer?.tools).not.toContain('mcp__locode_artifact__commit');
     expect(writer?.firstWriteReminderTurn).toBeUndefined();
