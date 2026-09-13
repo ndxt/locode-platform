@@ -297,3 +297,9 @@ Mini通过普通API局部编辑生成未发布探针 `60a4b0599c6342388055b68889
 用途查询页writer子任务 `agent_16e7cc9f-b64a-4674-afcc-a31091e0f142` 生成并提交页面修订66（stage `locode-stage-mu08s27s-5daad41491e9b8`）。真实UserA渲染可查到用途、通过/驳回状态，原查询列保留，但终态仍显示提交按钮：生成稿在节点顶层使用了运行时不支持的visible。保留失败候选与交互报告，尚不算页面通过。
 
 复现发现共享静态校验还漏遍历props.columns中的render/editRender。现按运行时优先级读取直接columns或props.columns，复用已有遍历和校验；节点顶层visible明确报错并提示if/show，组件props.visible仍保留。真实失败形状的回归先失败、修复后通过。相关Schema测试24、MCP工件服务60、技能包13项通过，Schema类型检查及构建通过。生成指引同步说明条件渲染和原子写入的rollbackOnError策略；尚未把这一修复当作目标工件已重生成或回滚复验通过。
+
+### 保存后错误回滚复验通过（2026-09-14）
+
+Mini完成两个API事务策略的最小修改并提交修订67；通过真实HTTP读取实际草稿后，确认原保存节点/校验/连线均未改变。独立脚本再次执行未发布探针，确实返回701/P3_EXPECTED_ROLLBACK_AFTER_SAVE，物理主表/明细计数保持7/10不变，回滚通过。初次失败的7/10基数保留，不删除失败数据后伪造“恢复为空”。此结果验证当前资源事务，不能推广为外部服务或多资源原子性证明。
+
+回滚脚本已同时核对两个API的显式策略和节点差异，支持仓库根目录直接运行：`node document/model-design/scripts/ontology-purpose-rollback-acceptance.mjs`。它不发布探针、不创建角色；每轮保留时间戳报告和latest报告。后续仅发布修正后的保存API，流程和探针不重复发布。

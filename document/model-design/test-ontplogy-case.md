@@ -563,3 +563,5 @@ node document/model-design/scripts/ontology-purpose-save-acceptance.mjs
 ```
 
 脚本从本文读取codefan测试登录信息，默认访问localhost:8080/apis，可用ONTOLOGY_HTTP_BASE覆盖；不会输出凭据。核对应用与模块后执行六个非法请求及一个合法请求，每次成功运行会保留1主表+2明细测试数据，不自动清理。以后台本地时区运行以核对申请时间；测试期间避免其他任务同时向这两张表写入。详细结果写入 `locode-platform-core/target/ontology-purpose-save-acceptance.json`。仅验证草稿业务规则与持久化，不算已发布API授权及流程回滚通过。
+
+回滚专项复验：`node document/model-design/scripts/ontology-purpose-rollback-acceptance.mjs`。仅执行未发布的测试API `60a4b0599c6342388055b6888923fde3`，它保留真实主从保存节点，并在保存后返回固定错误。2026-09-14修订67显式设置rollbackOnError后，真实行数7/10前后不变，已通过。初次未配置策略导致写入保留的失败报告仍保存；不要发布该探针或将它接入业务页面。报告在core target的ontology-purpose-rollback-latest.json及时间戳文件中。此项不证明跨资源原子性。
