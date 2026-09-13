@@ -183,3 +183,5 @@ Kimi续跑的工作单反复遗漏primaryKey（同时遗漏模型依据）；原
 - GF-05/06 已建立隔离模块 `Mq37gdbdS4-vEr7jxWFGBw`、文件目录 `2c1c610319c64a588e76cd54ad4d911a` 和模型 `a3db79f0f83b4ae99163cb354d858302`；基线需求副本 `d6967bb322804e0191a229a4d29c2c25`、变更需求副本 `031ed6f822a94a4b95bd7bf8edb9e1a4` 正文分别与原件一致。复制模型不继承批准记录；初次跨模块需求来源被拒绝，按范围规则复制并重新绑定后无error，未降低来源校验。
 
 位置恢复已通过真实 workspace 操作完成：两个验收页现均位于 `/出库申请`（父节点 `9a551843be104a4cb4108d95d39806f8`），Mini正文修订32、Max正文修订33均未改变；恢复命令对应workspace修订37。保留其他目录和文件。Shell类型检查通过。隔离用途模型已保存为修订3并取得真实设计批准 `1269af66-fbc2-4c5e-8c84-ddae02ace28e`，哈希 `de1447851846aa0cf516d2ec5a912dff83ec80692c4c8ff3ee98dd096eb3228f`，无error；只有purpose属性和对应用户确认章节溯源是本轮新增业务信息，原有动作/状态/权限未改。后续仍须实际Agent消费该版本生成工件，不能把模型批准视为GF-05/06完成。
+
+Max后续真实局部修改 trace `trace_c6797064-693c-44b8-b292-7f0982d90b2a` 已完成 Read/Edit/validate/diff/stage/commit/read；暂存 `locode-stage-mu0137t1-d8025c4666e618`，正文修订39。独立HTTP回读页面草稿及workspace后确认父节点仍为 `9a551843be104a4cb4108d95d39806f8`，共享路径修复没有再次产生虚拟根目录。将后端pageDefinition与dataStructure按既有协议合并后逐字段比较，唯一变化是行数文本改为整体表达式；state/methods及其余正文不变。实际引擎渲染已验证行数0→1→0且零请求。因此Max页的提交/目录/局部修改收尾通过，真实业务执行仍待后续验收。
