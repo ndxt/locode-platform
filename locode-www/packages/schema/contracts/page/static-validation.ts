@@ -1,4 +1,5 @@
 import { getBuiltinContractForSurface } from '../index';
+import { getActionContract } from '../action-contracts';
 import { getContractPropEntries, type ContractProp } from '../../types/contract';
 import type { ActionChain } from '../../types/action';
 import type { SchemaNode } from '../../types/node';
@@ -345,6 +346,15 @@ function validateContractEnum(
 
 function validateEvents(issues: PageStaticIssue[], nodes: PageStaticNodeRef[]): void {
   for (const { node, path } of nodes) {
+    if ('actionChain' in node) {
+      addIssue(issues, {
+        ruleId: 'event-action-chain-misplaced',
+        category: 'events',
+        message: '节点动作必须放在 events 的具体事件中，节点 actionChain 不会执行',
+        target: `${path}.actionChain`,
+        nodeId: node.id,
+      });
+    }
     for (const key of Object.keys(node.props ?? {})) {
       if (/^on[A-Z]/.test(key)) {
         addIssue(issues, {
@@ -526,6 +536,27 @@ function walkActions(
   });
 }
 
+function validateActionParameters(
+  issues: PageStaticIssue[],
+  document: Record<string, unknown>,
+): void {
+  for (const { path, actions } of collectActionChains(document)) {
+    walkActions(actions, path, (action, actionPath) => {
+      const contract = typeof action.type === 'string' ? getActionContract(action.type) : undefined;
+      if (!contract) return;
+      for (const param of Object.values(contract.params)) {
+        if (!param.required || Object.prototype.hasOwnProperty.call(action, param.name)) continue;
+        addIssue(issues, {
+          ruleId: 'action-parameter-missing',
+          category: 'schema',
+          message: `动作 ${contract.type} 缺少参数 ${param.name}，参数须直接写在动作对象中`,
+          target: `${actionPath}.${param.name}`,
+        });
+      }
+    });
+  }
+}
+
 function validateGateway(issues: PageStaticIssue[], document: Record<string, unknown>): void {
   for (const { path, actions } of collectActionChains(document)) {
     walkActions(actions, path, (action, actionPath) => {
@@ -631,7 +662,10 @@ export function validatePageStaticDocument(
   }
 
   const nodes = collectPageStaticNodes(document);
-  if (hasCheck(selected, 'schema')) validateSchema(issues, document, nodes);
+  if (hasCheck(selected, 'schema')) {
+    validateSchema(issues, document, nodes);
+    validateActionParameters(issues, document);
+  }
   if (hasCheck(selected, 'components')) validateComponents(issues, nodes);
   if (hasCheck(selected, 'events')) validateEvents(issues, nodes);
   if (hasCheck(selected, 'forms')) validateForms(issues, nodes);

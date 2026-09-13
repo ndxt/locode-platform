@@ -101,3 +101,19 @@ Mini 首轮只读 trace_84d0e6a0-b573-4711-b1d5-4068f8c7eb81 未调用本体 Ski
 Mini 第二轮 trace_8da47fef-4396-472f-9457-6a0ae19967a2 已调用真实平台文件工具，但仍未主动加载本体 Skill，继续将未绑定推断为 API 缺失，并把审核约束错误要求到保存接口；仍不通过。显式要求按本体 Skill 复核后，trace_485bd07e-dd7a-45ad-b9f9-62a77a6e03e6 实际读取模型与5个API，撤回 query/submit/approve/reject 不存在、自审应由保存接口执行等错误，保留未读取页面/流程为“本轮未证实”，不再把 FIFO/库存扣减排除项当缺口。这只证明指导后的真实只读链路可用，不代表自主首次生成质量已通过。
 
 又发现浏览器共享静态校验遗漏方法定义形状：同一页面的 methods 直接使用数组，在线 validate 曾返回 ok=true，而 CLI 拒绝。已按 PageSchema.MethodDef 和引擎实际 method.body 执行方式补齐共享检查，未改变运行契约；把两个既有测试中的非规范 methods.actions 示例改为规范 body。共享静态校验16项、MCP工件服务58项通过；真实错误正文现在返回4条 page-method-body-invalid。表单技能摘要补齐方法/事件/提交值与ActionChain字段契约，准备上下文18072字符，规则完整且预算检查通过。技能包13项、委派/模型/迁移55项通过。生成页面依旧是待验收草稿，不因此前误通过而标记完成。
+
+## 真实渲染与动作契约复查（2026-09-13）
+
+使用平台现有 ScenarioRuntimeView 和实际引擎渲染前一轮子 Agent 已提交正文（页面 2f4fe67985ba），观察到未知 Text 组件、两个空白按钮，明细表为空。此正文不能作为可操作页面验收通过。验证宿主只替换 Gateway 传输为记录请求的桩，不执行业务 API；因此后续交互结果也不能替代 P3 真实业务执行。
+
+共享静态校验进一步复用现有 ActionContract 检查动作必需参数，拒绝把参数包在 param/target 内导致实际动作缺参，并拒绝无效的节点 actionChain。保留扩展动作及显式 null/false/0 值，不引入另一套动作定义。Schema 定向测试19项、MCP工件服务58项通过，Schema构建和Shell类型检查通过。
+
+本轮重试中的 subrun_28ac48b0-02a7-4ad7-ada9-8b005206ce91 已开始加载子会话 Skill，但搭建验证宿主触发 Vite 重载，中断了委派，不能计为生成完成。续跑 trace_02cda08e-cd50-4be6-94dd-dd724cb66375 返回上游 HTTP400；目前没有足够证据确定服务端拒绝原因。保留这些失败，待稳定会话重新完成 submit/validate/diff 和父 Agent 提交读回。P2 仍在进行中。
+
+旧草稿追加交互复验：点击第一个按钮后，引擎报告 `Method "undefined" not found`，明细输入数量仍为0，未调用 Gateway。这与 `callMethod` 参数未使用实际契约的 `name` 对应；新增共享检查可在执行前定位此类缺参，不能靠隐藏错误或修改运行时兼容错误 JSON 解决。
+
+本轮完整尝试的 Max 根 trace 为 `trace_07fce425-649d-413f-ab39-28d9e8ade1de`，页面子任务为 `subrun_0f745dbd-264b-4694-bcb7-d20b50f94372`。子会话已加载四项必需 Skill，并读取带真实 modelBasis 的工作单和当前正文；但输出约118KB重复分析后中断，未产生新的 submit/validate/diff。父 Agent 在 AgentWait 返回 running 时提前暂存旧正文，被共享校验拒绝；随后通用 Write 覆盖也被拒绝，未计为页面生成成功。
+
+Mini 根 trace `trace_4ff04de5-63e7-493c-9ac6-5bde652178b7` 读取模型及查询 API 后使用通用 writer（`subrun_6633f336-e3a1-4a8f-ab64-3dda9c6f83f3`），未走专用页面委派与运行时模型核验；该尝试已停止，不通过。明确纠正后找到专用工具，但 `trace_61d34264-1cae-400b-a1fc-7e8e67296cea` 遇到 HTTP400，未完成专用委派，不能称 Mini 生成已通过。
+
+针对真实失败进行小范围调整：单页委派默认等待结果，显式后台模式仍可用，但返回 running 与 runId 并要求等待，后台启动不再写成 page.terminal/completed；incomplete 子任务不能按成功返回。Mini 入口提示明确先通过 ToolSearch 找专用页面委派，不用通用 writer 代替，普通局部修改和无模型路径保留。工件结构错误导致引用读取未执行时，跳过依赖引用存在性结论，避免同时把实际存在的 API 误报为缺失。新增回归后，委派/模型/迁移57项、工件服务59项通过，MCP与桥接层构建、Shell类型检查通过。上述修复后的新一轮实际生成仍需验收。

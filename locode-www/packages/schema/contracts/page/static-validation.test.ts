@@ -23,6 +23,63 @@ describe('page method shape', () => {
   });
 });
 
+describe('page executable action contracts', () => {
+  const page = { id: 'form', name: 'Form', body: { id: 'root', component: 'Container' } };
+  it('rejects wrapped action parameters including nested callbacks', () => {
+    const result = validatePageStaticDocument(
+      {
+        ...page,
+        methods: {
+          save: {
+            body: [
+              { type: 'setState', param: { key: 'loading', value: true } },
+              { type: 'condition', if: true, then: [{ type: 'callMethod', target: 'save' }] },
+            ],
+          },
+        },
+      },
+      { checks: ['schema'] },
+    );
+    expect(result.issues.map((issue) => issue.target)).toEqual([
+      'methods.save.body[0].key',
+      'methods.save.body[0].value',
+      'methods.save.body[1].then[0].name',
+    ]);
+  });
+  it('checks event actions and rejects a node-level actionChain', () => {
+    const result = validatePageStaticDocument({
+      ...page,
+      body: {
+        id: 'save',
+        component: 'Button',
+        actionChain: [],
+        events: { onClick: [{ type: 'callMethod', methodName: 'save' }] },
+      },
+    });
+    expect(result.issues.map((issue) => issue.ruleId)).toEqual(
+      expect.arrayContaining(['event-action-chain-misplaced', 'action-parameter-missing']),
+    );
+  });
+  it('accepts explicit null/false/zero values and custom actions', () => {
+    const result = validatePageStaticDocument(
+      {
+        ...page,
+        methods: {
+          save: {
+            body: [
+              ...[null, false, 0].map((value) => ({ type: 'setState', key: 'value', value })),
+              { type: 'callMethod', name: 'save', params: {} },
+              { type: 'custom-extension' },
+            ],
+          },
+        },
+      },
+      { checks: ['schema'] },
+    );
+    expect(result.ok).toBe(true);
+  });
+});
+
 const validListPage: PageSchema = {
   id: 'page-list',
   name: '采购批次列表',
@@ -51,8 +108,8 @@ const validListPage: PageSchema = {
         onFinish: [
           {
             type: 'callMethod',
-            methodName: 'query',
-            args: [{ __type__: 'variable', value: 'event' }],
+            name: 'query',
+            params: { filters: { __type__: 'variable', value: 'event' } },
           },
         ],
       },
@@ -84,14 +141,14 @@ const validListPage: PageSchema = {
         onChange: [
           {
             type: 'callMethod',
-            methodName: 'query',
-            args: [
-              {
+            name: 'query',
+            params: {
+              filters: {
                 __type__: 'expression',
                 value:
                   '({ pageNo: event[0]?.current, pageSize: event[0]?.pageSize, sortField: event[2]?.field, sortOrder: event[2]?.order })',
               },
-            ],
+            },
           },
         ],
       },

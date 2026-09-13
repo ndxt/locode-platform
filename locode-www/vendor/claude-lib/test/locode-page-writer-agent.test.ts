@@ -72,6 +72,67 @@ describe('Locode page writer agent', () => {
     );
   });
 
+  it('does not report a background launch as completed', async () => {
+    const traces: Array<{ name: string; data?: Record<string, unknown> }> = [];
+    const tools = createLocodePageRuntimeToolFactory({
+      readSkillResource: async () => 'contract',
+    }).createTools(undefined);
+    const result = await runTool(
+      tools.find((t) => t.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!,
+      { work_order: pageWorkOrder(), run_in_background: true },
+      {
+        trace: { traceId: 'background-page' },
+        traceSink: {
+          emit: (event) => {
+            traces.push(event);
+          },
+        },
+        runSubagent: async function* (input) {
+          expect(input.runInBackground).toBe(true);
+          yield {
+            type: 'subagent_start',
+            agentId: 'child-1',
+            agentType: LOCODE_PAGE_WRITER_AGENT,
+            description: 'page',
+            async: true,
+            runId: 'background-1',
+            state: 'running',
+          };
+          return 'started';
+        },
+      },
+    );
+    expect(result.isError).not.toBe(true);
+    expect(result.data).toMatchObject({ runId: 'background-1', status: 'running' });
+    expect(result.content).toContain('Do not stage, commit, or overwrite');
+    expect(traces.some((t) => t.name === 'page.terminal')).toBe(false);
+    expect(traces.some((t) => t.name === 'page.delegate.background')).toBe(true);
+  });
+
+  it('rejects an incomplete child result even when the generic runner does not flag an error', async () => {
+    const tools = createLocodePageRuntimeToolFactory({
+      readSkillResource: async () => 'contract',
+    }).createTools(undefined);
+    const result = await runTool(
+      tools.find((t) => t.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!,
+      { work_order: pageWorkOrder() },
+      {
+        runSubagent: async function* () {
+          yield {
+            type: 'subagent_result',
+            agentId: 'child-1',
+            result: 'validation not reached',
+            state: 'incomplete',
+            isError: false,
+          };
+          return 'validation not reached';
+        },
+      },
+    );
+    expect(result.isError).toBe(true);
+    expect(result.data).toMatchObject({ status: 'failed' });
+  });
+
   it('rejects an incomplete page work order before reading resources or starting a child', async () => {
     const factory = createLocodePageRuntimeToolFactory();
     const tools = factory.createTools(undefined);
@@ -121,6 +182,7 @@ describe('Locode page writer agent', () => {
       agentType: LOCODE_PAGE_WRITER_AGENT,
       access: 'write',
       writeScopes: [workOrder.page.path],
+      runInBackground: false,
     });
     expect(childInput?.prompt).toContain(LOCODE_PAGE_CONTEXT_TOOL_NAME);
     expect(childInput?.prompt).toContain(workOrder.page.path);

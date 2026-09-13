@@ -4330,6 +4330,42 @@ test('LocodeArtifactService stages one page that references an existing Gateway 
   assert.equal(stage.artifacts[0]?.fileType, 'page');
 });
 
+test('LocodeArtifactService does not invent missing references when shape errors skip reference reads', async () => {
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    fetchImpl: async () => {
+      throw new Error('Reference lookup not available');
+    },
+  });
+  const artifacts = [
+    {
+      fileId: 'bad-page',
+      fileType: 'page' as const,
+      content: {
+        id: 'bad-page',
+        name: 'Invalid form',
+        body: { id: 'root', component: 'Container' },
+        methods: { save: [{ type: 'callGateway', gatewayFileId: 'existing-api', method: 'POST' }] },
+      },
+    },
+  ];
+  for (const result of [
+    await service.validateArtifactsWithContext(artifacts),
+    await service.stageArtifacts(artifacts),
+  ]) {
+    assert.equal(result.ok, false);
+    assert.equal(
+      result.issues.some((issue) => issue.code === 'page-method-body-invalid'),
+      true,
+    );
+    assert.equal(
+      result.issues.some((issue) => issue.code === 'gateway-artifact-reference-missing'),
+      false,
+    );
+  }
+});
+
 test('LocodeArtifactService validates one page against existing application artifacts', async () => {
   const fetchImpl: typeof fetch = async (url) => {
     const parsed = new URL(String(url));
@@ -5435,6 +5471,7 @@ test('Locode page test tools read context, validate static checks, and save page
                   { type: 'callMethod', name: 'query' },
                   {
                     type: 'condition',
+                    if: true,
                     onSuccess: {
                       actions: [
                         {

@@ -1191,7 +1191,9 @@ export class LocodeArtifactService {
     const referencedArtifacts = !issues.some((issue) => issue.severity === 'error')
       ? await this.readReferencedArtifacts(artifacts)
       : [];
-    issues.push(...validateGatewayArtifactReferences(artifacts, referencedArtifacts));
+    if (!issues.some((issue) => issue.severity === 'error')) {
+      issues.push(...validateGatewayArtifactReferences(artifacts, referencedArtifacts));
+    }
     if (
       !issues.some((issue) => issue.severity === 'error') &&
       this.applicationId !== '__validation__'
@@ -1221,12 +1223,14 @@ export class LocodeArtifactService {
     const context = !issues.some((issue) => issue.severity === 'error')
       ? await this.getContext().catch(() => undefined)
       : undefined;
-    issues.push(
-      ...validateGatewayArtifactReferences(artifacts, [
-        ...(context?.artifacts ?? []),
-        ...referencedArtifacts,
-      ]),
-    );
+    if (!issues.some((issue) => issue.severity === 'error')) {
+      issues.push(
+        ...validateGatewayArtifactReferences(artifacts, [
+          ...(context?.artifacts ?? []),
+          ...referencedArtifacts,
+        ]),
+      );
+    }
     if (!issues.some((issue) => issue.severity === 'error')) {
       issues.push(...(await this.validateArtifactsAgainstApplicationMap(artifacts)));
     }

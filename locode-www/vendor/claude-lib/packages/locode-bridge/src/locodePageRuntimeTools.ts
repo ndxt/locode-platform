@@ -197,7 +197,7 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
     name: LOCODE_PAGE_DELEGATE_TOOL_NAME,
     effects: { workspace: 'none', external: 'read' },
     description:
-      'Delegates exactly one Locode PageSchema page from a complete typed work order. The runtime compiles the required Locode references before the child starts; do not use generic Agent for page generation.',
+      'Delegates exactly one Locode PageSchema page from a complete typed work order and waits for its result by default. The runtime compiles the required Locode references before the child starts; do not use generic Agent for page generation. With explicit background execution, wait for completion and successful validation/diff before staging; queued/running or an AgentWait timeout is not completion.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -317,7 +317,7 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
         description: `生成${workOrder.page.name}`,
         prompt,
         model: typeof parsed.model === 'string' ? parsed.model : undefined,
-        runInBackground: parsed.run_in_background !== false,
+        runInBackground: parsed.run_in_background === true,
         access: 'write',
         writeScopes: [workOrder.page.path],
         acceptanceCriteria: workOrder.acceptanceCriteria,
@@ -331,6 +331,8 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
       let summary = '';
       let isError = false;
       let errorCode: string | undefined;
+      let runId: string | undefined;
+      let completed = false;
       while (true) {
         const step = await iterator.next();
         if (step.done) {
@@ -338,6 +340,7 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
           break;
         }
         if (step.value.type === 'subagent_start') {
+          runId = step.value.runId;
           // Capture this delegate call's immutable authorization object. Looking
           // it up by path here would bind the child to a later concurrent work
           // order when two delegates target the same page.
@@ -352,11 +355,14 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
         yield step.value;
         if (step.value.type === 'subagent_result') {
           summary = typeof step.value.result === 'string' ? step.value.result : summary;
-          isError = Boolean(step.value.isError);
+          completed = !step.value.state || step.value.state === 'completed';
+          isError = Boolean(step.value.isError) || !completed;
           errorCode = step.value.errorCode;
         }
       }
       const data = {
+        runId,
+        status: isError ? 'failed' : completed ? 'completed' : 'running',
         targetPath: workOrder.page.path,
         workOrderHash,
         contextPackHash: contextPack.hash,
@@ -366,14 +372,14 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
       emitPageWorkflowTrace(
         state,
         context,
-        'page.terminal',
+        completed || isError ? 'page.terminal' : 'page.delegate.background',
         {
           workOrderHash,
           targetPathHash: stableHash(resolvedPath),
           contextPackHash: contextPack.hash,
           contextResourceCount: contextPack.uris.length,
           omittedOptionalResources: contextPack.omitted.length,
-          status: isError ? 'failed' : 'completed',
+          status: data.status,
           errorCode,
         },
         isError ? 'error' : 'info',
@@ -385,7 +391,12 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
             errorCode ?? 'LOCODE_PAGE_WRITER_FAILED',
             data,
           )
-        : toolResult(summary || 'Locode page writer started.', data);
+        : toolResult(
+            completed
+              ? summary || 'Locode page writer completed.'
+              : `${summary || 'Locode page writer started.'}\nUse AgentWait for this run until completed. Do not stage, commit, or overwrite the target while queued/running. Review successful validation and diff first.`,
+            data,
+          );
     },
   };
 }
