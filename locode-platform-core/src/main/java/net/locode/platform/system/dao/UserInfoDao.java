@@ -130,12 +130,12 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
     public boolean isExistsEmailId(String userCode, String email) {
         if(StringUtils.isBlank(userCode)){
             String sql = "select count(*) as usersCount from F_USER_INFO t " +
-                    "where t.EMAIL_NO = ?";
+                    "where t.EMAIL_ID = ?";
             return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(this, sql,
                     new Object[]{email}))>0;
         }
         String sql = "select count(*) as usersCount from F_USER_INFO t " +
-            "where t.USER_CODE <> ? and t.EMAIL_NO = ?";
+            "where t.USER_CODE <> ? and t.EMAIL_ID = ?";
         return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(this, sql,
             new Object[]{userCode, email}))>0;
     }
@@ -152,7 +152,7 @@ public class UserInfoDao extends BaseDaoImpl<UserInfo, String> {
             map.put("PHONE_NUMBER", regPhone);
         }
         if (StringUtils.isNotBlank(regEmail)) {
-            map.put("EMAIL_NO", regEmail);
+            map.put("EMAIL_ID", regEmail);
         }
         Object[] params = new String[map.size()];
         StringBuilder stringBuilder = new StringBuilder(" SELECT COUNT(1) AS USERS_COUNT FROM F_USER_INFO WHERE ");
