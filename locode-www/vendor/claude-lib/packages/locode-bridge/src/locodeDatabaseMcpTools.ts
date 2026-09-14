@@ -106,7 +106,7 @@ function createSyncMetadataTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeToo
         fileId: {
           type: 'string',
           description:
-            'Optional DB resource file id, hidden DB AI context file id, or hidden DB table context file id. Defaults to the active DB file.',
+            'Optional actual ER file id, hidden DB AI context file id, or hidden DB table context file id; not the database resourceId/serviceId. Defaults to the active DB file.',
         },
         tableNames: {
           type: 'array',
@@ -184,7 +184,7 @@ function createCreateDraftTableTool(bridge: LocodeDatabaseMcpToolBridge): Runtim
         fileId: {
           type: 'string',
           description:
-            'Optional DB resource file id, hidden DB AI context file id, or hidden DB table context file id. Defaults to the active DB file.',
+            'Optional actual ER file id, hidden DB AI context file id, or hidden DB table context file id; not the database resourceId/serviceId. Defaults to the active DB file.',
         },
         tableName: {
           type: 'string',
@@ -266,6 +266,11 @@ function createCreateDraftTableTool(bridge: LocodeDatabaseMcpToolBridge): Runtim
 
       try {
         const createResult = await bridge.executeCommand(CREATE_DRAFT_TABLE_COMMAND, payload);
+        if (createResult == null) {
+          throw new Error(
+            'No draft mutation was performed. Resolve a real ER or hidden DB context fileId; a database resourceId is not a fileId.',
+          );
+        }
         const refreshResult = await bridge.refreshWorkspace?.({
           fileId,
           tableName,
@@ -301,7 +306,7 @@ function createSaveDraftTableColumnsTool(bridge: LocodeDatabaseMcpToolBridge): R
         fileId: {
           type: 'string',
           description:
-            'Optional DB resource file id, hidden DB AI context file id, or hidden DB table context file id. Defaults to the active DB file.',
+            'Optional actual ER file id, hidden DB AI context file id, or hidden DB table context file id; not the database resourceId/serviceId. Defaults to the active DB file.',
         },
         tableName: {
           type: 'string',
@@ -354,6 +359,11 @@ function createSaveDraftTableColumnsTool(bridge: LocodeDatabaseMcpToolBridge): R
 
       try {
         const saveResult = await bridge.executeCommand(SAVE_DRAFT_TABLE_COLUMNS_COMMAND, payload);
+        if (saveResult == null) {
+          throw new Error(
+            'No draft mutation was performed. Resolve a real ER or hidden DB context fileId; a database resourceId is not a fileId.',
+          );
+        }
         const refreshResult = await bridge.refreshWorkspace?.({
           fileId,
           tableName,
@@ -389,7 +399,7 @@ function createSaveMetadataRelationTool(bridge: LocodeDatabaseMcpToolBridge): Ru
         fileId: {
           type: 'string',
           description:
-            'Optional DB resource file id, hidden DB AI context file id, or hidden DB table context file id. Defaults to the active DB file.',
+            'Optional actual ER file id, hidden DB AI context file id, or hidden DB table context file id; not the database resourceId/serviceId. Defaults to the active DB file.',
         },
         relationId: {
           type: 'string',
@@ -548,7 +558,7 @@ function createPreviewPublishTableSqlTool(bridge: LocodeDatabaseMcpToolBridge): 
         fileId: {
           type: 'string',
           description:
-            'Optional DB resource file id, hidden DB AI context file id, or hidden DB table context file id. Defaults to the active DB file.',
+            'Optional actual ER file id, hidden DB AI context file id, or hidden DB table context file id; not the database resourceId/serviceId. Defaults to the active DB file.',
         },
         tableId: {
           type: 'string',
@@ -611,7 +621,7 @@ function createPublishTableTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeToo
         fileId: {
           type: 'string',
           description:
-            'Optional DB resource file id, hidden DB AI context file id, or hidden DB table context file id. Defaults to the active DB file.',
+            'Optional actual ER file id, hidden DB AI context file id, or hidden DB table context file id; not the database resourceId/serviceId. Defaults to the active DB file.',
         },
         tableId: {
           type: 'string',

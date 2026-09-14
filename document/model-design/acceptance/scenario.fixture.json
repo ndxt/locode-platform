@@ -1,0 +1,309 @@
+{
+  "formatVersion": 1,
+  "fixtureId": "ontology-joint-acceptance-v1",
+  "synthetic": true,
+  "description": "测试输入及独立预期，不是可发布的 ontology JSON，也不是现有数据库记录。",
+  "currency": "CNY",
+  "timezone": "Asia/Shanghai",
+  "roles": [
+    "D",
+    "A",
+    "B",
+    "U"
+  ],
+  "stateMachine": {
+    "initial": "draft",
+    "terminal": [
+      "approved",
+      "rejected"
+    ],
+    "transitions": [
+      {
+        "action": "submit",
+        "from": "draft",
+        "to": "pending",
+        "role": "A"
+      },
+      {
+        "action": "approve",
+        "from": "pending",
+        "to": "approved",
+        "role": "B"
+      },
+      {
+        "action": "reject",
+        "from": "pending",
+        "to": "rejected",
+        "role": "B"
+      }
+    ]
+  },
+  "business": {
+    "requests": [
+      {
+        "id": "request-A",
+        "applicant": "A",
+        "assignee": null,
+        "state": "draft",
+        "version": 1,
+        "amount": "25.50",
+        "submittedAt": null,
+        "flowOptId": null,
+        "hiddenMarker": "SYNTHETIC-HIDDEN-request-A"
+      },
+      {
+        "id": "request-B",
+        "applicant": "A",
+        "assignee": null,
+        "state": "draft",
+        "version": 1,
+        "amount": "8.00",
+        "submittedAt": null,
+        "flowOptId": null,
+        "hiddenMarker": "SYNTHETIC-HIDDEN-request-B"
+      }
+    ],
+    "lines": [
+      {
+        "id": "line-A1",
+        "requestId": "request-A",
+        "quantity": 2,
+        "unitPrice": "10.00",
+        "subtotal": "20.00"
+      },
+      {
+        "id": "line-A2",
+        "requestId": "request-A",
+        "quantity": 1,
+        "unitPrice": "5.50",
+        "subtotal": "5.50"
+      },
+      {
+        "id": "line-B1",
+        "requestId": "request-B",
+        "quantity": 1,
+        "unitPrice": "8.00",
+        "subtotal": "8.00"
+      }
+    ],
+    "journeys": [
+      {
+        "id": "approval",
+        "requestId": "request-A",
+        "actions": [
+          "submit",
+          "approve"
+        ],
+        "expectedStates": [
+          "pending",
+          "approved"
+        ],
+        "expectedAmount": "25.50",
+        "expectedFlowCount": 1
+      },
+      {
+        "id": "rejection",
+        "requestId": "request-B",
+        "actions": [
+          "submit",
+          "reject"
+        ],
+        "expectedStates": [
+          "pending",
+          "rejected"
+        ],
+        "expectedAmount": "8.00",
+        "expectedFlowCount": 1
+      }
+    ]
+  },
+  "analytics": {
+    "snapshotAt": "2026-09-11T02:00:00Z",
+    "requests": [
+      {
+        "id": "stat-A",
+        "applicant": "A",
+        "assignee": null,
+        "state": "approved",
+        "version": 1,
+        "amount": "25.50",
+        "submittedAt": "2026-09-10T15:59:59Z",
+        "flowOptId": null,
+        "hiddenMarker": "SYNTHETIC-HIDDEN-stat-A"
+      },
+      {
+        "id": "stat-B",
+        "applicant": "A",
+        "assignee": null,
+        "state": "approved",
+        "version": 1,
+        "amount": "10.00",
+        "submittedAt": "2026-09-10T16:00:00Z",
+        "flowOptId": null,
+        "hiddenMarker": "SYNTHETIC-HIDDEN-stat-B"
+      },
+      {
+        "id": "stat-rejected",
+        "applicant": "A",
+        "assignee": null,
+        "state": "rejected",
+        "version": 1,
+        "amount": "8.00",
+        "submittedAt": "2026-09-10T15:00:00Z",
+        "flowOptId": null,
+        "hiddenMarker": "SYNTHETIC-HIDDEN-stat-rejected"
+      },
+      {
+        "id": "stat-draft",
+        "applicant": "A",
+        "assignee": null,
+        "state": "draft",
+        "version": 1,
+        "amount": "6.00",
+        "submittedAt": null,
+        "flowOptId": null,
+        "hiddenMarker": "SYNTHETIC-HIDDEN-stat-draft"
+      },
+      {
+        "id": "stat-pending",
+        "applicant": "A",
+        "assignee": "B",
+        "state": "pending",
+        "version": 1,
+        "amount": "7.00",
+        "submittedAt": "2026-09-10T15:00:00Z",
+        "flowOptId": null,
+        "hiddenMarker": "SYNTHETIC-HIDDEN-stat-pending"
+      },
+      {
+        "id": "stat-null",
+        "applicant": "A",
+        "assignee": null,
+        "state": "approved",
+        "version": 1,
+        "amount": "99.00",
+        "submittedAt": null,
+        "flowOptId": null,
+        "hiddenMarker": "SYNTHETIC-HIDDEN-stat-null"
+      }
+    ],
+    "lines": [
+      {
+        "id": "s-A1",
+        "requestId": "stat-A",
+        "quantity": 2,
+        "unitPrice": "10.00",
+        "subtotal": "20.00"
+      },
+      {
+        "id": "s-A2",
+        "requestId": "stat-A",
+        "quantity": 1,
+        "unitPrice": "5.50",
+        "subtotal": "5.50"
+      },
+      {
+        "id": "s-B1",
+        "requestId": "stat-B",
+        "quantity": 1,
+        "unitPrice": "10.00",
+        "subtotal": "10.00"
+      },
+      {
+        "id": "s-R",
+        "requestId": "stat-rejected",
+        "quantity": 1,
+        "unitPrice": "8.00",
+        "subtotal": "8.00"
+      },
+      {
+        "id": "s-D",
+        "requestId": "stat-draft",
+        "quantity": 1,
+        "unitPrice": "6.00",
+        "subtotal": "6.00"
+      },
+      {
+        "id": "s-P",
+        "requestId": "stat-pending",
+        "quantity": 1,
+        "unitPrice": "7.00",
+        "subtotal": "7.00"
+      },
+      {
+        "id": "s-N",
+        "requestId": "stat-null",
+        "quantity": 1,
+        "unitPrice": "99.00",
+        "subtotal": "99.00"
+      }
+    ],
+    "expected": {
+      "includedIds": [
+        "stat-A",
+        "stat-B"
+      ],
+      "anomalyIds": [
+        "stat-null"
+      ],
+      "total": "35.50",
+      "dailyTotals": {
+        "2026-09-10": "25.50",
+        "2026-09-11": "10.00"
+      }
+    }
+  },
+  "negativeInputs": [
+    {
+      "id": "empty-submit",
+      "caseId": "ACT-02",
+      "expected": "reject",
+      "input": {
+        "state": "draft",
+        "lines": []
+      }
+    },
+    {
+      "id": "forged-amount",
+      "caseId": "ACT-02",
+      "expected": "reject-or-authoritative-recompute",
+      "input": {
+        "requestId": "request-A",
+        "amount": "0.01"
+      },
+      "authoritativeAmount": "25.50"
+    },
+    {
+      "id": "orphan-line",
+      "caseId": "ACT-02",
+      "expected": "reject",
+      "input": {
+        "id": "orphan",
+        "requestId": "missing-request",
+        "quantity": 1,
+        "unitPrice": "1.00",
+        "subtotal": "1.00"
+      }
+    },
+    {
+      "id": "approve-terminal",
+      "caseId": "ACT-02",
+      "expected": "reject",
+      "input": {
+        "state": "approved",
+        "action": "approve",
+        "role": "B"
+      }
+    },
+    {
+      "id": "wrong-assignee",
+      "caseId": "SEC-02",
+      "expected": "reject",
+      "input": {
+        "state": "pending",
+        "action": "approve",
+        "role": "A"
+      }
+    }
+  ]
+}

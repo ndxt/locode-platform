@@ -63,6 +63,7 @@ public class WorkspaceSyncOperation implements Serializable {
         String fileType = switch (document.getDocType()) {
             case ApplicationDocument.DOC_TYPE_REQUIREMENT -> "md";
             case ApplicationDocument.DOC_TYPE_TABLE_DESIGN -> "db";
+            case ApplicationDocument.DOC_TYPE_ONTOLOGY -> "ontology";
             default -> "document";
         };
         WorkspaceSyncOperation operation = artifact(kind, fileType, document.getDocId(), document.getDocName(),

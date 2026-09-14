@@ -2,6 +2,220 @@ import { describe, expect, it } from 'vitest';
 import { validatePageStaticDocument } from './static-validation';
 import type { PageSchema } from '../../types';
 
+describe('generated page contract mistakes', () => {
+  it('rejects ignored node text and invented actions in callbacks', () => {
+    const result = validatePageStaticDocument({
+      id: 'query-page',
+      name: 'Query',
+      body: { component: 'Button', id: 'search', text: '查询' },
+      methods: {
+        query: {
+          body: [
+            {
+              type: 'callGateway',
+              gatewayFileId: 'query-api',
+              method: 'GET',
+              onError: [{ type: 'message.error', content: '失败' }],
+              onFinally: [{ type: 'form.resetFields', componentId: 'search-form' }],
+            },
+          ],
+        },
+      },
+    });
+    expect(result.ok).toBe(false);
+    expect(result.issues.map((issue) => issue.ruleId)).toEqual(
+      expect.arrayContaining(['node-text-unsupported', 'action-alias-unsupported']),
+    );
+    expect(
+      result.issues.filter((issue) => issue.ruleId === 'action-alias-unsupported'),
+    ).toHaveLength(2);
+  });
+
+  it('accepts children, component text props and platform actions', () => {
+    const result = validatePageStaticDocument(
+      {
+        id: 'query-page',
+        name: 'Query',
+        body: {
+          component: 'Button',
+          id: 'search',
+          children: '查询',
+          props: { text: 'component-specific' },
+          events: { onClick: [{ type: 'message', level: 'info', content: '就绪' }] },
+        },
+        methods: { reset: { body: [{ type: 'resetForm', formRef: 'search-form' }] } },
+      },
+      { checks: ['schema'] },
+    );
+    expect(result.issues).toEqual([]);
+  });
+});
+
+describe('node visibility directives', () => {
+  const page = (render: Record<string, unknown>) => ({
+    id: 'list',
+    name: 'List',
+    body: { id: 'table', component: 'Table', props: { columns: [{ key: 'actions', render }] } },
+  });
+  it('rejects the ignored visible field in a table row action', () => {
+    const result = validatePageStaticDocument(
+      page({ id: 'submit', component: 'Button', visible: "{{ record.reviewState === 'draft' }}" }),
+      { checks: ['schema'] },
+    );
+    expect(result.ok).toBe(false);
+    expect(result.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          ruleId: 'node-visible-unsupported',
+          nodeId: 'submit',
+        }),
+      ]),
+    );
+  });
+  it('preserves if/show directives and component props.visible', () => {
+    const result = validatePageStaticDocument(
+      page({
+        id: 'submit',
+        component: 'Button',
+        if: false,
+        show: false,
+        props: { visible: false },
+      }),
+      { checks: ['schema'] },
+    );
+    expect(result.ok).toBe(true);
+  });
+});
+
+describe('page method shape', () => {
+  const page = { id: 'form', name: 'Form', body: { id: 'root', component: 'Container' } };
+  it.each([[], null, { save: [] }, { save: {} }, { save: { body: {} } }])(
+    'rejects malformed methods without silently passing static validation: %j',
+    (methods) => {
+      const result = validatePageStaticDocument({ ...page, methods }, { checks: ['schema'] });
+      expect(result.ok).toBe(false);
+      expect(result.issues.some((issue) => issue.ruleId.startsWith('page-method'))).toBe(true);
+    },
+  );
+  it('accepts absent methods and canonical empty action bodies', () => {
+    expect(validatePageStaticDocument(page, { checks: ['schema'] }).ok).toBe(true);
+    expect(
+      validatePageStaticDocument(
+        { ...page, methods: { save: { params: ['values'], body: [] } } },
+        { checks: ['schema'] },
+      ).ok,
+    ).toBe(true);
+  });
+});
+
+describe('page executable action contracts', () => {
+  const page = { id: 'form', name: 'Form', body: { id: 'root', component: 'Container' } };
+  it('rejects wrapped action parameters including nested callbacks', () => {
+    const result = validatePageStaticDocument(
+      {
+        ...page,
+        methods: {
+          save: {
+            body: [
+              { type: 'setState', param: { key: 'loading', value: true } },
+              { type: 'condition', if: true, then: [{ type: 'callMethod', target: 'save' }] },
+            ],
+          },
+        },
+      },
+      { checks: ['schema'] },
+    );
+    expect(result.issues.map((issue) => issue.target)).toEqual([
+      'methods.save.body[0].key',
+      'methods.save.body[0].value',
+      'methods.save.body[1].then[0].name',
+    ]);
+  });
+  it('checks event actions and rejects a node-level actionChain', () => {
+    const result = validatePageStaticDocument({
+      ...page,
+      body: {
+        id: 'save',
+        component: 'Button',
+        actionChain: [],
+        events: { onClick: [{ type: 'callMethod', methodName: 'save' }] },
+      },
+    });
+    expect(result.issues.map((issue) => issue.ruleId)).toEqual(
+      expect.arrayContaining(['event-action-chain-misplaced', 'action-parameter-missing']),
+    );
+  });
+  it('accepts explicit null/false/zero values and custom actions', () => {
+    const result = validatePageStaticDocument(
+      {
+        ...page,
+        methods: {
+          save: {
+            body: [
+              ...[null, false, 0].map((value) => ({ type: 'setState', key: 'value', value })),
+              { type: 'callMethod', name: 'save', params: {} },
+              { type: 'custom-extension' },
+            ],
+          },
+        },
+      },
+      { checks: ['schema'] },
+    );
+    expect(result.ok).toBe(true);
+  });
+  it('rejects positional method arguments that the executor ignores', () => {
+    const result = validatePageStaticDocument(
+      {
+        ...page,
+        methods: {
+          search: { body: [{ type: 'callMethod', name: 'query', args: ['{{ event }}'] }] },
+        },
+      },
+      { checks: ['schema'] },
+    );
+    expect(result.issues).toContainEqual(
+      expect.objectContaining({
+        ruleId: 'method-args-unsupported',
+        target: 'methods.search.body[0].args',
+      }),
+    );
+  });
+});
+
+describe('form submit validation', () => {
+  const check = (htmlType: string, clickMethod: string) =>
+    validatePageStaticDocument(
+      {
+        id: 'form-page',
+        name: 'Form',
+        body: {
+          component: 'Form',
+          events: {
+            onFinish: [{ type: 'callMethod', name: 'save', params: { values: '{{ event }}' } }],
+          },
+          children: [
+            {
+              component: 'Button',
+              props: { htmlType },
+              events: { onClick: [{ type: 'callMethod', name: clickMethod }] },
+            },
+          ],
+        },
+      },
+      { checks: ['forms'] },
+    );
+
+  it('rejects the same save method before and after form validation', () => {
+    expect(check('submit', 'save').issues.map((issue) => issue.ruleId)).toEqual([
+      'form-submit-method-duplicated',
+    ]);
+  });
+  it('preserves ordinary buttons and unrelated submit click actions', () => {
+    expect(check('button', 'save').ok).toBe(true);
+    expect(check('submit', 'trackClick').ok).toBe(true);
+  });
+});
+
 const validListPage: PageSchema = {
   id: 'page-list',
   name: '采购批次列表',
@@ -30,8 +244,8 @@ const validListPage: PageSchema = {
         onFinish: [
           {
             type: 'callMethod',
-            methodName: 'query',
-            args: [{ __type__: 'variable', value: 'event' }],
+            name: 'query',
+            params: { filters: { __type__: 'variable', value: 'event' } },
           },
         ],
       },
@@ -63,14 +277,14 @@ const validListPage: PageSchema = {
         onChange: [
           {
             type: 'callMethod',
-            methodName: 'query',
-            args: [
-              {
+            name: 'query',
+            params: {
+              filters: {
                 __type__: 'expression',
                 value:
                   '({ pageNo: event[0]?.current, pageSize: event[0]?.pageSize, sortField: event[2]?.field, sortOrder: event[2]?.order })',
               },
-            ],
+            },
           },
         ],
       },

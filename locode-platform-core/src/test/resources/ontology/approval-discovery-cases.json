@@ -1,0 +1,82 @@
+[
+  {
+    "name": "办件对象发现",
+    "keyword": "办件",
+    "objects": [
+      "approvalCase"
+    ],
+    "actions": [
+      "approval.list"
+    ],
+    "roles": [
+      "ontology-pilot-reader"
+    ]
+  },
+  {
+    "name": "申请资料发现",
+    "keyword": "申请资料",
+    "objects": [
+      "applicationDetail"
+    ],
+    "actions": [],
+    "roles": [
+      "ontology-pilot-reader"
+    ]
+  },
+  {
+    "name": "查询动作发现",
+    "keyword": "查询",
+    "objects": [],
+    "actions": [
+      "approval.list"
+    ],
+    "roles": [
+      "ontology-pilot-reader"
+    ]
+  },
+  {
+    "name": "保存动作不开放",
+    "keyword": "保存",
+    "objects": [],
+    "actions": [],
+    "roles": [
+      "ontology-pilot-reader"
+    ]
+  },
+  {
+    "name": "发起动作不开放",
+    "keyword": "发起",
+    "objects": [],
+    "actions": [],
+    "roles": [
+      "ontology-pilot-reader"
+    ]
+  },
+  {
+    "name": "提交动作不开放",
+    "keyword": "提交",
+    "objects": [],
+    "actions": [],
+    "roles": [
+      "ontology-pilot-reader"
+    ]
+  },
+  {
+    "name": "未知业务不猜测",
+    "keyword": "报销费用",
+    "objects": [],
+    "actions": [],
+    "roles": [
+      "ontology-pilot-reader"
+    ]
+  },
+  {
+    "name": "未授权角色不可见",
+    "keyword": "办件",
+    "objects": [],
+    "actions": [],
+    "roles": [
+      "unrelated-role"
+    ]
+  }
+]

@@ -15,6 +15,7 @@ export type FileType =
   | 'dict'
   | 'menu'
   | 'md'
+  | 'ontology'
   | 'document'
   | 'react-page'
   | 'react-page-module';
@@ -28,6 +29,7 @@ export const FILE_TYPE_EXTENSIONS: Record<FileType, string> = {
   dict: '.dict.json',
   menu: '.menu.json',
   md: '.md',
+  ontology: '.ontology.json',
   document: '.document.json',
   'react-page': '.page.tsx',
   'react-page-module': '.tsx',

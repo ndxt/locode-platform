@@ -1,0 +1,53 @@
+type Entry = Record<string, unknown>;
+const entries = (value: unknown): Entry[] =>
+  Array.isArray(value) &&
+  value.every((item) => Boolean(item) && typeof item === 'object' && !Array.isArray(item))
+    ? value
+    : [];
+const starts = (path: string, prefix: string) =>
+  path === prefix || path.startsWith(`${prefix}.`) || path.startsWith(`${prefix}[`);
+
+/** Resolve merged indexes/semantic paths to local form indexes; never guess across groups or duplicate IDs. */
+export function diagnosticTarget(path: string, merged: Entry, local: Entry): string | undefined {
+  // Source/Schema validators emit root-qualified JSON paths.
+  if (path.startsWith('$.')) path = path.slice(2);
+  for (const collection of ['objects', 'links']) {
+    const all = entries(merged[collection]);
+    const localItems = entries(local[collection]);
+    const matches = all.flatMap((item, index) => {
+      if (typeof item.id !== 'string') return [];
+      const prefix = [`${collection}[${index}]`, `${collection}.${item.id}`].find((prefix) =>
+        starts(path, prefix),
+      );
+      return prefix ? [{ item, prefix }] : [];
+    });
+    if (matches.length !== 1) continue;
+    const { item, prefix } = matches[0]!;
+    const localMatches = localItems
+      .map((entry, index) => ({ entry, index }))
+      .filter(({ entry }) => entry.id === item.id);
+    if (all.filter((entry) => entry.id === item.id).length !== 1 || localMatches.length !== 1)
+      return undefined;
+    const localMatch = localMatches[0]!;
+    const target = `${collection}:${localMatch.index}`;
+    if (collection !== 'objects' || !starts(path, `${prefix}.properties`)) return target;
+    const properties = entries(item.properties);
+    const selected = properties.filter((property, index) =>
+      [`${prefix}.properties[${index}]`, `${prefix}.properties.${property.id}`].some((prefix) =>
+        starts(path, prefix),
+      ),
+    );
+    if (
+      selected.length !== 1 ||
+      properties.filter((property) => property.id === selected[0]!.id).length !== 1
+    )
+      return undefined;
+    const localProperties = entries(localMatch.entry.properties)
+      .map((property, index) => ({ property, index }))
+      .filter(({ property }) => property.id === selected[0]!.id);
+    return localProperties.length === 1
+      ? `${target}:properties:${localProperties[0]!.index}`
+      : undefined;
+  }
+  return undefined;
+}

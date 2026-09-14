@@ -61,4 +61,8 @@ public class LoginInfo implements Serializable {
     @Column(name = "TOP_UNIT")
     @Schema(title = "登录租户")
     private String topUnit;
+
+    public boolean getAutoLogin(){
+        return autoLogin != null && autoLogin;
+    }
 }

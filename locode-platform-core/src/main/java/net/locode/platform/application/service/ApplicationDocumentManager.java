@@ -9,8 +9,7 @@ import java.util.List;
 /**
  * 应用设计文档管理：需求描述、ER 设计、工作区状态、应用地图、测试统计等
  * 设计期大字段内容的统一读写与并发控制。
- * 文档身份为确定性主键 MD5(APPLICATION_ID/MODULE_ID/DOC_TYPE/DOC_NAME)，
- * 同一身份写入即幂等更新；DOC_NAME 可变更，仅作展示用途。
+ * 普通文档使用稳定 UUID，系统单例使用应用级确定性主键；名称与目录不参与身份。
  */
 public interface ApplicationDocumentManager {
 
@@ -81,6 +80,11 @@ public interface ApplicationDocumentManager {
     List<ApplicationDocument> listApplicationDocuments(String applicationId);
 
     List<ApplicationDocument> listApplicationDocumentsWithContent(String applicationId);
+
+    /**
+     * 应用下某类型的全部非回收文档正文；键为 DOC_ID，moduleId 不参与筛选。
+     */
+    java.util.Map<String, JSONObject> listDocumentJsons(String applicationId, String moduleId, String docType);
 
     /**
      * insert-or-lock-update 并发通道：对确定性主键先 SELECT ... FOR UPDATE，

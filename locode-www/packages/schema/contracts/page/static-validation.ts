@@ -1,4 +1,5 @@
 import { getBuiltinContractForSurface } from '../index';
+import { getActionContract } from '../action-contracts';
 import { getContractPropEntries, type ContractProp } from '../../types/contract';
 import type { ActionChain } from '../../types/action';
 import type { SchemaNode } from '../../types/node';
@@ -133,10 +134,13 @@ export function collectPageStaticNodes(document: unknown): PageStaticNodeRef[] {
         walk(slotValue, `${path}.slots.${slotName}`);
       }
     }
-    if (Array.isArray(node.columns)) {
-      node.columns.forEach((column, index) => {
-        walk(column.render, `${path}.columns[${index}].render`);
-        walk(column.editRender, `${path}.columns[${index}].editRender`);
+    const columns = node.columns?.length ? node.columns : node.props?.columns;
+    const columnsPath = node.columns?.length ? `${path}.columns` : `${path}.props.columns`;
+    if (Array.isArray(columns)) {
+      columns.forEach((column, index) => {
+        if (!isRecord(column)) return;
+        walk(column.render, `${columnsPath}[${index}].render`);
+        walk(column.editRender, `${columnsPath}[${index}].editRender`);
       });
     }
     if (isRecord(node.errorBoundary)) {
@@ -185,8 +189,50 @@ function validateSchema(
     });
   }
 
+  if (document.methods !== undefined) {
+    if (!isRecord(document.methods)) {
+      addIssue(issues, {
+        ruleId: 'page-methods-invalid',
+        category: 'schema',
+        target: 'methods',
+        message: '页面 methods 必须是按方法名组织的对象',
+      });
+    } else {
+      for (const [name, method] of Object.entries(document.methods)) {
+        if (!isRecord(method) || !Array.isArray(method.body)) {
+          addIssue(issues, {
+            ruleId: 'page-method-body-invalid',
+            category: 'schema',
+            target: `methods.${name}.body`,
+            message: `方法 ${name} 必须使用 { params?, body: ActionChain }，其中 body 为动作数组，不能直接把方法定义为数组`,
+          });
+        }
+      }
+    }
+  }
+
   const idToPath = new Map<string, string>();
   for (const { node, path } of nodes) {
+    if (Object.prototype.hasOwnProperty.call(node, 'text')) {
+      addIssue(issues, {
+        ruleId: 'node-text-unsupported',
+        category: 'schema',
+        message: '节点顶层 text 不会渲染；按钮等文本内容使用 children，组件属性放入 props',
+        target: `${path}.text`,
+        nodeId: node.id,
+        actual: node.text,
+      });
+    }
+    if (Object.prototype.hasOwnProperty.call(node, 'visible')) {
+      addIssue(issues, {
+        ruleId: 'node-visible-unsupported',
+        category: 'schema',
+        message: '节点 visible 不控制显示；条件渲染使用 if，保留挂载的显隐使用 show',
+        target: `${path}.visible`,
+        nodeId: node.id,
+        actual: node.visible,
+      });
+    }
     if (!node.id) continue;
     const previous = idToPath.get(node.id);
     if (previous) {
@@ -323,6 +369,15 @@ function validateContractEnum(
 
 function validateEvents(issues: PageStaticIssue[], nodes: PageStaticNodeRef[]): void {
   for (const { node, path } of nodes) {
+    if ('actionChain' in node) {
+      addIssue(issues, {
+        ruleId: 'event-action-chain-misplaced',
+        category: 'events',
+        message: '节点动作必须放在 events 的具体事件中，节点 actionChain 不会执行',
+        target: `${path}.actionChain`,
+        nodeId: node.id,
+      });
+    }
     for (const key of Object.keys(node.props ?? {})) {
       if (/^on[A-Z]/.test(key)) {
         addIssue(issues, {
@@ -343,6 +398,29 @@ function hasValueChild(node: SchemaNode): boolean {
 
 function validateForms(issues: PageStaticIssue[], nodes: PageStaticNodeRef[]): void {
   for (const { node, path } of nodes) {
+    if (node.component === 'Button' && node.props?.htmlType === 'submit') {
+      const form = nodes
+        .filter((ref) => ref.node.component === 'Form' && path.startsWith(`${ref.path}.`))
+        .sort((a, b) => b.path.length - a.path.length)[0]?.node;
+      const finishMethods = new Set(
+        (form?.events?.onFinish ?? [])
+          .filter((action) => action.type === 'callMethod')
+          .map((action) => action.name),
+      );
+      if (
+        node.events?.onClick?.some(
+          (action) => action.type === 'callMethod' && finishMethods.has(action.name),
+        )
+      ) {
+        addIssue(issues, {
+          ruleId: 'form-submit-method-duplicated',
+          category: 'forms',
+          message: '提交按钮与 Form.onFinish 重复调用同一方法；只由 onFinish 传入校验后的表单值',
+          target: `${path}.events.onClick`,
+          nodeId: node.id,
+        });
+      }
+    }
     if (node.component === 'Form.Item' && hasValueChild(node) && !node.props?.name) {
       addIssue(issues, {
         ruleId: 'form-item-name-missing',
@@ -504,6 +582,50 @@ function walkActions(
   });
 }
 
+function validateActionParameters(
+  issues: PageStaticIssue[],
+  document: Record<string, unknown>,
+): void {
+  for (const { path, actions } of collectActionChains(document)) {
+    walkActions(actions, path, (action, actionPath) => {
+      const contract = typeof action.type === 'string' ? getActionContract(action.type) : undefined;
+      if (!contract) {
+        if (
+          typeof action.type === 'string' &&
+          (/^message\.(success|info|warning|error|loading)$/.test(action.type) ||
+            action.type === 'form.resetFields')
+        ) {
+          addIssue(issues, {
+            ruleId: 'action-alias-unsupported',
+            category: 'schema',
+            message: `页面动作 ${action.type} 不可执行；提示用 message + level，重置表单用 resetForm + formRef`,
+            target: `${actionPath}.type`,
+            actual: action.type,
+          });
+        }
+        return;
+      }
+      if (action.type === 'callMethod' && Object.prototype.hasOwnProperty.call(action, 'args')) {
+        addIssue(issues, {
+          ruleId: 'method-args-unsupported',
+          category: 'schema',
+          message: 'callMethod 使用 params 对象传递具名参数，args 数组不会传入方法',
+          target: `${actionPath}.args`,
+        });
+      }
+      for (const param of Object.values(contract.params)) {
+        if (!param.required || Object.prototype.hasOwnProperty.call(action, param.name)) continue;
+        addIssue(issues, {
+          ruleId: 'action-parameter-missing',
+          category: 'schema',
+          message: `动作 ${contract.type} 缺少参数 ${param.name}，参数须直接写在动作对象中`,
+          target: `${actionPath}.${param.name}`,
+        });
+      }
+    });
+  }
+}
+
 function validateGateway(issues: PageStaticIssue[], document: Record<string, unknown>): void {
   for (const { path, actions } of collectActionChains(document)) {
     walkActions(actions, path, (action, actionPath) => {
@@ -609,7 +731,10 @@ export function validatePageStaticDocument(
   }
 
   const nodes = collectPageStaticNodes(document);
-  if (hasCheck(selected, 'schema')) validateSchema(issues, document, nodes);
+  if (hasCheck(selected, 'schema')) {
+    validateSchema(issues, document, nodes);
+    validateActionParameters(issues, document);
+  }
   if (hasCheck(selected, 'components')) validateComponents(issues, nodes);
   if (hasCheck(selected, 'events')) validateEvents(issues, nodes);
   if (hasCheck(selected, 'forms')) validateForms(issues, nodes);

@@ -1,5 +1,25 @@
 # Form Submit Recipe
 
+## Required form behavior contract
+
+Every `methods[name]` is an object with `params` and an array `body`, never a bare action array.
+Put interactions in `node.events`; `node.actionChain` and `props.onClick` are not event bindings.
+Use Form `events.onFinish` with `{ "type":"callMethod", "name":"save", "params":{"values":"{{ event }}"} }`.
+Define `methods.save` as `{ "params":["values"], "body":[...] }`; read submitted values from
+`params.values`, not invented `mainForm.values` or unsynchronized row metadata.
+The submit Button belongs inside the Form and uses `props.htmlType:"submit"`.
+Bind the save method only to Form `events.onFinish`, not also to the submit Button's
+`events.onClick`: the click happens before form validation and has no submitted values.
+Test invalid input produces no request and one valid submission produces exactly one request.
+
+Canonical actions: `setState` uses `key`/`value`; `callMethod` uses `name`/`params`;
+`message` uses `level`/`content`; `condition` uses `if`/`then`/`else`.
+`callGateway` uses the real `gatewayFileId`, `method` and `data`, with `onSuccess`, `onError`,
+`onFinally`. Read `response` inside onSuccess and `error` inside onError. Use `throw` to stop a
+failed chain. Do not invent generic action `param`, `target`, `children` wrappers.
+Whitelist actual API fields. For editable rows use the keyed Form values and current row order
+described in editable-detail-table; never submit removed rows or client-only keys.
+
 Use this for a reusable add/edit form page embedded by `Model` or opened by route navigation.
 Replace `userCode` with the real metadata primary key `propertyName`; use `id` only when the
 primary key is actually named `id`.

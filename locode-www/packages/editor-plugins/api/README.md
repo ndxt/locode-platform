@@ -2,6 +2,8 @@
 
 `@shenbi/editor-plugin-api` 是插件平台唯一的协议来源。任何插件接入、宿主接线、贡献点定义，都应以这个包为准。
 
+JSON renderer 的 `CanvasRendererDocumentContext` 可选提供 `getHistorySnapshot` / `setHistorySnapshot`，快照为字符串正文的 current/undoStack/redoStack。宿主将其托管到现有打开标签的 TabManager；renderer 只恢复与当前正文匹配的快照。关闭标签后丢弃，外部内容替换重置；没有这些方法的宿主保持原有单次挂载历史，不要求插件自建全局缓存。
+
 ## 这个包负责什么
 
 - `PluginContext`
@@ -34,6 +36,8 @@
 `workspace / persistence / filesystem` 仍然存在于 `PluginContext`，但它们属于宿主桥接能力，不是默认鼓励所有插件直接扩张依赖的通用服务面。当前 `filesystem` bridge 可由宿主按需兑现 `create/read/write/delete/query` 等文件能力。插件侧如果直接读取 `pluginContext.filesystem / persistence / workspace`，仓库根 `pnpm lint:plugin-context-boundaries` 会直接拦截。
 
 ## Accessor 风格
+
+在线 shell 宿主提供可选命令 `commands.execute('workspace.refreshRemote')`，无参数。成功返回 `{ refreshed: true }`，不支持远端同步或同步失败时抛错；调用方不得将空返回视为成功。该命令复用 workspace 增量同步和干净标签重载，保留脏标签，不强制覆盖工作副本。插件不应绕过命令访问私有 VFS；领域操作后仍须重新读取并校验正文及修订，命令成功不代表领域评审或发布成功。
 
 从包根导出的 `PluginContext` helper 现在只保留聚合 accessor，不再继续暴露零散字段级 helper。
 

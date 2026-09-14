@@ -12,7 +12,7 @@ import java.util.Set;
 /** 编辑器规范正文与领域持久化对象之间的离线转换。附加元数据保留未参与转换的字段。 */
 public final class WorkspaceArtifactCodec {
     private static final Set<String> PAGE_TYPES = Set.of("page", "mobile", "react-page");
-    private static final Set<String> DOCUMENT_TYPES = Set.of("md", "db", "document");
+    private static final Set<String> DOCUMENT_TYPES = Set.of("md", "db", "document", "ontology");
     private static final List<String> STRUCTURE_FIELDS = List.of("state", "params", "methods", "lifecycle", "tests");
 
     private WorkspaceArtifactCodec() { }

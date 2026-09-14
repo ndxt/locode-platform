@@ -1,4 +1,8 @@
-import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
+import {
+  defineEditorPlugin,
+  type EditorPluginManifest,
+  type PluginBackendService,
+} from '@shenbi/editor-plugin-api';
 import {
   createFilesPlugin,
   FileExplorer,
@@ -238,9 +242,22 @@ function SwaggerFileBadge() {
   );
 }
 
-function HostFileExplorer({ explorerProps }: { explorerProps: FileExplorerProps }) {
+function HostFileExplorer({
+  explorerProps,
+  backend,
+}: {
+  explorerProps: FileExplorerProps;
+  backend?: PluginBackendService | undefined;
+}) {
   const { confirm, DialogPortal } = useDialog();
-  return <FileExplorer {...explorerProps} confirmDelete={confirm} dialogPortal={DialogPortal} />;
+  return (
+    <FileExplorer
+      {...explorerProps}
+      modelBackend={backend}
+      confirmDelete={confirm}
+      dialogPortal={DialogPortal}
+    />
+  );
 }
 
 export function createFilesHostPlugin({
@@ -250,9 +267,16 @@ export function createFilesHostPlugin({
 }: CreateFilesHostPluginOptions): EditorPluginManifest {
   return createFilesPlugin({
     ...options,
-    renderPrimaryPanel: () => {
+    renderPrimaryPanel: (context) => {
       const adapter = hostAdapterRef ? hostAdapterRef.current : hostAdapter;
-      return <HostFileExplorer explorerProps={adapter.explorerProps} />;
+      const backend = context?.environment?.pluginContext?.backend;
+      return (
+        <HostFileExplorer
+          key={backend?.applicationId}
+          explorerProps={adapter.explorerProps}
+          backend={backend}
+        />
+      );
     },
   });
 }

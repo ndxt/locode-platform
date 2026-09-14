@@ -235,7 +235,8 @@ class FlowOptLogDemoTest extends DdeMysqlIntegrationTestBase {
             " OPT_PARAMS text NULL," +
             " PRIMARY KEY (LOG_ID)" +
             ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-        execSql("DELETE FROM " + LOG_TABLE);
+        // Reset identity as well: a previous interrupted run may have left this test table.
+        execSql("TRUNCATE TABLE " + LOG_TABLE);
     }
 
     private void execSql(String sql) {

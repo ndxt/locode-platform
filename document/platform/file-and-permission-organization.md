@@ -27,6 +27,7 @@
 | `flow` | `.flow.json` | 流程草稿（版本 0） |
 | `md` | `.md` | `requirement` 文档，允许空正文 |
 | `db` | `.db.json` | `tableDesign` 文档 |
+| `ontology` | `.ontology.json` | 本体模型草稿（`docType=ontology`） |
 | `document` | `.document.json` | 其他普通 JSON 文档，保留 `docType` |
 
 节点名称不需要附加上述规范扩展名。普通文档使用 UUID32 `DOC_ID`；名称可以修改，同类型可以有多份文档。`MODULE_ID` 不用于区分“项目文档”或“模块文档”，也不参与文档身份计算。
@@ -94,3 +95,7 @@
 最新完成项、尚未完成项及验证证据统一记录在 [实施进度](../ai-prompt/workspace-organization/workspace-file-organization-progress.md)，避免将设计契约误当成整体验收结论。
 
 2026-09-12 最终核对补齐草稿/发布页面 PC、移动正文查询的回收过滤。回收中的页面、API、流程须先恢复才能发布；页面草稿预览和 API 草稿调试也遵守回收状态。已回收流程不能创建新实例，已有实例仍可使用原定义；存在运行或历史实例时不能彻底删除定义。逐项完成状态和验收边界见 [交付核对](../ai-prompt/workspace-organization/workspace-file-organization-final-audit.md)。
+
+## 本体模型文件
+
+模型从“文件”栏目创建和打开，workspace 保存目录、文件名、稳定文档 ID。模块保留本体语义和权限作用域，不决定目录；改名和移动不改变分组标识。文件保存使用 workspace 并发检查，并使原设计批准失效；本体发布仍走领域校验和批准流程。详见 [模型接入方案](../model-design/ontology-workspace-integration.md)。需求开发和表结构设计统一到文件是后续方向，本次未整合。

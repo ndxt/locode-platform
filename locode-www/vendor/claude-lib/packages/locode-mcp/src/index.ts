@@ -225,3 +225,6 @@ export type {
   LocodeModuleInfo,
   LocodeStageResult,
 } from './types.js';
+export { generateOntologyPageDrafts, type OntologyPageInput } from './ontologyPageDraft.js';
+export { reconcileOntologyPageDraft } from './ontologyPageReconcile.js';
+export { generateOntologyTableDrafts } from './ontologyTableDraft.js';

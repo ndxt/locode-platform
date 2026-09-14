@@ -119,6 +119,17 @@ OptNode.callParams
 
 `variable` 可以理解为 `template` 中 `=expr` 的专用写法。
 
+数组下标取属性时，变量表达式使用 `${array[0].attr}`；在 `template` 中使用 `=${array[0].attr}`，由前缀 `=` 进入表达式求值，再由 `${...}` 完整解析带下标的变量路径：
+
+```json
+{
+  "byVariable": {"__type__": "variable", "value": "${array[0].attr}"},
+  "byTemplate": {"__type__": "template", "value": "=${array[0].attr}"}
+}
+```
+
+这两种写法均返回属性原值，不能将第二种写法省略 `=` 后的普通字符串插值视为同一条求值路径。本体生成切片的 `OilOutboundSubmitProjectionTest` 同时验证了这两种取值方式。
+
 ### 3.4 variable-template
 
 `__type__: "variable-template"` 先把 `value` 当表达式求值，再把求得的对象继续交给 `JSONTransformer` 转换。

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const LOCODE_ID_PATTERN = /^(?:[0-9a-f]{12}|[0-9a-f]{8})$/;
+const LOCODE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const HTTP_METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE', 'PATCH']);
 const TIMELINE_TEXT_PATTERN = /动态|日志|记录|进展|审批意见|history|log|record|progress/i;
 
@@ -58,7 +58,7 @@ function readSpec(specPath) {
 function assertLocodeId(label, value) {
   if (!LOCODE_ID_PATTERN.test(value ?? '')) {
     throw new Error(
-      `${label} must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`,
+      `${label} must be a stable backend id containing only letters, digits, underscores or hyphens; generate new ids with id_generate`,
     );
   }
 }

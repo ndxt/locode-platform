@@ -1,3 +1,7 @@
+import { generateOntologyTransitionDraft, type OntologyTransitionInput } from './ontologyTransitionDraft.js';
+import { generateOntologyApprovalDraft } from './ontologyApprovalDraft.js';
+import { generateOntologyQueryDraft, generateOntologyQueryApiDraft } from './ontologyQueryDraft.js';
+import { selectOntologyGenerationCandidates, type OntologyGenerationCandidate } from './ontologyCandidateSelection.js';
 import {
   validateGatewayApiStaticDocument,
   validatePageStaticDocument,
@@ -308,6 +312,7 @@ const MCP_ACTIVITY_RETRY_MAX_MS = 30_000;
 
 export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions {
   applicationId: string;
+  moduleId?: string;
   client?: LocodeBackendClient;
   mcpClientId?: string;
   mcpClientName?: string;
@@ -390,6 +395,10 @@ export class LocodeArtifactService {
     return this.options.applicationId;
   }
 
+  get moduleId(): string | undefined {
+    return normalizeString(this.options.moduleId);
+  }
+
   async cleanupStages(): Promise<void> {
     await this.stageRepository.cleanup();
   }
@@ -439,6 +448,162 @@ export class LocodeArtifactService {
     }
   }
 
+  // ---- Ontology（本体层只读工具，M3-003；全部只读已发布版本或草稿诊断，不产生副作用）----
+
+  /** 服务端结构校验实际使用的唯一 JSON Schema */
+  async getOntologySchema(): Promise<unknown> {
+    return await this.client.request('/app/ontology/meta/schema');
+  }
+
+  /** Developer-only reviewed design input. Does not grant runtime action permissions. */
+  async listOntologyCandidates(moduleId: string, options: { offset?: number; limit?: number } = {}): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/candidates/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}`,
+      { query: options },
+    );
+  }
+
+  /** Developer-only reviewed design input. Does not grant runtime action permissions. */
+  async getOntologyGenerationContext(moduleId: string): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/draft/generation-context/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}`,
+    );
+  }
+
+  async generateReviewedOntologyTransition(
+    moduleId: string,
+    options: Parameters<typeof generateOntologyTransitionDraft>[1],
+    candidateIds: string[] = [],
+  ) {
+    return this.generateReviewedOntology(moduleId, candidateIds,
+      input => generateOntologyTransitionDraft(input, options));
+  }
+
+  async generateReviewedOntologyApproval(moduleId: string,
+    options: Parameters<typeof generateOntologyApprovalDraft>[1], candidateIds: string[] = []) {
+    return this.generateReviewedOntology(moduleId, candidateIds,
+      input => generateOntologyApprovalDraft(input, options));
+  }
+
+  async generateReviewedOntologyQuery(moduleId: string,
+    options: Parameters<typeof generateOntologyQueryDraft>[1]) {
+    return this.generateReviewedOntology(moduleId, [],
+      input => options.api ? generateOntologyQueryApiDraft(input, { ...options, ...options.api })
+        : generateOntologyQueryDraft(input, options));
+  }
+
+  private async generateReviewedOntology<T extends object>(moduleId: string, candidateIds: string[],
+    generate: (input: OntologyTransitionInput) => T) {
+    if (candidateIds.length > 20 || new Set(candidateIds).size !== candidateIds.length ||
+        candidateIds.some(id => !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(id)))
+      throw new Error('Select at most 20 distinct valid candidate IDs');
+    const raw = await this.getOntologyGenerationContext(moduleId);
+    if (!raw || typeof raw !== 'object') throw new Error('Missing reviewed design context');
+    const context = raw as Record<string, unknown>;
+    const definition = context.definition as OntologyTransitionInput & {
+      'x-design-review'?: { status?: string; reviewId?: string; contentHash?: string };
+    };
+    const review = definition?.['x-design-review'];
+    if (context.kind !== 'reviewed-design-generation-context' || context.runnable !== false ||
+        review?.status !== 'approved' || !review.reviewId || !review.contentHash ||
+        context.contentHash !== review.contentHash) {
+      throw new Error('Current design approval is required before generating a transition');
+    }
+    const candidates = await Promise.all(candidateIds.map(async id =>
+      await this.client.request(
+        `/app/ontology/candidates/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}/${encodeURIComponent(id)}`,
+      ) as OntologyGenerationCandidate));
+    if (candidates.some((candidate, i) => !candidate || candidate.candidateId !== candidateIds[i]))
+      throw new Error('Candidate response identity does not match the requested selection');
+    const selection = selectOntologyGenerationCandidates(definition, candidates);
+    const fragment = generate(selection.input);
+    // These reads are not an atomic snapshot. Reject changes observed during generation;
+    // publication must independently revalidate these receipts and storage bindings.
+    const latest = await this.getOntologyGenerationContext(moduleId) as Record<string, any>;
+    const revisionKey = (value: unknown) => JSON.stringify(
+      Object.entries((value ?? {}) as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)),
+    );
+    if (latest?.contentHash !== context.contentHash ||
+        latest?.definition?.['x-design-review']?.reviewId !== review.reviewId ||
+        latest?.definition?.['x-design-review']?.status !== 'approved' ||
+        revisionKey(latest?.draftRevisions) !== revisionKey(context.draftRevisions)) {
+      throw new Error('Design changed during generation; reload and regenerate');
+    }
+    for (const evidence of selection.candidateEvidence) {
+      const current = await this.client.request(
+        `/app/ontology/candidates/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}/${encodeURIComponent(evidence.candidateId)}`,
+      ) as OntologyGenerationCandidate;
+      if (!current || current.candidateId !== evidence.candidateId || current.revision !== evidence.revision ||
+          current.contentHash !== evidence.contentHash || current.status !== 'accepted') {
+        throw new Error('Candidate changed during generation; reload and regenerate');
+      }
+    }
+    return {
+      ...fragment,
+      candidateEvidence: selection.candidateEvidence,
+      designReviewId: review.reviewId,
+      designContentHash: context.contentHash,
+      draftRevisions: context.draftRevisions,
+    };
+  }
+
+  /** 当前应用模块内最新已发布本体，用于解析存储 ontologyId 与版本 */
+  async getOntologyScope(
+    moduleId: string,
+    options: { offset?: number; limit?: number } = {},
+  ): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/context/scope/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}`,
+      { query: options },
+    );
+  }
+
+  /** 本体紧凑摘要（对象/动作），供 AI 意图检索 */
+  async getOntologySummary(
+    ontologyId: string,
+    options: { keyword?: string; limit?: number; offset?: number } = {},
+  ): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/context/summary/${encodeURIComponent(ontologyId)}`,
+      { query: options },
+    );
+  }
+
+  /** 对象详情上下文（属性 hide 除外、关系、动作、生命周期） */
+  async getOntologyObjectFull(ontologyId: string, objectId: string): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/context/full/${encodeURIComponent(ontologyId)}/${encodeURIComponent(objectId)}`,
+    );
+  }
+
+  /** 对象一跳关系邻域 */
+  async getOntologyNeighborhood(
+    ontologyId: string,
+    objectId: string,
+    options: { depth?: number; limit?: number } = {},
+  ): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/context/neighborhood/${encodeURIComponent(ontologyId)}/${encodeURIComponent(objectId)}`,
+      { query: options },
+    );
+  }
+
+  /** 校验模块合并草稿，返回 ONT-* 诊断列表（error→warning→info） */
+  async validateOntologyDraft(applicationId: string, moduleId: string): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/draft/validate/${encodeURIComponent(applicationId)}/${encodeURIComponent(moduleId)}`,
+      { method: 'POST' },
+    );
+  }
+
+  /** 漂移检测：来源工件变更的 stale/broken 诊断（只诊断不修改） */
+  async detectOntologyDrift(applicationId: string, moduleId: string): Promise<unknown> {
+    return await this.client.request(
+      `/app/ontology/draft/drift/${encodeURIComponent(applicationId)}/${encodeURIComponent(moduleId)}`,
+      { method: 'POST' },
+    );
+  }
+
   private async loadApplicationContext(): Promise<LocodeApplicationContext> {
     const [application, modules, applicationMap] = await Promise.all([
       this.getApplicationInfo(),
@@ -461,7 +626,9 @@ export class LocodeArtifactService {
     ]);
     const artifacts = await this.listArtifacts(modules, application);
     const manifest = loadManifest();
-    const clientKind = normalizeString(process.env.LOCODE_MCP_CLIENT_KIND);
+    const clientKind = normalizeString(
+      typeof process === 'undefined' ? undefined : process.env.LOCODE_MCP_CLIENT_KIND,
+    );
     const nativeInstallation =
       clientKind && ['codex', 'opencode', 'claude-code'].includes(clientKind)
         ? await inspectInstallation({ client: clientKind }).catch(() => undefined)
@@ -479,6 +646,7 @@ export class LocodeArtifactService {
         'locode-flow',
         'locode-menu',
         'locode-mobile',
+        'locode-ontology',
         'locode-page',
         'locode-page-theme',
         'locode-react-page',
@@ -1023,7 +1191,9 @@ export class LocodeArtifactService {
     const referencedArtifacts = !issues.some((issue) => issue.severity === 'error')
       ? await this.readReferencedArtifacts(artifacts)
       : [];
-    issues.push(...validateGatewayArtifactReferences(artifacts, referencedArtifacts));
+    if (!issues.some((issue) => issue.severity === 'error')) {
+      issues.push(...validateGatewayArtifactReferences(artifacts, referencedArtifacts));
+    }
     if (
       !issues.some((issue) => issue.severity === 'error') &&
       this.applicationId !== '__validation__'
@@ -1053,12 +1223,14 @@ export class LocodeArtifactService {
     const context = !issues.some((issue) => issue.severity === 'error')
       ? await this.getContext().catch(() => undefined)
       : undefined;
-    issues.push(
-      ...validateGatewayArtifactReferences(artifacts, [
-        ...(context?.artifacts ?? []),
-        ...referencedArtifacts,
-      ]),
-    );
+    if (!issues.some((issue) => issue.severity === 'error')) {
+      issues.push(
+        ...validateGatewayArtifactReferences(artifacts, [
+          ...(context?.artifacts ?? []),
+          ...referencedArtifacts,
+        ]),
+      );
+    }
     if (!issues.some((issue) => issue.severity === 'error')) {
       issues.push(...(await this.validateArtifactsAgainstApplicationMap(artifacts)));
     }
@@ -2717,9 +2889,9 @@ export class LocodeArtifactService {
     modules: LocodeModuleInfo[],
     application: LocodeApplicationInfo,
   ): Promise<LocodeArtifactRef[]> {
-    const displayPathMap = await this.readSharedFileTreeManifest(application)
-      .then((state) => buildSharedFileTreeDisplayPathMap(state.manifest.nodes))
-      .catch(() => new Map<string, string>());
+    const displayPathMap = await this.readSharedFileTreeManifest(application).then((state) =>
+      buildSharedFileTreeDisplayPathMap(state.manifest.nodes),
+    );
     const [pages, apis, flows, documents] = await Promise.all([
       this.fetchAllRows('/page/info/draft/query', { applicationId: this.applicationId }),
       this.fetchAllRows('/dde/info/draft/query', { applicationId: this.applicationId }),
@@ -2734,7 +2906,9 @@ export class LocodeArtifactService {
         const fileId = firstString(row, ['docId']);
         if (!fileId) return null;
         const fileType =
-          row.docType === 'requirement' ? 'md' : row.docType === 'tableDesign' ? 'db' : 'document';
+          row.docType === 'requirement' ? 'md'
+            : row.docType === 'tableDesign' ? 'db'
+              : row.docType === 'ontology' ? 'ontology' : 'document';
         const name = firstString(row, ['docName']) ?? fileId;
         return {
           fileId,
@@ -5943,7 +6117,8 @@ function validateArtifactInput(
       !docType ||
       ['workspace', 'applicationMap', 'testStats'].includes(docType) ||
       (artifact.fileType === 'md' && docType !== 'requirement') ||
-      (artifact.fileType === 'db' && docType !== 'tableDesign')
+      (artifact.fileType === 'db' && docType !== 'tableDesign') ||
+      (artifact.fileType === 'ontology' && docType !== 'ontology')
     ) {
       issues.push({
         artifactIndex,
@@ -6195,7 +6370,7 @@ function buildSharedFileTreeDisplayPathMap(nodes: SharedFileTreeNode[]): Map<str
   const map = new Map<string, string>();
   for (const node of nodes) {
     if (node.type !== 'file') continue;
-    const parts = [...directoryNamesFor(node.parentId, directories), node.name];
+    const parts = [...directoryNamesFor(node.parentId, directories), canonicalNodeName(node)];
     const normalized = normalizeArtifactDisplayPath(parts.join('/'));
     if (!normalized?.path) continue;
     map.set(artifactKey(node.fileType, node.remoteId), normalized.path);
@@ -6289,10 +6464,13 @@ function shouldUseDefaultDirectory(
 }
 
 function isDocumentArtifact(fileType: string): boolean {
-  return fileType === 'md' || fileType === 'db' || fileType === 'document';
+  return fileType === 'md' || fileType === 'db' || fileType === 'ontology' || fileType === 'document';
 }
 function defaultDocumentType(fileType: string): string | undefined {
-  return fileType === 'md' ? 'requirement' : fileType === 'db' ? 'tableDesign' : undefined;
+  if (fileType === 'md') return 'requirement';
+  if (fileType === 'db') return 'tableDesign';
+  if (fileType === 'ontology') return 'ontology';
+  return undefined;
 }
 
 function artifactFileName(name: string, fileType: LocodeArtifactType): string {
@@ -6458,6 +6636,7 @@ function isArtifactFileType(value: unknown): value is LocodeArtifactType {
     value === 'flow' ||
     value === 'md' ||
     value === 'db' ||
+    value === 'ontology' ||
     value === 'document' ||
     value === REACT_PAGE_FILE_TYPE
   );

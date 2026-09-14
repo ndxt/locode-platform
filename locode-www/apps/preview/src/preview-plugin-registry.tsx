@@ -34,6 +34,7 @@ import {
 } from '@local/claude-code-agent-web';
 import { createAppSettingsPlugin } from '@shenbi/editor-plugin-app-settings';
 import { createApplicationMapPlugin } from '@shenbi/editor-plugin-application-map';
+import { createOntologyStudioPlugin } from '@shenbi/editor-plugin-ontology';
 import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
 import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './preview-types';
 import '../../../vendor/claude-lib/packages/web-ui/src/styles.css';
@@ -466,6 +467,19 @@ function createGitLabSyncManifest(context: PreviewPluginFactoryContext) {
   });
 }
 
+export function buildPreviewLocodeAgentContext(context: PreviewPluginFactoryContext) {
+  return {
+    applicationId:
+      context.locode?.applicationId ??
+      context.project.activeProjectConfig?.applicationId ??
+      context.project.activeProjectId ??
+      undefined,
+    moduleId: context.locode?.moduleId,
+    topUnit: context.locode?.topUnit,
+    userCode: context.locode?.userCode,
+  };
+}
+
 function createLocodeAgentManifest(context: PreviewPluginFactoryContext) {
   return createLocodeAgentPlugin({
     vfs: context.vfs,
@@ -474,15 +488,7 @@ function createLocodeAgentManifest(context: PreviewPluginFactoryContext) {
       context.project.activeProjectConfig?.vfsProjectId ??
       context.locode?.applicationId,
     getProjectName: () => context.project.activeProjectConfig?.projectName,
-    getLocodeContext: () => ({
-      applicationId:
-        context.locode?.applicationId ??
-        context.project.activeProjectConfig?.applicationId ??
-        context.project.activeProjectId ??
-        undefined,
-      topUnit: context.locode?.topUnit,
-      userCode: context.locode?.userCode,
-    }),
+    getLocodeContext: () => buildPreviewLocodeAgentContext(context),
     getActiveFile: () => {
       const activeTabId = context.workspace.tabSnapshot.activeTabId;
       const tab = context.workspace.tabSnapshot.tabs.find((item) => item.fileId === activeTabId);
@@ -644,6 +650,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
       createApplicationMapPlugin({
         applicationName: context.project.activeProjectConfig?.projectName,
       }),
+  },
+  {
+    id: 'shenbi.plugin.ontology-studio',
+    order: 56.46,
+    when: (context) => context.featureFlags.shellMode,
+    create: () => createOntologyStudioPlugin(),
   },
   {
     id: 'shenbi.plugin.dictionary',

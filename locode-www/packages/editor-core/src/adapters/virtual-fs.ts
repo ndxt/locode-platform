@@ -88,7 +88,10 @@ export interface SharedFileTreeInspectionResult {
   manifestUpdatedAt?: string | undefined;
 }
 
-export type RecycleFileType = Extract<FileType, 'page' | 'api' | 'flow' | 'md' | 'db' | 'document'>;
+export type RecycleFileType = Extract<
+  FileType,
+  'page' | 'api' | 'flow' | 'md' | 'db' | 'ontology' | 'document'
+>;
 
 export interface RecycleFileTarget {
   id: string;

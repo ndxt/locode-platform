@@ -1,141 +1,125 @@
 # Editable Detail Table Recipe
 
-Use this when a form page contains add/remove detail rows, line items, child-table rows, or an
-editable Table inside the same AntD `Form`.
+Use for add/remove line items inside an AntD Form. Form owns editable values; state owns
+row identity, order and verified metadata. Never submit unsynchronized state as user input.
 
-## Data shape
+## Stable row identity
 
-- Keep row metadata in state, for example `state.details`: selected type id/name, remaining count,
-  and any backend fields needed for submit.
-- Let AntD Form collect editable cell values through named `Form.Item` fields.
-- Submit from `params.values.details`, then merge each submitted value with the matching
-  `state.details[index]` metadata.
+Keep a non-numeric, client-only key on each row. Use it for both Table.rowKey and the
+Form.Item name path. Do not use the display index: deleting/reordering rows must not rename
+surviving fields. Set preserve:false and do not bind the child input's value separately.
+Keep Form initialValues fixed; do not rebuild it from row metadata after each change.
 
-Typical row state:
-
-```json
-{
-  "blankCertType": "TYPE_A",
-  "blankCertTypeName": "类型A",
-  "remainingNum": 10,
-  "applyBlankCertNum": null
-}
-```
-
-## Add row selector
-
-Normalize backend options before rendering Select options. Option `value` must be a primitive.
+The following fragments form one recipe. Replace itemId/quantity and validation rules with
+actual model/API fields. The example quantity rule is illustrative, not a business default.
 
 ```json
 {
-  "component": "Select",
-  "id": "detail-type-select",
-  "props": {
-    "placeholder": "请选择类型",
-    "options": "{{ state.typeOptions.map(function(item) { return { label: item.typeName, value: item.typeId, disabled: state.details.some(function(row) { return row.blankCertType === item.typeId; }) }; }) }}"
+  "state": {
+    "rows": { "default": [] },
+    "nextRowId": { "default": 1 }
   },
-  "events": {
-    "onChange": [
-      {
-        "type": "setState",
-        "key": "selectedType",
-        "value": "{{ event[0] }}"
-      }
-    ]
+  "methods": {
+    "addRow": {
+      "params": ["itemId"],
+      "body": [
+        { "type": "setState", "key": "rows", "value": "{{ state.rows.concat([{ rowKey: 'row_' + state.nextRowId, itemId: params.itemId }]) }}" },
+        { "type": "setState", "key": "nextRowId", "value": "{{ state.nextRowId + 1 }}" }
+      ]
+    },
+    "removeRow": {
+      "params": ["rowKey"],
+      "body": [
+        { "type": "setState", "key": "rows", "value": "{{ state.rows.filter(function(row) { return row.rowKey !== params.rowKey; }) }}" }
+      ]
+    },
+    "save": {
+      "params": ["values"],
+      "body": [
+        {
+          "type": "condition",
+          "if": "{{ state.rows.length === 0 }}",
+          "then": [{ "type": "message", "level": "warning", "content": "请至少添加一条明细" }],
+          "else": [
+            {
+              "type": "callGateway",
+              "gatewayFileId": "REPLACE_WITH_VERIFIED_API_ID",
+              "method": "POST",
+              "data": {
+                "details": "{{ state.rows.map(function(row) { var values = (params.values.rowValues || {})[row.rowKey] || {}; return { itemId: row.itemId, quantity: values.quantity }; }) }}"
+              }
+            }
+          ]
+        }
+      ]
+    }
   }
 }
 ```
 
-`Select.onChange` receives `[value, option]` in ActionChain context. Do not use `event.value`.
-
-## Add row method
-
-Do not use `{ "type": "return" }`. Put the append logic in the success branch of `condition`.
+Keep save inside the condition's else branch. A message action does not stop subsequent
+sibling actions. Use an actual verified API ID and its request/response contract; do not
+publish the placeholder. Whitelist request fields; omit rowKey and removed rows.
 
 ```json
 {
-  "name": "handleAddDetail",
-  "body": [
+  "id": "detail-form",
+  "component": "Form",
+  "events": {
+    "onFinish": [{ "type": "callMethod", "name": "save", "params": { "values": "{{ event }}" } }]
+  },
+  "children": [
     {
-      "type": "condition",
-      "when": "{{ !state.selectedType }}",
-      "then": [{ "type": "message", "level": "warning", "content": "请选择类型" }],
-      "else": [
-        {
-          "type": "setState",
-          "key": "details",
-          "value": "{{ state.details.concat([{ blankCertType: state.selectedType, blankCertTypeName: state.typeOptions.find(function(item) { return item.typeId === state.selectedType; }).typeName, remainingNum: state.typeOptions.find(function(item) { return item.typeId === state.selectedType; }).remainingNum, applyBlankCertNum: null }]) }}"
-        },
-        {
-          "type": "setState",
-          "key": "selectedType",
-          "value": null
-        }
-      ]
-    }
+      "id": "detail-table",
+      "component": "Table",
+      "props": {
+        "rowKey": "rowKey",
+        "dataSource": "{{ state.rows }}",
+        "pagination": false,
+        "columns": [
+          {
+            "title": "数量",
+            "key": "quantity",
+            "render": {
+              "id": "detail-quantity-field",
+              "component": "Form.Item",
+              "props": {
+                "name": ["rowValues", "{{ record.rowKey }}", "quantity"],
+                "preserve": false,
+                "rules": [{ "required": true, "message": "请输入数量" }]
+              },
+              "children": [{ "id": "detail-quantity", "component": "InputNumber" }]
+            }
+          },
+          {
+            "title": "操作",
+            "key": "operations",
+            "render": {
+              "id": "remove-detail",
+              "component": "Button",
+              "children": "删除",
+              "events": {
+                "onClick": [{ "type": "callMethod", "name": "removeRow", "params": { "rowKey": "{{ record.rowKey }}" } }]
+              }
+            }
+          }
+        ]
+      }
+    },
+    { "id": "save-details", "component": "Button", "props": { "htmlType": "submit" }, "children": "保存" }
   ]
 }
 ```
 
-## Editable quantity column
+Call addRow from the actual item selector or add button with verified metadata. Select.onChange
+provides event[0] as its value. For manually entered fields, add keyed Form.Item cells and
+read each value from params.values.rowValues; do not copy it from state.rows.
 
-`Table.props.columns[].render` must be a SchemaNode object. The render context provides `text`,
-`record`, `item`, and `index`.
+## Verify the actual generated page
 
-```json
-{
-  "title": "领取数量",
-  "dataIndex": "applyBlankCertNum",
-  "key": "applyBlankCertNum",
-  "width": 240,
-  "render": {
-    "component": "Form.Item",
-    "id": "detail-qty-field",
-    "props": {
-      "name": ["details", "{{ index }}", "applyBlankCertNum"],
-      "initialValue": "{{ record.applyBlankCertNum }}",
-      "preserve": false,
-      "style": { "marginBottom": 0 },
-      "rules": [
-        { "required": true, "message": "请输入领取数量" },
-        {
-          "validator": "{{ function(_, value) { if (value === undefined || value === null || value === '') { return Promise.resolve(); } if (Number(value) > Number(record.remainingNum || 0)) { return Promise.reject(new Error('领取数量不能大于剩余数量')); } return Promise.resolve(); } }}"
-        }
-      ]
-    },
-    "children": [
-      {
-        "component": "InputNumber",
-        "id": "detail-qty-input",
-        "props": {
-          "min": 1,
-          "precision": 0,
-          "placeholder": "请输入",
-          "style": { "width": "100%" }
-        }
-      }
-    ]
-  }
-}
-```
-
-Do not bind the child `InputNumber.props.value` when the value is collected by `Form.Item`.
-
-## Submit merge
-
-Use the Form values for editable quantities, not only `state.details`.
-
-```json
-{
-  "type": "callGateway",
-  "gatewayFileId": "000000000000",
-  "method": "POST",
-  "data": {
-    "details": "{{ (params.values.details || []).map(function(detail, index) { var row = state.details[index] || {}; return Object.assign({}, row, detail); }) }}"
-  }
-}
-```
-
-If the page validates detail rows manually before submit, the empty check and over-limit check must
-not duplicate `Form.Item.rules` messages. Prefer Form validation for required values and keep custom
-validators focused on cross-field rules such as `value > record.remainingNum`.
+- Enter distinct A/B/C values, delete B, add D: A/C retain values, D starts empty.
+- Submit in current row order: A/C/D only, exact entered values, no rowKey or removed B.
+- Empty rows and invalid required/quantity values produce zero requests.
+- One valid submit produces exactly one request; only Form.onFinish calls save.
+- Use the API response contract for success/failure messages. Static validation alone does
+  not prove request payload or business execution correctness.

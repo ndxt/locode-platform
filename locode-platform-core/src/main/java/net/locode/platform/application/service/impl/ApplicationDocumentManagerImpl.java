@@ -24,6 +24,28 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
 
     @Autowired
     private ApplicationDocumentDao applicationDocumentDao;
+    @Autowired
+    private org.springframework.beans.factory.ObjectProvider<net.locode.platform.application.service.ApplicationDocumentWriteGuard> writeGuards;
+
+    private String guardContent(ApplicationDocument document, String content, String userCode) {
+        if (writeGuards != null) {
+            for (var guard : writeGuards) {
+                if (guard.supports(document.getDocType())) content = guard.beforeWrite(document, content, userCode);
+            }
+        }
+        return content;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, JSONObject> listDocumentJsons(String applicationId, String moduleId, String docType) {
+        Map<String, JSONObject> result = new HashMap<>();
+        for (ApplicationDocument doc : applicationDocumentDao.listDocumentsWithContent(applicationId, docType)) {
+            if (!Boolean.TRUE.equals(doc.isDeleted()) && StringUtils.isNotBlank(doc.getDocContent()))
+                result.put(doc.getDocId(), JSON.parseObject(doc.getDocContent()));
+        }
+        return result;
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -93,7 +115,7 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能变更文档所属应用或类型");
             }
             existing.setDocName(input.getDocName());
-            fillContent(existing, input.getDocContent(), userCode, DatetimeOpt.currentUtilDate());
+            fillContent(existing, guardContent(existing, input.getDocContent(), userCode), userCode, DatetimeOpt.currentUtilDate());
             applicationDocumentDao.updateDocumentContent(existing);
             return existing;
         }
@@ -102,7 +124,7 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         }
         ApplicationDocument document = newDocument(input.getDocId(), input.getApplicationId(), input.getModuleId(),
             input.getDocType(), input.getDocName());
-        fillContent(document, input.getDocContent(), userCode, DatetimeOpt.currentUtilDate());
+        fillContent(document, guardContent(document, input.getDocContent(), userCode), userCode, DatetimeOpt.currentUtilDate());
         applicationDocumentDao.saveDocument(document);
         return document;
     }
@@ -128,6 +150,8 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     public void restoreDocument(String docId) {
         ApplicationDocument document = applicationDocumentDao.getDocumentById(docId);
         if (document == null) return;
+        if (writeGuards != null) for (var guard : writeGuards)
+            if (guard.supports(document.getDocType())) guard.beforeRestore(document);
         document.setDeleted(false);
         applicationDocumentDao.updateDocumentContent(document);
     }
@@ -139,6 +163,8 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
         if (!Boolean.TRUE.equals(document.isDeleted()) || ApplicationDocument.isSingletonDocType(document.getDocType())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "仅可彻底删除回收站中的普通文档");
         }
+        if (writeGuards != null) for (var guard : writeGuards)
+            if (guard.supports(document.getDocType())) guard.beforeDelete(document);
         applicationDocumentDao.deleteDocument(docId);
     }
 
@@ -160,6 +186,9 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
             ApplicationDocument document = applicationDocumentDao.getDocumentById(docId);
             if (ApplicationDocument.isSingletonDocType(document.getDocType())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "系统单例不能删除");
+            }
+            if (writeGuards != null) {
+                for (var guard : writeGuards) if (guard.supports(document.getDocType())) guard.beforeDelete(document);
             }
             document.setDeleted(true);
             applicationDocumentDao.updateDocumentContent(document);

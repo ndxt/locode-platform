@@ -125,6 +125,7 @@ export interface PreviewPluginFactoryContext {
   vfs: VirtualFileSystemAdapter;
   locode?: {
     applicationId?: string;
+    moduleId?: string;
     topUnit?: string;
     userCode?: string;
     tenantRole?: string;

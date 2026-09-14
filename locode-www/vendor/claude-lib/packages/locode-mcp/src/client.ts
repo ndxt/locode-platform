@@ -225,6 +225,9 @@ function extractErrorMessage(payload: unknown, fallbackStatus?: number): string 
     if (typeof data?.originMessage === 'string' && data.originMessage.trim()) {
       return data.originMessage.trim();
     }
+    if (typeof data?.message === 'string' && data.message.trim()) {
+      return data.message.trim();
+    }
     if (typeof payload.message === 'string' && payload.message.trim()) {
       return payload.message.trim();
     }

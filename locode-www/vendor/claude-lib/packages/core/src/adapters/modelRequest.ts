@@ -104,7 +104,12 @@ export function resolveToolChoice(
   profile: ModelProviderProfile,
   request: ModelRequest,
 ): unknown {
-  return request.toolChoice ?? options.toolChoice ?? profile.request?.toolChoice ?? 'auto';
+  const choice = request.toolChoice ?? options.toolChoice ?? profile.request?.toolChoice ?? 'auto';
+  // Directed recovery still admits only its designated tool after the response.
+  // Do not send a provider-unsupported enum and lose that recovery to HTTP 400.
+  return choice === 'required' && profile.request?.supportsRequiredToolChoice === false
+    ? 'auto'
+    : choice;
 }
 
 export function stringValue(value: unknown): string | undefined {

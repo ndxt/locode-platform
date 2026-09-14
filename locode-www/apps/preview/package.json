@@ -39,6 +39,7 @@
     "@shenbi/editor-plugin-im": "workspace:*",
     "@shenbi/editor-plugin-issues": "workspace:*",
     "@shenbi/editor-plugin-mcp-activity": "workspace:*",
+    "@shenbi/editor-plugin-ontology": "workspace:*",
     "@shenbi/editor-plugin-page-canvas": "workspace:*",
     "@shenbi/editor-plugin-permission": "workspace:*",
     "@shenbi/editor-plugin-react-page": "workspace:*",

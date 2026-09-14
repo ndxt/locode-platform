@@ -112,3 +112,8 @@ node <skill-dir>/scripts/validate-flow-json.mjs <output-root>
 ```
 
 Report `Validation: script passed` only after the script exits successfully. In Web mode, report `Validation: manual Web check completed`.
+
+
+## Optional ontology context
+
+When the application uses an ontology, read `locode-ontology` before generating or changing business artifacts. Search published context with `ontology_summary`, then retrieve the selected object contract with `ontology_full`; preserve the returned version and respect visibility filters. Follow `skill://locode-ontology/references/context-generation.md` for the handoff. If ontology is not used, continue this skill's ordinary workflow without creating one. Definition discovery does not authorize business execution.

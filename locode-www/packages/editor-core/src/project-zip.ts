@@ -10,6 +10,7 @@ const EXPORT_FILE_TYPES = new Set<FileType>([
   'mobile',
   'api',
   'md',
+  'ontology',
   'react-page',
   'react-page-module',
 ]);
@@ -20,6 +21,7 @@ const IMPORT_EXTENSIONS: Array<[string, FileType]> = [
   [FILE_TYPE_EXTENSIONS['react-page-module'], 'react-page-module'],
   [FILE_TYPE_EXTENSIONS.api, 'api'],
   [FILE_TYPE_EXTENSIONS.md, 'md'],
+  [FILE_TYPE_EXTENSIONS.ontology, 'ontology'],
 ];
 
 export interface ProjectExportManifestFile {
@@ -146,6 +148,7 @@ function readManifest(files: Record<string, Uint8Array>): ProjectExportManifest 
             record.fileType !== 'mobile' &&
             record.fileType !== 'api' &&
             record.fileType !== 'md' &&
+            record.fileType !== 'ontology' &&
             record.fileType !== 'react-page' &&
             record.fileType !== 'react-page-module')
         ) {

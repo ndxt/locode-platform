@@ -2,7 +2,11 @@
 
 `@shenbi/editor-ui` 是编辑器宿主层。它负责壳层 UI、扩展点容器、宿主桥接和可复用的 host hooks，不应该再承载 Files / Setter / AI 的主业务实现。
 
+`@shenbi/editor-ui/json-document-editor` 提供 JSON 文档生命周期，可通过 `renderForm` 接入插件自己的表单。表单和 JSON 共用内容及 `editor-core` 的 History，保存/撤销/重做使用 `CanvasRendererDocumentContext`；插件不另建一份正文。可递增 `formActivation` 请求切入表单以定位诊断，不改变正文或撤销历史。无效 JSON 保留为宿主工作副本，但保存回调抛错，外部内容替换会重置历史。领域 Schema、业务规则及审批仍由插件和原有后台负责。
+
 ## 这个包负责什么
+
+JSON renderer 跨文件历史通过 AppShell 的 `getRendererHistory` / `setRendererHistory` 转接到 `CanvasRendererDocumentContext`，由应用现有 TabManager 保存。切回仍打开文件恢复匹配正文的历史；关闭和远端替换重新初始化。此扩展不改变页面/Gateway 自有历史，不在 editor-ui 中另建文件状态仓库。
 
 - 宿主壳层与扩展点容器：
   - `AppShell`
@@ -106,3 +110,5 @@ trace 每文件最多 500 条/8 MiB，请求日志最多 200 条/4 MiB，单条�
 ## 普通文档编辑
 
 `md` 使用 Markdown 编辑器；`document` 使用通用 JSON 编辑器，通过宿主文档上下文保存，保留未知 JSON 字段。JSON 格式错误时阻止保存，不把普通文档解释为页面或接口。具体文档类型由文件元数据 `docType` 标识。
+
+JSON 文档编辑原语通过 `@shenbi/editor-ui/json-document-editor` 导出，插件复用保存、正文替换与只读行为，不复制编辑器。

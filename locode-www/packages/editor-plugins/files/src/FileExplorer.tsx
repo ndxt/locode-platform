@@ -8,6 +8,7 @@ import type {
   WorkspaceSyncDetails,
 } from '@shenbi/editor-core';
 import { useTranslation } from '@shenbi/i18n';
+import type { PluginBackendService } from '@shenbi/editor-plugin-api';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import type { LucideIcon } from 'lucide-react';
 import {
@@ -41,6 +42,7 @@ import {
   Smartphone,
   Trash2,
   Workflow,
+  Waypoints,
 } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
@@ -50,6 +52,7 @@ export type FileExplorerOpenTrigger = 'singleClick' | 'doubleClick' | 'manual';
 export type FileExplorerTreeLoadState = 'loading' | 'ready' | 'error';
 
 export interface FileExplorerProps {
+  modelBackend?: PluginBackendService | undefined;
   tree: FSTreeNode[];
   treeLoadState?: FileExplorerTreeLoadState | undefined;
   activeFileId: string | undefined;
@@ -73,7 +76,12 @@ export interface FileExplorerProps {
   onFocusedIdChange?: ((focusedId: string | undefined) => void) | undefined;
   onSelectFile?: ((fileId: string) => void) | undefined;
   onOpenFile: (fileId: string) => void;
-  onCreateFile: (parentId: string | null, name: string, fileType: FileType) => void;
+  onCreateFile: (
+    parentId: string | null,
+    name: string,
+    fileType: FileType,
+    content?: Record<string, unknown>,
+  ) => void;
   onCreateDirectory: (parentId: string | null, name: string) => void;
   onDeleteNode: (nodeId: string) => void | Promise<void>;
   onDeleteNodes?: ((nodeIds: string[]) => void | Promise<void>) | undefined;
@@ -269,7 +277,7 @@ interface DirectoryPickerOption {
   depth: number;
 }
 
-type FileExplorerFilterType = 'all' | 'page' | 'mobile' | 'api' | 'flow' | 'md';
+type FileExplorerFilterType = 'all' | 'page' | 'mobile' | 'api' | 'flow' | 'ontology' | 'md';
 type FileExplorerSortBy = 'name' | 'type' | 'updatedAt';
 
 // ─── File type definitions ───────────────────────────────────────────────────
@@ -285,6 +293,13 @@ interface FileTypeOption {
 const HIDDEN_EXPLORER_FILE_TYPES = new Set<FileType>(['db']);
 
 const FILE_TYPE_OPTIONS: FileTypeOption[] = [
+  {
+    fileType: 'ontology',
+    labelZh: '模型',
+    labelEn: 'Model',
+    icon: Waypoints,
+    iconColor: 'text-teal-400',
+  },
   { fileType: 'page', labelZh: '页面', labelEn: 'Page', icon: FileCode, iconColor: 'text-primary' },
   {
     fileType: 'react-page',
@@ -339,7 +354,7 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
 ];
 
 const FILE_CREATION_OPTIONS = FILE_TYPE_OPTIONS.filter((option) =>
-  ['page', 'react-page', 'react-page-module', 'mobile', 'api', 'flow', 'md'].includes(
+  ['page', 'react-page', 'react-page-module', 'mobile', 'api', 'flow', 'ontology', 'md'].includes(
     option.fileType,
   ),
 );
@@ -354,6 +369,7 @@ const FILE_TYPE_ORDER: Record<string, number> = {
   db: 7,
   dict: 8,
   md: 9,
+  ontology: 10,
 };
 
 function getFileIcon(fileType?: FileType): LucideIcon {
@@ -367,6 +383,8 @@ function getFileIcon(fileType?: FileType): LucideIcon {
       return Smartphone;
     case 'api':
       return Plug;
+    case 'ontology':
+      return Waypoints;
     case 'flow':
       return Workflow;
     case 'db':
@@ -393,6 +411,8 @@ function getFileIconColorValue(fileType?: FileType, _isActive?: boolean): string
       return '#818cf8';
     case 'api':
       return '#4ade80';
+    case 'ontology':
+      return '#2dd4bf';
     case 'flow':
       return '#c084fc';
     case 'db':
@@ -419,6 +439,8 @@ function getFileTypeColor(fileType: FileType): string {
       return '#818cf8';
     case 'api':
       return '#4ade80';
+    case 'ontology':
+      return '#2dd4bf';
     case 'flow':
       return '#c084fc';
     case 'db':
@@ -717,6 +739,12 @@ function FilterSortDropdown({
             {filterType === 'flow' && <Check size={14} color="var(--color-primary)" />}
           </span>
           <span>{t('filter.flow', '流程')}</span>
+        </MenuItemBtn>
+      )}
+      {(!visibleFileTypes || visibleFileTypes.has('ontology')) && (
+        <MenuItemBtn onClick={() => setFilterType('ontology')}>
+          <span style={{ width: 14 }}>{filterType === 'ontology' && <Check size={14} />}</span>
+          <span>{t('filter.ontology', '模型')}</span>
         </MenuItemBtn>
       )}
       {(!visibleFileTypes || visibleFileTypes.has('md')) && (
@@ -1231,26 +1259,93 @@ function InlineCreateInput({
   fileType,
   onCommit,
   onCancel,
+  modelBackend,
 }: {
   depth: number;
   type: 'file' | 'directory';
   fileType?: FileType | undefined;
-  onCommit: (name: string) => void;
+  onCommit: (name: string, content?: Record<string, unknown>) => void;
   onCancel: () => void;
+  modelBackend?: PluginBackendService | undefined;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState('');
   const committedRef = useRef(false);
+  const [moduleId, setModuleId] = useState('');
+  const [modules, setModules] = useState<Array<{ moduleId: string; moduleName: string }>>([]);
+  const [moduleError, setModuleError] = useState('');
+  const [loadedBackend, setLoadedBackend] = useState<PluginBackendService>();
+  const [loadedApplication, setLoadedApplication] = useState('');
+  const [reload, setReload] = useState(0);
+  const applicationId = modelBackend?.applicationId;
+  const onlineModel = fileType === 'ontology' && Boolean(modelBackend);
+  const moduleReady =
+    !onlineModel ||
+    (loadedBackend === modelBackend &&
+      loadedApplication === applicationId &&
+      modules.some((item) => item.moduleId === moduleId));
+  const moduleNameCounts = new Map<string, number>();
+  for (const item of modules)
+    moduleNameCounts.set(item.moduleName, (moduleNameCounts.get(item.moduleName) ?? 0) + 1);
+
+  useEffect(() => {
+    if (!onlineModel || !modelBackend) return;
+    let cancelled = false;
+    setLoadedBackend(undefined);
+    setModules([]);
+    setModuleId('');
+    setModuleError('');
+    if (!applicationId) {
+      setModuleError('当前应用尚未就绪');
+      return;
+    }
+    modelBackend
+      .request<unknown>(`/app/module/list/${encodeURIComponent(applicationId)}`)
+      .then((payload) => {
+        if (cancelled) return;
+        if (!Array.isArray(payload)) throw new Error('模块列表格式不正确');
+        const list = payload.filter(
+          (item): item is { moduleId: string; moduleName: string } =>
+            item &&
+            typeof item === 'object' &&
+            item.applicationId === applicationId &&
+            typeof item.moduleId === 'string' &&
+            item.moduleId.trim() &&
+            typeof item.moduleName === 'string' &&
+            item.moduleName.trim(),
+        );
+        if (!list.length) throw new Error('当前应用没有可选择的模块');
+        if (new Set(list.map((item) => item.moduleId)).size !== list.length)
+          throw new Error('模块身份重复，请刷新后重试');
+        setModules(list);
+        setModuleId(
+          list.some((item) => item.moduleId === `${applicationId}_common`)
+            ? `${applicationId}_common`
+            : '',
+        );
+        setLoadedBackend(modelBackend);
+        setLoadedApplication(applicationId);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setModuleError(error instanceof Error ? error.message : '模块加载失败');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [onlineModel, modelBackend, applicationId, reload]);
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
 
   const commit = () => {
-    if (committedRef.current) return;
+    if (committedRef.current || !moduleReady) return;
     committedRef.current = true;
     if (value.trim()) {
-      onCommit(value.trim());
+      onCommit(
+        value.trim(),
+        fileType === 'ontology' ? { scope: { moduleId: moduleId.trim() } } : undefined,
+      );
     } else {
       onCancel();
     }
@@ -1261,7 +1356,7 @@ function InlineCreateInput({
 
   return (
     <div
-      className="relative flex h-[22px] items-center gap-[3px] px-2 text-[13px]"
+      className="relative flex flex-wrap items-center gap-[3px] px-2 text-[13px]"
       style={{ paddingLeft: `${depth * 16 + 8}px` }}
     >
       {Array.from({ length: depth }, (_, i) => (
@@ -1295,8 +1390,70 @@ function InlineCreateInput({
             onCancel();
           }
         }}
-        onBlur={commit}
+        onBlur={fileType === 'ontology' ? undefined : commit}
       />
+      {fileType === 'ontology' && (
+        <div className="flex w-full flex-col gap-1 py-1">
+          {onlineModel ? (
+            <>
+              <select
+                aria-label="模型作用域模块"
+                className="min-w-0 border rounded bg-transparent px-1"
+                disabled={loadedBackend !== modelBackend}
+                value={moduleId}
+                onChange={(event) => setModuleId(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    event.preventDefault();
+                    commit();
+                  }
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    onCancel();
+                  }
+                }}
+              >
+                <option value="" disabled>
+                  {moduleError
+                    ? '模块加载失败'
+                    : loadedBackend === modelBackend
+                      ? '请选择模块'
+                      : '正在加载模块…'}
+                </option>
+                {modules.map((item) => (
+                  <option key={item.moduleId} value={item.moduleId} title={item.moduleId}>
+                    {item.moduleName}
+                    {moduleNameCounts.get(item.moduleName)! > 1 ? `（${item.moduleId}）` : ''}
+                  </option>
+                ))}
+              </select>
+              {moduleError && (
+                <div role="alert">
+                  {moduleError}{' '}
+                  <button onClick={() => setReload((value) => value + 1)}>重试</button>
+                </div>
+              )}
+            </>
+          ) : (
+            <input
+              aria-label="模型作用域模块"
+              placeholder="离线模块 ID（留空使用通用模块）"
+              className="min-w-0 border rounded bg-transparent px-1"
+              value={moduleId}
+              onChange={(event) => setModuleId(event.target.value)}
+            />
+          )}
+          <span className="text-xs text-text-secondary">
+            每个模块一个顶层模型；目录与模块独立。
+          </span>
+          <div className="flex gap-2">
+            <button onClick={commit} disabled={!moduleReady}>
+              创建模型
+            </button>
+            <button onClick={onCancel}>取消</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -1304,6 +1461,7 @@ function InlineCreateInput({
 // ─── Tree node item ───────────────────────────────────────────────────────────
 
 interface TreeNodeItemProps {
+  modelBackend?: PluginBackendService | undefined;
   node: ExplorerTreeNode;
   depth: number;
   activeFileId: string | undefined;
@@ -1323,7 +1481,7 @@ interface TreeNodeItemProps {
   onCommitRename: (id: string, newName: string) => void;
   onCancelRename: () => void;
   onContextMenu: (event: React.MouseEvent, node: ExplorerTreeNode) => void;
-  onCommitCreate: (name: string) => void;
+  onCommitCreate: (name: string, content?: Record<string, unknown>) => void;
   onCancelCreate: () => void;
   onClickNode: (event: React.MouseEvent, node: ExplorerTreeNode) => boolean;
   dragState: DragState | null;
@@ -1339,6 +1497,7 @@ interface TreeNodeItemProps {
 }
 
 function TreeNodeItem({
+  modelBackend,
   node,
   depth,
   activeFileId,
@@ -1390,6 +1549,7 @@ function TreeNodeItem({
   const rowRef = useRef<HTMLDivElement>(null);
   const [renameValue, setRenameValue] = useState(node.name);
   const committedRef = useRef(false);
+  const [moduleId, setModuleId] = useState('');
 
   const showCreateInput = isDir && isExpanded && creating?.parentId === node.id;
 
@@ -1694,6 +1854,7 @@ function TreeNodeItem({
             node.children?.map((child) => (
               <TreeNodeItem
                 key={child.id}
+                modelBackend={modelBackend}
                 node={child}
                 depth={depth + 1}
                 activeFileId={activeFileId}
@@ -1727,6 +1888,7 @@ function TreeNodeItem({
             ))}
           {showCreateInput && (
             <InlineCreateInput
+              modelBackend={modelBackend}
               depth={depth + 1}
               type={creating.type}
               fileType={creating.fileType}
@@ -2223,6 +2385,7 @@ function ContextMenuPanel({
 // ─── Main FileExplorer ────────────────────────────────────────────────────────
 
 export function FileExplorer({
+  modelBackend,
   tree,
   treeLoadState = 'ready',
   activeFileId,
@@ -2331,6 +2494,7 @@ export function FileExplorer({
         fileType === 'mobile' ||
         fileType === 'api' ||
         fileType === 'flow' ||
+        fileType === 'ontology' ||
         fileType === 'md'
       ) {
         filterTypes.push(fileType);
@@ -2988,7 +3152,7 @@ export function FileExplorer({
   );
 
   const commitCreate = useCallback(
-    (name: string) => {
+    (name: string, content?: Record<string, unknown>) => {
       if (!creating) return;
       if (readOnly) {
         setCreating(null);
@@ -2997,7 +3161,8 @@ export function FileExplorer({
       if (creating.type === 'directory') {
         onCreateDirectory(creating.parentId, name);
       } else {
-        onCreateFile(creating.parentId, name, creating.fileType ?? 'page');
+        if (content) onCreateFile(creating.parentId, name, creating.fileType ?? 'page', content);
+        else onCreateFile(creating.parentId, name, creating.fileType ?? 'page');
       }
       setCreating(null);
     },
@@ -3569,6 +3734,7 @@ export function FileExplorer({
 
   const renderTreeRow = ({ node, depth }: { node: ExplorerTreeNode; depth: number }) => (
     <TreeNodeItem
+      modelBackend={modelBackend}
       node={node}
       depth={depth}
       activeFileId={activeFileId}
@@ -3740,6 +3906,9 @@ export function FileExplorer({
                 />
               </span>
             )}
+            {filterType === 'ontology' && (
+              <Waypoints size={14} aria-label={t('filter.ontology', '模型')} />
+            )}
             {filterType === 'md' && (
               <span
                 title={t('filter.activeMd', '当前过滤：文档')}
@@ -3846,6 +4015,7 @@ export function FileExplorer({
             )}
             {showRootCreateInput && (
               <InlineCreateInput
+                modelBackend={modelBackend}
                 depth={0}
                 type={creating.type}
                 fileType={creating.fileType}

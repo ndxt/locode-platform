@@ -15,6 +15,7 @@ import {
 
 export interface LocodeAgentContext {
   applicationId?: string | undefined;
+  moduleId?: string | undefined;
   applicationName?: string | undefined;
   topUnit?: string | undefined;
   userCode?: string | undefined;

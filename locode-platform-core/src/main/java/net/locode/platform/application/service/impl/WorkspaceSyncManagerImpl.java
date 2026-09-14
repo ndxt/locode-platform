@@ -466,7 +466,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     }
 
     private void validateFileType(String fileType) {
-        if (!Set.of("page", "mobile", "react-page", "api", "flow", "md", "db", "document").contains(fileType)) {
+        if (!Set.of("page", "mobile", "react-page", "api", "flow", "md", "db", "document", "ontology").contains(fileType)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.workspace_file_type_unsupported", fileType));
         }
@@ -1444,13 +1444,14 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     }
 
     private boolean isDocumentType(String fileType) {
-        return "md".equals(fileType) || "db".equals(fileType) || "document".equals(fileType);
+        return "md".equals(fileType) || "db".equals(fileType) || "document".equals(fileType) || "ontology".equals(fileType);
     }
 
     private void validateDocumentType(String fileType, String docType) {
         if (StringUtils.isBlank(docType) || ApplicationDocument.isSingletonDocType(docType)
                 || ("md".equals(fileType) && !"requirement".equals(docType))
-                || ("db".equals(fileType) && !"tableDesign".equals(docType))) {
+                || ("db".equals(fileType) && !"tableDesign".equals(docType))
+                || ("ontology".equals(fileType) && !"ontology".equals(docType))) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文档类型与 workspace 文件类型不匹配，系统单例不能进入文件树");
         }
     }

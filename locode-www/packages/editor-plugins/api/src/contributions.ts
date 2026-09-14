@@ -411,6 +411,13 @@ interface CanvasRendererSurfaceContext {
 }
 
 export interface CanvasRendererDocumentContext {
+  /** Open-tab history owned by the host; discarded on close or workspace change. */
+  getHistorySnapshot?:
+    | (() => { current: string; undoStack: string[]; redoStack: string[] } | undefined)
+    | undefined;
+  setHistorySnapshot?:
+    | ((snapshot: { current: string; undoStack: string[]; redoStack: string[] }) => void)
+    | undefined;
   /** Notify the host that the document's dirty state changed */
   markDirty: (dirty: boolean) => void;
   /** Return the latest renderer-owned working document. */

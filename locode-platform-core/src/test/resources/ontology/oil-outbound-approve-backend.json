@@ -1,0 +1,1213 @@
+{
+  "description": "approve（审批回写草稿）",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "start",
+      "callParams": {},
+      "position": {
+        "x": 0,
+        "y": 120
+      }
+    },
+    {
+      "id": "inputGate",
+      "type": "branch",
+      "name": "inputGate",
+      "callParams": {},
+      "position": {
+        "x": 180,
+        "y": 120
+      }
+    },
+    {
+      "id": "inputGateError",
+      "type": "results",
+      "name": "inputGateError",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "code": 701,
+          "message": "缺少业务标识或当前人员不可办理"
+        }
+      },
+      "position": {
+        "x": 360,
+        "y": 120
+      }
+    },
+    {
+      "id": "loadRecord",
+      "type": "query",
+      "name": "loadRecord",
+      "callParams": {
+        "tableId": "jtZcFDT1SZuZgXm5IBgb0Q",
+        "queryType": "get",
+        "relations": [],
+        "isAppendRequestParams": false,
+        "queryParams": {
+          "requestId": {
+            "__type__": "variable",
+            "value": "__request_body.objectKey"
+          }
+        }
+      },
+      "position": {
+        "x": 540,
+        "y": 120
+      }
+    },
+    {
+      "id": "recordGate",
+      "type": "branch",
+      "name": "recordGate",
+      "callParams": {},
+      "position": {
+        "x": 720,
+        "y": 120
+      }
+    },
+    {
+      "id": "recordGateError",
+      "type": "results",
+      "name": "recordGateError",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "code": 701,
+          "message": "业务记录不可办理或禁止自审"
+        }
+      },
+      "position": {
+        "x": 900,
+        "y": 120
+      }
+    },
+    {
+      "id": "loadNode",
+      "type": "flowQuery",
+      "name": "loadNode",
+      "callParams": {
+        "queryType": "node",
+        "queryParams": {
+          "nodeInstId": {
+            "__type__": "variable",
+            "value": "__request_body.nodeInstId"
+          }
+        },
+        "pageNo": 1,
+        "pageSize": 2,
+        "isReturnPageInfo": false
+      },
+      "position": {
+        "x": 1080,
+        "y": 120
+      }
+    },
+    {
+      "id": "nodeGate",
+      "type": "branch",
+      "name": "nodeGate",
+      "callParams": {},
+      "position": {
+        "x": 1260,
+        "y": 120
+      }
+    },
+    {
+      "id": "nodeGateError",
+      "type": "results",
+      "name": "nodeGateError",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "code": 701,
+          "message": "待办节点不存在或不匹配"
+        }
+      },
+      "position": {
+        "x": 1440,
+        "y": 120
+      }
+    },
+    {
+      "id": "loadFlow",
+      "type": "flowQuery",
+      "name": "loadFlow",
+      "callParams": {
+        "queryType": "flow",
+        "queryParams": {
+          "flowInstId": {
+            "__type__": "variable",
+            "value": "${loadNode[0].flowInstId}"
+          }
+        },
+        "pageNo": 1,
+        "pageSize": 2,
+        "isReturnPageInfo": false
+      },
+      "position": {
+        "x": 1620,
+        "y": 120
+      }
+    },
+    {
+      "id": "bindingGate",
+      "type": "branch",
+      "name": "bindingGate",
+      "callParams": {},
+      "position": {
+        "x": 1800,
+        "y": 120
+      }
+    },
+    {
+      "id": "bindingGateError",
+      "type": "results",
+      "name": "bindingGateError",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "code": 701,
+          "message": "流程与业务记录不匹配"
+        }
+      },
+      "position": {
+        "x": 1980,
+        "y": 120
+      }
+    },
+    {
+      "id": "completedGate",
+      "type": "branch",
+      "name": "completedGate",
+      "callParams": {},
+      "position": {
+        "x": 2160,
+        "y": 120
+      }
+    },
+    {
+      "id": "activeGate",
+      "type": "branch",
+      "name": "activeGate",
+      "callParams": {},
+      "position": {
+        "x": 2340,
+        "y": 120
+      }
+    },
+    {
+      "id": "activeGateError",
+      "type": "results",
+      "name": "activeGateError",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "code": 701,
+          "message": "流程状态或已有审批结论冲突"
+        }
+      },
+      "position": {
+        "x": 2520,
+        "y": 120
+      }
+    },
+    {
+      "id": "submitReview",
+      "type": "submitFlow",
+      "name": "submitReview",
+      "callParams": {
+        "nodeInstId": {
+          "__type__": "variable",
+          "value": "${loadNode[0].nodeInstId}"
+        },
+        "userCode": {
+          "__type__": "variable",
+          "value": "__session_user.userCode"
+        },
+        "approvalResult": "agree"
+      },
+      "position": {
+        "x": 2700,
+        "y": 120
+      }
+    },
+    {
+      "id": "readNode",
+      "type": "flowQuery",
+      "name": "readNode",
+      "callParams": {
+        "queryType": "node",
+        "queryParams": {
+          "nodeInstId": {
+            "__type__": "variable",
+            "value": "${loadNode[0].nodeInstId}"
+          }
+        },
+        "pageNo": 1,
+        "pageSize": 2,
+        "isReturnPageInfo": false
+      },
+      "position": {
+        "x": 2880,
+        "y": 120
+      }
+    },
+    {
+      "id": "readFlow",
+      "type": "flowQuery",
+      "name": "readFlow",
+      "callParams": {
+        "queryType": "flow",
+        "queryParams": {
+          "flowInstId": {
+            "__type__": "variable",
+            "value": "${loadNode[0].flowInstId}"
+          }
+        },
+        "pageNo": 1,
+        "pageSize": 2,
+        "isReturnPageInfo": false
+      },
+      "position": {
+        "x": 3060,
+        "y": 120
+      }
+    },
+    {
+      "id": "outcomeGate",
+      "type": "branch",
+      "name": "outcomeGate",
+      "callParams": {},
+      "position": {
+        "x": 3240,
+        "y": 120
+      }
+    },
+    {
+      "id": "outcomeGateError",
+      "type": "results",
+      "name": "outcomeGateError",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "code": 701,
+          "message": "未核实流程终态，不回写业务状态；请核查后重试恢复"
+        }
+      },
+      "position": {
+        "x": 3420,
+        "y": 120
+      }
+    },
+    {
+      "id": "alreadyWritten",
+      "type": "branch",
+      "name": "alreadyWritten",
+      "callParams": {},
+      "position": {
+        "x": 3600,
+        "y": 120
+      }
+    },
+    {
+      "id": "writeState",
+      "type": "sqlRun",
+      "name": "writeState",
+      "callParams": {
+        "databaseId": "Pczof9e0:H2",
+        "runSql": "update ont_test_outbound_request set review_state = :targetState where request_id = :objectKey and review_state in (:sourceState0) and applicant_id = :expectedApplicant",
+        "runParams": {
+          "targetState": "approved",
+          "objectKey": {
+            "__type__": "variable",
+            "value": "loadRecord.requestId"
+          },
+          "sourceState0": "pending",
+          "expectedApplicant": {
+            "__type__": "variable",
+            "value": "loadRecord.applicantId"
+          }
+        },
+        "isAppendRequestParams": false
+      },
+      "position": {
+        "x": 3780,
+        "y": 120
+      }
+    },
+    {
+      "id": "writeGate",
+      "type": "branch",
+      "name": "writeGate",
+      "callParams": {},
+      "position": {
+        "x": 3960,
+        "y": 120
+      }
+    },
+    {
+      "id": "writeGateError",
+      "type": "results",
+      "name": "writeGateError",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "code": 701,
+          "message": "业务状态已变化；流程可能已完成，请刷新后重试恢复"
+        }
+      },
+      "position": {
+        "x": 4140,
+        "y": 120
+      }
+    },
+    {
+      "id": "recoverState",
+      "type": "sqlRun",
+      "name": "recoverState",
+      "callParams": {
+        "databaseId": "Pczof9e0:H2",
+        "runSql": "update ont_test_outbound_request set review_state = :targetState where request_id = :objectKey and review_state in (:sourceState0) and applicant_id = :expectedApplicant",
+        "runParams": {
+          "targetState": "approved",
+          "objectKey": {
+            "__type__": "variable",
+            "value": "loadRecord.requestId"
+          },
+          "sourceState0": "pending",
+          "expectedApplicant": {
+            "__type__": "variable",
+            "value": "loadRecord.applicantId"
+          }
+        },
+        "isAppendRequestParams": false
+      },
+      "position": {
+        "x": 4320,
+        "y": 120
+      }
+    },
+    {
+      "id": "recoverGate",
+      "type": "branch",
+      "name": "recoverGate",
+      "callParams": {},
+      "position": {
+        "x": 4500,
+        "y": 120
+      }
+    },
+    {
+      "id": "recoverGateError",
+      "type": "results",
+      "name": "recoverGateError",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "code": 701,
+          "message": "恢复回写时业务状态已变化，请刷新核查"
+        }
+      },
+      "position": {
+        "x": 4680,
+        "y": 120
+      }
+    },
+    {
+      "id": "end",
+      "type": "results",
+      "name": "end",
+      "callParams": {
+        "resultType": "data",
+        "returnData": {
+          "objectKey": {
+            "__type__": "variable",
+            "value": "loadRecord.requestId"
+          },
+          "flowInstId": {
+            "__type__": "variable",
+            "value": "${loadNode[0].flowInstId}"
+          },
+          "nodeInstId": {
+            "__type__": "variable",
+            "value": "${loadNode[0].nodeInstId}"
+          },
+          "state": "approved",
+          "approvalResult": "agree"
+        }
+      },
+      "position": {
+        "x": 4860,
+        "y": 120
+      }
+    },
+    {
+      "id": "alreadyEnd",
+      "type": "results",
+      "name": "alreadyEnd",
+      "callParams": {
+        "resultType": "data",
+        "returnData": {
+          "objectKey": {
+            "__type__": "variable",
+            "value": "loadRecord.requestId"
+          },
+          "flowInstId": {
+            "__type__": "variable",
+            "value": "${loadNode[0].flowInstId}"
+          },
+          "nodeInstId": {
+            "__type__": "variable",
+            "value": "${loadNode[0].nodeInstId}"
+          },
+          "state": "approved",
+          "approvalResult": "agree"
+        }
+      },
+      "position": {
+        "x": 5040,
+        "y": 120
+      }
+    },
+    {
+      "id": "recoveryEnd",
+      "type": "results",
+      "name": "recoveryEnd",
+      "callParams": {
+        "resultType": "data",
+        "returnData": {
+          "objectKey": {
+            "__type__": "variable",
+            "value": "loadRecord.requestId"
+          },
+          "flowInstId": {
+            "__type__": "variable",
+            "value": "${loadNode[0].flowInstId}"
+          },
+          "nodeInstId": {
+            "__type__": "variable",
+            "value": "${loadNode[0].nodeInstId}"
+          },
+          "state": "approved",
+          "approvalResult": "agree"
+        }
+      },
+      "position": {
+        "x": 5220,
+        "y": 120
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "inputGate-else-inputGateError",
+      "sourceNodeId": "inputGate",
+      "targetNodeId": "inputGateError",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 270,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 180,
+            "y": 120
+          },
+          {
+            "x": 360,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "recordGate-else-recordGateError",
+      "sourceNodeId": "recordGate",
+      "targetNodeId": "recordGateError",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 810,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 720,
+            "y": 120
+          },
+          {
+            "x": 900,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "nodeGate-else-nodeGateError",
+      "sourceNodeId": "nodeGate",
+      "targetNodeId": "nodeGateError",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 1350,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 1260,
+            "y": 120
+          },
+          {
+            "x": 1440,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "bindingGate-else-bindingGateError",
+      "sourceNodeId": "bindingGate",
+      "targetNodeId": "bindingGateError",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 1890,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 1800,
+            "y": 120
+          },
+          {
+            "x": 1980,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "activeGate-else-activeGateError",
+      "sourceNodeId": "activeGate",
+      "targetNodeId": "activeGateError",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 2430,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 2340,
+            "y": 120
+          },
+          {
+            "x": 2520,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "outcomeGate-else-outcomeGateError",
+      "sourceNodeId": "outcomeGate",
+      "targetNodeId": "outcomeGateError",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 3330,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 3240,
+            "y": 120
+          },
+          {
+            "x": 3420,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "writeGate-else-writeGateError",
+      "sourceNodeId": "writeGate",
+      "targetNodeId": "writeGateError",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 4050,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 3960,
+            "y": 120
+          },
+          {
+            "x": 4140,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "recoverGate-else-recoverGateError",
+      "sourceNodeId": "recoverGate",
+      "targetNodeId": "recoverGateError",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 4590,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 4500,
+            "y": 120
+          },
+          {
+            "x": 4680,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "start-request-inputGate",
+      "sourceNodeId": "start",
+      "targetNodeId": "inputGate",
+      "stepOrder": "9",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 90,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 0,
+            "y": 120
+          },
+          {
+            "x": 180,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "inputGate-valid-loadRecord",
+      "sourceNodeId": "inputGate",
+      "targetNodeId": "loadRecord",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "继续",
+      "expression": "isnotempty(__request_body.objectKey) && isnotempty(__request_body.nodeInstId) && __session_user.userCode == 'Uscubjwi'",
+      "layout": {
+        "labelPoint": {
+          "x": 360,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 180,
+            "y": 120
+          },
+          {
+            "x": 540,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "loadRecord-result-recordGate",
+      "sourceNodeId": "loadRecord",
+      "targetNodeId": "recordGate",
+      "stepOrder": "11",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 630,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 540,
+            "y": 120
+          },
+          {
+            "x": 720,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "recordGate-valid-loadNode",
+      "sourceNodeId": "recordGate",
+      "targetNodeId": "loadNode",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "继续",
+      "expression": "isnotempty(loadRecord.requestId) && isnotempty(loadRecord.applicantId) && loadRecord.applicantId != __session_user.userCode && (loadRecord.reviewState == 'pending' || loadRecord.reviewState == 'approved')",
+      "layout": {
+        "labelPoint": {
+          "x": 900,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 720,
+            "y": 120
+          },
+          {
+            "x": 1080,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "loadNode-records-nodeGate",
+      "sourceNodeId": "loadNode",
+      "targetNodeId": "nodeGate",
+      "stepOrder": "13",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 1170,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 1080,
+            "y": 120
+          },
+          {
+            "x": 1260,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "nodeGate-valid-loadFlow",
+      "sourceNodeId": "nodeGate",
+      "targetNodeId": "loadFlow",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "继续",
+      "expression": "size(loadNode) == 1 && ${loadNode[0].nodeInstId} == __request_body.nodeInstId && ${loadNode[0].nodeCode} == 'review' && isnotempty(${loadNode[0].flowInstId})",
+      "layout": {
+        "labelPoint": {
+          "x": 1440,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 1260,
+            "y": 120
+          },
+          {
+            "x": 1620,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "loadFlow-records-bindingGate",
+      "sourceNodeId": "loadFlow",
+      "targetNodeId": "bindingGate",
+      "stepOrder": "15",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 1710,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 1620,
+            "y": 120
+          },
+          {
+            "x": 1800,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "bindingGate-valid-completedGate",
+      "sourceNodeId": "bindingGate",
+      "targetNodeId": "completedGate",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "继续",
+      "expression": "size(loadFlow) == 1 && ${loadFlow[0].flowInstId} == ${loadNode[0].flowInstId} && ${loadFlow[0].flowCode} == 'ontOilReviewV1' && ${loadFlow[0].flowOptId} == loadRecord.requestId && ${loadFlow[0].userCode} == loadRecord.applicantId",
+      "layout": {
+        "labelPoint": {
+          "x": 1980,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 1800,
+            "y": 120
+          },
+          {
+            "x": 2160,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "completedGate-valid-alreadyWritten",
+      "sourceNodeId": "completedGate",
+      "targetNodeId": "alreadyWritten",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "恢复已完成结果",
+      "expression": "size(loadNode) == 1 && ${loadNode[0].nodeInstId} == __request_body.nodeInstId && ${loadNode[0].nodeCode} == 'review' && isnotempty(${loadNode[0].flowInstId}) && size(loadFlow) == 1 && ${loadFlow[0].flowInstId} == ${loadNode[0].flowInstId} && ${loadFlow[0].flowCode} == 'ontOilReviewV1' && ${loadFlow[0].flowOptId} == loadRecord.requestId && ${loadFlow[0].userCode} == loadRecord.applicantId && ${loadNode[0].nodeState} == 'C' && ${loadNode[0].nodeOptTag} == 'agree' && ${loadNode[0].userCode} == __session_user.userCode && ${loadFlow[0].instState} == 'C'",
+      "layout": {
+        "labelPoint": {
+          "x": 2880,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 2160,
+            "y": 120
+          },
+          {
+            "x": 3600,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "completedGate-else-activeGate",
+      "sourceNodeId": "completedGate",
+      "targetNodeId": "activeGate",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 2250,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 2160,
+            "y": 120
+          },
+          {
+            "x": 2340,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "activeGate-valid-submitReview",
+      "sourceNodeId": "activeGate",
+      "targetNodeId": "submitReview",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "继续",
+      "expression": "${loadNode[0].nodeState} == 'N' && ${loadFlow[0].instState} == 'N' && loadRecord.reviewState == 'pending'",
+      "layout": {
+        "labelPoint": {
+          "x": 2520,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 2340,
+            "y": 120
+          },
+          {
+            "x": 2700,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "submitReview-result-readNode",
+      "sourceNodeId": "submitReview",
+      "targetNodeId": "readNode",
+      "stepOrder": "20",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 2790,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 2700,
+            "y": 120
+          },
+          {
+            "x": 2880,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "readNode-records-readFlow",
+      "sourceNodeId": "readNode",
+      "targetNodeId": "readFlow",
+      "stepOrder": "21",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 2970,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 2880,
+            "y": 120
+          },
+          {
+            "x": 3060,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "readFlow-records-outcomeGate",
+      "sourceNodeId": "readFlow",
+      "targetNodeId": "outcomeGate",
+      "stepOrder": "22",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 3150,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 3060,
+            "y": 120
+          },
+          {
+            "x": 3240,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "outcomeGate-valid-writeState",
+      "sourceNodeId": "outcomeGate",
+      "targetNodeId": "writeState",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "继续",
+      "expression": "size(readNode) == 1 && ${readNode[0].nodeInstId} == __request_body.nodeInstId && ${readNode[0].nodeCode} == 'review' && isnotempty(${readNode[0].flowInstId}) && size(readFlow) == 1 && ${readFlow[0].flowInstId} == ${loadNode[0].flowInstId} && ${readFlow[0].flowCode} == 'ontOilReviewV1' && ${readFlow[0].flowOptId} == loadRecord.requestId && ${readFlow[0].userCode} == loadRecord.applicantId && ${readNode[0].nodeState} == 'C' && ${readNode[0].nodeOptTag} == 'agree' && ${readNode[0].userCode} == __session_user.userCode && ${readFlow[0].instState} == 'C'",
+      "layout": {
+        "labelPoint": {
+          "x": 3510,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 3240,
+            "y": 120
+          },
+          {
+            "x": 3780,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "alreadyWritten-valid-alreadyEnd",
+      "sourceNodeId": "alreadyWritten",
+      "targetNodeId": "alreadyEnd",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "已同步",
+      "expression": "loadRecord.reviewState == 'approved'",
+      "layout": {
+        "labelPoint": {
+          "x": 4320,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 3600,
+            "y": 120
+          },
+          {
+            "x": 5040,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "alreadyWritten-else-recoverState",
+      "sourceNodeId": "alreadyWritten",
+      "targetNodeId": "recoverState",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 3960,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 3600,
+            "y": 120
+          },
+          {
+            "x": 4320,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "recoverState-result-recoverGate",
+      "sourceNodeId": "recoverState",
+      "targetNodeId": "recoverGate",
+      "stepOrder": "26",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 4410,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 4320,
+            "y": 120
+          },
+          {
+            "x": 4500,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "recoverGate-valid-recoveryEnd",
+      "sourceNodeId": "recoverGate",
+      "targetNodeId": "recoveryEnd",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "继续",
+      "expression": "recoverState.affectedRows == 1",
+      "layout": {
+        "labelPoint": {
+          "x": 4860,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 4500,
+            "y": 120
+          },
+          {
+            "x": 5220,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "writeState-result-writeGate",
+      "sourceNodeId": "writeState",
+      "targetNodeId": "writeGate",
+      "stepOrder": "28",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 3870,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 3780,
+            "y": 120
+          },
+          {
+            "x": 3960,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "writeGate-valid-end",
+      "sourceNodeId": "writeGate",
+      "targetNodeId": "end",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "继续",
+      "expression": "writeState.affectedRows == 1",
+      "layout": {
+        "labelPoint": {
+          "x": 4410,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 3960,
+            "y": 120
+          },
+          {
+            "x": 4860,
+            "y": 120
+          }
+        ]
+      }
+    }
+  ]
+}

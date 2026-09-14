@@ -1,4 +1,15 @@
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
+export const LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME = 'mcp__locode_ontology__schema';
+export const LOCODE_ONTOLOGY_SCOPE_TOOL_NAME = 'mcp__locode_ontology__scope';
+export const LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME = 'mcp__locode_ontology__candidates';
+export const LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME = 'mcp__locode_ontology__transition_draft';
+export const LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME = 'mcp__locode_ontology__approval_draft';
+export const LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME = 'mcp__locode_ontology__query_draft';
+export const LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME = 'mcp__locode_ontology__summary';
+export const LOCODE_ONTOLOGY_FULL_TOOL_NAME = 'mcp__locode_ontology__full';
+export const LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME = 'mcp__locode_ontology__neighborhood';
+export const LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME = 'mcp__locode_ontology__validate';
+export const LOCODE_ONTOLOGY_DRIFT_TOOL_NAME = 'mcp__locode_ontology__drift';
 export const LOCODE_APPLICATION_MAP_GET_TOOL_NAME = 'mcp__locode_application_map__get';
 export const LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME = 'mcp__locode_application_map__validate';
 export const LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME = 'mcp__locode_application_map__stage';
@@ -272,6 +283,224 @@ const LOCODE_BASE_TOOLS: Array<{
     description:
       'Read Locode application context, modules, current page/api/flow/react-page drafts, default module ids, and available locode skills.',
     inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
+    description:
+      'Read the canonical Locode business ontology JSON Schema used by server-side validation. Use this for generators and local validation instead of maintaining a copied schema.',
+    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: LOCODE_ONTOLOGY_SCOPE_TOOL_NAME,
+    description:
+      'Discover the latest published ontologies in one application module. Follow nextOffset while hasMore; stable storage-ID order, default 50 per page. Restart discovery when publications or permissions change; pages are not a snapshot. Use before summary when storage ontologyId is unknown. Embedded Preview defaults moduleId from the current route.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        moduleId: {
+          type: 'string',
+          description:
+            'Business module ID. Optional only when the host provides the current module.',
+        },
+        offset: { type: 'integer', minimum: 0, maximum: 2147483647 },
+        limit: { type: 'integer', minimum: 1, maximum: 200 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME,
+    description: 'List independent design candidates in one module. Requires developer access. Returns IDs, review status, revision and content hash only; no candidate is automatically accepted or selected for generation. Follow nextOffset; pages are not a snapshot.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        moduleId: { type: 'string', minLength: 1 },
+        offset: { type: 'integer', minimum: 0, maximum: 2147483647 },
+        limit: { type: 'integer', minimum: 1, maximum: 200 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME,
+    description: 'Generate a conditional DDE state-write fragment from the current approved design and explicitly selected accepted candidates. Developer access required. Binding must come from verified table metadata; storedKeyExpression must reference a previously loaded record. Returns review evidence and blockers. Does not save, publish, execute, approve, authorize an actor, or bind a workflow task; runnable is always false.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        moduleId: { type: 'string', minLength: 1 },
+        lifecycleId: { type: 'string', minLength: 1 },
+        transitionId: { type: 'string', minLength: 1 },
+        binding: {
+          type: 'object',
+          properties: {
+            serviceId: { type: 'string', minLength: 1 },
+            tableId: { type: 'string', minLength: 1 },
+            tableName: { type: 'string', pattern: '^[a-zA-Z_][a-zA-Z0-9_]*$' },
+          },
+          required: ['serviceId', 'tableId', 'tableName'], additionalProperties: false,
+        },
+        storedKeyExpression: { type: 'string', minLength: 1, maxLength: 1024 },
+        candidateIds: { type: 'array', maxItems: 20, uniqueItems: true,
+          items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' } },
+      },
+      required: ['moduleId', 'lifecycleId', 'transitionId', 'binding', 'storedKeyExpression'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME,
+    description: 'Generate a bounded owner-only SQL query fragment from the approved object model. Action and lifecycle candidates do not affect queries; omit candidateIds. Requires explicit output fields, owner/time properties and storage binding. Uses session identity and validatedQuery time bounds, never request parameter passthrough. First page only. Does not read business data, save, publish or execute. Enclosing API still needs field permissions, session/time validation and database verification.',
+    inputSchema: {
+      type: 'object', properties: {
+        moduleId: { type: 'string', minLength: 1 },
+        options: { type: 'object', properties: {
+          objectId: { type: 'string', minLength: 1 }, ownerProperty: { type: 'string', minLength: 1 },
+          timeProperty: { type: 'string', minLength: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 200 },
+          api: { type: 'object', description: 'Optional complete GET draft with session and strict calendar-date guards. fromDate/toDate use backend timezone, inclusive/exclusive.', properties: {
+            apiId: { type: 'string', pattern: '^[A-Za-z0-9_-]+$' }, routeUrl: { type: 'string', pattern: '^/' },
+            timeContract: { const: 'server-local-calendar-date' },
+          }, required: ['apiId', 'routeUrl', 'timeContract'], additionalProperties: false },
+          properties: { type: 'array', minItems: 1, maxItems: 100, uniqueItems: true, items: { type: 'string', minLength: 1 } },
+          binding: { type: 'object', properties: {
+            serviceId: { type: 'string', minLength: 1 }, tableId: { type: 'string', minLength: 1 },
+            tableName: { type: 'string', pattern: '^[A-Za-z_][A-Za-z0-9_]*$' },
+          }, required: ['serviceId', 'tableId', 'tableName'], additionalProperties: false },
+        }, required: ['objectId', 'ownerProperty', 'timeProperty', 'pageSize', 'properties', 'binding'], additionalProperties: false },
+      }, required: ['moduleId', 'options'], additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME,
+    description: 'Generate a complete approval/writeback DDE draft for a reviewed single-reviewer terminal workflow. Loads approved design and explicit accepted candidates, checks revisions again, binds persisted record to workflow, uses session identity, rejects self-review and reconciles completed decisions on retry. Only supports state effects. Workflow binding and reviewer must be explicitly reviewed. Does not save, publish or execute; runtime permissions and cross-resource recovery require real acceptance.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        moduleId: { type: 'string', minLength: 1 },
+        candidateIds: { type: 'array', maxItems: 20, uniqueItems: true,
+          items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' } },
+        options: {
+          type: 'object',
+          properties: {
+            apiId: { type: 'string', minLength: 1 }, routeUrl: { type: 'string', pattern: '^/' },
+            lifecycleId: { type: 'string', minLength: 1 }, transitionId: { type: 'string', minLength: 1 },
+            applicantProperty: { type: 'string', minLength: 1 }, reviewerUserCode: { type: 'string', minLength: 1 },
+            flowCode: { type: 'string', minLength: 1 }, nodeCode: { type: 'string', minLength: 1 },
+            approvalResult: { type: 'string', enum: ['agree', 'reject'] },
+            binding: { type: 'object', properties: {
+              serviceId: { type: 'string', minLength: 1 }, tableId: { type: 'string', minLength: 1 },
+              tableName: { type: 'string', pattern: '^[a-zA-Z_][a-zA-Z0-9_]*$' },
+            }, required: ['serviceId', 'tableId', 'tableName'], additionalProperties: false },
+          },
+          required: ['apiId', 'routeUrl', 'lifecycleId', 'transitionId', 'applicantProperty',
+            'reviewerUserCode', 'flowCode', 'nodeCode', 'approvalResult', 'binding'], additionalProperties: false,
+        },
+      }, required: ['moduleId', 'options'], additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME,
+    description:
+      'Read the compact summary of a published business ontology (objects with ids/labels/aliases/keys/groups and actions with kind/risk/target). Inferred elements and hide-sensitive properties are excluded. Follow nextOffset while hasMore; keep the same keyword and restart if version or caller permissions change. detailsOmitted entries can be explored with full. Use this first before full/neighborhood.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ontologyId: {
+          type: 'string',
+          description:
+            'Published storage ID returned by /app/ontology/published/{applicationId}/{moduleId}/{slug}; not the semantic slug. Results are caller-filtered and may be truncated at 32 KiB.',
+        },
+        keyword: {
+          type: 'string',
+          description:
+            'Search visible object names, aliases and business descriptions, including related discoverable actions.',
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 200,
+          description: 'Combined object/action limit; defaults to 50.',
+        },
+        offset: {
+          type: 'integer',
+          minimum: 0,
+          maximum: 2147483647,
+          description: 'Offset in caller-filtered results (objects then actions); defaults to 0.',
+        },
+      },
+      required: ['ontologyId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_FULL_TOOL_NAME,
+    description:
+      'Read one ontology object in full: properties (hide-sensitive excluded), links, related actions and lifecycle from the published ontology version.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ontologyId: {
+          type: 'string',
+          description:
+            'Published storage ID returned by /app/ontology/published/{applicationId}/{moduleId}/{slug}; not the semantic slug. Results are caller-filtered and may be truncated at 32 KiB.',
+        },
+        objectId: { type: 'string' },
+      },
+      required: ['ontologyId', 'objectId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME,
+    description:
+      'Read the one- or two-hop neighborhood of an ontology object: links with direction/cardinality and neighbor object summaries from the published ontology version.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ontologyId: {
+          type: 'string',
+          description:
+            'Published storage ID returned by /app/ontology/published/{applicationId}/{moduleId}/{slug}; not the semantic slug. Results are caller-filtered and may be truncated at 32 KiB.',
+        },
+        objectId: { type: 'string' },
+        depth: { type: 'integer', minimum: 1, maximum: 2, description: 'Defaults to 1.' },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 200,
+          description: 'Maximum neighbors; defaults to 50.',
+        },
+      },
+      required: ['ontologyId', 'objectId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME,
+    description:
+      'Validate the merged ontology draft of a module (structure/reference/semantic graph/implementation/policy checks). Returns diagnostics sorted error→warning→info with stable codes (ONT-*) and optional autofix suggestions.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        applicationId: { type: 'string' },
+        moduleId: { type: 'string' },
+      },
+      required: ['applicationId', 'moduleId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_DRIFT_TOOL_NAME,
+    description:
+      'Detect source drift for a module ontology draft: deleted tables/columns/relations/APIs (broken), column type or API version changes (stale), requirement section content changes (info-level). Diagnostics only; never modifies the ontology.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        applicationId: { type: 'string' },
+        moduleId: { type: 'string' },
+      },
+      required: ['applicationId', 'moduleId'],
+      additionalProperties: false,
+    },
   },
   {
     name: LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
@@ -754,7 +983,7 @@ const LOCODE_BASE_TOOLS: Array<{
         path: { type: 'string' },
         fileType: {
           type: 'string',
-          enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'document'],
+          enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'ontology', 'document'],
         },
       },
       additionalProperties: false,
@@ -770,7 +999,7 @@ const LOCODE_BASE_TOOLS: Array<{
         query: { type: 'string' },
         fileType: {
           type: 'string',
-          enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'document'],
+          enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'ontology', 'document'],
         },
         limit: { type: 'number' },
       },
@@ -952,7 +1181,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
     description:
-      'Commit a previously staged Locode page/api/flow/react-page artifact batch after user confirmation. The saved drafts are published as formal runtime versions.',
+      'Commit a previously staged Locode page/api/flow/react-page artifact batch after user confirmation. This saves backend drafts and workspace files; it does not publish runtime versions. Use gateway_run with mode: draft to test an API draft.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -965,12 +1194,17 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_GATEWAY_RUN_TOOL_NAME,
     description:
-      'Run a published Locode Gateway API draft through /dde/run/{fileId} for representative request/response validation. In app runtime this asks for user confirmation.',
+      'Run a Locode Gateway API for representative request/response validation. Default mode published calls /dde/run/{fileId}; explicit mode draft calls /dde/runDraft/{fileId} without publishing and requires backend development permission. Both can mutate business data and ask for confirmation in app runtime. Draft tests do not prove published runtime permissions.',
     inputSchema: {
       type: 'object',
       properties: {
         fileId: { type: 'string' },
         method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] },
+        mode: {
+          type: 'string',
+          enum: ['published', 'draft'],
+          description: 'Default published. Use draft after committing an unpublished API; draft supports GET, POST, PUT and DELETE.',
+        },
         query: { type: 'object' },
         body: {},
       },
@@ -1080,6 +1314,7 @@ const LOCODE_BASE_TOOLS: Array<{
 }>;
 
 const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
+  LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
   LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
@@ -1245,7 +1480,7 @@ function artifactBatchInputSchema(): ToolInputSchema {
           properties: {
             fileType: {
               type: 'string',
-              enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'document'],
+              enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'ontology', 'document'],
             },
             fileId: { type: 'string' },
             name: { type: 'string' },

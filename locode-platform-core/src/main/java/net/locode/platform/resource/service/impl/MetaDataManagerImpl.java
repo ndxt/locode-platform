@@ -143,7 +143,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     private List<SimpleTableInfo> getJdbcMetadata(String databaseCode, boolean withColumn, String[] tableNames) {
-        DataService sourceInfo = dataServiceDao.getDataServiceById(databaseCode);
+        DataService sourceInfo = metaDataCache.getDataService(databaseCode);
         JdbcMetadata jdbcMetadata = new JdbcMetadata();
         try (Connection conn = AbstractDBConnectPools.getDbcpConnect(sourceInfo)) {
             jdbcMetadata.setDBConfig(conn);

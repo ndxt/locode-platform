@@ -7,6 +7,10 @@ export const qwenProfile: ModelProviderProfile = {
     baseURLPatterns: [/dashscope/i, /aliyuncs/i],
     modelPatterns: [/qwen/i, /^qwq$/i],
   },
+  request: {
+    // DashScope Chat Completions accepts auto/none, not the required string.
+    supportsRequiredToolChoice: false,
+  },
   reasoning: {
     outputFields: ['reasoning_content', 'reasoning', 'thinking'],
     replay: 'never',
@@ -14,7 +18,8 @@ export const qwenProfile: ModelProviderProfile = {
   webSearch: {
     chatEnableSearchModelPatterns: [/^qwen3\.5-plus/i],
     responsesWebSearchModelPatterns: [/^qwen3\.6-plus/i],
-    autoBaseURLPatterns: [/dashscope/i, /aliyuncs/i],
+    // Coding Plan shares the provider but does not expose the native search endpoint.
+    autoBaseURLPatterns: [/^https:\/\/dashscope(?:-intl|-us)?\.aliyuncs\.com\//i],
   },
   thinking: {
     chat: [{

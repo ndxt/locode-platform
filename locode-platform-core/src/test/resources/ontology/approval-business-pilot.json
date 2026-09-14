@@ -1,0 +1,3046 @@
+{
+  "capturedAt": "2026-09-10",
+  "applicationId": "P5r46zx8",
+  "moduleId": "P5r46zx8_7jFPWQVQThagZUqYdhB9Sg",
+  "sourceDesign": {
+    "type": "database-er-module-table-design",
+    "format": "unified",
+    "tables": [
+      {
+        "id": "table:OPT_APPLY_INFO",
+        "sources": {
+          "physical": {
+            "id": "7jFPWQVQThagZUqYdhB9Sg:OPT_APPLY_INFO",
+            "columns": [
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": true,
+                  "maxLength": 32,
+                  "columnName": "DJ_ID",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": true,
+                  "propertyName": "djId"
+                },
+                "name": "DJ_ID",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 32,
+                "notNull": true,
+                "fieldType": "string",
+                "isPrimaryKey": true,
+                "propertyName": "djId"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.util.Date",
+                  "fieldType": "date",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 7,
+                  "columnName": "APPLY_DATE",
+                  "columnType": "DATE",
+                  "primaryKey": false,
+                  "propertyName": "applyDate"
+                },
+                "name": "APPLY_DATE",
+                "type": "DATE",
+                "scale": 0,
+                "length": 7,
+                "fieldType": "date",
+                "propertyName": "applyDate"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 64,
+                  "columnName": "PROPOSER_NAME",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "proposerName"
+                },
+                "name": "PROPOSER_NAME",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 64,
+                "fieldType": "string",
+                "propertyName": "proposerName"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 4,
+                  "columnName": "APPLY_ITEM_TYPE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "applyItemType"
+                },
+                "name": "APPLY_ITEM_TYPE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 4,
+                "fieldType": "string",
+                "propertyName": "applyItemType"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 1024,
+                  "columnName": "APPLY_REASON",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "applyReason"
+                },
+                "name": "APPLY_REASON",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 1024,
+                "fieldType": "string",
+                "propertyName": "applyReason"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 2,
+                  "columnName": "APPLY_WAY",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "applyWay"
+                },
+                "name": "APPLY_WAY",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 2,
+                "fieldType": "string",
+                "propertyName": "applyWay"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 20,
+                  "columnName": "PROPOSER_TYPE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "proposerType"
+                },
+                "name": "PROPOSER_TYPE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 20,
+                "fieldType": "string",
+                "propertyName": "proposerType"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 2,
+                  "columnName": "PROPOSER_PAPER_TYPE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "proposerPaperType"
+                },
+                "name": "PROPOSER_PAPER_TYPE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 2,
+                "fieldType": "string",
+                "propertyName": "proposerPaperType"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 64,
+                  "columnName": "PROPOSER_PAPER_CODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "proposerPaperCode"
+                },
+                "name": "PROPOSER_PAPER_CODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 64,
+                "fieldType": "string",
+                "propertyName": "proposerPaperCode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 64,
+                  "columnName": "PROPOSER_PHONE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "proposerPhone"
+                },
+                "name": "PROPOSER_PHONE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 64,
+                "fieldType": "string",
+                "propertyName": "proposerPhone"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 64,
+                  "columnName": "PROPOSER_MOBILE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "proposerMobile"
+                },
+                "name": "PROPOSER_MOBILE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 64,
+                "fieldType": "string",
+                "propertyName": "proposerMobile"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 256,
+                  "columnName": "PROPOSER_ADDR",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "proposerAddr"
+                },
+                "name": "PROPOSER_ADDR",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 256,
+                "fieldType": "string",
+                "propertyName": "proposerAddr"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 6,
+                  "columnName": "PROPOSER_ZIPCODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "proposerZipcode"
+                },
+                "name": "PROPOSER_ZIPCODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 6,
+                "fieldType": "string",
+                "propertyName": "proposerZipcode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 128,
+                  "columnName": "PROPOSER_EMAIL",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "proposerEmail"
+                },
+                "name": "PROPOSER_EMAIL",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 128,
+                "fieldType": "string",
+                "propertyName": "proposerEmail"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 128,
+                  "columnName": "PROPOSER_UNITCODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "proposerUnitcode"
+                },
+                "name": "PROPOSER_UNITCODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 128,
+                "fieldType": "string",
+                "propertyName": "proposerUnitcode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 64,
+                  "columnName": "AGENT_NAME",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "agentName"
+                },
+                "name": "AGENT_NAME",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 64,
+                "fieldType": "string",
+                "propertyName": "agentName"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 2,
+                  "columnName": "AGENT_PAPER_TYPE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "agentPaperType"
+                },
+                "name": "AGENT_PAPER_TYPE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 2,
+                "fieldType": "string",
+                "propertyName": "agentPaperType"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 32,
+                  "columnName": "AGENT_PAPER_CODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "agentPaperCode"
+                },
+                "name": "AGENT_PAPER_CODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 32,
+                "fieldType": "string",
+                "propertyName": "agentPaperCode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 32,
+                  "columnName": "AGENT_PHONE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "agentPhone"
+                },
+                "name": "AGENT_PHONE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 32,
+                "fieldType": "string",
+                "propertyName": "agentPhone"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 64,
+                  "columnName": "AGENT_MOBILE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "agentMobile"
+                },
+                "name": "AGENT_MOBILE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 64,
+                "fieldType": "string",
+                "propertyName": "agentMobile"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 256,
+                  "columnName": "AGENT_ADDR",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "agentAddr"
+                },
+                "name": "AGENT_ADDR",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 256,
+                "fieldType": "string",
+                "propertyName": "agentAddr"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 6,
+                  "columnName": "AGENT_ZIPCODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "agentZipcode"
+                },
+                "name": "AGENT_ZIPCODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 6,
+                "fieldType": "string",
+                "propertyName": "agentZipcode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 128,
+                  "columnName": "AGENT_EMAIL",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "agentEmail"
+                },
+                "name": "AGENT_EMAIL",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 128,
+                "fieldType": "string",
+                "propertyName": "agentEmail"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 6,
+                  "columnName": "AGENT_UNITCODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "agentUnitcode"
+                },
+                "name": "AGENT_UNITCODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 6,
+                "fieldType": "string",
+                "propertyName": "agentUnitcode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 512,
+                  "columnName": "APPLY_MEMO",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "applyMemo"
+                },
+                "name": "APPLY_MEMO",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 512,
+                "fieldType": "string",
+                "propertyName": "applyMemo"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.util.Date",
+                  "fieldType": "date",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 7,
+                  "columnName": "ACCEPT_DATE",
+                  "columnType": "DATE",
+                  "primaryKey": false,
+                  "propertyName": "acceptDate"
+                },
+                "name": "ACCEPT_DATE",
+                "type": "DATE",
+                "scale": 0,
+                "length": 7,
+                "fieldType": "date",
+                "propertyName": "acceptDate"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.util.Date",
+                  "fieldType": "date",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 7,
+                  "columnName": "AUDITING_DATE",
+                  "columnType": "DATE",
+                  "primaryKey": false,
+                  "propertyName": "auditingDate"
+                },
+                "name": "AUDITING_DATE",
+                "type": "DATE",
+                "scale": 0,
+                "length": 7,
+                "fieldType": "date",
+                "propertyName": "auditingDate"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 32,
+                  "columnName": "HEAD_USERCODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "headUsercode"
+                },
+                "name": "HEAD_USERCODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 32,
+                "fieldType": "string",
+                "propertyName": "headUsercode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 256,
+                  "columnName": "HEAD_AUDITING_IDEA",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "headAuditingIdea"
+                },
+                "name": "HEAD_AUDITING_IDEA",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 256,
+                "fieldType": "string",
+                "propertyName": "headAuditingIdea"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.util.Date",
+                  "fieldType": "date",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 7,
+                  "columnName": "CHECK_IDEA_DATE",
+                  "columnType": "DATE",
+                  "primaryKey": false,
+                  "propertyName": "checkIdeaDate"
+                },
+                "name": "CHECK_IDEA_DATE",
+                "type": "DATE",
+                "scale": 0,
+                "length": 7,
+                "fieldType": "date",
+                "propertyName": "checkIdeaDate"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 32,
+                  "columnName": "CHECK_USERCODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "checkUsercode"
+                },
+                "name": "CHECK_USERCODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 32,
+                "fieldType": "string",
+                "propertyName": "checkUsercode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 256,
+                  "columnName": "CHECK_IDEA",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "checkIdea"
+                },
+                "name": "CHECK_IDEA",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 256,
+                "fieldType": "string",
+                "propertyName": "checkIdea"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 256,
+                  "columnName": "CHECK_DETAIL",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "checkDetail"
+                },
+                "name": "CHECK_DETAIL",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 256,
+                "fieldType": "string",
+                "propertyName": "checkDetail"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 256,
+                  "columnName": "CHECK_ADDR",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "checkAddr"
+                },
+                "name": "CHECK_ADDR",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 256,
+                "fieldType": "string",
+                "propertyName": "checkAddr"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.util.Date",
+                  "fieldType": "date",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 7,
+                  "columnName": "CHECK_DATE",
+                  "columnType": "DATE",
+                  "primaryKey": false,
+                  "propertyName": "checkDate"
+                },
+                "name": "CHECK_DATE",
+                "type": "DATE",
+                "scale": 0,
+                "length": 7,
+                "fieldType": "date",
+                "propertyName": "checkDate"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 512,
+                  "columnName": "CHECK_MEMO",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "checkMemo"
+                },
+                "name": "CHECK_MEMO",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 512,
+                "fieldType": "string",
+                "propertyName": "checkMemo"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.util.Date",
+                  "fieldType": "date",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 7,
+                  "columnName": "BOOK_DATE",
+                  "columnType": "DATE",
+                  "primaryKey": false,
+                  "propertyName": "bookDate"
+                },
+                "name": "BOOK_DATE",
+                "type": "DATE",
+                "scale": 0,
+                "length": 7,
+                "fieldType": "date",
+                "propertyName": "bookDate"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 64,
+                  "columnName": "LEGAL_PERSON",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "legalPerson"
+                },
+                "name": "LEGAL_PERSON",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 64,
+                "fieldType": "string",
+                "propertyName": "legalPerson"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 10,
+                  "columnName": "HANDLE_RESULT",
+                  "columnType": "NVARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "handleResult"
+                },
+                "name": "HANDLE_RESULT",
+                "type": "NVARCHAR2",
+                "scale": 0,
+                "length": 10,
+                "fieldType": "string",
+                "propertyName": "handleResult"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.Long",
+                  "fieldType": "decimal",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 12,
+                  "columnName": "APPLICANTID",
+                  "columnType": "NUMBER",
+                  "primaryKey": false,
+                  "propertyName": "applicantid"
+                },
+                "name": "APPLICANTID",
+                "type": "NUMBER",
+                "scale": 0,
+                "length": 12,
+                "fieldType": "decimal",
+                "propertyName": "applicantid"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 1,
+                  "columnName": "IS_SYNC_APPLICANT",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "isSyncApplicant"
+                },
+                "name": "IS_SYNC_APPLICANT",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 1,
+                "fieldType": "string",
+                "propertyName": "isSyncApplicant"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 1,
+                  "columnName": "ISMONITOR",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "ismonitor"
+                },
+                "name": "ISMONITOR",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 1,
+                "fieldType": "string",
+                "propertyName": "ismonitor"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 100,
+                  "columnName": "REPORTINGUNIT",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "reportingunit"
+                },
+                "name": "REPORTINGUNIT",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 100,
+                "fieldType": "string",
+                "propertyName": "reportingunit"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 1,
+                  "columnName": "ISSPECIAL",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "isspecial"
+                },
+                "name": "ISSPECIAL",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 1,
+                "fieldType": "string",
+                "propertyName": "isspecial"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 600,
+                  "columnName": "CONFIRMNUM",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "confirmnum"
+                },
+                "name": "CONFIRMNUM",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 600,
+                "fieldType": "string",
+                "propertyName": "confirmnum"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 50,
+                  "columnName": "LICENSECODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "licensecode"
+                },
+                "name": "LICENSECODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 50,
+                "fieldType": "string",
+                "propertyName": "licensecode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 50,
+                  "columnName": "APPROVALTYPE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "approvaltype"
+                },
+                "name": "APPROVALTYPE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 50,
+                "fieldType": "string",
+                "propertyName": "approvaltype"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 200,
+                  "columnName": "LICENSECONTENT",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "licensecontent"
+                },
+                "name": "LICENSECONTENT",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 200,
+                "fieldType": "string",
+                "propertyName": "licensecontent"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.util.Date",
+                  "fieldType": "date",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 7,
+                  "columnName": "UPDATETIMESTAMP",
+                  "columnType": "DATE",
+                  "primaryKey": false,
+                  "propertyName": "updatetimestamp"
+                },
+                "name": "UPDATETIMESTAMP",
+                "type": "DATE",
+                "scale": 0,
+                "length": 7,
+                "fieldType": "date",
+                "propertyName": "updatetimestamp"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 32,
+                  "columnName": "SOCIALCODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "socialcode"
+                },
+                "name": "SOCIALCODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 32,
+                "fieldType": "string",
+                "propertyName": "socialcode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 32,
+                  "columnName": "ORGANIZATIONCODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "organizationcode"
+                },
+                "name": "ORGANIZATIONCODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 32,
+                "fieldType": "string",
+                "propertyName": "organizationcode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 32,
+                  "columnName": "BUSINESSREGISTRATION",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "businessregistration"
+                },
+                "name": "BUSINESSREGISTRATION",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 32,
+                "fieldType": "string",
+                "propertyName": "businessregistration"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 32,
+                  "columnName": "TAXREGISTRATION",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "taxregistration"
+                },
+                "name": "TAXREGISTRATION",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 32,
+                "fieldType": "string",
+                "propertyName": "taxregistration"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 50,
+                  "columnName": "LEGALNAME",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "legalname"
+                },
+                "name": "LEGALNAME",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 50,
+                "fieldType": "string",
+                "propertyName": "legalname"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 50,
+                  "columnName": "CARDNUMBER",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "cardnumber"
+                },
+                "name": "CARDNUMBER",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 50,
+                "fieldType": "string",
+                "propertyName": "cardnumber"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 50,
+                  "columnName": "CURRENTSTATE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "currentstate"
+                },
+                "name": "CURRENTSTATE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 50,
+                "fieldType": "string",
+                "propertyName": "currentstate"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 50,
+                  "columnName": "LOCALCODING",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "localcoding"
+                },
+                "name": "LOCALCODING",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 50,
+                "fieldType": "string",
+                "propertyName": "localcoding"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 500,
+                  "columnName": "INFORMATIONRANGE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "informationrange"
+                },
+                "name": "INFORMATIONRANGE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 500,
+                "fieldType": "string",
+                "propertyName": "informationrange"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 500,
+                  "columnName": "MEMO",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "memo"
+                },
+                "name": "MEMO",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 500,
+                "fieldType": "string",
+                "propertyName": "memo"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 1,
+                  "columnName": "ISPUBLICITY",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "ispublicity"
+                },
+                "name": "ISPUBLICITY",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 1,
+                "fieldType": "string",
+                "propertyName": "ispublicity"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 50,
+                  "columnName": "DECISIONNUMBER",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "decisionnumber"
+                },
+                "name": "DECISIONNUMBER",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 50,
+                "fieldType": "string",
+                "propertyName": "decisionnumber"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.util.Date",
+                  "fieldType": "date",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 7,
+                  "columnName": "DECISIONDATE",
+                  "columnType": "DATE",
+                  "primaryKey": false,
+                  "propertyName": "decisiondate"
+                },
+                "name": "DECISIONDATE",
+                "type": "DATE",
+                "scale": 0,
+                "length": 7,
+                "fieldType": "date",
+                "propertyName": "decisiondate"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.util.Date",
+                  "fieldType": "date",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 7,
+                  "columnName": "DECISIONENDDATE",
+                  "columnType": "DATE",
+                  "primaryKey": false,
+                  "propertyName": "decisionenddate"
+                },
+                "name": "DECISIONENDDATE",
+                "type": "DATE",
+                "scale": 0,
+                "length": 7,
+                "fieldType": "date",
+                "propertyName": "decisionenddate"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 100,
+                  "columnName": "PROJECTNAME",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "projectname"
+                },
+                "name": "PROJECTNAME",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 100,
+                "fieldType": "string",
+                "propertyName": "projectname"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 255,
+                  "columnName": "TXTSTATIONID",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "txtstationid"
+                },
+                "name": "TXTSTATIONID",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 255,
+                "fieldType": "string",
+                "propertyName": "txtstationid"
+              }
+            ],
+            "tableName": "OPT_APPLY_INFO",
+            "tableType": "T"
+          }
+        },
+        "tableName": "OPT_APPLY_INFO"
+      },
+      {
+        "id": "table:OPT_BASE_INFO",
+        "sources": {
+          "physical": {
+            "id": "7jFPWQVQThagZUqYdhB9Sg:OPT_BASE_INFO",
+            "columns": [
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": true,
+                  "maxLength": 32,
+                  "columnName": "DJ_ID",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": true,
+                  "propertyName": "djId"
+                },
+                "name": "DJ_ID",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 32,
+                "notNull": true,
+                "fieldType": "string",
+                "isPrimaryKey": true,
+                "propertyName": "djId"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.Long",
+                  "fieldType": "decimal",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 12,
+                  "columnName": "FLOWINSTID",
+                  "columnType": "NUMBER",
+                  "primaryKey": false,
+                  "propertyName": "flowinstid"
+                },
+                "name": "FLOWINSTID",
+                "type": "NUMBER",
+                "scale": 0,
+                "length": 12,
+                "fieldType": "decimal",
+                "propertyName": "flowinstid"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 200,
+                  "columnName": "TRANSAFFAIRNAME",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "transaffairname"
+                },
+                "name": "TRANSAFFAIRNAME",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 200,
+                "fieldType": "string",
+                "propertyName": "transaffairname"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 1,
+                  "columnName": "BIZSTATE",
+                  "columnType": "CHAR",
+                  "primaryKey": false,
+                  "propertyName": "bizstate"
+                },
+                "name": "BIZSTATE",
+                "type": "CHAR",
+                "scale": 0,
+                "length": 1,
+                "fieldType": "string",
+                "propertyName": "bizstate"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 8,
+                  "columnName": "BIZTYPE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "biztype"
+                },
+                "name": "BIZTYPE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 8,
+                "fieldType": "string",
+                "propertyName": "biztype"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 6,
+                  "columnName": "ORGCODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "orgcode"
+                },
+                "name": "ORGCODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 6,
+                "fieldType": "string",
+                "propertyName": "orgcode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 100,
+                  "columnName": "ORGNAME",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "orgname"
+                },
+                "name": "ORGNAME",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 100,
+                "fieldType": "string",
+                "propertyName": "orgname"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 6,
+                  "columnName": "HEADUNITCODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "headunitcode"
+                },
+                "name": "HEADUNITCODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 6,
+                "fieldType": "string",
+                "propertyName": "headunitcode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 8,
+                  "columnName": "HEADUSERCODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "headusercode"
+                },
+                "name": "HEADUSERCODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 8,
+                "fieldType": "string",
+                "propertyName": "headusercode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 200,
+                  "columnName": "CONTENT",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "content"
+                },
+                "name": "CONTENT",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 200,
+                "fieldType": "string",
+                "propertyName": "content"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 100,
+                  "columnName": "POWERID",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "powerid"
+                },
+                "name": "POWERID",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 100,
+                "fieldType": "string",
+                "propertyName": "powerid"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 200,
+                  "columnName": "POWERNAME",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "powername"
+                },
+                "name": "POWERNAME",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 200,
+                "fieldType": "string",
+                "propertyName": "powername"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 4,
+                  "columnName": "SOLVESTATUS",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "solvestatus"
+                },
+                "name": "SOLVESTATUS",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 4,
+                "fieldType": "string",
+                "propertyName": "solvestatus"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.util.Date",
+                  "fieldType": "date",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 7,
+                  "columnName": "SOLVETIME",
+                  "columnType": "DATE",
+                  "primaryKey": false,
+                  "propertyName": "solvetime"
+                },
+                "name": "SOLVETIME",
+                "type": "DATE",
+                "scale": 0,
+                "length": 7,
+                "fieldType": "date",
+                "propertyName": "solvetime"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 2000,
+                  "columnName": "SOLVENOTE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "solvenote"
+                },
+                "name": "SOLVENOTE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 2000,
+                "fieldType": "string",
+                "propertyName": "solvenote"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 8,
+                  "columnName": "CREATEUSER",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "createuser"
+                },
+                "name": "CREATEUSER",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 8,
+                "fieldType": "string",
+                "propertyName": "createuser"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.util.Date",
+                  "fieldType": "date",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 7,
+                  "columnName": "CREATEDATE",
+                  "columnType": "DATE",
+                  "primaryKey": false,
+                  "propertyName": "createdate"
+                },
+                "name": "CREATEDATE",
+                "type": "DATE",
+                "scale": 0,
+                "length": 7,
+                "fieldType": "date",
+                "propertyName": "createdate"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 60,
+                  "columnName": "OPTNO",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "optno"
+                },
+                "name": "OPTNO",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 60,
+                "fieldType": "string",
+                "propertyName": "optno"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 8,
+                  "columnName": "OPTQUERYKEY",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "optquerykey"
+                },
+                "name": "OPTQUERYKEY",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 8,
+                "fieldType": "string",
+                "propertyName": "optquerykey"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 50,
+                  "columnName": "RISKTYPE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "risktype"
+                },
+                "name": "RISKTYPE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 50,
+                "fieldType": "string",
+                "propertyName": "risktype"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 200,
+                  "columnName": "RISKDESC",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "riskdesc"
+                },
+                "name": "RISKDESC",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 200,
+                "fieldType": "string",
+                "propertyName": "riskdesc"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 200,
+                  "columnName": "RISKRESULT",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "riskresult"
+                },
+                "name": "RISKRESULT",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 200,
+                "fieldType": "string",
+                "propertyName": "riskresult"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 60,
+                  "columnName": "TRANSAFFAIRNO",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "transaffairno"
+                },
+                "name": "TRANSAFFAIRNO",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 60,
+                "fieldType": "string",
+                "propertyName": "transaffairno"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 20,
+                  "columnName": "TRANSAFFAIRQUERYKEY",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "transaffairquerykey"
+                },
+                "name": "TRANSAFFAIRQUERYKEY",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 20,
+                "fieldType": "string",
+                "propertyName": "transaffairquerykey"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 20,
+                  "columnName": "OPTID",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "optid"
+                },
+                "name": "OPTID",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 20,
+                "fieldType": "string",
+                "propertyName": "optid"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 128,
+                  "columnName": "SENDARCHIVENO",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "sendarchiveno"
+                },
+                "name": "SENDARCHIVENO",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 128,
+                "fieldType": "string",
+                "propertyName": "sendarchiveno"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 128,
+                  "columnName": "ACCEPTARCHIVENO",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "acceptarchiveno"
+                },
+                "name": "ACCEPTARCHIVENO",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 128,
+                "fieldType": "string",
+                "propertyName": "acceptarchiveno"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 128,
+                  "columnName": "CASENO",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "caseno"
+                },
+                "name": "CASENO",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 128,
+                "fieldType": "string",
+                "propertyName": "caseno"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 8,
+                  "columnName": "FLOWCODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "flowcode"
+                },
+                "name": "FLOWCODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 8,
+                "fieldType": "string",
+                "propertyName": "flowcode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 1,
+                  "columnName": "ISUPLOAD",
+                  "columnType": "CHAR",
+                  "primaryKey": false,
+                  "propertyName": "isupload"
+                },
+                "name": "ISUPLOAD",
+                "type": "CHAR",
+                "scale": 0,
+                "length": 1,
+                "fieldType": "string",
+                "propertyName": "isupload"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 1,
+                  "columnName": "SIGN",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "sign"
+                },
+                "name": "SIGN",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 1,
+                "fieldType": "string",
+                "propertyName": "sign"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 1,
+                  "columnName": "SIGN2",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "sign2"
+                },
+                "name": "SIGN2",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 1,
+                "fieldType": "string",
+                "propertyName": "sign2"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 400,
+                  "columnName": "CHARGE_ACCOUNT",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "chargeAccount"
+                },
+                "name": "CHARGE_ACCOUNT",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 400,
+                "fieldType": "string",
+                "propertyName": "chargeAccount"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 40,
+                  "columnName": "RECEIVABLE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "receivable"
+                },
+                "name": "RECEIVABLE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 40,
+                "fieldType": "string",
+                "propertyName": "receivable"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 40,
+                  "columnName": "PAID",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "paid"
+                },
+                "name": "PAID",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 40,
+                "fieldType": "string",
+                "propertyName": "paid"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 4000,
+                  "columnName": "RELIEF_REASONS",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "reliefReasons"
+                },
+                "name": "RELIEF_REASONS",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 4000,
+                "fieldType": "string",
+                "propertyName": "reliefReasons"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 40,
+                  "columnName": "REMOTEADDR",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "remoteaddr"
+                },
+                "name": "REMOTEADDR",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 40,
+                "fieldType": "string",
+                "propertyName": "remoteaddr"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 1,
+                  "columnName": "EVALUATION_TYPE",
+                  "columnType": "CHAR",
+                  "primaryKey": false,
+                  "propertyName": "evaluationType"
+                },
+                "name": "EVALUATION_TYPE",
+                "type": "CHAR",
+                "scale": 0,
+                "length": 1,
+                "fieldType": "string",
+                "propertyName": "evaluationType"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 2,
+                  "columnName": "EVALUATION_LEV",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "evaluationLev"
+                },
+                "name": "EVALUATION_LEV",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 2,
+                "fieldType": "string",
+                "propertyName": "evaluationLev"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.util.Date",
+                  "fieldType": "date",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 7,
+                  "columnName": "EVALUATION_DATE",
+                  "columnType": "DATE",
+                  "primaryKey": false,
+                  "propertyName": "evaluationDate"
+                },
+                "name": "EVALUATION_DATE",
+                "type": "DATE",
+                "scale": 0,
+                "length": 7,
+                "fieldType": "date",
+                "propertyName": "evaluationDate"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 1000,
+                  "columnName": "REMARK",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "remark"
+                },
+                "name": "REMARK",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 1000,
+                "fieldType": "string",
+                "propertyName": "remark"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 50,
+                  "columnName": "QP_NO",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "qpNo"
+                },
+                "name": "QP_NO",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 50,
+                "fieldType": "string",
+                "propertyName": "qpNo"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 50,
+                  "columnName": "QUEUED_NO",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "queuedNo"
+                },
+                "name": "QUEUED_NO",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 50,
+                "fieldType": "string",
+                "propertyName": "queuedNo"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 20,
+                  "columnName": "SOLVEUSERCODE",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "solveusercode"
+                },
+                "name": "SOLVEUSERCODE",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 20,
+                "fieldType": "string",
+                "propertyName": "solveusercode"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 1,
+                  "columnName": "IS_SYNC_EVA",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "isSyncEva"
+                },
+                "name": "IS_SYNC_EVA",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 1,
+                "fieldType": "string",
+                "propertyName": "isSyncEva"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.util.Date",
+                  "fieldType": "date",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 7,
+                  "columnName": "SYNC_EVA_DATE",
+                  "columnType": "DATE",
+                  "primaryKey": false,
+                  "propertyName": "syncEvaDate"
+                },
+                "name": "SYNC_EVA_DATE",
+                "type": "DATE",
+                "scale": 0,
+                "length": 7,
+                "fieldType": "date",
+                "propertyName": "syncEvaDate"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 100,
+                  "columnName": "SUPPOWERID",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "suppowerid"
+                },
+                "name": "SUPPOWERID",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 100,
+                "fieldType": "string",
+                "propertyName": "suppowerid"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 100,
+                  "columnName": "CERTIFICATENUMBER",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "certificatenumber"
+                },
+                "name": "CERTIFICATENUMBER",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 100,
+                "fieldType": "string",
+                "propertyName": "certificatenumber"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 100,
+                  "columnName": "NEWCERTIFICATENUMBER",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "newcertificatenumber"
+                },
+                "name": "NEWCERTIFICATENUMBER",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 100,
+                "fieldType": "string",
+                "propertyName": "newcertificatenumber"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 100,
+                  "columnName": "OLDCERTIFICATENUMBER",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "oldcertificatenumber"
+                },
+                "name": "OLDCERTIFICATENUMBER",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 100,
+                "fieldType": "string",
+                "propertyName": "oldcertificatenumber"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.util.Date",
+                  "fieldType": "date",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 7,
+                  "columnName": "ENDDATE",
+                  "columnType": "DATE",
+                  "primaryKey": false,
+                  "propertyName": "enddate"
+                },
+                "name": "ENDDATE",
+                "type": "DATE",
+                "scale": 0,
+                "length": 7,
+                "fieldType": "date",
+                "propertyName": "enddate"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 1,
+                  "columnName": "ARRIVEDWAY",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "arrivedway"
+                },
+                "name": "ARRIVEDWAY",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 1,
+                "fieldType": "string",
+                "propertyName": "arrivedway"
+              },
+              {
+                "raw": {
+                  "scale": 0,
+                  "javaType": "java.lang.String",
+                  "fieldType": "string",
+                  "lazyFetch": false,
+                  "mandatory": false,
+                  "maxLength": 50,
+                  "columnName": "LAST_DEAL",
+                  "columnType": "VARCHAR2",
+                  "primaryKey": false,
+                  "propertyName": "lastDeal"
+                },
+                "name": "LAST_DEAL",
+                "type": "VARCHAR",
+                "scale": 0,
+                "length": 50,
+                "fieldType": "string",
+                "propertyName": "lastDeal"
+              }
+            ],
+            "tableName": "OPT_BASE_INFO",
+            "tableType": "T"
+          }
+        },
+        "tableName": "OPT_BASE_INFO"
+      }
+    ],
+    "version": 1,
+    "scannedAt": "2026-06-15T08:00:48.880Z",
+    "resourceId": "7jFPWQVQThagZUqYdhB9Sg",
+    "resourceName": "商务厅行政审批库"
+  },
+  "sources": {
+    "apis": [
+      {
+        "id": "02c88339",
+        "name": "行政审批登记查询",
+        "taskType": "G",
+        "contract": {
+          "params": [
+            {
+              "pageNo": {
+                "type": "number"
+              },
+              "pageSize": {
+                "type": "number"
+              },
+              "s_djId": {
+                "type": "string"
+              },
+              "s_powername": {
+                "type": "string"
+              },
+              "s_proposerName": {
+                "type": "string"
+              },
+              "s_suppowerid": {
+                "type": "string"
+              }
+            }
+          ]
+        },
+        "publishTime": 1787890294000,
+        "writesBase": false,
+        "writesApply": false
+      },
+      {
+        "id": "032fae383093",
+        "name": "行政审批流程发起",
+        "taskType": "G",
+        "contract": {
+          "params": [
+            {}
+          ]
+        },
+        "publishTime": 1787890297000,
+        "writesBase": true,
+        "writesApply": false
+      },
+      {
+        "id": "b59cc36ffe14",
+        "name": "行政审批任务提交",
+        "taskType": "G",
+        "contract": {
+          "params": [
+            {}
+          ]
+        },
+        "publishTime": 1787890298000,
+        "writesBase": false,
+        "writesApply": false
+      },
+      {
+        "id": "c318262e2fc1",
+        "name": "行政审批登记保存",
+        "taskType": "G",
+        "contract": {
+          "params": [
+            {}
+          ]
+        },
+        "publishTime": 1787890299000,
+        "writesBase": true,
+        "writesApply": true
+      }
+    ],
+    "pages": [
+      {
+        "id": "a0b6fae9",
+        "name": "03 行政审批办理",
+        "methodApis": {
+          "handleSubmitAction": [
+            "b59cc36ffe14"
+          ]
+        }
+      },
+      {
+        "id": "d143277d",
+        "name": "01 行政审批登记",
+        "methodApis": {
+          "query": [
+            "02c88339"
+          ],
+          "handleSave": [
+            "032fae383093",
+            "c318262e2fc1"
+          ]
+        }
+      }
+    ],
+    "workflow": {
+      "id": "001592",
+      "name": "省市商务厅行政审批流程V2",
+      "version": 2,
+      "firstNodeId": "92130ec7b32f45df8b85f5717d77552f",
+      "nodes": [
+        {
+          "nodeId": "4abd8446c7e24fec8f40cba5e43f158a",
+          "nodeName": "开始",
+          "nodeType": "A"
+        },
+        {
+          "nodeId": "b7420c090d5c4b72932cd68f5a8e3247",
+          "nodeName": "结束",
+          "nodeType": "F"
+        },
+        {
+          "nodeId": "92130ec7b32f45df8b85f5717d77552f",
+          "nodeName": "是否受理",
+          "nodeType": "D",
+          "optCode": "10012701"
+        },
+        {
+          "nodeId": "3a1ef45fc8d84ea2a2b27982fab09d91",
+          "nodeName": "是否转报省厅",
+          "nodeType": "D",
+          "optCode": "10012702"
+        },
+        {
+          "nodeId": "3f6b601558374f12af9e6bf2698b7008",
+          "nodeName": "窗口初审",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "d83b7230b8874947bfd6270968b4b996",
+          "nodeName": "审核处审核A",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "79dfc0bf784e42aca103a357b6e68a4b",
+          "nodeName": "审核处审核B",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "9c4f0c1cf796444f841f42910cab91cc",
+          "nodeName": "分管处长审核",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "48ec4804c3f144bd9679a87644435680",
+          "nodeName": "窗口退件",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "7dfefa2327904752adb96a8c054efffd",
+          "nodeName": "处长审核",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "5117e971fd7d4c52800cf4e820ce940f",
+          "nodeName": "是否补正",
+          "nodeType": "D",
+          "optCode": "10012721"
+        },
+        {
+          "nodeId": "6b9f8a51a1454976972838e2d5111a0c",
+          "nodeName": "窗口补件通知",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "751c10dbd7ad427ab4302a0c720e0562",
+          "nodeName": "补件记录",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "d68748e7e6ac45f4bd33fb0c24d95ef3",
+          "nodeName": "审批处审核A",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "fd22df4932c641a489a0f6a47a112ca6",
+          "nodeName": "审批处审核A",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "a6f9a551f2a140238c6d405b0bd2e88a",
+          "nodeName": "审核处审核B",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "7443d86bbb914f6e99996bac43c30721",
+          "nodeName": "分管处长审核",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "7b74c22f1035463eb506f066ba64d32c",
+          "nodeName": "处长审核",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "a828305e068c45078e5850e83f9c9ae4",
+          "nodeName": "审核处审核B",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "f4e315f8656342a89a0f3d480d976c1e",
+          "nodeName": "分管处长审核",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "d992793f08a445c3bd7389497226ccd8",
+          "nodeName": "窗口退件",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "9d58a38abc234f918715572e8203dad0",
+          "nodeName": "受理",
+          "nodeType": "D",
+          "optCode": "10012716"
+        },
+        {
+          "nodeId": "6648bcda3f2b4615b097ebf22a0a6033",
+          "nodeName": "审批处审核A",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "1ce8a77c200240139460511627ceda21",
+          "nodeName": "审批处审核B",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "85a81decac9641f2b721ca9f9bc869ae",
+          "nodeName": "分管处长审核",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "67a6b5ebdf6146929ceafd660894b58a",
+          "nodeName": "处长审核",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "2fc905225a454973bed67798ab3475d7",
+          "nodeName": "厅长签发",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "c150fe8cfcb045e696a717d275a68410",
+          "nodeName": "发文发证",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "40e8d58870f748268e1dc2aacf53c43a",
+          "nodeName": "送达",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "7efe4cd012eb47eea796490ea16682d7",
+          "nodeName": "归档",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "1e02702140d34303b46e513e22b3cd59",
+          "nodeName": "是否省厅代点",
+          "nodeType": "D",
+          "optCode": "10012700"
+        },
+        {
+          "nodeId": "f318554ef0ae4e7ba598514b37b0afb0",
+          "nodeName": "是否打印",
+          "nodeType": "D",
+          "optCode": "10012703"
+        },
+        {
+          "nodeId": "edff8dc1a4de4178bfb980bd866fbafd",
+          "nodeName": "市局打印",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        },
+        {
+          "nodeId": "da978ebcde7a4a538b1a32a3b2bb0e50",
+          "nodeName": "审批处审批B",
+          "nodeType": "D",
+          "optCode": "10012722"
+        },
+        {
+          "nodeId": "589bdf7143c241f38a82ba504b5e2845",
+          "nodeName": "审批处审批A",
+          "nodeType": "C",
+          "optCode": "a0b6fae9"
+        }
+      ]
+    }
+  },
+  "candidate": {
+    "$schema": "locode.business-ontology/v1",
+    "ontologyId": "approvalPilot",
+    "displayName": "行政审批办件技术试点",
+    "scope": {
+      "topUnit": "Txuy9xgj",
+      "applicationId": "P5r46zx8",
+      "moduleId": "P5r46zx8_7jFPWQVQThagZUqYdhB9Sg"
+    },
+    "version": {
+      "number": 1,
+      "state": "draft",
+      "baseVersion": 0
+    },
+    "objects": [
+      {
+        "id": "approvalCase",
+        "displayName": "行政审批办件",
+        "key": {
+          "properties": [
+            "djId"
+          ],
+          "source": {
+            "kind": "table",
+            "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_BASE_INFO",
+            "serviceId": "7jFPWQVQThagZUqYdhB9Sg",
+            "version": "380c9626f7252793e89957a8cf354562"
+          }
+        },
+        "properties": [
+          {
+            "id": "djId",
+            "displayName": "DJ_ID",
+            "type": "string",
+            "required": true,
+            "source": {
+              "kind": "column",
+              "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_BASE_INFO",
+              "column": "DJ_ID",
+              "version": "f83ba902fba237c753446422ce55673e"
+            }
+          },
+          {
+            "id": "bizstate",
+            "displayName": "BIZSTATE",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_BASE_INFO",
+              "column": "BIZSTATE",
+              "version": "33ac795ce69d01954bdc2588baf9c258"
+            }
+          },
+          {
+            "id": "optid",
+            "displayName": "OPTID",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_BASE_INFO",
+              "column": "OPTID",
+              "version": "efc90bf41c3145beda4efa5c1ec136b4"
+            }
+          },
+          {
+            "id": "flowcode",
+            "displayName": "FLOWCODE",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_BASE_INFO",
+              "column": "FLOWCODE",
+              "version": "a8b96c59ed9333abd1e712cbc33e4f45"
+            }
+          }
+        ],
+        "policyRefs": [
+          "approvalCaseVisibility"
+        ]
+      },
+      {
+        "id": "applicationDetail",
+        "displayName": "审批申请资料",
+        "key": {
+          "properties": [
+            "djId"
+          ],
+          "source": {
+            "kind": "table",
+            "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_APPLY_INFO",
+            "serviceId": "7jFPWQVQThagZUqYdhB9Sg",
+            "version": "71d8437756d8cf2bdef8c30a30cace55"
+          }
+        },
+        "properties": [
+          {
+            "id": "djId",
+            "displayName": "DJ_ID",
+            "type": "string",
+            "required": true,
+            "source": {
+              "kind": "column",
+              "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_APPLY_INFO",
+              "column": "DJ_ID",
+              "version": "f83ba902fba237c753446422ce55673e"
+            }
+          },
+          {
+            "id": "applyDate",
+            "displayName": "APPLY_DATE",
+            "type": "date",
+            "source": {
+              "kind": "column",
+              "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_APPLY_INFO",
+              "column": "APPLY_DATE",
+              "version": "9aa3bf068ad6e7014c7cd3d639a769c0"
+            }
+          },
+          {
+            "id": "proposerName",
+            "displayName": "PROPOSER_NAME",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_APPLY_INFO",
+              "column": "PROPOSER_NAME",
+              "version": "c5915bb24f728ed063cd7dbb4029972a"
+            },
+            "sensitive": "hide"
+          }
+        ],
+        "policyRefs": [
+          "applicationDetailVisibility"
+        ]
+      }
+    ],
+    "links": [
+      {
+        "id": "approval.details",
+        "displayName": "办件申请资料",
+        "from": "approvalCase",
+        "to": "applicationDetail",
+        "cardinality": "one-to-one",
+        "x-key-mapping": {
+          "from": "djId",
+          "to": "djId"
+        }
+      }
+    ],
+    "actions": [
+      {
+        "id": "approval.list",
+        "displayName": "查询审批办件",
+        "kind": "query",
+        "target": "approvalCase",
+        "discoverable": true,
+        "parameters": [],
+        "implementation": {
+          "kind": "dde-api",
+          "optApiId": "02c88339"
+        },
+        "security": {
+          "risk": "read",
+          "policy": "approvalCaseVisibility",
+          "confirmation": "none"
+        },
+        "audit": {
+          "required": true
+        }
+      },
+      {
+        "id": "approval.save",
+        "displayName": "保存审批登记",
+        "kind": "command",
+        "target": "approvalCase",
+        "discoverable": false,
+        "parameters": [],
+        "implementation": {
+          "kind": "dde-api",
+          "optApiId": "c318262e2fc1"
+        },
+        "security": {
+          "risk": "reversible-write",
+          "policy": "approvalCaseVisibility",
+          "confirmation": "human-approval"
+        },
+        "audit": {
+          "required": true
+        }
+      },
+      {
+        "id": "approval.start",
+        "displayName": "发起审批流程",
+        "kind": "command",
+        "target": "approvalCase",
+        "discoverable": false,
+        "parameters": [],
+        "implementation": {
+          "kind": "dde-api",
+          "optApiId": "032fae383093"
+        },
+        "security": {
+          "risk": "approval",
+          "policy": "approvalCaseVisibility",
+          "confirmation": "human-approval"
+        },
+        "audit": {
+          "required": true
+        }
+      },
+      {
+        "id": "approval.submit",
+        "displayName": "提交审批任务",
+        "kind": "command",
+        "target": "approvalCase",
+        "discoverable": false,
+        "parameters": [],
+        "implementation": {
+          "kind": "dde-api",
+          "optApiId": "b59cc36ffe14"
+        },
+        "security": {
+          "risk": "approval",
+          "policy": "approvalCaseVisibility",
+          "confirmation": "human-approval"
+        },
+        "audit": {
+          "required": true
+        }
+      }
+    ],
+    "policies": [
+      {
+        "id": "approvalCaseVisibility",
+        "object": "approvalCase",
+        "operations": [
+          "discover"
+        ],
+        "roles": [
+          "ontology-pilot-reader"
+        ]
+      },
+      {
+        "id": "applicationDetailVisibility",
+        "object": "applicationDetail",
+        "operations": [
+          "discover"
+        ],
+        "roles": [
+          "ontology-pilot-reader"
+        ]
+      }
+    ],
+    "projections": [
+      {
+        "kind": "page",
+        "pageId": "d143277d",
+        "object": "approvalCase",
+        "actions": [
+          "approval.list",
+          "approval.save",
+          "approval.start"
+        ]
+      },
+      {
+        "kind": "page",
+        "pageId": "a0b6fae9",
+        "object": "approvalCase",
+        "actions": [
+          "approval.submit"
+        ]
+      },
+      {
+        "kind": "workflow",
+        "flowCode": "001592",
+        "object": "approvalCase"
+      }
+    ],
+    "provenance": {
+      "objects": {
+        "approvalCase": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        },
+        "applicationDetail": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        }
+      },
+      "actions": {
+        "approval.list": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        },
+        "approval.save": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        },
+        "approval.start": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        },
+        "approval.submit": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        }
+      },
+      "links": {
+        "approval.details": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        }
+      }
+    },
+    "x-business-confirmation": {
+      "status": "pending",
+      "note": "Technical candidate only. Tests simulate reviewer confirmation; no production approval or execution authorization."
+    }
+  }
+}

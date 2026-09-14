@@ -79,7 +79,7 @@ Merge audit fields:
   "assignType": "merge",
   "data": {
     "updatedBy": { "__type__": "template", "value": "=__session_user.userCode" },
-    "updatedTime": { "__type__": "template", "value": "=currentDate()" }
+    "updatedTime": { "__type__": "template", "value": "=currentTimestamp()" }
   }
 }
 ```

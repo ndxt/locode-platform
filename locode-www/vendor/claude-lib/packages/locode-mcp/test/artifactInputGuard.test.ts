@@ -186,6 +186,7 @@ test('runtime validate, diff, and stage hydrate a complete page artifact from a 
     },
   } as never);
   const workspace = {
+    cwd: () => '/workspace',
     resolvePath: async (path: string) => path,
     readTextWithMetadata: async (path: string) => ({
       exists: path === '/workspace/pages/dashboard.page.json',
@@ -224,7 +225,7 @@ test('runtime validate, diff, and stage hydrate a complete page artifact from a 
     assert.deepEqual(call.artifacts, [
       {
         fileType: 'page',
-        path: '/workspace/pages/dashboard.page.json',
+        path: 'pages/dashboard.page.json',
         content: page,
         fileId: 'page-from-path',
         name: '测试页面',
@@ -250,6 +251,7 @@ test('embedded runtime accepts exact .page.tsx entries with an explicit code pag
   assert.equal(pathsSchema?.items?.oneOf?.length, 2);
   const source = 'export default function ReportPage() { return <main>报表</main>; }';
   const workspace = {
+    cwd: () => '/workspace',
     resolvePath: async (path: string) => path,
     readTextWithMetadata: async (path: string) => ({
       exists: path === '/workspace/pages/report.page.tsx',
@@ -276,7 +278,7 @@ test('embedded runtime accepts exact .page.tsx entries with an explicit code pag
     [
       {
         fileType: 'react-page',
-        path: '/workspace/pages/report.page.tsx',
+        path: 'pages/report.page.tsx',
         source,
         codePageUseCase: 'explicit-user-confirmed',
       },
@@ -301,6 +303,7 @@ test('trusted runtime React opt-in supports short TSX paths without affecting JS
   const reactSource = 'export default function ComplexPage() { return <main>复杂页面</main>; }';
   const jsonPage = validPageContent('ordinary-json-page');
   const workspace = {
+    cwd: () => '/workspace',
     resolvePath: async (path: string) => path,
     readTextWithMetadata: async (path: string) => ({
       exists: true,
@@ -324,7 +327,7 @@ test('trusted runtime React opt-in supports short TSX paths without affecting JS
   assert.deepEqual(received[0], [
     {
       fileType: 'react-page',
-      path: '/workspace/pages/complex.page.tsx',
+      path: 'pages/complex.page.tsx',
       source: reactSource,
       codePageUseCase: 'json-impractical',
     },
@@ -332,7 +335,7 @@ test('trusted runtime React opt-in supports short TSX paths without affecting JS
   assert.deepEqual(received[1], [
     {
       fileType: 'page',
-      path: '/workspace/pages/ordinary.page.json',
+      path: 'pages/ordinary.page.json',
       content: jsonPage,
       fileId: 'ordinary-json-page',
       name: '测试页面',
@@ -352,6 +355,7 @@ test('embedded runtime rejects ambiguous TSX paths and missing or misplaced Reac
   const validate = tools.find((tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME);
   assert.ok(validate);
   const workspace = {
+    cwd: () => '/workspace',
     resolvePath: async (path: string) => path,
     readTextWithMetadata: async (path: string) => ({
       exists: true,
@@ -472,6 +476,55 @@ function validPageContent(id: string): Record<string, unknown> {
   };
 }
 
+test('embedded API test readers resolve nested workspace files by document identity', async () => {
+  for (const [name, method] of [
+    ['mcp__locode_test__read_api_test_context', 'readApiTestContext'],
+    ['mcp__locode_test__validate_api_static', 'validateApiStatic'],
+  ]) {
+    let received: unknown;
+    const tools = createLocodeArtifactRuntimeTools({
+      applicationId: 'app1',
+      [method]: async (input: unknown) => {
+        received = input;
+        return { ok: true };
+      },
+    } as never);
+    const tool = tools.find((candidate) => candidate.name === name)!;
+    const result = await finishRuntimeTool(tool, { path: '/custom-root/folder/save.api.json' }, {
+      cwd: () => '/custom-root',
+      resolvePath: async (path: string) => path,
+      readTextWithMetadata: async () => ({
+        exists: true,
+        content: JSON.stringify({ id: 'saved-api', type: 'api-gateway' }),
+      }),
+    } as never);
+    assert.equal(result.isError, undefined, result.content);
+    assert.equal((received as { fileId?: string }).fileId, 'saved-api');
+    assert.equal(tool.effects?.workspace, 'read');
+  }
+});
+
+test('embedded API test readers reject a document without identity before backend access', async () => {
+  let called = false;
+  const tools = createLocodeArtifactRuntimeTools({
+    applicationId: 'app1',
+    validateApiStatic: async () => {
+      called = true;
+      return { ok: true };
+    },
+  } as never);
+  const tool = tools.find(
+    (candidate) => candidate.name === 'mcp__locode_test__validate_api_static',
+  )!;
+  const result = await finishRuntimeTool(tool, { path: '/workspace/folder/save.api.json' }, {
+    cwd: () => '/workspace',
+    resolvePath: async (path: string) => path,
+    readTextWithMetadata: async () => ({ exists: true, content: '{"type":"api-gateway"}' }),
+  } as never);
+  assert.equal(result.isError, true);
+  assert.equal(called, false);
+});
+
 async function finishRuntimeTool(
   tool: ReturnType<typeof createLocodeArtifactRuntimeTools>[number],
   input: unknown,
@@ -512,3 +565,51 @@ function jsonResponse(payload: unknown): Response {
     headers: { 'content-type': 'application/json' },
   });
 }
+
+test('runtime artifact paths use the adapter root and keep nested project directories', async () => {
+  for (const [root, resolved] of [
+    ['/workspace', '/workspace/pages/dashboard.page.json'],
+    ['/custom-root', '/custom-root/pages/dashboard.page.json'],
+    ['C:\\repo\\workspace', 'c:\\REPO\\workspace\\pages\\dashboard.page.json'],
+  ]) {
+    let received: unknown;
+    const tools = createLocodeArtifactRuntimeTools({
+      applicationId: 'app1',
+      validateArtifactsWithContext: async (artifacts: unknown[]) => {
+        received = artifacts;
+        return { ok: true, issues: [] };
+      },
+    } as never);
+    const tool = tools.find((candidate) => candidate.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME)!;
+    const result = await finishRuntimeTool(tool, { paths: ['../pages/dashboard.page.json'] }, {
+      cwd: () => root,
+      resolvePath: async () => resolved,
+      readTextWithMetadata: async () => ({
+        exists: true,
+        content: JSON.stringify({ id: 'page', name: 'Page', body: { component: 'Container' } }),
+      }),
+    } as never);
+    assert.equal(result.isError, undefined, result.content);
+    assert.equal((received as Array<{ path: string }>)[0].path, 'pages/dashboard.page.json');
+  }
+});
+
+test('runtime artifact paths reject a sibling root prefix', async () => {
+  let called = false;
+  const tools = createLocodeArtifactRuntimeTools({
+    applicationId: 'app1',
+    validateArtifactsWithContext: async () => {
+      called = true;
+      return { ok: true, issues: [] };
+    },
+  } as never);
+  const tool = tools.find((candidate) => candidate.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME)!;
+  const result = await finishRuntimeTool(tool, { paths: ['/workspace-other/page.page.json'] }, {
+    cwd: () => '/workspace',
+    resolvePath: async (path: string) => path,
+    readTextWithMetadata: async () => ({ exists: true, content: '{}' }),
+  } as never);
+  assert.equal(result.isError, true);
+  assert.match(result.content, /outside the workspace root/);
+  assert.equal(called, false);
+});

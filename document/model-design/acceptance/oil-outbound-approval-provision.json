@@ -1,0 +1,27 @@
+{
+  "createdAt": "2026-09-11T08:59:39.662Z",
+  "mode": "provision",
+  "applicationId": "TestOnt01",
+  "steps": [
+    {
+      "operation": "publish-flow",
+      "version": 1
+    },
+    {
+      "operation": "publish-and-grant",
+      "apiId": "ontOilSubmitV1",
+      "roleCode": "Rt1nu6k7tu"
+    },
+    {
+      "operation": "publish-and-grant",
+      "apiId": "ontOilApproveV1",
+      "roleCode": "Rpw57xz326"
+    },
+    {
+      "operation": "publish-and-grant",
+      "apiId": "ontOilRejectV1",
+      "roleCode": "Rpw57xz326"
+    }
+  ],
+  "passed": true
+}

@@ -48,6 +48,17 @@ import {
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_CONTEXT_GET_TOOL_NAME,
+  LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
+  LOCODE_ONTOLOGY_SCOPE_TOOL_NAME,
+  LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME,
+  LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME,
+  LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME,
+  LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME,
+  LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME,
+  LOCODE_ONTOLOGY_FULL_TOOL_NAME,
+  LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME,
+  LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME,
+  LOCODE_ONTOLOGY_DRIFT_TOOL_NAME,
   LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
   LOCODE_DICTIONARY_LIST_TOOL_NAME,
@@ -120,6 +131,17 @@ const DESIGN_MODE_ALLOWED_TOOL_NAMES = new Set([
   LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME,
   LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
   LOCODE_CONTEXT_GET_TOOL_NAME,
+  LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
+  LOCODE_ONTOLOGY_SCOPE_TOOL_NAME,
+  LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME,
+  LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME,
+  LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME,
+  LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME,
+  LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME,
+  LOCODE_ONTOLOGY_FULL_TOOL_NAME,
+  LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME,
+  LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME,
+  LOCODE_ONTOLOGY_DRIFT_TOOL_NAME,
   LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
   LOCODE_DICTIONARY_LIST_TOOL_NAME,
@@ -269,7 +291,14 @@ export async function createLocodeRuntimeHost(
           }),
         )
       : undefined;
+  const skillResources = createProxySkillResourceProvider({
+    listEndpoint: resolveAgentApiPath('/api/agent/skill-resources'),
+    readEndpoint: resolveAgentApiPath('/api/agent/skill-resource'),
+  });
   const baseToolRegistry = createLocodeRuntimeToolRegistry({
+    ...(engineId === 'pi'
+      ? { readSkillResource: (uri: string) => skillResources.readResource(uri) }
+      : {}),
     locodeDatabaseMcpTools: options.locodeDatabaseMcpTools,
     locodeMenuMcpTools: options.locodeMenuMcpTools,
     locodeArtifactService: options.locodeArtifactService,
@@ -356,11 +385,8 @@ export async function createLocodeRuntimeHost(
             createPiAgentRuntime({
               ...sharedRuntimeOptions,
               systemPrompt:
-                'You are ShenBi Mini in the Locode visual development editor. Work against the provided virtual workspace, use matching Skills for Locode conventions, and keep responses concise.',
-              skillResources: createProxySkillResourceProvider({
-                listEndpoint: resolveAgentApiPath('/api/agent/skill-resources'),
-                readEndpoint: resolveAgentApiPath('/api/agent/skill-resource'),
-              }),
+                'You are ShenBi Mini in the Locode visual development editor. Work against the provided virtual workspace and keep responses concise. Before Locode artifact work, load locode and the matching artifact Skill; load locode-ontology when using a business model. Use ToolSearch to discover platform tools for file IDs and current definitions. For delegated PageSchema generation, discover mcp__locode_page__delegate and use its typed work order, including optional modelBasis, instead of Agent with a generic writer. Wait for the actual child result and successful validation/diff before staging. If the user explicitly requests the page writer, this also applies to local edits: use an edit work order and do not replace delegation with parent Write/Edit after a failure or timeout. Report the failure within the requested retry limit. Ordinary local edits and tasks without a model remain supported when delegation was not required. A file ID is not a filename: a Glob/Grep miss does not prove a platform artifact is absent. Preserve reviewed scope and distinguish a model action binding from a separately existing API.',
+              skillResources,
               sessionEntryStore: createPiSessionEntryStore(db),
               toolActivation: { maxActivatedTools: 8 },
             }),
@@ -476,6 +502,7 @@ export async function createLocodeRuntimeHost(
 }
 
 type LocodeRuntimeToolRegistryOptions = {
+  readSkillResource?: (uri: string) => Promise<unknown>;
   locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined;
   locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
   locodeArtifactService?: LocodeArtifactService | undefined;
@@ -501,6 +528,17 @@ export function createLocodeRuntimeToolRegistry(
     : { locodeDatabaseMcpTools: options };
   const pageTools = createLocodePageRuntimeToolFactory({
     runtimeIdentity: registryOptions.runtimeIdentity,
+    readSkillResource: registryOptions.readSkillResource,
+    ...(registryOptions.locodeArtifactService
+      ? {
+          readModelContext: async (applicationId: string, moduleId: string) => {
+            const service = registryOptions.locodeArtifactService!;
+            if (service.applicationId !== applicationId)
+              throw new Error('Page model application scope mismatch.');
+            return service.getOntologyGenerationContext(moduleId);
+          },
+        }
+      : {}),
   });
   return {
     createTools(context) {
@@ -617,7 +655,7 @@ export function createLocodeSessionSkillReadiness(): LocodeSessionSkillReadiness
         ...(provider.clearCache
           ? {
               clearCache() {
-                loadedSkillsBySession.clear();
+                // Refreshing the catalog does not undo successful loads in agent history.
                 provider.clearCache!();
               },
             }

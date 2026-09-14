@@ -19,10 +19,96 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     vi.unstubAllGlobals();
   });
 
+  it('keeps hidden database AI snapshots readable without creating sync operations', async () => {
+    const projectId = 'local-ai-context';
+    const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
+    await baseVfs.initialize(projectId);
+    const legacyId = '__db_resource__legacy__context';
+    await baseVfs.createFile(
+      projectId,
+      null,
+      legacyId,
+      'db',
+      { tables: ['legacy'] },
+      { id: legacyId },
+    );
+    await baseVfs.putOutboxRecord(projectId, {
+      id: 'legacy-cache-write',
+      projectId,
+      transactionId: 'legacy-cache-write',
+      aggregateIds: [legacyId],
+      state: 'pending',
+      localRevisions: { [legacyId]: 1 },
+      attempts: 2,
+      nextAttemptAt: 0,
+      createdAt: 1,
+      updatedAt: 1,
+      payload: {
+        operations: [
+          { kind: 'upsert', nodeId: legacyId, fileType: 'db', node: { name: legacyId } },
+        ],
+      },
+    });
+    const commits: unknown[] = [];
+    const client = {
+      request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
+        if (path.endsWith('/snapshot'))
+          return {
+            applicationId: projectId,
+            mode: 'v2',
+            revision: '0',
+            minRetainedRevision: '0',
+            fileTree: { version: 1, applicationId: projectId, nodes: [] },
+            workspaceSync: {
+              protocolVersion: 2,
+              mode: 'v2',
+              revision: '0',
+              minRetainedRevision: '0',
+            },
+          };
+        if (path.includes('/changes')) return { revision: '0', resetRequired: false, changes: [] };
+        if (path.endsWith('/contents')) return { items: [] };
+        if (path.endsWith('/commit')) commits.push(options?.body);
+        return [];
+      }),
+    } as unknown as LocodeApiClient;
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: projectId,
+      client,
+      baseVfs,
+      scopeKey: projectId,
+    });
+    try {
+      await adapter.initialize(projectId);
+      await adapter.getSyncSummary(projectId);
+      expect(await baseVfs.listOutboxRecords(projectId)).toEqual([]);
+      expect(await adapter.readFile(projectId, legacyId)).toEqual({ tables: ['legacy'] });
+      for (const suffix of ['__context', '__table__orders']) {
+        const id = `__db_resource__test${suffix}`;
+        const node = await adapter.createFile(projectId, null, id, 'db', { tables: [] }, { id });
+        await adapter.writeFile(projectId, node.id, { tables: ['orders'] });
+        const before = await adapter.readFileVersioned(projectId, node.id);
+        await adapter.writeFileAtomic(
+          projectId,
+          node.id,
+          { tables: ['orders', 'lines'] },
+          { expectedLocalRevision: before.localRevision },
+        );
+        expect(await adapter.readFile(projectId, node.id)).toEqual({ tables: ['orders', 'lines'] });
+        expect(await baseVfs.getFileSyncState(projectId, node.id)).toBeUndefined();
+      }
+      await adapter.flushPendingChanges(projectId);
+      expect(commits).toEqual([]);
+      expect(await adapter.listTree(projectId)).toEqual([]);
+    } finally {
+      adapter.dispose();
+    }
+  });
+
   it('restores documents, pages, APIs and flows with their workspace nodes in one commit', async () => {
     const applicationId = 'restore-app';
     const projectId = 'restore-project';
-    const types = ['md', 'page', 'api', 'flow'] as const;
+    const types = ['md', 'page', 'api', 'flow', 'ontology'] as const;
     const deleted = types.map((fileType) => ({
       id: fileType,
       remoteId: fileType,
@@ -32,7 +118,11 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       parentId: 'removed-directory',
       deletedAt: '2026-01-01',
       deletedBy: 'author',
-      ...(fileType === 'md' ? { docType: 'requirement' } : {}),
+      ...(fileType === 'md'
+        ? { docType: 'requirement' }
+        : fileType === 'ontology'
+          ? { docType: 'ontology' }
+          : {}),
     }));
     let revision = '0';
     let nodes: Record<string, unknown>[] = [];
@@ -1077,10 +1167,10 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       updated: { tables: [{ name: 'orders' }] },
     },
     {
-      fileType: 'document' as const,
+      fileType: 'ontology' as const,
       docType: 'ontology',
-      original: { entities: [] },
-      updated: { entities: ['order'] },
+      original: { entities: [], version: { number: 1 } },
+      updated: { entities: ['order'], version: { number: 1 } },
     },
   ])(
     'loads, saves and recycles $docType through typed workspace operations',
@@ -1093,7 +1183,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         fileType,
         docType,
         name: 'Design',
-        parentId: null,
+        parentId: 'models-dir',
         createdAt: 1,
         updatedAt: 1,
         nodeRevision: '1',
@@ -1113,7 +1203,17 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
                 version: 1,
                 applicationId: 'app-doc',
                 updatedAt: '',
-                nodes: [node],
+                nodes: [
+                  {
+                    id: 'models-dir',
+                    type: 'directory',
+                    name: '模型设计',
+                    parentId: null,
+                    createdAt: 1,
+                    updatedAt: 1,
+                  },
+                  node,
+                ],
                 tombstones: [],
               },
               workspaceSync: {
@@ -1167,6 +1267,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       } as unknown as LocodeApiClient;
       const adapter = new LocodeSyncedVfsAdapter({
         applicationId: 'app-doc',
+        getTopUnit: () => 'tenant',
         client,
         baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: `document-${fileType}` }),
       });
@@ -1183,6 +1284,31 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
           typeof updated === 'string' ? updated : JSON.stringify(updated),
         );
         expect(saved.publish).toBe(false);
+        if (fileType === 'ontology') {
+          const created = await adapter.createFile(
+            'project-doc',
+            'models-dir',
+            '新模型',
+            'ontology',
+            { scope: { moduleId: 'other' } },
+          );
+          await adapter.flushPendingChanges('project-doc');
+          const operation = commits
+            .flatMap((command) => command.operations)
+            .find((op) => op.nodeId === created.id)!;
+          expect(created.id).toMatch(/^[a-f0-9]{32}$/);
+          expect(operation.node?.parentId).toBe('models-dir');
+          expect(operation.node?.docType).toBe('ontology');
+          const model = JSON.parse(operation.draft?.docContent as string);
+          expect(model.$schema).toBe('locode.business-ontology/v1');
+          expect(model.scope).toEqual({
+            topUnit: 'tenant',
+            applicationId: 'app-doc',
+            moduleId: 'other',
+          });
+          expect(model.version.baseVersion).toBeUndefined();
+        }
+
         await adapter.deleteFile('project-doc', id);
         await adapter.flushPendingChanges('project-doc');
         expect(commits.flatMap((command) => command.operations)).toEqual(

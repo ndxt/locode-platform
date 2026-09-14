@@ -28,4 +28,8 @@ public class LoginDto {
     private String applicationId;
     @Schema(title = "LDAP目录ID", name = "directoryId" , description = "企业用户登录")
     private String directoryId;
+
+    public boolean getAutoLogin(){
+        return autoLogin != null && autoLogin;
+    }
 }

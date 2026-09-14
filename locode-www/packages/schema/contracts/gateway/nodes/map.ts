@@ -30,11 +30,11 @@ export const mapContract: GatewayNodeContract = {
   category: 'gateway-data-proc',
   icon: 'ArrowLeftRight',
   color: '#a855f7',
-  description: '将数据集中的内容通过表达式映射生成新的数据集',
+  description: '将对象或数组中的内容通过表达式映射生成新对象或数组',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: mapProps,
   ports: {
-    inputs: [{ id: 'input', label: '输入', dataType: 'array' }],
-    outputs: [{ id: 'output', label: '输出', dataType: 'array' }],
+    inputs: [{ id: 'input', label: '输入', dataType: 'any' }],
+    outputs: [{ id: 'output', label: '输出', dataType: 'any' }],
   },
 };

@@ -259,7 +259,7 @@ function normalizeDocumentEdge(rawEdge: unknown, index: number): FlowDocumentEdg
     type: typeof rawEdge.type === 'string' ? rawEdge.type : 'customLine',
     sourceHandle: typeof rawEdge.sourceHandle === 'string' ? rawEdge.sourceHandle : undefined,
     targetHandle: typeof rawEdge.targetHandle === 'string' ? rawEdge.targetHandle : undefined,
-    properties: cloneRecord(rawEdge.properties),
+    properties: { ...DEFAULT_FLOW_EDGE_PROPERTIES, ...cloneRecord(rawEdge.properties) },
   };
 }
 

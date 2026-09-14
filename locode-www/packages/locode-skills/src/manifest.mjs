@@ -17,6 +17,7 @@ export const SKILL_NAMES = Object.freeze([
   'locode-flow',
   'locode-menu',
   'locode-mobile',
+  'locode-ontology',
   'locode-page',
   'locode-page-theme',
   'locode-react-page',
@@ -24,6 +25,7 @@ export const SKILL_NAMES = Object.freeze([
 
 export const SKILL_ROUTING = Object.freeze({
   locode: Object.freeze(['locode']),
+  ontology: Object.freeze(['locode', 'locode-ontology']),
   applicationMap: Object.freeze(['locode', 'locode-application-map']),
   page: Object.freeze(['locode', 'locode-page']),
   adminPage: Object.freeze(['locode-page-theme']),

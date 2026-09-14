@@ -90,18 +90,88 @@ export class LocodeDatabaseService {
     input: LocodeDatabaseReadContextInput = {},
   ): Promise<LocodeDatabaseReadContextResult> {
     const resource = await this.resolveResource(input.resourceId);
-    const tables = await this.readMetadataTables(resource.serviceId);
-    const relationResult = await this.readMetadataRelations(tables);
+    const [metadataTables, draftTables] = await Promise.all([
+      this.readMetadataTables(resource.serviceId),
+      this.readDraftTables(resource.serviceId),
+    ]);
+    const tables: LocodeDatabaseTableOption[] = metadataTables.map((table) => ({
+      ...table,
+      metadataTableId: table.tableId,
+      hasMetadata: true,
+      hasDraft: false,
+    }));
+    const tableById = new Map(tables.map((table) => [table.tableId, table]));
+    const tableByName = new Map(
+      tables.map((table) => [normalizeTableName(table.tableName), table]),
+    );
+    for (const draft of draftTables) {
+      if (!draft.tableName) continue;
+      const table =
+        tableById.get(draft.tableId) ?? tableByName.get(normalizeTableName(draft.tableName));
+      if (table) {
+        table.draftTableId = draft.tableId;
+        table.hasDraft = true;
+      } else {
+        tables.push({
+          ...draft,
+          raw: draft.raw ?? {},
+          tableName: draft.tableName,
+          draftTableId: draft.tableId,
+          hasMetadata: false,
+          hasDraft: true,
+        });
+      }
+    }
+    const relationResult = await this.readMetadataRelations(metadataTables);
     const table = selectTable(tables, input);
     const issues: string[] = [...relationResult.issues];
     let tableContext: LocodeDatabaseReadContextResult['tableContext'];
     if (hasTableSelector(input)) {
       if (!table) {
         issues.push(
-          '未从元数据表列表中匹配到目标表；请确认 resourceId/tableId/tableName/tableKey。',
+          '未从元数据或表结构草稿列表中匹配到目标表；请确认 resourceId/tableId/tableName/tableKey。',
         );
       } else {
-        tableContext = await this.readMetadataTableContext(table);
+        tableContext = table.hasMetadata
+          ? await this.readMetadataTableContext(table)
+          : {
+              type: 'database-er-ai-table-context',
+              version: 1,
+              tableId: table.tableId,
+              tableName: table.tableName,
+              columns: [],
+              rawTable: table.raw,
+            };
+        Object.assign(tableContext, {
+          hasMetadata: table.hasMetadata,
+          hasDraft: table.hasDraft,
+          ...(table.metadataTableId
+            ? {
+                metadataTableId: table.metadataTableId,
+                columnsSource: 'metadata',
+                metadataColumns: tableContext.columns,
+              }
+            : {}),
+        });
+        if (table.draftTableId) {
+          const draft = await this.options.client.request<unknown>(
+            `/res/table/${encodeURIComponent(table.draftTableId)}`,
+          );
+          const definition = isRecord(draft)
+            ? parseOptionalJsonObject(draft.metadataJson)
+            : undefined;
+          if (!Array.isArray(definition?.columns) || !definition.columns.every(isRecord)) {
+            throw new Error(
+              `表结构草稿 ${table.draftTableId} 缺少完整 columns，不能作为编辑基线。`,
+            );
+          }
+          tableContext.draftTableId = table.draftTableId;
+          tableContext.draftColumns = definition.columns;
+          if (!table.hasMetadata) {
+            tableContext.columns = definition.columns;
+            tableContext.columnsSource = 'draft';
+          }
+        }
       }
     }
     return {
@@ -2284,8 +2354,9 @@ function selectTable(
   input: LocodeDatabaseReadContextInput,
 ): LocodeDatabaseTableOption | undefined {
   const tableId = normalizeString(input.tableId);
-  if (tableId) return tables.find((table) => table.tableId === tableId);
-  const tableName = normalizeTableName(input.tableName ?? input.tableKey);
+  if (tableId)
+    return tables.find((table) => table.tableId === tableId || table.draftTableId === tableId);
+  const tableName = normalizeTableName(input.tableName ?? input.tableKey?.replace(/^table:/, ''));
   if (!tableName) return undefined;
   return tables.find(
     (table) =>

@@ -1,5 +1,8 @@
 # Locode 业务本体层建设投资决策分析报告
 
+> 2026-09-10 复审：[设计修订、证据边界与下一轮计划](./ontology-design-review-2026-09.md)。下文特性与预算为原分析基线；新增范围及收益尚未测定，不能据外部产品描述宣称 Locode 已具备能力。参考文献可访问性与核验范围见复审第 7 节。
+
+
 > 用途：供管理层评估是否在现有智能研发平台中投入业务本体层建设
 > 关联方案：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md)
 > 关联计划：[ontology-development-plan.md](./ontology-development-plan.md)

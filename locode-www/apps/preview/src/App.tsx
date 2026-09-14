@@ -675,6 +675,7 @@ export interface PreviewShellAppProps {
   locodeDatabaseHost?:
     | {
         applicationId?: string;
+        moduleId?: string;
         topUnit?: string;
         userCode?: string;
         tenantRole?: string;
@@ -1668,6 +1669,7 @@ function PreviewShellAppContent({
         ?.kind !== 'workbench',
   });
   const locodeHostApplicationId = locodeDatabaseHost?.applicationId;
+  const locodeHostModuleId = locodeDatabaseHost?.moduleId;
   const locodeHostTopUnit = locodeDatabaseHost?.topUnit;
   const locodeHostUserCode = locodeDatabaseHost?.userCode;
   const locodeHostTenantRole = locodeDatabaseHost?.tenantRole;
@@ -1678,6 +1680,7 @@ function PreviewShellAppContent({
       hasLocodeDatabaseHost
         ? {
             ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
+            ...(locodeHostModuleId ? { moduleId: locodeHostModuleId } : {}),
             ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
             ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
             ...(locodeHostTenantRole ? { tenantRole: locodeHostTenantRole } : {}),
@@ -1687,6 +1690,7 @@ function PreviewShellAppContent({
     [
       hasLocodeDatabaseHost,
       locodeHostApplicationId,
+      locodeHostModuleId,
       locodeHostIsSystemAdmin,
       locodeHostTenantRole,
       locodeHostTopUnit,
@@ -1887,6 +1891,12 @@ function PreviewShellAppContent({
       },
     ],
     commandHandlers: {
+      'workspace.refreshRemote': async () => {
+        if (appMode !== 'shell' || !runtimeProjectId)
+          throw new Error('当前模式不支持远端工作区同步');
+        await synchronizeExternalWorkspace({ requireRemote: true });
+        return { refreshed: true };
+      },
       'file.saveSchema': (payload) => {
         const activeTab = workspaceState.tabSnapshot.tabs.find(
           (tab) => tab.fileId === workspaceState.tabSnapshot.activeTabId,
@@ -3063,6 +3073,18 @@ function PreviewShellAppContent({
           },
           [fileEditor.commands],
         )}
+        getRendererHistory={(fileId) => {
+          const saved = tabManager.getHistorySnapshot(fileId);
+          if (
+            !saved ||
+            typeof saved.current !== 'string' ||
+            !saved.undoStack.every((value) => typeof value === 'string') ||
+            !saved.redoStack.every((value) => typeof value === 'string')
+          )
+            return undefined;
+          return saved as { current: string; undoStack: string[]; redoStack: string[] };
+        }}
+        setRendererHistory={(fileId, snapshot) => tabManager.saveHistorySnapshot(fileId, snapshot)}
         onCanvasDocumentUndoRedoStateChange={useCallback(
           (fileId: string, state: { canUndo: boolean; canRedo: boolean }) => {
             setRendererUndoRedoStateByFile((previous) => {
@@ -3371,6 +3393,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   const locodeDatabaseHost = useMemo(
     () => ({
       ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
+      ...(context.moduleId ? { moduleId: context.moduleId } : {}),
       ...(resolvedHostTopUnit !== undefined ? { topUnit: resolvedHostTopUnit } : {}),
       ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
       ...(previewShellProps.resolvedTenantRole
@@ -3385,6 +3408,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       auth.state.user?.loginName,
       previewShellProps.resolvedTenantRole,
       projectBootstrap.projectId,
+      context.moduleId,
       resolvedHostTopUnit,
     ],
   );

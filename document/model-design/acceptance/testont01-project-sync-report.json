@@ -1,0 +1,130 @@
+{
+  "applicationId": "TestOnt01",
+  "moduleId": "ijMR5mihToOJWwyoEmzkPA",
+  "mode": "apply",
+  "createdAt": "2026-09-11T08:03:49.308Z",
+  "existingDocuments": [
+    {
+      "docId": "41101b49a3774cfaf6ee57975b2d683c",
+      "moduleId": "ijMR5mihToOJWwyoEmzkPA",
+      "docType": "ontology"
+    },
+    {
+      "docId": "c74f5d4735735ee97e309d2424eed141",
+      "moduleId": "ijMR5mihToOJWwyoEmzkPA",
+      "docType": "requirement"
+    },
+    {
+      "docId": "05f74e19203318aacd6c40be5719c7e5",
+      "moduleId": "TestOnt01",
+      "docType": "tableDesign",
+      "docName": "库存管理系统【内置文件数据库】"
+    },
+    {
+      "docId": "4dd827c9ed45e631bfdba87dc0f1cf41",
+      "moduleId": "TestOnt01",
+      "docType": "workspace"
+    },
+    {
+      "docId": "4fcd92f3a7c4d16327ffe480c0f02704",
+      "moduleId": "TestOnt01",
+      "docType": "requirement"
+    },
+    {
+      "docId": "6648e5a07c73329b9b9c90f2ea1f57d7",
+      "moduleId": "TestOnt01",
+      "docType": "tableDesign",
+      "docName": "油料仓库（演示）【内置文件数据库】"
+    }
+  ],
+  "existingOntologyId": "oilOutboundReview",
+  "artifacts": [
+    {
+      "kind": "page",
+      "fileId": "ontOilRequestPageV1",
+      "exists": true,
+      "sourceFile": "oilOutboundReview-outboundRequest-review.page.json",
+      "sourceHash": "7d6fc4a04e9d1d3d50a75994e4b3c959599809a4a5bd8e68505da99a62c9d17b",
+      "verified": true,
+      "state": "draft-saved",
+      "remoteHash": "69087e54500096158f3fb6911b806ca3fd74259f518f21c6d2939154e636555b"
+    },
+    {
+      "kind": "page",
+      "fileId": "ontOilLinePageV1",
+      "exists": true,
+      "sourceFile": "oilOutboundReview-outboundLine-review.page.json",
+      "sourceHash": "4e0197e16dc174e9534d3bbc050b2fcf85f977ec19b16fa090adb7c2dad60465",
+      "verified": true,
+      "state": "draft-saved",
+      "remoteHash": "af092e3c3bac8169e73a145e728aaf0270dd1280a6d863cb0e9841e6f9cfcdc2"
+    },
+    {
+      "kind": "api",
+      "fileId": "ontOilSaveV1",
+      "exists": true,
+      "sourceFile": "ontOilSaveV1.api.json",
+      "sourceHash": "51e0ecb658b6aaa3ccf49ce2e1d37e0a0a6b0eed8dac28523f7132dc5667d817",
+      "verified": true,
+      "state": "draft-saved",
+      "remoteHash": "12ae6303590682f31f0c670f14656d1df9656c11b3570d8f2b9128ae6293853b"
+    },
+    {
+      "kind": "api",
+      "fileId": "ontOilSubmitV1",
+      "exists": true,
+      "sourceFile": "ontOilSubmitV1.api.json",
+      "sourceHash": "7821be6d686363f724aac51f48f72d0af6ac3ee9868dfe00147c8b7113175323",
+      "verified": true,
+      "state": "draft-saved",
+      "remoteHash": "e3739e0c2d92fca16eff78307e3ecce51360e3961af058fea46f788552f17a72"
+    },
+    {
+      "kind": "api",
+      "fileId": "ontOilQueryV1",
+      "exists": true,
+      "sourceFile": "ontOilQueryV1.api.json",
+      "sourceHash": "10e0893d055855794e126fafe898afd6a7ae8f82fbe1c7f3e2cc5fbfc08292a3",
+      "verified": true,
+      "state": "draft-saved",
+      "remoteHash": "1dbdd765e350c7d18da495f8a8af27036257da54bb947c17bd777040cfb155bf"
+    },
+    {
+      "kind": "flow",
+      "fileId": "ontOilReviewV1",
+      "exists": true,
+      "sourceFile": "ontOilReviewV1.flow.json",
+      "sourceHash": "642afcfc02679a2f046036b65473b653bc86039bf9c8e9862789d5b350e0ce3d",
+      "verified": true,
+      "state": "draft-saved",
+      "remoteHash": "d56f300a0431af80e46477358f7ac4d84cb9647d53eab58be64f82a8ca2e1704"
+    }
+  ],
+  "requirements": [
+    {
+      "moduleId": "TestOnt01",
+      "docId": "4fcd92f3a7c4d16327ffe480c0f02704",
+      "sha256": "2d62a65ff59eb5e421e72dcf5cc43ccd6391c36bc2c955d8761b65ad1f4ba1a5",
+      "verified": true
+    },
+    {
+      "moduleId": "ijMR5mihToOJWwyoEmzkPA",
+      "docId": "c74f5d4735735ee97e309d2424eed141",
+      "sha256": "2d62a65ff59eb5e421e72dcf5cc43ccd6391c36bc2c955d8761b65ad1f4ba1a5",
+      "verified": true
+    }
+  ],
+  "ontology": {
+    "ontologyId": "oilOutboundReview",
+    "version": {
+      "number": 2,
+      "state": "draft",
+      "baseVersion": 1
+    },
+    "requirementDocId": "c74f5d4735735ee97e309d2424eed141",
+    "verified": true,
+    "state": "draft"
+  },
+  "completed": true,
+  "note": "Platform drafts saved and content verified; business execution and M6 acceptance remain pending."
+}

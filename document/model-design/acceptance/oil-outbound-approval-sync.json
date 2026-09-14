@@ -1,0 +1,77 @@
+{
+  "applicationId": "TestOnt01",
+  "moduleId": "ijMR5mihToOJWwyoEmzkPA",
+  "mode": "apply",
+  "createdAt": "2026-09-11T09:13:38.629Z",
+  "existingDocuments": [
+    {
+      "docId": "41101b49a3774cfaf6ee57975b2d683c",
+      "moduleId": "ijMR5mihToOJWwyoEmzkPA",
+      "docType": "ontology"
+    },
+    {
+      "docId": "875914ecb234579bbec6dbd2e9142af9",
+      "moduleId": "ijMR5mihToOJWwyoEmzkPA",
+      "docType": "ontoCandidate",
+      "docName": "technical-http-review-fixture"
+    },
+    {
+      "docId": "c74f5d4735735ee97e309d2424eed141",
+      "moduleId": "ijMR5mihToOJWwyoEmzkPA",
+      "docType": "requirement"
+    },
+    {
+      "docId": "05f74e19203318aacd6c40be5719c7e5",
+      "moduleId": "TestOnt01",
+      "docType": "tableDesign",
+      "docName": "库存管理系统【内置文件数据库】"
+    },
+    {
+      "docId": "4dd827c9ed45e631bfdba87dc0f1cf41",
+      "moduleId": "TestOnt01",
+      "docType": "workspace"
+    },
+    {
+      "docId": "4fcd92f3a7c4d16327ffe480c0f02704",
+      "moduleId": "TestOnt01",
+      "docType": "requirement"
+    },
+    {
+      "docId": "6648e5a07c73329b9b9c90f2ea1f57d7",
+      "moduleId": "TestOnt01",
+      "docType": "tableDesign",
+      "docName": "油料仓库（演示）【内置文件数据库】"
+    },
+    {
+      "docId": "f57f68e259323e623ad0b5e256174a1f",
+      "moduleId": "TestOnt01_TestOnt01:H2",
+      "docType": "tableDesign"
+    }
+  ],
+  "existingOntologyId": "oilOutboundReview",
+  "artifacts": [
+    {
+      "kind": "api",
+      "fileId": "ontOilApproveV1",
+      "exists": true,
+      "sourceFile": "ontOilApproveV1.api.json",
+      "sourceHash": "ba8c188c57baef244272e3d66e890f7f65da1a744f7fccc86881f33393e96e3c",
+      "verified": true,
+      "state": "draft-saved",
+      "remoteHash": "5c345ae4fbec2c67f21fd3ff73537e6aae1e6fda6df3040780280844b175b65a"
+    },
+    {
+      "kind": "api",
+      "fileId": "ontOilRejectV1",
+      "exists": true,
+      "sourceFile": "ontOilRejectV1.api.json",
+      "sourceHash": "bb861126dbc25e1bb1610809b602004ed1c5cb062a559f24c21acbe796c30a63",
+      "verified": true,
+      "state": "draft-saved",
+      "remoteHash": "783ca914685d751f3ad318f0d0751a13af3cf4d247f0774bfc747a2a20c1b539"
+    }
+  ],
+  "requirements": [],
+  "completed": true,
+  "note": "Platform drafts saved and content verified; business execution and M6 acceptance remain pending."
+}

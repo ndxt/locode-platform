@@ -9,9 +9,10 @@ cross-file references stable.
 1. Call `context_get`, inspect the current file tree, and record the user-confirmed capability
    scope before writing.
 2. Generate all new document ids, DB table node ids, and other required static cross-file target
-   ids for that complete scope with one `id_generate` allocation plan. Use the 12-character format
-   required by the minimal DSL for document and table ids. Build a key-to-id map before the first
-   commit.
+   ids for that complete scope with one `id_generate` allocation plan. Follow the workspace
+   identity contract: ordinary documents require UUID32 remote ids; preserve existing page/API/flow
+   ids and use the relevant backend format for new ones. Keep workspace node ids distinct from
+   remote document ids. Build a key-to-id map before the first commit.
 3. Reuse that map in every API, page, flow, and menu reference. Never regenerate an id merely
    because its file is committed later.
 4. Treat an existing target id or path as an overwrite boundary. Read and diff it, then obtain
@@ -63,8 +64,10 @@ postconditions before advancing:
 
 1. The result has `status: "completed"` and a non-empty `revision`.
 2. `committed` contains exactly the current preallocated `fileId`, not merely a same-named file.
-3. The current committed entry has `published: true` for page, mobile, React Page, API, and flow
-   artifacts.
+3. Record the returned `published` flag. The workspace commit saves drafts and currently returns
+   `published: false`; this is a successful draft commit, not a release. Dependent drafts may use
+   the verified artifact identity. Before runtime acceptance, publish the reviewed dependencies
+   through the platform's existing release path and verify permissions separately.
 4. A fresh `file_tree_list` reports the commit revision and contains the corresponding file node,
    whose remote/file id and location match the frozen id map and intended business folder.
 5. `file_read(fileId)` returns the authoritative remote artifact, and its id/content matches the

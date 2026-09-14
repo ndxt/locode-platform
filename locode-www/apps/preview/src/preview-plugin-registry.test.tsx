@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  buildPreviewLocodeAgentContext,
   getEnabledPreviewPluginIds,
   locodeAgentAiUsageDatabaseName,
   resolvePreviewPlugins,
@@ -220,6 +221,23 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
 }
 
 describe('preview-plugin-registry', () => {
+  it('injects the current application and module into the Preview Agent context', () => {
+    const context = createContext('shell');
+    context.locode = {
+      applicationId: 'application-a',
+      moduleId: 'module-a',
+      topUnit: 'tenant-a',
+      userCode: 'developer-a',
+    };
+
+    expect(buildPreviewLocodeAgentContext(context)).toEqual({
+      applicationId: 'application-a',
+      moduleId: 'module-a',
+      topUnit: 'tenant-a',
+      userCode: 'developer-a',
+    });
+  });
+
   it('shell 模式按顺序启用 shell 专属插件', () => {
     const context = createContext('shell');
     expect(getEnabledPreviewPluginIds(context)).toEqual([
@@ -232,6 +250,7 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.database-er',
       'shenbi.plugin.admin',
       'shenbi.plugin.app-settings',
+      'shenbi.plugin.ontology-studio',
       'shenbi.plugin.dictionary',
       'shenbi.plugin.permission',
       'shenbi.plugin.test-center',
@@ -255,6 +274,7 @@ describe('preview-plugin-registry', () => {
       'database-er',
       'admin',
       'app-settings',
+      'shenbi.plugin.ontology-studio',
       'dictionary',
       'permission',
       'shenbi.plugin.test-center',

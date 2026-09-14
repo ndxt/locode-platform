@@ -668,6 +668,17 @@ export function buildGatewayContextProjection(
     }
     const schema = inferNodeSchema(node, schemaRoots, options);
     schemaRoots[node.id] = schema;
+    // Direct assignment can introduce a dataset; it need not exist before this node.
+    if (node.kind === 'assignment' && (node.config.assignType ?? 'assign') === 'assign') {
+      const target = unwrapReferenceValue(node.config.targetData);
+      if (target && /^[A-Za-z_$][\w$]*$/.test(target)) {
+        const data = node.config.data;
+        schemaRoots[target] =
+          isRecord(data) && data.__type__ === 'constant'
+            ? inferSchemaFromValue(data.value)
+            : resolveRootSchema(schemaRoots, data) ?? anySchema('赋值目标数据集');
+      }
+    }
     return {
       id: `node:${node.id}`,
       title: node.label,

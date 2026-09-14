@@ -1489,9 +1489,14 @@ export function useWorkspaceHost({
   );
 
   const handleCreateFile = useCallback(
-    (parentId: string | null, name: string, fileType: string) => {
+    (
+      parentId: string | null,
+      name: string,
+      fileType: string,
+      content?: Record<string, unknown>,
+    ) => {
       void fileEditor.commands
-        .execute('fs.createFile', { parentId, name, fileType })
+        .execute('fs.createFile', { parentId, name, fileType, ...(content ? { content } : {}) })
         .then((result: unknown) => {
           if (isRecord(result) && typeof result.id === 'string') {
             void fileEditor.commands.execute('tab.open', { fileId: result.id });

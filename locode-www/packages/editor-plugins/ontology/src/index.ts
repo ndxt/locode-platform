@@ -1,0 +1,1 @@
+export { createOntologyStudioPlugin } from './plugin';

@@ -1,0 +1,374 @@
+{
+  "$schema": "locode.business-ontology/v1",
+  "ontologyId": "approvalPilot",
+  "displayName": "行政审批办件技术试点",
+  "scope": {
+    "topUnit": "Txuy9xgj",
+    "applicationId": "P5r46zx8",
+    "moduleId": "P5r46zx8_7jFPWQVQThagZUqYdhB9Sg"
+  },
+  "version": {
+    "number": 1,
+    "state": "draft",
+    "baseVersion": 0
+  },
+  "objects": [
+    {
+      "id": "approvalCase",
+      "displayName": "行政审批办件",
+      "key": {
+        "properties": [
+          "djId"
+        ],
+        "source": {
+          "kind": "table",
+          "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_BASE_INFO",
+          "serviceId": "7jFPWQVQThagZUqYdhB9Sg",
+          "version": "380c9626f7252793e89957a8cf354562"
+        }
+      },
+      "properties": [
+        {
+          "id": "djId",
+          "displayName": "DJ_ID",
+          "type": "string",
+          "required": true,
+          "source": {
+            "kind": "column",
+            "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_BASE_INFO",
+            "column": "DJ_ID",
+            "version": "f83ba902fba237c753446422ce55673e"
+          }
+        },
+        {
+          "id": "bizstate",
+          "displayName": "BIZSTATE",
+          "type": "string",
+          "source": {
+            "kind": "column",
+            "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_BASE_INFO",
+            "column": "BIZSTATE",
+            "version": "33ac795ce69d01954bdc2588baf9c258"
+          }
+        },
+        {
+          "id": "optid",
+          "displayName": "OPTID",
+          "type": "string",
+          "source": {
+            "kind": "column",
+            "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_BASE_INFO",
+            "column": "OPTID",
+            "version": "efc90bf41c3145beda4efa5c1ec136b4"
+          }
+        },
+        {
+          "id": "flowcode",
+          "displayName": "FLOWCODE",
+          "type": "string",
+          "source": {
+            "kind": "column",
+            "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_BASE_INFO",
+            "column": "FLOWCODE",
+            "version": "a8b96c59ed9333abd1e712cbc33e4f45"
+          }
+        }
+      ],
+      "policyRefs": [
+        "approvalCaseVisibility"
+      ]
+    },
+    {
+      "id": "applicationDetail",
+      "displayName": "审批申请资料",
+      "key": {
+        "properties": [
+          "djId"
+        ],
+        "source": {
+          "kind": "table",
+          "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_APPLY_INFO",
+          "serviceId": "7jFPWQVQThagZUqYdhB9Sg",
+          "version": "71d8437756d8cf2bdef8c30a30cace55"
+        }
+      },
+      "properties": [
+        {
+          "id": "djId",
+          "displayName": "DJ_ID",
+          "type": "string",
+          "required": true,
+          "source": {
+            "kind": "column",
+            "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_APPLY_INFO",
+            "column": "DJ_ID",
+            "version": "f83ba902fba237c753446422ce55673e"
+          }
+        },
+        {
+          "id": "applyDate",
+          "displayName": "APPLY_DATE",
+          "type": "date",
+          "source": {
+            "kind": "column",
+            "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_APPLY_INFO",
+            "column": "APPLY_DATE",
+            "version": "9aa3bf068ad6e7014c7cd3d639a769c0"
+          }
+        },
+        {
+          "id": "proposerName",
+          "displayName": "PROPOSER_NAME",
+          "type": "string",
+          "source": {
+            "kind": "column",
+            "tableId": "7jFPWQVQThagZUqYdhB9Sg:OPT_APPLY_INFO",
+            "column": "PROPOSER_NAME",
+            "version": "c5915bb24f728ed063cd7dbb4029972a"
+          },
+          "sensitive": "hide"
+        }
+      ],
+      "policyRefs": [
+        "applicationDetailVisibility"
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "approval.details",
+      "displayName": "办件申请资料",
+      "from": "approvalCase",
+      "to": "applicationDetail",
+      "cardinality": "one-to-one",
+      "x-key-mapping": {
+        "from": "djId",
+        "to": "djId"
+      }
+    }
+  ],
+  "actions": [
+    {
+      "id": "approval.list",
+      "displayName": "查询审批办件",
+      "kind": "query",
+      "target": "approvalCase",
+      "discoverable": true,
+      "parameters": [
+        {
+          "id": "pageNo",
+          "type": "number",
+          "required": false
+        },
+        {
+          "id": "pageSize",
+          "type": "number",
+          "required": false
+        },
+        {
+          "id": "s_djId",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": "s_powername",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": "s_proposerName",
+          "type": "string",
+          "required": false
+        },
+        {
+          "id": "s_suppowerid",
+          "type": "string",
+          "required": false
+        }
+      ],
+      "implementation": {
+        "kind": "dde-api",
+        "optApiId": "02c88339"
+      },
+      "security": {
+        "risk": "read",
+        "policy": "approvalCaseVisibility",
+        "confirmation": "none"
+      },
+      "audit": {
+        "required": true
+      }
+    },
+    {
+      "id": "approval.save",
+      "displayName": "保存审批登记",
+      "kind": "command",
+      "target": "approvalCase",
+      "discoverable": false,
+      "parameters": [],
+      "implementation": {
+        "kind": "dde-api",
+        "optApiId": "c318262e2fc1"
+      },
+      "security": {
+        "risk": "reversible-write",
+        "policy": "approvalCaseVisibility",
+        "confirmation": "human-approval"
+      },
+      "audit": {
+        "required": true
+      }
+    },
+    {
+      "id": "approval.start",
+      "displayName": "发起审批流程",
+      "kind": "command",
+      "target": "approvalCase",
+      "discoverable": false,
+      "parameters": [],
+      "implementation": {
+        "kind": "dde-api",
+        "optApiId": "032fae383093"
+      },
+      "security": {
+        "risk": "approval",
+        "policy": "approvalCaseVisibility",
+        "confirmation": "human-approval"
+      },
+      "audit": {
+        "required": true
+      }
+    },
+    {
+      "id": "approval.submit",
+      "displayName": "提交审批任务",
+      "kind": "command",
+      "target": "approvalCase",
+      "discoverable": false,
+      "parameters": [],
+      "implementation": {
+        "kind": "dde-api",
+        "optApiId": "b59cc36ffe14"
+      },
+      "security": {
+        "risk": "approval",
+        "policy": "approvalCaseVisibility",
+        "confirmation": "human-approval"
+      },
+      "audit": {
+        "required": true
+      }
+    }
+  ],
+  "policies": [
+    {
+      "id": "approvalCaseVisibility",
+      "object": "approvalCase",
+      "operations": [
+        "discover"
+      ],
+      "roles": [
+        "Rh58wj0b"
+      ]
+    },
+    {
+      "id": "applicationDetailVisibility",
+      "object": "applicationDetail",
+      "operations": [
+        "discover"
+      ],
+      "roles": [
+        "Rh58wj0b"
+      ]
+    }
+  ],
+  "projections": [
+    {
+      "kind": "page",
+      "pageId": "d143277d",
+      "object": "approvalCase",
+      "actions": [
+        "approval.list",
+        "approval.save",
+        "approval.start"
+      ]
+    },
+    {
+      "kind": "page",
+      "pageId": "a0b6fae9",
+      "object": "approvalCase",
+      "actions": [
+        "approval.submit"
+      ]
+    },
+    {
+      "kind": "workflow",
+      "flowCode": "001592",
+      "object": "approvalCase"
+    }
+  ],
+  "provenance": {
+    "objects": {
+      "approvalCase": {
+        "source": "rule-import",
+        "status": "inferred",
+        "confidence": 0.8
+      },
+      "applicationDetail": {
+        "source": "rule-import",
+        "status": "inferred",
+        "confidence": 0.8
+      }
+    },
+    "actions": {
+      "approval.list": {
+        "source": "rule-import",
+        "status": "inferred",
+        "confidence": 0.8
+      },
+      "approval.save": {
+        "source": "rule-import",
+        "status": "inferred",
+        "confidence": 0.8
+      },
+      "approval.start": {
+        "source": "rule-import",
+        "status": "inferred",
+        "confidence": 0.8
+      },
+      "approval.submit": {
+        "source": "rule-import",
+        "status": "inferred",
+        "confidence": 0.8
+      }
+    },
+    "links": {
+      "approval.details": {
+        "source": "rule-import",
+        "status": "inferred",
+        "confidence": 0.8
+      }
+    }
+  },
+  "x-business-confirmation": {
+    "status": "partially-confirmed",
+    "confirmedAt": "2026-09-10",
+    "confirmedBy": "user-in-current-conversation",
+    "reviewedCandidateSha256": "cd19b2589463ef456e0e4f7a59a11c570d776dc0e4bb1f205189f8025c6c8965",
+    "confirmedScope": [
+      "approvalCase and applicationDetail as candidate business objects; V_OPT_APPLY_INFO is a read model",
+      "Definition discovery requires application access and role Rh58wj0b; applicant name hidden; commands not exposed to Agent execution"
+    ],
+    "pending": [
+      "DJ_ID cardinality and historical exceptions",
+      "business state mapping",
+      "complete action contracts and runtime validation",
+      "existing workflow design requires business review; published artifact status is not approval"
+    ],
+    "authorizationBoundary": "Definition discovery only; no instance-read or business-write permission granted. No blanket provenance confirmation or publication.",
+    "projectStatus": "in-development",
+    "workflowDesignStatus": "unconfirmed-by-business",
+    "oracleEvidenceStatus": "unavailable-no-further-retries-this-round",
+    "usageBoundary": "Development-time reference only; not a confirmed end-to-end business acceptance baseline."
+  }
+}

@@ -42,6 +42,7 @@ public final class WorkspaceFilePaths {
             case "md" -> ".md";
             case "db" -> ".db.json";
             case "document" -> ".document.json";
+            case "ontology" -> ".ontology.json";
             default -> throw invalid("不支持的文件类型：" + fileType);
         };
     }

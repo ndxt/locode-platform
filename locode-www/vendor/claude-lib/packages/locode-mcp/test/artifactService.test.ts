@@ -240,6 +240,7 @@ test('all application-scoped MCP tools expose applicationId', () => {
     'skill_list',
     'skill_read',
     'id_generate',
+    'ontology_schema',
   ]);
 
   for (const tool of LOCODE_ARTIFACT_TOOLS) {
@@ -2089,6 +2090,50 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
     ),
     true,
   );
+});
+
+test('Gateway run explicitly selects draft execution without publishing or changing the default', async () => {
+  const requests: Array<{ path: string; method: string; body: unknown }> = [];
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    apiPrefix: '/apis',
+    fetchImpl: async (url, init) => {
+      requests.push({
+        path: new URL(String(url)).pathname,
+        method: init?.method ?? 'GET',
+        body: init?.body ? JSON.parse(String(init.body)) : undefined,
+      });
+      return jsonResponse({ code: 0, data: { requestId: 'request-1' } });
+    },
+  });
+  const body = { purpose: 'test purpose', lines: [{ quantity: 1.25 }] };
+  const draft = (await executeLocodeArtifactTool(service, LOCODE_GATEWAY_RUN_TOOL_NAME, {
+    fileId: 'api1',
+    method: 'POST',
+    mode: 'draft',
+    body,
+  })) as { mode?: string; status: number };
+  const published = (await executeLocodeArtifactTool(service, LOCODE_GATEWAY_RUN_TOOL_NAME, {
+    fileId: 'api1',
+    method: 'POST',
+    body,
+  })) as { mode?: string; status: number };
+  assert.deepEqual(requests, [
+    { path: '/apis/dde/runDraft/api1', method: 'POST', body },
+    { path: '/apis/dde/run/api1', method: 'POST', body },
+  ]);
+  assert.equal(draft.mode, 'draft');
+  assert.equal(published.mode, 'published');
+  await assert.rejects(
+    () =>
+      executeLocodeArtifactTool(service, LOCODE_GATEWAY_RUN_TOOL_NAME, {
+        fileId: 'api1',
+        mode: 'unknown',
+      }),
+    /mode/,
+  );
+  assert.equal(requests.length, 2);
 });
 
 test('Locode flow runtime tools list instances, instance graph, and logs', async () => {
@@ -4212,7 +4257,7 @@ test('LocodeArtifactService validates cross-artifact page and Gateway references
     },
     methods: {
       load: {
-        actions: [{ type: 'callGateway', gatewayFileId: 'api-post', method: 'GET' }],
+        body: [{ type: 'callGateway', gatewayFileId: 'api-post', method: 'GET' }],
       },
     },
   };
@@ -4242,7 +4287,7 @@ test('LocodeArtifactService validates cross-artifact page and Gateway references
         },
         methods: {
           load: {
-            actions: [{ type: 'callGateway', gatewayFileId: 'api-post', method: 'POST' }],
+            body: [{ type: 'callGateway', gatewayFileId: 'api-post', method: 'POST' }],
           },
         },
       },
@@ -4327,6 +4372,42 @@ test('LocodeArtifactService stages one page that references an existing Gateway 
   assert.ok(stage.stageId);
   assert.equal(stage.artifacts.length, 1);
   assert.equal(stage.artifacts[0]?.fileType, 'page');
+});
+
+test('LocodeArtifactService does not invent missing references when shape errors skip reference reads', async () => {
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    fetchImpl: async () => {
+      throw new Error('Reference lookup not available');
+    },
+  });
+  const artifacts = [
+    {
+      fileId: 'bad-page',
+      fileType: 'page' as const,
+      content: {
+        id: 'bad-page',
+        name: 'Invalid form',
+        body: { id: 'root', component: 'Container' },
+        methods: { save: [{ type: 'callGateway', gatewayFileId: 'existing-api', method: 'POST' }] },
+      },
+    },
+  ];
+  for (const result of [
+    await service.validateArtifactsWithContext(artifacts),
+    await service.stageArtifacts(artifacts),
+  ]) {
+    assert.equal(result.ok, false);
+    assert.equal(
+      result.issues.some((issue) => issue.code === 'page-method-body-invalid'),
+      true,
+    );
+    assert.equal(
+      result.issues.some((issue) => issue.code === 'gateway-artifact-reference-missing'),
+      false,
+    );
+  }
 });
 
 test('LocodeArtifactService validates one page against existing application artifacts', async () => {
@@ -5434,6 +5515,7 @@ test('Locode page test tools read context, validate static checks, and save page
                   { type: 'callMethod', name: 'query' },
                   {
                     type: 'condition',
+                    if: true,
                     onSuccess: {
                       actions: [
                         {
@@ -5480,7 +5562,7 @@ test('Locode page test tools read context, validate static checks, and save page
     ],
     methods: {
       query: {
-        actions: [
+        body: [
           {
             type: 'callGateway',
             gatewayFileId: 'api-list',

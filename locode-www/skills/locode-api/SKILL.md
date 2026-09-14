@@ -53,9 +53,13 @@ document ids in model text.
     `database-er-ai-context` / target `database-er-ai-table-context`; do not infer metadata state
     from raw ER files, screenshots, or file-search misses.
 14. Before staging or committing backend drafts, call `artifact_validate` and
-    `artifact_diff` on the generated API JSON.
-15. After a confirmed commit of an API that can be safely exercised, call
-    `gateway_run` with a representative request to validate runtime input/output.
+    `artifact_diff` on the generated API JSON. Then call `artifact_stage` and use its returned
+    `stageId` for commit; never invent or reuse an expired stage id.
+15. Commit saves a backend draft; it does not publish a runtime version. After a confirmed commit
+    of an API authorized for testing, call `gateway_run` with `mode: "draft"` and a representative
+    request. Draft execution can write real data and requires development permission. Use the
+    default `published` mode only for an already published API; draft tests do not prove runtime
+    access permissions.
 16. Use complete examples only as final comparison anchors.
 17. Validate according to the Environment Rule.
 
@@ -249,3 +253,8 @@ Run the validator only when Node can access the real output root:
 ```bash
 node <skill-dir>/scripts/validate-api-json.mjs <output-root>
 ```
+
+
+## Optional ontology context
+
+When the application uses an ontology, read `locode-ontology` before generating or changing business artifacts. Search published context with `ontology_summary`, then retrieve the selected object contract with `ontology_full`; preserve the returned version and respect visibility filters. Follow `skill://locode-ontology/references/context-generation.md` for the handoff. If ontology is not used, continue this skill's ordinary workflow without creating one. Definition discovery does not authorize business execution.

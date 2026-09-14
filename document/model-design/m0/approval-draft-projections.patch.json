@@ -1,0 +1,40 @@
+{
+  "applicationId": "P5r46zx8",
+  "moduleId": "P5r46zx8_7jFPWQVQThagZUqYdhB9Sg",
+  "ontologyId": "p5r46zx87jfpwqvqthagzuqydhb9sg",
+  "expectedBaseVersion": 2,
+  "mode": "append-unique-projections",
+  "status": "applied-and-http-validated",
+  "projections": [
+    {
+      "kind": "api",
+      "optApiId": "02c88339",
+      "object": "vOptApplyInfo",
+      "operation": "query",
+      "x-evidence": "行政审批登记查询读取 V_OPT_APPLY_INFO；仅表示实现来源，不确认其为独立业务实体。"
+    },
+    {
+      "kind": "api",
+      "optApiId": "c318262e2fc1",
+      "object": "optBaseInfo",
+      "operation": "command",
+      "x-evidence": "行政审批登记保存 SQL 写入 OPT_BASE_INFO；API TASK_TYPE=G 不代表只读。"
+    },
+    {
+      "kind": "api",
+      "optApiId": "c318262e2fc1",
+      "object": "optApplyInfo",
+      "operation": "command",
+      "x-evidence": "同一保存 API 同时写入 OPT_APPLY_INFO；此映射不承诺一对一基数或幂等性。"
+    }
+  ],
+  "appliedRevision": 3,
+  "validation": {
+    "before": 454,
+    "after": 451,
+    "codes": {
+      "ONT-SEM-102": 224,
+      "ONT-SEM-103": 227
+    }
+  }
+}

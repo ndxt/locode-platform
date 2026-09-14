@@ -1,0 +1,36 @@
+package net.locode.platform.ontology;
+
+import net.locode.platform.application.dao.ApplicationDocumentDao;
+import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.application.service.impl.ApplicationDocumentManagerImpl;
+import net.locode.platform.application.service.impl.WorkspaceSyncManagerImpl;
+import net.locode.platform.ontology.service.OntologyDocumentStore;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.test.util.ReflectionTestUtils;
+import java.util.UUID;
+
+/** Real document/workspace persistence shared by ontology transaction tests. */
+final class OntologyWorkspaceFixture {
+    static OntologyDocumentStore store(ApplicationDocumentManagerImpl documents) {
+        var workspace = new WorkspaceSyncManagerImpl();
+        ReflectionTestUtils.setField(workspace, "applicationDocumentManager", documents);
+        var factory = new DefaultListableBeanFactory();
+        factory.registerSingleton("workspace", workspace);
+        var store = new OntologyDocumentStore();
+        ReflectionTestUtils.setField(store, "documents", ReflectionTestUtils.getField(documents, "applicationDocumentDao"));
+        ReflectionTestUtils.setField(store, "workspace", factory.getBeanProvider(WorkspaceSyncManager.class));
+        return store;
+    }
+
+    static ApplicationDocument saveSource(ApplicationDocumentManagerImpl documents, String app, String module,
+                                           String content, String user) {
+        var dao = (ApplicationDocumentDao) ReflectionTestUtils.getField(documents, "applicationDocumentDao");
+        var rows = dao.listDocumentsWithContent(app, "tableDesign");
+        ApplicationDocument row = rows.isEmpty() ? new ApplicationDocument() : rows.get(0);
+        if (row.getDocId() == null) row.setDocId(UUID.randomUUID().toString().replace("-", ""));
+        row.setApplicationId(app); row.setModuleId(module); row.setDocType("tableDesign"); row.setDocName("source");
+        row.setDocContent(content);
+        return documents.saveWorkspaceDocument(row, user);
+    }
+}

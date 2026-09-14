@@ -35,10 +35,30 @@ document ids in model text.
 6. For standard backend list/form/detail pages, create compact template specs and use
    `scripts/generate-page-template.mjs`. The model chooses fields, APIs, operations, primary key,
    and route/dialog mode; the script owns the canonical shell and common behavior. In Web mode,
-   mirror that output pattern manually.
+   use the platform's existing `mcp__locode_page__delegate` and `locode-page-writer` when available.
+   The parent prepares one typed work order from actual requirements, APIs and selected model;
+   the writer consumes its bound context, submits one page, validates and diffs. The parent reviews
+   and commits through the existing artifact/workspace workflow. If delegation is unavailable,
+   report that limitation for chain acceptance; ordinary non-delegated page work can still follow
+   the same output pattern.
 7. Use complete examples only as final comparison anchors, not as first context.
 8. Use `locode-page-theme` for every visible backend/admin page after behavior is settled.
 9. Validate according to the Environment Rule.
+
+For a task using a reviewed ontology, the parent reads the current model and supplies `modelBasis`
+in the work order using its real module, review ID, content hash, draft revisions and relevant
+element IDs. Map each model-derived field with `modelElementRef` (`objectId.propertyId`); its
+`name` remains the form/API data path. The runtime resolves model facts for the existing writer;
+do not duplicate or invent approved business rules. Keep unrelated manual edits, report unknowns
+and conflicts, and recheck model/API evidence before stage/commit. No model is required for an
+ordinary page task. Model approval does not publish the generated page or authorize API execution.
+
+Preserve standalone page creation and local editing. A small change can use the existing editing
+tools without delegation or a model; do not regenerate the application or unrelated page content.
+When using the writer for an edit, keep edit mode and the current target as the baseline.
+An explicit user request to use the page writer applies to local edits too. Do not substitute
+parent Write/Edit when delegation fails or times out; report the actual result within the user's
+retry limit. This does not require delegation for ordinary edits that did not request it.
 
 ## Task Router
 
@@ -61,6 +81,15 @@ document ids in model text.
 ## Hard Rules
 
 - Generate JSON page definitions only.
+- Button text belongs in node `children`, not top-level `text`. Check the rendered button label,
+  not just successful JSON validation.
+- `callGateway.onSuccess` receives `response` (the response data), not `result` or the transport
+  envelope. Bind the returned shape from the actual API contract; a successful HTTP call with an
+  empty table is not a successful query-page check.
+- Use platform actions: `{ "type": "message", "level": "error", "content": "..." }` and
+  `{ "type": "resetForm", "formRef": "actual-form-id" }`. `message.error` and
+  `form.resetFields` are UI-library method names, not ActionChain types. Reset Form-managed fields
+  through `resetForm`; clearing independent state alone does not clear their visible inputs.
 - New page files use their generated document id as top-level `id`; existing files preserve their
   real `id`.
 - For Chinese business output, page file names should use the user-facing Chinese business
@@ -165,3 +194,7 @@ Run the validator only when Node can access the real output root:
 ```bash
 node <skill-dir>/scripts/validate-page-json.mjs <output-root>
 ```
+
+## Optional ontology context
+
+When the application uses an ontology, read `locode-ontology` before generating or changing business artifacts. Search published context with `ontology_summary`, then retrieve the selected object contract with `ontology_full`; preserve the returned version and respect visibility filters. Follow `skill://locode-ontology/references/context-generation.md` for the handoff. If ontology is not used, continue this skill's ordinary workflow without creating one. Definition discovery does not authorize business execution.

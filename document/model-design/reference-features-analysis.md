@@ -1,5 +1,8 @@
 # 参考产品特性分析：采用与不采用
 
+> 2026-09-10 复审：[设计修订、证据边界与下一轮计划](./ontology-design-review-2026-09.md)。下文特性与预算为原分析基线；新增范围及收益尚未测定，不能据外部产品描述宣称 Locode 已具备能力。参考文献可访问性与核验范围见复审第 7 节。
+
+
 > 状态：方案增补依据
 > 分析日期：2026-09-01
 > 关联方案：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md)、[ontology-development-plan.md](./ontology-development-plan.md)、[ontology-investment-decision-report.md](./ontology-investment-decision-report.md)
@@ -43,7 +46,7 @@ Semantica 是一个开源的"Context Graph + Decision Intelligence"框架（Pyth
 | 决策作为一等节点 | record_decision / trace_decision_chain / find_similar_decisions / analyze_decision_impact，CAUSED/INFLUENCED/PRECEDENT_FOR 因果边 | locode 关注的是研发过程决策：对象确认、发布审批、AI 假设采纳。增补轻量"决策记录"：挂在发布审计与评审记录上，结构化记录决策人、理由、备选和依据；不建通用决策图谱 | 部分采用 |
 | PROV-O 溯源 | 每个事实链到来源，采用 W3C PROV 词汇 | 方案已有 Provenance（source/confidence/verified/inferred）；保留溯源语义，不引入 PROV-O 词汇表 | 部分采用 |
 | 确定性推理 + 解释 | Rete/Datalog/前向链推理，ExplanationGenerator 生成解释路径 | 用校验器 + 影响分析输出可解释诊断（code/path/suggestions），不做通用推理机 | 部分采用（保留"可解释"要求） |
-| SHACL/OWL/SKOS 治理 | 标准化约束校验、本体生成、词表 | JSON Schema + 校验器 + aliases 同义词表，能力等价、不引入标准语言栈 | 部分采用（能力等价物已有） |
+| SHACL/OWL/SKOS 治理 | 标准化约束校验、本体生成、词表 | JSON Schema + 校验器 + aliases 同义词表覆盖本期需要，不等价于 OWL/SHACL 的完整语义能力 | 部分采用（仅覆盖本期需要） |
 | 冲突检测与消解 | 五类冲突（值/类型/关系/时间/逻辑）+ 消解策略 + 来源可信度 | Semantica 处理的是**实例数据**多源融合；locode 本体是**定义级**模型。增补定义级冲突检测：同一业务对象重复定义、跨模块命名冲突、属性语义互相矛盾 | 部分采用（仅定义级） |
 | 实体消歧/去重/合并 | blocking + 语义相似度聚类合并，保留溯源 | 实例级数据治理不属于本体层职责 | 不采用 |
 | 双时间态 bi-temporal | valid time 与 recorded time 分离、时间旅行、Allen 区间代数 | 本体版本 + 发布快照 + 审计时间已覆盖 recorded 维度；业务 valid time 语义过重 | 不采用 |
@@ -102,7 +105,7 @@ allmeta 最重要的启示是**本体建设成本决定成败**：如果不能�
 | 2026-07/08 | Automate | 事件驱动编排：对象集条件（added/modified/removed/all matching）+ 时间计划 + live/scheduled 评估 → Foundry actions / AIP Logic / 通知；支持顺序/并行、重试、回退动作 |
 | 2026-08 | Object Timeline | 对象级动作可观测性：每次编辑的归属（agent/人工）、token 用量、运行时、等待时间、agentic coverage、变更成本 |
 | 2026-08 | SuperRepo（beta） | TypeScript 声明本体（ontology-as-code）+ 本地嵌入式本体预览 + 本地生成 SDK + 编译为签名产品部署 |
-| 2026-08 | AIP Evolve（beta） | 多 AI FDE agent 舰队协同优化 AI 系统（目标、验证策略、约束、提案、agent 图、全局分支评审） |
+| 未核实 | AIP Evolve | 本次未从所引公告确认该条的日期与能力，不作为方案依据 |
 | 2026-08 | 其他 | Workshop SQL 查询变量 GA（AIP 生成受限 Ontology SQL）；Workflow Lineage 按失败率着色；函数内媒体处理 |
 
 ### 4.2 特性判定表
@@ -220,7 +223,7 @@ PolarDB 对方案的最大启示是：**逆向建模（库表 → 本体）必�
 - Semantica：https://github.com/semantica-agi/semantica
 - allmeta Ontology（中软国际）：https://www.chinasofti.com/pages/solution/21
 - Palantir Foundry：https://www.palantir.com/platforms/foundry/
-- Foundry 2026-08 公告（Automate in AI FDE、Object Timeline、SuperRepo、AIP Evolve、SQL query variables、Workflow Lineage 等）：https://www.palantir.com/docs/foundry/announcements/2026-08/
+- Foundry 2026-08 公告（Automate in AI FDE、Object Timeline、SuperRepo、SQL query variables 等）：https://www.palantir.com/docs/foundry/announcements/2026-08/
 - Foundry Ontology 概览：https://www.palantir.com/docs/foundry/ontology/overview/
 - 《2026年，Palantir正在重写本体》（渊亭防务，腾讯新闻，2026-07-22）：https://view.inews.qq.com/a/20260722A0D6TL00
 - Cube：https://cube.dev/ 、https://cube.dev/use-cases/llm-and-ai-semantic-layer

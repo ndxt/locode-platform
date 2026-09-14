@@ -1,5 +1,5 @@
 import type { FSTreeNode, SharedFileTreeInspectionResult } from '@shenbi/editor-core';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileExplorer } from './FileExplorer';
@@ -250,6 +250,7 @@ describe('FileExplorer', () => {
 
     render(
       <FileExplorer
+        modelBackend={overrides.modelBackend}
         tree={overrides.tree ?? tree}
         treeLoadState={overrides.treeLoadState}
         activeFileId={overrides.activeFileId ?? 'file-1'}
@@ -584,6 +585,93 @@ describe('FileExplorer', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(onCreateFile).toHaveBeenCalledWith(null, '审批流程', 'flow');
+  });
+
+  it('模型创建携带独立的作用域选择，保留文件目录参数', async () => {
+    const { onCreateFile } = renderExplorer();
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+    fireEvent.click(await screen.findByText('模型'));
+    const inputs = await screen.findAllByRole('textbox');
+    fireEvent.change(inputs[0]!, { target: { value: '订单模型' } });
+    fireEvent.change(screen.getByLabelText('模型作用域模块'), { target: { value: 'sales' } });
+    fireEvent.click(screen.getByRole('button', { name: '创建模型' }));
+    expect(onCreateFile).toHaveBeenCalledWith(null, '订单模型', 'ontology', {
+      scope: { moduleId: 'sales' },
+    });
+  });
+
+  it('在线模型按名称选择当前应用模块，目录不决定模块', async () => {
+    const request = vi.fn().mockResolvedValue([
+      { applicationId: 'app', moduleId: 'app_common', moduleName: '通用模块' },
+      { applicationId: 'app', moduleId: 'sales', moduleName: '销售业务' },
+      { applicationId: 'other', moduleId: 'foreign', moduleName: '外部模块' },
+    ]);
+    const { onCreateFile } = renderExplorer({ modelBackend: { applicationId: 'app', request } });
+    expect(request).not.toHaveBeenCalled();
+    fireEvent.contextMenu(getNodeRow('dir-1'));
+    fireEvent.mouseEnter(screen.getByText('新建文件'));
+    fireEvent.click(await screen.findByText('模型'));
+    await screen.findByRole('option', { name: '销售业务' });
+    expect(request).toHaveBeenCalledExactlyOnceWith('/app/module/list/app');
+    expect(screen.queryByRole('option', { name: '外部模块' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('模型作用域模块')).toHaveValue('app_common');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '订单模型' } });
+    fireEvent.change(screen.getByLabelText('模型作用域模块'), { target: { value: 'sales' } });
+    fireEvent.click(screen.getByRole('button', { name: '创建模型' }));
+    expect(onCreateFile).toHaveBeenCalledWith('dir-1', '订单模型', 'ontology', {
+      scope: { moduleId: 'sales' },
+    });
+  });
+
+  it('模块加载失败不得通过回车或默认作用域创建，重试可恢复', async () => {
+    const request = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('无模块读取权限'))
+      .mockResolvedValueOnce([
+        { applicationId: 'app', moduleId: 'app_common', moduleName: '通用模块' },
+      ]);
+    const { onCreateFile } = renderExplorer({ modelBackend: { applicationId: 'app', request } });
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+    fireEvent.click(await screen.findByText('模型'));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '测试模型' } });
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    await screen.findByRole('alert');
+    expect(screen.getByRole('button', { name: '创建模型' })).toBeDisabled();
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    expect(onCreateFile).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    await screen.findByRole('option', { name: '通用模块' });
+    fireEvent.click(screen.getByRole('button', { name: '创建模型' }));
+    expect(onCreateFile).toHaveBeenCalledExactlyOnceWith(null, '测试模型', 'ontology', {
+      scope: { moduleId: 'app_common' },
+    });
+  });
+
+  it('无通用模块时要求明确选择，取消后延迟响应不重新打开创建框', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce([{ applicationId: 'app', moduleId: 'sales', moduleName: '销售业务' }])
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      );
+    const { onCreateFile } = renderExplorer({ modelBackend: { applicationId: 'app', request } });
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+    fireEvent.click(await screen.findByText('模型'));
+    await screen.findByRole('option', { name: '销售业务' });
+    expect(screen.getByRole('button', { name: '创建模型' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+    fireEvent.click(await screen.findByText('模型'));
+    fireEvent.click(screen.getByRole('button', { name: '取消' }));
+    await act(async () => {
+      finish([{ applicationId: 'app', moduleId: 'app_common', moduleName: '通用模块' }]);
+    });
+    expect(screen.queryByLabelText('模型作用域模块')).not.toBeInTheDocument();
+    expect(onCreateFile).not.toHaveBeenCalled();
   });
 
   it('可按流程筛选文件树并保留包含流程的目录', async () => {

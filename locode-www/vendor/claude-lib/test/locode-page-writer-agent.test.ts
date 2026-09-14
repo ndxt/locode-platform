@@ -22,6 +22,21 @@ import {
 } from '../packages/locode-bridge/src/locodePageRuntimeTools.js';
 
 describe('Locode page writer agent', () => {
+  it('exposes optional PageSchema behavior fields to the model without requiring them on static pages', () => {
+    const submit = createLocodePageRuntimeToolFactory()
+      .createTools(undefined)
+      .find((tool) => tool.name === LOCODE_PAGE_SUBMIT_TOOL_NAME)!;
+    const pageSchema = submit.inputSchema.properties!.page as {
+      properties: Record<string, unknown>;
+      required: string[];
+    };
+    for (const name of ['viewport', 'state', 'methods', 'computed', 'dataSources', 'lifecycle']) {
+      expect(pageSchema.properties[name]).toMatchObject({ type: 'object' });
+      expect(pageSchema.required).not.toContain(name);
+    }
+    expect(pageSchema.properties.watchers).toMatchObject({ type: 'array' });
+  });
+
   it('registers an object-submission page writer without arbitrary research or external writes', async () => {
     const provider = createLocodePageWriterAgentProvider({
       async listAgents() {
@@ -39,19 +54,98 @@ describe('Locode page writer agent', () => {
       requirePageWorkflowMilestones: true,
     });
     expect(writer?.tools).toContain(LOCODE_PAGE_SUBMIT_TOOL_NAME);
+    expect(writer?.tools).toContain('Skill');
     expect(writer?.tools).toContain('mcp__locode_page__validate');
     expect(writer?.tools).toContain('mcp__locode_page__diff');
     expect(writer?.tools).not.toContain('Write');
     expect(writer?.tools).not.toContain('Read');
     expect(writer?.tools).toContain(LOCODE_PAGE_READ_TARGET_TOOL_NAME);
     expect(writer?.tools).not.toContain('ReadMcpResource');
-    expect(writer?.tools).not.toContain('ReadSkillResource');
+    expect(writer?.tools).toContain('ReadSkillResource');
     expect(writer?.tools).not.toContain('mcp__locode_artifact__stage');
     expect(writer?.tools).not.toContain('mcp__locode_artifact__commit');
     expect(writer?.firstWriteReminderTurn).toBeUndefined();
     expect(writer?.stallWithoutWriteTurn).toBeUndefined();
     expect(writer?.noProgressReminderTurns).toBeUndefined();
     expect(writer?.noProgressStopTurns).toBeUndefined();
+  });
+
+  it('delegates with the Mini skill resource provider without an MCP service', async () => {
+    const readSkillResource = vi.fn(async (uri: string) => ({
+      resource: { text: `contract for ${uri}` },
+    }));
+    const factory = createLocodePageRuntimeToolFactory({ readSkillResource });
+    const tools = factory.createTools(undefined);
+    const delegate = tools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
+    const result = await runTool(delegate, { work_order: pageWorkOrder() });
+    expect(result.isError).not.toBe(true);
+    expect(readSkillResource).toHaveBeenCalledWith('skill://locode-page/references/page-schema.md');
+    const context = tools.find((tool) => tool.name === LOCODE_PAGE_CONTEXT_TOOL_NAME)!;
+    const prepared = await runTool(context, {}, { agentId: 'child-1' });
+    expect(prepared.content).toContain(
+      'contract for skill://locode-page/references/page-schema.md',
+    );
+  });
+
+  it('does not report a background launch as completed', async () => {
+    const traces: Array<{ name: string; data?: Record<string, unknown> }> = [];
+    const tools = createLocodePageRuntimeToolFactory({
+      readSkillResource: async () => 'contract',
+    }).createTools(undefined);
+    const result = await runTool(
+      tools.find((t) => t.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!,
+      { work_order: pageWorkOrder(), run_in_background: true },
+      {
+        trace: { traceId: 'background-page' },
+        traceSink: {
+          emit: (event) => {
+            traces.push(event);
+          },
+        },
+        runSubagent: async function* (input) {
+          expect(input.runInBackground).toBe(true);
+          yield {
+            type: 'subagent_start',
+            agentId: 'child-1',
+            agentType: LOCODE_PAGE_WRITER_AGENT,
+            description: 'page',
+            async: true,
+            runId: 'background-1',
+            state: 'running',
+          };
+          return 'started';
+        },
+      },
+    );
+    expect(result.isError).not.toBe(true);
+    expect(result.data).toMatchObject({ runId: 'background-1', status: 'running' });
+    expect(result.content).toContain('Do not stage, commit, or overwrite');
+    expect(traces.some((t) => t.name === 'page.terminal')).toBe(false);
+    expect(traces.some((t) => t.name === 'page.delegate.background')).toBe(true);
+  });
+
+  it('rejects an incomplete child result even when the generic runner does not flag an error', async () => {
+    const tools = createLocodePageRuntimeToolFactory({
+      readSkillResource: async () => 'contract',
+    }).createTools(undefined);
+    const result = await runTool(
+      tools.find((t) => t.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!,
+      { work_order: pageWorkOrder() },
+      {
+        runSubagent: async function* () {
+          yield {
+            type: 'subagent_result',
+            agentId: 'child-1',
+            result: 'validation not reached',
+            state: 'incomplete',
+            isError: false,
+          };
+          return 'validation not reached';
+        },
+      },
+    );
+    expect(result.isError).toBe(true);
+    expect(result.data).toMatchObject({ status: 'failed' });
   });
 
   it('rejects an incomplete page work order before reading resources or starting a child', async () => {
@@ -103,6 +197,7 @@ describe('Locode page writer agent', () => {
       agentType: LOCODE_PAGE_WRITER_AGENT,
       access: 'write',
       writeScopes: [workOrder.page.path],
+      runInBackground: false,
     });
     expect(childInput?.prompt).toContain(LOCODE_PAGE_CONTEXT_TOOL_NAME);
     expect(childInput?.prompt).toContain(workOrder.page.path);
@@ -127,7 +222,167 @@ describe('Locode page writer agent', () => {
     expect(repeatedContext.data).toMatchObject({ cached: true });
   });
 
-  it('submits PageSchema through its bound atomic path without requesting generic Write approval', async () => {
+  it('keeps ordinary form delegation independent of model lookup and includes editable row guidance', async () => {
+    const readModelContext = vi.fn(async () => {
+      throw new Error('model service unavailable');
+    });
+    const factory = createLocodePageRuntimeToolFactory({ readModelContext });
+    const tools = factory.createTools(undefined);
+    const delegate = tools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
+    const context = tools.find((tool) => tool.name === LOCODE_PAGE_CONTEXT_TOOL_NAME)!;
+    const workOrder = pageWorkOrder();
+    workOrder.page.kind = 'form';
+    const readResource = vi.fn(async (uri: string) => ({
+      content: [{ type: 'text', text: `contract for ${uri}` }],
+    }));
+    const runSubagent = () => completedSubagent('page ready');
+    const result = await runTool(
+      delegate,
+      { work_order: workOrder },
+      { readResource, runSubagent },
+    );
+    expect(result.isError).not.toBe(true);
+    expect(readModelContext).not.toHaveBeenCalled();
+    expect(readResource).toHaveBeenCalledWith(
+      'skill://locode-page/references/recipes/editable-detail-table.md',
+    );
+    const prepared = await runTool(context, {}, { readResource, runSubagent, agentId: 'child-1' });
+    expect(prepared.content).toContain('editable-detail-table.md');
+  });
+
+  it.each(['MCP', 'skill-resource'])(
+    'delivers reviewed model semantics via %s and rejects a stale model before writing',
+    async (channel) => {
+      const basis = {
+        moduleId: 'model-module',
+        reviewId: 'review-1',
+        contentHash: 'a'.repeat(64),
+        draftRevisions: { '': 5 },
+        objectIds: ['item'],
+      };
+      const definition = {
+        ontologyId: 'business',
+        scope: { applicationId: 'app-1', moduleId: 'model-module' },
+        'x-design-review': {
+          status: 'approved',
+          reviewId: basis.reviewId,
+          contentHash: basis.contentHash,
+          draftRevisions: basis.draftRevisions,
+        },
+        objects: [
+          {
+            id: 'item',
+            displayName: 'Item',
+            properties: [
+              {
+                id: 'quantity',
+                displayName: 'Quantity',
+                type: 'number',
+                required: true,
+                scale: 2,
+                unit: 'kg',
+                description: '',
+              },
+            ],
+          },
+        ],
+      };
+      const raw = {
+        kind: 'reviewed-design-generation-context',
+        runnable: false,
+        definition,
+        contentHash: basis.contentHash,
+        draftRevisions: basis.draftRevisions,
+      };
+      const readModelContext = vi.fn(async () => structuredClone(raw));
+      const readResource = vi.fn(async (uri: string) => ({ text: `contract for ${uri}` }));
+      const factory = createLocodePageRuntimeToolFactory({
+        readModelContext,
+        ...(channel === 'skill-resource' ? { readSkillResource: readResource } : {}),
+      });
+      const tools = factory.createTools(undefined);
+      const delegate = tools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
+      const pageContext = tools.find((tool) => tool.name === LOCODE_PAGE_CONTEXT_TOOL_NAME)!;
+      const submit = tools.find((tool) => tool.name === LOCODE_PAGE_SUBMIT_TOOL_NAME)!;
+      const workOrder = pageWorkOrder();
+      workOrder.modelBasis = basis;
+      workOrder.fields = [
+        {
+          name: 'lines[].quantity',
+          label: 'Manual label',
+          type: 'number',
+          required: true,
+          usage: 'editable quantity',
+          modelElementRef: 'item.quantity',
+        },
+      ];
+      const memory = createMemoryWorkspace();
+      const options = {
+        workspace: memory.workspace,
+        ...(channel === 'MCP' ? { readResource } : {}),
+      };
+      const delegated = await runTool(delegate, { work_order: workOrder }, options);
+      expect(delegated.isError).not.toBe(true);
+      expect(readModelContext).toHaveBeenCalledWith('app-1', 'model-module');
+      const delivered = await runTool(pageContext, {}, { ...options, agentId: 'child-1' });
+      expect(delivered.content).toContain('Verified business model basis');
+      expect(delivered.content).toContain('"scale":2');
+      expect(delivered.content).toContain('"unit":"kg"');
+      expect(delivered.content).toContain('lines[].quantity');
+      expect(delivered.content).toContain('Manual label');
+      definition.objects[0]!.properties[0]!.description = 'business rule '.repeat(800);
+      const freshTools = createLocodePageRuntimeToolFactory({
+        readModelContext,
+        ...(channel === 'skill-resource' ? { readSkillResource: readResource } : {}),
+      }).createTools(undefined);
+      const completeRules = await runTool(
+        freshTools.find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!,
+        { work_order: workOrder },
+        options,
+      );
+      expect(completeRules.isError).not.toBe(true);
+      const completeContext = await runTool(
+        freshTools.find((tool) => tool.name === LOCODE_PAGE_CONTEXT_TOOL_NAME)!,
+        {},
+        { ...options, agentId: 'child-1' },
+      );
+      expect(completeContext.content).toContain(definition.objects[0]!.properties[0]!.description);
+      definition.objects[0]!.properties[0]!.description = 'business rule '.repeat(2_000);
+      const oversized = await runTool(delegate, { work_order: workOrder }, options);
+      expect(oversized.errorCode).toBe('LOCODE_PAGE_CONTEXT_TOO_LARGE');
+      expect(oversized.content).toContain('without truncating rules');
+      definition.objects[0]!.properties[0]!.description = '';
+      raw.draftRevisions = { '': 6 };
+      const rejected = await runTool(
+        submit,
+        { page: submittedPage(workOrder) },
+        { ...options, agentId: 'child-1' },
+      );
+      expect(rejected.errorCode).toBe('LOCODE_PAGE_MODEL_BASIS_CHANGED');
+      expect(memory.writes).toHaveLength(0);
+    },
+  );
+
+  it('rejects model basis without a context provider instead of silently generating without it', async () => {
+    const factory = createLocodePageRuntimeToolFactory();
+    const delegate = factory
+      .createTools(undefined)
+      .find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
+    const order = pageWorkOrder();
+    order.modelBasis = {
+      moduleId: 'module-business',
+      reviewId: 'review-1',
+      contentHash: 'a'.repeat(64),
+      draftRevisions: { '': 5 },
+      objectIds: ['item'],
+    };
+    const runSubagent = vi.fn();
+    const result = await runTool(delegate, { work_order: order }, { runSubagent });
+    expect(result.errorCode).toBe('LOCODE_PAGE_MODEL_BASIS_INVALID');
+    expect(runSubagent).not.toHaveBeenCalled();
+  });
+
+  it('submits PageSchema node arrays through its bound atomic path without generic Write approval', async () => {
     const genericWriteExecute = vi.fn(async function* () {
       yield* [];
       throw new Error('page submit must not call generic Write');
@@ -181,7 +436,10 @@ describe('Locode page writer agent', () => {
       name: workOrder.page.name,
       moduleId: workOrder.page.moduleId,
       type: 'page',
-      body: { type: 'Container', id: 'root', children: [] },
+      body: [{ component: 'Container', id: 'root', children: [] }],
+      viewport: { mode: 'content', widthMode: 'fluid' },
+      state: { count: { type: 'number', default: 0 } },
+      methods: { save: { body: [] } },
     };
     const execution = await runToolWithEvents(
       submit,
@@ -256,15 +514,44 @@ describe('Locode page writer agent', () => {
 
     reject({ page: JSON.stringify(basePage) });
     reject({ page: { ...basePage, body: undefined } });
+    reject({ page: { ...basePage, body: ['invalid-node'] } });
     reject({ page: { ...basePage, type: 'api' } });
     reject({ path: '/workspace/账号.page.json', page: basePage });
     expect(() =>
       admitRuntimeToolCall(
-        { id: 'valid-submit', name: LOCODE_PAGE_SUBMIT_TOOL_NAME, input: { page: basePage } },
+        {
+          id: 'valid-submit',
+          name: LOCODE_PAGE_SUBMIT_TOOL_NAME,
+          input: { page: { ...basePage, body: [{ component: 'Container' }] } },
+        },
         [submit],
       ),
     ).not.toThrow();
   });
+
+  it.each(['list', 'form', 'detail', 'dashboard', 'workbench', 'custom'] as const)(
+    'checks %s record identity during input admission',
+    (kind) => {
+      const delegate = createLocodePageRuntimeToolFactory()
+        .createTools(undefined)
+        .find((tool) => tool.name === LOCODE_PAGE_DELEGATE_TOOL_NAME)!;
+      const order = pageWorkOrder();
+      order.page.kind = kind;
+      delete order.primaryKey;
+      const admit = () =>
+        admitRuntimeToolCall(
+          { id: 'identity-check', name: delegate.name, input: { work_order: order } },
+          [delegate],
+        );
+      if (['list', 'form', 'detail'].includes(kind)) {
+        expect(admit).toThrowError(expect.objectContaining({ code: 'TOOL_INPUT_SCHEMA_INVALID' }));
+      } else {
+        expect(admit).not.toThrow();
+      }
+      order.primaryKey = 'itemId';
+      expect(admit).not.toThrow();
+    },
+  );
 
   it('reads only the bound edit target once and rejects target reads in create mode', async () => {
     const factory = createLocodePageRuntimeToolFactory();

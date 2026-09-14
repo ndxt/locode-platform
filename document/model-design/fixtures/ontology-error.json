@@ -1,0 +1,46 @@
+{
+  "$schema": "locode.business-ontology/v2",
+  "ontologyId": "Sales Order",
+  "displayName": "错误示例（结构违规合集，校验器负例）",
+  "scope": {
+    "applicationId": "APP_SALES"
+  },
+  "version": { "number": 1, "state": "frozen", "baseVersion": 0 },
+  "objects": [
+    {
+      "id": "order",
+      "displayName": "订单",
+      "key": {
+        "properties": [],
+        "source": { "kind": "jdbc", "tableId": "T_ORDER" }
+      },
+      "properties": [
+        {
+          "id": "order no",
+          "displayName": "订单号",
+          "type": "varchar",
+          "sensitive": "top-secret"
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "id": "order.customer",
+      "displayName": "订单归属客户",
+      "from": "order",
+      "to": "customer",
+      "cardinality": "1:n"
+    }
+  ],
+  "actions": [
+    {
+      "id": "order.delete",
+      "displayName": "删除订单",
+      "kind": "command",
+      "target": "order",
+      "implementation": { "kind": "raw-sql", "optApiId": "API_DELETE_ORDER" },
+      "security": { "risk": "dangerous", "confirmation": "maybe" }
+    }
+  ]
+}

@@ -25,6 +25,88 @@ function createContextDocument(document: GatewayDocumentSchema) {
 }
 
 describe('collectGatewayDiagnostics', () => {
+  it('recognizes newly assigned datasets without accepting missing fields on a known object', async () => {
+    const diagnostics = await collectGatewayDiagnostics(
+      createContextDocument(
+        createDocument({
+          nodes: [
+            {
+              id: 'copy',
+              kind: 'assignment',
+              label: '赋值',
+              position: { x: 0, y: 0 },
+              config: {
+                targetData: { __type__: 'leftValue', value: 'input' },
+                assignType: 'assign',
+                data: { __type__: 'constant', value: { collector: 'A' } },
+              },
+            },
+            {
+              id: 'valid',
+              kind: 'check',
+              label: '合法引用',
+              position: { x: 100, y: 0 },
+              config: {
+                targetData: { __type__: 'leftValue', value: 'input.collector' },
+              },
+            },
+            {
+              id: 'missing',
+              kind: 'check',
+              label: '错误引用',
+              position: { x: 200, y: 0 },
+              config: {
+                targetData: { __type__: 'leftValue', value: 'input.missing' },
+              },
+            },
+          ],
+          edges: [
+            {
+              id: 'a',
+              source: 'copy',
+              target: 'valid',
+              sourceHandle: 'output',
+              targetHandle: 'input',
+            },
+            {
+              id: 'b',
+              source: 'valid',
+              target: 'missing',
+              sourceHandle: 'output',
+              targetHandle: 'input',
+            },
+          ],
+        }),
+      ),
+    );
+    expect(
+      diagnostics.filter((d) => d.code === 'GW_REF_NOT_FOUND').map((d) => d.anchors?.nodeId),
+    ).toEqual(['missing']);
+  });
+
+  it('allows an object mapping to feed metadata update', async () => {
+    const diagnostics = await collectGatewayDiagnostics(
+      createContextDocument(
+        createDocument({
+          nodes: [
+            { id: 'mapped', kind: 'map', label: '映射', position: { x: 0, y: 0 }, config: {} },
+            { id: 'saved', kind: 'update', label: '保存', position: { x: 100, y: 0 }, config: {} },
+          ],
+          edges: [
+            {
+              id: 'a',
+              source: 'mapped',
+              target: 'saved',
+              sourceHandle: 'output',
+              targetHandle: 'input',
+            },
+          ],
+        }),
+      ),
+    );
+    expect(diagnostics.some((d) => d.code === 'GW_EDGE_TYPE_MISMATCH')).toBe(false);
+  });
+
   it('reports missing required node fields with node anchors', async () => {
     const diagnostics = await collectGatewayDiagnostics(
       createContextDocument(

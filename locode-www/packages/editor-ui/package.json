@@ -5,9 +5,11 @@
   "main": "./src/index.ts",
   "types": "./src/index.ts",
   "exports": {
+    "./canvas-controls": "./src/canvas-controls.ts",
     ".": "./src/index.ts",
     "./canvas-preview": "./src/canvas-preview.ts",
-    "./context-schema-editor": "./src/context-schema-editor.tsx"
+    "./context-schema-editor": "./src/context-schema-editor.tsx",
+    "./json-document-editor": "./src/ui/JsonDocumentEditor.tsx"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

@@ -57,6 +57,17 @@ import {
   LOCODE_ID_GENERATE_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_MENU_LIST_TOOL_NAME,
+  LOCODE_ONTOLOGY_DRIFT_TOOL_NAME,
+  LOCODE_ONTOLOGY_FULL_TOOL_NAME,
+  LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME,
+  LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
+  LOCODE_ONTOLOGY_SCOPE_TOOL_NAME,
+  LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME,
+  LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME,
+  LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME,
+  LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME,
+  LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME,
+  LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME,
   LOCODE_MENU_STAGE_TOOL_NAME,
   LOCODE_MENU_VALIDATE_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
@@ -233,6 +244,165 @@ async function executeLocodeArtifactToolInternal(
     };
   }
   if (name === LOCODE_CONTEXT_GET_TOOL_NAME) return await service.getContext();
+  // Ontology 本体只读工具（M3-003）：已发布版本上下文 + 草稿校验/漂移诊断，均无写副作用
+  if (name === LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME) return await service.getOntologySchema();
+  if (name === LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (Object.hasOwn(parsed, 'candidateIds'))
+      throw new Error('Query generation uses the approved object model; omit candidateIds.');
+    const options = isRecord(parsed.options) ? parsed.options : {};
+    const binding = isRecord(options.binding) ? options.binding : {};
+    if ([parsed.moduleId, options.objectId, options.ownerProperty, options.timeProperty,
+      binding.serviceId, binding.tableId, binding.tableName].some(value => typeof value !== 'string' || !value.trim() || value.length > 1024) ||
+      !Number.isInteger(options.pageSize) || (options.pageSize as number) < 1 || (options.pageSize as number) > 200 ||
+      !Array.isArray(options.properties) || !options.properties.length || options.properties.length > 100 ||
+      options.properties.some(value => typeof value !== 'string' || !value.length || value.length > 1024) ||
+      new Set(options.properties).size !== options.properties.length)
+      throw new Error('Explicit module, output properties, bounded page size and reviewed query binding are required');
+    if (options.api !== undefined && (!isRecord(options.api) ||
+      typeof options.api.apiId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(options.api.apiId) ||
+      typeof options.api.routeUrl !== 'string' || !options.api.routeUrl.startsWith('/') ||
+      options.api.timeContract !== 'server-local-calendar-date'))
+      throw new Error('Complete query API requires an explicit reviewed calendar-date contract');
+    return await service.generateReviewedOntologyQuery(parsed.moduleId as string,
+      options as unknown as Parameters<LocodeArtifactService['generateReviewedOntologyQuery']>[1]);
+  }
+  if (name === LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    const options = isRecord(parsed.options) ? parsed.options : {};
+    const binding = isRecord(options.binding) ? options.binding : {};
+    const fields = [parsed.moduleId, ...['apiId', 'routeUrl', 'lifecycleId', 'transitionId', 'applicantProperty',
+      'reviewerUserCode', 'flowCode', 'nodeCode'].map(key => options[key]), binding.serviceId, binding.tableId, binding.tableName];
+    if (fields.some(value => typeof value !== 'string' || !value.trim() || value.length > 1024) ||
+        !['agree', 'reject'].includes(options.approvalResult as string) ||
+        (parsed.candidateIds !== undefined && (!Array.isArray(parsed.candidateIds) ||
+          parsed.candidateIds.some(value => typeof value !== 'string'))))
+      throw new Error('Explicit module and complete reviewed approval options are required');
+    return await service.generateReviewedOntologyApproval(parsed.moduleId as string,
+      options as unknown as Parameters<LocodeArtifactService['generateReviewedOntologyApproval']>[1],
+      (parsed.candidateIds ?? []) as string[]);
+  }
+  if (name === LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    const binding = isRecord(parsed.binding) ? parsed.binding : {};
+    const required = [parsed.moduleId, parsed.lifecycleId, parsed.transitionId, parsed.storedKeyExpression,
+      binding.serviceId, binding.tableId, binding.tableName];
+    if (required.some(value => typeof value !== 'string' || !value.trim()) ||
+        (parsed.storedKeyExpression as string).length > 1024 ||
+        !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(binding.tableName as string) ||
+        (parsed.candidateIds !== undefined && (!Array.isArray(parsed.candidateIds) ||
+          parsed.candidateIds.some(id => typeof id !== 'string')))) {
+      throw new Error('A module, transition, reviewed storage binding and stored key expression are required.');
+    }
+    return await service.generateReviewedOntologyTransition(parsed.moduleId as string, {
+      lifecycleId: parsed.lifecycleId as string, transitionId: parsed.transitionId as string,
+      storedKeyExpression: parsed.storedKeyExpression as string,
+      binding: { serviceId: binding.serviceId as string, tableId: binding.tableId as string,
+        tableName: binding.tableName as string },
+    }, (parsed.candidateIds ?? []) as string[]);
+  }
+  if (name === LOCODE_ONTOLOGY_SCOPE_TOOL_NAME || name === LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (
+      parsed.moduleId !== undefined &&
+      (typeof parsed.moduleId !== 'string' || !parsed.moduleId.trim())
+    ) {
+      throw new Error('moduleId must be a non-empty string.');
+    }
+    const moduleId =
+      typeof parsed.moduleId === 'string' && parsed.moduleId.trim()
+        ? parsed.moduleId.trim()
+        : service.moduleId;
+    if (!moduleId) {
+      throw new Error('moduleId is required when the host has no current module.');
+    }
+    if (
+      parsed.offset !== undefined &&
+      (typeof parsed.offset !== 'number' ||
+        !Number.isInteger(parsed.offset) ||
+        parsed.offset < 0 ||
+        parsed.offset > 2147483647)
+    ) {
+      throw new Error('offset must be an integer between 0 and 2147483647.');
+    }
+    const options = {
+      ...(typeof parsed.offset === 'number' ? { offset: parsed.offset } : {}),
+      ...ontologyIntegerOption(parsed, 'limit', 200),
+    };
+    return name === LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME
+      ? await service.listOntologyCandidates(moduleId, options)
+      : await service.getOntologyScope(moduleId, options);
+  }
+  if (name === LOCODE_ONTOLOGY_SUMMARY_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.ontologyId !== 'string' || !parsed.ontologyId.trim()) {
+      throw new Error('ontologyId is required.');
+    }
+    if (parsed.keyword !== undefined && typeof parsed.keyword !== 'string') {
+      throw new Error('keyword must be a string.');
+    }
+    if (
+      parsed.offset !== undefined &&
+      (typeof parsed.offset !== 'number' ||
+        !Number.isInteger(parsed.offset) ||
+        parsed.offset < 0 ||
+        parsed.offset > 2147483647)
+    ) {
+      throw new Error('offset must be an integer between 0 and 2147483647.');
+    }
+    return await service.getOntologySummary(parsed.ontologyId.trim(), {
+      ...(typeof parsed.offset === 'number' ? { offset: parsed.offset } : {}),
+      ...(typeof parsed.keyword === 'string' && parsed.keyword.trim()
+        ? { keyword: parsed.keyword.trim() }
+        : {}),
+      ...ontologyIntegerOption(parsed, 'limit', 200),
+    });
+  }
+  if (name === LOCODE_ONTOLOGY_FULL_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.ontologyId !== 'string' || !parsed.ontologyId.trim()) {
+      throw new Error('ontologyId is required.');
+    }
+    if (typeof parsed.objectId !== 'string' || !parsed.objectId.trim()) {
+      throw new Error('objectId is required.');
+    }
+    return await service.getOntologyObjectFull(parsed.ontologyId.trim(), parsed.objectId.trim());
+  }
+  if (name === LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.ontologyId !== 'string' || !parsed.ontologyId.trim()) {
+      throw new Error('ontologyId is required.');
+    }
+    if (typeof parsed.objectId !== 'string' || !parsed.objectId.trim()) {
+      throw new Error('objectId is required.');
+    }
+    return await service.getOntologyNeighborhood(parsed.ontologyId.trim(), parsed.objectId.trim(), {
+      ...ontologyIntegerOption(parsed, 'depth', 2),
+      ...ontologyIntegerOption(parsed, 'limit', 200),
+    });
+  }
+  if (name === LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.moduleId !== 'string' || !parsed.moduleId.trim()) {
+      throw new Error('moduleId is required.');
+    }
+    const applicationId =
+      typeof parsed.applicationId === 'string' && parsed.applicationId.trim()
+        ? parsed.applicationId.trim()
+        : service.applicationId;
+    return await service.validateOntologyDraft(applicationId, parsed.moduleId.trim());
+  }
+  if (name === LOCODE_ONTOLOGY_DRIFT_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    if (typeof parsed.moduleId !== 'string' || !parsed.moduleId.trim()) {
+      throw new Error('moduleId is required.');
+    }
+    const applicationId =
+      typeof parsed.applicationId === 'string' && parsed.applicationId.trim()
+        ? parsed.applicationId.trim()
+        : service.applicationId;
+    return await service.detectOntologyDrift(applicationId, parsed.moduleId.trim());
+  }
   if (name === LOCODE_APPLICATION_MAP_GET_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     return await service.getApplicationMap({
@@ -712,8 +882,12 @@ async function executeLocodeArtifactToolInternal(
     if (typeof parsed.fileId !== 'string' || !parsed.fileId.trim()) {
       throw new Error('fileId is required.');
     }
+    if (parsed.mode !== undefined && parsed.mode !== 'published' && parsed.mode !== 'draft') {
+      throw new Error('mode must be published or draft.');
+    }
     return await service.runGateway({
       fileId: parsed.fileId.trim(),
+      ...(parsed.mode !== undefined ? { mode: parsed.mode } : {}),
       ...(typeof parsed.method === 'string' ? { method: parsed.method } : {}),
       ...(isRecord(parsed.query) ? { query: parsed.query } : {}),
       ...(Object.prototype.hasOwnProperty.call(parsed, 'body') ? { body: parsed.body } : {}),
@@ -1105,4 +1279,17 @@ function readFileOperations(input: unknown): LocodeFileOperation[] {
       ? { afterNodeId: operation.afterNodeId }
       : {}),
   }));
+}
+
+function ontologyIntegerOption(
+  input: Record<string, unknown>,
+  field: 'limit' | 'depth',
+  maximum: number,
+): Partial<Record<'limit' | 'depth', number>> {
+  const value = input[field];
+  if (value === undefined) return {};
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > maximum) {
+    throw new Error(`${field} must be an integer between 1 and ${maximum}.`);
+  }
+  return { [field]: value };
 }

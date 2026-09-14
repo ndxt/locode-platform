@@ -525,6 +525,16 @@ function validateExpressions(issues: GatewayApiStaticIssue[], nodes: StaticGatew
   const nodeIds = new Set(nodes.map((node) => node.id));
   for (const node of nodes) {
     walkValues(node.config, `${node.id}.config`, (path, value) => {
+      if (isRecord(value) && value.__type__ === 'constant') {
+        addIssue(issues, {
+          ruleId: 'expression-unsupported-constant-wrapper',
+          category: 'expressions',
+          message: `参数 ${path} 使用了不支持的 constant 包装；常量应直接存储，否则运行时会返回包装对象`,
+          target: path,
+          nodeId: node.id,
+          actual: value,
+        });
+      }
       if (typeof value !== 'string') return;
       if (value.includes('{{') || value.includes('}}')) {
         addIssue(issues, {
@@ -599,6 +609,23 @@ export function validateGatewayApiStaticDocument(
 
   const nodes = normalizeNodes(document.nodes);
   const edges = normalizeEdges(document.edges);
+
+  // Both DDE draft and published OPT_DESC columns are varchar(256).
+  const description = isRecord(document.meta) ? document.meta.optDesc : undefined;
+  if (
+    hasCheck(selectedChecks, 'graph') &&
+    typeof description === 'string' &&
+    Array.from(description).length > 256
+  ) {
+    addIssue(issues, {
+      ruleId: 'document-description-too-long',
+      category: 'graph',
+      message: '接口说明 meta.optDesc 不能超过256个字符；详细设计请保存在需求或模型文档中',
+      target: 'meta.optDesc',
+      expected: 256,
+      actual: Array.from(description).length,
+    });
+  }
 
   if (hasCheck(selectedChecks, 'graph')) validateGraph(issues, nodes, edges);
   if (hasCheck(selectedChecks, 'ports')) validatePorts(issues, nodes, edges);

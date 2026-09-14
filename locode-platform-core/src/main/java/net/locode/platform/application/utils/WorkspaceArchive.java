@@ -240,10 +240,11 @@ public final class WorkspaceArchive {
 
     private static void validateDocumentType(String fileType, String docType) {
         if (fileType == null) throw invalid("缺少工件文件类型");
-        if (Set.of("md", "db", "document").contains(fileType)) {
+        if (Set.of("md", "db", "document", "ontology").contains(fileType)) {
             if (StringUtils.isBlank(docType) || ApplicationDocument.isSingletonDocType(docType)
                     || ("md".equals(fileType) && !"requirement".equals(docType))
                     || ("db".equals(fileType) && !"tableDesign".equals(docType))
+                    || ("ontology".equals(fileType) && !"ontology".equals(docType))
                     || ("document".equals(fileType) && Set.of("requirement", "tableDesign").contains(docType))) {
                 throw invalid("工件文档类型不一致或属于根配置：" + docType);
             }

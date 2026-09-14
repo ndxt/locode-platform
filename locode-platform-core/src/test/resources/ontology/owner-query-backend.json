@@ -1,0 +1,272 @@
+{
+  "description": "expenseQuery",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "start",
+      "callParams": {},
+      "position": {
+        "x": 0,
+        "y": 120
+      }
+    },
+    {
+      "id": "sessionGate",
+      "type": "branch",
+      "name": "sessionGate",
+      "callParams": {},
+      "position": {
+        "x": 180,
+        "y": 120
+      }
+    },
+    {
+      "id": "dateGate",
+      "type": "branch",
+      "name": "dateGate",
+      "callParams": {},
+      "position": {
+        "x": 360,
+        "y": 120
+      }
+    },
+    {
+      "id": "sessionError",
+      "type": "results",
+      "name": "sessionError",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "code": 403,
+          "message": "Login required"
+        }
+      },
+      "position": {
+        "x": 540,
+        "y": 120
+      }
+    },
+    {
+      "id": "dateError",
+      "type": "results",
+      "name": "dateError",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "code": 701,
+          "message": "Expected fromDate < toDate in yyyy-MM-dd format"
+        }
+      },
+      "position": {
+        "x": 720,
+        "y": 120
+      }
+    },
+    {
+      "id": "query",
+      "type": "sqlQuery",
+      "name": "query",
+      "callParams": {
+        "databaseId": "query-db",
+        "querySql": "select id as ontocol0, amount as ontocol1, created_at as ontocol2 from expense_record where owner = :queryOwner and created_at >= :fromTime and created_at < :toTime order by created_at desc, id desc",
+        "queryParams": {
+          "queryOwner": {
+            "__type__": "variable",
+            "value": "__session_user.userCode"
+          },
+          "fromTime": {
+            "__type__": "variable",
+            "value": "toDate(__request_params.fromDate, 'yyyy-MM-dd')"
+          },
+          "toTime": {
+            "__type__": "variable",
+            "value": "toDate(__request_params.toDate, 'yyyy-MM-dd')"
+          }
+        },
+        "isAppendRequestParams": false,
+        "isPaging": true,
+        "pageNo": 1,
+        "pageSize": 2,
+        "isReturnPageInfo": false,
+        "firstRowAsObject": false,
+        "offlineFile": false,
+        "limit": 2
+      },
+      "position": {
+        "x": 900,
+        "y": 120
+      }
+    },
+    {
+      "id": "end",
+      "type": "results",
+      "name": "end",
+      "callParams": {
+        "resultType": "data",
+        "returnData": {
+          "__type__": "template",
+          "value": {
+            "#query": {
+              "id": "=ontocol0",
+              "amount": "=ontocol1",
+              "createdAt": "=ontocol2"
+            }
+          }
+        }
+      },
+      "position": {
+        "x": 1080,
+        "y": 120
+      }
+    }
+  ],
+  "edges": [
+    {
+      "id": "start-sessionGate",
+      "sourceNodeId": "start",
+      "targetNodeId": "sessionGate",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 90,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 0,
+            "y": 120
+          },
+          {
+            "x": 180,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "sessionGate-dateGate",
+      "sourceNodeId": "sessionGate",
+      "targetNodeId": "dateGate",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "Session",
+      "expression": "isnotempty(__session_user.userCode)",
+      "layout": {
+        "labelPoint": {
+          "x": 270,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 180,
+            "y": 120
+          },
+          {
+            "x": 360,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "sessionGate-sessionError",
+      "sourceNodeId": "sessionGate",
+      "targetNodeId": "sessionError",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 360,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 180,
+            "y": 120
+          },
+          {
+            "x": 540,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "dateGate-dateError",
+      "sourceNodeId": "dateGate",
+      "targetNodeId": "dateError",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "label": "否则",
+      "expression": "else",
+      "layout": {
+        "labelPoint": {
+          "x": 540,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 360,
+            "y": 120
+          },
+          {
+            "x": 720,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "dateGate-query",
+      "sourceNodeId": "dateGate",
+      "targetNodeId": "query",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "label": "Dates",
+      "expression": "isnotempty(__request_params.fromDate) && isnotempty(__request_params.toDate) && formatdate(toDate(__request_params.fromDate, 'yyyy-MM-dd'), 'yyyy-MM-dd') == __request_params.fromDate && formatdate(toDate(__request_params.toDate, 'yyyy-MM-dd'), 'yyyy-MM-dd') == __request_params.toDate && toDate(__request_params.fromDate, 'yyyy-MM-dd') < toDate(__request_params.toDate, 'yyyy-MM-dd')",
+      "layout": {
+        "labelPoint": {
+          "x": 630,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 360,
+            "y": 120
+          },
+          {
+            "x": 900,
+            "y": 120
+          }
+        ]
+      }
+    },
+    {
+      "id": "query-end",
+      "sourceNodeId": "query",
+      "targetNodeId": "end",
+      "stepOrder": "6",
+      "edgeType": "T",
+      "layout": {
+        "labelPoint": {
+          "x": 990,
+          "y": 120
+        },
+        "pointsList": [
+          {
+            "x": 900,
+            "y": 120
+          },
+          {
+            "x": 1080,
+            "y": 120
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -24,8 +24,76 @@ it('preserves unknown JSON fields and prevents saving invalid JSON', () => {
   act(() => {
     expect(() => save()).toThrow();
   });
-  expect(replaceDocument).toHaveBeenCalledTimes(1);
+  expect(replaceDocument).toHaveBeenCalledTimes(2);
+  expect(replaceDocument).toHaveBeenLastCalledWith('{invalid');
   expect(screen.getByRole('alert')).toBeInTheDocument();
+});
+
+it('shares history between form and JSON, preserves invalid drafts, and clears history on external replacement', () => {
+  let undo!: () => void;
+  let redo!: () => void;
+  const replaceDocument = vi.fn();
+  const reportUndoRedoState = vi.fn();
+  const context = {
+    replaceDocument,
+    markDirty: vi.fn(),
+    onSaveRequest: () => () => {},
+    onUndoRequest: (handler: () => void) => {
+      undo = handler;
+      return () => {};
+    },
+    onRedoRequest: (handler: () => void) => {
+      redo = handler;
+      return () => {};
+    },
+    reportUndoRedoState,
+  } as CanvasRendererDocumentContext;
+  const form = (value: object, change: (value: object) => void) => (
+    <button onClick={() => change({ ...value, name: 'changed' })}>修改名称</button>
+  );
+  const view = render(
+    <JsonDocumentEditor
+      content={{ name: 'original', rule: [1] }}
+      document={context}
+      renderForm={form}
+    />,
+  );
+  fireEvent.click(screen.getByText('修改名称'));
+  fireEvent.click(screen.getByRole('button', { name: 'JSON', exact: true }));
+  expect(JSON.parse((screen.getByRole('textbox') as HTMLTextAreaElement).value)).toEqual({
+    name: 'changed',
+    rule: [1],
+  });
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: '{broken' } });
+  expect(screen.getByRole('button', { name: '模型表单' })).toBeDisabled();
+  expect(replaceDocument).toHaveBeenLastCalledWith('{broken');
+  act(() => undo());
+  act(() => undo());
+  expect(replaceDocument).toHaveBeenLastCalledWith({ name: 'original', rule: [1] });
+  act(() => redo());
+  expect(replaceDocument).toHaveBeenLastCalledWith({ name: 'changed', rule: [1] });
+  const changesBeforeReveal = replaceDocument.mock.calls.length;
+  view.rerender(
+    <JsonDocumentEditor
+      content={{ name: 'changed', rule: [1] }}
+      document={context}
+      renderForm={form}
+      formActivation={1}
+    />,
+  );
+  expect(screen.getByText('修改名称')).toBeInTheDocument();
+  expect(replaceDocument).toHaveBeenCalledTimes(changesBeforeReveal);
+  act(() => undo());
+  expect(replaceDocument).toHaveBeenLastCalledWith({ name: 'original', rule: [1] });
+  fireEvent.click(screen.getByRole('button', { name: 'JSON', exact: true }));
+  view.rerender(
+    <JsonDocumentEditor content={{ name: 'remote' }} document={context} renderForm={form} />,
+  );
+  expect(reportUndoRedoState).toHaveBeenLastCalledWith({ canUndo: false, canRedo: false });
+  act(() => undo());
+  expect(JSON.parse((screen.getByRole('textbox') as HTMLTextAreaElement).value)).toEqual({
+    name: 'remote',
+  });
 });
 
 it('displays read-only documents without permitting edits', () => {

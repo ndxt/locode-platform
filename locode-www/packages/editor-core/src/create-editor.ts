@@ -1401,9 +1401,21 @@ function registerVFSCommands(
                   ? createDefaultApiContent(args.name)
                   : fileType === 'flow'
                     ? createDefaultFlowContent(args.name)
-                    : fileType === 'menu'
-                      ? createDefaultMenuContent(args.name)
-                      : createDefaultPageFileContent(fileType, args.name);
+                    : fileType === 'ontology'
+                      ? {
+                          $schema: 'locode.business-ontology/v1',
+                          ontologyId: 'model',
+                          displayName: args.name,
+                          version: { number: 1, baseVersion: 0, state: 'draft' },
+                          scope: {},
+                          objects: [],
+                          links: [],
+                          actions: [],
+                          groups: [],
+                        }
+                      : fileType === 'menu'
+                        ? createDefaultMenuContent(args.name)
+                        : createDefaultPageFileContent(fileType, args.name);
       const node = await vfs.createFile(
         projectId,
         parentId,

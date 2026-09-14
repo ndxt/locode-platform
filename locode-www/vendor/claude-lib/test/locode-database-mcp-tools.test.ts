@@ -61,7 +61,9 @@ describe('locode database MCP metadata sync tool', () => {
     const { createLocodeRuntimeToolRegistry, createLocodeSessionSkillReadiness } =
       await import('../packages/locode-bridge/src/runtimeHost.js');
     const readiness = createLocodeSessionSkillReadiness();
+    const clearCache = vi.fn();
     const trackedSkills = readiness.trackSkillProvider({
+      clearCache,
       async listSkills() {
         return [];
       },
@@ -106,6 +108,10 @@ describe('locode database MCP metadata sync tool', () => {
       };
       await trackedSkills.loadSkill('locode', skillContext);
       await trackedSkills.loadSkill('locode-db', skillContext);
+
+      trackedSkills.clearCache!();
+      expect(clearCache).toHaveBeenCalledOnce();
+      expect(readiness.providerForSession('another-session').readSkills.size).toBe(0);
 
       const allowed = await runTool(tool, input, container);
       expect(allowed.result.isError).toBeUndefined();
@@ -632,6 +638,33 @@ describe('locode database MCP metadata relation tool', () => {
 });
 
 describe('locode database MCP draft table tools', () => {
+  it.each([LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME, LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME])(
+    'does not report %s success when the host cannot resolve the target file',
+    async (toolName) => {
+      const workspace = await createTempWorkspace();
+      try {
+        const executeCommand = vi.fn(async () => undefined);
+        const refreshWorkspace = vi.fn(async () => undefined);
+        const tool = getDatabaseTool({ executeCommand, refreshWorkspace }, toolName);
+        const { result } = await runTool(
+          tool,
+          {
+            fileId: 'resource-id-is-not-a-file',
+            tableName: 'users',
+            tableLabelName: 'Users',
+            columns: [{ columnName: 'id', fieldType: 'string', primaryKey: true }],
+          },
+          createTestContainer({ cwd: workspace.cwd }),
+        );
+        expect(result.isError).toBe(true);
+        expect(result.content).toContain('fileId');
+        expect(refreshWorkspace).not.toHaveBeenCalled();
+      } finally {
+        await workspace.cleanup();
+      }
+    },
+  );
+
   it('creates a draft table through the host command and refreshes the DB context', async () => {
     const workspace = await createTempWorkspace();
     try {

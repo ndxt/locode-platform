@@ -1,0 +1,626 @@
+{
+  "applicationId": "stage5TestApp",
+  "moduleId": "stage5TestModule",
+  "sourceDesign": {
+    "type": "database-er-module-table-design",
+    "format": "unified",
+    "version": 1,
+    "resourceId": "stage5TestDb",
+    "resourceName": "Stage5 isolated source",
+    "tables": [
+      {
+        "id": "table:biz_flow_info",
+        "tableName": "biz_flow_info",
+        "sources": {
+          "physical": {
+            "id": "stage5TestDb:biz_flow_info",
+            "columns": [
+              {
+                "name": "FLOW_INST_ID",
+                "type": "VARCHAR",
+                "fieldType": "string",
+                "propertyName": "flowInstId",
+                "isPrimaryKey": true,
+                "notNull": true
+              },
+              {
+                "name": "BIZ_ID",
+                "type": "VARCHAR",
+                "fieldType": "string",
+                "propertyName": "bizId",
+                "isPrimaryKey": false,
+                "notNull": false
+              },
+              {
+                "name": "BIZ_TYPE",
+                "type": "VARCHAR",
+                "fieldType": "string",
+                "propertyName": "bizType",
+                "isPrimaryKey": false,
+                "notNull": false
+              },
+              {
+                "name": "INST_STATE",
+                "type": "VARCHAR",
+                "fieldType": "string",
+                "propertyName": "instState",
+                "isPrimaryKey": false,
+                "notNull": true
+              },
+              {
+                "name": "CURRENT_NODES",
+                "type": "VARCHAR",
+                "fieldType": "string",
+                "propertyName": "currentNodes",
+                "isPrimaryKey": false,
+                "notNull": false
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "table:biz_flow_task",
+        "tableName": "biz_flow_task",
+        "sources": {
+          "physical": {
+            "id": "stage5TestDb:biz_flow_task",
+            "columns": [
+              {
+                "name": "NODE_INST_ID",
+                "type": "VARCHAR",
+                "fieldType": "string",
+                "propertyName": "nodeInstId",
+                "isPrimaryKey": true,
+                "notNull": true
+              },
+              {
+                "name": "FLOW_INST_ID",
+                "type": "VARCHAR",
+                "fieldType": "string",
+                "propertyName": "flowInstId",
+                "isPrimaryKey": false,
+                "notNull": true
+              },
+              {
+                "name": "NODE_STATE",
+                "type": "VARCHAR",
+                "fieldType": "string",
+                "propertyName": "nodeState",
+                "isPrimaryKey": false,
+                "notNull": true
+              },
+              {
+                "name": "OPT_PARAMS",
+                "type": "TEXT",
+                "fieldType": "text",
+                "propertyName": "optParams",
+                "isPrimaryKey": false,
+                "notNull": false
+              }
+            ]
+          }
+        }
+      },
+      {
+        "id": "table:biz_flow_opt_log",
+        "tableName": "biz_flow_opt_log",
+        "sources": {
+          "physical": {
+            "id": "stage5TestDb:biz_flow_opt_log",
+            "columns": [
+              {
+                "name": "LOG_ID",
+                "type": "BIGINT",
+                "fieldType": "integer",
+                "propertyName": "logId",
+                "isPrimaryKey": true,
+                "notNull": true
+              },
+              {
+                "name": "FLOW_INST_ID",
+                "type": "VARCHAR",
+                "fieldType": "string",
+                "propertyName": "flowInstId",
+                "isPrimaryKey": false,
+                "notNull": true
+              },
+              {
+                "name": "NODE_INST_ID",
+                "type": "VARCHAR",
+                "fieldType": "string",
+                "propertyName": "nodeInstId",
+                "isPrimaryKey": false,
+                "notNull": false
+              },
+              {
+                "name": "OPT_TYPE",
+                "type": "VARCHAR",
+                "fieldType": "string",
+                "propertyName": "optType",
+                "isPrimaryKey": false,
+                "notNull": true
+              },
+              {
+                "name": "OPT_PARAMS",
+                "type": "TEXT",
+                "fieldType": "text",
+                "propertyName": "optParams",
+                "isPrimaryKey": false,
+                "notNull": false
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "candidate": {
+    "$schema": "locode.business-ontology/v1",
+    "ontologyId": "stage5Integration",
+    "displayName": "阶段5集成本体隔离样例",
+    "scope": {
+      "topUnit": "stage5Tenant",
+      "applicationId": "stage5TestApp",
+      "moduleId": "stage5TestModule"
+    },
+    "version": {
+      "number": 1,
+      "state": "draft",
+      "baseVersion": 0
+    },
+    "objects": [
+      {
+        "id": "flowInfo",
+        "displayName": "流程业务档",
+        "key": {
+          "properties": [
+            "flowInstId"
+          ],
+          "source": {
+            "kind": "table",
+            "tableId": "stage5TestDb:biz_flow_info",
+            "serviceId": "stage5TestDb"
+          }
+        },
+        "properties": [
+          {
+            "id": "flowInstId",
+            "displayName": "FLOW_INST_ID",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "stage5TestDb:biz_flow_info",
+              "column": "FLOW_INST_ID"
+            },
+            "required": true
+          },
+          {
+            "id": "bizId",
+            "displayName": "BIZ_ID",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "stage5TestDb:biz_flow_info",
+              "column": "BIZ_ID"
+            }
+          },
+          {
+            "id": "bizType",
+            "displayName": "BIZ_TYPE",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "stage5TestDb:biz_flow_info",
+              "column": "BIZ_TYPE"
+            }
+          },
+          {
+            "id": "instState",
+            "displayName": "INST_STATE",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "stage5TestDb:biz_flow_info",
+              "column": "INST_STATE"
+            }
+          },
+          {
+            "id": "currentNodes",
+            "displayName": "CURRENT_NODES",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "stage5TestDb:biz_flow_info",
+              "column": "CURRENT_NODES"
+            }
+          }
+        ],
+        "policyRefs": [
+          "flowInfoVisibility"
+        ]
+      },
+      {
+        "id": "flowTask",
+        "displayName": "待办任务投影",
+        "key": {
+          "properties": [
+            "nodeInstId"
+          ],
+          "source": {
+            "kind": "table",
+            "tableId": "stage5TestDb:biz_flow_task",
+            "serviceId": "stage5TestDb"
+          }
+        },
+        "properties": [
+          {
+            "id": "nodeInstId",
+            "displayName": "NODE_INST_ID",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "stage5TestDb:biz_flow_task",
+              "column": "NODE_INST_ID"
+            },
+            "required": true
+          },
+          {
+            "id": "flowInstId",
+            "displayName": "FLOW_INST_ID",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "stage5TestDb:biz_flow_task",
+              "column": "FLOW_INST_ID"
+            }
+          },
+          {
+            "id": "nodeState",
+            "displayName": "NODE_STATE",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "stage5TestDb:biz_flow_task",
+              "column": "NODE_STATE"
+            }
+          },
+          {
+            "id": "optParams",
+            "displayName": "OPT_PARAMS",
+            "type": "text",
+            "source": {
+              "kind": "column",
+              "tableId": "stage5TestDb:biz_flow_task",
+              "column": "OPT_PARAMS"
+            },
+            "sensitive": "hide"
+          }
+        ],
+        "policyRefs": [
+          "flowTaskVisibility"
+        ]
+      },
+      {
+        "id": "operationLog",
+        "displayName": "流程操作记录",
+        "key": {
+          "properties": [
+            "logId"
+          ],
+          "source": {
+            "kind": "table",
+            "tableId": "stage5TestDb:biz_flow_opt_log",
+            "serviceId": "stage5TestDb"
+          }
+        },
+        "properties": [
+          {
+            "id": "logId",
+            "displayName": "LOG_ID",
+            "type": "integer",
+            "source": {
+              "kind": "column",
+              "tableId": "stage5TestDb:biz_flow_opt_log",
+              "column": "LOG_ID"
+            },
+            "required": true
+          },
+          {
+            "id": "flowInstId",
+            "displayName": "FLOW_INST_ID",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "stage5TestDb:biz_flow_opt_log",
+              "column": "FLOW_INST_ID"
+            }
+          },
+          {
+            "id": "nodeInstId",
+            "displayName": "NODE_INST_ID",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "stage5TestDb:biz_flow_opt_log",
+              "column": "NODE_INST_ID"
+            }
+          },
+          {
+            "id": "optType",
+            "displayName": "OPT_TYPE",
+            "type": "string",
+            "source": {
+              "kind": "column",
+              "tableId": "stage5TestDb:biz_flow_opt_log",
+              "column": "OPT_TYPE"
+            }
+          },
+          {
+            "id": "optParams",
+            "displayName": "OPT_PARAMS",
+            "type": "text",
+            "source": {
+              "kind": "column",
+              "tableId": "stage5TestDb:biz_flow_opt_log",
+              "column": "OPT_PARAMS"
+            },
+            "sensitive": "hide"
+          }
+        ],
+        "policyRefs": [
+          "operationLogVisibility"
+        ]
+      }
+    ],
+    "actions": [
+      {
+        "id": "syncInfo",
+        "displayName": "同步流程业务档",
+        "kind": "command",
+        "target": "flowInfo",
+        "discoverable": false,
+        "x-agent-executable": false,
+        "implementation": {
+          "kind": "dde-api",
+          "optApiId": "stage5.syncInfo"
+        },
+        "security": {
+          "risk": "reversible-write",
+          "policy": "flowInfoVisibility",
+          "confirmation": "required"
+        },
+        "audit": {
+          "required": true
+        },
+        "x-template": "flows/flow-info-sync-demo.json",
+        "x-write-semantics": "upsert-and-reconcile"
+      },
+      {
+        "id": "syncTasks",
+        "displayName": "对账待办任务",
+        "kind": "command",
+        "target": "flowTask",
+        "discoverable": false,
+        "x-agent-executable": false,
+        "implementation": {
+          "kind": "dde-api",
+          "optApiId": "stage5.syncTasks"
+        },
+        "security": {
+          "risk": "reversible-write",
+          "policy": "flowTaskVisibility",
+          "confirmation": "required"
+        },
+        "audit": {
+          "required": true
+        },
+        "x-template": "flows/todo-sync-demo.json",
+        "x-write-semantics": "upsert-and-reconcile"
+      },
+      {
+        "id": "appendLog",
+        "displayName": "追加流程操作记录",
+        "kind": "command",
+        "target": "operationLog",
+        "discoverable": false,
+        "x-agent-executable": false,
+        "implementation": {
+          "kind": "dde-api",
+          "optApiId": "stage5.appendLog"
+        },
+        "security": {
+          "risk": "irreversible-write",
+          "policy": "operationLogVisibility",
+          "confirmation": "required"
+        },
+        "audit": {
+          "required": true
+        },
+        "x-template": "flows/flow-opt-log-demo.json",
+        "x-write-semantics": "append-only-no-inherent-deduplication"
+      }
+    ],
+    "links": [
+      {
+        "id": "task.flow",
+        "displayName": "待办所属流程档",
+        "from": "flowTask",
+        "to": "flowInfo",
+        "cardinality": "many-to-one",
+        "x-key-mapping": {
+          "from": "flowInstId",
+          "to": "flowInstId"
+        }
+      },
+      {
+        "id": "log.flow",
+        "displayName": "操作所属流程档",
+        "from": "operationLog",
+        "to": "flowInfo",
+        "cardinality": "many-to-one",
+        "x-key-mapping": {
+          "from": "flowInstId",
+          "to": "flowInstId"
+        }
+      }
+    ],
+    "policies": [
+      {
+        "id": "flowInfoVisibility",
+        "object": "flowInfo",
+        "roles": [
+          "stage5-reader"
+        ],
+        "operations": [
+          "discover"
+        ]
+      },
+      {
+        "id": "flowTaskVisibility",
+        "object": "flowTask",
+        "roles": [
+          "stage5-reader"
+        ],
+        "operations": [
+          "discover"
+        ]
+      },
+      {
+        "id": "operationLogVisibility",
+        "object": "operationLog",
+        "roles": [
+          "stage5-reader"
+        ],
+        "operations": [
+          "discover"
+        ]
+      }
+    ],
+    "projections": [
+      {
+        "kind": "api",
+        "optApiId": "stage5.syncInfo",
+        "object": "flowInfo",
+        "operation": "command",
+        "actions": [
+          "syncInfo"
+        ]
+      },
+      {
+        "kind": "api",
+        "optApiId": "stage5.syncTasks",
+        "object": "flowTask",
+        "operation": "command",
+        "actions": [
+          "syncTasks"
+        ]
+      },
+      {
+        "kind": "api",
+        "optApiId": "stage5.appendLog",
+        "object": "operationLog",
+        "operation": "command",
+        "actions": [
+          "appendLog"
+        ]
+      }
+    ],
+    "provenance": {
+      "objects": {
+        "flowInfo": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        },
+        "flowTask": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        },
+        "operationLog": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        }
+      },
+      "actions": {
+        "syncInfo": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        },
+        "syncTasks": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        },
+        "appendLog": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        }
+      },
+      "links": {
+        "task.flow": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        },
+        "log.flow": {
+          "source": "rule-import",
+          "status": "inferred",
+          "confidence": 0.8
+        }
+      }
+    },
+    "x-test-only": true
+  },
+  "sources": {
+    "apis": [
+      {
+        "id": "stage5.syncInfo",
+        "name": "syncInfo",
+        "taskType": "G",
+        "publishTime": 1700000000000,
+        "contract": {},
+        "template": "flows/flow-info-sync-demo.json"
+      },
+      {
+        "id": "stage5.syncTasks",
+        "name": "syncTasks",
+        "taskType": "G",
+        "publishTime": 1700000000000,
+        "contract": {},
+        "template": "flows/todo-sync-demo.json"
+      },
+      {
+        "id": "stage5.appendLog",
+        "name": "appendLog",
+        "taskType": "G",
+        "publishTime": 1700000000000,
+        "contract": {},
+        "template": "flows/flow-opt-log-demo.json"
+      }
+    ],
+    "pages": []
+  },
+  "sourceManifest": [
+    {
+      "path": "sql/workflow-biz-tables.sql",
+      "sha256": "3d9e31c62c1b7bbe26913ef5a53d79ce2f6b444c7287052089984d8606b750c4"
+    },
+    {
+      "path": "flows/flow-info-sync-demo.json",
+      "sha256": "2f76112456587f728b39719176e3a1c16d0b5059a495b3ad39059bf9129a48b8"
+    },
+    {
+      "path": "flows/todo-sync-demo.json",
+      "sha256": "8a1a3dc331fe1f815ce48fa64beefaf985ffd1cd1903529454641d10e9846121"
+    },
+    {
+      "path": "flows/flow-opt-log-demo.json",
+      "sha256": "aa5a2c71506d76c7e41253431de1c79dd7ae9b88a12b6b35281dd64a25cb96eb"
+    }
+  ]
+}

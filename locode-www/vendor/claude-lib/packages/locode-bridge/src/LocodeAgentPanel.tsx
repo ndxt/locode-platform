@@ -957,6 +957,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     let disposed = false;
     const initializationGeneration = ++hostInitializationGenerationRef.current;
     const locodeContext = optionsRef.current.getLocodeContext?.();
+    const activeDocument = optionsRef.current.getActiveFile?.();
     const projectName = optionsRef.current.getProjectName?.();
     const selectedModelContext = modelContextForSelection(
       modelOptions,
@@ -999,6 +1000,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         onTraceLevelChange: (effectiveLevel) => setTraceLevel(effectiveLevel),
         metadata: {
           ...locodeContext,
+          ...(activeDocument ? { activeDocument } : {}),
           projectName,
           chatMode: appliedRuntimeConfig.chatMode,
           engineId: appliedRuntimeConfig.engineId,
@@ -1054,6 +1056,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           ? (() => {
               const service = new LocodeArtifactService({
                 applicationId: locodeContext.applicationId,
+                ...(locodeContext.moduleId ? { moduleId: locodeContext.moduleId } : {}),
                 baseUrl:
                   typeof window !== 'undefined' && window.location?.origin
                     ? window.location.origin

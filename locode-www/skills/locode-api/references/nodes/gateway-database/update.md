@@ -43,6 +43,12 @@ Source: `packages/schema/contracts/gateway`
 - 配置 `relations` 时会校验写权限；根对象与子对象主键在写入后回填到输出。
 - 路径存在性、深度、数量与循环在写入前校验。
 
+输入对象的子数据属性名必须与真实元数据关系名称逐段一致。例如关系为 `items`，
+`data` 必须包含 `{ "items": [...] }`；请求若使用 `lines`，先用 `map` 转成 `items`。
+`relations: ["items"]` 只选择关系，不会把 `lines` 自动改名；改为 `withChildrenDeep`
+同样不会改名。缺少子数据时可能只保存根对象，不能以返回数组或 HTTP 成功证明级联成功。
+经授权执行写入测试后，按返回主键回读主表和子表，核对行数、外键及字段值。
+
 ## tableId Resolution
 
 `tableId` is the published metadata table id. For bound DB resources, use

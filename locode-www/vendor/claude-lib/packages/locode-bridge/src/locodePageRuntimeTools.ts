@@ -13,6 +13,11 @@ import {
 } from '@local/claude-code-agent-runtime/browser';
 import { LOCODE_PAGE_WRITER_AGENT } from './locodePageWriterAgent.js';
 import type { LocodeRuntimeIdentity } from './runtimeIdentity.js';
+import {
+  resolveLocodePageModelBasis,
+  validateLocodePageModelBasis,
+  type LocodePageModelBasis,
+} from './locodePageModelBasis.js';
 
 export const LOCODE_PAGE_DELEGATE_TOOL_NAME = 'mcp__locode_page__delegate';
 export const LOCODE_PAGE_CONTEXT_TOOL_NAME = 'mcp__locode_page__context';
@@ -26,6 +31,7 @@ type PageMode = 'create' | 'edit';
 
 export interface LocodePageWorkOrder {
   applicationId: string;
+  modelBasis?: LocodePageModelBasis;
   page: {
     fileId: string;
     moduleId: string;
@@ -42,6 +48,7 @@ export interface LocodePageWorkOrder {
     type: string;
     required: boolean;
     usage: string;
+    modelElementRef?: string;
   }>;
   apis: Array<{
     fileId: string;
@@ -72,6 +79,7 @@ type AuthorizedPage = {
   submissions: number;
   contextPack: { text: string; hash: string; uris: string[]; omitted: string[] };
   contextDelivery: string;
+  modelContext?: unknown;
   targetSnapshot?: WorkspaceTextFile;
 };
 
@@ -82,16 +90,23 @@ type PageWorkflowState = {
   deliveredContextKeys: Set<string>;
   deliveredTargetKeys: Set<string>;
   runtimeIdentity?: LocodeRuntimeIdentity;
+  readModelContext?: (applicationId: string, moduleId: string) => Promise<unknown>;
+  readSkillResource?: (uri: string) => Promise<unknown>;
 };
 
 const PAGE_RESOURCE_CONTEXT_MAX_CHARS = 9_500;
 const PAGE_CONTEXT_DELIVERY_MAX_CHARS = 15_500;
+// A detail page may need both objects, their actions, lifecycle and reviewer policy.
+// Keep a bounded context without forcing callers to discard necessary business rules.
+const PAGE_MODEL_CONTEXT_MAX_CHARS = 16_000;
 const AUTHORIZATION_TTL_MS = 30 * 60_000;
 const MAX_PAGE_SUBMISSIONS = 3;
 
 export function createLocodePageRuntimeToolFactory(
   options: {
     runtimeIdentity?: LocodeRuntimeIdentity;
+    readModelContext?: (applicationId: string, moduleId: string) => Promise<unknown>;
+    readSkillResource?: (uri: string) => Promise<unknown>;
   } = {},
 ): {
   createTools(
@@ -107,6 +122,8 @@ export function createLocodePageRuntimeToolFactory(
     deliveredContextKeys: new Set(),
     deliveredTargetKeys: new Set(),
     runtimeIdentity: options.runtimeIdentity,
+    readModelContext: options.readModelContext,
+    readSkillResource: options.readSkillResource,
   };
   return {
     createTools(_writeTool, validateTool, diffTool) {
@@ -182,7 +199,7 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
     name: LOCODE_PAGE_DELEGATE_TOOL_NAME,
     effects: { workspace: 'none', external: 'read' },
     description:
-      'Delegates exactly one Locode PageSchema page from a complete typed work order. The runtime compiles the required Locode references before the child starts; do not use generic Agent for page generation.',
+      'Delegates exactly one Locode PageSchema page from a complete typed work order and waits for its result by default. The runtime compiles the required Locode references before the child starts; do not use generic Agent for page generation. With explicit background execution, wait for completion and successful validation/diff before staging; queued/running or an AgentWait timeout is not completion.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -229,7 +246,20 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
           'LOCODE_PAGE_TARGET_UNAVAILABLE',
         );
       }
-      const workOrderHash = stableHash(workOrder);
+      let modelContext: unknown;
+      try {
+        modelContext = await readPageModelContext(workOrder, state);
+      } catch (error) {
+        return toolError(errorMessage(error), 'LOCODE_PAGE_MODEL_BASIS_INVALID');
+      }
+      const modelContextChars = modelContext ? JSON.stringify(modelContext).length : 0;
+      if (modelContextChars > PAGE_MODEL_CONTEXT_MAX_CHARS) {
+        return toolError(
+          `Selected model context exceeds ${PAGE_MODEL_CONTEXT_MAX_CHARS} characters. Narrow the selected business scope without truncating rules.`,
+          'LOCODE_PAGE_CONTEXT_TOO_LARGE',
+        );
+      }
+      const workOrderHash = stableHash(modelContext ? { workOrder, modelContext } : workOrder);
       let contextPack: { text: string; hash: string; uris: string[]; omitted: string[] };
       try {
         contextPack = await compileContextPack(workOrder, context, state);
@@ -239,10 +269,16 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
           'LOCODE_PAGE_CONTEXT_UNAVAILABLE',
         );
       }
-      const contextDelivery = buildContextDelivery(workOrder, workOrderHash, contextPack);
-      if (contextDelivery.length > PAGE_CONTEXT_DELIVERY_MAX_CHARS) {
+      const contextDelivery = buildContextDelivery(
+        workOrder,
+        workOrderHash,
+        contextPack,
+        modelContext,
+      );
+      const contextLimit = PAGE_CONTEXT_DELIVERY_MAX_CHARS + modelContextChars;
+      if (contextDelivery.length > contextLimit) {
         return toolError(
-          `The typed work order and deterministic context exceed ${PAGE_CONTEXT_DELIVERY_MAX_CHARS} characters. Remove duplicated prose from the work order without omitting fields, API contracts, or acceptance criteria.`,
+          `The typed work order and deterministic context exceed ${contextLimit} characters. Remove duplicated prose from the work order without omitting fields, API contracts, or acceptance criteria.`,
           'LOCODE_PAGE_CONTEXT_TOO_LARGE',
           {
             workOrderHash,
@@ -260,6 +296,7 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
         submissions: 0,
         contextPack,
         contextDelivery,
+        modelContext,
       };
       state.authorizedByPath.set(resolvedPath, authorization);
       emitPageWorkflowTrace(state, context, 'page.work_order.accepted', {
@@ -268,6 +305,12 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
         mode: workOrder.page.mode,
         contextPackHash: contextPack.hash,
         contextResourceCount: contextPack.uris.length,
+        ...(workOrder.modelBasis
+          ? {
+              modelContentHash: workOrder.modelBasis.contentHash,
+              modelReviewId: workOrder.modelBasis.reviewId,
+            }
+          : {}),
       });
 
       const prompt = buildPageWriterPrompt(workOrder, workOrderHash, contextPack);
@@ -276,7 +319,7 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
         description: `生成${workOrder.page.name}`,
         prompt,
         model: typeof parsed.model === 'string' ? parsed.model : undefined,
-        runInBackground: parsed.run_in_background !== false,
+        runInBackground: parsed.run_in_background === true,
         access: 'write',
         writeScopes: [workOrder.page.path],
         acceptanceCriteria: workOrder.acceptanceCriteria,
@@ -290,6 +333,8 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
       let summary = '';
       let isError = false;
       let errorCode: string | undefined;
+      let runId: string | undefined;
+      let completed = false;
       while (true) {
         const step = await iterator.next();
         if (step.done) {
@@ -297,6 +342,7 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
           break;
         }
         if (step.value.type === 'subagent_start') {
+          runId = step.value.runId;
           // Capture this delegate call's immutable authorization object. Looking
           // it up by path here would bind the child to a later concurrent work
           // order when two delegates target the same page.
@@ -311,11 +357,14 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
         yield step.value;
         if (step.value.type === 'subagent_result') {
           summary = typeof step.value.result === 'string' ? step.value.result : summary;
-          isError = Boolean(step.value.isError);
+          completed = !step.value.state || step.value.state === 'completed';
+          isError = Boolean(step.value.isError) || !completed;
           errorCode = step.value.errorCode;
         }
       }
       const data = {
+        runId,
+        status: isError ? 'failed' : completed ? 'completed' : 'running',
         targetPath: workOrder.page.path,
         workOrderHash,
         contextPackHash: contextPack.hash,
@@ -325,14 +374,14 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
       emitPageWorkflowTrace(
         state,
         context,
-        'page.terminal',
+        completed || isError ? 'page.terminal' : 'page.delegate.background',
         {
           workOrderHash,
           targetPathHash: stableHash(resolvedPath),
           contextPackHash: contextPack.hash,
           contextResourceCount: contextPack.uris.length,
           omittedOptionalResources: contextPack.omitted.length,
-          status: isError ? 'failed' : 'completed',
+          status: data.status,
           errorCode,
         },
         isError ? 'error' : 'info',
@@ -344,7 +393,12 @@ function createPageDelegateTool(state: PageWorkflowState): RuntimeTool {
             errorCode ?? 'LOCODE_PAGE_WRITER_FAILED',
             data,
           )
-        : toolResult(summary || 'Locode page writer started.', data);
+        : toolResult(
+            completed
+              ? summary || 'Locode page writer completed.'
+              : `${summary || 'Locode page writer started.'}\nUse AgentWait for this run until completed. Do not stage, commit, or overwrite the target while queued/running. Review successful validation and diff first.`,
+            data,
+          );
     },
   };
 }
@@ -476,7 +530,7 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
     effects: {
       workspace: 'write',
       workspaceLease: 'manual',
-      external: 'none',
+      external: 'read',
     },
     description:
       'Writes a complete Locode PageSchema object for the authorized page work order. Pass the page as an object, never as escaped JSON text. Initial submission plus at most two focused repair submissions are allowed.',
@@ -490,7 +544,30 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
             name: { type: 'string', minLength: 1 },
             moduleId: { type: 'string', minLength: 1 },
             type: { const: 'page' },
-            body: { type: 'object' },
+            body: { anyOf: [{ type: 'object' }, { type: 'array', items: { type: 'object' } }] },
+            viewport: { type: 'object', description: 'Page viewport configuration.' },
+            state: {
+              type: 'object',
+              description: 'Named StateFieldDef entries with type and default.',
+            },
+            methods: {
+              type: 'object',
+              description:
+                'Named MethodDef entries with a body ActionChain. Include every method called by the page.',
+            },
+            computed: { type: 'object', description: 'Named computed values used by bindings.' },
+            params: { type: 'object' },
+            paramsSchema: { type: 'object' },
+            dataSources: { type: 'object' },
+            watchers: { type: 'array', items: { type: 'object' } },
+            lifecycle: { type: 'object' },
+            lifecycleMeta: { type: 'object' },
+            dialogs: { type: 'array', items: { type: 'object' } },
+            templates: { type: 'object' },
+            syncToUrl: { type: 'array', items: { type: 'object' } },
+            debug: { type: 'object' },
+            tests: { type: 'array', items: { type: 'object' } },
+            surface: { type: 'string', enum: ['page', 'mobile'] },
           },
           required: ['id', 'name', 'moduleId', 'type', 'body'],
           additionalProperties: true,
@@ -532,6 +609,14 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
           'The page already used its initial submission and two repair submissions. Return the remaining validation blocker to the parent agent.',
           'LOCODE_PAGE_REPAIR_LIMIT',
         );
+      }
+      try {
+        const latest = await readPageModelContext(authorization.workOrder, state);
+        if (stableHash(latest ?? null) !== stableHash(authorization.modelContext ?? null)) {
+          throw new Error('Model basis changed during page generation; refresh the work order.');
+        }
+      } catch (error) {
+        return toolError(errorMessage(error), 'LOCODE_PAGE_MODEL_BASIS_CHANGED');
       }
       const pageResult = validateSubmittedPage(input.page, authorization.workOrder);
       if (!pageResult.ok) {
@@ -707,12 +792,26 @@ function sameWorkspacePath(context: ToolExecutionContext, left: string, right: s
   return normalize(left) === normalize(right);
 }
 
+async function readPageModelContext(workOrder: LocodePageWorkOrder, state: PageWorkflowState) {
+  if (!workOrder.modelBasis) return undefined;
+  if (!state.readModelContext) throw new Error('Reviewed model context is unavailable.');
+  const basis = workOrder.modelBasis;
+  const raw = await state.readModelContext(workOrder.applicationId, basis.moduleId);
+  return resolveLocodePageModelBasis(basis, raw, {
+    applicationId: workOrder.applicationId,
+    moduleId: basis.moduleId,
+    fields: workOrder.fields,
+  });
+}
+
 async function compileContextPack(
   workOrder: LocodePageWorkOrder,
   context: ToolExecutionContext,
   state: PageWorkflowState,
 ): Promise<{ text: string; hash: string; uris: string[]; omitted: string[] }> {
-  if (!context.services.mcp) throw new Error('MCP resource service is unavailable.');
+  const readResource =
+    state.readSkillResource ?? context.services.mcp?.readResource.bind(context.services.mcp);
+  if (!readResource) throw new Error('Skill resource service is unavailable.');
   const required = requiredContextUris(workOrder);
   const optional = optionalComponentUris(workOrder.page.components);
   const sections: string[] = [];
@@ -722,8 +821,7 @@ async function compileContextPack(
   for (const uri of [...required, ...optional]) {
     let read = state.resourceCache.get(uri);
     if (!read) {
-      read = context.services.mcp
-        .readResource(uri)
+      read = readResource(uri)
         .then((resource) => extractResourceText(resource))
         .then((text) => {
           if (!text.trim()) throw new Error(`Empty skill resource: ${uri}`);
@@ -780,6 +878,9 @@ function requiredContextUris(workOrder: LocodePageWorkOrder): string[] {
   }
   if (workOrder.page.kind === 'form') {
     uris.push('skill://locode-page/references/recipes/form-submit.md');
+    if (workOrder.page.components.includes('table')) {
+      uris.push('skill://locode-page/references/recipes/editable-detail-table.md');
+    }
   }
   if (workOrder.page.kind === 'detail') {
     uris.push('skill://locode-page/references/recipes/detail-load.md');
@@ -859,11 +960,19 @@ function buildContextDelivery(
   workOrder: LocodePageWorkOrder,
   workOrderHash: string,
   contextPack: { text: string; hash: string },
+  modelContext?: unknown,
 ): string {
   return [
     '## Structured work order',
     `Work order hash: ${workOrderHash}`,
-    JSON.stringify(workOrder, null, 2),
+    modelContext ? JSON.stringify(workOrder) : JSON.stringify(workOrder, null, 2),
+    ...(modelContext
+      ? [
+          '',
+          '## Verified business model basis (design evidence, not execution permission)',
+          JSON.stringify(modelContext),
+        ]
+      : []),
     '',
     '## Deterministic Locode context',
     `Context pack hash: ${contextPack.hash}`,
@@ -872,6 +981,8 @@ function buildContextDelivery(
 }
 
 function contextResourceBudget(uri: string): number {
+  if (uri.endsWith('/form-submit.md')) return 1_400;
+  if (uri.endsWith('/editable-detail-table.md')) return 1_600;
   if (uri.endsWith('/page-schema.md')) return 2_800;
   if (uri.endsWith('/page-patterns.md')) return 1_000;
   if (uri.endsWith('/theme-principles.md')) return 900;
@@ -886,6 +997,50 @@ function workOrderSchema(): RuntimeTool['inputSchema'] {
     type: 'object',
     properties: {
       applicationId: { type: 'string', minLength: 1 },
+      modelBasis: {
+        type: 'object',
+        description:
+          'Optional for tasks without a model. For a model-based request, copy review/hash/revisions from the current approved ontology document; never infer approval or remove modelBasis to bypass validation. Reread the document to correct stale evidence. Runtime resolves selected semantics for the existing page writer.',
+        properties: {
+          moduleId: { type: 'string', minLength: 1 },
+          reviewId: { type: 'string', minLength: 1 },
+          contentHash: { type: 'string', minLength: 1 },
+          draftRevisions: { type: 'object', additionalProperties: { type: 'integer', minimum: 0 } },
+          objectIds: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 20,
+            uniqueItems: true,
+            items: { type: 'string', minLength: 1 },
+          },
+          actionIds: {
+            type: 'array',
+            maxItems: 20,
+            uniqueItems: true,
+            items: { type: 'string', minLength: 1 },
+          },
+          linkIds: {
+            type: 'array',
+            maxItems: 20,
+            uniqueItems: true,
+            items: { type: 'string', minLength: 1 },
+          },
+          lifecycleIds: {
+            type: 'array',
+            maxItems: 20,
+            uniqueItems: true,
+            items: { type: 'string', minLength: 1 },
+          },
+          policyIds: {
+            type: 'array',
+            maxItems: 20,
+            uniqueItems: true,
+            items: { type: 'string', minLength: 1 },
+          },
+        },
+        required: ['moduleId', 'reviewId', 'contentHash', 'draftRevisions', 'objectIds'],
+        additionalProperties: false,
+      },
       page: {
         type: 'object',
         properties: {
@@ -925,7 +1080,12 @@ function workOrderSchema(): RuntimeTool['inputSchema'] {
         required: ['fileId', 'moduleId', 'name', 'path', 'kind', 'mode', 'components'],
         additionalProperties: false,
       },
-      primaryKey: { type: 'string' },
+      primaryKey: {
+        type: 'string',
+        minLength: 1,
+        description:
+          'Required for list, form and detail pages, including read-only lists. Use the actual API/model record key, not a display row index. Other page kinds may omit it.',
+      },
       fields: {
         type: 'array',
         items: {
@@ -936,6 +1096,12 @@ function workOrderSchema(): RuntimeTool['inputSchema'] {
             type: { type: 'string', minLength: 1 },
             required: { type: 'boolean' },
             usage: { type: 'string', minLength: 1 },
+            modelElementRef: {
+              type: 'string',
+              minLength: 1,
+              description:
+                'Business property identity objectId.propertyId; name remains the form/API field path.',
+            },
           },
           required: ['name', 'label', 'type', 'required', 'usage'],
           additionalProperties: false,
@@ -987,6 +1153,13 @@ function workOrderSchema(): RuntimeTool['inputSchema'] {
       'referencedPages',
       'acceptanceCriteria',
     ],
+    if: {
+      properties: {
+        page: { properties: { kind: { enum: ['list', 'form', 'detail'] } }, required: ['kind'] },
+      },
+      required: ['page'],
+    },
+    then: { required: ['primaryKey'] },
     additionalProperties: false,
   };
 }
@@ -1042,6 +1215,19 @@ function readWorkOrder(
       ].join(', ')}.`,
     };
   }
+  try {
+    if (value.modelBasis !== undefined) validateLocodePageModelBasis(value.modelBasis);
+    if (
+      (value.fields as unknown[]).some(
+        (field) => isRecord(field) && field.modelElementRef !== undefined,
+      ) &&
+      value.modelBasis === undefined
+    ) {
+      throw new Error('Field modelElementRef requires modelBasis.');
+    }
+  } catch (error) {
+    return { ok: false, message: errorMessage(error) };
+  }
   return { ok: true, value: value as unknown as LocodePageWorkOrder };
 }
 
@@ -1057,7 +1243,9 @@ function validateSubmittedPage(
   if (value.moduleId !== workOrder.page.moduleId) {
     issues.push(`moduleId must equal ${workOrder.page.moduleId}`);
   }
-  if (!isRecord(value.body)) issues.push('body must be an object');
+  if (!isRecord(value.body) && !(Array.isArray(value.body) && value.body.every(isRecord))) {
+    issues.push('body must be a node object or an array of node objects');
+  }
   return issues.length
     ? { ok: false, message: `PageSchema does not match its work order: ${issues.join('; ')}.` }
     : { ok: true, value };

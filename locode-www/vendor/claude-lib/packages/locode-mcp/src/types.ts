@@ -6,6 +6,7 @@ export type LocodeArtifactType =
   | 'react-page'
   | 'md'
   | 'db'
+  | 'ontology'
   | 'document';
 
 import type {
@@ -413,6 +414,10 @@ export interface LocodeDatabaseTableOption {
   tableId: string;
   tableName: string;
   tableLabelName?: string;
+  metadataTableId?: string;
+  draftTableId?: string;
+  hasMetadata?: boolean;
+  hasDraft?: boolean;
   raw: Record<string, unknown>;
 }
 
@@ -465,6 +470,13 @@ export interface LocodeDatabaseReadContextResult {
     tableName: string;
     tableLabelName?: string;
     columns: Record<string, unknown>[];
+    columnsSource?: 'metadata' | 'draft';
+    metadataTableId?: string;
+    draftTableId?: string;
+    hasMetadata?: boolean;
+    hasDraft?: boolean;
+    metadataColumns?: Record<string, unknown>[];
+    draftColumns?: Record<string, unknown>[];
     rawTable: Record<string, unknown>;
   };
   issues: string[];
@@ -834,6 +846,7 @@ export interface LocodeDatabaseWriteResult {
 
 export interface LocodeGatewayRunInput {
   fileId: string;
+  mode?: 'published' | 'draft';
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
@@ -841,6 +854,7 @@ export interface LocodeGatewayRunInput {
 
 export interface LocodeGatewayRunResult {
   fileId: string;
+  mode?: 'published' | 'draft';
   method: string;
   status: number;
   data: unknown;
