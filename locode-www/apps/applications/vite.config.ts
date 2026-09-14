@@ -116,6 +116,16 @@ export default defineConfig(({ command, mode }) => {
           find: '@shenbi/editor-plugin-api',
           replacement: path.resolve(__dirname, '../../packages/editor-plugins/api/src/index.ts'),
         },
+        // Subpaths must precede the package alias; otherwise they resolve below index.ts.
+        ...Object.entries({
+          'context-schema-editor': 'context-schema-editor.tsx',
+          'canvas-preview': 'canvas-preview.ts',
+          'json-document-editor': 'ui/JsonDocumentEditor.tsx',
+          'canvas-controls': 'canvas-controls.ts',
+        }).map(([subpath, source]) => ({
+          find: `@shenbi/editor-ui/${subpath}`,
+          replacement: path.resolve(__dirname, '../../packages/editor-ui/src', source),
+        })),
         // editor-ui ↔ logic-flow/page-canvas 存在循环依赖：插件侧无法在
         // package.json 中声明对 editor-ui 的依赖，需 alias 兜底。
         {
