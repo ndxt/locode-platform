@@ -9,6 +9,7 @@ import lombok.AccessLevel;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
 
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.Date;
 
@@ -22,17 +23,20 @@ import java.util.Date;
 @Schema(title = "应用设计文档")
 public class ApplicationDocument implements Serializable {
 
+    @Serial
     private static final long serialVersionUID = 1L;
 
-    /** 需求文档（普通文件，可多份） */
+    /** 开发计划文档（普通文件markdown格式，可多份） */
+    public static final String DOC_TYPE_DEVELOP_PLAN = "plan";
+    /** 需求文档（普通文件 markdown格式，可多份） */
     public static final String DOC_TYPE_REQUIREMENT = "requirement";
-    /** ER 设计文档（普通文件，可多份） */
+    /** ER 设计文档（普通文件， json格式，可多份） */
     public static final String DOC_TYPE_TABLE_DESIGN = "tableDesign";
-    /** 工作区同步状态（应用级，单例） */
+    /** 工作区同步状态（应用级，json格式，单例） */
     public static final String DOC_TYPE_WORKSPACE = "workspace";
     /** 应用地图草稿与基线（应用级，单例） */
     public static final String DOC_TYPE_APPLICATION_MAP = "applicationMap";
-    /** 测试中心统计索引（应用级，单例） */
+    /** 测试中心统计索引（应用级，，单例） */
     public static final String DOC_TYPE_TEST_STATS = "testStats";
 
     @Id
