@@ -1,5 +1,185 @@
 # CHANGELOG
 
+## cloud-v0.1.29 - 2026-09-14
+
+- Version: 0.1.29
+- Previous tag: cloud-v0.1.28
+- Source commit: c00b6f73550d7cd01b4c1e7e1917d186b71b8354
+
+### Changes
+
+- c00b6f735 docs: 非代码类文档统一收编到 document 模块化目录
+- c5f2d991a fix(applications): resolve editor-ui subpath imports
+- 7467c1170 Merge feature/ontology: complete ontology phase one
+- ce810c74b docs(ontology): close phase one and summarize delivery
+- 4ecf3e3dd docs(ontology): clarify closure scope and user review path
+- e75ebcfaa Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 46636bc1c 优化微调
+- 1c1ff2a3f docs(ontology): consolidate delivery acceptance and explicit limitations
+- d092a3cd6 docs(ontology): record real approval and rejection page closure
+- 02c52aa6a 整理文件模块中的 应用文档的类型
+- c6ec869a9 docs(ontology): 明确神笔生成分工并记录审批页面实测
+- 8e47454f1 fix(agent): 容纳完整审批模型的有界页面上下文
+- 8bad4e4bf fix(gateway): 提前校验接口说明的存储长度限制
+- 8af215bec docs(ontology): 记录审批辅助API追溯纠正及执行图核对
+- fbe74232d docs(ontology): 同步审批详情测试的真实通过状态
+- 79582fc9a docs(ontology): 记录网络恢复后的真实接口与页面验证
+- d7ddc0766 docs(ontology): checkpoint P3 for network recovery and resume
+- 6f4dad108 fix(agent): honor explicit page-writer requests for local edits
+- df4316cf8 test(ontology): prepare read-only review detail acceptance
+- cb7a228bf fix(page): reject ignored text and unsupported action aliases
+- 675130d59 docs(ontology): record first controlled P3 comparison failures
+- fcff14ac0 docs(test): document applications runtime startup for task-page acceptance
+- 072606a7f docs(ontology): fix P3 comparison scope and criteria before execution
+- 29ea332e1 docs(ontology): close P2 generation acceptance and enter P3
+- 9e2c0ed09 fix(agent): reject unsupported constant wrappers in DDE drafts
+- c2f46bc5b test(ontology): verify self-review business guards with restored fixture
+- 115ad8ec8 fix(agent): expose unpublished table drafts in database context
+- ff19fc63f docs(ontology): record verified post-save rollback and current P2 gaps
+- a33a48c67 fix(agent): validate row visibility and clarify atomic write policy
+- 862230512 fix(agent): refresh workspace after file operation commits
+- bd48a4737 test(ontology): verify generated purpose approval with real roles
+- d5a2e25e9 docs(ontology): record real purpose form increment acceptance
+- ec83c8ee7 fix(agent): align page state and method schema guidance
+- ddf77c6c4 fix(agent): 显式提供页面完整行为字段的提交Schema
+- d18226485 test(ontology): 验证用途保存API真实主从写入与输入边界
+- 7d5b62ac0 docs(agent): 明确API级联输入与真实保存验收
+- a45e2b5b1 fix(agent): 衔接已保存API草稿的定位与显式调试
+- ce9860bc5 docs(ontology): 记录用途表生成发布和物理回读验证
+- 2d5d3e707 fix(database): 物理元数据读取复用运行时资源定位
+- b80853559 fix(agent): 补齐中断会话缺失的工具回执
+- ab2cfd6a6 fix(database): 保留未列入选择器的隐藏草稿绑定
+- fd5db1011 fix(agent): 拒绝数据库草稿宿主空回执的假成功
+- 9e547e23b docs(ontology): 记录双入口页面闭环和用途验收资源
+- 3bcc71aed fix(agent): 提交工件时移除虚拟工作区根目录
+- 8a1b0dcdc docs(test): 记录用途变更验收并统一Web测试会话
+- 308f51d0a fix(agent): 补齐页面技能参考并保留会话加载记录
+- 5a1cf50c5 fix(agent): 在页面工作单Schema中对齐主键条件必填
+- 43f02f1d3 fix(workspace): 保持数据库AI快照本地存储并恢复误入同步的缓存
+- 1b2ba61d4 fix(agent): 统一可编辑明细生成示例并接入Kimi备用配置说明
+- f5df35be6 fix(agent): 明确模型依据失败的纠错路径并记录双入口验收
+- 8dcdf40cc fix(agent): 对齐页面提交契约和Qwen工具纠错参数
+- af4fa8769 fix(agent): 保留技能工具结果并修复表格行编辑状态
+- 22a7b759b fix(agent): 修正页面委派完成状态与动作校验
+- 602b1840a fix(schema): reject invalid page methods before agent acceptance
+- dc50d4925 fix(agent): load required skills in delegated page sessions
+- 54b840116 fix(agent): share model-backed page context with ShenBi Mini
+- b73f13cd4 feat(agent): pass optional reviewed model context to existing page writer
+- 8670fb2c0 docs(ontology): 记录真实 Agent 复审结果与验收边界
+- 7cb91f7da fix(ontology): 按需求证据约束 Agent 缺口分析
+- b65e6d954 docs(ontology): 记录 AI 配置与内嵌 Agent 联调进展
+- 721586f91 fix(agent): 修复 Coding Plan 路由与浏览器上下文读取
+- 6a4be0fb3 docs(ontology): record clean authenticated workflow editor check
+- fbcab2c67 fix(editors): align generated DDE and flow diagnostics with runtime defaults
+- 434a096f3 fix(ontology): support action-first design and verify Agent draft round trip
+- 56e486f17 fix(ontology): validate current sources before P2 generation
+- 8715413b8 refactor(ontology): simplify design path after P1 review
+- 709378c12 feat(ontology): complete P1 graph editing and file acceptance
+- 63adba285 feat(ontology): persist personal object layouts in workspace storage
+- bab8317af feat(ontology): add action policy graph layers and rule editing
+- d2b282de4 feat(ontology): add model search and property rule navigation
+- 130e658ef feat(ontology): add business graph and traceable semantic details
+- 6986d7291 fix(ontology): resolve editor subpath in Vite and record live login checks
+- 383e2a3ed feat(ontology): navigate diagnostics and confirm saved design reviews
+- 754161fec feat(ontology): 绑定已保存修订接入诊断和设计评审暂存
+- 632b8ad75 feat(ontology): 在模型文件中维护对象属性关系并统一编辑历史
+- 9c2d8255d feat(ontology): 补齐目标验收要求并支持按模块名称创建模型
+- 5c0da76c9 docs(ontology): 承接精简基线并明确独立运行时边界
+- 85ff102fd refactor: 精简本体实现并收敛研发计划
+- 78d78be44 merge: 合并 master 并将本体模型接入 workspace 文件
+- 60ba5ddef docs: rename workspace organization directory and update links
+- 8e167673d fix: close recycle lifecycle gaps and complete refactor acceptance
+- 5c92058d1 chore: complete internal module migration and verify references
+- 8b30f3230 test: verify physical publishing and record VPN migration progress
+- 457e5a34f refactor: unify workspace artifact lifecycle and document data migration
+- f55a64d2f refactor: migrate common module identities and simplify ER document grouping
+- aa2552fcf refactor: align object Git versions and table relations with workspace
+- 80f15f316 refactor: connect workspace version import and export
+- 9818a00f8 refactor: remove unclassified files and obsolete workspace sync paths
+- e8a4b2fe8 feat: align offline gateway documents with runtime contracts
+- 8fe05182f feat: add canonical workspace page document and workflow codecs
+- 384874f96 feat(workspace): add archive validation and stable import identity matching
+- f356f952a feat(workspace): expose unclassified files without registering directory nodes
+- ce461ea2d fix: 固定通用模块身份并修复 MCP 地图契约测试
+- 1c6219e06 fix: 补齐 workspace 路径校验与流程模块上下文隔离
+- 2a54cb63f refactor: 将文档和 Agent 文件写入接入 workspace 原子同步
+- 2e9d5fea7 refactor: 稳定文档身份并保留业务模块权限归属
+- 5973e8f33 refactor: 合并模块与接口授权并移除菜单占位接口
+- d04c934e0 refactor: 区分菜单与接口权限并统一业务模块归属校验
+- e0fffd5cc docs: plan workspace file organization and permission refactor
+- 153becca6 feat(ontology): 装配查询生成图并验证真实数据范围和属性映射
+- 61bb0d14e feat(ontology): 增加按会话归属和显式字段生成查询片段
+- 94fa7e62d fix(ontology): 拒绝审批回写期间的申请人并发变更
+- 794405b94 feat(ontology): generate and verify terminal approval artifacts
+- a60a435dd fix(ontology): 拒绝状态回写中的冲突效果和主键变更
+- ff627b822 test(ontology): 部署并验证候选真实HTTP权限与修订路径
+- c8bf58e9b test(ontology): 验证内嵌设计工具实际调用及拒绝路径
+- 5b86a68d2 fix(ontology): 统一里程碑进度并补齐设计模式工具入口
+- 45ed91675 feat(ontology): 接入Agent转换生成工具并检查评审变化
+- 9a186b528 fix(ontology): 发布强制绑定设计评审并修复持久化修订比较
+- 0f38c3f7a feat(ontology): 增加候选分页发现及MCP入口
+- f24f95491 feat(ontology): 将需求及生成工件写入TestOnt01验收项目
+- 1efe0b66d feat(ontology): 校验动作参数并接入双端只读预检工具
+- 4b39b5c11 feat(ontology): 隔离候选评审历史并接入显式生成选择
+- 83f460ff0 feat(ontology): 接通设计评审生成上下文及动作预检边界
+- c4534b2da feat(ontology): 从生命周期生成条件回写草稿片段
+- b535113a9 perf(ide): 共享页面修改路径并减少接口画布无效更新
+- 0a9bb7a89 perf(ide): 同步状态和数据库文件树改读轻量元数据
+- 1411a8146 fix(ide): 限制调试数据并清理过期执行状态
+- 33a57499a fix(ide): 统一关闭文件清理并释放接口历史缓存
+- e00673f25 fix(ide): 降低大应用启动内存占用并隔离编辑态运行时
+- a2104d07e fix(ontology): 校验生命周期转换与动作效果归属
+- 5fd1dbeb7 feat(ontology): 统一提交返回契约并验证响应丢失重试
+- 8af586797 feat(ontology): 补充提交恢复验证并迁移专用测试脚本
+- 568d99ecc feat(ontology): 补齐模块发现分页并更新M3进度
+- dc468abb6 feat(dde): 统一SQL执行结果并生成出库条件提交
+- eb2a48c5f feat(ontology): 生成出库切片工件并验证保存与提交规则
+- 41cce937c test(ontology): 支持验收账号登录与隔离角色准备
+- fa2027b78 feat(ontology): 完善授权上下文与发布预检契约
+- a92a93b77 fix(locode-shell): 修复 database-resources.test 类型错误，type-check 清零
+- 1abca2b8f feat(admin): 我的应用页新增"我参与的"筛选复选框，列表更名应用列表
+- 706770c53 docs(ontology): 分离通用与本体专用测试环境
+- 6e319ae76 fix(config): CORS 白名单追加局域网开发机来源，修复其它机器登录 403
+- 7e6ae3fd4 docs(ontology): 确定联合验收路径与测试基线
+- c1376e5e2 fix bug 解决查询列表速度慢的问题
+- 77c34a054 refactor(ide): 数据库面板文档列表化与资源模块机制退役
+- 930efe1bf feat(application): 数据库资源绑定收口——绑定自动建应用级设计文档，解绑级联删除
+- e8ec9baba fix(ontology): retain authorized source bindings
+- 288e5d836 feat(ontology): bind M3 context to preview scope
+- 9c05c679c feat(ontology): expose canonical schema to M3 consumers
+- 236b37137 feat(ontology): finish M1/M2 validation and advance M3
+- 59e8a05c0 docs: 应用-数据库资源绑定逻辑重构计划（分析定稿，暂缓实施）
+- e4f3b144d docs(ontology): 修订本体研发计划与生命周期边界
+- 268b2af70 fix(ontology): 完善业务试点映射、语义诊断收尾与联调文档
+- 1e65d51fd fix(ontology): 补齐M1/M2权限发布门禁与迁移验证
+- 26113d150 docs 脚本
+- e28ce847a Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 7acd3545b 下方控制台被遮挡
+- 51e79cd9e feat(ontology): 完成 M2 校验与影响分析
+- cba78733f feat(ontology): 支持统一表设计的逆向绑定与漂移检测
+- 6a5c815a7 fix（bugs）登录信息错误
+- 595e7dc79 fix（bugs）登录信息错误
+- 1c6befb8d feat(ontology): M3-003 MCP 本体只读工具
+- f59d43ca1 feat(ontology): ONT-EXT-006 逆向建模后端内核
+- 2da69918b docs: 应用-数据库资源绑定逻辑重构计划（分析定稿，暂缓实施）
+- 8f0643b87 feat(ontology): M2-106/107 语义上下文与影响分析服务
+- 95d1f4a8c feat(ontology): M2-006 漂移检测器
+- a3997667f refactor(ontology): ADR-8 界面收敛与原型收口
+- 15915ed22 feat(ontology): M2-103/104 实现契约与权限安全校验器
+- 38f68ba72 feat(ontology): M2-101/102 校验器与发布门禁
+- 908aed35c feat(ontology): M2 绑定适配器重定位——语义猜测归 Agent，适配器做清单与对账
+- 271c8b117 feat(ontology): M2-001 表结构绑定适配器（快速建模内核）
+- 2d54d98c8 docs(ontology): 需求溯源简化设计 + ADR-8/9 原则确认
+- 839148525 feat(ontology): 本体定义 Controller（M1 门禁闭合，M3-001 子集提前）
+- e39a66063 feat(ontology): M1 后端持久化——PO/DAO/草稿存储/发布服务与 p10 迁移脚本
+- 97bc8a37c docs(ontology): M1-002 表达式与函数引用契约
+- 54fcd18ba docs(ontology): M1-003 诊断契约与错误码表
+- f66c10baa feat(ontology): M1-001 本体 JSON Schema v1 与存储方案文档
+- 7fe4f5be6 fix(editor-ui): 活动栏新贡献项在缓存顺序中按声明 order 插入
+- fa3c85238 feat(ontology): M0.1 Ontology Studio 插件（React 原生）与设计决策更新
+- 60d452da6 docs(model-design): M0.1 效果图设计阶段与 Ontology Studio 交互原型
+- 64d770297 docs(model-design): M0 方案冻结产出与测试环境
+
 ## cloud-v0.1.28 - 2026-09-10
 
 - Version: 0.1.28
