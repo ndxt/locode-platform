@@ -62,6 +62,7 @@ export interface CanvasZoomHudProps {
   /** Whether to show the minimap visualization (default: true) */
   showMinimap?: boolean;
   minimapModel?: MinimapModel;
+  onMinimapViewportChange?: ((position: { x: number; y: number }) => void) | undefined;
 }
 
 export function CanvasZoomHud({
@@ -76,6 +77,7 @@ export function CanvasZoomHud({
   onFit,
   showMinimap = true,
   minimapModel,
+  onMinimapViewportChange,
 }: CanvasZoomHudProps) {
   const shouldRenderMinimap = showMinimap && Boolean(minimapModel);
 
@@ -117,7 +119,7 @@ export function CanvasZoomHud({
           className="canvas-zoom-hud__minimap"
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <CanvasMinimap model={minimapModel!} />
+          <CanvasMinimap model={minimapModel!} onViewportChange={onMinimapViewportChange} />
         </div>
       ) : null}
       <div className="canvas-zoom-hud__controls">

@@ -851,6 +851,13 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
           onFocusSelection={() => zoom.focusCanvasSelection()}
         />
         <CanvasZoomHud
+          onMinimapViewportChange={({ x, y }) => {
+            const element = canvasScrollRef.current;
+            if (!element) return;
+            element.scrollLeft = x * canvasScale + canvasStageLeft;
+            element.scrollTop = y * canvasScale + canvasWorkspaceStageTop;
+            zoom.syncCanvasViewportState();
+          }}
           scale={canvasScale}
           minimapModel={minimapModel}
           menuOpen={zoomMenuState.open}

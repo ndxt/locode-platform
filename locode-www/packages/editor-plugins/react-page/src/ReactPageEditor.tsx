@@ -414,6 +414,13 @@ function ReactPageCanvasStage({
     <section className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-bg-canvas">
       <div ref={canvasChromeRef} className="canvas-toolbar-layer">
         <CanvasZoomHud
+          onMinimapViewportChange={({ x, y }) => {
+            const element = canvasScrollRef.current;
+            if (!element) return;
+            element.scrollLeft = x * canvasScale + canvasStageLeft;
+            element.scrollTop = y * canvasScale + canvasStageTop;
+            zoom.syncCanvasViewportState();
+          }}
           scale={canvasScale}
           minimapModel={minimapModel}
           menuOpen={zoomMenuState.open}

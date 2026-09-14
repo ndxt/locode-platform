@@ -3546,6 +3546,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         onlyRenderVisibleElements
       >
         <CanvasZoomHud
+            onMinimapViewportChange={({ x, y }) => {
+              const instance = reactFlowInstance.current;
+              if (!instance) return;
+              const zoom = instance.getZoom();
+              const nextViewport = { x: -x * zoom, y: -y * zoom, zoom };
+              void instance.setViewport(nextViewport, { duration: 0 });
+              setViewportImmediately(nextViewport);
+            }}
           className="nopan"
           scale={zoom}
           showMinimap
