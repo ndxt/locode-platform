@@ -55,7 +55,7 @@ public class ApplicationDocument implements Serializable {
     private String moduleId;
 
     @Column(name = "DOC_TYPE")
-    @Schema(title = "文档类型", description = "requirement/tableDesign/workspace/applicationMap/testStats，后续扩展")
+    @Schema(title = "文档类型", description = "plan/requirement/tableDesign/workspace/applicationMap/testStats/ontology，后续扩展")
     private String docType;
 
     @Column(name = "DOC_NAME")
@@ -107,7 +107,7 @@ public class ApplicationDocument implements Serializable {
 
     /**
      * 是否为单例文档类型：workspace/applicationMap/testStats 只允许无名默认文档（DOC_NAME 恒为空）；
-     * requirement/tableDesign 允许多份文档，按稳定 DOC_ID 区分。
+     * plan/requirement/tableDesign 允许多份文档，按稳定 DOC_ID 区分。
      */
     public static boolean isSingletonDocType(String docType) {
         return DOC_TYPE_WORKSPACE.equals(docType)

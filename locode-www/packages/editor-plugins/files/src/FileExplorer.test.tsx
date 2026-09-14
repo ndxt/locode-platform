@@ -51,6 +51,39 @@ const treeWithDirectoryOnlyDb: FSTreeNode[] = [
   },
 ];
 
+const mdDocTypeTree: FSTreeNode[] = [
+  {
+    id: 'md-req',
+    name: '需求文档',
+    type: 'file',
+    fileType: 'md',
+    docType: 'requirement',
+    path: '/需求文档.md',
+  },
+  {
+    id: 'md-legacy',
+    name: '遗留文档',
+    type: 'file',
+    fileType: 'md',
+    path: '/遗留文档.md',
+  },
+  {
+    id: 'md-plan',
+    name: '计划文档',
+    type: 'file',
+    fileType: 'md',
+    docType: 'plan',
+    path: '/计划文档.md',
+  },
+  {
+    id: 'page-x',
+    name: '某页面',
+    type: 'file',
+    fileType: 'page',
+    path: '/某页面.page.json',
+  },
+];
+
 const mixedTree: FSTreeNode[] = [
   {
     id: 'dir-1',
@@ -329,7 +362,7 @@ describe('FileExplorer', () => {
     expect(screen.getByText('文件树加载失败，请点击刷新重试')).toBeInTheDocument();
   });
 
-  it('hides db files from the explorer tree', async () => {
+  it('shows db files in the explorer tree', async () => {
     render(
       <FileExplorer
         tree={treeWithDb}
@@ -347,20 +380,21 @@ describe('FileExplorer', () => {
     await waitFor(() => {
       expect(screen.getByText('home')).toBeInTheDocument();
     });
-    expect(screen.queryByText('本地 PostgreSQL')).not.toBeInTheDocument();
+    expect(screen.getByText('本地 PostgreSQL')).toBeInTheDocument();
   });
 
-  it('keeps directories that only contain hidden db files visible', async () => {
+  it('shows db files inside their directories', async () => {
     renderExplorer({
       tree: treeWithDirectoryOnlyDb,
       activeFileId: undefined,
       dirtyFileIds: new Set(),
+      initialExpandedIds: ['dir-db'],
     });
 
     await waitFor(() => {
       expect(screen.getByText('事项管理')).toBeInTheDocument();
     });
-    expect(screen.queryByText('事项管理元数据')).not.toBeInTheDocument();
+    expect(screen.getByText('事项管理元数据')).toBeInTheDocument();
   });
 
   it('does not show project package import and export actions in the file tree toolbar', async () => {
@@ -469,10 +503,18 @@ describe('FileExplorer', () => {
     await waitFor(() => {
       expect(screen.getByText('页面')).toBeInTheDocument();
       expect(screen.getByText('API')).toBeInTheDocument();
-      expect(screen.queryByText('数据表')).not.toBeInTheDocument();
       expect(screen.getByText('流程')).toBeInTheDocument();
-      expect(screen.queryByText('字典')).not.toBeInTheDocument();
     });
+    expect(screen.getByText('React 页面')).toBeInTheDocument();
+    expect(screen.getByText('React 模块')).toBeInTheDocument();
+    expect(screen.getByText('手机')).toBeInTheDocument();
+    expect(screen.getByText('模型')).toBeInTheDocument();
+    expect(screen.getByText('数据库')).toBeInTheDocument();
+    expect(screen.getByText('需求')).toBeInTheDocument();
+    expect(screen.getByText('计划')).toBeInTheDocument();
+    expect(screen.queryByText('字典')).not.toBeInTheDocument();
+    expect(screen.queryByText('数据表')).not.toBeInTheDocument();
+    expect(screen.queryByText('文档')).not.toBeInTheDocument();
   });
 
   it('opens manifest sync dropdown on hover and calls the selected mode', async () => {
@@ -561,17 +603,30 @@ describe('FileExplorer', () => {
     });
   });
 
-  it('文件过滤菜单提供流程筛选', async () => {
+  it('文件过滤菜单按类型注册表提供全部筛选项与图标', async () => {
     renderExplorer();
 
     fireEvent.click(screen.getByRole('button', { name: '视图过滤' }));
 
     await waitFor(() => {
       expect(screen.getByText('全部')).toBeInTheDocument();
-      expect(screen.getByText('页面')).toBeInTheDocument();
-      expect(screen.getByText('接口')).toBeInTheDocument();
-      expect(screen.getByText('流程')).toBeInTheDocument();
     });
+    for (const label of [
+      '页面',
+      'React 页面',
+      'React 模块',
+      '手机',
+      'API',
+      '流程',
+      '模型',
+      '数据库',
+      '需求',
+      '计划',
+    ]) {
+      const item = screen.getByText(label).closest('button');
+      expect(item, `过滤菜单缺少「${label}」`).not.toBeNull();
+      expect(item!.querySelector('svg'), `「${label}」缺少图标`).not.toBeNull();
+    }
   });
 
   it('可从新建文件菜单创建流程', async () => {
@@ -585,6 +640,77 @@ describe('FileExplorer', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(onCreateFile).toHaveBeenCalledWith(null, '审批流程', 'flow');
+  });
+
+  it('新建文件菜单包含需求与计划，创建计划文档携带 docType', async () => {
+    const { onCreateFile } = renderExplorer();
+
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+    const planItem = await screen.findByText('计划');
+    expect(screen.getByText('需求')).toBeInTheDocument();
+    fireEvent.click(planItem);
+
+    const input = await screen.findByRole('textbox');
+    fireEvent.change(input, { target: { value: '迭代计划' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onCreateFile).toHaveBeenCalledWith(null, '迭代计划', 'md', undefined, 'plan');
+  });
+
+  it('新建文件菜单包含需求文档，创建需求文档携带 requirement docType', async () => {
+    const { onCreateFile } = renderExplorer();
+
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+    fireEvent.click(await screen.findByText('需求'));
+
+    const input = await screen.findByRole('textbox');
+    fireEvent.change(input, { target: { value: '需求说明' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onCreateFile).toHaveBeenCalledWith(null, '需求说明', 'md', undefined, 'requirement');
+  });
+
+  it('新建文件菜单包含数据库并按 db 类型创建', async () => {
+    const { onCreateFile } = renderExplorer();
+
+    fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
+    fireEvent.click(await screen.findByText('数据库'));
+
+    const input = await screen.findByRole('textbox');
+    fireEvent.change(input, { target: { value: '订单库' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(onCreateFile).toHaveBeenCalledWith(null, '订单库', 'db');
+  });
+
+  it('按计划过滤只显示计划文档，无 docType 的遗留 md 归入需求', async () => {
+    renderExplorer({
+      tree: mdDocTypeTree,
+      activeFileId: undefined,
+      dirtyFileIds: new Set(),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '视图过滤' }));
+    fireEvent.click(await screen.findByText('计划'));
+
+    await waitFor(() => {
+      expect(screen.getByTitle('当前过滤：计划')).toBeInTheDocument();
+    });
+    expect(document.querySelector('[data-node-id="md-plan"]')).not.toBeNull();
+    expect(document.querySelector('[data-node-id="md-req"]')).toBeNull();
+    expect(document.querySelector('[data-node-id="md-legacy"]')).toBeNull();
+    expect(document.querySelector('[data-node-id="page-x"]')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '视图过滤' }));
+    fireEvent.click(await screen.findByText('需求'));
+
+    await waitFor(() => {
+      expect(screen.getByTitle('当前过滤：需求')).toBeInTheDocument();
+    });
+    expect(document.querySelector('[data-node-id="md-req"]')).not.toBeNull();
+    expect(document.querySelector('[data-node-id="md-legacy"]')).not.toBeNull();
+    expect(document.querySelector('[data-node-id="md-plan"]')).toBeNull();
+    expect(document.querySelector('[data-node-id="page-x"]')).toBeNull();
   });
 
   it('模型创建携带独立的作用域选择，保留文件目录参数', async () => {

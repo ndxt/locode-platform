@@ -443,7 +443,13 @@ export interface WorkspaceHostState {
   handlePinTab: (fileId: string) => void;
   handleRevealNodeInExplorer: (nodeId: string) => void;
   handleOpenFileFromTree: (fileId: string) => void;
-  handleCreateFile: (parentId: string | null, name: string, fileType: string) => void;
+  handleCreateFile: (
+    parentId: string | null,
+    name: string,
+    fileType: string,
+    content?: Record<string, unknown>,
+    docType?: string,
+  ) => void;
   handleCreateDirectory: (parentId: string | null, name: string) => void;
   handleDeleteNode: (nodeId: string) => Promise<void>;
   handleDeleteNodes: (nodeIds: string[]) => Promise<void>;
@@ -488,6 +494,8 @@ export interface UseWorkspaceHostOptions {
   fileEditor: {
     commands: {
       execute: (commandId: string, payload?: unknown) => Promise<unknown>;
+      /** Optional registry lookup used to detect host-provided commands. */
+      has?: ((commandId: string) => boolean) | undefined;
     };
     eventBus?:
       | {
@@ -1494,9 +1502,32 @@ export function useWorkspaceHost({
       name: string,
       fileType: string,
       content?: Record<string, unknown>,
+      docType?: string,
     ) => {
+      // In locode mode the shell registers a dedicated database-design creation
+      // flow (mirrors DatabaseSidebarPanel.handleCreateTableDesignDocument):
+      // it creates the table-design document itself, so skip fs.createFile and
+      // the automatic tab.open here. In local mode the command is absent and we
+      // fall through to a plain db file (editor-core supplies the blank ER doc).
+      if (
+        fileType === 'db' &&
+        fileEditor.commands.has?.('locode.database.createTableDesignDocument')
+      ) {
+        void fileEditor.commands
+          .execute('locode.database.createTableDesignDocument', { docName: name })
+          .catch((error: unknown) => {
+            notificationsRef.current.error(getErrorMessage(error));
+          });
+        return;
+      }
       void fileEditor.commands
-        .execute('fs.createFile', { parentId, name, fileType, ...(content ? { content } : {}) })
+        .execute('fs.createFile', {
+          parentId,
+          name,
+          fileType,
+          ...(content ? { content } : {}),
+          ...(docType ? { docType } : {}),
+        })
         .then((result: unknown) => {
           if (isRecord(result) && typeof result.id === 'string') {
             void fileEditor.commands.execute('tab.open', { fileId: result.id });

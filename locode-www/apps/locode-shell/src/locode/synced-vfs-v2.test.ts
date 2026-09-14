@@ -1160,6 +1160,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
   });
   it.each([
     { fileType: 'md' as const, docType: 'requirement', original: '# Before', updated: '# After' },
+    { fileType: 'md' as const, docType: 'plan', original: '# 计划', updated: '# 计划 v2' },
     {
       fileType: 'db' as const,
       docType: 'tableDesign',

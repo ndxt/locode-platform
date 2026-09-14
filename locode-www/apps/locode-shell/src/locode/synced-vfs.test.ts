@@ -335,6 +335,65 @@ describe('LocodeSyncedVfsAdapter', () => {
     );
   });
 
+  it('maps recycled document rows back to file types, treating plan as md', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/app/document/recycle/app-1') {
+        return {
+          objList: [
+            { docId: 'doc-plan', docName: '发布计划', docType: 'plan' },
+            { docId: 'doc-req', docName: '需求说明书', docType: 'requirement' },
+            { docId: 'doc-db', docName: '订单库', docType: 'tableDesign' },
+            { docId: 'doc-onto', docName: '业务模型', docType: 'ontology' },
+            { docId: 'doc-other', docName: '普通文档', docType: 'note' },
+          ],
+        };
+      }
+      return {};
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs: createBaseVfs(createNode()),
+      client: { request } as never,
+    });
+
+    const files = await adapter.listRecycleFiles('app-1');
+
+    expect(files).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'doc-plan',
+          name: '发布计划',
+          fileType: 'md',
+          path: '/回收站/发布计划.md',
+        }),
+        expect.objectContaining({
+          id: 'doc-req',
+          name: '需求说明书',
+          fileType: 'md',
+          path: '/回收站/需求说明书.md',
+        }),
+        expect.objectContaining({
+          id: 'doc-db',
+          name: '订单库',
+          fileType: 'db',
+          path: '/回收站/订单库.db.json',
+        }),
+        expect.objectContaining({
+          id: 'doc-onto',
+          name: '业务模型',
+          fileType: 'ontology',
+          path: '/回收站/业务模型.ontology.json',
+        }),
+        expect.objectContaining({
+          id: 'doc-other',
+          name: '普通文档',
+          fileType: 'document',
+          path: '/回收站/普通文档.document.json',
+        }),
+      ]),
+    );
+  });
+
   it('clears the whole app recycle bin by listing all recycle files first', async () => {
     const request = vi.fn(async (path: string) => {
       if (path === '/page/info/recycle') {

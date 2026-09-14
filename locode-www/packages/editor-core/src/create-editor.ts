@@ -1215,8 +1215,29 @@ function createDefaultMenuContent(name: string): Record<string, unknown> {
   };
 }
 
-function createDefaultMarkdownContent(name: string): string {
+function createDefaultMarkdownContent(name: string, docType?: string | undefined): string {
+  if (docType === 'plan') {
+    return `# ${name}\n\n## 目标\n\n## 任务拆解\n\n## 里程碑\n\n## 风险\n`;
+  }
   return `# ${name}\n`;
+}
+
+/**
+ * Blank DatabaseERDocument, mirroring `createEmptyDatabaseDocument` from
+ * @locode-plugins/database-er (kept as a literal to avoid a cross-package
+ * dependency from editor-core).
+ */
+function createDefaultDbContent(name: string): Record<string, unknown> {
+  return {
+    id: `db-${Date.now()}`,
+    name,
+    databaseType: 'mysql',
+    nodes: [],
+    edges: [],
+    groups: [],
+    templateVersion: 'blank-v1',
+    viewport: { x: 0, y: 0, zoom: 1 },
+  };
 }
 
 function createDefaultReactPageContent(name: string): string {
@@ -1386,13 +1407,15 @@ function registerVFSCommands(
       const fileType = (typeof args.fileType === 'string' ? args.fileType : 'page') as FileType;
       const requestedId =
         typeof args.id === 'string' && args.id.trim() ? args.id.trim() : undefined;
+      const docType =
+        typeof args.docType === 'string' && args.docType.trim() ? args.docType.trim() : undefined;
       const content =
         isRecord(args.content) ||
         ((fileType === 'md' || fileType === 'react-page' || fileType === 'react-page-module') &&
           typeof args.content === 'string')
           ? args.content
           : fileType === 'md'
-            ? createDefaultMarkdownContent(args.name)
+            ? createDefaultMarkdownContent(args.name, docType)
             : fileType === 'react-page'
               ? createDefaultReactPageContent(args.name)
               : fileType === 'react-page-module'
@@ -1415,14 +1438,18 @@ function registerVFSCommands(
                         }
                       : fileType === 'menu'
                         ? createDefaultMenuContent(args.name)
-                        : createDefaultPageFileContent(fileType, args.name);
+                        : fileType === 'db'
+                          ? createDefaultDbContent(args.name)
+                          : createDefaultPageFileContent(fileType, args.name);
       const node = await vfs.createFile(
         projectId,
         parentId,
         args.name,
         fileType,
         content,
-        requestedId ? { id: requestedId } : undefined,
+        requestedId || docType
+          ? { ...(requestedId ? { id: requestedId } : {}), ...(docType ? { docType } : {}) }
+          : undefined,
       );
       eventBus.emit('fs:nodeCreated', { node });
       eventBus.emit('fs:treeChanged', undefined);
