@@ -73,7 +73,7 @@ public class LdapUserManagerImpl implements LdapUserManager {
     private void setUserFieldValue(UserInfo userInfo, Map<String, String> userMap) {
         for (Map.Entry<String, String> ent : userMap.entrySet()) {
             String fieldKey = ent.getKey();
-            if (Strings.CS.equalsAny(fieldKey,"loginName", "userWord")) continue;
+            if (Strings.CS.equalsAny(fieldKey,"loginName", "userWord", "memberOf")) continue;
             if ("emailId".equals(fieldKey)) {
                 String regEmail = ent.getValue();
                 if (StringUtils.isNotBlank(regEmail) && regEmail.length() < 60 &&
@@ -172,10 +172,14 @@ public class LdapUserManagerImpl implements LdapUserManager {
 
         Map<String, Object> userFields = CollectionsOpt.objectToMap(searchParams.get("userFieldMap"));
         String[] userFieldNames = extractFieldNames(userFields);
+        // 机构关联属性独立于用户字段映射，必须显式请求才能从 LDAP 返回。
+        String[] allFieldNames = new String[userFieldNames.length + 1];
+        System.arraycopy(userFieldNames, 0, allFieldNames, 0, userFieldNames.length);
+        allFieldNames[userFieldNames.length] = userUnitField;
 
         SearchControls searchCtls = new SearchControls();
         searchCtls.setSearchScope(SearchControls.SUBTREE_SCOPE);
-        searchCtls.setReturningAttributes(userFieldNames);
+        searchCtls.setReturningAttributes(allFieldNames);
 
         NamingEnumeration<SearchResult> answer = ctx.search(userSearchBase, userSearchFilter, searchCtls);
         while (answer.hasMoreElements()) {
