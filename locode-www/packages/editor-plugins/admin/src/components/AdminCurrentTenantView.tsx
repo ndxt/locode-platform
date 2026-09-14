@@ -5,7 +5,6 @@ import {
   Descriptions,
   Form,
   Input,
-  InputNumber,
   Modal,
   Popconfirm,
   Select,
@@ -192,7 +191,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
   const [blankOutOpen, setBlankOutOpen] = useState(false);
   const [blankOutSaving, setBlankOutSaving] = useState(false);
   const [transferForm] = Form.useForm<AdminTenantTransferFormValues>();
-  const [editTenantForm] = Form.useForm<AdminTenantFormValues>();
+  const [editTenantForm] = Form.useForm<Pick<AdminTenantFormValues, 'tenantName' | 'tenantDesc'>>();
   const [blankOutForm] = Form.useForm<AdminTenantBlankOutFormValues>();
   const didInitialLoadRef = useRef(false);
   const hasTenant = Boolean(tenant?.topUnit);
@@ -434,13 +433,7 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
     editTenantForm.resetFields();
     editTenantForm.setFieldsValue({
       tenantName: tenant.tenantName,
-      ownUser: tenant.ownUser,
       tenantDesc: tenant.tenantDesc || tenant.remarks || '',
-      appNumberLimit: tenant.appNumberLimit || 1,
-      serviceNumberLimit: tenant.serviceNumberLimit || 1,
-      userNumberLimit: tenant.userNumberLimit || 1,
-      unitNumberLimit: tenant.unitNumberLimit || 1,
-      fileSpaceLimit: tenant.fileSpaceLimit || 1,
     });
     setEditTenantOpen(true);
   }, [editTenantForm, tenant]);
@@ -455,26 +448,15 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
     const values = await editTenantForm.validateFields();
     const record = {
       topUnit: tenant.topUnit,
-      ownUser: tenant.ownUser,
       logoFileId: tenant.logoFileId,
       tenantName: String(values.tenantName ?? '').trim(),
       tenantDesc: String(values.tenantDesc ?? '').trim(),
-      appNumberLimit: values.appNumberLimit || 1,
-      serviceNumberLimit: values.serviceNumberLimit || 1,
-      userNumberLimit: values.userNumberLimit || 1,
-      unitNumberLimit: values.unitNumberLimit || 1,
-      fileSpaceLimit: values.fileSpaceLimit || 1,
     };
     setEditTenantSaving(true);
     try {
       const result = await invoke('update', { record });
       if (!result.ok) {
         message.error(result.reason ?? '修改失败。');
-        return;
-      }
-      const quotaResult = await invoke('configTenantQuota', { record });
-      if (!quotaResult.ok) {
-        message.error(quotaResult.reason ?? '资源配额保存失败。');
         return;
       }
       message.success(result.reason ?? '修改成功。');
@@ -914,41 +896,6 @@ export function AdminCurrentTenantView({ pageModule, pluginContext }: AdminCurre
             rules={[{ required: true, message: '请输入租户名称' }]}
           >
             <Input placeholder="请输入租户名称" maxLength={60} />
-          </Form.Item>
-          <Form.Item
-            name="appNumberLimit"
-            label="应用数量"
-            rules={[{ required: true, message: '请输入应用数量限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="serviceNumberLimit"
-            label="数据库数量"
-            rules={[{ required: true, message: '请输入数据库数量限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="userNumberLimit"
-            label="用户数量"
-            rules={[{ required: true, message: '请输入用户数量限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="unitNumberLimit"
-            label="机构数量"
-            rules={[{ required: true, message: '请输入机构数量限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
-          </Form.Item>
-          <Form.Item
-            name="fileSpaceLimit"
-            label="文件空间"
-            rules={[{ required: true, message: '请输入文件空间限制' }]}
-          >
-            <InputNumber min={1} style={{ width: '100%' }} />
           </Form.Item>
           <Form.Item
             name="tenantDesc"

@@ -1215,21 +1215,19 @@ export function AdminApplicationView({
                     {applications.map((application) => (
                       <div
                         key={application.applicationId || application.appName}
-                        className={`admin-app-card${
-                          application.applicationId === selectedId
+                        className={`admin-app-card${application.applicationId === selectedId
                             ? ' admin-app-card--selected'
                             : ''
-                        }`}
+                          }`}
                         onClick={() => setSelectedId(application.applicationId)}
                       >
                         <Tooltip title={application.applicationDesc || '暂无描述'}>
                           <div className="admin-app-card__main">
                             <div
-                              className={`admin-app-card__banner${
-                                application.logoPreviewUrl
+                              className={`admin-app-card__banner${application.logoPreviewUrl
                                   ? ''
                                   : ' admin-app-card__banner--fallback'
-                              }`}
+                                }`}
                             >
                               <img
                                 className="admin-app-card__logo"
@@ -1368,16 +1366,22 @@ export function AdminApplicationView({
               <span>资源配置</span>
               <div className="app-resource-section__actions">
                 <Tooltip title="创建应用本地数据库">
-                  <Button
-                    size="small"
-                    aria-label="创建应用本地数据库"
-                    className="admin-icon-button"
+                  <Popconfirm
+                    title="确认创建应用本地数据库？"
+                    description="将为当前应用创建并关联本地数据库。"
                     disabled={resourceSaving || resourceLoading || localDatabaseCreating}
-                    loading={localDatabaseCreating}
-                    onClick={() => void createLocalDatabaseForSelectedApp()}
+                    onConfirm={() => createLocalDatabaseForSelectedApp()}
                   >
-                    <Database size={14} />
-                  </Button>
+                    <Button
+                      size="small"
+                      aria-label="创建应用本地数据库"
+                      className="admin-icon-button"
+                      disabled={resourceSaving || resourceLoading || localDatabaseCreating}
+                      loading={localDatabaseCreating}
+                    >
+                      <Database size={14} />
+                    </Button>
+                  </Popconfirm>
                 </Tooltip>
                 <Tooltip title="引入资源">
                   <Button

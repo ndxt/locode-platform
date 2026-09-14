@@ -185,7 +185,14 @@ describe('AdminApplicationView local database actions', () => {
       (action) => action === 'listServices',
     ).length;
 
+    await waitFor(() => expect(screen.getByLabelText('创建应用本地数据库')).toBeEnabled());
     await user.click(screen.getByLabelText('创建应用本地数据库'));
+    expect(getActionCalls(execute)).not.toContain('createLocalDatabase');
+    await user.click(await screen.findByRole('button', { name: /取\s*消/ }));
+    expect(getActionCalls(execute)).not.toContain('createLocalDatabase');
+    await waitFor(() => expect(screen.getByLabelText('创建应用本地数据库')).toBeEnabled());
+    await user.click(screen.getByLabelText('创建应用本地数据库'));
+    await user.click(await screen.findByRole('button', { name: '确认创建' }));
 
     await waitFor(() => expect(getActionCalls(execute)).toContain('createLocalDatabase'));
     await waitFor(() =>

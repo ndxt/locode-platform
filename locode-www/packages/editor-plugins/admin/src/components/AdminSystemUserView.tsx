@@ -858,6 +858,24 @@ export function AdminSystemUserView({
         void message.error(result.reason ?? '用户保存失败。');
         return;
       }
+      if (!isCreatingUser && baseUser?.userCode && userUnits.length <= 1) {
+        const currentUnit = userUnits[0];
+        if (values.unitCode && values.unitCode !== currentUnit?.unitCode) {
+          const unitResult = await invoke(currentUnit ? 'update' : 'create', {
+            scope: 'userUnits',
+            record: {
+              ...(currentUnit?.raw ?? {}),
+              ...(currentUnit?.userUnitId ? { userUnitId: currentUnit.userUnitId } : {}),
+              userCode: baseUser.userCode,
+              unitCode: values.unitCode,
+            },
+          });
+          if (!unitResult.ok) {
+            void message.error(unitResult.reason ?? '用户信息已保存，部门保存失败，请重试。');
+            return;
+          }
+        }
+      }
       const savedUser =
         normalizeUser(unwrapPayload(result.data)) ??
         (isRecord(result.data) ? normalizeUser(result.data) : undefined);
@@ -902,6 +920,7 @@ export function AdminSystemUserView({
       message,
       pagination,
       isCreatingUser,
+      userUnits,
       loadRelations,
       userForm,
     ],
@@ -1858,11 +1877,14 @@ export function AdminSystemUserView({
       return;
     }
     if (userDraft || selectedUser) {
-      userForm.setFieldsValue(buildUserValues(userDraft ?? selectedUser));
+      userForm.setFieldsValue({
+        ...buildUserValues(userDraft ?? selectedUser),
+        unitCode: userUnits.length === 1 ? userUnits[0]?.unitCode ?? '' : '',
+      });
       return;
     }
     userForm.resetFields();
-  }, [activeUser, selectedUser, userDraft, userForm]);
+  }, [activeUser, selectedUser, userDraft, userForm, userUnits]);
 
   const relationExtra = showUserRelations && !isReadOnly ? (
     <div className="admin-menu-tools">
@@ -2274,6 +2296,31 @@ export function AdminSystemUserView({
                         />
                       )}
                     </Form.Item>
+                    {isUserEditing && (isCreatingUser || userUnits.length <= 1) ? (
+                      <Form.Item
+                        name="unitCode"
+                        label="部门"
+                        rules={[{ required: true, message: '请选择部门' }]}
+                      >
+                        <AdminUnitsBlock
+                          pluginContext={pluginContext}
+                          pageModule={pageModule}
+                          size="small"
+                          className="admin-form__control admin-form__control--select"
+                          placeholder="请选择部门"
+                        />
+                      </Form.Item>
+                    ) : (
+                      <Form.Item label="部门">
+                        <Input
+                          size="small"
+                          className="admin-form__control admin-form__control--input admin-form__control--readonly"
+                          value={userUnits.map((unit) => unit.unitName || unit.unitCode).join('、') || '-'}
+                          title={userUnits.length > 1 ? '请在下方用户机构中维护各部门' : undefined}
+                          readOnly
+                        />
+                      </Form.Item>
+                    )}
                     <Form.Item name="phoneNumber" label="手机">
                       {isUserEditing ? (
                         <Input

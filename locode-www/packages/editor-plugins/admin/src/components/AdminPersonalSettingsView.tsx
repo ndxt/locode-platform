@@ -1197,7 +1197,10 @@ export function AdminPersonalSettingsView({
                     size="small"
                     className="admin-icon-button"
                     icon={<Phone size={16} />}
-                    onClick={() => setPhoneOpen(true)}
+                    onClick={() => {
+                      phoneForm.resetFields();
+                      setPhoneOpen(true);
+                    }}
                   />
                 </Tooltip>
                 <Tooltip title="修改邮箱">
@@ -1205,7 +1208,10 @@ export function AdminPersonalSettingsView({
                     size="small"
                     className="admin-icon-button"
                     icon={<Mail size={16} />}
-                    onClick={() => setEmailOpen(true)}
+                    onClick={() => {
+                      emailForm.resetFields();
+                      setEmailOpen(true);
+                    }}
                   />
                 </Tooltip>
                 <Tooltip title="修改登录名">
@@ -1213,7 +1219,10 @@ export function AdminPersonalSettingsView({
                     size="small"
                     className="admin-icon-button"
                     icon={<UserRoundCog size={16} />}
-                    onClick={() => setLoginNameOpen(true)}
+                    onClick={() => {
+                      loginNameForm.resetFields();
+                      setLoginNameOpen(true);
+                    }}
                   />
                 </Tooltip>
                 <Tooltip title="修改密码">
@@ -1222,6 +1231,7 @@ export function AdminPersonalSettingsView({
                     className="admin-icon-button"
                     icon={<KeyRound size={16} />}
                     onClick={() => {
+                      passwordForm.resetFields();
                       setPasswordOpen(true);
                       void refreshPasswordCaptcha();
                     }}
@@ -1526,9 +1536,10 @@ export function AdminPersonalSettingsView({
       >
         <Form
           form={phoneForm}
+          clearOnDestroy
+          autoComplete="off"
           className="admin-modal-form"
           labelCol={{ span: 5 }}
-          initialValues={{ phoneNumber: profile.phoneNumber }}
         >
           <Form.Item
             label="手机号"
@@ -1583,9 +1594,10 @@ export function AdminPersonalSettingsView({
       >
         <Form
           form={emailForm}
+          clearOnDestroy
+          autoComplete="off"
           className="admin-modal-form"
           labelCol={{ span: 5 }}
-          initialValues={{ emailId: profile.emailId }}
         >
           <Form.Item
             label="邮箱"
@@ -1637,9 +1649,11 @@ export function AdminPersonalSettingsView({
       >
         <Form
           form={loginNameForm}
+          clearOnDestroy
+          autoComplete="off"
           className="admin-modal-form"
           labelCol={{ span: 6 }}
-          initialValues={{ loginName: profile.loginName, verifyChannel: 'P' }}
+          initialValues={{ verifyChannel: 'P' }}
         >
           <Form.Item
             label="新登录名"
@@ -1704,7 +1718,13 @@ export function AdminPersonalSettingsView({
         onOk={() => void submitPassword()}
         onCancel={() => setPasswordOpen(false)}
       >
-        <Form form={passwordForm} className="admin-modal-form" labelCol={{ span: 6 }}>
+        <Form
+          form={passwordForm}
+          className="admin-modal-form"
+          labelCol={{ span: 6 }}
+          clearOnDestroy
+          autoComplete="off"
+        >
           <Form.Item
             label="旧密码"
             name="password"
