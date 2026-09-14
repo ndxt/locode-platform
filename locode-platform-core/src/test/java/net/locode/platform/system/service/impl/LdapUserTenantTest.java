@@ -26,9 +26,11 @@ import java.util.UUID;
 
 class LdapUserTenantTest {
     @ParameterizedTest
-    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    @CsvSource({"false,false,memberOf", "false,true,memberOf",
+            "false,false,customGroups", "false,true,customGroups",
+            "true,false,memberOf", "true,true,memberOf"})
     void syncAndFirstLoginPersistDirectoryTenantWithOrWithoutLdapGroup(
-            boolean firstLogin, boolean hasGroup) throws Exception {
+            boolean firstLogin, boolean hasGroup, String userUnitField) throws Exception {
         SingleConnectionDataSource source = new SingleConnectionDataSource(
                 "jdbc:h2:mem:ldap_tenant_" + UUID.randomUUID()
                         + ";MODE=MySQL;DATABASE_TO_LOWER=TRUE", "sa", "", true);
@@ -53,6 +55,7 @@ class LdapUserTenantTest {
             directory.setDefaultRank("YG");
             directory.setDefaultStation("PT");
             JSONObject config = new JSONObject();
+            config.put("userUnitField", userUnitField);
             config.put("userFieldMap", Map.of("loginName", "sAMAccountName", "userName", "cn"));
             directory.setExtProps(config);
             UnitInfo group = new UnitInfo();
@@ -77,15 +80,25 @@ class LdapUserTenantTest {
                 attributes.put("sAMAccountName", "ldap_user");
                 attributes.put("cn", "LDAP User");
                 if (hasGroup) {
-                    attributes.put("memberOf", "CN=department");
+                    attributes.put(userUnitField, "CN=department");
                 }
                 @SuppressWarnings("unchecked")
                 NamingEnumeration<SearchResult> results = Mockito.mock(NamingEnumeration.class);
                 Mockito.when(results.hasMoreElements()).thenReturn(true, false);
-                Mockito.when(results.next()).thenReturn(new SearchResult("user", null, attributes));
                 LdapContext context = Mockito.mock(LdapContext.class);
                 Mockito.when(context.search(Mockito.anyString(), Mockito.anyString(),
-                        Mockito.any(SearchControls.class))).thenReturn(results);
+                        Mockito.any(SearchControls.class))).thenAnswer(invocation -> {
+                    // LDAP 只返回 SearchControls 显式请求的属性，避免测试掩盖 memberOf 遗漏。
+                    SearchControls controls = invocation.getArgument(2);
+                    BasicAttributes returned = new BasicAttributes(true);
+                    for (String attribute : controls.getReturningAttributes()) {
+                        if (attributes.get(attribute) != null) {
+                            returned.put(attributes.get(attribute));
+                        }
+                    }
+                    Mockito.when(results.next()).thenReturn(new SearchResult("user", null, returned));
+                    return results;
+                });
                 ReflectionTestUtils.invokeMethod(manager, "synchroniseUsers", context,
                         directory, directory.getTopUnit(), new Date(), Map.of("CN=department", group));
             }
