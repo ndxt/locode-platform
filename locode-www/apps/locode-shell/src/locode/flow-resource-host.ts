@@ -7,7 +7,6 @@ import type {
   FlowLogEntry,
 } from '@shenbi/editor-plugin-workflow';
 import type { ContractCommandEnumResult } from '@shenbi/schema';
-import { getLocodeFlowModuleId, ensureLocodeFlowModule } from './application';
 import type { LocodeApiClient } from './client';
 import {
   LocodeFlowModuleApi,
@@ -23,6 +22,7 @@ import {
 import type { LocodeFlowInstanceApi } from './flow-instance-resources';
 
 export interface LocodeFlowCommandContext {
+  moduleId?: string;
   applicationId?: string;
   topUnit?: string;
   userCode?: string;
@@ -48,6 +48,7 @@ function getDisabledReason(context: LocodeFlowCommandContext): string | undefine
   if (!context.applicationId?.trim()) {
     return '当前应用未初始化，暂时无法访问流程模块';
   }
+  if (!context.moduleId?.trim()) return '请先选择流程所属业务模块';
   return undefined;
 }
 
@@ -142,18 +143,14 @@ async function ensureFlowModuleId(
   context: LocodeFlowCommandContext,
   client: LocodeApiClient,
 ): Promise<string> {
-  const applicationId = requireApplicationId(context);
-  await ensureLocodeFlowModule(client, {
-    applicationId,
-    ...(context.topUnit ? { topUnit: context.topUnit } : {}),
-    ...(context.userCode ? { creator: context.userCode } : {}),
-  });
-  return getLocodeFlowModuleId(applicationId);
+  return resolveFlowModuleId(context);
 }
 
 function resolveFlowModuleId(context: LocodeFlowCommandContext): string {
-  const applicationId = requireApplicationId(context);
-  return getLocodeFlowModuleId(applicationId);
+  requireApplicationId(context);
+  const moduleId = context.moduleId?.trim();
+  if (!moduleId) throw new Error('请先选择流程所属业务模块');
+  return moduleId;
 }
 
 export function getLocodeFlowModuleContext(context: LocodeFlowCommandContext): FlowHostContext {
@@ -161,7 +158,7 @@ export function getLocodeFlowModuleContext(context: LocodeFlowCommandContext): F
   const disabledReason = getDisabledReason(context);
   return {
     ...(applicationId ? { applicationId } : {}),
-    ...(applicationId ? { moduleId: getLocodeFlowModuleId(applicationId) } : {}),
+    ...(applicationId ? { moduleId: context.moduleId?.trim() || '' } : {}),
     ...(context.topUnit ? { topUnit: context.topUnit } : {}),
     ...(context.userCode ? { userCode: context.userCode } : {}),
     ...(disabledReason ? { disabledReason } : {}),

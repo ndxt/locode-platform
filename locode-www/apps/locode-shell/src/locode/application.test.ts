@@ -2,9 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearLocodeModuleListCache,
   clearLocodeTenantDetailCache,
-  ensureLocodeResourceModule,
   getLocodeApplicationDetail,
-  getLocodeResourceModuleId,
   getLocodePersonalAppSet,
   listLocodeApplications,
   listLocodeModules,
@@ -309,55 +307,5 @@ describe('locode application tenant metadata', () => {
     clearLocodeModuleListCache('app-cache-1');
     await listLocodeModules(client, { applicationId: 'app-cache-1' });
     expect(request).toHaveBeenCalledTimes(2);
-  });
-
-  it('creates the hidden internal resource module when it is missing', async () => {
-    let created = false;
-    const request = vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
-      if (path === '/app/module/list/app-1') {
-        return created
-          ? [
-              {
-                moduleId: 'app-1_db',
-                applicationId: 'app-1',
-                moduleName: '内部资源模块（勿删）',
-              },
-            ]
-          : [];
-      }
-      if (path === '/app/module' && options?.method === 'POST') {
-        created = true;
-        return undefined;
-      }
-      throw new Error(`Unexpected request: ${path}`);
-    });
-    const client = createClient(request as LocodeApiClient['request']);
-
-    await expect(
-      ensureLocodeResourceModule(client, {
-        applicationId: 'app-1',
-        topUnit: 'tenant-1',
-        creator: 'user-1',
-        createTime: '2026-05-21T00:00:00.000Z',
-      }),
-    ).resolves.toMatchObject({
-      moduleId: 'app-1_db',
-      moduleName: '内部资源模块（勿删）',
-    });
-    expect(getLocodeResourceModuleId('app-1')).toBe('app-1_db');
-    expect(request).toHaveBeenCalledWith('/app/module', {
-      method: 'POST',
-      body: {
-        moduleId: 'app-1_db',
-        applicationId: 'app-1',
-        preModuleId: '',
-        moduleName: '内部资源模块（勿删）',
-        moduleType: 'C',
-        isInToolbar: 'F',
-        topUnit: 'tenant-1',
-        creator: 'user-1',
-        createTime: '2026-05-21T00:00:00.000Z',
-      },
-    });
   });
 });

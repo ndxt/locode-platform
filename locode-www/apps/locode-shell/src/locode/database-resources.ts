@@ -40,13 +40,6 @@ import {
   type MetadataColumnReferenceBehavior,
   type MetadataColumnReferenceType,
 } from '@shenbi/schema';
-import {
-  clearLocodeModuleListCache,
-  ensureLocodeInternalModules,
-  getLocodeResourceModuleId,
-  listLocodeModules,
-  type LocodeModuleInfo,
-} from './application';
 import type { LocodeApiClient } from './client';
 import { encodeLocodeSecret } from './security';
 
@@ -1290,31 +1283,6 @@ export interface CreateLocodeDatabaseResourceInput {
   dbtype: BackendDatabaseType;
 }
 
-export interface BindLocodeDatabaseResourceInput {
-  applicationId: string;
-  resourceId: string;
-  topUnit: string;
-  associationType: 'R' | 'W';
-  asDefault: 'T' | 'F';
-}
-
-export interface EnsureLocodeDatabaseResourceModuleInput {
-  applicationId: string;
-  topUnit?: string;
-  resource: DatabaseResourceSummary;
-}
-
-export interface SyncLocodeDatabaseResourceModulesInput {
-  applicationId: string;
-  topUnit?: string;
-  resources: readonly DatabaseResourceSummary[];
-}
-
-export interface DeleteLocodeDatabaseResourceModuleInput {
-  applicationId: string;
-  resourceId: string;
-}
-
 export interface ReadLocodeDatabaseResourceTableDesignInput {
   applicationId: string;
   resource: DatabaseResourceSummary;
@@ -1401,7 +1369,6 @@ export interface LocodeExpressionCalculateInput {
 export interface LocodeDatabaseResourceApi {
   listFieldTypeLabels?: (input: { topUnit: string }) => Promise<Record<string, string>>;
   listResources: (input: { applicationId: string }) => Promise<DatabaseResourceSummary[]>;
-  listAllResources: (input: { topUnit: string }) => Promise<DatabaseResourceSummary[]>;
   listMetadataTableOptions: (
     resource: DatabaseResourceSummary,
   ) => Promise<LocodeDatabaseMetadataTableOption[]>;
@@ -1413,15 +1380,25 @@ export interface LocodeDatabaseResourceApi {
   testConnection: (input: CreateLocodeDatabaseResourceInput) => Promise<void>;
   createResource: (input: CreateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
   updateResource: (input: UpdateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
-  bindResource: (input: BindLocodeDatabaseResourceInput) => Promise<void>;
-  ensureResourceModule?: (input: EnsureLocodeDatabaseResourceModuleInput) => Promise<void>;
-  syncResourceModules?: (input: SyncLocodeDatabaseResourceModulesInput) => Promise<void>;
-  deleteResourceModule?: (input: DeleteLocodeDatabaseResourceModuleInput) => Promise<void>;
   readResourceTableDesign?: (
     input: ReadLocodeDatabaseResourceTableDesignInput,
   ) => Promise<LocodeDatabaseModuleTableDesignSnapshot | undefined>;
   writeResourceTableDesign?: (input: WriteLocodeDatabaseResourceTableDesignInput) => Promise<void>;
-  unbindResource: (input: { applicationId: string; resourceId: string }) => Promise<void>;
+  /** 应用下全部 tableDesign 文档摘要（应用级 + 模块级） */
+  listTableDesignDocuments?: (input: {
+    applicationId: string;
+  }) => Promise<LocodeTableDesignDocumentSummary[]>;
+  /** 按 docId 读取文档并解析为画布快照 */
+  readTableDesignDocument?: (input: {
+    docId: string;
+  }) => Promise<LocodeDatabaseModuleTableDesignSnapshot | undefined>;
+  /** 新建应用级空白设计文档 */
+  createTableDesignDocument?: (input: {
+    applicationId: string;
+    docName: string;
+  }) => Promise<LocodeTableDesignDocumentSummary>;
+  /** 按 docId 删除文档 */
+  deleteTableDesignDocument?: (input: { docId: string }) => Promise<void>;
   deleteResource: (input: { resourceId: string }) => Promise<void>;
   readTableData: (input: DatabaseTableDataReadInput) => Promise<DatabaseTableDataReadResult>;
   calculateExpression: (input: LocodeExpressionCalculateInput) => Promise<string | undefined>;
@@ -1468,13 +1445,6 @@ export interface LocodeDatabaseResourceApi {
       }) => void;
     },
   ) => Promise<DatabaseSchemaBundle>;
-}
-
-export function getLocodeDatabaseResourceModuleId(
-  applicationId: string,
-  resourceId: string,
-): string {
-  return `${applicationId.trim()}_${resourceId.trim()}`;
 }
 
 function normalizeTableDesignName(value: string): string {
@@ -2471,13 +2441,18 @@ function parseUnifiedModuleTableDesignContent(
   if (payload.format !== 'unified') {
     return undefined;
   }
+  // resourceId/resourceName/scannedAt 允许为空：模块级文档与无资源关联的空白设计文档
+  // 没有资源身份，但仍需按 docId 打开画布
   const resourceId = pickString(payload, ['resourceId']) ?? '';
   const resourceName = pickString(payload, ['resourceName']) ?? '';
   const scannedAt = pickString(payload, ['scannedAt']) ?? '';
-  if (!resourceId || !resourceName || !scannedAt || !Array.isArray(payload.tables)) {
+  if (!Array.isArray(payload.tables)) {
     return undefined;
   }
-  const graph = parseModuleTableDesignGraph(payload.graph, { id: resourceId, name: resourceName });
+  const graph = parseModuleTableDesignGraph(payload.graph, {
+    id: resourceId || 'module-design',
+    name: resourceName || '未命名设计',
+  });
   if (!graph) {
     return undefined;
   }
@@ -2514,19 +2489,6 @@ export function parseLocodeDatabaseModuleTableDesignContent(
 
 export interface UpdateLocodeDatabaseResourceInput extends CreateLocodeDatabaseResourceInput {
   serviceId: string;
-}
-
-export interface CreateAndBindLocodeDatabaseResourceWorkflowInput {
-  applicationId: string;
-  topUnit: string;
-  userCode?: string;
-  resource: CreateLocodeDatabaseResourceInput;
-}
-
-export interface CreateAndBindLocodeDatabaseResourceWorkflowResult {
-  resource: DatabaseResourceSummary;
-  physicalSnapshot?: PhysicalDatabaseSnapshot;
-  scanError?: string;
 }
 
 function normalizeFieldTypeLabelMap(payload: unknown): Record<string, string> {
@@ -2628,24 +2590,6 @@ export async function listLocodeDatabaseResources(
 
   boundResourceListInflight.set(input.applicationId, request);
   return cloneDatabaseResourceSummaryList(await request);
-}
-
-export async function listLocodeAllDatabaseResources(
-  client: LocodeApiClient,
-  input: { topUnit: string },
-): Promise<DatabaseResourceSummary[]> {
-  const payload = await client.request<unknown>('/res/service', {
-    query: {
-      topUnit: input.topUnit,
-      pageNo: 1,
-      pageSize: 500,
-      serviceType: 'D',
-    },
-  });
-
-  return extractList<unknown>(payload)
-    .map((item) => normalizeDatabaseResourceSummary(item))
-    .filter((item): item is DatabaseResourceSummary => Boolean(item));
 }
 
 export async function listLocodeDatabaseMetadataTableOptions(
@@ -2762,282 +2706,6 @@ export async function updateLocodeDatabaseResource(
   return result;
 }
 
-export async function bindLocodeDatabaseResource(
-  client: LocodeApiClient,
-  input: BindLocodeDatabaseResourceInput,
-): Promise<void> {
-  await client.request('/app/info/resources', {
-    method: 'POST',
-    body: {
-      applicationId: input.applicationId,
-      resourceId: input.resourceId,
-      topUnit: input.topUnit,
-      resourceType: '1',
-      associationType: input.associationType,
-      asDefault: input.asDefault,
-    },
-  });
-  clearBoundResourceListCache(input.applicationId);
-  clearMetadataTableListCache(input.resourceId);
-}
-
-export async function ensureLocodeDatabaseResourceModule(
-  client: LocodeApiClient,
-  input: EnsureLocodeDatabaseResourceModuleInput,
-): Promise<void> {
-  const applicationId = input.applicationId.trim();
-  const resourceId = input.resource.serviceId.trim();
-  const resourceName = input.resource.serviceName.trim() || resourceId;
-  if (!applicationId || !resourceId) {
-    return;
-  }
-  const resourceModuleId = getLocodeDatabaseResourceModuleId(applicationId, resourceId);
-
-  const modules = await ensureLocodeInternalModules(client, {
-    applicationId,
-    ...(input.topUnit ? { topUnit: input.topUnit } : {}),
-    kinds: ['resource'],
-  });
-  const parentModule = modules.find(
-    (module) => module.moduleId === getLocodeResourceModuleId(applicationId),
-  );
-  const parentModuleId = parentModule?.moduleId ?? getLocodeResourceModuleId(applicationId);
-  const existingModule = modules.find((module) => module.moduleId === resourceModuleId);
-  const topUnit = input.topUnit ?? parentModule?.topUnit;
-
-  if (existingModule) {
-    if (
-      existingModule.preModuleId === parentModuleId &&
-      existingModule.moduleName === resourceName
-    ) {
-      return;
-    }
-    await client.request('/app/module', {
-      method: 'PUT',
-      body: {
-        ...existingModule.raw,
-        moduleId: resourceModuleId,
-        applicationId,
-        preModuleId: parentModuleId,
-        moduleName: resourceName,
-        moduleType: 'O',
-        ...(topUnit ? { topUnit } : {}),
-      },
-    });
-    clearLocodeModuleListCache(applicationId);
-    return;
-  }
-
-  let creationError: unknown;
-  try {
-    await client.request('/app/module', {
-      method: 'POST',
-      body: {
-        moduleId: resourceModuleId,
-        applicationId,
-        preModuleId: parentModuleId,
-        moduleName: resourceName,
-        moduleType: 'O',
-        ...(topUnit ? { topUnit } : {}),
-      },
-    });
-  } catch (error) {
-    creationError = error;
-  }
-
-  clearLocodeModuleListCache(applicationId);
-  const createdModule = (await listLocodeModules(client, { applicationId })).find(
-    (module) => module.moduleId === resourceModuleId,
-  );
-  if (!createdModule && creationError) {
-    throw creationError;
-  }
-}
-
-function buildModuleMap(modules: readonly LocodeModuleInfo[]): Map<string, LocodeModuleInfo> {
-  return new Map(modules.map((module) => [module.moduleId, module]));
-}
-
-function collectLocodeModuleTreeIds(
-  modules: readonly LocodeModuleInfo[],
-  rootModuleId: string,
-): string[] {
-  const childIdsByParentId = new Map<string, string[]>();
-  for (const module of modules) {
-    if (!module.preModuleId) {
-      continue;
-    }
-    const childIds = childIdsByParentId.get(module.preModuleId) ?? [];
-    childIds.push(module.moduleId);
-    childIdsByParentId.set(module.preModuleId, childIds);
-  }
-
-  const result: string[] = [];
-  const visit = (moduleId: string) => {
-    result.push(moduleId);
-    for (const childId of childIdsByParentId.get(moduleId) ?? []) {
-      visit(childId);
-    }
-  };
-  visit(rootModuleId);
-  return result;
-}
-
-function isLocodeModuleDescendantOf(
-  modulesById: Map<string, LocodeModuleInfo>,
-  moduleId: string,
-  ancestorModuleId: string,
-): boolean {
-  let current = modulesById.get(moduleId);
-  while (current?.preModuleId) {
-    if (current.preModuleId === ancestorModuleId) {
-      return true;
-    }
-    current = modulesById.get(current.preModuleId);
-  }
-  return false;
-}
-
-async function deleteLocodeModuleTree(
-  client: LocodeApiClient,
-  modules: readonly LocodeModuleInfo[],
-  rootModuleId: string,
-  applicationId: string,
-): Promise<void> {
-  const moduleIds = collectLocodeModuleTreeIds(modules, rootModuleId).reverse();
-  for (const moduleId of moduleIds) {
-    await clearLocodeModuleTableDesign(client, applicationId, moduleId);
-    await client.request(`/app/module/${moduleId}`, { method: 'DELETE' });
-  }
-  clearLocodeModuleListCache(applicationId);
-}
-
-async function clearLocodeModuleTableDesign(
-  client: LocodeApiClient,
-  applicationId: string,
-  moduleId: string,
-): Promise<void> {
-  try {
-    // 模块可有多份 tableDesign 文档，逐份按 docId 删除
-    const summaries = await client.request<unknown>(
-      `/app/document/list/${applicationId}?moduleId=${moduleId}&docType=tableDesign`,
-    );
-    const documents = Array.isArray(summaries) ? summaries : [];
-    for (const summary of documents) {
-      const docId =
-        summary && typeof summary === 'object' ? (summary as { docId?: unknown }).docId : undefined;
-      if (typeof docId === 'string' && docId) {
-        await client.request(`/app/document/${docId}`, { method: 'DELETE' });
-      }
-    }
-  } catch {
-    // 文档不存在时后端忽略删除；模块删除仍是事实来源
-  }
-}
-
-export async function syncLocodeDatabaseResourceModules(
-  client: LocodeApiClient,
-  input: SyncLocodeDatabaseResourceModulesInput,
-): Promise<void> {
-  const applicationId = input.applicationId.trim();
-  if (!applicationId) {
-    return;
-  }
-
-  let modules = await ensureLocodeInternalModules(client, {
-    applicationId,
-    ...(input.topUnit ? { topUnit: input.topUnit } : {}),
-    kinds: ['resource'],
-  });
-  const resourceModule = modules.find(
-    (module) => module.moduleId === getLocodeResourceModuleId(applicationId),
-  );
-  const parentModuleId = resourceModule?.moduleId ?? getLocodeResourceModuleId(applicationId);
-  const resourcesById = new Map(
-    input.resources
-      .map((resource) => ({ ...resource, serviceId: resource.serviceId.trim() }))
-      .filter((resource) => resource.serviceId)
-      .map(
-        (resource) =>
-          [getLocodeDatabaseResourceModuleId(applicationId, resource.serviceId), resource] as const,
-      ),
-  );
-  const topUnit = input.topUnit ?? resourceModule?.topUnit;
-
-  for (const resource of resourcesById.values()) {
-    const resourceModuleId = getLocodeDatabaseResourceModuleId(applicationId, resource.serviceId);
-    const existingModule = modules.find((module) => module.moduleId === resourceModuleId);
-    const resourceName = resource.serviceName.trim() || resource.serviceId;
-    if (existingModule) {
-      if (
-        existingModule.preModuleId === parentModuleId &&
-        existingModule.moduleName === resourceName
-      ) {
-        continue;
-      }
-      await client.request('/app/module', {
-        method: 'PUT',
-        body: {
-          ...existingModule.raw,
-          moduleId: resourceModuleId,
-          applicationId,
-          preModuleId: parentModuleId,
-          moduleName: resourceName,
-          moduleType: 'O',
-          ...(topUnit ? { topUnit } : {}),
-        },
-      });
-      clearLocodeModuleListCache(applicationId);
-      continue;
-    }
-
-    await client.request('/app/module', {
-      method: 'POST',
-      body: {
-        moduleId: resourceModuleId,
-        applicationId,
-        preModuleId: parentModuleId,
-        moduleName: resourceName,
-        moduleType: 'O',
-        ...(topUnit ? { topUnit } : {}),
-      },
-    });
-    clearLocodeModuleListCache(applicationId);
-  }
-
-  modules = await listLocodeModules(client, { applicationId });
-  const orphanModules = modules.filter(
-    (module) => module.preModuleId === parentModuleId && !resourcesById.has(module.moduleId),
-  );
-  for (const orphanModule of orphanModules) {
-    await deleteLocodeModuleTree(client, modules, orphanModule.moduleId, applicationId);
-  }
-}
-
-export async function deleteLocodeDatabaseResourceModule(
-  client: LocodeApiClient,
-  input: DeleteLocodeDatabaseResourceModuleInput,
-): Promise<void> {
-  const applicationId = input.applicationId.trim();
-  const resourceId = input.resourceId.trim();
-  if (!applicationId || !resourceId) {
-    return;
-  }
-  const resourceModuleId = getLocodeDatabaseResourceModuleId(applicationId, resourceId);
-  const legacyResourceModuleId = resourceId;
-
-  const parentModuleId = getLocodeResourceModuleId(applicationId);
-  const modules = await listLocodeModules(client, { applicationId, force: true });
-  const modulesById = buildModuleMap(modules);
-  for (const moduleId of new Set([resourceModuleId, legacyResourceModuleId])) {
-    const module = modulesById.get(moduleId);
-    if (!module || !isLocodeModuleDescendantOf(modulesById, moduleId, parentModuleId)) {
-      continue;
-    }
-    await deleteLocodeModuleTree(client, modules, moduleId, applicationId);
-  }
-}
-
 export async function readLocodeDatabaseResourceTableDesign(
   client: LocodeApiClient,
   input: ReadLocodeDatabaseResourceTableDesignInput,
@@ -3047,11 +2715,11 @@ export async function readLocodeDatabaseResourceTableDesign(
   if (!applicationId || !resourceId) {
     return undefined;
   }
-  const moduleId = getLocodeDatabaseResourceModuleId(applicationId, resourceId);
-  const payload = await client.request<unknown>(
-    `/app/document/${applicationId}/${moduleId}/tableDesign`,
-  );
-  return parseLocodeDatabaseModuleTableDesignContent(payload);
+  const docId = await resolveApplicationTableDesignDocId(client, applicationId, resourceId);
+  if (!docId) {
+    return undefined;
+  }
+  return await readLocodeTableDesignDocument(client, docId);
 }
 
 export async function writeLocodeDatabaseResourceTableDesign(
@@ -3063,22 +2731,215 @@ export async function writeLocodeDatabaseResourceTableDesign(
   if (!applicationId || !resourceId) {
     return;
   }
-  const moduleId = getLocodeDatabaseResourceModuleId(applicationId, resourceId);
+  const docContent = createLocodeDatabaseModuleTableDesignContent(
+    input.resource,
+    input.schemaBundle,
+    input.document,
+  );
+  const docId = await resolveApplicationTableDesignDocId(client, applicationId, resourceId);
+  if (docId) {
+    await writeLocodeTableDesignDocument(client, docId, docContent);
+    return;
+  }
+  throw new Error('数据库资源没有关联的设计文档，请先创建设计文档');
+}
+
+export interface LocodeTableDesignDocumentSummary {
+  docId: string;
+  applicationId: string;
+  moduleId: string;
+  docType: string;
+  docName: string;
+  lastUpdator?: string;
+  lastUpdateTime?: string;
+}
+
+function normalizeTableDesignDocumentSummary(
+  value: unknown,
+  applicationId: string,
+): LocodeTableDesignDocumentSummary | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  const docId = typeof value.docId === 'string' ? value.docId.trim() : '';
+  if (!docId) {
+    return null;
+  }
+  return {
+    docId,
+    applicationId:
+      typeof value.applicationId === 'string' && value.applicationId.trim()
+        ? value.applicationId
+        : applicationId,
+    moduleId: typeof value.moduleId === 'string' ? value.moduleId : '',
+    docType: typeof value.docType === 'string' ? value.docType : '',
+    docName: typeof value.docName === 'string' ? value.docName : '',
+    ...(typeof value.lastUpdator === 'string' && value.lastUpdator.trim()
+      ? { lastUpdator: value.lastUpdator }
+      : {}),
+    ...(typeof value.lastUpdateTime === 'string' && value.lastUpdateTime.trim()
+      ? { lastUpdateTime: value.lastUpdateTime }
+      : {}),
+  };
+}
+
+/**
+ * 应用下全部 tableDesign 文档摘要，列表端点不含文档内容。
+ */
+export async function listLocodeTableDesignDocuments(
+  client: LocodeApiClient,
+  applicationId: string,
+): Promise<LocodeTableDesignDocumentSummary[]> {
+  const trimmed = applicationId.trim();
+  if (!trimmed) {
+    return [];
+  }
+  const payload = await client.request<unknown>(
+    `/app/document/list/${trimmed}?docType=tableDesign`,
+  );
+  return extractList<unknown>(payload)
+    .map((item) => normalizeTableDesignDocumentSummary(item, trimmed))
+    .filter((item): item is LocodeTableDesignDocumentSummary => Boolean(item));
+}
+
+/**
+ * 按 docId 读取 tableDesign 文档并解析为画布快照；文档不存在或格式不识别返回 undefined
+ */
+export async function readLocodeTableDesignDocument(
+  client: LocodeApiClient,
+  docId: string,
+): Promise<LocodeDatabaseModuleTableDesignSnapshot | undefined> {
+  const trimmed = docId.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const payload = await client.request<unknown>(`/app/document/${trimmed}`);
+  return parseLocodeDatabaseModuleTableDesignContent(payload);
+}
+
+export async function writeLocodeTableDesignDocument(
+  client: LocodeApiClient,
+  docId: string,
+  docContent: LocodeDatabaseModuleTableDesignContent,
+): Promise<void> {
+  const trimmed = docId.trim();
+  if (!trimmed) {
+    return;
+  }
   await client.request(`/app/document`, {
     method: 'PUT',
     body: {
-      applicationId,
-      moduleId,
-      docType: 'tableDesign',
-      docContent: JSON.stringify(
-        createLocodeDatabaseModuleTableDesignContent(
-          input.resource,
-          input.schemaBundle,
-          input.document,
-        ),
-      ),
+      docId: trimmed,
+      docContent: JSON.stringify(docContent),
     },
   });
+}
+
+/**
+ * 新建应用级空白设计文档（无 resourceId，属纯 ER 设计，不关联数据库资源）
+ */
+export async function createLocodeTableDesignDocument(
+  client: LocodeApiClient,
+  input: { applicationId: string; docName: string },
+): Promise<LocodeTableDesignDocumentSummary> {
+  const applicationId = input.applicationId.trim();
+  const docName = input.docName.trim();
+  const payload = await client.request<unknown>('/app/document', {
+    method: 'POST',
+    body: {
+      applicationId,
+      moduleId: applicationId,
+      docType: 'tableDesign',
+      docName,
+      docContent: JSON.stringify({
+        type: MODULE_TABLE_DESIGN_TYPE,
+        version: MODULE_TABLE_DESIGN_VERSION,
+        resourceId: '',
+        resourceName: docName,
+        scannedAt: new Date().toISOString(),
+        format: 'unified',
+        graph: {
+          id: applicationId,
+          name: docName,
+          tableIds: [],
+          tables: [],
+          relations: [],
+          groups: [],
+        },
+        tables: [],
+      }),
+    },
+  });
+  const summary = normalizeTableDesignDocumentSummary(payload, applicationId);
+  if (!summary) {
+    throw new Error('设计文档创建失败');
+  }
+  return summary;
+}
+
+export async function deleteLocodeTableDesignDocument(
+  client: LocodeApiClient,
+  docId: string,
+): Promise<void> {
+  const trimmed = docId.trim();
+  if (!trimmed) {
+    return;
+  }
+  await client.request(`/app/document/${trimmed}`, { method: 'DELETE' });
+  applicationTableDesignDocIdCacheDelete(trimmed);
+}
+
+// 应用级文档 docId 按 resourceId 解析结果缓存（列表端点不含内容，逐份读取后记住映射）
+const applicationTableDesignDocIdCache = new Map<string, string>();
+
+export function clearApplicationTableDesignDocIdCache(applicationId?: string): void {
+  if (!applicationId) {
+    applicationTableDesignDocIdCache.clear();
+    return;
+  }
+  for (const key of Array.from(applicationTableDesignDocIdCache.keys())) {
+    if (key.startsWith(`${applicationId}::`)) {
+      applicationTableDesignDocIdCache.delete(key);
+    }
+  }
+}
+
+function applicationTableDesignDocIdCacheDelete(docId: string): void {
+  for (const [key, cachedDocId] of Array.from(applicationTableDesignDocIdCache.entries())) {
+    if (cachedDocId === docId) {
+      applicationTableDesignDocIdCache.delete(key);
+    }
+  }
+}
+
+/**
+ * 按资源 ID 解析其关联的 tableDesign 文档 docId（docContent.resourceId 为权威关联）。
+ * 按文档打开时优先使用明确的 docId；按资源打开时要求唯一关联，不通过模块猜测。
+ */
+async function resolveApplicationTableDesignDocId(
+  client: LocodeApiClient,
+  applicationId: string,
+  resourceId: string,
+): Promise<string | undefined> {
+  const cacheKey = `${applicationId}::${resourceId}`;
+  const cached = applicationTableDesignDocIdCache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+  const summaries = await listLocodeTableDesignDocuments(client, applicationId);
+  let resolved = summaries.find((summary) => summary.docId === resourceId)?.docId;
+  if (!resolved) {
+    for (const summary of summaries) {
+      const content = await readLocodeTableDesignDocument(client, summary.docId);
+      if (content?.resourceId !== resourceId) continue;
+      if (resolved) throw new Error('数据库资源关联了多份设计文档，请按文档打开');
+      resolved = summary.docId;
+    }
+  }
+  if (resolved) {
+    applicationTableDesignDocIdCache.set(cacheKey, resolved);
+  }
+  return resolved;
 }
 
 export async function deleteLocodeDatabaseResource(
@@ -3089,17 +2950,6 @@ export async function deleteLocodeDatabaseResource(
     method: 'DELETE',
   });
   clearBoundResourceListCache();
-  clearMetadataTableListCache(input.resourceId);
-}
-
-export async function unbindLocodeDatabaseResource(
-  client: LocodeApiClient,
-  input: { applicationId: string; resourceId: string },
-): Promise<void> {
-  await client.request(`/app/info/resources/${input.applicationId}/${input.resourceId}`, {
-    method: 'DELETE',
-  });
-  clearBoundResourceListCache(input.applicationId);
   clearMetadataTableListCache(input.resourceId);
 }
 
@@ -4099,7 +3949,6 @@ export function createLocodeDatabaseResourceApi(
   return {
     listFieldTypeLabels: (input) => listLocodeFieldTypeLabels(client, input),
     listResources: (input) => listLocodeDatabaseResources(client, input),
-    listAllResources: (input) => listLocodeAllDatabaseResources(client, input),
     listMetadataTableOptions: (resource) =>
       listLocodeDatabaseMetadataTableOptions(client, resource),
     readMetadataTableSchema: (resource, input) =>
@@ -4108,13 +3957,13 @@ export function createLocodeDatabaseResourceApi(
     testConnection: (input) => testLocodeDatabaseConnection(client, input),
     createResource: (input) => createLocodeDatabaseResource(client, input),
     updateResource: (input) => updateLocodeDatabaseResource(client, input),
-    bindResource: (input) => bindLocodeDatabaseResource(client, input),
-    ensureResourceModule: (input) => ensureLocodeDatabaseResourceModule(client, input),
-    syncResourceModules: (input) => syncLocodeDatabaseResourceModules(client, input),
-    deleteResourceModule: (input) => deleteLocodeDatabaseResourceModule(client, input),
     readResourceTableDesign: (input) => readLocodeDatabaseResourceTableDesign(client, input),
     writeResourceTableDesign: (input) => writeLocodeDatabaseResourceTableDesign(client, input),
-    unbindResource: (input) => unbindLocodeDatabaseResource(client, input),
+    listTableDesignDocuments: (input) =>
+      listLocodeTableDesignDocuments(client, input.applicationId),
+    readTableDesignDocument: (input) => readLocodeTableDesignDocument(client, input.docId),
+    createTableDesignDocument: (input) => createLocodeTableDesignDocument(client, input),
+    deleteTableDesignDocument: (input) => deleteLocodeTableDesignDocument(client, input.docId),
     deleteResource: (input) => deleteLocodeDatabaseResource(client, input),
     readTableData: (input) => readLocodeDatabaseTableData(client, input),
     calculateExpression: (input) => calculateLocodeExpression(client, input),
@@ -4134,121 +3983,6 @@ export function createLocodeDatabaseResourceApi(
     scanSchemaBundle: (resource, options) =>
       scanLocodeDatabaseSchemaBundle(client, resource, options),
   };
-}
-
-export async function createAndBindLocodeDatabaseResourceWorkflow(
-  api: LocodeDatabaseResourceApi,
-  input: CreateAndBindLocodeDatabaseResourceWorkflowInput,
-): Promise<CreateAndBindLocodeDatabaseResourceWorkflowResult> {
-  const existingResources = await api.listResources({ applicationId: input.applicationId });
-  const asDefault: 'T' | 'F' = existingResources.length === 0 ? 'T' : 'F';
-
-  await api.testConnection(input.resource);
-  const createdResource = await api.createResource(input.resource);
-
-  try {
-    await api.bindResource({
-      applicationId: input.applicationId,
-      resourceId: createdResource.serviceId,
-      topUnit: input.topUnit,
-      associationType: 'W',
-      asDefault,
-    });
-  } catch (error) {
-    try {
-      await api.deleteResource({ resourceId: createdResource.serviceId });
-    } catch (rollbackError) {
-      const bindMessage = error instanceof Error && error.message ? error.message : '资源绑定失败';
-      const rollbackMessage =
-        rollbackError instanceof Error && rollbackError.message
-          ? rollbackError.message
-          : '资源回滚删除失败';
-      throw new Error(
-        `资源已创建但未绑定，且回滚删除失败（serviceId: ${createdResource.serviceId}）：${bindMessage}；${rollbackMessage}`,
-        { cause: rollbackError },
-      );
-    }
-
-    if (error instanceof Error) {
-      throw new Error(`资源绑定失败，已回滚创建：${error.message}`, { cause: error });
-    }
-    throw new Error('资源绑定失败，已回滚创建', { cause: error });
-  }
-
-  const boundResource: DatabaseResourceSummary = {
-    ...createdResource,
-    asDefault,
-  };
-  await api.ensureResourceModule?.({
-    applicationId: input.applicationId,
-    topUnit: input.topUnit,
-    resource: boundResource,
-  });
-
-  try {
-    const physicalSnapshot = await api.readPhysicalSchema(boundResource, {
-      includeColumns: false,
-    });
-    return {
-      resource: boundResource,
-      physicalSnapshot,
-    };
-  } catch (error) {
-    return {
-      resource: boundResource,
-      scanError: error instanceof Error && error.message ? error.message : '物理表结构读取失败',
-    };
-  }
-}
-
-export async function bindExistingLocodeDatabaseResourceWorkflow(
-  api: LocodeDatabaseResourceApi,
-  input: {
-    applicationId: string;
-    topUnit: string;
-    resource: DatabaseResourceSummary;
-  },
-): Promise<CreateAndBindLocodeDatabaseResourceWorkflowResult> {
-  const existingResources = await api.listResources({ applicationId: input.applicationId });
-  const isAlreadyBound = existingResources.some(
-    (resource) => resource.serviceId === input.resource.serviceId,
-  );
-  const asDefault: 'T' | 'F' = existingResources.length === 0 ? 'T' : 'F';
-
-  if (!isAlreadyBound) {
-    await api.bindResource({
-      applicationId: input.applicationId,
-      resourceId: input.resource.serviceId,
-      topUnit: input.topUnit,
-      associationType: 'W',
-      asDefault,
-    });
-  }
-
-  const boundResource: DatabaseResourceSummary = {
-    ...input.resource,
-    asDefault,
-  };
-  await api.ensureResourceModule?.({
-    applicationId: input.applicationId,
-    topUnit: input.topUnit,
-    resource: boundResource,
-  });
-
-  try {
-    const physicalSnapshot = await api.readPhysicalSchema(boundResource, {
-      includeColumns: false,
-    });
-    return {
-      resource: boundResource,
-      physicalSnapshot,
-    };
-  } catch (error) {
-    return {
-      resource: boundResource,
-      scanError: error instanceof Error && error.message ? error.message : '物理表结构读取失败',
-    };
-  }
 }
 
 export async function updateLocodeDatabaseResourceWorkflow(

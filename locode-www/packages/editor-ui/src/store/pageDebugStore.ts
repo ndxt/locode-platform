@@ -1,3 +1,12 @@
+import { captureDebugValue, DEBUG_DATA_LIMITS } from '@shenbi/engine';
+import {
+  getDebugFileGeneration,
+  invalidateDebugFile,
+  isDebugGenerationCurrent,
+  trimDebugEntries,
+  enforceDebugBudget,
+  registerDebugBudgetSource,
+} from './debug-data-budget';
 import { create } from 'zustand';
 import type {
   RuntimeActionDebugController,
@@ -24,6 +33,8 @@ interface RuntimeBinder {
 }
 
 export interface PageDebugRuntimeSnapshot {
+  estimatedBytes?: number;
+  truncated?: boolean;
   state: Record<string, any>;
   computed: Record<string, any>;
   dataSources: Record<string, any>;
@@ -31,6 +42,8 @@ export interface PageDebugRuntimeSnapshot {
 }
 
 export interface PageDebugTraceEntry extends RuntimeActionDebugEvent {
+  estimatedBytes?: number;
+  truncated?: boolean;
   id: string;
   seq: number;
 }
@@ -57,6 +70,8 @@ interface PageDebugStoreState {
   toggleBreakpoint: (fileId: string, actionKey: string) => void;
   hasBreakpoint: (fileId: string, actionKey: string) => boolean;
   clearTrace: (fileId: string) => void;
+  releaseFile: (fileId: string) => void;
+  readLiveStateJson: (fileId: string) => string;
   recordActionEvent: (fileId: string, event: RuntimeActionDebugEvent) => void;
   beforeActionControl: (
     fileId: string,
@@ -74,11 +89,15 @@ interface PageDebugStoreState {
   refreshRuntimeSnapshot: (fileId: string) => void;
   applyStateJson: (fileId: string, text: string) => { ok: true } | { ok: false; error: string };
   setMockParamsJson: (fileId: string, json: string) => void;
-  executeMethod: (fileId: string, methodName: string, params?: Record<string, any>) => Promise<void>;
+  executeMethod: (
+    fileId: string,
+    methodName: string,
+    params?: Record<string, any>,
+  ) => Promise<void>;
   createActionDebugController: (fileId: string) => RuntimeActionDebugController;
 }
 
-const MAX_TRACE_ENTRIES = 500;
+const MAX_TRACE_ENTRIES = DEBUG_DATA_LIMITS.traceCount;
 
 function createEmptySnapshot(): PageDebugRuntimeSnapshot {
   return {
@@ -132,20 +151,6 @@ function withFileState(
   };
 }
 
-function safeCloneObject(input: unknown): Record<string, any> {
-  if (input == null) {
-    return {};
-  }
-  if (typeof input !== 'object') {
-    return { value: input };
-  }
-  try {
-    return JSON.parse(JSON.stringify(input)) as Record<string, any>;
-  } catch (_error) {
-    return { __unserializable: true };
-  }
-}
-
 export const usePageDebugStore = create<PageDebugStoreState>((set, get) => ({
   files: {},
   nextFocusToken: 1,
@@ -167,36 +172,55 @@ export const usePageDebugStore = create<PageDebugStoreState>((set, get) => ({
       }),
     ),
   hasBreakpoint: (fileId, actionKey) => Boolean(get().files[fileId]?.breakpoints[actionKey]),
+  releaseFile: (fileId) => {
+    get().unbindRuntime(fileId);
+    set((state) => {
+      const current = state.files[fileId];
+      if (!current) return state;
+      return {
+        files: {
+          ...state.files,
+          [fileId]: {
+            ...createEmptyFileState(),
+            breakpoints: current.breakpoints,
+            ...(current.mockParamsJson !== undefined
+              ? { mockParamsJson: current.mockParamsJson }
+              : {}),
+          },
+        },
+      };
+    });
+  },
+  readLiveStateJson: (fileId) => {
+    const runtime = get().files[fileId]?.runtime;
+    if (!runtime) throw new Error('Runtime not available');
+    return JSON.stringify(runtime.readSnapshot().state, null, 2);
+  },
   clearTrace: (fileId) =>
     set((state) =>
       withFileState(state, fileId, (current) => ({
-        nextFile: {
-          ...current,
-          trace: [],
-          seq: 0,
-          currentActionKey: null,
-          currentPauseFrame: null,
-          runMode: 'idle',
-          stepOverDepth: null,
-          stepOverExecutionId: null,
-          pendingResume: null,
-          runtimeSnapshot: createEmptySnapshot(),
-        },
+        nextFile: { ...current, trace: [], seq: 0 },
       })),
     ),
-  recordActionEvent: (fileId, event) =>
+  recordActionEvent: (fileId, event) => {
+    if (!isDebugGenerationCurrent(fileId, event.executionGeneration)) return;
     set((state) =>
       withFileState(state, fileId, (current, nextFocusToken) => {
         const nextSeq = current.seq + 1;
+        const captured = captureDebugValue(event);
         const entry: PageDebugTraceEntry = {
-          ...event,
+          ...captured.value,
+          contextSnapshot: captured.value.contextSnapshot ?? { state: {}, computed: {}, ds: {} },
+          estimatedBytes: captured.estimatedBytes,
+          truncated: captured.truncated || Boolean(event.contextSnapshot.__debugCapture?.truncated),
           id: `${event.executionId}:${event.actionPath}:${event.phase}:${nextSeq}`,
           seq: nextSeq,
         };
-        const nextTrace =
-          current.trace.length >= MAX_TRACE_ENTRIES
-            ? [...current.trace.slice(current.trace.length - MAX_TRACE_ENTRIES + 1), entry]
-            : [...current.trace, entry];
+        const nextTrace = trimDebugEntries(
+          [...current.trace, entry],
+          MAX_TRACE_ENTRIES,
+          DEBUG_DATA_LIMITS.traceBytes,
+        );
         let focusToken = current.latestFocusToken;
         let updatedFocusToken = nextFocusToken;
         if (event.phase === 'error') {
@@ -215,7 +239,8 @@ export const usePageDebugStore = create<PageDebugStoreState>((set, get) => ({
           nextFocusToken: updatedFocusToken,
         };
       }),
-    ),
+    );
+  },
   beforeActionControl: (fileId, frame) => {
     const state = get();
     const file = ensureFileState(state, fileId);
@@ -246,7 +271,11 @@ export const usePageDebugStore = create<PageDebugStoreState>((set, get) => ({
       withFileState(currentState, fileId, (current, nextFocusToken) => ({
         nextFile: {
           ...current,
-          currentPauseFrame: frame,
+          currentPauseFrame: {
+            ...frame,
+            contextSnapshot: captureDebugValue(frame.contextSnapshot).value,
+            estimatedBytes: DEBUG_DATA_LIMITS.detailBytes,
+          },
           currentActionKey: frame.actionKey,
           runMode: 'paused',
           stepOverDepth: reason === 'step-over' ? null : current.stepOverDepth,
@@ -317,29 +346,44 @@ export const usePageDebugStore = create<PageDebugStoreState>((set, get) => ({
         },
       })),
     ),
-  unbindRuntime: (fileId) =>
+  unbindRuntime: (fileId) => {
+    invalidateDebugFile(fileId);
+    const pending = get().files[fileId]?.pendingResume;
     set((state) =>
       withFileState(state, fileId, (current) => ({
         nextFile: {
           ...current,
           runtime: null,
+          runtimeSnapshot: createEmptySnapshot(),
+          currentPauseFrame: null,
+          pendingResume: null,
+          runMode: 'idle',
+          stepOverDepth: null,
+          stepOverExecutionId: null,
         },
       })),
-    ),
-  updateRuntimeSnapshot: (fileId, snapshot) =>
+    );
+    pending?.();
+  },
+  updateRuntimeSnapshot: (fileId, snapshot) => {
+    if (!isDebugGenerationCurrent(fileId)) return;
+    const captured = captureDebugValue(snapshot);
     set((state) =>
       withFileState(state, fileId, (current) => ({
         nextFile: {
           ...current,
           runtimeSnapshot: {
-            state: safeCloneObject(snapshot.state),
-            computed: safeCloneObject(snapshot.computed),
-            dataSources: safeCloneObject(snapshot.dataSources),
+            state: captured.value.state ?? {},
+            computed: captured.value.computed ?? {},
+            dataSources: captured.value.dataSources ?? {},
             updatedAt: Date.now(),
+            estimatedBytes: captured.estimatedBytes,
+            truncated: captured.truncated,
           },
         },
       })),
-    ),
+    );
+  },
   refreshRuntimeSnapshot: (fileId) => {
     const runtime = get().files[fileId]?.runtime;
     if (!runtime) {
@@ -388,15 +432,78 @@ export const usePageDebugStore = create<PageDebugStoreState>((set, get) => ({
     if (!trimmedMethodName) {
       throw new Error('Method name is required');
     }
-    const methodAction: ActionChain = [{
-      type: 'callMethod',
-      name: trimmedMethodName,
-      ...(params !== undefined ? { params } : {}),
-    }];
+    const methodAction: ActionChain = [
+      {
+        type: 'callMethod',
+        name: trimmedMethodName,
+        ...(params !== undefined ? { params } : {}),
+      },
+    ];
     await runtime.executeActions(methodAction);
   },
-  createActionDebugController: (fileId) => ({
-    beforeAction: (frame) => get().beforeActionControl(fileId, frame),
-    waitForResume: (frame) => get().waitForResume(fileId, frame),
-  }),
+  createActionDebugController: (fileId) => {
+    const valid = (generation?: unknown) => isDebugGenerationCurrent(fileId, generation);
+    return {
+      getGeneration: () => getDebugFileGeneration(fileId),
+      isCancelled: (generation) => !valid(generation),
+      beforeAction: (frame) =>
+        valid(frame.executionGeneration) ? get().beforeActionControl(fileId, frame) : undefined,
+      waitForResume: (frame) =>
+        valid(frame.executionGeneration) ? get().waitForResume(fileId, frame) : undefined,
+    };
+  },
 }));
+
+registerDebugBudgetSource(() =>
+  Object.entries(usePageDebugStore.getState().files).flatMap(([fileId, file]) => [
+    {
+      bytes: file.currentPauseFrame?.estimatedBytes ?? 0,
+      timestamp: file.currentPauseFrame?.timestamp ?? 0,
+      remove: () =>
+        usePageDebugStore.setState((state) => {
+          const current = state.files[fileId]!;
+          return {
+            files: {
+              ...state.files,
+              [fileId]: {
+                ...current,
+                currentPauseFrame: current.currentPauseFrame
+                  ? {
+                      ...current.currentPauseFrame,
+                      estimatedBytes: 0,
+                      contextSnapshot: { state: {}, computed: {}, ds: {} },
+                    }
+                  : null,
+              },
+            },
+          };
+        }),
+    },
+    ...file.trace.map((entry) => ({
+      bytes: entry.estimatedBytes ?? 0,
+      timestamp: entry.timestamp,
+      remove: () =>
+        usePageDebugStore.setState((state) => ({
+          files: {
+            ...state.files,
+            [fileId]: {
+              ...state.files[fileId]!,
+              trace: state.files[fileId]!.trace.filter((item) => item.id !== entry.id),
+            },
+          },
+        })),
+    })),
+    {
+      bytes: file.runtimeSnapshot.estimatedBytes ?? 0,
+      timestamp: file.runtimeSnapshot.updatedAt,
+      remove: () =>
+        usePageDebugStore.setState((state) => ({
+          files: {
+            ...state.files,
+            [fileId]: { ...state.files[fileId]!, runtimeSnapshot: createEmptySnapshot() },
+          },
+        })),
+    },
+  ]),
+);
+usePageDebugStore.subscribe(enforceDebugBudget);

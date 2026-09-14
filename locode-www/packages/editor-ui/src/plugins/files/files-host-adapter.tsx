@@ -1,14 +1,13 @@
-import React from 'react';
-import { AlertTriangle, Braces, Cloud, LoaderCircle } from 'lucide-react';
+import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import {
   createFilesPlugin,
   FileExplorer,
   type CreateFilesPluginOptions,
   type FileExplorerProps,
 } from '@shenbi/editor-plugin-files';
-import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
-import type { WorkspaceHostState } from '../../hooks/useWorkspaceHost';
+import { AlertTriangle, Braces, Cloud, LoaderCircle } from 'lucide-react';
 import { useDialog } from '../../hooks/use-dialog';
+import type { WorkspaceHostState } from '../../hooks/useWorkspaceHost';
 
 type WorkspaceFilesHostSource = Pick<
   WorkspaceHostState,
@@ -55,13 +54,6 @@ type WorkspaceFilesHostSource = Pick<
   | 'handleRetrySyncOperation'
   | 'handleDiscardSyncOperation'
   | 'handleResolveWorkspaceConflict'
-  | 'remoteOrphanSupported'
-  | 'remoteOrphanScan'
-  | 'remoteOrphanLoading'
-  | 'remoteOrphanError'
-  | 'handleScanRemoteOrphans'
-  | 'handleRestoreRemoteOrphans'
-  | 'handleRecycleRemoteOrphans'
 >;
 
 type WorkspaceFilesHostSourceWithMeta = WorkspaceFilesHostSource & {
@@ -151,16 +143,6 @@ export function createWorkspaceFilesHostAdapter(
             onRetrySyncOperation: workspace.handleRetrySyncOperation,
             onDiscardSyncOperation: workspace.handleDiscardSyncOperation,
             onResolveWorkspaceConflict: workspace.handleResolveWorkspaceConflict,
-            ...(workspace.remoteOrphanSupported
-              ? {
-                  remoteOrphanScan: workspace.remoteOrphanScan,
-                  remoteOrphanLoading: workspace.remoteOrphanLoading,
-                  remoteOrphanError: workspace.remoteOrphanError,
-                  onScanRemoteOrphans: workspace.handleScanRemoteOrphans,
-                  onRestoreRemoteOrphans: workspace.handleRestoreRemoteOrphans,
-                  onRecycleRemoteOrphans: workspace.handleRecycleRemoteOrphans,
-                }
-              : {}),
           }
         : {}),
       ...(workspace.recycleBinSupported

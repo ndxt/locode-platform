@@ -1,18 +1,29 @@
 package net.locode.platform.application.service.impl;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ApplicationResourcesDao;
+import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
+import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.application.dto.WorkspaceSyncOperation;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.resource.dao.DataServiceDao;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.system.po.UserInfo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -26,6 +37,15 @@ class ApplicationResourcesManagerImplTest {
     @Mock
     private ApplicationResourcesDao applicationResourcesDao;
 
+    @Mock
+    private DataServiceDao dataServiceDao;
+
+    @Mock
+    private ApplicationDocumentDao applicationDocumentDao;
+
+    @Mock
+    private WorkspaceSyncManager workspaceSyncManager;
+
     private ApplicationResourcesManagerImpl manager;
 
     @BeforeEach
@@ -33,6 +53,9 @@ class ApplicationResourcesManagerImplTest {
         manager = new ApplicationResourcesManagerImpl();
         ReflectionTestUtils.setField(manager, "applicationInfoDao", applicationInfoDao);
         ReflectionTestUtils.setField(manager, "applicationResourcesDao", applicationResourcesDao);
+        ReflectionTestUtils.setField(manager, "dataServiceDao", dataServiceDao);
+        ReflectionTestUtils.setField(manager, "applicationDocumentDao", applicationDocumentDao);
+        ReflectionTestUtils.setField(manager, "workspaceSyncManager", workspaceSyncManager);
     }
 
     @Test
@@ -50,6 +73,8 @@ class ApplicationResourcesManagerImplTest {
             assertEquals("user-1", resources.getAllotUser());
             assertTrue(resources.getAllotTime() != null);
             verify(applicationResourcesDao).saveNewObject(resources);
+            // resourceType=2（字典）不触发文档创建
+            verifyNoInteractions(workspaceSyncManager);
         }
     }
 
@@ -71,6 +96,138 @@ class ApplicationResourcesManagerImplTest {
         }
     }
 
+    @Test
+    void createsApplicationTableDesignDocumentWhenBindingDatabaseResource() {
+        ApplicationInfo application = application("app-1", "tenant-real");
+        ApplicationResources resources = databaseResources("app-1", "DB-1");
+        UserInfo currentUser = user("user-1");
+        when(applicationInfoDao.getObjectById("app-1")).thenReturn(application);
+        when(applicationResourcesDao.listObjectsByProperties(anyMap())).thenReturn(List.of());
+        when(dataServiceDao.getDataServiceById("DB-1")).thenReturn(dataService("DB-1", "订单库"));
+        when(applicationDocumentDao.listDocumentsWithContent("app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+                .thenReturn(List.of());
+
+        try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            manager.configureApplicationResources(resources, currentUser);
+
+            // 首个绑定的数据库资源自动置为默认库
+            assertEquals("T", resources.getAsDefault());
+            ArgumentCaptor<WorkspaceSyncOperation> operation = ArgumentCaptor.forClass(WorkspaceSyncOperation.class);
+            verify(workspaceSyncManager).commitArtifact(eq("app-1"), operation.capture(), eq(currentUser));
+            assertEquals("create", operation.getValue().getKind());
+            assertEquals("db", operation.getValue().getFileType());
+            assertEquals("订单库", operation.getValue().getNode().getString("name"));
+            JSONObject content = JSON.parseObject(operation.getValue().getDraft().getString("docContent"));
+            assertEquals("DB-1", content.getString("resourceId"));
+            assertEquals("resource-binding", content.getString("managedBy"));
+            assertEquals("订单库", content.getString("resourceName"));
+        }
+    }
+
+    @Test
+    void skipsDocumentCreationWhenResourceDesignDocumentAlreadyExists() {
+        ApplicationInfo application = application("app-1", "tenant-real");
+        ApplicationResources resources = databaseResources("app-1", "DB-1");
+        UserInfo currentUser = user("user-1");
+        when(applicationInfoDao.getObjectById("app-1")).thenReturn(application);
+        when(dataServiceDao.getDataServiceById("DB-1")).thenReturn(dataService("DB-1", "订单库"));
+        when(applicationDocumentDao.listDocumentsWithContent("app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+                .thenReturn(List.of(document("doc-1", "订单库",
+                        "{\"resourceId\":\"DB-1\",\"tables\":[]}")));
+
+        try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            manager.configureApplicationResources(resources, currentUser);
+
+            verifyNoInteractions(workspaceSyncManager);
+        }
+    }
+
+    @Test
+    void appendsResourceIdToDocNameWhenSameNameAlreadyUsed() {
+        ApplicationInfo application = application("app-1", "tenant-real");
+        ApplicationResources resources = databaseResources("app-1", "DB-2");
+        UserInfo currentUser = user("user-1");
+        when(applicationInfoDao.getObjectById("app-1")).thenReturn(application);
+        when(applicationResourcesDao.listObjectsByProperties(anyMap())).thenReturn(List.of());
+        when(dataServiceDao.getDataServiceById("DB-2")).thenReturn(dataService("DB-2", "订单库"));
+        when(applicationDocumentDao.listDocumentsWithContent("app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+                .thenReturn(List.of(document("doc-1", "订单库",
+                        "{\"resourceId\":\"DB-OTHER\",\"tables\":[]}")));
+
+        try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            manager.configureApplicationResources(resources, currentUser);
+
+            verify(workspaceSyncManager).commitArtifact(eq("app-1"),
+                    argThat(operation -> "订单库(DB-2)".equals(operation.getNode().getString("name"))), eq(currentUser));
+        }
+    }
+
+    @Test
+    void doesNotCreateDocumentForNonDatabaseDataService() {
+        ApplicationInfo application = application("app-1", "tenant-real");
+        ApplicationResources resources = databaseResources("app-1", "ES-1");
+        UserInfo currentUser = user("user-1");
+        when(applicationInfoDao.getObjectById("app-1")).thenReturn(application);
+        DataService esService = dataService("ES-1", "搜索集群");
+        esService.setServiceType(DataService.TYPE_ES);
+        when(dataServiceDao.getDataServiceById("ES-1")).thenReturn(esService);
+
+        try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            manager.configureApplicationResources(resources, currentUser);
+
+            verifyNoInteractions(workspaceSyncManager);
+        }
+    }
+
+    @Test
+    void keepsAsDefaultWhenApplicationAlreadyHasDefaultDatabase() {
+        ApplicationInfo application = application("app-1", "tenant-real");
+        ApplicationResources resources = databaseResources("app-1", "DB-2");
+        UserInfo currentUser = user("user-1");
+        when(applicationInfoDao.getObjectById("app-1")).thenReturn(application);
+        ApplicationResources defaultResource = databaseResources("app-1", "DB-1");
+        defaultResource.setAsDefault("T");
+        when(applicationResourcesDao.listObjectsByProperties(anyMap()))
+                .thenReturn(List.of(defaultResource));
+        when(dataServiceDao.getDataServiceById("DB-2")).thenReturn(dataService("DB-2", "报表库"));
+        when(applicationDocumentDao.listDocumentsWithContent("app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+                .thenReturn(List.of());
+
+        try (MockedStatic<SecurityMetadata> security = mockStatic(SecurityMetadata.class)) {
+            manager.configureApplicationResources(resources, currentUser);
+
+            assertEquals("F", resources.getAsDefault());
+        }
+    }
+
+    @Test
+    void deletesApplicationTableDesignDocumentWhenUnbindingDatabaseResource() {
+        ApplicationResources resources = databaseResources("app-1", "DB-1");
+        when(applicationResourcesDao.listObjectsByProperties(anyMap())).thenReturn(List.of(resources));
+        when(applicationDocumentDao.listDocumentsWithContent("app-1", ApplicationDocument.DOC_TYPE_TABLE_DESIGN))
+                .thenReturn(List.of(
+                        document("doc-1", "订单库", "{\"managedBy\":\"resource-binding\",\"resourceId\":\"DB-1\",\"tables\":[]}"),
+                        document("doc-2", "报表库", "{\"resourceId\":\"DB-1\",\"tables\":[]}")));
+
+        manager.deleteApplicationResource("app-1", "DB-1", user("user-1"));
+
+        verify(applicationResourcesDao).deleteObjectById(anyMap());
+        verify(workspaceSyncManager).commitArtifact(eq("app-1"),
+                argThat(operation -> "delete".equals(operation.getKind()) && "doc-1".equals(operation.getRemoteId())), any());
+        verifyNoMoreInteractions(workspaceSyncManager);
+    }
+
+    @Test
+    void doesNotDeleteDocumentWhenUnbindingNonDatabaseResource() {
+        ApplicationResources resources = resources("app-1", null);
+        when(applicationResourcesDao.listObjectsByProperties(anyMap())).thenReturn(List.of(resources));
+
+        manager.deleteApplicationResource("app-1", "DICT-1", user("user-1"));
+
+        verify(applicationResourcesDao).deleteObjectById(anyMap());
+        verifyNoInteractions(workspaceSyncManager);
+    }
+
     private static ApplicationInfo application(String applicationId, String topUnit) {
         ApplicationInfo application = new ApplicationInfo();
         application.setApplicationId(applicationId);
@@ -86,6 +243,35 @@ class ApplicationResourcesManagerImplTest {
         resources.setAssociationType("W");
         resources.setTopUnit(topUnit);
         return resources;
+    }
+
+    private static ApplicationResources databaseResources(String applicationId, String resourceId) {
+        ApplicationResources resources = new ApplicationResources();
+        resources.setApplicationId(applicationId);
+        resources.setResourceId(resourceId);
+        resources.setResourceType(ApplicationResources.RES_TYPE_DATA_SERVICE);
+        resources.setAssociationType("W");
+        resources.setTopUnit("tenant-real");
+        return resources;
+    }
+
+    private static DataService dataService(String serviceId, String serviceName) {
+        DataService dataService = new DataService();
+        dataService.setServiceId(serviceId);
+        dataService.setServiceName(serviceName);
+        dataService.setServiceType(DataService.TYPE_DATABASE);
+        return dataService;
+    }
+
+    private static ApplicationDocument document(String docId, String docName, String docContent) {
+        ApplicationDocument document = new ApplicationDocument();
+        document.setDocId(docId);
+        document.setApplicationId("app-1");
+        document.setModuleId("app-1");
+        document.setDocType(ApplicationDocument.DOC_TYPE_TABLE_DESIGN);
+        document.setDocName(docName);
+        document.setDocContent(docContent);
+        return document;
     }
 
     private static UserInfo user(String userCode) {

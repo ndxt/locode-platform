@@ -1,9 +1,12 @@
+import { useEffect, useState } from 'react';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { CircleAlert, FileSliders } from 'lucide-react';
 import { FlowDeadlineField } from '../components/FlowDeadlineField';
 import { Field, SelectField } from '../components/FlowFields';
 import type { FlowValidationIssue } from '../types';
 
 interface FlowConfigPanelProps {
+  pluginContext?: PluginContext | undefined;
   attrs: Record<string, unknown>;
   attrsIssues: FlowValidationIssue[];
   attrsIssueMap: Record<string, string>;
@@ -34,11 +37,38 @@ function InspectorIssueList({ issues }: { issues: FlowValidationIssue[] }) {
 
 export function FlowConfigPanel({
   attrs,
+  pluginContext,
   attrsIssues,
   attrsIssueMap,
   onAttrsChange,
   hasDocument,
 }: FlowConfigPanelProps) {
+  const [modules, setModules] = useState<Array<{ value: string; label: string }>>([]);
+  const [moduleError, setModuleError] = useState('');
+  const backend = pluginContext?.backend;
+  useEffect(() => {
+    let active = true;
+    setModules([]);
+    setModuleError('');
+    if (backend?.request && backend.applicationId) {
+      void backend
+        .request<unknown>(`/app/module/list/${encodeURIComponent(backend.applicationId)}`)
+        .then((payload) => {
+          const rows = Array.isArray(payload) ? payload : (payload as { data?: unknown })?.data;
+          if (!Array.isArray(rows)) throw new Error('业务模块列表格式不正确');
+          if (active)
+            setModules(
+              rows.map((row) => ({ value: String(row.moduleId), label: String(row.moduleName) })),
+            );
+        })
+        .catch((error: unknown) => {
+          if (active) setModuleError(error instanceof Error ? error.message : '业务模块加载失败');
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [backend]);
   if (!hasDocument) {
     return (
       <div className="flow-inspector">
@@ -60,6 +90,13 @@ export function FlowConfigPanel({
       </div>
       <div className="flow-inspector__section">
         <InspectorIssueList issues={attrsIssues} />
+        {moduleError && <div role="alert">业务模块加载失败：{moduleError}</div>}
+        <SelectField
+          label="所属业务模块"
+          value={attrs.moduleId}
+          options={modules}
+          onChange={(value) => onAttrsChange({ moduleId: value })}
+        />
         <div className="flow-inspector__section-title">基础属性</div>
         <Field
           label="标签"

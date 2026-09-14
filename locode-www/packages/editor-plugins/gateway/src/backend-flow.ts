@@ -50,6 +50,7 @@ export interface BackendOptFlowDocument {
 }
 
 export interface BackendOptApiDraftLike {
+  moduleId?: string | undefined;
   optApiId?: string | undefined;
   optName?: string | undefined;
   optDesc?: string | undefined;
@@ -93,6 +94,7 @@ const FRONTEND_TO_BACKEND_KIND: Partial<Record<GatewayNodeKind, string>> = {
 };
 
 const BACKEND_TO_FRONTEND_KIND: Record<string, GatewayNodeKind> = {
+  htmlParse: 'htmlParse',
   results: 'end',
   cycle: 'loop-start',
   finishCycle: 'loop-end',
@@ -508,6 +510,7 @@ function extractDraftMeta(draft: BackendOptApiDraftLike): GatewayDocumentMeta {
       : undefined;
 
   return getGatewayDefaultMeta({
+    ...(typeof draft.moduleId === 'string' ? { moduleId: draft.moduleId } : {}),
     ...(taskType ? { taskType: taskType as GatewayTaskType } : {}),
     ...(typeof draft.routeUrl === 'string' ? { routeUrl: draft.routeUrl } : {}),
     ...(typeof draft.taskCron === 'string' ? { taskCron: draft.taskCron } : {}),

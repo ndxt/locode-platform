@@ -351,7 +351,7 @@ async function executeLocodeArtifactToolInternal(
   if (name === LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     if (!isRecord(parsed.draft)) throw new Error('draft is required.');
-    if (parsed.schemaVersion !== 2) throw new Error('schemaVersion is required.');
+    if (parsed.schemaVersion !== 2) throw new Error('schemaVersion must be 2.');
     return await service.validateApplicationMapProposal({
       schemaVersion: parsed.schemaVersion,
       draft: parsed.draft as unknown as import('@shenbi/application-map').ApplicationMapGraph,
@@ -366,7 +366,7 @@ async function executeLocodeArtifactToolInternal(
     if (typeof parsed.expectedRevision !== 'number') {
       throw new Error('expectedRevision is required.');
     }
-    if (parsed.schemaVersion !== 2) throw new Error('schemaVersion is required.');
+    if (parsed.schemaVersion !== 2) throw new Error('schemaVersion must be 2.');
     return await service.stageApplicationMapProposal({
       expectedRevision: parsed.expectedRevision,
       schemaVersion: parsed.schemaVersion,

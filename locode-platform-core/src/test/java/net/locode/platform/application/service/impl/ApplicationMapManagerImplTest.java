@@ -179,8 +179,8 @@ class ApplicationMapManagerImplTest {
      */
     private ApplicationDocument documentWithMap(JSONObject state) {
         ApplicationDocument document = new ApplicationDocument();
-        document.setDocId(ApplicationDocument.buildDocId(
-                "app-1", "app-1", ApplicationDocument.DOC_TYPE_APPLICATION_MAP, null));
+        document.setDocId(ApplicationDocument.buildSingletonDocId(
+                "app-1", ApplicationDocument.DOC_TYPE_APPLICATION_MAP));
         document.setApplicationId("app-1");
         document.setModuleId("app-1");
         document.setDocType(ApplicationDocument.DOC_TYPE_APPLICATION_MAP);

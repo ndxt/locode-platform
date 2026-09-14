@@ -11,11 +11,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.application.po.ModuleInfo;
-import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ApplicationResourcesManager;
-import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -48,12 +44,6 @@ public class TableDesignController extends BaseController {
 
     @Autowired
     private TranslateColumn translateColumn;
-
-    @Autowired
-    private ModuleManager moduleManager;
-
-    @Autowired
-    private ApplicationManager applicationManager;
 
     @Autowired
     private TableStructManager tableStructManager;
@@ -304,33 +294,6 @@ public class TableDesignController extends BaseController {
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("发布表结构：" + tableStruct.getTableName() + "(" + tableId + ")"));
         return tableStructManager.publishTable(tableStruct, currentUser);
-    }
-
-    @Operation(summary = "发布模块表结构", description = "发布模块下所有表结构")
-    @PostMapping("/publishModule/{moduleId}")
-    @WrapUpResponseBody
-    public ResponseData publishModuleTables(
-            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
-        if (moduleInfo == null) {
-            return ResponseData.makeErrorMessage(604,
-                    getI18nMessage("error.604.object_not_found", request, "ModuleInfo", moduleId));
-        }
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
-        if (applicationInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                I18nSupport.getMessage("error.604.application_not_found"));
-        }
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), moduleInfo.getApplicationId(), currentUser.getUserCode());
-        OperationLogCenter.log(OperationLog.create()
-            .module("tableDesign").method("publish")
-            .user(currentUser.getUserCode())
-            .topUnit(applicationInfo.getTopUnit())
-            .loginIp(WebOptUtils.getRequestAddr(request))
-            .content("发布模块表结构：" + moduleInfo.getModuleName()));
-        return tableStructManager.publishModuleTables(moduleInfo, currentUser);
     }
 
     @Operation(summary = "发布数据库表结构", description = "发布数据库下所有待发布表结构")

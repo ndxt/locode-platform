@@ -266,4 +266,6 @@ public interface ExchangeManager {
      */
     JSONArray exportFileList(String appId);
 
+    void importFlowContextDefines(String moduleId, JSONObject context);
+
 }

@@ -1,7 +1,7 @@
 import type { FileContent, FileType, FSNodeMetadata } from '@shenbi/editor-core';
 import { LocodeApiClient } from './client';
 
-export type WorkspaceSyncMode = 'v1' | 'v2';
+export type WorkspaceSyncMode = 'v2';
 
 export interface WorkspaceSyncManifestNode extends Record<string, unknown> {
   id: string;
@@ -120,7 +120,6 @@ export function fsNodeToWorkspaceManifestNode(
   node: FSNodeMetadata,
   remote: {
     remoteId?: string | undefined;
-    remoteModuleId?: string | undefined;
     nodeRevision?: string | undefined;
     contentRevision?: string | undefined;
   } = {},
@@ -131,11 +130,11 @@ export function fsNodeToWorkspaceManifestNode(
     name: node.name,
     parentId: node.parentId,
     ...(node.fileType ? { fileType: node.fileType } : {}),
+    ...(node.docType ? { docType: node.docType } : {}),
     ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
     createdAt: node.createdAt,
     updatedAt: node.updatedAt,
     ...(remote.remoteId ? { remoteId: remote.remoteId } : {}),
-    ...(remote.remoteModuleId ? { remoteModuleId: remote.remoteModuleId } : {}),
     ...(remote.nodeRevision ? { nodeRevision: remote.nodeRevision } : {}),
     ...(remote.contentRevision ? { contentRevision: remote.contentRevision } : {}),
   };
@@ -208,14 +207,6 @@ export class LocodeWorkspaceSyncClient {
       body: command,
       signal,
       timeoutMs: 60_000,
-    });
-  }
-
-  setMode(mode: WorkspaceSyncMode): Promise<WorkspaceSyncSnapshotResponse> {
-    return this.client.request(`/app/workspace/${encodeURIComponent(this.applicationId)}/mode`, {
-      method: 'POST',
-      body: { mode },
-      timeoutMs: 30_000,
     });
   }
 }

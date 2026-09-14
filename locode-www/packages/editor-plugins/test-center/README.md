@@ -19,3 +19,10 @@
 - `POST /ide/test-cases/draft/batch`
 
 后端不可用时，文件列表仍可展示，用例保存和执行区会禁用。
+
+## Statistics persistence
+
+Read the application statistics singleton through `GET /app/document/{applicationId}/testStats`.
+Save one target through `PUT /app/document/test-stats/{applicationId}/{targetId}` with the target
+statistics as the request body. The server locks and merges the target; clients must not replace the
+entire statistics document or store statistics in a business module's table design.

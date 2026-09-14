@@ -20,19 +20,19 @@ public class GitObjectVersion {
     @Schema(title = "应用ID", description = "所属应用的唯一标识", requiredMode = Schema.RequiredMode.REQUIRED)
     private String applicationId;
 
-    @Schema(title = "模块ID", description = "所属模块ID，用于构建Git文件路径。P/I/W类型必填；D/T类型可省略（objectId即moduleId）")
+    @Schema(title = "模块ID", description = "业务模块 ID，不参与 Git 文件定位")
     private String moduleId;
 
     @Schema(title = "对象类型", description = "P=页面, I=接口, W=工作流, D=需求文档, T=表结构设计",
             requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"P", "I", "W", "D", "T"})
     private String objectType;
 
-    @Schema(title = "对象ID", description = "pageId / optApiId / flowCode / moduleId（D和T类型时）",
+    @Schema(title = "对象ID", description = "pageId / optApiId / flowCode / docId",
             requiredMode = Schema.RequiredMode.REQUIRED)
     private String objectId;
 
     // ===== 文件路径（由上面字段推导，不需要前端传入） =====
-    @Schema(title = "Git文件路径", description = "相对于仓库根目录的文件路径，如 modules/M001/pages/P001.json")
+    @Schema(title = "Git文件路径", description = "相对于仓库根目录的文件路径，由对应提交的 artifact-index.json 定位")
     private String filePath;
 
     // ===== 版本元数据 =====
@@ -55,27 +55,4 @@ public class GitObjectVersion {
     @Schema(title = "版本内容", description = "文件内容JSON字符串 或者 markdown字符串，仅在查询详情时返回")
     private String content;
 
-    /**
-     * 根据对象类型、moduleId、objectId 推导 Git 仓库内的文件路径
-     */
-    public String resolveFilePath() {
-        if (moduleId == null || moduleId.isBlank()) {
-            if ("D".equals(objectType) || "T".equals(objectType)) {
-                return resolveFilePathWithModule(objectId);
-            }
-            throw new IllegalStateException("moduleId 不能为空");
-        }
-        return resolveFilePathWithModule(moduleId);
-    }
-
-    private String resolveFilePathWithModule(String mid) {
-        return switch (objectType) {
-            case "P" -> "modules/" + mid + "/pages/" + objectId + ".json";
-            case "I" -> "modules/" + mid + "/apis/" + objectId + ".json";
-            case "W" -> "modules/" + mid + "/flows/" + objectId + ".json";
-            case "D" -> "modules/" + mid + "/documents/requirement.md";
-            case "T" -> "modules/" + mid + "/documents/tableDesign.json";
-            default -> throw new IllegalArgumentException("不支持的对象类型: " + objectType);
-        };
-    }
 }

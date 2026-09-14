@@ -1,42 +1,42 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type React from 'react';
-import { IndexedDBFileSystemAdapter, type VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import { resolveAgentApiPath } from '@local/claude-code-agent-locode-bridge';
-import type { CodexMcpStatus } from '@shenbi/editor-ui';
+import { IndexedDBFileSystemAdapter, type VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import { readPersistedMcpActivitySequence } from '@shenbi/editor-plugin-mcp-activity';
+import type { CodexMcpStatus } from '@shenbi/editor-ui';
+import type React from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ActiveProjectConfig } from '../../../preview/src/constants';
 import {
   getOrCreateLocodeMcpStatusScope,
   regenerateLocodeMcpStatusScope,
 } from '../../../preview/src/locode/codex-mcp-setup';
-import { loadProjectList, upsertProjectInList } from '../../../preview/src/project-registry';
-import type { LocodeShellContext } from './context';
 import { LocodeLoginBackground } from '../../../preview/src/locode/LocodeLoginBackground';
 import { LocodeLoginDialog } from '../../../preview/src/locode/LocodeLoginDialog';
 import { LocodeRecoverDialog } from '../../../preview/src/locode/LocodeRecoverDialog';
 import { LocodeRegisterDialog } from '../../../preview/src/locode/LocodeRegisterDialog';
 import { LocodeSetPassDialog } from '../../../preview/src/locode/LocodeSetPassDialog';
-import { isPasswordExpiredError, useLocodeAuth } from './auth';
+import { loadProjectList, upsertProjectInList } from '../../../preview/src/project-registry';
+import type { LocodeApplicationListItem, LocodeTenantOption } from './application';
 import {
   createAndHydrateLocodeApplication,
-  ensureLocodeInternalModules,
   getLocodeApplicationDetail,
   getLocodePersonalAppSet,
   listLocodeApplications,
   listLocodeUserTenants,
   saveLocodePersonalAppSet,
 } from './application';
-import type { LocodeApplicationListItem, LocodeTenantOption } from './application';
-import { LocodeApiClient, resolveLocodeTenantRole, resolveLocodeApiPrefix } from './client';
-import { ensureLocodeProjectBootstrap } from './project-bootstrap';
-import { LocodeSyncedVfsAdapter } from './synced-vfs';
-import type { LocodeApplicationDetail } from './store';
+import { isPasswordExpiredError, useLocodeAuth } from './auth';
+import { LocodeApiClient, resolveLocodeApiPrefix, resolveLocodeTenantRole } from './client';
+import type { LocodeShellContext } from './context';
+import { draftDigestMigration } from './draft-digest';
 import type { LocodeExternalWorkspaceChange } from './external-workspace-change';
 import {
   createLocodeMcpActivityBatch,
   readRealtimeMcpActivities,
   type LocodeMcpActivityBatch,
 } from './mcp-realtime-activity';
+import { ensureLocodeProjectBootstrap } from './project-bootstrap';
+import type { LocodeApplicationDetail } from './store';
+import { LocodeSyncedVfsAdapter } from './synced-vfs';
 
 interface LocodeDialogOptions {
   closable?: boolean;
@@ -763,11 +763,13 @@ export function useLocodePreviewHost({
     const adapter = new LocodeSyncedVfsAdapter({
       applicationId: activeLocodeProjectId,
       client: locodeClient,
-      baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: workspaceScopeKey }),
+      baseVfs: new IndexedDBFileSystemAdapter({
+        scopeKey: workspaceScopeKey,
+        syncDigestMigration: draftDigestMigration,
+      }),
       getTopUnit: () => latestTopUnitRef.current,
       getUserCode: () => latestUserCodeRef.current,
       scopeKey: workspaceScopeKey,
-      workspaceSyncV2: true,
     });
     setWorkspaceVfsState({ key: workspaceVfsKey, adapter });
     return () => adapter.dispose();
@@ -1064,41 +1066,6 @@ export function useLocodePreviewHost({
     locodeClient,
     notifyWarning,
     resolvedApplicationId,
-  ]);
-
-  useEffect(() => {
-    if (auth.state.status !== 'authenticated' || !activeLocodeProjectId) {
-      return;
-    }
-    let cancelled = false;
-    void (async () => {
-      try {
-        await ensureLocodeInternalModules(locodeClient, {
-          applicationId: activeLocodeProjectId,
-          ...(resolvedTopUnit ? { topUnit: resolvedTopUnit } : {}),
-          ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
-          createTime: new Date().toISOString(),
-        });
-      } catch (error) {
-        if (!cancelled) {
-          notifyWarning(
-            error instanceof Error && error.message
-              ? `内部模块初始化失败：${error.message}`
-              : '内部模块初始化失败',
-          );
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    resolvedTopUnit,
-    auth.state.status,
-    auth.state.user?.userCode,
-    activeLocodeProjectId,
-    locodeClient,
-    notifyWarning,
   ]);
 
   useEffect(() => {

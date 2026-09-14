@@ -190,6 +190,7 @@ export function flowDocumentToBackendFormat(document: FlowDocumentSchema): Backe
 export function extractFlowAttrs(document: FlowDocumentSchema): BackendFlowAttrs {
   const attrs = document.attrs ?? {};
   return {
+    moduleId: typeof attrs.moduleId === 'string' ? attrs.moduleId : undefined,
     flowName: typeof attrs.flowName === 'string' ? attrs.flowName : undefined,
     flowTag: typeof attrs.flowTag === 'string' ? attrs.flowTag : undefined,
     flowDesc: typeof attrs.flowDesc === 'string' ? attrs.flowDesc : undefined,
@@ -318,6 +319,7 @@ export function backendFormatToFlowDocument(
     type: 'workflow-flow',
     attrs: {
       flowName,
+      ...(typeof data.moduleId === 'string' ? { moduleId: data.moduleId } : {}),
       ...(typeof data.flowTag === 'string' ? { flowTag: data.flowTag } : {}),
       ...(typeof data.timeLimit === 'string' ? { timeLimit: data.timeLimit } : {}),
       ...(typeof data.expireOpt === 'string' ? { expireOpt: data.expireOpt } : {}),

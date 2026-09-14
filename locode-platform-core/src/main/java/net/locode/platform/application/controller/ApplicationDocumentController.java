@@ -1,17 +1,18 @@
 package net.locode.platform.application.controller;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.dto.WorkspaceSyncOperation;
+import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.application.po.ApplicationDocument;
 import net.locode.platform.application.po.ApplicationInfo;
-import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationDocumentManager;
 import net.locode.platform.application.service.ApplicationManager;
-import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
@@ -36,7 +37,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
 
-@Tag(name = "应用设计文档接口", description = "应用/模块设计期文档（需求、ER设计、测试统计等）的统一读写")
+@Tag(name = "应用设计文档接口", description = "应用设计期文档（需求、ER设计、测试统计等）的统一读写")
 @Controller
 @RequestMapping("/app/document")
 public class ApplicationDocumentController extends BaseController {
@@ -45,12 +46,12 @@ public class ApplicationDocumentController extends BaseController {
     private ApplicationDocumentManager applicationDocumentManager;
 
     @Autowired
-    private ApplicationManager applicationManager;
+    private WorkspaceSyncManager workspaceSyncManager;
 
     @Autowired
-    private ModuleManager moduleManager;
+    private ApplicationManager applicationManager;
 
-    @Operation(summary = "列出应用设计文档", description = "返回应用下文档的摘要列表（不含文档内容），支持按模块/类型过滤")
+    @Operation(summary = "列出应用设计文档", description = "返回应用下文档的摘要列表（不含文档内容），支持按类型过滤")
     @GetMapping("/list/{applicationId}")
     @WrapUpResponseBody
     public List<ApplicationDocument> listDocuments(
@@ -91,60 +92,58 @@ public class ApplicationDocumentController extends BaseController {
         return readContent(applicationId, null, docType, docName);
     }
 
-    @Operation(summary = "读取模块级文档", description = "文档不存在返回 null")
-    @GetMapping("/{applicationId}/{moduleId}/{docType}")
+    @Operation(summary = "更新单个测试目标的统计", description = "锁定应用 testStats 文档并合并，保留其他目标统计")
+    @PutMapping("/test-stats/{applicationId}/{targetId}")
     @WrapUpResponseBody
-    public Object getModuleDocument(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
-            @Parameter(description = "文档类型", required = true) @PathVariable String docType,
-            @Parameter(description = "文档名称（无名默认文档省略）") @RequestParam(required = false) String docName,
-            HttpServletRequest request) {
+    public void updateTestStatistics(@PathVariable String applicationId, @PathVariable String targetId,
+            @RequestBody JSONObject statistics, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkModulePower(applicationId, moduleId, currentUser, false);
-        return readContent(applicationId, moduleId, docType, docName);
+        checkApplicationPower(applicationId, currentUser, true);
+        applicationDocumentManager.updateTestStatistics(applicationId, targetId, statistics, currentUser.getUserCode());
     }
 
-    @Operation(summary = "新增文档", description = "按元组身份（applicationId/moduleId/docType/docName）创建，已存在报 409")
+    @Operation(summary = "新增文档", description = "创建具有稳定 UUID 的文档")
     @PostMapping
     @WrapUpResponseBody
     public ApplicationDocument createDocument(
             @Parameter(description = "文档信息") @RequestBody(required = false) ApplicationDocument document,
+            @RequestParam(required = false) String parentId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         validateDocument(document);
+        assertOrdinaryDocument(document);
         checkApplicationPower(document.getApplicationId(), currentUser, true);
         validateContent(document.getDocType(), document.getDocContent());
-        ApplicationDocument created = applicationDocumentManager.createDocument(
-                document.getApplicationId(), document.getModuleId(), document.getDocType(),
-                document.getDocName(), document.getDocContent(), currentUser.getUserCode());
+        ApplicationDocument created = (ApplicationDocument) workspaceSyncManager.commitArtifact(
+                document.getApplicationId(), WorkspaceSyncOperation.document("create", document, parentId), currentUser);
         logOperation(created.getApplicationId(), "create", created, currentUser, request);
         return created;
     }
 
-    @Operation(summary = "修改文档", description = "docId 存在按 id 更新（不存在报 404），否则按元组身份 upsert")
+    @Operation(summary = "修改文档", description = "按稳定 docId 修改文档名称和内容")
     @PutMapping
     @WrapUpResponseBody
     public ApplicationDocument updateDocument(
             @Parameter(description = "文档信息") @RequestBody(required = false) ApplicationDocument document,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        validateDocument(document);
-        validateContent(document.getDocType(), document.getDocContent());
-        if (StringUtils.isNotBlank(document.getDocId())) {
-            ApplicationDocument existing = loadDocument(document.getDocId());
-            checkApplicationPower(existing.getApplicationId(), currentUser, true);
-            ApplicationDocument updated = applicationDocumentManager.updateDocumentByDocId(
-                    document.getDocId(), document.getDocContent(), currentUser.getUserCode());
-            logOperation(existing.getApplicationId(), "update", existing, currentUser, request);
-            return updated;
+        if (document == null || StringUtils.isBlank(document.getDocId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "修改文档必须指定 docId");
         }
-        checkApplicationPower(document.getApplicationId(), currentUser, true);
-        ApplicationDocument saved = applicationDocumentManager.saveDocument(
-                document.getApplicationId(), document.getModuleId(), document.getDocType(),
-                document.getDocName(), document.getDocContent(), currentUser.getUserCode());
-        logOperation(saved.getApplicationId(), "update", saved, currentUser, request);
-        return saved;
+        ApplicationDocument existing = loadDocument(document.getDocId());
+        assertOrdinaryDocument(existing);
+        if ((document.getApplicationId() != null && !existing.getApplicationId().equals(document.getApplicationId()))
+                || (document.getDocType() != null && !existing.getDocType().equals(document.getDocType()))) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能变更文档所属应用或类型");
+        }
+        checkApplicationPower(existing.getApplicationId(), currentUser, true);
+        validateContent(existing.getDocType(), document.getDocContent());
+        existing.setDocContent(document.getDocContent());
+        if (document.getDocName() != null) existing.setDocName(document.getDocName());
+        ApplicationDocument updated = (ApplicationDocument) workspaceSyncManager.commitArtifact(
+                existing.getApplicationId(), WorkspaceSyncOperation.document("update", existing, null), currentUser);
+        logOperation(existing.getApplicationId(), "update", existing, currentUser, request);
+        return updated;
     }
 
     @Operation(summary = "删除文档", description = "按 DOC_ID 删除，不存在则忽略")
@@ -156,9 +155,41 @@ public class ApplicationDocumentController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationDocument document = loadDocument(docId);
         checkApplicationPower(document.getApplicationId(), currentUser, true);
-        applicationDocumentManager.deleteDocument(docId);
+        assertOrdinaryDocument(document);
+        workspaceSyncManager.commitArtifact(document.getApplicationId(),
+                WorkspaceSyncOperation.document("delete", document, null), currentUser);
         logOperation(document.getApplicationId(), "delete", document, currentUser, request);
         return ResponseData.makeSuccessResponse();
+    }
+
+    @GetMapping("/recycle/{applicationId}")
+    @WrapUpResponseBody
+    @Operation(summary = "查询文档回收站")
+    public List<ApplicationDocument> listRecycle(@PathVariable String applicationId, HttpServletRequest request) {
+        checkApplicationPower(applicationId, SessionDataUtils.assertGetSessionUser(request), true);
+        return applicationDocumentManager.listDeletedDocuments(applicationId);
+    }
+
+    @PostMapping("/restore/{docId}")
+    @WrapUpResponseBody
+    @Operation(summary = "恢复文档")
+    public void restore(@PathVariable String docId, HttpServletRequest request) {
+        ApplicationDocument document = loadDocument(docId);
+        assertOrdinaryDocument(document);
+        checkApplicationPower(document.getApplicationId(), SessionDataUtils.assertGetSessionUser(request), true);
+        workspaceSyncManager.commitArtifact(document.getApplicationId(),
+                WorkspaceSyncOperation.document("restore", document, null), SessionDataUtils.assertGetSessionUser(request));
+    }
+
+    @DeleteMapping("/recycle/{docId}")
+    @WrapUpResponseBody
+    @Operation(summary = "彻底删除回收站文档")
+    public void deletePermanently(@PathVariable String docId, HttpServletRequest request) {
+        ApplicationDocument document = loadDocument(docId);
+        assertOrdinaryDocument(document);
+        checkApplicationPower(document.getApplicationId(), SessionDataUtils.assertGetSessionUser(request), true);
+        workspaceSyncManager.commitArtifact(document.getApplicationId(),
+                WorkspaceSyncOperation.document("purge", document, null), SessionDataUtils.assertGetSessionUser(request));
     }
 
     /**
@@ -174,6 +205,12 @@ public class ApplicationDocumentController extends BaseController {
     /**
      * 新增/修改的基础校验
      */
+    private void assertOrdinaryDocument(ApplicationDocument document) {
+        if (ApplicationDocument.isSingletonDocType(document.getDocType())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "系统文档须通过专用接口修改");
+        }
+    }
+
     private void validateDocument(ApplicationDocument document) {
         if (document == null || StringUtils.isBlank(document.getApplicationId())
                 || StringUtils.isBlank(document.getDocType())) {
@@ -216,16 +253,6 @@ public class ApplicationDocumentController extends BaseController {
         }
     }
 
-    private void checkModulePower(String applicationId, String moduleId,
-                                  UserInfo currentUser, boolean needWrite) {
-        ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
-        if (moduleInfo == null || !StringUtils.equals(applicationId, moduleInfo.getApplicationId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    I18nSupport.getMessage("error.604.module_not_found"));
-        }
-        checkApplicationPower(applicationId, currentUser, needWrite);
-    }
-
     private void logOperation(String applicationId, String method, ApplicationDocument document,
                               UserInfo currentUser, HttpServletRequest request) {
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
@@ -241,6 +268,6 @@ public class ApplicationDocumentController extends BaseController {
                 .loginIp(WebOptUtils.getRequestAddr(request))
                 .content(action + document.getDocType()
                         + (StringUtils.isNotBlank(document.getDocName()) ? "（" + document.getDocName() + "）" : "")
-                        + (document.isApplicationLevel() ? "（应用级）" : "（模块：" + document.getModuleId() + "）")));
+                        ));
     }
 }

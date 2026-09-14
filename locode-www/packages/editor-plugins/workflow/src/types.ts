@@ -238,6 +238,7 @@ export const FLOW_NODE_DEFINITION_BY_TYPE: Record<FlowNodeType, FlowNodeDefiniti
   );
 
 export interface FlowDocumentAttrs extends Record<string, unknown> {
+  moduleId?: string | undefined;
   flowName?: string | undefined;
   flowTag?: string | undefined;
   timeLimit?: string | undefined;
@@ -1172,6 +1173,7 @@ export interface BackendFlowDocument {
 }
 
 export interface BackendFlowAttrs {
+  moduleId?: string | undefined;
   flowName?: string | undefined;
   flowTag?: string | undefined;
   flowDesc?: string | undefined;

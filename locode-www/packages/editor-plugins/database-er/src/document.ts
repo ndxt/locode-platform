@@ -71,14 +71,14 @@ function normalizeLocodeResourceRef(
   const moduleId =
     typeof value.moduleId === 'string' && value.moduleId.trim() ? value.moduleId.trim() : undefined;
 
-  if (!applicationId || !serviceId || !moduleId) {
+  if (!applicationId || !serviceId) {
     return undefined;
   }
 
   return {
     applicationId,
     serviceId,
-    moduleId,
+    ...(moduleId ? { moduleId } : {}),
     ...(typeof value.serviceName === 'string' && value.serviceName.trim()
       ? { serviceName: value.serviceName.trim() }
       : {}),

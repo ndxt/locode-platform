@@ -50,6 +50,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
     users,
     menus,
     apiResources,
+    apiResourcesLoaded,
     dataScopeOptions,
     dataScopeOptionsError,
     menuRoleGrants,
@@ -231,42 +232,20 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
     [notifySuccess, notifyWarning, roles, runRoleCommand, selectedRoleId],
   );
 
-  const handleSaveMenuPermission = useCallback(
-    async (menuIds: string[]) => {
-      if (!selectedRole) {
-        return;
-      }
-      try {
-        await runRoleCommand(
-          PERMISSION_ROLE_COMMAND_IDS.saveMenuPermissions,
-          { roleId: selectedRole.id, menuIds },
-          () =>
-            executeSavePermissionRoleMenuPermissionsCommand({
-              roleId: selectedRole.id,
-              menuIds,
-            }),
-        );
-        notifySuccess(`已保存「${selectedRole.name}」菜单权限。`);
-      } catch (error) {
-        notifyWarning(getErrorMessage(error));
-      }
-    },
-    [notifySuccess, notifyWarning, runRoleCommand, selectedRole],
-  );
-
   const handleSaveApiDataPermission = useCallback(
-    async (apiIds: string[], nextScopes: PermissionRoleDataScope[]) => {
+    async (apiIds: string[], nextScopes: PermissionRoleDataScope[], menuIds: string[]) => {
       if (!selectedRole) {
         return;
       }
       try {
         await runRoleCommand(
           PERMISSION_ROLE_COMMAND_IDS.saveApiDataPermissions,
-          { roleId: selectedRole.id, apiIds, dataScopes: nextScopes },
+          { roleId: selectedRole.id, apiIds, dataScopes: nextScopes, menuIds },
           () =>
             executeSavePermissionRoleApiDataPermissionsCommand({
               roleId: selectedRole.id,
               apiIds,
+              menuIds,
               dataScopes: nextScopes,
             }),
         );
@@ -347,26 +326,15 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
                   ),
                 },
                 {
-                  key: 'menu',
-                  label: '菜单权限',
-                  children: selectedRole ? (
-                    <RoleMenuPermissionTab
-                      role={selectedRole}
-                      menus={displayMenus}
-                      grants={menuRoleGrants}
-                      onSave={handleSaveMenuPermission}
-                    />
-                  ) : (
-                    <div className="permission-menu-detail__empty">暂无角色配置。</div>
-                  ),
-                },
-                {
                   key: 'api-data',
-                  label: '接口数据权限',
+                  label: '功能与接口权限',
                   children: selectedRole ? (
                     <RoleApiDataPermissionTab
                       context={context}
                       role={selectedRole}
+                      menus={menus}
+                      menuRoleGrants={menuRoleGrants}
+                      apiResourcesLoaded={apiResourcesLoaded}
                       apiResources={apiResources}
                       apiGrants={apiGrants}
                       dataScopes={dataScopes}

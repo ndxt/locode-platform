@@ -64,7 +64,7 @@ public class PageDefineDao extends BaseDaoImpl<PageDefine, String> {
 
     public JSONObject getPcPageDefJson(String pageId){
         JSONObject jsonObject = DatabaseOptUtils.getObjectBySqlAsJson(this,
-                "select PAGE_DEFINITION, DATA_STRUCTURE from f_page_define where page_id = ?",
+                "select PAGE_DEFINITION, DATA_STRUCTURE from f_page_define where page_id = ? and IS_DELETED = 'F'",
                 new Object[]{pageId});
         if(jsonObject == null){
             return null;
@@ -77,7 +77,7 @@ public class PageDefineDao extends BaseDaoImpl<PageDefine, String> {
 
     public JSONObject getAppPageDefJson(String pageId){
         JSONObject jsonObject =  DatabaseOptUtils.getObjectBySqlAsJson(this,
-                "select PAGE_DEFINITION, APP_PAGE_DEFINITION, DATA_STRUCTURE from f_page_define where page_id = ?",
+                "select PAGE_DEFINITION, APP_PAGE_DEFINITION, DATA_STRUCTURE from f_page_define where page_id = ? and IS_DELETED = 'F'",
                 new Object[]{pageId});
         if(jsonObject == null){
             return null;

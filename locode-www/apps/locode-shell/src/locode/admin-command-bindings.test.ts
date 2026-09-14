@@ -226,6 +226,7 @@ describe('createLocodeAdminCommandBindings', () => {
     await addRolePower({
       roleCode: 'anonymous',
       optApiId: 'api-1',
+      powerType: 'A',
     });
 
     expect(request).toHaveBeenCalledWith('/sys/power/rolePower', {
@@ -234,6 +235,7 @@ describe('createLocodeAdminCommandBindings', () => {
       body: {
         roleCode: 'anonymous',
         optApiId: 'api-1',
+        powerType: 'A',
         topUnit: 'Txuy9xgj',
       },
     });
@@ -259,9 +261,10 @@ describe('createLocodeAdminCommandBindings', () => {
     await removeRolePower({
       roleCode: 'anonymous',
       optApiId: 'api-1',
+      powerType: 'A',
     });
 
-    expect(request).toHaveBeenCalledWith('/sys/power/rolePower/anonymous/api-1', {
+    expect(request).toHaveBeenCalledWith('/sys/power/rolePower/anonymous/A/api-1', {
       method: 'DELETE',
       query: { topUnit: 'Txuy9xgj' },
     });
@@ -283,7 +286,11 @@ describe('createLocodeAdminCommandBindings', () => {
       roleCode: 'reader role',
       applicationId: 'app/1',
       managedApiIds: ['api-1'],
-      powers: [{ optApiId: 'api-1', optScopeCodes: 'all' }],
+      managedModuleIds: ['module-1'],
+      powers: [
+        { powerType: 'A', optApiId: 'api-1', optScopeCodes: 'all' },
+        { powerType: 'M', optApiId: 'module-1', optScopeCodes: null },
+      ],
       expectedFingerprint: 'fingerprint-1',
     });
 
@@ -291,7 +298,11 @@ describe('createLocodeAdminCommandBindings', () => {
       method: 'PUT',
       body: {
         managedApiIds: ['api-1'],
-        powers: [{ optApiId: 'api-1', optScopeCodes: 'all' }],
+        managedModuleIds: ['module-1'],
+        powers: [
+          { powerType: 'A', optApiId: 'api-1', optScopeCodes: 'all' },
+          { powerType: 'M', optApiId: 'module-1', optScopeCodes: null },
+        ],
         expectedFingerprint: 'fingerprint-1',
       },
     });

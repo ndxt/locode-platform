@@ -1,3 +1,4 @@
+import { captureDebugValue } from './debug-capture';
 import type { ExpressionContext } from '@shenbi/schema';
 
 export type RuntimeActionScopeKind =
@@ -15,6 +16,7 @@ export interface RuntimeActionScope {
 }
 
 export interface RuntimeActionContextSnapshot {
+  __debugCapture?: { truncated: boolean; estimatedBytes: number };
   state: Record<string, any>;
   computed: Record<string, any>;
   ds: Record<string, any>;
@@ -38,6 +40,8 @@ export interface RuntimeActionMeta {
 }
 
 export interface RuntimeActionFrame {
+  estimatedBytes?: number;
+  executionGeneration?: unknown;
   executionId: string;
   scope: RuntimeActionScope;
   actionType: string;
@@ -67,6 +71,8 @@ export interface RuntimeActionPauseControl {
 }
 
 export interface RuntimeActionDebugController {
+  getGeneration?: (() => unknown) | undefined;
+  isCancelled?: (generation?: unknown) => boolean;
   beforeAction?: (
     frame: RuntimeActionFrame,
   ) => RuntimeActionPauseControl | void | Promise<RuntimeActionPauseControl | void>;
@@ -74,6 +80,7 @@ export interface RuntimeActionDebugController {
 }
 
 export interface RuntimeActionExecutionOptions {
+  generation?: unknown;
   executionId?: string;
   scope?: RuntimeActionScope;
   pathPrefix?: string;
@@ -84,24 +91,20 @@ export function createRuntimeActionExecutionId(): string {
   return `exec:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
 }
 
-function safeCloneRecord(input: unknown): Record<string, any> {
-  if (input == null) {
-    return {};
-  }
-  if (typeof input !== 'object') {
-    return { value: input };
-  }
-  try {
-    return JSON.parse(JSON.stringify(input)) as Record<string, any>;
-  } catch (_error) {
-    return { __unserializable: true };
-  }
-}
-
-export function createRuntimeActionContextSnapshot(ctx: ExpressionContext): RuntimeActionContextSnapshot {
+export function createRuntimeActionContextSnapshot(
+  ctx: ExpressionContext,
+): RuntimeActionContextSnapshot {
+  const captured = captureDebugValue({
+    state: ctx.state ?? {},
+    computed: ctx.computed ?? {},
+    ds: ctx.ds ?? {},
+  });
   return {
-    state: safeCloneRecord(ctx.state),
-    computed: safeCloneRecord(ctx.computed),
-    ds: safeCloneRecord(ctx.ds),
+    state: captured.value.state ?? {},
+    computed: captured.value.computed ?? {},
+    ds: captured.value.ds ?? {},
+    ...(captured.truncated
+      ? { __debugCapture: { truncated: true, estimatedBytes: captured.estimatedBytes } }
+      : {}),
   };
 }

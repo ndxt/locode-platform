@@ -7,7 +7,7 @@ import java.io.Serializable;
 import java.util.List;
 
 @Data
-@Schema(title = "角色接口数据权限同步请求")
+@Schema(title = "角色功能与接口权限同步请求")
 public class RoleApiPowerSyncRequest implements Serializable {
 
     private static final long serialVersionUID = 1L;
@@ -15,6 +15,9 @@ public class RoleApiPowerSyncRequest implements Serializable {
     @Schema(title = "前端当前可管理的接口 ID",
         description = "只替换此集合内的权限，菜单权限和集合外权限保持不变")
     private List<String> managedApiIds;
+
+    @Schema(title = "本次管理的模块 ID", description = "只替换此集合内的 M 权限；未加载或过滤的模块不受影响")
+    private List<String> managedModuleIds;
 
     @Schema(title = "同步后的接口权限")
     private List<RoleApiPowerItem> powers;

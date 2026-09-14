@@ -179,14 +179,16 @@ describe('permission role commands', () => {
       'admin.invoke',
       expect.objectContaining({
         action: 'removeRolePower',
-        params: { record: { roleCode: 'admin', optApiId: 'menu-ashow' } },
+        params: { record: { roleCode: 'admin', powerType: 'M', optApiId: 'menu-a' } },
       }),
     );
     expect(execute).toHaveBeenCalledWith(
       'admin.invoke',
       expect.objectContaining({
         action: 'addRolePower',
-        params: { record: { roleCode: 'admin', optApiId: 'menu-bshow', optScopeCodes: '' } },
+        params: {
+          record: { roleCode: 'admin', powerType: 'M', optApiId: 'menu-b', optScopeCodes: null },
+        },
       }),
     );
   });
@@ -199,8 +201,9 @@ describe('permission role commands', () => {
         applicationId: 'app-1',
         fingerprint: 'fingerprint-next',
         powers: [
-          { optApiId: 'api-new', optScopeCodes: 'all' },
-          { optApiId: 'api-changed', optScopeCodes: 'all' },
+          { powerType: 'A', optApiId: 'api-new', optScopeCodes: 'all' },
+          { powerType: 'A', optApiId: 'api-changed', optScopeCodes: 'all' },
+          { powerType: 'M', optApiId: 'menu-b', optScopeCodes: null },
         ],
       },
     });
@@ -249,6 +252,7 @@ describe('permission role commands', () => {
     await getCommand(PERMISSION_ROLE_COMMAND_IDS.saveApiDataPermissions).execute(context, {
       roleId: 'admin',
       apiIds: ['api-new', 'api-changed'],
+      menuIds: ['menu-b'],
       dataScopes: [
         { roleId: 'admin', apiId: 'api-new', mode: 'all', scopeCodes: [] },
         { roleId: 'admin', apiId: 'api-changed', mode: 'all', scopeCodes: [] },
@@ -265,8 +269,9 @@ describe('permission role commands', () => {
             applicationId: 'app-1',
             expectedFingerprint: 'fingerprint-current',
             powers: [
-              { optApiId: 'api-new', optScopeCodes: 'all' },
-              { optApiId: 'api-changed', optScopeCodes: 'all' },
+              { powerType: 'A', optApiId: 'api-new', optScopeCodes: 'all' },
+              { powerType: 'A', optApiId: 'api-changed', optScopeCodes: 'all' },
+              { powerType: 'M', optApiId: 'menu-b', optScopeCodes: null },
             ],
           }),
         },
@@ -288,8 +293,8 @@ describe('permission role commands', () => {
       data: {
         fingerprint: 'next',
         powers: [
-          { optApiId: 'api-scopes', optScopeCodes: 'scope-a,scope-b' },
-          { optApiId: 'api-none', optScopeCodes: null },
+          { powerType: 'A', optApiId: 'api-scopes', optScopeCodes: 'scope-a,scope-b' },
+          { powerType: 'A', optApiId: 'api-none', optScopeCodes: null },
         ],
       },
     });
@@ -340,8 +345,8 @@ describe('permission role commands', () => {
         params: {
           record: expect.objectContaining({
             powers: [
-              { optApiId: 'api-scopes', optScopeCodes: 'scope-a,scope-b' },
-              { optApiId: 'api-none', optScopeCodes: '' },
+              { powerType: 'A', optApiId: 'api-scopes', optScopeCodes: 'scope-a,scope-b' },
+              { powerType: 'A', optApiId: 'api-none', optScopeCodes: '' },
             ],
           }),
         },
@@ -399,13 +404,13 @@ describe('permission role commands', () => {
     const request = vi.fn().mockResolvedValue({
       roleCode: 'admin',
       fingerprint: 'fingerprint-recovered',
-      powers: [{ optApiId: 'api-1', optScopeCodes: '' }],
+      powers: [{ powerType: 'A', optApiId: 'api-1', optScopeCodes: '' }],
     });
     const execute = vi.fn().mockResolvedValue({
       ok: true,
       data: {
         fingerprint: 'fingerprint-next',
-        powers: [{ optApiId: 'api-1', optScopeCodes: 'all' }],
+        powers: [{ powerType: 'A', optApiId: 'api-1', optScopeCodes: 'all' }],
       },
     });
     const context = {
@@ -439,7 +444,7 @@ describe('permission role commands', () => {
         params: {
           record: expect.objectContaining({
             expectedFingerprint: 'fingerprint-recovered',
-            powers: [{ optApiId: 'api-1', optScopeCodes: 'all' }],
+            powers: [{ powerType: 'A', optApiId: 'api-1', optScopeCodes: 'all' }],
           }),
         },
       }),

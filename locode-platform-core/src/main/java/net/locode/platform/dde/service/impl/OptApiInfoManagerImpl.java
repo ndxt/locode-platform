@@ -6,7 +6,12 @@ import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.common.TreeNode;
+import net.locode.platform.application.service.ArtifactModuleResolver;
+import net.locode.platform.dde.dao.RolePowerDao;
+import net.locode.platform.dde.po.RolePower;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
@@ -37,6 +42,12 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
     @Autowired
     private RouteMetadata routeMetadata;
 
+    @Autowired
+    private ArtifactModuleResolver artifactModuleResolver;
+
+    @Autowired
+    private RolePowerDao rolePowerDao;
+
     @Override
     public OptApiInfo getOptApiInfo(String optApiId) {
         return optApiInfoDao.getObjectById(optApiId);
@@ -54,6 +65,7 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
 
     @Override
     public OptApiDraft createOptApiDraft(OptApiDraft apiDraft) {
+        apiDraft.setModuleId(artifactModuleResolver.resolveApiModule(apiDraft.getApplicationId(), apiDraft.getModuleId()));
         if (StringUtils.isBlank(apiDraft.getOptApiId())) {
             apiDraft.setOptApiId(UuidOpt.getUuidAsString22());
         }
@@ -75,6 +87,12 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
 
     @Override
     public OptApiDraft updateOptApiDraft(OptApiDraft apiDraft) {
+        OptApiDraft existing = optApiDraftDao.getObjectById(apiDraft.getOptApiId());
+        if (existing == null || !java.util.Objects.equals(existing.getApplicationId(), apiDraft.getApplicationId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "接口不存在或不属于当前应用");
+        }
+        String moduleId = StringUtils.isBlank(apiDraft.getModuleId()) ? existing.getModuleId() : apiDraft.getModuleId();
+        apiDraft.setModuleId(artifactModuleResolver.resolveApiModule(apiDraft.getApplicationId(), moduleId));
         apiDraft.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         optApiDraftDao.updateObject(apiDraft);
         return apiDraft;
@@ -104,8 +122,20 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
     public void deleteFromRecycleBin(String applicationId, List<String> optApiIds) {
         Map<String, Object> idMap = CollectionsOpt.createHashMap(
                 "applicationId", applicationId, "deleted", "T", "optApiId_in", optApiIds);
+        // 仅清理真正属于本应用且处于回收站的目标，不能按请求 ID 清理其他应用授权。
+        List<OptApiDraft> deletedDrafts = optApiDraftDao.listObjectsByProperties(idMap);
+        List<OptApiInfo> deletedApis = optApiInfoDao.listObjectsByProperties(idMap);
+        java.util.Set<String> removedIds = new java.util.HashSet<>();
+        if (deletedDrafts != null) deletedDrafts.forEach(api -> removedIds.add(api.getOptApiId()));
+        if (deletedApis != null) deletedApis.forEach(api -> removedIds.add(api.getOptApiId()));
         optApiInfoDao.deleteObjectsByProperties(idMap);
         optApiDraftDao.deleteObjectsByProperties(idMap);
+        removedIds.forEach(id -> {
+            if (optApiDraftDao.getObjectById(id) == null && optApiInfoDao.getObjectById(id) == null) {
+                rolePowerDao.deleteTargetPower(RolePower.POWER_TYPE_API, id);
+            }
+            SecurityMetadata.evictRolePowerCache(id);
+        });
         if(StringUtils.isNotBlank(applicationId)) {
             routeMetadata.rebuildMetadataTree(applicationId);
         }
@@ -116,6 +146,9 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         OptApiDraft apiDraft = optApiDraftDao.getObjectById(optApiId);
         if (apiDraft == null) {
             return null;
+        }
+        if (Boolean.TRUE.equals(apiDraft.isDeleted())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "接口已在回收站，请先恢复再发布");
         }
 
         // 检查是否已存在发布的API
@@ -158,6 +191,11 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
     @Override
     public List<OptApiDraft> listOptApiDrafts(Map<String, Object> filterMap, PageDesc pageDesc) {
         return optApiDraftDao.listObjectsByProperties(filterMap, pageDesc);
+    }
+
+    @Override
+    public JSONArray listPermissionInventory(String applicationId) {
+        return optApiDraftDao.listPermissionInventory(applicationId);
     }
 
     @Override

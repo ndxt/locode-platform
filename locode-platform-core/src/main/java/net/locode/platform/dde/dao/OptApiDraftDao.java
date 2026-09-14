@@ -1,11 +1,13 @@
 package net.locode.platform.dde.dao;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.JpaMetadata;
@@ -18,6 +20,23 @@ import java.util.List;
 
 @Repository
 public class OptApiDraftDao extends BaseDaoImpl<OptApiDraft, String> {
+
+    /** 权限清单覆盖整个应用：优先草稿，包含仅有发布版本的接口。 */
+    public JSONArray listPermissionInventory(String applicationId) {
+        JSONArray rows = DatabaseOptUtils.listObjectsBySqlAsJson(this,
+            "select d.OPT_API_ID as opt_api_id, d.OPT_NAME as opt_name, d.MODULE_ID as module_id, " +
+            "d.TASK_TYPE as task_type, d.ROUTE_URL as route_url, d.OPT_DESC as opt_desc, " +
+            "d.IS_DELETED as draft_deleted, p.IS_DELETED as published_deleted, p.MODULE_ID as published_module_id " +
+            "from F_OPT_API_DRAFT d left join F_OPT_API_INFO p on p.OPT_API_ID=d.OPT_API_ID " +
+            "and p.APPLICATION_ID=d.APPLICATION_ID where d.APPLICATION_ID=? " +
+            "and (coalesce(d.IS_DELETED,'F')='F' or p.IS_DELETED='F') " +
+            "union all select p.OPT_API_ID, p.OPT_NAME, p.MODULE_ID, p.TASK_TYPE, p.ROUTE_URL, " +
+            "p.OPT_DESC, null, p.IS_DELETED, p.MODULE_ID from F_OPT_API_INFO p " +
+            "where p.APPLICATION_ID=? and coalesce(p.IS_DELETED,'F')='F' " +
+            "and not exists (select 1 from F_OPT_API_DRAFT d where d.OPT_API_ID=p.OPT_API_ID) " +
+            "order by opt_api_id", new Object[]{applicationId, applicationId});
+        return rows == null ? new JSONArray() : rows;
+    }
 
     public String getApiIdByUrl(String appId, String taskType, String routeUrl) {
         String packetId = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
@@ -65,17 +84,16 @@ public class OptApiDraftDao extends BaseDaoImpl<OptApiDraft, String> {
                 new Object[]{moduleId});
     }
 
-    public String findSimilarApi(String applicationId, String moduleId, String sourceId, String optName) {
-        String apiId = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select OPT_API_ID from F_OPT_API_DRAFT where APPLICATION_ID = ? and SOURCE_ID = ?",
-                new Object[]{applicationId, sourceId}));
-        if(StringUtils.isNotBlank(apiId)){
-            return apiId;
-        }
-        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
-                "select OPT_API_ID from F_OPT_API_DRAFT where APPLICATION_ID = ? " +
-                        " and  MODULE_ID = ? and SOURCE_ID is null and OPT_NAME = ?",
-                new Object[]{applicationId, moduleId, optName}));
+    /** 导入按来源身份定位，名称和模块不参与对象匹配。 */
+    public String findApiBySourceId(String applicationId, String sourceId) {
+        if (StringUtils.isBlank(sourceId)) return null;
+        List<OptApiDraft> matches = listObjectsBySql(
+                "select * from F_OPT_API_DRAFT where APPLICATION_ID = ? and SOURCE_ID = ?",
+                new Object[]{applicationId, sourceId});
+        if (matches == null || matches.isEmpty()) return null;
+        if (matches.size() != 1) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "目标应用存在重复的工件来源 ID：" + sourceId);
+        if (Boolean.TRUE.equals(matches.get(0).isDeleted())) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "导入对象已在回收站，请先明确恢复或创建副本");
+        return matches.get(0).getOptApiId();
     }
 
     public String findApplicationId(String optApiId) {

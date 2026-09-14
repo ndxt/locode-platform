@@ -104,6 +104,11 @@ function graphV2(featureTitle = '查询数据') {
         id: 'application',
         kind: 'application' as const,
         title: '示例应用',
+        observed: {
+          fingerprint: 'app',
+          scannedAt: '2026-09-02T00:00:00.000Z',
+          metadata: { accessToken: 'must-not-leak', safe: 'visible' },
+        },
         descriptionMarkdown: '',
         position: { x: 0, y: 0 },
         syncStatus: 'in-sync' as const,
@@ -188,14 +193,14 @@ function jsonResponse(value: unknown, status = 200): Response {
 
 test('application map MCP tools enforce stage/commit boundaries, replay, soft baseline warnings and output sanitizing', async () => {
   let state = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     revision: 3,
-    draft: graph(),
+    draft: graphV2(),
     baseline: {
       version: 1,
       confirmedAt: '2026-08-10T00:00:00.000Z',
       confirmedBy: 'tester',
-      graph: graph(),
+      graph: graphV2(),
     },
   };
   let putCount = 0;
@@ -218,7 +223,7 @@ test('application map MCP tools enforce stage/commit boundaries, replay, soft ba
           putCount += 1;
           const body = JSON.parse(String(init?.body)) as {
             expectedRevision: number;
-            draft: ReturnType<typeof graph>;
+            draft: ReturnType<typeof graphV2>;
           };
           assert.equal(body.expectedRevision, state.revision);
           state = { ...state, revision: state.revision + 1, draft: body.draft };
@@ -241,32 +246,25 @@ test('application map MCP tools enforce stage/commit boundaries, replay, soft ba
     includeBaseline: true,
   })) as Record<string, unknown>;
   assert.equal((read.summary as Record<string, unknown>).revision, 3);
-  const readDraft = read.draft as ReturnType<typeof graph>;
+  const readDraft = read.draft as ReturnType<typeof graphV2>;
   assert.equal(readDraft.nodes.length, 1);
-  assert.equal('accessToken' in (readDraft.nodes[0]!.observed!.metadata ?? {}), false);
+  assert.equal(JSON.stringify(read).includes('must-not-leak'), false);
 
-  const folded = (await executeLocodeArtifactTool(
+  const full = (await executeLocodeArtifactTool(
     service,
     LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
     {},
-  )) as { draft: ReturnType<typeof graph> };
+  )) as { draft: ReturnType<typeof graphV2> };
   assert.equal(
-    folded.draft.nodes.some((node) => node.kind === 'api'),
-    false,
-  );
-  const expanded = (await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_GET_TOOL_NAME, {
-    includeApiNodes: true,
-  })) as { draft: ReturnType<typeof graph> };
-  assert.equal(
-    expanded.draft.nodes.some((node) => node.kind === 'api'),
+    full.draft.implementationResources.some((resource) => resource.kind === 'api'),
     true,
   );
 
-  const proposal = graph('已调整应用');
+  const proposal = graphV2('已调整应用');
   const validation = (await executeLocodeArtifactTool(
     service,
     LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME,
-    { schemaVersion: 1, expectedRevision: 3, draft: proposal },
+    { schemaVersion: 2, expectedRevision: 3, draft: proposal },
   )) as { ok: boolean; issues: Array<{ code: string; severity: string }> };
   assert.equal(validation.ok, true);
   assert.equal(
@@ -277,7 +275,7 @@ test('application map MCP tools enforce stage/commit boundaries, replay, soft ba
   );
 
   const staged = (await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME, {
-    schemaVersion: 1,
+    schemaVersion: 2,
     expectedRevision: 3,
     draft: proposal,
   })) as { stageId: string };
@@ -311,7 +309,7 @@ test('application map MCP tools enforce stage/commit boundaries, replay, soft ba
 });
 
 test('application map MCP commit rejects a stage after the server revision changes', async () => {
-  let state = { schemaVersion: 1 as const, revision: 1, draft: graph() };
+  let state = { schemaVersion: 2 as const, revision: 1, draft: graphV2() };
   const service = new LocodeArtifactService({
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
@@ -326,9 +324,9 @@ test('application map MCP commit rejects a stage after the server revision chang
     },
   });
   const staged = (await executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME, {
-    schemaVersion: 1,
+    schemaVersion: 2,
     expectedRevision: 1,
-    draft: graph('提案'),
+    draft: graphV2('提案'),
   })) as { stageId: string };
   state = { ...state, revision: 2 };
   await assert.rejects(
@@ -410,15 +408,14 @@ test('application map MCP v2 filters feature context and reports feature/resourc
   assert.equal(committed.state.schemaVersion, 2);
   assert.equal(committed.state.revision, 8);
 
-  const mixed = (await executeLocodeArtifactTool(
-    service,
-    LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME,
-    { schemaVersion: 1, expectedRevision: 8, draft: graph() },
-  )) as { ok: boolean; issues: Array<{ code: string }> };
-  assert.equal(mixed.ok, false);
-  assert.equal(
-    mixed.issues.some((item) => item.code === 'MAP_SCHEMA_VERSION_MISMATCH'),
-    true,
+  await assert.rejects(
+    () =>
+      executeLocodeArtifactTool(service, LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME, {
+        schemaVersion: 1,
+        expectedRevision: 8,
+        draft: graph(),
+      }),
+    /schemaVersion must be 2/,
   );
 });
 

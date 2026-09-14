@@ -117,6 +117,7 @@ export interface PreviewGitLabSyncAdapter {
 }
 
 export interface PreviewPluginFactoryContext {
+  gatewayHistoryStore?: import('@shenbi/editor-plugin-gateway').GatewayHistoryStore | undefined;
   appMode: AppMode;
   project: PreviewProjectState;
   workspace: PreviewWorkspaceState;

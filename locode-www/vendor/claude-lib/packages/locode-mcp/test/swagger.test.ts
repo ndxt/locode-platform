@@ -541,8 +541,14 @@ test('Locode swagger MCP tools read context and save extProps.swagger', async ()
     if (parsed.pathname.endsWith('/dde/info/draft')) {
       return jsonResponse({ code: 0, data: body });
     }
-    if (parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
-      return jsonResponse({ code: 0, data: { locodeIde: { fileTree: emptyFileTree() } } });
+    if (parsed.pathname.endsWith('/app/workspace/app1/snapshot')) {
+      return jsonResponse({
+        code: 0,
+        data: { mode: 'v2', revision: '0', fileTree: emptyFileTree() },
+      });
+    }
+    if (parsed.pathname.endsWith('/app/workspace/app1/commit')) {
+      return jsonResponse({ code: 0, data: { status: 'committed', revision: '1' } });
     }
     return jsonResponse({ code: 0, data: [] });
   };

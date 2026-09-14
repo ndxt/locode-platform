@@ -1,3 +1,4 @@
+import { getDebugFileGeneration, isDebugGenerationCurrent } from '@shenbi/editor-ui';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { useExecutionStore, useRuntimeLogStore, type GatewayDebugTarget } from '@shenbi/editor-ui';
@@ -25,7 +26,7 @@ import {
 } from '../backend-flow';
 import { inferGatewayInputSchema } from '../gateway-context';
 import type { GatewayHostAdapter } from '../gateway-host-adapter';
-import { useGatewayHistory } from '../hooks/useGatewayHistory';
+import { useGatewayHistory, type GatewayHistoryStore } from '../hooks/useGatewayHistory';
 
 function getDocumentSignature(document: GatewayDocumentSchema): string {
   return JSON.stringify(document);
@@ -78,6 +79,7 @@ function parseJsonValue(source: string): unknown {
 }
 
 export interface GatewayEditorProps {
+  historyStore?: GatewayHistoryStore | undefined;
   /** Document schema from .api.json (if existing file) */
   documentSchema?: GatewayDocumentSchema;
   pluginContext?: PluginContext | undefined;
@@ -94,6 +96,7 @@ export interface GatewayEditorProps {
 }
 
 export function GatewayEditor({
+  historyStore,
   documentSchema,
   pluginContext,
   onDirty,
@@ -120,6 +123,7 @@ export function GatewayEditor({
     stripGatewayViewport(applyGatewayMetaToDocument(documentSchema ?? fallbackDocument)),
     {
       cacheKey: hostAdapter?.fileId ?? documentSchema?.id,
+      store: historyStore,
     },
   );
 
@@ -195,6 +199,7 @@ export function GatewayEditor({
 
       executionStore.startExecution(debugTarget);
 
+      const debugGeneration = getDebugFileGeneration(activeLogFileId);
       void (async () => {
         try {
           const currentDocument = applyGatewayMetaToDocument(history.document);
@@ -254,6 +259,7 @@ export function GatewayEditor({
                 const runtime = createGatewayRuntime(currentDocument as any);
                 return runtime.execute(req as any, executionStore.runTargetNodeId || undefined);
               })();
+          if (!isDebugGenerationCurrent(activeLogFileId, debugGeneration)) return;
           executionStore.setExecutionResult(res as any, debugTarget);
           recordGatewayExecutionResult(activeLogFileId, res as any, {
             gatewayFileId: activeLogFileId,
@@ -274,6 +280,7 @@ export function GatewayEditor({
             logs: [],
             duration: 0,
           };
+          if (!isDebugGenerationCurrent(activeLogFileId, debugGeneration)) return;
           executionStore.setExecutionResult(errorResult as any, debugTarget);
           recordGatewayExecutionResult(activeLogFileId, errorResult as any, {
             gatewayFileId: activeLogFileId,

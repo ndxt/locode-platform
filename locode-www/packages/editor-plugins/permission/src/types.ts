@@ -77,6 +77,9 @@ export interface PermissionMenuRoleGrant {
 }
 
 export interface PermissionApiResource {
+  moduleId?: string;
+  draftDeleted?: boolean;
+  publishedModuleId?: string;
   id: string;
   group: string;
   name: string;

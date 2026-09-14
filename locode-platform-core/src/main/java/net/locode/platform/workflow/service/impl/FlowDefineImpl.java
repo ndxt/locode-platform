@@ -1,5 +1,7 @@
 package net.locode.platform.workflow.service.impl;
 
+import com.alibaba.fastjson2.JSON;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
@@ -237,6 +239,9 @@ public class FlowDefineImpl implements FlowDefine {
         if (flowDef == null) {
             return 0;
         }
+        if (Boolean.TRUE.equals(flowDef.isDeleted())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程已在回收站，请先恢复再发布");
+        }
         if (flowDef.getFlowJsonDesc()==null) {
             throw new ObjectException(I18nSupport.getMessage("workflow.611.flow_no_content"));
         }
@@ -373,22 +378,17 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    @Transactional
-    public String copyWorkFlow(FlowCopyCommand parameters) {
-        String flowCode = parameters.getFlowCode();
-        Integer version = parameters.getVersion() == null ? 0 : parameters.getVersion();
-        String flowName = parameters.getFlowName();
-        FlowInfo flowInfo = flowInfoDao.getFlowDefineById(flowCode, version);
-        if (null == flowInfo){
-            //入参有误
-            return null;
-        }
-        String sourceFlowCode = flowInfo.getFlowCode();
-        flowInfo.setFlowCode(UuidOpt.getUuidAsString32());
-        flowInfo.setFlowVersion(0);
-        flowInfo.setFlowName(flowName);
-        flowInfo.setSourceId(sourceFlowCode);
-        flowInfoDao.saveNewObject(flowInfo);
-        return flowInfo.getFlowCode();
+    public FlowInfo prepareFlowCopy(FlowCopyCommand parameters) {
+        int version = parameters.getVersion() == null ? 0 : parameters.getVersion();
+        FlowInfo source = flowInfoDao.getFlowDefineById(parameters.getFlowCode(), version);
+        if (source == null) return null;
+        FlowInfo copy = JSON.parseObject(JSON.toJSONString(source), FlowInfo.class);
+        copy.setFlowCode(null);
+        copy.setFlowVersion(0);
+        copy.setFlowName(parameters.getFlowName());
+        // 复制产生独立对象，不能继承离线导入的来源身份。
+        copy.setSourceId(null);
+        copy.setDeleted(false);
+        return copy;
     }
 }

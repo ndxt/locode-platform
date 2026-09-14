@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { IDBFactory, IDBRequest } from 'fake-indexeddb';
+import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
 import { IndexedDBFileSystemAdapter } from './indexeddb-fs';
 
 describe('IndexedDBFileSystemAdapter', () => {
   beforeEach(() => {
     vi.stubGlobal('IDBRequest', IDBRequest);
+    vi.stubGlobal('IDBKeyRange', IDBKeyRange);
     vi.stubGlobal('indexedDB', new IDBFactory());
   });
 
@@ -822,5 +823,57 @@ describe('IndexedDBFileSystemAdapter', () => {
     await expect(
       adapter.getFileSyncState('project-pending-delete', 'pending-delete-page'),
     ).resolves.toEqual(expect.objectContaining({ status: 'pending', localRevision: 1 }));
+  });
+
+  it('compacts sync digests in resumable batches without changing pending state', async () => {
+    const projectId = 'digest-resume';
+    const old = new IndexedDBFileSystemAdapter();
+    for (let i = 0; i < 250; i++) {
+      await old.putFileSyncState(projectId, {
+        fileId: String(i).padStart(5, '0'),
+        status: 'pending',
+        localRevision: 7,
+        updatedAt: 42,
+        lastSyncedDigest: '{"old":true}',
+        lastPublishedDigest: '{"old":false}',
+      });
+    }
+    old.dispose();
+    let calls = 0;
+    const interrupted = new IndexedDBFileSystemAdapter({
+      syncDigestMigration: {
+        version: 'test-v1',
+        normalize: (value) => {
+          if (++calls === 299) throw new Error('migration interrupted');
+          return value?.startsWith('{') ? `hashed:${value}` : value;
+        },
+      },
+    });
+    await expect(interrupted.initialize(projectId)).rejects.toThrow('migration interrupted');
+    interrupted.dispose();
+    calls = 0;
+    const resumed = new IndexedDBFileSystemAdapter({
+      syncDigestMigration: {
+        version: 'test-v1',
+        normalize: (value) => {
+          calls++;
+          return value?.startsWith('{') ? `hashed:${value}` : value;
+        },
+      },
+    });
+    await resumed.initialize(projectId);
+    expect(calls).toBe(300); // 150 remaining records, two digests each
+    const records = await resumed.listFileSyncStates(projectId);
+    expect(records).toHaveLength(250);
+    expect(
+      records.every(
+        (row) =>
+          row.status === 'pending' &&
+          row.localRevision === 7 &&
+          row.lastSyncedDigest === 'hashed:{"old":true}' &&
+          row.lastPublishedDigest === 'hashed:{"old":false}',
+      ),
+    ).toBe(true);
+    resumed.dispose();
   });
 });

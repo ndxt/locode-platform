@@ -45,6 +45,7 @@ function GatewayInspectorPropsContent({ context }: { context: InspectorTabRender
     return (
       <GatewayDocumentConfigPanel
         fileId={gatewayInspector.fileId}
+        pluginContext={context.environment?.pluginContext}
         meta={gatewayInspector.documentMeta}
         onChange={gatewayInspector.onDocumentMetaChange}
       />

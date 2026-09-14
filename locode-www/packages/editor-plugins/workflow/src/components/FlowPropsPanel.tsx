@@ -139,6 +139,7 @@ export function FlowPropsPanel({
       !inspectorState.selectedEdge &&
       !inspectorState.selectedStage ? (
         <FlowConfigPanel
+          pluginContext={pluginContext}
           attrs={attrs}
           attrsIssues={attrsIssues}
           attrsIssueMap={attrsIssueMap}

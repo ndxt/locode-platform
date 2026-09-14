@@ -1,7 +1,7 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Settings2 } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
-import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
+import type { EditorDiagnostic, PluginContext } from '@shenbi/editor-plugin-api';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
 import {
   COMPONENT_CONTRACT_V1_VERSION,
@@ -16,6 +16,7 @@ import { getGatewayDefaultMeta } from '../types';
 
 export interface GatewayDocumentConfigPanelProps {
   fileId?: string | undefined;
+  pluginContext?: PluginContext | undefined;
   meta?: GatewayDocumentMeta | undefined;
   onChange: (meta: GatewayDocumentMeta) => void;
 }
@@ -88,8 +89,9 @@ const gatewayRequestBodyTypeOptions = [
   enumOption('file', 'File'),
 ];
 
-function buildContract(meta: GatewayDocumentMeta): ComponentContract {
+function buildContract(meta: GatewayDocumentMeta, modules: ContractEnumOption[]): ComponentContract {
   const props: Record<string, ContractProp> = {
+    moduleId: { type: 'enum', enum: modules, default: meta.moduleId ?? '', description: '归属模块' },
     taskType: {
       type: 'enum',
       enum: gatewayTaskTypeOptions,
@@ -190,9 +192,26 @@ function buildContract(meta: GatewayDocumentMeta): ComponentContract {
 
 export function GatewayDocumentConfigPanel({
   fileId,
+  pluginContext,
   meta,
   onChange,
 }: GatewayDocumentConfigPanelProps) {
+  const [modules, setModules] = useState<ContractEnumOption[]>([enumOption('', '通用模块（默认）')]);
+  const [moduleError, setModuleError] = useState('');
+  useEffect(() => {
+    let active = true;
+    const backend = pluginContext?.backend;
+    if (!backend?.request || !backend.applicationId) return;
+    void backend.request<unknown>(`/app/module/list/${encodeURIComponent(backend.applicationId)}`).then((payload) => {
+      const rows = Array.isArray(payload) ? payload : (payload as { data?: unknown })?.data;
+      if (!Array.isArray(rows)) throw new Error('模块清单格式错误');
+      if (active) {
+        setModules([enumOption('', '通用模块（默认）'), ...rows.map((row) => enumOption(String(row.moduleId), String(row.moduleName)))]);
+        setModuleError('');
+      }
+    }).catch(() => { if (active) setModuleError('归属模块加载失败，请重新打开接口配置。'); });
+    return () => { active = false; };
+  }, [pluginContext]);
   const normalizedMeta = useMemo(() => normalizeMeta(meta), [meta]);
   const diagnosticsVersion = useDiagnosticStore((state) => (
     fileId ? (state.files[fileId]?.updatedAt ?? 0) : 0
@@ -202,7 +221,7 @@ export function GatewayDocumentConfigPanel({
     [diagnosticsVersion, fileId],
   );
   const fieldErrors = useMemo(() => buildMetaFieldErrors(diagnostics), [diagnostics]);
-  const contract = useMemo(() => buildContract(normalizedMeta), [normalizedMeta]);
+  const contract = useMemo(() => buildContract(normalizedMeta, modules), [normalizedMeta, modules]);
   const [fileIdCopied, setFileIdCopied] = useState(false);
   const handleCopyFileId = useCallback(async () => {
     if (!fileId || !navigator.clipboard?.writeText) {
@@ -224,6 +243,7 @@ export function GatewayDocumentConfigPanel({
 
   return (
     <div className="gateway-config-panel gateway-config-panel--inspector">
+      {moduleError && <p role="alert">{moduleError}</p>}
       <div className="gateway-config-panel__header">
         <div className="gateway-config-panel__title-row">
           <div

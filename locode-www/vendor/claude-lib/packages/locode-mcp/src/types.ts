@@ -1,4 +1,12 @@
-export type LocodeArtifactType = 'page' | 'mobile' | 'api' | 'flow' | 'react-page';
+export type LocodeArtifactType =
+  | 'page'
+  | 'mobile'
+  | 'api'
+  | 'flow'
+  | 'react-page'
+  | 'md'
+  | 'db'
+  | 'document';
 
 import type {
   ApplicationMapGraph,
@@ -149,6 +157,7 @@ export interface LocodeArtifactRef {
 }
 
 export interface LocodeArtifactInput {
+  docType?: string;
   fileType: LocodeArtifactType;
   content?: Record<string, unknown>;
   source?: string;
@@ -184,7 +193,7 @@ export interface LocodeStageResult extends LocodeArtifactValidationResult {
     fileType: LocodeArtifactType;
     fileId: string;
     name: string;
-    moduleId: string;
+    moduleId?: string;
     operation: 'create' | 'update';
     path?: string;
   }>;
@@ -200,7 +209,7 @@ export interface LocodeCommitResult {
     fileId: string;
     fileType: LocodeArtifactType;
     name: string;
-    moduleId: string;
+    moduleId?: string;
     operation: 'create' | 'update';
     result: unknown;
     published: boolean;
@@ -268,7 +277,6 @@ export interface LocodeMenuOperationPreview {
     menuIds: string[];
     pageIds: string[];
     apiIds: string[];
-    hiddenApiIds: string[];
   };
 }
 

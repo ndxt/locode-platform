@@ -144,17 +144,28 @@ export interface DatabaseResourceListItem extends DatabaseResourceSummary {
   draftFileId?: string;
 }
 
-export interface DatabaseResourceReferenceItem extends DatabaseResourceSummary {
-  databaseTypeLabel: string;
-  resolvedDbtype?: BackendDatabaseType;
-  host: string;
-  port: string;
-  instanceName: string;
-  fullJdbc?: string;
-}
-
 export interface DatabaseResourceListResult {
   resources: DatabaseResourceListItem[];
+  canCreate: boolean;
+  disabledReason?: string;
+}
+
+export interface DatabaseTableDesignDocumentItem {
+  docId: string;
+  docName: string;
+  moduleId: string;
+  /** 文档关联的数据库资源 ID（docContent.resourceId） */
+  resourceId?: string;
+  /** 关联资源在本地已打开的草稿文件 */
+  draftFileId?: string;
+  /** 关联的绑定资源（含 draftFileId），供打开/编辑连接使用 */
+  resource?: DatabaseResourceListItem;
+  lastUpdator?: string;
+  lastUpdateTime?: string;
+}
+
+export interface DatabaseTableDesignDocumentListResult {
+  documents: DatabaseTableDesignDocumentItem[];
   canCreate: boolean;
   disabledReason?: string;
 }
@@ -162,7 +173,8 @@ export interface DatabaseResourceListResult {
 export interface LocodeDatabaseResourceDocumentRef {
   applicationId: string;
   serviceId: string;
-  moduleId: string;
+  /** @deprecated 资源模块机制已退役，仅旧本地草稿中可能残留 */
+  moduleId?: string;
   serviceName?: string;
 }
 
@@ -177,31 +189,6 @@ export interface DatabaseResourceCreateInput {
 
 export interface DatabaseResourceUpdateInput extends DatabaseResourceCreateInput {
   serviceId: string;
-}
-
-export interface DatabaseResourceReferenceListResult {
-  resources: DatabaseResourceSummary[];
-  canBind: boolean;
-  disabledReason?: string;
-}
-
-export interface DatabaseResourceBindInput {
-  resource: DatabaseResourceSummary;
-  openTab?: boolean;
-}
-
-export interface DatabaseResourceBatchBindFailure {
-  resource: DatabaseResourceSummary;
-  message: string;
-}
-
-export interface DatabaseResourceBatchBindResult {
-  successes: DatabaseResourceSummary[];
-  failures: DatabaseResourceBatchBindFailure[];
-}
-
-export interface DatabaseResourceUnbindInput {
-  resourceId: string;
 }
 
 export interface DatabaseERDocument {

@@ -15,6 +15,7 @@ export type FileType =
   | 'dict'
   | 'menu'
   | 'md'
+  | 'document'
   | 'react-page'
   | 'react-page-module';
 
@@ -27,6 +28,7 @@ export const FILE_TYPE_EXTENSIONS: Record<FileType, string> = {
   dict: '.dict.json',
   menu: '.menu.json',
   md: '.md',
+  document: '.document.json',
   'react-page': '.page.tsx',
   'react-page-module': '.tsx',
 };
@@ -44,10 +46,13 @@ export function isPageSchemaFileType(
 // ---------------------------------------------------------------------------
 
 export interface FSNodeMetadata {
+  /** Presentation label, independent of filename/path. */
+  displayName?: string | undefined;
   id: string;
   name: string;
   type: 'file' | 'directory';
   fileType?: FileType | undefined;
+  docType?: string | undefined;
   parentId: string | null;
   path: string;
   createdAt: number;
@@ -69,6 +74,7 @@ export interface FSTreeNode {
   name: string;
   type: 'file' | 'directory';
   fileType?: FileType | undefined;
+  docType?: string | undefined;
   path: string;
   updatedAt?: number | undefined;
   hasSwaggerDoc?: boolean | undefined;

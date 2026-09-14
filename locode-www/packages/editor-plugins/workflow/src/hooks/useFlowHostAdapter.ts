@@ -1,9 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { loadFlowModuleContext } from '../flow/flow-context-data';
 import type {
   FlowHostContext,
+  FlowHostCommandId,
+  FlowHostCommandMap,
   FlowOrganize,
   FlowRole,
   FlowStage,
@@ -12,6 +15,18 @@ import type {
 } from '../types';
 
 export function useFlowHostAdapter(pluginContext?: PluginContext) {
+  const inspector = useFlowInspectorState();
+  const document = usePublishedFlowDocument(inspector.fileId);
+  const activeModuleId = document?.attrs?.moduleId;
+  const activeModuleRef = useRef(activeModuleId);
+  activeModuleRef.current = activeModuleId;
+  const executeModuleCommand = useCallback(
+    <TCommandId extends FlowHostCommandId>(
+      commandId: TCommandId,
+      payload: FlowHostCommandMap[TCommandId]['payload'],
+    ) => executeFlowHostCommand(pluginContext, commandId, payload, activeModuleId ?? ''),
+    [pluginContext, activeModuleId],
+  );
   const [moduleContext, setModuleContext] = useState<FlowHostContext>({});
   const [loadingMap, setLoadingMap] = useState<Record<SectionKey, boolean>>({
     variables: false,
@@ -26,21 +41,31 @@ export function useFlowHostAdapter(pluginContext?: PluginContext) {
       setModuleContext({ disabledReason: '当前宿主未提供流程管理命令能力' });
       return undefined;
     }
-    const nextContext = await loadFlowModuleContext(pluginContext);
+    const nextContext = await loadFlowModuleContext(pluginContext, {
+      moduleId: activeModuleId ?? '',
+    });
+    if (activeModuleRef.current !== activeModuleId) return undefined;
     if (!nextContext) {
       setModuleContext({ disabledReason: '当前宿主未提供流程管理命令能力' });
       return undefined;
     }
     setModuleContext(nextContext);
     return nextContext;
-  }, [pluginContext]);
+  }, [pluginContext, activeModuleId]);
 
   useEffect(() => {
+    let active = true;
+    setModuleContext({});
+    setError(undefined);
     void refreshModuleContext().catch((err) => {
+      if (!active) return;
       const nextError = err instanceof Error ? err : new Error(String(err));
       setError(nextError);
       setModuleContext({ disabledReason: nextError.message });
     });
+    return () => {
+      active = false;
+    };
   }, [refreshModuleContext]);
 
   const withLoading = useCallback(
@@ -62,158 +87,142 @@ export function useFlowHostAdapter(pluginContext?: PluginContext) {
 
   const listVariables = useCallback(() => {
     return withLoading('variables', async () => {
-      return await executeFlowHostCommand(
-        pluginContext,
-        FLOW_HOST_COMMAND_IDS.listVariables,
-        undefined,
-      );
+      return await executeModuleCommand(FLOW_HOST_COMMAND_IDS.listVariables, undefined);
     });
-  }, [pluginContext, withLoading]);
+  }, [executeModuleCommand, withLoading]);
 
   const createVariable = useCallback(
     (input: Omit<FlowVariable, 'moduleId'>) => {
       return withLoading('variables', async () => {
-        await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.createVariable, input);
+        await executeModuleCommand(FLOW_HOST_COMMAND_IDS.createVariable, input);
       });
     },
-    [pluginContext, withLoading],
+    [executeModuleCommand, withLoading],
   );
 
   const updateVariable = useCallback(
     (input: Omit<FlowVariable, 'moduleId'>) => {
       return withLoading('variables', async () => {
-        await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.updateVariable, input);
+        await executeModuleCommand(FLOW_HOST_COMMAND_IDS.updateVariable, input);
       });
     },
-    [pluginContext, withLoading],
+    [executeModuleCommand, withLoading],
   );
 
   const deleteVariable = useCallback(
     (varName: string) => {
       return withLoading('variables', async () => {
-        await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.deleteVariable, {
+        await executeModuleCommand(FLOW_HOST_COMMAND_IDS.deleteVariable, {
           code: varName,
         });
       });
     },
-    [pluginContext, withLoading],
+    [executeModuleCommand, withLoading],
   );
 
   const listStages = useCallback(() => {
     return withLoading('stages', async () => {
-      return await executeFlowHostCommand(
-        pluginContext,
-        FLOW_HOST_COMMAND_IDS.listStages,
-        undefined,
-      );
+      return await executeModuleCommand(FLOW_HOST_COMMAND_IDS.listStages, undefined);
     });
-  }, [pluginContext, withLoading]);
+  }, [executeModuleCommand, withLoading]);
 
   const createStage = useCallback(
     (input: Omit<FlowStage, 'moduleId'>) => {
       return withLoading('stages', async () => {
-        await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.createStage, input);
+        await executeModuleCommand(FLOW_HOST_COMMAND_IDS.createStage, input);
       });
     },
-    [pluginContext, withLoading],
+    [executeModuleCommand, withLoading],
   );
 
   const updateStage = useCallback(
     (input: Omit<FlowStage, 'moduleId'>) => {
       return withLoading('stages', async () => {
-        await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.updateStage, input);
+        await executeModuleCommand(FLOW_HOST_COMMAND_IDS.updateStage, input);
       });
     },
-    [pluginContext, withLoading],
+    [executeModuleCommand, withLoading],
   );
 
   const deleteStage = useCallback(
     (stageCode: string) => {
       return withLoading('stages', async () => {
-        await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.deleteStage, {
+        await executeModuleCommand(FLOW_HOST_COMMAND_IDS.deleteStage, {
           code: stageCode,
         });
       });
     },
-    [pluginContext, withLoading],
+    [executeModuleCommand, withLoading],
   );
 
   const listRoles = useCallback(() => {
     return withLoading('roles', async () => {
-      return await executeFlowHostCommand(
-        pluginContext,
-        FLOW_HOST_COMMAND_IDS.listRoles,
-        undefined,
-      );
+      return await executeModuleCommand(FLOW_HOST_COMMAND_IDS.listRoles, undefined);
     });
-  }, [pluginContext, withLoading]);
+  }, [executeModuleCommand, withLoading]);
 
   const createRole = useCallback(
     (input: Omit<FlowRole, 'moduleId'>) => {
       return withLoading('roles', async () => {
-        await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.createRole, input);
+        await executeModuleCommand(FLOW_HOST_COMMAND_IDS.createRole, input);
       });
     },
-    [pluginContext, withLoading],
+    [executeModuleCommand, withLoading],
   );
 
   const updateRole = useCallback(
     (input: Omit<FlowRole, 'moduleId'>) => {
       return withLoading('roles', async () => {
-        await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.updateRole, input);
+        await executeModuleCommand(FLOW_HOST_COMMAND_IDS.updateRole, input);
       });
     },
-    [pluginContext, withLoading],
+    [executeModuleCommand, withLoading],
   );
 
   const deleteRole = useCallback(
     (roleCode: string) => {
       return withLoading('roles', async () => {
-        await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.deleteRole, {
+        await executeModuleCommand(FLOW_HOST_COMMAND_IDS.deleteRole, {
           code: roleCode,
         });
       });
     },
-    [pluginContext, withLoading],
+    [executeModuleCommand, withLoading],
   );
 
   const listOrganizes = useCallback(() => {
     return withLoading('organizes', async () => {
-      return await executeFlowHostCommand(
-        pluginContext,
-        FLOW_HOST_COMMAND_IDS.listOrganizes,
-        undefined,
-      );
+      return await executeModuleCommand(FLOW_HOST_COMMAND_IDS.listOrganizes, undefined);
     });
-  }, [pluginContext, withLoading]);
+  }, [executeModuleCommand, withLoading]);
 
   const createOrganize = useCallback(
     (input: Omit<FlowOrganize, 'moduleId'>) => {
       return withLoading('organizes', async () => {
-        await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.createOrganize, input);
+        await executeModuleCommand(FLOW_HOST_COMMAND_IDS.createOrganize, input);
       });
     },
-    [pluginContext, withLoading],
+    [executeModuleCommand, withLoading],
   );
 
   const updateOrganize = useCallback(
     (input: Omit<FlowOrganize, 'moduleId'>) => {
       return withLoading('organizes', async () => {
-        await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.updateOrganize, input);
+        await executeModuleCommand(FLOW_HOST_COMMAND_IDS.updateOrganize, input);
       });
     },
-    [pluginContext, withLoading],
+    [executeModuleCommand, withLoading],
   );
 
   const deleteOrganize = useCallback(
     (roleCode: string) => {
       return withLoading('organizes', async () => {
-        await executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.deleteOrganize, {
+        await executeModuleCommand(FLOW_HOST_COMMAND_IDS.deleteOrganize, {
           code: roleCode,
         });
       });
     },
-    [pluginContext, withLoading],
+    [executeModuleCommand, withLoading],
   );
 
   return {

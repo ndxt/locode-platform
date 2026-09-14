@@ -328,6 +328,13 @@ function createTwoApplicationRuntime(
         });
       }
       onBackendPath?.(parsed.pathname);
+      const workspaceMatch = parsed.pathname.match(/\/app\/workspace\/(app-[ab])\/snapshot$/);
+      if (workspaceMatch)
+        return jsonResponse({
+          mode: 'v2',
+          revision: '0',
+          fileTree: { version: 1, applicationId: workspaceMatch[1], nodes: [], tombstones: [] },
+        });
       if (parsed.pathname.endsWith('/sys/user/listTenant')) {
         return jsonResponse([{ topUnit: 'tenant-1', tenantName: '租户一' }]);
       }

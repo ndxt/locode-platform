@@ -3,9 +3,13 @@ package net.locode.platform.application.service;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.dto.WorkspaceSyncCommitCommand;
+import net.locode.platform.application.dto.WorkspaceSyncOperation;
 import net.locode.platform.system.po.UserInfo;
 
 public interface WorkspaceSyncManager {
+    /** 服务端领域入口：锁定当前目录后创建、更新、删除、恢复或彻底删除单个工件。 */
+    Object commitArtifact(String applicationId, WorkspaceSyncOperation operation, UserInfo currentUser);
+
     JSONObject getSnapshot(String applicationId);
 
     JSONObject getChanges(String applicationId, String sinceRevision);
@@ -14,15 +18,7 @@ public interface WorkspaceSyncManager {
 
     JSONObject commit(String applicationId, WorkspaceSyncCommitCommand command, UserInfo currentUser);
 
-    JSONObject setMode(String applicationId, String mode, UserInfo currentUser);
+    /** 仅供离线导入在同一事务内提交完整目录和全部草稿，不暴露为 HTTP 接口。 */
+    JSONObject commitArchive(String applicationId, WorkspaceSyncCommitCommand command, UserInfo currentUser);
 
-    /**
-     * 读取文件树清单（v1 同步路径）
-     */
-    JSONObject getFileTree(String applicationId);
-
-    /**
-     * v1 模式文件树整体回写；v2 模式拒绝（须走 commit）
-     */
-    JSONObject updateFileTree(String applicationId, JSONObject manifest, UserInfo currentUser);
 }

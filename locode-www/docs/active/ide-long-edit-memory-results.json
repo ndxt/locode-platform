@@ -1,0 +1,247 @@
+{
+  "fixture": "isolated real modules; sampled peak is a lower bound, not a full IDE/production OOM reproduction",
+  "baselineRevision": "cf9ffede9",
+  "browser": "149.0.7827.55",
+  "results": [
+    {
+      "revision": "before",
+      "kind": "close",
+      "count": 100,
+      "durationMs": 145,
+      "baselineHeap": 5807272,
+      "sampledPeakHeap": 17937552,
+      "retainedHeap": 19118884,
+      "releasedHeap": 5954592,
+      "dom": {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 16
+      },
+      "stats": {
+        "tabs": 0,
+        "sessions": 100,
+        "contentReads": 100
+      }
+    },
+    {
+      "revision": "before",
+      "kind": "close",
+      "count": 1000,
+      "durationMs": 845,
+      "baselineHeap": 5807272,
+      "sampledPeakHeap": 144548032,
+      "retainedHeap": 137647788,
+      "releasedHeap": 6035976,
+      "dom": {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 16
+      },
+      "stats": {
+        "tabs": 0,
+        "sessions": 1000,
+        "contentReads": 1000
+      }
+    },
+    {
+      "revision": "before",
+      "kind": "edit",
+      "count": 1000,
+      "durationMs": 337,
+      "baselineHeap": 5807272,
+      "sampledPeakHeap": 32996228,
+      "retainedHeap": 29739756,
+      "releasedHeap": 5902008,
+      "dom": {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 16
+      },
+      "stats": {
+        "history": 50,
+        "siblingShared": false,
+        "pageBytes": 416418
+      }
+    },
+    {
+      "revision": "before",
+      "kind": "debug",
+      "count": 500,
+      "durationMs": 568,
+      "baselineHeap": 5807272,
+      "sampledPeakHeap": 160230424,
+      "retainedHeap": 138681084,
+      "releasedHeap": 5910960,
+      "dom": {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 16
+      },
+      "stats": {
+        "count": 500,
+        "estimatedBytes": 0,
+        "truncated": false
+      }
+    },
+    {
+      "revision": "before",
+      "kind": "outbox",
+      "count": 100,
+      "durationMs": 337,
+      "baselineHeap": 5836860,
+      "sampledPeakHeap": 99007544,
+      "retainedHeap": 5901144,
+      "releasedHeap": 5903056,
+      "dom": {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 21
+      },
+      "stats": {
+        "count": 100,
+        "fullRecordReads": 20,
+        "listContainsPayload": true
+      }
+    },
+    {
+      "revision": "before",
+      "kind": "outbox",
+      "count": 1000,
+      "durationMs": 2936,
+      "baselineHeap": 5919524,
+      "sampledPeakHeap": 866928864,
+      "retainedHeap": 5981336,
+      "releasedHeap": 5983248,
+      "dom": {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 21
+      },
+      "stats": {
+        "count": 1000,
+        "fullRecordReads": 20,
+        "listContainsPayload": true
+      }
+    },
+    {
+      "revision": "after",
+      "kind": "close",
+      "count": 100,
+      "durationMs": 46,
+      "baselineHeap": 6773780,
+      "sampledPeakHeap": 7422364,
+      "retainedHeap": 6933064,
+      "releasedHeap": 6928296,
+      "dom": {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 16
+      },
+      "stats": {
+        "tabs": 0,
+        "sessions": 0,
+        "contentReads": 100
+      }
+    },
+    {
+      "revision": "after",
+      "kind": "close",
+      "count": 1000,
+      "durationMs": 421,
+      "baselineHeap": 6749328,
+      "sampledPeakHeap": 13416088,
+      "retainedHeap": 7058208,
+      "releasedHeap": 6987560,
+      "dom": {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 16
+      },
+      "stats": {
+        "tabs": 0,
+        "sessions": 0,
+        "contentReads": 1000
+      }
+    },
+    {
+      "revision": "after",
+      "kind": "edit",
+      "count": 1000,
+      "durationMs": 262,
+      "baselineHeap": 6749528,
+      "sampledPeakHeap": 7562724,
+      "retainedHeap": 7491920,
+      "releasedHeap": 6857780,
+      "dom": {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 16
+      },
+      "stats": {
+        "history": 50,
+        "siblingShared": true,
+        "pageBytes": 416418
+      }
+    },
+    {
+      "revision": "after",
+      "kind": "debug",
+      "count": 500,
+      "durationMs": 292,
+      "baselineHeap": 6749580,
+      "sampledPeakHeap": 51363740,
+      "retainedHeap": 15403892,
+      "releasedHeap": 6887556,
+      "dom": {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 16
+      },
+      "stats": {
+        "count": 136,
+        "estimatedBytes": 8371072,
+        "truncated": true
+      }
+    },
+    {
+      "revision": "after",
+      "kind": "outbox",
+      "count": 100,
+      "durationMs": 21,
+      "baselineHeap": 6792628,
+      "sampledPeakHeap": 6792628,
+      "retainedHeap": 6850896,
+      "releasedHeap": 6858576,
+      "dom": {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 21
+      },
+      "stats": {
+        "count": 100,
+        "fullRecordReads": 0,
+        "listContainsPayload": false
+      }
+    },
+    {
+      "revision": "after",
+      "kind": "outbox",
+      "count": 1000,
+      "durationMs": 135,
+      "baselineHeap": 6870976,
+      "sampledPeakHeap": 9268568,
+      "retainedHeap": 6932608,
+      "releasedHeap": 6940288,
+      "dom": {
+        "documents": 1,
+        "nodes": 7,
+        "jsEventListeners": 21
+      },
+      "stats": {
+        "count": 1000,
+        "fullRecordReads": 0,
+        "listContainsPayload": false
+      }
+    }
+  ]
+}

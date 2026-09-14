@@ -1,8 +1,10 @@
-import { useMemo, useRef } from 'react';
+import { GatewayHistoryStore } from '@shenbi/editor-plugin-gateway';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   createWorkspaceFilesHostAdapter,
   type FilesHostAdapter,
   useDiagnosticStore,
+  connectDebugWorkspace,
 } from '@shenbi/editor-ui';
 import { type VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import { createLocodeDictionaryAdminHostAdapter } from '../features/admin/dictionary-admin-host';
@@ -40,6 +42,7 @@ import type {
 } from '../preview-types';
 
 interface UsePreviewPluginsOptions {
+  workspaceProjectId?: string | undefined;
   appMode: import('../preview-types').AppMode;
   previewT: (...args: any[]) => string;
   filesT: (...args: any[]) => string;
@@ -77,6 +80,7 @@ function createRefProxy<T extends object>(ref: { current: T }): T {
 }
 
 export function usePreviewPlugins({
+  workspaceProjectId,
   appMode,
   previewT,
   filesT,
@@ -107,6 +111,55 @@ export function usePreviewPlugins({
   const workspaceProxy = useMemo(() => createRefProxy(workspaceRef), []);
   const canvasProxy = useMemo(() => createRefProxy(canvasRef), []);
   const projectProxy = useMemo(() => createRefProxy(projectRef), []);
+
+  const gatewayHistoryStore = useMemo(
+    () =>
+      new GatewayHistoryStore(
+        () =>
+          new Set(
+            workspaceRef.current.tabManager
+              .getTabs()
+              .filter((tab) => tab.kind === 'file')
+              .map((tab) => tab.fileId),
+          ),
+      ),
+    [workspaceProjectId, vfs, locode?.topUnit, locode?.userCode],
+  );
+  useEffect(
+    () =>
+      gatewayHistoryStore.connect((callback) =>
+        workspaceRef.current.tabManager.subscribe(callback),
+      ),
+    [gatewayHistoryStore],
+  );
+
+  // Keep configuration identity when returning to a workspace; execution data is cleared on exit.
+  const debugScopes = useRef(new Map<string, object>());
+  const debugScope = useMemo(() => {
+    const key = JSON.stringify([appMode, workspaceProjectId, locode?.topUnit, locode?.userCode]);
+    let scope = debugScopes.current.get(key);
+    if (!scope) {
+      scope = {};
+      debugScopes.current.set(key, scope);
+    }
+    return scope;
+  }, [appMode, workspaceProjectId, vfs, locode?.topUnit, locode?.userCode]);
+  useLayoutEffect(
+    () =>
+      connectDebugWorkspace(
+        debugScope,
+        () =>
+          new Set(
+            workspaceRef.current.tabManager
+              .getTabs()
+              .filter((tab) => tab.kind === 'file')
+              .map((tab) => tab.fileId),
+          ),
+        (callback) => workspaceRef.current.tabManager.subscribe(callback),
+        appMode === 'shell',
+      ),
+    [debugScope, appMode],
+  );
 
   const diagnosticFiles = useDiagnosticStore((state) => state.files);
   const problemCountByFileId = useMemo(() => {
@@ -212,6 +265,7 @@ export function usePreviewPlugins({
   return useMemo(() => {
     const context = {
       appMode,
+      gatewayHistoryStore,
       project: projectProxy,
       workspace: workspaceProxy,
       workspaceEvents,
@@ -243,6 +297,7 @@ export function usePreviewPlugins({
 
     return resolvePreviewPlugins(context as any);
   }, [
+    gatewayHistoryStore,
     appMode,
     executeAppCommand,
     filesT,

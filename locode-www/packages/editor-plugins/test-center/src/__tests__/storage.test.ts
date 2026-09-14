@@ -297,7 +297,7 @@ describe('embedded test case storage', () => {
       if (path === '/app/document/app-1/testStats' && requestOptions?.method !== 'PUT') {
         return testStatsDoc;
       }
-      if (path === '/app/document' && requestOptions?.method === 'PUT') {
+      if (path === '/app/document/test-stats/app-1/api-1' && requestOptions?.method === 'PUT') {
         return requestOptions.body ?? {};
       }
       throw new Error(`Unexpected request: ${path}`);
@@ -318,33 +318,17 @@ describe('embedded test case storage', () => {
     ).resolves.toBe(true);
 
     expect(backendRequest).toHaveBeenNthCalledWith(1, '/app/document/app-1/testStats', undefined);
-    expect(backendRequest).toHaveBeenNthCalledWith(2, '/app/document', {
+    expect(backendRequest).toHaveBeenNthCalledWith(2, '/app/document/test-stats/app-1/api-1', {
       method: 'PUT',
       body: expect.objectContaining({
-        applicationId: 'app-1',
-        docType: 'testStats',
-        docContent: expect.any(String),
+        targetFileType: 'api',
+        total: 7,
+        passed: 6,
+        targetExtension: 'preserved',
       }),
     });
-    const putBody = backendRequest.mock.calls[1]?.[1] as { body?: { docContent?: string } };
-    expect(JSON.parse(String(putBody.body?.docContent))).toEqual(
-      expect.objectContaining({
-        version: 1,
-        statsByTargetId: expect.objectContaining({
-          'api-1': expect.objectContaining({
-            targetFileType: 'api',
-            total: 7,
-            passed: 6,
-            targetExtension: 'preserved',
-          }),
-          'page-2': {
-            targetFileType: 'page',
-            total: 4,
-            customField: 'untouched',
-          },
-        }),
-      }),
-    );
+    const putBody = backendRequest.mock.calls[1]?.[1] as { body?: Record<string, unknown> };
+    expect(putBody.body).not.toHaveProperty('statsByTargetId');
   });
 
   it('does not PUT test case stats when the fresh testStats document read fails', async () => {
