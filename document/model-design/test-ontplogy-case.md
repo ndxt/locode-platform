@@ -540,6 +540,8 @@ GF-05/06 使用隔离验收副本新增“领用用途”：出库申请单的�
 
 ### GF-05/06 隔离资源（2026-09-14）
 
+08:23补记：审批页与流程版本2已发布，真实页面通过/驳回闭环均已验收；以下资源段中的早期“办理UI另验”进展详见[本次运行验证](./acceptance/ontology-p3-runtime-results.md#0823-实际页面业务闭环)。
+
 用途变更使用模块 `Mq37gdbdS4-vEr7jxWFGBw`，目录 `/出库申请/GF-05-06需求变更`（节点 `2c1c610319c64a588e76cd54ad4d911a`）。模型 `a3db79f0f83b4ae99163cb354d858302` 的当前已批准修订为3；评审 `1269af66-fbc2-4c5e-8c84-ddae02ace28e`，内容哈希 `de1447851846aa0cf516d2ec5a912dff83ec80692c4c8ff3ee98dd096eb3228f`。每次继续生成仍须重新读取当前评审，不能仅信任本文记录。
 
 基线需求副本 `d6967bb322804e0191a229a4d29c2c25`、用途变更需求副本 `031ed6f822a94a4b95bd7bf8edb9e1a4` 与各自原件正文一致，模型来源在本模块内重新绑定。新增业务信息仅为 `outboundRequest.purpose` 及其用户确认溯源；原动作仍允许暂不绑定实现。该设计批准不代表生成或业务验收已完成。
@@ -571,3 +573,16 @@ node document/model-design/scripts/ontology-purpose-save-acceptance.mjs
 自审业务守卫专项：`node document/model-design/scripts/ontology-purpose-self-review-acceptance.mjs`。已真实验证通过/驳回均拒绝自审（701而非角色403），单据和任务未变。脚本创建专用待审核单据，管理员只临时变更该单据的申请人以隔离业务分支，finally 恢复并核对；不改角色、定义或发布状态。每轮保留新增待办及时间戳报告。报告 `locode-platform-core/target/ontology-purpose-self-review-latest.json` 必须同时检查 passed 和 ownerRestored；失败后先核对恢复记录再重跑。
 
 P3审批详情只读验收（2026-09-14恢复网络后7项通过）：`node document/model-design/scripts/ontology-purpose-review-detail-acceptance.mjs`。目标API为`77d4ab11d98e`，本轮已完成生成、独立检查、发布和审批人授权；真实结果见[运行验证](./acceptance/ontology-p3-runtime-results.md)。后续重跑须先确认API发布状态和角色权限。读取上述自审专项成功且已恢复的最新待审核记录，检查UserB详情与明细、申请人/无权限用户拒绝、异单据任务拒绝、缺任务拒绝及伪造身份无效，调用前后核对单据/流程节点不变。不创建或修改业务数据，不发布或改权限。输出`ontology-purpose-review-detail-latest.json`及时间戳报告；若原待办已结束，应重新准备隔离fixture后执行。
+
+### 真实页面闭环复测（2026-09-14 08:23）
+
+审批页`8828ec67f847`及流程`de59e0c34e0e`版本2已发布，替换旧只读办理模板的绑定。以下通过、驳回路径均已实测成功，覆盖用途增量；详细证据见[运行验证](./acceptance/ontology-p3-runtime-results.md)。
+
+1. 按本文testLogin方式分别登录UserA和UserB，使用独立浏览器上下文，避免混用身份。在运行中的应用门户`http://localhost:8890/`操作，远程访问用该服务的主机地址。
+2. UserA打开`/#/app/TestOnt01/page/fc040a37e8cb4aefb608d44444731470?unit=Toftxj8v`；填写取货人、唯一的`AI_TEST`领用用途、部门，新增明细，手填产品/规格及1.25升，点击保存。记录保存响应requestId，勿因等待超时重复保存。
+3. 打开`/#/app/TestOnt01/page/c5dc1dc94ea745eaa3cea0383e7184c0?unit=Toftxj8v`，起日取申请当天，止日取次日，点击查询；找到对应用途，点击提交审核后，在确认弹窗点击提交。记录flowInstId，确认新实例使用版本2。
+4. 读取该实例真实活动review任务。使用平台任务页面映射传入objectKey=requestId、nodeInstId及标准流程上下文，UserB打开`/#/app/TestOnt01/page/8828ec67f847`的相应任务链接；切勿复用另一单据的nodeInstId。本轮通过平台`extractNodePageBinding/buildTaskContextQuery`构造实际入口，门户待办列表点击导航仍需另验。
+5. 核对用途、明细、数量/单位；打开通过或驳回确认框，确认前无办理请求，确认后相应API恰好一次。结果提示与详情状态一致，按钮关闭。UserA再次查询，应显示相应终态且没有提交按钮；通过仅表示审核通过，不扣库存。
+6. 用另一笔新申请验证相反分支。管理员独立回读业务和流程：通过为approved/C，驳回为rejected/F，办理节点均C且办理人为UserB。不要将已结束任务重新用于pending详情测试；历史详情与超过200条明细尚未验收。
+
+服务启动方式继续使用[平台通用测试环境](../platform/测试环境信息.md)。本节只维护本体用例入口和断言，不复制服务密钥或通用配置。

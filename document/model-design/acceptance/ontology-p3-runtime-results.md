@@ -32,7 +32,7 @@ Max/kimi/k3通过真实 `mcp__locode_page__delegate` 调用页面writer（`agent
 
 另注入一次受控HTTP500验证失败提示和loading结束；解除注入后再次调用真实后台，恢复显示4行。失败样本是测试注入，不冒称真实后台故障。证据：`p3-query-repair-readback.json`、`p3-repair-repaired-interaction.json`、`p3-repaired-error.json`。
 
-## 后续
+## 审批页生成过程（历史）
 
 已有页面writer开始生成审批办理页草稿，尚未取得实际办理UI通过证据。继续核对平台任务参数、页面绑定、流程新版本与新实例，再验证通过/驳回及查询回写。不得把详情接口通过当成完整UI闭环完成。
 
@@ -54,4 +54,23 @@ Max/kimi/k3通过真实 `mcp__locode_page__delegate` 调用页面writer（`agent
 - 注入受控详情HTTP500时，通过按钮禁用。
 - 解除注入，点击“重新加载”可从真实后台恢复详情及办理能力。
 
-此处复用旧待办但未办理，仍保留其pending状态。证据：`p3-review-page-readback.json`、`p3-review-page-published.json`、`p3-review-live-initial.json`、`p3-review-live-checks.json`。后续正在修改既有流程的页面绑定，尚未发布新流程版本或创建新实例；完整通过/驳回UI闭环仍未完成。
+此处复用旧待办但未办理，仍保留其pending状态。证据：`p3-review-page-readback.json`、`p3-review-page-published.json`、`p3-review-live-initial.json`、`p3-review-live-checks.json`。以下补记后续实际办理结果。
+
+## 08:23 实际页面业务闭环
+
+用户确认：通过神笔对话补充信息、指导及局部修正，属于可接受的交互生成方式。本轮业务页面由神笔生成和修改；Codex没有以手写页面JSON替代生成。原始对照失败继续保留，交互生成可用与模型相对收益已证明是两个结论。
+
+流程 `de59e0c34e0e` 已发布版本2。独立比较原稿和提交后全文，唯一变化为review节点的页面绑定：`optCode=8828ec67f847`，objectKey取flowOptId，保留原办理规则、UserB角色及节点/连线。真实任务的nodeInstId由平台标准映射传入。首次Agent误提议在根目录新建流程已拒绝；改为既有路径Edit后实际草稿已保存，父级后续遇到MODEL_STREAM_NETWORK_ERROR，不能称其整段编排成功。发布依据是独立回读、差异核对和真实新实例结果。证据：`p3-flow-before-binding.json`、`p3-flow-after-binding.json`、`p3-flow-published.json`。
+
+先以API新建并提交两笔单据、UserB页面分别通过和驳回，数据库/流程及申请人查询均正确；但发现审批页详情仍显示“待审核”。通过神笔对话委派既有页面writer局部修正：按response.state更新结果及detail状态，保留三个API和任务参数。提交后独立检查并重新发布；以下使用全新单据复验，未拿已结束记录重复办理。
+
+| 路径 | 申请ID | 流程实例 | 核验结果 |
+| --- | --- | --- | --- |
+| 页面录入→查询→确认提交→UserB确认通过→申请人查询 | `ce3b5862a22046a98c73934f39f1d06c` | `c604691379d04f588547ebd1267c4033` | 通过；业务approved，流程C，办理节点C/agree |
+| 页面录入→查询→确认提交→UserB确认驳回→申请人查询 | `054487a583444b7085975584ceb8abae` | `b6ffeb96731741a19a394b60934e264b` | 通过；业务rejected，流程F，办理节点C/reject |
+
+两笔均真实testLogin，在8890应用门户操作；手填产品/规格、数量1.25升、独立领用用途。流程版本均为2，办理人均为Uscubjwi。审批确认前没有写请求，确认后相应审批API仅一次请求；成功后办理按钮消失，详情不再显示待审核。UserA查询显示对应终态且无提交按钮，通过文案明确“未出库”。无库存扣减或FIFO扩展。测试中补正了带图标查询按钮的定位及提交确认弹窗步骤，属于测试脚本修正，未据此改业务代码。
+
+办理页通过读取真实任务并调用平台`extractNodePageBinding/buildTaskContextQuery`构造链接后打开；尚未验证用户从门户待办列表点击进入这一导航步骤。已结束任务的详情API仍按pending守卫拒绝读取，不能将完成页当作历史详情页重开。旧只读专项的pending单据保持不变。
+
+本地证据位于`locode-platform-core/target/`：`p3-form-saved.json`、`p3-form-submitted.json`、`p3-full-ui-result.json`、`p3-full-ui-query.json`；驳回对应`p3-reject-form-saved.json`、`p3-reject-form-submitted.json`、`p3-reject-full-ui-result.json`、`p3-reject-full-ui-query.json`。早期两笔的证据为`p3-business-ui.json`及`p3-applicant-query-retry.json`。target不入库且clean会删除；本节保留关键ID和断言，复测步骤见专用测试环境。P3仍须完成收益复核与集中业务确认；200条明细边界尚未验收。
