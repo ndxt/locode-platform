@@ -834,6 +834,40 @@ describe('FileExplorer', () => {
     expectSelected('dir-1', false);
   });
 
+  it('将右键菜单挂在页面顶层并避让窗口右下边界', () => {
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    const measure = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function () {
+        if (this.dataset.testid === 'file-context-menu') {
+          return {
+            x: 0,
+            y: 0,
+            left: 0,
+            top: 0,
+            right: 200,
+            bottom: 240,
+            width: 200,
+            height: 240,
+            toJSON: () => ({}),
+          };
+        }
+        return original.call(this);
+      });
+    try {
+      renderExplorer();
+      fireEvent.contextMenu(getNodeRow('dir-1'), {
+        clientX: window.innerWidth - 2,
+        clientY: window.innerHeight - 2,
+      });
+      const menu = screen.getByTestId('file-context-menu');
+      expect(menu.parentElement).toBe(document.body);
+      expect(menu.style.left).toBe(`${window.innerWidth - 208}px`);
+      expect(menu.style.top).toBe(`${window.innerHeight - 248}px`);
+    } finally {
+      measure.mockRestore();
+    }
+  });
   it('右键已选节点会保留 selection，并显示批量复制/移动/删除菜单', async () => {
     renderExplorer({
       tree: multiSelectTree,
