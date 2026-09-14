@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LocodeShellContext } from './context';
 import {
   LocodeApiClient,
+  LOCODE_USER_PROFILE_UPDATED_EVENT,
   clearLocodeAuthCache,
   clearLocodeAutoLoginCredential,
   clearLocodeBootstrapAuth,
@@ -628,6 +629,20 @@ export function useLocodeAuth(
     }
     void refreshSession();
   }, [enabled, refreshSession]);
+
+  useEffect(() => {
+    if (!enabled || state.status !== 'authenticated' || !state.user || !state.loginInfo) return;
+    const handleProfileUpdated = (event: Event) => {
+      const profile = (event as CustomEvent<unknown>).detail;
+      if (!isRecord(profile) || profile.userCode !== state.user?.userCode) return;
+      const user = normalizeUser(profile);
+      if (JSON.stringify(user) === JSON.stringify(state.user)) return;
+      persistAuthenticatedSession(user, state.loginInfo!);
+      setState({ status: 'authenticated', user, loginInfo: state.loginInfo! });
+    };
+    window.addEventListener(LOCODE_USER_PROFILE_UPDATED_EVENT, handleProfileUpdated);
+    return () => window.removeEventListener(LOCODE_USER_PROFILE_UPDATED_EVENT, handleProfileUpdated);
+  }, [enabled, state]);
 
   const loadLdapDirectories = useCallback(async () => {
     setLdapDirectoriesLoading(true);

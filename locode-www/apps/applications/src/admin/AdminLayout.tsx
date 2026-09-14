@@ -16,7 +16,6 @@ import {
   DownOutlined,
   KeyOutlined,
   LogoutOutlined,
-  UserOutlined,
 } from '@ant-design/icons';
 import {
   Avatar,
@@ -609,11 +608,9 @@ export function AdminHeader({
         <div className="admin-header-right">
           <Dropdown menu={{ items: userDropdownItems }} placement="bottomRight" trigger={['click']}>
             <div className="admin-user-trigger">
-              {avatarUrl ? (
-                <Avatar size={30} src={avatarUrl} />
-              ) : (
-                <Avatar icon={<UserOutlined />} size={30} style={{ background: primaryColor }} />
-              )}
+              <Avatar size={30} src={avatarUrl} style={{ background: primaryColor }}>
+                {Array.from(user.displayName?.trim() || '?')[0]}
+              </Avatar>
               <span className="admin-user-name">{user.displayName}</span>
               <DownOutlined style={{ fontSize: 11, color: '#9ca3af' }} />
             </div>
