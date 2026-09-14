@@ -1250,8 +1250,8 @@ export function AdminApplicationView({
                       <div
                         key={application.applicationId || application.appName}
                         className={`admin-app-card${application.applicationId === selectedId
-                            ? ' admin-app-card--selected'
-                            : ''
+                          ? ' admin-app-card--selected'
+                          : ''
                           }`}
                         onClick={() => setSelectedId(application.applicationId)}
                       >
@@ -1259,8 +1259,8 @@ export function AdminApplicationView({
                           <div className="admin-app-card__main">
                             <div
                               className={`admin-app-card__banner${application.logoPreviewUrl
-                                  ? ''
-                                  : ' admin-app-card__banner--fallback'
+                                ? ''
+                                : ' admin-app-card__banner--fallback'
                                 }`}
                             >
                               <img
@@ -1507,7 +1507,6 @@ export function AdminApplicationView({
     <section className="admin-page admin-management-page">
       {canViewApplicationDetails ? (
         <ResizableSplitPane
-          defaultRightWidth={500}
           storageKey={APPLICATION_DETAIL_PANE_WIDTH_STORAGE_KEY}
         >
           {listPanel}
@@ -1623,7 +1622,7 @@ export function AdminApplicationView({
                 <Input
                   value={deleteConfirmApplicationId}
                   {...(deleteConfirmApplicationId &&
-                  deleteConfirmApplicationId !== deletePreview.applicationId
+                    deleteConfirmApplicationId !== deletePreview.applicationId
                     ? { status: 'error' as const }
                     : {})}
                   onChange={(event) => setDeleteConfirmApplicationId(event.target.value)}
@@ -1659,11 +1658,9 @@ export function AdminApplicationView({
         title={`${pullType === 'database' ? '引入资源' : '引入字典'}${selectedAppName ? `：${selectedAppName}` : ''}`}
         open={pullOpen}
         mask={{ closable: false }}
-        okText="引入"
         width="90vw"
         styles={{ body: { height: '72vh', padding: 0 } }}
-        confirmLoading={resourceSaving}
-        onOk={() => void submitPull()}
+        footer={null}
         onCancel={() => {
           setPullOpen(false);
           setSelectedPullDatabases([]);
@@ -1673,33 +1670,57 @@ export function AdminApplicationView({
         <div className="app-pull-modal">
           {pullType === 'database'
             ? databasePageModule && (
-                <AdminDatabaseView
-                  viewId="admin.resource.database"
-                  pageModule={databasePageModule}
-                  pluginContext={pluginContext}
-                  runtimeContext={runtimeContext}
-                  selectionMode
-                  selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
-                  disabledServiceIds={serviceRows.map((row) =>
-                    getApplicationResourceId(row, 'database'),
-                  )}
-                  onSelectionChange={setSelectedPullDatabases}
-                />
-              )
+              <AdminDatabaseView
+                viewId="admin.resource.database"
+                pageModule={databasePageModule}
+                pluginContext={pluginContext}
+                runtimeContext={runtimeContext}
+                selectionMode
+                selectionAction={
+                  <Button
+                    size="small"
+                    type="primary"
+                    disabled={resourceSaving || selectedPullDatabases.length === 0}
+                    loading={resourceSaving}
+                    onClick={() => void submitPull()}
+                    style={{ width: 80 }}
+                  >
+                    引入
+                  </Button>
+                }
+                selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
+                disabledServiceIds={serviceRows.map((row) =>
+                  getApplicationResourceId(row, 'database'),
+                )}
+                onSelectionChange={setSelectedPullDatabases}
+              />
+            )
             : dictionaryPageModule && (
-                <AdminDictionaryView
-                  viewId="admin.resource.dictionary"
-                  pageModule={dictionaryPageModule}
-                  pluginContext={pluginContext}
-                  runtimeContext={runtimeContext}
-                  selectionMode
-                  selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}
-                  disabledCatalogIds={dictionaryRows.map((row) =>
-                    getApplicationResourceId(row, 'dictionary'),
-                  )}
-                  onSelectionChange={setSelectedPullDictionary}
-                />
-              )}
+              <AdminDictionaryView
+                viewId="admin.resource.dictionary"
+                pageModule={dictionaryPageModule}
+                pluginContext={pluginContext}
+                runtimeContext={runtimeContext}
+                selectionMode
+                selectionAction={
+                  <Button
+                    size="small"
+                    type="primary"
+                    disabled={resourceSaving || selectedPullDictionary.length === 0}
+                    loading={resourceSaving}
+                    onClick={() => void submitPull()}
+                    style={{ width: 80 }}
+                  >
+                    引入
+                  </Button>
+                }
+                selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}
+                disabledCatalogIds={dictionaryRows.map((row) =>
+                  getApplicationResourceId(row, 'dictionary'),
+                )}
+                onSelectionChange={setSelectedPullDictionary}
+              />
+            )}
         </div>
       </Modal>
     </section>

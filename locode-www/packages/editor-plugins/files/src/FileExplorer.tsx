@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import type {
   FSTreeNode,
   FileType,
@@ -44,7 +45,7 @@ import {
   Workflow,
   Waypoints,
 } from 'lucide-react';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
 import './i18n';
 
@@ -581,7 +582,7 @@ function FileTypeDropdown({
       ref={ref}
       style={{
         position: 'fixed',
-        zIndex: 50,
+        zIndex: 2000,
         minWidth: 160,
         borderRadius: 5,
         border: '1px solid var(--color-border-ide)',
@@ -2183,6 +2184,38 @@ function ContextMenuPanel({
   const { t } = useTranslation('pluginFiles');
   const [submenuOpen, setSubmenuOpen] = useState(false);
   const submenuTimer = useRef<number | undefined>(undefined);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const submenuRef = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ x: contextMenu.x, y: contextMenu.y });
+  const [submenuPosition, setSubmenuPosition] = useState({ x: 0, y: 0 });
+  useLayoutEffect(() => {
+    const place = () => {
+      const panel = panelRef.current;
+      if (!panel) return;
+      const rect = panel.getBoundingClientRect();
+      const x = Math.max(8, Math.min(contextMenu.x, window.innerWidth - rect.width - 8));
+      const y = Math.max(8, Math.min(contextMenu.y, window.innerHeight - rect.height - 8));
+      setPosition({ x, y });
+      const submenu = submenuRef.current?.getBoundingClientRect();
+      if (submenu) {
+        const right = x + rect.width - 4;
+        setSubmenuPosition({
+          x: Math.max(
+            8,
+            Math.min(
+              right + submenu.width <= window.innerWidth - 8 ? right : x - submenu.width + 4,
+              window.innerWidth - submenu.width - 8,
+            ),
+          ),
+          y: Math.max(8, Math.min(y + 4, window.innerHeight - submenu.height - 8)),
+        });
+      }
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [contextMenu.x, contextMenu.y, submenuOpen]);
+  useEffect(() => () => clearTimeout(submenuTimer.current), []);
 
   const openSubmenu = () => {
     clearTimeout(submenuTimer.current);
@@ -2204,14 +2237,19 @@ function ContextMenuPanel({
     background: 'var(--color-bg-panel)',
     padding: '4px 0',
     boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
-    left: contextMenu.x,
-    top: contextMenu.y,
+    left: position.x,
+    top: position.y,
+    maxHeight: 'calc(100vh - 16px)',
+    overflowY: 'auto',
   };
 
   const subStyle: React.CSSProperties = {
-    position: 'absolute',
-    left: 'calc(100% - 4px)',
-    top: 0,
+    position: 'fixed',
+    zIndex: 2001,
+    left: submenuPosition.x,
+    top: submenuPosition.y,
+    maxHeight: 'calc(100vh - 16px)',
+    overflowY: 'auto',
     minWidth: 200,
     borderRadius: 5,
     border: '1px solid var(--color-border-ide)',
@@ -2222,7 +2260,12 @@ function ContextMenuPanel({
 
   if (contextMenu.recycleContext === 'root') {
     return (
-      <div style={panelStyle} onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={panelRef}
+        data-testid="file-context-menu"
+        style={panelStyle}
+        onClick={(e) => e.stopPropagation()}
+      >
         <MenuItemBtn
           onClick={() => {
             closeContextMenu();
@@ -2249,7 +2292,12 @@ function ContextMenuPanel({
   if (contextMenu.recycleContext === 'items') {
     const targets = contextMenu.selectedRecycleTargets ?? [];
     return (
-      <div style={panelStyle} onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={panelRef}
+        data-testid="file-context-menu"
+        style={panelStyle}
+        onClick={(e) => e.stopPropagation()}
+      >
         <MenuItemBtn
           onClick={() => {
             closeContextMenu();
@@ -2282,7 +2330,12 @@ function ContextMenuPanel({
   }
 
   return (
-    <div style={panelStyle} onClick={(e) => e.stopPropagation()}>
+    <div
+      ref={panelRef}
+      data-testid="file-context-menu"
+      style={panelStyle}
+      onClick={(e) => e.stopPropagation()}
+    >
       {/* New File -> submenu */}
       <div style={{ position: 'relative' }} onMouseEnter={openSubmenu} onMouseLeave={closeSubmenu}>
         <MenuItemBtn>
@@ -2291,7 +2344,12 @@ function ContextMenuPanel({
           <ChevronRight size={14} style={{ color: 'var(--color-text-secondary)' }} />
         </MenuItemBtn>
         {submenuOpen && (
-          <div style={subStyle} onMouseEnter={keepSubmenu} onMouseLeave={closeSubmenu}>
+          <div
+            ref={submenuRef}
+            style={subStyle}
+            onMouseEnter={keepSubmenu}
+            onMouseLeave={closeSubmenu}
+          >
             {FILE_CREATION_OPTIONS.map((opt) => (
               <MenuItemBtn
                 key={opt.fileType}
@@ -4028,21 +4086,24 @@ export function FileExplorer({
       </div>
 
       {/* ── Context Menu ── */}
-      {!readOnly && contextMenu.open && (
-        <ContextMenuPanel
-          contextMenu={contextMenu}
-          closeContextMenu={closeContextMenu}
-          startCreating={startCreating}
-          startRename={startRename}
-          openDirectoryAction={openDirectoryAction}
-          canMoveNode={Boolean(onMoveNode)}
-          canCopyNode={Boolean(onCopyNode)}
-          handleDeleteNodes={handleDeleteNodes}
-          handleRestoreRecycleNodes={handleRestoreRecycleNodes}
-          handleRefreshRecycleBin={handleRefreshRecycleBin}
-          handleClearRecycleBin={handleClearRecycleBin}
-        />
-      )}
+      {!readOnly &&
+        contextMenu.open &&
+        createPortal(
+          <ContextMenuPanel
+            contextMenu={contextMenu}
+            closeContextMenu={closeContextMenu}
+            startCreating={startCreating}
+            startRename={startRename}
+            openDirectoryAction={openDirectoryAction}
+            canMoveNode={Boolean(onMoveNode)}
+            canCopyNode={Boolean(onCopyNode)}
+            handleDeleteNodes={handleDeleteNodes}
+            handleRestoreRecycleNodes={handleRestoreRecycleNodes}
+            handleRefreshRecycleBin={handleRefreshRecycleBin}
+            handleClearRecycleBin={handleClearRecycleBin}
+          />,
+          document.body,
+        )}
 
       {directoryAction && (
         <DirectoryPickerDialog
