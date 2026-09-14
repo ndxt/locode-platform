@@ -2030,6 +2030,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     await outbox.flush();
     return await this.getSyncSummary(projectId);
   }
+  /**
+   * Expose the persisted workspace sync state for a file node. The workspace
+   * host uses `remoteId` to route synced db tree nodes to their backend
+   * tableDesign document — server-created documents carry a backend docId
+   * that differs from the local fileId.
+   */
+  async getFileSyncState(
+    projectId: string,
+    fileId: string,
+  ): Promise<WorkspaceFileSyncState | undefined> {
+    return (await this.syncPersistence.getFileSyncState(projectId, fileId)) ?? undefined;
+  }
   async requestRemotePull(projectId: string): Promise<WorkspaceSyncSummary> {
     const existing = this.workspacePullByProject.get(projectId);
     if (existing) return await existing;

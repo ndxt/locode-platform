@@ -181,6 +181,63 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     }
   });
 
+  it('exposes persisted sync state so hosts can resolve backend document ids', async () => {
+    const applicationId = 'sync-state-app';
+    const projectId = 'sync-state-project';
+    const client = {
+      request: vi.fn(async (path: string) => {
+        if (path.endsWith('/snapshot'))
+          return {
+            applicationId,
+            mode: 'v2',
+            revision: '0',
+            minRetainedRevision: '0',
+            fileTree: {
+              version: 1,
+              applicationId,
+              nodes: [
+                {
+                  id: 'local-db-node',
+                  remoteId: 'tabledesign-doc-1',
+                  type: 'file',
+                  fileType: 'db',
+                  docType: 'tableDesign',
+                  name: '工作流测试',
+                  parentId: null,
+                  createdAt: 1,
+                  updatedAt: 1,
+                },
+              ],
+            },
+            workspaceSync: {
+              protocolVersion: 2,
+              mode: 'v2',
+              revision: '0',
+              minRetainedRevision: '0',
+            },
+          };
+        if (path.includes('/changes')) return { revision: '0', resetRequired: false, changes: [] };
+        if (path.endsWith('/contents')) return { items: [] };
+        return [];
+      }),
+    } as unknown as LocodeApiClient;
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId,
+      client,
+      baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: 'sync-state-test' }),
+      scopeKey: 'sync-state-test',
+    });
+    try {
+      await adapter.initialize(projectId);
+      await adapter.getSyncSummary(projectId);
+      const state = await adapter.getFileSyncState(projectId, 'local-db-node');
+      expect(state?.remoteId).toBe('tabledesign-doc-1');
+      expect(await adapter.getFileSyncState(projectId, 'missing-node')).toBeUndefined();
+    } finally {
+      adapter.dispose();
+    }
+  });
+
   it('surfaces a paused V2 bootstrap failure in sync details while keeping local mode usable', async () => {
     let snapshotAttempts = 0;
     const client = {
