@@ -141,6 +141,24 @@ class WorkspaceArchiveTest {
     }
 
     @Test
+    void markdownPlanDocumentsRoundTripAndCannotMasqueradeAsRootDocuments() throws Exception {
+        JSONObject node = JSONObject.of("id", "node", "remoteId", "plan-doc", "name", "计划", "type", "file",
+            "fileType", "md", "docType", "plan", "nodeRevision", "42", "contentRevision", "42");
+        WorkspaceArchive.Prepared prepared = WorkspaceArchive.prepare("app", manifest(node),
+            List.of(new WorkspaceArchive.Artifact("plan-doc", "md", "计划", "plan", new JSONObject(), "# 计划")),
+            Map.of(), false);
+        WorkspaceArchive.write(directory, prepared);
+        WorkspaceArchive.Prepared imported = WorkspaceArchive.read(directory);
+        Assertions.assertEquals("# 计划", imported.contents().get("计划.md"));
+        Assertions.assertEquals("plan", imported.workspace().getJSONArray("nodes").getJSONObject(0).getString("docType"));
+        JSONObject rootLikeNode = JSONObject.of("id", "node2", "remoteId", "cfg", "name", "配置", "type", "file",
+            "fileType", "document", "docType", "plan", "nodeRevision", "42", "contentRevision", "42");
+        WorkspaceArchive.Artifact rootLike = new WorkspaceArchive.Artifact("cfg", "document", "配置", "plan", new JSONObject(), "{}");
+        Assertions.assertThrows(ObjectException.class,
+            () -> WorkspaceArchive.prepare("app", manifest(rootLikeNode), List.of(rootLike), Map.of(), false));
+    }
+
+    @Test
     void malformedJsonAndMissingFileTypesAreRejected() {
         WorkspaceArchive.Artifact invalid = new WorkspaceArchive.Artifact("api", "api", "接口", null, new JSONObject(), "{bad");
         Assertions.assertThrows(ObjectException.class, () -> WorkspaceArchive.prepare("app", manifest(), List.of(invalid), Map.of(), false));

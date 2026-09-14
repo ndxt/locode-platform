@@ -1070,6 +1070,29 @@ function PreviewShellAppContent({
         projectId: workspaceProjectId,
       }),
   });
+  // App-level command channel for the workspace host: locode.* host commands
+  // (locodeAdminCommandBindings + plugin-contributed commands) are dispatched
+  // by executeAppCommand, which is created further below. Forward through refs
+  // so the workspace host (created before them) can still reach the channel.
+  const appCommandExecutorRef = useRef<
+    ((commandId: string, payload?: unknown) => Promise<unknown>) | undefined
+  >(undefined);
+  const hostCommandHandlersRef = useRef<Record<string, unknown>>({});
+  const workspaceHostCommands = useMemo(
+    () => ({
+      execute: (commandId: string, payload?: unknown): Promise<unknown> => {
+        const executor = appCommandExecutorRef.current;
+        if (!executor) {
+          return Promise.reject(new Error(`Command not found: ${commandId}`));
+        }
+        return executor(commandId, payload);
+      },
+      has: (commandId: string): boolean =>
+        Boolean(hostCommandHandlersRef.current[commandId]) ||
+        Boolean(fileEditor.commands.has?.(commandId)),
+    }),
+    [fileEditor.commands],
+  );
   const documentTabSnapshot = useTabManager(tabManager);
   const documentTabsRef = useRef(documentTabSnapshot.tabs);
   documentTabsRef.current = documentTabSnapshot.tabs;
@@ -1235,6 +1258,7 @@ function PreviewShellAppContent({
     activeScenarioSnapshot,
     consumePendingMigration: projectState.consumePendingMigration,
     fileEditor,
+    hostCommands: workspaceHostCommands,
     previewT: (key: string) => previewT(key),
     filesT: (key: string) => filesT(key),
     shellSnapshot,
@@ -1931,6 +1955,11 @@ function PreviewShellAppContent({
       ...locodeAdminCommandBindings,
     },
   });
+
+  // Expose the app-level command channel to the workspace host (see
+  // workspaceHostCommands above): latest executor + host command ids.
+  appCommandExecutorRef.current = executeAppCommand;
+  hostCommandHandlersRef.current = locodeAdminCommandBindings;
 
   useEffect(() => {
     setExpressionCalculateHostCommandExecutor(executeAppCommand);

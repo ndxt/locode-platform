@@ -3,6 +3,11 @@ import { DatabaseZap } from 'lucide-react';
 import { DatabaseSidebarPanel } from './panels/DatabaseSidebarPanel';
 import { DatabaseGroupPanel } from './panels/DatabaseGroupPanel';
 import { ERCanvasRenderer } from './components/ErCanvas';
+import {
+  DatabaseResourceEditorHost,
+  OPEN_RESOURCE_EDITOR_COMMAND_ID,
+  requestDatabaseResourceEditor,
+} from './components/DatabaseResourceEditorHost';
 
 export const databaseErPlugin = defineEditorPlugin({
   id: 'database-er',
@@ -22,7 +27,15 @@ export const databaseErPlugin = defineEditorPlugin({
       {
         id: 'data',
         label: '数据库',
-        render: (context) => <DatabaseSidebarPanel context={context} />,
+        // The plugin API has no global overlay contribution point, so the
+        // command-driven resource editor modal host is mounted alongside the
+        // always-present primary panel.
+        render: (context) => (
+          <>
+            <DatabaseSidebarPanel context={context} />
+            <DatabaseResourceEditorHost />
+          </>
+        ),
       },
     ],
     fileContextPanels: [
@@ -39,6 +52,16 @@ export const databaseErPlugin = defineEditorPlugin({
         id: 'database-er-canvas',
         fileTypes: ['db'],
         render: (context) => <ERCanvasRenderer context={context} />,
+      },
+    ],
+    commands: [
+      {
+        id: OPEN_RESOURCE_EDITOR_COMMAND_ID,
+        title: '打开数据库资源编辑器',
+        category: '数据库',
+        description:
+          '以全局模态框创建或编辑数据库资源连接；resolve 于模态框关闭时（saved 表示是否保存）。',
+        execute: (context, payload) => requestDatabaseResourceEditor(context, payload),
       },
     ],
   },

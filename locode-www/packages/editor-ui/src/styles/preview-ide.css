@@ -987,6 +987,8 @@ body {
 
 .canvas-zoom-hud {
   position: absolute;
+  /* Keep controls above React Flow's renderer and selection layers. */
+  z-index: 10;
   right: 16px;
   bottom: 16px;
   display: inline-flex;

@@ -1877,6 +1877,13 @@ function FlowCanvasInner({
           actions={toolbarActions}
         />
         <CanvasZoomHud
+            onMinimapViewportChange={({ x, y }) => {
+              const instance = instanceRef.current;
+              if (!instance) return;
+              const zoom = instance.getZoom();
+              const nextViewport = { x: -x * zoom, y: -y * zoom, zoom };
+              void instance.setViewport(nextViewport, { duration: 0 });
+            }}
           className="nopan"
           scale={zoom}
           menuOpen={showZoomMenu}

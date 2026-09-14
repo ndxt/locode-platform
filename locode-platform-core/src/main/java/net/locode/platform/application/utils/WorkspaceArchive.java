@@ -242,10 +242,11 @@ public final class WorkspaceArchive {
         if (fileType == null) throw invalid("缺少工件文件类型");
         if (Set.of("md", "db", "document", "ontology").contains(fileType)) {
             if (StringUtils.isBlank(docType) || ApplicationDocument.isSingletonDocType(docType)
-                    || ("md".equals(fileType) && !"requirement".equals(docType))
+                    || ("md".equals(fileType) && !ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(docType)
+                            && !ApplicationDocument.DOC_TYPE_DEVELOP_PLAN.equals(docType))
                     || ("db".equals(fileType) && !"tableDesign".equals(docType))
                     || ("ontology".equals(fileType) && !"ontology".equals(docType))
-                    || ("document".equals(fileType) && Set.of("requirement", "tableDesign").contains(docType))) {
+                    || ("document".equals(fileType) && Set.of("requirement", "plan", "tableDesign").contains(docType))) {
                 throw invalid("工件文档类型不一致或属于根配置：" + docType);
             }
         } else if (docType != null) throw invalid("非文档工件不能携带 docType");

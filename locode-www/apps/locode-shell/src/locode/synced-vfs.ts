@@ -1646,7 +1646,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       },
     );
     if (!result.applied) return false;
-    projectId;
 
     const [existingLinks, appliedStates] = await Promise.all([
       this.listDraftLinks(projectId).catch(() => []),
@@ -1821,7 +1820,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     );
     await this.removeDraftLinks(projectId, [...deletedFileIds]).catch(() => undefined);
     await persistence.advanceWorkspaceRevision(projectId, response.revision);
-    projectId;
     const recycleChanged = deleteOperationIds.size > 0;
     this.broadcastWorkspaceChange(projectId, 'committed', response.revision, recycleChanged);
     this.notifyWorkspace(projectId, recycleChanged ? { recycleChanged: true } : undefined);
@@ -2032,6 +2030,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     await outbox.flush();
     return await this.getSyncSummary(projectId);
   }
+  /**
+   * Expose the persisted workspace sync state for a file node. The workspace
+   * host uses `remoteId` to route synced db tree nodes to their backend
+   * tableDesign document — server-created documents carry a backend docId
+   * that differs from the local fileId.
+   */
+  async getFileSyncState(
+    projectId: string,
+    fileId: string,
+  ): Promise<WorkspaceFileSyncState | undefined> {
+    return (await this.syncPersistence.getFileSyncState(projectId, fileId)) ?? undefined;
+  }
   async requestRemotePull(projectId: string): Promise<WorkspaceSyncSummary> {
     const existing = this.workspacePullByProject.get(projectId);
     if (existing) return await existing;
@@ -2232,7 +2242,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       { mode: 'merge', expectedRevision, revision },
     );
     if (!result.applied) return false;
-    projectId;
     const appliedStates = new Map(
       (await persistence.listFileSyncStates(projectId)).map((state) => [state.fileId, state]),
     );
@@ -3846,7 +3855,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             idKey: 'docId',
             nameKey: 'docName',
             fileType:
-              row.docType === 'requirement'
+              row.docType === 'requirement' || row.docType === 'plan'
                 ? 'md'
                 : row.docType === 'tableDesign'
                   ? 'db'
@@ -3854,7 +3863,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
                     ? 'ontology'
                     : 'document',
             extension:
-              row.docType === 'requirement'
+              row.docType === 'requirement' || row.docType === 'plan'
                 ? 'md'
                 : row.docType === 'tableDesign'
                   ? 'db.json'
@@ -3880,6 +3889,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       if (!tombstone || typeof tombstone.id !== 'string' || typeof tombstone.name !== 'string') {
         throw new Error('回收文件缺少 workspace 删除记录，请先修复数据：' + target.id);
       }
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars -- 解构用于剔除墓碑字段
       const { deletedAt, deletedBy, nodeRevision, contentRevision, ...node } = tombstone;
       return {
         kind: 'restore',
@@ -4041,6 +4051,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   private async readSharedFileTreeManifestStorage(
     projectId: string,
     reason: string,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- 预留参数，当前实现未消费
     options: {
       force?: boolean;
     } = {},
@@ -4282,7 +4293,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     await this.saveDraftLinks(changedLinks);
     const changedFileIds = changedLinks.map((link) => link.fileId);
     if (changedFileIds.length > 0) {
-      projectId;
       this.debug('shared-tree:quarantine-updated', {
         projectId,
         changedFiles: changedFileIds.length,

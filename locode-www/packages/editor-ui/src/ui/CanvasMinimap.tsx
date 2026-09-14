@@ -41,6 +41,7 @@ export interface CanvasMinimapProps {
   model: MinimapModel;
   width?: number;
   height?: number;
+  onViewportChange?: ((position: { x: number; y: number }) => void) | undefined;
 }
 
 function clampDimension(value: number, fallback: number) {
@@ -66,18 +67,25 @@ export function CanvasMinimap({
   model,
   width = 120,
   height = 72,
+  onViewportChange,
 }: CanvasMinimapProps) {
   const safeBoundsWidth = clampDimension(model.bounds.width, 1);
   const safeBoundsHeight = clampDimension(model.bounds.height, 1);
   const padding = Math.max(safeBoundsWidth, safeBoundsHeight) * 0.3;
 
-  const frame = React.useMemo<MinimapBounds>(() => ({
-    x: model.bounds.x - padding,
-    y: model.bounds.y - padding,
-    width: safeBoundsWidth + padding * 2,
-    height: safeBoundsHeight + padding * 2,
-  }), [model.bounds.x, model.bounds.y, padding, safeBoundsWidth, safeBoundsHeight]);
+  const liveFrame = React.useMemo<MinimapBounds>(
+    () => ({
+      x: model.bounds.x - padding,
+      y: model.bounds.y - padding,
+      width: safeBoundsWidth + padding * 2,
+      height: safeBoundsHeight + padding * 2,
+    }),
+    [model.bounds.x, model.bounds.y, padding, safeBoundsWidth, safeBoundsHeight],
+  );
 
+  const [dragFrame, setDragFrame] = React.useState<MinimapBounds | null>(null);
+  const drag = React.useRef<{ pointerId: number; offsetX: number; offsetY: number } | null>(null);
+  const frame = dragFrame ?? liveFrame;
   const scale = Math.min(width / frame.width, height / frame.height);
   const offsetX = (width - frame.width * scale) / 2 - frame.x * scale;
   const offsetY = (height - frame.height * scale) / 2 - frame.y * scale;
@@ -96,9 +104,69 @@ export function CanvasMinimap({
     `H${projectedViewport.x}Z`,
   ].join('');
 
+  const worldPoint = (event: React.PointerEvent<SVGSVGElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = Math.min(rect.width / width, rect.height / height);
+    if (!Number.isFinite(ratio) || ratio <= 0) return null;
+    return {
+      x: ((event.clientX - rect.left - (rect.width - width * ratio) / 2) / ratio - offsetX) / scale,
+      y:
+        ((event.clientY - rect.top - (rect.height - height * ratio) / 2) / ratio - offsetY) / scale,
+    };
+  };
+  const finishDrag = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (drag.current?.pointerId !== event.pointerId) return;
+    drag.current = null;
+    setDragFrame(null);
+    if (event.currentTarget.hasPointerCapture?.(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+
   return (
     <svg
       className="canvas-minimap"
+      style={
+        onViewportChange
+          ? { cursor: dragFrame ? 'grabbing' : 'grab', touchAction: 'none', userSelect: 'none' }
+          : undefined
+      }
+      onPointerDown={(event) => {
+        if (!onViewportChange || event.button !== 0 || drag.current) return;
+        const point = worldPoint(event);
+        if (!point) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const view = model.viewport;
+        const inside =
+          point.x >= view.x &&
+          point.x <= view.x + view.width &&
+          point.y >= view.y &&
+          point.y <= view.y + view.height;
+        const offset = {
+          offsetX: inside ? point.x - view.x : view.width / 2,
+          offsetY: inside ? point.y - view.y : view.height / 2,
+        };
+        drag.current = { pointerId: event.pointerId, ...offset };
+        setDragFrame(frame);
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+        if (!inside) onViewportChange({ x: point.x - offset.offsetX, y: point.y - offset.offsetY });
+      }}
+      onPointerMove={(event) => {
+        if (!drag.current || drag.current.pointerId !== event.pointerId) return;
+        const point = worldPoint(event);
+        if (point)
+          onViewportChange?.({
+            x: point.x - drag.current.offsetX,
+            y: point.y - drag.current.offsetY,
+          });
+        event.stopPropagation();
+      }}
+      onPointerUp={finishDrag}
+      onPointerCancel={finishDrag}
+      onLostPointerCapture={finishDrag}
+      onClick={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
       width={width}
       height={height}
       viewBox={`0 0 ${width} ${height}`}
@@ -106,6 +174,7 @@ export function CanvasMinimap({
       aria-label="Canvas minimap"
       data-testid="canvas-minimap"
     >
+      <title>{onViewportChange ? '点击定位，按住拖动画布' : '画布概览'}</title>
       {projectedItems.map((item) => (
         <rect
           key={item.id}
@@ -122,12 +191,7 @@ export function CanvasMinimap({
           opacity={item.style?.opacity}
         />
       ))}
-      <path
-        className="canvas-minimap__mask"
-        d={maskPath}
-        fillRule="evenodd"
-        pointerEvents="none"
-      />
+      <path className="canvas-minimap__mask" d={maskPath} fillRule="evenodd" pointerEvents="none" />
       <rect
         className="canvas-minimap__viewport"
         data-testid="canvas-minimap-viewport"

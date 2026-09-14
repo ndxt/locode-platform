@@ -21,8 +21,10 @@ import {
   listLocodeDatabaseMetadataTableOptions,
   listLocodeDatabaseResourceList,
   createLocodeDatabaseDraftTable,
+  createLocodeDatabaseResourceEntry,
   openLocodeDatabaseResourceDraft,
   openLocodeTableDesignDocumentDraft,
+  openLocodeTableDesignNode,
   persistLocodeDatabaseResourceTableDesign,
   persistLocodeDatabaseSchemaProjectionPositions,
   publishLocodeDatabaseDraftTable,
@@ -377,9 +379,12 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
       dbtype: 'postgresql' as const,
     })),
     testConnection: vi.fn(async () => undefined),
-    createResource: vi.fn(async () => {
-      throw new Error('not implemented');
-    }),
+    createResource: vi.fn(async (input) => ({
+      serviceId: 'svc-created-1',
+      serviceName: input.serviceName,
+      dbtype: input.dbtype,
+      serviceUrl: input.serviceUrl,
+    })),
     updateResource: vi.fn(async () => {
       throw new Error('not implemented');
     }),
@@ -576,6 +581,127 @@ describe('database resource host helpers', () => {
         resource: expect.objectContaining({ serviceId: 'doc-module-1' }),
       }),
     );
+  });
+
+  it('openTableDesignNode routes to the resource draft when the document binds a resource', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const openTab = vi.fn(async () => undefined);
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-node-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+      openTab,
+    };
+    const resource = {
+      serviceId: 'svc-node-1',
+      serviceName: '业务库',
+      dbtype: 'postgresql' as const,
+    };
+    const tableDesign = createModuleTableDesignSnapshot(resource, createSchemaBundle(resource));
+    const readTableDesignDocument = vi.fn(async () => tableDesign);
+    const api = createApi({
+      listResources: vi.fn(async () => [resource]),
+      readTableDesignDocument,
+    });
+
+    const result = await openLocodeTableDesignNode(context, api, { docId: 'doc-node-1' });
+
+    expect(readTableDesignDocument).toHaveBeenCalledWith({ docId: 'doc-node-1' });
+    // 走资源草稿路径：快照文件 + binding 均按资源 serviceId 组织
+    expect(result?.resource).toMatchObject({ serviceId: 'svc-node-1' });
+    expect(result?.fileId).toBeTruthy();
+    expect(openTab).toHaveBeenCalledWith(result!.fileId);
+    const bindings = await listLocodeDatabaseDraftBindings(persistence, 'app-node-1');
+    expect(bindings.some((binding) => binding.serviceId === 'svc-node-1')).toBe(true);
+    expect(filesystem.files.get(result!.fileId)?.name).toBe(
+      getLocodeDatabaseAiContextFileName('svc-node-1'),
+    );
+  });
+
+  it('openTableDesignNode falls back to the document draft when no resource is bound', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-node-2',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const docResource = { serviceId: 'svc-unbound-1', serviceName: '空白设计库' };
+    const tableDesign = {
+      ...createModuleTableDesignSnapshot(docResource, createSchemaBundle(docResource)),
+      // 无资源关联的文档 docContent.resourceId 为空
+      resourceId: '',
+    };
+    const api = createApi({
+      readTableDesignDocument: vi.fn(async () => tableDesign),
+    });
+
+    const result = await openLocodeTableDesignNode(context, api, {
+      docId: 'doc-blank-1',
+      openTab: false,
+    });
+
+    // 走文档草稿路径：以 docId 为定位键
+    expect(api.listResources).not.toHaveBeenCalled();
+    expect(result?.resource).toMatchObject({ serviceId: 'doc-blank-1' });
+    expect(result?.schemaBundleSource).toBe('module');
+    const bindings = await listLocodeDatabaseDraftBindings(persistence, 'app-node-2');
+    expect(bindings.some((binding) => binding.serviceId === 'doc-blank-1')).toBe(true);
+  });
+
+  it('openTableDesignNode throws a descriptive error for an unknown docId', async () => {
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-node-3',
+      topUnit: 'unit-1',
+    };
+    const api = createApi({
+      readTableDesignDocument: vi.fn(async () => undefined),
+    });
+
+    await expect(
+      openLocodeTableDesignNode(context, api, { docId: 'doc-missing-1' }),
+    ).rejects.toThrow(/doc-missing-1/);
+  });
+
+  it('creates a database resource through the command api with the context topUnit', async () => {
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-create-1',
+      topUnit: 'unit-1',
+    };
+    const createResource = vi.fn(
+      async (input: Parameters<LocodeDatabaseResourceApi['createResource']>[0]) => ({
+        serviceId: 'svc-created-1',
+        serviceName: input.serviceName,
+        dbtype: input.dbtype,
+        serviceUrl: input.serviceUrl,
+      }),
+    );
+    const api = createApi({ createResource });
+
+    const created = await createLocodeDatabaseResourceEntry(context, api, {
+      serviceName: '新库',
+      serviceUrl: 'jdbc:postgresql://127.0.0.1:5432/demo',
+      username: 'postgres',
+      password: 'secret',
+      dbtype: 'postgresql',
+    });
+
+    expect(createResource).toHaveBeenCalledWith(
+      expect.objectContaining({
+        serviceName: '新库',
+        topUnit: 'unit-1',
+        username: 'postgres',
+        dbtype: 'postgresql',
+      }),
+    );
+    expect(created).toMatchObject({
+      serviceId: 'svc-created-1',
+      serviceName: '新库',
+      dbtype: 'postgresql',
+    });
   });
 
   it('does not cache an inflight metadata table schema after a forced Diff invalidates it', async () => {

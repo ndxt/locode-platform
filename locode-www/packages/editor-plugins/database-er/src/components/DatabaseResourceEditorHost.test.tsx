@@ -1,0 +1,359 @@
+import React from 'react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
+import { createEmptyDatabaseDocument } from '../document';
+import { useDatabaseErStore } from '../store';
+import type { DatabaseResourceCreateInput } from '../types';
+import {
+  DatabaseResourceEditorHost,
+  requestDatabaseResourceEditor,
+  resetDatabaseResourceEditorStateForTests,
+} from './DatabaseResourceEditorHost';
+
+const { modalPropsRef } = vi.hoisted(() => ({
+  modalPropsRef: { current: null as null | Record<string, unknown> },
+}));
+
+vi.mock('../panels/DatabaseResourceCreateModal', () => ({
+  DatabaseResourceCreateModal: (props: Record<string, unknown>) => {
+    modalPropsRef.current = props;
+    return <div data-testid="resource-editor-modal" />;
+  },
+}));
+
+beforeAll(() => {
+  Object.defineProperty(window, 'matchMedia', {
+    writable: true,
+    value: vi.fn().mockImplementation((query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  });
+});
+
+function resetStore() {
+  useDatabaseErStore.setState({
+    activeDatabaseId: undefined,
+    documentsByFileId: {},
+    selectedGroupByFileId: {},
+    compareResultsByFileId: {},
+    comparePanelOpenByFileId: {},
+    compareFiltersByFileId: {},
+    focusedCompareTableByFileId: {},
+  });
+}
+
+function createPluginContext(execute: ReturnType<typeof vi.fn>) {
+  const notifications = {
+    info: vi.fn(),
+    success: vi.fn(),
+    warning: vi.fn(),
+    error: vi.fn(),
+  };
+  const context = {
+    commands: { execute },
+    notifications,
+  } as unknown as PluginContext;
+  return { context, notifications };
+}
+
+const CREATE_INPUT: DatabaseResourceCreateInput = {
+  serviceName: '新数据库',
+  serviceUrl: 'jdbc:mysql://127.0.0.1:3306/demo',
+  username: 'root',
+  password: 'secret',
+  dbtype: 'mysql',
+};
+
+async function submitModal(input: DatabaseResourceCreateInput) {
+  const onSubmit = modalPropsRef.current?.onSubmit as
+    | ((value: DatabaseResourceCreateInput) => Promise<void>)
+    | undefined;
+  expect(onSubmit).toBeDefined();
+  await act(async () => {
+    await onSubmit?.(input);
+  });
+}
+
+describe('DatabaseResourceEditorHost', () => {
+  beforeEach(() => {
+    resetStore();
+    resetDatabaseResourceEditorStateForTests();
+    modalPropsRef.current = null;
+  });
+
+  afterEach(() => {
+    resetDatabaseResourceEditorStateForTests();
+  });
+
+  it('resolves with saved=false when no host is mounted', async () => {
+    const { context } = createPluginContext(vi.fn());
+
+    await expect(
+      requestDatabaseResourceEditor(context, { mode: 'create' }),
+    ).resolves.toEqual({ saved: false });
+  });
+
+  it('resolves with saved=false for invalid payloads', async () => {
+    const { context } = createPluginContext(vi.fn());
+    render(<DatabaseResourceEditorHost />);
+
+    await expect(requestDatabaseResourceEditor(context, { mode: 'view' })).resolves.toEqual({
+      saved: false,
+    });
+    await expect(requestDatabaseResourceEditor(context, null)).resolves.toEqual({
+      saved: false,
+    });
+  });
+
+  it('create flow: creates the resource, opens its draft into the store, and refreshes the tree', async () => {
+    const createdResource = {
+      serviceId: 'svc-new',
+      serviceName: '新数据库',
+      dbtype: 'mysql' as const,
+    };
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'locode.database.createResource') {
+        return createdResource;
+      }
+      if (commandId === 'locode.database.openResourceDraft') {
+        return {
+          resource: createdResource,
+          fileId: 'file-new',
+          document: createEmptyDatabaseDocument('新数据库', 'mysql'),
+        };
+      }
+      return undefined;
+    });
+    const { context, notifications } = createPluginContext(execute);
+
+    render(<DatabaseResourceEditorHost />);
+
+    let resultPromise!: Promise<unknown>;
+    act(() => {
+      resultPromise = requestDatabaseResourceEditor(context, {
+        mode: 'create',
+        initialName: '初始名称',
+      });
+    });
+
+    expect(await screen.findByTestId('resource-editor-modal')).toBeInTheDocument();
+    expect(modalPropsRef.current?.mode).toBe('create');
+    expect(modalPropsRef.current?.initialResource).toEqual({ serviceName: '初始名称' });
+
+    await submitModal(CREATE_INPUT);
+
+    await expect(resultPromise).resolves.toEqual({ saved: true, resource: createdResource });
+    expect(execute).toHaveBeenCalledWith('locode.database.createResource', CREATE_INPUT);
+    expect(execute).toHaveBeenCalledWith('locode.database.openResourceDraft', {
+      resource: createdResource,
+      openTab: true,
+    });
+    expect(execute).toHaveBeenCalledWith('fs.refreshTree');
+    expect(notifications.success).toHaveBeenCalledWith('已创建数据库资源「新数据库」。');
+
+    const state = useDatabaseErStore.getState();
+    expect(state.documentsByFileId['file-new']?.name).toBe('新数据库');
+    expect(state.activeDatabaseId).toBe('file-new');
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('resource-editor-modal')).not.toBeInTheDocument();
+    });
+  });
+
+  it('edit flow: loads detail, updates the resource, and refreshes the active draft', async () => {
+    const existingDocument = {
+      ...createEmptyDatabaseDocument('测试数据库', 'mysql'),
+      locodeResource: {
+        applicationId: 'app-1',
+        serviceId: 'svc-1',
+        serviceName: '测试数据库',
+      },
+    };
+    useDatabaseErStore.getState().setDocument('file-1', existingDocument);
+    useDatabaseErStore.getState().setActiveDatabaseId('file-1');
+
+    const detail = {
+      serviceId: 'svc-1',
+      serviceName: '测试数据库',
+      dbtype: 'mysql' as const,
+      serviceUrl: 'jdbc:mysql://db.local:3306/demo',
+      username: 'root',
+      password: 'old',
+    };
+    const updatedResource = {
+      serviceId: 'svc-1',
+      serviceName: '测试数据库',
+      dbtype: 'mysql' as const,
+      serviceUrl: CREATE_INPUT.serviceUrl,
+    };
+    const refreshedDraft = {
+      resource: updatedResource,
+      fileId: 'file-1',
+      document: createEmptyDatabaseDocument('测试数据库', 'mysql'),
+    };
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'locode.database.getResourceDetail') {
+        return detail;
+      }
+      if (commandId === 'locode.database.updateResource') {
+        return updatedResource;
+      }
+      if (commandId === 'locode.database.openResourceDraft') {
+        return refreshedDraft;
+      }
+      return undefined;
+    });
+    const { context, notifications } = createPluginContext(execute);
+
+    render(<DatabaseResourceEditorHost />);
+
+    let resultPromise!: Promise<unknown>;
+    act(() => {
+      resultPromise = requestDatabaseResourceEditor(context, {
+        mode: 'edit',
+        resourceId: 'svc-1',
+      });
+    });
+
+    expect(await screen.findByTestId('resource-editor-modal')).toBeInTheDocument();
+    expect(execute).toHaveBeenCalledWith('locode.database.getResourceDetail', {
+      resourceId: 'svc-1',
+    });
+    expect(modalPropsRef.current?.mode).toBe('edit');
+    expect(modalPropsRef.current?.initialResource).toEqual(detail);
+
+    await submitModal(CREATE_INPUT);
+
+    await expect(resultPromise).resolves.toEqual({ saved: true, resource: updatedResource });
+    expect(execute).toHaveBeenCalledWith('locode.database.updateResource', {
+      serviceId: 'svc-1',
+      ...CREATE_INPUT,
+    });
+    expect(execute).toHaveBeenCalledWith('locode.database.openResourceDraft', {
+      resource: { ...detail, ...updatedResource },
+      openTab: false,
+      refreshSchemaBundle: true,
+    });
+    await vi.waitFor(() => {
+      expect(execute).toHaveBeenCalledWith('locode.database.enqueueDiffScan', {
+        fileId: 'file-1',
+        force: true,
+      });
+    });
+    expect(notifications.success).toHaveBeenCalledWith('已更新数据库资源「测试数据库」。');
+  });
+
+  it('edit flow: skips the draft refresh when the resource draft is not active', async () => {
+    const detail = {
+      serviceId: 'svc-1',
+      serviceName: '测试数据库',
+      dbtype: 'mysql' as const,
+    };
+    const updatedResource = { serviceId: 'svc-1', serviceName: '测试数据库' };
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'locode.database.getResourceDetail') {
+        return detail;
+      }
+      if (commandId === 'locode.database.updateResource') {
+        return updatedResource;
+      }
+      return undefined;
+    });
+    const { context } = createPluginContext(execute);
+
+    render(<DatabaseResourceEditorHost />);
+
+    let resultPromise!: Promise<unknown>;
+    act(() => {
+      resultPromise = requestDatabaseResourceEditor(context, {
+        mode: 'edit',
+        resourceId: 'svc-1',
+      });
+    });
+
+    expect(await screen.findByTestId('resource-editor-modal')).toBeInTheDocument();
+    await submitModal(CREATE_INPUT);
+
+    await expect(resultPromise).resolves.toEqual({ saved: true, resource: updatedResource });
+    expect(
+      execute.mock.calls.some(([commandId]) => commandId === 'locode.database.openResourceDraft'),
+    ).toBe(false);
+    expect(
+      execute.mock.calls.some(([commandId]) => commandId === 'locode.database.enqueueDiffScan'),
+    ).toBe(false);
+  });
+
+  it('resolves with saved=false when the modal is cancelled', async () => {
+    const execute = vi.fn(async () => undefined);
+    const { context } = createPluginContext(execute);
+
+    render(<DatabaseResourceEditorHost />);
+
+    let resultPromise!: Promise<unknown>;
+    act(() => {
+      resultPromise = requestDatabaseResourceEditor(context, { mode: 'create' });
+    });
+
+    expect(await screen.findByTestId('resource-editor-modal')).toBeInTheDocument();
+
+    const onCancel = modalPropsRef.current?.onCancel as (() => void) | undefined;
+    expect(onCancel).toBeDefined();
+    act(() => {
+      onCancel?.();
+    });
+
+    await expect(resultPromise).resolves.toEqual({ saved: false });
+    await waitFor(() => {
+      expect(screen.queryByTestId('resource-editor-modal')).not.toBeInTheDocument();
+    });
+  });
+
+  it('edit flow without resourceId resolves with saved=false and warns', async () => {
+    const execute = vi.fn(async () => undefined);
+    const { context, notifications } = createPluginContext(execute);
+
+    render(<DatabaseResourceEditorHost />);
+
+    let resultPromise!: Promise<unknown>;
+    act(() => {
+      resultPromise = requestDatabaseResourceEditor(context, { mode: 'edit' });
+    });
+
+    await expect(resultPromise).resolves.toEqual({ saved: false });
+    expect(notifications.warning).toHaveBeenCalledWith('缺少数据库资源 ID，无法打开编辑器。');
+    expect(screen.queryByTestId('resource-editor-modal')).not.toBeInTheDocument();
+  });
+
+  it('forwards test-connection requests to the host command', async () => {
+    const execute = vi.fn(async () => undefined);
+    const { context } = createPluginContext(execute);
+
+    render(<DatabaseResourceEditorHost />);
+
+    act(() => {
+      void requestDatabaseResourceEditor(context, { mode: 'create' });
+    });
+
+    expect(await screen.findByTestId('resource-editor-modal')).toBeInTheDocument();
+
+    const onTestConnection = modalPropsRef.current?.onTestConnection as
+      | ((value: DatabaseResourceCreateInput) => Promise<void>)
+      | undefined;
+    await act(async () => {
+      await onTestConnection?.(CREATE_INPUT);
+    });
+
+    expect(execute).toHaveBeenCalledWith(
+      'locode.database.testResourceConnection',
+      CREATE_INPUT,
+    );
+  });
+});

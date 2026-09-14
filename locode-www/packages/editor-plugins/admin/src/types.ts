@@ -504,6 +504,7 @@ export interface AdminDictionaryViewProps {
         params?: Record<string, unknown> | undefined,
       ) => Promise<AdminHostInvokeResult>)
     | undefined;
+  selectionAction?: ReactNode;
   selectionMode?: boolean | undefined;
   selectedCatalogIds?: string[] | undefined;
   disabledCatalogIds?: string[] | undefined;
@@ -667,6 +668,7 @@ export interface AdminDatabaseViewProps {
   pageModule: AdminPageModule;
   pluginContext: PluginContext;
   runtimeContext?: AdminHostRuntimeContext | undefined;
+  selectionAction?: ReactNode;
   selectionMode?: boolean | undefined;
   selectedServiceIds?: string[] | undefined;
   disabledServiceIds?: string[] | undefined;

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { invokeLoginHostAction, useLocodeAuth, type LocodeAuthState } from './auth';
 import {
+  LOCODE_USER_PROFILE_UPDATED_EVENT,
   getAccessToken,
   getLocodeAutoLoginCredential,
   getLocodeCache,
@@ -273,6 +274,22 @@ describe('useLocodeAuth', () => {
     });
     expect(getAccessToken()).toBe('token-new');
     expect(getLocodeCache().user).toMatchObject({ userCode: 'u1', loginName: 'zhang' });
+    const requestsBeforeProfileChange = fetchMock.mock.calls.length;
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(LOCODE_USER_PROFILE_UPDATED_EVENT, {
+        detail: { userCode: 'other-user', userName: '其他用户', avatarImage: 'wrong-avatar' },
+      }));
+    });
+    expect(host.auth.state.user?.userCode).toBe('u1');
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(LOCODE_USER_PROFILE_UPDATED_EVENT, {
+        detail: { userCode: 'u1', loginName: 'zhang', userName: '张三', avatarImage: 'new-avatar' },
+      }));
+    });
+    expect(host.auth.state.user?.avatarUrl).toBe('new-avatar');
+    expect(getLocodeCache().user).toMatchObject({ avatarUrl: 'new-avatar' });
+    expect(host.auth.state.status).toBe('authenticated');
+    expect(fetchMock.mock.calls.length).toBe(requestsBeforeProfileChange);
     expect(getLocodeCache().loginInfo).toMatchObject({
       accessToken: 'token-new',
       loginSource: 'Win_Chrome',

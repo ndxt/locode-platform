@@ -138,6 +138,7 @@ function createMemoryVFS(
         name,
         type: 'file' as const,
         fileType,
+        ...(options?.docType ? { docType: options.docType } : {}),
         parentId,
         path: `/${name}${FILE_TYPE_EXTENSIONS[fileType]}`,
         createdAt: Date.now(),
@@ -1393,6 +1394,85 @@ describe('createEditor', () => {
     const content = await vfs.readFile('project-1', created.id);
     expect(created.fileType).toBe('md');
     expect(content).toBe('# README\n');
+  });
+
+  it('creates markdown plan documents with the plan template and persists docType', async () => {
+    const vfs = createMemoryVFS(createSchema('page-a'));
+    const editor = createEditor({
+      initialSchema: createSchema('empty'),
+      vfs,
+      projectId: 'project-1',
+    });
+
+    const created = (await editor.commands.execute('fs.createFile', {
+      parentId: null,
+      name: '迭代计划',
+      fileType: 'md',
+      docType: 'plan',
+    })) as { id: string; fileType: string; docType?: string };
+
+    const content = await vfs.readFile('project-1', created.id);
+    expect(created.fileType).toBe('md');
+    expect(created.docType).toBe('plan');
+    expect(content).toBe('# 迭代计划\n\n## 目标\n\n## 任务拆解\n\n## 里程碑\n\n## 风险\n');
+
+    const tree = await vfs.listTree('project-1');
+    expect(tree.find((node) => node.id === created.id)?.docType).toBe('plan');
+  });
+
+  it('keeps the requirement markdown template when docType is requirement or absent', async () => {
+    const vfs = createMemoryVFS(createSchema('page-a'));
+    const editor = createEditor({
+      initialSchema: createSchema('empty'),
+      vfs,
+      projectId: 'project-1',
+    });
+
+    const plain = (await editor.commands.execute('fs.createFile', {
+      parentId: null,
+      name: '需求A',
+      fileType: 'md',
+    })) as { id: string; docType?: string };
+    const requirement = (await editor.commands.execute('fs.createFile', {
+      parentId: null,
+      name: '需求B',
+      fileType: 'md',
+      docType: 'requirement',
+    })) as { id: string; docType?: string };
+
+    expect(await vfs.readFile('project-1', plain.id)).toBe('# 需求A\n');
+    expect(plain.docType).toBeUndefined();
+    expect(await vfs.readFile('project-1', requirement.id)).toBe('# 需求B\n');
+    expect(requirement.docType).toBe('requirement');
+  });
+
+  it('creates db files with the blank database document shape', async () => {
+    const vfs = createMemoryVFS(createSchema('page-a'));
+    const editor = createEditor({
+      initialSchema: createSchema('empty'),
+      vfs,
+      projectId: 'project-1',
+    });
+
+    const created = (await editor.commands.execute('fs.createFile', {
+      parentId: null,
+      name: '订单库',
+      fileType: 'db',
+    })) as { id: string; fileType: string };
+
+    const content = await vfs.readFile('project-1', created.id);
+    expect(created.fileType).toBe('db');
+    expect(content).toMatchObject({
+      name: '订单库',
+      databaseType: 'mysql',
+      nodes: [],
+      edges: [],
+      groups: [],
+      templateVersion: 'blank-v1',
+      viewport: { x: 0, y: 0, zoom: 1 },
+    });
+    expect(String((content as { id?: unknown }).id)).toMatch(/^db-\d+$/);
+    expect((content as { component?: unknown }).component).toBeUndefined();
   });
 
   it('creates react page files with TSX string content', async () => {

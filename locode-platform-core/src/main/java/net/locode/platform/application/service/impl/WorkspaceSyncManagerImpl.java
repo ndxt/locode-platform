@@ -1449,7 +1449,8 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
 
     private void validateDocumentType(String fileType, String docType) {
         if (StringUtils.isBlank(docType) || ApplicationDocument.isSingletonDocType(docType)
-                || ("md".equals(fileType) && !"requirement".equals(docType))
+                || ("md".equals(fileType) && !ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(docType)
+                        && !ApplicationDocument.DOC_TYPE_DEVELOP_PLAN.equals(docType))
                 || ("db".equals(fileType) && !"tableDesign".equals(docType))
                 || ("ontology".equals(fileType) && !"ontology".equals(docType))) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "文档类型与 workspace 文件类型不匹配，系统单例不能进入文件树");

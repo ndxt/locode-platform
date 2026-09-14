@@ -2327,6 +2327,56 @@ export async function openLocodeTableDesignDocumentDraft(
   });
 }
 
+/**
+ * 数据库面板设计文档节点统一打开入口：按 docId 读取 tableDesign 文档并解析
+ * docContent.resourceId——绑定资源时打开资源画布，否则按文档画布打开。
+ * 合并侧栏 doc.resource ? openResourceDraft : openTableDesignDocument 的分发逻辑。
+ * 文档不存在或后端读取失败时抛出带 docId 的错误，不静默吞掉。
+ */
+export async function openLocodeTableDesignNode(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: { docId: string; openTab?: boolean },
+): Promise<DatabaseResourceDraftOpenResult | undefined> {
+  const applicationId = requireApplicationId(context);
+  const docId = input.docId.trim();
+  if (!docId) {
+    throw new Error('缺少设计文档 ID，无法打开设计画布');
+  }
+  if (!api.readTableDesignDocument) {
+    throw new Error(`当前环境不支持读取设计文档（docId=${docId}）`);
+  }
+
+  let tableDesign: LocodeDatabaseModuleTableDesignSnapshot | undefined;
+  try {
+    tableDesign = await api.readTableDesignDocument({ docId });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    throw new Error(`读取设计文档失败（docId=${docId}）：${reason}`, { cause: error });
+  }
+  if (!tableDesign) {
+    throw new Error(`设计文档不存在或已被删除（docId=${docId}）`);
+  }
+
+  const resourceId = tableDesign.resourceId?.trim();
+  const resources = resourceId ? await api.listResources({ applicationId }) : [];
+  const boundResource = resourceId
+    ? resources.find((item) => item.serviceId === resourceId)
+    : undefined;
+
+  if (!boundResource) {
+    return await openLocodeTableDesignDocumentDraft(context, api, {
+      docId,
+      ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
+    });
+  }
+
+  return await openLocodeDatabaseResourceDraft(context, api, {
+    resource: boundResource,
+    ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
+  });
+}
+
 export async function enqueueLocodeDatabaseDiffScan(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
@@ -3453,6 +3503,24 @@ export async function testLocodeDatabaseResourceConnection(
     ...input,
     topUnit,
   });
+}
+
+/**
+ * 新建数据库资源。后端创建成功后会自动创建应用级 tableDesign 设计文档，
+ * 前端无需额外落草稿；此处仅失效绑定资源选项缓存。
+ */
+export async function createLocodeDatabaseResourceEntry(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseResourceCreateInput,
+): Promise<DatabaseResourceSummary> {
+  const topUnit = requireTopUnit(context);
+  const createdResource = await api.createResource({
+    ...input,
+    topUnit,
+  });
+  clearBoundResourceOptionCache(context.applicationId);
+  return createdResource;
 }
 
 export async function updateLocodeDatabaseResource(

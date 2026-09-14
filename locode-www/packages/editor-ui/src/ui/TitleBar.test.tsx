@@ -27,6 +27,20 @@ function renderTitleBar(overrides: Partial<React.ComponentProps<typeof TitleBar>
 }
 
 describe('TitleBar', () => {
+  it.each([true, false])(
+    'falls back to the name after avatar load failure (settings: %s)',
+    (withSettings) => {
+      const { container } = renderTitleBar({
+        userName: '张三',
+        userAvatarUrl: '/broken-avatar.png',
+        ...(withSettings ? { onOpenUserSettings: vi.fn() } : {}),
+      });
+      fireEvent.error(container.querySelector('img[src="/broken-avatar.png"]')!);
+      expect(container.querySelector('img[src="/broken-avatar.png"]')).toBeNull();
+      expect(screen.getByText('张')).toBeInTheDocument();
+    },
+  );
+
   it('uses tenant metadata instead of the backend resource subtitle in Locode mode', () => {
     const { container } = renderTitleBar({
       subtitle: '后台资源',

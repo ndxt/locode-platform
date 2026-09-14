@@ -27,6 +27,8 @@ JSON renderer 跨文件历史通过 AppShell 的 `getRendererHistory` / `setRend
   - `PagePanel` 中的参数、State、Method IO schema 编辑入口
   - 页面诊断中的 `params/state/method` 引用路径校验
 
+共享画布鹰眼通过 `CanvasZoomHud.onMinimapViewportChange`（或 `CanvasMinimap.onViewportChange`）回传世界坐标中的视口左上角 `{ x, y }`。宿主负责更新滚动位置或图形视口并保持现有缩放；未提供回调时仅展示预览。点击视口外部会居中定位，拖动视口保留抓取偏移，拖动期间固定投影范围以避免边界变化引起抖动。
+
 ## 当前稳定宿主边界
 
 `editor-ui` 当前只承接三类职责：

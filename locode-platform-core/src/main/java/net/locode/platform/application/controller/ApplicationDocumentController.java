@@ -37,7 +37,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
 
-@Tag(name = "应用设计文档接口", description = "应用设计期文档（需求、ER设计、测试统计等）的统一读写")
+@Tag(name = "应用设计文档接口", description = "应用设计期文档（需求、计划、ER设计、测试统计等）的统一读写")
 @Controller
 @RequestMapping("/app/document")
 public class ApplicationDocumentController extends BaseController {
@@ -64,7 +64,7 @@ public class ApplicationDocumentController extends BaseController {
         return applicationDocumentManager.listDocumentSummaries(applicationId, moduleId, docType);
     }
 
-    @Operation(summary = "按文档ID读取", description = "requirement 返回纯文本，JSON 型文档返回已解析的对象")
+    @Operation(summary = "按文档ID读取", description = "requirement/plan 返回纯文本，JSON 型文档返回已解析的对象")
     @GetMapping("/{docId}")
     @WrapUpResponseBody
     public Object getDocumentById(
@@ -73,13 +73,14 @@ public class ApplicationDocumentController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationDocument document = loadDocument(docId);
         checkApplicationPower(document.getApplicationId(), currentUser, false);
-        if (ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(document.getDocType())) {
+        if (ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(document.getDocType())
+                || ApplicationDocument.DOC_TYPE_DEVELOP_PLAN.equals(document.getDocType())) {
             return applicationDocumentManager.getDocumentContent(docId);
         }
         return applicationDocumentManager.getDocumentJson(docId);
     }
 
-    @Operation(summary = "读取应用级文档", description = "requirement 返回纯文本，JSON 型文档返回已解析的对象")
+    @Operation(summary = "读取应用级文档", description = "requirement/plan 返回纯文本，JSON 型文档返回已解析的对象")
     @GetMapping("/{applicationId}/{docType}")
     @WrapUpResponseBody
     public Object getApplicationDocument(
@@ -193,10 +194,11 @@ public class ApplicationDocumentController extends BaseController {
     }
 
     /**
-     * requirement 返回纯文本（Markdown），其余类型按 JSON 对象返回
+     * requirement/plan 返回纯文本（Markdown），其余类型按 JSON 对象返回
      */
     private Object readContent(String applicationId, String moduleId, String docType, String docName) {
-        if (ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(docType)) {
+        if (ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(docType)
+                || ApplicationDocument.DOC_TYPE_DEVELOP_PLAN.equals(docType)) {
             return applicationDocumentManager.getDocumentContent(applicationId, moduleId, docType, docName);
         }
         return applicationDocumentManager.getDocumentJson(applicationId, moduleId, docType, docName);
@@ -220,10 +222,11 @@ public class ApplicationDocumentController extends BaseController {
     }
 
     /**
-     * JSON 型文档保存前校验内容为合法 JSON（空内容放行，等价于清空）
+     * JSON 型文档保存前校验内容为合法 JSON（空内容放行，等价于清空）；requirement/plan 为纯文本不校验
      */
     private void validateContent(String docType, String content) {
         if (!ApplicationDocument.DOC_TYPE_REQUIREMENT.equals(docType)
+                && !ApplicationDocument.DOC_TYPE_DEVELOP_PLAN.equals(docType)
                 && StringUtils.isNotBlank(content) && !JSON.isValid(content)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     "文档内容不是合法的JSON: " + docType);

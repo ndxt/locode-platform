@@ -174,6 +174,38 @@ class WorkspaceSyncManagerImplTest {
         Assertions.assertThrows(ObjectException.class, () -> manager.commit("app", command("tableDesign"), user));
         Mockito.verifyNoInteractions(documents);
     }
+
+    @Test
+    void markdownPlanDocumentsAreAcceptedAsPlainTextFiles() {
+        JSONObject result = manager.commit("app", command(ApplicationDocument.DOC_TYPE_DEVELOP_PLAN), user);
+        Assertions.assertEquals("committed", result.getString("status"));
+        ArgumentCaptor<ApplicationDocument> draft = ArgumentCaptor.forClass(ApplicationDocument.class);
+        Mockito.verify(documents).saveWorkspaceDocument(draft.capture(), Mockito.eq("author"));
+        Assertions.assertEquals("plan", draft.getValue().getDocType());
+        Assertions.assertEquals("# Design", draft.getValue().getDocContent());
+        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(documents).updateLockedDocument(Mockito.eq(workspace), content.capture(), Mockito.eq("author"), Mockito.any());
+        JSONObject node = JSON.parseObject(content.getValue()).getJSONObject("fileTree").getJSONArray("nodes").getJSONObject(0);
+        Assertions.assertEquals("md", node.getString("fileType"));
+        Assertions.assertEquals("plan", node.getString("docType"));
+    }
+
+    @Test
+    void markdownFilesWithUnknownDocumentTypesAreRejected() {
+        Assertions.assertThrows(ObjectException.class, () -> manager.commit("app", command("glossary"), user));
+        Mockito.verify(documents, Mockito.never()).saveWorkspaceDocument(Mockito.any(), Mockito.anyString());
+    }
+
+    @Test
+    void planDocumentsMapToMarkdownFileType() {
+        ApplicationDocument draft = new ApplicationDocument();
+        draft.setDocId("0123456789abcdef0123456789abcdef");
+        draft.setApplicationId("app");
+        draft.setDocType(ApplicationDocument.DOC_TYPE_DEVELOP_PLAN);
+        WorkspaceSyncOperation operation = WorkspaceSyncOperation.document("create", draft, null);
+        Assertions.assertEquals("md", operation.getFileType());
+        Assertions.assertEquals("plan", operation.getNode().getString("docType"));
+    }
     @Test
     void nodeIdentityIsUsedWhenOperationOmitsRemoteId() {
         WorkspaceSyncCommitCommand command = command("requirement");

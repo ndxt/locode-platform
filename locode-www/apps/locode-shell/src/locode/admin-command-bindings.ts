@@ -1,3 +1,4 @@
+import { LOCODE_USER_PROFILE_UPDATED_EVENT } from './client';
 import { EXPRESSION_DIALOG_HOST_COMMAND_IDS } from '@shenbi/expression-tools';
 import { FORMULA_DIALOG_HOST_COMMAND_IDS } from '@shenbi/formula-tools';
 import type { ContractCommandEnumResult } from '@shenbi/schema';
@@ -68,6 +69,7 @@ import type {
 } from './database-resources';
 import {
   createLocodeDatabaseDraftTable,
+  createLocodeDatabaseResourceEntry,
   createLocodeTableDesignDocumentEntry,
   deleteLocodeTableDesignDocumentEntry,
   enqueueLocodeDatabaseDiffScan,
@@ -80,6 +82,7 @@ import {
   listLocodeTableDesignDocumentList,
   openLocodeDatabaseResourceDraft,
   openLocodeTableDesignDocumentDraft,
+  openLocodeTableDesignNode,
   persistLocodeDatabaseResourceTableDesign,
   persistLocodeDatabaseSchemaProjectionPositions,
   previewLocodeDatabaseDraftTablePublishSql,
@@ -2170,6 +2173,10 @@ export function createLocodeAdminCommandBindings({
         })
         .then((result) => {
           const record = isPlainRecord(result) ? result : {};
+          if (typeof record.userCode === 'string' && record.userCode) {
+            window.dispatchEvent(new CustomEvent(LOCODE_USER_PROFILE_UPDATED_EVENT, { detail: record }));
+          }
+
           const avatarImage =
             typeof record.avatarImage === 'string' && record.avatarImage.trim()
               ? record.avatarImage.trim()
@@ -2541,6 +2548,18 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseApi,
               (payload ?? {}) as { docId: string; openTab?: boolean },
             ),
+          'locode.database.openTableDesignNode': (payload: unknown) =>
+            openLocodeTableDesignNode(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as { docId: string; openTab?: boolean },
+            ),
+          'locode.database.createResource': (payload: unknown) =>
+            createLocodeDatabaseResourceEntry(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseResourceCreateInput,
+            ),
           'locode.database.listBoundResourceOptions': () =>
             listLocodeBoundDatabaseResourceOptions(locodeDatabaseCommandContext, locodeDatabaseApi),
           'locode.database.listMetadataTableOptions': (payload: unknown) =>
@@ -2903,10 +2922,8 @@ export function createLocodeAdminCommandBindings({
             locodeFlowInstanceApi?.deleteInstanceVariable(
               (payload ?? {}) as FlowInstanceVariablePayload,
             ),
-          [FLOW_HOST_COMMAND_IDS.listUsers]: (payload: unknown) =>
-            locodeFlowInstanceApi?.listUsers(flowTopUnit),
-          [FLOW_HOST_COMMAND_IDS.listUnits]: (payload: unknown) =>
-            locodeFlowInstanceApi?.listUnits(flowTopUnit),
+          [FLOW_HOST_COMMAND_IDS.listUsers]: () => locodeFlowInstanceApi?.listUsers(flowTopUnit),
+          [FLOW_HOST_COMMAND_IDS.listUnits]: () => locodeFlowInstanceApi?.listUnits(flowTopUnit),
           [FLOW_HOST_COMMAND_IDS.getInstanceGraph]: (payload: unknown) =>
             locodeFlowInstanceApi?.getInstanceGraph(
               (payload ?? {}) as {
