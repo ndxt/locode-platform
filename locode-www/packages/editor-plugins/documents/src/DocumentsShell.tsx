@@ -22,7 +22,6 @@ import {
   PencilLine,
   RefreshCw,
   Trash2,
-  UserRound,
 } from 'lucide-react';
 import { VditorContent, VditorPreview } from '@shenbi/vditor-tools';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
@@ -86,11 +85,9 @@ function DocumentsHeader({
         </span>
       ) : user?.displayName ? (
         <span className="documents-header__user">
-          {user.avatarUrl ? (
-            <Avatar size={22} src={user.avatarUrl} />
-          ) : (
-            <Avatar icon={<UserRound size={12} />} size={22} />
-          )}
+          <Avatar size={22} src={user.avatarUrl} style={{ background: '#4b9efa' }}>
+            {Array.from(user.displayName.trim() || '?')[0]}
+          </Avatar>
           {user.displayName}
           <Tooltip title="退出登录">
             <Button

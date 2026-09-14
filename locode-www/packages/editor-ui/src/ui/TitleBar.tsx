@@ -287,6 +287,10 @@ export function TitleBar({
   codexMcpConnected = false,
 }: TitleBarProps) {
   const { t } = useTranslation('editorUi');
+  const [failedAvatarUrl, setFailedAvatarUrl] = useState<string>();
+  useEffect(() => {
+    setFailedAvatarUrl(undefined);
+  }, [userAvatarUrl]);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isLanguageDropdownOpen, setIsLanguageDropdownOpen] = useState(false);
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
@@ -1024,11 +1028,16 @@ export function TitleBar({
                 onClick={onOpenUserSettings}
                 className="flex items-center gap-1.5 rounded px-0.5 py-0.5 text-left text-text-secondary hover:text-text-primary hover:bg-bg-panel"
               >
-                {userAvatarUrl ? (
-                  <img src={userAvatarUrl} alt="" className="w-5 h-5 rounded-full" />
+                {userAvatarUrl && failedAvatarUrl !== userAvatarUrl ? (
+                  <img
+                    src={userAvatarUrl}
+                    alt=""
+                    className="w-5 h-5 rounded-full"
+                    onError={() => setFailedAvatarUrl(userAvatarUrl)}
+                  />
                 ) : (
                   <div className="w-5 h-5 rounded-full bg-[#4b9efa] text-white text-[10px] font-semibold flex items-center justify-center">
-                    {(userName ?? '?').trim().charAt(0).toUpperCase()}
+                    {Array.from(userName?.trim() || '?')[0]}
                   </div>
                 )}
                 {userName && (
@@ -1039,11 +1048,16 @@ export function TitleBar({
               </TooltipButton>
             ) : (
               <>
-                {userAvatarUrl ? (
-                  <img src={userAvatarUrl} alt="" className="w-5 h-5 rounded-full" />
+                {userAvatarUrl && failedAvatarUrl !== userAvatarUrl ? (
+                  <img
+                    src={userAvatarUrl}
+                    alt=""
+                    className="w-5 h-5 rounded-full"
+                    onError={() => setFailedAvatarUrl(userAvatarUrl)}
+                  />
                 ) : (
                   <div className="w-5 h-5 rounded-full bg-[#4b9efa] text-white text-[10px] font-semibold flex items-center justify-center">
-                    {(userName ?? '?').trim().charAt(0).toUpperCase()}
+                    {Array.from(userName?.trim() || '?')[0]}
                   </div>
                 )}
                 {userName && (

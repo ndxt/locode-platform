@@ -1,3 +1,4 @@
+export const LOCODE_USER_PROFILE_UPDATED_EVENT = 'locode-user-profile-updated';
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }

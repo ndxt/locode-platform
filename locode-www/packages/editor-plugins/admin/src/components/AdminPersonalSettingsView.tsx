@@ -330,6 +330,8 @@ export function AdminPersonalSettingsView({
   const notifyWarning = useCallback((text: string) => void messageApiRef.current.warning(text), []);
   const notifyError = useCallback((text: string) => void messageApiRef.current.error(text), []);
   const notifyTenantListChanged = useCallback(() => {
+    personalTenantRowsCache.clear();
+    personalTenantInflightCache.clear();
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent(LOCODE_TENANT_LIST_CHANGED_EVENT));
     }
@@ -835,13 +837,11 @@ export function AdminPersonalSettingsView({
       notifySuccess(result.reason ?? (mode === 'create' ? '创建租户成功。' : '修改成功。'));
       closeTenantEditor();
       setTenantMode('O');
-      personalTenantRowsCache.clear();
-      personalTenantInflightCache.clear();
+      notifyTenantListChanged();
       await refreshTenants('O');
       if (mode === 'create') {
         await refreshProfile();
       }
-      notifyTenantListChanged();
     } catch (error) {
       notifyError(
         error instanceof Error
@@ -1348,9 +1348,9 @@ export function AdminPersonalSettingsView({
                               });
                               if (result.ok) {
                                 notifySuccess('已退出');
+                                notifyTenantListChanged();
                                 await refreshTenants('O');
                                 await refreshProfile();
-                                notifyTenantListChanged();
                               } else {
                                 notifyError(result.reason ?? '退出失败。');
                               }
@@ -1409,9 +1409,9 @@ export function AdminPersonalSettingsView({
                                 });
                                 if (result.ok) {
                                   notifySuccess('已同意');
+                                  notifyTenantListChanged();
                                   await refreshTenants('T');
                                   await refreshProfile();
-                                  notifyTenantListChanged();
                                 } else {
                                   notifyError(result.reason ?? '操作失败。');
                                 }

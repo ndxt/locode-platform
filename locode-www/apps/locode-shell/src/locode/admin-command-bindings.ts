@@ -1,3 +1,4 @@
+import { LOCODE_USER_PROFILE_UPDATED_EVENT } from './client';
 import { EXPRESSION_DIALOG_HOST_COMMAND_IDS } from '@shenbi/expression-tools';
 import { FORMULA_DIALOG_HOST_COMMAND_IDS } from '@shenbi/formula-tools';
 import type { ContractCommandEnumResult } from '@shenbi/schema';
@@ -2170,6 +2171,10 @@ export function createLocodeAdminCommandBindings({
         })
         .then((result) => {
           const record = isPlainRecord(result) ? result : {};
+          if (typeof record.userCode === 'string' && record.userCode) {
+            window.dispatchEvent(new CustomEvent(LOCODE_USER_PROFILE_UPDATED_EVENT, { detail: record }));
+          }
+
           const avatarImage =
             typeof record.avatarImage === 'string' && record.avatarImage.trim()
               ? record.avatarImage.trim()
