@@ -212,6 +212,7 @@ public class LdapUserManagerImpl implements LdapUserManager {
                 int c = synchroniseUserUnits(attrs, userUnitField, userInfo, topUnit, now, directory, allUnits);
                 if(c == 0 && isNewUser){ // 没有对应的机构，则默认加入租户，供管理员处理
                     UserUnit userUnit = new UserUnit();
+                    userUnit.setTopUnit(directory.getTopUnit());
                     userUnit.setUnitCode(directory.getTopUnit());
                     userUnit.setUserCode(userInfo.getUserCode());
                     userUnit.setLastUpdateTime(now);
@@ -277,6 +278,7 @@ public class LdapUserManagerImpl implements LdapUserManager {
                 if (unit != null && BooleanBaseOpt.ONE_CHAR_TRUE.equals(unit.getUnitStatus())) {
                     if (!userUnitDao.isInUnit(unit.getUnitCode(), userInfo.getUserCode())) {
                         UserUnit userUnit = new UserUnit();
+                        userUnit.setTopUnit(directory.getTopUnit());
                         userUnit.setUserUnitId(UuidOpt.getUuidAsString());
                         userUnit.setUnitCode(unit.getUnitCode());
                         userUnit.setUserCode(userInfo.getUserCode());
@@ -508,6 +510,7 @@ public class LdapUserManagerImpl implements LdapUserManager {
                 UnitInfo unit = unitInfoDao.getUnitByWord(topUnit, groupName);
                 if (unit != null && BooleanBaseOpt.ONE_CHAR_TRUE.equals(unit.getUnitStatus())) {
                     UserUnit userUnit = new UserUnit();
+                    userUnit.setTopUnit(directory.getTopUnit());
                     userUnit.setUserUnitId(UuidOpt.getUuidAsString());
                     userUnit.setUnitCode(unit.getUnitCode());
                     userUnit.setUserCode(userInfo.getUserCode());
@@ -522,6 +525,7 @@ public class LdapUserManagerImpl implements LdapUserManager {
         }
         if(userUnitCount == 0){
             UserUnit userUnit = new UserUnit();
+            userUnit.setTopUnit(directory.getTopUnit());
             userUnit.setUserUnitId(UuidOpt.getUuidAsString());
             userUnit.setUnitCode(directory.getTopUnit());
             userUnit.setUserCode(userInfo.getUserCode());
