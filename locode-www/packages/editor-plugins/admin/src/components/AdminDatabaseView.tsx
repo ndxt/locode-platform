@@ -924,6 +924,7 @@ export function AdminDatabaseView({
   pluginContext,
   runtimeContext,
   selectionMode = false,
+  selectionAction,
   selectedServiceIds = [],
   disabledServiceIds = [],
   onSelectionChange,
@@ -3370,6 +3371,10 @@ export function AdminDatabaseView({
         </div>
       </div>
 
+      {selectionMode && selectionAction ? (
+        <div style={{ padding: '0 10px 8px', flexShrink: 0 }}>{selectionAction}</div>
+      ) : null}
+
       <AdminPaginatedBlock
         paginationState={pagination}
         total={total}
@@ -3424,7 +3429,7 @@ export function AdminDatabaseView({
       {isReadOnly ? (
         listPanel
       ) : (
-        <ResizableSplitPane defaultLeftWidth={500}>
+        <ResizableSplitPane defaultLeftWidth={600}>
           {listPanel}
           <section className="admin-detail-panel">
             <div className="admin-detail-summary">

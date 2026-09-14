@@ -492,6 +492,7 @@ export function AdminDictionaryView({
   disableListDelete = false,
   invokeHostAction,
   selectionMode = false,
+  selectionAction,
   selectedCatalogIds = [],
   disabledCatalogIds = [],
   onSelectionChange,
@@ -2010,7 +2011,7 @@ export function AdminDictionaryView({
 
   return (
     <section className="admin-page admin-management-page">
-      <ResizableSplitPane>
+      <ResizableSplitPane defaultLeftWidth={800}>
         <div className="admin-catalog-list">
           <div className="admin-section-title">
             <span>数据字典列表</span>
@@ -2089,6 +2090,10 @@ export function AdminDictionaryView({
               </Button>
             </div>
           </div>
+
+          {selectionMode && selectionAction ? (
+            <div style={{ padding: '0 10px 8px', flexShrink: 0 }}>{selectionAction}</div>
+          ) : null}
 
           <AdminPaginatedBlock
             paginationState={pagination}
