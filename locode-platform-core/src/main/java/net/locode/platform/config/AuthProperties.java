@@ -133,7 +133,7 @@ public class AuthProperties {
 
     /**
      * 消费级第三方账号配置：微信/钉钉/QQ/飞书的扫码登录与账号绑定。
-     * 与企业级 SSO（{@link Sso}）的区别见 document/authenticate/auth-refactor-design.md 4.1.1 节。
+     * 与企业级 SSO（{@link Sso}）的区别见 document/system/process/auth-refactor/auth-refactor-design.md 4.1.1 节。
      */
     @Data
     public static class ThirdParty {

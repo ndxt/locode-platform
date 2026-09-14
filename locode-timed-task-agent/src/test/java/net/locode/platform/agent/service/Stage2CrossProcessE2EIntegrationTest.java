@@ -78,7 +78,7 @@ class Stage2CrossProcessE2EIntegrationTest {
     @BeforeEach
     void setUp() throws Exception {
         dataService = dataService();
-        executeScript("../document/sql/p8_create_f_dde_job_run.sql");
+        executeScript("../document/platform/sql/p8_create_f_dde_job_run.sql");
 
         JobRunDao dao = new JobRunDao();
         dao.setDataSource(DbcpConnectPools.getDataSource(dataService));

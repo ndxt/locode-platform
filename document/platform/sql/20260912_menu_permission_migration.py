@@ -1,6 +1,6 @@
 """菜单占位 API -> M 权限。复用通用模块迁移的备份、MySQL 演练、并发校验和事务执行。
 
-python -X utf8 document/sql/20260912_menu_permission_migration.py --connections PRIVATE_JSON --output PRIVATE_DIR [--apply]
+python -X utf8 document/platform/sql/20260912_menu_permission_migration.py --connections PRIVATE_JSON --output PRIVATE_DIR [--apply]
 """
 import argparse
 import copy

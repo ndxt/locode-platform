@@ -1,6 +1,6 @@
 """一次性开发库通用模块迁移；生成私有备份和 SQL，在 test 会话临时表演练后才能提交。
 
-python -X utf8 document/sql/20260912_common_module_migration.py --connections PRIVATE_JSON --output PRIVATE_DIR [--apply]
+python -X utf8 document/platform/sql/20260912_common_module_migration.py --connections PRIVATE_JSON --output PRIVATE_DIR [--apply]
 连接文件包含 dev/test 两组 PyMySQL 参数。输出包含业务数据，不应提交到 Git。
 仅整理通用模块身份及其引用；保留旧内部模块，待其目录和设计内容迁出后再清理。
 """

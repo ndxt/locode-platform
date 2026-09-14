@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 /**
  * extProps 公共工具：默认值强转 + 校验（C1–C7）。
  * <p>
- * 见 document/dde/doc-mcp/01-extprops-spec.md（v1.3 扁平格式）。
+ * 见 document/dde/Description/doc-mcp/01-extprops-spec.md（v1.3 扁平格式）。
  * <p>
  * extProps 顶层：{ params[], requestBody, responses[], security, examples }
  * <p>

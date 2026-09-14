@@ -32,7 +32,7 @@ class Stage1ProjectTablesIntegrationTest extends DdeMysqlIntegrationTestBase {
 
     @Test
     void projectSchemaTemplateCreatesAllGovernanceTables() throws Exception {
-        executeScript(Path.of("..", "document/BestPractice/阶段1-集成模板/sql/stage1-project-tables.sql"));
+        executeScript(Path.of("..", "document/dde/BestPractice/阶段1-集成模板/sql/stage1-project-tables.sql"));
         assertEquals(TABLES.size(), countTables());
     }
 

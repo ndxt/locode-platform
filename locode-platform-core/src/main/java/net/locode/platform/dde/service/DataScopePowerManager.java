@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * 数据范围权限服务：把"角色在 API 上绑定的数据范围"解析为过滤条件表达式列表，
- * 并构造装载用户上下文的过滤器。语义约定见 {@code document/dde/data-scope-power/}。
+ * 并构造装载用户上下文的过滤器。语义约定见 {@code document/dde/process/data-scope-power/}。
  *
  * <p>F_OPT_DATA_SCOPE 存放过滤表达式（OPT_SCOPE_CODE → FILTER_CONDITION）；
  * F_ROLE_POWER.OPT_SCOPE_CODES 存放角色×API 绑定的 scopeCode（逗号分隔）。

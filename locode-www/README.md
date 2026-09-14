@@ -51,11 +51,11 @@
 
 三个前端应用共享同一套源码（互相 import），但定位不同：
 
-| 应用 | 标题 | 定位 | 认证 | 数据来源 | 默认端口 |
-| --- | --- | --- | --- | --- | --- |
-| `@shenbi/preview` | 乐扣低代码平台 | 编辑器工作台本体：页面设计器、TabManager、虚拟文件系统、Figma 导入、各类编辑器插件 | 无登录门槛 | 默认本地（IndexedDB 虚拟文件系统 + demo fixtures），不依赖后端也能跑 | 5173（`PREVIEW_PORT`） |
-| `@shenbi/locode-shell` | 乐扣后台编辑器 | 在 preview 外套一层平台壳：登录认证、租户/项目/应用上下文、文档中心入口，组成完整产品 | `useLocodeAuth`，未登录跳 `#login` | `LocodeApiClient` 对接真实后端（`/apis/locode` 代理） | 5173（Vite 默认） |
-| `@shenbi/applications` | - | 面向最终用户的应用运行门户（登录后使用已搭建的应用，支持 password/ldap 登录模式） | 自带登录页 | 真实后端 | 8890（`APPLICATIONS_PORT`，`strictPort`） |
+| 应用                   | 标题           | 定位                                                                                  | 认证                               | 数据来源                                                             | 默认端口                                  |
+| ---------------------- | -------------- | ------------------------------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------------------------- | ----------------------------------------- |
+| `@shenbi/preview`      | 乐扣低代码平台 | 编辑器工作台本体：页面设计器、TabManager、虚拟文件系统、Figma 导入、各类编辑器插件    | 无登录门槛                         | 默认本地（IndexedDB 虚拟文件系统 + demo fixtures），不依赖后端也能跑 | 5173（`PREVIEW_PORT`）                    |
+| `@shenbi/locode-shell` | 乐扣后台编辑器 | 在 preview 外套一层平台壳：登录认证、租户/项目/应用上下文、文档中心入口，组成完整产品 | `useLocodeAuth`，未登录跳 `#login` | `LocodeApiClient` 对接真实后端（`/apis/locode` 代理）                | 5173（Vite 默认）                         |
+| `@shenbi/applications` | -              | 面向最终用户的应用运行门户（登录后使用已搭建的应用，支持 password/ldap 登录模式）     | 自带登录页                         | 真实后端                                                             | 8890（`APPLICATIONS_PORT`，`strictPort`） |
 
 代码关系：`locode-shell/src/App.tsx` 直接复用 `preview/src/App.tsx`（`PreviewShellApp`），不是两份独立实现。
 
@@ -79,13 +79,13 @@ pnpm preview:web                         # 三件套：preview + applications + 
 
 三个应用的 `/apis/locode` 代理统一由 `apps/locode-proxy.config.ts` 控制，可用启动参数一键切换后端，优先级：**启动参数 > 环境变量 `LOCODE_API_PRESET` > 默认本机**。
 
-| 参数 | 目标后端 |
-| --- | --- |
-| `-local`（默认，不带参数同效） | 本机 `http://localhost:8080` |
-| `-localhost` | 本机 `http://localhost:8080` |
-| `-yang` | `http://192.168.133.23:8080` |
-| `-company-ip` | `http://192.168.134.250:30659` |
-| `-company-cloud` | `https://cloud.centit.com/locode/v2`（重写为 `/api`） |
+| 参数                           | 目标后端                                              |
+| ------------------------------ | ----------------------------------------------------- |
+| `-local`（默认，不带参数同效） | 本机 `http://localhost:8080`                          |
+| `-localhost`                   | 本机 `http://localhost:8080`                          |
+| `-yang`                        | `http://192.168.133.23:8080`                          |
+| `-company-ip`                  | `http://192.168.134.250:30659`                        |
+| `-company-cloud`               | `https://cloud.centit.com/locode/v2`（重写为 `/api`） |
 
 用法示例：
 
@@ -139,7 +139,7 @@ pnpm skills:sync:locode
 
 本机安装目录不是提交源；所有修改都必须回到仓库 `skills/`。同步后若客户端没有自动发现更新，再重启客户端。普通使用者的安装、更新和备份策略见 `packages/locode-skills/README.md`。
 
-Agent、Skill 与 MCP 的完整文档分层和更新流程见 `docs/active/agent-skill-mcp-documentation-governance.md`。
+Agent、Skill 与 MCP 的完整文档分层和更新流程见 `../document/shenbi/Description/agent-skill-mcp-documentation-governance.md`。
 
 ## 重启 Locode 后台与 MySQL
 

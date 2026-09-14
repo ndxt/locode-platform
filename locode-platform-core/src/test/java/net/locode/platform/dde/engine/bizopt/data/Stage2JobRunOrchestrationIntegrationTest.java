@@ -52,7 +52,7 @@ class Stage2JobRunOrchestrationIntegrationTest extends DdeMysqlIntegrationTestBa
 
     @BeforeEach
     void setUpJobRunManager() throws Exception {
-        executeScript("../document/sql/p8_create_f_dde_job_run.sql");
+        executeScript("../document/platform/sql/p8_create_f_dde_job_run.sql");
         JobRunDao dao = new JobRunDao();
         dao.setDataSource(DbcpConnectPools.getDataSource(dataService()));
         JobRunManagerImpl managerImpl = new JobRunManagerImpl();

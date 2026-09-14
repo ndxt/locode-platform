@@ -11,7 +11,7 @@ import java.util.LinkedHashMap;
 /**
  * 把 ApiDocView 导出为 Postman Collection v2.1（单接口）。
  * <p>
- * 见 document/dde/doc-mcp/01-extprops-spec.md §12。必选特性，接口展示页"导出 Postman"按钮用。
+ * 见 document/dde/Description/doc-mcp/01-extprops-spec.md §12。必选特性，接口展示页"导出 Postman"按钮用。
  * <p>
  * url 展示路径：gateway（routeUrl 非空）优先，否则 run（见 02 §3.2）。
  */

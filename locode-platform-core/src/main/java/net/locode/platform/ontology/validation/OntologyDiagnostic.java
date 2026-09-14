@@ -8,7 +8,7 @@ import lombok.Data;
 import java.io.Serializable;
 
 /**
- * 本体诊断：与 document/model-design/m1/ontology-diagnostics-codes.md §1 DTO 契约一致。
+ * 本体诊断：与 document/model-design/process/m1/ontology-diagnostics-codes.md §1 DTO 契约一致。
  * 后端、MCP 和前端对同一诊断显示相同 code/path，不做二次封装。
  */
 @Data

@@ -6,3 +6,4 @@ dist/
 .agent-runtime.local.json
 agent-workspace/
 logs/
+pnpm-lock.yaml

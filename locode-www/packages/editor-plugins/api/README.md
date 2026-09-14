@@ -141,4 +141,4 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 ## 参考
 
 - 宿主兑现层：[`packages/editor-ui/README.md`](../../editor-ui/README.md)
-- 冻结背景：[`docs/active/platform-plugin-lifecycle-and-service-freeze.md`](../../../docs/active/platform-plugin-lifecycle-and-service-freeze.md)
+- 冻结背景：[`document/frontpage/Description/platform-plugin-lifecycle-and-service-freeze.md`](../../../../document/frontpage/Description/platform-plugin-lifecycle-and-service-freeze.md)

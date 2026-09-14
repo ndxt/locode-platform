@@ -98,8 +98,8 @@ Gateway 接口上下文不在 `editor-ui` 实现，属于 `packages/editor-plugi
 ## 参考
 
 - 插件协议冻结：[`packages/editor-plugins/api/README.md`](../editor-plugins/api/README.md)
-- 页面 / 接口上下文 Schema 设计：[`docs/active/context-value-schema-design.md`](../../docs/active/context-value-schema-design.md)
-- 跨包冻结结论：[`docs/active/platform-plugin-lifecycle-and-service-freeze.md`](../../docs/active/platform-plugin-lifecycle-and-service-freeze.md)
+- 页面 / 接口上下文 Schema 设计：[`document/frontpage/Description/context-value-schema-design.md`](../../../document/frontpage/Description/context-value-schema-design.md)
+- 跨包冻结结论：[`document/frontpage/Description/platform-plugin-lifecycle-and-service-freeze.md`](../../../document/frontpage/Description/platform-plugin-lifecycle-and-service-freeze.md)
 
 ## 调试数据生命周期
 

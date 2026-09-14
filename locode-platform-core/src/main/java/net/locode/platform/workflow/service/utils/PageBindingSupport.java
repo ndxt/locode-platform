@@ -9,7 +9,7 @@ import org.apache.commons.lang3.StringUtils;
 /**
  * 业务交互节点（C）页面绑定的解析与统一出参组装。
  *
- * <p>格式约定（见 document/workflow/workflow-engine-form-enhance.md §3.1）：
+ * <p>格式约定（见 document/workflow/Description/workflow-engine-form-enhance.md §3.1）：
  * {@code NodeInfo.optCode} 存办理页 pageId（权威来源，前端 VFS 页面文件 ID）；
  * {@code optParam}（JSONObject，centit-persistence JSON_OBJECT 字段）存 PageBinding
  * 对象——注意 <b>pageId 不在 optParam 内重复存储</b>，以 optCode 为唯一权威：</p>

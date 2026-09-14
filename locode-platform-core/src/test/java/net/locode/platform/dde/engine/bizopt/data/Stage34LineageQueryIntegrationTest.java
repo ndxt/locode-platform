@@ -37,8 +37,8 @@ class Stage34LineageQueryIntegrationTest extends DdeMysqlIntegrationTestBase {
 
     private static final String PROJECT_ID = "dde-m3-3-project";
     private static final String PREFIX = "dde_m33_";
-    private static final String UPSTREAM = "document/BestPractice/阶段3-4治理组合模板/flows/lineage-query-upstream.json";
-    private static final String DOWNSTREAM = "document/BestPractice/阶段3-4治理组合模板/flows/impact-analyze-downstream.json";
+    private static final String UPSTREAM = "document/dde/BestPractice/阶段3-4治理组合模板/flows/lineage-query-upstream.json";
+    private static final String DOWNSTREAM = "document/dde/BestPractice/阶段3-4治理组合模板/flows/impact-analyze-downstream.json";
     /** 门2 并发规模：项目池 maxActive=20，16 路并发留余量，验证满负荷递归查询无连接/线程泄漏。 */
     private static final int CONCURRENCY = 16;
     private DataService project;

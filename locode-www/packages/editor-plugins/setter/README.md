@@ -47,7 +47,7 @@ Setter 插件对 schema 的写操作应统一通过 `PluginContext.document.patc
 
 ## 条件显隐入口
 
-Setter 条件显隐、默认值和隐藏后重置策略见 [`docs/active/setter-conditional-dependency-spec.md`](../../../docs/active/setter-conditional-dependency-spec.md)。
+Setter 条件显隐、默认值和隐藏后重置策略见 [`document/frontpage/Description/setter-conditional-dependency-spec.md`](../../../../document/frontpage/Description/setter-conditional-dependency-spec.md)。
 
 落地实现主要在：
 

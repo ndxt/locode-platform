@@ -1,6 +1,6 @@
 /**
  * 数据范围定义（F_OPT_DATA_SCOPE）的后台直连访问：REST 契约对齐
- * document/dde/data-scope-power/08-data-scope-config-spec.md 第 2 节。
+ * document/dde/process/data-scope-power/08-data-scope-config-spec.md 第 2 节。
  * 走 getPluginBackendAccess 直连（与菜单管理视图同一模式），不经过宿主命令。
  */
 import {

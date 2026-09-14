@@ -6,9 +6,9 @@
 
 ## 文档索引
 
-- [01-architecture.md](./01-architecture.md) —— 整体架构：两套 MCP 子系统及端到端数据流
-- [02-components.md](./02-components.md) —— 组成部分逐一拆解（代码位置、职责、工具清单）
-- [03-improvements.md](./03-improvements.md) —— 可提升点与改进建议（按优先级）
+- [01-architecture.md](./Description/01-architecture.md) —— 整体架构：两套 MCP 子系统及端到端数据流
+- [02-components.md](./Description/02-components.md) —— 组成部分逐一拆解（代码位置、职责、工具清单）
+- [03-improvements.md](./process/03-improvements.md) —— 可提升点与改进建议（按优先级）
 
 ## 一句话结论
 

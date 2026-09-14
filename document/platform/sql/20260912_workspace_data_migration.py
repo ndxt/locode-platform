@@ -1,6 +1,6 @@
 """将开发库旧内部模块目录迁入 workspace，整理单例身份并登记全部草稿和普通文档。
 
-python -X utf8 document/sql/20260912_workspace_data_migration.py --connections PRIVATE_JSON --output PRIVATE_DIR [--apply]
+python -X utf8 document/platform/sql/20260912_workspace_data_migration.py --connections PRIVATE_JSON --output PRIVATE_DIR [--apply]
 不删除内部模块；模块关系迁移在内容迁出后单独执行。无运行时兼容分支。
 """
 import argparse

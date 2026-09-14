@@ -114,7 +114,7 @@ propEntry(
 
 ## 参考
 
-- 跨包架构背景：[`docs/active/architecture-overview.md`](../../docs/active/architecture-overview.md)
-- 页面 / 接口上下文 Schema 设计：[`docs/active/context-value-schema-design.md`](../../docs/active/context-value-schema-design.md)
-- Setter 条件依赖与默认值规范：[`docs/active/setter-conditional-dependency-spec.md`](../../docs/active/setter-conditional-dependency-spec.md)
-- 旧的引擎/Schema 冻结说明：[`docs/active/architecture-contract-freeze-v1.md`](../../docs/active/architecture-contract-freeze-v1.md)
+- 跨包架构背景：[`document/frontpage/Description/architecture-overview.md`](../../../document/frontpage/Description/architecture-overview.md)
+- 页面 / 接口上下文 Schema 设计：[`document/frontpage/Description/context-value-schema-design.md`](../../../document/frontpage/Description/context-value-schema-design.md)
+- Setter 条件依赖与默认值规范：[`document/frontpage/Description/setter-conditional-dependency-spec.md`](../../../document/frontpage/Description/setter-conditional-dependency-spec.md)
+- 旧的引擎/Schema 冻结说明：[`document/frontpage/Description/architecture-contract-freeze-v1.md`](../../../document/frontpage/Description/architecture-contract-freeze-v1.md)

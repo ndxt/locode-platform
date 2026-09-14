@@ -13,7 +13,7 @@ import java.util.Date;
 /**
  * 本体发布快照：每次发布一行，不可变。
  * DEFINITION_JSON 为合并模块全部 ontology 设计文档后的完整定义（locode.business-ontology/v1）。
- * 存储方案见 document/model-design/ontology-storage-design.md §3。
+ * 存储方案见 document/model-design/Description/ontology-storage-design.md §3。
  */
 @Data
 @Entity

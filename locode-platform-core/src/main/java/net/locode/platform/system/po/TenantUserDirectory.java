@@ -56,7 +56,7 @@ public class TenantUserDirectory {
 
     /**
      * 按 directoryType 解释的协议扩展参数。字段、默认值和完整示例见：
-     * document/authenticate/tenant-user-directory-ext-props.md
+     * document/system/Description/tenant-user-directory-ext-props.md
      */
     @Column(name = "EXT_PROPS")
     @Schema(title = "扩展参数", description = "json 扩展参数")

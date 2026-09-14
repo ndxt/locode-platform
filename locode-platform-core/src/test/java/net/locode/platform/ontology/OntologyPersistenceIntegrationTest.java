@@ -56,7 +56,7 @@ class OntologyPersistenceIntegrationTest {
             jdbc.execute("create table F_APPLICATION_DOCUMENT (DOC_ID varchar(32) primary key, APPLICATION_ID varchar(32), "
                     + "MODULE_ID varchar(32), DOC_TYPE varchar(32), DOC_NAME varchar(64), DOC_SUMMARY varchar(200), "
                     + "DOC_CONTENT longtext, IS_DELETED char(1) default 'F', CREATOR varchar(32), CREATE_TIME timestamp, LAST_UPDATOR varchar(32), LAST_UPDATE_TIME timestamp)");
-            String ddl = Files.readString(Path.of("../document/sql/p10_create_f_ontology.sql"))
+            String ddl = Files.readString(Path.of("../document/platform/sql/p10_create_f_ontology.sql"))
                     .replaceAll("(?m)^--.*$", "");
             for (String statement : ddl.split(";")) { if (!statement.isBlank()) { jdbc.execute(statement); } }
 

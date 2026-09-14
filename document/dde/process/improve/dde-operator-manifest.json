@@ -57,7 +57,7 @@
     "gatewayContracts": "locode-www/packages/schema/contracts/gateway/nodes",
     "gatewayContractsIndex": "locode-www/packages/schema/contracts/gateway/nodes/index.ts",
     "gatewayFixtures": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams",
-    "promptDescriptors": "document/ai-prompt/template/optNodeList.json"
+    "promptDescriptors": "document/shenbi/Description/templates/optNodeList.json"
   },
   "counts": {
     "backendConcrete": 90,

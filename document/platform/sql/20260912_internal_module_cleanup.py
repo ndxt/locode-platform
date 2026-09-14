@@ -1,6 +1,6 @@
 """旧内部模块内容迁出后，将其模块引用映射到固定通用模块，再删除内部模块。
 
-python -X utf8 document/sql/20260912_internal_module_cleanup.py --connections PRIVATE_JSON --output PRIVATE_DIR [--apply]
+python -X utf8 document/platform/sql/20260912_internal_module_cleanup.py --connections PRIVATE_JSON --output PRIVATE_DIR [--apply]
 """
 import argparse
 import copy
