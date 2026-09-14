@@ -23,7 +23,6 @@ import {
   CloudDownload,
   CloudUpload,
   Copy,
-  Database,
   FilePlus,
   Filter,
   Folder,
@@ -105,11 +104,6 @@ export interface FileExplorerProps {
   onFocusedIdChange?: ((focusedId: string | undefined) => void) | undefined;
   onSelectFile?: ((fileId: string) => void) | undefined;
   onOpenFile: (fileId: string, node?: FileExplorerOpenNodeInfo) => void;
-  /**
-   * Optional host callback for db (table-design) nodes: opens the database
-   * connection editor. When absent the context menu hides「编辑连接信息」.
-   */
-  onEditDatabaseConnection?: ((node: FileExplorerOpenNodeInfo) => void) | undefined;
   onCreateFile: (
     parentId: string | null,
     name: string,
@@ -185,6 +179,18 @@ function getExplorerNodeKind(node: ExplorerTreeNode | null | undefined): Explore
 
 function isRecycleNode(node: ExplorerTreeNode | null | undefined): boolean {
   return getExplorerNodeKind(node).startsWith('recycle-');
+}
+
+/**
+ * Database (tableDesign) nodes are view-only in the workspace tree: the
+ * connection/binding is managed by backend resources, so the explorer offers
+ * no context menu and no delete/move/copy/rename for them. Recycle-bin rows
+ * keep their own management actions.
+ */
+function isViewOnlyDatabaseNode(node: ExplorerTreeNode | null | undefined): boolean {
+  return (
+    getExplorerNodeKind(node) === 'normal' && node?.type === 'file' && node.fileType === 'db'
+  );
 }
 
 function isSelectableNodeKind(kind: ExplorerNodeKind): boolean {
@@ -1499,7 +1505,13 @@ function TreeNodeItem({
           outlineOffset: -1,
           transition: 'background 0.1s',
         }}
-        draggable={!readOnly && !isRenaming && !!onDragStart && !isRecycleNode(node)}
+        draggable={
+          !readOnly &&
+          !isRenaming &&
+          !!onDragStart &&
+          !isRecycleNode(node) &&
+          !isViewOnlyDatabaseNode(node)
+        }
         onClick={handleClick}
         onDoubleClick={handleDoubleClick}
         onContextMenu={(e) => {
@@ -1993,7 +2005,6 @@ function ContextMenuPanel({
   handleRestoreRecycleNodes,
   handleRefreshRecycleBin,
   handleClearRecycleBin,
-  onEditDatabaseConnection,
 }: {
   contextMenu: ContextMenuState;
   closeContextMenu: () => void;
@@ -2010,7 +2021,6 @@ function ContextMenuPanel({
   handleRestoreRecycleNodes: (targets: RecycleFileTarget[]) => void;
   handleRefreshRecycleBin: () => void;
   handleClearRecycleBin: () => void;
-  onEditDatabaseConnection?: ((node: FileExplorerOpenNodeInfo) => void) | undefined;
 }) {
   const { t } = useTranslation('pluginFiles');
   const [submenuOpen, setSubmenuOpen] = useState(false);
@@ -2215,20 +2225,6 @@ function ContextMenuPanel({
       {contextMenu.node && (
         <>
           <div style={{ margin: '4px 4px', height: 1, background: 'var(--color-border-ide)' }} />
-          {onEditDatabaseConnection &&
-            contextMenu.selectedNodeIds.length <= 1 &&
-            contextMenu.node.type === 'file' &&
-            contextMenu.node.fileType === 'db' && (
-              <MenuItemBtn
-                onClick={() => {
-                  closeContextMenu();
-                  onEditDatabaseConnection(toOpenNodeInfo(contextMenu.node!));
-                }}
-              >
-                <Database size={14} style={{ color: 'var(--color-text-secondary)' }} />
-                <span>{t('menu.editDbConnection')}</span>
-              </MenuItemBtn>
-            )}
           {contextMenu.selectedNodeIds.length <= 1 && (
             <MenuItemBtn
               onClick={() => {
@@ -2316,7 +2312,6 @@ export function FileExplorer({
   onFocusedIdChange,
   onSelectFile,
   onOpenFile,
-  onEditDatabaseConnection,
   onCreateFile,
   onCreateDirectory,
   onDeleteNode,
@@ -2881,6 +2876,10 @@ export function FileExplorer({
         });
         return;
       }
+      if (isViewOnlyDatabaseNode(node)) {
+        // 数据库节点只读：右键不弹任何菜单
+        return;
+      }
       const targetParentId =
         node.type === 'directory' ? node.id : (parentLookup.get(node.id) ?? null);
       const nextSelectedNodeIds = selectedIds.has(node.id)
@@ -2969,7 +2968,9 @@ export function FileExplorer({
 
   const openDirectoryAction = useCallback(
     (mode: 'move' | 'copy', nodeIds: string[]) => {
-      const actionNodeIds = getOrderedNormalNodeIds(nodeIds);
+      const actionNodeIds = getOrderedNormalNodeIds(nodeIds).filter(
+        (id) => !isViewOnlyDatabaseNode(nodeLookup.get(id)),
+      );
       if (actionNodeIds.length === 0) {
         return;
       }
@@ -3138,8 +3139,10 @@ export function FileExplorer({
             orderedIds.push(id);
           }
         }
-        const targetNodeIds = pruneNestedNodeIds(orderedIds).filter((id) =>
-          isSelectableNodeKind(getExplorerNodeKind(nodeLookup.get(id))),
+        const targetNodeIds = pruneNestedNodeIds(orderedIds).filter(
+          (id) =>
+            isSelectableNodeKind(getExplorerNodeKind(nodeLookup.get(id))) &&
+            !isViewOnlyDatabaseNode(nodeLookup.get(id)),
         );
         if (targetNodeIds.length === 0) {
           return;
@@ -3924,7 +3927,6 @@ export function FileExplorer({
             handleRestoreRecycleNodes={handleRestoreRecycleNodes}
             handleRefreshRecycleBin={handleRefreshRecycleBin}
             handleClearRecycleBin={handleClearRecycleBin}
-            onEditDatabaseConnection={onEditDatabaseConnection}
           />,
           document.body,
         )}

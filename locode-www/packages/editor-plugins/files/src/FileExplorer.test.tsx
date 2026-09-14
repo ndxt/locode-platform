@@ -412,8 +412,7 @@ describe('FileExplorer', () => {
     );
   });
 
-  it('shows 编辑连接信息 in the context menu for db nodes and invokes the callback', async () => {
-    const onEditDatabaseConnection = vi.fn();
+  it('does not open a context menu for view-only db nodes', async () => {
     render(
       <FileExplorer
         tree={treeWithDb}
@@ -425,66 +424,58 @@ describe('FileExplorer', () => {
         onDeleteNode={vi.fn()}
         onRenameNode={vi.fn()}
         onRefresh={vi.fn()}
-        onEditDatabaseConnection={onEditDatabaseConnection}
       />,
     );
 
     fireEvent.contextMenu(getNodeRow('db-1'));
 
-    const item = await screen.findByText('编辑连接信息');
-    fireEvent.click(item);
-
-    expect(onEditDatabaseConnection).toHaveBeenCalledWith(
-      expect.objectContaining({ fileId: 'db-1', fileType: 'db' }),
-    );
+    // 数据库节点只读：右键不弹菜单，任何操作项都不出现
+    expect(screen.queryByText('新建文件夹')).not.toBeInTheDocument();
+    expect(screen.queryByText('重命名')).not.toBeInTheDocument();
+    expect(screen.queryByText('删除')).not.toBeInTheDocument();
+    expect(screen.queryByText('编辑连接信息')).not.toBeInTheDocument();
   });
 
-  it('hides 编辑连接信息 for non-db nodes', async () => {
+  it('skips view-only db nodes for Delete key and disables dragging them', async () => {
+    const onDeleteNode = vi.fn();
+    const onDeleteNodes = vi.fn();
+    const confirmDelete = vi.fn(() => true);
     render(
       <FileExplorer
-        tree={tree}
+        tree={treeWithDb}
         activeFileId={undefined}
         dirtyFileIds={new Set()}
         initialExpandedIds={['dir-1']}
         onOpenFile={vi.fn()}
         onCreateFile={vi.fn()}
         onCreateDirectory={vi.fn()}
-        onDeleteNode={vi.fn()}
+        onDeleteNode={onDeleteNode}
+        onDeleteNodes={onDeleteNodes}
         onRenameNode={vi.fn()}
         onRefresh={vi.fn()}
-        onEditDatabaseConnection={vi.fn()}
+        onMoveNode={vi.fn()}
+        confirmDelete={confirmDelete}
       />,
     );
+    const treeContainer = (await screen.findByText('本地 PostgreSQL')).closest('[tabindex="0"]');
+    expect(treeContainer).not.toBeNull();
 
-    fireEvent.contextMenu(getNodeRow('file-1'));
+    // 普通文件可拖拽，数据库节点不可拖拽
+    expect(getNodeRow('file-1').getAttribute('draggable')).toBe('true');
+    expect(getNodeRow('db-1').getAttribute('draggable')).toBe('false');
+
+    fireEvent.click(screen.getByText('本地 PostgreSQL'));
+    await waitFor(() => {
+      expectSelected('db-1');
+    });
+    fireEvent.keyDown(treeContainer as Element, { key: 'Delete' });
 
     await waitFor(() => {
-      expect(screen.getByText('重命名')).toBeInTheDocument();
+      expect(getNodeRow('db-1')).toBeInTheDocument();
     });
-    expect(screen.queryByText('编辑连接信息')).not.toBeInTheDocument();
-  });
-
-  it('hides 编辑连接信息 for db nodes when the host callback is absent', async () => {
-    render(
-      <FileExplorer
-        tree={treeWithDb}
-        activeFileId={undefined}
-        dirtyFileIds={new Set()}
-        onOpenFile={vi.fn()}
-        onCreateFile={vi.fn()}
-        onCreateDirectory={vi.fn()}
-        onDeleteNode={vi.fn()}
-        onRenameNode={vi.fn()}
-        onRefresh={vi.fn()}
-      />,
-    );
-
-    fireEvent.contextMenu(getNodeRow('db-1'));
-
-    await waitFor(() => {
-      expect(screen.getByText('重命名')).toBeInTheDocument();
-    });
-    expect(screen.queryByText('编辑连接信息')).not.toBeInTheDocument();
+    expect(confirmDelete).not.toHaveBeenCalled();
+    expect(onDeleteNode).not.toHaveBeenCalled();
+    expect(onDeleteNodes).not.toHaveBeenCalled();
   });
 
   it('does not show project package import and export actions in the file tree toolbar', async () => {
@@ -599,7 +590,8 @@ describe('FileExplorer', () => {
     expect(screen.getByText('React 模块')).toBeInTheDocument();
     expect(screen.getByText('手机')).toBeInTheDocument();
     expect(screen.getByText('模型')).toBeInTheDocument();
-    expect(screen.getByText('数据库')).toBeInTheDocument();
+    // 数据库节点只读，新建菜单不提供数据库入口
+    expect(screen.queryByText('数据库')).not.toBeInTheDocument();
     expect(screen.getByText('需求')).toBeInTheDocument();
     expect(screen.getByText('计划')).toBeInTheDocument();
     expect(screen.queryByText('字典')).not.toBeInTheDocument();
@@ -760,17 +752,15 @@ describe('FileExplorer', () => {
     expect(onCreateFile).toHaveBeenCalledWith(null, '需求说明', 'md', undefined, 'requirement');
   });
 
-  it('新建文件菜单包含数据库并按 db 类型创建', async () => {
-    const { onCreateFile } = renderExplorer();
+  it('新建文件菜单不提供数据库入口（数据库节点只读）', async () => {
+    renderExplorer();
 
     fireEvent.click(screen.getByRole('button', { name: '新建文件' }));
-    fireEvent.click(await screen.findByText('数据库'));
 
-    const input = await screen.findByRole('textbox');
-    fireEvent.change(input, { target: { value: '订单库' } });
-    fireEvent.keyDown(input, { key: 'Enter' });
-
-    expect(onCreateFile).toHaveBeenCalledWith(null, '订单库', 'db');
+    await waitFor(() => {
+      expect(screen.getByText('页面')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('数据库')).not.toBeInTheDocument();
   });
 
   it('按计划过滤只显示计划文档，无 docType 的遗留 md 归入需求', async () => {

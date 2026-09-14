@@ -2672,57 +2672,5 @@ describe('useWorkspaceHost', () => {
         expect.anything(),
       );
     });
-
-    it('exposes handleEditDatabaseConnection only when openResourceEditor is available', async () => {
-      const withoutCommand = renderDbHost();
-      expect(withoutCommand.result.current.handleEditDatabaseConnection).toBeUndefined();
-      withoutCommand.unmount();
-
-      const withCommand = renderDbHost({
-        registryIds: ['locode.database.openTableDesignNode'],
-        appCommandIds: ['locode.database.openResourceEditor'],
-        vfs: {
-          readFile: vi.fn(async () => ({ resourceId: 'svc-1' })),
-        },
-      });
-      expect(withCommand.result.current.handleEditDatabaseConnection).toBeDefined();
-
-      act(() => {
-        withCommand.result.current.handleEditDatabaseConnection?.({
-          fileId: 'db-1',
-          fileType: 'db',
-        });
-      });
-
-      await waitFor(() => {
-        expect(withCommand.executeMock).toHaveBeenCalledWith(
-          'locode.database.openResourceEditor',
-          { mode: 'edit', resourceId: 'svc-1' },
-        );
-      });
-      withCommand.unmount();
-    });
-
-    it('warns instead of opening the connection editor when the db doc has no resourceId', async () => {
-      const { result, executeMock, notifications } = renderDbHost({
-        registryIds: ['locode.database.openTableDesignNode'],
-        appCommandIds: ['locode.database.openResourceEditor'],
-        vfs: {
-          readFile: vi.fn(async () => ({ resourceId: '' })),
-        },
-      });
-
-      act(() => {
-        result.current.handleEditDatabaseConnection?.({ fileId: 'db-1', fileType: 'db' });
-      });
-
-      await waitFor(() => {
-        expect(notifications.warning).toHaveBeenCalled();
-      });
-      expect(executeMock).not.toHaveBeenCalledWith(
-        'locode.database.openResourceEditor',
-        expect.anything(),
-      );
-    });
   });
 });

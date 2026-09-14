@@ -125,7 +125,8 @@ export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
     labelEn: 'Database',
     icon: Database,
     color: '#facc15',
-    creatable: true,
+    // 数据库节点只读：连接与绑定由后端资源管理，工作区树不提供新建/编辑入口
+    creatable: false,
     filterable: true,
   },
   {

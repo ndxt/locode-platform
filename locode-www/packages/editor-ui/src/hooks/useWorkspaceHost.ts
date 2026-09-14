@@ -477,11 +477,6 @@ export interface WorkspaceHostState {
   handlePinTab: (fileId: string) => void;
   handleRevealNodeInExplorer: (nodeId: string) => void;
   handleOpenFileFromTree: (fileId: string, node?: WorkspaceTreeNodeOpenInfo) => void;
-  /**
-   * Present only when the host exposes `locode.database.openResourceEditor`.
-   * Opens the database connection editor for a db tree node.
-   */
-  handleEditDatabaseConnection?: ((node: WorkspaceTreeNodeOpenInfo) => void) | undefined;
   handleCreateFile: (
     parentId: string | null,
     name: string,
@@ -1698,45 +1693,6 @@ export function useWorkspaceHost({
     [activeProjectId, fileEditor.commands, hasHostCommand, executeHostCommand, refreshFsTree, vfs],
   );
 
-  // locode.database.openResourceEditor is contributed by the database-er plugin
-  // and dispatched by the app-level command channel, so editor-core
-  // commands.has() cannot see it. Use locode.database.openTableDesignNode as
-  // the availability proxy for the whole locode database host.
-  const databaseCommandsAvailable = hasHostCommand('locode.database.openTableDesignNode');
-
-  const handleEditDatabaseConnection = useCallback(
-    (node: WorkspaceTreeNodeOpenInfo) => {
-      // The synced db file content is the tableDesign document JSON; its
-      // resourceId field is the authoritative resource binding.
-      void vfs
-        .readFile(activeProjectId, node.fileId)
-        .then((content) => {
-          const resourceId =
-            isRecord(content) && typeof content.resourceId === 'string'
-              ? content.resourceId.trim()
-              : '';
-          if (!resourceId) {
-            notificationsRef.current.warning('该数据库设计文档未绑定数据库资源');
-            return undefined;
-          }
-          return executeHostCommand('locode.database.openResourceEditor', {
-            mode: 'edit',
-            resourceId,
-          }).catch((error: unknown) => {
-            if (isCommandNotFoundError(error)) {
-              notificationsRef.current.warning('当前环境不支持编辑数据库连接');
-              return;
-            }
-            notificationsRef.current.error(getErrorMessage(error));
-          });
-        })
-        .catch((error: unknown) => {
-          notificationsRef.current.error(getErrorMessage(error));
-        });
-    },
-    [activeProjectId, fileEditor.commands, executeHostCommand, vfs],
-  );
-
   const handleCreateDirectory = useCallback(
     (parentId: string | null, name: string) => {
       void fileEditor.commands.execute('fs.createDirectory', { parentId, name });
@@ -2263,9 +2219,6 @@ export function useWorkspaceHost({
     handlePinTab,
     handleRevealNodeInExplorer,
     handleOpenFileFromTree,
-    handleEditDatabaseConnection: databaseCommandsAvailable
-      ? handleEditDatabaseConnection
-      : undefined,
     handleCreateFile,
     handleCreateDirectory,
     handleDeleteNode,

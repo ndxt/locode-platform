@@ -33,7 +33,6 @@ type WorkspaceFilesHostSource = Pick<
   | 'handleSaveGuarded'
   | 'handleCloseTab'
   | 'handleOpenFileFromTree'
-  | 'handleEditDatabaseConnection'
   | 'handleCreateFile'
   | 'handleCreateDirectory'
   | 'handleDeleteNode'
@@ -126,9 +125,6 @@ export function createWorkspaceFilesHostAdapter(
       onExpandedIdsChange: workspace.handleExpandedIdsChange,
       onFocusedIdChange: workspace.handleFocusedIdChange,
       onOpenFile: workspace.handleOpenFileFromTree,
-      ...(workspace.handleEditDatabaseConnection
-        ? { onEditDatabaseConnection: workspace.handleEditDatabaseConnection }
-        : {}),
       onCreateFile: workspace.handleCreateFile,
       onCreateDirectory: workspace.handleCreateDirectory,
       onDeleteNode: workspace.handleDeleteNode,
