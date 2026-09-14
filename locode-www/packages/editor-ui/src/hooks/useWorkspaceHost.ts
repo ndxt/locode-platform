@@ -7,6 +7,7 @@ import {
   isPageSchemaFileType,
   previewImportPageApiProjectZip,
   type DeleteNodesResult,
+  type EditorEventMap,
   type EditorStateSnapshot,
   type FileType,
   type FSNodeMetadata,
@@ -537,10 +538,12 @@ export interface UseWorkspaceHostOptions {
     };
     eventBus?:
       | {
-          on?: <TArgs extends unknown[]>(
-            event: string,
-            handler: (...args: TArgs) => void,
-          ) => (() => void) | undefined;
+          on?:
+            | (<K extends keyof EditorEventMap>(
+                event: K,
+                handler: (payload: EditorEventMap[K]) => void,
+              ) => (() => void) | undefined)
+            | undefined;
         }
       | undefined;
   };
@@ -558,6 +561,18 @@ export interface UseWorkspaceHostOptions {
   dialogs?: WorkspaceHostDialogs;
   notifications: WorkspaceHostNotifications;
   jsonImportHandlers?: WorkspaceHostJsonImportHandlers | undefined;
+  /**
+   * App-level command channel (App dispatch: host/plugin command maps →
+   * editor-core fallback). locode.* host commands live in the app-level
+   * dispatcher, NOT in fileEditor.commands, so database routing must prefer
+   * this channel when provided. Absent → fall back to fileEditor.commands.
+   */
+  hostCommands?:
+    | {
+        execute: (commandId: string, payload?: unknown) => Promise<unknown>;
+        has?: ((commandId: string) => boolean) | undefined;
+      }
+    | undefined;
   activeDocument?:
     | {
         fileId: string;
@@ -591,9 +606,27 @@ export function useWorkspaceHost({
   dialogs,
   notifications,
   jsonImportHandlers,
+  hostCommands,
   activeDocument,
 }: UseWorkspaceHostOptions): WorkspaceHostState {
   const tabSnapshot = useTabManager(tabManager);
+  // Host (app-level) command channel: locode.* host commands are registered in
+  // the app dispatcher (App.tsx executeAppCommand), not in the editor-core
+  // registry behind fileEditor.commands. Prefer it whenever provided.
+  const hostCommandsRef = useRef(hostCommands);
+  hostCommandsRef.current = hostCommands;
+  const hasHostCommand = useCallback(
+    (commandId: string): boolean =>
+      hostCommandsRef.current?.has?.(commandId) ?? fileEditor.commands.has?.(commandId) ?? false,
+    [fileEditor.commands],
+  );
+  const executeHostCommand = useCallback(
+    (commandId: string, payload?: unknown): Promise<unknown> =>
+      hostCommandsRef.current
+        ? hostCommandsRef.current.execute(commandId, payload)
+        : fileEditor.commands.execute(commandId, payload),
+    [fileEditor.commands],
+  );
   const [vfsInitialized, setVfsInitialized] = useState(false);
   const [vfsInitializationFailed, setVfsInitializationFailed] = useState(false);
   const [fsTree, setFsTree] = useState<FSTreeNode[]>([]);
@@ -1549,7 +1582,7 @@ export function useWorkspaceHost({
     (fileId: string, node?: WorkspaceTreeNodeOpenInfo) => {
       const isTableDesignNode =
         node?.fileType === 'db' && (node.docType === undefined || node.docType === 'tableDesign');
-      if (isTableDesignNode && fileEditor.commands.has?.('locode.database.openTableDesignNode')) {
+      if (isTableDesignNode && hasHostCommand('locode.database.openTableDesignNode')) {
         // Route db nodes to the resource-bound ER canvas instead of opening the
         // raw synced tableDesign JSON (which renders as an empty canvas).
         void resolveDbDocumentId(fileId, node?.remoteId)
@@ -1557,7 +1590,7 @@ export function useWorkspaceHost({
             if (!docId) {
               throw new Error('missing tableDesign docId');
             }
-            return fileEditor.commands.execute('locode.database.openTableDesignNode', {
+            return executeHostCommand('locode.database.openTableDesignNode', {
               docId,
               fileId,
               openTab: true,
@@ -1570,7 +1603,7 @@ export function useWorkspaceHost({
       }
       void fileEditor.commands.execute('tab.open', { fileId });
     },
-    [fileEditor.commands, resolveDbDocumentId],
+    [fileEditor.commands, hasHostCommand, executeHostCommand, resolveDbDocumentId],
   );
 
   const handleCreateFile = useCallback(
@@ -1602,27 +1635,26 @@ export function useWorkspaceHost({
           // flow (mirrors DatabaseSidebarPanel.handleCreateTableDesignDocument):
           // it creates the table-design document itself, so skip fs.createFile and
           // the automatic tab.open here.
-          if (!fileEditor.commands.has?.('locode.database.createTableDesignDocument')) {
+          if (!hasHostCommand('locode.database.createTableDesignDocument')) {
             return false;
           }
-          void fileEditor.commands
-            .execute('locode.database.createTableDesignDocument', { docName: name })
-            .catch((error: unknown) => {
-              notificationsRef.current.error(getErrorMessage(error));
-            });
+          void executeHostCommand('locode.database.createTableDesignDocument', {
+            docName: name,
+          }).catch((error: unknown) => {
+            notificationsRef.current.error(getErrorMessage(error));
+          });
           return true;
         };
         // Prefer the shell's global connection modal: it creates the database
         // resource (or blank design doc), opens the bound canvas and refreshes
         // the tree itself. NOTE: this command is contributed by the database-er
-        // plugin and dispatched app-wide by AppShell, so it is NOT visible in
-        // the editor-core command registry — commands.has() cannot detect it.
-        // Attempt it and treat "Command not found" as the fallback signal.
-        void fileEditor.commands
-          .execute('locode.database.openResourceEditor', {
-            mode: 'create',
-            initialName: name,
-          })
+        // plugin and dispatched app-wide by the app-level command channel, so it
+        // is NOT visible in the editor-core command registry — attempt it and
+        // treat "Command not found" as the fallback signal.
+        void executeHostCommand('locode.database.openResourceEditor', {
+          mode: 'create',
+          initialName: name,
+        })
           .then((result: unknown) => {
             if (!isRecord(result) || result.saved !== true) {
               return;
@@ -1663,16 +1695,14 @@ export function useWorkspaceHost({
           }
         });
     },
-    [activeProjectId, fileEditor.commands, refreshFsTree, vfs],
+    [activeProjectId, fileEditor.commands, hasHostCommand, executeHostCommand, refreshFsTree, vfs],
   );
 
   // locode.database.openResourceEditor is contributed by the database-er plugin
-  // and dispatched by AppShell, so commands.has() cannot see it. Use the
-  // editor-core-registered locode.database.openTableDesignNode command as the
-  // availability proxy for the whole locode database host.
-  const databaseCommandsAvailable = Boolean(
-    fileEditor.commands.has?.('locode.database.openTableDesignNode'),
-  );
+  // and dispatched by the app-level command channel, so editor-core
+  // commands.has() cannot see it. Use locode.database.openTableDesignNode as
+  // the availability proxy for the whole locode database host.
+  const databaseCommandsAvailable = hasHostCommand('locode.database.openTableDesignNode');
 
   const handleEditDatabaseConnection = useCallback(
     (node: WorkspaceTreeNodeOpenInfo) => {
@@ -1689,24 +1719,22 @@ export function useWorkspaceHost({
             notificationsRef.current.warning('该数据库设计文档未绑定数据库资源');
             return undefined;
           }
-          return fileEditor.commands
-            .execute('locode.database.openResourceEditor', {
-              mode: 'edit',
-              resourceId,
-            })
-            .catch((error: unknown) => {
-              if (isCommandNotFoundError(error)) {
-                notificationsRef.current.warning('当前环境不支持编辑数据库连接');
-                return;
-              }
-              notificationsRef.current.error(getErrorMessage(error));
-            });
+          return executeHostCommand('locode.database.openResourceEditor', {
+            mode: 'edit',
+            resourceId,
+          }).catch((error: unknown) => {
+            if (isCommandNotFoundError(error)) {
+              notificationsRef.current.warning('当前环境不支持编辑数据库连接');
+              return;
+            }
+            notificationsRef.current.error(getErrorMessage(error));
+          });
         })
         .catch((error: unknown) => {
           notificationsRef.current.error(getErrorMessage(error));
         });
     },
-    [activeProjectId, fileEditor.commands, vfs],
+    [activeProjectId, fileEditor.commands, executeHostCommand, vfs],
   );
 
   const handleCreateDirectory = useCallback(

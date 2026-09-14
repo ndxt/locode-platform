@@ -5,7 +5,9 @@ import {
   MemoryFileStorageAdapter,
   normalizePageSchemaNodeIds,
   type DocumentSessionManager,
+  type EditorEventMap,
   type EditorStateSnapshot,
+  type EventBus,
   type FileStorageAdapter,
 } from '@shenbi/editor-core';
 
@@ -21,10 +23,10 @@ export interface EditorSessionEditor {
   };
   commands: {
     execute(commandId: string, args?: unknown): Promise<unknown>;
+    /** Registry lookup; present on the real CommandManager from createEditor. */
+    has?(commandId: string): boolean;
   };
-  eventBus?: {
-    on: (event: any, listener: (...args: any[]) => void) => () => void;
-  } | undefined;
+  eventBus?: EventBus<EditorEventMap> | undefined;
   sessions?: DocumentSessionManager | undefined;
   destroy(): void;
 }
@@ -54,7 +56,14 @@ function getErrorMessage(error: unknown): string {
 }
 
 export function useEditorSession(options: UseEditorSessionOptions): UseEditorSessionResult {
-  const { mode, initialShellSchema, updateScenarioSchema, onError, fileStorage, createEditorInstance } = options;
+  const {
+    mode,
+    initialShellSchema,
+    updateScenarioSchema,
+    onError,
+    fileStorage,
+    createEditorInstance,
+  } = options;
   const onErrorRef = useRef(onError);
   onErrorRef.current = onError;
 
@@ -70,7 +79,9 @@ export function useEditorSession(options: UseEditorSessionOptions): UseEditorSes
     }
   }
   const editor = editorRef.current;
-  const [shellSnapshot, setShellSnapshot] = useState<EditorStateSnapshot>(() => editor.state.getSnapshot());
+  const [shellSnapshot, setShellSnapshot] = useState<EditorStateSnapshot>(() =>
+    editor.state.getSnapshot(),
+  );
 
   useEffect(() => {
     setShellSnapshot(editor.state.getSnapshot());
@@ -80,19 +91,28 @@ export function useEditorSession(options: UseEditorSessionOptions): UseEditorSes
     return unsubscribe;
   }, [editor]);
 
-  useEffect(() => () => {
-    editor.destroy();
-  }, [editor]);
+  useEffect(
+    () => () => {
+      editor.destroy();
+    },
+    [editor],
+  );
 
-  const setShellSelectedNodeId = useCallback((nextNodeId: string | undefined) => {
-    editor.state.setSelectedNodeId(nextNodeId);
-  }, [editor]);
+  const setShellSelectedNodeId = useCallback(
+    (nextNodeId: string | undefined) => {
+      editor.state.setSelectedNodeId(nextNodeId);
+    },
+    [editor],
+  );
 
-  const executeShellNodeCommand = useCallback((commandId: string, args: Record<string, unknown>) => {
-    void editor.commands.execute(commandId, args).catch((error) => {
-      onErrorRef.current?.(`节点更新失败: ${getErrorMessage(error)}`);
-    });
-  }, [editor]);
+  const executeShellNodeCommand = useCallback(
+    (commandId: string, args: Record<string, unknown>) => {
+      void editor.commands.execute(commandId, args).catch((error) => {
+        onErrorRef.current?.(`节点更新失败: ${getErrorMessage(error)}`);
+      });
+    },
+    [editor],
+  );
 
   const updateActiveSchema = useCallback(
     (updater: (schema: PageSchema) => PageSchema) => {

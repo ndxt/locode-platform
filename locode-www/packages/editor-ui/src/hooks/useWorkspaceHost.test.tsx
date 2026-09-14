@@ -2368,6 +2368,7 @@ describe('useWorkspaceHost', () => {
       appCommandIds = [],
       execute,
       vfs,
+      hostCommands,
     }: {
       /** editor-core registry commands (commands.has returns true). */
       registryIds?: string[];
@@ -2375,6 +2376,11 @@ describe('useWorkspaceHost', () => {
       appCommandIds?: string[];
       execute?: (commandId: string, payload?: unknown) => Promise<unknown>;
       vfs?: Record<string, unknown>;
+      /** App-level command channel (mirrors App.tsx workspaceHostCommands). */
+      hostCommands?: {
+        execute: (commandId: string, payload?: unknown) => Promise<unknown>;
+        has?: (commandId: string) => boolean;
+      };
     } = {}) {
       Object.defineProperty(globalThis, 'indexedDB', {
         configurable: true,
@@ -2422,9 +2428,35 @@ describe('useWorkspaceHost', () => {
         createEmptySchema: () => createSchema('empty'),
         messages: createMessages(),
         notifications,
+        ...(hostCommands ? { hostCommands } : {}),
       });
       return { ...rendered, executeMock, notifications };
     }
+
+    it('routes db node open through the app-level host command channel when provided', async () => {
+      // Real-world wiring: locode.* commands live in the app dispatcher, so the
+      // editor-core registry has() must NOT see them; hostCommands carries them.
+      const hostExecute = vi.fn(async (): Promise<unknown> => undefined);
+      const { result, executeMock } = renderDbHost({
+        hostCommands: {
+          execute: hostExecute,
+          has: (commandId: string) => commandId === 'locode.database.openTableDesignNode',
+        },
+      });
+
+      act(() => {
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+      });
+
+      await waitFor(() => {
+        expect(hostExecute).toHaveBeenCalledWith('locode.database.openTableDesignNode', {
+          docId: 'db-1',
+          fileId: 'db-1',
+          openTab: true,
+        });
+      });
+      expect(executeMock).not.toHaveBeenCalledWith('tab.open', { fileId: 'db-1' });
+    });
 
     it('intercepts db node open via locode.database.openTableDesignNode', async () => {
       const { result, executeMock } = renderDbHost({
