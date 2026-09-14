@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { diagnosticTarget } from './diagnostic-target';
+import { diagnosticTarget, diagnosticAttribution } from './diagnostic-target';
 
 describe('diagnostic targets', () => {
   const order = { id: 'order', properties: [{ id: 'quantity' }, { id: 'name' }] };
@@ -43,4 +43,16 @@ describe('diagnostic targets', () => {
       }),
     ).toBeUndefined();
   });
+});
+
+it('labels a cross-file diagnostic with the declared group and resolves existing rules', () => {
+  const merged = {
+    groups: [{ id: 'sales', displayName: '销售' }],
+    objects: [{ id: 'order', group: 'sales' }],
+    actions: [{ id: 'submit', group: 'sales' }],
+  };
+  expect(diagnosticAttribution('objects[0].id', merged, { objects: [] })).toContain(
+    '分组：销售 (sales)',
+  );
+  expect(diagnosticTarget('actions[0].preconditions[0]', merged, merged)).toBe('actions:0');
 });

@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { EditorDrawer, resolveEditorDrawerHeight } from '@shenbi/editor-ui/editor-drawer';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Empty } from 'antd';
 import {
   CircleAlert,
@@ -18,7 +19,6 @@ import {
   Trash2,
   Undo2,
   Upload,
-  X,
 } from 'lucide-react';
 import {
   DataGrid,
@@ -79,21 +79,11 @@ export interface TableManagerProps {
   onSyncMetadata?: (() => void) | undefined;
   metadataColumns?: readonly ColumnDef[] | undefined;
   onConfigureMetadataColumn?:
-    | ((
-        column: ColumnDef,
-        values: MetadataColumnBehaviorPersistenceFields,
-      ) => void | Promise<void>)
+    | ((column: ColumnDef, values: MetadataColumnBehaviorPersistenceFields) => void | Promise<void>)
     | undefined;
 }
 
-function clampDrawerHeight(nextHeight: number) {
-  const maxHeight = Math.max(420, window.innerHeight - 120);
-  return Math.min(Math.max(320, nextHeight), maxHeight);
-}
-
-export function resolveTableManagerHeight(initialHeight?: number) {
-  return clampDrawerHeight(initialHeight ?? Math.round(window.innerHeight * 0.52));
-}
+export const resolveTableManagerHeight = resolveEditorDrawerHeight;
 
 function isReadonlyColumn(column: DisplayColumn, hasPersistentSource: boolean, readOnly?: boolean) {
   const editStatus =
@@ -183,17 +173,6 @@ function renderStatusIcon(status: DisplayTableNode['data']['displayStatus']) {
     default:
       return <LayoutGrid size={12} strokeWidth={2.1} />;
   }
-}
-
-function renderDrawerTabLabel(label: string, icon: React.ReactNode) {
-  return (
-    <span className="er-table-drawer__tab-label" title={label}>
-      <span className="er-table-drawer__tab-icon" aria-hidden="true">
-        {icon}
-      </span>
-      <span className="er-table-drawer__tab-text">{label}</span>
-    </span>
-  );
 }
 
 type TableDataRow = Record<string, unknown> & {
@@ -742,7 +721,6 @@ export function TableManager({
   const [sqlQuery, setSqlQuery] = useState(
     `SELECT * FROM ${displayNode.data.tableName} LIMIT 100;`,
   );
-  const [drawerHeight, setDrawerHeight] = useState(() => resolveTableManagerHeight(initialHeight));
   const [draftRows, setDraftRows] = useState<EditableDisplayColumn[]>([]);
   const [savedRows, setSavedRows] = useState<EditableDisplayColumn[]>([]);
   const [selectedStructureRowId, setSelectedStructureRowId] = useState<string | null>(null);
@@ -752,8 +730,6 @@ export function TableManager({
   const [isSavingColumns, setIsSavingColumns] = useState(false);
   const [dataSelectedRows, setDataSelectedRows] = useState<Set<number>>(() => new Set());
   const [metadataConfigColumn, setMetadataConfigColumn] = useState<ColumnDef | null>(null);
-  const resizeStateRef = useRef<{ startY: number; startHeight: number } | null>(null);
-  const drawerRef = useRef<HTMLDivElement | null>(null);
   const remoteLoadRequestRef = useRef<number | null>(null);
   const structureGridRef = useRef<DataGridHandle | null>(null);
   const structureGridShellRef = useRef<HTMLDivElement | null>(null);
@@ -805,7 +781,9 @@ export function TableManager({
   const metadataColumnsByName = useMemo(
     () =>
       new Map(
-        (metadataColumns ?? []).map((column) => [column.name.trim().toUpperCase(), column] as const),
+        (metadataColumns ?? []).map(
+          (column) => [column.name.trim().toUpperCase(), column] as const,
+        ),
       ),
     [metadataColumns],
   );
@@ -909,56 +887,6 @@ export function TableManager({
       document.removeEventListener('pointerdown', handlePointerDown);
     };
   }, [clearStructureGridSelection]);
-
-  useEffect(() => {
-    const handlePointerMove = (event: PointerEvent) => {
-      if (!resizeStateRef.current) {
-        return;
-      }
-      const delta = resizeStateRef.current.startY - event.clientY;
-      setDrawerHeight(clampDrawerHeight(resizeStateRef.current.startHeight + delta));
-    };
-
-    const handlePointerUp = () => {
-      resizeStateRef.current = null;
-      document.body.style.userSelect = '';
-      document.body.style.cursor = '';
-    };
-
-    window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', handlePointerUp);
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', handlePointerUp);
-    };
-  }, []);
-
-  useLayoutEffect(() => {
-    const element = drawerRef.current;
-    if (!element || !onHeightChange) {
-      return undefined;
-    }
-
-    const reportHeight = () => {
-      const measuredHeight = element.getBoundingClientRect().height;
-      onHeightChange(measuredHeight > 0 ? measuredHeight : drawerHeight);
-    };
-
-    reportHeight();
-    if (typeof ResizeObserver === 'undefined') {
-      return undefined;
-    }
-    const observer = new ResizeObserver(reportHeight);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [drawerHeight, onHeightChange]);
-
-  const handleResizeStart = (event: React.PointerEvent<HTMLDivElement>) => {
-    event.preventDefault();
-    resizeStateRef.current = { startY: event.clientY, startHeight: drawerHeight };
-    document.body.style.userSelect = 'none';
-    document.body.style.cursor = 'ns-resize';
-  };
 
   const handleUpdateColumn = (rowId: string, changes: Partial<ColumnDef>) => {
     if (!canEditStructure) {
@@ -1992,158 +1920,101 @@ export function TableManager({
 
   return (
     <>
-      <div
-        ref={drawerRef}
+      <EditorDrawer
         className="er-table-drawer"
-      style={{
-        position: 'absolute',
-        bottom: 0,
-        left: 0,
-        right: 0,
-        height: `${drawerHeight}px`,
-        minHeight: '320px',
-        background: 'transparent',
-        borderTop: 'none',
-        boxShadow: 'none',
-        zIndex: 260,
-        display: 'flex',
-        flexDirection: 'column',
-      }}
-    >
-      <div
-        className="er-table-drawer__resize-handle"
-        onPointerDown={handleResizeStart}
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="调整抽屉高度"
-      >
-        <span className="er-table-drawer__resize-grip" />
-      </div>
-
-      <div
-        className={[
-          'er-table-drawer__header',
-          `er-table-drawer__header--display-${displayNode.data.displayStatus}`,
-          `er-table-drawer__header--kind-${displayNode.data.compareKind}`,
-        ].join(' ')}
-      >
-        <div
-          className="er-table-drawer__title"
-          title={
-            tableLabelName
-              ? `${displayNode.data.tableName}\n${tableLabelName}`
-              : displayNode.data.tableName
-          }
-        >
-          <span
-            className={[
-              'er-table-drawer__icon',
-              `er-table-drawer__icon--${displayNode.data.displayStatus}`,
-            ].join(' ')}
-            aria-hidden="true"
+        initialHeight={initialHeight}
+        onHeightChange={onHeightChange}
+        onClose={onClose}
+        headerClassName={`er-table-drawer__header--display-${displayNode.data.displayStatus} er-table-drawer__header--kind-${displayNode.data.compareKind}`}
+        title={
+          <div
+            className="er-table-drawer__title"
+            title={
+              tableLabelName
+                ? `${displayNode.data.tableName}\n${tableLabelName}`
+                : displayNode.data.tableName
+            }
           >
-            {renderStatusIcon(displayNode.data.displayStatus)}
-          </span>
-          <span className="er-table-drawer__title-text">
-            <span className="er-table-drawer__title-main">{displayNode.data.tableName}</span>
-            {tableLabelName ? (
-              <span className="er-table-drawer__title-label">{tableLabelName}</span>
-            ) : null}
-          </span>
-        </div>
-        <div className="er-table-drawer__header-actions">
-          {canSyncMetadataAction ? (
-            <button
-              type="button"
-              title="同步到元数据"
-              aria-label="同步到元数据"
-              className="er-table-drawer__header-action"
-              disabled={Boolean(isSyncingMetadata)}
-              onClick={onSyncMetadata}
+            <span
+              className={[
+                'er-table-drawer__icon',
+                `er-table-drawer__icon--${displayNode.data.displayStatus}`,
+              ].join(' ')}
+              aria-hidden="true"
             >
-              {isSyncingMetadata ? (
-                <LoaderCircle size={13} className="er-table-drawer__action-icon--spinning" />
-              ) : (
-                <Download size={13} />
-              )}
-            </button>
-          ) : null}
-          <button
-            type="button"
-            title="关闭"
-            aria-label="关闭"
-            onClick={onClose}
-            className="er-table-drawer__header-action"
-          >
-            <X size={13} />
-          </button>
-        </div>
-      </div>
-
-      <div
-        className="er-table-drawer__body"
-        style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
-      >
-        {singlePaneMode ? (
-          structurePanel
-        ) : (
-          <div className="er-table-drawer__tab-layout">
-            <div className="er-table-drawer__tab-rail" role="tablist" aria-label="表详情">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'structure'}
-                title="表结构"
-                className={[
-                  'er-table-drawer__tab-button',
-                  activeTab === 'structure' ? 'er-table-drawer__tab-button--active' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-                onClick={() => setActiveTab('structure')}
-              >
-                {renderDrawerTabLabel('表结构', <TableProperties size={14} strokeWidth={2.1} />)}
-              </button>
-              {canShowRemoteDataTab ? (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'data'}
-                  title="表数据"
-                  className={[
-                    'er-table-drawer__tab-button',
-                    activeTab === 'data' ? 'er-table-drawer__tab-button--active' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ')}
-                  onClick={() => setActiveTab('data')}
-                >
-                  {renderDrawerTabLabel('表数据', <Database size={14} strokeWidth={2.1} />)}
-                </button>
+              {renderStatusIcon(displayNode.data.displayStatus)}
+            </span>
+            <span className="er-table-drawer__title-text">
+              <span className="er-table-drawer__title-main">{displayNode.data.tableName}</span>
+              {tableLabelName ? (
+                <span className="er-table-drawer__title-label">{tableLabelName}</span>
               ) : null}
+            </span>
+          </div>
+        }
+        actions={
+          <div className="er-table-drawer__header-actions">
+            {canSyncMetadataAction ? (
               <button
                 type="button"
-                role="tab"
-                aria-selected={activeTab === 'ddl'}
-                title="DDL"
-                className={[
-                  'er-table-drawer__tab-button',
-                  activeTab === 'ddl' ? 'er-table-drawer__tab-button--active' : '',
-                ]
-                  .filter(Boolean)
-                  .join(' ')}
-                onClick={() => setActiveTab('ddl')}
+                title="同步到元数据"
+                aria-label="同步到元数据"
+                className="er-table-drawer__header-action"
+                disabled={Boolean(isSyncingMetadata)}
+                onClick={onSyncMetadata}
               >
-                {renderDrawerTabLabel('DDL', <FileCode2 size={14} strokeWidth={2.1} />)}
+                {isSyncingMetadata ? (
+                  <LoaderCircle size={13} className="er-table-drawer__action-icon--spinning" />
+                ) : (
+                  <Download size={13} />
+                )}
               </button>
-            </div>
-            <div className="er-table-drawer__tab-panel" role="tabpanel">
-              {activePanel}
-            </div>
+            ) : null}
           </div>
-        )}
-      </div>
-      </div>
+        }
+        tabs={
+          singlePaneMode
+            ? undefined
+            : [
+                {
+                  id: 'structure',
+                  label: (
+                    <>
+                      <TableProperties size={14} />
+                      表结构
+                    </>
+                  ),
+                },
+                ...(canShowRemoteDataTab
+                  ? [
+                      {
+                        id: 'data',
+                        label: (
+                          <>
+                            <Database size={14} />
+                            表数据
+                          </>
+                        ),
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'ddl',
+                  label: (
+                    <>
+                      <FileCode2 size={14} />
+                      DDL
+                    </>
+                  ),
+                },
+              ]
+        }
+        tabsLabel="表详情"
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+      >
+        {singlePaneMode ? structurePanel : activePanel}
+      </EditorDrawer>
       <MetadataColumnConfigDialog
         open={Boolean(metadataConfigColumn)}
         column={metadataConfigColumn}

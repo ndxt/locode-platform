@@ -5,7 +5,15 @@ import { label, type ModelEntry } from './model-graph';
 import { lifecycleGraph } from './lifecycle-graph';
 import { ActionDetails, terms } from './SemanticDetails';
 
-export function LifecycleGraph({ model, lifecycle }: { model: ModelEntry; lifecycle: ModelEntry }) {
+export function LifecycleGraph({
+  model,
+  lifecycle,
+  expanded = false,
+}: {
+  model: ModelEntry;
+  lifecycle: ModelEntry;
+  expanded?: boolean;
+}) {
   const graph = useMemo(() => lifecycleGraph(model, lifecycle), [model, lifecycle]);
   const [selected, setSelected] = useState<string>();
   const edge = graph.edges.find((item) => item.id === selected);
@@ -14,7 +22,7 @@ export function LifecycleGraph({ model, lifecycle }: { model: ModelEntry; lifecy
       <h4>
         {label(lifecycle.id)} · 状态属性 {label(lifecycle.stateProperty)}
       </h4>
-      <div style={{ height: 260 }}>
+      <div style={{ height: expanded ? 480 : 260 }}>
         <ReactFlow
           nodes={graph.nodes.map((node) => ({
             ...node,

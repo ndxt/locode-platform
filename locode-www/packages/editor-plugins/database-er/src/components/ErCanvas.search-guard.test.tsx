@@ -2467,7 +2467,7 @@ describe('ER canvas search guard', () => {
     });
     const firstDrawer = container.querySelector<HTMLElement>('.er-table-drawer')!;
     const initialHeight = Number.parseFloat(firstDrawer.style.height);
-    const resizeHandle = firstDrawer.querySelector<HTMLElement>('.er-table-drawer__resize-handle')!;
+    const resizeHandle = firstDrawer.querySelector<HTMLElement>('.editor-drawer__resize-handle')!;
     const focusCallsBeforeResize = reactFlowMockState.instance.setViewport.mock.calls.length;
     const pointerEvent = (type: string, clientY: number) => {
       const event = new Event(type, { bubbles: true });

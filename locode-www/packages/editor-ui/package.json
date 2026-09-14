@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./canvas-preview": "./src/canvas-preview.ts",
     "./context-schema-editor": "./src/context-schema-editor.tsx",
-    "./json-document-editor": "./src/ui/JsonDocumentEditor.tsx"
+    "./json-document-editor": "./src/ui/JsonDocumentEditor.tsx",
+    "./editor-drawer": "./src/ui/EditorDrawer.tsx"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

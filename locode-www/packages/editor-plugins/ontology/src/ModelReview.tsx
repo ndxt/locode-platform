@@ -1,6 +1,8 @@
+import { Button, Input } from 'antd';
+import { ChevronDown, ChevronRight, ShieldCheck, LoaderCircle } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import type { PluginBackendService } from '@shenbi/editor-plugin-api';
-import { diagnosticTarget } from './diagnostic-target';
+import { diagnosticTarget, diagnosticAttribution } from './diagnostic-target';
 import { record } from './model-graph';
 
 type Json = Record<string, unknown>;
@@ -68,6 +70,7 @@ export function ModelReview({
 }) {
   const [checkpoint, setCheckpoint] = useState<Checkpoint>();
   const [pending, setPending] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState<Json>();
   const [comment, setComment] = useState('');
@@ -122,6 +125,7 @@ export function ModelReview({
   }, [stamp, backend, isDirty, onBusy]);
 
   const run = async (action: 'check' | 'stage' | 'approve' | 'refresh') => {
+    setExpanded(true);
     const stage = action === 'stage';
     const approve = action === 'approve';
     if (
@@ -288,124 +292,174 @@ export function ModelReview({
     }
   };
 
+  const unavailable = pending
+    ? '正在核对后台草稿，请稍候'
+    : !backend
+      ? '离线模式：请连接后台后校验'
+      : isDirty !== false
+        ? '请先保存并同步当前文件'
+        : !ready
+          ? '模型作用域与当前应用不匹配，或缺少模块信息'
+          : receipt
+            ? '评审已更新后台修订，请先同步远端模型'
+            : '';
+  const stageReason = readOnly
+    ? '当前模型只读'
+    : unavailable ||
+      (!fresh
+        ? '请先校验已保存草稿'
+        : checkpoint?.diagnostics.some((item) => item.severity === 'error')
+          ? '请先处理错误并重新校验'
+          : '');
   return (
-    <section className="border-t p-3 space-y-2 max-h-80 overflow-auto" aria-label="模型诊断与评审">
-      <p className="text-sm">
-        校验后台已保存的模块合并草稿（含其他分组）。暂存评审不代表业务批准或发布。
-      </p>
-      {!ready && (
-        <p role="status">
-          请先保存并完成当前应用的文件同步；离线、未保存或作用域不匹配时不可提交评审。
-        </p>
-      )}
-      <div className="flex gap-3">
-        <button disabled={!ready || pending || Boolean(receipt)} onClick={() => void run('check')}>
-          {pending ? '处理中…' : '校验已保存草稿'}
-        </button>
-        <button
-          disabled={
-            !fresh ||
-            pending ||
-            readOnly ||
-            checkpoint?.diagnostics.some((item) => item.severity === 'error')
-          }
-          onClick={() => void run('stage')}
+    <section className="ontology-review" aria-label="模型诊断与评审">
+      <div className="ontology-review__bar">
+        <Button
+          type="text"
+          size="small"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+          icon={expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         >
-          暂存设计评审
-        </button>
+          问题与评审 · {fresh ? checkpoint.diagnostics.length : '未校验'}
+        </Button>
+        <span role="status">
+          {unavailable || (fresh ? '已校验，等待设计评审' : '保存 → 同步 → 校验 → 评审')}
+        </span>
+        <span title={unavailable}>
+          <Button
+            aria-label={pending ? '处理中…' : '校验已保存草稿'}
+            size="small"
+            icon={pending ? <LoaderCircle size={13} className="animate-spin" /> : undefined}
+            disabled={!ready || pending || Boolean(receipt)}
+            onClick={() => void run('check')}
+          >
+            {pending ? '处理中…' : '校验已保存草稿'}
+          </Button>
+        </span>
+        <span title={stageReason}>
+          <Button
+            size="small"
+            icon={<ShieldCheck size={13} />}
+            disabled={Boolean(stageReason)}
+            onClick={() => void run('stage')}
+          >
+            暂存设计评审
+          </Button>
+        </span>
         {onRefresh && (
-          <button disabled={!ready || pending} onClick={() => void run('refresh')}>
-            同步远端模型
-          </button>
+          <span title={!ready || pending ? unavailable : '重新读取后台模型及修订'}>
+            <Button size="small" disabled={!ready || pending} onClick={() => void run('refresh')}>
+              同步远端模型
+            </Button>
+          </span>
         )}
       </div>
-      {error && <p role="alert">{error}</p>}
-      {message && <p role="status">{message}</p>}
-      {fresh && (
-        <>
-          <p role="status">
-            {checkpoint.diagnostics.length
-              ? `共有 ${checkpoint.diagnostics.length} 条诊断，请核对后再评审。`
-              : '此修订没有诊断；仍需业务确认与工件验收。'}
-          </p>
-          <ul>
-            {checkpoint.diagnostics.map((item, index) => (
-              <li key={index}>
-                <strong>
-                  {item.severity} · {item.code}
-                </strong>{' '}
-                <code>{item.path}</code>：{item.message}
-                {onReveal && (
-                  <button
-                    disabled={pending}
-                    onClick={() => {
-                      const target = diagnosticTarget(item.path, checkpoint.definition, current!);
-                      if (target) {
-                        setMessage('');
-                        onReveal(target);
-                      } else
-                        setMessage(
-                          '当前文件没有唯一对应的表单元素；请查看完整合并草稿中的其他分组或 JSON 规则。',
-                        );
-                    }}
-                  >
-                    定位
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-          <details>
-            <summary>查看本次校验的完整草稿与修订</summary>
-            <pre className="text-xs whitespace-pre-wrap">
-              {JSON.stringify(
-                { revisions: checkpoint.revisions, definition: checkpoint.definition },
-                null,
-                2,
-              )}
-            </pre>
-          </details>
-          {canApprove && (
-            <fieldset disabled={readOnly || pending} className="space-y-2">
-              <legend>确认已暂存的设计评审</legend>
-              <p>
-                评审 {String(staged.reviewId)}；内容 {String(staged.contentHash)}
+      {expanded && (
+        <div className="ontology-review__details">
+          <p>校验后台已保存的模块合并草稿（含其他分组）。暂存评审不代表业务批准或发布。</p>
+          {error && <p role="alert">{error}</p>}
+          {message && <p role="status">{message}</p>}
+          {fresh && (
+            <>
+              <p role="status">
+                {checkpoint.diagnostics.length
+                  ? `共有 ${checkpoint.diagnostics.length} 条诊断，请核对后再评审。`
+                  : '此修订没有诊断；仍需业务确认与工件验收。'}
               </p>
-              <label>
-                评审说明
-                <textarea
-                  value={comment}
-                  maxLength={4000}
-                  onChange={(event) => setComment(event.target.value)}
-                />
-              </label>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={acknowledged}
-                  onChange={(event) => setAcknowledged(event.target.checked)}
-                />
-                我已核对本次完整草稿；此操作只确认设计评审，不确认推断业务事实、不授予业务执行权限。
-              </label>
-              <button
-                disabled={!acknowledged || !comment.trim() || comment.trim().length > 4000}
-                onClick={() => void run('approve')}
-              >
-                确认设计评审
-              </button>
-            </fieldset>
+              <ul>
+                {checkpoint.diagnostics.map((item, index) => (
+                  <li key={index}>
+                    <strong>
+                      {item.severity} · {item.code}
+                    </strong>{' '}
+                    <code>{item.path}</code>：{item.message}
+                    <span className="ontology-muted">
+                      {' '}
+                      · {diagnosticAttribution(item.path, checkpoint.definition, current!)}
+                    </span>
+                    {onReveal && (
+                      <Button
+                        size="small"
+                        aria-label="定位"
+                        disabled={pending}
+                        onClick={() => {
+                          const target = diagnosticTarget(
+                            item.path,
+                            checkpoint.definition,
+                            current!,
+                          );
+                          if (target) {
+                            setMessage('');
+                            onReveal(target);
+                          } else
+                            setMessage(
+                              `${diagnosticAttribution(item.path, checkpoint.definition, current!)}。路径：${item.path}；请按完整合并草稿核对，未跳转到其他文件。`,
+                            );
+                        }}
+                      >
+                        定位
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <details>
+                <summary>查看本次校验的完整草稿与修订</summary>
+                <pre className="text-xs whitespace-pre-wrap">
+                  {JSON.stringify(
+                    { revisions: checkpoint.revisions, definition: checkpoint.definition },
+                    null,
+                    2,
+                  )}
+                </pre>
+              </details>
+              {canApprove && (
+                <fieldset disabled={readOnly || pending} className="space-y-2">
+                  <legend>确认已暂存的设计评审</legend>
+                  <p>
+                    评审 {String(staged.reviewId)}；内容 {String(staged.contentHash)}
+                  </p>
+                  <label>
+                    评审说明
+                    <Input.TextArea
+                      value={comment}
+                      maxLength={4000}
+                      onChange={(event) => setComment(event.target.value)}
+                    />
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={acknowledged}
+                      onChange={(event) => setAcknowledged(event.target.checked)}
+                    />
+                    我已核对本次完整草稿；此操作只确认设计评审，不确认推断业务事实、不授予业务执行权限。
+                  </label>
+                  <Button
+                    size="small"
+                    disabled={!acknowledged || !comment.trim() || comment.trim().length > 4000}
+                    onClick={() => void run('approve')}
+                  >
+                    确认设计评审
+                  </Button>
+                </fieldset>
+              )}
+            </>
           )}
-        </>
-      )}
-      {receipt && (
-        <div role="status">
-          {receipt.status === 'approved' ? '评审已确认：' : '评审已暂存：'}
-          {String(receipt.reviewId)}
-          。后台修订已更新，请同步远端模型后继续；本地正文未被覆盖。此操作未发布模型。
-          <details>
-            <summary>评审回执</summary>
-            <pre className="text-xs whitespace-pre-wrap">{JSON.stringify(receipt, null, 2)}</pre>
-          </details>
+          {receipt && (
+            <div role="status">
+              {receipt.status === 'approved' ? '评审已确认：' : '评审已暂存：'}
+              {String(receipt.reviewId)}
+              。后台修订已更新，请同步远端模型后继续；本地正文未被覆盖。此操作未发布模型。
+              <details>
+                <summary>评审回执</summary>
+                <pre className="text-xs whitespace-pre-wrap">
+                  {JSON.stringify(receipt, null, 2)}
+                </pre>
+              </details>
+            </div>
+          )}
         </div>
       )}
     </section>

@@ -1,0 +1,32 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+#root {
+  display: flex;
+  flex-direction: column;
+}
+#root > .flex {
+  flex: 1;
+  min-height: 0;
+  height: auto;
+}
+.ontology-e2e-controls {
+  display: flex;
+  flex-shrink: 0;
+  height: 38px;
+  gap: 12px;
+  align-items: center;
+  padding: 0 12px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-ide);
+  font-size: 12px;
+}
+.ontology-e2e-controls select {
+  color: inherit;
+  background: var(--bg-panel);
+}

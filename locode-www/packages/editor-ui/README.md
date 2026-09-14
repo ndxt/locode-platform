@@ -112,3 +112,11 @@ trace 每文件最多 500 条/8 MiB，请求日志最多 200 条/4 MiB，单条�
 `md` 使用 Markdown 编辑器；`document` 使用通用 JSON 编辑器，通过宿主文档上下文保存，保留未知 JSON 字段。JSON 格式错误时阻止保存，不把普通文档解释为页面或接口。具体文档类型由文件元数据 `docType` 标识。
 
 JSON 文档编辑原语通过 `@shenbi/editor-ui/json-document-editor` 导出，插件复用保存、正文替换与只读行为，不复制编辑器。
+
+## 文档会话、字段抽屉与 Inspector 空间
+
+`@shenbi/editor-ui/json-document-editor` 同时导出 `useJsonDocumentSession`。hook 管理解析、有效/无效 JSON 工作文本、宿主保存、历史快照和 `beginEdit/commitEdit` 批次；不持有独立模型存储。宿主保存、撤销/重做及卸载前提交批次。原 `JsonDocumentEditor` 使用该 hook，原有 form/JSON 入口及默认编辑行为兼容。
+
+`@shenbi/editor-ui/editor-drawer` 导出无业务逻辑的 `EditorDrawer` 和高度兼容函数。ER 与本体论共用标题、标签、关闭、指针/键盘调高框架；领域行编辑、远端数据、保存仍由插件负责。所有样式限定在抽屉类名下。
+
+Inspector 请求可携带 `minCanvasWidth`。`useInspectorSpacePolicy` 计算当前容器减去侧栏/Inspector/停靠辅助栏后的宽度，临时隐藏辅助栏并保留已挂载会话；用户恢复优先、浮动栏不参与。该策略不写布局偏好，文件/属性栏退出或空间充足后还原。

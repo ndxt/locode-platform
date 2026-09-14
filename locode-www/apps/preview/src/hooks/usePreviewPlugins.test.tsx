@@ -11,7 +11,7 @@ import type {
 function createWorkspace(overrides?: Partial<PreviewWorkspaceState>): PreviewWorkspaceState {
   return {
     vfs: {} as never,
-    tabManager: {} as never,
+    tabManager: { getTabs: () => [], subscribe: () => () => {} } as never,
     vfsInitialized: true,
     vfsInitializationFailed: false,
     fsTree: [],

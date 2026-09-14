@@ -655,7 +655,7 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     id: 'shenbi.plugin.ontology-studio',
     order: 56.46,
     when: (context) => context.featureFlags.shellMode,
-    create: () => createOntologyStudioPlugin(),
+    create: (context) => createOntologyStudioPlugin(context.ontologySessionStore),
   },
   {
     id: 'shenbi.plugin.dictionary',

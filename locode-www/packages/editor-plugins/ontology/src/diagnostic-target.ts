@@ -11,7 +11,7 @@ const starts = (path: string, prefix: string) =>
 export function diagnosticTarget(path: string, merged: Entry, local: Entry): string | undefined {
   // Source/Schema validators emit root-qualified JSON paths.
   if (path.startsWith('$.')) path = path.slice(2);
-  for (const collection of ['objects', 'links']) {
+  for (const collection of ['objects', 'links', 'actions', 'policies']) {
     const all = entries(merged[collection]);
     const localItems = entries(local[collection]);
     const matches = all.flatMap((item, index) => {
@@ -50,4 +50,18 @@ export function diagnosticTarget(path: string, merged: Entry, local: Entry): str
       : undefined;
   }
   return undefined;
+}
+
+/** Group is a declared schema field; never infer ownership from a diagnostic's array index. */
+export function diagnosticAttribution(path: string, merged: Entry, local: Entry): string {
+  const target = diagnosticTarget(path, merged, merged);
+  const [collection, index] = (target ?? '').split(':');
+  const entry = collection ? entries(merged[collection])[Number(index)] : undefined;
+  const group = typeof entry?.group === 'string' ? entry.group : undefined;
+  const definition = group ? entries(merged.groups).find((item) => item.id === group) : undefined;
+  const name = typeof definition?.displayName === 'string' ? definition.displayName : group;
+  const location = diagnosticTarget(path, merged, local)
+    ? '当前文件'
+    : '模块合并草稿 · 非当前文件或高级规则';
+  return `${location}${group ? ` · 分组：${name} (${group})` : ' · 未声明分组'}`;
 }

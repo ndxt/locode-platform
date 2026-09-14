@@ -2,7 +2,7 @@ import React from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
-import { JsonDocumentEditor } from './JsonDocumentEditor';
+import { JsonDocumentEditor, useJsonDocumentSession } from './JsonDocumentEditor';
 afterEach(cleanup);
 
 it('preserves unknown JSON fields and prevents saving invalid JSON', () => {
@@ -100,4 +100,50 @@ it('displays read-only documents without permitting edits', () => {
   render(<JsonDocumentEditor content={{ entities: [] }} readOnlyReason="只读版本" />);
   expect(screen.getByRole('textbox')).toHaveAttribute('readonly');
   expect(screen.getByRole('status')).toHaveTextContent('只读版本');
+});
+
+it('commits a focused edit before host undo/save and does not create no-op history', () => {
+  let undo!: () => void;
+  let save!: () => void | Promise<void>;
+  const replaceDocument = vi.fn();
+  const context = {
+    replaceDocument,
+    markDirty: vi.fn(),
+    reportUndoRedoState: vi.fn(),
+    onUndoRequest: (handler: () => void) => {
+      undo = handler;
+      return () => {};
+    },
+    onSaveRequest: (handler: () => void | Promise<void>) => {
+      save = handler;
+      return () => {};
+    },
+  } as unknown as CanvasRendererDocumentContext;
+  function Harness() {
+    const session = useJsonDocumentSession({ content: { name: 'a' }, document: context });
+    return (
+      <input
+        aria-label="batch"
+        value={session.source}
+        onFocus={session.beginEdit}
+        onBlur={session.commitEdit}
+        onChange={(event) => session.change(event.target.value)}
+      />
+    );
+  }
+  render(<Harness />);
+  const input = screen.getByLabelText('batch');
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: '{"name":"b"}' } });
+  fireEvent.change(input, { target: { value: '{"name":"bc"}' } });
+  act(() => undo());
+  expect(replaceDocument).toHaveBeenLastCalledWith({ name: 'a' });
+  fireEvent.blur(input);
+  fireEvent.focus(input);
+  fireEvent.change(input, { target: { value: '{broken' } });
+  act(() => {
+    expect(() => save()).toThrow();
+  });
+  act(() => undo());
+  expect(replaceDocument).toHaveBeenLastCalledWith({ name: 'a' });
 });

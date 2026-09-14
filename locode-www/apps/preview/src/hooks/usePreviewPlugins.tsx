@@ -1,3 +1,4 @@
+import { OntologySessionStore } from '@shenbi/editor-plugin-ontology';
 import { GatewayHistoryStore } from '@shenbi/editor-plugin-gateway';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
@@ -133,6 +134,27 @@ export function usePreviewPlugins({
     [gatewayHistoryStore],
   );
 
+  const ontologySessionStore = useMemo(
+    () =>
+      new OntologySessionStore(
+        () =>
+          new Set(
+            workspaceRef.current.tabManager
+              .getTabs()
+              .filter((tab) => tab.kind === 'file')
+              .map((tab) => tab.fileId),
+          ),
+      ),
+    [workspaceProjectId, vfs, locode?.topUnit, locode?.userCode],
+  );
+  useEffect(
+    () =>
+      ontologySessionStore.connect((callback) =>
+        workspaceRef.current.tabManager.subscribe(callback),
+      ),
+    [ontologySessionStore],
+  );
+
   // Keep configuration identity when returning to a workspace; execution data is cleared on exit.
   const debugScopes = useRef(new Map<string, object>());
   const debugScope = useMemo(() => {
@@ -266,6 +288,7 @@ export function usePreviewPlugins({
     const context = {
       appMode,
       gatewayHistoryStore,
+      ontologySessionStore,
       project: projectProxy,
       workspace: workspaceProxy,
       workspaceEvents,
@@ -298,6 +321,7 @@ export function usePreviewPlugins({
     return resolvePreviewPlugins(context as any);
   }, [
     gatewayHistoryStore,
+    ontologySessionStore,
     appMode,
     executeAppCommand,
     filesT,

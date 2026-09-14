@@ -1712,7 +1712,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-table-drawer {
   isolation: isolate;
-  background: transparent !important;
+  background: var(--er-drawer-panel-bg) !important;
   backdrop-filter: none !important;
 }
 

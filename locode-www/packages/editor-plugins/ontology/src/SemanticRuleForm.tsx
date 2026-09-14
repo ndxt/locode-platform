@@ -1,3 +1,4 @@
+import { Input } from 'antd';
 import React from 'react';
 import { label, record, type ModelEntry } from './model-graph';
 
@@ -34,7 +35,8 @@ export function SemanticRuleForm({
         <>
           <label className="block">
             动作名称
-            <input
+            <Input
+              disabled={readOnly}
               className="border w-full"
               value={label(entry.displayName)}
               onChange={(event) => patch('displayName', event.target.value)}
@@ -44,7 +46,8 @@ export function SemanticRuleForm({
             entry.preconditions.map((condition, conditionIndex) => (
               <label className="block" key={conditionIndex}>
                 前置条件 {conditionIndex + 1}
-                <textarea
+                <Input.TextArea
+                  disabled={readOnly}
                   className="border w-full"
                   value={label(condition.expression)}
                   onChange={(event) =>
@@ -63,7 +66,8 @@ export function SemanticRuleForm({
           ) : null}
           <label className="block">
             动作说明
-            <textarea
+            <Input.TextArea
+              disabled={readOnly}
               className="border w-full"
               value={label(entry.description)}
               onChange={(event) => patch('description', event.target.value)}
@@ -73,7 +77,8 @@ export function SemanticRuleForm({
       ) : (
         <label className="block">
           权限条件表达式
-          <textarea
+          <Input.TextArea
+            disabled={readOnly}
             className="border w-full"
             value={label(entry.condition)}
             onChange={(event) => patch('condition', event.target.value)}

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { History } from '@shenbi/editor-core';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
 
@@ -20,18 +20,21 @@ function parseDocument(source: string): object {
   return value;
 }
 
-export function JsonDocumentEditor({
+export interface JsonDocumentSessionOptions {
+  content?: object | string | undefined;
+  document?: CanvasRendererDocumentContext | undefined;
+  readOnlyReason?: string | undefined;
+}
+
+/** One canonical working copy and the host-owned history, independent of its presentation. */
+export function useJsonDocumentSession({
   content,
   document,
   readOnlyReason,
-  renderForm,
-  formActivation,
-  formLabel = '模型表单',
-}: JsonDocumentEditorProps) {
+}: JsonDocumentSessionOptions) {
   const serialized = typeof content === 'string' ? content : JSON.stringify(content ?? {}, null, 2);
   const [source, setSource] = useState(serialized);
   const [error, setError] = useState('');
-  const [view, setView] = useState<'form' | 'json'>(renderForm ? 'form' : 'json');
   const history = useRef(new History(serialized, { maxSize: 100 }));
   const historyInitialized = useRef(false);
   if (!historyInitialized.current) {
@@ -50,13 +53,14 @@ export function JsonDocumentEditor({
   }
   const sourceRef = useRef(source);
   const lastEmitted = useRef(JSON.stringify(content));
+  const lastReceived = useRef(JSON.stringify(content));
   useEffect(() => {
-    if (formActivation !== undefined) setView('form');
-  }, [formActivation]);
-  useEffect(() => {
+    if (JSON.stringify(content) === lastReceived.current) return;
+    lastReceived.current = JSON.stringify(content);
     if (JSON.stringify(content) === lastEmitted.current) return;
     lastEmitted.current = JSON.stringify(content);
     sourceRef.current = serialized;
+    history.current.unlock();
     history.current.clear(serialized);
     setSource(serialized);
     setError('');
@@ -82,35 +86,61 @@ export function JsonDocumentEditor({
     },
     [document],
   );
-  const change = (text: string) => {
-    if (readOnlyReason || text === sourceRef.current) return;
-    history.current.push(text);
-    publish(text);
-  };
+  const editStart = useRef<string | undefined>(undefined);
+  const commitEdit = useCallback(() => {
+    if (editStart.current === history.current.getCurrent()) history.current.unlock();
+    else history.current.commit();
+    editStart.current = undefined;
+    document?.setHistorySnapshot?.(history.current.exportSnapshot());
+    document?.reportUndoRedoState?.({
+      canUndo: !readOnlyReason && (history.current.canUndo() || history.current.isBatchDirty()),
+      canRedo: !readOnlyReason && history.current.canRedo(),
+    });
+  }, [document, readOnlyReason]);
+  const beginEdit = useCallback(() => {
+    if (!readOnlyReason && !history.current.isLocked()) {
+      editStart.current = history.current.getCurrent();
+      history.current.lock();
+    }
+  }, [readOnlyReason]);
+  const lifecycle = useRef({ document, commitEdit });
+  lifecycle.current = { document, commitEdit };
+  useEffect(() => () => lifecycle.current.commitEdit(), []);
+  const change = useCallback(
+    (text: string) => {
+      if (readOnlyReason || text === sourceRef.current) return;
+      history.current.push(text);
+      publish(text);
+    },
+    [readOnlyReason, publish],
+  );
   useEffect(() => {
     const undo = document?.onUndoRequest?.(() => {
       if (readOnlyReason) return;
+      commitEdit();
       const text = history.current.undo();
       if (text !== undefined) publish(text);
     });
     const redo = document?.onRedoRequest?.(() => {
       if (readOnlyReason) return;
+      commitEdit();
       const text = history.current.redo();
       if (text !== undefined) publish(text);
     });
     document?.reportUndoRedoState?.({
-      canUndo: !readOnlyReason && history.current.canUndo(),
+      canUndo: !readOnlyReason && (history.current.canUndo() || history.current.isBatchDirty()),
       canRedo: !readOnlyReason && history.current.canRedo(),
     });
     return () => {
       undo?.();
       redo?.();
     };
-  }, [document, readOnlyReason, source, content, publish]);
+  }, [document, readOnlyReason, source, content, publish, commitEdit]);
   useEffect(
     () =>
       document?.onSaveRequest(() => {
         if (readOnlyReason) return;
+        commitEdit();
         try {
           const value = parseDocument(sourceRef.current);
           lastEmitted.current = JSON.stringify(value);
@@ -122,14 +152,43 @@ export function JsonDocumentEditor({
           throw new Error(message);
         }
       }),
-    [document, readOnlyReason],
+    [document, readOnlyReason, commitEdit],
   );
-  let parsed: object | undefined;
-  try {
-    parsed = parseDocument(source);
-  } catch {
-    /* Keep invalid source visible for repair. */
-  }
+  const parsed = useMemo(() => {
+    try {
+      return parseDocument(source);
+    } catch {
+      return undefined;
+    }
+  }, [source]);
+  return {
+    source,
+    parsed,
+    error,
+    change,
+    beginEdit,
+    commitEdit,
+    readOnly: Boolean(readOnlyReason),
+  };
+}
+
+export function JsonDocumentEditor({
+  content,
+  document,
+  readOnlyReason,
+  renderForm,
+  formActivation,
+  formLabel = '模型表单',
+}: JsonDocumentEditorProps) {
+  const { source, parsed, error, change } = useJsonDocumentSession({
+    content,
+    document,
+    readOnlyReason,
+  });
+  const [view, setView] = useState<'form' | 'json'>(renderForm ? 'form' : 'json');
+  useEffect(() => {
+    if (formActivation !== undefined) setView('form');
+  }, [formActivation]);
   return (
     <div className="flex flex-1 flex-col min-h-0 p-3 gap-2">
       {readOnlyReason && <div role="status">{readOnlyReason}</div>}

@@ -134,6 +134,18 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-ui/src/canvas-preview.ts',
       ),
+      '@shenbi/editor-ui/editor-drawer': path.resolve(
+        __dirname,
+        '../../packages/editor-ui/src/ui/EditorDrawer.tsx',
+      ),
+      '@shenbi/editor-ui/json-document-editor': path.resolve(
+        __dirname,
+        '../../packages/editor-ui/src/ui/JsonDocumentEditor.tsx',
+      ),
+      '@shenbi/editor-ui/canvas-controls': path.resolve(
+        __dirname,
+        '../../packages/editor-ui/src/canvas-controls.ts',
+      ),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../packages/editor-ui/src/index.ts'),
       '@local/claude-code-agent-core/browser': path.resolve(
         __dirname,

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
   Background,
@@ -6,812 +6,667 @@ import {
   Position,
   MarkerType,
   applyNodeChanges,
+  SelectionMode,
   type Node,
   type NodeProps,
   type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { CanvasToolRail, CanvasZoomHud } from '@shenbi/editor-ui/canvas-controls';
+import { Alert, AutoComplete, Button, Dropdown, Input, Select, Tooltip } from 'antd';
 import {
-  cardinalities,
-  cardinalityNames,
-  label,
-  modelGraph,
-  objectSemantics,
-  record,
-  rows,
-  type ModelEntry,
-} from './model-graph';
-import { ActionDetails, ModelEvidence, PolicyDetails } from './SemanticDetails';
-import { LifecycleGraph } from './LifecycleGraph';
-import { SemanticGraph } from './SemanticGraph';
+  Database,
+  Ellipsis,
+  GitBranch,
+  KeyRound,
+  Plus,
+  Search,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { CanvasToolRail, CanvasZoomHud } from '@shenbi/editor-ui/canvas-controls';
 import type { PluginPersistenceService } from '@shenbi/editor-plugin-api';
-import { addModelLink } from './model-link';
-import { selectedDefinitions, deleteDefinitions, pasteDefinitions } from './model-selection';
+import { label, modelGraph, objectSemantics, record, rows, type ModelEntry } from './model-graph';
+import { semanticGraph } from './semantic-graph';
+import { searchModel } from './model-edit';
+import { selectedDefinitions } from './model-selection';
+import { useModelLayout } from './useModelLayout';
+import type { OntologySession, OntologyViewState } from './session-store';
+import type { ModelDialog } from './ModelDialogs';
 import './ontology.css';
 
-type ObjectNode = Node<
-  { object: ModelEntry; actions: number; states: number; policies: number },
-  'businessObject'
->;
-function ObjectCard({ data, selected }: NodeProps<ObjectNode>) {
+type ModelNode = Node<{
+  object?: ModelEntry;
+  label?: string;
+  count?: string;
+  onField?: (index: number) => void;
+  highlight?: number;
+  query?: string;
+}>;
+function ObjectCard({ data, selected }: NodeProps<ModelNode>) {
+  const object = data.object!;
   const keys =
-    record(data.object.key) && Array.isArray(data.object.key.properties)
-      ? data.object.key.properties
-      : [];
+    record(object.key) && Array.isArray(object.key.properties) ? object.key.properties : [];
   return (
-    <div
-      style={{
-        width: 270,
-        border: `2px solid ${selected ? '#3b82f6' : 'var(--border-color, #94a3b8)'}`,
-        borderRadius: 8,
-        background: 'var(--node-bg, #fff)',
-        color: 'var(--text-primary, #1e293b)',
-        overflow: 'hidden',
-      }}
-    >
+    <div className={`ontology-node ${selected ? 'is-selected' : ''}`}>
       <Handle type="target" position={Position.Left} />
-      <div style={{ padding: '10px 12px', background: 'var(--bg-panel, #eff6ff)' }}>
-        <strong>{label(data.object.displayName) || label(data.object.id) || '未命名对象'}</strong>
-        <div style={{ fontSize: 11, opacity: 0.65 }}>{label(data.object.id)}</div>
+      <div className="ontology-node__header">
+        <Database size={16} />
+        <div>
+          <strong>{label(object.displayName) || label(object.id) || '未命名对象'}</strong>
+          <span>{label(object.id)}</span>
+        </div>
       </div>
-      <div style={{ padding: '6px 12px', fontSize: 12 }}>
-        {rows(data.object.properties).map((property, index) => (
-          <div
+      <div className="ontology-node__fields">
+        {rows(object.properties).map((property, index) => (
+          <button
+            type="button"
+            className={`ontology-node__field nodrag nopan ${data.highlight === index ? 'is-highlighted' : ''}`}
             key={index}
-            style={{ display: 'flex', justifyContent: 'space-between', gap: 8, padding: '3px 0' }}
+            title={`${label(property.displayName)} · ${label(property.id)} · 点击编辑`}
+            onClick={(event) => {
+              event.stopPropagation();
+              data.onField?.(index);
+            }}
           >
-            <span>
-              {keys.includes(property.id) ? '◆ ' : ''}
+            <span className="ontology-node__key">
+              {keys.includes(property.id) && <KeyRound size={11} aria-label="主键" />}
+            </span>
+            <span className="ontology-node__name">
               {label(property.displayName) || label(property.id)}
-              {property.required === true ? ' *' : ''}
+              {property.required === true && <sup aria-label="必填">*</sup>}
             </span>
-            <span style={{ opacity: 0.7 }}>
+            <span className="ontology-node__type">
               {label(property.type)}
-              {typeof property.scale === 'number' ? `(${property.scale})` : ''}{' '}
-              {label(property.unit)}
+              {typeof property.scale === 'number' ? `(${property.scale})` : ''}
             </span>
-          </div>
+          </button>
         ))}
-        {!rows(data.object.properties).length && <p>尚未定义属性</p>}
+        {!rows(object.properties).length && (
+          <div className="ontology-node__empty">双击对象添加属性</div>
+        )}
       </div>
-      <div
-        style={{
-          padding: '8px 12px',
-          borderTop: '1px solid var(--border-ide, #cbd5e1)',
-          fontSize: 11,
-        }}
-      >
-        动作 {data.actions} · 状态模型 {data.states} · 权限策略 {data.policies}
-      </div>
+      <div className="ontology-node__footer">{data.count}</div>
       <Handle type="source" position={Position.Right} />
     </div>
   );
 }
 const nodeTypes = { businessObject: ObjectCard };
-const constraintNames: Record<string, string> = {
-  gt: '大于',
-  gte: '大于或等于',
-  lt: '小于',
-  lte: '小于或等于',
-  eq: '等于',
-  neq: '不等于',
-  in: '允许值',
-  pattern: '格式匹配',
-  length: '长度',
-};
+const isInput = (target: EventTarget | null) =>
+  target instanceof HTMLElement &&
+  Boolean(
+    target.closest('input,textarea,select,[contenteditable="true"],[role="dialog"],[role="grid"]'),
+  );
 
 export function ModelGraph({
-  value,
-  onChange,
+  model,
+  state,
+  session,
+  onReveal,
+  onDialog,
+  onInspector,
+  onJSON,
   readOnly,
-  reveal,
-  onEdit,
   persistence,
   layoutKey,
 }: {
-  value: object;
-  onChange: (value: object) => void;
+  model: ModelEntry;
+  state: OntologyViewState;
+  session: OntologySession;
   readOnly: boolean;
-  reveal?: { target: string; requestId: number } | undefined;
-  onEdit: (target?: string) => void;
+  onReveal: (target: string) => void;
+  onDialog: (dialog: ModelDialog) => void;
+  onInspector: () => void;
+  onJSON: () => void;
   persistence?: PluginPersistenceService | undefined;
   layoutKey?: string | undefined;
 }) {
-  const model = record(value) ? value : {};
-  const graph = useMemo(() => modelGraph(model), [value]);
-  const [selected, setSelected] = useState<string>();
-  const [query, setQuery] = useState('');
-  const [layer, setLayer] = useState<'objects' | 'actions' | 'policies'>('objects');
-  const [newLink, setNewLink] = useState<ModelEntry>();
-  const [linkError, setLinkError] = useState('');
-  const [pasteSource, setPasteSource] = useState<string>();
-  const [selectionError, setSelectionError] = useState('');
+  const graph = useMemo(() => modelGraph(model), [model]);
+  const semantic = useMemo(
+    () => (state.layer === 'objects' ? undefined : semanticGraph(model, state.layer)),
+    [model, state.layer],
+  );
+  const [flow, setFlow] = useState<ReactFlowInstance<ModelNode>>();
   const [mode, setMode] = useState<'select' | 'pan'>('select');
-  const [flow, setFlow] = useState<ReactFlowInstance<ObjectNode>>();
+  const [space, setSpace] = useState(false);
+  const [snap, setSnap] = useState(true);
   const [scale, setScale] = useState(1);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [error, setError] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
-  const layoutTouched = useRef(false);
-  const [layoutStatus, setLayoutStatus] = useState('');
-  const [savingLayout, setSavingLayout] = useState(false);
-  const initial = useMemo(
-    () =>
-      graph.objects.map((object, index): ObjectNode => {
-        const semantics = objectSemantics(model, label(object.id));
-        return {
-          id: `objects:${index}`,
-          type: 'businessObject',
-          position: {
-            x: (index % 3) * 380,
-            y: graph.objects
-              .slice(0, index - (index % 3))
-              .reduce(
-                (height, _, i) =>
-                  i % 3
-                    ? height
-                    : height +
-                      Math.max(
-                        ...graph.objects
-                          .slice(i, i + 3)
-                          .map((entry) => 160 + rows(entry.properties).length * 26),
-                      ),
-                0,
-              ),
+  const root = useRef<HTMLDivElement>(null);
+  const layout = useModelLayout(session, persistence, layoutKey);
+  const [nodes, setNodes] = useState<ModelNode[]>([]);
+  const restoring = useRef(true);
+  const restoreKey = useRef('');
+  const currentLayer = useRef(state.layer);
+  currentLayer.current = state.layer;
+  const positions = state.positions;
+  useEffect(() => {
+    const next: ModelNode[] = semantic
+      ? semantic.nodes.map((item) => ({
+          ...item,
+          sourcePosition: Position.Right,
+          targetPosition: Position.Left,
+          selected: state.selected.includes(item.id),
+          className: 'ontology-semantic-node',
+          style: {
+            background: 'var(--node-bg)',
+            color: 'var(--text-primary)',
+            borderColor: 'var(--border-ide)',
           },
-          data: {
-            object,
-            actions: semantics.actions.length,
-            states: semantics.lifecycles.length,
-            policies: semantics.policies.length,
-          },
-        };
-      }),
-    [graph],
-  );
-  const [nodes, setNodes] = useState<ObjectNode[]>(initial);
-  const select = useCallback((target?: string, targets = target ? [target] : []) => {
-    setSelected(target);
-    setNodes((current) =>
-      current.map((node) => ({ ...node, selected: targets.includes(node.id) })),
-    );
-  }, []);
-  const pointerSelection = useRef<string[]>([]);
-  useEffect(() => {
-    let active = true;
-    layoutTouched.current = false;
-    if (!persistence || !layoutKey) return;
-    void persistence
-      .getJSON<unknown>('ontology-layout', layoutKey)
-      .then((saved) => {
-        if (!active || layoutTouched.current || !record(saved)) return;
-        setNodes((current) =>
-          current.map((node) => {
-            const id = label(node.data.object.id);
-            const position = saved[id];
-            if (
-              !id ||
-              current.filter((item) => item.data.object.id === id).length !== 1 ||
-              !record(position) ||
-              typeof position.x !== 'number' ||
-              typeof position.y !== 'number' ||
-              !Number.isFinite(position.x) ||
-              !Number.isFinite(position.y)
-            )
-              return node;
-            return { ...node, position: { x: position.x, y: position.y } };
-          }),
-        );
-        setLayoutStatus('已恢复本机布局');
-      })
-      .catch(() => {
-        if (active) setLayoutStatus('布局读取失败，可继续使用默认布局');
-      });
-    return () => {
-      active = false;
-    };
-  }, [persistence, layoutKey]);
-  const saveLayout = async () => {
-    if (!persistence || !layoutKey || savingLayout) return;
-    setSavingLayout(true);
-    try {
-      const entries = nodes
-        .filter(
-          (node) =>
-            label(node.data.object.id) &&
-            nodes.filter((item) => item.data.object.id === node.data.object.id).length === 1,
-        )
-        .map((node) => [label(node.data.object.id), node.position]);
-      await persistence.setJSON('ontology-layout', layoutKey, Object.fromEntries(entries));
-      setLayoutStatus('本机布局已保存，不改变模型正文');
-    } catch {
-      setLayoutStatus('布局保存失败，请重试');
-    } finally {
-      setSavingLayout(false);
-    }
-  };
-  useEffect(() => {
-    if (layoutStatus === '已恢复本机布局') void flow?.fitView({ padding: 0.25, maxZoom: 1 });
-  }, [layoutStatus, flow]);
-  useEffect(() => {
-    setNodes((previous) =>
-      initial.map((node) => {
-        const old = previous.find(
-          (old) => old.id === node.id && old.data.object.id === node.data.object.id,
-        );
-        return {
-          ...node,
-          selected: old?.selected ?? false,
-          position: old?.position ?? node.position,
-        };
-      }),
-    );
-  }, [initial]);
-  useEffect(() => {
-    if (!reveal) return;
-    setLayer('objects');
-    const target = reveal.target.split(':').slice(0, 2).join(':');
-    select(target);
-    const edge = graph.edges.find((item) => item.id === target);
-    void flow?.fitView({
-      nodes: edge ? [{ id: edge.source }, { id: edge.target }] : [{ id: target }],
-      padding: 0.3,
-      maxZoom: 1,
-    });
-  }, [reveal, flow, select]);
-  const objectIndex = selected?.startsWith('objects:') ? Number(selected.split(':')[1]) : -1;
-  const object = graph.objects[objectIndex];
-  const linkIndex = selected?.startsWith('links:') ? Number(selected.split(':')[1]) : -1;
-  const link = rows(model.links)[linkIndex];
-  const item = object ?? link;
-  const semantics = object ? objectSemantics(model, label(object.id)) : undefined;
-  const matches = graph.objects
-    .map((entry, index) => ({ entry, index }))
-    .filter(({ entry }) =>
-      [
-        entry.id,
-        entry.displayName,
-        ...rows(entry.properties).flatMap((property) => [property.id, property.displayName]),
-      ].some((text) => label(text).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase())),
-    );
+        }))
+      : graph.objects.map((object, index) => {
+          const semantics = objectSemantics(model, label(object.id));
+          return {
+            id: `objects:${index}`,
+            type: 'businessObject',
+            selected: state.selected.includes(`objects:${index}`),
+            position: positions[label(object.id)] ?? {
+              x: (index % 3) * 360,
+              y: Math.floor(index / 3) * 400,
+            },
+            data: {
+              object,
+              count: `动作 ${semantics.actions.length} · 状态图 ${semantics.lifecycles.length} · 权限 ${semantics.policies.length}`,
+              onField: (property) => onReveal(`objects:${index}:properties:${property}`),
+              ...(state.drawer?.object === index && state.drawer.property !== undefined
+                ? { highlight: state.drawer.property }
+                : {}),
+            },
+          };
+        });
+    setNodes(next);
+  }, [graph, model, semantic, positions, state.selected, state.drawer, onReveal]);
   const fit = () => {
-    void flow?.fitView({ padding: 0.2, maxZoom: 1 });
+    void flow?.fitView({ padding: 0.18, maxZoom: 1, duration: 160 });
   };
-  const focus = () => {
-    if (selected || nodes.some((node) => node.selected))
-      void flow?.fitView({
-        nodes: nodes.some((node) => node.selected)
-          ? nodes.filter((node) => node.selected).map((node) => ({ id: node.id }))
-          : (() => {
-              const edge = graph.edges.find((item) => item.id === selected);
-              return edge ? [{ id: edge.source }, { id: edge.target }] : [];
-            })(),
-        padding: 0.3,
-        maxZoom: 1,
+  const center = (selection = false) => {
+    const selectedNodes = new Set(state.selected);
+    graph.edges
+      .filter((edge) => state.selected.includes(edge.id))
+      .forEach((edge) => {
+        selectedNodes.add(edge.source);
+        selectedNodes.add(edge.target);
       });
-  };
-  const patch = (field: string, next: string) => {
-    if (!item || readOnly) return;
-    const collection = object ? 'objects' : 'links';
-    const index = object ? objectIndex : linkIndex;
-    onChange({
-      ...model,
-      [collection]: rows(model[collection]).map((entry, i) =>
-        i === index ? { ...entry, [field]: next } : entry,
-      ),
+    const visible =
+      flow?.getNodes().filter((node) => !selection || selectedNodes.has(node.id)) ?? [];
+    if (!visible.length || !flow) return;
+    const minX = Math.min(...visible.map((node) => node.position.x));
+    const maxX = Math.max(
+      ...visible.map((node) => node.position.x + (node.measured?.width ?? 280)),
+    );
+    const minY = Math.min(...visible.map((node) => node.position.y));
+    const maxY = Math.max(
+      ...visible.map((node) => node.position.y + (node.measured?.height ?? 120)),
+    );
+    void flow.setCenter((minX + maxX) / 2, (minY + maxY) / 2, {
+      zoom: flow.getZoom(),
+      duration: 160,
     });
   };
-  const selectedTargets = nodes.filter((node) => node.selected).map((node) => node.id);
-  if (selected?.startsWith('links:')) selectedTargets.push(selected);
-  const removeSelection = () => {
-    if (readOnly || !selectedTargets.length) return;
-    try {
-      onChange(deleteDefinitions(model, selectedTargets));
-      select();
-      setSelectionError('');
-    } catch (error) {
-      setSelectionError(error instanceof Error ? error.message : '删除失败');
-    }
-  };
-  const copySelection = async () => {
-    if (!selectedTargets.length) return;
+  useEffect(() => {
+    if (!flow || !layout.loaded || !nodes.length) return;
+    const key = state.layer;
+    if (restoreKey.current === key) return;
+    restoreKey.current = key;
+    restoring.current = true;
+    const viewport = session.get().viewports[key];
+    const frame = requestAnimationFrame(() => {
+      const result = viewport
+        ? flow.setViewport(viewport)
+        : flow.fitView({ padding: 0.18, maxZoom: 1 });
+      void result.then(() => {
+        restoring.current = false;
+        setScale(flow.getZoom());
+        session.update({ viewports: { ...session.get().viewports, [key]: flow.getViewport() } });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [flow, layout.loaded, state.layer, nodes.length, session]);
+  useEffect(() => {
+    if (!flow || !state.reveal || !nodes.length) return;
+    const node = nodes.find(
+      (item) => item.id === state.reveal!.target.split(':').slice(0, 2).join(':'),
+    );
+    if (!node) return;
+    const frame = requestAnimationFrame(() => {
+      const zoom = Math.max(0.85, flow.getZoom());
+      const drawerOffset = session.get().drawer ? session.get().drawerHeight / 2 / zoom : 0;
+      void flow
+        .setCenter(node.position.x + 140, node.position.y + 80 + drawerOffset, {
+          zoom,
+          duration: 180,
+        })
+        .then(() => {
+          if (session.get().reveal?.sequence === state.reveal?.sequence)
+            session.update({ reveal: undefined });
+        });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [state.reveal, state.layer, flow, nodes.length, session]);
+  useEffect(() => {
+    const release = (event: KeyboardEvent) => {
+      if (event.code === 'Space') setSpace(false);
+    };
+    const blur = () => setSpace(false);
+    window.addEventListener('keyup', release);
+    window.addEventListener('blur', blur);
+    return () => {
+      window.removeEventListener('keyup', release);
+      window.removeEventListener('blur', blur);
+    };
+  }, []);
+  const copy = async () => {
     try {
       await navigator.clipboard.writeText(
-        JSON.stringify(selectedDefinitions(model, selectedTargets), null, 2),
+        JSON.stringify(selectedDefinitions(model, state.selected), null, 2),
       );
-      setSelectionError('');
-    } catch {
-      setSelectionError('复制失败，请在 JSON 视图使用系统复制');
+      setError('');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '无法访问剪贴板');
     }
   };
-  const beginPaste = async () => {
-    if (readOnly) return;
+  const paste = async () => {
     try {
-      setPasteSource(await navigator.clipboard.readText());
-      setSelectionError('');
-    } catch {
-      setPasteSource('');
-      setSelectionError('请在下方粘贴定义片段');
+      const fragment: unknown = JSON.parse(await navigator.clipboard.readText());
+      if (
+        !record(fragment) ||
+        Object.keys(fragment).some((key) => !['objects', 'links'].includes(key)) ||
+        ['objects', 'links'].some(
+          (key) =>
+            fragment[key] !== undefined &&
+            (!Array.isArray(fragment[key]) || !fragment[key].every(record)),
+        )
+      )
+        throw new Error('剪贴板须包含 objects / links 定义片段');
+      onDialog({ kind: 'paste', fragment });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : '剪贴板不可读取');
     }
   };
-  if (
-    !Array.isArray(model.objects) ||
-    !model.objects.every(record) ||
-    (model.links !== undefined && (!Array.isArray(model.links) || !model.links.every(record)))
-  )
-    return <p role="alert">对象或关系集合格式不正确，请通过 JSON 修正；原文已保留。</p>;
-  if (layer !== 'objects')
-    return (
-      <div className="ontology-model flex flex-col flex-1 min-h-0">
-        <label>
-          语义图层
-          <select
-            className="border"
-            value={layer}
-            onChange={(event) => setLayer(event.target.value as typeof layer)}
-          >
-            <option value="objects">对象与关系</option>
-            <option value="actions">业务动作</option>
-            <option value="policies">权限关联</option>
-          </select>
-        </label>
-        <div className="relative flex-1 min-h-0" style={{ minHeight: 390 }}>
-          <SemanticGraph
-            key={layer}
-            model={model}
-            layer={layer}
-            readOnly={readOnly}
-            onChange={onChange}
-            focusObject={object ? label(object.id) : undefined}
-          />
-        </div>
-      </div>
+  const arrange = (horizontal: boolean) => {
+    const ranks = new Map(graph.objects.map((_, index) => [`objects:${index}`, 0]));
+    const visited = new Set<string>();
+    const visit = (id: string, rank: number) => {
+      if (visited.has(id)) return;
+      visited.add(id);
+      ranks.set(id, rank);
+      graph.edges
+        .filter((edge) => edge.source === id)
+        .forEach((edge) => visit(edge.target, rank + 1));
+    };
+    graph.objects.forEach((_, index) => {
+      const id = `objects:${index}`;
+      if (!graph.edges.some((edge) => edge.target === id)) visit(id, 0);
+    });
+    graph.objects.forEach((_, index) => visit(`objects:${index}`, 0));
+    const bottoms = new Map<number, number>();
+    const next = Object.fromEntries(
+      graph.objects.map((object, index) => {
+        const rank = horizontal ? ranks.get(`objects:${index}`)! : index % 3;
+        const y = bottoms.get(rank) ?? 0;
+        bottoms.set(rank, y + 150 + rows(object.properties).length * 28);
+        return [label(object.id), { x: rank * 370, y }];
+      }),
     );
+    layout.changed({ positions: next });
+    requestAnimationFrame(() => requestAnimationFrame(fit));
+  };
+  const locked = readOnly || state.layer !== 'objects';
+  const disabledReason = readOnly
+    ? '当前模型只读'
+    : state.layer !== 'objects'
+      ? '此图层仅浏览关联；选择动作或权限可在属性栏维护现有条件'
+      : '';
   return (
-    <div className="ontology-model flex flex-1 min-h-0" style={{ minHeight: 390 }}>
+    <div
+      className="ontology-model"
+      ref={root}
+      tabIndex={0}
+      aria-label="本体论画布"
+      onPointerDownCapture={() => {
+        layout.touch();
+        if (!layout.loaded && flow) {
+          restoring.current = false;
+          session.update({
+            viewports: { ...session.get().viewports, [state.layer]: flow.getViewport() },
+          });
+        }
+      }}
+      onKeyDown={(event) => {
+        if (isInput(event.target)) return;
+        layout.touch();
+        if (!layout.loaded) restoring.current = false;
+        const key = event.key.toLowerCase();
+        if ((event.ctrlKey || event.metaKey) && key === 'c' && state.selected.length) {
+          event.preventDefault();
+          void copy();
+        } else if ((event.ctrlKey || event.metaKey) && key === 'v' && !locked) {
+          event.preventDefault();
+          void paste();
+        } else if (event.ctrlKey || event.metaKey || event.altKey) return;
+        else if ((key === 'delete' || key === 'backspace') && !locked && state.selected.length) {
+          event.preventDefault();
+          onDialog({ kind: 'delete', targets: state.selected });
+        } else if (key === 'v') setMode('select');
+        else if (key === 'h') setMode('pan');
+        else if (key === ' ') {
+          event.preventDefault();
+          setSpace(true);
+        } else if (key === 'escape') {
+          session.update({ drawer: undefined, selected: [] });
+        } else if (event.shiftKey && event.code === 'Digit1') {
+          event.preventDefault();
+          fit();
+        } else if (event.shiftKey && event.code === 'Digit2') {
+          event.preventDefault();
+          center();
+        } else if (event.shiftKey && event.code === 'Digit3') {
+          event.preventDefault();
+          center(true);
+        }
+      }}
+    >
+      <div className="ontology-toolbar" role="toolbar" aria-label="模型工具栏">
+        <Select
+          size="small"
+          aria-label="语义图层"
+          value={state.layer}
+          onChange={(layer) => {
+            restoring.current = true;
+            session.update((previous) => ({
+              layer,
+              selectedByLayer: { ...previous.selectedByLayer, [previous.layer]: previous.selected },
+              selected:
+                previous.selectedByLayer[layer] ??
+                previous.selected.filter((target) => target.startsWith('objects:')),
+            }));
+          }}
+          options={[
+            { value: 'objects', label: '对象与关系' },
+            { value: 'actions', label: '业务动作' },
+            { value: 'policies', label: '权限关联' },
+          ]}
+        />
+        <AutoComplete
+          size="small"
+          className="ontology-search"
+          aria-label="查找对象或属性"
+          value={state.search}
+          onChange={(search) => session.update({ search })}
+          options={searchModel(model, state.search).map((result) => ({
+            value: result.target,
+            label: (
+              <span>
+                <small>{result.kind}</small> {result.label}
+              </span>
+            ),
+          }))}
+          onSelect={(target) => {
+            const query = state.search;
+            onReveal(target);
+            session.update({ search: query });
+          }}
+        >
+          <Input
+            size="small"
+            prefix={<Search size={13} />}
+            placeholder="查找对象 / 字段"
+            aria-label="查找对象或属性"
+          />
+        </AutoComplete>
+        <Tooltip title={disabledReason}>
+          <Button
+            disabled={locked}
+            size="small"
+            icon={<Plus size={14} />}
+            onClick={() => onDialog({ kind: 'object' })}
+          >
+            新增对象
+          </Button>
+        </Tooltip>
+        <Tooltip
+          title={disabledReason || (graph.objects.length ? '新增有方向的业务关系' : '请先新增对象')}
+        >
+          <Button
+            disabled={locked || !graph.objects.length}
+            size="small"
+            icon={<GitBranch size={14} />}
+            onClick={() => onDialog({ kind: 'relation' })}
+          >
+            新增关系
+          </Button>
+        </Tooltip>
+        <Tooltip title="打开属性栏">
+          <Button
+            size="small"
+            aria-label="打开属性栏"
+            icon={<SlidersHorizontal size={14} />}
+            onClick={onInspector}
+          />
+        </Tooltip>
+        <Dropdown
+          menu={{
+            items: [
+              {
+                key: 'copy',
+                label: '复制选中定义',
+                disabled: !state.selected.length || state.layer !== 'objects',
+                onClick: () => {
+                  void copy();
+                },
+              },
+              {
+                key: 'paste',
+                label: '粘贴定义…',
+                disabled: locked,
+                onClick: () => {
+                  void paste();
+                },
+              },
+              {
+                key: 'delete',
+                label: '删除选中定义…',
+                danger: true,
+                disabled: locked || !state.selected.length,
+                onClick: () => onDialog({ kind: 'delete', targets: state.selected }),
+              },
+              { type: 'divider' },
+              {
+                key: 'layout',
+                label: '横向自动布局',
+                disabled: state.layer !== 'objects',
+                onClick: () => arrange(true),
+              },
+              {
+                key: 'reset',
+                label: '重置布局',
+                disabled: state.layer !== 'objects',
+                onClick: () => arrange(false),
+              },
+              {
+                key: 'snap',
+                label: `${snap ? '✓ ' : ''}网格吸附`,
+                onClick: () => setSnap((value) => !value),
+              },
+              { key: 'json', label: '高级规则 · JSON', onClick: onJSON },
+            ],
+          }}
+          trigger={['click']}
+        >
+          <Button size="small" aria-label="更多操作" icon={<Ellipsis size={16} />} />
+        </Dropdown>
+      </div>
+      {(error || layout.error) && (
+        <Alert
+          type="error"
+          showIcon
+          title={error || layout.error}
+          closable
+          onClose={() => setError('')}
+          action={
+            layout.error ? (
+              <Button size="small" onClick={layout.save}>
+                重试保存布局
+              </Button>
+            ) : undefined
+          }
+        />
+      )}
+      {disabledReason && (
+        <div className="ontology-layer-notice" role="status">
+          {disabledReason}
+        </div>
+      )}
       <div
-        className="relative flex-1 min-w-0"
-        aria-label="业务对象逻辑画布"
-        onPointerDownCapture={() => {
-          pointerSelection.current = nodes.filter((node) => node.selected).map((node) => node.id);
-        }}
-        tabIndex={0}
-        onKeyDown={(event) => {
-          if (
-            (event.target as HTMLElement).closest(
-              'input, textarea, select, [contenteditable="true"]',
-            ) ||
-            event.altKey
-          )
-            return;
-          if (event.ctrlKey || event.metaKey) {
-            if (event.key.toLowerCase() === 'c' || event.key.toLowerCase() === 'v') {
-              event.preventDefault();
-              event.stopPropagation();
-              if (event.key.toLowerCase() === 'c') void copySelection();
-              else void beginPaste();
-            }
-            return;
-          }
-          if (event.key === 'Escape') {
-            setNewLink(undefined);
-            setPasteSource(undefined);
-            setSelectionError('');
-            select();
-          } else if (event.key === 'Delete' || event.key === 'Backspace') {
-            event.preventDefault();
-            event.stopPropagation();
-            removeSelection();
-          } else if (event.key.toLowerCase() === 'v') {
-            event.preventDefault();
-            setMode('select');
-          } else if (event.key.toLowerCase() === 'h') {
-            event.preventDefault();
-            setMode('pan');
-          } else if (event.shiftKey && ['Digit1', 'Digit2'].includes(event.code)) {
-            event.preventDefault();
-            fit();
-          } else if (event.shiftKey && event.code === 'Digit3') {
-            event.preventDefault();
-            focus();
-          }
-        }}
+        className="ontology-flow"
+        onPointerDown={() => root.current?.focus({ preventScroll: true })}
       >
-        <ReactFlow<ObjectNode>
+        <ReactFlow<ModelNode>
+          key={state.layer}
           nodes={nodes}
-          edges={graph.edges.map((edge) => ({
+          edges={(semantic?.edges ?? graph.edges).map((edge) => ({
             ...edge,
-            selected: edge.id === selected,
+            selected: state.selected.includes(edge.id),
             markerEnd: { type: MarkerType.ArrowClosed },
+            style: {
+              stroke: state.selected.includes(edge.id)
+                ? 'var(--color-primary)'
+                : 'var(--text-secondary)',
+            },
+            labelStyle: { fill: 'var(--text-primary)', fontSize: 11 },
+            labelBgStyle: { fill: 'var(--bg-panel)' },
           }))}
           nodeTypes={nodeTypes}
-          onInit={setFlow}
+          onInit={(instance) => {
+            restoreKey.current = '';
+            setFlow(instance);
+          }}
           onNodesChange={(changes) => {
-            if (changes.some((change) => change.type === 'position' && change.position))
-              layoutTouched.current = true;
-            setNodes((current) => applyNodeChanges(changes, current));
+            setNodes((previous) => applyNodeChanges(changes, previous));
+            const selections = changes.filter((change) => change.type === 'select');
+            if (selections.length) {
+              const selected = new Set(session.get().selected);
+              selections.forEach((change) => {
+                if (change.selected) selected.add(change.id);
+                else selected.delete(change.id);
+              });
+              if ([...selected].join('|') !== session.get().selected.join('|'))
+                session.update({ selected: [...selected] });
+            }
           }}
-          onNodeClick={(event, node) => {
-            const ids = event.shiftKey ? new Set(pointerSelection.current) : new Set<string>();
-            if (event.shiftKey && ids.has(node.id)) ids.delete(node.id);
-            else ids.add(node.id);
-            select(ids.has(node.id) ? node.id : undefined, [...ids]);
-          }}
+          onNodeClick={() => onInspector()}
           onEdgeClick={(_, edge) => {
-            select(edge.id);
+            if (state.layer === 'objects') {
+              session.update({ selected: [edge.id] });
+              onInspector();
+            }
           }}
-          onPaneClick={() => {
-            select();
+          onPaneClick={() => session.update({ selected: [] })}
+          onNodeDoubleClick={(_, node) => {
+            if (node.id.startsWith('objects:')) onReveal(`${node.id}:properties`);
           }}
-          multiSelectionKeyCode="Shift"
-          selectionKeyCode={null}
-          onMove={(_, viewport) => setScale(viewport.zoom)}
-          nodesDraggable={mode === 'select'}
-          nodesConnectable={!readOnly && mode === 'select'}
-          onConnect={(connection) => {
-            if (readOnly) return;
-            setLinkError('');
-            setNewLink({
-              id: '',
-              displayName: '',
-              from: graph.objects[Number(connection.source.split(':')[1])]?.id,
-              to: graph.objects[Number(connection.target.split(':')[1])]?.id,
-              cardinality: '',
+          onNodeDragStop={(_, _node, dragged) => {
+            if (state.layer !== 'objects') return;
+            const next = { ...session.get().positions };
+            dragged.forEach((node) => {
+              const id = label(node.data.object?.id);
+              if (id && graph.objects.filter((object) => object.id === id).length === 1)
+                next[id] = node.position;
             });
+            layout.changed({ positions: next });
           }}
+          onConnect={(connection) => {
+            if (locked) return;
+            const from = graph.objects[Number(connection.source.split(':')[1])];
+            const to = graph.objects[Number(connection.target.split(':')[1])];
+            if (from && to) onDialog({ kind: 'relation', from: label(from.id), to: label(to.id) });
+          }}
+          onMove={(event, viewport) => {
+            if (event) restoring.current = false;
+            setScale(viewport.zoom);
+            if (!restoring.current)
+              session.update({
+                viewports: { ...session.get().viewports, [currentLayer.current]: viewport },
+              });
+          }}
+          onMoveEnd={(_, viewport) => {
+            if (!restoring.current)
+              layout.changed({
+                viewports: { ...session.get().viewports, [currentLayer.current]: viewport },
+              });
+          }}
+          nodesDraggable={state.layer === 'objects' && mode === 'select' && !space}
+          nodesConnectable={!locked && mode === 'select' && !space}
+          panOnDrag={mode === 'pan' || space ? true : [1, 2]}
+          selectionOnDrag={mode === 'select' && !space}
+          selectionMode={SelectionMode.Partial}
+          multiSelectionKeyCode={['Shift', 'Meta', 'Control']}
           deleteKeyCode={null}
-          panOnDrag={mode === 'pan' ? true : [1, 2]}
-          selectionOnDrag={mode === 'select'}
-          fitView
-          fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
+          selectionKeyCode={null}
+          panActivationKeyCode={null}
+          snapToGrid={snap}
+          snapGrid={[16, 16]}
           minZoom={0.15}
           maxZoom={2}
+          fitView={false}
         >
-          <Background />
+          <Background gap={16} color="var(--border-ide)" />
         </ReactFlow>
+        {!nodes.length && (
+          <div className="ontology-empty">
+            <Database size={32} />
+            <strong>开始构建业务模型</strong>
+            <span>新增对象，再定义字段与对象之间的关系</span>
+            <Button type="primary" disabled={locked} onClick={() => onDialog({ kind: 'object' })}>
+              新增对象
+            </Button>
+          </div>
+        )}
         <CanvasToolRail
           activeTool={mode}
-          spacePanActive={false}
-          focusSelectionDisabled={!selected && !nodes.some((node) => node.selected)}
+          spacePanActive={space}
+          focusSelectionDisabled={!state.selected.length}
           onSelectTool={() => setMode('select')}
           onPanTool={() => setMode('pan')}
           onFit={fit}
-          onCenter={fit}
-          onFocusSelection={focus}
+          onCenter={() => center()}
+          onFocusSelection={() => center(true)}
         />
         <CanvasZoomHud
           scale={scale}
           menuOpen={menuOpen}
           menuRef={menuRef}
-          onZoomOut={() => {
-            void flow?.zoomOut();
-          }}
           onZoomIn={() => {
             void flow?.zoomIn();
           }}
-          onToggleMenu={() => setMenuOpen(!menuOpen)}
-          onSelectScale={(next) => {
-            void flow?.zoomTo(next);
+          onZoomOut={() => {
+            void flow?.zoomOut();
+          }}
+          onToggleMenu={() => setMenuOpen((value) => !value)}
+          onSelectScale={(zoom) => {
+            void flow?.zoomTo(zoom);
             setMenuOpen(false);
           }}
           onFit={fit}
           showMinimap={false}
         />
-        {!graph.objects.length && (
-          <div className="absolute top-8 left-16 bg-white border rounded p-4">
-            <p>尚无业务对象。从需求开始定义对象及其关联。</p>
-            <button onClick={() => onEdit()}>维护对象与关系</button>
-          </div>
+        {(semantic?.issues ?? graph.issues).length > 0 && (
+          <details className="ontology-graph-issues">
+            <summary>模型问题 · {(semantic?.issues ?? graph.issues).length}</summary>
+            {(semantic?.issues ?? graph.issues).map((issue, index) => (
+              <p key={index}>{issue}</p>
+            ))}
+            <Button size="small" onClick={onJSON}>
+              查看 JSON
+            </Button>
+          </details>
+        )}
+        {layout.status && (
+          <span className="ontology-layout-status" role="status">
+            {layout.status}
+          </span>
         )}
       </div>
-      <aside
-        className="border-l p-3 overflow-auto space-y-3"
-        style={{ width: 320 }}
-        aria-label="业务语义详情"
-      >
-        <strong>{item ? label(item.displayName) || label(item.id) : '业务模型'}</strong>
-        <div>
-          <button
-            disabled={!selectedTargets.length}
-            onClick={() => {
-              void copySelection();
-            }}
-          >
-            复制选中定义
-          </button>
-          <button
-            disabled={readOnly}
-            onClick={() => {
-              void beginPaste();
-            }}
-          >
-            粘贴定义
-          </button>
-          <button disabled={readOnly || !selectedTargets.length} onClick={removeSelection}>
-            删除选中定义
-          </button>
-        </div>
-        {selectionError && <p role="alert">{selectionError}</p>}
-        {pasteSource !== undefined && (
-          <section aria-label="核对粘贴定义">
-            <p>填写新的语义 ID 并核对属性、来源与关系端点；粘贴不会复制业务批准。</p>
-            <textarea
-              aria-label="待粘贴定义"
-              className="border w-full"
-              rows={10}
-              value={pasteSource}
-              onChange={(event) => setPasteSource(event.target.value)}
-            />
-            <button
-              disabled={readOnly}
-              onClick={() => {
-                if (readOnly) return;
-                try {
-                  onChange(pasteDefinitions(model, pasteSource));
-                  setPasteSource(undefined);
-                  setSelectionError('');
-                } catch (error) {
-                  setSelectionError(error instanceof Error ? error.message : '粘贴失败');
-                }
-              }}
-            >
-              确认粘贴
-            </button>
-            <button onClick={() => setPasteSource(undefined)}>取消粘贴</button>
-          </section>
-        )}
-        {newLink && (
-          <section role="dialog" aria-label="确认业务关系" className="border rounded p-2">
-            <p>
-              {label(newLink.from)} → {label(newLink.to)}。确认业务含义后创建。
-            </p>
-            <label>
-              关系 ID
-              <input
-                value={label(newLink.id)}
-                onChange={(event) => setNewLink({ ...newLink, id: event.target.value })}
-              />
-            </label>
-            <label>
-              关系业务名称
-              <input
-                value={label(newLink.displayName)}
-                onChange={(event) => setNewLink({ ...newLink, displayName: event.target.value })}
-              />
-            </label>
-            <label>
-              关系基数
-              <select
-                value={label(newLink.cardinality)}
-                onChange={(event) => setNewLink({ ...newLink, cardinality: event.target.value })}
-              >
-                <option value="">请选择</option>
-                {cardinalities.map((cardinality) => (
-                  <option key={cardinality} value={cardinality}>
-                    {cardinalityNames[cardinality]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {linkError && <p role="alert">{linkError}</p>}
-            <button
-              disabled={readOnly}
-              onClick={() => {
-                if (readOnly) return;
-                try {
-                  onChange(addModelLink(model, newLink));
-                  setNewLink(undefined);
-                } catch (error) {
-                  setLinkError(error instanceof Error ? error.message : '关系创建失败');
-                }
-              }}
-            >
-              创建关系
-            </button>
-            <button onClick={() => setNewLink(undefined)}>取消连线</button>
-          </section>
-        )}
-        {persistence && layoutKey && (
-          <button
-            disabled={savingLayout}
-            onClick={() => {
-              void saveLayout();
-            }}
-          >
-            保存本机布局
-          </button>
-        )}
-        {layoutStatus && <p role="status">{layoutStatus}</p>}
-        <label className="block">
-          语义图层
-          <select
-            className="w-full border"
-            value={layer}
-            onChange={(event) => setLayer(event.target.value as typeof layer)}
-          >
-            <option value="objects">对象与关系</option>
-            <option value="actions">业务动作</option>
-            <option value="policies">权限关联</option>
-          </select>
-        </label>
-        <label className="block">
-          查找对象或属性
-          <input
-            className="border rounded w-full p-1"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-          />
-        </label>
-        {query.trim() && (
-          <div aria-label="对象搜索结果">
-            {matches.map(({ entry, index }) => (
-              <button
-                className="block"
-                key={index}
-                onClick={() => {
-                  select(`objects:${index}`);
-                  void flow?.fitView({
-                    nodes: [{ id: `objects:${index}` }],
-                    padding: 0.3,
-                    maxZoom: 1,
-                  });
-                }}
-              >
-                定位：{label(entry.displayName) || label(entry.id)}
-              </button>
-            ))}
-            {!matches.length && <p role="status">没有匹配的对象或属性</p>}
-            <p className="text-xs">仅搜索当前模型的对象及属性，不改变正文。</p>
-          </div>
-        )}
-        <p className="text-xs">
-          选择对象或关系查看业务含义。◆ 主键，* 必填。布局拖拽仅用于当前视图，不改变业务规则。
-        </p>
-        {graph.issues.map((issue, index) => (
-          <p role="alert" key={index}>
-            {issue}
-          </p>
-        ))}
-        {item && (
-          <>
-            <label className="block">
-              名称
-              <input
-                className="border rounded w-full p-1"
-                value={label(item.displayName)}
-                readOnly={readOnly}
-                onChange={(event) => patch('displayName', event.target.value)}
-              />
-            </label>
-            <label className="block">
-              业务说明
-              <textarea
-                className="border rounded w-full p-1"
-                value={label(item.description)}
-                readOnly={readOnly}
-                onChange={(event) => patch('description', event.target.value)}
-              />
-            </label>
-            {link && (
-              <p>
-                {label(link.from)} → {label(link.to)} · {label(link.cardinality) || '基数待确认'}
-              </p>
-            )}
-            <button onClick={() => onEdit(selected)}>维护属性与关系</button>
-            <ModelEvidence
-              model={model}
-              collection={object ? 'objects' : 'links'}
-              id={label(item.id)}
-            />
-          </>
-        )}
-        {semantics && (
-          <>
-            <section aria-label="关联对象">
-              <h3>关联对象</h3>
-              {graph.edges
-                .filter((edge) => edge.source === selected || edge.target === selected)
-                .map((edge) => {
-                  const target = edge.source === selected ? edge.target : edge.source;
-                  const neighbor = graph.objects[Number(target.split(':')[1])];
-                  return (
-                    <button
-                      className="block"
-                      key={edge.id}
-                      onClick={() => {
-                        select(target);
-                        void flow?.fitView({
-                          nodes: [{ id: edge.source }, { id: edge.target }],
-                          padding: 0.3,
-                          maxZoom: 1,
-                        });
-                      }}
-                    >
-                      {edge.label} → {label(neighbor?.displayName) || label(neighbor?.id)}
-                    </button>
-                  );
-                })}
-            </section>
-            <section aria-label="属性业务规则">
-              <h3>属性与约束</h3>
-              {rows(object?.properties).map((property, index) => (
-                <details key={index}>
-                  <summary>{label(property.displayName) || label(property.id)}</summary>
-                  <p>{label(property.description)}</p>
-                  <p>
-                    {label(property.type)} · {property.required === true ? '必填' : '未声明必填'} ·
-                    单位 {label(property.unit) || '未声明'}
-                    {typeof property.scale === 'number' ? ` · 小数位 ${property.scale}` : ''}
-                  </p>
-                  {rows(property.constraints).map((constraint, i) => (
-                    <p key={i}>
-                      {constraintNames[label(constraint.rule)] || label(constraint.rule)}：
-                      {JSON.stringify(constraint.value) ?? label(constraint.expression)}{' '}
-                      {label(constraint.message)}
-                    </p>
-                  ))}
-                  <ModelEvidence
-                    model={model}
-                    collection="properties"
-                    id={`${label(object?.id)}.${label(property.id)}`}
-                  />
-                  <button onClick={() => onEdit(`${selected}:properties:${index}`)}>
-                    维护此属性
-                  </button>
-                </details>
-              ))}
-            </section>
-            <section>
-              <h3>业务动作</h3>
-              {!semantics.actions.length && <p>尚未定义正式动作</p>}
-              {semantics.actions.map((action, i) => (
-                <ActionDetails key={i} model={model} action={action} />
-              ))}
-            </section>
-            <section>
-              <h3>状态与业务流转</h3>
-              {!semantics.lifecycles.length && <p>尚未定义状态转换</p>}
-              {semantics.lifecycles.map((lifecycle, i) => (
-                <LifecycleGraph key={i} model={model} lifecycle={lifecycle} />
-              ))}
-            </section>
-            <section>
-              <h3>角色与权限</h3>
-              {!semantics.policies.length && <p>尚未配置权限策略，不代表允许访问</p>}
-              {semantics.policies.map((policy, i) => (
-                <PolicyDetails key={i} policy={policy} />
-              ))}
-              <p className="text-xs">模型权限用于需求确认；实际执行仍须平台授权。</p>
-            </section>
-            {!!semantics.intents.length && (
-              <section>
-                <h3>候选动作（未确认为正式动作）</h3>
-                {semantics.intents.map((intent, i) => (
-                  <p key={i}>
-                    {label(intent.id)}：{label(intent.note)}
-                  </p>
-                ))}
-              </section>
-            )}
-          </>
-        )}
-        <section>
-          <h3>待澄清问题</h3>
-          {Array.isArray(model['x-open-questions']) && model['x-open-questions'].length ? (
-            model['x-open-questions'].map((question, i) => (
-              <p key={i}>
-                {typeof question === 'string'
-                  ? question
-                  : record(question)
-                    ? label(question.question) || label(question.description) || label(question.id)
-                    : '未识别的问题格式，请核对 JSON'}
-              </p>
-            ))
-          ) : (
-            <p>未记录待澄清问题；不代表业务已经确认。</p>
-          )}
-        </section>
-      </aside>
     </div>
   );
 }

@@ -80,6 +80,18 @@ export default defineConfig({
         __dirname,
         '../../packages/editor-ui/src/context-schema-editor.tsx',
       ),
+      '@shenbi/editor-ui/editor-drawer': path.resolve(
+        __dirname,
+        '../../packages/editor-ui/src/ui/EditorDrawer.tsx',
+      ),
+      '@shenbi/editor-ui/json-document-editor': path.resolve(
+        __dirname,
+        '../../packages/editor-ui/src/ui/JsonDocumentEditor.tsx',
+      ),
+      '@shenbi/editor-ui/canvas-controls': path.resolve(
+        __dirname,
+        '../../packages/editor-ui/src/canvas-controls.ts',
+      ),
       '@shenbi/editor-ui': path.resolve(__dirname, '../../packages/editor-ui/src/index.ts'),
       '@shenbi/editor-plugin-gateway': path.resolve(
         __dirname,

@@ -117,6 +117,7 @@ export interface PreviewGitLabSyncAdapter {
 }
 
 export interface PreviewPluginFactoryContext {
+  ontologySessionStore?: import('@shenbi/editor-plugin-ontology').OntologySessionStore | undefined;
   gatewayHistoryStore?: import('@shenbi/editor-plugin-gateway').GatewayHistoryStore | undefined;
   appMode: AppMode;
   project: PreviewProjectState;

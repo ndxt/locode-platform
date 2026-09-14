@@ -1,32 +1,349 @@
-.ontology-model aside button {
-  border: 1px solid var(--border-color, #64748b);
-  border-radius: 4px;
-  padding: 3px 7px;
-  margin: 3px 4px 3px 0;
+.ontology-ui {
+  color: var(--text-primary, var(--color-text));
   font-size: 12px;
+  line-height: 1.5;
+}
+.ontology-editor,
+.ontology-workspace,
+.ontology-model,
+.ontology-json {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+.ontology-editor {
+  overflow: hidden;
+  background: var(--bg-panel, var(--color-bg-primary));
+}
+.ontology-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--border-ide, var(--color-border-ide));
+  background: var(--bg-panel, var(--color-bg-primary));
+  flex-wrap: wrap;
+  z-index: 4;
+}
+.ontology-toolbar > .ant-select {
+  min-width: 130px;
+}
+.ontology-toolbar .ontology-search {
+  min-width: 140px;
+  max-width: 280px;
+  flex: 1;
+}
+.ontology-flow {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--bg-canvas, var(--color-bg-secondary));
+}
+.ontology-model:focus {
+  outline: none;
+}
+.ontology-layer-notice {
+  padding: 6px 12px;
+  color: var(--text-secondary, var(--color-text-secondary));
+  border-bottom: 1px solid var(--border-ide);
+}
+.ontology-node {
+  width: 280px;
+  border: 1px solid var(--border-ide, var(--color-border-ide));
+  border-radius: 7px;
+  background: var(--node-bg, var(--color-bg-primary));
+  color: var(--text-primary, var(--color-text));
+  box-shadow: 0 2px 6px #00000008;
+  overflow: hidden;
+}
+.ontology-node.is-selected {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 22%, transparent);
+}
+.ontology-node__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px 12px;
+  background: var(--bg-panel, var(--color-bg-secondary));
+  border-bottom: 1px solid var(--border-ide);
+}
+.ontology-node__header > svg {
+  color: var(--color-primary);
+  flex-shrink: 0;
+}
+.ontology-node__header > div {
+  min-width: 0;
+}
+.ontology-node__header strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ontology-node__header span {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 10px;
+}
+.ontology-node__fields {
+  padding: 4px 0;
+}
+.ontology-node__field {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  height: 28px;
+  padding: 0 10px;
+  font-size: 12px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
   text-align: left;
 }
-.ontology-model aside button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.ontology-node__field:hover,
+.ontology-node__field.is-highlighted {
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
 }
-.ontology-model aside label {
-  display: block;
-  margin: 6px 0;
+.ontology-node__key {
+  width: 13px;
+  flex-shrink: 0;
+  color: var(--color-primary);
 }
-.ontology-model aside input:not([type='checkbox']),
-.ontology-model aside textarea,
-.ontology-model aside select {
+.ontology-node__name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ontology-node__name sup {
+  color: var(--color-primary);
+  margin-left: 3px;
+}
+.ontology-node__type {
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+.ontology-node__footer,
+.ontology-node__empty {
+  padding: 6px 12px;
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+.ontology-node__footer {
+  border-top: 1px solid var(--border-ide);
+}
+.ontology-empty {
+  position: absolute;
+  top: 35%;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+.ontology-inspector {
+  padding: 12px;
+  overflow: auto;
+  height: 100%;
+  background: var(--bg-panel, var(--color-bg-primary));
+}
+.ontology-inspector__heading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border-ide);
+}
+.ontology-control {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0;
+  min-width: 0;
+}
+.ontology-control > span:first-child {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.ontology-control > .ant-select,
+.ontology-control > .ant-input-number {
   width: 100%;
-  border: 1px solid var(--border-color, #64748b);
-  border-radius: 4px;
-  padding: 4px;
 }
-.ontology-model aside h3 {
-  font-weight: 600;
+.ontology-summary {
+  display: flex;
+  gap: 16px;
+  margin: 16px 0;
+  color: var(--text-secondary);
+}
+.ontology-summary b {
+  color: var(--text-primary);
+  font-size: 17px;
+}
+.ontology-muted {
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-size: 11px;
+}
+.ontology-inspector p {
   margin: 8px 0;
 }
-.ontology-model aside summary {
-  cursor: pointer;
-  padding: 4px 0;
+.ontology-inspector pre,
+.ontology-dialog pre {
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 300px;
+  font-size: 11px;
+  background: var(--bg-canvas);
+  padding: 8px;
+  border-radius: 4px;
+}
+.ontology-field-grid {
+  flex: 1;
+  min-height: 0;
+  --rdg-background-color: var(--node-bg, var(--color-bg-primary));
+  --rdg-color: var(--text-primary, var(--color-text));
+  --rdg-header-background-color: var(--bg-panel, var(--color-bg-secondary));
+  --rdg-row-hover-background-color: var(--color-bg-hover);
+  --rdg-row-selected-background-color: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  --rdg-border-color: var(--border-ide, var(--color-border-ide));
+  --rdg-selection-color: var(--color-primary);
+  font-size: 12px;
+}
+.ontology-field-grid input:not([type='checkbox']),
+.ontology-field-grid select {
+  width: 100%;
+  height: 100%;
+  color: inherit;
+  background: var(--node-bg);
+  border: 0;
+  padding: 0 8px;
+  outline: 1px solid var(--color-primary);
+}
+.ontology-field-highlight {
+  background: color-mix(in srgb, var(--color-primary) 8%, var(--node-bg));
+}
+.ontology-drawer-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border-ide);
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+.ontology-json > textarea {
+  flex: 1;
+  min-height: 0;
+  padding: 16px;
+  border: 0;
+  resize: none;
+  outline: none;
+  font: 12px/1.6 monospace;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
+}
+.ontology-paste-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+}
+.ontology-paste-row > span {
+  min-width: 130px;
+}
+.ontology-paste-link {
+  border-top: 1px solid var(--border-ide);
+  padding-top: 12px;
+}
+.ontology-reference-list li {
+  border-bottom: 1px solid var(--border-ide);
+  padding: 12px 0;
+}
+.ontology-reference-list code {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.ontology-graph-issues {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  max-width: 320px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-ide);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  font-size: 11px;
+}
+.ontology-layout-status {
+  position: absolute;
+  left: 12px;
+  bottom: 8px;
+  pointer-events: none;
+  font-size: 10px;
+  color: var(--text-secondary);
+}
+.ontology-review {
+  border-top: 1px solid var(--border-ide);
+  background: var(--bg-panel);
+  flex-shrink: 0;
+  max-height: 38%;
+  overflow: auto;
+}
+.ontology-review__bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 40px;
+  padding: 6px 12px;
+}
+.ontology-review__bar > span[role='status'] {
+  flex: 1;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+.ontology-review__details {
+  padding: 0 12px 12px;
+  font-size: 12px;
+}
+.ontology-review__details li {
+  padding: 8px;
+  margin: 6px 0;
+  border: 1px solid var(--border-ide);
+  border-radius: 4px;
+}
+.ontology-review__details code {
+  overflow-wrap: anywhere;
+}
+.ontology-dialog .ant-modal-body {
+  max-height: calc(100vh - 240px);
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.ontology-inspector article,
+.ontology-inspector section,
+.ontology-inspector fieldset {
+  border-color: var(--border-ide);
+}
+.ontology-inspector fieldset > label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0;
 }
