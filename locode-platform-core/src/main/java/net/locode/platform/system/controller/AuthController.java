@@ -239,6 +239,7 @@ public class AuthController extends BaseController {
     @CertificateFilter(topUnit = "topUnit")
     public UserPowerInfo currentUserPowerInfo(@PathVariable String topUnit, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        SecurityMetadata.evictUserPowerInfo(userInfo.getUserCode());
         return SecurityMetadata.getUserPowerInfo(topUnit, userInfo.getUserCode());
     }
 
