@@ -1,0 +1,179 @@
+{
+  "recordedAt": "2026-09-14T00:38:26.790Z",
+  "applicationId": "TestOnt01",
+  "scope": "P1-P3 representative acceptance; not full product acceptance",
+  "evidence": [
+    {
+      "file": "ontology-purpose-review-detail-latest.json",
+      "sha256": "039a5daf502b0c2ccd63d0af53b7d2e2889f44bd894248fe0d73d89e12dbef50",
+      "at": "2026-09-14T00:37:42.959Z",
+      "passed": true,
+      "checks": [
+        {
+          "name": "reviewer reads own active task detail",
+          "passed": true
+        },
+        {
+          "name": "applicant denied",
+          "passed": true,
+          "code": 403
+        },
+        {
+          "name": "outsider denied",
+          "passed": true,
+          "code": 403
+        },
+        {
+          "name": "foreign record rejected",
+          "passed": true,
+          "code": 701
+        },
+        {
+          "name": "missing task rejected",
+          "passed": true,
+          "code": 701
+        },
+        {
+          "name": "forged reviewer ignored",
+          "passed": true,
+          "code": 403
+        },
+        {
+          "name": "business and task states unchanged",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "file": "ontology-purpose-approval-latest.json",
+      "sha256": "e4eadc7704bb9992e86400efb39b89d93169b779a90044b4c4f047dba0667206",
+      "at": "2026-09-13T19:35:43.998Z",
+      "passed": true,
+      "checks": [
+        {
+          "name": "reviewer",
+          "code": 403
+        },
+        {
+          "name": "outsider",
+          "code": 403
+        },
+        {
+          "decision": "approve"
+        },
+        {
+          "decision": "approve"
+        },
+        {
+          "decision": "approve",
+          "code": 403
+        },
+        {
+          "decision": "approve"
+        },
+        {
+          "decision": "approve"
+        },
+        {
+          "decision": "reject"
+        },
+        {
+          "decision": "reject"
+        },
+        {
+          "decision": "reject",
+          "code": 403
+        },
+        {
+          "code": 701
+        },
+        {
+          "decision": "reject"
+        },
+        {
+          "decision": "reject"
+        }
+      ]
+    },
+    {
+      "file": "ontology-purpose-rollback-latest.json",
+      "sha256": "9afc6a8eddfe2276fece0a9d54cdf1fcc02161c47f8bade851a5b8b4ef880c2a",
+      "at": "2026-09-13T20:15:43.261Z",
+      "passed": true
+    },
+    {
+      "file": "ontology-purpose-self-review-latest.json",
+      "sha256": "4dd69cefda119d25f5268967517c287efb29f8565305bb9da7628f150f098cb6",
+      "at": "2026-09-13T20:50:28.063Z",
+      "passed": true,
+      "ownerRestored": true,
+      "requestId": "33fa25f6baa449eb838f43afdaccdf9b",
+      "checks": [
+        {
+          "decision": "approve",
+          "code": 701,
+          "businessAndTaskUnchanged": true
+        },
+        {
+          "decision": "reject",
+          "code": 701,
+          "businessAndTaskUnchanged": true
+        }
+      ]
+    },
+    {
+      "file": "p3-full-ui-result.json",
+      "sha256": "7f88258a0a846e618193e8eb9018dbf17db92b3f8ea5f3f285f1565de68e90cd",
+      "at": "2026-09-14T00:20:40.812Z",
+      "passed": true,
+      "cases": [
+        {
+          "decision": "approve",
+          "requestId": "ce3b5862a22046a98c73934f39f1d06c",
+          "flowInstId": "c604691379d04f588547ebd1267c4033",
+          "nodeInstId": "4e96474dd4644cd69d73703ddaada428",
+          "passed": true,
+          "reviewState": "approved",
+          "flowState": "C"
+        }
+      ]
+    },
+    {
+      "file": "p3-full-ui-query.json",
+      "sha256": "a94c087348a16be0f027109b91080840cfbc9de2f8eefc561454270ffba6a7a6",
+      "passed": true,
+      "requestId": "ce3b5862a22046a98c73934f39f1d06c"
+    },
+    {
+      "file": "p3-reject-full-ui-result.json",
+      "sha256": "a9cdcafb6411d728a2d3ab425f512da24624dc64471b9e2a3b13d75a31bd9674",
+      "at": "2026-09-14T00:22:02.170Z",
+      "passed": true,
+      "cases": [
+        {
+          "decision": "reject",
+          "requestId": "054487a583444b7085975584ceb8abae",
+          "flowInstId": "b6ffeb96731741a19a394b60934e264b",
+          "nodeInstId": "c2c180184e754ada97c6a5d7d80f89a4",
+          "passed": true,
+          "reviewState": "rejected",
+          "flowState": "F"
+        }
+      ]
+    },
+    {
+      "file": "p3-reject-full-ui-query.json",
+      "sha256": "e63d95c2c678c8b65dd7eb5a9d252ffdb9027093347289e4efddda1c382f9b6a",
+      "passed": true,
+      "requestId": "054487a583444b7085975584ceb8abae"
+    },
+    {
+      "file": "p3-delivery-navigation.json",
+      "sha256": "2daaa93508df804b6b8f9c11386b03481faebd686cadc99d9c330b099609519b",
+      "at": "2026-09-14T00:37:10.594Z",
+      "passed": false,
+      "observation": "库存管理系统\n测试审批人\n网站施工中\n应用未配置入口页面",
+      "limit": "No configured portal entry or task list; direct task page was separately verified"
+    }
+  ]
+}
