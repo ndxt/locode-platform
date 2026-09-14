@@ -2358,4 +2358,339 @@ describe('useWorkspaceHost', () => {
     expect(notifications.error).not.toHaveBeenCalledWith('读取失败');
     expect(execute).not.toHaveBeenCalledWith('tab.syncState', expect.anything());
   });
+
+  describe('db tree routing', () => {
+    // Commands that editor-core always registers (visible to has + execute).
+    const BASE_REGISTRY = ['tab.open', 'fs.createFile', 'fs.refreshTree'];
+
+    function renderDbHost({
+      registryIds = [],
+      appCommandIds = [],
+      execute,
+      vfs,
+    }: {
+      /** editor-core registry commands (commands.has returns true). */
+      registryIds?: string[];
+      /** app-wide plugin commands (executable but invisible to commands.has). */
+      appCommandIds?: string[];
+      execute?: (commandId: string, payload?: unknown) => Promise<unknown>;
+      vfs?: Record<string, unknown>;
+    } = {}) {
+      Object.defineProperty(globalThis, 'indexedDB', {
+        configurable: true,
+        value: {},
+      });
+      useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+      const registry = [...BASE_REGISTRY, ...registryIds];
+      const dispatchable = [...registry, ...appCommandIds];
+      const defaultExecute = async (commandId: string): Promise<unknown> => {
+        if (!dispatchable.includes(commandId)) {
+          throw new Error(`Command not found: ${commandId}`);
+        }
+        if (commandId === 'fs.createFile') {
+          return { id: 'new-file' };
+        }
+        return undefined;
+      };
+      const executeMock = vi.fn(execute ?? defaultExecute);
+      const notifications = {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      };
+      const rendered = renderWorkspaceHost({
+        appMode: 'shell',
+        activeProjectId: 'project-1',
+        activeScenarioSnapshot: createSnapshot('scenario'),
+        consumePendingMigration: () => null,
+        fileEditor: {
+          commands: {
+            execute: executeMock,
+            has: (commandId: string) => registry.includes(commandId),
+          },
+          eventBus: { on: vi.fn(() => () => undefined) },
+        },
+        shellSnapshot: {
+          schema: createSchema('shell'),
+          currentFileId: undefined,
+          isDirty: false,
+          canUndo: false,
+          canRedo: false,
+        },
+        tabManager: new TabManager(),
+        vfs: { ...createVfs(), ...vfs } as never,
+        createEmptySchema: () => createSchema('empty'),
+        messages: createMessages(),
+        notifications,
+      });
+      return { ...rendered, executeMock, notifications };
+    }
+
+    it('intercepts db node open via locode.database.openTableDesignNode', async () => {
+      const { result, executeMock } = renderDbHost({
+        registryIds: ['locode.database.openTableDesignNode'],
+      });
+
+      act(() => {
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+      });
+
+      await waitFor(() => {
+        expect(executeMock).toHaveBeenCalledWith('locode.database.openTableDesignNode', {
+          docId: 'db-1',
+          fileId: 'db-1',
+          openTab: true,
+        });
+      });
+      expect(executeMock).not.toHaveBeenCalledWith('tab.open', expect.anything());
+    });
+
+    it('prefers the node remoteId as the tableDesign docId', async () => {
+      const { result, executeMock } = renderDbHost({
+        registryIds: ['locode.database.openTableDesignNode'],
+      });
+
+      act(() => {
+        result.current.handleOpenFileFromTree('db-1', {
+          fileId: 'db-1',
+          fileType: 'db',
+          docType: 'tableDesign',
+          remoteId: 'doc-9',
+        });
+      });
+
+      await waitFor(() => {
+        expect(executeMock).toHaveBeenCalledWith('locode.database.openTableDesignNode', {
+          docId: 'doc-9',
+          fileId: 'db-1',
+          openTab: true,
+        });
+      });
+      expect(executeMock).not.toHaveBeenCalledWith('tab.open', expect.anything());
+    });
+
+    it('resolves docId via vfs.getFileSyncState when the node carries no remoteId', async () => {
+      const { result, executeMock } = renderDbHost({
+        registryIds: ['locode.database.openTableDesignNode'],
+        vfs: {
+          getFileSyncState: vi.fn(async () => ({ remoteId: 'doc-remote-1' })),
+        },
+      });
+
+      act(() => {
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+      });
+
+      await waitFor(() => {
+        expect(executeMock).toHaveBeenCalledWith('locode.database.openTableDesignNode', {
+          docId: 'doc-remote-1',
+          fileId: 'db-1',
+          openTab: true,
+        });
+      });
+      expect(executeMock).not.toHaveBeenCalledWith('tab.open', expect.anything());
+    });
+
+    it('falls back to tab.open for db nodes when the command is unavailable', async () => {
+      const { result, executeMock } = renderDbHost();
+
+      act(() => {
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+      });
+
+      await waitFor(() => {
+        expect(executeMock).toHaveBeenCalledWith('tab.open', { fileId: 'db-1' });
+      });
+      expect(executeMock).not.toHaveBeenCalledWith(
+        'locode.database.openTableDesignNode',
+        expect.anything(),
+      );
+    });
+
+    it('falls back to tab.open when the openTableDesignNode command fails', async () => {
+      const { result, executeMock } = renderDbHost({
+        registryIds: ['locode.database.openTableDesignNode'],
+        execute: async (commandId: string) => {
+          if (commandId === 'locode.database.openTableDesignNode') {
+            throw new Error('boom');
+          }
+          return undefined;
+        },
+      });
+
+      act(() => {
+        result.current.handleOpenFileFromTree('db-1', { fileId: 'db-1', fileType: 'db' });
+      });
+
+      await waitFor(() => {
+        expect(executeMock).toHaveBeenCalledWith('tab.open', { fileId: 'db-1' });
+      });
+    });
+
+    it('routes non-tableDesign db docTypes to the generic tab.open', async () => {
+      const { result, executeMock } = renderDbHost({
+        registryIds: ['locode.database.openTableDesignNode'],
+      });
+
+      act(() => {
+        result.current.handleOpenFileFromTree('db-1', {
+          fileId: 'db-1',
+          fileType: 'db',
+          docType: 'other',
+        });
+      });
+
+      await waitFor(() => {
+        expect(executeMock).toHaveBeenCalledWith('tab.open', { fileId: 'db-1' });
+      });
+      expect(executeMock).not.toHaveBeenCalledWith(
+        'locode.database.openTableDesignNode',
+        expect.anything(),
+      );
+    });
+
+    it('opens page files generically even when db commands exist', async () => {
+      const { result, executeMock } = renderDbHost({
+        registryIds: ['locode.database.openTableDesignNode'],
+      });
+
+      act(() => {
+        result.current.handleOpenFileFromTree('page-1', { fileId: 'page-1', fileType: 'page' });
+      });
+
+      await waitFor(() => {
+        expect(executeMock).toHaveBeenCalledWith('tab.open', { fileId: 'page-1' });
+      });
+    });
+
+    it('creates db files via locode.database.openResourceEditor before other fallbacks', async () => {
+      const { result, executeMock } = renderDbHost({
+        registryIds: ['locode.database.createTableDesignDocument'],
+        appCommandIds: ['locode.database.openResourceEditor'],
+        execute: async (commandId: string) => {
+          if (commandId === 'locode.database.openResourceEditor') {
+            return { saved: true };
+          }
+          return undefined;
+        },
+      });
+
+      act(() => {
+        result.current.handleCreateFile(null, '订单库', 'db');
+      });
+
+      await waitFor(() => {
+        expect(executeMock).toHaveBeenCalledWith('locode.database.openResourceEditor', {
+          mode: 'create',
+          initialName: '订单库',
+        });
+      });
+      await waitFor(() => {
+        expect(executeMock).toHaveBeenCalledWith('fs.refreshTree');
+      });
+      expect(executeMock).not.toHaveBeenCalledWith(
+        'locode.database.createTableDesignDocument',
+        expect.anything(),
+      );
+      expect(executeMock).not.toHaveBeenCalledWith('fs.createFile', expect.anything());
+      expect(executeMock).not.toHaveBeenCalledWith('tab.open', expect.anything());
+    });
+
+    it('falls back to createTableDesignDocument when openResourceEditor is absent', async () => {
+      const { result, executeMock } = renderDbHost({
+        registryIds: ['locode.database.createTableDesignDocument'],
+      });
+
+      act(() => {
+        result.current.handleCreateFile(null, '订单库', 'db');
+      });
+
+      await waitFor(() => {
+        expect(executeMock).toHaveBeenCalledWith('locode.database.createTableDesignDocument', {
+          docName: '订单库',
+        });
+      });
+      // openResourceEditor was attempted first and rejected with
+      // "Command not found", then the dedicated creation flow ran.
+      expect(executeMock).toHaveBeenCalledWith('locode.database.openResourceEditor', {
+        mode: 'create',
+        initialName: '订单库',
+      });
+      expect(executeMock).not.toHaveBeenCalledWith('fs.createFile', expect.anything());
+    });
+
+    it('falls back to fs.createFile for db files in local mode', async () => {
+      const { result, executeMock } = renderDbHost();
+
+      act(() => {
+        result.current.handleCreateFile(null, '订单库', 'db');
+      });
+
+      await waitFor(() => {
+        expect(executeMock).toHaveBeenCalledWith(
+          'fs.createFile',
+          expect.objectContaining({ name: '订单库', fileType: 'db' }),
+        );
+      });
+      await waitFor(() => {
+        expect(executeMock).toHaveBeenCalledWith('tab.open', { fileId: 'new-file' });
+      });
+      expect(executeMock).not.toHaveBeenCalledWith(
+        'locode.database.createTableDesignDocument',
+        expect.anything(),
+      );
+    });
+
+    it('exposes handleEditDatabaseConnection only when openResourceEditor is available', async () => {
+      const withoutCommand = renderDbHost();
+      expect(withoutCommand.result.current.handleEditDatabaseConnection).toBeUndefined();
+      withoutCommand.unmount();
+
+      const withCommand = renderDbHost({
+        registryIds: ['locode.database.openTableDesignNode'],
+        appCommandIds: ['locode.database.openResourceEditor'],
+        vfs: {
+          readFile: vi.fn(async () => ({ resourceId: 'svc-1' })),
+        },
+      });
+      expect(withCommand.result.current.handleEditDatabaseConnection).toBeDefined();
+
+      act(() => {
+        withCommand.result.current.handleEditDatabaseConnection?.({
+          fileId: 'db-1',
+          fileType: 'db',
+        });
+      });
+
+      await waitFor(() => {
+        expect(withCommand.executeMock).toHaveBeenCalledWith(
+          'locode.database.openResourceEditor',
+          { mode: 'edit', resourceId: 'svc-1' },
+        );
+      });
+      withCommand.unmount();
+    });
+
+    it('warns instead of opening the connection editor when the db doc has no resourceId', async () => {
+      const { result, executeMock, notifications } = renderDbHost({
+        registryIds: ['locode.database.openTableDesignNode'],
+        appCommandIds: ['locode.database.openResourceEditor'],
+        vfs: {
+          readFile: vi.fn(async () => ({ resourceId: '' })),
+        },
+      });
+
+      act(() => {
+        result.current.handleEditDatabaseConnection?.({ fileId: 'db-1', fileType: 'db' });
+      });
+
+      await waitFor(() => {
+        expect(notifications.warning).toHaveBeenCalled();
+      });
+      expect(executeMock).not.toHaveBeenCalledWith(
+        'locode.database.openResourceEditor',
+        expect.anything(),
+      );
+    });
+  });
 });

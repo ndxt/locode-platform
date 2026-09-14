@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createEmptyDatabaseDocument } from '../document';
 import { useDatabaseErStore } from '../store';
@@ -204,17 +204,14 @@ describe('DatabaseSidebarPanel', () => {
     fireEvent.click((await screen.findByText('测试数据库')).closest('button')!);
 
     await waitFor(() => {
-      expect(executeMock).toHaveBeenCalledWith(
-        'locode.database.openResourceDraft',
-        expect.objectContaining({
-          resource: expect.objectContaining({ serviceId: 'svc-1' }),
-          openTab: true,
-        }),
-      );
+      expect(executeMock).toHaveBeenCalledWith('locode.database.openTableDesignNode', {
+        docId: 'doc-app-1-svc-1',
+        openTab: true,
+      });
     });
   });
 
-  it('opens a module-level document through the docId command', async () => {
+  it('opens a module-level document through the unified node command', async () => {
     const openDeferred = createDeferred<DatabaseResourceDraftOpenResult | undefined>();
     mockLocodeDocumentList();
     executeMock.mockImplementation(async (command: string) => {
@@ -227,7 +224,7 @@ describe('DatabaseSidebarPanel', () => {
           canCreate: true,
         };
       }
-      if (command === 'locode.database.openTableDesignDocument') {
+      if (command === 'locode.database.openTableDesignNode') {
         return await openDeferred.promise;
       }
       return undefined;
@@ -240,7 +237,7 @@ describe('DatabaseSidebarPanel', () => {
 
     expect(await screen.findByText('打开中...')).toBeInTheDocument();
     await waitFor(() => {
-      expect(executeMock).toHaveBeenCalledWith('locode.database.openTableDesignDocument', {
+      expect(executeMock).toHaveBeenCalledWith('locode.database.openTableDesignNode', {
         docId: 'doc-module-1-orders',
         openTab: true,
       });
@@ -261,6 +258,47 @@ describe('DatabaseSidebarPanel', () => {
     expect(useDatabaseErStore.getState().activeDatabaseId).toBe('file-doc-1');
   });
 
+  it('falls back to the legacy two-command dispatch when openTableDesignNode is unavailable', async () => {
+    executeMock.mockImplementation(async (command: string) => {
+      if (command === 'locode.database.listResources') {
+        return { resources: [{ ...BOUND_RESOURCE }], canCreate: true };
+      }
+      if (command === 'locode.database.listTableDesignDocuments') {
+        return {
+          documents: [createApplicationLevelDocument(), createModuleLevelDocument()],
+          canCreate: true,
+        };
+      }
+      if (command === 'locode.database.openTableDesignNode') {
+        throw new Error('Command not found: locode.database.openTableDesignNode');
+      }
+      return undefined;
+    });
+
+    render(<DatabaseSidebarPanel context={createContext()} />);
+
+    fireEvent.click((await screen.findByText('测试数据库')).closest('button')!);
+
+    await waitFor(() => {
+      expect(executeMock).toHaveBeenCalledWith(
+        'locode.database.openResourceDraft',
+        expect.objectContaining({
+          resource: expect.objectContaining({ serviceId: 'svc-1' }),
+          openTab: true,
+        }),
+      );
+    });
+
+    fireEvent.click((await screen.findByText('订单模块')).closest('button')!);
+
+    await waitFor(() => {
+      expect(executeMock).toHaveBeenCalledWith('locode.database.openTableDesignDocument', {
+        docId: 'doc-module-1-orders',
+        openTab: true,
+      });
+    });
+  });
+
   it('shows row loading and deduplicates repeated clicks while opening a resource', async () => {
     const openDeferred = createDeferred<DatabaseResourceDraftOpenResult | undefined>();
     mockLocodeDocumentList();
@@ -274,7 +312,7 @@ describe('DatabaseSidebarPanel', () => {
           canCreate: true,
         };
       }
-      if (command === 'locode.database.openResourceDraft') {
+      if (command === 'locode.database.openTableDesignNode') {
         return await openDeferred.promise;
       }
       return undefined;
@@ -292,7 +330,7 @@ describe('DatabaseSidebarPanel', () => {
     expect(resourceButton).toBeDisabled();
     expect(screen.getByTitle('编辑连接')).toBeDisabled();
     expect(
-      executeMock.mock.calls.filter(([command]) => command === 'locode.database.openResourceDraft'),
+      executeMock.mock.calls.filter(([command]) => command === 'locode.database.openTableDesignNode'),
     ).toHaveLength(1);
 
     openDeferred.resolve({
@@ -323,7 +361,7 @@ describe('DatabaseSidebarPanel', () => {
           canCreate: true,
         };
       }
-      if (command === 'locode.database.openResourceDraft') {
+      if (command === 'locode.database.openTableDesignNode') {
         return await openDeferred.promise;
       }
       return undefined;
@@ -449,8 +487,7 @@ describe('DatabaseSidebarPanel', () => {
     });
   });
 
-  it('creates a design document from the header action', async () => {
-    vi.spyOn(window, 'prompt').mockReturnValue('新设计');
+  it('opens the resource editor in create mode from the header action and reloads after save', async () => {
     let documents = [createApplicationLevelDocument()];
     executeMock.mockImplementation(async (command: string, payload?: any) => {
       if (command === 'locode.database.listResources') {
@@ -459,8 +496,8 @@ describe('DatabaseSidebarPanel', () => {
       if (command === 'locode.database.listTableDesignDocuments') {
         return { documents, canCreate: true };
       }
-      if (command === 'locode.database.createTableDesignDocument') {
-        expect(payload).toEqual({ docName: '新设计' });
+      if (command === 'locode.database.openResourceEditor') {
+        expect(payload).toEqual({ mode: 'create' });
         documents = [
           ...documents,
           createApplicationLevelDocument({
@@ -471,7 +508,10 @@ describe('DatabaseSidebarPanel', () => {
             draftFileId: undefined,
           }),
         ];
-        return undefined;
+        return {
+          saved: true,
+          resource: { serviceId: 'svc-new', serviceName: '新设计' },
+        };
       }
       return undefined;
     });
@@ -482,11 +522,80 @@ describe('DatabaseSidebarPanel', () => {
     fireEvent.click(screen.getByTitle('新建设计文档'));
 
     await waitFor(() => {
-      expect(feedbackAccess.notifications.success).toHaveBeenCalledWith(
-        '已创建设计文档「新设计」。',
-      );
+      expect(executeMock).toHaveBeenCalledWith('locode.database.openResourceEditor', {
+        mode: 'create',
+      });
     });
     expect(await screen.findByText('新设计')).toBeInTheDocument();
+  });
+
+  it('does not reload documents when the resource editor is cancelled', async () => {
+    let listTableDesignDocumentsCalls = 0;
+    executeMock.mockImplementation(async (command: string) => {
+      if (command === 'locode.database.listResources') {
+        return { resources: [{ ...BOUND_RESOURCE }], canCreate: true };
+      }
+      if (command === 'locode.database.listTableDesignDocuments') {
+        listTableDesignDocumentsCalls += 1;
+        return { documents: [createApplicationLevelDocument()], canCreate: true };
+      }
+      if (command === 'locode.database.openResourceEditor') {
+        return { saved: false };
+      }
+      return undefined;
+    });
+
+    render(<DatabaseSidebarPanel context={createContext()} />);
+
+    await screen.findByText('测试数据库');
+    fireEvent.click(screen.getByTitle('新建设计文档'));
+
+    await waitFor(() => {
+      expect(executeMock).toHaveBeenCalledWith('locode.database.openResourceEditor', {
+        mode: 'create',
+      });
+    });
+    // flush the post-command continuation, then assert no reload happened
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(listTableDesignDocumentsCalls).toBe(1);
+  });
+
+  it('opens the resource editor in edit mode from the edit action and reloads after save', async () => {
+    let listResourcesCalls = 0;
+    executeMock.mockImplementation(async (command: string, payload?: any) => {
+      if (command === 'locode.database.listResources') {
+        listResourcesCalls += 1;
+        return { resources: [{ ...BOUND_RESOURCE }], canCreate: true };
+      }
+      if (command === 'locode.database.listTableDesignDocuments') {
+        return { documents: [createApplicationLevelDocument()], canCreate: true };
+      }
+      if (command === 'locode.database.openResourceEditor') {
+        expect(payload).toEqual({ mode: 'edit', resourceId: 'svc-1' });
+        return {
+          saved: true,
+          resource: { serviceId: 'svc-1', serviceName: '测试数据库' },
+        };
+      }
+      return undefined;
+    });
+
+    render(<DatabaseSidebarPanel context={createContext()} />);
+
+    await screen.findByText('测试数据库');
+    fireEvent.click(screen.getByTitle('编辑连接'));
+
+    await waitFor(() => {
+      expect(executeMock).toHaveBeenCalledWith('locode.database.openResourceEditor', {
+        mode: 'edit',
+        resourceId: 'svc-1',
+      });
+    });
+    await waitFor(() => {
+      expect(listResourcesCalls).toBeGreaterThanOrEqual(2);
+    });
   });
 
   it('deletes a design document after confirmation', async () => {

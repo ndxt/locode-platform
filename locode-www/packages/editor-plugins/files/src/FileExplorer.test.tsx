@@ -397,6 +397,96 @@ describe('FileExplorer', () => {
     expect(screen.getByText('事项管理元数据')).toBeInTheDocument();
   });
 
+  it('passes db node metadata through onOpenFile', async () => {
+    const { onOpenFile } = renderExplorer({
+      tree: treeWithDb,
+      activeFileId: undefined,
+      dirtyFileIds: new Set(),
+    });
+
+    fireEvent.click(await screen.findByText('本地 PostgreSQL'));
+
+    expect(onOpenFile).toHaveBeenCalledWith(
+      'db-1',
+      expect.objectContaining({ fileId: 'db-1', fileType: 'db' }),
+    );
+  });
+
+  it('shows 编辑连接信息 in the context menu for db nodes and invokes the callback', async () => {
+    const onEditDatabaseConnection = vi.fn();
+    render(
+      <FileExplorer
+        tree={treeWithDb}
+        activeFileId={undefined}
+        dirtyFileIds={new Set()}
+        onOpenFile={vi.fn()}
+        onCreateFile={vi.fn()}
+        onCreateDirectory={vi.fn()}
+        onDeleteNode={vi.fn()}
+        onRenameNode={vi.fn()}
+        onRefresh={vi.fn()}
+        onEditDatabaseConnection={onEditDatabaseConnection}
+      />,
+    );
+
+    fireEvent.contextMenu(getNodeRow('db-1'));
+
+    const item = await screen.findByText('编辑连接信息');
+    fireEvent.click(item);
+
+    expect(onEditDatabaseConnection).toHaveBeenCalledWith(
+      expect.objectContaining({ fileId: 'db-1', fileType: 'db' }),
+    );
+  });
+
+  it('hides 编辑连接信息 for non-db nodes', async () => {
+    render(
+      <FileExplorer
+        tree={tree}
+        activeFileId={undefined}
+        dirtyFileIds={new Set()}
+        initialExpandedIds={['dir-1']}
+        onOpenFile={vi.fn()}
+        onCreateFile={vi.fn()}
+        onCreateDirectory={vi.fn()}
+        onDeleteNode={vi.fn()}
+        onRenameNode={vi.fn()}
+        onRefresh={vi.fn()}
+        onEditDatabaseConnection={vi.fn()}
+      />,
+    );
+
+    fireEvent.contextMenu(getNodeRow('file-1'));
+
+    await waitFor(() => {
+      expect(screen.getByText('重命名')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('编辑连接信息')).not.toBeInTheDocument();
+  });
+
+  it('hides 编辑连接信息 for db nodes when the host callback is absent', async () => {
+    render(
+      <FileExplorer
+        tree={treeWithDb}
+        activeFileId={undefined}
+        dirtyFileIds={new Set()}
+        onOpenFile={vi.fn()}
+        onCreateFile={vi.fn()}
+        onCreateDirectory={vi.fn()}
+        onDeleteNode={vi.fn()}
+        onRenameNode={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+
+    fireEvent.contextMenu(getNodeRow('db-1'));
+
+    await waitFor(() => {
+      expect(screen.getByText('重命名')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('编辑连接信息')).not.toBeInTheDocument();
+  });
+
   it('does not show project package import and export actions in the file tree toolbar', async () => {
     renderExplorer();
 
@@ -860,7 +950,10 @@ describe('FileExplorer', () => {
 
     fireEvent.click(screen.getByText('home'));
 
-    expect(onOpenFile).toHaveBeenCalledWith('file-1');
+    expect(onOpenFile).toHaveBeenCalledWith(
+      'file-1',
+      expect.objectContaining({ fileId: 'file-1', fileType: 'page' }),
+    );
     expect(onSelectFile).toHaveBeenCalledWith('file-1');
     expectSelected('file-1');
     expectSelected('file-2', false);
@@ -891,7 +984,10 @@ describe('FileExplorer', () => {
 
     fireEvent.doubleClick(await screen.findByText('home'));
 
-    expect(onOpenFile).toHaveBeenCalledWith('file-1');
+    expect(onOpenFile).toHaveBeenCalledWith(
+      'file-1',
+      expect.objectContaining({ fileId: 'file-1', fileType: 'page' }),
+    );
   });
 
   it('doubleClick 打开模式下 Enter 打开聚焦文件', async () => {
@@ -907,7 +1003,10 @@ describe('FileExplorer', () => {
 
     fireEvent.keyDown(treeContainer as Element, { key: 'Enter' });
 
-    expect(onOpenFile).toHaveBeenCalledWith('file-1');
+    expect(onOpenFile).toHaveBeenCalledWith(
+      'file-1',
+      expect.objectContaining({ fileId: 'file-1', fileType: 'page' }),
+    );
   });
 
   it('manual 打开模式下 Enter 不打开文件', async () => {

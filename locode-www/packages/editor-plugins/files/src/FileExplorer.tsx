@@ -23,6 +23,7 @@ import {
   CloudDownload,
   CloudUpload,
   Copy,
+  Database,
   FilePlus,
   Filter,
   Folder,
@@ -53,6 +54,32 @@ import './i18n';
 export type FileExplorerOpenTrigger = 'singleClick' | 'doubleClick' | 'manual';
 export type FileExplorerTreeLoadState = 'loading' | 'ready' | 'error';
 
+/**
+ * Node metadata passed alongside open / database callbacks so host code can
+ * route special file types (e.g. `db` table-design documents) without another
+ * tree lookup. `remoteId` is only present when the tree node itself carries it.
+ */
+export interface FileExplorerOpenNodeInfo {
+  fileId: string;
+  fileType?: FileType | undefined;
+  docType?: string | undefined;
+  remoteId?: string | undefined;
+}
+
+function toOpenNodeInfo(node: {
+  id: string;
+  fileType?: FileType | undefined;
+  docType?: string | undefined;
+}): FileExplorerOpenNodeInfo {
+  const remoteId = (node as { remoteId?: unknown }).remoteId;
+  return {
+    fileId: node.id,
+    ...(node.fileType ? { fileType: node.fileType } : {}),
+    ...(node.docType ? { docType: node.docType } : {}),
+    ...(typeof remoteId === 'string' && remoteId ? { remoteId } : {}),
+  };
+}
+
 export interface FileExplorerProps {
   modelBackend?: PluginBackendService | undefined;
   tree: FSTreeNode[];
@@ -77,7 +104,12 @@ export interface FileExplorerProps {
   onExpandedIdsChange?: ((expandedIds: string[]) => void) | undefined;
   onFocusedIdChange?: ((focusedId: string | undefined) => void) | undefined;
   onSelectFile?: ((fileId: string) => void) | undefined;
-  onOpenFile: (fileId: string) => void;
+  onOpenFile: (fileId: string, node?: FileExplorerOpenNodeInfo) => void;
+  /**
+   * Optional host callback for db (table-design) nodes: opens the database
+   * connection editor. When absent the context menu hides「编辑连接信息」.
+   */
+  onEditDatabaseConnection?: ((node: FileExplorerOpenNodeInfo) => void) | undefined;
   onCreateFile: (
     parentId: string | null,
     name: string,
@@ -1273,7 +1305,7 @@ interface TreeNodeItemProps {
   creating: CreatingState | null;
   fileOpenTrigger: FileExplorerOpenTrigger;
   onToggleExpand: (id: string) => void;
-  onOpenFile: (fileId: string) => void;
+  onOpenFile: (fileId: string, node?: FileExplorerOpenNodeInfo) => void;
   onStartRename: (id: string) => void;
   onCommitRename: (id: string, newName: string) => void;
   onCancelRename: () => void;
@@ -1378,13 +1410,13 @@ function TreeNodeItem({
     if (isDir) {
       onToggleExpand(node.id);
     } else if (!isRecycleFile && fileOpenTrigger === 'singleClick') {
-      onOpenFile(node.id);
+      onOpenFile(node.id, toOpenNodeInfo(node));
     }
   };
 
   const handleDoubleClick = () => {
     if (!isDir && !isRecycleFile && fileOpenTrigger === 'doubleClick') {
-      onOpenFile(node.id);
+      onOpenFile(node.id, toOpenNodeInfo(node));
       return;
     }
     if (!readOnly && !isRenaming && !isRecycleNode(node)) onStartRename(node.id);
@@ -1961,6 +1993,7 @@ function ContextMenuPanel({
   handleRestoreRecycleNodes,
   handleRefreshRecycleBin,
   handleClearRecycleBin,
+  onEditDatabaseConnection,
 }: {
   contextMenu: ContextMenuState;
   closeContextMenu: () => void;
@@ -1977,6 +2010,7 @@ function ContextMenuPanel({
   handleRestoreRecycleNodes: (targets: RecycleFileTarget[]) => void;
   handleRefreshRecycleBin: () => void;
   handleClearRecycleBin: () => void;
+  onEditDatabaseConnection?: ((node: FileExplorerOpenNodeInfo) => void) | undefined;
 }) {
   const { t } = useTranslation('pluginFiles');
   const [submenuOpen, setSubmenuOpen] = useState(false);
@@ -2181,6 +2215,20 @@ function ContextMenuPanel({
       {contextMenu.node && (
         <>
           <div style={{ margin: '4px 4px', height: 1, background: 'var(--color-border-ide)' }} />
+          {onEditDatabaseConnection &&
+            contextMenu.selectedNodeIds.length <= 1 &&
+            contextMenu.node.type === 'file' &&
+            contextMenu.node.fileType === 'db' && (
+              <MenuItemBtn
+                onClick={() => {
+                  closeContextMenu();
+                  onEditDatabaseConnection(toOpenNodeInfo(contextMenu.node!));
+                }}
+              >
+                <Database size={14} style={{ color: 'var(--color-text-secondary)' }} />
+                <span>{t('menu.editDbConnection')}</span>
+              </MenuItemBtn>
+            )}
           {contextMenu.selectedNodeIds.length <= 1 && (
             <MenuItemBtn
               onClick={() => {
@@ -2268,6 +2316,7 @@ export function FileExplorer({
   onFocusedIdChange,
   onSelectFile,
   onOpenFile,
+  onEditDatabaseConnection,
   onCreateFile,
   onCreateDirectory,
   onDeleteNode,
@@ -3268,7 +3317,7 @@ export function FileExplorer({
           if (explorerKind === 'recycle-status') break;
           if (currentNode.type === 'directory') toggleExpand(currentNode.id);
           else if (explorerKind === 'normal' && fileOpenTrigger !== 'manual')
-            onOpenFile(currentNode.id);
+            onOpenFile(currentNode.id, toOpenNodeInfo(currentNode));
           break;
         }
         case 'F2': {
@@ -3875,6 +3924,7 @@ export function FileExplorer({
             handleRestoreRecycleNodes={handleRestoreRecycleNodes}
             handleRefreshRecycleBin={handleRefreshRecycleBin}
             handleClearRecycleBin={handleClearRecycleBin}
+            onEditDatabaseConnection={onEditDatabaseConnection}
           />,
           document.body,
         )}

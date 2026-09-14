@@ -60,6 +60,10 @@ function getErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : 'unknown error';
 }
 
+function isCommandNotFoundError(error: unknown): boolean {
+  return error instanceof Error && /command not found/i.test(error.message);
+}
+
 function getSharedFileTreeSyncModeLabel(mode: SharedFileTreeSyncMode): string {
   if (mode === 'pullManifest') {
     return '从 Manifest 同步';
@@ -317,6 +321,18 @@ export interface WorkspaceHostMessages {
   statusSavedShort: string;
 }
 
+/**
+ * Tree-node metadata passed by the files plugin when a node is opened or when
+ * a node-scoped database action fires. `remoteId` (when resolvable) is the
+ * synced remote id; for db nodes it equals the backend tableDesign docId.
+ */
+export interface WorkspaceTreeNodeOpenInfo {
+  fileId: string;
+  fileType?: string | undefined;
+  docType?: string | undefined;
+  remoteId?: string | undefined;
+}
+
 export interface WorkspaceHostDialogs {
   promptFileName?: (defaultName: string) => string | null | Promise<string | null>;
   confirmClose?: (message: string) => boolean | Promise<boolean>;
@@ -350,6 +366,23 @@ export interface WorkspaceHostVfsAdapter extends Pick<
   inspectSharedFileTree?: VirtualFileSystemAdapter['inspectSharedFileTree'];
   subscribeWorkspace?: VirtualFileSystemAdapter['subscribeWorkspace'];
   getSyncDetails?: VirtualFileSystemAdapter['getSyncDetails'];
+  /**
+   * Optional remote-pull trigger (present on the locode synced vfs). Used to
+   * make server-side created documents (e.g. database connections) appear in
+   * the tree without waiting for the next scheduled sync.
+   */
+  requestRemotePull?: VirtualFileSystemAdapter['requestRemotePull'];
+  /**
+   * Optional per-file sync-state lookup. When exposed by the host vfs it
+   * resolves the synced `remoteId` (for db nodes: the backend tableDesign
+   * docId) for a local fileId.
+   */
+  getFileSyncState?:
+    | ((
+        projectId: string,
+        fileId: string,
+      ) => Promise<{ remoteId?: string | undefined } | undefined>)
+    | undefined;
   retrySyncOperation?: VirtualFileSystemAdapter['retrySyncOperation'];
   discardSyncOperation?: VirtualFileSystemAdapter['discardSyncOperation'];
   resolveConflict?: VirtualFileSystemAdapter['resolveConflict'];
@@ -442,7 +475,12 @@ export interface WorkspaceHostState {
   handleMoveTab: (fromIndex: number, toIndex: number) => void;
   handlePinTab: (fileId: string) => void;
   handleRevealNodeInExplorer: (nodeId: string) => void;
-  handleOpenFileFromTree: (fileId: string) => void;
+  handleOpenFileFromTree: (fileId: string, node?: WorkspaceTreeNodeOpenInfo) => void;
+  /**
+   * Present only when the host exposes `locode.database.openResourceEditor`.
+   * Opens the database connection editor for a db tree node.
+   */
+  handleEditDatabaseConnection?: ((node: WorkspaceTreeNodeOpenInfo) => void) | undefined;
   handleCreateFile: (
     parentId: string | null,
     name: string,
@@ -1489,11 +1527,50 @@ export function useWorkspaceHost({
     [fsTree],
   );
 
+  // Resolve the backend tableDesign docId for a db tree node. The synced vfs
+  // convention is `remoteId ?? node.id` (documents created/pushed from the
+  // workspace always use the local node id as docId), so the local fileId is
+  // the final fallback. Any failure falls back to the generic tab.open path.
+  const resolveDbDocumentId = useCallback(
+    async (fileId: string, remoteId?: string): Promise<string | undefined> => {
+      if (remoteId) {
+        return remoteId;
+      }
+      const state = await vfs.getFileSyncState?.(activeProjectId, fileId).catch(() => undefined);
+      if (state?.remoteId) {
+        return state.remoteId;
+      }
+      return fileId;
+    },
+    [activeProjectId, vfs],
+  );
+
   const handleOpenFileFromTree = useCallback(
-    (fileId: string) => {
+    (fileId: string, node?: WorkspaceTreeNodeOpenInfo) => {
+      const isTableDesignNode =
+        node?.fileType === 'db' && (node.docType === undefined || node.docType === 'tableDesign');
+      if (isTableDesignNode && fileEditor.commands.has?.('locode.database.openTableDesignNode')) {
+        // Route db nodes to the resource-bound ER canvas instead of opening the
+        // raw synced tableDesign JSON (which renders as an empty canvas).
+        void resolveDbDocumentId(fileId, node?.remoteId)
+          .then((docId) => {
+            if (!docId) {
+              throw new Error('missing tableDesign docId');
+            }
+            return fileEditor.commands.execute('locode.database.openTableDesignNode', {
+              docId,
+              fileId,
+              openTab: true,
+            });
+          })
+          .catch(() => {
+            void fileEditor.commands.execute('tab.open', { fileId });
+          });
+        return;
+      }
       void fileEditor.commands.execute('tab.open', { fileId });
     },
-    [fileEditor.commands],
+    [fileEditor.commands, resolveDbDocumentId],
   );
 
   const handleCreateFile = useCallback(
@@ -1504,18 +1581,70 @@ export function useWorkspaceHost({
       content?: Record<string, unknown>,
       docType?: string,
     ) => {
-      // In locode mode the shell registers a dedicated database-design creation
-      // flow (mirrors DatabaseSidebarPanel.handleCreateTableDesignDocument):
-      // it creates the table-design document itself, so skip fs.createFile and
-      // the automatic tab.open here. In local mode the command is absent and we
-      // fall through to a plain db file (editor-core supplies the blank ER doc).
-      if (
-        fileType === 'db' &&
-        fileEditor.commands.has?.('locode.database.createTableDesignDocument')
-      ) {
+      if (fileType === 'db') {
+        const createPlainDbFile = () => {
+          void fileEditor.commands
+            .execute('fs.createFile', {
+              parentId,
+              name,
+              fileType,
+              ...(content ? { content } : {}),
+              ...(docType ? { docType } : {}),
+            })
+            .then((result: unknown) => {
+              if (isRecord(result) && typeof result.id === 'string') {
+                void fileEditor.commands.execute('tab.open', { fileId: result.id });
+              }
+            });
+        };
+        const createViaTableDesignDocument = () => {
+          // In locode mode the shell registers a dedicated database-design creation
+          // flow (mirrors DatabaseSidebarPanel.handleCreateTableDesignDocument):
+          // it creates the table-design document itself, so skip fs.createFile and
+          // the automatic tab.open here.
+          if (!fileEditor.commands.has?.('locode.database.createTableDesignDocument')) {
+            return false;
+          }
+          void fileEditor.commands
+            .execute('locode.database.createTableDesignDocument', { docName: name })
+            .catch((error: unknown) => {
+              notificationsRef.current.error(getErrorMessage(error));
+            });
+          return true;
+        };
+        // Prefer the shell's global connection modal: it creates the database
+        // resource (or blank design doc), opens the bound canvas and refreshes
+        // the tree itself. NOTE: this command is contributed by the database-er
+        // plugin and dispatched app-wide by AppShell, so it is NOT visible in
+        // the editor-core command registry — commands.has() cannot detect it.
+        // Attempt it and treat "Command not found" as the fallback signal.
         void fileEditor.commands
-          .execute('locode.database.createTableDesignDocument', { docName: name })
+          .execute('locode.database.openResourceEditor', {
+            mode: 'create',
+            initialName: name,
+          })
+          .then((result: unknown) => {
+            if (!isRecord(result) || result.saved !== true) {
+              return;
+            }
+            // Defensive refresh (the modal flow already triggers one): pull
+            // remote workspace changes when supported, then refresh the tree.
+            void vfs.requestRemotePull?.(activeProjectId).catch(() => undefined);
+            if (fileEditor.commands.has?.('fs.refreshTree')) {
+              void fileEditor.commands.execute('fs.refreshTree').catch(() => undefined);
+            } else {
+              refreshFsTree();
+            }
+          })
           .catch((error: unknown) => {
+            if (isCommandNotFoundError(error)) {
+              // Local mode (no shell plugin commands): dedicated creation flow,
+              // then plain db file (editor-core supplies the blank ER doc).
+              if (!createViaTableDesignDocument()) {
+                createPlainDbFile();
+              }
+              return;
+            }
             notificationsRef.current.error(getErrorMessage(error));
           });
         return;
@@ -1534,7 +1663,50 @@ export function useWorkspaceHost({
           }
         });
     },
-    [fileEditor.commands],
+    [activeProjectId, fileEditor.commands, refreshFsTree, vfs],
+  );
+
+  // locode.database.openResourceEditor is contributed by the database-er plugin
+  // and dispatched by AppShell, so commands.has() cannot see it. Use the
+  // editor-core-registered locode.database.openTableDesignNode command as the
+  // availability proxy for the whole locode database host.
+  const databaseCommandsAvailable = Boolean(
+    fileEditor.commands.has?.('locode.database.openTableDesignNode'),
+  );
+
+  const handleEditDatabaseConnection = useCallback(
+    (node: WorkspaceTreeNodeOpenInfo) => {
+      // The synced db file content is the tableDesign document JSON; its
+      // resourceId field is the authoritative resource binding.
+      void vfs
+        .readFile(activeProjectId, node.fileId)
+        .then((content) => {
+          const resourceId =
+            isRecord(content) && typeof content.resourceId === 'string'
+              ? content.resourceId.trim()
+              : '';
+          if (!resourceId) {
+            notificationsRef.current.warning('该数据库设计文档未绑定数据库资源');
+            return undefined;
+          }
+          return fileEditor.commands
+            .execute('locode.database.openResourceEditor', {
+              mode: 'edit',
+              resourceId,
+            })
+            .catch((error: unknown) => {
+              if (isCommandNotFoundError(error)) {
+                notificationsRef.current.warning('当前环境不支持编辑数据库连接');
+                return;
+              }
+              notificationsRef.current.error(getErrorMessage(error));
+            });
+        })
+        .catch((error: unknown) => {
+          notificationsRef.current.error(getErrorMessage(error));
+        });
+    },
+    [activeProjectId, fileEditor.commands, vfs],
   );
 
   const handleCreateDirectory = useCallback(
@@ -2063,6 +2235,9 @@ export function useWorkspaceHost({
     handlePinTab,
     handleRevealNodeInExplorer,
     handleOpenFileFromTree,
+    handleEditDatabaseConnection: databaseCommandsAvailable
+      ? handleEditDatabaseConnection
+      : undefined,
     handleCreateFile,
     handleCreateDirectory,
     handleDeleteNode,

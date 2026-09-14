@@ -69,6 +69,7 @@ import type {
 } from './database-resources';
 import {
   createLocodeDatabaseDraftTable,
+  createLocodeDatabaseResourceEntry,
   createLocodeTableDesignDocumentEntry,
   deleteLocodeTableDesignDocumentEntry,
   enqueueLocodeDatabaseDiffScan,
@@ -81,6 +82,7 @@ import {
   listLocodeTableDesignDocumentList,
   openLocodeDatabaseResourceDraft,
   openLocodeTableDesignDocumentDraft,
+  openLocodeTableDesignNode,
   persistLocodeDatabaseResourceTableDesign,
   persistLocodeDatabaseSchemaProjectionPositions,
   previewLocodeDatabaseDraftTablePublishSql,
@@ -2546,6 +2548,18 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseApi,
               (payload ?? {}) as { docId: string; openTab?: boolean },
             ),
+          'locode.database.openTableDesignNode': (payload: unknown) =>
+            openLocodeTableDesignNode(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as { docId: string; openTab?: boolean },
+            ),
+          'locode.database.createResource': (payload: unknown) =>
+            createLocodeDatabaseResourceEntry(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseResourceCreateInput,
+            ),
           'locode.database.listBoundResourceOptions': () =>
             listLocodeBoundDatabaseResourceOptions(locodeDatabaseCommandContext, locodeDatabaseApi),
           'locode.database.listMetadataTableOptions': (payload: unknown) =>
@@ -2908,10 +2922,8 @@ export function createLocodeAdminCommandBindings({
             locodeFlowInstanceApi?.deleteInstanceVariable(
               (payload ?? {}) as FlowInstanceVariablePayload,
             ),
-          [FLOW_HOST_COMMAND_IDS.listUsers]: (payload: unknown) =>
-            locodeFlowInstanceApi?.listUsers(flowTopUnit),
-          [FLOW_HOST_COMMAND_IDS.listUnits]: (payload: unknown) =>
-            locodeFlowInstanceApi?.listUnits(flowTopUnit),
+          [FLOW_HOST_COMMAND_IDS.listUsers]: () => locodeFlowInstanceApi?.listUsers(flowTopUnit),
+          [FLOW_HOST_COMMAND_IDS.listUnits]: () => locodeFlowInstanceApi?.listUnits(flowTopUnit),
           [FLOW_HOST_COMMAND_IDS.getInstanceGraph]: (payload: unknown) =>
             locodeFlowInstanceApi?.getInstanceGraph(
               (payload ?? {}) as {
