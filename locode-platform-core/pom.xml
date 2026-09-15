@@ -283,11 +283,6 @@
     <build>
         <resources>
             <resource><directory>src/main/resources</directory></resource>
-            <resource>
-                <directory>${project.basedir}/../document/model-design</directory>
-                <targetPath>ontology</targetPath>
-                <includes><include>ontology-schema-v1.json</include></includes>
-            </resource>
         </resources>
         <plugins>
             <plugin>

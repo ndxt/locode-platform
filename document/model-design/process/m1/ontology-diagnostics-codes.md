@@ -14,7 +14,7 @@
 
 > 任务：ONT-M1-003 定义诊断和错误码
 > 状态：待评审（初稿 2026-09-08）
-> 关联：[ontology-schema-v1.json](../ontology-schema-v1.json)、[m0/metrics-and-quality-gates.md](../m0/metrics-and-quality-gates.md) §3.1 发布门禁、Ontology Studio 诊断栏（M0.1 效果图）
+> 关联：[ontology-schema-v1.json](../../../../locode-platform-core/src/main/resources/ontology/ontology-schema-v1.json)、[m0/metrics-and-quality-gates.md](../m0/metrics-and-quality-gates.md) §3.1 发布门禁、Ontology Studio 诊断栏（M0.1 效果图）
 
 ## 1. 诊断 DTO
 

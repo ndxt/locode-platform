@@ -62,7 +62,7 @@ body（可省略）: { "confirmationToken": "..." }
 
 ## 3. Schema 和定义上下文
 
-- 构建直接将 `document/model-design/ontology-schema-v1.json` 打包到 `ontology/ontology-schema-v1.json`，使用 JSON Schema 2020-12 校验；无第二份手写结构规则。
+- 运行时资源 `locode-platform-core/src/main/resources/ontology/ontology-schema-v1.json` 直接打包为 `ontology/ontology-schema-v1.json`，使用 JSON Schema 2020-12 校验；无第二份手写结构规则。
 - 结构失败立即返回稳定诊断，不运行依赖结构正确性的校验器。表达式安全扫描仍独立保留。
 - 原来开放额外字段的对象改为只允许 `x-` 命名空间扩展；原有严格对象保持严格；未知普通字段拒绝。
 - 上下文逐请求执行角色/可发现性过滤；无法求值的 condition/rowFilter 保守拒绝，不在本轮解释实例策略。

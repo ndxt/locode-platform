@@ -19,7 +19,15 @@ if (!target) {
 function findSchema(start) {
   let current = path.resolve(start);
   while (true) {
-    const candidate = path.join(current, 'document', 'model-design', 'ontology-schema-v1.json');
+    const candidate = path.join(
+      current,
+      'locode-platform-core',
+      'src',
+      'main',
+      'resources',
+      'ontology',
+      'ontology-schema-v1.json',
+    );
     if (fs.existsSync(candidate)) return candidate;
     const parent = path.dirname(current);
     if (parent === current) return undefined;
