@@ -876,7 +876,7 @@ describe('preview-plugin-registry', () => {
       params: { fileId: menuNode.id },
     });
     expect(execute).toHaveBeenCalledWith('workbench.openPrimaryPanel', {
-      panelId: 'permission',
+      panelId: 'dictionary',
     });
   });
 
@@ -919,7 +919,7 @@ describe('preview-plugin-registry', () => {
     expect(execute).toHaveBeenCalledWith('files.revealNode', { nodeId: menuNode.id });
     expect(execute).toHaveBeenCalledWith('workbench.openView', {
       viewId: 'permission.menu',
-      label: '菜单配置',
+      label: '业务模块',
       params: {
         refreshKey: expect.any(Number),
         sourceFileId: menuNode.id,

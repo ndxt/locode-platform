@@ -2399,7 +2399,7 @@ function PreviewShellAppContent({
         if (target.kind === 'menu') {
           const result = await commandExecutor('workbench.openView', {
             viewId: 'permission.menu',
-            label: '菜单配置',
+            label: '业务模块',
             preview: false,
             activate: options.activate,
             params: {
@@ -2409,7 +2409,7 @@ function PreviewShellAppContent({
             },
           });
           if (options.activate) {
-            await commandExecutor('workbench.openPrimaryPanel', { panelId: 'permission' });
+            await commandExecutor('workbench.openPrimaryPanel', { panelId: 'dictionary' });
           }
           return isPlainRecord(result) && result.opened === false
             ? { outcome: 'failed', message: '菜单工作台打开失败' }

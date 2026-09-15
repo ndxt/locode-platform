@@ -1,3 +1,4 @@
+import { applyApiWorkspacePaths } from './role/api-workspace-paths';
 import { useEffect, useSyncExternalStore } from 'react';
 import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import type {
@@ -161,44 +162,56 @@ function trimApiPermissionState(resources: PermissionApiResource[]) {
   });
 }
 
-function loadApiResources(context: PluginContext) {
+export function refreshPermissionApiResources(context: PluginContext) {
   const version = ++apiResourceLoadVersion;
   updateSnapshot({ apiResourcesLoaded: false });
   const applicationId = context.backend?.applicationId?.trim();
   const loading =
     applicationId && context.backend?.request
-      ? requestBackend<unknown>(
-          context,
-          `/dde/info/application/${encodeURIComponent(applicationId)}/permissions`,
-        ).then((payload) =>
-          extractRows(payload).map(
-            (row): PermissionApiResource => ({
-              id: pickString(row, ['optApiId']),
-              moduleId: pickString(row, ['moduleId']),
-              group: pickString(row, ['moduleId']) || '未分类模块',
-              name: pickString(row, ['optName', 'optApiId']),
-              method:
-                ({ G: 'GET', P: 'POST', U: 'PUT', D: 'DELETE' } as const)[
-                  String(row.taskType) as 'G'
-                ] || 'POST',
-              path: pickString(row, ['routeUrl']),
-              permission: pickString(row, ['optApiId']),
-              description: pickString(row, ['optDesc']),
-              draftDeleted: row.draftDeleted === 'T',
-              publishedModuleId: pickString(row, ['publishedModuleId']),
-            }),
+      ? Promise.all([
+          requestBackend<unknown>(
+            context,
+            `/dde/info/application/${encodeURIComponent(applicationId)}/permissions`,
+          ),
+          requestBackend<unknown>(
+            context,
+            `/app/workspace/${encodeURIComponent(applicationId)}/snapshot`,
+          ),
+        ]).then(([payload, workspace]) =>
+          applyApiWorkspacePaths(
+            extractRows(payload).map(
+              (row): PermissionApiResource => ({
+                id: pickString(row, ['optApiId']),
+                moduleId: pickString(row, ['moduleId']),
+                group: '',
+                name: pickString(row, ['optName', 'optApiId']),
+                method:
+                  ({ G: 'GET', P: 'POST', U: 'PUT', D: 'DELETE' } as const)[
+                    String(row.taskType) as 'G'
+                  ] || 'POST',
+                path: pickString(row, ['routeUrl']),
+                permission: pickString(row, ['optApiId']),
+                description: pickString(row, ['optDesc']),
+                draftDeleted: row.draftDeleted === 'T',
+                publishedModuleId: pickString(row, ['publishedModuleId']),
+              }),
+            ),
+            workspace,
           ),
         )
       : loadApiResourcesFromFilesystem(getPluginStorageAccess(context).filesystem);
-  void loading
+  return loading
     .then((apiResources) => {
       if (version !== apiResourceLoadVersion) return;
       updateSnapshot({ apiResources, apiResourcesLoaded: true });
       trimApiPermissionState(apiResources);
     })
-    .catch(() => {
+    .catch((error) => {
       if (version !== apiResourceLoadVersion) return;
       updateSnapshot({ apiResourcesLoaded: false });
+      context.notifications?.warning?.(
+        error instanceof Error ? error.message : '接口清单加载失败，请刷新后重试。',
+      );
     });
 }
 
@@ -604,10 +617,14 @@ export async function refreshRoleApiPowerGrant(
   if (!applicationId) {
     throw new Error('当前环境缺少 applicationId，无法回读接口权限。');
   }
+  const scopeKey = backendPermissionScopeKey;
   const payload = await requestBackend<unknown>(
     context,
     `/sys/power/rolePower/${encodeURIComponent(roleCode)}/application/${encodeURIComponent(applicationId)}`,
   );
+  if (scopeKey !== backendPermissionScopeKey) {
+    throw new Error('当前项目已切换，请重新读取角色权限。');
+  }
   const parsed = normalizeRoleApiPowerState(payload, roleCode);
   const manageableApiIds = storeSnapshot.apiResourcesLoaded
     ? new Set(storeSnapshot.apiResources.map((resource) => resource.id))
@@ -618,7 +635,16 @@ export async function refreshRoleApiPowerGrant(
   const scopes = parsed.scopes.filter(
     (scope) => !manageableApiIds || manageableApiIds.has(scope.apiId),
   );
+  const menuRoleGrants = storeSnapshot.menuRoleGrants
+    .map((grant) => ({ ...grant, roleIds: grant.roleIds.filter((id) => id !== roleCode) }))
+    .filter((grant) => grant.roleIds.length > 0);
+  for (const menuId of parsed.menuIds) {
+    const grant = menuRoleGrants.find((item) => item.menuId === menuId);
+    if (grant) grant.roleIds.push(roleCode);
+    else menuRoleGrants.push({ menuId, roleIds: [roleCode] });
+  }
   updateSnapshot({
+    menuRoleGrants,
     apiGrants: [
       ...storeSnapshot.apiGrants.filter((grant) => grant.roleId !== roleCode),
       { roleId: roleCode, apiIds, fingerprint: parsed.fingerprint },
@@ -814,7 +840,7 @@ export function usePermissionState(context: PluginContext): PermissionStateStore
   const topUnit = context.backend?.topUnit;
 
   useEffect(() => {
-    loadApiResources(context);
+    void refreshPermissionApiResources(context);
   }, [context]);
 
   useEffect(() => {

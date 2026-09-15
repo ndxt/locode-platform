@@ -1,7 +1,8 @@
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
-import { BookText, Braces, FileTerminal, ListChecks } from 'lucide-react';
+import { BookText, Braces, FileTerminal, ListChecks, Database } from 'lucide-react';
 import { DictionarySidebarPanel } from './components/DictionarySidebarPanel';
 import { DictionaryPlaceholderView } from './components/DictionaryPlaceholderView';
+import { ProjectResourcesView } from './components/ProjectResourcesView';
 import {
   DictionaryManagementView,
   PermissionExpressionsView,
@@ -18,12 +19,16 @@ const dictionaryPlugin = defineEditorPlugin({
       {
         id: 'dict',
         order: 60,
-        label: '数据与资源',
+        label: '配置与管理',
         icon: BookText,
         section: 'main',
         target: { type: 'panel', panelId: 'dictionary' },
-        relatedFileTypes: ['dict', 'db'],
+        relatedFileTypes: ['dict', 'db', 'menu'],
         relatedViewIds: [
+          'dictionary.resources',
+          'permission.menu',
+          'permission.role',
+          'permission.grant',
           'dictionary.dict',
           'dictionary.validation',
           'dictionary.permissionExpression',
@@ -34,11 +39,23 @@ const dictionaryPlugin = defineEditorPlugin({
     primaryPanels: [
       {
         id: 'dictionary',
-        label: '数据与资源',
+        label: '配置与管理',
         render: (context) => <DictionarySidebarPanel context={context} />,
       },
     ],
     workbenchViews: [
+      {
+        id: 'dictionary.resources',
+        order: 0,
+        label: '数据与资源',
+        icon: Database,
+        render: (context) => (
+          <ProjectResourcesView
+            key={`${context.backend?.topUnit}:${context.backend?.applicationId}`}
+            context={context}
+          />
+        ),
+      },
       {
         id: 'dictionary.dict',
         order: 10,

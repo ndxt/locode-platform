@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, DragEvent, KeyboardEvent } from 'react';
 import {
   Button,
-  Checkbox,
   Form,
   Input,
   InputNumber,
@@ -46,24 +45,23 @@ import type {
   PermissionMenuRoleGrant,
   PermissionMenuStatus,
   PermissionRole,
-  PermissionUser,
 } from '../types';
 import { findPermissionMenu, flattenPermissionMenus } from './permission-menu-tree-utils';
-import { refreshPermissionMenus, usePermissionState } from './permission-state';
+import { refreshPermissionMenus } from './permission-state';
+import { ModuleDataScopePanel } from './datascope/ModuleDataScopePanel';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 
 const ROOT_PARENT_ID = '__root__';
 const BACKEND_MENU_EXPANDED_ROOTS = ['system', 'log', 'monitor', 'resource'];
-const PUBLIC_ROLE_ID = 'public';
-const ANONYMOUS_ROLE_ID = 'anonymous';
 const backendPermissionMenuInflight = new Map<string, Promise<PermissionMenuItem[]>>();
 
-type DetailTabKey = 'basic' | 'permission';
+type DetailTabKey = 'basic' | 'dataScope';
 type MenuDropPosition = 'before' | 'after';
 type MenuDataSource = 'backend' | 'idle';
 
 interface MenuManagementViewProps {
   context: PluginContext;
+  detailTab?: DetailTabKey | undefined;
   fileId?: string | undefined;
   fileName?: string | undefined;
   refreshKey?: string | number | undefined;
@@ -185,18 +183,6 @@ interface MenuFileDocument extends Record<string, unknown> {
   menuRoleGrants?: PermissionMenuRoleGrant[];
 }
 
-interface PermissionRoleSettingsProps {
-  selectedMenu: PermissionMenuItem | undefined;
-  roles: PermissionRole[];
-  users: PermissionUser[];
-  selectedRoleIds: string[];
-  expandedRoleIds: Set<string>;
-  showRoleUsers: boolean;
-  onToggleRole: (role: PermissionRole) => void;
-  onToggleRoleExpanded: (roleId: string) => void;
-  onSave: () => void;
-}
-
 function getDefaultSelectedMenu(): PermissionMenuItem {
   return {
     id: '',
@@ -230,59 +216,6 @@ const STATUS_LABELS: Record<PermissionMenuStatus, string> = {
   enabled: '启用',
   hidden: '隐藏',
 };
-
-const ROLE_KIND_LABELS: Record<PermissionRole['kind'], string> = {
-  normal: '普通角色',
-  public: '固定角色',
-  anonymous: '固定角色',
-};
-
-const ROLE_USER_PAGE_SIZE = 10;
-
-function getUserInitials(name: string): string {
-  return name.trim().slice(0, 1).toUpperCase();
-}
-
-function getRoleUsers(role: PermissionRole, users: PermissionUser[]): PermissionUser[] {
-  const userMap = new Map(users.map((user) => [user.id, user]));
-  return role.userIds.flatMap((userId) => {
-    const user = userMap.get(userId);
-    return user ? [user] : [];
-  });
-}
-
-function roleMatchesKeyword(
-  role: PermissionRole,
-  users: PermissionUser[],
-  normalizedKeyword: string,
-): boolean {
-  if (!normalizedKeyword) {
-    return true;
-  }
-
-  const roleText = [role.name, role.code, role.description, ROLE_KIND_LABELS[role.kind]]
-    .join(' ')
-    .toLowerCase();
-  if (roleText.includes(normalizedKeyword)) {
-    return true;
-  }
-
-  return getRoleUsers(role, users).some((user) =>
-    [user.name, user.account, user.org].join(' ').toLowerCase().includes(normalizedKeyword),
-  );
-}
-
-function upsertMenuRoleGrant(
-  grants: PermissionMenuRoleGrant[],
-  menuId: string,
-  roleIds: string[],
-): PermissionMenuRoleGrant[] {
-  const nextGrant = { menuId, roleIds };
-  if (!grants.some((grant) => grant.menuId === menuId)) {
-    return [...grants, nextGrant];
-  }
-  return grants.map((grant) => (grant.menuId === menuId ? nextGrant : grant));
-}
 
 function menuToForm(item: PermissionMenuItem): MenuFormValues {
   return {
@@ -318,7 +251,7 @@ function buildParentOptions(items: PermissionMenuItem[], currentId: string | und
   }
 
   return [
-    { label: '无上级菜单', value: ROOT_PARENT_ID },
+    { label: '无上级业务', value: ROOT_PARENT_ID },
     ...flattenPermissionMenus(items)
       .filter((item) => !excludedIds.has(item.id))
       .map((item) => ({ label: item.name, value: item.id })),
@@ -459,7 +392,8 @@ function normalizeBackendModuleRecord(
   const item = {
     id: moduleId,
     parentId,
-    name: readBackendString(record, ['moduleName', 'name'], '未命名菜单'),
+    name: readBackendString(record, ['moduleName', 'name'], '未命名业务'),
+    moduleType: readBackendString(record, ['moduleType'], 'O'),
     order: readBackendNumber(record, ['orderInd', 'order'], index + 1),
     status: visible ? 'enabled' : 'hidden',
     route: readBackendString(record, ['moduleUrl', 'route']),
@@ -634,7 +568,7 @@ function normalizePermissionMenuItem(
     ...value,
     id: normalizedId,
     parentId,
-    name: readMenuStringProperty(value, 'name', '未命名菜单'),
+    name: readMenuStringProperty(value, 'name', '未命名业务'),
     order: readMenuNumberProperty(value, 'order', index + 1),
     status: visible ? statusValue : 'hidden',
     route: readMenuStringProperty(value, 'route'),
@@ -1152,9 +1086,6 @@ async function loadBackendPermissionMenus(
   const requestPromise = requestBackend<unknown>(
     backendAccess,
     `/app/module/list/${encodeURIComponent(applicationId)}`,
-    {
-      query: { onlyMenu: true },
-    },
   ).then((content) => moduleInfosToPermissionMenus(content, applicationId));
   backendPermissionMenuInflight.set(cacheKey, requestPromise);
 
@@ -1178,7 +1109,7 @@ function buildBackendModuleBody(
     applicationId,
     preModuleId: item.parentId ?? applicationId,
     moduleName: item.name,
-    moduleType: 'O',
+    moduleType: item.moduleType ?? 'O',
     orderInd: item.order,
     iconUri: item.icon,
     isInToolbar: item.visible ? 'T' : 'F',
@@ -1231,45 +1162,6 @@ async function loadBackendRolePowers(
       `/sys/power/rolePower/target/M/${encodeURIComponent(moduleId)}`,
     ),
   );
-}
-
-async function saveBackendMenuRoleGrants(
-  backendAccess: BackendAccess,
-  applicationId: string,
-  selectedMenu: PermissionMenuItem,
-  roles: PermissionRole[],
-  selectedRoleIds: string[],
-): Promise<string[]> {
-  const topUnit = getBackendTopUnit(backendAccess);
-  if (!topUnit) {
-    throw new Error('当前环境缺少租户 topUnit，无法保存菜单权限。');
-  }
-  const optApiId = selectedMenu.id;
-  const currentPowers = await loadBackendRolePowers(backendAccess, selectedMenu.id);
-  const diff = calculateBackendMenuRoleGrantDiff(roles, selectedRoleIds, currentPowers);
-
-  for (const roleCode of diff.deleteRoleCodes) {
-    await requestBackend<unknown>(
-      backendAccess,
-      `/sys/power/rolePower/${encodeURIComponent(roleCode)}/M/${encodeURIComponent(optApiId)}`,
-      buildBackendRolePowerDeleteOptions(backendAccess),
-    );
-  }
-
-  for (const roleCode of diff.addRoleCodes) {
-    await requestBackend<unknown>(backendAccess, '/sys/power/rolePower', {
-      method: 'POST',
-      query: { topUnit },
-      body: {
-        roleCode,
-        optApiId,
-        powerType: 'M',
-        optScopeCodes: null,
-      },
-    });
-  }
-
-  return diff.savedRoleCodes;
 }
 
 async function loadBackendManageableRoleCodes(
@@ -1355,7 +1247,7 @@ export async function syncGeneratedPermissionMenus(
   }
   const applicationId = getBackendApplicationId(backendAccess);
   if (!applicationId) {
-    throw new Error('当前环境缺少应用 ID，无法同步后台菜单。');
+    throw new Error('当前环境缺少应用 ID，无法同步业务模块。');
   }
   if (payload.menus.length === 0) {
     throw new Error('缺少需要同步的菜单配置。');
@@ -1443,7 +1335,7 @@ export async function loadGeneratedPermissionMenuSyncContext(
   }
   const applicationId = getBackendApplicationId(backendAccess);
   if (!applicationId) {
-    throw new Error('当前环境缺少应用 ID，无法读取后台菜单上下文。');
+    throw new Error('当前环境缺少应用 ID，无法读取业务模块上下文。');
   }
   const topUnit = getBackendTopUnit(backendAccess);
   const menus = await loadBackendPermissionMenus(backendAccess, applicationId);
@@ -1623,6 +1515,7 @@ function getMenuIcon(item: PermissionMenuItem) {
 
 export function MenuManagementView({
   context,
+  detailTab,
   fileId,
   fileName,
   refreshKey,
@@ -1654,12 +1547,14 @@ export function MenuManagementView({
     () => getPluginStorageAccess(context),
     [context.filesystem, context.persistence],
   );
-  const { roles: editableRoles, users } = usePermissionState(context);
   const [menus, setMenus] = useState<PermissionMenuItem[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [expandedIds, setExpandedIds] = useState(() => new Set(BACKEND_MENU_EXPANDED_ROOTS));
   const [menuKeyword, setMenuKeyword] = useState('');
-  const [activeDetailTab, setActiveDetailTab] = useState<DetailTabKey>('basic');
+  const [activeDetailTab, setActiveDetailTab] = useState<DetailTabKey>(detailTab ?? 'basic');
+  useEffect(() => {
+    if (detailTab) setActiveDetailTab(detailTab);
+  }, [detailTab, refreshKey]);
   const [draft, setDraft] = useState<MenuFormValues>(() => menuToForm(DEFAULT_SELECTED_MENU));
   const [menuForm] = Form.useForm<MenuFormValues>();
   const [draggedMenuId, setDraggedMenuId] = useState<string | null>(null);
@@ -1667,13 +1562,11 @@ export function MenuManagementView({
   const [pendingCreateId, setPendingCreateId] = useState<string | null>(null);
   const [pendingCreateName, setPendingCreateName] = useState('');
   const [menuRoleGrants, setMenuRoleGrants] = useState<PermissionMenuRoleGrant[]>([]);
-  const [expandedRoleIds, setExpandedRoleIds] = useState(() => new Set<string>());
   const [menuFileDocument, setMenuFileDocument] = useState<MenuFileDocument | undefined>();
   const [menuDataSource, setMenuDataSource] = useState<MenuDataSource>('idle');
   const [menuListLoading, setMenuListLoading] = useState(false);
   const menuRefreshRequestKey = String(refreshKey ?? '');
   const [loadedMenuRefreshKey, setLoadedMenuRefreshKey] = useState<string | null>(null);
-  const [backendRoles, setBackendRoles] = useState<PermissionRole[] | undefined>();
   const pendingCreateInputRef = useRef<InputRef>(null);
   const menuTableBodyRef = useRef<HTMLDivElement>(null);
   const lastAppliedFocusRequestRef = useRef('');
@@ -1715,14 +1608,10 @@ export function MenuManagementView({
   }, [draft.component, pageFileOptionMap, pageFileOptions]);
   const selectedParentName = useMemo(() => {
     if (!selectedMenu?.parentId) {
-      return '根菜单';
+      return '根业务';
     }
-    return findPermissionMenu(menus, selectedMenu.parentId)?.name ?? '根菜单';
+    return findPermissionMenu(menus, selectedMenu.parentId)?.name ?? '根业务';
   }, [menus, selectedMenu]);
-  const permissionRoles = useMemo(
-    () => (backendRoles ? mergeBackendPermissionRoles(backendRoles) : editableRoles),
-    [backendRoles, editableRoles],
-  );
   const filteredTree = useMemo(() => filterMenuTree(menus, menuKeyword), [menuKeyword, menus]);
   const visibleRows = useMemo(
     () => flattenVisibleRows(filteredTree, expandedIds),
@@ -1752,13 +1641,6 @@ export function MenuManagementView({
       row?.scrollIntoView?.({ block: 'nearest' });
     });
   }, [fallbackFocusMenuId, focusMenuId, loadedMenuRefreshKey, menuRefreshRequestKey, menus]);
-  const selectedMenuRoleIds = useMemo(() => {
-    if (!selectedMenu) {
-      return [];
-    }
-    return menuRoleGrants.find((grant) => grant.menuId === selectedMenu.id)?.roleIds ?? [];
-  }, [menuRoleGrants, selectedMenu]);
-
   useEffect(() => {
     if (!selectedMenu) {
       return;
@@ -1817,7 +1699,7 @@ export function MenuManagementView({
       setSelectedId('');
       setExpandedIds(new Set());
       setMenuFileDocument(undefined);
-      notifyWarning('当前环境缺少应用 ID，无法加载后台菜单。');
+      notifyWarning('当前环境缺少应用 ID，无法加载业务模块。');
       return;
     }
 
@@ -1854,8 +1736,8 @@ export function MenuManagementView({
           setLoadedMenuRefreshKey(null);
           notifyWarning(
             error instanceof Error && error.message
-              ? `加载后台菜单失败：${error.message}`
-              : '加载后台菜单失败。',
+              ? `加载业务模块失败：${error.message}`
+              : '加载业务模块失败。',
           );
         }
       });
@@ -1876,103 +1758,13 @@ export function MenuManagementView({
     }
     setMenuDataSource('backend');
     setMenuListLoading(false);
-    setBackendRoles(undefined);
     setMenus([]);
     setMenuRoleGrants([]);
     setSelectedId('');
     setExpandedIds(new Set());
     setMenuFileDocument(undefined);
-    notifyWarning('当前环境不支持后台接口请求，无法加载菜单配置。');
+    notifyWarning('当前环境不支持后台接口请求，无法加载业务模块。');
   }, [backendCanRequest, notifyWarning]);
-
-  useEffect(() => {
-    if (!backendCanRequest || !backendApplicationId) {
-      setBackendRoles(undefined);
-      return;
-    }
-    if (!backendTopUnit) {
-      setBackendRoles([]);
-      notifyWarning('当前环境缺少租户 topUnit，无法加载后台角色。');
-      return;
-    }
-
-    let disposed = false;
-    void requestBackend<unknown>(
-      backendAccess,
-      `/sys/power/appRole/${encodeURIComponent(backendApplicationId)}`,
-      {
-        query: {
-          applicationId: backendApplicationId,
-          topUnit: backendTopUnit,
-        },
-      },
-    )
-      .then((content) => {
-        if (!disposed) {
-          setBackendRoles(normalizeBackendRoles(content));
-        }
-      })
-      .catch((error) => {
-        if (!disposed) {
-          setBackendRoles([]);
-          notifyWarning(
-            error instanceof Error && error.message
-              ? `加载后台角色失败：${error.message}`
-              : '加载后台角色失败。',
-          );
-        }
-      });
-    return () => {
-      disposed = true;
-    };
-  }, [backendAccess, backendApplicationId, backendCanRequest, backendTopUnit, notifyWarning]);
-
-  useEffect(() => {
-    if (
-      menuDataSource !== 'backend' ||
-      !backendCanRequest ||
-      !selectedMenu ||
-      selectedMenu.id === pendingCreateId
-    ) {
-      return;
-    }
-
-    let disposed = false;
-    void loadBackendRolePowers(backendAccess, selectedMenu.id)
-      .then((powers) => {
-        if (disposed) {
-          return;
-        }
-        const roleIdByCode = new Map(permissionRoles.map((role) => [role.code, role.id]));
-        const nextRoleIds = powers.flatMap((power) => {
-          const roleId = roleIdByCode.get(power.roleCode);
-          return roleId ? [roleId] : [];
-        });
-        setMenuRoleGrants((previous) =>
-          upsertMenuRoleGrant(previous, selectedMenu.id, nextRoleIds),
-        );
-      })
-      .catch((error) => {
-        if (!disposed) {
-          notifyWarning(
-            error instanceof Error && error.message
-              ? `加载菜单权限失败：${error.message}`
-              : '加载菜单权限失败。',
-          );
-        }
-      });
-    return () => {
-      disposed = true;
-    };
-  }, [
-    backendAccess,
-    backendCanRequest,
-    menuDataSource,
-    notifyWarning,
-    pendingCreateId,
-    permissionRoles,
-    selectedMenu,
-  ]);
 
   const updateDraft = useCallback((patch: Partial<MenuFormValues>) => {
     setDraft((previous) => ({ ...previous, ...patch }));
@@ -1987,7 +1779,7 @@ export function MenuManagementView({
         try {
           await refreshPermissionMenus(backendAccess);
         } catch (error) {
-          notifyWarning(`菜单已保存，但刷新授权菜单失败：${getBackendErrorMessage(error)}`);
+          notifyWarning(`业务已保存，但刷新授权业务失败：${getBackendErrorMessage(error)}`);
         }
         return true;
       }
@@ -2050,7 +1842,7 @@ export function MenuManagementView({
         setMenuKeyword('');
         setActiveDetailTab('basic');
         focusPendingCreateInput();
-        notifyWarning('请先输入菜单名称并回车保存，或取消当前新增。');
+        notifyWarning('请先输入业务名称并回车保存，或取消当前新增。');
         return;
       }
 
@@ -2101,7 +1893,7 @@ export function MenuManagementView({
 
     const menuName = pendingCreateName.trim();
     if (!menuName) {
-      notifyWarning('请输入菜单名称。');
+      notifyWarning('请输入业务名称。');
       focusPendingCreateInput();
       return;
     }
@@ -2113,7 +1905,7 @@ export function MenuManagementView({
 
     if (menuDataSource === 'backend') {
       if (!backendApplicationId) {
-        notifyWarning('当前环境缺少应用 ID，无法新增后台菜单。');
+        notifyWarning('当前环境缺少应用 ID，无法新增业务模块。');
         return;
       }
       try {
@@ -2121,19 +1913,11 @@ export function MenuManagementView({
       } catch (error) {
         notifyWarning(
           error instanceof Error && error.message
-            ? `新增菜单失败：${error.message}`
-            : '新增菜单失败。',
+            ? `新增业务失败：${error.message}`
+            : '新增业务失败。',
         );
         focusPendingCreateInput();
         return;
-      }
-      try {
-      } catch (error) {
-        notifyWarning(
-          error instanceof Error && error.message
-            ? `菜单已新增，创建隐藏权限接口失败：${error.message}`
-            : '菜单已新增，创建隐藏权限接口失败。',
-        );
       }
     }
 
@@ -2197,8 +1981,8 @@ export function MenuManagementView({
         } catch (error) {
           notifyWarning(
             error instanceof Error && error.message
-              ? `删除菜单失败：${error.message}`
-              : '删除菜单失败。',
+              ? `删除业务失败：${error.message}`
+              : '删除业务失败。',
           );
           return;
         }
@@ -2230,7 +2014,7 @@ export function MenuManagementView({
   const handleDropMove = useCallback(
     async (target: MenuDropTarget) => {
       if (pendingCreateId) {
-        notifyWarning('请先完成或取消当前新增菜单，再调整菜单顺序。');
+        notifyWarning('请先完成或取消当前新增业务，再调整业务顺序。');
         setDraggedMenuId(null);
         setDropTarget(null);
         return;
@@ -2250,7 +2034,7 @@ export function MenuManagementView({
       }
 
       if (containsMenuItem(draggedItem, targetItem.id)) {
-        notifyWarning('不能将菜单拖到自身或自己的下级菜单附近。');
+        notifyWarning('不能将业务拖到自身或自己的下级业务附近。');
         setDraggedMenuId(null);
         setDropTarget(null);
         return;
@@ -2265,7 +2049,7 @@ export function MenuManagementView({
 
       if (menuDataSource === 'backend') {
         if (!backendApplicationId) {
-          notifyWarning('当前环境缺少应用 ID，无法移动后台菜单。');
+          notifyWarning('当前环境缺少应用 ID，无法移动业务模块。');
           setDraggedMenuId(null);
           setDropTarget(null);
           return;
@@ -2280,8 +2064,8 @@ export function MenuManagementView({
         } catch (error) {
           notifyWarning(
             error instanceof Error && error.message
-              ? `移动菜单失败：${error.message}`
-              : '移动菜单失败。',
+              ? `移动业务失败：${error.message}`
+              : '移动业务失败。',
           );
           setDraggedMenuId(null);
           setDropTarget(null);
@@ -2297,7 +2081,7 @@ export function MenuManagementView({
       }
       setDraggedMenuId(null);
       setDropTarget(null);
-      notifySuccess('已移动菜单位置。');
+      notifySuccess('已移动业务位置。');
     },
     [
       draggedMenuId,
@@ -2323,7 +2107,7 @@ export function MenuManagementView({
       return true;
     }
     if (!draft.name.trim()) {
-      notifyWarning('请输入菜单名称。');
+      notifyWarning('请输入业务名称。');
       return false;
     }
 
@@ -2331,7 +2115,7 @@ export function MenuManagementView({
     const nextMenus = saveMenuItem(menus, nextItem, nextItem.parentId);
     if (menuDataSource === 'backend') {
       if (!backendApplicationId) {
-        notifyWarning('当前环境缺少应用 ID，无法保存后台菜单。');
+        notifyWarning('当前环境缺少应用 ID，无法保存业务模块。');
         return false;
       }
       try {
@@ -2339,18 +2123,10 @@ export function MenuManagementView({
       } catch (error) {
         notifyWarning(
           error instanceof Error && error.message
-            ? `保存菜单失败：${error.message}`
-            : '保存菜单失败。',
+            ? `保存业务失败：${error.message}`
+            : '保存业务失败。',
         );
         return false;
-      }
-      try {
-      } catch (error) {
-        notifyWarning(
-          error instanceof Error && error.message
-            ? `菜单已保存，更新隐藏权限接口失败：${error.message}`
-            : '菜单已保存，更新隐藏权限接口失败。',
-        );
       }
     }
 
@@ -2384,116 +2160,6 @@ export function MenuManagementView({
     setDraft(menuToForm(selectedMenu));
   }, [selectedMenu]);
 
-  const handleToggleRoleGrant = useCallback(
-    (role: PermissionRole) => {
-      if (!selectedMenu) {
-        return;
-      }
-      if (selectedMenu.id === pendingCreateId) {
-        notifyWarning('请先输入菜单名称并回车保存，再设置菜单权限。');
-        return;
-      }
-
-      setMenuRoleGrants((previous) => {
-        const currentRoleIds =
-          previous.find((grant) => grant.menuId === selectedMenu.id)?.roleIds ?? [];
-        const roleIdSet = new Set(currentRoleIds);
-
-        if (roleIdSet.has(role.id)) {
-          roleIdSet.delete(role.id);
-        } else {
-          if (role.id === PUBLIC_ROLE_ID) {
-            roleIdSet.delete(ANONYMOUS_ROLE_ID);
-          }
-          if (role.id === ANONYMOUS_ROLE_ID) {
-            roleIdSet.delete(PUBLIC_ROLE_ID);
-          }
-          roleIdSet.add(role.id);
-        }
-
-        const nextRoleIds = permissionRoles
-          .filter((item) => roleIdSet.has(item.id))
-          .map((item) => item.id);
-        return upsertMenuRoleGrant(previous, selectedMenu.id, nextRoleIds);
-      });
-    },
-    [notifyWarning, pendingCreateId, permissionRoles, selectedMenu],
-  );
-
-  const handleToggleRoleExpanded = useCallback((roleId: string) => {
-    setExpandedRoleIds((previous) => {
-      const next = new Set(previous);
-      if (next.has(roleId)) {
-        next.delete(roleId);
-      } else {
-        next.add(roleId);
-      }
-      return next;
-    });
-  }, []);
-
-  const handleSaveRoleGrants = useCallback(async () => {
-    if (!selectedMenu) {
-      return;
-    }
-    if (selectedMenu.id === pendingCreateId) {
-      notifyWarning('请先输入菜单名称并回车保存，再设置菜单权限。');
-      return;
-    }
-    if (menuDataSource === 'backend') {
-      if (!backendApplicationId) {
-        notifyWarning('当前环境缺少应用 ID，无法保存菜单权限。');
-        return;
-      }
-      if (!backendTopUnit) {
-        notifyWarning('当前环境缺少租户 topUnit，无法保存菜单权限。');
-        return;
-      }
-      try {
-        const savedRoleCodes = await saveBackendMenuRoleGrants(
-          backendAccess,
-          backendApplicationId,
-          selectedMenu,
-          permissionRoles,
-          selectedMenuRoleIds,
-        );
-        const roleIdByCode = new Map(permissionRoles.map((role) => [role.code, role.id]));
-        const savedRoleIds = savedRoleCodes.flatMap((roleCode) => {
-          const roleId = roleIdByCode.get(roleCode);
-          return roleId ? [roleId] : [];
-        });
-        setMenuRoleGrants((previous) =>
-          upsertMenuRoleGrant(previous, selectedMenu.id, savedRoleIds),
-        );
-        notifySuccess(`已保存「${selectedMenu.name}」可见范围。`);
-      } catch (error) {
-        notifyWarning(
-          error instanceof Error && error.message
-            ? `保存菜单权限失败：${error.message}`
-            : '保存菜单权限失败。',
-        );
-      }
-      return;
-    }
-
-    await persistMenuFile(menus, menuRoleGrants);
-    notifySuccess(`已保存「${selectedMenu.name}」可见范围。`);
-  }, [
-    backendAccess,
-    backendApplicationId,
-    backendTopUnit,
-    menuDataSource,
-    menuRoleGrants,
-    menus,
-    notifySuccess,
-    notifyWarning,
-    permissionRoles,
-    pendingCreateId,
-    persistMenuFile,
-    selectedMenu,
-    selectedMenuRoleIds,
-  ]);
-
   return (
     <section className="permission-page permission-menu-page">
       <ResizableSplitPane
@@ -2501,27 +2167,27 @@ export function MenuManagementView({
         defaultLeftWidth={640}
         minLeftWidth={360}
         minRightWidth={500}
-        resizerLabel="调整菜单列表宽度"
+        resizerLabel="调整业务列表宽度"
         left={
           <div className="permission-menu-list">
             <div className="permission-section-title">
-              <span>菜单列表</span>
+              <span>业务列表</span>
               <div className="permission-menu-list__tools">
                 <Input
                   size="small"
                   allowClear
                   className="permission-menu-list__search"
-                  placeholder="搜索菜单、路由或文件"
+                  placeholder="搜索业务、路由或文件"
                   prefix={<Search size={13} />}
                   value={menuKeyword}
                   onChange={(event) => setMenuKeyword(event.target.value)}
                 />
-                <Tooltip title="新增菜单">
+                <Tooltip title="新增业务">
                   <Button
                     size="small"
                     className="permission-role-list__create permission-action--primary"
                     icon={<Plus size={14} />}
-                    aria-label="新增菜单"
+                    aria-label="新增业务"
                     onClick={() => {
                       void handleCreateRoot();
                     }}
@@ -2531,22 +2197,22 @@ export function MenuManagementView({
             </div>
             <div className="permission-menu-table">
               <div className="permission-menu-table__head">
-                <span>菜单名称</span>
+                <span>业务名称</span>
                 <span>状态</span>
                 <span>路由</span>
-                <span>文件名</span>
+                <span>业务页面</span>
                 <span>操作</span>
               </div>
               <div ref={menuTableBodyRef} className="permission-menu-table__body">
                 {menuListLoading ? (
                   <div className="permission-menu-table__empty">
                     <Spin size="small" />
-                    <span>菜单加载中...</span>
+                    <span>业务加载中...</span>
                   </div>
                 ) : visibleRows.length === 0 ? (
                   <div className="permission-menu-table__empty">
-                    <span>{menuKeyword.trim() ? '未找到匹配菜单。' : '暂无菜单。'}</span>
-                    <Tooltip title="新增根菜单">
+                    <span>{menuKeyword.trim() ? '未找到匹配业务。' : '暂无业务。'}</span>
+                    <Tooltip title="新增根业务">
                       <Button
                         size="small"
                         type="primary"
@@ -2555,7 +2221,7 @@ export function MenuManagementView({
                           void handleCreateRoot();
                         }}
                       >
-                        新增根菜单
+                        新增根业务
                       </Button>
                     </Tooltip>
                   </div>
@@ -2600,12 +2266,12 @@ export function MenuManagementView({
                         }
                         if (pendingCreateId) {
                           event.preventDefault();
-                          notifyWarning('请先完成或取消当前新增菜单，再调整菜单顺序。');
+                          notifyWarning('请先完成或取消当前新增业务，再调整业务顺序。');
                           return;
                         }
                         if (menuKeyword.trim()) {
                           event.preventDefault();
-                          notifyWarning('请清空搜索后再拖拽调整菜单位置。');
+                          notifyWarning('请清空搜索后再拖拽调整业务位置。');
                           return;
                         }
                         event.dataTransfer.effectAllowed = 'move';
@@ -2636,35 +2302,10 @@ export function MenuManagementView({
                       onClick={() => setSelectedId(item.id)}
                     >
                       <div className="permission-menu-table__name">
-                        <span style={{ width: depth * 18 }} />
+                        <span style={{ width: depth * 18, flexShrink: 0 }} />
                         <span className="permission-menu-table__drag-handle" title="拖拽排序">
                           <GripVertical size={13} />
                         </span>
-                        <Tooltip
-                          title={hasChildren ? (isExpanded ? '收起子菜单' : '展开子菜单') : ''}
-                        >
-                          <Button
-                            size="small"
-                            className="permission-menu-table__expand"
-                            disabled={!hasChildren}
-                            icon={
-                              hasChildren ? (
-                                isExpanded ? (
-                                  <ChevronDown size={13} />
-                                ) : (
-                                  <ChevronRight size={13} />
-                                )
-                              ) : null
-                            }
-                            aria-label={
-                              hasChildren ? (isExpanded ? '收起子菜单' : '展开子菜单') : '无子菜单'
-                            }
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              handleToggleExpand(item.id);
-                            }}
-                          />
-                        </Tooltip>
                         <Icon
                           size={15}
                           className={
@@ -2679,7 +2320,7 @@ export function MenuManagementView({
                             size="small"
                             className="permission-menu-table__create-input"
                             value={pendingCreateName}
-                            placeholder="输入菜单名称，回车保存"
+                            placeholder="输入业务名称，回车保存"
                             onClick={(event) => event.stopPropagation()}
                             onChange={(event) => setPendingCreateName(event.target.value)}
                             onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
@@ -2699,6 +2340,31 @@ export function MenuManagementView({
                         ) : (
                           <span className="permission-menu-table__text">{item.name}</span>
                         )}
+                        <Tooltip
+                          title={hasChildren ? (isExpanded ? '收起子业务' : '展开子业务') : ''}
+                        >
+                          <Button
+                            size="small"
+                            className="permission-menu-table__expand"
+                            disabled={!hasChildren}
+                            icon={
+                              hasChildren ? (
+                                isExpanded ? (
+                                  <ChevronDown size={13} />
+                                ) : (
+                                  <ChevronRight size={13} />
+                                )
+                              ) : null
+                            }
+                            aria-label={
+                              hasChildren ? (isExpanded ? '收起子业务' : '展开子业务') : '无子业务'
+                            }
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              handleToggleExpand(item.id);
+                            }}
+                          />
+                        </Tooltip>
                       </div>
                       <span>
                         {isPendingCreateRow ? (
@@ -2723,12 +2389,12 @@ export function MenuManagementView({
                       <span className="permission-menu-table__row-actions">
                         {isPendingCreateRow ? (
                           <>
-                            <Tooltip title="保存新增菜单">
+                            <Tooltip title="保存新增业务">
                               <Button
                                 size="small"
                                 className="permission-action--primary"
                                 icon={<Check size={13} />}
-                                aria-label="保存新增菜单"
+                                aria-label="保存新增业务"
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   void handleCommitPendingCreate();
@@ -2750,24 +2416,24 @@ export function MenuManagementView({
                           </>
                         ) : (
                           <>
-                            <Tooltip title="新增同级菜单">
+                            <Tooltip title="新增同级业务">
                               <Button
                                 size="small"
                                 className="permission-action--primary"
                                 icon={<Plus size={13} />}
-                                aria-label="新增同级菜单"
+                                aria-label="新增同级业务"
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   void handleCreateSibling(item);
                                 }}
                               />
                             </Tooltip>
-                            <Tooltip title="新增子菜单">
+                            <Tooltip title="新增子业务">
                               <Button
                                 size="small"
                                 className="permission-action--primary"
                                 icon={<CirclePlus size={13} />}
-                                aria-label="新增子菜单"
+                                aria-label="新增子业务"
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   void handleCreateChild(item);
@@ -2776,7 +2442,7 @@ export function MenuManagementView({
                             </Tooltip>
                             <Tooltip title="删除">
                               <Popconfirm
-                                title={`确认删除菜单“${item.name}”吗？`}
+                                title={`确认删除业务“${item.name}”吗？`}
                                 okText="删除"
                                 cancelText="取消"
                                 onConfirm={(event) => {
@@ -2810,16 +2476,16 @@ export function MenuManagementView({
               {selectedMenu ? (
                 <div className="permission-menu-detail__summary-main">
                   <div className="permission-menu-detail__summary-title">
-                    <span>{isPendingCreateSelected ? '新建菜单' : selectedMenu.name}</span>
+                    <span>{isPendingCreateSelected ? '新建业务' : selectedMenu.name}</span>
                   </div>
                 </div>
               ) : (
-                <span className="permission-menu-detail__summary-empty">暂无选中菜单</span>
+                <span className="permission-menu-detail__summary-empty">暂无选中业务</span>
               )}
             </div>
             {isPendingCreateSelected ? (
               <div className="permission-menu-detail__empty">
-                请在左侧菜单列表输入菜单名称，按 Enter 保存，或按 Esc 取消。
+                请在左侧业务列表输入业务名称，按 Enter 保存，或按 Esc 取消。
               </div>
             ) : (
               <Tabs
@@ -2869,7 +2535,7 @@ export function MenuManagementView({
                       >
                         <Form.Item
                           className="permission-menu-form__field"
-                          label="上级菜单"
+                          label="上级业务"
                           name="parentId"
                         >
                           <Select options={parentOptions} />
@@ -2884,9 +2550,9 @@ export function MenuManagementView({
                         </Form.Item>
                         <Form.Item
                           className="permission-menu-form__field"
-                          label="菜单名称"
+                          label="业务名称"
                           name="name"
-                          rules={[{ required: true, whitespace: true, message: '请输入菜单名称' }]}
+                          rules={[{ required: true, whitespace: true, message: '请输入业务名称' }]}
                         >
                           <Input />
                         </Form.Item>
@@ -2899,7 +2565,7 @@ export function MenuManagementView({
                         </Form.Item>
                         <Form.Item
                           className="permission-menu-form__field"
-                          label="文件"
+                          label="业务页面"
                           name="component"
                           normalize={(value) => value ?? ''}
                         >
@@ -2954,23 +2620,17 @@ export function MenuManagementView({
                         </Form.Item>
                       </Form>
                     ) : (
-                      <div className="permission-menu-detail__empty">暂无菜单配置。</div>
+                      <div className="permission-menu-detail__empty">暂无业务模块。</div>
                     ),
                   },
                   {
-                    key: 'permission',
-                    label: '权限设置',
+                    key: 'dataScope',
+                    label: '数据范围',
                     children: (
-                      <PermissionRoleSettings
-                        selectedMenu={selectedMenu}
-                        roles={permissionRoles}
-                        users={users}
-                        selectedRoleIds={selectedMenuRoleIds}
-                        expandedRoleIds={expandedRoleIds}
-                        showRoleUsers={menuDataSource !== 'backend'}
-                        onToggleRole={handleToggleRoleGrant}
-                        onToggleRoleExpanded={handleToggleRoleExpanded}
-                        onSave={handleSaveRoleGrants}
+                      <ModuleDataScopePanel
+                        key={`${backendTopUnit}:${backendApplicationId}:${selectedMenu?.id ?? ''}`}
+                        context={context}
+                        moduleId={selectedMenu?.id ?? ''}
                       />
                     ),
                   },
@@ -2981,222 +2641,5 @@ export function MenuManagementView({
         }
       />
     </section>
-  );
-}
-
-function PermissionRoleSettings({
-  selectedMenu,
-  roles,
-  users,
-  selectedRoleIds,
-  expandedRoleIds,
-  showRoleUsers,
-  onToggleRole,
-  onToggleRoleExpanded,
-  onSave,
-}: PermissionRoleSettingsProps) {
-  const [roleKeyword, setRoleKeyword] = useState('');
-  const [roleUserPages, setRoleUserPages] = useState<Record<string, number>>({});
-
-  if (!selectedMenu) {
-    return <div className="permission-menu-detail__empty">暂无菜单配置。</div>;
-  }
-
-  const selectedRoleIdSet = new Set(selectedRoleIds);
-  const selectedRoles = roles.filter((role) => selectedRoleIdSet.has(role.id));
-  const selectedNormalRoles = selectedRoles.filter((role) => role.kind === 'normal');
-  const publicSelected = selectedRoleIdSet.has(PUBLIC_ROLE_ID);
-  const anonymousSelected = selectedRoleIdSet.has(ANONYMOUS_ROLE_ID);
-  const visibleUserMap = new Map<string, PermissionUser>();
-  const userCountLabel = showRoleUsers
-    ? publicSelected || anonymousSelected
-      ? '显式用户'
-      : '去重用户'
-    : '角色明细';
-  const normalizedRoleKeyword = roleKeyword.trim().toLowerCase();
-  const filteredRoles = roles.filter((role) =>
-    roleMatchesKeyword(role, showRoleUsers ? users : [], normalizedRoleKeyword),
-  );
-
-  if (showRoleUsers) {
-    for (const role of selectedNormalRoles) {
-      for (const user of getRoleUsers(role, users)) {
-        if (user.status === 'active') {
-          visibleUserMap.set(user.id, user);
-        }
-      }
-    }
-  }
-
-  const visibleUserCount = visibleUserMap.size;
-  const specialNotice = showRoleUsers
-    ? publicSelected
-      ? '所有登录用户可见，普通角色作为显式授权保留。'
-      : anonymousSelected
-        ? '未登录访客可见，普通角色作为显式授权保留。'
-        : selectedRoleIds.length > 0
-          ? `${visibleUserCount} 名已启用用户可见。`
-          : '尚未配置可见角色。'
-    : selectedRoleIds.length > 0
-      ? `已选择 ${selectedRoleIds.length} 个角色。`
-      : '尚未配置可见角色。';
-
-  return (
-    <div className="permission-role-settings">
-      <div className="permission-visibility-overview">
-        <div className="permission-visibility-overview__item">
-          <span>关联角色</span>
-          <strong>{selectedRoleIds.length}</strong>
-        </div>
-        <div className="permission-visibility-overview__item">
-          <span>{userCountLabel}</span>
-          <strong>{showRoleUsers ? visibleUserCount : '-'}</strong>
-        </div>
-        <div className="permission-visibility-overview__notice">{specialNotice}</div>
-        <Tooltip title="保存权限">
-          <Button type="primary" onClick={onSave}>
-            保存权限
-          </Button>
-        </Tooltip>
-      </div>
-
-      <div className="permission-role-toolbar">
-        <Input
-          allowClear
-          prefix={<Search size={14} />}
-          placeholder={showRoleUsers ? '搜索角色、用户、账号或机构' : '搜索角色名称或编码'}
-          value={roleKeyword}
-          onChange={(event) => setRoleKeyword(event.target.value)}
-        />
-        <span>
-          共 {filteredRoles.length} 个角色
-          {normalizedRoleKeyword ? ` / ${roles.length}` : ''}
-        </span>
-      </div>
-
-      <div className="permission-role-grid">
-        {filteredRoles.length === 0 ? (
-          <div className="permission-role-empty">没有匹配的角色或用户。</div>
-        ) : null}
-        {filteredRoles.map((role) => {
-          const checked = selectedRoleIdSet.has(role.id);
-          const roleUsers = getRoleUsers(role, users);
-          const activeUserCount = roleUsers.filter((user) => user.status === 'active').length;
-          const isSpecialRole = role.kind !== 'normal';
-          const canExpandUsers = showRoleUsers && !isSpecialRole;
-          const expanded = canExpandUsers && expandedRoleIds.has(role.id);
-          const totalUserPages = Math.max(1, Math.ceil(roleUsers.length / ROLE_USER_PAGE_SIZE));
-          const currentUserPage = Math.min(roleUserPages[role.id] ?? 1, totalUserPages);
-          const pagedRoleUsers = roleUsers.slice(
-            (currentUserPage - 1) * ROLE_USER_PAGE_SIZE,
-            currentUserPage * ROLE_USER_PAGE_SIZE,
-          );
-          const roleUserSummary =
-            role.kind === 'public'
-              ? '所有登录用户'
-              : role.kind === 'anonymous'
-                ? '未登录访客'
-                : showRoleUsers
-                  ? `${activeUserCount} 名启用用户`
-                  : '后端角色';
-
-          return (
-            <div
-              key={role.id}
-              className={`permission-role-card ${
-                checked ? 'permission-role-card--selected' : ''
-              } ${isSpecialRole ? 'permission-role-card--special' : ''}`}
-            >
-              <div className="permission-role-card__head">
-                <Checkbox checked={checked} onChange={() => onToggleRole(role)} />
-                <div className="permission-role-card__title">
-                  <span>{role.name}</span>
-                  <em>{ROLE_KIND_LABELS[role.kind]}</em>
-                </div>
-                {canExpandUsers ? (
-                  <Tooltip title={expanded ? '收起角色用户' : '展开角色用户'}>
-                    <Button
-                      size="small"
-                      className="permission-role-card__expand"
-                      icon={expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-                      aria-label={expanded ? '收起角色用户' : '展开角色用户'}
-                      onClick={() => onToggleRoleExpanded(role.id)}
-                    />
-                  </Tooltip>
-                ) : null}
-              </div>
-              <div className="permission-role-card__desc">{role.description}</div>
-              <div className="permission-role-card__meta">
-                <span>{roleUserSummary}</span>
-                {checked ? <span>已关联</span> : <span>未关联</span>}
-              </div>
-
-              {expanded ? (
-                isSpecialRole ? (
-                  <div className="permission-role-card__special-note">
-                    {role.kind === 'public'
-                      ? '公共角色不展开具体用户，表示所有已登录账号均可看到该菜单。'
-                      : '匿名角色不绑定具体用户，表示未登录访客也可看到该菜单。'}
-                  </div>
-                ) : (
-                  <div className="permission-role-users">
-                    {pagedRoleUsers.map((user) => (
-                      <div key={user.id} className="permission-role-user">
-                        <span className="permission-role-user__avatar">
-                          {getUserInitials(user.name)}
-                        </span>
-                        <span className="permission-role-user__name">{user.name}</span>
-                        <span className="permission-role-user__account">{user.account}</span>
-                        <span className="permission-role-user__org">{user.org}</span>
-                        <span
-                          className={`permission-role-user__status permission-role-user__status--${user.status}`}
-                        >
-                          {user.status === 'active' ? '启用' : '停用'}
-                        </span>
-                      </div>
-                    ))}
-                    <div className="permission-role-users__pager">
-                      <span>
-                        第 {currentUserPage}/{totalUserPages} 页 · 共 {roleUsers.length} 人
-                      </span>
-                      <div>
-                        <Tooltip title="上一页">
-                          <Button
-                            size="small"
-                            disabled={currentUserPage <= 1}
-                            onClick={() =>
-                              setRoleUserPages((previous) => ({
-                                ...previous,
-                                [role.id]: currentUserPage - 1,
-                              }))
-                            }
-                          >
-                            上一页
-                          </Button>
-                        </Tooltip>
-                        <Tooltip title="下一页">
-                          <Button
-                            size="small"
-                            disabled={currentUserPage >= totalUserPages}
-                            onClick={() =>
-                              setRoleUserPages((previous) => ({
-                                ...previous,
-                                [role.id]: currentUserPage + 1,
-                              }))
-                            }
-                          >
-                            下一页
-                          </Button>
-                        </Tooltip>
-                      </div>
-                    </div>
-                  </div>
-                )
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
-    </div>
   );
 }

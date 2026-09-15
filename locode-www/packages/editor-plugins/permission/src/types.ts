@@ -1,8 +1,4 @@
-export type PermissionViewId =
-  | 'permission.menu'
-  | 'permission.role'
-  | 'permission.grant'
-  | 'permission.dataScope';
+export type PermissionViewId = 'permission.menu' | 'permission.role' | 'permission.grant';
 
 export type PermissionMenuStatus = 'enabled' | 'hidden';
 
@@ -25,6 +21,7 @@ export type PermissionApiMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 export type PermissionDataScopeMode = 'all' | 'scopes' | 'none';
 
 export interface PermissionMenuItem {
+  moduleType?: string;
   id: string;
   parentId: string | null;
   name: string;

@@ -16,6 +16,8 @@ export interface GrantMatrixResourceRow {
   depth: number;
   kind: GrantMatrixResourceKind;
   targetIds: string[];
+  apiCount?: number;
+  ancestorIds?: string[];
   method?: PermissionApiResource['method'] | undefined;
 }
 
@@ -46,31 +48,84 @@ export function flattenMenuGrantRows(
   });
 }
 
-export function buildApiGrantRows(apiResources: PermissionApiResource[]): GrantMatrixResourceRow[] {
-  const groups = new Map<string, PermissionApiResource[]>();
-  for (const resource of apiResources) {
-    groups.set(resource.group, [...(groups.get(resource.group) ?? []), resource]);
-  }
+export function buildBusinessGrantRows(
+  menus: PermissionMenuItem[],
+  apiResources: PermissionApiResource[],
+  expandedModuleIds: Set<string>,
+  depth = 0,
+): GrantMatrixResourceRow[] {
+  return menus.flatMap((menu) => {
+    const apis = apiResources.filter((api) => api.moduleId === menu.id);
+    return [
+      { ...flattenMenuGrantRows([menu], depth)[0]!, apiCount: apis.length },
+      ...(expandedModuleIds.has(menu.id) ? apis.map((api) => apiGrantRow(api, depth + 1)) : []),
+      ...buildBusinessGrantRows(menu.children ?? [], apiResources, expandedModuleIds, depth + 1),
+    ];
+  });
+}
 
-  return [...groups.entries()].flatMap(([group, resources]) => [
-    {
-      id: `api-group:${group}`,
-      label: group,
-      description: `${resources.length} 个接口`,
-      depth: 0,
-      kind: 'api-group' as const,
-      targetIds: resources.map((resource) => resource.id),
-    },
-    ...resources.map((resource) => ({
-      id: resource.id,
-      label: resource.name,
-      description: [resource.path, resource.permission].filter(Boolean).join(' · '),
-      depth: 1,
-      kind: 'api' as const,
-      targetIds: [resource.id],
-      method: resource.method,
-    })),
-  ]);
+function apiGrantRow(resource: PermissionApiResource, depth: number): GrantMatrixResourceRow {
+  return {
+    id: resource.id,
+    label: resource.name,
+    description: [resource.path, resource.permission].filter(Boolean).join(' · '),
+    depth,
+    kind: 'api',
+    targetIds: [resource.id],
+    method: resource.method,
+  };
+}
+
+/** 只从接口路径构造目录，空目录和仅含其他文档的目录自然不会出现。 */
+export function buildApiGrantRows(apiResources: PermissionApiResource[]): GrantMatrixResourceRow[] {
+  interface Directory {
+    path: string;
+    name: string;
+    directories: Map<string, Directory>;
+    apis: PermissionApiResource[];
+  }
+  const root: Directory = { path: '', name: '', directories: new Map(), apis: [] };
+  for (const resource of apiResources) {
+    let current = root;
+    for (const name of resource.group.split('/').filter(Boolean)) {
+      let child = current.directories.get(name);
+      if (!child) {
+        const path = [current.path, name].filter(Boolean).join('/');
+        child = { path, name, directories: new Map(), apis: [] };
+        current.directories.set(name, child);
+      }
+      current = child;
+    }
+    current.apis.push(resource);
+  }
+  const targetIds = (directory: Directory): string[] => [
+    ...directory.apis.map((api) => api.id),
+    ...[...directory.directories.values()].flatMap(targetIds),
+  ];
+  const flatten = (
+    directory: Directory,
+    depth: number,
+    ancestorIds: string[],
+  ): GrantMatrixResourceRow[] => [
+    ...[...directory.directories.values()].flatMap((child) => {
+      const id = `api-group:${child.path}`;
+      const ids = targetIds(child);
+      return [
+        {
+          id,
+          label: child.name,
+          description: `${ids.length} 个接口`,
+          depth,
+          kind: 'api-group' as const,
+          targetIds: ids,
+          ancestorIds,
+        },
+        ...flatten(child, depth + 1, [...ancestorIds, id]),
+      ];
+    }),
+    ...directory.apis.map((api) => ({ ...apiGrantRow(api, depth), ancestorIds })),
+  ];
+  return flatten(root, 0, []);
 }
 
 export function menuGrantsToResourceRoleMap(

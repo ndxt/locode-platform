@@ -325,11 +325,11 @@ export const permissionCommands: PluginCommandContribution[] = [
       if (normalizedPayload.openAfterSync) {
         await context.commands?.execute?.('workbench.openView', {
           viewId: 'permission.menu',
-          label: '菜单配置',
+          label: '业务模块',
           params: { refreshKey: Date.now() },
         });
         await context.commands?.execute?.('workbench.openPrimaryPanel', {
-          panelId: 'permission',
+          panelId: 'dictionary',
         });
       }
       return result;

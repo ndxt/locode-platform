@@ -331,6 +331,7 @@
 .permission-menu-table__expand {
   width: 16px;
   height: 16px;
+  flex: 0 0 auto;
   border: 0;
   padding: 0;
   display: inline-flex;

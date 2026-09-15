@@ -36,3 +36,8 @@ export declare function getAdminViewPermissionDenialReason(
 ): string | undefined;
 
 export declare const ADMIN_VIEW_IDS: readonly AdminViewId[];
+
+export {
+  ApplicationResourcesSection,
+  normalizeApplicationResource,
+} from './components/ApplicationResourcesSection';

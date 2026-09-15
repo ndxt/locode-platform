@@ -29,7 +29,7 @@ interface RoleApiDataPermissionTabProps {
   /** 数据范围选项加载失败的错误消息；非空时优先于空列表提示展示 */
   dataScopeOptionsError?: string;
   onRetryDataScopeOptions?: () => void;
-  onOpenDataScopeDefinition?: () => void;
+  onOpenDataScopeDefinition?: (moduleId?: string) => void;
   onSave: (
     apiIds: string[],
     dataScopes: PermissionRoleDataScope[],
@@ -395,7 +395,10 @@ export function RoleApiDataPermissionTab({
                   ) : dataScopeOptions.length === 0 ? (
                     <Empty description="应用内尚未定义数据范围。">
                       {onOpenDataScopeDefinition ? (
-                        <Button size="small" onClick={onOpenDataScopeDefinition}>
+                        <Button
+                          size="small"
+                          onClick={() => onOpenDataScopeDefinition(selectedResource?.moduleId)}
+                        >
                           去定义
                         </Button>
                       ) : null}

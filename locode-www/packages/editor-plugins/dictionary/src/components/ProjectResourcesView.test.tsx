@@ -1,0 +1,84 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { ProjectResourcesView } from './ProjectResourcesView';
+
+beforeAll(() => {
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  vi.stubGlobal('matchMedia', () => ({
+    matches: false,
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+});
+afterEach(cleanup);
+
+function setup(initialRows: unknown[] = []) {
+  let rows = initialRows;
+  const execute = vi.fn(async (command: string) => {
+    if (command === 'locode.admin.application.listServices') return rows;
+    if (command === 'locode.admin.application.createLocalDatabase') {
+      rows = [{ serviceId: 'app:H2', serviceName: '本地数据库', serviceUrl: 'jdbc:h2:file:/app' }];
+      return 'app:H2';
+    }
+    return undefined;
+  });
+  const context = {
+    backend: { applicationId: 'app', topUnit: 'tenant', request: vi.fn() },
+    commands: { execute },
+    notifications: { error: vi.fn(), success: vi.fn() },
+  } as unknown as PluginContext;
+  return { execute, context };
+}
+
+describe('project resource configuration', () => {
+  it('reuses system resource columns without the reference action', async () => {
+    const { context } = setup([
+      { serviceId: 'db', serviceName: '业务库', serviceType: 'D', serviceUrl: 'jdbc:mysql://db' },
+    ]);
+    render(<ProjectResourcesView context={context} />);
+    await screen.findByText('业务库');
+    for (const title of ['名称', 'URL', '资源类型', '关联时间', '分配人'])
+      expect(screen.getAllByRole('columnheader', { name: title }).length).toBeGreaterThan(0);
+    expect(screen.queryByLabelText('引入资源')).toBeNull();
+    expect(screen.queryByLabelText('引用资源')).toBeNull();
+  });
+
+  it('creates through the existing host command and refreshes workspace before hiding the action', async () => {
+    const { context, execute } = setup();
+    render(<ProjectResourcesView context={context} />);
+    fireEvent.click(await screen.findByLabelText('添加本地文件数据库'));
+    fireEvent.click(await screen.findByRole('button', { name: '确认创建' }));
+    await waitFor(() => expect(execute).toHaveBeenCalledWith('fs.refreshTree', undefined));
+    expect(execute).toHaveBeenCalledWith('locode.admin.application.createLocalDatabase', {
+      applicationId: 'app',
+      topUnit: 'tenant',
+    });
+    expect(screen.queryByLabelText('添加本地文件数据库')).toBeNull();
+    expect(screen.queryByLabelText('解除资源关联')).toBeNull();
+  });
+
+  it('recognizes an existing local database after its name has been changed', async () => {
+    const { context } = setup([{ serviceId: 'app:H2', serviceName: '重命名后的资源' }]);
+    render(<ProjectResourcesView context={context} />);
+    await screen.findByText('重命名后的资源');
+    expect(screen.queryByLabelText('添加本地文件数据库')).toBeNull();
+  });
+
+  it('keeps creation unavailable if the resource list fails to load', async () => {
+    const { context, execute } = setup();
+    execute.mockRejectedValue(new Error('资源读取失败'));
+    render(<ProjectResourcesView context={context} />);
+    expect((await screen.findByRole('alert')).textContent).toContain('资源读取失败');
+    expect(screen.queryByLabelText('添加本地文件数据库')).toBeNull();
+  });
+});

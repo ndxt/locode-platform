@@ -6,6 +6,7 @@ import {
   permissionStateTestSupport,
   refreshDataScopeOptions,
   refreshPermissionMenus,
+  refreshRoleApiPowerGrant,
 } from './permission-state';
 
 function resetState() {
@@ -21,6 +22,49 @@ function resetState() {
 
 describe('permission backend state', () => {
   beforeEach(resetState);
+
+  it('refreshes M and A grants together while preserving other roles', async () => {
+    const context = {
+      backend: { applicationId: 'app-refresh', topUnit: 'tenant-refresh', request: async () => [] },
+    } as unknown as PluginContext;
+    await permissionStateTestSupport.reloadBackend(context);
+    const state = getPermissionStateSnapshot();
+    state.setMenuRoleGrants([{ menuId: 'old', roleIds: ['reader', 'other'] }]);
+    state.setApiResources([
+      {
+        id: 'api-1',
+        group: '',
+        name: 'API',
+        method: 'GET',
+        path: '/',
+        permission: '',
+        description: '',
+      },
+    ]);
+    const request = vi.fn(async () => ({
+      roleCode: 'reader',
+      fingerprint: 'new-fp',
+      powers: [
+        { powerType: 'M', optApiId: 'new' },
+        { powerType: 'A', optApiId: 'api-1', optScopeCodes: 'own-unit' },
+      ],
+    }));
+    await refreshRoleApiPowerGrant(
+      { backend: { ...context.backend, request } } as unknown as PluginContext,
+      'reader',
+    );
+    expect(getPermissionStateSnapshot().menuRoleGrants).toEqual([
+      { menuId: 'old', roleIds: ['other'] },
+      { menuId: 'new', roleIds: ['reader'] },
+    ]);
+    expect(getPermissionStateSnapshot().apiGrants).toEqual([
+      { roleId: 'reader', apiIds: ['api-1'], fingerprint: 'new-fp' },
+    ]);
+    expect(getPermissionStateSnapshot().dataScopes[0]).toMatchObject({
+      mode: 'scopes',
+      scopeCodes: ['own-unit'],
+    });
+  });
 
   it('refreshes saved menu changes without replacing role grants or non-toolbar modules', async () => {
     let moduleRows = [
