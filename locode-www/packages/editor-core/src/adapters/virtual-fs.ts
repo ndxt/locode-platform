@@ -191,7 +191,11 @@ export interface VirtualFileSystemAdapter {
   getSyncSummary?(projectId: string): Promise<WorkspaceSyncSummary>;
   getSyncDetails?(projectId: string): Promise<WorkspaceSyncDetails>;
   flushPendingChanges?(projectId: string): Promise<WorkspaceSyncSummary>;
-  requestRemotePull?(projectId: string): Promise<WorkspaceSyncSummary>;
+  /** fresh waits for any older pull, then observes changes after this call. */
+  requestRemotePull?(
+    projectId: string,
+    options?: { fresh?: boolean },
+  ): Promise<WorkspaceSyncSummary>;
   retrySyncOperation?(projectId: string, operationId: string): Promise<void>;
   discardSyncOperation?(projectId: string, operationId: string): Promise<void>;
   listConflicts?(projectId: string): Promise<WorkspaceConflictRecord[]>;

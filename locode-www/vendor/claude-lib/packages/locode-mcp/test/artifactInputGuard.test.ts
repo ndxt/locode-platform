@@ -236,13 +236,16 @@ test('runtime validate, diff, and stage hydrate a complete page artifact from a 
 
 test('embedded runtime accepts exact .page.tsx entries with an explicit code page use case', async () => {
   const received: unknown[][] = [];
-  const tools = createLocodeArtifactRuntimeTools({
-    applicationId: 'app1',
-    validateArtifactsWithContext: async (artifacts: unknown[]) => {
-      received.push(artifacts);
-      return { ok: true, issues: [] };
-    },
-  } as never);
+  const tools = createLocodeArtifactRuntimeTools(
+    {
+      applicationId: 'app1',
+      validateArtifactsWithContext: async (artifacts: unknown[]) => {
+        received.push(artifacts);
+        return { ok: true, issues: [] };
+      },
+    } as never,
+    { allowReactPageFiles: true },
+  );
   const validate = tools.find((tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME);
   assert.ok(validate);
   const pathsSchema = validate.inputSchema.properties?.paths as
@@ -296,7 +299,7 @@ test('trusted runtime React opt-in supports short TSX paths without affecting JS
         return { ok: true, issues: [] };
       },
     } as never,
-    { trustedReactPageCodeUseCase: 'json-impractical' },
+    { allowReactPageFiles: true, trustedReactPageCodeUseCase: 'json-impractical' },
   );
   const validate = tools.find((tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME);
   assert.ok(validate);
@@ -345,13 +348,16 @@ test('trusted runtime React opt-in supports short TSX paths without affecting JS
 
 test('embedded runtime rejects ambiguous TSX paths and missing or misplaced React opt-in', async () => {
   let serviceCalls = 0;
-  const tools = createLocodeArtifactRuntimeTools({
-    applicationId: 'app1',
-    validateArtifactsWithContext: async () => {
-      serviceCalls += 1;
-      return { ok: true, issues: [] };
-    },
-  } as never);
+  const tools = createLocodeArtifactRuntimeTools(
+    {
+      applicationId: 'app1',
+      validateArtifactsWithContext: async () => {
+        serviceCalls += 1;
+        return { ok: true, issues: [] };
+      },
+    } as never,
+    { allowReactPageFiles: true },
+  );
   const validate = tools.find((tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME);
   assert.ok(validate);
   const workspace = {
@@ -612,4 +618,49 @@ test('runtime artifact paths reject a sibling root prefix', async () => {
   assert.equal(result.isError, true);
   assert.match(result.content, /outside the workspace root/);
   assert.equal(called, false);
+});
+
+test('default embedded workspace hides React file capability and rejects before any read', async () => {
+  let reads = 0;
+  let resolves = 0;
+  let calls = 0;
+  const tools = createLocodeArtifactRuntimeTools(
+    {
+      applicationId: 'app1',
+      validateArtifactsWithContext: async () => {
+        calls += 1;
+        return { ok: true };
+      },
+    } as never,
+    { trustedReactPageCodeUseCase: 'explicit-user-confirmed' },
+  );
+  const validate = tools.find((tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME)!;
+  assert.doesNotMatch(validate.description, /TSX|react-page/i);
+  assert.doesNotMatch(JSON.stringify(validate.inputSchema), /codePageUseCase|page\.tsx/);
+  const workspace = {
+    cwd: () => '/workspace',
+    resolvePath: async (path: string) => {
+      resolves += 1;
+      return path;
+    },
+    readTextWithMetadata: async () => {
+      reads += 1;
+      return { exists: true, content: '{}' };
+    },
+  };
+  for (const entry of [
+    '/workspace/a.page.tsx',
+    { path: '/workspace/a.page.json', codePageUseCase: 'json-impractical' },
+  ]) {
+    const result = await finishRuntimeTool(
+      validate,
+      { paths: ['/workspace/valid.page.json', entry] },
+      workspace,
+    );
+    assert.equal(result.isError, true);
+    assert.match(result.content, /does not support React page files/);
+  }
+  assert.equal(resolves, 0);
+  assert.equal(reads, 0);
+  assert.equal(calls, 0);
 });

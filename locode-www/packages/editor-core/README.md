@@ -85,3 +85,10 @@ IndexedDB v3 为 Outbox 和冲突提供不含正文的元数据镜像，以及�
 ## 局部 schema 修改与引用共享
 
 `patchSchemaNodeProps/Children/Events/EventMeta/Style/Logic/Columns` 沿 `treeId` 复制变化路径；未修改子树保持引用，内容相同返回原 schema。路径覆盖 body、dialogs、children、slots、props 内嵌节点及 columns 的 render/editRender。调用方应将 schema 视为不可变数据，撤销快照可共享未变化分支。节点添加、删除和移动继续使用原有算法。
+
+### 外部写入后的同步
+
+`VirtualFileSystemAdapter.requestRemotePull(projectId, { fresh: true })` 用于已经成功的
+后台提交。实现方应等待提交前在途拉取结束，再启动或加入之后发起的拉取；默认调用仍可
+合并现有请求。返回时元数据应已写入本地 VFS，并通过 `subscribeWorkspace` 通知变更。
+文件正文继续按需加载。调用方不能将仅刷新本地 `listTree` 视为远端同步完成。

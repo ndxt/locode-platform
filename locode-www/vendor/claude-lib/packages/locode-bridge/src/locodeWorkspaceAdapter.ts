@@ -51,6 +51,7 @@ export type LocodeWorkspaceAdapter = WorkspaceAdapter & {
   nodeIdForPath(path: string): Promise<string | undefined>;
   fileIdForPath(path: string): Promise<string | undefined>;
   pathForFileId(fileId: string): Promise<string | undefined>;
+  refreshAfterRemoteWrite(): Promise<void>;
   dispose(): void;
 };
 
@@ -261,6 +262,18 @@ export function createLocodeWorkspaceAdapter({
   }
 
   const adapter: LocodeWorkspaceAdapter = {
+    async refreshAfterRemoteWrite() {
+      if (disposed) throw new Error('The Locode workspace has been closed.');
+      await ensureInitialized();
+      if (!vfs.requestRemotePull) {
+        throw new Error('This workspace host does not support automatic remote synchronization.');
+      }
+      await vfs.requestRemotePull(projectId, { fresh: true });
+      if (disposed) throw new Error('The Locode workspace was closed during synchronization.');
+      // Remote adapters need not emit notifications. Invalidate explicitly before
+      // the next Read/Glob, without triggering another host refresh recursively.
+      invalidateNodeSnapshot();
+    },
     capabilities: {
       atomicWriteCas: Boolean(vfs.readFileVersioned && vfs.writeFileAtomic),
       atomicCreateDirectoryCas: vfs.capabilities?.atomicCreateDirectoryCas === true,

@@ -4,8 +4,10 @@ import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import {
   LOCODE_ID_GENERATE_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+  LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
+  LOCODE_MENU_COMMIT_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
@@ -372,4 +374,65 @@ async function finishRuntimeDictionaryTool(
   let step = await iterator.next();
   while (!step.done) step = await iterator.next();
   return step.value;
+}
+
+for (const [toolName, method] of [
+  [LOCODE_ARTIFACT_COMMIT_TOOL_NAME, 'commitStage'],
+  [LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME, 'commitFileOperationStage'],
+  [LOCODE_MENU_COMMIT_TOOL_NAME, 'commitMenuStage'],
+] as const) {
+  test(`${toolName} rejects without IO and preserves successful receipts when refresh fails`, async () => {
+    let commits = 0;
+    let refreshes = 0;
+    let permissions = 0;
+    let commitFailure = false;
+    const receipt = {
+      stageId: 'stage',
+      revision: '42',
+      status: 'completed',
+      committed: ['saved'],
+      warnings: ['original'],
+    };
+    const tool = createLocodeArtifactRuntimeTools(
+      {
+        applicationId: 'app1',
+        [method]: async () => {
+          if (commitFailure) throw new Error('backend rejected');
+          commits += 1;
+          return receipt;
+        },
+      } as never,
+      {
+        refreshWorkspace: async () => {
+          refreshes += 1;
+          throw new Error('offline');
+        },
+      },
+    ).find((candidate) => candidate.name === toolName)!;
+    const denied = await finishRuntimeDictionaryTool(tool, { stageId: 'stage' }, 'deny', () => {
+      permissions += 1;
+    });
+    assert.equal(denied.isError, true);
+    assert.equal(permissions, 1);
+    assert.equal(commits, 0);
+    assert.equal(refreshes, 0);
+    const allowed = await finishRuntimeDictionaryTool(tool, { stageId: 'stage' }, 'allow', () => {
+      permissions += 1;
+    });
+    assert.equal(allowed.isError, undefined);
+    assert.equal(commits, 1);
+    const output = JSON.parse(allowed.content);
+    assert.equal(output.revision, receipt.revision);
+    assert.deepEqual(output.committed, receipt.committed);
+    if (toolName !== LOCODE_MENU_COMMIT_TOOL_NAME) {
+      assert.equal(refreshes, 1);
+      assert.equal(output.warnings[0], 'original');
+      assert.match(output.warnings[1], /不要重复提交/);
+    }
+    commitFailure = true;
+    const failed = await finishRuntimeDictionaryTool(tool, { stageId: 'stage' }, 'allow', () => {});
+    assert.equal(failed.isError, true);
+    assert.equal(commits, 1);
+    assert.equal(refreshes, toolName !== LOCODE_MENU_COMMIT_TOOL_NAME ? 1 : 0);
+  });
 }

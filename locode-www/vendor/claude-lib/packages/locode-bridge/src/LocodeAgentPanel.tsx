@@ -108,6 +108,7 @@ import {
   type LocodeWorkspaceAdapter,
   type LocodeWorkspaceChange,
 } from './locodeWorkspaceAdapter.js';
+import { LatestWorkspaceRefresh } from './workspaceRefresh.js';
 import {
   createLocodeRuntimeHost,
   listRuntimeAttachmentHistory,
@@ -518,6 +519,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   >([]);
   const attachmentsRef = useRef<RuntimeAttachment[]>([]);
   const workspaceFilesRef = useRef<Awaited<ReturnType<LocodeWorkspaceAdapter['listFiles']>>>([]);
+  const workspaceFilesRefreshRef = useRef(new LatestWorkspaceRefresh());
   const [timelineItems, setTimelineItems] = useState<TimelineItem[]>([]);
   useEffect(
     () =>
@@ -683,6 +685,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     workspaceState && workspaceState.projectId === projectId && workspaceState.vfs === options.vfs
       ? workspaceState.adapter
       : undefined;
+  const activeWorkspaceRef = useRef(workspace);
+  activeWorkspaceRef.current = workspace;
 
   const runSavedTestCasesThroughTestCenter = useCallback(
     async (input: LocodeSavedTestCaseRunInput) => {
@@ -1088,10 +1092,21 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
             })()
           : undefined,
         refreshWorkspace: async () => {
+          await workspace.refreshAfterRemoteWrite();
+          if (
+            activeWorkspaceRef.current !== workspace ||
+            optionsRef.current.getProjectId() !== projectId
+          )
+            return;
           optionsRef.current.refreshWorkspace?.();
           await refreshWorkspaceFiles();
         },
         onConfirmedWriteSuccess: async (event) => {
+          if (
+            activeWorkspaceRef.current !== workspace ||
+            optionsRef.current.getProjectId() !== projectId
+          )
+            return;
           if (!isConfirmedDictionaryWrite(event)) return;
           const execute = pluginContextRef.current.commands?.execute;
           if (!execute) return;
@@ -1267,18 +1282,25 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
 
   async function refreshWorkspaceFiles(nextHost = hostRef.current) {
     if (!nextHost) return;
-    const files = await nextHost.workspace.listFiles();
-    const visibleFiles = files.filter((file) => !isAgentRuntimeWorkspacePath(file.path));
-    workspaceFilesRef.current = visibleFiles;
-    setWorkspaceFiles(visibleFiles);
-    await pruneCurrentWorkspaceAttachments(visibleFiles, nextHost);
-    return visibleFiles;
+    return await workspaceFilesRefreshRef.current.run(
+      () =>
+        activeWorkspaceRef.current === nextHost.workspace &&
+        optionsRef.current.getProjectId() === nextHost.projectId,
+      () => nextHost.workspace.listFiles(),
+      async (files, isCurrent) => {
+        const visibleFiles = files.filter((file) => !isAgentRuntimeWorkspacePath(file.path));
+        workspaceFilesRef.current = visibleFiles;
+        setWorkspaceFiles(visibleFiles);
+        await pruneCurrentWorkspaceAttachments(visibleFiles, nextHost, { isCurrent });
+        return visibleFiles;
+      },
+    );
   }
 
   async function pruneCurrentWorkspaceAttachments(
     files = workspaceFilesRef.current,
     nextHost = hostRef.current,
-    options: { notify?: boolean } = {},
+    options: { notify?: boolean; isCurrent?: () => boolean } = {},
   ) {
     const current = attachmentsRef.current;
     const result = await pruneMissingWorkspaceAttachments(current, files, nextHost?.workspace);
@@ -1290,6 +1312,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
             files,
             nextHost?.workspace,
           );
+    if (
+      (options.isCurrent && !options.isCurrent()) ||
+      (nextHost && activeWorkspaceRef.current !== nextHost.workspace)
+    )
+      return attachmentsRef.current;
     if (nextResult.removed.length === 0) return nextResult.attachments;
     attachmentsRef.current = nextResult.attachments;
     setAttachments(nextResult.attachments);

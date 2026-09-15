@@ -19,6 +19,76 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     vi.unstubAllGlobals();
   });
 
+  it.each([false, true])(
+    'starts a fresh pull after an older request (failed=%s) while ordinary pulls coalesce',
+    async (failOld) => {
+      const projectId = 'remote-write-barrier';
+      const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
+      let holdOldPull = false;
+      let changeCalls = 0;
+      let finishOldPull!: (value: unknown) => void;
+      let rejectOldPull!: (error: Error) => void;
+      const oldResponse = new Promise((resolve, reject) => {
+        finishOldPull = resolve;
+        rejectOldPull = reject;
+      });
+      const client = {
+        request: vi.fn(async (path: string) => {
+          if (path.endsWith('/snapshot'))
+            return {
+              applicationId: projectId,
+              mode: 'v2',
+              revision: '0',
+              minRetainedRevision: '0',
+              fileTree: { version: 1, applicationId: projectId, nodes: [] },
+              workspaceSync: {
+                protocolVersion: 2,
+                mode: 'v2',
+                revision: '0',
+                minRetainedRevision: '0',
+              },
+            };
+          if (path.includes('/changes')) {
+            changeCalls += 1;
+            if (holdOldPull && changeCalls === 1) return await oldResponse;
+            return { revision: '2', resetRequired: false, changes: [] };
+          }
+          if (path.endsWith('/contents')) return { items: [] };
+          return [];
+        }),
+      } as unknown as LocodeApiClient;
+      const adapter = new LocodeSyncedVfsAdapter({
+        applicationId: projectId,
+        client,
+        baseVfs,
+        scopeKey: projectId,
+      });
+      try {
+        await adapter.initialize(projectId);
+        holdOldPull = true;
+        changeCalls = 0;
+        const old = adapter.requestRemotePull(projectId);
+        await vi.waitFor(() => expect(changeCalls).toBe(1));
+        const joined = adapter.requestRemotePull(projectId);
+        const fresh = adapter.requestRemotePull(projectId, { fresh: true });
+        const freshJoined = adapter.requestRemotePull(projectId, { fresh: true });
+        expect(changeCalls).toBe(1);
+        const oldResult = old.catch(() => ({ revision: 'failed' }));
+        const joinedResult = joined.catch(() => ({ revision: 'failed' }));
+        if (failOld) rejectOldPull(new Error('old pull failed'));
+        else finishOldPull({ revision: '1', resetRequired: false, changes: [] });
+        expect((await oldResult).revision).toBe(failOld ? 'failed' : '1');
+        expect((await joinedResult).revision).toBe(failOld ? 'failed' : '1');
+        expect((await fresh).revision).toBe('2');
+        expect((await freshJoined).revision).toBe('2');
+        expect(changeCalls).toBe(2);
+      } finally {
+        adapter.dispose();
+        baseVfs.dispose();
+      }
+    },
+  );
+
   it('keeps hidden database AI snapshots readable without creating sync operations', async () => {
     const projectId = 'local-ai-context';
     const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });

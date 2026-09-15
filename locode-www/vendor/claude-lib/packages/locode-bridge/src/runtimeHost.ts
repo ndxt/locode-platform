@@ -546,6 +546,8 @@ export function createLocodeRuntimeToolRegistry(
       const artifactTools = createLocodeArtifactRuntimeTools(
         registryOptions.locodeArtifactService,
         {
+          // Locode's current virtual workspace stores JSON documents, not TSX sources.
+          allowReactPageFiles: false,
           refreshWorkspace: registryOptions.refreshWorkspace,
           onConfirmedWriteSuccess: registryOptions.onConfirmedWriteSuccess,
           runSavedTestCases: registryOptions.runSavedTestCases,

@@ -2042,8 +2042,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   ): Promise<WorkspaceFileSyncState | undefined> {
     return (await this.syncPersistence.getFileSyncState(projectId, fileId)) ?? undefined;
   }
-  async requestRemotePull(projectId: string): Promise<WorkspaceSyncSummary> {
+  async requestRemotePull(
+    projectId: string,
+    options?: { fresh?: boolean },
+  ): Promise<WorkspaceSyncSummary> {
+    if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
     const existing = this.workspacePullByProject.get(projectId);
+    if (existing && options?.fresh) {
+      // A commit may complete while an older request is still returning its snapshot.
+      // Only a pull started after that request can acknowledge the new write.
+      await existing.catch(() => undefined);
+      return await this.requestRemotePull(projectId);
+    }
     if (existing) return await existing;
     const generation = (this.workspacePullGenerationByProject.get(projectId) ?? 0) + 1;
     this.workspacePullGenerationByProject.set(projectId, generation);
