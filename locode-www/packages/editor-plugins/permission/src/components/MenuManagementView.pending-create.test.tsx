@@ -15,6 +15,8 @@ vi.mock('@shenbi/editor-ui', () => ({
 }));
 
 import { MenuManagementView, type BackendRequestOptions } from './MenuManagementView';
+import { PermissionGrantMatrixView } from './grant/PermissionGrantMatrixView';
+import { getPermissionStateSnapshot, permissionStateTestSupport } from './permission-state';
 
 let currentRoot: Root | undefined;
 let currentContainer: HTMLDivElement | undefined;
@@ -98,7 +100,7 @@ async function renderMenuManagementView(
   });
   await flushEffects();
   await flushEffects();
-  return { container, notifications, root };
+  return { container, notifications, root, context };
 }
 
 function clickElement(element: Element) {
@@ -160,6 +162,46 @@ function isPermissionStateBootstrapRequest(path: string): boolean {
 }
 
 describe('MenuManagementView pending menu create', () => {
+  it('shows two newly saved menus in authorization management without reloading the application', async () => {
+    const moduleRows: Record<string, unknown>[] = [];
+    const request = vi.fn(async (path: string, options?: BackendRequestOptions) => {
+      if (path === '/app/module/list/app-1') return [...moduleRows];
+      if (path === '/app/module' && options?.method === 'POST') {
+        const saved = {
+          ...(options.body as Record<string, unknown>),
+          moduleId: `saved-${moduleRows.length + 1}`,
+        };
+        moduleRows.push(saved);
+        return saved;
+      }
+      return [];
+    });
+    await permissionStateTestSupport.reloadBackend(createMenuManagementContext(request));
+    const { container, root, context } = await renderMenuManagementView(request);
+
+    for (const name of ['新增菜单一', '新增菜单二']) {
+      clickElement(findButtonByLabel(container, '新增菜单'));
+      await flushEffects();
+      expect(getPermissionStateSnapshot().menus).toHaveLength(moduleRows.length);
+      const input = findPendingInput(container);
+      setInputValue(input, name);
+      pressKey(input, 'Enter');
+      await flushEffects();
+    }
+
+    await act(async () => {
+      root.render(<PermissionGrantMatrixView context={context} />);
+    });
+    await flushEffects();
+
+    expect(container.textContent).toContain('新增菜单一');
+    expect(container.textContent).toContain('新增菜单二');
+    expect(getPermissionStateSnapshot().menus.map((menu) => menu.id)).toEqual([
+      'saved-1',
+      'saved-2',
+    ]);
+  });
+
   it('applies MCP menu focus only after the matching refresh has loaded', async () => {
     let menuListRead = 0;
     const request = vi.fn(async (path: string, options?: BackendRequestOptions) => {

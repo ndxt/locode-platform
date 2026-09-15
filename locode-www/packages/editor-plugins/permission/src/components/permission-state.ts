@@ -103,6 +103,8 @@ let storeSnapshot: PermissionStateStore = {
 const listeners = new Set<PermissionStateListener>();
 let apiResourceLoadVersion = 0;
 let backendPermissionLoadVersion = 0;
+let backendMenuLoadVersion = 0;
+let backendPermissionScopeKey = '';
 let backendPermissionLoadedKey = '';
 let backendPermissionLoadingKey = '';
 let backendPermissionLoadingPromise: Promise<void> | null = null;
@@ -204,6 +206,36 @@ interface BackendRequestOptions {
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
+}
+
+interface PermissionMenuBackendAccess {
+  applicationId?: string | undefined;
+  topUnit?: string | undefined;
+  request: (path: string, options?: BackendRequestOptions) => Promise<unknown> | undefined;
+}
+
+/** Refresh only menu resources after a successful write, preserving role and API grant edits. */
+export async function refreshPermissionMenus(backend: PermissionMenuBackendAccess): Promise<void> {
+  const applicationId = backend.applicationId?.trim();
+  const topUnit = backend.topUnit?.trim();
+  const loadKey = `${applicationId}::${topUnit}`;
+  if (!applicationId || !topUnit || backendPermissionScopeKey !== loadKey) return;
+
+  const version = ++backendMenuLoadVersion;
+  try {
+    const pending = backend.request(`/app/module/list/${encodeURIComponent(applicationId)}`, {
+      query: { topUnit, applicationId },
+    });
+    if (!pending) throw new Error('当前环境不支持后台接口请求。');
+    const payload = await pending;
+    if (version !== backendMenuLoadVersion || backendPermissionScopeKey !== loadKey) return;
+    updateSnapshot({ menus: normalizeBackendMenus(payload, applicationId) });
+  } catch (error) {
+    if (version === backendMenuLoadVersion && backendPermissionScopeKey === loadKey) {
+      backendPermissionLoadedKey = '';
+    }
+    throw error;
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -378,10 +410,6 @@ function normalizeBackendMenus(value: unknown, applicationId: string): Permissio
     roots.push(item);
   }
   return sortMenus(roots);
-}
-
-function flattenMenus(items: PermissionMenuItem[]): PermissionMenuItem[] {
-  return items.flatMap((item) => [item, ...flattenMenus(item.children ?? [])]);
 }
 
 function normalizeRoleUsers(value: unknown): PermissionUser[] {
@@ -607,6 +635,9 @@ async function loadBackendPermissionState(context: PluginContext) {
   const applicationId = context.backend?.applicationId?.trim();
   const topUnit = context.backend?.topUnit?.trim();
   if (!request || !applicationId || !topUnit) {
+    ++backendPermissionLoadVersion;
+    ++backendMenuLoadVersion;
+    backendPermissionScopeKey = '';
     backendPermissionLoadedKey = '';
     backendPermissionLoadingKey = '';
     backendPermissionLoadingPromise = null;
@@ -632,6 +663,9 @@ async function loadBackendPermissionState(context: PluginContext) {
   }
 
   const version = ++backendPermissionLoadVersion;
+  const menuVersion = ++backendMenuLoadVersion;
+  backendPermissionScopeKey = loadKey;
+  backendPermissionLoadedKey = '';
   backendPermissionLoadingKey = loadKey;
   backendPermissionLoadingPromise = (async () => {
     const [rolePayload, menuPayload, allUsersPayload] = await Promise.all([
@@ -741,7 +775,7 @@ async function loadBackendPermissionState(context: PluginContext) {
     updateSnapshot({
       roles: rolesWithUsers,
       users: [...usersById.values()],
-      menus,
+      ...(menuVersion === backendMenuLoadVersion ? { menus } : {}),
       menuRoleGrants,
       apiGrants,
       dataScopes,

@@ -8,15 +8,16 @@ import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.session.SessionDataUtils;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.util.concurrent.TimeUnit;
+import java.util.Collections;
 
 /**
  * 基于 Redis 的请求速率限制过滤器
  * <p>
- * 通过 Redis 的 INCR + EXPIRE 实现固定窗口限流。
+ * 通过 Redis Lua 原子执行 INCR + EXPIRE，实现固定窗口限流并修复无过期时间的计数。
  * 支持按用户和 IP 进行限制，对不同接口配置不同阈值：
  * - 默认接口：defaultLimit 次/分钟
  * - 登录接口：loginLimit 次/分钟
@@ -26,6 +27,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static final String KEY_PREFIX = "rate_limit:";
     private static final int WINDOW_SECONDS = 60;
+    private static final DefaultRedisScript<Long> INCREMENT_SCRIPT = new DefaultRedisScript<>("""
+            local count = redis.call('INCR', KEYS[1])
+            if redis.call('TTL', KEYS[1]) < 0 then
+                redis.call('EXPIRE', KEYS[1], ARGV[1])
+            end
+            return count
+            """, Long.class);
 
     private final int defaultLimit;
     private final int loginLimit;
@@ -55,10 +63,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         int limit = resolveLimit(path);
 
         String key = KEY_PREFIX + identity + ":" + path;
-        Long count = redisTemplate.opsForValue().increment(key);
-        if (count != null && count == 1) {
-            redisTemplate.expire(key, WINDOW_SECONDS, TimeUnit.SECONDS);
-        }
+        Long count = redisTemplate.execute(INCREMENT_SCRIPT,
+                Collections.singletonList(key), String.valueOf(WINDOW_SECONDS));
 
         if (count != null && count > limit) {
             response.setStatus(429);

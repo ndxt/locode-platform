@@ -5,6 +5,7 @@ import {
   invalidateDataScopeOptions,
   permissionStateTestSupport,
   refreshDataScopeOptions,
+  refreshPermissionMenus,
 } from './permission-state';
 
 function resetState() {
@@ -20,6 +21,93 @@ function resetState() {
 
 describe('permission backend state', () => {
   beforeEach(resetState);
+
+  it('refreshes saved menu changes without replacing role grants or non-toolbar modules', async () => {
+    let moduleRows = [
+      { moduleId: 'files', moduleName: '文件目录', isInToolbar: 'F' },
+      { moduleId: 'existing', moduleName: '原菜单', isInToolbar: 'T' },
+    ];
+    const request = vi.fn(async (path: string) =>
+      path === '/app/module/list/app-menu' ? moduleRows : [],
+    );
+    const backend = { applicationId: 'app-menu', topUnit: 'tenant-menu', request };
+    await permissionStateTestSupport.reloadBackend({ backend } as unknown as PluginContext);
+    const state = getPermissionStateSnapshot();
+    const grants = [{ roleId: 'reader', apiIds: ['api-1'], fingerprint: 'fp' }];
+    state.setApiGrants(grants);
+    state.setMenuRoleGrants([{ menuId: 'existing', roleIds: ['reader'] }]);
+
+    moduleRows = [
+      moduleRows[0]!,
+      { moduleId: 'created', moduleName: '新增菜单', isInToolbar: 'T' },
+    ];
+    await refreshPermissionMenus(backend);
+
+    expect(getPermissionStateSnapshot().menus.map((menu) => menu.id)).toEqual(['files', 'created']);
+    expect(getPermissionStateSnapshot().menus[0]?.visible).toBe(false);
+    expect(getPermissionStateSnapshot().apiGrants).toBe(grants);
+    expect(getPermissionStateSnapshot().menuRoleGrants).toEqual([
+      { menuId: 'existing', roleIds: ['reader'] },
+    ]);
+  });
+
+  it('keeps newly refreshed menus when an earlier permission bootstrap completes later', async () => {
+    let finishUsers!: (rows: unknown[]) => void;
+    let moduleRows: unknown[] = [];
+    const request = vi.fn(async (path: string) => {
+      if (path === '/sys/user')
+        return new Promise<unknown[]>((resolve) => {
+          finishUsers = resolve;
+        });
+      if (path === '/app/module/list/app-pending') return moduleRows;
+      return [];
+    });
+    const backend = { applicationId: 'app-pending', topUnit: 'tenant-pending', request };
+    const loading = permissionStateTestSupport.reloadBackend({
+      backend,
+    } as unknown as PluginContext);
+    moduleRows = [{ moduleId: 'created', moduleName: '新增菜单', isInToolbar: 'T' }];
+    await refreshPermissionMenus(backend);
+    finishUsers([]);
+    await loading;
+
+    expect(getPermissionStateSnapshot().menus.map((menu) => menu.id)).toEqual(['created']);
+  });
+
+  it('ignores older menu refreshes and responses from a previous tenant', async () => {
+    const backend = {
+      applicationId: 'app-race',
+      topUnit: 'tenant-old',
+      request: vi.fn(async () => []),
+    };
+    await permissionStateTestSupport.reloadBackend({ backend } as unknown as PluginContext);
+    let finishOld!: (rows: unknown[]) => void;
+    const oldRequest = {
+      ...backend,
+      request: () =>
+        new Promise<unknown[]>((resolve) => {
+          finishOld = resolve;
+        }),
+    };
+    const oldRefresh = refreshPermissionMenus(oldRequest);
+    await refreshPermissionMenus({ ...backend, request: async () => [{ moduleId: 'latest' }] });
+    finishOld([{ moduleId: 'outdated' }]);
+    await oldRefresh;
+    expect(getPermissionStateSnapshot().menus.map((menu) => menu.id)).toEqual(['latest']);
+
+    const previousTenantRefresh = refreshPermissionMenus(oldRequest);
+    const nextBackend = { ...backend, topUnit: 'tenant-next', request: async () => [] };
+    await permissionStateTestSupport.reloadBackend({
+      backend: nextBackend,
+    } as unknown as PluginContext);
+    finishOld([{ moduleId: 'previous-tenant' }]);
+    await previousTenantRefresh;
+    await refreshPermissionMenus({
+      ...backend,
+      request: async () => [{ moduleId: 'previous-tenant' }],
+    });
+    expect(getPermissionStateSnapshot().menus).toEqual([]);
+  });
 
   it('normalizes scope codes into the three data scope modes', () => {
     const state = permissionStateTestSupport.normalizeRoleApiPowerState(

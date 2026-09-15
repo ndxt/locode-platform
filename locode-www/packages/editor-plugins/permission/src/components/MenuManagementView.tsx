@@ -49,7 +49,7 @@ import type {
   PermissionUser,
 } from '../types';
 import { findPermissionMenu, flattenPermissionMenus } from './permission-menu-tree-utils';
-import { usePermissionState } from './permission-state';
+import { refreshPermissionMenus, usePermissionState } from './permission-state';
 import { ResizableSplitPane } from '@shenbi/editor-ui';
 
 const ROOT_PARENT_ID = '__root__';
@@ -1403,6 +1403,7 @@ export async function syncGeneratedPermissionMenus(
   }
 
   const grantedMenuIds: string[] = [];
+  await refreshPermissionMenus(backendAccess);
   if (grantByMenuId.size > 0 && topUnit) {
     const manageableRoleCodes = await loadBackendManageableRoleCodes(
       backendAccess,
@@ -1983,6 +1984,11 @@ export function MenuManagementView({
       nextMenuRoleGrants: PermissionMenuRoleGrant[] = menuRoleGrants,
     ) => {
       if (menuDataSource === 'backend') {
+        try {
+          await refreshPermissionMenus(backendAccess);
+        } catch (error) {
+          notifyWarning(`菜单已保存，但刷新授权菜单失败：${getBackendErrorMessage(error)}`);
+        }
         return true;
       }
       if (!fileId) {
@@ -2013,6 +2019,7 @@ export function MenuManagementView({
       }
     },
     [
+      backendAccess,
       fileId,
       fileName,
       menuFileDocument,
