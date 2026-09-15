@@ -56,3 +56,4 @@ xuanc
 .idea/
 .pnpm-store/
 ~$*.*
+.DS_Store
