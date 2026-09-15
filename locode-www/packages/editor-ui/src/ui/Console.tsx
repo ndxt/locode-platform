@@ -79,7 +79,6 @@ export function Console({
   return (
     <div
       className={`w-full h-full bg-bg-panel border-t border-border-ide flex flex-col shrink-0 ${isMaximized ? 'fixed inset-0 z-[100] border-t-0 shadow-2xl' : ''}`}
-      style={{zIndex: 10000}}
     >
       <div className="h-9 px-4 border-b border-border-ide flex items-center justify-between shrink-0">
         <div className="flex gap-4 h-full min-w-0">
