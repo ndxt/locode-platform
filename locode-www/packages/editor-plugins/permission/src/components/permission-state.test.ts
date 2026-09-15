@@ -7,6 +7,7 @@ import {
   refreshDataScopeOptions,
   refreshPermissionMenus,
   refreshRoleApiPowerGrant,
+  refreshPermissionRoleEditor,
 } from './permission-state';
 
 function resetState() {
@@ -22,6 +23,43 @@ function resetState() {
 
 describe('permission backend state', () => {
   beforeEach(resetState);
+
+  it('rereads the role fingerprint and inventory after business changes despite a cached bootstrap', async () => {
+    let revision = 'before';
+    const request = vi.fn(async (path: string) => {
+      if (path === '/sys/power/topUnitRole/tenant-editor')
+        return [{ roleCode: 'reader', roleName: '读者' }];
+      if (path === '/app/module/list/app-editor')
+        return [{ moduleId: revision, moduleName: revision }];
+      if (path === '/dde/info/application/app-editor/permissions')
+        return [{ optApiId: 'api-1', moduleId: revision }];
+      if (path === '/app/workspace/app-editor/snapshot') return { fileTree: { nodes: [] } };
+      if (path === '/sys/power/rolePower/reader/application/app-editor')
+        return {
+          fingerprint: revision,
+          powers: [
+            { powerType: 'M', optApiId: revision },
+            { powerType: 'A', optApiId: 'api-1', optScopeCodes: 'own-unit' },
+          ],
+        };
+      return [];
+    });
+    const context = {
+      backend: { applicationId: 'app-editor', topUnit: 'tenant-editor', request },
+    } as unknown as PluginContext;
+    await permissionStateTestSupport.reloadBackend(context);
+    expect(getPermissionStateSnapshot().apiGrants[0]?.fingerprint).toBe('before');
+    revision = 'after';
+    await refreshPermissionRoleEditor(context, 'reader');
+    const snapshot = getPermissionStateSnapshot();
+    expect(snapshot.apiGrants).toEqual([
+      { roleId: 'reader', apiIds: ['api-1'], fingerprint: 'after' },
+    ]);
+    expect(snapshot.menus[0]?.id).toBe('after');
+    expect(snapshot.apiResources[0]?.moduleId).toBe('after');
+    expect(snapshot.menuRoleGrants).toEqual([{ menuId: 'after', roleIds: ['reader'] }]);
+    expect(snapshot.dataScopes[0]?.scopeCodes).toEqual(['own-unit']);
+  });
 
   it('refreshes M and A grants together while preserving other roles', async () => {
     const context = {

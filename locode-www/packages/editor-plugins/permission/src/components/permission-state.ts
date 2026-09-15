@@ -656,6 +656,30 @@ export async function refreshRoleApiPowerGrant(
   });
 }
 
+/** 进入角色权限编辑器时同时回读目录、业务和授权，避免沿用上次打开时的版本。 */
+export async function refreshPermissionRoleEditor(context: PluginContext, roleCode: string) {
+  const scopeKey = `${context.backend?.applicationId?.trim()}::${context.backend?.topUnit?.trim()}`;
+  // 先等待首次权限加载结束，防止它的旧快照稍后覆盖本次回读结果。
+  await loadBackendPermissionState(context);
+  const backend = context.backend;
+  if (!backend?.request || !backend.applicationId || !backend.topUnit) {
+    throw new Error('当前环境缺少项目或租户信息，无法刷新角色权限。');
+  }
+  if (scopeKey !== backendPermissionScopeKey)
+    throw new Error('当前项目已切换，请重新读取角色权限。');
+  await Promise.all([
+    refreshPermissionApiResources(context),
+    refreshPermissionMenus({ ...backend, request: backend.request }),
+    refreshDataScopeOptions(context, true).catch(() => undefined),
+  ]);
+  if (scopeKey !== backendPermissionScopeKey)
+    throw new Error('当前项目已切换，请重新读取角色权限。');
+  if (!storeSnapshot.apiResourcesLoaded) {
+    throw new Error('接口清单尚未完整加载，请刷新后重试。');
+  }
+  await refreshRoleApiPowerGrant(context, roleCode);
+}
+
 async function loadBackendPermissionState(context: PluginContext) {
   const request = context.backend?.request;
   const applicationId = context.backend?.applicationId?.trim();

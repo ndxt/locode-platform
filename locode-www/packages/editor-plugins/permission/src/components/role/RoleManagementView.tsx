@@ -335,6 +335,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
                   children: selectedRole ? (
                     <RoleApiDataPermissionTab
                       context={context}
+                      active={activeTab === 'api-data'}
                       role={selectedRole}
                       menus={menus}
                       menuRoleGrants={menuRoleGrants}
