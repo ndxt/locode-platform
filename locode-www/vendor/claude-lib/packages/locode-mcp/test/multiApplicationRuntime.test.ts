@@ -187,6 +187,19 @@ test('a verified application remains usable when a later directory refresh fails
         });
       }
       if (parsed.pathname.endsWith('/app/module/list/app-a')) return jsonResponse([]);
+      if (parsed.pathname.endsWith('/app/workspace/app-a/snapshot')) {
+        return jsonResponse({
+          mode: 'v2',
+          revision: '0',
+          fileTree: {
+            version: 1,
+            applicationId: 'app-a',
+            updatedAt: '',
+            nodes: [],
+            tombstones: [],
+          },
+        });
+      }
       return jsonResponse({});
     },
   });

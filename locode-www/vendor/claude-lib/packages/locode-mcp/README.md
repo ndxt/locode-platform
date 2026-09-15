@@ -207,5 +207,20 @@ selected business module and new unclassified APIs use the application's common 
 an explicit business module for variables, roles, organizations and stages. Context inventory queries
 are application-wide. No `_files` or `_flow` modules are created or used as file containers.
 
+Markdown files use `source` with `docType: requirement` or `docType: plan`. New Markdown defaults
+to `requirement`; updating an existing file without `docType` preserves its stored type, including
+when context inventory is unavailable. Copy and rename retain the text and document type. JSON
+documents continue to use `content`; this does not add Markdown support to `localFiles`.
+
+Artifact, file, menu and application-map commits invalidate application context, including completed
+stage replays and uncertain responses. Concurrent context loads from an older generation cannot
+restore stale inventory. A replay returns the saved receipt without new writes or menu-map binding.
+Retries retain their original prepared request and backend idempotency identifiers.
+
+Validation and staging report `LOCODE_LEGACY_INTERNAL_MODULE` for the current application's retired
+`_files`/`_flow` ownership, including an existing API's inherited module. Choose a real business module
+explicitly (or the application's common module for a general API); the service never silently changes
+permission ownership. Validation without an application does not guess module identity from a suffix.
+
 Test statistics are patched per target through `/app/document/test-stats/{applicationId}/{targetId}`;
 the backend merges the target under a lock on the application singleton, preserving other targets.

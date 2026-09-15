@@ -1,7 +1,13 @@
-import { generateOntologyTransitionDraft, type OntologyTransitionInput } from './ontologyTransitionDraft.js';
+import {
+  generateOntologyTransitionDraft,
+  type OntologyTransitionInput,
+} from './ontologyTransitionDraft.js';
 import { generateOntologyApprovalDraft } from './ontologyApprovalDraft.js';
 import { generateOntologyQueryDraft, generateOntologyQueryApiDraft } from './ontologyQueryDraft.js';
-import { selectOntologyGenerationCandidates, type OntologyGenerationCandidate } from './ontologyCandidateSelection.js';
+import {
+  selectOntologyGenerationCandidates,
+  type OntologyGenerationCandidate,
+} from './ontologyCandidateSelection.js';
 import {
   validateGatewayApiStaticDocument,
   validatePageStaticDocument,
@@ -358,7 +364,11 @@ export class LocodeArtifactService {
   private readonly mcpActivityReportedIds = new Set<string>();
   private mcpActivityOutboxTimer?: ReturnType<typeof setTimeout>;
   private applicationContextCache?: { expiresAt: number; value: LocodeApplicationContext };
-  private applicationContextPromise?: Promise<LocodeApplicationContext>;
+  private applicationContextGeneration = 0;
+  private applicationContextPromise?: {
+    generation: number;
+    promise: Promise<LocodeApplicationContext>;
+  };
 
   constructor(private readonly options: LocodeArtifactServiceOptions) {
     this.client = options.client ?? new LocodeBackendClient(options);
@@ -437,15 +447,31 @@ export class LocodeArtifactService {
     if (this.applicationContextCache && this.applicationContextCache.expiresAt > Date.now()) {
       return this.applicationContextCache.value;
     }
-    if (this.applicationContextPromise) return await this.applicationContextPromise;
-    this.applicationContextPromise = this.loadApplicationContext();
+    const pending = this.applicationContextPromise ?? {
+      generation: this.applicationContextGeneration,
+      promise: this.loadApplicationContext(),
+    };
+    const generation = pending.generation;
+    this.applicationContextPromise = pending;
+    let value: LocodeApplicationContext;
     try {
-      const value = await this.applicationContextPromise;
-      this.applicationContextCache = { expiresAt: Date.now() + 30_000, value };
-      return value;
+      value = await pending.promise;
+    } catch (error) {
+      if (generation !== this.applicationContextGeneration) return await this.getContext();
+      throw error;
     } finally {
-      this.applicationContextPromise = undefined;
+      if (this.applicationContextPromise === pending) this.applicationContextPromise = undefined;
     }
+    if (generation !== this.applicationContextGeneration) return await this.getContext();
+    this.applicationContextCache = { expiresAt: Date.now() + 30_000, value };
+    return value;
+  }
+
+  private invalidateApplicationContext(): void {
+    this.applicationContextGeneration += 1;
+    this.applicationContextCache = undefined;
+    // Do not let a context load started before a write repopulate the new cache.
+    this.applicationContextPromise = undefined;
   }
 
   // ---- Ontology（本体层只读工具，M3-003；全部只读已发布版本或草稿诊断，不产生副作用）----
@@ -456,7 +482,10 @@ export class LocodeArtifactService {
   }
 
   /** Developer-only reviewed design input. Does not grant runtime action permissions. */
-  async listOntologyCandidates(moduleId: string, options: { offset?: number; limit?: number } = {}): Promise<unknown> {
+  async listOntologyCandidates(
+    moduleId: string,
+    options: { offset?: number; limit?: number } = {},
+  ): Promise<unknown> {
     return await this.client.request(
       `/app/ontology/candidates/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}`,
       { query: options },
@@ -475,27 +504,42 @@ export class LocodeArtifactService {
     options: Parameters<typeof generateOntologyTransitionDraft>[1],
     candidateIds: string[] = [],
   ) {
-    return this.generateReviewedOntology(moduleId, candidateIds,
-      input => generateOntologyTransitionDraft(input, options));
+    return this.generateReviewedOntology(moduleId, candidateIds, (input) =>
+      generateOntologyTransitionDraft(input, options),
+    );
   }
 
-  async generateReviewedOntologyApproval(moduleId: string,
-    options: Parameters<typeof generateOntologyApprovalDraft>[1], candidateIds: string[] = []) {
-    return this.generateReviewedOntology(moduleId, candidateIds,
-      input => generateOntologyApprovalDraft(input, options));
+  async generateReviewedOntologyApproval(
+    moduleId: string,
+    options: Parameters<typeof generateOntologyApprovalDraft>[1],
+    candidateIds: string[] = [],
+  ) {
+    return this.generateReviewedOntology(moduleId, candidateIds, (input) =>
+      generateOntologyApprovalDraft(input, options),
+    );
   }
 
-  async generateReviewedOntologyQuery(moduleId: string,
-    options: Parameters<typeof generateOntologyQueryDraft>[1]) {
-    return this.generateReviewedOntology(moduleId, [],
-      input => options.api ? generateOntologyQueryApiDraft(input, { ...options, ...options.api })
-        : generateOntologyQueryDraft(input, options));
+  async generateReviewedOntologyQuery(
+    moduleId: string,
+    options: Parameters<typeof generateOntologyQueryDraft>[1],
+  ) {
+    return this.generateReviewedOntology(moduleId, [], (input) =>
+      options.api
+        ? generateOntologyQueryApiDraft(input, { ...options, ...options.api })
+        : generateOntologyQueryDraft(input, options),
+    );
   }
 
-  private async generateReviewedOntology<T extends object>(moduleId: string, candidateIds: string[],
-    generate: (input: OntologyTransitionInput) => T) {
-    if (candidateIds.length > 20 || new Set(candidateIds).size !== candidateIds.length ||
-        candidateIds.some(id => !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(id)))
+  private async generateReviewedOntology<T extends object>(
+    moduleId: string,
+    candidateIds: string[],
+    generate: (input: OntologyTransitionInput) => T,
+  ) {
+    if (
+      candidateIds.length > 20 ||
+      new Set(candidateIds).size !== candidateIds.length ||
+      candidateIds.some((id) => !/^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/.test(id))
+    )
       throw new Error('Select at most 20 distinct valid candidate IDs');
     const raw = await this.getOntologyGenerationContext(moduleId);
     if (!raw || typeof raw !== 'object') throw new Error('Missing reviewed design context');
@@ -504,37 +548,56 @@ export class LocodeArtifactService {
       'x-design-review'?: { status?: string; reviewId?: string; contentHash?: string };
     };
     const review = definition?.['x-design-review'];
-    if (context.kind !== 'reviewed-design-generation-context' || context.runnable !== false ||
-        review?.status !== 'approved' || !review.reviewId || !review.contentHash ||
-        context.contentHash !== review.contentHash) {
+    if (
+      context.kind !== 'reviewed-design-generation-context' ||
+      context.runnable !== false ||
+      review?.status !== 'approved' ||
+      !review.reviewId ||
+      !review.contentHash ||
+      context.contentHash !== review.contentHash
+    ) {
       throw new Error('Current design approval is required before generating a transition');
     }
-    const candidates = await Promise.all(candidateIds.map(async id =>
-      await this.client.request(
-        `/app/ontology/candidates/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}/${encodeURIComponent(id)}`,
-      ) as OntologyGenerationCandidate));
+    const candidates = await Promise.all(
+      candidateIds.map(
+        async (id) =>
+          (await this.client.request(
+            `/app/ontology/candidates/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}/${encodeURIComponent(id)}`,
+          )) as OntologyGenerationCandidate,
+      ),
+    );
     if (candidates.some((candidate, i) => !candidate || candidate.candidateId !== candidateIds[i]))
       throw new Error('Candidate response identity does not match the requested selection');
     const selection = selectOntologyGenerationCandidates(definition, candidates);
     const fragment = generate(selection.input);
     // These reads are not an atomic snapshot. Reject changes observed during generation;
     // publication must independently revalidate these receipts and storage bindings.
-    const latest = await this.getOntologyGenerationContext(moduleId) as Record<string, any>;
-    const revisionKey = (value: unknown) => JSON.stringify(
-      Object.entries((value ?? {}) as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)),
-    );
-    if (latest?.contentHash !== context.contentHash ||
-        latest?.definition?.['x-design-review']?.reviewId !== review.reviewId ||
-        latest?.definition?.['x-design-review']?.status !== 'approved' ||
-        revisionKey(latest?.draftRevisions) !== revisionKey(context.draftRevisions)) {
+    const latest = (await this.getOntologyGenerationContext(moduleId)) as Record<string, any>;
+    const revisionKey = (value: unknown) =>
+      JSON.stringify(
+        Object.entries((value ?? {}) as Record<string, unknown>).sort(([a], [b]) =>
+          a.localeCompare(b),
+        ),
+      );
+    if (
+      latest?.contentHash !== context.contentHash ||
+      latest?.definition?.['x-design-review']?.reviewId !== review.reviewId ||
+      latest?.definition?.['x-design-review']?.status !== 'approved' ||
+      revisionKey(latest?.draftRevisions) !== revisionKey(context.draftRevisions)
+    ) {
       throw new Error('Design changed during generation; reload and regenerate');
     }
     for (const evidence of selection.candidateEvidence) {
-      const current = await this.client.request(
+      const current = (await this.client.request(
         `/app/ontology/candidates/${encodeURIComponent(this.applicationId)}/${encodeURIComponent(moduleId)}/${encodeURIComponent(evidence.candidateId)}`,
-      ) as OntologyGenerationCandidate;
-      if (!current || current.candidateId !== evidence.candidateId || current.revision !== evidence.revision ||
-          current.contentHash !== evidence.contentHash || current.status !== 'accepted') {
+      )) as OntologyGenerationCandidate;
+      if (
+        !current ||
+        current.candidateId !== evidence.candidateId ||
+        current.revision !== evidence.revision ||
+        current.contentHash !== evidence.contentHash ||
+        current.status !== 'accepted'
+      ) {
         throw new Error('Candidate changed during generation; reload and regenerate');
       }
     }
@@ -988,88 +1051,90 @@ export class LocodeArtifactService {
   }
 
   async commitApplicationMapStage(stageId: string): Promise<LocodeApplicationMapCommitResult> {
-    return await this.stageRepository.withLease(stageId, async () => {
-      const stage = await this.stageRepository.get<
-        StagedApplicationMapProposal,
-        LocodeApplicationMapCommitResult
-      >(stageId);
-      if (
-        !stage ||
-        stage.kind !== 'application-map' ||
-        stage.applicationId !== this.applicationId ||
-        stage.authContextHash !== this.stageAuthContextHash
-      ) {
-        throw new Error(`Unknown or expired Locode application map stage: ${stageId}`);
-      }
-      if (stage.state === 'completed' && stage.result) {
-        await this.clearCommittedApplicationMapPlan(stageId, stage.payload.draft);
-        return { ...stage.result, replayed: true };
-      }
-      stage.state = 'running';
-      stage.error = undefined;
-      stage.updatedAt = new Date().toISOString();
-      await this.stageRepository.update(stage);
-      try {
-        const current = await this.readApplicationMapState();
-        if (current.revision !== stage.payload.expectedRevision) {
-          throw new Error(
-            `APPLICATION_MAP_STAGE_STALE: revision ${stage.payload.expectedRevision} -> ${current.revision}`,
-          );
+    return await this.stageRepository
+      .withLease(stageId, async () => {
+        const stage = await this.stageRepository.get<
+          StagedApplicationMapProposal,
+          LocodeApplicationMapCommitResult
+        >(stageId);
+        if (
+          !stage ||
+          stage.kind !== 'application-map' ||
+          stage.applicationId !== this.applicationId ||
+          stage.authContextHash !== this.stageAuthContextHash
+        ) {
+          throw new Error(`Unknown or expired Locode application map stage: ${stageId}`);
         }
-        if (current.schemaVersion !== stage.payload.schemaVersion) {
-          throw new Error(
-            `APPLICATION_MAP_STAGE_SCHEMA_STALE: v${stage.payload.schemaVersion} -> v${current.schemaVersion}`,
-          );
+        if (stage.state === 'completed' && stage.result) {
+          await this.clearCommittedApplicationMapPlan(stageId, stage.payload.draft);
+          return { ...stage.result, replayed: true };
         }
-        const next = await this.client.request<ApplicationMapState>(
-          `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
-          {
-            method: 'PUT',
-            body: {
-              expectedRevision: stage.payload.expectedRevision,
-              schemaVersion: stage.payload.schemaVersion,
-              draft: stage.payload.draft,
+        stage.state = 'running';
+        stage.error = undefined;
+        stage.updatedAt = new Date().toISOString();
+        await this.stageRepository.update(stage);
+        try {
+          const current = await this.readApplicationMapState();
+          if (current.revision !== stage.payload.expectedRevision) {
+            throw new Error(
+              `APPLICATION_MAP_STAGE_STALE: revision ${stage.payload.expectedRevision} -> ${current.revision}`,
+            );
+          }
+          if (current.schemaVersion !== stage.payload.schemaVersion) {
+            throw new Error(
+              `APPLICATION_MAP_STAGE_SCHEMA_STALE: v${stage.payload.schemaVersion} -> v${current.schemaVersion}`,
+            );
+          }
+          const next = await this.client.request<ApplicationMapState>(
+            `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
+            {
+              method: 'PUT',
+              body: {
+                expectedRevision: stage.payload.expectedRevision,
+                schemaVersion: stage.payload.schemaVersion,
+                draft: stage.payload.draft,
+              },
             },
-          },
-        );
-        const stateValidation = validateApplicationMapState(next);
-        if (!stateValidation.ok) {
-          throw new Error(
-            `Backend returned an invalid application map: ${stateValidation.issues
-              .map((issue) => issue.message)
-              .join('; ')}`,
           );
+          const stateValidation = validateApplicationMapState(next);
+          if (!stateValidation.ok) {
+            throw new Error(
+              `Backend returned an invalid application map: ${stateValidation.issues
+                .map((issue) => issue.message)
+                .join('; ')}`,
+            );
+          }
+          const result: LocodeApplicationMapCommitResult = {
+            stageId,
+            status: 'completed',
+            replayed: false,
+            expiresAt: stage.expiresAt,
+            state: next,
+            diff: diffApplicationMapGraphsVersioned(current.draft, next.draft),
+          };
+          stage.steps[0] = {
+            id: 'application-map-draft',
+            state: 'completed',
+            result: { revision: next.revision },
+            completedAt: new Date().toISOString(),
+          };
+          stage.state = 'completed';
+          stage.result = result;
+          stage.updatedAt = new Date().toISOString();
+          await this.stageRepository.update(stage);
+          await this.clearCommittedApplicationMapPlan(stageId, stage.payload.draft);
+          this.invalidateApplicationContext();
+          await this.writeMcpApplicationMapChange(next.revision);
+          return result;
+        } catch (error) {
+          stage.state = 'failed';
+          stage.error = error instanceof Error ? error.message : String(error);
+          stage.updatedAt = new Date().toISOString();
+          await this.stageRepository.update(stage);
+          throw error;
         }
-        const result: LocodeApplicationMapCommitResult = {
-          stageId,
-          status: 'completed',
-          replayed: false,
-          expiresAt: stage.expiresAt,
-          state: next,
-          diff: diffApplicationMapGraphsVersioned(current.draft, next.draft),
-        };
-        stage.steps[0] = {
-          id: 'application-map-draft',
-          state: 'completed',
-          result: { revision: next.revision },
-          completedAt: new Date().toISOString(),
-        };
-        stage.state = 'completed';
-        stage.result = result;
-        stage.updatedAt = new Date().toISOString();
-        await this.stageRepository.update(stage);
-        await this.clearCommittedApplicationMapPlan(stageId, stage.payload.draft);
-        this.applicationContextCache = undefined;
-        await this.writeMcpApplicationMapChange(next.revision);
-        return result;
-      } catch (error) {
-        stage.state = 'failed';
-        stage.error = error instanceof Error ? error.message : String(error);
-        stage.updatedAt = new Date().toISOString();
-        await this.stageRepository.update(stage);
-        throw error;
-      }
-    });
+      })
+      .finally(() => this.invalidateApplicationContext());
   }
 
   async readFile(input: {
@@ -1088,6 +1153,7 @@ export class LocodeArtifactService {
       const draft = result.items[0]?.draft;
       if (!draft || result.items[0]?.status !== 'ok') throw new Error('Document not found.');
       ref.raw = { ...ref.raw, ...draft };
+      ref.fileType = documentArtifactType(firstString(draft, ['docType'])) ?? ref.fileType;
       return ref.fileType === 'md'
         ? { ref, source: String(draft.docContent ?? '') }
         : {
@@ -1119,6 +1185,7 @@ export class LocodeArtifactService {
     }
     if (ref.fileType === 'api') {
       const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+      ref.moduleId = firstString(isRecord(draft) ? draft : undefined, ['moduleId']) ?? ref.moduleId;
       return {
         ref,
         content: backendDraftToGatewayDocument(draft, {
@@ -1129,6 +1196,7 @@ export class LocodeArtifactService {
     }
     const draft = await this.client.request<unknown>(`/flow/define/draft/${ref.fileId}`);
     const raw = isRecord(draft) ? draft : {};
+    ref.moduleId = firstString(raw, ['moduleId']) ?? ref.moduleId;
     return {
       ref,
       content: backendFormatToFlowDocument(
@@ -1169,10 +1237,114 @@ export class LocodeArtifactService {
     return results.filter((ref): ref is LocodeArtifactRef => Boolean(ref));
   }
 
+  private resolveArtifactModule(
+    artifact: LocodeArtifactInput,
+    existing?: LocodeArtifactRef,
+  ): string | undefined {
+    if (artifact.fileType !== 'api' && artifact.fileType !== 'flow') return undefined;
+    return (
+      normalizeString(artifact.moduleId) ??
+      firstString(
+        parseOptionalJsonObject(
+          artifact.fileType === 'api' ? artifact.content?.meta : artifact.content?.attrs,
+        ),
+        ['moduleId'],
+      ) ??
+      existing?.moduleId ??
+      (artifact.fileType === 'api' ? `${this.applicationId}_common` : undefined)
+    );
+  }
+
+  private async validateExistingArtifactModules(
+    artifacts: LocodeArtifactInput[],
+  ): Promise<LocodeArtifactValidationIssue[]> {
+    const candidates = artifacts.flatMap((artifact, index) => {
+      if (artifact.fileType !== 'api' && artifact.fileType !== 'flow') return [];
+      const explicit =
+        normalizeString(artifact.moduleId) ??
+        firstString(
+          parseOptionalJsonObject(
+            artifact.fileType === 'api' ? artifact.content?.meta : artifact.content?.attrs,
+          ),
+          ['moduleId'],
+        );
+      const fileId = normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact);
+      return !explicit && fileId ? [{ artifact, index, fileId }] : [];
+    });
+    if (!candidates.length || this.applicationId === '__validation__') return [];
+    const context = await this.getContext().catch(() => undefined);
+    return (
+      await Promise.all(
+        candidates.map(async ({ artifact, index, fileId }) => {
+          const existing = context?.artifacts.find((item) => item.fileId === fileId);
+          if (context) return this.validateArtifactModule(artifact, index, existing);
+          const endpoint = artifact.fileType === 'api' ? '/dde/info/draft/' : '/flow/define/draft/';
+          const draft = await this.client
+            .request<unknown>(`${endpoint}${encodeURIComponent(fileId)}`)
+            .catch((error: unknown) => {
+              // A caller may supply the ID of a new draft. Only an explicit absence is safe
+              // to treat as new; authorization and transport failures cannot prove that.
+              if (error instanceof LocodeBackendError && error.status === 404) return undefined;
+              throw error;
+            });
+          const issue = this.legacyModuleIssue(
+            artifact.fileType,
+            firstString(isRecord(draft) ? draft : undefined, ['moduleId']),
+            index,
+          );
+          return issue ? [issue] : [];
+        }),
+      )
+    ).flat();
+  }
+
+  private legacyModuleIssue(
+    fileType: unknown,
+    moduleId: string | undefined,
+    artifactIndex: number,
+  ): LocodeArtifactValidationIssue | undefined {
+    if (
+      this.applicationId === '__validation__' ||
+      (fileType !== 'api' && fileType !== 'flow') ||
+      (moduleId !== `${this.applicationId}_files` && moduleId !== `${this.applicationId}_flow`)
+    )
+      return undefined;
+    return {
+      artifactIndex,
+      severity: 'error',
+      code: 'LOCODE_LEGACY_INTERNAL_MODULE',
+      target: 'moduleId',
+      message: `moduleId ${moduleId} 是已停用的内部文件模块，请显式选择当前应用的业务模块${fileType === 'api' ? `（通用接口可选择 ${this.applicationId}_common）` : ''}；不会自动修改权限归属。`,
+    };
+  }
+
+  private validateArtifactModule(
+    artifact: LocodeArtifactInput,
+    artifactIndex: number,
+    existing?: LocodeArtifactRef,
+  ): LocodeArtifactValidationIssue[] {
+    const issue = this.legacyModuleIssue(
+      artifact.fileType,
+      this.resolveArtifactModule(artifact, existing),
+      artifactIndex,
+    );
+    return issue ? [issue] : [];
+  }
+
+  private assertSupportedArtifactModule(
+    fileType: unknown,
+    moduleId: string | undefined,
+    index: number,
+  ): void {
+    const issue = this.legacyModuleIssue(fileType, moduleId, index);
+    if (issue) throw new Error(`${issue.code}: ${issue.message}`);
+  }
+
   validateArtifacts(artifacts: LocodeArtifactInput[]): LocodeArtifactValidationResult {
     const issues: LocodeArtifactValidationIssue[] = [];
     artifacts.forEach((artifact, index) => {
       issues.push(...validateArtifactInput(artifact, index));
+      issues.push(...this.validateArtifactModule(artifact, index));
     });
     issues.push(...validateGatewayArtifactReferences(artifacts));
     return {
@@ -1187,7 +1359,11 @@ export class LocodeArtifactService {
     const issues: LocodeArtifactValidationIssue[] = [];
     artifacts.forEach((artifact, index) => {
       issues.push(...validateArtifactInput(artifact, index));
+      issues.push(...this.validateArtifactModule(artifact, index));
     });
+    if (!issues.some((issue) => issue.severity === 'error')) {
+      issues.push(...(await this.validateExistingArtifactModules(artifacts)));
+    }
     const referencedArtifacts = !issues.some((issue) => issue.severity === 'error')
       ? await this.readReferencedArtifacts(artifacts)
       : [];
@@ -1216,6 +1392,7 @@ export class LocodeArtifactService {
     const issues: LocodeArtifactValidationIssue[] = [];
     artifacts.forEach((artifact, index) => {
       issues.push(...validateArtifactInput(artifact, index));
+      issues.push(...this.validateArtifactModule(artifact, index));
     });
     const referencedArtifacts = !issues.some((issue) => issue.severity === 'error')
       ? await this.readReferencedArtifacts(artifacts)
@@ -1238,6 +1415,7 @@ export class LocodeArtifactService {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
     };
+    const directExistingArtifacts = new Map<string, LocodeArtifactRef>();
     const directExistingArtifactKeys = context
       ? []
       : (
@@ -1246,7 +1424,8 @@ export class LocodeArtifactService {
               const fileId = normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact);
               if (!fileId) return undefined;
               try {
-                await this.readFile({ fileId, fileType: artifact.fileType });
+                const read = await this.readFile({ fileId, fileType: artifact.fileType });
+                directExistingArtifacts.set(fileId, read.ref);
                 return artifactKey(artifact.fileType, fileId);
               } catch {
                 return undefined;
@@ -1270,19 +1449,26 @@ export class LocodeArtifactService {
         artifactNameFromContent(artifact) ??
         nameFromPath(artifact.path) ??
         fileId;
-      const existing = context?.artifacts.find((item) => item.fileId === fileId);
-      const moduleId =
-        artifact.fileType === 'api' || artifact.fileType === 'flow'
-          ? (normalizeString(artifact.moduleId) ??
-            firstString(
-              parseOptionalJsonObject(
-                artifact.fileType === 'api' ? artifact.content?.meta : artifact.content?.attrs,
-              ),
-              ['moduleId'],
-            ) ??
-            existing?.moduleId ??
-            (artifact.fileType === 'api' ? `${this.applicationId}_common` : undefined))
-          : undefined;
+      const existing =
+        context?.artifacts.find((item) => item.fileId === fileId) ??
+        directExistingArtifacts.get(fileId);
+      const moduleId = this.resolveArtifactModule(artifact, existing);
+      const moduleIssues = this.validateArtifactModule(
+        artifact,
+        artifacts.indexOf(artifact),
+        existing,
+      );
+      for (const issue of moduleIssues) {
+        if (
+          !issues.some(
+            (current) =>
+              current.artifactIndex === issue.artifactIndex && current.code === issue.code,
+          )
+        ) {
+          issues.push(issue);
+        }
+      }
+      if (moduleIssues.length) validation.ok = false;
       if (artifact.fileType === 'flow' && !moduleId) {
         issues.push({
           artifactIndex: artifacts.indexOf(artifact),
@@ -1296,7 +1482,9 @@ export class LocodeArtifactService {
         context?.modules,
       );
       return {
-        input: artifact,
+        input: isDocumentArtifact(artifact.fileType)
+          ? { ...artifact, docType: artifact.docType ?? firstString(existing?.raw, ['docType']) }
+          : artifact,
         fileId,
         name,
         moduleId,
@@ -1335,114 +1523,132 @@ export class LocodeArtifactService {
   }
 
   async commitStage(stageId: string): Promise<LocodeCommitResult> {
-    return await this.stageRepository.withLease(stageId, async () => {
-      const stage = await this.stageRepository.get<StagedArtifact[], LocodeCommitResult>(stageId);
-      if (!stage || stage.kind !== 'artifact' || stage.applicationId !== this.applicationId) {
-        throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
-      }
-      if (stage.authContextHash !== this.stageAuthContextHash) {
-        throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
-      }
-      if (!Array.isArray(stage.payload) || stage.payload.length === 0) {
-        throw new LocodeArtifactsRequiredError(
-          `artifact stage ${stageId} is empty and cannot be committed.`,
-        );
-      }
-      if (stage.state === 'completed' && stage.result) {
-        return { ...stage.result, replayed: true };
-      }
-      stage.state = 'running';
-      stage.error = undefined;
-      stage.updatedAt = new Date().toISOString();
-      await this.stageRepository.update(stage);
-      try {
-        const application = await this.getApplicationInfo();
+    return await this.stageRepository
+      .withLease(stageId, async () => {
+        const stage = await this.stageRepository.get<StagedArtifact[], LocodeCommitResult>(stageId);
+        if (!stage || stage.kind !== 'artifact' || stage.applicationId !== this.applicationId) {
+          throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
+        }
+        if (stage.authContextHash !== this.stageAuthContextHash) {
+          throw new Error(`Unknown or expired Locode artifact stage: ${stageId}`);
+        }
+        if (!Array.isArray(stage.payload) || stage.payload.length === 0) {
+          throw new LocodeArtifactsRequiredError(
+            `artifact stage ${stageId} is empty and cannot be committed.`,
+          );
+        }
+        if (stage.state === 'completed' && stage.result) {
+          return { ...stage.result, replayed: true };
+        }
+        for (const [index, artifact] of stage.payload.entries()) {
+          this.assertSupportedArtifactModule(artifact.input.fileType, artifact.moduleId, index);
+        }
+        if (isRecord(stage.preparedRequest) && Array.isArray(stage.preparedRequest.operations)) {
+          for (const [index, operation] of stage.preparedRequest.operations.entries()) {
+            if (!isRecord(operation) || !isRecord(operation.draft)) continue;
+            this.assertSupportedArtifactModule(
+              operation.fileType,
+              firstString(operation.draft, ['moduleId']),
+              index,
+            );
+          }
+        }
+        stage.state = 'running';
+        stage.error = undefined;
+        stage.updatedAt = new Date().toISOString();
+        await this.stageRepository.update(stage);
+        try {
+          const application = await this.getApplicationInfo();
 
-        if (!stage.preparedRequest) {
-          stage.preparedRequest = await this.prepareArtifactWorkspaceCommit(
-            stage.payload,
-            application,
-            stage.id,
+          if (!stage.preparedRequest) {
+            stage.preparedRequest = await this.prepareArtifactWorkspaceCommit(
+              stage.payload,
+              application,
+              stage.id,
+            );
+            await this.stageRepository.update(stage);
+          }
+          const response = await this.client.request<unknown>(
+            `/app/workspace/${encodeURIComponent(this.applicationId)}/commit`,
+            { method: 'POST', body: stage.preparedRequest },
           );
-          await this.stageRepository.update(stage);
-        }
-        const response = await this.client.request<unknown>(
-          `/app/workspace/${encodeURIComponent(this.applicationId)}/commit`,
-          { method: 'POST', body: stage.preparedRequest },
-        );
-        if (
-          !isRecord(response) ||
-          response.status !== 'committed' ||
-          !firstString(response, ['revision'])
-        ) {
-          throw new Error(
-            'Workspace commit did not return a valid receipt; retry this stage with the same request.',
-          );
-        }
-        const committed: LocodeCommitResult['committed'] = stage.payload.map((artifact) => ({
-          fileId: artifact.fileId,
-          fileType: artifact.input.fileType,
-          name: artifact.name,
-          moduleId: artifact.moduleId,
-          operation: artifact.operation,
-          result: response,
-          published: false,
-          publishResult: null,
-        }));
-        const syncedArtifacts = stage.payload.map((artifact) => ({ artifact, result: response }));
-        for (let index = 0; index < stage.steps.length; index += 1) {
-          stage.steps[index]!.state = 'completed';
-          stage.steps[index]!.result = committed[index];
-          stage.steps[index]!.completedAt = new Date().toISOString();
-        }
-        await this.stageRepository.update(stage);
-        const workspaceCheckpoint = {
-          revision: String(response.revision),
-          updatedAt: new Date().toISOString(),
-        };
-        await this.writeMcpWorkspaceChange(workspaceCheckpoint);
-        const applicationMapWarnings: string[] = [];
-        for (const { artifact } of syncedArtifacts) {
-          const nodeId = normalizeString(artifact.input.applicationMapNodeId);
-          const resourceId = normalizeString(artifact.input.applicationMapResourceId);
-          if (!nodeId && !resourceId) continue;
-          const binding: ApplicationMapSourceBinding = {
-            type: 'file',
-            refId: artifact.fileId,
-            sourceKey: `file:${artifact.fileId}`,
+          if (
+            !isRecord(response) ||
+            response.status !== 'committed' ||
+            !firstString(response, ['revision'])
+          ) {
+            throw new Error(
+              'Workspace commit did not return a valid receipt; retry this stage with the same request.',
+            );
+          }
+          const committed: LocodeCommitResult['committed'] = stage.payload.map((artifact) => ({
             fileId: artifact.fileId,
-            ...(artifact.path ? { path: artifact.path } : {}),
+            fileType: artifact.input.fileType,
+            name: artifact.name,
+            moduleId: artifact.moduleId,
+            operation: artifact.operation,
+            result: response,
+            published: false,
+            publishResult: null,
+          }));
+          const syncedArtifacts = stage.payload.map((artifact) => ({ artifact, result: response }));
+          for (let index = 0; index < stage.steps.length; index += 1) {
+            stage.steps[index]!.state = 'completed';
+            stage.steps[index]!.result = committed[index];
+            stage.steps[index]!.completedAt = new Date().toISOString();
+          }
+          await this.stageRepository.update(stage);
+          const workspaceCheckpoint = {
+            revision: String(response.revision),
+            updatedAt: new Date().toISOString(),
           };
-          const warning =
-            resourceId && artifact.input.fileType === 'api'
-              ? await this.bindGeneratedImplementationResourceToApplicationMap(resourceId, binding)
-              : nodeId
-                ? await this.bindGeneratedResourceToApplicationMap(nodeId, binding)
-                : 'API 工件指定了 applicationMapResourceId，但工件类型不是 api。';
-          if (warning) applicationMapWarnings.push(warning);
+          await this.writeMcpWorkspaceChange(workspaceCheckpoint);
+          const applicationMapWarnings: string[] = [];
+          for (const { artifact } of syncedArtifacts) {
+            const nodeId = normalizeString(artifact.input.applicationMapNodeId);
+            const resourceId = normalizeString(artifact.input.applicationMapResourceId);
+            if (!nodeId && !resourceId) continue;
+            const binding: ApplicationMapSourceBinding = {
+              type: 'file',
+              refId: artifact.fileId,
+              sourceKey: `file:${artifact.fileId}`,
+              fileId: artifact.fileId,
+              ...(artifact.path ? { path: artifact.path } : {}),
+            };
+            const warning =
+              resourceId && artifact.input.fileType === 'api'
+                ? await this.bindGeneratedImplementationResourceToApplicationMap(
+                    resourceId,
+                    binding,
+                  )
+                : nodeId
+                  ? await this.bindGeneratedResourceToApplicationMap(nodeId, binding)
+                  : 'API 工件指定了 applicationMapResourceId，但工件类型不是 api。';
+            if (warning) applicationMapWarnings.push(warning);
+          }
+          const result: LocodeCommitResult = {
+            stageId,
+            committed,
+            status: 'completed',
+            replayed: false,
+            expiresAt: stage.expiresAt,
+            ...(workspaceCheckpoint ? { revision: workspaceCheckpoint.revision } : {}),
+            ...(applicationMapWarnings.length > 0 ? { warnings: applicationMapWarnings } : {}),
+          };
+          stage.state = 'completed';
+          stage.result = result;
+          stage.updatedAt = new Date().toISOString();
+          await this.stageRepository.update(stage);
+          return result;
+        } catch (error) {
+          stage.state = 'failed';
+          stage.error = error instanceof Error ? error.message : String(error);
+          stage.updatedAt = new Date().toISOString();
+          await this.stageRepository.update(stage);
+          throw error;
         }
-        const result: LocodeCommitResult = {
-          stageId,
-          committed,
-          status: 'completed',
-          replayed: false,
-          expiresAt: stage.expiresAt,
-          ...(workspaceCheckpoint ? { revision: workspaceCheckpoint.revision } : {}),
-          ...(applicationMapWarnings.length > 0 ? { warnings: applicationMapWarnings } : {}),
-        };
-        stage.state = 'completed';
-        stage.result = result;
-        stage.updatedAt = new Date().toISOString();
-        await this.stageRepository.update(stage);
-        return result;
-      } catch (error) {
-        stage.state = 'failed';
-        stage.error = error instanceof Error ? error.message : String(error);
-        stage.updatedAt = new Date().toISOString();
-        await this.stageRepository.update(stage);
-        throw error;
-      }
-    });
+      })
+      .finally(() => this.invalidateApplicationContext());
   }
 
   async listMenus(): Promise<LocodeMenuTreeResult> {
@@ -1469,7 +1675,10 @@ export class LocodeArtifactService {
 
   async commitMenuStage(stageId: string): Promise<LocodeMenuCommitResult> {
     const staged = await this.stageRepository.get<StagedMenuOperationsForBinding>(stageId);
-    const result = await this.menuService.commitStage(stageId);
+    const result = await this.menuService
+      .commitStage(stageId)
+      .finally(() => this.invalidateApplicationContext());
+    if (result.replayed) return result;
     const warnings: string[] = [];
     for (const operation of staged?.payload.operations ?? []) {
       const menuItemId =
@@ -1561,154 +1770,163 @@ export class LocodeArtifactService {
   }
 
   async commitFileOperationStage(stageId: string): Promise<LocodeFileOperationCommitResult> {
-    return await this.stageRepository.withLease(stageId, async () => {
-      const stage = await this.stageRepository.get<
-        StagedFileOperationBatch,
-        LocodeFileOperationCommitResult
-      >(stageId);
-      if (!stage || stage.kind !== 'file-operation' || stage.applicationId !== this.applicationId) {
-        throw new Error(`Unknown or expired Locode file operation stage: ${stageId}`);
-      }
-      if (stage.authContextHash !== this.stageAuthContextHash) {
-        throw new Error(`Unknown or expired Locode file operation stage: ${stageId}`);
-      }
-      if (stage.state === 'completed' && stage.result) {
-        return { ...stage.result, replayed: true };
-      }
-      const staged = stage.payload;
-      stage.state = 'running';
-      stage.error = undefined;
-      stage.updatedAt = new Date().toISOString();
-      await this.stageRepository.update(stage);
-      try {
-        const application = await this.getApplicationInfo();
-        const committed = staged.preview;
-        if (!stage.preparedRequest) {
-          const state = await this.readSharedFileTreeManifest(application);
-          if (state.workspaceRevision !== staged.baseRevision) {
-            throw fileOperationStageStale('工作区版本已变化，请重新读取文件树并暂存操作。');
-          }
-          let nodes = [...state.manifest.nodes];
-          const drafts = new Map<string, Record<string, unknown>>();
-          for (let index = 0; index < staged.operations.length; index += 1) {
-            const operation = staged.operations[index]!;
-            const plannedIds = staged.plannedIds[index] ?? [];
-            const issues = validateSingleFileOperation(nodes, operation, index, plannedIds);
-            if (issues.length) throw new Error(issues.map((issue) => issue.message).join('; '));
-            const applied = await this.applyFileOperation(nodes, operation, {
-              application,
-              operationIndex: index,
-              plannedIds,
-            });
-            nodes = applied.nodes;
-            for (const [id, draft] of applied.drafts) drafts.set(id, draft);
-          }
-          const oldNodes = new Map(state.manifest.nodes.map((node) => [node.id, node]));
-          const nextIds = new Set(nodes.map((node) => node.id));
-          const operations: Record<string, unknown>[] = [];
-          for (const node of state.manifest.nodes) {
-            if (!nextIds.has(node.id))
+    return await this.stageRepository
+      .withLease(stageId, async () => {
+        const stage = await this.stageRepository.get<
+          StagedFileOperationBatch,
+          LocodeFileOperationCommitResult
+        >(stageId);
+        if (
+          !stage ||
+          stage.kind !== 'file-operation' ||
+          stage.applicationId !== this.applicationId
+        ) {
+          throw new Error(`Unknown or expired Locode file operation stage: ${stageId}`);
+        }
+        if (stage.authContextHash !== this.stageAuthContextHash) {
+          throw new Error(`Unknown or expired Locode file operation stage: ${stageId}`);
+        }
+        if (stage.state === 'completed' && stage.result) {
+          return { ...stage.result, replayed: true };
+        }
+        const staged = stage.payload;
+        stage.state = 'running';
+        stage.error = undefined;
+        stage.updatedAt = new Date().toISOString();
+        await this.stageRepository.update(stage);
+        try {
+          const application = await this.getApplicationInfo();
+          const committed = staged.preview;
+          if (!stage.preparedRequest) {
+            const state = await this.readSharedFileTreeManifest(application);
+            if (state.workspaceRevision !== staged.baseRevision) {
+              throw fileOperationStageStale('工作区版本已变化，请重新读取文件树并暂存操作。');
+            }
+            let nodes = [...state.manifest.nodes];
+            const drafts = new Map<string, Record<string, unknown>>();
+            for (let index = 0; index < staged.operations.length; index += 1) {
+              const operation = staged.operations[index]!;
+              const plannedIds = staged.plannedIds[index] ?? [];
+              const issues = validateSingleFileOperation(nodes, operation, index, plannedIds);
+              if (issues.length) throw new Error(issues.map((issue) => issue.message).join('; '));
+              const applied = await this.applyFileOperation(nodes, operation, {
+                application,
+                operationIndex: index,
+                plannedIds,
+              });
+              nodes = applied.nodes;
+              for (const [id, draft] of applied.drafts) drafts.set(id, draft);
+            }
+            const oldNodes = new Map(state.manifest.nodes.map((node) => [node.id, node]));
+            const nextIds = new Set(nodes.map((node) => node.id));
+            const operations: Record<string, unknown>[] = [];
+            for (const node of state.manifest.nodes) {
+              if (!nextIds.has(node.id))
+                operations.push({
+                  kind: 'delete',
+                  nodeId: node.id,
+                  ...(node.type === 'file'
+                    ? { fileType: node.fileType, remoteId: node.remoteId }
+                    : {}),
+                });
+            }
+            for (const node of nodes) {
+              const draft = drafts.get(node.id);
+              if (!draft && JSON.stringify(oldNodes.get(node.id)) === JSON.stringify(node))
+                continue;
               operations.push({
-                kind: 'delete',
+                kind: draft ? 'upsert' : 'metadata',
                 nodeId: node.id,
+                node,
                 ...(node.type === 'file'
                   ? { fileType: node.fileType, remoteId: node.remoteId }
                   : {}),
+                ...(draft ? { draft, publish: false } : {}),
               });
+            }
+            staged.preparedManifest = {
+              ...state.manifest,
+              nodes,
+              updatedAt: new Date().toISOString(),
+            };
+            if (
+              drafts.size === 0 &&
+              !operations.some((operation) => operation.kind === 'delete' && operation.fileType)
+            ) {
+              operations.splice(0, operations.length, {
+                kind: 'replaceManifest',
+                nodeId: '*',
+                manifest: staged.preparedManifest,
+              });
+            }
+            if (operations.length > 100)
+              throw new Error('Too many draft changes; split the file operation stage.');
+            stage.preparedRequest = JSON.parse(
+              JSON.stringify({
+                operationId: staged.workspaceOperationId ?? stage.id,
+                transactionId: staged.workspaceTransactionId ?? stage.id,
+                clientId: 'locode-mcp',
+                baseRevision: staged.baseRevision,
+                operations,
+              }),
+            );
+            await this.stageRepository.update(stage);
           }
-          for (const node of nodes) {
-            const draft = drafts.get(node.id);
-            if (!draft && JSON.stringify(oldNodes.get(node.id)) === JSON.stringify(node)) continue;
-            operations.push({
-              kind: draft ? 'upsert' : 'metadata',
-              nodeId: node.id,
-              node,
-              ...(node.type === 'file' ? { fileType: node.fileType, remoteId: node.remoteId } : {}),
-              ...(draft ? { draft, publish: false } : {}),
-            });
+          const manifestToWrite = staged.preparedManifest!;
+          let writeResult: SharedFileTreeWriteResult;
+          try {
+            const response = await this.client.request<unknown>(
+              `/app/workspace/${encodeURIComponent(this.applicationId)}/commit`,
+              { method: 'POST', body: stage.preparedRequest },
+            );
+            if (
+              !isRecord(response) ||
+              response.status !== 'committed' ||
+              !firstString(response, ['revision'])
+            ) {
+              throw new Error('Workspace file operation commit returned an invalid receipt.');
+            }
+            writeResult = {
+              revision: String(response.revision),
+              idempotentReplay: response.idempotentReplay === true,
+            };
+          } catch (error) {
+            if (error instanceof LocodeBackendError && error.status === 409)
+              throw fileOperationStageStale(error.message);
+            throw error;
           }
-          staged.preparedManifest = {
-            ...state.manifest,
-            nodes,
-            updatedAt: new Date().toISOString(),
+          for (let index = 0; index < stage.steps.length; index += 1) {
+            stage.steps[index]!.state = 'completed';
+            stage.steps[index]!.result = committed[index];
+            stage.steps[index]!.completedAt = new Date().toISOString();
+          }
+          const fileTreeUpdatedAt = manifestToWrite.updatedAt;
+          await this.writeMcpWorkspaceChange({
+            updatedAt: fileTreeUpdatedAt,
+            revision: writeResult.revision ?? fileTreeUpdatedAt,
+          });
+          const result: LocodeFileOperationCommitResult = {
+            stageId,
+            committed,
+            status: 'completed',
+            replayed: writeResult.idempotentReplay === true,
+            expiresAt: stage.expiresAt,
+            revision: writeResult.revision ?? fileTreeUpdatedAt,
           };
-          if (
-            drafts.size === 0 &&
-            !operations.some((operation) => operation.kind === 'delete' && operation.fileType)
-          ) {
-            operations.splice(0, operations.length, {
-              kind: 'replaceManifest',
-              nodeId: '*',
-              manifest: staged.preparedManifest,
-            });
-          }
-          if (operations.length > 100)
-            throw new Error('Too many draft changes; split the file operation stage.');
-          stage.preparedRequest = JSON.parse(
-            JSON.stringify({
-              operationId: staged.workspaceOperationId ?? stage.id,
-              transactionId: staged.workspaceTransactionId ?? stage.id,
-              clientId: 'locode-mcp',
-              baseRevision: staged.baseRevision,
-              operations,
-            }),
-          );
+          stage.state = 'completed';
+          stage.result = result;
+          stage.updatedAt = new Date().toISOString();
           await this.stageRepository.update(stage);
-        }
-        const manifestToWrite = staged.preparedManifest!;
-        let writeResult: SharedFileTreeWriteResult;
-        try {
-          const response = await this.client.request<unknown>(
-            `/app/workspace/${encodeURIComponent(this.applicationId)}/commit`,
-            { method: 'POST', body: stage.preparedRequest },
-          );
-          if (
-            !isRecord(response) ||
-            response.status !== 'committed' ||
-            !firstString(response, ['revision'])
-          ) {
-            throw new Error('Workspace file operation commit returned an invalid receipt.');
-          }
-          writeResult = {
-            revision: String(response.revision),
-            idempotentReplay: response.idempotentReplay === true,
-          };
+          return result;
         } catch (error) {
-          if (error instanceof LocodeBackendError && error.status === 409)
-            throw fileOperationStageStale(error.message);
+          stage.state = 'failed';
+          stage.error = error instanceof Error ? error.message : String(error);
+          stage.updatedAt = new Date().toISOString();
+          await this.stageRepository.update(stage);
           throw error;
         }
-        for (let index = 0; index < stage.steps.length; index += 1) {
-          stage.steps[index]!.state = 'completed';
-          stage.steps[index]!.result = committed[index];
-          stage.steps[index]!.completedAt = new Date().toISOString();
-        }
-        const fileTreeUpdatedAt = manifestToWrite.updatedAt;
-        await this.writeMcpWorkspaceChange({
-          updatedAt: fileTreeUpdatedAt,
-          revision: writeResult.revision ?? fileTreeUpdatedAt,
-        });
-        const result: LocodeFileOperationCommitResult = {
-          stageId,
-          committed,
-          status: 'completed',
-          replayed: writeResult.idempotentReplay === true,
-          expiresAt: stage.expiresAt,
-          revision: writeResult.revision ?? fileTreeUpdatedAt,
-        };
-        stage.state = 'completed';
-        stage.result = result;
-        stage.updatedAt = new Date().toISOString();
-        await this.stageRepository.update(stage);
-        return result;
-      } catch (error) {
-        stage.state = 'failed';
-        stage.error = error instanceof Error ? error.message : String(error);
-        stage.updatedAt = new Date().toISOString();
-        await this.stageRepository.update(stage);
-        throw error;
-      }
-    });
+      })
+      .finally(() => this.invalidateApplicationContext());
   }
 
   async searchFiles(input: LocodeFileSearchInput = {}): Promise<LocodeFileSearchResult> {
@@ -1906,6 +2124,7 @@ export class LocodeArtifactService {
     const extProps = parseOptionalJsonObject(rawDraft.extProps) ?? {};
     const application = await this.getApplicationInfo();
     const moduleId = ref.moduleId ?? firstString(rawDraft, ['moduleId']);
+    this.assertSupportedArtifactModule('api', moduleId, 0);
     const artifact: StagedArtifact = {
       input: {
         fileType: 'api',
@@ -1919,30 +2138,32 @@ export class LocodeArtifactService {
       path: ref.path,
       operation: 'update',
     };
-    const result = await this.client.request('/dde/info/draft', {
-      method: 'PUT',
-      body: {
-        ...rawDraft,
-        optApiId: ref.fileId,
-        applicationId: this.applicationId,
-        moduleId,
-        optName: ref.name,
-        dataOptDescJson: gatewayDocumentToBackendFlow(document),
-        schemaProps: buildGatewaySchemaProps(document),
-        extProps: mergeGatewaySwaggerExtProps(buildGatewayExtProps(document, extProps), swagger),
-        routeUrl: getGatewayRouteUrl(document),
-        taskType: document.meta?.taskType ?? 'G',
-        taskCron: document.meta?.taskCron,
-        requestBodyType: document.meta?.requestBodyType,
-        optDesc: document.meta?.optDesc,
-        exitWhenError: document.meta?.exitWhenError,
-        logLevel: document.meta?.logLevel,
-        apiTag: document.meta?.apiTag,
-        fakeData: document.meta?.fakeData,
-        ...(application.topUnit ? { topUnit: application.topUnit } : {}),
-        ...(application.appName ? { appName: application.appName } : {}),
-      },
-    });
+    const result = await this.client
+      .request('/dde/info/draft', {
+        method: 'PUT',
+        body: {
+          ...rawDraft,
+          optApiId: ref.fileId,
+          applicationId: this.applicationId,
+          moduleId,
+          optName: ref.name,
+          dataOptDescJson: gatewayDocumentToBackendFlow(document),
+          schemaProps: buildGatewaySchemaProps(document),
+          extProps: mergeGatewaySwaggerExtProps(buildGatewayExtProps(document, extProps), swagger),
+          routeUrl: getGatewayRouteUrl(document),
+          taskType: document.meta?.taskType ?? 'G',
+          taskCron: document.meta?.taskCron,
+          requestBodyType: document.meta?.requestBodyType,
+          optDesc: document.meta?.optDesc,
+          exitWhenError: document.meta?.exitWhenError,
+          logLevel: document.meta?.logLevel,
+          apiTag: document.meta?.apiTag,
+          fakeData: document.meta?.fakeData,
+          ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+          ...(application.appName ? { appName: application.appName } : {}),
+        },
+      })
+      .finally(() => this.invalidateApplicationContext());
     const persistedResult: LocodeApiSwaggerSaveResult = {
       fileId: ref.fileId,
       ...(ref.path ? { path: ref.path } : {}),
@@ -2749,14 +2970,15 @@ export class LocodeArtifactService {
         return `地图菜单项 ${item.title} 已绑定 ${item.binding.refId}，菜单 ${binding.refId} 已生成但绑定待人工处理。`;
       }
       menu.items[itemIndex] = { ...item, binding, syncStatus: 'unreviewed' };
-      const next = await this.client.request<ApplicationMapState>(
-        `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
-        {
-          method: 'PUT',
-          body: { expectedRevision: state.revision, schemaVersion: 2, draft },
-        },
-      );
-      this.applicationContextCache = undefined;
+      const next = await this.client
+        .request<ApplicationMapState>(
+          `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
+          {
+            method: 'PUT',
+            body: { expectedRevision: state.revision, schemaVersion: 2, draft },
+          },
+        )
+        .finally(() => this.invalidateApplicationContext());
       await this.writeMcpApplicationMapChange(next.revision);
       return undefined;
     } catch (error) {
@@ -2779,14 +3001,15 @@ export class LocodeArtifactService {
       }
       const draft = cloneApplicationMapValue(state.draft);
       Object.assign(draft.nodes[nodeIndex]!, { binding, syncStatus: 'unreviewed' });
-      const next = await this.client.request<ApplicationMapState>(
-        `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
-        {
-          method: 'PUT',
-          body: { expectedRevision: state.revision, schemaVersion: state.schemaVersion, draft },
-        },
-      );
-      this.applicationContextCache = undefined;
+      const next = await this.client
+        .request<ApplicationMapState>(
+          `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
+          {
+            method: 'PUT',
+            body: { expectedRevision: state.revision, schemaVersion: state.schemaVersion, draft },
+          },
+        )
+        .finally(() => this.invalidateApplicationContext());
       await this.writeMcpApplicationMapChange(next.revision);
       return undefined;
     } catch (error) {
@@ -2819,14 +3042,15 @@ export class LocodeArtifactService {
         binding,
         syncStatus: 'unreviewed',
       };
-      const next = await this.client.request<ApplicationMapState>(
-        `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
-        {
-          method: 'PUT',
-          body: { expectedRevision: state.revision, schemaVersion: 2, draft },
-        },
-      );
-      this.applicationContextCache = undefined;
+      const next = await this.client
+        .request<ApplicationMapState>(
+          `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
+          {
+            method: 'PUT',
+            body: { expectedRevision: state.revision, schemaVersion: 2, draft },
+          },
+        )
+        .finally(() => this.invalidateApplicationContext());
       await this.writeMcpApplicationMapChange(next.revision);
       return undefined;
     } catch (error) {
@@ -2905,10 +3129,7 @@ export class LocodeArtifactService {
       .map((row): LocodeArtifactRef | null => {
         const fileId = firstString(row, ['docId']);
         if (!fileId) return null;
-        const fileType =
-          row.docType === 'requirement' ? 'md'
-            : row.docType === 'tableDesign' ? 'db'
-              : row.docType === 'ontology' ? 'ontology' : 'document';
+        const fileType = documentArtifactType(firstString(row, ['docType'])) ?? 'document';
         const name = firstString(row, ['docName']) ?? fileId;
         return {
           fileId,
@@ -3005,6 +3226,12 @@ export class LocodeArtifactService {
         (node): node is SharedFileTreeFileNode =>
           node.type === 'file' && node.remoteId === artifact.fileId,
       );
+      if (isDocumentArtifact(artifact.input.fileType) && artifact.input.docType === undefined) {
+        artifact.input = {
+          ...artifact.input,
+          docType: existing?.docType ?? defaultDocumentType(artifact.input.fileType),
+        };
+      }
       const path = resolveArtifactPathInfo(artifact);
       let parentId = existing?.parentId ?? null;
       if (artifact.path || !existing) {
@@ -3061,6 +3288,7 @@ export class LocodeArtifactService {
     artifact: StagedArtifact,
     application: LocodeApplicationInfo,
   ): Record<string, unknown> {
+    this.assertSupportedArtifactModule(artifact.input.fileType, artifact.moduleId, 0);
     const common = {
       applicationId: this.applicationId,
       ...(application.topUnit ? { topUnit: application.topUnit } : {}),
@@ -3138,10 +3366,12 @@ export class LocodeArtifactService {
         : artifact.input.fileType === 'flow'
           ? '/flow/define/draft'
           : '/page/info/draft';
-    return await this.client.request(path, {
-      method: artifact.operation === 'update' ? 'PUT' : 'POST',
-      body: this.buildArtifactDraft(artifact, application),
-    });
+    return await this.client
+      .request(path, {
+        method: artifact.operation === 'update' ? 'PUT' : 'POST',
+        body: this.buildArtifactDraft(artifact, application),
+      })
+      .finally(() => this.invalidateApplicationContext());
   }
 
   private async applyFileOperation(
@@ -3353,9 +3583,8 @@ export class LocodeArtifactService {
     identity?: { operationId: string; transactionId: string },
   ): Promise<SharedFileTreeWriteResult> {
     if (workspaceRevision !== undefined) {
-      const response = await this.client.request<unknown>(
-        `/app/workspace/${encodeURIComponent(this.applicationId)}/commit`,
-        {
+      const response = await this.client
+        .request<unknown>(`/app/workspace/${encodeURIComponent(this.applicationId)}/commit`, {
           method: 'POST',
           body: {
             operationId: identity?.operationId ?? createId('locode-mcp-workspace'),
@@ -3370,8 +3599,8 @@ export class LocodeArtifactService {
               },
             ],
           },
-        },
-      );
+        })
+        .finally(() => this.invalidateApplicationContext());
       if (!isRecord(response) || firstString(response, ['status']) !== 'committed') {
         throw new Error('Workspace V2 manifest commit returned an invalid response.');
       }
@@ -6116,9 +6345,10 @@ function validateArtifactInput(
     if (
       !docType ||
       ['workspace', 'applicationMap', 'testStats'].includes(docType) ||
-      (artifact.fileType === 'md' && docType !== 'requirement') ||
+      (artifact.fileType === 'md' && docType !== 'requirement' && docType !== 'plan') ||
       (artifact.fileType === 'db' && docType !== 'tableDesign') ||
-      (artifact.fileType === 'ontology' && docType !== 'ontology')
+      (artifact.fileType === 'ontology' && docType !== 'ontology') ||
+      (docType === 'plan' && artifact.fileType !== 'md')
     ) {
       issues.push({
         artifactIndex,
@@ -6464,7 +6694,15 @@ function shouldUseDefaultDirectory(
 }
 
 function isDocumentArtifact(fileType: string): boolean {
-  return fileType === 'md' || fileType === 'db' || fileType === 'ontology' || fileType === 'document';
+  return (
+    fileType === 'md' || fileType === 'db' || fileType === 'ontology' || fileType === 'document'
+  );
+}
+function documentArtifactType(docType: string | undefined): LocodeArtifactType | undefined {
+  if (docType === 'requirement' || docType === 'plan') return 'md';
+  if (docType === 'tableDesign') return 'db';
+  if (docType === 'ontology') return 'ontology';
+  return undefined;
 }
 function defaultDocumentType(fileType: string): string | undefined {
   if (fileType === 'md') return 'requirement';
