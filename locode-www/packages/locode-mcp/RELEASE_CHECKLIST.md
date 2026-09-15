@@ -1,116 +1,62 @@
-# Locode MCP 1.6.1 发布检查清单
+# Locode MCP 1.7.0 / Skills 1.3.0 发布检查清单
 
-本清单用于 `@locode2/mcp@1.6.1` 发布。源码、插件清单、安装提示和
-`@locode2/skills@1.2.1` 精确依赖必须对齐，并完成候选包、registry 回读和客户端连接验证。
+当前状态：本地候选，尚未公开发布。默认只完成代码、测试、tarball 和隔离验收；
+`npm publish` 与 dist-tag 变更需要用户明确选择。不得把旧 1.6.1 重新标记为包含本次重构。
 
-发布状态：候选包已发布并完成 registry 回读。Skills 已提升为 `latest`；MCP
-当前为 `next`，待 npm 安全密钥确认后提升 `latest`。前端配置使用精确版本，不依赖
-`latest` 标签。
+## 候选准备
 
-- `@locode2/skills@1.2.1`：`latest` / `next`。
-  - shasum：`bc68b814da9e8b4f2253f41c4389e755d90310ac`
-  - integrity：`sha512-3x8MKSMj4iWtOMpnCPtfZAPTinv9M3zcy/rqcyPMjWZ4Fwj8HVU4DBRzwFJGSIl6YpEKP1jHJUWah2t/MGrIFQ==`
-- `@locode2/mcp@1.6.1`：`next`（`latest` 仍为 `1.6.0`）。
-  - shasum：`d41f4bfdca088443c01644b6b664a48a6dedb2f5`
-  - integrity：`sha512-yj6dCvMfWX0bnZ7JOk6UKuWDaTWS2wVizyz2lYxRCDvxBgyESiF4XMB80ReFtfFu7AyjsaX1lKrYSPp2HO8+jg==`
+- MCP package/plugin 版本统一为 1.7.0，精确依赖 `workspace:1.3.0`；Skills 为 1.3.0。
+  不修改 vendor 私有包的 0.1.0。pack 后依赖必须为精确 `1.3.0`，不得含 `workspace:`。
+- `release.json` 默认 `candidate`，绑定这一对精确版本。前端不请求 registry；候选或
+  版本不匹配时拒绝所有配置生成，禁用令牌创建并复制、Session 和高级手工配置复制，
+  保留历史令牌查看与撤销。不推荐旧 npm 包连接新后端。
+- `release.json` 不随 tarball 发布，CLI serve/doctor/setup 不依赖前端门禁。
+  registry 验证后只切换前端状态，不重新打包或改变已验收候选。
+- README 与新 release notes 统一：有效 Workspace V2 是前提；Commit 原子保存草稿和
+  目录节点，不自动 publish；菜单不创建隐藏权限 API，不级联回收业务页面/API；
+  `gateway_run mode: "draft"` 与 published 独立，草稿实测不代替运行权限验收。
+- 旧 pending Stage 应重新读取、复核并暂存；保留已完成 Stage 的重放结果和阶段 1 成果。
 
-公开 registry 安装冒烟已完成：在隔离目录重新安装正式包，确认 MCP 精确依赖
-`@locode2/skills@1.2.1`，stdio initialize 返回 `1.6.1`，`tools/list` 返回 50 个工具并包含
-`mcp__locode_dictionary__create` / `mcp__locode_dictionary__update`，`locode` Skill 读取成功。
+## 自动化验证
 
-回退 `latest`：
+- 运行 shared MCP、Bridge、公开 MCP/Skills 的针对性测试、类型检查，以及 Preview
+  配置向导测试；包括当前 11 个 Skills，保留特殊 legacy 工具名，不依靠固定工具数量验收。
+- doctor 以公共 manifest/名称集合/入口文件/目录摘要验证包完整性。覆盖正常、缺失
+  map/ontology、重复名称、错误版本、缺失入口、内容被改；真实 CLI `doctor --offline`
+  对正确候选必须退出 0，原生安装只在指定 `--client` 时检查。
+- 候选门禁测试覆盖三个客户端、Session、高级手工复制、直接生成函数，以及版本不匹配；
+  不能创建 PAT、写剪贴板或输出 npx 安装片段。published 状态保留完整原有配置回归。
+- 先 build/pack Skills，再 build/pack MCP。只打包允许发布文件；保留两个最终 tarball
+  的 SHA-512、integrity、版本、精确依赖及候选提交号。
+- 既有 built stdio 测试支持 `LOCODE_MCP_TEST_CLI=<绝对 cli.cjs 路径>`，使用 Workspace V2
+  fake backend，禁止依赖旧的空 snapshot fixture。
 
-```bash
-npm dist-tag add @locode2/skills@1.2.0 latest
-npm dist-tag add @locode2/mcp@1.6.0 latest
-npm dist-tag add @locode2/skills@1.2.0 next
-npm dist-tag add @locode2/mcp@1.6.0 next
-```
+## 仓库之外的 tarball 验收
 
-## 构建与自动化
+在新建临时目录同时安装两个本地 tarball（`npm install --ignore-scripts --no-audit
+--no-fund <skills.tgz> <mcp.tgz>`）。不得 link 工作区，不使用 NODE_PATH，不改 tarball
+package.json 来绕过依赖。使用安装后的真实 CLI：
 
-- 在 Git 根目录运行 Core 定向测试：
+- `--version` 与 stdio initialize 返回 1.7.0；dummy auth `doctor --offline` 退出 0。
+- skill_list/read 和资源读取能取得全部 11 个技能，包含 map/ontology；原生安装回归使用
+  隔离 home，不写真实用户目录。检查 gateway_run schema 包含 draft/published。
+- 同一大于 64 KiB 的 API 分别走 inline 和 localFiles 的 Validate、Diff、Stage、Commit；
+  两路内容哈希一致，Stage 后修改本地文件不改变提交快照。
+- fake backend 验证一次原子 Workspace commit、无 publish、无 `_files`/`_flow` 创建，
+  提交后能重新发现并读取文件；已完成请求重试不产生第二次业务写入。
+- draft 命中 `/dde/runDraft/{id}`，默认 published 命中 `/dde/run/{id}`；菜单变更不生成
+  隐藏 API，删除菜单不主动回收业务页面/API。
+- localFiles 错误保持脱敏诊断，stage/应用身份隔离和 PAT/Session 认证模式保持原约定。
 
-  ```bash
-  mvn -pl locode-platform-core -DskipTests=false "-Dtest=OptionsControllerTest,DictionaryControllerTest,OptionQueryManagerImplTest,McpAccessTokenAuthenticationFilterTest,ApplicationResourcesManagerImplTest" test
-  ```
+## 用户选择公开发布后的顺序
 
-- 在 `locode-www` 运行 MCP、Bridge、Dictionary、Preview、Skills 和公开包检查：
+1. 先将已验收 Skills tarball 发布到 `next`，从官方 registry 回读版本、shasum、integrity。
+2. 再发布已验收 MCP tarball 到 `next`，回读并核对精确依赖；不得重打另一个同版本产物。
+3. 在另一个空目录从 registry 安装精确版本，重复 doctor、stdio、Skills 与代表性交互验证。
+4. registry 与客户端验证通过后，更新 `release.json` 为 `published`（版本不变），再部署
+   配置向导；现有客户端仍须更新其固定包版本、安装配套 Skills 并重启 MCP。
+5. 最后按用户选择提升两个 `latest`，回读标签；记录可安装 tarball 完整性与验收结果。
 
-  ```bash
-  pnpm --dir vendor/claude-lib --filter @local/claude-code-agent-locode-mcp type-check
-  pnpm --dir vendor/claude-lib --filter @local/claude-code-agent-locode-mcp test
-  pnpm --dir vendor/claude-lib --filter @local/claude-code-agent-locode-bridge type-check
-  pnpm --filter @shenbi/editor-plugin-dictionary type-check
-  pnpm --filter @shenbi/editor-plugin-dictionary test
-  pnpm --filter @shenbi/preview type-check
-  pnpm --filter @shenbi/preview test
-  pnpm skills:check
-  node skills/locode/scripts/validate-skill-content.mjs skills
-  pnpm --filter @locode2/skills type-check
-  pnpm --filter @locode2/skills test
-  pnpm --filter @locode2/skills build
-  pnpm --filter @locode2/mcp type-check
-  pnpm --filter @locode2/mcp test
-  pnpm --filter @locode2/mcp build
-  pnpm --filter @locode2/mcp test:stdio-built
-  pnpm lint
-  ```
-
-- 对两个公开包执行 `pnpm pack` 并检查 tarball；确认产物只含允许发布文件，且 MCP
-  tarball 的 `package.json` 将 `@locode2/skills` 解析为精确 `1.2.1`，不含 `workspace:`。
-- 从最终 tarball 启动 stdio MCP，确认 initialize 返回的 `serverInfo.version` 与待发布版本一致。
-- 运行 `pnpm --dir packages/locode-mcp test:stdio-built`，验证构建产物能完整接收大于 64 KiB 的 Validate、Diff 和 Stage 参数。
-- 验证 `tools/list` 精确保留 `mcp__locode_dictionary__list`、
-  `mcp__locode_dictionary__read`、`mcp__locode_dictionary__create`、
-  `mcp__locode_dictionary__update`、`mcp__locode_db__update_metadata_columns`，其他 1.x 工具名兼容。
-- 验证 dictionary create/update 默认预览零写入；确认写需要权限和 `locode` Skill gate，
-  创建后关联当前应用，更新保留未传条目，部分关联失败可恢复。
-- 验证 PAT 只额外放行精确的 `POST /app/info/resources`，并由服务端按目标应用真实租户校验
-  资源管理员权限；不得信任请求体中的 `topUnit`。
-- 验证 metadata update 默认预览无 PUT；确认写有权限和双 Skill gate、多字段白名单、租户字典
-  校验、null diff、逐字段回读、部分失败恢复和成功后的工作区刷新。
-- 验证 Swagger 的简单 Desc、显式 displayPropertyName、type1/type4 JSON 映射键、type2/type3
-  Desc 均只出现在 response，request/insertRequired 不包含只读字段。
-
-## 外部客户端验收
-
-- 使用同一份大于 64 KiB 的 API JSON，分别调用 Validate、Diff、Stage；三次服务端收到的内容哈希必须一致。
-- 配置 `LOCODE_MCP_LOCAL_ARTIFACT_ROOT` 后，以同一 `.api.json` 的 `localFiles` 依次调用 Validate、Diff、Stage；Stage 后修改源文件，再 Commit；Commit 必须仍使用 Stage 时保存的内容快照。
-- 使用 OpenCode 重复上述两种传输；不得出现 Stage 单独缺失 `content` 或 `_raw` 回退。
-- 构造缺失、字符串化及非法 `content`，确认返回 `LOCODE_TOOL_INPUT_INVALID`，并且没有进度、Activity 或后端请求。
-
-## 诊断与脱敏
-
-- 输入错误必须返回实际 `serverVersion`、规范工具名、顶层键、artifact 总数、受限数量的每项 `fileType` 和 content 的存在性、类型、字节数与预算内 SHA-256，以及最多四条字段问题。
-- `localFiles` 读取失败也必须返回相同的服务版本、工具名和脱敏输入形状；不得退化为纯文本异常。
-- 错误文本和 `structuredContent` 均不得包含正文、完整路径、PAT、Session、提示词或 URL 查询参数。
-- 使用旧版 1.3.7 复现样例验证升级提示：旧文案 `content must be a JSON object.` 不得被误判为 1.4.x 的 Stage 反序列化错误。
-
-## 发布顺序
-
-1. 先发布并回读 `@locode2/skills@1.2.1` 候选，再验证 MCP 的精确依赖可解析：
-
-   ```bash
-   pnpm --filter @locode2/skills publish --tag next --access public
-   npm view @locode2/skills@1.2.1 dist.shasum dist.integrity dist-tags --json
-   ```
-
-2. 由发布负责人统一更新公开包、插件清单、README 和版本断言；不要单独修改 vendor 私有包版本。
-3. 发布 MCP 候选并从 registry 重新下载，核对精确依赖、tarball 完整性和 `--version`：
-
-   ```bash
-   pnpm --filter @locode2/mcp publish --tag next --access public
-   npm view @locode2/mcp@1.6.1 dependencies dist.shasum dist.integrity dist-tags --json
-   ```
-
-4. 完成 OpenCode、Codex、Claude Code 冒烟测试后再更新安装器推荐版本。
-5. 最后更新 npm `latest` 并回读两个 dist-tag；保留上一版本的 `latest` / `next` 回退命令、
-   tarball shasum、integrity 和 MCP 精确依赖：
-
-   ```bash
-   npm dist-tag add @locode2/skills@1.2.1 latest
-   npm dist-tag add @locode2/mcp@1.6.1 latest
-   npm dist-tag ls @locode2/skills
-   npm dist-tag ls @locode2/mcp
-   ```
+原标签基线（2026-09-15 官方 registry）：MCP latest=1.6.0、next=1.6.1；Skills
+latest/next=1.2.1。回退标签只改变安装推荐，不能恢复新后端与旧 MCP 的业务契约兼容；
+若发布需撤回，先重新关闭前端配置门禁，再决定客户端和服务端的配套回退策略。

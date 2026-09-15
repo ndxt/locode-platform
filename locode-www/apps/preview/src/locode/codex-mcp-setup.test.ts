@@ -10,6 +10,7 @@ import {
   buildOpenCodeMcpSetupCommand,
   buildLocodeMcpStatusScopeStorageKey,
   getCodexMcpSetupMissingFields,
+  getLocodeMcpReleaseIssue,
   getOrCreateLocodeMcpStatusScope,
   LOCODE_MCP_NPM_PACKAGE,
   LOCODE_MCP_VERSION,
@@ -20,6 +21,13 @@ import {
   normalizeCodexMcpWorkspacePath,
   resolveLocodeMcpTargetApplication,
 } from './codex-mcp-setup';
+
+const release = vi.hoisted(() => ({
+  status: 'published',
+  mcpVersion: '1.7.0',
+  skillsVersion: '1.3.0',
+}));
+vi.mock('../../../../packages/locode-mcp/release.json', () => ({ default: release }));
 
 const completeInput = {
   baseUrl: 'http://localhost:5173',
@@ -38,13 +46,41 @@ const completeInput = {
 describe('codex-mcp-setup', () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    Object.assign(release, { status: 'published', mcpVersion: '1.7.0', skillsVersion: '1.3.0' });
+  });
+
+  it('refuses every configuration generator while the exact package pair is unpublished', () => {
+    for (const state of [
+      { status: 'candidate', mcpVersion: '1.7.0', skillsVersion: '1.3.0' },
+      { status: 'published', mcpVersion: '1.6.1', skillsVersion: '1.3.0' },
+      { status: 'published', mcpVersion: '1.7.0', skillsVersion: '1.2.1' },
+    ]) {
+      Object.assign(release, state);
+      expect(getLocodeMcpReleaseIssue()).toContain('尚未完成发布验证');
+      for (const generate of [
+        buildCodexMcpToml,
+        buildCodexMcpAddCommand,
+        buildClaudeCodeMcpJson,
+        buildClaudeCodeMcpAddCommand,
+        buildOpenCodeMcpJsonc,
+        buildOpenCodeMcpSetupCommand,
+      ]) {
+        expect(() => generate(completeInput)).toThrow('尚未完成发布验证');
+      }
+      for (const client of ['codex', 'opencode', 'claude-code'] as const) {
+        expect(() => buildLocodeAgentSetupPrompt(completeInput, client)).toThrow(
+          '尚未完成发布验证',
+        );
+      }
+      expect(() => buildLocodeMcpServerScriptPath()).toThrow('尚未完成发布验证');
+    }
   });
 
   it('derives the public package specs from package metadata', () => {
-    expect(LOCODE_SKILLS_VERSION).toBe('1.2.1');
-    expect(LOCODE_MCP_VERSION).toBe('1.6.1');
-    expect(LOCODE_SKILLS_NPM_PACKAGE).toBe('@locode2/skills@1.2.1');
-    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@1.6.1');
+    expect(LOCODE_SKILLS_VERSION).toBe('1.3.0');
+    expect(LOCODE_MCP_VERSION).toBe('1.7.0');
+    expect(LOCODE_SKILLS_NPM_PACKAGE).toBe('@locode2/skills@1.3.0');
+    expect(LOCODE_MCP_NPM_PACKAGE).toBe('@locode2/mcp@1.7.0');
   });
 
   it('builds complete Codex MCP TOML', () => {
@@ -279,7 +315,8 @@ describe('codex-mcp-setup', () => {
         npxRequired: true,
         clientCliRequired: false,
       });
-      expect(setupData.skills.expectedCount).toBe(9);
+      expect(setupData.skills.expectedCount).toBeUndefined();
+      expect(setupData.skills.verification).toContain('manifest');
       expect(setupData.mcpServer.env.LOCODE_AUTH_TOKEN).toBe('token-secret-1234');
       expect(setupData.mcpServer.env.LOCODE_MCP_CLIENT_KIND).toBe(client.kind);
       expect(setupData.mcpServer.env.LOCODE_MCP_CLIENT_NAME).toBe(client.name);

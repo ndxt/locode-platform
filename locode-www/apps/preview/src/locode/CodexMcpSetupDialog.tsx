@@ -13,6 +13,7 @@ import {
   buildOpenCodeMcpJsonc,
   buildOpenCodeMcpSetupCommand,
   getCodexMcpSetupMissingFields,
+  getLocodeMcpReleaseIssue,
   LOCODE_MCP_VERSION,
   LOCODE_SKILLS_VERSION,
   maskCodexMcpToken,
@@ -325,18 +326,31 @@ export function CodexMcpSetupDialog({
     ],
   );
   const missingFields = useMemo(() => getCodexMcpSetupMissingFields(setupInput), [setupInput]);
-  const canCopyManualConfiguration = Boolean(rawAuthToken && effectiveStatusScope);
-  const toml = useMemo(() => buildCodexMcpToml(setupInput), [setupInput]);
-  const addCommand = useMemo(() => buildCodexMcpAddCommand(setupInput), [setupInput]);
-  const claudeCodeMcpJson = useMemo(() => buildClaudeCodeMcpJson(setupInput), [setupInput]);
-  const claudeCodeAddCommand = useMemo(
-    () => buildClaudeCodeMcpAddCommand(setupInput),
-    [setupInput],
+  const releaseIssue = getLocodeMcpReleaseIssue();
+  const canCopyManualConfiguration = !releaseIssue && Boolean(rawAuthToken && effectiveStatusScope);
+  const toml = useMemo(
+    () => (releaseIssue ? '' : buildCodexMcpToml(setupInput)),
+    [setupInput, releaseIssue],
   );
-  const openCodeJsonc = useMemo(() => buildOpenCodeMcpJsonc(setupInput), [setupInput]);
+  const addCommand = useMemo(
+    () => (releaseIssue ? '' : buildCodexMcpAddCommand(setupInput)),
+    [setupInput, releaseIssue],
+  );
+  const claudeCodeMcpJson = useMemo(
+    () => (releaseIssue ? '' : buildClaudeCodeMcpJson(setupInput)),
+    [setupInput, releaseIssue],
+  );
+  const claudeCodeAddCommand = useMemo(
+    () => (releaseIssue ? '' : buildClaudeCodeMcpAddCommand(setupInput)),
+    [setupInput, releaseIssue],
+  );
+  const openCodeJsonc = useMemo(
+    () => (releaseIssue ? '' : buildOpenCodeMcpJsonc(setupInput)),
+    [setupInput, releaseIssue],
+  );
   const openCodeSetupCommand = useMemo(
-    () => buildOpenCodeMcpSetupCommand(setupInput),
-    [setupInput],
+    () => (releaseIssue ? '' : buildOpenCodeMcpSetupCommand(setupInput)),
+    [setupInput, releaseIssue],
   );
   const copyBlocks = useMemo(
     () => ({
@@ -388,6 +402,10 @@ export function CodexMcpSetupDialog({
   );
 
   const copyText = async (label: string, value: string) => {
+    if (releaseIssue) {
+      void message.warning(releaseIssue);
+      return;
+    }
     if (!canCopyManualConfiguration) {
       void message.warning('完整手工配置需要本次新建的令牌');
       return;
@@ -406,6 +424,10 @@ export function CodexMcpSetupDialog({
     statusScope: string,
     createdNow: boolean,
   ): Promise<boolean> => {
+    if (releaseIssue) {
+      void message.warning(releaseIssue);
+      return false;
+    }
     const prompt = buildLocodeAgentSetupPrompt(
       {
         ...setupInput,
@@ -436,6 +458,10 @@ export function CodexMcpSetupDialog({
   };
 
   const createTokenAndCopy = async () => {
+    if (releaseIssue) {
+      void message.warning(releaseIssue);
+      return;
+    }
     if (!onCreateMcpToken) {
       return;
     }
@@ -565,12 +591,16 @@ export function CodexMcpSetupDialog({
         />
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-          <span style={{ color: '#64748b', fontSize: 12 }}>当前安装版本</span>
+          <span style={{ color: '#64748b', fontSize: 12 }}>
+            {releaseIssue ? '候选版本' : '当前安装版本'}
+          </span>
           <antd.Tag color="blue">MCP {LOCODE_MCP_VERSION}</antd.Tag>
           <antd.Tag color="purple">Skills {LOCODE_SKILLS_VERSION}</antd.Tag>
         </div>
 
-        {resolvedTargetApplication.bindingState === 'unbound' ? (
+        {releaseIssue ? <antd.Alert type="warning" showIcon message={releaseIssue} /> : null}
+
+        {!releaseIssue && resolvedTargetApplication.bindingState === 'unbound' ? (
           <antd.Alert
             type="warning"
             showIcon
@@ -582,7 +612,11 @@ export function CodexMcpSetupDialog({
           <antd.Alert
             type="warning"
             showIcon
-            message="当前后台未提供 PAT 接口，不能创建访问令牌；可展开高级设置使用旧后台兼容模式。"
+            message={
+              releaseIssue
+                ? '当前后台未提供 PAT 接口，不能创建访问令牌。'
+                : '当前后台未提供 PAT 接口，不能创建访问令牌；可展开高级设置使用旧后台兼容模式。'
+            }
           />
         ) : null}
         {apiAvailability === 'error' ? (
@@ -608,11 +642,12 @@ export function CodexMcpSetupDialog({
               type="primary"
               loading={creating}
               disabled={
-                activeIssuedToken
+                Boolean(releaseIssue) ||
+                (activeIssuedToken
                   ? false
                   : Boolean(createdClients[activeClient]) ||
                     apiAvailability !== 'available' ||
-                    !onCreateMcpToken
+                    !onCreateMcpToken)
               }
               onClick={() => {
                 if (activeIssuedToken) {
@@ -851,6 +886,7 @@ export function CodexMcpSetupDialog({
             {apiAvailability === 'unavailable' && legacyAuthToken ? (
               <antd.Button
                 size="small"
+                disabled={Boolean(releaseIssue)}
                 onClick={() => {
                   setLegacyMode(true);
                 }}
@@ -878,7 +914,7 @@ export function CodexMcpSetupDialog({
             <div style={{ color: '#64748b', fontSize: 12 }}>
               自动复制失败或需要人工检查时再使用。以下复制内容包含本次真实凭证。
             </div>
-            {rawAuthToken ? (
+            {releaseIssue ? null : rawAuthToken ? (
               copyBlocks[activeClient].map((block) => (
                 <CopyBlock
                   key={block.title}

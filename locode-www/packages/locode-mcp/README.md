@@ -2,12 +2,17 @@
 
 Standalone Locode MCP server for Codex, OpenCode, Claude Code, and other MCP clients.
 
+The configuration dialog uses the repository release status to disable installation and copying
+until the exact MCP/Skills pair has been verified in the registry. It does not fall back to an
+older MCP. The npm commands below apply only after that release verification. Local candidate
+tests run the packed CLI directly. The frontend release status is not part of the npm tarball.
+
 ## Run
 
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@1.6.1 serve
+npx --yes @locode2/mcp@1.7.0 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -36,7 +41,7 @@ or written.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@1.6.1 doctor
+npx --yes @locode2/mcp@1.7.0 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
@@ -47,8 +52,11 @@ revision before replacing an existing client configuration.
 Workspace V2 projects use the versioned snapshot and atomic commit endpoints.
 File structure batches support `mkdir`, `rmdir`, `rename`, `move`, and `copy` in order;
 `rmdir` is restricted to empty directories, so it cannot remove files. A directory
-can be created and populated in one staged commit. V1 projects
-continue to use the legacy whole-document tableDesign fallback.
+can be created and populated in one staged commit. A valid Workspace V2 snapshot is required;
+repair or migrate old workspaces on the server before using the new tools. There is no legacy
+`tableDesign` fallback. Artifact commits atomically save drafts and directory nodes without
+publishing runtime versions. Menus no longer create hidden permission APIs, and removing a menu
+does not cascade into business page/API deletion.
 
 ## Safe local artifact files
 
@@ -73,19 +81,19 @@ from the home directory or a system temporary directory.
 Use doctor to check an explicitly configured root before restarting the MCP client:
 
 ```bash
-LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@1.6.1 doctor --offline
+LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@1.7.0 doctor --offline
 ```
 
 ## Portable skills
 
-The 9 Locode Skills are published independently as `@locode2/skills@1.2.1`.
+The 11 Locode Skills are published independently as `@locode2/skills@1.3.0`.
 The MCP server exposes the same bundle as MCP resources, prompts, and the
 `skill_list` / `skill_read` fallback tools. Install native skills before starting
 an external agent:
 
 ```bash
-npx --yes @locode2/skills@1.2.1 install --client codex --migrate-known-legacy
-npx --yes @locode2/skills@1.2.1 doctor --client codex --strict
+npx --yes @locode2/skills@1.3.0 install --client codex --migrate-known-legacy
+npx --yes @locode2/skills@1.3.0 doctor --client codex --strict
 ```
 
 Codex and OpenCode use `~/.agents/skills`; Claude Code uses
@@ -123,8 +131,16 @@ alone does not satisfy this gate, and hosts without observable session state fai
 Artifact, menu, and file-operation stages are persisted outside the source
 tree in the current user's state directory. Commits are leased and
 checkpointed; a repeated commit of a completed stage returns its cached result.
-Stages are retained for 24 hours. Override the state location with
+Stages are retained for 24 hours. Stages created before the atomic Workspace contract must be
+reviewed and staged again after upgrading; do not reuse a pending old stage for a new workflow.
+Override the state location with
 `LOCODE_MCP_STATE_DIR` when needed.
+
+For a newly committed API, call `gateway_run` with `mode: "draft"` to use `/dde/runDraft/{fileId}`.
+The default `published` mode uses `/dde/run/{fileId}`. Draft execution requires developer access
+and can modify business data; it does not establish published runtime permissions. Public 1.6.1
+used automatic publishing and did not support draft execution; restarting that version does not
+apply the new behavior.
 
 ## Commands
 

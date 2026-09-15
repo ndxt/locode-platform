@@ -4,6 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CodexMcpSetupDialog } from './CodexMcpSetupDialog';
 
+const release = vi.hoisted(() => ({
+  status: 'published',
+  mcpVersion: '1.7.0',
+  skillsVersion: '1.3.0',
+}));
+vi.mock('../../../../packages/locode-mcp/release.json', () => ({ default: release }));
+
 const messageMock = vi.hoisted(() => ({
   success: vi.fn(),
   warning: vi.fn(),
@@ -124,6 +131,38 @@ describe('CodexMcpSetupDialog', () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.clearAllMocks();
+    release.status = 'published';
+  });
+
+  it('keeps candidate installation and all client configuration copies disabled without creating a PAT', async () => {
+    release.status = 'candidate';
+    const createToken = vi.fn().mockResolvedValue(createdToken);
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    renderDialog({ onCreateMcpToken: createToken });
+    expect(screen.getByText(/候选版本尚未完成发布验证/)).toBeInTheDocument();
+    await screen.findByText('历史令牌（0）');
+    for (const client of ['Codex', 'OpenCode', 'Claude Code']) {
+      await userEvent.click(screen.getByRole('tab', { name: new RegExp(`^${client}$`) }));
+      const button = screen.getByRole('button', { name: `为 ${client} 创建令牌并复制配置` });
+      expect(button).toBeDisabled();
+      await userEvent.click(button);
+    }
+    await userEvent.click(screen.getByText('高级设置与故障排查'));
+    expect(screen.queryByRole('button', { name: '复制，包含真实 token' })).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog')).not.toHaveTextContent('npx');
+    expect(createToken).not.toHaveBeenCalled();
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('keeps legacy Session configuration disabled while release is pending', async () => {
+    release.status = 'candidate';
+    renderDialog({ onListMcpTokens: vi.fn().mockRejectedValue({ status: 404 }) });
+    await userEvent.click(screen.getByText('高级设置与故障排查'));
+    expect(
+      await screen.findByRole('button', { name: '使用旧后台临时 Session 模式' }),
+    ).toBeDisabled();
+    expect(screen.queryByRole('button', { name: '复制，包含真实 token' })).not.toBeInTheDocument();
   });
 
   it('shows only the client switcher, package versions, primary action, and collapsed sections', async () => {
@@ -131,8 +170,8 @@ describe('CodexMcpSetupDialog', () => {
 
     expect(screen.getByRole('dialog')).toHaveTextContent('Locode MCP 配置向导');
     expect(screen.getByRole('tab', { name: /Codex/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('MCP 1.6.1')).toBeInTheDocument();
-    expect(screen.getByText('Skills 1.2.1')).toBeInTheDocument();
+    expect(screen.getByText('MCP 1.7.0')).toBeInTheDocument();
+    expect(screen.getByText('Skills 1.3.0')).toBeInTheDocument();
     expect(
       await screen.findByRole('button', { name: '为 Codex 创建令牌并复制配置' }),
     ).toBeEnabled();
@@ -174,7 +213,7 @@ describe('CodexMcpSetupDialog', () => {
     expect(copiedText).toContain('"tenantBound": false');
     expect(copiedText).toContain('"applicationId": "Ppyd01tq"');
     expect(copiedText).toContain('"topUnit": "Trrpl7gb"');
-    expect(copiedText).toContain('@locode2/mcp@1.6.1');
+    expect(copiedText).toContain('@locode2/mcp@1.7.0');
     expect(copiedText).not.toContain('LOCODE_APPLICATION_ID');
     expect(screen.getByRole('dialog')).not.toHaveTextContent(createdToken.token);
     expect(messageMock.success).toHaveBeenCalledWith('令牌已创建，Codex 自动配置已复制');
@@ -296,27 +335,34 @@ describe('CodexMcpSetupDialog', () => {
     expect(copiedText).toContain('本次仍完成 MCP 和 Skills 配置，但禁止项目写入');
   });
 
-  it('keeps history collapsed, never reuses old tokens, and confirms revocation', async () => {
-    const revoke = vi.fn().mockResolvedValue(undefined);
-    const listTokens = vi.fn().mockResolvedValue([createdToken]);
-    renderDialog({ onListMcpTokens: listTokens, onRevokeMcpToken: revoke });
+  it.each(['published', 'candidate'])(
+    'keeps history management available when release is %s',
+    async (status) => {
+      release.status = status;
+      const revoke = vi.fn().mockResolvedValue(undefined);
+      const listTokens = vi.fn().mockResolvedValue([createdToken]);
+      renderDialog({ onListMcpTokens: listTokens, onRevokeMcpToken: revoke });
 
-    const historySummary = await screen.findByText('历史令牌（1）');
-    const history = historySummary.closest('details') as HTMLDetailsElement;
-    expect(history.open).toBe(false);
-    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '为 Codex 创建令牌并复制配置' })).toBeEnabled();
+      const historySummary = await screen.findByText('历史令牌（1）');
+      const history = historySummary.closest('details') as HTMLDetailsElement;
+      expect(history.open).toBe(false);
+      expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+      expect(
+        (screen.getByRole('button', { name: '为 Codex 创建令牌并复制配置' }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(status !== 'published');
 
-    await userEvent.click(historySummary);
-    expect(history.open).toBe(true);
-    expect(screen.queryByText(`ID：${createdToken.tokenId}`)).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: '撤销' }));
+      await userEvent.click(historySummary);
+      expect(history.open).toBe(true);
+      expect(screen.queryByText(`ID：${createdToken.tokenId}`)).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: '撤销' }));
 
-    expect(confirmMock).toHaveBeenCalledWith(
-      expect.objectContaining({ title: '撤销访问令牌', okText: '确认撤销' }),
-    );
-    await waitFor(() => expect(revoke).toHaveBeenCalledWith(createdToken.tokenId));
-  });
+      expect(confirmMock).toHaveBeenCalledWith(
+        expect.objectContaining({ title: '撤销访问令牌', okText: '确认撤销' }),
+      );
+      await waitFor(() => expect(revoke).toHaveBeenCalledWith(createdToken.tokenId));
+    },
+  );
 
   it('expands token history when the active-token limit blocks creation', async () => {
     const limitError = new Error('有效MCP访问令牌数量已达到上限，请先撤销不再使用的令牌');

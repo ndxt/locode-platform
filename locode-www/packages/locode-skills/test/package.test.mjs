@@ -37,7 +37,7 @@ const repositoryRoot = resolve(locodeWwwRoot, '..');
 test('manifest exposes all registered Locode skills', async () => {
   const manifest = loadManifest();
   const packageMetadata = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
-  assert.equal(manifest.bundleVersion, '1.2.1');
+  assert.equal(manifest.bundleVersion, '1.3.0');
   assert.equal(manifest.bundleVersion, packageMetadata.version);
   assert.deepEqual(
     manifest.skills.map((skill) => skill.name),
@@ -75,7 +75,14 @@ test('ontology skill validates files with the canonical schema and rejects unkno
     'validate-ontology-json.mjs',
   );
   const schema = join(repositoryRoot, 'document', 'model-design', 'ontology-schema-v1.json');
-  const valid = join(repositoryRoot, 'document', 'model-design', 'm0', 'approval-pilot.ontology.json');
+  const valid = join(
+    repositoryRoot,
+    'document',
+    'model-design',
+    'process',
+    'm0',
+    'approval-pilot.ontology.json',
+  );
   const invalid = join(tempRoot, 'invalid.ontology.json');
   try {
     const invalidDocument = JSON.parse(await readFile(valid, 'utf8'));

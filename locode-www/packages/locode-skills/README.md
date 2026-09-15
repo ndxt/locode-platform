@@ -1,17 +1,21 @@
 # @locode2/skills
 
-Locode 的 9 个官方 Agent Skills，支持 Codex、OpenCode 和 Claude Code。
+Locode 的 11 个官方 Agent Skills，支持 Codex、OpenCode 和 Claude Code。
+
+以下安装命令仅在 1.3.0 的 registry 发布验证通过后使用；候选验证使用本地 tarball。
 
 ```powershell
-npx --yes @locode2/skills@1.2.1 install --client codex --migrate-known-legacy
-npx --yes @locode2/skills@1.2.1 doctor --client codex --strict
+npx --yes @locode2/skills@1.3.0 install --client codex --migrate-known-legacy
+npx --yes @locode2/skills@1.3.0 doctor --client codex --strict
 ```
 
 Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/skills`。安装器会记录所有权、原子更新，并在迁移已知旧副本前创建备份。`serve` 不会自动修改本地文件。
 
 `@locode2/mcp` 使用同一份包提供 MCP resources 和 `skill_read` 后备能力。
 
-1.2.1 将 React Page 的 MCP 提交后置条件更新为正式发布，并要求回读 `published: true`；
+1.3.0 增加 `locode-application-map`、`locode-ontology`，并与 Workspace 原子草稿提交同步：
+Page、Mobile、React Page、API、Flow 的 `artifact_commit` 只保存草稿与目录节点，
+不自动发布运行版本。API 草稿测试显式使用 `gateway_run mode: "draft"`；
 继续包含数据字典、元数据字段行为、只读 `*Desc` 响应和四类系统 Picker 的跨
 DB/API/Page 路由。
 详见 `RELEASE_NOTES.md`。
@@ -28,7 +32,7 @@ DB/API/Page 路由。
 `dist/skills-manifest.json` 和运行时代码。文件选择、LF 归一化、固定字节序排序和
 SHA-256 摘要共用同一实现，因此构建不会改写受版本控制的文件。
 
-`pnpm skills:check` 是只读校验，可在提交或发布前验证九个 Skill、摘要确定性以及旧生成
+`pnpm skills:check` 是只读校验，可在提交或发布前验证全部已注册 Skill、摘要确定性以及旧生成
 目录已移除。Node 源码模式下 `loadManifest()` 直接从根 `skills/` 在内存中生成清单；
 发布包运行时读取 `dist/skills-manifest.json`。`loadManifest`、`listSkills`、
 `resolveBundledSkillsRoot`、CLI 和 `./manifest` export 均保持兼容。
@@ -42,11 +46,11 @@ SHA-256 摘要共用同一实现，因此构建不会改写受版本控制的文
 canonical `locode` Skill 默认按业务实体渐进交付：先预分配当前确认范围内的稳定 ID，独立
 创建并提交实体目录，再按 API、表单/详情页、列表页、菜单入口的依赖顺序逐个处理。每个
 artifact 都使用单文件 `validate -> diff -> stage -> commit`，成功后才进入下一个依赖项。
-每次提交后还会核对 `completed`、当前 `fileId`、发布语义和 `revision`，再通过文件树与
+每次提交后还会核对 `completed`、当前 `fileId`、`published: false` 和 `revision`，再通过文件树与
 `file_read` 回读权威内容；目录提交同样要等待 revision 并在文件树中确认节点。
 
 用户对当前创建范围的明确授权可作为 standing authorization，不需要在每个新文件前重复
-询问；该授权只覆盖当前范围的新建与支持的 artifact 发布，不自动覆盖 DB 发布等未纳入
+询问；该授权只覆盖当前范围的新建与支持的 artifact 草稿提交，不自动覆盖 DB 发布等未纳入
 范围的高风险写。删除、覆盖已有目标或扩展范围仍需单独确认。失败只阻断其依赖分支，已
 成功内容保留。显式请求批量或迁移时，现有 MCP 批量数组协议仍兼容，不会被逐文件默认
 策略移除。

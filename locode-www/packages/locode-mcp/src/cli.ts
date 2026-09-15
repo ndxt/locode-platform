@@ -1,5 +1,5 @@
 import { inspectInstallation, installSkills, loadManifest, removeSkills } from '@locode2/skills';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   LocodeBackendClient,
@@ -8,6 +8,7 @@ import {
 } from '../../../vendor/claude-lib/packages/locode-mcp/src/client.js';
 import { resolveLocalArtifactRoot } from '../../../vendor/claude-lib/packages/locode-mcp/src/localArtifactFiles.js';
 import { startStdioServer } from '../../../vendor/claude-lib/packages/locode-mcp/src/server.js';
+import { isSkillsBundleReady } from './bundle-health.js';
 
 const packageMetadata = JSON.parse(readFileSync(resolve(__dirname, '../package.json'), 'utf8')) as {
   version: string;
@@ -70,7 +71,7 @@ async function doctor(argv: string[]): Promise<void> {
     readStringOption(argv, '--application-id') ?? process.env.LOCODE_APPLICATION_ID?.trim();
   const checks: Array<[string, boolean]> = [
     ['Node.js >= 20.19', isSupportedNode()],
-    ['@locode2/skills bundle', isSkillsBundleReady()],
+    ['@locode2/skills bundle', await isSkillsBundleReady(SKILLS_PACKAGE_VERSION)],
     ['LOCODE_BASE_URL', Boolean(process.env.LOCODE_BASE_URL?.trim())],
     ['LOCODE_AUTH_TOKEN', Boolean(process.env.LOCODE_AUTH_TOKEN?.trim())],
     [
@@ -251,19 +252,6 @@ function normalizeEnvClient(value: string | undefined): SkillClient | undefined 
   if (value === 'codex' || value === 'opencode' || value === 'claude-code' || value === 'all')
     return value;
   return undefined;
-}
-
-function isSkillsBundleReady(): boolean {
-  try {
-    const manifest = loadManifest();
-    return (
-      manifest.bundleVersion === SKILLS_PACKAGE_VERSION &&
-      manifest.skills.length === 10 &&
-      existsSync(resolve(__dirname, '..'))
-    );
-  } catch {
-    return false;
-  }
 }
 
 function isSupportedNode(): boolean {

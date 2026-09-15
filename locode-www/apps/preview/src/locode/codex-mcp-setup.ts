@@ -1,5 +1,6 @@
 import locodeMcpPackage from '../../../../packages/locode-mcp/package.json';
 import locodeSkillsPackage from '../../../../packages/locode-skills/package.json';
+import locodeMcpRelease from '../../../../packages/locode-mcp/release.json';
 
 export const LOCODE_MCP_STATUS_SCOPE_KEY_PREFIX = 'locode.mcp.statusScope';
 export const LOCODE_MCP_VERSION = locodeMcpPackage.version;
@@ -7,6 +8,22 @@ export const LOCODE_SKILLS_VERSION = locodeSkillsPackage.version;
 export const LOCODE_MCP_NPM_PACKAGE = `@locode2/mcp@${LOCODE_MCP_VERSION}`;
 export const LOCODE_SKILLS_NPM_PACKAGE = `@locode2/skills@${LOCODE_SKILLS_VERSION}`;
 export const LOCODE_NODE_MINIMUM_VERSION = '20.19.0';
+
+export function getLocodeMcpReleaseIssue(): string | undefined {
+  if (
+    locodeMcpRelease.status !== 'published' ||
+    locodeMcpRelease.mcpVersion !== LOCODE_MCP_VERSION ||
+    locodeMcpRelease.skillsVersion !== LOCODE_SKILLS_VERSION
+  ) {
+    return '候选版本尚未完成发布验证，暂不能安装或复制配置。现有令牌仍可查看、撤销。';
+  }
+  return undefined;
+}
+
+function assertLocodeMcpReleaseAvailable(): void {
+  const issue = getLocodeMcpReleaseIssue();
+  if (issue) throw new Error(issue);
+}
 
 const DEFAULT_LOCODE_AGENT_PREFIX = '/locode2/agents';
 
@@ -395,6 +412,7 @@ function buildLocodeMcpEnv(
   input: LocodeMcpSetupInput,
   clientName: 'Codex' | 'Claude Code' | 'OpenCode' = 'Codex',
 ): LocodeMcpEnv {
+  assertLocodeMcpReleaseAvailable();
   return {
     LOCODE_BASE_URL: normalizeText(input.baseUrl),
     LOCODE_API_PREFIX: normalizeText(input.apiPrefix) || '/locode2/api',
@@ -489,7 +507,7 @@ export function buildLocodeAgentSetupPrompt(
     },
     skills: {
       client,
-      expectedCount: 9,
+      verification: '按已安装包的 manifest 校验完整技能集合和摘要，不使用固定数量判断成功',
       installCommand: `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client ${client} --migrate-known-legacy`,
       doctorCommand: `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client ${client} --strict`,
     },
@@ -547,7 +565,7 @@ export function buildLocodeAgentSetupPrompt(
     '',
     '严格按以下顺序执行：',
     `1. 检查 Node.js 版本不低于 ${LOCODE_NODE_MINIMUM_VERSION} 且 npx 可用；这是硬前置。另行探测目标客户端 CLI，但 CLI 缺失只记录并启用配置文件回退，不得因此停止。`,
-    `2. 执行 Skills install，安装或迁移 ${setupData.skills.expectedCount} 个 Locode Skills。`,
+    '2. 执行 Skills install，按包内 manifest 安装或迁移完整 Locode Skills。',
     '3. 执行 Skills strict doctor；发现未知或用户修改过的副本时停止并报告。',
     '4. 仅为 MCP doctor 进程设置 JSON 中的环境变量；存在 mcpServer.targetDoctor 时按其 command/args 验证目标应用，否则执行 doctorCommand。任何验证失败都不得替换现有 locode 配置。',
     '5. 按 configuration 检查用户配置路径、自定义配置和更高优先级同名 locode；不得修改项目级配置，存在遮蔽或无法确认的冲突时停止并报告准确来源。',
@@ -567,6 +585,7 @@ export function buildLocodeAgentSetupPrompt(
 }
 
 export function buildLocodeMcpServerScriptPath(localWorkspacePath?: string | undefined): string {
+  assertLocodeMcpReleaseAvailable();
   void localWorkspacePath;
   return LOCODE_MCP_NPM_PACKAGE;
 }

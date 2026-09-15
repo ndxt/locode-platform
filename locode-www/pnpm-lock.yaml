@@ -2058,7 +2058,7 @@ importers:
   packages/locode-mcp:
     dependencies:
       '@locode2/skills':
-        specifier: workspace:1.2.1
+        specifier: workspace:1.3.0
         version: link:../locode-skills
     devDependencies:
       '@types/node':

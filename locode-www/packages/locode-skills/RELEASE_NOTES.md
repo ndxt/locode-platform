@@ -1,3 +1,14 @@
+# @locode2/skills 1.3.0
+
+状态：本地候选，未执行 npm 发布；配合 `@locode2/mcp@1.7.0` 验收。
+
+- 技能集合从 9 个扩为 11 个，增加 `locode-application-map` 和 `locode-ontology`。
+- 统一 Workspace V2 草稿提交后置条件，取消要求 artifact_commit 自动发布的旧指导。
+- API 提交后显式草稿调试，发布和三角色运行权限验证仍是独立步骤。
+- 保留客户端安装目录、原子安装、已知旧副本备份和已有公共 manifest API。
+
+---
+
 # @locode2/skills 1.2.1
 
 状态：已发布到 npm `latest` / `next`，registry 安装与 Skill 读取验证通过。

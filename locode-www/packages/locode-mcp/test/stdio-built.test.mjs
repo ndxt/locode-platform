@@ -7,6 +7,9 @@ import { join, resolve } from 'node:path';
 import test from 'node:test';
 
 const packageRoot = resolve(process.cwd());
+const cliPath = process.env.LOCODE_MCP_TEST_CLI
+  ? resolve(process.env.LOCODE_MCP_TEST_CLI)
+  : join(packageRoot, 'dist/cli.cjs');
 const toolNames = {
   skillRead: 'mcp__locode_skill__read',
   dictionaryCreate: 'mcp__locode_dictionary__create',
@@ -44,6 +47,18 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
       };
     } else if (url.pathname.endsWith('/app/module/list/app-built-stdio')) {
       data = [];
+    } else if (url.pathname.endsWith('/app/workspace/app-built-stdio/snapshot')) {
+      data = {
+        mode: 'v2',
+        revision: '1',
+        fileTree: {
+          version: 1,
+          applicationId: 'app-built-stdio',
+          updatedAt: '2026-09-15T00:00:00.000Z',
+          nodes: [],
+          tombstones: [],
+        },
+      };
     }
     response.end(JSON.stringify({ code: 0, data }));
   });
@@ -52,7 +67,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   const address = backend.address();
   assert.ok(address && typeof address === 'object');
 
-  const child = spawn(process.execPath, ['dist/cli.cjs'], {
+  const child = spawn(process.execPath, [cliPath], {
     cwd: packageRoot,
     env: {
       ...process.env,
@@ -77,7 +92,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     clientInfo: { name: 'built-stdio-test', version: '1.0.0' },
   });
   assert.equal(initialized.serverInfo?.name, 'locode');
-  assert.equal(initialized.serverInfo?.version, '1.6.1');
+  assert.equal(initialized.serverInfo?.version, '1.7.0');
   rpc.notify('notifications/initialized', {});
 
   const listedTools = await rpc.request('tools/list', {});
@@ -85,7 +100,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   assert.equal(listedToolNames.includes(toolNames.dictionaryCreate), true);
   assert.equal(listedToolNames.includes(toolNames.dictionaryUpdate), true);
 
-  for (const skill of ['locode', 'locode-api']) {
+  for (const skill of ['locode', 'locode-application-map', 'locode-api']) {
     const result = await callTool(rpc, toolNames.skillRead, { name: skill });
     assert.equal(result.isError, undefined, JSON.stringify(result));
   }
@@ -162,6 +177,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   for (const name of [toolNames.validate, toolNames.diff, toolNames.stage]) {
     const result = await callTool(rpc, name, input);
     assert.equal(result.isError, undefined, `${name}: ${JSON.stringify(result)}`);
+    assert.notEqual(result.structuredContent?.result?.ok, false, JSON.stringify(result));
     if (name === toolNames.stage) {
       assert.equal(
         typeof result.structuredContent?.result?.stageId,
