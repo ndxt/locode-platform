@@ -15,6 +15,7 @@ import type { CanvasRendererHostRuntime } from '@shenbi/editor-plugin-api';
 import type { FlowCanvasEdge, FlowCanvasNode } from '../types';
 import { InstanceNodeView } from './InstanceNode';
 import { InstanceEdge } from './InstanceEdge';
+import { buildFlowMinimapModel } from '../flow/flow-minimap';
 import { exportFlowCanvasImage } from '../flow-export';
 import { buildFlowBranchRouteHandleIds } from '../flow-branch-routes';
 import type { InstanceCanvasProps } from '../types';
@@ -103,11 +104,45 @@ function InstanceCanvasInner({
   const [zoom, setZoom] = useState(
     initialViewport ? Math.min(initialViewport.zoom, FIT_VIEW_MAX_ZOOM) : 1,
   );
+  const [viewport, setViewport] = useState(
+    initialViewport
+      ? { ...initialViewport, zoom: Math.min(initialViewport.zoom, FIT_VIEW_MAX_ZOOM) }
+      : { x: 0, y: 0, zoom: 1 },
+  );
+  const [viewportSize, setViewportSize] = useState({ width: 1, height: 1 });
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const activeTool = externalActiveTool ?? localActiveTool;
   const setActiveTool = onActiveCanvasToolChange ?? setLocalActiveTool;
   const effectivePan = isSpacePressed || activeTool === 'pan';
+
+  useEffect(() => {
+    const element = wrapperRef.current;
+    if (!element) {
+      return undefined;
+    }
+    const updateViewportSize = () => {
+      setViewportSize({
+        width: element.clientWidth || 1,
+        height: element.clientHeight || 1,
+      });
+    };
+    updateViewportSize();
+    const observer = new ResizeObserver(updateViewportSize);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  const minimapModel = useMemo(
+    () =>
+      buildFlowMinimapModel({
+        nodes,
+        viewport,
+        viewportWidth: viewportSize.width,
+        viewportHeight: viewportSize.height,
+      }),
+    [nodes, viewport, viewportSize.height, viewportSize.width],
+  );
 
   useEffect(() => {
     nodesRef.current = nodes;
@@ -340,6 +375,17 @@ function InstanceCanvasInner({
         />
         <CanvasZoomHud
           className="nopan"
+          showMinimap
+          minimapModel={minimapModel}
+          onMinimapViewportChange={({ x, y }) => {
+            const instance = instanceRef.current;
+            if (!instance) return;
+            const currentZoom = instance.getZoom();
+            void instance.setViewport(
+              { x: -x * currentZoom, y: -y * currentZoom, zoom: currentZoom },
+              { duration: 0 },
+            );
+          }}
           scale={zoom}
           menuOpen={showZoomMenu}
           menuRef={zoomMenuRef}
@@ -381,6 +427,7 @@ function InstanceCanvasInner({
         }}
         onMove={(_, nextViewport) => {
           setZoom(nextViewport.zoom);
+          setViewport(nextViewport);
         }}
         onMoveStart={() => {
           if (effectivePan) {
