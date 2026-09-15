@@ -79,7 +79,7 @@ mvn -pl locode-platform-core -am test -DskipTests=false -Dtest=SemanticGraphVali
 
 工作：
 
-- 使用支持当前 Schema 方言的校验实现，以 `ontology-schema-v1.json` 为结构契约源；纳入运行时资源并建立同步检查，避免部署依赖仓库文档路径。
+- 使用支持当前 Schema 方言的校验实现，以 `locode-platform-core/src/main/resources/ontology/ontology-schema-v1.json` 为结构契约源，作为运行时资源打包，部署不依赖仓库文档路径。
 - 将结构错误映射为稳定的 code/path；结构错误存在时停止依赖结构正确性的后续校验。
 - 固化未知字段、`x-` 扩展、危险字段策略；同步 Schema、诊断文档和 fixture，不保留互相矛盾的口径。
 - 表达式安全校验继续独立执行，不把 JSON Schema 当作表达式安全检查的替代。

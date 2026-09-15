@@ -2,7 +2,7 @@
 
 > 状态：待评审（初稿 2026-09-09）
 > 原则：简洁优先；语义增强非强制约束——本设计全部产出为提示级信息，不阻断任何研发与发布流程
-> 关联：[ontology-schema-v1.json](../ontology-schema-v1.json) provenance.requirementRef、[m1/ontology-diagnostics-codes.md](./ontology-diagnostics-codes.md) ONT-BIND 族、ONT-M2-005/006
+> 关联：[ontology-schema-v1.json](../../../../locode-platform-core/src/main/resources/ontology/ontology-schema-v1.json) provenance.requirementRef、[m1/ontology-diagnostics-codes.md](./ontology-diagnostics-codes.md) ONT-BIND 族、ONT-M2-005/006
 
 ## 1. requirementRef 结构
 

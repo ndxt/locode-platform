@@ -43,7 +43,12 @@ export const permissionPlugin = defineEditorPlugin({
         order: 20,
         label: '角色管理',
         icon: UserCog,
-        render: (context) => <RoleManagementView context={context} />,
+        render: (context) => (
+          <RoleManagementView
+            key={`${context.backend?.topUnit}:${context.backend?.applicationId}`}
+            context={context}
+          />
+        ),
       },
       {
         id: 'permission.grant',

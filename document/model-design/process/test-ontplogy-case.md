@@ -239,7 +239,7 @@ M3 Meta/Schema/Context 复验：后台提供 `/app/ontology/meta/schema|object-t
 ```powershell
 node locode-www/skills/locode-ontology/scripts/validate-ontology-json.mjs `
   document/model-design/m0/approval-pilot.ontology.json `
-  --schema document/model-design/ontology-schema-v1.json
+  --schema locode-platform-core/src/main/resources/ontology/ontology-schema-v1.json
 ```
 
 离线脚本只验证 JSON Schema；完整语义和来源校验仍运行后端 `ontology_validate`。官方 skill quick_validate 需要本机 Python 安装 PyYAML；缺少该依赖时使用 locode-skills 的打包、资源读取与行为测试，不要把 quick_validate 的环境失败误记为技能内容失败。
@@ -317,7 +317,7 @@ full 上下文字段契约修复的后端回归：沿用第 16 节 Maven 命令�
 候选模型离线校验：
 
 ```powershell
-node locode-www/skills/locode-ontology/scripts/validate-ontology-json.mjs document/model-design/acceptance/oil-outbound-candidate.ontology.json --schema document/model-design/ontology-schema-v1.json
+node locode-www/skills/locode-ontology/scripts/validate-ontology-json.mjs document/model-design/acceptance/oil-outbound-candidate.ontology.json --schema locode-platform-core/src/main/resources/ontology/ontology-schema-v1.json
 ```
 
 本轮结构校验通过，候选仍为 inferred，未写库或发布。新增超长枚举预算用例后，上下文回归 9/9 通过；不等于新 HTTP 接口或真实生成收益验收。

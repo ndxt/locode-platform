@@ -39,7 +39,12 @@ test('offline canonical validation agrees on valid, missing and incompatible num
           ),
           path,
           '--schema',
-          fileURLToPath(new URL('document/model-design/ontology-schema-v1.json', root)),
+          fileURLToPath(
+            new URL(
+              'locode-platform-core/src/main/resources/ontology/ontology-schema-v1.json',
+              root,
+            ),
+          ),
         ],
         { encoding: 'utf8' },
       );

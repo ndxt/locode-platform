@@ -285,6 +285,22 @@ describe('permission role commands', () => {
         fingerprint: 'fingerprint-next',
       },
     ]);
+
+    await getCommand(PERMISSION_ROLE_COMMAND_IDS.saveApiDataPermissions).execute(context, {
+      roleId: 'admin',
+      apiIds: ['api-new', 'api-changed'],
+      menuIds: ['menu-b'],
+      dataScopes: getPermissionStateSnapshot().dataScopes,
+    });
+    expect(execute).toHaveBeenNthCalledWith(
+      2,
+      'admin.invoke',
+      expect.objectContaining({
+        params: {
+          record: expect.objectContaining({ expectedFingerprint: 'fingerprint-next' }),
+        },
+      }),
+    );
   });
 
   it('encodes selected scope codes as a comma separated value and decodes the reread result', async () => {
@@ -383,6 +399,39 @@ describe('permission role commands', () => {
       }),
     ).rejects.toThrow('未勾选任何数据范围');
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('preserves the local draft snapshot and never retries a real version conflict with a new fingerprint', async () => {
+    const execute = vi
+      .fn()
+      .mockRejectedValue(new Error('角色接口权限已被其他会话修改，请刷新后重试'));
+    const context = createContext(execute);
+    const snapshot = getPermissionStateSnapshot();
+    snapshot.setRoles([createRole()]);
+    snapshot.setApiResources([
+      {
+        id: 'api-1',
+        group: '',
+        name: '接口',
+        method: 'GET',
+        path: '/',
+        permission: '',
+        description: '',
+      },
+    ]);
+    snapshot.setApiGrants([{ roleId: 'admin', apiIds: ['api-1'], fingerprint: 'old-version' }]);
+    snapshot.setDataScopes([{ roleId: 'admin', apiId: 'api-1', mode: 'all', scopeCodes: [] }]);
+    await expect(
+      getCommand(PERMISSION_ROLE_COMMAND_IDS.saveApiDataPermissions).execute(context, {
+        roleId: 'admin',
+        apiIds: ['api-1'],
+        dataScopes: [{ roleId: 'admin', apiId: 'api-1', mode: 'scopes', scopeCodes: ['own-unit'] }],
+      }),
+    ).rejects.toThrow('其他会话修改');
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(context.backend?.request).not.toHaveBeenCalled();
+    expect(getPermissionStateSnapshot().apiGrants[0]?.fingerprint).toBe('old-version');
+    expect(getPermissionStateSnapshot().dataScopes[0]?.mode).toBe('all');
   });
 
   it('requires one explicit scope for every authorized API', async () => {

@@ -2,7 +2,7 @@
 
 > 任务：ONT-M1-002 定义表达式和函数引用契约
 > 状态：待评审（初稿 2026-09-08）
-> 关联：[ontology-schema-v1.json](../ontology-schema-v1.json)（expression/computed/preconditions/effects 字段）、[m1/ontology-diagnostics-codes.md](./ontology-diagnostics-codes.md)（ONT-SEC-501/ONT-REF-202）、方案 §6.1 禁止字段
+> 关联：[ontology-schema-v1.json](../../../../locode-platform-core/src/main/resources/ontology/ontology-schema-v1.json)（expression/computed/preconditions/effects 字段）、[m1/ontology-diagnostics-codes.md](./ontology-diagnostics-codes.md)（ONT-SEC-501/ONT-REF-202）、方案 §6.1 禁止字段
 
 ## 1. 决策：复用 centit VariableFormula，本体表达式为其受限子集
 

@@ -1,9 +1,9 @@
 import { Button, Checkbox, Empty, Input, Modal, Tooltip, message as antdMessage } from 'antd';
-import { Pencil, Search } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Pencil, RotateCcw, Search } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { DataScopeEditForm } from '../datascope/DataScopeEditForm';
-import { refreshDataScopeOptions } from '../permission-state';
+import { refreshDataScopeOptions, refreshPermissionRoleEditor } from '../permission-state';
 import type {
   PermissionApiResource,
   PermissionMenuItem,
@@ -18,6 +18,7 @@ import type {
 
 interface RoleApiDataPermissionTabProps {
   context: PluginContext;
+  active?: boolean;
   role: PermissionRole;
   menus: PermissionMenuItem[];
   menuRoleGrants: PermissionMenuRoleGrant[];
@@ -91,6 +92,7 @@ function buildRoleDataScopeDrafts(
 
 export function RoleApiDataPermissionTab({
   context,
+  active = true,
   role,
   menus,
   menuRoleGrants,
@@ -104,6 +106,46 @@ export function RoleApiDataPermissionTab({
   onOpenDataScopeDefinition,
   onSave,
 }: RoleApiDataPermissionTabProps) {
+  const contextRef = useRef(context);
+  contextRef.current = context;
+  const backendRequest = context.backend?.request;
+  const applicationId = context.backend?.applicationId;
+  const topUnit = context.backend?.topUnit;
+  const backendMode = Boolean(backendRequest && applicationId);
+  const editorKey = `${topUnit}:${applicationId}:${role.code}`;
+  const [refreshedKey, setRefreshedKey] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef<string | null>(null);
+  const refreshVersion = useRef(0);
+  const refreshPermissions = useCallback(async () => {
+    if (!backendMode || savingRef.current === role.code) return;
+    const version = ++refreshVersion.current;
+    setRefreshing(true);
+    setRefreshedKey('');
+    setRefreshError('');
+    try {
+      await refreshPermissionRoleEditor(contextRef.current, role.code);
+      if (version === refreshVersion.current) setRefreshedKey(editorKey);
+    } catch (error) {
+      if (version === refreshVersion.current) {
+        setRefreshError(
+          error instanceof Error ? error.message : '角色权限读取失败，请刷新后重试。',
+        );
+      }
+    } finally {
+      if (version === refreshVersion.current) setRefreshing(false);
+    }
+  }, [backendMode, backendRequest, editorKey, role.code]);
+  useEffect(() => {
+    if (active) void refreshPermissions();
+    return () => {
+      refreshVersion.current += 1;
+    };
+  }, [active, refreshPermissions]);
+  const permissionsReady = !backendMode || refreshedKey === editorKey;
+  const editingDisabled = saving || refreshing || !permissionsReady || !apiResourcesLoaded;
   const [checkedMenuIds, setCheckedMenuIds] = useState<Set<string>>(new Set());
   useEffect(() => {
     setCheckedMenuIds(
@@ -180,7 +222,7 @@ export function RoleApiDataPermissionTab({
   const scopeCodes = selectedScope?.scopeCodes ?? [];
   const activeMode = DATA_SCOPE_MODES.find((option) => option.value === scopeMode);
   const selectedApiChecked = selectedApiId ? checkedApiIds.has(selectedApiId) : false;
-  const optionsEditable = Boolean(selectedResource) && selectedApiChecked;
+  const optionsEditable = Boolean(selectedResource) && selectedApiChecked && !editingDisabled;
 
   useEffect(() => {
     const roleApiIds = getRoleApiIds(apiGrants, role.id);
@@ -261,8 +303,21 @@ export function RoleApiDataPermissionTab({
             onChange={(event) => setKeyword(event.target.value)}
           />
           <span>已选 {checkedApiIds.size} 个接口</span>
+          {backendMode && (
+            <Tooltip title="刷新权限（重新读取已保存的配置）">
+              <Button
+                size="small"
+                aria-label="刷新权限"
+                icon={<RotateCcw size={14} />}
+                loading={refreshing}
+                disabled={saving || refreshing}
+                onClick={() => void refreshPermissions()}
+              />
+            </Tooltip>
+          )}
         </div>
         <div className="permission-role-api-list">
+          {refreshError && <p role="alert">{refreshError}</p>}
           {!apiResourcesLoaded && <p role="alert">接口清单尚未完整加载，请刷新后再保存权限。</p>}
           {groupedResources.length === 0 ? <Empty description="没有可授权的接口文件。" /> : null}
           {groupedResources.map(([group, resources]) => {
@@ -276,7 +331,7 @@ export function RoleApiDataPermissionTab({
                 <div className="permission-role-api-group__head">
                   <Checkbox
                     aria-label="全选接口"
-                    disabled={resources.length === 0}
+                    disabled={editingDisabled || resources.length === 0}
                     checked={checked}
                     indeterminate={indeterminate}
                     onChange={(event) => toggleGroup(resources, event.target.checked)}
@@ -284,6 +339,7 @@ export function RoleApiDataPermissionTab({
                   <strong>{modules.get(group)?.name || '未分类模块'}</strong>
                   {modules.get(group)?.visible && (
                     <Checkbox
+                      disabled={editingDisabled}
                       checked={checkedMenuIds.has(group)}
                       onChange={(event) =>
                         setCheckedMenuIds((previous) => {
@@ -323,6 +379,7 @@ export function RoleApiDataPermissionTab({
                         onKeyDown={(event) => event.stopPropagation()}
                       >
                         <Checkbox
+                          disabled={editingDisabled}
                           checked={checkedApiIds.has(resource.id)}
                           onChange={() => toggleApi(resource.id)}
                         />
@@ -454,23 +511,34 @@ export function RoleApiDataPermissionTab({
         </div>
         <Button
           type="primary"
-          disabled={!apiResourcesLoaded || (scopeMode === 'scopes' && scopeCodes.length === 0)}
-          onClick={() => {
+          loading={saving}
+          disabled={editingDisabled || (scopeMode === 'scopes' && scopeCodes.length === 0)}
+          onClick={async () => {
+            if (savingRef.current || editingDisabled) return;
+            savingRef.current = role.code;
+            setSaving(true);
             const nextApiIds = [...checkedApiIds];
-            onSave(
-              nextApiIds,
-              nextApiIds.map((apiId) => {
-                const scope =
-                  dataScopeDrafts[apiId] ?? getRoleDataScope(dataScopes, role.id, apiId);
-                return {
-                  roleId: role.id,
-                  apiId,
-                  mode: scope.mode,
-                  scopeCodes: scope.mode === 'scopes' ? [...scope.scopeCodes] : [],
-                };
-              }),
-              [...checkedMenuIds],
-            );
+            try {
+              await onSave(
+                nextApiIds,
+                nextApiIds.map((apiId) => {
+                  const scope =
+                    dataScopeDrafts[apiId] ?? getRoleDataScope(dataScopes, role.id, apiId);
+                  return {
+                    roleId: role.id,
+                    apiId,
+                    mode: scope.mode,
+                    scopeCodes: scope.mode === 'scopes' ? [...scope.scopeCodes] : [],
+                  };
+                }),
+                [...checkedMenuIds],
+              );
+            } catch (error) {
+              void antdMessage.error(error instanceof Error ? error.message : '权限保存失败。');
+            } finally {
+              savingRef.current = null;
+              setSaving(false);
+            }
           }}
         >
           保存功能与接口权限
