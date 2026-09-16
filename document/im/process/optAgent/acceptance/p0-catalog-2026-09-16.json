@@ -1,0 +1,389 @@
+{
+  "at": "2026-09-16T03:27:00.728Z",
+  "branch": "codex/opt-agent",
+  "scope": "P0 first implementation batch; not full P0 acceptance",
+  "businessWrites": false,
+  "roleChangesByAgent": false,
+  "userConfirmedRoleChange": "UserB has access to all trial APIs; preserve business ownership/task/self-review guards.",
+  "regression": {
+    "suites": [
+      {
+        "name": "controller.ApiMetaControllerTest",
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "service.impl.ApiMetaDataServiceImplTest",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "utils.McpToolBuilderTest",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "utils.ExtPropsSupportTest",
+        "tests": 9,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "name": "utils.ApiDocAssemblerTest",
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    ],
+    "tests": 31,
+    "passed": true
+  },
+  "baseline": {
+    "at": "2026-09-16T03:05:16.269Z",
+    "sourceCommit": "d1866830c20aa18d02e7df1041dd21a8208ea4b6",
+    "sourceIsUncommittedWorkingTree": true,
+    "deploymentCommit": null,
+    "target": {
+      "hostname": "127.0.0.1",
+      "port": "8080",
+      "path": "/apis"
+    },
+    "checks": 55,
+    "passed": 19,
+    "failed": 36,
+    "failures": [
+      {
+        "name": "UserA: bounded list",
+        "passed": false,
+        "http": 200,
+        "code": 0,
+        "returnedCount": 3
+      },
+      {
+        "name": "UserA: schema 56efbc810574",
+        "passed": false,
+        "missingFields": [
+          "collector",
+          "department",
+          "purpose",
+          "lines"
+        ],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserA: nested lines",
+        "passed": false
+      },
+      {
+        "name": "UserA: schema f047ddfb0e9b",
+        "passed": false,
+        "missingFields": [
+          "requestId"
+        ],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserA: deny ba1315d64e57",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserA: deny 5fbf4f7d6c9d",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserA: schema b1a109e628c7",
+        "passed": false,
+        "missingFields": [
+          "fromDate",
+          "toDate"
+        ],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserA: deny 77d4ab11d98e",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserA: unpublished probe hidden",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserA: wrong application denied",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: bounded list",
+        "passed": false,
+        "http": 200,
+        "code": 0,
+        "returnedCount": 3
+      },
+      {
+        "name": "UserB: deny 56efbc810574",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: deny f047ddfb0e9b",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: schema ba1315d64e57",
+        "passed": false,
+        "missingFields": [
+          "objectKey",
+          "nodeInstId"
+        ],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserB: schema 5fbf4f7d6c9d",
+        "passed": false,
+        "missingFields": [
+          "objectKey",
+          "nodeInstId"
+        ],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserB: deny b1a109e628c7",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: schema 77d4ab11d98e",
+        "passed": false,
+        "missingFields": [
+          "objectKey",
+          "nodeInstId"
+        ],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserB: read effect 77d4ab11d98e",
+        "passed": false
+      },
+      {
+        "name": "UserB: unpublished probe hidden",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: wrong application denied",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserU: deny 56efbc810574",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserU: deny f047ddfb0e9b",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserU: deny ba1315d64e57",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserU: deny 5fbf4f7d6c9d",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserU: deny b1a109e628c7",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserU: deny 77d4ab11d98e",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserU: unpublished probe hidden",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserU: wrong application denied",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserO: cross-tenant list denied",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserO: deny 56efbc810574",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserO: deny f047ddfb0e9b",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserO: deny ba1315d64e57",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserO: deny 5fbf4f7d6c9d",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserO: deny b1a109e628c7",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserO: deny 77d4ab11d98e",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserO: unpublished probe hidden",
+        "passed": false,
+        "http": 200,
+        "code": 0
+      }
+    ],
+    "rawReportSha256": "2f56fa722e5b53d75cd04af6c5ee9a31472f5a72cd6441650e858e1f7109480c"
+  },
+  "updated": {
+    "at": "2026-09-16T03:22:46.558Z",
+    "sourceCommit": "d1866830c20aa18d02e7df1041dd21a8208ea4b6",
+    "sourceIsUncommittedWorkingTree": true,
+    "deploymentCommit": null,
+    "target": {
+      "protocol": "http:",
+      "hostname": "127.0.0.1",
+      "port": "18080",
+      "path": "/apis"
+    },
+    "checks": 67,
+    "passed": 55,
+    "failed": 12,
+    "failures": [
+      {
+        "name": "UserA: schema 56efbc810574",
+        "passed": false,
+        "missingFields": [],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserA: nested lines",
+        "passed": false
+      },
+      {
+        "name": "UserA: schema f047ddfb0e9b",
+        "passed": false,
+        "missingFields": [],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserA: schema b1a109e628c7",
+        "passed": false,
+        "missingFields": [],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserB: schema 56efbc810574",
+        "passed": false,
+        "missingFields": [],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserB: nested lines",
+        "passed": false
+      },
+      {
+        "name": "UserB: schema f047ddfb0e9b",
+        "passed": false,
+        "missingFields": [],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserB: schema ba1315d64e57",
+        "passed": false,
+        "missingFields": [],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserB: schema 5fbf4f7d6c9d",
+        "passed": false,
+        "missingFields": [],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserB: schema b1a109e628c7",
+        "passed": false,
+        "missingFields": [],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserB: schema 77d4ab11d98e",
+        "passed": false,
+        "missingFields": [],
+        "outputSchemaDefined": false
+      },
+      {
+        "name": "UserB: read effect 77d4ab11d98e",
+        "passed": false
+      }
+    ],
+    "rawReportSha256": "9846735dc9ca6ea9f3e62e34e22658967d03d005d1ee40b4a313e3f64621bf9b"
+  },
+  "limitations": [
+    "HTTP baseline and updated checks differ; do not compare rates directly.",
+    "Temporary 18080 backend used current compiled core; 8080 was not upgraded.",
+    "The final null-module and body-argument conflict guards have automated coverage; all six HTTP fixture APIs have modules and no body-argument conflict.",
+    "Six published API contracts and Node runtime identity chain remain incomplete."
+  ]
+}

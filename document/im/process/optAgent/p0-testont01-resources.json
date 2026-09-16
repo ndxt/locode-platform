@@ -1,0 +1,182 @@
+{
+  "schemaVersion": 1,
+  "kind": "p0-resource-inventory",
+  "recordedAt": "2026-09-16",
+  "sourceCommit": "34f5d9c98",
+  "status": "historical-evidence-current-authenticated-readback-pending",
+  "isRuntimeConfiguration": false,
+  "note": "仅供P0核对资源，不配置权限或启用工具。账号凭据沿用来源文档，不写入本文件。",
+  "sourceDocuments": [
+    "document/model-design/process/test-ontplogy-case.md",
+    "document/model-design/acceptance/ontology-delivery-review.md",
+    "document/model-design/acceptance/ontology-p3-runtime-results.md"
+  ],
+  "scope": {
+    "topUnit": "Toftxj8v",
+    "applicationId": "TestOnt01",
+    "moduleId": "Mq37gdbdS4-vEr7jxWFGBw",
+    "folderPath": "/出库申请/GF-05-06需求变更",
+    "folderNodeId": "2c1c610319c64a588e76cd54ad4d911a",
+    "serviceId": "TestOnt01:H2"
+  },
+  "negativeScopes": [
+    {
+      "topUnit": "Toftxj8v",
+      "applicationId": "TestOnt02",
+      "note": "先核对测试身份无目标权限；UserD已有该应用开发权限，不适合作为无权身份。"
+    },
+    {
+      "topUnit": "Txuy9xgj",
+      "applicationId": "P5r46zx8",
+      "readOnlyVerification": true
+    }
+  ],
+  "identities": [
+    {
+      "login": "UserD",
+      "userCode": "Uuxbgvbt",
+      "purpose": "design-and-publication-inspection",
+      "historicalMembership": "TestOnt01 manager; TestOnt02 developer"
+    },
+    {
+      "login": "UserA",
+      "userCode": "Urlk7ejo",
+      "roleCode": "Rt1nu6k7tu",
+      "purpose": "applicant",
+      "expectedAllowedApiIdsWithinPilot": ["56efbc810574", "f047ddfb0e9b", "b1a109e628c7"]
+    },
+    {
+      "login": "UserB",
+      "userCode": "Uscubjwi",
+      "roleCode": "Rpw57xz326",
+      "purpose": "reviewer",
+      "expectedAllowedApiIdsWithinPilot": ["56efbc810574", "f047ddfb0e9b", "ba1315d64e57", "5fbf4f7d6c9d", "b1a109e628c7", "77d4ab11d98e"],
+      "note": "2026-09-16用户明确已授予全部接口访问权，并于14:21调整审批数据范围；14:22真实通过/驳回复验成功。全接口访问不绕过单据归属、任务匹配与禁止自审；我的申请查询已验证仍限本人。"
+    },
+    {
+      "login": "UserU",
+      "userCode": "U5qoqkot",
+      "purpose": "no-permission-negative-case",
+      "expectedAllowedApiIdsWithinPilot": []
+    },
+    {
+      "login": "UserM",
+      "userCode": "Ugo4divy",
+      "purpose": "unassigned-spare",
+      "note": "当前不能当作管理者正向用例。新增角色属于待实施变更。"
+    },
+    {
+      "login": "UserO",
+      "userCode": "Uvybypyd",
+      "purpose": "cross-tenant-negative-case",
+      "note": "未证实另一租户应用的正向业务权限。"
+    }
+  ],
+  "tables": [
+    { "name": "p2_purpose_request", "tableId": "_B7-adZPSvm9Nx5CBgx0Zw" },
+    { "name": "p2_purpose_line", "tableId": "yOVQt4cRSQuvM3beooBGqQ" }
+  ],
+  "relation": {
+    "name": "p2_request_lines",
+    "relationId": "_moPhBT2Swm-N6xNDEd2Kg"
+  },
+  "pages": [
+    { "purpose": "create-request", "pageId": "fc040a37e8cb4aefb608d44444731470" },
+    { "purpose": "query-own-requests", "pageId": "c5dc1dc94ea745eaa3cea0383e7184c0" },
+    {
+      "purpose": "handle-assigned-review",
+      "pageId": "8828ec67f847",
+      "requiresActiveTaskResolution": true
+    }
+  ],
+  "apis": [
+    {
+      "purpose": "save-draft",
+      "optApiId": "56efbc810574",
+      "method": "POST",
+      "businessEffect": "write",
+      "inputLocation": "body",
+      "inputFields": ["collector", "department", "purpose", "lines"],
+      "lineInputFields": ["productName", "specification", "quantity"],
+      "retryContractStatus": "creation-idempotency-and-receipt-lookup-unverified"
+    },
+    {
+      "purpose": "submit-review",
+      "optApiId": "f047ddfb0e9b",
+      "method": "POST",
+      "businessEffect": "write",
+      "inputLocation": "body",
+      "inputFields": ["requestId"]
+    },
+    {
+      "purpose": "approve",
+      "optApiId": "ba1315d64e57",
+      "method": "POST",
+      "businessEffect": "write",
+      "inputLocation": "body",
+      "inputFields": ["objectKey", "nodeInstId"]
+    },
+    {
+      "purpose": "reject",
+      "optApiId": "5fbf4f7d6c9d",
+      "method": "POST",
+      "businessEffect": "write",
+      "inputLocation": "body",
+      "inputFields": ["objectKey", "nodeInstId"]
+    },
+    {
+      "purpose": "query-own-requests",
+      "optApiId": "b1a109e628c7",
+      "method": "GET",
+      "businessEffect": "read",
+      "inputLocation": "query",
+      "inputFields": ["fromDate", "toDate"],
+      "dateSemantics": "yyyy-MM-dd; requestedAt; inclusive start, exclusive end; deployment timezone pending verification",
+      "isAnalyticsApi": false
+    },
+    {
+      "purpose": "read-assigned-pending-review-detail",
+      "optApiId": "77d4ab11d98e",
+      "method": "POST",
+      "businessEffect": "read",
+      "inputLocation": "body",
+      "inputFields": ["objectKey", "nodeInstId"],
+      "supportsTerminalHistory": false,
+      "historicalDetailLimit": 200
+    }
+  ],
+  "workflow": {
+    "flowCode": "de59e0c34e0e",
+    "lastVerifiedPublishedVersion": 2,
+    "reviewerUserCode": "Uscubjwi",
+    "activeInstanceIds": [],
+    "note": "运行时按当前有权待办解析，不固定历史申请和节点实例。"
+  },
+  "optionalOntology": {
+    "docId": "a3db79f0f83b4ae99163cb354d858302",
+    "lastVerifiedApprovedRevision": 3,
+    "reviewId": "1269af66-fbc2-4c5e-8c84-ddae02ace28e",
+    "reviewHash": "de1447851846aa0cf516d2ec5a912dff83ec80692c4c8ff3ee98dd096eb3228f",
+    "runtimePublicationStatus": "unverified"
+  },
+  "excludedResources": [
+    { "optApiId": "60a4b0599c6342388055b6888923fde3", "reason": "unpublished-rollback-probe" },
+    { "pageId": "3cf50e9ebc43", "reason": "failed-comparison-candidate" }
+  ],
+  "analytics": {
+    "verifiedApiIds": [],
+    "proposedMetrics": ["request-count-by-status", "requested-quantity-trend", "requested-quantity-by-department-or-product"],
+    "initialProposedScope": "current-applicant-own-records",
+    "note": "候选口径尚待确认，申请量不等于实际出库量或库存。"
+  },
+  "outstandingPreparation": [
+    "current-publication-and-role-readback",
+    "deployed-version-and-trusted-identity-chain",
+    "input-output-schema-normalization",
+    "tool-detail-authorization-pagination-and-error-semantics",
+    "business-page-and-current-task-bindings",
+    "per-action-success-idempotency-and-result-lookup-contracts",
+    "assistant-scope-version-limits-and-disable-configuration",
+    "analytics-definitions-apis-and-fixtures"
+  ]
+}

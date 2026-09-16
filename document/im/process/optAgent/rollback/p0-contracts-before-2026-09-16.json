@@ -1,0 +1,160 @@
+{
+  "scope": {
+    "topUnit": "Toftxj8v",
+    "applicationId": "TestOnt01"
+  },
+  "note": "Metadata backup only. Restore through official draft and publish APIs after verifying the current execution and contract have not changed; do not overwrite unrelated draft fields.",
+  "artifacts": [
+    {
+      "optApiId": "56efbc810574",
+      "extProps": {
+        "transactionErrorPolicy": "rollbackOnError",
+        "type": "api-gateway",
+        "name": "出库申请保存草稿（用途验收）",
+        "params": [
+          {
+            "name": "collector",
+            "label": "取货人",
+            "required": true,
+            "type": "string",
+            "note": "手填，与申请人分开"
+          },
+          {
+            "name": "department",
+            "label": "领用部门",
+            "required": true,
+            "type": "string",
+            "note": "手填"
+          },
+          {
+            "name": "purpose",
+            "label": "领用用途",
+            "required": true,
+            "type": "string",
+            "note": "GF-05/06新增：手填必填；缺失、空字符串或全空白拒绝"
+          },
+          {
+            "name": "lines",
+            "label": "申请明细",
+            "required": true,
+            "type": "array",
+            "note": "至少一条；productName/specification手填必填，quantity>0最多2位小数，unit由服务端固定为升"
+          }
+        ]
+      },
+      "gatewayDocumentExtProps": null,
+      "sourceExecutionSha256": "be1bf8ad54c652512fa85c048d620c3e4bc0bb11f3c0b3577f8323bec4a93426"
+    },
+    {
+      "optApiId": "f047ddfb0e9b",
+      "extProps": {
+        "transactionErrorPolicy": "rollbackOnError",
+        "type": "api-gateway",
+        "name": "出库申请提交审核（用途验收）",
+        "params": [
+          {
+            "name": "requestId",
+            "label": "单据主键",
+            "required": true,
+            "type": "string",
+            "note": "申请人本人的草稿单据 requestId"
+          }
+        ]
+      },
+      "gatewayDocumentExtProps": null,
+      "sourceExecutionSha256": "d5a2cf84adaf605e3082a8e6944028d86fce0d937570baba44f59f3c899e6f68"
+    },
+    {
+      "optApiId": "ba1315d64e57",
+      "extProps": {
+        "transactionErrorPolicy": "rollbackOnError",
+        "type": "api-gateway",
+        "name": "出库申请审批通过（用途验收）",
+        "params": [
+          {
+            "name": "objectKey",
+            "label": "单据主键",
+            "required": true,
+            "type": "string",
+            "note": "平台任务绑定的业务主键 requestId"
+          },
+          {
+            "name": "nodeInstId",
+            "label": "待办节点实例",
+            "required": true,
+            "type": "string",
+            "note": "来自平台待办任务，不得客户端伪造"
+          }
+        ]
+      },
+      "gatewayDocumentExtProps": null,
+      "sourceExecutionSha256": "36a0162ae91c586defc61c8923752aa6c28bc3dbdf818be34a91e1f7108ef778"
+    },
+    {
+      "optApiId": "5fbf4f7d6c9d",
+      "extProps": {
+        "transactionErrorPolicy": "rollbackOnError",
+        "type": "api-gateway",
+        "name": "出库申请审批驳回（用途验收）",
+        "params": [
+          {
+            "name": "objectKey",
+            "label": "单据主键",
+            "required": true,
+            "type": "string",
+            "note": "平台任务绑定的业务主键 requestId"
+          },
+          {
+            "name": "nodeInstId",
+            "label": "待办节点实例",
+            "required": true,
+            "type": "string",
+            "note": "来自平台待办任务，不得客户端伪造"
+          }
+        ]
+      },
+      "gatewayDocumentExtProps": null,
+      "sourceExecutionSha256": "c2b8f19d48f799020e9cbfe7b54919daec76553e55b7787faebb9251430547c1"
+    },
+    {
+      "optApiId": "b1a109e628c7",
+      "extProps": {
+        "transactionErrorPolicy": "rollbackOnError",
+        "type": "api-gateway",
+        "name": "我的出库申请查询（用途验收）",
+        "params": {
+          "fromDate": "查询开始日期 yyyy-MM-dd（含当日，按申请时间 requestedAt，必填）",
+          "toDate": "查询结束日期 yyyy-MM-dd（不含当日，按申请时间 requestedAt，必填，且必须晚于 fromDate）"
+        }
+      },
+      "gatewayDocumentExtProps": null,
+      "sourceExecutionSha256": "bc5353e732cbe1ef8dd6a0c688fc5d07ad398b97f3c324d43b1a70d47a071162"
+    },
+    {
+      "optApiId": "77d4ab11d98e",
+      "extProps": {
+        "transactionErrorPolicy": "rollbackOnError",
+        "type": "api-gateway",
+        "name": "出库申请审批办理详情（用途验收）",
+        "params": [
+          {
+            "name": "objectKey",
+            "label": "单据主键",
+            "required": true,
+            "type": "string",
+            "note": "流程办理上下文 objectKey，等于出库申请单 requestId；由流程 optParam.params 从 flow.flowOptId 映射"
+          },
+          {
+            "name": "nodeInstId",
+            "label": "流程节点实例标识",
+            "required": true,
+            "type": "string",
+            "note": "当前办理任务节点实例标识；服务端据此核实任务绑定，不信任客户端声明"
+          }
+        ]
+      },
+      "gatewayDocumentExtProps": null,
+      "sourceExecutionSha256": "584c314c534e26f5b014f97b761e48e82aa52f16247bdd2f2c8b8c2bf6e3b9fd"
+    }
+  ]
+}

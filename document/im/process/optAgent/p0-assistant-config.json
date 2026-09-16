@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "allowedApiIds": [
+    "77d4ab11d98e",
+    "b1a109e628c7"
+  ],
+  "attachments": false,
+  "limits": {
+    "maxSessionsPerUser": 5,
+    "maxMessageChars": 4000,
+    "maxToolCallsPerTurn": 4
+  },
+  "apiDefinitionDigests": {
+    "77d4ab11d98e": "fdedfc90b9d0691ce144f02f388522d5645960b9f2fee40f82426058b8e3637a",
+    "b1a109e628c7": "9af1ba07a85a45c10b4adcbae6fe6b73053c379afd90f7899a78ebbbda115c0b"
+  }
+}

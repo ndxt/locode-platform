@@ -1,0 +1,176 @@
+{
+  "at": "2026-09-16T08:27:53.401Z",
+  "sourceIsUncommittedWorkingTree": true,
+  "nodeServiceRestarted": false,
+  "configuration": {
+    "at": "2026-09-16T08:22:27.062Z",
+    "applicationId": "TestOnt01",
+    "topUnit": "Toftxj8v",
+    "actor": "UserD",
+    "businessWrites": false,
+    "state": "SAVED_AND_VERIFIED",
+    "optAgent": {
+      "schemaVersion": 1,
+      "enabled": true,
+      "allowedApiIds": [
+        "77d4ab11d98e",
+        "b1a109e628c7"
+      ],
+      "attachments": false,
+      "limits": {
+        "maxSessionsPerUser": 5,
+        "maxMessageChars": 4000,
+        "maxToolCallsPerTurn": 4
+      }
+    }
+  },
+  "scopeChecks": {
+    "at": "2026-09-16T08:29:01.926Z",
+    "mode": "mounted current-source router with live Java authorization",
+    "javaBase": "http://127.0.0.1:8080/apis",
+    "businessWrites": false,
+    "configurationWrites": false,
+    "modelCalls": 0,
+    "nodeServiceRestarted": false,
+    "checks": [
+      {
+        "name": "A: application admission",
+        "passed": true,
+        "actual": 200
+      },
+      {
+        "name": "Scope bound from Java",
+        "passed": true,
+        "actual": "Toftxj8v"
+      },
+      {
+        "name": "Bound scope cannot be replaced",
+        "passed": true,
+        "actual": 404
+      },
+      {
+        "name": "B: application admission",
+        "passed": true,
+        "actual": 200
+      },
+      {
+        "name": "U: application admission",
+        "passed": true,
+        "actual": 403
+      },
+      {
+        "name": "O: application admission",
+        "passed": true,
+        "actual": 403
+      },
+      {
+        "name": "A: developer access /profiles/default/instructions",
+        "passed": true,
+        "actual": 403
+      },
+      {
+        "name": "A: developer access /tool-sets/options",
+        "passed": true,
+        "actual": 403
+      },
+      {
+        "name": "B: developer access /profiles/default/instructions",
+        "passed": true,
+        "actual": 403
+      },
+      {
+        "name": "B: developer access /tool-sets/options",
+        "passed": true,
+        "actual": 403
+      },
+      {
+        "name": "U: developer access /profiles/default/instructions",
+        "passed": true,
+        "actual": 403
+      },
+      {
+        "name": "U: developer access /tool-sets/options",
+        "passed": true,
+        "actual": 403
+      },
+      {
+        "name": "O: developer access /profiles/default/instructions",
+        "passed": true,
+        "actual": 403
+      },
+      {
+        "name": "O: developer access /tool-sets/options",
+        "passed": true,
+        "actual": 403
+      },
+      {
+        "name": "D: developer access /profiles/default/instructions",
+        "passed": true,
+        "actual": 200
+      },
+      {
+        "name": "D: developer access /tool-sets/options",
+        "passed": true,
+        "actual": 200
+      },
+      {
+        "name": "Missing application rejected",
+        "passed": true,
+        "actual": 400
+      },
+      {
+        "name": "Forged tenant rejected",
+        "passed": true,
+        "actual": 403
+      },
+      {
+        "name": "A: target API scope TestOnt01",
+        "passed": true,
+        "actual": null
+      },
+      {
+        "name": "A: target API scope unrelated",
+        "passed": true,
+        "actual": 403
+      },
+      {
+        "name": "O: target API scope TestOnt01",
+        "passed": true,
+        "actual": 403
+      }
+    ],
+    "passed": true
+  },
+  "execution": {
+    "at": "2026-09-16T08:24:49.000Z",
+    "businessWrites": false,
+    "modelCalls": 0,
+    "nodeServiceRestarted": false,
+    "policyDigest": "b01a08caee2dea87022c46307dc3864f0815303f094ac365e7f1676ec346b32f",
+    "readQueryPassed": true,
+    "returnedCount": 10,
+    "unlistedWriteRejectedBeforeExecution": true,
+    "paths": [
+      "/apis/app/info/TestOnt01",
+      "/apis/dde/meta/mcp-tools",
+      "/apis/dde/meta/mcp-tools/b1a109e628c7",
+      "/apis/dde/run/b1a109e628c7",
+      "/apis/app/info/TestOnt01",
+      "/apis/dde/meta/mcp-tools"
+    ]
+  },
+  "tests": {
+    "nodePassed": 56,
+    "nodeFailed": 0,
+    "typeCheckPassed": true,
+    "interactionValid": 3,
+    "interactionInvalidRejected": 7,
+    "explicitReadEffectRequired": true
+  },
+  "limitations": [
+    "Policy digest covers assistant configuration only, not full API definitions.",
+    "Current-source tests do not mean the resident Node service is deployed.",
+    "Session quotas and active-turn locks are single-process in-memory controls.",
+    "Interaction messages are schema definitions, not yet connected to SSE or rendering."
+  ]
+}

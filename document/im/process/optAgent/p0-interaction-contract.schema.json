@@ -1,0 +1,226 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "OptAgent P0 minimal interaction messages",
+  "oneOf": [
+    {
+      "$ref": "#/definitions/Surface"
+    },
+    {
+      "$ref": "#/definitions/Action"
+    },
+    {
+      "$ref": "#/definitions/Result"
+    }
+  ],
+  "definitions": {
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "topUnit",
+        "applicationId",
+        "sessionId"
+      ],
+      "properties": {
+        "topUnit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "applicationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        }
+      }
+    },
+    "Surface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocolVersion",
+        "type",
+        "scope",
+        "surfaceId",
+        "title",
+        "pageId",
+        "params"
+      ],
+      "properties": {
+        "protocolVersion": {
+          "const": 1
+        },
+        "scope": {
+          "$ref": "#/definitions/scope"
+        },
+        "type": {
+          "const": "surface.navigation"
+        },
+        "surfaceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "pageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "params": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          }
+        }
+      }
+    },
+    "Action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocolVersion",
+        "type",
+        "scope",
+        "actionId",
+        "optApiId",
+        "params",
+        "policyDigest"
+      ],
+      "properties": {
+        "protocolVersion": {
+          "const": 1
+        },
+        "scope": {
+          "$ref": "#/definitions/scope"
+        },
+        "type": {
+          "const": "action.query"
+        },
+        "actionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "optApiId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "params": {
+          "type": "object",
+          "maxProperties": 32,
+          "additionalProperties": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "policyDigest": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "protocolVersion",
+        "type",
+        "scope",
+        "actionId",
+        "status"
+      ],
+      "properties": {
+        "protocolVersion": {
+          "const": 1
+        },
+        "scope": {
+          "$ref": "#/definitions/scope"
+        },
+        "type": {
+          "const": "result.query"
+        },
+        "actionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9_-]+$"
+        },
+        "status": {
+          "enum": [
+            "succeeded",
+            "failed",
+            "unknown"
+          ]
+        },
+        "data": {},
+        "message": {
+          "type": "string",
+          "maxLength": 1000
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "succeeded"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "data"
+            ],
+            "properties": {
+              "data": {}
+            }
+          },
+          "else": {
+            "required": [
+              "message"
+            ],
+            "not": {
+              "required": [
+                "data"
+              ],
+              "properties": {
+                "data": {}
+              }
+            },
+            "properties": {
+              "message": {}
+            }
+          }
+        }
+      ]
+    }
+  }
+}

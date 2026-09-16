@@ -3,7 +3,9 @@
 > 版本：v1.0（草案）
 > 关联：`ApiMetaController` 中 `/dde/meta/mcp-tools/*` 全部端点（**整体重新设计**）、`McpToolBuilder`（重写）、`ApiMetaDataServiceImpl`
 > 依赖：`01-extprops-spec.md`
-> 状态：**规范制定完成，待评审；暂不落地实现**。
+> 状态：**已部分落地，2026-09-16 P0 复核**。当前源码已有授权目录、详情、分页、输入/输出 Schema 和 annotations；不再以“暂不落地”估算。业务助手试点的实现与部署证据见 [P0 验收](../../../im/process/optAgent/14-p0-definition-and-resident-acceptance.md)，本文其余条目仍应逐项对照实现。
+
+> P0 扩展：完整工具 `_meta.definitionDigest` 是已发布契约与执行定义的 SHA-256，供应用助手配置固定准入版本；`_meta.execution.effect` 来自 `extProps.x-agent.execution.effect`，HTTP 方法提示不代替业务 effect。摘要不赋予调用权限，也不覆盖子 API、数据源和表结构的传递版本。
 
 ---
 
