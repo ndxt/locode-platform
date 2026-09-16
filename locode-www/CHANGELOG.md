@@ -1,5 +1,61 @@
 # CHANGELOG
 
+## cloud-v0.1.30 - 2026-09-16
+
+- Version: 0.1.30
+- Previous tag: cloud-v0.1.29
+- Source commit: 86e45bc806d1be71a7e74d70e28b91388da12d05
+
+### Notes
+
+- 上线 MCP 1.7.0 与 Skills 1.3.0 的客户端连接配置及安装指引。
+- 同步本体编辑、工作区文件操作和权限管理等已提交更新。
+
+### Changes
+
+- 86e45bc80 chore(release): 发布 MCP 1.7.0 与 Skills 1.3.0 并开放连接配置
+- bc975419a chore(release): 准备 MCP 1.7.0 与 Skills 1.3.0 发布
+- 34f5d9c98 refactor: 移除 IDE 常量配置及相关前端代码和文档
+- 34c3b14fc fix: 保存业务后按排序字段更新列表顺序
+- 43b596715 feat(ontology): 统一底部面板并完善动作与权限编辑
+- d7bbb28a8 fix: 修复组织用户字典加载及隐藏业务授权显示
+- 5081d73d6 chore: 合并远端更新并同步本体测试路径
+- 9ba1ebb0d 层级bug
+- 220c4f4cb Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 2e36296ec feat(workflow): add instance path animation and interactive minimap
+- 79d44585c refactor(ontology): 将 ontology-schema-v1.json 迁移为模块标准资源
+- def17a393 fix(permission): 刷新角色授权版本并防止重复保存
+- 6de9558e0 docs 整理文档
+- 652f5b578 refactor(ide): 统一项目配置与业务权限管理
+- 0bf85b67e fix(mcp): 对齐发布包诊断与客户端配置指引
+- 6ed4ef6a5 fix(agent): 完善远端同步与提交权限检查
+- 5e34a88ea fix(mcp): 修复计划文档适配与提交后上下文缓存
+- d54d33002 fix: 同步菜单权限并修复限流计数永久失效
+- 7421e6856 docs(ontology): move enhancement proposal to Description
+- 89ca3745d chore: 清理临时文件与无用脚本
+- 49d5a27d4 docs(im): add application AI enhancement proposal and roadmap
+- ce63d7167 chore: 合并远端 master 更新
+- 0459fbaa4 feat(files): 文件树数据库节点改为只读，移除新建/编辑连接入口
+- f1d846883 fix(editor-ui): 工作区宿主接入应用级命令通道，修复树内数据库打开为空画布
+- 7e0b20fd2 fix(locode-shell): 同步适配器暴露 getFileSyncState，修复树内数据库打开拿不到 docId
+- 91aecdcd7 feat(database-er): 文件树数据库节点复用资源画布与连接编辑全链路
+- 8408425f1 feat(files): 统一文件树新建与视图过滤菜单，拆分需求/计划文档并支持新建数据库
+- 1861aa635 feat(ontology): 统一本体论编辑器交互与样式
+- 1d3056b77 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 9bf527726 完善鹰眼图
+- 41c637fc7 Merge remote-tracking branch 'origin/master'
+- 85540141c fix: request LDAP membership attributes during user synchronization
+- 2be86ce55 fix(files): prevent context menu clipping at viewport edges
+- e77f2b813 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 4f0f12ed6 微调
+- 115782354 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- f5c509a8e fix: correct LDAP email lookup and user tenant assignment
+- 30f37e710 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- d5c871f01 bug修复
+- 6058f39ca 更新用户权限缓存
+- 5dfa9b988 Merge remote-tracking branch 'origin/master'
+- e1053fde3 docs(sop): 完善过程方案、收益评估与分阶段开发计划
+
 ## cloud-v0.1.29 - 2026-09-14
 
 - Version: 0.1.29
