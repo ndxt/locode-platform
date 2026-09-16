@@ -75,6 +75,7 @@ flowchart LR
 | [12 会话范围与配置权限](./12-p0-runtime-scope.md) | 租户/应用绑定、开发权限、Gateway 目标 API 准入和真实验证 |
 | [13 助手配置、限额与交互契约](./13-p0-policy-and-contract.md) | appSetUp 配置、默认关闭、只读白名单、版本失效、基础限额和消息格式 |
 | [14 定义版本与常驻服务验收](./14-p0-definition-and-resident-acceptance.md) | 完整 API 摘要、模型前授权发现、实际部署与模型调用、B01～B15 处理及剩余项 |
+| [15 统计接口与 P1 准备](./15-p0-statistics-and-p1-readiness.md) | 三个已发布统计 API、48项后端回归、待角色授权及最终验收、P1 起点 |
 | [P0 资源清单](./p0-testont01-resources.json) | 不含凭据的历史资源映射与待核对项；不是运行配置 |
 
 ## 6. 投入建议

@@ -1,0 +1,1355 @@
+{
+  "schemaVersion": 1,
+  "status": "published-awaiting-business-role-grants",
+  "scope": {
+    "topUnit": "Toftxj8v",
+    "applicationId": "TestOnt01"
+  },
+  "artifacts": [
+    {
+      "key": "status",
+      "optApiId": "fb9a0c137bda9408f5cc0a",
+      "optName": "我的申请单状态分布（P0统计）",
+      "optDesc": "按申请时间筛选本人申请，以主表单据为粒度按审批状态计数，不关联明细重复计单。",
+      "topUnit": "Toftxj8v",
+      "applicationId": "TestOnt01",
+      "moduleId": "Mq37gdbdS4-vEr7jxWFGBw",
+      "taskType": "G",
+      "routeUrl": "/opt-agent/p0/statistics/status",
+      "optStatus": "N",
+      "deleted": false,
+      "asyncRun": false,
+      "exitWhenError": true,
+      "bufferFreshPeriod": 0,
+      "bufferFreshPeriodType": -1,
+      "logLevel": 1,
+      "requestBodyType": "obj",
+      "extProps": {
+        "type": "api-gateway",
+        "name": "我的申请单状态分布（P0统计）",
+        "transactionErrorPolicy": "rollbackOnError",
+        "params": [
+          {
+            "paramName": "fromDate",
+            "name": "fromDate",
+            "paramIn": "query",
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "required": true,
+            "description": "含起日；yyyy-MM-dd，Asia/Shanghai，跨度最多366天"
+          },
+          {
+            "paramName": "toDate",
+            "name": "toDate",
+            "paramIn": "query",
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "required": true,
+            "description": "不含止日；yyyy-MM-dd，Asia/Shanghai，跨度最多366天"
+          },
+          {
+            "paramName": "reviewState",
+            "name": "reviewState",
+            "paramIn": "query",
+            "type": "string",
+            "enum": [
+              "all",
+              "draft",
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "required": true,
+            "description": "显式选择审批状态，all表示全部；不是实际出库状态"
+          }
+        ],
+        "responses": [
+          {
+            "statusCode": "200",
+            "description": "HTTP与code均成功后读取data；truncated指分组结果截断",
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "data"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "const": 0
+                },
+                "message": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "rows",
+                    "totalGroups",
+                    "truncated",
+                    "unit",
+                    "metric",
+                    "dimension",
+                    "fromDate",
+                    "toDate",
+                    "reviewState",
+                    "scope",
+                    "timeZone",
+                    "dateBasis",
+                    "maxRows",
+                    "meaning"
+                  ],
+                  "properties": {
+                    "rows": {
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "dimensionValue",
+                          "value"
+                        ],
+                        "properties": {
+                          "dimensionValue": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    },
+                    "totalGroups": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "unit": {
+                      "type": "string",
+                      "const": "单"
+                    },
+                    "metric": {
+                      "type": "string"
+                    },
+                    "dimension": {
+                      "type": "string"
+                    },
+                    "fromDate": {
+                      "type": "string"
+                    },
+                    "toDate": {
+                      "type": "string"
+                    },
+                    "reviewState": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "const": "current-user"
+                    },
+                    "timeZone": {
+                      "type": "string",
+                      "const": "Asia/Shanghai"
+                    },
+                    "dateBasis": {
+                      "type": "string",
+                      "const": "requestedAt"
+                    },
+                    "maxRows": {
+                      "type": "integer",
+                      "const": 20
+                    },
+                    "meaning": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "x-agent": {
+          "execution": {
+            "effect": "read",
+            "idempotent": true,
+            "openWorld": false,
+            "autoRetry": false,
+            "success": {
+              "httpStatus": 200,
+              "codePath": "$.code",
+              "codeEquals": 0,
+              "dataPath": "$.data"
+            }
+          },
+          "analytics": {
+            "metric": "requestCount",
+            "unit": "单",
+            "scope": "current-user",
+            "timeZone": "Asia/Shanghai",
+            "meaning": "按申请时间筛选本人申请，以主表单据为粒度按审批状态计数，不关联明细重复计单。"
+          }
+        }
+      },
+      "dataOptDescJson": {
+        "description": "我的申请单状态分布（P0统计）",
+        "nodes": [
+          {
+            "id": "start",
+            "type": "start",
+            "name": "start",
+            "callParams": {},
+            "position": {
+              "x": 0,
+              "y": 120
+            }
+          },
+          {
+            "id": "sessionGate",
+            "type": "branch",
+            "name": "sessionGate",
+            "callParams": {},
+            "position": {
+              "x": 180,
+              "y": 120
+            }
+          },
+          {
+            "id": "inputGate",
+            "type": "branch",
+            "name": "inputGate",
+            "callParams": {},
+            "position": {
+              "x": 360,
+              "y": 120
+            }
+          },
+          {
+            "id": "sessionError",
+            "type": "results",
+            "name": "sessionError",
+            "callParams": {
+              "resultType": "error",
+              "returnData": {
+                "code": 403,
+                "message": "Login required"
+              }
+            },
+            "position": {
+              "x": 540,
+              "y": 120
+            }
+          },
+          {
+            "id": "inputError",
+            "type": "results",
+            "name": "inputError",
+            "callParams": {
+              "resultType": "error",
+              "returnData": {
+                "code": 701,
+                "message": "Invalid dates, state or dimension; expected a range of 1 to 366 days"
+              }
+            },
+            "position": {
+              "x": 720,
+              "y": 120
+            }
+          },
+          {
+            "id": "rangeQuery",
+            "type": "sqlQuery",
+            "name": "rangeQuery",
+            "callParams": {
+              "databaseId": "TestOnt01:H2",
+              "querySql": "select datediff('DAY', cast(:fromTime as date), cast(:toTime as date)) as dayspan",
+              "queryParams": {
+                "fromTime": {
+                  "__type__": "template",
+                  "value": "=toDate(__request_params.fromDate, 'yyyy-MM-dd')"
+                },
+                "toTime": {
+                  "__type__": "template",
+                  "value": "=toDate(__request_params.toDate, 'yyyy-MM-dd')"
+                }
+              },
+              "isAppendRequestParams": false,
+              "firstRowAsObject": true,
+              "timeoutSeconds": 10,
+              "limit": 1
+            },
+            "position": {
+              "x": 900,
+              "y": 120
+            }
+          },
+          {
+            "id": "rangeGate",
+            "type": "branch",
+            "name": "rangeGate",
+            "callParams": {},
+            "position": {
+              "x": 1080,
+              "y": 120
+            }
+          },
+          {
+            "id": "query",
+            "type": "sqlQuery",
+            "name": "query",
+            "callParams": {
+              "databaseId": "TestOnt01:H2",
+              "querySql": "select h.review_state as groupkey, count(*) as metricvalue from p2_purpose_request h where h.applicant_id = :queryOwner and h.requested_at >= :fromTime and h.requested_at < :toTime and (:reviewState = 'all' or h.review_state = :reviewState) group by h.review_state order by h.review_state",
+              "queryParams": {
+                "fromTime": {
+                  "__type__": "template",
+                  "value": "=toDate(__request_params.fromDate, 'yyyy-MM-dd')"
+                },
+                "toTime": {
+                  "__type__": "template",
+                  "value": "=toDate(__request_params.toDate, 'yyyy-MM-dd')"
+                },
+                "queryOwner": {
+                  "__type__": "template",
+                  "value": "=__session_user.userCode"
+                },
+                "reviewState": {
+                  "__type__": "template",
+                  "value": "=__request_params.reviewState"
+                }
+              },
+              "isAppendRequestParams": false,
+              "firstRowAsObject": false,
+              "isPaging": true,
+              "pageNo": 1,
+              "pageSize": 20,
+              "isReturnPageInfo": true,
+              "offlineFile": false,
+              "timeoutSeconds": 10,
+              "limit": 20
+            },
+            "position": {
+              "x": 1260,
+              "y": 120
+            }
+          },
+          {
+            "id": "end",
+            "type": "results",
+            "name": "end",
+            "callParams": {
+              "resultType": "data",
+              "returnData": {
+                "__type__": "template",
+                "value": {
+                  "rows": {
+                    "#query.objList": {
+                      "dimensionValue": "=groupkey",
+                      "value": "=metricvalue"
+                    }
+                  },
+                  "totalGroups": "=query.pageDesc.totalRows",
+                  "truncated": "=query.pageDesc.totalRows > 20",
+                  "unit": "单",
+                  "metric": "requestCount",
+                  "dimension": "reviewState",
+                  "fromDate": "=__request_params.fromDate",
+                  "toDate": "=__request_params.toDate",
+                  "reviewState": "=__request_params.reviewState",
+                  "scope": "current-user",
+                  "timeZone": "Asia/Shanghai",
+                  "dateBasis": "requestedAt",
+                  "maxRows": 20,
+                  "meaning": "按申请时间筛选本人申请，以主表单据为粒度按审批状态计数，不关联明细重复计单。"
+                }
+              }
+            },
+            "position": {
+              "x": 1440,
+              "y": 120
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "start-sessionGate",
+            "sourceNodeId": "start",
+            "targetNodeId": "sessionGate",
+            "stepOrder": "1",
+            "edgeType": "T"
+          },
+          {
+            "id": "sessionGate-inputGate",
+            "sourceNodeId": "sessionGate",
+            "targetNodeId": "inputGate",
+            "stepOrder": "1",
+            "edgeType": "T",
+            "expression": "isnotempty(__session_user.userCode)"
+          },
+          {
+            "id": "sessionGate-sessionError",
+            "sourceNodeId": "sessionGate",
+            "targetNodeId": "sessionError",
+            "stepOrder": "2",
+            "edgeType": "T",
+            "expression": "else"
+          },
+          {
+            "id": "inputGate-rangeQuery",
+            "sourceNodeId": "inputGate",
+            "targetNodeId": "rangeQuery",
+            "stepOrder": "1",
+            "edgeType": "T",
+            "expression": "isnotempty(__request_params.fromDate) && isnotempty(__request_params.toDate) && formatdate(toDate(__request_params.fromDate, 'yyyy-MM-dd'), 'yyyy-MM-dd') == __request_params.fromDate && formatdate(toDate(__request_params.toDate, 'yyyy-MM-dd'), 'yyyy-MM-dd') == __request_params.toDate && (__request_params.reviewState == 'all' || __request_params.reviewState == 'draft' || __request_params.reviewState == 'pending' || __request_params.reviewState == 'approved' || __request_params.reviewState == 'rejected')"
+          },
+          {
+            "id": "inputGate-inputError",
+            "sourceNodeId": "inputGate",
+            "targetNodeId": "inputError",
+            "stepOrder": "2",
+            "edgeType": "T",
+            "expression": "else"
+          },
+          {
+            "id": "rangeQuery-rangeGate",
+            "sourceNodeId": "rangeQuery",
+            "targetNodeId": "rangeGate",
+            "stepOrder": "1",
+            "edgeType": "T"
+          },
+          {
+            "id": "rangeGate-query",
+            "sourceNodeId": "rangeGate",
+            "targetNodeId": "query",
+            "stepOrder": "1",
+            "edgeType": "T",
+            "expression": "rangeQuery.dayspan >= 1 && rangeQuery.dayspan <= 366"
+          },
+          {
+            "id": "rangeGate-inputError",
+            "sourceNodeId": "rangeGate",
+            "targetNodeId": "inputError",
+            "stepOrder": "2",
+            "edgeType": "T",
+            "expression": "else"
+          },
+          {
+            "id": "query-end",
+            "sourceNodeId": "query",
+            "targetNodeId": "end",
+            "stepOrder": "1",
+            "edgeType": "T"
+          }
+        ]
+      }
+    },
+    {
+      "key": "daily",
+      "optApiId": "a9079625d46f992f9cd2de",
+      "optName": "我的每日申请量（P0统计）",
+      "optDesc": "按申请日汇总本人申请明细数量；无申请的日期不补零。申请量不代表实际出库量，approved 也不代表实际出库。",
+      "topUnit": "Toftxj8v",
+      "applicationId": "TestOnt01",
+      "moduleId": "Mq37gdbdS4-vEr7jxWFGBw",
+      "taskType": "G",
+      "routeUrl": "/opt-agent/p0/statistics/daily",
+      "optStatus": "N",
+      "deleted": false,
+      "asyncRun": false,
+      "exitWhenError": true,
+      "bufferFreshPeriod": 0,
+      "bufferFreshPeriodType": -1,
+      "logLevel": 1,
+      "requestBodyType": "obj",
+      "extProps": {
+        "type": "api-gateway",
+        "name": "我的每日申请量（P0统计）",
+        "transactionErrorPolicy": "rollbackOnError",
+        "params": [
+          {
+            "paramName": "fromDate",
+            "name": "fromDate",
+            "paramIn": "query",
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "required": true,
+            "description": "含起日；yyyy-MM-dd，Asia/Shanghai，跨度最多366天"
+          },
+          {
+            "paramName": "toDate",
+            "name": "toDate",
+            "paramIn": "query",
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "required": true,
+            "description": "不含止日；yyyy-MM-dd，Asia/Shanghai，跨度最多366天"
+          },
+          {
+            "paramName": "reviewState",
+            "name": "reviewState",
+            "paramIn": "query",
+            "type": "string",
+            "enum": [
+              "all",
+              "draft",
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "required": true,
+            "description": "显式选择审批状态，all表示全部；不是实际出库状态"
+          }
+        ],
+        "responses": [
+          {
+            "statusCode": "200",
+            "description": "HTTP与code均成功后读取data；truncated指分组结果截断",
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "data"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "const": 0
+                },
+                "message": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "rows",
+                    "totalGroups",
+                    "truncated",
+                    "unit",
+                    "metric",
+                    "dimension",
+                    "fromDate",
+                    "toDate",
+                    "reviewState",
+                    "scope",
+                    "timeZone",
+                    "dateBasis",
+                    "maxRows",
+                    "meaning"
+                  ],
+                  "properties": {
+                    "rows": {
+                      "type": "array",
+                      "maxItems": 366,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "dimensionValue",
+                          "value"
+                        ],
+                        "properties": {
+                          "dimensionValue": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    },
+                    "totalGroups": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "unit": {
+                      "type": "string",
+                      "const": "升"
+                    },
+                    "metric": {
+                      "type": "string"
+                    },
+                    "dimension": {
+                      "type": "string"
+                    },
+                    "fromDate": {
+                      "type": "string"
+                    },
+                    "toDate": {
+                      "type": "string"
+                    },
+                    "reviewState": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "const": "current-user"
+                    },
+                    "timeZone": {
+                      "type": "string",
+                      "const": "Asia/Shanghai"
+                    },
+                    "dateBasis": {
+                      "type": "string",
+                      "const": "requestedAt"
+                    },
+                    "maxRows": {
+                      "type": "integer",
+                      "const": 366
+                    },
+                    "meaning": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "x-agent": {
+          "execution": {
+            "effect": "read",
+            "idempotent": true,
+            "openWorld": false,
+            "autoRetry": false,
+            "success": {
+              "httpStatus": 200,
+              "codePath": "$.code",
+              "codeEquals": 0,
+              "dataPath": "$.data"
+            }
+          },
+          "analytics": {
+            "metric": "requestedQuantity",
+            "unit": "升",
+            "scope": "current-user",
+            "timeZone": "Asia/Shanghai",
+            "meaning": "按申请日汇总本人申请明细数量；无申请的日期不补零。申请量不代表实际出库量，approved 也不代表实际出库。"
+          }
+        }
+      },
+      "dataOptDescJson": {
+        "description": "我的每日申请量（P0统计）",
+        "nodes": [
+          {
+            "id": "start",
+            "type": "start",
+            "name": "start",
+            "callParams": {},
+            "position": {
+              "x": 0,
+              "y": 120
+            }
+          },
+          {
+            "id": "sessionGate",
+            "type": "branch",
+            "name": "sessionGate",
+            "callParams": {},
+            "position": {
+              "x": 180,
+              "y": 120
+            }
+          },
+          {
+            "id": "inputGate",
+            "type": "branch",
+            "name": "inputGate",
+            "callParams": {},
+            "position": {
+              "x": 360,
+              "y": 120
+            }
+          },
+          {
+            "id": "sessionError",
+            "type": "results",
+            "name": "sessionError",
+            "callParams": {
+              "resultType": "error",
+              "returnData": {
+                "code": 403,
+                "message": "Login required"
+              }
+            },
+            "position": {
+              "x": 540,
+              "y": 120
+            }
+          },
+          {
+            "id": "inputError",
+            "type": "results",
+            "name": "inputError",
+            "callParams": {
+              "resultType": "error",
+              "returnData": {
+                "code": 701,
+                "message": "Invalid dates, state or dimension; expected a range of 1 to 366 days"
+              }
+            },
+            "position": {
+              "x": 720,
+              "y": 120
+            }
+          },
+          {
+            "id": "rangeQuery",
+            "type": "sqlQuery",
+            "name": "rangeQuery",
+            "callParams": {
+              "databaseId": "TestOnt01:H2",
+              "querySql": "select datediff('DAY', cast(:fromTime as date), cast(:toTime as date)) as dayspan",
+              "queryParams": {
+                "fromTime": {
+                  "__type__": "template",
+                  "value": "=toDate(__request_params.fromDate, 'yyyy-MM-dd')"
+                },
+                "toTime": {
+                  "__type__": "template",
+                  "value": "=toDate(__request_params.toDate, 'yyyy-MM-dd')"
+                }
+              },
+              "isAppendRequestParams": false,
+              "firstRowAsObject": true,
+              "timeoutSeconds": 10,
+              "limit": 1
+            },
+            "position": {
+              "x": 900,
+              "y": 120
+            }
+          },
+          {
+            "id": "rangeGate",
+            "type": "branch",
+            "name": "rangeGate",
+            "callParams": {},
+            "position": {
+              "x": 1080,
+              "y": 120
+            }
+          },
+          {
+            "id": "query",
+            "type": "sqlQuery",
+            "name": "query",
+            "callParams": {
+              "databaseId": "TestOnt01:H2",
+              "querySql": "select formatdatetime(h.requested_at, 'yyyy-MM-dd') as groupkey, sum(l.quantity) as metricvalue from p2_purpose_request h join p2_purpose_line l on l.request_id = h.request_id where h.applicant_id = :queryOwner and h.requested_at >= :fromTime and h.requested_at < :toTime and (:reviewState = 'all' or h.review_state = :reviewState) group by formatdatetime(h.requested_at, 'yyyy-MM-dd') order by groupkey",
+              "queryParams": {
+                "fromTime": {
+                  "__type__": "template",
+                  "value": "=toDate(__request_params.fromDate, 'yyyy-MM-dd')"
+                },
+                "toTime": {
+                  "__type__": "template",
+                  "value": "=toDate(__request_params.toDate, 'yyyy-MM-dd')"
+                },
+                "queryOwner": {
+                  "__type__": "template",
+                  "value": "=__session_user.userCode"
+                },
+                "reviewState": {
+                  "__type__": "template",
+                  "value": "=__request_params.reviewState"
+                }
+              },
+              "isAppendRequestParams": false,
+              "firstRowAsObject": false,
+              "isPaging": true,
+              "pageNo": 1,
+              "pageSize": 366,
+              "isReturnPageInfo": true,
+              "offlineFile": false,
+              "timeoutSeconds": 10,
+              "limit": 366
+            },
+            "position": {
+              "x": 1260,
+              "y": 120
+            }
+          },
+          {
+            "id": "end",
+            "type": "results",
+            "name": "end",
+            "callParams": {
+              "resultType": "data",
+              "returnData": {
+                "__type__": "template",
+                "value": {
+                  "rows": {
+                    "#query.objList": {
+                      "dimensionValue": "=groupkey",
+                      "value": "=metricvalue"
+                    }
+                  },
+                  "totalGroups": "=query.pageDesc.totalRows",
+                  "truncated": "=query.pageDesc.totalRows > 366",
+                  "unit": "升",
+                  "metric": "requestedQuantity",
+                  "dimension": "requestDate",
+                  "fromDate": "=__request_params.fromDate",
+                  "toDate": "=__request_params.toDate",
+                  "reviewState": "=__request_params.reviewState",
+                  "scope": "current-user",
+                  "timeZone": "Asia/Shanghai",
+                  "dateBasis": "requestedAt",
+                  "maxRows": 366,
+                  "meaning": "按申请日汇总本人申请明细数量；无申请的日期不补零。申请量不代表实际出库量，approved 也不代表实际出库。"
+                }
+              }
+            },
+            "position": {
+              "x": 1440,
+              "y": 120
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "start-sessionGate",
+            "sourceNodeId": "start",
+            "targetNodeId": "sessionGate",
+            "stepOrder": "1",
+            "edgeType": "T"
+          },
+          {
+            "id": "sessionGate-inputGate",
+            "sourceNodeId": "sessionGate",
+            "targetNodeId": "inputGate",
+            "stepOrder": "1",
+            "edgeType": "T",
+            "expression": "isnotempty(__session_user.userCode)"
+          },
+          {
+            "id": "sessionGate-sessionError",
+            "sourceNodeId": "sessionGate",
+            "targetNodeId": "sessionError",
+            "stepOrder": "2",
+            "edgeType": "T",
+            "expression": "else"
+          },
+          {
+            "id": "inputGate-rangeQuery",
+            "sourceNodeId": "inputGate",
+            "targetNodeId": "rangeQuery",
+            "stepOrder": "1",
+            "edgeType": "T",
+            "expression": "isnotempty(__request_params.fromDate) && isnotempty(__request_params.toDate) && formatdate(toDate(__request_params.fromDate, 'yyyy-MM-dd'), 'yyyy-MM-dd') == __request_params.fromDate && formatdate(toDate(__request_params.toDate, 'yyyy-MM-dd'), 'yyyy-MM-dd') == __request_params.toDate && (__request_params.reviewState == 'all' || __request_params.reviewState == 'draft' || __request_params.reviewState == 'pending' || __request_params.reviewState == 'approved' || __request_params.reviewState == 'rejected')"
+          },
+          {
+            "id": "inputGate-inputError",
+            "sourceNodeId": "inputGate",
+            "targetNodeId": "inputError",
+            "stepOrder": "2",
+            "edgeType": "T",
+            "expression": "else"
+          },
+          {
+            "id": "rangeQuery-rangeGate",
+            "sourceNodeId": "rangeQuery",
+            "targetNodeId": "rangeGate",
+            "stepOrder": "1",
+            "edgeType": "T"
+          },
+          {
+            "id": "rangeGate-query",
+            "sourceNodeId": "rangeGate",
+            "targetNodeId": "query",
+            "stepOrder": "1",
+            "edgeType": "T",
+            "expression": "rangeQuery.dayspan >= 1 && rangeQuery.dayspan <= 366"
+          },
+          {
+            "id": "rangeGate-inputError",
+            "sourceNodeId": "rangeGate",
+            "targetNodeId": "inputError",
+            "stepOrder": "2",
+            "edgeType": "T",
+            "expression": "else"
+          },
+          {
+            "id": "query-end",
+            "sourceNodeId": "query",
+            "targetNodeId": "end",
+            "stepOrder": "1",
+            "edgeType": "T"
+          }
+        ]
+      }
+    },
+    {
+      "key": "dimension",
+      "optApiId": "6f039c5175c0f1682d54cb",
+      "optName": "我的部门或产品申请量（P0统计）",
+      "optDesc": "按部门或产品原始文本汇总本人申请明细量，名称变体不自动合并，最多20组并返回总组数和截断标记。申请量不代表实际出库量。",
+      "topUnit": "Toftxj8v",
+      "applicationId": "TestOnt01",
+      "moduleId": "Mq37gdbdS4-vEr7jxWFGBw",
+      "taskType": "G",
+      "routeUrl": "/opt-agent/p0/statistics/dimension",
+      "optStatus": "N",
+      "deleted": false,
+      "asyncRun": false,
+      "exitWhenError": true,
+      "bufferFreshPeriod": 0,
+      "bufferFreshPeriodType": -1,
+      "logLevel": 1,
+      "requestBodyType": "obj",
+      "extProps": {
+        "type": "api-gateway",
+        "name": "我的部门或产品申请量（P0统计）",
+        "transactionErrorPolicy": "rollbackOnError",
+        "params": [
+          {
+            "paramName": "fromDate",
+            "name": "fromDate",
+            "paramIn": "query",
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "required": true,
+            "description": "含起日；yyyy-MM-dd，Asia/Shanghai，跨度最多366天"
+          },
+          {
+            "paramName": "toDate",
+            "name": "toDate",
+            "paramIn": "query",
+            "type": "string",
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "required": true,
+            "description": "不含止日；yyyy-MM-dd，Asia/Shanghai，跨度最多366天"
+          },
+          {
+            "paramName": "reviewState",
+            "name": "reviewState",
+            "paramIn": "query",
+            "type": "string",
+            "enum": [
+              "all",
+              "draft",
+              "pending",
+              "approved",
+              "rejected"
+            ],
+            "required": true,
+            "description": "显式选择审批状态，all表示全部；不是实际出库状态"
+          },
+          {
+            "paramName": "dimension",
+            "name": "dimension",
+            "paramIn": "query",
+            "type": "string",
+            "enum": [
+              "department",
+              "product"
+            ],
+            "required": true,
+            "description": "部门或产品原始文本，不自动合并名称变体"
+          }
+        ],
+        "responses": [
+          {
+            "statusCode": "200",
+            "description": "HTTP与code均成功后读取data；truncated指分组结果截断",
+            "schema": {
+              "type": "object",
+              "required": [
+                "code",
+                "data"
+              ],
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "const": 0
+                },
+                "message": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "rows",
+                    "totalGroups",
+                    "truncated",
+                    "unit",
+                    "metric",
+                    "dimension",
+                    "fromDate",
+                    "toDate",
+                    "reviewState",
+                    "scope",
+                    "timeZone",
+                    "dateBasis",
+                    "maxRows",
+                    "meaning"
+                  ],
+                  "properties": {
+                    "rows": {
+                      "type": "array",
+                      "maxItems": 20,
+                      "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "dimensionValue",
+                          "value"
+                        ],
+                        "properties": {
+                          "dimensionValue": {
+                            "type": "string"
+                          },
+                          "value": {
+                            "type": "number",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    },
+                    "totalGroups": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "truncated": {
+                      "type": "boolean"
+                    },
+                    "unit": {
+                      "type": "string",
+                      "const": "升"
+                    },
+                    "metric": {
+                      "type": "string"
+                    },
+                    "dimension": {
+                      "type": "string"
+                    },
+                    "fromDate": {
+                      "type": "string"
+                    },
+                    "toDate": {
+                      "type": "string"
+                    },
+                    "reviewState": {
+                      "type": "string"
+                    },
+                    "scope": {
+                      "type": "string",
+                      "const": "current-user"
+                    },
+                    "timeZone": {
+                      "type": "string",
+                      "const": "Asia/Shanghai"
+                    },
+                    "dateBasis": {
+                      "type": "string",
+                      "const": "requestedAt"
+                    },
+                    "maxRows": {
+                      "type": "integer",
+                      "const": 20
+                    },
+                    "meaning": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ],
+        "x-agent": {
+          "execution": {
+            "effect": "read",
+            "idempotent": true,
+            "openWorld": false,
+            "autoRetry": false,
+            "success": {
+              "httpStatus": 200,
+              "codePath": "$.code",
+              "codeEquals": 0,
+              "dataPath": "$.data"
+            }
+          },
+          "analytics": {
+            "metric": "requestedQuantity",
+            "unit": "升",
+            "scope": "current-user",
+            "timeZone": "Asia/Shanghai",
+            "meaning": "按部门或产品原始文本汇总本人申请明细量，名称变体不自动合并，最多20组并返回总组数和截断标记。申请量不代表实际出库量。"
+          }
+        }
+      },
+      "dataOptDescJson": {
+        "description": "我的部门或产品申请量（P0统计）",
+        "nodes": [
+          {
+            "id": "start",
+            "type": "start",
+            "name": "start",
+            "callParams": {},
+            "position": {
+              "x": 0,
+              "y": 120
+            }
+          },
+          {
+            "id": "sessionGate",
+            "type": "branch",
+            "name": "sessionGate",
+            "callParams": {},
+            "position": {
+              "x": 180,
+              "y": 120
+            }
+          },
+          {
+            "id": "inputGate",
+            "type": "branch",
+            "name": "inputGate",
+            "callParams": {},
+            "position": {
+              "x": 360,
+              "y": 120
+            }
+          },
+          {
+            "id": "sessionError",
+            "type": "results",
+            "name": "sessionError",
+            "callParams": {
+              "resultType": "error",
+              "returnData": {
+                "code": 403,
+                "message": "Login required"
+              }
+            },
+            "position": {
+              "x": 540,
+              "y": 120
+            }
+          },
+          {
+            "id": "inputError",
+            "type": "results",
+            "name": "inputError",
+            "callParams": {
+              "resultType": "error",
+              "returnData": {
+                "code": 701,
+                "message": "Invalid dates, state or dimension; expected a range of 1 to 366 days"
+              }
+            },
+            "position": {
+              "x": 720,
+              "y": 120
+            }
+          },
+          {
+            "id": "rangeQuery",
+            "type": "sqlQuery",
+            "name": "rangeQuery",
+            "callParams": {
+              "databaseId": "TestOnt01:H2",
+              "querySql": "select datediff('DAY', cast(:fromTime as date), cast(:toTime as date)) as dayspan",
+              "queryParams": {
+                "fromTime": {
+                  "__type__": "template",
+                  "value": "=toDate(__request_params.fromDate, 'yyyy-MM-dd')"
+                },
+                "toTime": {
+                  "__type__": "template",
+                  "value": "=toDate(__request_params.toDate, 'yyyy-MM-dd')"
+                }
+              },
+              "isAppendRequestParams": false,
+              "firstRowAsObject": true,
+              "timeoutSeconds": 10,
+              "limit": 1
+            },
+            "position": {
+              "x": 900,
+              "y": 120
+            }
+          },
+          {
+            "id": "rangeGate",
+            "type": "branch",
+            "name": "rangeGate",
+            "callParams": {},
+            "position": {
+              "x": 1080,
+              "y": 120
+            }
+          },
+          {
+            "id": "query",
+            "type": "sqlQuery",
+            "name": "query",
+            "callParams": {
+              "databaseId": "TestOnt01:H2",
+              "querySql": "select groupkey, sum(linequantity) as metricvalue from (select case when :dimension = 'department' then h.department else l.product_name end as groupkey, l.quantity as linequantity from p2_purpose_request h join p2_purpose_line l on l.request_id = h.request_id where h.applicant_id = :queryOwner and h.requested_at >= :fromTime and h.requested_at < :toTime and (:reviewState = 'all' or h.review_state = :reviewState)) scoped group by groupkey order by metricvalue desc, groupkey",
+              "queryParams": {
+                "fromTime": {
+                  "__type__": "template",
+                  "value": "=toDate(__request_params.fromDate, 'yyyy-MM-dd')"
+                },
+                "toTime": {
+                  "__type__": "template",
+                  "value": "=toDate(__request_params.toDate, 'yyyy-MM-dd')"
+                },
+                "queryOwner": {
+                  "__type__": "template",
+                  "value": "=__session_user.userCode"
+                },
+                "reviewState": {
+                  "__type__": "template",
+                  "value": "=__request_params.reviewState"
+                },
+                "dimension": {
+                  "__type__": "template",
+                  "value": "=__request_params.dimension"
+                }
+              },
+              "isAppendRequestParams": false,
+              "firstRowAsObject": false,
+              "isPaging": true,
+              "pageNo": 1,
+              "pageSize": 20,
+              "isReturnPageInfo": true,
+              "offlineFile": false,
+              "timeoutSeconds": 10,
+              "limit": 20
+            },
+            "position": {
+              "x": 1260,
+              "y": 120
+            }
+          },
+          {
+            "id": "end",
+            "type": "results",
+            "name": "end",
+            "callParams": {
+              "resultType": "data",
+              "returnData": {
+                "__type__": "template",
+                "value": {
+                  "rows": {
+                    "#query.objList": {
+                      "dimensionValue": "=groupkey",
+                      "value": "=metricvalue"
+                    }
+                  },
+                  "totalGroups": "=query.pageDesc.totalRows",
+                  "truncated": "=query.pageDesc.totalRows > 20",
+                  "unit": "升",
+                  "metric": "requestedQuantity",
+                  "dimension": "=__request_params.dimension",
+                  "fromDate": "=__request_params.fromDate",
+                  "toDate": "=__request_params.toDate",
+                  "reviewState": "=__request_params.reviewState",
+                  "scope": "current-user",
+                  "timeZone": "Asia/Shanghai",
+                  "dateBasis": "requestedAt",
+                  "maxRows": 20,
+                  "meaning": "按部门或产品原始文本汇总本人申请明细量，名称变体不自动合并，最多20组并返回总组数和截断标记。申请量不代表实际出库量。"
+                }
+              }
+            },
+            "position": {
+              "x": 1440,
+              "y": 120
+            }
+          }
+        ],
+        "edges": [
+          {
+            "id": "start-sessionGate",
+            "sourceNodeId": "start",
+            "targetNodeId": "sessionGate",
+            "stepOrder": "1",
+            "edgeType": "T"
+          },
+          {
+            "id": "sessionGate-inputGate",
+            "sourceNodeId": "sessionGate",
+            "targetNodeId": "inputGate",
+            "stepOrder": "1",
+            "edgeType": "T",
+            "expression": "isnotempty(__session_user.userCode)"
+          },
+          {
+            "id": "sessionGate-sessionError",
+            "sourceNodeId": "sessionGate",
+            "targetNodeId": "sessionError",
+            "stepOrder": "2",
+            "edgeType": "T",
+            "expression": "else"
+          },
+          {
+            "id": "inputGate-rangeQuery",
+            "sourceNodeId": "inputGate",
+            "targetNodeId": "rangeQuery",
+            "stepOrder": "1",
+            "edgeType": "T",
+            "expression": "isnotempty(__request_params.fromDate) && isnotempty(__request_params.toDate) && formatdate(toDate(__request_params.fromDate, 'yyyy-MM-dd'), 'yyyy-MM-dd') == __request_params.fromDate && formatdate(toDate(__request_params.toDate, 'yyyy-MM-dd'), 'yyyy-MM-dd') == __request_params.toDate && (__request_params.reviewState == 'all' || __request_params.reviewState == 'draft' || __request_params.reviewState == 'pending' || __request_params.reviewState == 'approved' || __request_params.reviewState == 'rejected') && (__request_params.dimension == 'department' || __request_params.dimension == 'product')"
+          },
+          {
+            "id": "inputGate-inputError",
+            "sourceNodeId": "inputGate",
+            "targetNodeId": "inputError",
+            "stepOrder": "2",
+            "edgeType": "T",
+            "expression": "else"
+          },
+          {
+            "id": "rangeQuery-rangeGate",
+            "sourceNodeId": "rangeQuery",
+            "targetNodeId": "rangeGate",
+            "stepOrder": "1",
+            "edgeType": "T"
+          },
+          {
+            "id": "rangeGate-query",
+            "sourceNodeId": "rangeGate",
+            "targetNodeId": "query",
+            "stepOrder": "1",
+            "edgeType": "T",
+            "expression": "rangeQuery.dayspan >= 1 && rangeQuery.dayspan <= 366"
+          },
+          {
+            "id": "rangeGate-inputError",
+            "sourceNodeId": "rangeGate",
+            "targetNodeId": "inputError",
+            "stepOrder": "2",
+            "edgeType": "T",
+            "expression": "else"
+          },
+          {
+            "id": "query-end",
+            "sourceNodeId": "query",
+            "targetNodeId": "end",
+            "stepOrder": "1",
+            "edgeType": "T"
+          }
+        ]
+      }
+    }
+  ]
+}
