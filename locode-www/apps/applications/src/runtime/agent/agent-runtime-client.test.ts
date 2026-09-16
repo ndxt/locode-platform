@@ -49,7 +49,10 @@ describe('agent runtime client', () => {
   });
 
   it('creates sessions, uploads attachments, and reads streamed messages', async () => {
+    localStorage.setItem('locode2_store', JSON.stringify({ accessToken: 'token-1' }));
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(new Headers(init?.headers).get('x-auth-token')).toBe('token-1');
+      expect(init?.credentials).toBe('include');
       const url = String(input);
       if (url.endsWith('/sessions')) {
         expect(JSON.parse(String(init?.body))).toEqual({

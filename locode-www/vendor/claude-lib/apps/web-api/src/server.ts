@@ -60,6 +60,9 @@ import {
   type RuntimeAgentToolResultEvent,
   type RuntimeAgentToolSuccessEvent,
 } from './runtimeAgent.js';
+import { createLocodeIdentityVerifier } from './runtimeIdentity.js';
+import { assertLocodeToolScope, createLocodeScopeAuthorizer, RuntimeScopeError, type RuntimeScope } from './runtimeScope.js';
+import { createRuntimeToolGate, requireRuntimePolicy, RuntimePolicyError } from './runtimePolicy.js';
 import { buildSessionTitleMessages, sanitizeGeneratedSessionTitle } from './sessionTitle.js';
 import { createWebSkillRegistry } from './webSkillRegistry.js';
 import {
@@ -397,6 +400,8 @@ app.post('/api/agent/mcp/status', async (context) => {
 app.route(
   '/api/agent/runtime',
   createRuntimeAgentRouter({
+    authenticate: createLocodeIdentityVerifier({ baseUrl: resolveLocodeApiBaseUrlFromEnv }),
+    authorizeScope: createLocodeScopeAuthorizer({ baseUrl: resolveLocodeApiBaseUrlFromEnv }),
     extractAttachmentText: (bytes, name, mimeType) =>
       extractRuntimeAttachmentText(bytes, name, { mimeType }),
     resolveKnowledgeFileDocuments: resolveLocodeKnowledgeFileDocuments,
@@ -737,6 +742,8 @@ interface LocodeGatewayToolExecutorOptions {
 
 export async function executeLocodeGatewayTool(
   input: {
+    policyDigest?: string | undefined;
+    scope?: RuntimeScope | undefined;
     tool: RuntimeAgentGatewayTool;
     input: unknown;
     requestHeaders?: Headers | undefined;
@@ -751,9 +758,12 @@ export async function executeLocodeGatewayTool(
   const headers = buildForwardedLocodeHeaders(input.requestHeaders);
   headers.set('Accept', 'application/json');
 
+  await assertLocodeToolScope({ scope: input.scope, toolId: input.tool.gatewayFileId, headers, policyDigest: input.policyDigest }, {
+    baseUrl, fetch: fetcher,
+  });
   const path = `/dde/run/${encodeURIComponent(input.tool.gatewayFileId)}`;
   let url = buildLocodeApiUrl(baseUrl, path);
-  const init: RequestInit = { method, headers };
+  const init: RequestInit = { method, headers, redirect: 'error', signal: AbortSignal.timeout(30000) };
   if (method === 'GET' || method === 'DELETE') {
     const query = buildGatewayToolQuery(input.input);
     if (query) {
@@ -773,7 +783,11 @@ export async function executeLocodeGatewayTool(
       }`,
     );
   }
-  return unwrapLocodeResponsePayload(await readResponseJson(response));
+  const payload = await readResponseJson(response);
+  if (!isRecord(payload) || payload.code !== 0 || !Object.hasOwn(payload, 'data')) {
+    throw new Error('Locode Gateway business response failed or is malformed.');
+  }
+  return payload.data;
 }
 
 function buildGatewayToolQuery(input: unknown): string {
@@ -965,8 +979,6 @@ function buildForwardedLocodeHeaders(source: Headers | undefined): Headers {
     'cookie',
     'x-auth-token',
     'x-access-token',
-    'x-user-code',
-    'x-user-id',
   ]) {
     const value = source?.get(name);
     if (value) headers.set(name, value);
@@ -1904,17 +1916,58 @@ async function generateAgentSessionTitleResponse(context: Context) {
   }
 }
 
+export async function resolveAuthorizedRuntimeTools(
+  input: RuntimeAgentStreamInput,
+  options: LocodeGatewayToolExecutorOptions = {},
+): Promise<RuntimeAgentGatewayTool[]> {
+  const policy = requireRuntimePolicy(input.policy);
+  const tools: RuntimeAgentGatewayTool[] = [];
+  for (const tool of input.tools) {
+    if (!policy.allowedApiIds.includes(tool.gatewayFileId)) continue;
+    try {
+      const contract = await assertLocodeToolScope({
+        scope: { applicationId: input.session.applicationId || '', topUnit: input.session.topUnit || '' },
+        toolId: tool.gatewayFileId,
+        policyDigest: policy.digest,
+        headers: input.requestHeaders ?? new Headers(),
+      }, {
+        baseUrl: normalizeLocodeApiBaseUrl(options.locodeApiBaseUrl ?? resolveLocodeApiBaseUrlFromEnv()),
+        fetch: options.fetcher ?? fetch,
+      });
+      tools.push({
+        ...tool,
+        label: contract.title || tool.label,
+        description: contract.description || tool.description,
+        inputSchema: contract.inputSchema ?? { type: 'object', properties: {}, additionalProperties: false },
+        method: contract._meta?.httpMethod || 'POST',
+        readOnly: true,
+        confirmationRequired: false,
+      });
+    } catch (error) {
+      // Hide unauthorized or write tools before their descriptions reach the model.
+      if ((error instanceof RuntimeScopeError || error instanceof RuntimePolicyError) && error.status === 403) continue;
+      throw error;
+    }
+  }
+  return tools;
+}
+
 async function* streamRuntimeAgentModel(
   input: RuntimeAgentStreamInput,
 ): AsyncIterable<RuntimeAgentModelStreamChunk> {
   const config = resolveRuntimeAgentModelConfig(input.profile.modelProvider, input.profile.model);
   const adapter = createModelAdapter(config);
-  yield* streamRuntimeAgentModelWithAdapter(input, adapter, config, (toolInput) =>
-    executeLocodeGatewayTool({
+  const admitTool = createRuntimeToolGate(requireRuntimePolicy(input.policy));
+  const tools = await resolveAuthorizedRuntimeTools(input);
+  yield* streamRuntimeAgentModelWithAdapter({ ...input, tools }, adapter, config, (toolInput) => {
+    admitTool(toolInput.tool.gatewayFileId);
+    return executeLocodeGatewayTool({
       ...toolInput,
+      policyDigest: input.policy?.digest,
+      scope: { applicationId: input.session.applicationId || '', topUnit: input.session.topUnit || '' },
       requestHeaders: input.requestHeaders,
-    }),
-  );
+    });
+  });
 }
 
 type RuntimeModelConfig = ReturnType<typeof resolveModelConfig>;
