@@ -858,7 +858,7 @@ function saveMenuItem(
   parentId: string | null,
 ) {
   const result = removeMenuItem(items, itemToSave.id);
-  return insertMenuItem(result.items, parentId, itemToSave);
+  return sortPermissionMenuTree(insertMenuItem(result.items, parentId, itemToSave));
 }
 
 function replaceMenuItem(

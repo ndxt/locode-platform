@@ -162,6 +162,37 @@ function isPermissionStateBootstrapRequest(path: string): boolean {
 }
 
 describe('MenuManagementView pending menu create', () => {
+  it('reorders siblings immediately after saving order and keeps position after renaming', async () => {
+    const request = vi.fn(async (path: string, options?: BackendRequestOptions) => {
+      if (path === '/app/module/list/app-1')
+        return [
+          { moduleId: 'first', moduleName: '业务甲', orderInd: 1, isInToolbar: 'T' },
+          { moduleId: 'second', moduleName: '业务乙', orderInd: 2, isInToolbar: 'T' },
+          { moduleId: 'third', moduleName: '业务丙', orderInd: 3, isInToolbar: 'T' },
+        ];
+      if (path === '/app/module' && options?.method === 'PUT') return options.body;
+      return [];
+    });
+    const { container } = await renderMenuManagementView(request);
+    const names = () =>
+      Array.from(container.querySelectorAll('.permission-menu-table__name'))
+        .map((row) => row.textContent ?? '')
+        .join('|');
+    setInputValue(container.querySelector<HTMLInputElement>('input[id="order"]')!, '2.5');
+    clickElement(findButtonByLabel(container, '保存'));
+    await flushEffects();
+    expect(findBackendCall(request, '/app/module', 'PUT')?.[1]?.body).toMatchObject({
+      orderInd: 2.5,
+    });
+    expect(names().indexOf('业务乙')).toBeLessThan(names().indexOf('业务甲'));
+    expect(names().indexOf('业务甲')).toBeLessThan(names().indexOf('业务丙'));
+    setInputValue(container.querySelector<HTMLInputElement>('input[id="name"]')!, '业务甲改名');
+    clickElement(findButtonByLabel(container, '保存'));
+    await flushEffects();
+    expect(names().indexOf('业务乙')).toBeLessThan(names().indexOf('业务甲改名'));
+    expect(names().indexOf('业务甲改名')).toBeLessThan(names().indexOf('业务丙'));
+  });
+
   it('shows non-menu businesses and preserves module type and backend fields when saving', async () => {
     const request = vi.fn(async (path: string, options?: BackendRequestOptions) => {
       if (path === '/app/module/list/app-1')
