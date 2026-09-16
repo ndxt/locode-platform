@@ -47,13 +47,13 @@ P0 已完成，比较工作树与基线 78d78be44：业务源码净减少 **1,85
 
 ### 验证
 
-机器可读汇总见 [代码检查记录](./acceptance/ontology-simplification-checks.json)。
+机器可读汇总见 [代码检查记录](../acceptance/ontology-simplification-checks.json)。
 
 - Maven 使用 `-U`：`clean test` 覆盖 Ontology*Test、Workspace*Test、ApplicationDocument*Test，117 项中 110 通过、7 跳过。跳过项为未配置的外部库场景，不能算通过。新增真实 SQL 用例验证作用域过滤、同名文件分页、正文读取、删除状态和最新有效发布版本。
 - 全模块 `mvn -U compile -DskipTests` 通过；干净构建后不存在已删除索引和迁移类的残留 class。
 - 模型插件注册测试、类型检查通过；删除的 3 项原型界面测试不作为业务覆盖减少的替代说明。冻结锁文件安装通过，未升级其他依赖。
-- [开发库清理 SQL](../sql/20260913_ontology_simplification.sql) 在专用 MySQL 的隔离表中使用真实发布/依赖副本验证，并验证重复执行。测试表已清理。
-- 开发库首次执行时连接中断，恢复后先与本地备份只读核对，再执行并逐行核对结果：2 条发布记录和 8,378 条依赖完成身份修复，发布 JSON、版本及其他字段未变；两张无消费者派生表已删除。备份保存在本机临时工作目录，结果见 [数据库验收记录](./acceptance/ontology-simplification-db.json)。
+- [开发库清理 SQL](../../platform/sql/20260913_ontology_simplification.sql) 在专用 MySQL 的隔离表中使用真实发布/依赖副本验证，并验证重复执行。测试表已清理。
+- 开发库首次执行时连接中断，恢复后先与本地备份只读核对，再执行并逐行核对结果：2 条发布记录和 8,378 条依赖完成身份修复，发布 JSON、版本及其他字段未变；两张无消费者派生表已删除。备份保存在本机临时工作目录，结果见 [数据库验收记录](../acceptance/ontology-simplification-db.json)。
 - 当前运行的本地 API 包仍为不含本体代码的 master 验收包，本轮没有重新部署本体服务；上述不等同于本体 HTTP/MCP 全链路验收完成。
 
 后续按 P1/P2 推进文件内模型维护及真实 Agent 生成验收。完整可视化编辑和业务验收仍未完成；独立运行时不在后续计划中。

@@ -159,7 +159,7 @@
 - 文档 PUT 支持按 docId 保存正文并保留未传入的名称，修正 ER 现有调用。资源绑定改用显式带正文查询，避免漏判已有文档而重复创建。
 - 删除文档服务中无调用的直接 create/update 与按名称 upsert 路径；删除现代前端无人调用的按模块发布表结构入口，保留按表和数据库发布。
 - 生命周期测试发现并修正删除墓碑被简略记录覆盖的问题；正常正文保存不能修改回收状态，彻底删除同时清除墓碑。
-- 平台说明已落入 ../../platform/file-and-permission-organization.md，README 与 architecture 已建立链接。
+- 平台说明已落入 ../../Description/file-and-permission-organization.md，README 与 architecture 已建立链接。
 - 已有 35 项相关后端测试全部通过，包括真实 MySQL 下文档与目录一起回滚。扩展检查的 77 项非数据库测试通过，另 1 项真实 MySQL 在连接阶段因 VPN 超时失败，未执行该次测试；正在补做真实附件与物理 DDL 验收。
 - 内部模块清理首次尝试在读取备份时断连，未执行任何删除。重试已完成 7,979 条 SQL 的计划生成，随后在测试库演练阶段停止；未进入开发库写入阶段，173 个内部模块仍保留。恢复步骤见 ../../sql/20260912_internal_module_cleanup.md。
 

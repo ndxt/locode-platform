@@ -688,11 +688,11 @@ MCP/vendor 改动按其 `AGENTS.md` 做 package check、browser-safe check、测
 
 ## 13. 参考文档
 
-- [平台总体架构](../../platform/architecture.md)
-- [统一权限模型与 Agent 授权边界](../../platform/02-统一权限模型与Agent授权边界.md)
-- [现有应用文档重构计划](../reconsitution/application-document-refactor-plan.md)
-- [已实施的应用数据库资源绑定重构及存量保留决定](../reconsitution/application-database-resource-binding-refactor-plan.md)
-- [数据范围权限配置规范](../../dde/data-scope-power/08-data-scope-config-spec.md)
+- [平台总体架构](../../Description/architecture.md)
+- [统一权限模型与 Agent 授权边界](../../Description/02-统一权限模型与Agent授权边界.md)
+- [现有应用文档重构计划](../reconstitution/application-document-refactor-plan.md)
+- [已实施的应用数据库资源绑定重构及存量保留决定](../reconstitution/application-database-resource-binding-refactor-plan.md)
+- [数据范围权限配置规范](../../../dde/process/data-scope-power/08-data-scope-config-spec.md)
 
 实施完成后，交付第 10.1 节的正式开发说明，更新总体架构中的工件与模块关系，以及权限规范中“菜单占位 API”的旧契约；本轮保留现状文档原文，避免把待实施方案误写成已实现能力。
 

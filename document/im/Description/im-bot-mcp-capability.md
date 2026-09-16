@@ -3,6 +3,15 @@
 > 关联文档：[im-bot-design.md](./im-bot-design.md)  
 > 时间：2026-07-01
 
+> **状态（2026-09-16 核实）：设计稿，实现已偏离本文落点**。
+> §3.9/§8 所列 `im/meta/`（ImMetaController/ImUserToolDao/McpToolBuilder）已随 974d61c83（2026-07-03）删除，
+> user-tools 一类接口由 DDE 域承接：`ApiMetaController`（`/dde/meta/mcp-tools`、`/mcp-tools/{optApiId}`、
+> `/mcp-tools/applications`，`locode-platform-core/.../dde/controller/ApiMetaController.java`）+
+> `dde/utils/McpToolBuilder.java`。分页用 `cursor` 游标（非本文 §3.2 的 `limit` 设计）；`McpToolBuilder`
+> 现含语义命名/title/annotations/outputSchema（超出 §3.5 映射表）。§3.8 的 `user-tools/modules` 端点无对应实现。
+> `im/bot/`（ImBotAgent 及 4 个工具类）与 `prompts/im-bot-system.md` **从未按本文落地**；
+> 二阶段 capability（PlatformCapability 等）亦未实施。本文作为接口设计参考保留。
+
 ---
 
 ## 一、背景与设计目标
@@ -414,6 +423,8 @@ GET /im/meta/user-tools/modules?applicationId=   — 列出该应用下用户可
 
 ### 3.9 实现位置
 
+> ⚠️ 2026-09-16 复核：本节目录结构已失效——`im/meta/` 包已删，现行实现在 `dde/controller/ApiMetaController.java`（`/dde/meta/mcp-tools*`）与 `dde/utils/McpToolBuilder.java`，见文首状态横幅。
+
 ```
 locode-platform-core/src/main/java/net/locode/platform/im/
 └── meta/
@@ -578,6 +589,8 @@ POST /im/capabilities/survey/create（后端实现：生成 OneTimePage + 批量
 ---
 
 ## 八、文件列表
+
+> ⚠️ 2026-09-16 复核：本节为设计稿清单。第一阶段三个文件的现行形态是 `ApiMetaController` + `ApiMetaDataServiceImpl` + `dde/utils/McpToolBuilder`（均 DDE 域）；`im/bot/` 全部类与 `prompts/im-bot-system.md` 从未创建。
 
 ### 第一阶段新增文件
 

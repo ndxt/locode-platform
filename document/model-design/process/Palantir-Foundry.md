@@ -1,4 +1,9 @@
 
+> **性质说明（2026-09-16）**：本文为**外部产品资料转录**（与在线 AI 的问答记录，含
+> "搜索到 30 个网页"等过程性文本），非本仓库设计描述，故归档于 process/。内容反映
+> 转录时点的 Palantir Foundry 形态，未经本团队核验；本平台特性对照请以
+> [reference-features-analysis.md](../Description/reference-features-analysis.md) 为准。
+
 用户想了解Palantir的Foundry平台。我需要提供一份全面的介绍。为了全面获取信息，我将同时进行多项搜索，涵盖中文和英文资料，以及官方和第三方来源。
 搜索到 30 个网页
 搜索结果显示了一些相关页面。为了全面了解Palantir Foundry，我需要同时打开这些页面。

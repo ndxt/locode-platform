@@ -1,10 +1,10 @@
 # P2 来源修复与启动检查
 
-日期：2026-09-13。当前进度只维护在 [开发计划第 4 节](../ontology-development-plan.md#milestone-progress)。
+日期：2026-09-13。当前进度只维护在 [开发计划第 4 节](../process/ontology-development-plan.md#milestone-progress)。
 
 ## P1 退出检查
 
-核对实际插件入口、开发计划、[P1 验收记录](./ontology-p1-results.md)及 [P1 后精简回归](../ontology-p1-simplification-review.md)：P1 的文件维护、对象关系逻辑视图、动作/权限投影、宿主历史、诊断和评审交互已完成，可以开始 P2。复杂规则仍按既定范围通过 JSON 维护。真实业务签认和收益对照不据此宣布完成；两项 DDE 并发门禁失败继续留在平台性能验收待办。
+核对实际插件入口、开发计划、[P1 验收记录](./ontology-p1-results.md)及 [P1 后精简回归](../process/ontology-p1-simplification-review.md)：P1 的文件维护、对象关系逻辑视图、动作/权限投影、宿主历史、诊断和评审交互已完成，可以开始 P2。复杂规则仍按既定范围通过 JSON 维护。真实业务签认和收益对照不据此宣布完成；两项 DDE 并发门禁失败继续留在平台性能验收待办。
 
 ## 真实来源修复
 

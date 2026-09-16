@@ -6,7 +6,7 @@
 
 ## 实现的方式
 1. 个人聊天
-利用document/mcp/01-architecture.md中子系统B的能力，调用后台当前人员可以访问（权限范围内）的所有接口，生成的MCP上下文供agent使用。根据用户聊天的内容自动生成页面。
+利用document/mcp/Description/01-architecture.md中子系统B的能力，调用后台当前人员可以访问（权限范围内）的所有接口，生成的MCP上下文供agent使用。根据用户聊天的内容自动生成页面。
 
 2. 群聊中
 平台会提供一定范围通用的接口（比如：问卷），供agent 使用。
@@ -18,17 +18,18 @@
 这个不需要基于现有代码，获取"当前用户有权访问的所有业务 API"：而是在后台单独实现一个接口 或用用户的有权访问的api并 组装 MCP Tool 描述文件。
 并请仔细考虑应用场景，是否可以添加一些过滤条件来减少描述文件的大小。比如：只需要某个业务系统额接口列表
 
-**已落地：** 见 [im-bot-mcp-capability.md](./im-bot-mcp-capability.md) 第三节。
+**已落地：** 见 [im-bot-mcp-capability.md](../Description/im-bot-mcp-capability.md) 第三节。
 新建 `ImUserToolDao` 做一次性关联查询（角色→权限→API详情），不拼接 `canAccessApplications`/`currentUserOptPowers`。
 `GET /im/meta/user-tools` 支持 `applicationId`/`moduleId`/`apiTag`/`taskType`/`keyword` 过滤 + `detail=summary|full` 两级详略度。
+（2026-09-16 注：`im/meta` 包后已删除，接口并入 DDE 域 `/dde/meta/mcp-tools*`。）
 
 ## 制定计划
 分步完成
 一阶段：制作个人聊天（个人助理）相关部分
 二阶段：群聊助手相关部分
 
-**已落地：** 见 [im-bot-design.md](./im-bot-design.md) 第七节、[im-bot-mcp-capability.md](./im-bot-mcp-capability.md) 第七节。
-第一阶段 = Phase 1~3（Java 基础设施 + Node agent 服务 + 前端联调），第二阶段 = Phase 4（群聊助手，依赖 `PlatformCapability`）。
+**已落地：** 见 [im-bot-design.md](../Description/im-bot-design.md) 第七节、[im-bot-mcp-capability.md](../Description/im-bot-mcp-capability.md) 第七节。
+第一阶段 = Phase 1~3（Java 基础设施 + 前端 agent 组装 + 前端联调，v3 纠偏后 agent 在前端浏览器，无 Node agent 服务），第二阶段 = Phase 4（群聊助手，依赖 `PlatformCapability`）。
 
 ## 架构修正（v2，2026-07-01）
 
@@ -41,12 +42,14 @@
    - 后端只做记录与存储（OneTimePage CRUD、`/im/meta/user-tools`、sendBotMessage），不跑 agent、不调 LLM
    - 不复用 `createLocodeRuntimeHost`（绑定 editor VFS），用 core 底层 + 极简 stub workspace 组装
 
-   详见 [im-bot-design.md](./im-bot-design.md) 第二节 2.0/2.3、第三节。
+   详见 [im-bot-design.md](../Description/im-bot-design.md) 第二节 2.0/2.3、第三节。
 
 
 ## 实现方式偏差（v2→v3 纠偏记录）
 
-机器人 agent 的实现方法要充分利用现有子系统B（[../mcp/01-architecture.md](../mcp/01-architecture.md)）：agent 在**前端**处理，IM 前端界面中用户点击机器人时，消息和页面生成等由前端处理，后端主要作为记录和存储。
+机器人 agent 的实现方法要充分利用现有子系统B（[../../mcp/Description/01-architecture.md](../../mcp/Description/01-architecture.md)）：agent 在**前端**处理，IM 前端界面中用户点击机器人时，消息和页面生成等由前端处理，后端主要作为记录和存储。
+
+> 2026-09-16 注：以上 v3 架构说明待修订——应用运行端现已存在**服务端**工具循环（AgentBubble → web-api `runtimeAgent.ts`），2026-09-15 的 [optAgent 提案](./optAgent/README.md)建议业务助手改走"扩展 Node Runtime"路线，详见 [im-bot-design.md](../Description/im-bot-design.md) 文首状态复核。
 
 v2 曾设计"后端 WebSocket 检测机器人 → 转发到 Node agent 服务"，与子系统B 的"前端 agent"模式不一致。v3 已纠正：
 

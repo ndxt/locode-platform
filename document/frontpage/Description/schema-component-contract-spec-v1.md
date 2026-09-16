@@ -1,8 +1,19 @@
 # 组件契约规范（草案 v1）
 
-状态：`Draft`  
+状态：`Implemented（2026-09-16 复核：已全量落地并演进）`  
 适用阶段：`Phase 1.5 -> 2.0`  
 目标：为 Schema 驱动渲染提供稳定、可校验、可扩展的组件元数据契约。
+
+> **2026-09-16 复核**：§3 的扁平目录建议未按原样落地——实际为**分域目录**
+> `contracts/page/{general,layout,navigation,data-entry,data-display,feedback,charts,other}/`、
+> `contracts/mobile/`（分域 + state-presets.ts）、`contracts/gateway/nodes/`；§4 的建议格式已被实现并
+> 扩展（`ComponentContractV1` 新增 `displayNameKey`/`icon`/`usageScenario`/`setterGroups`/`color`/
+> `description`/`maxInstances`/`ports`，props 为 `ContractProps` Entry 数组、`ContractEnumOption` 带
+> `dependsOn/groupLabel/disabled`、`ContractProp` 带 `oneOf/shape/items/setterGroup`）；§6/§10 的
+> "首批 12 组件"与待确认事项已全部完成——page+mobile+gateway 三域全量落地，`builtinContracts` /
+> `mobileBuiltinContracts` 双 surface（`getBuiltinContracts(surface)`）；§11 包导出策略（dist 产物、
+> build 前 clean、files:["dist"]）仍正确。本文保留为设计依据，字段权威定义见
+> `packages/schema/types/contract.ts`。
 
 ---
 
@@ -56,7 +67,7 @@ packages/schema/
 
 ## 4. v1 契约格式
 
-> 注：以下是建议格式；当前代码尚未完全接入该结构。
+> 注：以下是设计时的建议格式；实际实现见 `packages/schema/types/contract.ts` 的 `ComponentContractV1`（已在此格式上扩展，见文首复核说明）。
 
 ```ts
 export type ContractValueType =

@@ -1,5 +1,12 @@
 ---
 name: AI Chat Agent Plugin
+
+> **状态（2026-09-16 复核）：未实施（12 个 todo 全部 pending），且部分前提已失效**：
+> `demos/lowcode-agent` 已不存在、`@shenbi/ai-contracts` 包已删除、FetchAIClient 仅剩
+> .cursor/plans 残留、文中 "AppShell.tsx 第 2291 行" 行号已漂移（现约 1872 行）、建议的
+> AuxiliaryPanelContribution.icon 字段未加入。文内 `packages/...`、`apps/...` 等相对链接
+> 按写作时的 locode-www 目录结构解析（文档后迁至 document/，需回到 `locode-www/` 下对照）。
+> 重启此方案前需先重写前提与行号。
 overview: 创建全新的 `ai-chat-agent` 编辑器插件，吸收 `demos/lowcode-agent` 的架构精华（事件流驱动、可插拔工具/技能、Plan 模式），在现有 AI 面板旁提供一个独立的 Agent 对话面板，通过自然语言生成页面/接口/数据模型 JSON 文件，并支持多轮修改。
 todos:
   - id: scaffold

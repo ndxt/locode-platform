@@ -3,7 +3,7 @@
 > 2026-09-12 修订：取消本文早期方案中的固定“未归类/未分类”目录及孤儿扫描。所有设计文件创建时必须登记 workspace 节点；开发库存量通过 SQL 修复。回收站继续保留，展示 is_deleted='T' 的文档、页面、接口和流程。离线包只采用新格式，不保留旧版本兼容。详见 [反省与修正](workspace-refactor-retrospective.md)。
 
 > 审核日期：2026-09-11。
-> 基线：当前 `codex/refactor-project-structure` 分支代码、[总体架构](../../platform/architecture.md)及[最新重构方案](./workspace-file-organization-refactor-plan.md)。
+> 基线：当前 `codex/refactor-project-structure` 分支代码、[总体架构](../../Description/architecture.md)及[最新重构方案](./workspace-file-organization-refactor-plan.md)。
 > 状态：方案审核意见，尚未实施。以下建议不替代用户已确认的需求，也不表示已获得实施授权。
 > 最新前提：用户已明确项目尚未正式上线，后续不再创建 `_files`、`_flow`；开发库直接用 SQL 修复，不要求兼容旧客户端、旧接口或旧离线包。本记录和主方案已据此收敛。
 
@@ -139,16 +139,16 @@
 
 下列链接相对仓库文件，实施时以符号定位为准：
 
-- [API 委托默认模块](../../../locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/TaskManagerOperation.java)：`handleCreateRelegate`。
-- [API 文件归属](../../../locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/SaveFileOperation.java)：`fileInfo.setModuleId`。
-- [通用模块查询](../../../locode-platform-core/src/main/java/net/locode/platform/application/dao/ModuleInfoDao.java)：`getCommonModule`。
-- [内部模块创建](../../../locode-www/apps/locode-shell/src/locode/application.ts)：`ensureLocodeInternalModules`。
-- [通用文档写入口](../../../locode-platform-core/src/main/java/net/locode/platform/application/controller/ApplicationDocumentController.java)：`updateDocument`。
-- [文档内容保存](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ApplicationDocumentManagerImpl.java)：`updateDocumentByDocId`。
-- [工作区版本保护](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/WorkspaceSyncManagerImpl.java)：`commit`、`updateFileTree`。
-- [权限查询与清理](../../../locode-platform-core/src/main/java/net/locode/platform/dde/dao/RolePowerDao.java)：`listRolePowersByRoleAndApplication`、`deleteRolePowersByApp`。
-- [页面回收](../../../locode-platform-core/src/main/java/net/locode/platform/page/service/impl/PageDefineManagerImpl.java)：`moveToRecycleBin`、`recoverFromRecycleBin`。
-- [发布页面读取](../../../locode-platform-core/src/main/java/net/locode/platform/page/dao/PageDefineDao.java)：`getPcPageDefJson`、`getAppPageDefJson`。
-- [接口回收与路由更新](../../../locode-platform-core/src/main/java/net/locode/platform/dde/service/impl/OptApiInfoManagerImpl.java)：`moveToRecycleBin`、`deleteFromRecycleBin`。
-- [页面导入匹配](../../../locode-platform-core/src/main/java/net/locode/platform/page/dao/PageDraftDao.java)：`findSimilarPage`。
-- [对象导入 ID 处理](../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ExchangeManagerImpl.java)：`fetchPageDraftId`、`importPageDraft`。
+- [API 委托默认模块](../../../../locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow/TaskManagerOperation.java)：`handleCreateRelegate`。
+- [API 文件归属](../../../../locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/file/SaveFileOperation.java)：`fileInfo.setModuleId`。
+- [通用模块查询](../../../../locode-platform-core/src/main/java/net/locode/platform/application/dao/ModuleInfoDao.java)：`getCommonModule`。
+- [内部模块创建](../../../../locode-www/apps/locode-shell/src/locode/application.ts)：`ensureLocodeInternalModules`。
+- [通用文档写入口](../../../../locode-platform-core/src/main/java/net/locode/platform/application/controller/ApplicationDocumentController.java)：`updateDocument`。
+- [文档内容保存](../../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ApplicationDocumentManagerImpl.java)：`updateDocumentByDocId`。
+- [工作区版本保护](../../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/WorkspaceSyncManagerImpl.java)：`commit`、`updateFileTree`。
+- [权限查询与清理](../../../../locode-platform-core/src/main/java/net/locode/platform/dde/dao/RolePowerDao.java)：`listRolePowersByRoleAndApplication`、`deleteRolePowersByApp`。
+- [页面回收](../../../../locode-platform-core/src/main/java/net/locode/platform/page/service/impl/PageDefineManagerImpl.java)：`moveToRecycleBin`、`recoverFromRecycleBin`。
+- [发布页面读取](../../../../locode-platform-core/src/main/java/net/locode/platform/page/dao/PageDefineDao.java)：`getPcPageDefJson`、`getAppPageDefJson`。
+- [接口回收与路由更新](../../../../locode-platform-core/src/main/java/net/locode/platform/dde/service/impl/OptApiInfoManagerImpl.java)：`moveToRecycleBin`、`deleteFromRecycleBin`。
+- [页面导入匹配](../../../../locode-platform-core/src/main/java/net/locode/platform/page/dao/PageDraftDao.java)：`findSimilarPage`。
+- [对象导入 ID 处理](../../../../locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ExchangeManagerImpl.java)：`fetchPageDraftId`、`importPageDraft`。

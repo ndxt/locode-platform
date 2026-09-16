@@ -38,4 +38,4 @@ python -X utf8 document/sql/20260912_internal_module_cleanup.py `
 
 为减少 VPN 下的传输，仅在测试副本中将主键不变、且本批 SQL 不修改的长文本替换为短占位值。每次运行强制验证缩减前后生成的 SQL 逐条完全相同。本次测试副本从 74,844,545 字节减至 5,444,065 字节；原始备份、正式写入和开发库前后核验仍使用完整数据。临时表核验读取全部装载记录。
 
-前几轮因连接超时或重置而停止，均未进入开发库写入阶段；失败记录保存在原私有输出目录，详细过程见 [实施进度](../ai-prompt/workspace-organization/workspace-file-organization-progress.md)。两套 MySQL 的 `max_allowed_packet` 均为 50 MB，未将此前断连直接归因于数据包大小。
+前几轮因连接超时或重置而停止，均未进入开发库写入阶段；失败记录保存在原私有输出目录，详细过程见 [实施进度](../process/workspace-organization/workspace-file-organization-progress.md)。两套 MySQL 的 `max_allowed_packet` 均为 50 MB，未将此前断连直接归因于数据包大小。

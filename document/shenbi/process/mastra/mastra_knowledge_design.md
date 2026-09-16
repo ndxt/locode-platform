@@ -1,5 +1,9 @@
 # Mastra AI 知识注入与领域扩展设计方案
 
+> **状态（2026-09-16 核实）：历史方案，未实施**。依赖的 apps/ai-api 等代码已于 2026-05-18
+> 删除（13aa7da8a），mastra 路线未被采纳；领域知识注入职能后由 locode-* 技能包
+> （`locode-www/skills/`）承担。本文仅作方法论参考保留。
+
 ## 一、问题概述
 
 Mastra AI 本身不了解 Shenbi 低代码平台的组件体系、Schema 结构、页面布局规范和 Gateway 流程定义。要让 Mastra 生成正确的低代码 JSON，必须系统性地将这些领域知识注入到 Mastra 的 Agent/Workflow 中。

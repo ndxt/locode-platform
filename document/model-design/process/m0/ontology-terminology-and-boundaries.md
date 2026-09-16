@@ -2,7 +2,7 @@
 
 > 任务：ONT-P0-001 术语与边界决策
 > 状态：待评审（初稿 2026-09-08，需产品/后端/前端/AI 负责人对每个核心术语给出相同解释后冻结）
-> 关联：[ontology-enhancement-proposal.md](../ontology-enhancement-proposal.md) §6、[ontology-development-plan.md](../ontology-development-plan.md) §5.1
+> 关联：[ontology-enhancement-proposal.md](../../Description/ontology-enhancement-proposal.md) §6、[ontology-development-plan.md](../ontology-development-plan.md) §5.1
 
 ## 1. 术语表
 
@@ -60,7 +60,7 @@
 
 - 决策：本体草稿定义 JSON 存 `F_APPLICATION_DOCUMENT`（DOC_TYPE=ontology），复用统一文档 API、lockDocument 并发通道、导入导出和 Git 版本仓库；发布快照存独立 `F_ONTOLOGY_DEFINE`（不可变、版本序列、依赖 hash），索引正规化为 3 张索引表。
 - 按组拆分（2026-09-08 修订）：默认文档存顶层定义（scope/groups 清单/共享值类型/策略/跨组 Link），每个分组一份命名文档（DOC_NAME=groupId）存该组 objects/links/actions/lifecycles；校验与发布合并模块下全部 ontology 文档为一个逻辑定义（先例：publishModuleTables 合并全部 tableDesign 文档）；小模块可只有默认文档，对象增多后演进式拆分。
-- 依据：[application-document-refactor-plan.md](../../ai-prompt/reconsitution/application-document-refactor-plan.md) 预留的 DOC_TYPE 扩展点与多命名文档能力。
+- 依据：[application-document-refactor-plan.md](../../../platform/process/reconstitution/application-document-refactor-plan.md) 预留的 DOC_TYPE 扩展点与多命名文档能力。
 - 后果：草稿层复用表，仍需模块行锁、修订号与合并一致性代码；大本体可按组编辑、按组出 Git diff、按组逆向重建；发布层的不可变语义不受文档表"可改"语义污染；跨组引用一致性由发布合并校验保证。
 
 ### ADR-7：双向建模（2026-09-08 增补）

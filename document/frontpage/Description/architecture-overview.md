@@ -2,6 +2,22 @@
 
 > 版本：v1.0.0 | 日期：2026-02-20
 > 适配：React 19+ / Ant Design v6.3+ / TypeScript 5.7
+>
+> **状态（2026-09-16 复核）：历史设计文档**——MVP-1/MVP-2 并行开发（第六~九节的执行计划/Worker
+> Prompt/验收标准）早已完成。以下关键事实已过期（正文未逐处改写，以本清单为准）：
+> - **工具链**：pnpm 11.9 / ESLint 10 / TypeScript 5.9（根 workspace）；
+> - **Action 类型现为 30 种**（新增 `delay`/`tryCatch`/`setFormField`/`openUrl`/`callGateway`/
+>   `callModuleMethod`/`downloadGateway`/`throw` 等，且已建立 `ACTION_CONTRACTS` 契约体系，
+>   见 `packages/schema/contracts/action-contracts.ts` 与 `types/action-contract.ts`）；
+> - **schema 未冻结**：types/ 持续演进（新增 context.ts、contract-visibility.ts、context-type-registry.ts、
+>   page-root.ts、metadata-column-behavior.ts、create-schema-node.ts 等）；
+> - **渲染层无移动端 resolver**：engine 仅有 `antdResolver`（web），移动端目前只到契约层
+>   （`schema/contracts/mobile/`），运行时移动渲染未落在 engine；
+> - **内置容器组件新增 `Model`**（嵌套 Model 引用 + 祖先链防循环，2026-09）。
+> 现状权威来源：`locode-www/README.md`（应用一览）、`packages/editor-plugins/api/README.md`（插件平台）、
+> 本目录其余规范文档。
+
+---
 
 ---
 
@@ -198,51 +214,40 @@ React.RefObject<T>          // 统一为 RefObject（可变）
 
 ## 四、项目结构
 
+> 2026-09-16 更新为当前实际结构（2026-02 的初版仅 4 包 1 应用，早已不符）。
+
 ```
-shenbi/
-├── packages/
-│   ├── schema/              # 📦 类型定义（已冻结 v1.0.0）
-│   │   └── types/
-│   │       ├── index.ts
-│   │       ├── expression.ts   # JSExpression / JSFunction / SchemaRender / PropValue
-│   │       ├── action.ts       # 22 种 Action 类型
-│   │       ├── node.ts         # SchemaNode / ColumnSchema / LoopDirective / EditorConfig
-│   │       ├── page.ts         # PageSchema / state / params / watcher / lifecycle
-│   │       ├── datasource.ts   # TypeDef / DataSchema / APISchema / FormRule
-│   │       └── contract.ts     # ComponentContract / Diagnostic
-│   │
-│   ├── engine/              # 📦 渲染引擎核心
-│   │   └── src/
-│   │       ├── compiler/
-│   │       │   ├── expression.ts    # {{}} 解析 → new Function + 依赖提取
-│   │       │   └── schema.ts        # SchemaNode → CompiledNode 树
-│   │       ├── renderer/
-│   │       │   ├── node-renderer.tsx # 核心递归渲染
-│   │       │   ├── shenbi-page.tsx   # 页面入口组件
-│   │       │   └── builtins/        # 内置容器组件
-│   │       ├── runtime/
-│   │       │   ├── state.ts         # useReducer 状态管理
-│   │       │   ├── action-executor.ts   # ActionChain 执行器
-│   │       │   ├── computed.ts      # 计算属性管理
-│   │       │   ├── watcher.ts       # 状态/参数变化监听
-│   │       │   └── datasource.ts    # 数据源请求管理
-│   │       └── resolver/
-│   │           └── index.ts         # antdResolver（antd v6 全组件映射）
-│   │
-│   ├── contracts/           # 📦 组件契约（阶段 2）
-│   └── test-suite/          # 📦 测试用例集（阶段 2）
-│
-└── apps/
-    └── preview/             # 📦 预览应用（Vite + antd）
+locode-www/                        # pnpm workspace（packageManager: pnpm@11.9.0）
+├── packages/                      # 20 个包
+│   ├── schema/                    # 类型 + 组件契约（契约在 contracts/，无独立 contracts 包）
+│   │   ├── types/                 # schema/action/node/page/contract/context/contract-visibility/...
+│   │   └── contracts/
+│   │       ├── page/{general,layout,navigation,data-entry,data-display,feedback,charts,other}/
+│   │       ├── mobile/            # 移动端契约（34 个，分域 + state-presets）
+│   │       ├── gateway/           # nodes/*.ts + fixtures/nodeCallParams/*.json
+│   │       └── action-contracts.ts  # 30 种 Action 契约（ACTION_CONTRACTS）
+│   ├── engine/                    # 渲染引擎核心（resolver 仅 antdResolver，web）
+│   ├── editor-ui/                 # 编辑器 UI 组件库
+│   ├── expression-input/          # 表达式输入
+│   ├── monaco-tools/              # Monaco 集成
+│   ├── editor-plugins/            # 24 个编辑器插件（api/setter/logic-flow/gateway/workflow/
+│   │                              # admin/agent/ontology/react-page/test-center/...）
+│   └── ...                        # 其余工具/运行时包
+├── apps/                          # 6 个应用
+│   ├── preview/                   # 编辑器工作台本体（本地 IndexedDB 可独立跑）
+│   ├── locode-shell/              # 平台壳（登录/租户/项目上下文，复用 preview 的 App）
+│   ├── applications/              # 最终用户运行门户（8890 端口）
+│   ├── documents/  im/  mobile-agent/
+└── vendor/claude-lib/             # Claude Code Agent Runtime Lib（locode-mcp/locode-bridge/web-ui/web-api）
 ```
 
 **npm 包名**：
 
 ```
-@shenbi/schema       # 类型定义
+@shenbi/schema       # 类型定义 + 组件契约（builtinContracts/mobileBuiltinContracts 双 surface）
 @shenbi/engine       # 渲染引擎
-@shenbi/contracts    # 组件契约
 @shenbi/preview      # 预览应用（private）
+# 注意：@shenbi/contracts 包不存在——契约是 @shenbi/schema 的一部分
 ```
 
 ---

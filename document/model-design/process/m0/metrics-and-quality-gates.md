@@ -2,7 +2,7 @@
 
 > 任务：ONT-P0-004 基线指标和质量门禁
 > 状态：待评审（指标定义与门禁表初稿 2026-09-08；基线数值待试点选定后测量填充）
-> 关联：[ontology-enhancement-proposal.md](../ontology-enhancement-proposal.md) §17、[ontology-development-plan.md](../ontology-development-plan.md) §4 里程碑、§9 测试计划
+> 关联：[ontology-enhancement-proposal.md](../../Description/ontology-enhancement-proposal.md) §17（**注：§17 是已被替代的旧版完整方案（M0–M7 版）的节号，现行 6 节版方案无此节；本文件引用的指标定义仍按旧文口径理解**，旧版必要时从 Git 历史查询）、[ontology-development-plan.md](../ontology-development-plan.md) §4 里程碑、§9 测试计划
 
 ## 1. 指标定义
 

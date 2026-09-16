@@ -1,8 +1,21 @@
 # IM 智能助手（AI 机器人）开发方案
 
 > 修订时间：2026-07-02（v3，架构纠偏：Agent 前置到前端浏览器，复用子系统B 模式）  
-> 关联文档：[im-bot-mcp-capability.md](./im-bot-mcp-capability.md)、[../mcp/01-architecture.md](../mcp/01-architecture.md)  
+> 关联文档：[im-bot-mcp-capability.md](./im-bot-mcp-capability.md)、[../../mcp/Description/01-architecture.md](../../mcp/Description/01-architecture.md)  
 > 基于：现有 IM 模块、平台前端 agent runtime（`@local/claude-code-agent-*`）、OneTimePage、PageSchema 渲染引擎
+
+> **状态复核（2026-09-16，已按代码核实）**：
+> ① **端点已迁移**——v3 标 ✅ 的 `GET /im/meta/user-tools*` 已随 974d61c83（2026-07-03）删除，
+> 现行实现为 DDE 域 `ApiMetaController`（`/dde/meta/mcp-tools`、`/dde/meta/mcp-tools/{optApiId}`、
+> `/dde/meta/mcp-tools/applications`，`locode-platform-core/.../dde/controller/ApiMetaController.java`）；
+> OneTimePage 控制器现挂 **`/page/onetime`**（`page/controller/OneTimePageController.java:29`，不再在 /im 下）。
+> ② **类已删/迁移**——`ImBotConstants` 已删（`BOT_USER_CODE`/`BOT_DISPLAY_NAME` 内联在
+> `im/service/impl/ImMessageManagerImpl.java:34,39`）；`McpToolBuilder` 迁至 `dde/utils/`。
+> ③ **架构前提待修订**——2026-09-15 [process/optAgent/](../process/optAgent/README.md) 提案记录：应用运行端
+> 已有**服务端**工具循环（AgentBubble → web-api `runtimeAgent.ts` 的 sessions 路由），建议业务助手改走
+> "扩展 Node Runtime"（路线 A），并明确要求修订本文的"前端浏览器 Agent"有效架构说明；该提案尚未实施。
+> STOMP 推送（`/user/{receiver}/queue/messages`）、`sendBotMessage`/`sendBotGroupMessage`、
+> `/api/agent/model/stream` 代理等基础设施描述仍与代码一致。
 
 ---
 
@@ -25,7 +38,7 @@
 
 ### 2.0 架构定位（v3 纠偏）
 
-Agent **运行在前端浏览器内**，复用平台既有的子系统B 模式（见 [01-architecture.md](../mcp/01-architecture.md)）：
+Agent **运行在前端浏览器内**，复用平台既有的子系统B 模式（见 [01-architecture.md](../../mcp/Description/01-architecture.md)）：
 
 - **Agent 在前端**（apps/im，React）：用户与机器人对话、意图理解、工具调用、PageSchema 生成，全部在浏览器内的 agent runtime 完成
 - **后端只做记录与存储**：Java 提供 OneTimePage CRUD、user-tools MCP 描述、机器人消息落库，**不承载 agent、不调 LLM**
@@ -41,10 +54,10 @@ Agent **运行在前端浏览器内**，复用平台既有的子系统B 模式�
 - `ImMessageManager` 提供完整的发送/查询/未读统计接口，**已含 `sendBotMessage`/`sendBotGroupMessage`**（P1 落地）
 - `contentType = "genPage"` 已在 `ImMessage.contentType` 的 `@Schema` 中预留枚举值
 
-**一次性页面 + MCP 描述接口（P1 已落地，Java 后端）：**
-- `OneTimePage` PO + DAO + Manager + Controller（`/im/onetime/*`）完整
-- `GET /im/meta/user-tools`（用户权限内业务 API 的 MCP Tool 描述）+ `McpToolBuilder` + `ImUserToolDao`
-- `ImBotConstants`（BOT_USER_CODE=`__im_bot__`、CONTENT_TYPE_GEN_PAGE=`genPage`）
+**一次性页面 + MCP 描述接口（P1 已落地，端点后迁移，Java 后端）：**
+- `OneTimePage` PO + DAO + Manager + Controller 完整（控制器现挂 `/page/onetime/*`，2026-09-16 核实）
+- `GET /im/meta/user-tools`（用户权限内业务 API 的 MCP Tool 描述）+ `McpToolBuilder` + `ImUserToolDao`（~~im/meta 包已删~~，现行为 `/dde/meta/mcp-tools*` + `dde/utils/McpToolBuilder`，见文首状态复核①）
+- `ImBotConstants`（BOT_USER_CODE=`__im_bot__`、CONTENT_TYPE_GEN_PAGE=`genPage`）——类已删，常量内联至 `ImMessageManagerImpl`
 
 **前端 agent runtime（TS，关键复用资产）：**
 - `@local/claude-code-agent-core`（`vendor/claude-lib/packages/core`，browser 入口）——agent 主循环，导出 `createClaudeCodeAgentRuntime`、`createModelAdapter`、`createToolPool`、`createMemoryStorageAdapter`、`createManualPermissionAdapter` 等，**可脱离 editor VFS 组装**
@@ -55,6 +68,7 @@ Agent **运行在前端浏览器内**，复用平台既有的子系统B 模式�
 **IM 前端（React）：**
 - `apps/im/`（`@locode/im`）——React 19 + AntD 6 + zustand + STOMP，含 PC/移动两套 UI；`MessageBubble` 当前只渲染 `contentType==='text'`
 - PageSchema 渲染引擎 `@shenbi/engine` + `@shenbi/schema`（preview app 同款），可嵌入 IM 消息气泡渲染 genPage 表单
+- **编辑器侧 IM 插件**（2026-09-16 补记）：`locode-www/packages/editor-plugins/im`（`@shenbi/editor-plugin-im`，注册于 locode-shell）——活动栏"项目组员"入口（Users 图标 + 未读数徽标）+ 聊天 Modal/Panel（`@chatui/core` + antd），`core/stomp-client.ts` 经 SockJS 连后端 `/apis/ws`，与 apps/im 同用后端 IM 基础设施。它是编辑器内的 IM 沟通入口，**不是**机器人助手或二阶段"能力管理界面"的载体
 
 > ⚠️ **不复用** `createLocodeRuntimeHost`（`locode-bridge`）：它强制依赖 `@shenbi/editor-core` 的 VirtualFileSystemAdapter（编辑器工程文件系统），IM 场景无工程文件概念。改用 core 底层单元 + 极简 stub workspace 组装。
 
@@ -162,21 +176,21 @@ Agent **运行在前端浏览器内**，复用平台既有的子系统B 模式�
 
 ### 4.1 Java 后端 — OneTimePage 完整 CRUD
 
-新建 `OneTimePageDao` / `OneTimePageManager` / `OneTimePageController`，路径 `/im/onetime`：
+新建 `OneTimePageDao` / `OneTimePageManager` / `OneTimePageController`，路径 `/im/onetime`（**注：控制器实际落地后已改挂 `/page/onetime`**，2026-09-16 核实）：
 
 | 接口 | 说明 | 阶段 |
 |---|---|---|
-| `GET /im/onetime/{pageId}` | 获取一次性页面内容 | 一阶段 |
-| `POST /im/onetime/{pageId}/accept` | 提交人确认（标记 isAccept，提交数据由 PageSchema 绑定的业务接口处理） | 一阶段 |
-| `GET /im/onetime/list` | 当前用户发起的一次性页面列表（relEntityId=发起人） | 一阶段 |
+| `GET /im/onetime/{pageId}` | 获取一次性页面内容（实际路径 `/page/onetime/{pageId}`） | 一阶段 |
+| `POST /im/onetime/{pageId}/accept` | 提交人确认（标记 isAccept，提交数据由 PageSchema 绑定的业务接口处理；实际 `/page/onetime/...`） | 一阶段 |
+| `GET /im/onetime/list` | 当前用户发起的一次性页面列表（relEntityId=发起人；实际 `/page/onetime/list`） | 一阶段 |
 
 > 注：`relEntityId` 统一为**发起人 userCode**（个人助理=用户本人；群助手=群内发起人）。群场景多人填写明细由后台 DDE 业务接口记录，不经 OneTimePage.accept；OneTimePage.isAccept 由发起人标记任务完成。无需"按 groupId 统计提交数"的接口。
 
 ### 4.2 Java 后端 — MCP 描述接口（✅ 一阶段已落地）
 
-详见 [im-bot-mcp-capability.md](./im-bot-mcp-capability.md)：
-- `GET /im/meta/user-tools`（第三节）——用户权限内业务 API 的 MCP Tool 描述，独立 `ImUserToolDao` 关联查询，支持 applicationId/moduleId/apiTag/keyword 过滤 + summary/full 两级详略度。**供前端 agent 的 searchUserTools/getApiSchema 工具消费**
-- `GET /im/meta/capabilities`（第二节）——平台通用能力的 MCP Tool 描述（第二阶段）
+详见 [im-bot-mcp-capability.md](./im-bot-mcp-capability.md)（**注：/im/meta 端点后已删除，现行实现迁移至 `/dde/meta/mcp-tools*`，见文首状态复核①**）：
+- `GET /im/meta/user-tools`（第三节，设计稿）——用户权限内业务 API 的 MCP Tool 描述，独立 `ImUserToolDao` 关联查询，支持 applicationId/moduleId/apiTag/keyword 过滤 + summary/full 两级详略度。**供前端 agent 的 searchUserTools/getApiSchema 工具消费**（现行实现用 `cursor` 游标分页替代本文过滤参数设计）
+- `GET /im/meta/capabilities`（第二节）——平台通用能力的 MCP Tool 描述（第二阶段，未实施）
 
 ### 4.3 Java 后端 — 机器人消息落库
 
@@ -262,14 +276,14 @@ VALUES ('__im_bot__', 'AI 助手', '__im_bot__', 'S', 'T');  -- 'S' = 系统内�
 
 | HTTP | 路径 | 说明 | 阶段 |
 |------|------|------|------|
-| `GET` | `/im/onetime/{pageId}` | 获取一次性页面内容 | ✅ 一阶段 |
-| `POST` | `/im/onetime/{pageId}/accept` | 提交人确认一次性页面（标记 isAccept） | ✅ 一阶段 |
-| `GET` | `/im/onetime/list` | 当前用户发起的一次性页面列表 | ✅ 一阶段 |
-| `GET` | `/im/meta/user-tools` | 用户权限内业务 API 的 MCP 描述 | ✅ 一阶段 |
-| `GET` | `/im/meta/user-tools/{optApiId}` | 单个 API 的完整 MCP 描述 | ✅ 一阶段 |
-| `GET` | `/im/meta/user-tools/applications` | 用户可访问应用目录 | ✅ 一阶段 |
-| `GET` | `/im/meta/capabilities` | 平台通用能力的 MCP 描述 | 二阶段 |
-| `POST` | `/im/capabilities/{capabilityId}/execute` | 通用能力执行入口（如 survey） | 二阶段 |
+| `GET` | `/im/onetime/{pageId}` | 获取一次性页面内容（实际落地为 `/page/onetime/{pageId}`） | ✅ 一阶段 |
+| `POST` | `/im/onetime/{pageId}/accept` | 提交人确认一次性页面（标记 isAccept；实际 `/page/onetime/...`） | ✅ 一阶段 |
+| `GET` | `/im/onetime/list` | 当前用户发起的一次性页面列表（实际 `/page/onetime/list`） | ✅ 一阶段 |
+| `GET` | `/im/meta/user-tools` | 用户权限内业务 API 的 MCP 描述（~~已删~~，现行 `/dde/meta/mcp-tools`） | ✅→已迁移 |
+| `GET` | `/im/meta/user-tools/{optApiId}` | 单个 API 的完整 MCP 描述（现行 `/dde/meta/mcp-tools/{optApiId}`） | ✅→已迁移 |
+| `GET` | `/im/meta/user-tools/applications` | 用户可访问应用目录（现行 `/dde/meta/mcp-tools/applications`） | ✅→已迁移 |
+| `GET` | `/im/meta/capabilities` | 平台通用能力的 MCP 描述 | 二阶段（未实施） |
+| `POST` | `/im/capabilities/{capabilityId}/execute` | 通用能力执行入口（如 survey） | 二阶段（未实施） |
 | `GET` | `/im/bot/agent-token` | 签发短期凭证（鉴权加固，可选） | 可选后续 |
 
 ### 前端 → 大模型代理（经网关）
@@ -292,9 +306,9 @@ VALUES ('__im_bot__', 'AI 助手', '__im_bot__', 'S', 'T');  -- 'S' = 系统内�
 
 #### Phase 1：Java 基础设施（✅ 已完成）
 
-- [x] `OneTimePageDao` / `OneTimePageManager` / `OneTimePageController`
-- [x] `ImMessageManager.sendBotMessage` / `sendBotGroupMessage` + `ImBotConstants`
-- [x] `GET /im/meta/user-tools` 及过滤参数、`ImUserToolDao`、`McpToolBuilder`
+- [x] `OneTimePageDao` / `OneTimePageManager` / `OneTimePageController`（控制器现挂 `/page/onetime`）
+- [x] `ImMessageManager.sendBotMessage` / `sendBotGroupMessage` + `ImBotConstants`（类已删，常量内联 `ImMessageManagerImpl`）
+- [x] `GET /im/meta/user-tools` 及过滤参数、`ImUserToolDao`、`McpToolBuilder`（后整体并入 DDE 域：`/dde/meta/mcp-tools*` + `dde/utils/McpToolBuilder`）
 
 #### Phase R0：回退后端机器人路由（✅ 已完成）
 
@@ -376,7 +390,7 @@ VALUES ('__im_bot__', 'AI 助手', '__im_bot__', 'S', 'T');  -- 'S' = 系统内�
 | 文件 | 用途 |
 |---|---|
 | [im-bot-mcp-capability.md](./im-bot-mcp-capability.md) | MCP 能力描述接口设计（user-tools + capabilities） |
-| [../mcp/01-architecture.md](../mcp/01-architecture.md) | 子系统 B（应用内 Agent Runtime）架构参考 |
+| [../../mcp/Description/01-architecture.md](../../mcp/Description/01-architecture.md) | 子系统 B（应用内 Agent Runtime）架构参考 |
 | `locode-www/vendor/claude-lib/packages/core` | 前端 agent runtime（browser 入口，IM agent 组装基础） |
 | `locode-www/vendor/claude-lib/packages/web` | `createProxyModelAdapter` 等浏览器适配器 |
 | `locode-www/vendor/claude-lib/apps/web-api` | LLM 代理服务（`/api/agent/model/stream`） |

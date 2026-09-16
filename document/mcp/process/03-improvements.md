@@ -1,6 +1,16 @@
 # 03 · 可提升点与改进建议
 
 > 按"影响 × 紧迫度"分级。每条标注涉及文件/行号，便于后续逐项立项讨论。
+>
+> **状态复核（2026-09-16，按当前代码）**：
+> - **P1-#5 运行时 schema 校验 → 已实施**：`toolInputValidation.ts`（Ajv 按 `LOCODE_ARTIFACT_TOOLS` 的 inputSchema 强制校验，server CallTool 首行调用，错误为含 sha256 指纹的结构化 diagnostic）。
+> - **P2-#10 stage 进程内易失 → 已实施**：`StageRepository` 抽象 + `FileStageRepository` 磁盘持久化 + bridge 侧 `indexedDbStageRepository.ts`（menu/file_operation stage 已自称 "durable stage"）。
+> - **P2-#7 隐藏分页上限 → 已修复**：`fetchAllRows` 循环取满 totalRows，上限提至 50 万行且**超限抛错** `'Incomplete application artifact inventory'`（不再静默截断）；menuService 中重复的 fetchAllRows 已删除。
+> - **P0-#1 菜单级联提交 → 实现已重写**：`commitMenuPlan` 现为 delete→create→update 三个平铺循环、走通用 `/app/module` 端点，原文所述"清理角色权限→回收资源→回收隐藏 API→删除模块"深度级联**已不存在**；仍非事务但风险面大减，原文风险描述失效。
+> - **P0-#2 权限作用域过粗 → 未实施（作用域层面）**：`permissions.ts` 仍把非文件工具归 'tool' 作用域；但逐工具权限确认已大幅加强（runtimeTools 8+ 个 commit/run/save 类工具弹窗确认 + `db__update_metadata_columns`/dictionary 写入双闸门）。
+> - **P2-#8 手写 WebSocket → 部分改善**：已补入站帧解析（`readClientFrame`）、close 帧处理、状态限流窗口；仍为手写 RFC6455。
+> - **P1-#3 artifactService 拆分 → 未做，债务加重**：2191 → 7638 行。
+> - 其余条目（P1-#4 错误吞咽、P2-#9 生命周期清理、P3 测试/命名债）未逐项复核。
 
 ## 优先级总览
 

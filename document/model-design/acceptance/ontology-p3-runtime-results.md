@@ -1,6 +1,6 @@
 # P3 网络恢复后的实际运行验证
 
-2026-09-14。阶段状态只在[开发计划第4节](../ontology-development-plan.md#milestone-progress)维护。本记录是技术证据，不替代最终业务签认。
+2026-09-14。阶段状态只在[开发计划第4节](../process/ontology-development-plan.md#milestone-progress)维护。本记录是技术证据，不替代最终业务签认。
 
 ## 审批详情 API
 

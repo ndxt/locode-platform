@@ -1,6 +1,8 @@
 # 页面 / 接口上下文 Schema 统一设计
 
-> 状态：已落地基础版
+> 状态：已落地基础版（2026-09-16 复核：核心类型与端点均现行有效；此后新增的演进见
+> `packages/schema/types/context-type-registry.ts`（上下文类型注册表）与
+> `contract-visibility.ts`（契约可见性求值），属同一设计语言的延伸）
 
 ## 目标
 

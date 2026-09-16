@@ -2,6 +2,12 @@
 
 > 2026-09-13 文件组织调整以 [模型接入 workspace](./ontology-workspace-integration.md) 为准：DOC_ID 改用 UUID32，DOC_NAME 不再是分组身份；领域修订保留，文件并发由 workspace 负责。
 
+> **2026-09-16 复核注**：本文 §4 的迁移工具 `ontology.migration.OntologyIdentityMigration`
+> 已随 P0 过度设计清理**删除**（见 [过度设计复审](./ontology-simplification-review.md)）；
+> "四张发布/索引表"亦已收敛为两张（`F_ONTOLOGY_DEFINE` + `F_ONTOLOGY_DEPENDENCY`，
+> 两张派生索引表已删，见 [存储设计](../Description/ontology-storage-design.md)）。
+> 本文 REST 端点清单（§2/§3）经复核仍与 `OntologyDefineController` 一致，可继续参考。
+
 日期：2026-09-10。关联 [收尾计划](./m1-m2-closeout-plan.md)。本轮不开放 Agent execute。
 
 ## 1. 身份和范围

@@ -6,6 +6,12 @@ v1 保持桌面 AI 面板持有 agent runtime。后端只负责 pairing、鉴权
 
 ## 组件职责
 
+> 2026-09-16 复核：本文架构描述与代码一致。实际路径：桌面端面板
+> `vendor/claude-lib/packages/locode-bridge/src/LocodeAgentPanel.tsx`；`headerActionSlot`
+> 在 `vendor/claude-lib/packages/web-ui/src/chat/ChatHeader.tsx` / `ChatPanel.tsx`；pairing 服务
+> 在 `vendor/claude-lib/apps/web-api/src/mobilePairing.ts`（POST/GET/DELETE
+> `/api/agent/mobile/pairings`）；手机端 App 为 `apps/mobile-agent`（Expo / React Native）。
+
 桌面端 `LocodeAgentPanel`：
 
 - 持有 runtime host、session、timeline、pending permission、运行状态。

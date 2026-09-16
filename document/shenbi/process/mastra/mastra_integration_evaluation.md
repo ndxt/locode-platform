@@ -1,5 +1,11 @@
 # Mastra AI 引入评估报告
 
+> **状态（2026-09-16 核实）：历史评估，结论未被采纳**。评估对象代码（`packages/ai-agents`、
+> `apps/ai-api`、`packages/editor-plugins/ai-chat`、`agent-runtime.ts`、`component-catalog.ts` 等）
+> 已于 2026-05-18 随 13aa7da8a（"移除遗留 AI chat agents"）整体删除；全库现无 mastra 引用，
+> 现行 Agent 架构为 agent-runtime / agent-pi / editor-plugins/agent（见治理文档 §3.2）。
+> 文中 `file:///d:/Code/...` 为写作时的本机链接。本文仅作方法论参考保留。
+
 ## 一、现有 AI 功能全景
 
 经过对代码库的深入分析，当前 Shenbi 低代码平台涉及 AI 能力的场景归纳如下：

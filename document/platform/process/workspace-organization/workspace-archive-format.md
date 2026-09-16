@@ -71,4 +71,4 @@
 
 真实 MySQL 验证使用专用 test 库的会话临时表，覆盖版本主入口导出、跨应用重复导入、再次导出、正文、表关系、来源映射和事务回滚。附件及版本备份使用实际文件服务与临时磁盘目录，检查重复导入后的身份及字节内容。物理 DDL 发布单独验证，只在专用 test 库创建随机测试表并在结束时清除。
 
-测试代码所覆盖的范围不等于已完成的验收；最近一次执行结果及网络中断位置见 [实施进度](./workspace-file-organization-progress.md)。开发库字段调整与存量迁移的执行记录保存在 [SQL 目录](../../sql)，平台开发契约见 [文件与权限组织方式](../../platform/file-and-permission-organization.md)。
+测试代码所覆盖的范围不等于已完成的验收；最近一次执行结果及网络中断位置见 [实施进度](./workspace-file-organization-progress.md)。开发库字段调整与存量迁移的执行记录保存在 [SQL 目录](../../sql)，平台开发契约见 [文件与权限组织方式](../../Description/file-and-permission-organization.md)。

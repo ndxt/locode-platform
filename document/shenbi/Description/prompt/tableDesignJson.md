@@ -59,6 +59,14 @@
   - 逻辑关系，不对应实际的数据库外键
 
 ### 发布流程
+
+> 2026-09-16 复核：`publishModuleTables()`（`POST /res/table/publishModule/{moduleId}`）已于
+> 2026-09-12 删除（457e5a34f）；现行为 `publishSingleTable`（`POST /res/table/publish/{tableId}`）与
+> `publishDatabaseTables`（`POST /res/table/publishDatabase/{databaseId}`）。下述遍历逻辑在单表/整库
+> 发布路径中语义等价保留。另：模块承载（moduleInfo 顶层）已是遗留格式（ModuleInfo 大字段已删），
+> 现行代码另有 `format:"unified"` 统一表设计格式（`TableDesignJsonUtils.isUnifiedTableDesign`），
+> 旧格式仍可解析。
+
 当调用 `publishModuleTables()` 方法发布模块表时：
 1. 遍历模块中的所有表，发布表结构到元数据库
 2. 遍历模块中的所有关联关系

@@ -1,6 +1,6 @@
 # 本体层文档与对象存储方案
 
-更新：2026-09-15。实施范围以 [研发方案](./ontology-enhancement-proposal.md) 和 [开发计划](./ontology-development-plan.md) 为准。文件组织遵循 [平台文件与权限契约](../platform/file-and-permission-organization.md)，本体只维护模型语义与发布数据。
+更新：2026-09-15。实施范围以 [研发方案](./ontology-enhancement-proposal.md) 和 [开发计划](../process/ontology-development-plan.md) 为准。文件组织遵循 [平台文件与权限契约](../../platform/Description/file-and-permission-organization.md)，本体只维护模型语义与发布数据。
 
 ## 1. 总览
 
@@ -32,7 +32,7 @@ F_ONTOLOGY_DEFINE 的主键为 ONTOLOGY_ID、VERSION。存储 ID 由租户、应
 
 发布前检查合并模型、范围、来源、草稿修订与有效评审；快照及依赖写入同一事务。版本通过作用域锁串行分配，失败不留下部分发布结果。最新版本查询在数据库中选取最大 published 版本，历史查询才读取全部指定模型版本。
 
-准确 DDL 维护在 [p10_create_f_ontology.sql](../sql/p10_create_f_ontology.sql)，并同步完整建库与后端测试 schema；本文不复制一套容易过期的建表语句。
+准确 DDL 维护在 [p10_create_f_ontology.sql](../../platform/sql/p10_create_f_ontology.sql)，并同步完整建库与后端测试 schema；本文不复制一套容易过期的建表语句。
 
 ## 4. 依赖索引
 
@@ -54,6 +54,6 @@ F_ONTOLOGY_DEPENDENCY 保存 object/property/link/action/lifecycle/projection �
 
 ## 7. 开发库修复
 
-workspace 类型与分组迁移见 [20260913_ontology_workspace_migration.py](../sql/20260913_ontology_workspace_migration.py)。旧存储身份修复及无消费者索引清理见 [20260913_ontology_simplification.sql](../sql/20260913_ontology_simplification.sql)。先备份，再修复发布 ID 与依赖引用，最后删除派生表；遇到冲突停止，不在业务请求中兼容旧身份。
+workspace 类型与分组迁移见 [20260913_ontology_workspace_migration.py](../../platform/sql/20260913_ontology_workspace_migration.py)。旧存储身份修复及无消费者索引清理见 [20260913_ontology_simplification.sql](../../platform/sql/20260913_ontology_simplification.sql)。先备份，再修复发布 ID 与依赖引用，最后删除派生表；遇到冲突停止，不在业务请求中兼容旧身份。
 
-执行结果及当前验证证据统一记录在 [过度设计复审](./ontology-simplification-review.md)。
+执行结果及当前验证证据统一记录在 [过度设计复审](../process/ontology-simplification-review.md)。

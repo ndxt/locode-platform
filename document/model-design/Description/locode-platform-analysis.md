@@ -1,6 +1,9 @@
 # Locode 乐扣平台 — 前景与方向分析报告
 
 > 分析基础：项目源码（`/Users/codefan/projects/centit/locode`）、架构文档、宣传材料、MCP 能力分析、AI 生成能力方案，以及 2025–2026 年低代码/信创/AI Agent 行业公开资料。
+>
+> **性质（2026-09-16 补注）**：本报告为某一时点的**分析快照**，代码事实类陈述以撰写时为基线
+> （如测试体系，见弱点五的复核注）；引用当前代码/文档前请先核对最新状态。
 
 ---
 
@@ -159,10 +162,15 @@ Locode：  某水务集团 + 某资产交易中心 + 某商务厅（案例少且
 
 #### 弱点五：测试体系与质量保障薄弱
 
-- AGENTS.md 明确指出："There is no test framework configured"
-- 后端无 JUnit/Mockito，`mvn test` 实际是空操作
+> 2026-09-16 复核：本小节两条已过期——`locode-platform-core` 现有 200+ 个 JUnit 测试类
+> （`spring-boot-starter-test` 已配置，工作流核心 757 用例等），`mvn test` 不再是空操作；
+> 所引 AGENTS.md 文句在当前仓库已不存在（疑来自更早版本）。"覆盖度不明"的总体判断可保留，
+> 但论据需按现状重估。
+
+- ~~AGENTS.md 明确指出："There is no test framework configured"~~
+- ~~后端无 JUnit/Mockito，`mvn test` 实际是空操作~~
 - 前端有 Vitest + Playwright，但覆盖度不明
-- **影响**：对于强调"稳定可靠"的政企客户，缺乏测试体系是显著短板
+- **影响**：对于强调"稳定可靠"的政企客户，测试覆盖深度仍是短板
 
 #### 弱点六：缺乏云原生和 SaaS 化能力
 

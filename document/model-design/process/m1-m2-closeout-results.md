@@ -104,7 +104,7 @@ CL-01 已完成；CL-02～06 已实现并有针对性自动验证，待评审及
 - 对此前的 454 条诊断逐项核对 code/path：227 条 `ONT-SEM-102`、227 条 `ONT-SEM-103`。为全部 227 对象生成[审阅清单](m0/ontology-diagnostic-review.md)和机器可读 JSON；67 个对象有 API 表引用线索。表名前缀分组和 SQL 文本线索仅用于安排审阅，不能据此批量确认或删除对象。
 - 经已核验审批来源补齐三个 API 投影：查询 `02c88339` → `vOptApplyInfo`；保存 `c318262e2fc1` → `optBaseInfo`、`optApplyInfo`。通过真实登录 HTTP PUT、baseVersion=2 乐观锁保存到 revision 3；保留所有 227 对象、属性、来源确认状态和权限内容，没有调用发布或业务执行接口。
 - 后端重启后读回与保存响应一致；真实 HTTP 全量复验得到 **451 warning，0 error**：102=224、103=227。前后差集恰为三个上述对象的 102，无新增诊断。未将任何 inferred 对象标为 verified。
-- 新增可复用的 PowerShell 测试入口与 Node HTTP/MCP 冒烟入口，启动、停止、依赖构建、测试范围、VPN/Redis 排查已写入[测试环境信息](../platform/测试环境信息.md)。测试入口实跑 `OntologyPilotSourceTest,OntologyCloseoutTest`，8 tests / 0 failures / 0 errors / 0 skipped；不是新增 8 个用例，也不代替前轮全量测试。
+- 新增可复用的 PowerShell 测试入口与 Node HTTP/MCP 冒烟入口，启动、停止、依赖构建、测试范围、VPN/Redis 排查已写入[测试环境信息](../../platform/Description/测试环境信息.md)。测试入口实跑 `OntologyPilotSourceTest,OntologyCloseoutTest`，8 tests / 0 failures / 0 errors / 0 skipped；不是新增 8 个用例，也不代替前轮全量测试。
 - 环境过程：VPN 中断使 Redis 会话保存阻塞；恢复后观察到 MySQL 旧连接失效和查询延迟。确认保存成功后重启本次测试后端再做只读复验，没有重试写入。测试后端继续运行。
 - 剩余 **451 条未关闭**：224 对象尚需核实动作/投影，全部 227 对象尚需业务确认。平台/流程表、视图与业务对象的范围裁剪，以及审批实体边界、关系基数和角色策略，均不能用技术来源核验代替业务方确认。M1/M2 的业务确认验收尚未完成。
 

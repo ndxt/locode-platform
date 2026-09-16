@@ -9,7 +9,7 @@
 
 | 能力线 | 位置 | 工具来源 | 传输 |
 | --- | --- | --- | --- |
-| 外部 MCP Server | `locode-mcp`（独立 Node stdio 进程） | `toolDefinitions.ts` 硬编码 **61 个工具常量**（2026-09-16 按 `TOOL_NAME` 常量清点：库表 11、本体 11、application-map 6、测试 5、字典 4、菜单 4、工件暂存提交 4、文件操作 3、流程 3、swagger 2、技能 2、上下文/id/gateway/文件树/文件读写各 1） | MCP over stdio → HTTP 调 Java 后端 |
+| 外部 MCP Server | `locode-mcp`（独立 Node stdio 进程） | `toolDefinitions.ts` 硬编码 **70 个工具常量**（2026-09-16 全量清点，注意 9 个常量为 `=` 换行多行声明、同 grep 会漏计：库表 14、本体 11、application-map 9、测试 7、字典 4、菜单 4、工件暂存提交 4、文件操作 3、流程 3、swagger 2、技能 2、文件读写 2、上下文/application/id/gateway/文件树各 1；对外名称为短 wire name，仅 5 个保留全名） | MCP over stdio → HTTP 调 Java 后端 |
 | 应用内 Agent Runtime | `locode-bridge` + `core`（浏览器内） | 本地 `RuntimeTool`（`mcp__locode_*` 同名命名），复用 `LOCODE_ARTIFACT_TOOLS` 定义 | 浏览器内直接调用 → HTTP |
 | DDE 工具描述 | `ApiMetaController` / `McpToolBuilder` | 按用户/租户/应用过滤**已发布 DDE API**，动态生成工具描述 | HTTP 端点 `/dde/meta/mcp-tools` |
 

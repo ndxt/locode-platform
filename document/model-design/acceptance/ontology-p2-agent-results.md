@@ -1,6 +1,6 @@
 # P2 Agent 生成记录
 
-日期：2026-09-13。当前阶段状态只记录在 [开发计划第 4 节](../ontology-development-plan.md#milestone-progress)。本记录区分生成、草稿写入、发布及运行结果；油料仓库仅为检验平台能力的隔离案例。
+日期：2026-09-13。当前阶段状态只记录在 [开发计划第 4 节](../process/ontology-development-plan.md#milestone-progress)。本记录区分生成、草稿写入、发布及运行结果；油料仓库仅为检验平台能力的隔离案例。
 
 ## 输入与设计确认
 

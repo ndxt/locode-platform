@@ -8,8 +8,8 @@
 
 用户明确指定以下内容是另一分支的重要平台重构，必须保留，本轮未修改，也不计入本体层删减或负担：
 
-- [workspace 组织方案](../ai-prompt/workspace-organization/)。
-- [文件、文档与权限组织契约](../platform/file-and-permission-organization.md)。
+- [workspace 组织方案](../../platform/process/workspace-organization/)。
+- [文件、文档与权限组织契约](../../platform/Description/file-and-permission-organization.md)。
 
 本体文件遵循平台契约：普通文档 UUID32 身份，workspace 管理目录和节点，`remoteId` 引用正文；目录不替代模块权限。客户端通过 workspace 提交，领域服务在同一事务中更新正文和节点，保留修订、锁和权限检查。文件移动不改变模块授权。
 

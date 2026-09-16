@@ -40,24 +40,28 @@
 2. `selection`
 3. `commands`
 4. `notifications`
+5. `dialogs`（2026-03 后新增准入）
+
+> 2026-09-16 复核：稳定面已是上述 **5 类**；`PluginContext` 另含 workspace / persistence /
+> filesystem / backend 四个**宿主桥接面**（非鼓励面，插件直读会被
+> `pnpm lint:plugin-context-boundaries` 拦截）。权威细节以
+> `packages/editor-plugins/api/README.md` 为准（该 README 反向引用本文档，二者需同步）。
 
 ### 2.2 冻结规则
 
-1. 上述四类服务面为当前平台稳定基线。
-2. 后续业务增强优先复用这四类服务面和命令总线。
+1. 上述五类服务面为当前平台稳定基线。
+2. 后续业务增强优先复用这五类服务面和命令总线。
 3. 未通过准入评审的新能力，不进入 `PluginContext`。
 
 ## 3. 候选服务面决策
 
-### 3.1 保留候选但暂不接入
+### 3.1 候选服务面现状（2026-09-16 修订）
 
-1. `workspace`
-2. `navigation`
-3. `storage`
-4. `clipboard`
-5. `overlay`
+1. `workspace` / `persistence`（原 `storage`）/ `filesystem`（+ `backend`）——**已作为宿主桥接面
+   进入 `PluginContext`**（非稳定鼓励面，直读受 lint 门禁约束，应优先走命令总线）
+2. `navigation` / `clipboard` / `overlay` —— 仍为候选，未实现
 
-### 3.2 暂不接入原因
+### 3.2 暂不接入原因（适用于仍候选的 navigation/clipboard/overlay）
 
 1. 当前平台已能通过命令、菜单、上下文菜单、命令面板覆盖主要交互闭环。
 2. 这些服务面都还缺少足够稳定的跨插件调用样本。
@@ -89,9 +93,15 @@
 
 1. 命令注册表已统一宿主命令和插件命令。
 2. 快捷键、菜单、上下文菜单、命令面板已复用同一条命令执行链路。
-3. 命令支持 `when / enabledWhen / aliases / keywords / category / description`。
+3. 命令支持 `when / enabledWhen / aliases / keywords / category / description`（2026-03 后新增限制：`when`/`enabledWhen` 仅支持最小语法——`editorFocused`、`!inputFocused`、`&&` 组合——由 lint 强制）。
 4. 菜单支持 `target / group`，上下文菜单支持 `group`。
 5. 新插件已可通过模板按统一协议接入。
+
+> 2026-09-16 复核：贡献点模型此后大幅扩张（`primaryPanels`、`fileContextPanels`、`bottomPanelTabs`、
+> `workbenchViews`、`canvasRenderers`（含 matches 二级匹配）、`diagnosticProviders`、
+> `componentBindingRules`、`auxiliaryPanels`（floatable）等 14 类），见
+> `packages/editor-plugins/api/src/contributions.ts`；插件目录已扩至 24 个。本文仅保留冻结时点的
+> 基线记录。
 
 ## 6. 下一阶段只剩可选增强
 

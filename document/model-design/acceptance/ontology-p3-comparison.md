@@ -1,6 +1,6 @@
 # P3 有/无模型对照记录
 
-本轮先固定判定规则再执行。当前阶段状态仅见[开发计划第4节](../ontology-development-plan.md#milestone-progress)。
+本轮先固定判定规则再执行。当前阶段状态仅见[开发计划第4节](../process/ontology-development-plan.md#milestone-progress)。
 
 ## 对照范围
 

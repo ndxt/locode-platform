@@ -133,16 +133,16 @@
 
 **实际交付**：新增 `OidcProtocolAdapter`，用现有 `RestTemplate` 实现"授权码 → access token → userinfo"流程，端点、scope 和用户字段映射全部由租户目录 `extProps` 提供，未引入新依赖。`SsoManagerImpl` 无需修改即能按 `directoryType=OIDC` 自动路由。
 
-**能力边界**：当前打样适用于 token 表单交换和 Bearer userinfo 调用形状兼容的 OIDC/OAuth2 IdP，未做 `id_token`/JWKS 严格验签。企业微信/钉钉只在实际协议兼容时才能纯配置接入；否则等真实客户需求出现后新增独立厂商适配器。
+**能力边界**：适用于 token 表单交换和 Bearer userinfo 调用形状兼容的 OIDC/OAuth2 IdP。后续安全加固已实现默认 `id_token` 严格验签（JWKS 签名、issuer、audience、有效期、nonce），仅显式配置 `requireIdToken=false` 时允许纯 OAuth2 userinfo 形态，字段规范见 [目录扩展参数](../../Description/tenant-user-directory-ext-props.md)。企业微信/钉钉只在实际协议兼容"授权码 + 表单换 token + Bearer userinfo"时才能纯配置接入；否则等真实客户需求出现后新增独立厂商适配器。
 
-**回归验证点**：已有授权 URL、token 响应和标准/自定义字段映射单元测试。JWT/JWKS 验签和真实 Keycloak/Auth0 等 IdP 端到端回归属于 D1 生产化阶段，不属于 P5 打样已完成范围。
+**回归验证点**：已有授权 URL、token 响应、标准/自定义字段映射和 `id_token` 验签单元测试。真实 Keycloak/Auth0 等 IdP 端到端回归属于 D1 生产化阶段，不属于 P5 打样已完成范围。
 
 **回滚方式**：禁用/删除 `directoryType=OIDC` 的租户目录即可停用；适配器本身不影响 LDAP/CAS 路径。
 
 ### P5 之后的 SSO 后端研发触发路径
 
 - **D0（当前）**：保留 P4/P5 打样和本技术规范，无明确客户时不继续投入。
-- **D1（首个 CAS/标准 OIDC 客户触发）**：补齐目录 DTO 脱敏、密钥保护、配置校验/连通性测试、state 与 `directoryId` 绑定、OIDC 验签和真实 IdP 后端回归，粗估 5–9 人天。
+- **D1（首个 CAS/标准 OIDC 客户触发）**：目录 DTO 脱敏、敏感字段保留原值、state 与 `directoryId` 绑定和 OIDC `id_token` 验签已随 P4/P5 安全加固完成；剩余为配置校验/连通性测试接口（只对租户管理员开放并防 SSRF）和真实 IdP 后端回归，粗估 5–9 人天。
 - **D2（企业微信/钉钉客户触发）**：先核对厂商协议，无法复用 `OidcProtocolAdapter` 时新增独立适配器和后端集成测试，每个厂商粗估 3–6 人天，另加客户联调。
 
 以上路径只包含后端支持能力，前端不在当前范围内。

@@ -5,7 +5,7 @@
 > 2026-09-11 目标校准：新增[生成价值切片 GF-01～06](./ontology-generation-first-slice.md)作为优先验收主线，验证需求覆盖、业务规则、跨工件一致、组件复用、人工修改和需求变更。本文既有申请审批 E2E/ACC 是运行技术基线，保留待执行；其金额 fixture 不代表油料业务。生成质量和有/无本体对照须单独取证，不能用审批跑通替代。近期研发顺序以该切片 GEN-A～E 为准。
 
 > 版本：v1.0，2026-09-11。用户已认可连续开发、最后集中业务验收的方式；本文是执行基线，不是测试通过或真实业务签认记录。
-> 关联：[研发计划](./ontology-development-plan.md)、[设计复审](./ontology-design-review-2026-09.md)、[M1/M2 收尾结果](./m1-m2-closeout-results.md)、[平台通用环境](../platform/测试环境信息.md)、[本体专用环境及测试方法](./test-ontplogy-case.md)。
+> 关联：[研发计划](./ontology-development-plan.md)、[设计复审](./ontology-design-review-2026-09.md)、[M1/M2 收尾结果](./m1-m2-closeout-results.md)、[平台通用环境](../../platform/Description/测试环境信息.md)、[本体专用环境及测试方法](./test-ontplogy-case.md)。
 
 ## 1. 执行原则与本轮范围
 
@@ -162,8 +162,8 @@ cleanupResult / blockedReason / retestOf
 
 ## 9. 现有测试入口与待新增入口
 
-DEV-01 离线基线见 [acceptance/README.md](./acceptance/README.md)：两类建模输入、合成数据 fixture、运行资源清单和 36 条初始用例记录已准备。2026-09-11 数据一致性及九类破坏性输入回归共 10 项通过；真实账号、隔离资源与业务实现尚未准备，因此 DEV-01 仅完成离线部分，联合用例仍全部待执行。
+DEV-01 离线基线见 [acceptance/README.md](../acceptance/README.md)：两类建模输入、合成数据 fixture、运行资源清单和 36 条初始用例记录已准备。2026-09-11 数据一致性及九类破坏性输入回归共 10 项通过；真实账号、隔离资源与业务实现尚未准备，因此 DEV-01 仅完成离线部分，联合用例仍全部待执行。
 
-通用启动方法维护在[平台测试环境](../platform/测试环境信息.md)，本体脚本命令和目标范围维护在[本体专用环境](./test-ontplogy-case.md)。现有 Run-OntologyTests.ps1、ontology-http-mcp-smoke.mjs 以及隔离流程脚本可复用为历史范围的前置验证，但不等于本文主路径已经自动化，不能直接视为 TestOnt01 的多账号验证。
+通用启动方法维护在[平台测试环境](../../platform/Description/测试环境信息.md)，本体脚本命令和目标范围维护在[本体专用环境](./test-ontplogy-case.md)。现有 Run-OntologyTests.ps1、ontology-http-mcp-smoke.mjs 以及隔离流程脚本可复用为历史范围的前置验证，但不等于本文主路径已经自动化，不能直接视为 TestOnt01 的多账号验证。
 
 DEV-01～08 按用例逐步补齐：fixture/隔离资源准备、双账号会话、浏览器主路径、受控 execute 拒绝及幂等、业务表/流程对账、失败注入、清理和报告汇总。新脚本必须先能隔离运行、断言失败返回非零退出码，再接入联合执行入口；本文不列尚不存在的启动命令。

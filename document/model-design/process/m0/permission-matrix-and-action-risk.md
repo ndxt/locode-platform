@@ -2,7 +2,7 @@
 
 > 任务：ONT-P0-003 权限和高风险动作决策
 > 状态：待评审（初稿 2026-09-08；试点白名单与令牌参数待业务/安全确认）
-> 关联：[ontology-enhancement-proposal.md](../ontology-enhancement-proposal.md) §11、[ontology-development-plan.md](../ontology-development-plan.md) §6.4
+> 关联：[ontology-enhancement-proposal.md](../../Description/ontology-enhancement-proposal.md) §11、[ontology-development-plan.md](../ontology-development-plan.md) §6.4
 
 ## 1. 四类权限定义与现有机制映射
 
