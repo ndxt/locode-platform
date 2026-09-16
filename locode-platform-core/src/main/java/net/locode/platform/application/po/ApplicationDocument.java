@@ -3,11 +3,10 @@ package net.locode.platform.application.po;
 import com.centit.support.security.Md5Encoder;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
+import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
-import lombok.AccessLevel;
 import net.locode.platform.framework.dictionary.DictionaryMap;
-import org.apache.commons.lang3.StringUtils;
 
 import java.io.Serial;
 import java.io.Serializable;

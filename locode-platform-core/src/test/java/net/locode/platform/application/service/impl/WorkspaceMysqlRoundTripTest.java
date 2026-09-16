@@ -4,11 +4,14 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
-import net.locode.platform.application.dao.*;
+import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dto.WorkspaceSyncOperation;
-import net.locode.platform.application.po.*;
+import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ApplicationVersion;
 import net.locode.platform.application.service.ArtifactModuleResolver;
-import net.locode.platform.application.utils.*;
+import net.locode.platform.application.utils.WorkspaceArchive;
+import net.locode.platform.application.utils.WorkspaceArtifactCodec;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.dde.service.impl.OptApiInfoManagerImpl;
 import net.locode.platform.file.service.FileManager;
@@ -16,7 +19,6 @@ import net.locode.platform.file.service.impl.FileManagerImpl;
 import net.locode.platform.file.service.impl.SystemFileStore;
 import net.locode.platform.page.service.impl.PageDefineManagerImpl;
 import net.locode.platform.resource.dao.TableStructDao;
-import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.workflow.service.impl.FlowDefineImpl;
 import org.junit.jupiter.api.*;
 import org.junit.jupiter.api.io.TempDir;
@@ -27,9 +29,16 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.lang.reflect.Field;
-import java.nio.file.*;
-import java.sql.*;
-import java.util.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /** 显式指定私有连接文件才执行；只写专用 test 库的会话临时表，关闭连接即清理。 */
 class WorkspaceMysqlRoundTripTest {

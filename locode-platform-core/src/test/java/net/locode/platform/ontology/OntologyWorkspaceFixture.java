@@ -8,6 +8,7 @@ import net.locode.platform.application.service.impl.WorkspaceSyncManagerImpl;
 import net.locode.platform.ontology.service.OntologyDocumentStore;
 import org.springframework.beans.factory.support.DefaultListableBeanFactory;
 import org.springframework.test.util.ReflectionTestUtils;
+
 import java.util.UUID;
 
 /** Real document/workspace persistence shared by ontology transaction tests. */

@@ -2,8 +2,8 @@ package net.locode.platform.ontology.service;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import net.locode.platform.ontology.dao.OntologyDependencyDao;
 import net.locode.platform.ontology.dao.OntologyDefineDao;
+import net.locode.platform.ontology.dao.OntologyDependencyDao;
 import net.locode.platform.ontology.po.OntologyDefine;
 import net.locode.platform.ontology.po.OntologyDependency;
 import org.apache.commons.lang3.StringUtils;
@@ -11,11 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 /**
  * 影响分析服务（ONT-M2-107）：基于依赖索引的正反查询。

@@ -5,9 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.dde.po.OptApiInfo;
 import org.junit.jupiter.api.Test;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.*;
 
 class DdeActionContractMapperTest {
 
