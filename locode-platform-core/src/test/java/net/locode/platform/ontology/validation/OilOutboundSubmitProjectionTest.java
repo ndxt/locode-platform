@@ -1,7 +1,7 @@
 package net.locode.platform.ontology.validation;
 
-import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;

@@ -1,7 +1,6 @@
 package net.locode.platform.application.dao;
 
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
-import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.application.po.ApplicationDocument;
 import org.springframework.stereotype.Repository;

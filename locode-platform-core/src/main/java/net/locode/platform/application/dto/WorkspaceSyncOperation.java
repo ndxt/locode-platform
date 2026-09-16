@@ -1,10 +1,10 @@
 package net.locode.platform.application.dto;
 
-import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.JSON;
-import net.locode.platform.application.po.ApplicationDocument;
+import com.alibaba.fastjson2.JSONObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
+import net.locode.platform.application.po.ApplicationDocument;
 
 import java.io.Serializable;
 

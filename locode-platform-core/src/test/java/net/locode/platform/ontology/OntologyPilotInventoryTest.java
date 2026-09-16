@@ -4,11 +4,13 @@ import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.application.utils.TableDesignJsonUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.*;
 import java.util.HashSet;
-import static org.junit.jupiter.api.Assertions.*;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /** Read-only inventory of the pilot already recorded in model-design/todolist.md. */
 class OntologyPilotInventoryTest {

@@ -5,8 +5,8 @@ import com.zaxxer.hikari.HikariDataSource;
 import net.locode.platform.application.dao.ApplicationDocumentDao;
 import net.locode.platform.application.service.impl.ApplicationDocumentManagerImpl;
 import net.locode.platform.ontology.service.OntologyAccess;
-import net.locode.platform.ontology.service.OntologyDraftStore;
 import net.locode.platform.ontology.service.OntologyCandidateWriteGuard;
+import net.locode.platform.ontology.service.OntologyDraftStore;
 import net.locode.platform.ontology.service.impl.OntologyCandidateManagerImpl;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -16,7 +16,6 @@ import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.util.List;
 import java.util.UUID;
 
 class OntologyCandidatePersistenceTest {

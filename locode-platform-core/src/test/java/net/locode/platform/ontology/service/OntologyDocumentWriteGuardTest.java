@@ -1,8 +1,8 @@
 package net.locode.platform.ontology.service;
 
 import com.alibaba.fastjson2.JSONObject;
-import net.locode.platform.ontology.validation.DefinitionSchemaValidator;
 import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.ontology.validation.DefinitionSchemaValidator;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;

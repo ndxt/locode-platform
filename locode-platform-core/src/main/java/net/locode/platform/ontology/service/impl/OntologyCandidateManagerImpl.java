@@ -4,9 +4,9 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.po.ApplicationDocument;
-import net.locode.platform.ontology.service.OntologyDocumentStore;
 import net.locode.platform.ontology.service.OntologyAccess;
 import net.locode.platform.ontology.service.OntologyCandidateManager;
+import net.locode.platform.ontology.service.OntologyDocumentStore;
 import net.locode.platform.ontology.utils.OntologyDesignReview;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,8 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
-import java.util.Set;
 import java.util.List;
+import java.util.Set;
 
 /** Separate document type: candidates never enter OntologyDraftStore's merged definition. */
 @Service
