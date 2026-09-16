@@ -23,7 +23,7 @@ if (
 }
 // Environment identity is separate from the business model. Do not infer a userCode from a login name.
 const environment = await readFile(
-  new URL('document/model-design/test-ontplogy-case.md', root),
+  new URL('document/model-design/process/test-ontplogy-case.md', root),
   'utf8',
 );
 const reviewer = environment.match(/^\| UserB \| ([A-Za-z0-9_-]+) \|/m)?.[1];

@@ -2,7 +2,7 @@
 
 Locode 的 11 个官方 Agent Skills，支持 Codex、OpenCode 和 Claude Code。
 
-以下安装命令仅在 1.3.0 的 registry 发布验证通过后使用；候选验证使用本地 tarball。
+安装并校验 1.3.0：
 
 ```powershell
 npx --yes @locode2/skills@1.3.0 install --client codex --migrate-known-legacy
