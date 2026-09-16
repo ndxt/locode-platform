@@ -3,7 +3,7 @@
   "kind": "p0-resource-inventory",
   "recordedAt": "2026-09-16",
   "sourceCommit": "34f5d9c98",
-  "status": "statistics-verified-applicant-approval-permission-change-awaiting-confirmation",
+  "status": "current-authenticated-verified",
   "isRuntimeConfiguration": false,
   "note": "仅供P0核对资源，不配置权限或启用工具。账号凭据沿用来源文档，不写入本文件。",
   "sourceDocuments": [

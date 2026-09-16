@@ -1,6 +1,6 @@
 {
   "at": "2026-09-16T09:51:21.115Z",
-  "state": "WAITING_APPLICANT_PERMISSION_BASELINE_CONFIRMATION",
+  "state": "PASSED",
   "statistics": {
     "at": "2026-09-16T09:46:43.843Z",
     "businessWrites": false,
@@ -380,7 +380,7 @@
     }
   },
   "compiledRuntime": {
-    "at": "2026-09-16T09:49:36.460Z",
+    "at": "2026-09-16T23:49:17.788Z",
     "mode": "compiled production discovery/executor and live Java",
     "businessWrites": false,
     "modelCalls": 0,
@@ -1062,5 +1062,583 @@
   },
   "modelCallsThisBatch": 0,
   "businessWrites": false,
-  "roleChangesByAgent": false
+  "roleChangesByAgent": false,
+  "closedAt": "2026-09-16T23:50:30.732Z",
+  "permissionResolution": "用户重新配置权限后确认完成；UserA 按原申请人三接口加三个统计接口验收，UserB 保留九接口，UserU/UserO 无权。历史失败证据保留。",
+  "finalCatalog": {
+    "at": "2026-09-16T09:55:11.052Z",
+    "sourceCommit": null,
+    "deploymentCommit": null,
+    "target": {
+      "protocol": "http:",
+      "hostname": "127.0.0.1",
+      "port": "8080",
+      "path": "/apis"
+    },
+    "scope": {
+      "topUnit": "Toftxj8v",
+      "applicationId": "TestOnt01",
+      "moduleId": "Mq37gdbdS4-vEr7jxWFGBw",
+      "folderPath": "/出库申请/GF-05-06需求变更",
+      "folderNodeId": "2c1c610319c64a588e76cd54ad4d911a",
+      "serviceId": "TestOnt01:H2"
+    },
+    "businessWrites": false,
+    "checks": [
+      {
+        "name": "UserA: login",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserA: identity",
+        "passed": true,
+        "http": 200,
+        "code": 0,
+        "userCode": "Urlk7ejo"
+      },
+      {
+        "name": "UserA: roles readable",
+        "passed": true,
+        "http": 200,
+        "code": 0,
+        "roleCodes": [
+          "Rt1nu6k7tu",
+          "public"
+        ]
+      },
+      {
+        "name": "UserA: bounded list",
+        "passed": true,
+        "http": 200,
+        "code": 0,
+        "returnedCount": 2
+      },
+      {
+        "name": "UserA: pagination completes",
+        "passed": true
+      },
+      {
+        "name": "UserA: pilot tool set",
+        "passed": true,
+        "actual": [
+          "56efbc810574",
+          "6f039c5175c0f1682d54cb",
+          "a9079625d46f992f9cd2de",
+          "b1a109e628c7",
+          "f047ddfb0e9b",
+          "fb9a0c137bda9408f5cc0a"
+        ]
+      },
+      {
+        "name": "UserA: allow 56efbc810574",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserA: schema 56efbc810574",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserA: nested lines",
+        "passed": true
+      },
+      {
+        "name": "UserA: allow f047ddfb0e9b",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserA: schema f047ddfb0e9b",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserA: deny ba1315d64e57",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserA: deny 5fbf4f7d6c9d",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserA: allow b1a109e628c7",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserA: schema b1a109e628c7",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserA: read effect b1a109e628c7",
+        "passed": true
+      },
+      {
+        "name": "UserA: deny 77d4ab11d98e",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserA: allow fb9a0c137bda9408f5cc0a",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserA: schema fb9a0c137bda9408f5cc0a",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserA: read effect fb9a0c137bda9408f5cc0a",
+        "passed": true
+      },
+      {
+        "name": "UserA: allow a9079625d46f992f9cd2de",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserA: schema a9079625d46f992f9cd2de",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserA: read effect a9079625d46f992f9cd2de",
+        "passed": true
+      },
+      {
+        "name": "UserA: allow 6f039c5175c0f1682d54cb",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserA: schema 6f039c5175c0f1682d54cb",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserA: read effect 6f039c5175c0f1682d54cb",
+        "passed": true
+      },
+      {
+        "name": "UserA: unpublished probe hidden",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserA: wrong application denied",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserB: login",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: identity",
+        "passed": true,
+        "http": 200,
+        "code": 0,
+        "userCode": "Uscubjwi"
+      },
+      {
+        "name": "UserB: roles readable",
+        "passed": true,
+        "http": 200,
+        "code": 0,
+        "roleCodes": [
+          "Rpw57xz326",
+          "public"
+        ]
+      },
+      {
+        "name": "UserB: bounded list",
+        "passed": true,
+        "http": 200,
+        "code": 0,
+        "returnedCount": 2
+      },
+      {
+        "name": "UserB: pagination completes",
+        "passed": true
+      },
+      {
+        "name": "UserB: pilot tool set",
+        "passed": true,
+        "actual": [
+          "56efbc810574",
+          "5fbf4f7d6c9d",
+          "6f039c5175c0f1682d54cb",
+          "77d4ab11d98e",
+          "a9079625d46f992f9cd2de",
+          "b1a109e628c7",
+          "ba1315d64e57",
+          "f047ddfb0e9b",
+          "fb9a0c137bda9408f5cc0a"
+        ]
+      },
+      {
+        "name": "UserB: allow 56efbc810574",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: schema 56efbc810574",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserB: nested lines",
+        "passed": true
+      },
+      {
+        "name": "UserB: allow f047ddfb0e9b",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: schema f047ddfb0e9b",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserB: allow ba1315d64e57",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: schema ba1315d64e57",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserB: allow 5fbf4f7d6c9d",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: schema 5fbf4f7d6c9d",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserB: allow b1a109e628c7",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: schema b1a109e628c7",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserB: read effect b1a109e628c7",
+        "passed": true
+      },
+      {
+        "name": "UserB: allow 77d4ab11d98e",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: schema 77d4ab11d98e",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserB: read effect 77d4ab11d98e",
+        "passed": true
+      },
+      {
+        "name": "UserB: allow fb9a0c137bda9408f5cc0a",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: schema fb9a0c137bda9408f5cc0a",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserB: read effect fb9a0c137bda9408f5cc0a",
+        "passed": true
+      },
+      {
+        "name": "UserB: allow a9079625d46f992f9cd2de",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: schema a9079625d46f992f9cd2de",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserB: read effect a9079625d46f992f9cd2de",
+        "passed": true
+      },
+      {
+        "name": "UserB: allow 6f039c5175c0f1682d54cb",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserB: schema 6f039c5175c0f1682d54cb",
+        "passed": true,
+        "missingFields": [],
+        "outputSchemaDefined": true
+      },
+      {
+        "name": "UserB: read effect 6f039c5175c0f1682d54cb",
+        "passed": true
+      },
+      {
+        "name": "UserB: unpublished probe hidden",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserB: wrong application denied",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserU: login",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserU: identity",
+        "passed": true,
+        "http": 200,
+        "code": 0,
+        "userCode": "U5qoqkot"
+      },
+      {
+        "name": "UserU: roles readable",
+        "passed": true,
+        "http": 200,
+        "code": 0,
+        "roleCodes": [
+          "public"
+        ]
+      },
+      {
+        "name": "UserU: bounded list",
+        "passed": true,
+        "http": 200,
+        "code": 0,
+        "returnedCount": 0
+      },
+      {
+        "name": "UserU: pagination completes",
+        "passed": true
+      },
+      {
+        "name": "UserU: pilot tool set",
+        "passed": true,
+        "actual": []
+      },
+      {
+        "name": "UserU: deny 56efbc810574",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserU: deny f047ddfb0e9b",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserU: deny ba1315d64e57",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserU: deny 5fbf4f7d6c9d",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserU: deny b1a109e628c7",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserU: deny 77d4ab11d98e",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserU: deny fb9a0c137bda9408f5cc0a",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserU: deny a9079625d46f992f9cd2de",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserU: deny 6f039c5175c0f1682d54cb",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserU: unpublished probe hidden",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserU: wrong application denied",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserO: login",
+        "passed": true,
+        "http": 200,
+        "code": 0
+      },
+      {
+        "name": "UserO: identity",
+        "passed": true,
+        "http": 200,
+        "code": 0,
+        "userCode": "Uvybypyd"
+      },
+      {
+        "name": "UserO: roles readable",
+        "passed": true,
+        "http": 200,
+        "code": 0,
+        "roleCodes": [
+          "public"
+        ]
+      },
+      {
+        "name": "UserO: cross-tenant list denied",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserO: deny 56efbc810574",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserO: deny f047ddfb0e9b",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserO: deny ba1315d64e57",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserO: deny 5fbf4f7d6c9d",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserO: deny b1a109e628c7",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserO: deny 77d4ab11d98e",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserO: deny fb9a0c137bda9408f5cc0a",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserO: deny a9079625d46f992f9cd2de",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserO: deny 6f039c5175c0f1682d54cb",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      },
+      {
+        "name": "UserO: unpublished probe hidden",
+        "passed": true,
+        "http": 200,
+        "code": 403
+      }
+    ],
+    "passed": true
+  }
 }
