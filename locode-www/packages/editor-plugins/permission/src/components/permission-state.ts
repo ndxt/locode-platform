@@ -1,5 +1,5 @@
 import { applyApiWorkspacePaths } from './role/api-workspace-paths';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import type {
   PermissionApiResource,
@@ -162,7 +162,11 @@ function trimApiPermissionState(resources: PermissionApiResource[]) {
   });
 }
 
-export function refreshPermissionApiResources(context: PluginContext) {
+let apiResourceLoading: { key: string; promise: Promise<void> } | undefined;
+
+export function refreshPermissionApiResources(context: PluginContext): Promise<void> {
+  const key = `${context.backend?.applicationId?.trim()}::${context.backend?.topUnit?.trim()}`;
+  if (apiResourceLoading?.key === key) return apiResourceLoading.promise;
   const version = ++apiResourceLoadVersion;
   updateSnapshot({ apiResourcesLoaded: false });
   const applicationId = context.backend?.applicationId?.trim();
@@ -200,7 +204,7 @@ export function refreshPermissionApiResources(context: PluginContext) {
           ),
         )
       : loadApiResourcesFromFilesystem(getPluginStorageAccess(context).filesystem);
-  return loading
+  const promise = loading
     .then((apiResources) => {
       if (version !== apiResourceLoadVersion) return;
       updateSnapshot({ apiResources, apiResourcesLoaded: true });
@@ -212,7 +216,12 @@ export function refreshPermissionApiResources(context: PluginContext) {
       context.notifications?.warning?.(
         error instanceof Error ? error.message : '接口清单加载失败，请刷新后重试。',
       );
+    })
+    .finally(() => {
+      if (apiResourceLoading?.promise === promise) apiResourceLoading = undefined;
     });
+  apiResourceLoading = { key, promise };
+  return promise;
 }
 
 interface BackendRequestOptions {
@@ -862,10 +871,12 @@ export function usePermissionState(context: PluginContext): PermissionStateStore
   const store = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   const applicationId = context.backend?.applicationId;
   const topUnit = context.backend?.topUnit;
+  const contextRef = useRef(context);
+  contextRef.current = context;
 
   useEffect(() => {
-    void refreshPermissionApiResources(context);
-  }, [context]);
+    void refreshPermissionApiResources(contextRef.current);
+  }, [applicationId, topUnit, context.backend?.request, context.filesystem]);
 
   useEffect(() => {
     void loadBackendPermissionState(context);

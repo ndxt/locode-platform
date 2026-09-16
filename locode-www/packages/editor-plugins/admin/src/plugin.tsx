@@ -203,20 +203,7 @@ export function createAdminPlugin(options: CreateAdminPluginOptions = {}) {
             if (!parsed.ok) {
               return { ok: false, reason: parsed.reason };
             }
-            if (
-              !canAccessAdminView(
-                parsed.pageModule.viewId,
-                runtimeContext.topUnit,
-                runtimeContext.tenantRole,
-              )
-            ) {
-              return {
-                ok: false,
-                reason:
-                  getAdminViewPermissionDenialReason(parsed.pageModule.viewId) ??
-                  '您暂无权限访问该页面',
-              };
-            }
+            // Page visibility is handled by admin.openView; operation authorization belongs to the backend.
             return hostAdapterRegistry.invoke(parsed.request, parsed.pageModule);
           },
         },
