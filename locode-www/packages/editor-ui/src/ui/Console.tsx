@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
-import { Maximize, Minimize } from 'lucide-react';
+import type {
+  BottomPanelTabContribution,
+  BottomPanelTabRenderContext,
+  EditorDiagnostic,
+} from '@shenbi/editor-plugin-api';
+import { Maximize, Minimize, X } from 'lucide-react';
 import { useExecutionStore } from '../store/executionStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import { ApiLogsPanel, type JobStatusController } from './ApiLogsPanel';
@@ -9,7 +13,7 @@ import { PageDebugPanel } from './PageDebugPanel';
 import { ResourcePanel } from './ResourcePanel';
 import { i18n } from '@shenbi/i18n';
 
-type ConsoleTabId = 'problems' | 'output' | 'debug' | 'terminal' | 'resources';
+type ConsoleTabId = string;
 
 export function Console({
   activeFile,
@@ -17,7 +21,21 @@ export function Console({
   problemFocusTick = 0,
   resourceCommandExecutor,
   jobController,
+  tabs = [],
+  panelContext = {},
+  selectedTab,
+  onSelectTab,
+  maximized,
+  onMaximizedChange,
+  onClose,
 }: {
+  tabs?: readonly BottomPanelTabContribution[];
+  panelContext?: BottomPanelTabRenderContext;
+  selectedTab?: string;
+  onSelectTab?: (id: string) => void;
+  maximized?: boolean;
+  onMaximizedChange?: (value: boolean) => void;
+  onClose?: () => void;
   activeFile?: {
     fileId: string;
     fileType: string;
@@ -27,12 +45,24 @@ export function Console({
   };
   debugFocusTick?: number;
   problemFocusTick?: number;
-  resourceCommandExecutor?: ((commandId: string, payload?: unknown) => Promise<unknown>) | undefined;
+  resourceCommandExecutor?:
+    | ((commandId: string, payload?: unknown) => Promise<unknown>)
+    | undefined;
   /** 作业控制接口，透传给接口日志面板的任务状态区 */
   jobController?: JobStatusController;
 }) {
-  const [activeTab, setActiveTab] = useState<ConsoleTabId>('problems');
-  const [isMaximized, setIsMaximized] = useState(false);
+  const [localTab, setLocalTab] = useState<ConsoleTabId>('problems');
+  const activeTab = selectedTab ?? localTab;
+  const setActiveTab = React.useCallback(
+    (id: string) => {
+      setLocalTab(id);
+      onSelectTab?.(id);
+    },
+    [onSelectTab],
+  );
+  const [localMaximized, setLocalMaximized] = useState(false);
+  const isMaximized = maximized ?? localMaximized;
+  const contributed = tabs.find((tab) => tab.id === activeTab);
   const { lastResult, isRunning } = useExecutionStore();
   const diagnosticFiles = useDiagnosticStore((state) => state.files);
   const currentFileDiagnostics = React.useMemo(() => {
@@ -73,15 +103,23 @@ export function Console({
   }, [problemFocusTick]);
 
   const handleToggleMaximize = React.useCallback(() => {
-    setIsMaximized((current) => !current);
-  }, []);
+    setLocalMaximized(!isMaximized);
+    onMaximizedChange?.(!isMaximized);
+  }, [isMaximized, onMaximizedChange]);
 
   return (
     <div
       className={`w-full h-full bg-bg-panel border-t border-border-ide flex flex-col shrink-0 ${isMaximized ? 'fixed inset-0 z-[100] border-t-0 shadow-2xl' : ''}`}
+      data-testid="host-bottom-panel"
+      data-maximized={isMaximized}
+      style={isMaximized ? { zIndex: 100 } : undefined}
     >
       <div className="h-9 px-4 border-b border-border-ide flex items-center justify-between shrink-0">
-        <div className="flex gap-4 h-full min-w-0">
+        <div
+          className="flex gap-4 h-full min-w-0 overflow-x-auto"
+          role="tablist"
+          aria-label="底部面板"
+        >
           <ConsoleTab
             label={i18n.t('console.problems', { ns: 'editorUi', defaultValue: 'Problems' })}
             count={problemCount}
@@ -111,6 +149,15 @@ export function Console({
             active={activeTab === 'resources'}
             onClick={() => setActiveTab('resources')}
           />
+          {tabs.map((tab) => (
+            <ConsoleTab
+              key={tab.id}
+              label={[tab.label, tab.statusText?.(panelContext)].filter(Boolean).join(' · ')}
+              count={tab.badgeCount?.(panelContext)}
+              active={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+            />
+          ))}
         </div>
         <button
           type="button"
@@ -121,9 +168,21 @@ export function Console({
         >
           {isMaximized ? <Minimize size={14} /> : <Maximize size={14} />}
         </button>
+        {onClose && (
+          <button
+            type="button"
+            className="ml-2 text-text-secondary"
+            aria-label="关闭底部面板"
+            onClick={onClose}
+          >
+            <X size={14} />
+          </button>
+        )}
       </div>
       <div className="flex-1 overflow-hidden min-h-0 bg-bg-canvas">
-        {activeTab === 'problems' ? (
+        {contributed ? (
+          contributed.render(panelContext)
+        ) : activeTab === 'problems' ? (
           <ProblemsPanel
             diagnostics={currentFileDiagnostics}
             hasActiveFile={Boolean(activeFile?.fileId)}
@@ -245,12 +304,15 @@ function ConsoleTab({
   onClick,
 }: {
   label: string;
-  count?: number;
+  count?: number | undefined;
   active?: boolean;
   onClick: () => void;
 }) {
   return (
-    <div
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
       onClick={onClick}
       className={`
       h-full flex items-center px-1 text-[11px] font-medium cursor-pointer border-b-2 transition-colors
@@ -263,6 +325,6 @@ function ConsoleTab({
           {count}
         </span>
       )}
-    </div>
+    </button>
   );
 }

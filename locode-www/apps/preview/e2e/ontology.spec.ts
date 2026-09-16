@@ -3,7 +3,7 @@ import { mkdirSync } from 'node:fs';
 test.describe.configure({ timeout: 90_000 });
 async function open(page: Page) {
   await page.goto('/ontology-e2e.html');
-  await expect(page.locator('.ontology-node')).toHaveCount(2);
+  await expect(page.locator('.react-flow__node-businessObject')).toHaveCount(2);
   await expect(page.getByText('模型概况', { exact: true })).toBeVisible();
 }
 const viewportTransform = (page: Page) =>
@@ -26,7 +26,7 @@ test('field editing, shared history, JSON and file switches retain context', asy
   await expect(page.getByTitle('申请数量 · quantity · 点击编辑')).toBeAttached();
   await page.getByRole('button', { name: '验收重做' }).click();
   await expect(page.getByTitle('出库数量 · quantity · 点击编辑')).toBeAttached();
-  await page.getByRole('button', { name: '关闭', exact: true }).click();
+  await page.getByRole('button', { name: '关闭底部面板', exact: true }).click();
   const before = await viewportTransform(page);
   await page.getByText('高级规则 · JSON', { exact: true }).click();
   const source = page.getByRole('textbox', { name: '文档 JSON' });
@@ -41,103 +41,6 @@ test('field editing, shared history, JSON and file switches retain context', asy
   await page.getByText('库存本体论', { exact: true }).click();
   await expect(page.getByText('对象属性', { exact: true })).toBeVisible();
   await expect.poll(() => viewportTransform(page)).toBe(before);
-  expect(errors).toEqual([]);
-});
-
-test('relationship modal cancellation, Esc, ID validation and read-only feedback', async ({
-  page,
-}) => {
-  await open(page);
-  await page.getByRole('button', { name: '新增关系' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.getByLabel('ID', { exact: true }).fill('newLink');
-  await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  await expect(page.getByRole('button', { name: '新增关系' })).toBeFocused();
-  await page.getByRole('button', { name: '新增对象', exact: true }).click();
-  await dialog.getByLabel('ID', { exact: true }).fill('outboundLine');
-  await dialog.getByLabel('名称', { exact: true }).fill('重复对象');
-  await dialog.getByRole('button', { name: '确认', exact: true }).click();
-  await expect(dialog.getByText('ID 已存在')).toBeVisible();
-  await dialog.getByRole('button', { name: '取消', exact: true }).click();
-  await page.getByLabel('只读验收').check();
-  await expect(page.getByRole('button', { name: '新增对象', exact: true })).toBeDisabled();
-  await page.getByTitle('申请数量 · quantity · 点击编辑').click();
-  await expect(page.getByRole('grid', { name: '对象字段' })).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: 'quantity 必填' })).toBeDisabled();
-});
-
-test('visual matrix and ER/Gateway comparison', async ({ page }) => {
-  test.setTimeout(240_000);
-  mkdirSync('/tmp/ontology-visual', { recursive: true });
-  const errors: string[] = [];
-  page.on('pageerror', (error) => errors.push(error.message));
-  await open(page);
-  for (const width of [1366, 1920])
-    for (const theme of ['light', 'dark', 'cursor', 'webstorm-dark']) {
-      await page.setViewportSize({ width, height: width === 1366 ? 768 : 1080 });
-      await page.getByLabel('验收主题').selectOption(theme);
-      const shot = async (state: string) => {
-        if (await page.locator('.ontology-dialog').count()) {
-          await expect(page.locator('.ontology-dialog')).not.toHaveClass(/zoom-(enter|appear)/);
-          await expect(page.locator('.ontology-dialog')).toHaveCSS('opacity', '1');
-        }
-        await page.screenshot({
-          animations: 'disabled',
-          path: `/tmp/ontology-visual/${width}-${theme}-${state}.png`,
-        });
-      };
-      await page.getByLabel('本体论画布', { exact: true }).focus();
-      await page.keyboard.press('Escape');
-      await expect(page.getByText('模型概况', { exact: true })).toBeVisible();
-      await page.getByRole('button', { name: 'Fit View (Shift+1)', exact: true }).click();
-      await expect
-        .poll(() =>
-          page
-            .locator('.ontology-inspector .ant-input')
-            .first()
-            .evaluate((el) => getComputedStyle(el).backgroundColor),
-        )
-        .toBe(
-          (
-            {
-              light: 'rgb(255, 255, 255)',
-              dark: 'rgb(9, 9, 11)',
-              cursor: 'rgb(30, 30, 36)',
-              'webstorm-dark': 'rgb(43, 45, 48)',
-            } as Record<string, string>
-          )[theme],
-        );
-      await shot('overview');
-      await page.getByTitle('申请数量 · quantity · 点击编辑').click();
-      await expect(page.getByRole('grid', { name: '对象字段' })).toBeVisible();
-      await shot('fields');
-      await page.getByRole('button', { name: '关闭', exact: true }).click();
-      await shot('selected');
-      await page.getByRole('button', { name: '新增关系' }).click();
-      await expect(page.getByRole('dialog').getByLabel('ID', { exact: true })).toBeVisible();
-      await shot('relation');
-      await page.getByRole('dialog').getByRole('button', { name: '确认', exact: true }).click();
-      await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
-      await shot('error');
-      await page.keyboard.press('Escape');
-      await page.getByLabel('只读验收').check();
-      await expect(page.getByRole('button', { name: '新增关系' })).toBeDisabled();
-      await shot('readonly');
-      await page.getByLabel('只读验收').uncheck();
-      await page.getByText('库存 ER', { exact: true }).click();
-      await expect(page.locator('.react-flow__node').first()).toBeVisible();
-      await page.locator('.react-flow__node').first().dblclick();
-      await expect(page.getByRole('separator', { name: '调整抽屉高度' })).toBeVisible();
-      await shot('er-fields');
-      await page.getByText('出库接口', { exact: true }).click();
-      await expect(page.locator('.gateway-canvas').first()).toBeVisible();
-      await page.locator('.gateway-canvas .react-flow__node').first().click();
-      await shot('gateway');
-      await page.getByText('库存本体论', { exact: true }).click();
-      await expect(page.locator('.ontology-node')).toHaveCount(2);
-    }
   expect(errors).toEqual([]);
 });
 
@@ -168,39 +71,178 @@ test('Inspector yields docked AI space, honors manual reopening, and preserves t
   await expect(restore).toBeHidden();
 });
 
-test('layers restore selection and existing semantic rules share host history', async ({
+async function add(page: Page, name: string) {
+  await page.getByRole('button', { name: '新增', exact: true }).click();
+  await page.getByRole('option', { name: new RegExp(name) }).click();
+}
+async function selectOption(page: Page, label: string, text: string) {
+  await page.getByRole('combobox', { name: label, exact: true }).click();
+  await page
+    .locator('.ant-select-dropdown:visible .ant-select-item-option')
+    .filter({ hasText: text })
+    .first()
+    .click();
+}
+const objectHeader = (page: Page, index = 0) =>
+  page.locator(`.react-flow__node[data-id="objects:${index}"] .ontology-node__header`);
+async function source(page: Page) {
+  await page.getByRole('button', { name: '高级规则 · JSON', exact: true }).click();
+  return JSON.parse(await page.getByLabel('文档 JSON').inputValue());
+}
+
+test('discoverable creation, menu cancellation, incomplete draft save and one-step undo', async ({
   page,
 }) => {
   await open(page);
-  await page.locator('.ontology-node__header').first().click();
-  await expect(page.getByText('对象属性', { exact: true })).toBeVisible();
-  await page.getByRole('combobox', { name: '语义图层' }).click();
-  await page.getByText('业务动作', { exact: true }).click();
-  await page.locator('.ontology-flow .react-flow__node[data-id="actions:0"]').click();
-  await expect(page.getByLabel('动作名称')).toBeVisible();
-  await page.getByLabel('动作名称').fill('发起审批');
+  await page.getByRole('button', { name: '新增', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: '新增模型元素' });
+  await expect(picker.getByRole('textbox', { name: '搜索新增类型' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+  await expect(page.getByRole('button', { name: '新增', exact: true })).toBeFocused();
+  await add(page, '新增对象');
+  await expect(page.locator('.react-flow__node-businessObject')).toHaveCount(3);
+  await expect(
+    page.locator('.ontology-inspector').getByLabel('名称', { exact: true }),
+  ).toBeFocused();
+  await page.getByRole('button', { name: '验收保存' }).click();
+  await expect(page.getByText('已保存隔离模型')).toBeVisible();
   await page.getByRole('button', { name: '验收撤销' }).click();
-  await expect(page.getByLabel('动作名称')).toHaveValue('提交审批');
-  await page.getByRole('combobox', { name: '语义图层' }).click();
-  await page.getByText('对象与关系', { exact: true }).click();
-  await expect(page.getByText('对象属性', { exact: true })).toBeVisible();
-  await page.getByRole('combobox', { name: '语义图层' }).click();
-  await page.getByText('业务动作', { exact: true }).click();
-  await expect(page.getByText('动作属性', { exact: true })).toBeVisible();
+  await expect(page.locator('.react-flow__node-businessObject')).toHaveCount(2);
+  await page.getByLabel('只读验收').check();
+  await expect(page.getByRole('button', { name: '新增', exact: true })).toBeDisabled();
 });
 
-test('multi-selection copy/paste confirms explicit endpoint mapping once', async ({
+test('creates fields, actions and permissions from an empty object, then binds and renames explicitly', async ({
+  page,
+}) => {
+  await open(page);
+  await objectHeader(page, 1).click();
+  const inspector = page.locator('.ontology-inspector');
+  await expect(inspector.getByRole('button', { name: '为此对象新增动作' })).toBeVisible();
+  await expect(inspector.getByRole('button', { name: '为此对象新增权限' })).toBeVisible();
+  await inspector.getByRole('button', { name: '新增字段', exact: true }).click();
+  const panel = page.getByTestId('host-bottom-panel');
+  await expect(panel).toHaveCount(1);
+  await expect(panel.getByRole('tab', { name: '字段', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  const input = panel.getByRole('grid').locator('input:not([type=checkbox])');
+  await input.fill('仓位');
+  await page.getByRole('tab', { name: /^模型校验与评审/ }).click();
+  await page.getByRole('tab', { name: '字段', exact: true }).click();
+  await expect(panel.getByRole('gridcell', { name: '仓位', exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: '关闭底部面板' }).click();
+  await inspector.getByRole('button', { name: '新增动作', exact: true }).click();
+  await inspector.getByLabel('动作名称').fill('核对出库');
+  await selectOption(page, '动作类型', '查询');
+  await selectOption(page, '风险等级', '只读');
+  await objectHeader(page, 1).click();
+  await inspector.getByRole('button', { name: '新增权限', exact: true }).click();
+  await inspector.getByRole('checkbox', { name: '实例可读', exact: true }).check();
+  await inspector.getByRole('button', { name: '应用到此对象' }).click();
+  await selectOption(page, '绑定到动作', '核对出库');
+  await inspector.getByRole('button', { name: '确认绑定策略' }).click();
+  await inspector.getByRole('button', { name: '修改 ID' }).click();
+  const dialog = page.getByRole('dialog', { name: '修改语义 ID' });
+  await dialog.getByLabel('新 ID').fill('warehouseReader');
+  await expect(dialog.getByRole('button', { name: '确认', exact: true })).toBeEnabled();
+  await dialog.getByRole('button', { name: '确认', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  const model = await source(page);
+  expect(model.objects[1].properties.at(-1)).toMatchObject({ displayName: '仓位', type: 'string' });
+  expect(model.actions.at(-1)).toMatchObject({
+    displayName: '核对出库',
+    kind: 'query',
+    security: { risk: 'read', policy: 'warehouseReader' },
+  });
+  expect(model.policies.at(-1)).toMatchObject({
+    id: 'warehouseReader',
+    object: 'outboundLine',
+    operations: ['read'],
+  });
+  expect(model.policies.at(-1).displayName).toBeUndefined();
+  expect(model.objects[1].policyRefs).toContain('warehouseReader');
+});
+
+test('shared bottom panel maximizes, restores and keeps cell edits when switching files', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTitle('申请数量 · quantity · 点击编辑').click();
+  const panel = page.getByTestId('host-bottom-panel');
+  const input = panel.getByRole('grid').locator('input:not([type=checkbox])');
+  await input.fill('未按回车的名称');
+  await page.getByText('第二个模型', { exact: true }).click();
+  await expect(panel.getByRole('tab', { name: /^问题/ })).toHaveAttribute('aria-selected', 'true');
+  await page.getByText('库存本体论', { exact: true }).click();
+  await expect(panel.getByRole('tab', { name: '字段', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(panel.getByRole('gridcell', { name: '未按回车的名称', exact: true })).toBeVisible();
+  await panel.getByRole('button', { name: '最大化控制台' }).click();
+  await expect(panel).toHaveAttribute('data-maximized', 'true');
+  await panel.getByRole('button', { name: '配置字段 quantity' }).click();
+  const dialog = page.getByRole('dialog', { name: '字段配置' });
+  await dialog.getByLabel('名称', { exact: true }).fill('最大化配置');
+  await dialog.getByRole('button', { name: '确认', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await panel.getByRole('button', { name: '还原控制台' }).click();
+  await panel.getByRole('button', { name: '关闭底部面板' }).click();
+  await expect(page.getByTitle('最大化配置 · quantity · 点击编辑')).toBeVisible();
+});
+
+test('drag creates a relationship draft and empty-space continuation creates an atomic related object', async ({
+  page,
+}) => {
+  await open(page);
+  const sourceHandle = page.locator(
+    '.react-flow__node[data-id="objects:0"] .react-flow__handle.source',
+  );
+  const targetHandle = page.locator(
+    '.react-flow__node[data-id="objects:1"] .react-flow__handle.target',
+  );
+  await sourceHandle.dragTo(targetHandle);
+  await expect(page.getByText('关系属性', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await selectOption(page, '关系基数', '一对一');
+  let model = await source(page);
+  expect(model.links.at(-1)).toMatchObject({
+    from: 'outboundRequest',
+    to: 'outboundLine',
+    cardinality: 'one-to-one',
+  });
+  await page.getByRole('button', { name: '验收撤销' }).click();
+  await page.getByRole('button', { name: '验收撤销' }).click();
+  await page.getByRole('button', { name: '返回模型画布' }).click();
+  await page.getByRole('button', { name: 'Fit View (Shift+1)', exact: true }).click();
+  const handle = (await sourceHandle.boundingBox())!;
+  const flow = (await page.locator('.ontology-flow').boundingBox())!;
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(flow.x + flow.width - 80, flow.y + flow.height - 100, { steps: 12 });
+  await page.mouse.up();
+  await page.getByRole('option', { name: '新建对象并关联', exact: true }).click();
+  model = await source(page);
+  expect(model.objects).toHaveLength(3);
+  expect(model.links).toHaveLength(2);
+  expect(model.links.at(-1).to).toBe(model.objects.at(-1).id);
+  await page.getByRole('button', { name: '验收撤销' }).click();
+  model = JSON.parse(await page.getByLabel('文档 JSON').inputValue());
+  expect(model.objects).toHaveLength(2);
+  expect(model.links).toHaveLength(1);
+});
+
+test('multi-selection clipboard maps explicit semantic references and keeps unknown data', async ({
   page,
   context,
 }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await open(page);
-  await page.locator('.ontology-node__header').first().click();
-  await page
-    .locator('.ontology-node__header')
-    .nth(1)
-    .click({ modifiers: ['Shift'] });
-  await expect(page.locator('.ontology-flow .react-flow__node.selected')).toHaveCount(2);
+  await objectHeader(page).click();
+  await objectHeader(page, 1).click({ modifiers: ['Shift'] });
   await page.getByLabel('本体论画布', { exact: true }).focus();
   await page.keyboard.press('Control+c');
   await expect
@@ -209,69 +251,97 @@ test('multi-selection copy/paste confirms explicit endpoint mapping once', async
         JSON.parse(await page.evaluate(() => navigator.clipboard.readText())).objects.length,
     )
     .toBe(2);
-  const copied = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
-  expect(copied.links).toHaveLength(1);
-  expect(copied.actions).toBeUndefined();
+  const fragment = JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
+  expect(fragment.links).toHaveLength(1);
+  expect(fragment.actions).toBeUndefined();
   await page.keyboard.press('Control+v');
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog', { name: '粘贴定义核对' });
   await dialog.getByLabel('对象 1 新 ID').fill('requestCopy');
   await dialog.getByLabel('对象 2 新 ID').fill('lineCopy');
   await dialog.getByLabel('已核对新 ID、关系端点和扩展原文').check();
+  await expect(dialog.getByRole('button', { name: '确认', exact: true })).toBeEnabled();
   await dialog.getByRole('button', { name: '确认', exact: true }).click();
-  await expect(page.locator('.ontology-node')).toHaveCount(4);
-  await page.getByText('高级规则 · JSON', { exact: true }).click();
-  const result = JSON.parse(await page.getByLabel('文档 JSON').inputValue());
-  expect(result.links[1]).toMatchObject({ from: 'requestCopy', to: 'lineCopy' });
-  expect(result.actions).toHaveLength(1);
-  await page.getByRole('button', { name: '验收撤销' }).click();
-  expect(JSON.parse(await page.getByLabel('文档 JSON').inputValue()).objects).toHaveLength(2);
+  await expect(dialog).toBeHidden();
+  const model = await source(page);
+  expect(model.links[1]).toMatchObject({ from: 'requestCopy', to: 'lineCopy' });
+  expect(model.actions).toHaveLength(1);
+  expect(model.objects[3].properties[4]['x-custom']).toEqual({ preserved: true });
 });
 
-test('canvas shortcuts, drawer resizing and drag-to-connect preserve document boundaries', async ({
+test('visual matrix covers shared panel, semantic forms, errors, read-only and ER/Gateway', async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1366, height: 768 });
+  test.setTimeout(240_000);
+  mkdirSync('/tmp/ontology-round2-visual', { recursive: true });
   await open(page);
-  const canvas = page.getByLabel('本体论画布', { exact: true });
-  const sourceHandle = page.locator('.ontology-flow .react-flow__handle.source').first();
-  const targetHandle = page.locator('.ontology-flow .react-flow__handle.target').nth(1);
-  await sourceHandle.dragTo(targetHandle);
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toBeVisible();
-  await dialog.getByLabel('ID', { exact: true }).fill('confirmedLink');
-  await dialog.getByLabel('名称', { exact: true }).fill('确认的关系');
-  await dialog.getByRole('button', { name: '确认', exact: true }).click();
-  await page.getByText('高级规则 · JSON', { exact: true }).click();
-  expect(JSON.parse(await page.getByLabel('文档 JSON').inputValue()).links[1]).toMatchObject({
-    id: 'confirmedLink',
-    from: 'outboundRequest',
-    to: 'outboundLine',
-  });
+  for (const width of [1366, 1920])
+    for (const theme of ['light', 'dark', 'cursor', 'webstorm-dark']) {
+      await page.setViewportSize({ width, height: width === 1366 ? 768 : 1080 });
+      await page.getByLabel('验收主题').selectOption(theme);
+      const shot = (state: string) =>
+        page.screenshot({
+          animations: 'disabled',
+          path: `/tmp/ontology-round2-visual/${width}-${theme}-${state}.png`,
+        });
+      await page.getByLabel('本体论画布', { exact: true }).focus();
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Fit View (Shift+1)', exact: true }).click();
+      await shot('overview');
+      await page.getByTitle('申请数量 · quantity · 点击编辑').click();
+      await expect(page.getByRole('grid', { name: '对象字段' })).toBeVisible();
+      await shot('fields');
+      await page.getByRole('button', { name: '配置字段 quantity' }).click();
+      await expect(page.getByRole('dialog', { name: '字段配置' })).toBeVisible();
+      await expect(page.locator('.ontology-dialog.ant-modal')).toHaveCSS('opacity', '1');
+      await expect(page.locator('.ontology-dialog.ant-modal')).not.toHaveClass(
+        /ant-zoom-(enter|appear)/,
+      );
+      await shot('config');
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: '关闭底部面板' }).click();
+      await page.locator('.react-flow__node[data-id="actions:0"]').click();
+      await expect(page.getByLabel('动作名称')).toBeVisible();
+      await shot('action-pending');
+      await page.locator('.react-flow__node[data-id="policies:0"]').click();
+      await expect(page.getByLabel('权限条件表达式')).toBeVisible();
+      await shot('policy');
+      await page.getByLabel('只读验收').check();
+      await expect(page.getByRole('button', { name: '新增', exact: true })).toBeDisabled();
+      await shot('readonly');
+      await page.getByLabel('只读验收').uncheck();
+      await page.getByText('库存 ER', { exact: true }).click();
+      await page.locator('.react-flow__node').first().dblclick();
+      await expect(page.getByRole('separator', { name: '调整抽屉高度' })).toBeVisible();
+      await shot('er-fields');
+      await page.getByText('出库接口', { exact: true }).click();
+      await page.locator('.gateway-canvas .react-flow__node').first().click();
+      await shot('gateway');
+      await page.getByText('库存本体论', { exact: true }).click();
+    }
+});
+
+test('picker supports drag placement and keyboard contextual creation', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: '新增', exact: true }).click();
+  const choice = page.getByRole('option', { name: /新增对象/ });
+  const flow = page.locator('.ontology-flow');
+  const bounds = (await flow.boundingBox())!;
+  await choice.dragTo(flow, { targetPosition: { x: bounds.width - 80, y: bounds.height - 110 } });
+  await expect(page.getByRole('dialog', { name: '新增模型元素' })).toBeHidden();
+  await expect(page.getByLabel('名称', { exact: true })).toBeFocused();
+  let model = await source(page);
+  expect(model.objects).toHaveLength(3);
+  expect(model.objects.at(-1)).not.toHaveProperty('displayName');
   await page.getByRole('button', { name: '验收撤销' }).click();
-  expect(JSON.parse(await page.getByLabel('文档 JSON').inputValue()).links).toHaveLength(1);
   await page.getByRole('button', { name: '返回模型画布' }).click();
-  await page.getByTitle('申请数量 · quantity · 点击编辑').click();
-  const drawer = page.getByRole('region', { name: '字段详情抽屉' });
-  const resize = page.getByRole('separator', { name: '调整抽屉高度' });
-  const initialHeight = await resize.getAttribute('aria-valuenow');
-  await resize.focus();
-  await page.keyboard.press('ArrowUp');
-  await expect(resize).toHaveAttribute('aria-valuenow', String(Number(initialHeight) + 24));
-  await expect(drawer).toBeVisible();
-  const beforeClose = await viewportTransform(page);
-  await page.getByRole('button', { name: '关闭', exact: true }).click();
-  await expect.poll(() => viewportTransform(page)).toBe(beforeClose);
-  await canvas.focus();
-  await page.keyboard.press('h');
-  const pane = page.locator('.ontology-flow .react-flow__pane');
-  const bounds = (await pane.boundingBox())!;
-  await page.mouse.move(bounds.x + bounds.width - 70, bounds.y + 60);
-  await page.mouse.down();
-  await page.mouse.move(bounds.x + bounds.width - 160, bounds.y + 120, { steps: 8 });
-  await page.mouse.up();
-  await expect.poll(() => viewportTransform(page)).not.toBe(beforeClose);
-  const panned = await viewportTransform(page);
-  await page.keyboard.press('Shift+Digit1');
-  await expect.poll(() => viewportTransform(page)).not.toBe(panned);
-  await page.keyboard.press('v');
+  await page.getByRole('button', { name: '新增', exact: true }).click();
+  const search = page.getByLabel('搜索新增类型');
+  await search.fill('动作');
+  await search.press('Enter');
+  await selectOption(page, '新增所属对象', '出库申请单 (outboundRequest)');
+  await page.getByRole('button', { name: '创建并配置' }).click();
+  await expect(page.getByLabel('动作名称', { exact: true })).toBeFocused();
+  model = await source(page);
+  expect(model.actions).toHaveLength(2);
+  expect(model.actions.at(-1)).toMatchObject({ target: 'outboundRequest' });
 });

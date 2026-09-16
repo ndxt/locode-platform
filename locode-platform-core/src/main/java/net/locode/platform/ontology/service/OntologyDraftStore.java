@@ -13,8 +13,8 @@ import java.util.TreeMap;
 
 /**
  * 本体草稿存储：使用 UUID 文档及 workspace 事务（DOC_TYPE=ontology）。
- * 默认（无名）文档存顶层定义（scope/groups 清单/共享值类型/策略/跨组 Link），
- * 分组文档（正文 x-ontology-group=groupId）存该组的 objects/links/actions/lifecycles。
+ * 默认（无名）文档存顶层定义（scope/groups 清单/共享值类型/共享策略/跨组 Link），
+ * 分组文档（正文 x-ontology-group=groupId）存该组的 objects/links/actions/policies/lifecycles。
  * 合并读取 = 校验与发布的逻辑定义来源（ADR-6，见 ontology-storage-design.md §2）。
  */
 @Service
@@ -22,9 +22,9 @@ public class OntologyDraftStore {
 
     public static final String DOC_TYPE = ApplicationDocument.DOC_TYPE_ONTOLOGY;
 
-    /** 组文档参与合并的数组字段（groups/policies/valueTypes 共享定义只在顶层文档维护） */
+    /** 组文档参与合并的数组字段（groups/valueTypes 共享定义只在顶层文档维护） */
     private static final String[] MERGED_ARRAY_FIELDS = {
-            "objects", "links", "actions", "lifecycles", "functions", "projections"
+            "objects", "links", "actions", "policies", "lifecycles", "functions", "projections"
     };
 
     @Autowired

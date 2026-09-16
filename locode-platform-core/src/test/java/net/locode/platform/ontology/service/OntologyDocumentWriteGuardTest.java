@@ -1,6 +1,7 @@
 package net.locode.platform.ontology.service;
 
 import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.ontology.validation.DefinitionSchemaValidator;
 import net.locode.platform.application.po.ApplicationDocument;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -34,4 +35,29 @@ class OntologyDocumentWriteGuardTest {
         Assertions.assertThrows(RuntimeException.class, () -> guard.beforeWrite(document, content, "u"));
         Assertions.assertThrows(RuntimeException.class, () -> guard.beforeDelete(document));
     }
+    @Test
+    void incompleteSemanticDraftCanBeSavedButMustPassSchemaBeforeReview() {
+        OntologyAccess access = Mockito.mock(OntologyAccess.class);
+        Mockito.when(access.currentUser()).thenReturn("u");
+        OntologyDocumentWriteGuard guard = new OntologyDocumentWriteGuard();
+        ReflectionTestUtils.setField(guard, "access", access);
+        ReflectionTestUtils.setField(guard, "documents", Mockito.mock(OntologyDocumentStore.class));
+        ApplicationDocument document = new ApplicationDocument();
+        document.setApplicationId("a");
+        document.setModuleId("m");
+        document.setDocContent("{\"version\":{\"number\":1}}");
+        JSONObject draft = JSONObject.parseObject("""
+                {"$schema":"locode.business-ontology/v1","ontologyId":"orders","displayName":"订单模型",
+                 "scope":{"topUnit":"t","applicationId":"a","moduleId":"m"},
+                 "version":{"number":1,"baseVersion":1,"state":"draft"},"objects":[],
+                 "actions":[{"id":"submit","target":"order"}],"policies":[{"id":"owner","object":"order"}]}
+                """);
+        JSONObject saved = JSONObject.parseObject(guard.beforeWrite(document, draft.toJSONString(), "u"));
+        Assertions.assertEquals("submit", saved.getJSONArray("actions").getJSONObject(0).getString("id"));
+        Assertions.assertFalse(saved.getJSONArray("actions").getJSONObject(0).containsKey("security"));
+        Assertions.assertFalse(saved.getJSONArray("policies").getJSONObject(0).containsKey("operations"));
+        Assertions.assertTrue(new DefinitionSchemaValidator().validate(saved).stream()
+                .anyMatch(d -> "ONT-SCH-101".equals(d.getCode()) && "error".equals(d.getSeverity())));
+    }
+
 }

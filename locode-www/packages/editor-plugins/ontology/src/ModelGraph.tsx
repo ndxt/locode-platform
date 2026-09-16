@@ -2,6 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ReactFlow,
   Background,
+  BaseEdge,
+  EdgeLabelRenderer,
+  getBezierPath,
+  type EdgeProps,
   Handle,
   Position,
   MarkerType,
@@ -16,25 +20,34 @@ import { Alert, AutoComplete, Button, Dropdown, Input, Select, Tooltip } from 'a
 import {
   Database,
   Ellipsis,
-  GitBranch,
   KeyRound,
   Plus,
   Search,
   SlidersHorizontal,
+  Play,
+  ShieldCheck,
+  Pencil,
+  LocateFixed,
+  Trash2,
 } from 'lucide-react';
 import { CanvasToolRail, CanvasZoomHud } from '@shenbi/editor-ui/canvas-controls';
-import type { PluginPersistenceService } from '@shenbi/editor-plugin-api';
-import { label, modelGraph, objectSemantics, record, rows, type ModelEntry } from './model-graph';
-import { semanticGraph } from './semantic-graph';
+import { label, objectSemantics, record, rows, type ModelEntry } from './model-graph';
+import { unifiedGraph } from './unified-graph';
+import { CreationPicker, creationMime } from './CreationPicker';
+import { missingDefinitionFields, positionKey, type CreationRequest } from './model-creation';
 import { searchModel } from './model-edit';
 import { selectedDefinitions } from './model-selection';
-import { useModelLayout } from './useModelLayout';
+import type { useModelLayout } from './useModelLayout';
 import type { OntologySession, OntologyViewState } from './session-store';
 import type { ModelDialog } from './ModelDialogs';
 import './ontology.css';
 
 type ModelNode = Node<{
   object?: ModelEntry;
+  entry?: ModelEntry;
+  collection?: string;
+  missing?: string[];
+  onAdd?: (event: React.MouseEvent) => void;
   label?: string;
   count?: string;
   onField?: (index: number) => void;
@@ -54,7 +67,20 @@ function ObjectCard({ data, selected }: NodeProps<ModelNode>) {
           <strong>{label(object.displayName) || label(object.id) || '未命名对象'}</strong>
           <span>{label(object.id)}</span>
         </div>
+        {data.onAdd && (
+          <Button
+            className="nodrag nopan ontology-node-add"
+            size="small"
+            type="text"
+            aria-label={`为对象 ${label(object.id)} 新增`}
+            icon={<Plus size={14} />}
+            onClick={data.onAdd}
+          />
+        )}
       </div>
+      {!!data.missing?.length && (
+        <div className="ontology-node-pending">待完善 · {data.missing.join('、')}</div>
+      )}
       <div className="ontology-node__fields">
         {rows(object.properties).map((property, index) => (
           <button
@@ -89,7 +115,88 @@ function ObjectCard({ data, selected }: NodeProps<ModelNode>) {
     </div>
   );
 }
-const nodeTypes = { businessObject: ObjectCard };
+function SemanticCard({ data, selected }: NodeProps<ModelNode>) {
+  const entry = data.entry!;
+  const action = data.collection === 'actions';
+  const Icon = action ? Play : ShieldCheck;
+  const missing = data.missing ?? [];
+  return (
+    <div className={`ontology-node ontology-semantic-card ${selected ? 'is-selected' : ''}`}>
+      <Handle type="target" position={Position.Left} isConnectable={false} />
+      <div className="ontology-node__header">
+        <Icon size={16} />
+        <div>
+          <strong>{label(entry.displayName) || label(entry.id)}</strong>
+          <span>
+            {action ? '业务动作' : '权限策略'} · {label(entry.id)}
+          </span>
+        </div>
+      </div>
+      <div className="ontology-node__footer">
+        {action
+          ? label(entry.kind) || '类型待选择'
+          : Array.isArray(entry.operations)
+            ? entry.operations.join(' · ')
+            : '操作范围待选择'}
+      </div>
+      {!!missing.length && (
+        <div className="ontology-node-pending">待完善 · {missing.join('、')}</div>
+      )}
+      <Handle type="source" position={Position.Right} isConnectable={false} />
+    </div>
+  );
+}
+function BusinessEdge(props: EdgeProps) {
+  const [path, x, y] = getBezierPath(props);
+  const actions = props.data as
+    | { edit?: () => void; locate?: () => void; remove?: () => void; readOnly?: boolean }
+    | undefined;
+  return (
+    <g className="ontology-business-edge">
+      <BaseEdge
+        id={props.id}
+        path={path}
+        {...(props.markerEnd ? { markerEnd: props.markerEnd } : {})}
+        style={props.style}
+      />
+      <EdgeLabelRenderer>
+        <div
+          className="ontology-edge-label nodrag nopan"
+          style={{ transform: `translate(-50%, -50%) translate(${x}px, ${y}px)` }}
+        >
+          <span>{props.label}</span>
+          <div className="ontology-edge-actions">
+            <Button
+              size="small"
+              type="text"
+              aria-label="编辑关系"
+              icon={<Pencil size={12} />}
+              onClick={actions?.edit}
+            />
+            <Button
+              size="small"
+              type="text"
+              aria-label="定位关系两端"
+              icon={<LocateFixed size={12} />}
+              onClick={actions?.locate}
+            />
+            <Button
+              size="small"
+              type="text"
+              danger
+              disabled={Boolean(actions?.readOnly)}
+              aria-label="删除关系"
+              icon={<Trash2 size={12} />}
+              onClick={actions?.remove}
+            />
+          </div>
+        </div>
+      </EdgeLabelRenderer>
+    </g>
+  );
+}
+const edgeTypes = { business: BusinessEdge };
+const nodeTypes = { businessObject: ObjectCard, semantic: SemanticCard };
 const isInput = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
   Boolean(
@@ -101,29 +208,40 @@ export function ModelGraph({
   state,
   session,
   onReveal,
+  onCreate,
   onDialog,
   onInspector,
   onJSON,
   readOnly,
-  persistence,
-  layoutKey,
+  layout,
 }: {
   model: ModelEntry;
   state: OntologyViewState;
   session: OntologySession;
   readOnly: boolean;
   onReveal: (target: string) => void;
+  onCreate: (request: CreationRequest) => void;
   onDialog: (dialog: ModelDialog) => void;
   onInspector: () => void;
   onJSON: () => void;
-  persistence?: PluginPersistenceService | undefined;
-  layoutKey?: string | undefined;
+  layout: ReturnType<typeof useModelLayout>;
 }) {
-  const graph = useMemo(() => modelGraph(model), [model]);
-  const semantic = useMemo(
-    () => (state.layer === 'objects' ? undefined : semanticGraph(model, state.layer)),
-    [model, state.layer],
-  );
+  const graph = useMemo(() => unifiedGraph(model), [model]);
+  useEffect(() => {
+    const ids = new Set([
+      ...graph.nodes.map((node) => node.id),
+      ...graph.edges.map((edge) => edge.id),
+    ]);
+    const selected = state.selected.filter((id) => ids.has(id));
+    if (selected.length !== state.selected.length) session.update({ selected });
+  }, [graph, state.selected, session]);
+  const [picker, setPicker] = useState<{
+    at: { x: number; y: number };
+    position?: { x: number; y: number };
+    object?: number;
+    relationOnly?: boolean;
+  }>();
+  const closePicker = React.useCallback(() => setPicker(undefined), []);
   const [flow, setFlow] = useState<ReactFlowInstance<ModelNode>>();
   const [mode, setMode] = useState<'select' | 'pan'>('select');
   const [space, setSpace] = useState(false);
@@ -133,7 +251,6 @@ export function ModelGraph({
   const [error, setError] = useState('');
   const menuRef = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLDivElement>(null);
-  const layout = useModelLayout(session, persistence, layoutKey);
   const [nodes, setNodes] = useState<ModelNode[]>([]);
   const restoring = useRef(true);
   const restoreKey = useRef('');
@@ -141,41 +258,60 @@ export function ModelGraph({
   currentLayer.current = state.layer;
   const positions = state.positions;
   useEffect(() => {
-    const next: ModelNode[] = semantic
-      ? semantic.nodes.map((item) => ({
-          ...item,
-          sourcePosition: Position.Right,
-          targetPosition: Position.Left,
-          selected: state.selected.includes(item.id),
-          className: 'ontology-semantic-node',
-          style: {
-            background: 'var(--node-bg)',
-            color: 'var(--text-primary)',
-            borderColor: 'var(--border-ide)',
-          },
-        }))
-      : graph.objects.map((object, index) => {
-          const semantics = objectSemantics(model, label(object.id));
-          return {
-            id: `objects:${index}`,
-            type: 'businessObject',
-            selected: state.selected.includes(`objects:${index}`),
-            position: positions[label(object.id)] ?? {
+    const next: ModelNode[] = graph.nodes
+      .filter(
+        (node) =>
+          state.layer === 'all' ||
+          node.data.collection === 'objects' ||
+          node.data.collection === state.layer ||
+          state.selected.includes(node.id),
+      )
+      .map((node, index) => {
+        const object = node.data.entry;
+        const objectNode = node.data.collection === 'objects';
+        const key = positionKey(model, node.id);
+        const semantics = objectNode ? objectSemantics(model, label(object.id)) : undefined;
+        return {
+          id: node.id,
+          type: objectNode ? 'businessObject' : 'semantic',
+          selected: state.selected.includes(node.id),
+          position: positions[key] ??
+            (objectNode ? positions[label(object.id)] : undefined) ?? {
               x: (index % 3) * 360,
               y: Math.floor(index / 3) * 400,
             },
-            data: {
-              object,
-              count: `动作 ${semantics.actions.length} · 状态图 ${semantics.lifecycles.length} · 权限 ${semantics.policies.length}`,
-              onField: (property) => onReveal(`objects:${index}:properties:${property}`),
-              ...(state.drawer?.object === index && state.drawer.property !== undefined
-                ? { highlight: state.drawer.property }
-                : {}),
-            },
-          };
-        });
+          data: {
+            entry: object,
+            collection: node.data.collection,
+            missing: missingDefinitionFields(node.data.collection, object, model),
+            ...(objectNode
+              ? {
+                  object,
+                  count: `动作 ${semantics!.actions.length} · 状态图 ${semantics!.lifecycles.length} · 权限 ${semantics!.policies.length}`,
+                  onField: (property: number) => onReveal(`${node.id}:properties:${property}`),
+                  ...(!readOnly
+                    ? {
+                        onAdd: (event: React.MouseEvent) => {
+                          event.stopPropagation();
+                          setPicker({
+                            at: { x: event.clientX, y: event.clientY },
+                            object: Number(node.id.split(':')[1]),
+                          });
+                        },
+                      }
+                    : {}),
+                  ...(state.selected.includes(node.id) &&
+                  state.drawer?.object === Number(node.id.split(':')[1]) &&
+                  state.drawer.property !== undefined
+                    ? { highlight: state.drawer.property }
+                    : {}),
+                }
+              : {}),
+          },
+        };
+      });
     setNodes(next);
-  }, [graph, model, semantic, positions, state.selected, state.drawer, onReveal]);
+  }, [graph, model, positions, state.layer, state.selected, state.drawer, onReveal, readOnly]);
   const fit = () => {
     void flow?.fitView({ padding: 0.18, maxZoom: 1, duration: 160 });
   };
@@ -229,10 +365,9 @@ export function ModelGraph({
     );
     if (!node) return;
     const frame = requestAnimationFrame(() => {
-      const zoom = Math.max(0.85, flow.getZoom());
-      const drawerOffset = session.get().drawer ? session.get().drawerHeight / 2 / zoom : 0;
+      const zoom = flow.getZoom();
       void flow
-        .setCenter(node.position.x + 140, node.position.y + 80 + drawerOffset, {
+        .setCenter(node.position.x + 140, node.position.y + 80, {
           zoom,
           duration: 180,
         })
@@ -270,53 +405,55 @@ export function ModelGraph({
       const fragment: unknown = JSON.parse(await navigator.clipboard.readText());
       if (
         !record(fragment) ||
-        Object.keys(fragment).some((key) => !['objects', 'links'].includes(key)) ||
-        ['objects', 'links'].some(
+        Object.keys(fragment).some(
+          (key) => !['objects', 'links', 'actions', 'policies'].includes(key),
+        ) ||
+        ['objects', 'links', 'actions', 'policies'].some(
           (key) =>
             fragment[key] !== undefined &&
             (!Array.isArray(fragment[key]) || !fragment[key].every(record)),
         )
       )
-        throw new Error('剪贴板须包含 objects / links 定义片段');
+        throw new Error('剪贴板须包含对象、关系、动作或权限定义片段');
       onDialog({ kind: 'paste', fragment });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '剪贴板不可读取');
     }
   };
   const arrange = (horizontal: boolean) => {
-    const ranks = new Map(graph.objects.map((_, index) => [`objects:${index}`, 0]));
-    const visited = new Set<string>();
-    const visit = (id: string, rank: number) => {
-      if (visited.has(id)) return;
-      visited.add(id);
-      ranks.set(id, rank);
-      graph.edges
-        .filter((edge) => edge.source === id)
-        .forEach((edge) => visit(edge.target, rank + 1));
-    };
-    graph.objects.forEach((_, index) => {
-      const id = `objects:${index}`;
-      if (!graph.edges.some((edge) => edge.target === id)) visit(id, 0);
+    const next = { ...session.get().positions };
+    const ranks: Record<string, number> = { objects: 0, actions: 1, policies: 2 };
+    const offsets: Record<number, number> = {};
+    graph.nodes.forEach((node, index) => {
+      const rank = horizontal ? (ranks[node.data.collection] ?? 0) : index % 3;
+      const y = offsets[rank] ?? 0;
+      next[positionKey(model, node.id)] = { x: rank * 370, y };
+      offsets[rank] =
+        y +
+        180 +
+        (node.data.collection === 'objects' ? rows(node.data.entry.properties).length * 28 : 0);
     });
-    graph.objects.forEach((_, index) => visit(`objects:${index}`, 0));
-    const bottoms = new Map<number, number>();
-    const next = Object.fromEntries(
-      graph.objects.map((object, index) => {
-        const rank = horizontal ? ranks.get(`objects:${index}`)! : index % 3;
-        const y = bottoms.get(rank) ?? 0;
-        bottoms.set(rank, y + 150 + rows(object.properties).length * 28);
-        return [label(object.id), { x: rank * 370, y }];
-      }),
-    );
     layout.changed({ positions: next });
     requestAnimationFrame(() => requestAnimationFrame(fit));
   };
-  const locked = readOnly || state.layer !== 'objects';
-  const disabledReason = readOnly
-    ? '当前模型只读'
-    : state.layer !== 'objects'
-      ? '此图层仅浏览关联；选择动作或权限可在属性栏维护现有条件'
-      : '';
+  const locked = readOnly;
+  const disabledReason = readOnly ? '当前模型只读' : '';
+  const create = (request: CreationRequest) => {
+    const bounds = root.current?.querySelector('.ontology-flow')?.getBoundingClientRect();
+    const position =
+      request.position ??
+      picker?.position ??
+      (bounds && flow
+        ? flow.screenToFlowPosition({
+            x: bounds.left + bounds.width / 2 - 140,
+            y: bounds.top + bounds.height / 2 - 80,
+          })
+        : { x: 0, y: 0 });
+    layout.touch();
+    onCreate({ ...request, position });
+    layout.changed({});
+  };
+  const visibleIds = new Set(nodes.map((node) => node.id));
   return (
     <div
       className="ontology-model"
@@ -367,28 +504,25 @@ export function ModelGraph({
       }}
     >
       <div className="ontology-toolbar" role="toolbar" aria-label="模型工具栏">
-        <Select
+        <Button
           size="small"
-          aria-label="语义图层"
-          value={state.layer}
-          onChange={(layer) => {
-            restoring.current = true;
-            session.update((previous) => ({
-              layer,
-              selectedByLayer: { ...previous.selectedByLayer, [previous.layer]: previous.selected },
-              selected:
-                previous.selectedByLayer[layer] ??
-                previous.selected.filter((target) => target.startsWith('objects:')),
-            }));
-          }}
-          options={[
-            { value: 'objects', label: '对象与关系' },
-            { value: 'actions', label: '业务动作' },
-            { value: 'policies', label: '权限关联' },
-          ]}
-        />
+          disabled={locked}
+          icon={<Plus size={14} />}
+          onClick={(event) =>
+            setPicker({
+              at: {
+                x: event.currentTarget.getBoundingClientRect().left,
+                y: event.currentTarget.getBoundingClientRect().bottom + 4,
+              },
+              ...(state.selected[0]?.startsWith('objects:')
+                ? { object: Number(state.selected[0].split(':')[1]) }
+                : {}),
+            })
+          }
+        >
+          新增
+        </Button>
         <AutoComplete
-          size="small"
           className="ontology-search"
           aria-label="查找对象或属性"
           value={state.search}
@@ -410,32 +544,23 @@ export function ModelGraph({
           <Input
             size="small"
             prefix={<Search size={13} />}
-            placeholder="查找对象 / 字段"
+            placeholder="搜索对象、字段、动作、权限"
             aria-label="查找对象或属性"
           />
         </AutoComplete>
-        <Tooltip title={disabledReason}>
-          <Button
-            disabled={locked}
-            size="small"
-            icon={<Plus size={14} />}
-            onClick={() => onDialog({ kind: 'object' })}
-          >
-            新增对象
-          </Button>
-        </Tooltip>
-        <Tooltip
-          title={disabledReason || (graph.objects.length ? '新增有方向的业务关系' : '请先新增对象')}
-        >
-          <Button
-            disabled={locked || !graph.objects.length}
-            size="small"
-            icon={<GitBranch size={14} />}
-            onClick={() => onDialog({ kind: 'relation' })}
-          >
-            新增关系
-          </Button>
-        </Tooltip>
+        <Select
+          size="small"
+          className="ontology-layer-filter"
+          aria-label="语义图层"
+          value={state.layer}
+          onChange={(layer) => session.update({ layer })}
+          options={[
+            { value: 'all', label: '全部类型' },
+            { value: 'objects', label: '对象与关系' },
+            { value: 'actions', label: '业务动作' },
+            { value: 'policies', label: '权限关联' },
+          ]}
+        />
         <Tooltip title="打开属性栏">
           <Button
             size="small"
@@ -450,7 +575,7 @@ export function ModelGraph({
               {
                 key: 'copy',
                 label: '复制选中定义',
-                disabled: !state.selected.length || state.layer !== 'objects',
+                disabled: !state.selected.length,
                 onClick: () => {
                   void copy();
                 },
@@ -474,13 +599,11 @@ export function ModelGraph({
               {
                 key: 'layout',
                 label: '横向自动布局',
-                disabled: state.layer !== 'objects',
                 onClick: () => arrange(true),
               },
               {
                 key: 'reset',
                 label: '重置布局',
-                disabled: state.layer !== 'objects',
                 onClick: () => arrange(false),
               },
               {
@@ -496,6 +619,20 @@ export function ModelGraph({
           <Button size="small" aria-label="更多操作" icon={<Ellipsis size={16} />} />
         </Dropdown>
       </div>
+      {picker && (
+        <CreationPicker
+          model={model}
+          at={picker.at}
+          object={picker.object}
+          relationOnly={picker.relationOnly}
+          onCreate={create}
+          onClose={closePicker}
+        />
+      )}
+      {state.layer !== 'all' &&
+        nodes.some(
+          (node) => node.data.collection !== 'objects' && node.data.collection !== state.layer,
+        ) && <div className="ontology-layer-notice">已临时显示选中元素；当前筛选保持不变。</div>}
       {(error || layout.error) && (
         <Alert
           type="error"
@@ -522,21 +659,45 @@ export function ModelGraph({
         onPointerDown={() => root.current?.focus({ preventScroll: true })}
       >
         <ReactFlow<ModelNode>
-          key={state.layer}
           nodes={nodes}
-          edges={(semantic?.edges ?? graph.edges).map((edge) => ({
-            ...edge,
-            selected: state.selected.includes(edge.id),
-            markerEnd: { type: MarkerType.ArrowClosed },
-            style: {
-              stroke: state.selected.includes(edge.id)
-                ? 'var(--color-primary)'
-                : 'var(--text-secondary)',
-            },
-            labelStyle: { fill: 'var(--text-primary)', fontSize: 11 },
-            labelBgStyle: { fill: 'var(--bg-panel)' },
-          }))}
+          edges={graph.edges
+            .filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target))
+            .map((edge) => ({
+              ...edge,
+              ...(edge.id.startsWith('links:')
+                ? {
+                    type: 'business',
+                    data: {
+                      readOnly,
+                      edit: () => onReveal(edge.id),
+                      locate: () => {
+                        void flow?.fitView({
+                          nodes: [{ id: edge.source }, { id: edge.target }],
+                          maxZoom: flow.getZoom(),
+                          padding: 0.2,
+                        });
+                      },
+                      remove: () => onDialog({ kind: 'delete', targets: [edge.id] }),
+                    },
+                  }
+                : {}),
+              selected: state.selected.includes(edge.id),
+              markerEnd: { type: MarkerType.ArrowClosed },
+              style: {
+                strokeDasharray: edge.id.startsWith('links:')
+                  ? undefined
+                  : edge.id.includes(':policy')
+                    ? '3 4'
+                    : '7 4',
+                stroke: state.selected.includes(edge.id)
+                  ? 'var(--color-primary)'
+                  : 'var(--text-secondary)',
+              },
+              labelStyle: { fill: 'var(--text-primary)', fontSize: 11 },
+              labelBgStyle: { fill: 'var(--bg-panel)' },
+            }))}
           nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
           onInit={(instance) => {
             restoreKey.current = '';
             setFlow(instance);
@@ -556,7 +717,7 @@ export function ModelGraph({
           }}
           onNodeClick={() => onInspector()}
           onEdgeClick={(_, edge) => {
-            if (state.layer === 'objects') {
+            if (edge.id.startsWith('links:')) {
               session.update({ selected: [edge.id] });
               onInspector();
             }
@@ -566,12 +727,10 @@ export function ModelGraph({
             if (node.id.startsWith('objects:')) onReveal(`${node.id}:properties`);
           }}
           onNodeDragStop={(_, _node, dragged) => {
-            if (state.layer !== 'objects') return;
             const next = { ...session.get().positions };
             dragged.forEach((node) => {
-              const id = label(node.data.object?.id);
-              if (id && graph.objects.filter((object) => object.id === id).length === 1)
-                next[id] = node.position;
+              const id = positionKey(model, node.id);
+              if (id) next[id] = node.position;
             });
             layout.changed({ positions: next });
           }}
@@ -579,7 +738,60 @@ export function ModelGraph({
             if (locked) return;
             const from = graph.objects[Number(connection.source.split(':')[1])];
             const to = graph.objects[Number(connection.target.split(':')[1])];
-            if (from && to) onDialog({ kind: 'relation', from: label(from.id), to: label(to.id) });
+            if (from && to)
+              create({
+                kind: 'relation',
+                object: Number(connection.source.split(':')[1]),
+                to: label(to.id),
+              });
+          }}
+          onPaneContextMenu={(event) => {
+            event.preventDefault();
+            if (!locked && flow)
+              setPicker({
+                at: { x: event.clientX, y: event.clientY },
+                position: flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }),
+              });
+          }}
+          onConnectEnd={(event, connection) => {
+            if (
+              locked ||
+              connection.isValid ||
+              !connection.fromNode?.id.startsWith('objects:') ||
+              connection.toNode
+            )
+              return;
+            const point = 'changedTouches' in event ? event.changedTouches[0] : event;
+            if (point && flow)
+              setPicker({
+                at: { x: point.clientX, y: point.clientY },
+                position: flow.screenToFlowPosition({ x: point.clientX, y: point.clientY }),
+                object: Number(connection.fromNode.id.split(':')[1]),
+                relationOnly: true,
+              });
+          }}
+          onDragOver={(event) => {
+            if (!locked && event.dataTransfer.types.includes(creationMime)) {
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'copy';
+            }
+          }}
+          onDrop={(event) => {
+            const source = event.dataTransfer.getData(creationMime);
+            if (!source || locked || !flow) return;
+            event.preventDefault();
+            try {
+              const request: unknown = JSON.parse(source);
+              if (record(request) && ['object', 'action', 'policy'].includes(label(request.kind)))
+                create({
+                  kind: request.kind as CreationRequest['kind'],
+                  ...(typeof request.object === 'number' ? { object: request.object } : {}),
+                  position: flow.screenToFlowPosition({ x: event.clientX, y: event.clientY }),
+                });
+            } catch {
+              setError('新增拖动数据不正确');
+            }
+            setPicker(undefined);
           }}
           onMove={(event, viewport) => {
             if (event) restoring.current = false;
@@ -595,7 +807,7 @@ export function ModelGraph({
                 viewports: { ...session.get().viewports, [currentLayer.current]: viewport },
               });
           }}
-          nodesDraggable={state.layer === 'objects' && mode === 'select' && !space}
+          nodesDraggable={mode === 'select' && !space}
           nodesConnectable={!locked && mode === 'select' && !space}
           panOnDrag={mode === 'pan' || space ? true : [1, 2]}
           selectionOnDrag={mode === 'select' && !space}
@@ -617,7 +829,7 @@ export function ModelGraph({
             <Database size={32} />
             <strong>开始构建业务模型</strong>
             <span>新增对象，再定义字段与对象之间的关系</span>
-            <Button type="primary" disabled={locked} onClick={() => onDialog({ kind: 'object' })}>
+            <Button type="primary" disabled={locked} onClick={() => create({ kind: 'object' })}>
               新增对象
             </Button>
           </div>
@@ -650,10 +862,10 @@ export function ModelGraph({
           onFit={fit}
           showMinimap={false}
         />
-        {(semantic?.issues ?? graph.issues).length > 0 && (
+        {graph.issues.length > 0 && (
           <details className="ontology-graph-issues">
-            <summary>模型问题 · {(semantic?.issues ?? graph.issues).length}</summary>
-            {(semantic?.issues ?? graph.issues).map((issue, index) => (
+            <summary>模型问题 · {graph.issues.length}</summary>
+            {graph.issues.map((issue, index) => (
               <p key={index}>{issue}</p>
             ))}
             <Button size="small" onClick={onJSON}>

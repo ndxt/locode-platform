@@ -247,6 +247,22 @@ export interface InspectorTabContribution extends LabeledRenderContribution<Insp
   subscribe?: ((listener: () => void) => () => void) | undefined;
 }
 
+/** Contextual content in the host's shared bottom panel. The renderer owns document state. */
+export interface BottomPanelTabRenderContext {
+  file?: FileContributionContext;
+  environment?: PluginEnvironmentContext;
+}
+
+export interface BottomPanelTabContribution extends LabeledRenderContribution<BottomPanelTabRenderContext> {
+  /** Concise live status shown beside the stable tab label. */
+  statusText?: (context: BottomPanelTabRenderContext) => string | undefined;
+  fileTypes?: string[];
+  shouldRender?: (context: BottomPanelTabRenderContext) => boolean;
+  subscribe?: (listener: () => void) => () => void;
+  /** Finish a pending cell/input edit before hiding, switching tabs or changing files. */
+  onDeactivate?: (context: BottomPanelTabRenderContext) => void;
+}
+
 export interface AuxiliaryPanelContribution extends OrderedContribution {
   label: string;
   defaultOpen?: boolean;
@@ -384,6 +400,7 @@ interface CanvasRendererInteractionContext {
   activeTool?: string | undefined;
   setActiveTool?: ((mode: string) => void) | undefined;
   onRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
+  requestBottomPanelTab?: ((tabId: string) => void) | undefined;
   requestInspectorTab?: ((tabId: string, options?: InspectorTabRequestOptions) => void) | undefined;
   runActive?: boolean | undefined;
   onRun?: (() => void) | undefined;

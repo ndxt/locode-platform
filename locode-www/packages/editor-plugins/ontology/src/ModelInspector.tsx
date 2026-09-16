@@ -1,6 +1,6 @@
 import React from 'react';
-import { Button, Collapse, Empty, Input, Select, Tag } from 'antd';
-import { Database, TableProperties } from 'lucide-react';
+import { Button, Collapse, Input, Select, Tag } from 'antd';
+import { Database, TableProperties, Plus, Trash2, Pencil } from 'lucide-react';
 import {
   cardinalities,
   cardinalityNames,
@@ -10,6 +10,9 @@ import {
   rows,
   type ModelEntry,
 } from './model-graph';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
+import type { CreationRequest } from './model-creation';
+import { missingDefinitionFields } from './model-creation';
 import { patchEntry } from './model-edit';
 import { ModelEvidence, ActionDetails, PolicyDetails } from './SemanticDetails';
 import { SemanticRuleForm } from './SemanticRuleForm';
@@ -20,6 +23,8 @@ export interface ModelInspectorProps {
   selected: string | undefined;
   readOnly: boolean;
   onChange: (value: object) => void;
+  onCreate: (request: CreationRequest) => void;
+  commands?: PluginContext['commands'] | undefined;
   onEditFields: (object: number) => void;
   onDialog: (dialog: ModelDialog) => void;
   onReveal: (target: string) => void;
@@ -32,6 +37,8 @@ export function ModelInspector({
   selected,
   readOnly,
   onChange,
+  onCreate,
+  commands,
   onEditFields,
   onDialog,
   onReveal,
@@ -62,6 +69,7 @@ export function ModelInspector({
       ) : (
         <Input
           aria-label={name}
+          data-primary-input={key === 'displayName' ? true : undefined}
           disabled={readOnly}
           value={label((entry ?? model)[key])}
           onChange={(event) => update({ [key]: event.target.value })}
@@ -114,10 +122,42 @@ export function ModelInspector({
           </span>
         </div>
       )}
+      {entry &&
+        collection &&
+        !['actions', 'policies'].includes(collection) &&
+        missingDefinitionFields(collection, entry, model).length > 0 && (
+          <Tag color="warning">
+            待完善：{missingDefinitionFields(collection, entry, model).join('、')}
+          </Tag>
+        )}
       {entry && (
         <label className="ontology-control">
           <span>语义 ID</span>
-          <Input readOnly aria-label="语义 ID" value={label(entry.id)} />
+          <Input
+            readOnly
+            aria-label="语义 ID"
+            value={label(entry.id)}
+            data-primary-input={collection === 'policies' ? true : undefined}
+          />
+          <div className="ontology-inline-actions">
+            <Button
+              size="small"
+              disabled={readOnly}
+              icon={<Pencil size={12} />}
+              onClick={() => onDialog({ kind: 'rename', target: selected! })}
+            >
+              修改 ID
+            </Button>
+            <Button
+              size="small"
+              disabled={readOnly}
+              danger
+              icon={<Trash2 size={12} />}
+              onClick={() => onDialog({ kind: 'delete', targets: [selected!] })}
+            >
+              删除
+            </Button>
+          </div>
         </label>
       )}
       {collection !== 'actions' && collection !== 'policies' && (
@@ -160,7 +200,17 @@ export function ModelInspector({
           <Button block icon={<TableProperties size={14} />} onClick={() => onEditFields(index)}>
             编辑属性 · {rows(object.properties).length}
           </Button>
+          <Button
+            size="small"
+            disabled={readOnly}
+            icon={<Plus size={13} />}
+            onClick={() => onCreate({ kind: 'field', object: index })}
+          >
+            新增字段
+          </Button>
           <Collapse
+            key={label(object.id)}
+            defaultActiveKey={['actions', 'policies']}
             ghost
             size="small"
             items={[
@@ -174,6 +224,21 @@ export function ModelInspector({
               {
                 key: 'actions',
                 label: `动作 · ${semantics.actions.length}`,
+                extra: (
+                  <Button
+                    size="small"
+                    type="text"
+                    aria-label="新增动作"
+                    disabled={readOnly}
+                    icon={<Plus size={13} />}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onCreate({ kind: 'action', object: index });
+                    }}
+                  >
+                    新增
+                  </Button>
+                ),
                 children: semantics.actions.length ? (
                   semantics.actions.map((action) => (
                     <Button
@@ -186,37 +251,71 @@ export function ModelInspector({
                     </Button>
                   ))
                 ) : (
-                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无动作" />
+                  <Button
+                    size="small"
+                    disabled={readOnly}
+                    onClick={() => onCreate({ kind: 'action', object: index })}
+                  >
+                    为此对象新增动作
+                  </Button>
                 ),
               },
               {
                 key: 'states',
                 label: `状态图 · ${semantics.lifecycles.length}`,
-                children: semantics.lifecycles.map((lifecycle) => (
-                  <Button
-                    key={label(lifecycle.id)}
-                    block
-                    onClick={() => onDialog({ kind: 'lifecycle', entry: lifecycle })}
-                  >
-                    放大查看 · {label(lifecycle.id)}
-                  </Button>
-                )),
+                children: (
+                  <>
+                    <p className="ontology-muted">状态图仅供查看，本轮不编辑生命周期规则。</p>
+                    {semantics.lifecycles.map((lifecycle) => (
+                      <Button
+                        key={label(lifecycle.id)}
+                        block
+                        onClick={() => onDialog({ kind: 'lifecycle', entry: lifecycle })}
+                      >
+                        放大查看 · {label(lifecycle.id)}
+                      </Button>
+                    ))}
+                  </>
+                ),
               },
               {
                 key: 'policies',
                 label: `权限 · ${semantics.policies.length}`,
-                children: semantics.policies.length
-                  ? semantics.policies.map((policy) => (
-                      <Button
-                        type="text"
-                        block
-                        key={label(policy.id)}
-                        onClick={() => onReveal(`policies:${rows(model.policies).indexOf(policy)}`)}
-                      >
-                        {label(policy.displayName) || label(policy.id)}
-                      </Button>
-                    ))
-                  : '暂无权限策略',
+                extra: (
+                  <Button
+                    size="small"
+                    type="text"
+                    aria-label="新增权限"
+                    disabled={readOnly}
+                    icon={<Plus size={13} />}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onCreate({ kind: 'policy', object: index });
+                    }}
+                  >
+                    新增
+                  </Button>
+                ),
+                children: semantics.policies.length ? (
+                  semantics.policies.map((policy) => (
+                    <Button
+                      type="text"
+                      block
+                      key={label(policy.id)}
+                      onClick={() => onReveal(`policies:${rows(model.policies).indexOf(policy)}`)}
+                    >
+                      {label(policy.displayName) || label(policy.id)}
+                    </Button>
+                  ))
+                ) : (
+                  <Button
+                    size="small"
+                    disabled={readOnly}
+                    onClick={() => onCreate({ kind: 'policy', object: index })}
+                  >
+                    为此对象新增权限
+                  </Button>
+                ),
               },
               {
                 key: 'intents',
@@ -234,6 +333,7 @@ export function ModelInspector({
       {(collection === 'actions' || collection === 'policies') && entry && (
         <>
           <SemanticRuleForm
+            commands={commands}
             model={model}
             collection={collection}
             index={index}

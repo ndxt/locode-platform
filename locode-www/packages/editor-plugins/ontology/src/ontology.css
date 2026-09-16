@@ -26,11 +26,14 @@
   min-height: 44px;
   border-bottom: 1px solid var(--border-ide, var(--color-border-ide));
   background: var(--bg-panel, var(--color-bg-primary));
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   z-index: 4;
+  overflow-x: auto;
 }
-.ontology-toolbar > .ant-select {
+.ontology-toolbar > .ontology-layer-filter {
+  width: 130px;
   min-width: 130px;
+  flex: 0 0 130px;
 }
 .ontology-toolbar .ontology-search {
   min-width: 140px;
@@ -302,7 +305,8 @@
   border-top: 1px solid var(--border-ide);
   background: var(--bg-panel);
   flex-shrink: 0;
-  max-height: 38%;
+  height: 100%;
+  max-height: none;
   overflow: auto;
 }
 .ontology-review__bar {
@@ -346,4 +350,126 @@
   flex-direction: column;
   gap: 6px;
   margin: 12px 0;
+}
+
+.ontology-fields-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg-panel);
+}
+.ontology-fields-heading,
+.ontology-section-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border-ide);
+  flex-shrink: 0;
+}
+.ontology-fields-heading > button,
+.ontology-section-heading > button {
+  margin-left: auto;
+}
+.ontology-fields-heading strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ontology-add-field {
+  flex-shrink: 0;
+  text-align: left;
+}
+.ontology-panel-empty {
+  padding: 24px;
+}
+.ontology-inline-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.ontology-rule-list {
+  margin: 12px 0;
+}
+.ontology-rule-list > .ontology-section-heading {
+  padding: 6px 0;
+}
+.ontology-rule-item {
+  padding: 8px;
+  margin: 8px 0;
+  border: 1px solid var(--border-ide);
+  border-radius: 6px;
+}
+.ontology-rule-item .ontology-control {
+  margin: 6px 0;
+}
+.ontology-node-add {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+.ontology-node-pending {
+  padding: 4px 12px;
+  font-size: 10px;
+  color: var(--text-secondary);
+  background: var(--bg-canvas);
+}
+.ontology-semantic-card .ontology-node__header {
+  min-height: 48px;
+}
+.ontology-create-picker {
+  position: fixed;
+  z-index: 1050;
+  width: 296px;
+  max-height: min(390px, calc(100vh - 16px));
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--border-ide);
+  border-radius: 8px;
+  background: var(--bg-panel);
+  box-shadow: 0 8px 28px #0003;
+}
+.ontology-create-picker > .ontology-section-heading {
+  padding: 0 0 8px;
+  margin-bottom: 8px;
+}
+.ontology-create-option {
+  display: flex;
+  width: 100%;
+  gap: 8px;
+  align-items: center;
+  padding: 9px 8px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+  text-align: left;
+}
+.ontology-create-option small {
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+.ontology-create-option.is-active {
+  background: color-mix(in srgb, var(--color-primary) 12%, var(--bg-panel));
+}
+.ontology-edge-label {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: all;
+  padding: 3px 6px;
+  border: 1px solid var(--border-ide);
+  border-radius: 4px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font-size: 11px;
+}
+.ontology-edge-actions {
+  display: none;
+}
+.ontology-edge-label:hover .ontology-edge-actions,
+.ontology-edge-label:focus-within .ontology-edge-actions {
+  display: flex;
 }

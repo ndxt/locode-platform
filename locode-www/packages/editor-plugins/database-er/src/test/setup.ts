@@ -1,4 +1,8 @@
-import '@testing-library/jest-dom/vitest';
+import { expect } from 'vitest';
+import * as matchers from '@testing-library/jest-dom/matchers';
+
+// Bind DOM assertions to this package's runner, even when peer dependencies resolve another Vitest.
+expect.extend(matchers);
 
 if (!globalThis.matchMedia) {
   Object.defineProperty(globalThis, 'matchMedia', {

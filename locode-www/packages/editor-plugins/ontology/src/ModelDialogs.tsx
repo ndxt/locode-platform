@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Collapse, Input, InputNumber, Modal, Select } from 'antd';
 import { addModelLink } from './model-link';
 import {
@@ -19,10 +19,15 @@ import {
   pasteDefinitions,
   remapDefinitions,
   selectedDefinitions,
+  renameDefinition,
+  externalReferences,
+  type ReferenceHit,
 } from './model-selection';
+import type { ModelSource } from './model-sources';
 import { LifecycleGraph } from './LifecycleGraph';
 
 export type ModelDialog =
+  | { kind: 'rename'; target: string }
   | { kind: 'object' }
   | { kind: 'property'; object: number }
   | { kind: 'relation'; from?: string; to?: string }
@@ -32,6 +37,7 @@ export type ModelDialog =
   | { kind: 'delete'; targets: string[] }
   | { kind: 'lifecycle'; entry: ModelEntry };
 const dialogNames = {
+  rename: '修改语义 ID',
   object: '新增对象',
   property: '新增属性',
   relation: '新增关系',
@@ -50,6 +56,9 @@ export function ModelDialogs({
   onChange,
   onClose,
   onReveal,
+  loadSources,
+  fileId,
+  onRevealExternal,
 }: {
   dialog: ModelDialog;
   model: ModelEntry;
@@ -57,23 +66,45 @@ export function ModelDialogs({
   onChange: (model: object) => void;
   onClose: () => void;
   onReveal: (target: string) => void;
+  fileId?: string;
+  loadSources?: (() => Promise<ModelSource[]>) | undefined;
+  onRevealExternal?: ((fileId: string, target?: string) => void) | undefined;
 }) {
+  const mounted = useRef(true);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [draft, setDraft] = useState<ModelEntry>(() =>
-    dialog.kind === 'property-config'
-      ? { ...dialog.entry }
-      : dialog.kind === 'relation'
-        ? {
-            id: '',
-            displayName: '',
-            from: dialog.from ?? '',
-            to: dialog.to ?? '',
-            cardinality: 'one-to-many',
-          }
-        : { id: '', displayName: '', ...(dialog.kind === 'property' ? { type: 'string' } : {}) },
+    dialog.kind === 'rename'
+      ? {
+          id: label(
+            rows(model[dialog.target.split(':')[0]!])[Number(dialog.target.split(':')[1])]?.id,
+          ),
+        }
+      : dialog.kind === 'property-config'
+        ? { ...dialog.entry }
+        : dialog.kind === 'relation'
+          ? {
+              id: '',
+              displayName: '',
+              from: dialog.from ?? '',
+              to: dialog.to ?? '',
+              cardinality: 'one-to-many',
+            }
+          : { id: '', displayName: '', ...(dialog.kind === 'property' ? { type: 'string' } : {}) },
   );
   const fingerprint = () => {
-    if (dialog.kind === 'delete')
-      return JSON.stringify(selectedDefinitions(model, dialog.targets, false));
+    if (dialog.kind === 'delete' || dialog.kind === 'rename')
+      return JSON.stringify(
+        selectedDefinitions(
+          model,
+          dialog.kind === 'rename' ? [dialog.target] : dialog.targets,
+          false,
+        ),
+      );
     if ('object' in dialog) {
       const object = rows(model.objects)[dialog.object];
       return JSON.stringify([
@@ -100,12 +131,79 @@ export function ModelDialogs({
       ? rows(dialog.fragment.links).map((entry) => ({ ...entry, id: `${label(entry.id)}Copy` }))
       : [],
   );
-  const hits =
-    dialog.kind === 'delete'
-      ? definitionReferences(model, dialog.targets)
-      : dialog.kind === 'delete-property'
-        ? propertyReferences(model, dialog.object, dialog.property)
-        : [];
+  const [actions, setActions] = useState<ModelEntry[]>(() =>
+    dialog.kind === 'paste'
+      ? rows(dialog.fragment.actions).map((entry) => ({ ...entry, id: `${label(entry.id)}Copy` }))
+      : [],
+  );
+  const [policies, setPolicies] = useState<ModelEntry[]>(() =>
+    dialog.kind === 'paste'
+      ? rows(dialog.fragment.policies).map((entry) => ({ ...entry, id: `${label(entry.id)}Copy` }))
+      : [],
+  );
+  const [sources, setSources] = useState<ModelSource[]>([]);
+  const [sourceError, setSourceError] = useState('');
+  const [sourceLoading, setSourceLoading] = useState(Boolean(loadSources));
+  const [submitting, setSubmitting] = useState(false);
+  const [sourceRetry, setSourceRetry] = useState(0);
+  const guarded = ['rename', 'delete', 'delete-property', 'paste'].includes(dialog.kind);
+  const modelStamp = JSON.stringify(model);
+  const latestStamp = useRef(modelStamp);
+  latestStamp.current = modelStamp;
+  useEffect(() => {
+    if (!guarded || !loadSources) {
+      setSourceLoading(false);
+      return;
+    }
+    let active = true;
+    setSourceLoading(true);
+    setSourceError('');
+    void loadSources()
+      .then((result) => {
+        if (active) setSources(result);
+      })
+      .catch((cause) => {
+        if (active) setSourceError(cause instanceof Error ? cause.message : '无法读取完整引用范围');
+      })
+      .finally(() => {
+        if (active) setSourceLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadSources, guarded, sourceRetry]);
+  const collectHits = (sourceDocuments: ModelSource[]): ReferenceHit[] => {
+    const local =
+      dialog.kind === 'delete' || dialog.kind === 'rename'
+        ? definitionReferences(model, dialog.kind === 'rename' ? [dialog.target] : dialog.targets)
+        : dialog.kind === 'delete-property'
+          ? propertyReferences(model, dialog.object, dialog.property)
+          : [];
+    const external = sourceDocuments
+      .filter((source) => source.fileId !== fileId)
+      .flatMap((source) => {
+        let hits: ReferenceHit[] = [];
+        if (dialog.kind === 'rename' || dialog.kind === 'delete')
+          hits = externalReferences(
+            model,
+            dialog.kind === 'rename' ? [dialog.target] : dialog.targets,
+            source.definition,
+          );
+        if (dialog.kind === 'delete-property') {
+          const objects = rows(source.definition.objects);
+          hits = propertyReferences(
+            { ...source.definition, objects: [...objects, rows(model.objects)[dialog.object]] },
+            objects.length,
+            dialog.property,
+          ).filter((hit) => !hit.path.startsWith(`$.objects[${objects.length}]`));
+        }
+        return hits.map((hit) => ({ ...hit, fileId: source.fileId, fileName: source.name }));
+      });
+    return [...local, ...external];
+  };
+  const hits = collectHits(sources);
+  const blocks = (hit: ReferenceHit) =>
+    dialog.kind !== 'rename' || hit.kind === 'text' || Boolean(hit.fileId);
   const deleting = dialog.kind === 'delete' || dialog.kind === 'delete-property';
   const patch = (field: string, value: unknown) =>
     setDraft((previous) => ({ ...previous, [field]: value }));
@@ -126,12 +224,49 @@ export function ModelDialogs({
     value: label(entry.id),
     label: `${label(entry.displayName) || label(entry.id)} (${label(entry.id)})`,
   }));
-  const submit = () => {
-    if (readOnly) return;
+  const submit = async () => {
+    if (readOnly || submitting || sourceLoading || sourceError) return;
+    setSubmitting(true);
     try {
       if (fingerprint() !== originalTarget) throw new Error('目标定义已变化，请关闭弹框后重新核对');
+      if (guarded && loadSources) {
+        const fresh = await loadSources();
+        if (!mounted.current) return;
+        if (latestStamp.current !== modelStamp)
+          throw new Error('核对期间正文已变化，请重新打开操作');
+        const currentHits = collectHits(fresh);
+        setSources(fresh);
+        if (currentHits.some(blocks)) throw new Error('仍存在引用或待核对文本，请先处理命中路径');
+        if (dialog.kind === 'rename') {
+          const collection = dialog.target.split(':')[0]!;
+          if (
+            fresh.some(
+              (source) =>
+                source.fileId !== fileId &&
+                rows(source.definition[collection]).some((entry) => entry.id === draft.id),
+            )
+          )
+            throw new Error('同模块其他文件中已存在此 ID');
+        }
+        if (
+          dialog.kind === 'paste' &&
+          fresh.some(
+            (source) =>
+              source.fileId !== fileId &&
+              Object.entries({ objects, links, actions, policies }).some(([collection, entries]) =>
+                entries.some((entry) =>
+                  rows(source.definition[collection]).some((other) => other.id === entry.id),
+                ),
+              ),
+          )
+        )
+          throw new Error('粘贴 ID 与模块其他文件冲突');
+      }
       let next: object = model;
       switch (dialog.kind) {
+        case 'rename':
+          next = renameDefinition(model, dialog.target, label(draft.id));
+          break;
         case 'object':
           next = addDefinition(model, 'objects', draft);
           break;
@@ -165,7 +300,7 @@ export function ModelDialogs({
             throw new Error('请填写有效的新 ID 与名称');
           next = pasteDefinitions(
             model,
-            JSON.stringify(remapDefinitions(dialog.fragment, objects, links)),
+            JSON.stringify(remapDefinitions(dialog.fragment, objects, links, actions, policies)),
           );
           break;
         }
@@ -182,6 +317,8 @@ export function ModelDialogs({
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : '操作失败');
+    } finally {
+      if (mounted.current) setSubmitting(false);
     }
   };
   const graphOnly = dialog.kind === 'lifecycle';
@@ -192,7 +329,8 @@ export function ModelDialogs({
       width={graphOnly ? 1000 : dialog.kind === 'paste' ? 800 : 560}
       className="ontology-dialog ontology-ui"
       onCancel={onClose}
-      onOk={submit}
+      onOk={() => void submit()}
+      confirmLoading={submitting}
       okText={deleting ? '确认删除' : '确认'}
       cancelText="取消"
       keyboard
@@ -202,11 +340,29 @@ export function ModelDialogs({
       cancelButtonProps={{ 'aria-label': '取消' }}
       okButtonProps={{
         'aria-label': deleting ? '确认删除' : '确认',
-        disabled: readOnly || hits.length > 0,
+        disabled: readOnly || sourceLoading || Boolean(sourceError) || hits.some(blocks),
         danger: deleting,
       }}
       {...(graphOnly ? { footer: <Button onClick={onClose}>关闭</Button> } : {})}
     >
+      {sourceLoading && <p role="status">正在核对模块文件及引用…</p>}
+      {sourceError && (
+        <Alert
+          type="error"
+          title={sourceError}
+          action={
+            <Button size="small" onClick={() => setSourceRetry((n) => n + 1)}>
+              重试引用核对
+            </Button>
+          }
+        />
+      )}
+      {dialog.kind === 'rename' && (
+        <>
+          {input('新 ID', 'id')}
+          <p>明确的当前文件引用随 ID 一起更新；跨文件引用和文本命中须先处理。</p>
+        </>
+      )}
       {error && <Alert type="error" showIcon title={error} />}
       {'object' in dialog && (
         <p className="ontology-muted">
@@ -336,7 +492,7 @@ export function ModelDialogs({
             type="info"
             showIcon
             title="核对新 ID 与关系映射"
-            description="仅复制对象、选中的关系以及选区内部关系。外部动作、权限和评审结果不会复制；未知扩展保持原文，请人工核对。"
+            description="复制对象、关系及显式选中的动作和权限。对象复制不隐式附带动作或权限；已知引用按映射更新，未知扩展保持原文。"
           />
           {objects.map((entry, index) => (
             <div className="ontology-paste-row" key={index}>
@@ -422,6 +578,65 @@ export function ModelDialogs({
               ))}
             </div>
           ))}
+          {(
+            [
+              { key: 'actions', name: '动作', entries: actions, set: setActions },
+              { key: 'policies', name: '权限', entries: policies, set: setPolicies },
+            ] as const
+          ).map((group) =>
+            group.entries.map((entry, index) => (
+              <div className="ontology-paste-link" key={`${group.key}:${index}`}>
+                <strong>
+                  {group.name} {label(rows(dialog.fragment[group.key])[index]?.id)}
+                </strong>
+                <label className="ontology-control">
+                  <span>新 ID</span>
+                  <Input
+                    aria-label={`${group.name} ${index + 1} 新 ID`}
+                    value={label(entry.id)}
+                    onChange={(event) =>
+                      group.set((old) =>
+                        old.map((item, i) =>
+                          i === index ? { ...item, id: event.target.value } : item,
+                        ),
+                      )
+                    }
+                  />
+                </label>
+                {group.key === 'actions' && (
+                  <label className="ontology-control">
+                    <span>名称</span>
+                    <Input
+                      value={label(entry.displayName)}
+                      onChange={(event) =>
+                        group.set((old) =>
+                          old.map((item, i) =>
+                            i === index ? { ...item, displayName: event.target.value } : item,
+                          ),
+                        )
+                      }
+                    />
+                  </label>
+                )}
+                <label className="ontology-control">
+                  <span>所属对象</span>
+                  <Select
+                    value={label(entry[group.key === 'actions' ? 'target' : 'object'])}
+                    options={endpointOptions}
+                    onChange={(value) =>
+                      group.set((old) =>
+                        old.map((item, i) =>
+                          i === index
+                            ? { ...item, [group.key === 'actions' ? 'target' : 'object']: value }
+                            : item,
+                        ),
+                      )
+                    }
+                  />
+                </label>
+              </div>
+            )),
+          )}
           <Collapse
             ghost
             items={[
@@ -435,7 +650,11 @@ export function ModelDialogs({
                 label: '查看映射后的定义',
                 children: (
                   <pre>
-                    {JSON.stringify(remapDefinitions(dialog.fragment, objects, links), null, 2)}
+                    {JSON.stringify(
+                      remapDefinitions(dialog.fragment, objects, links, actions, policies),
+                      null,
+                      2,
+                    )}
                   </pre>
                 ),
               },
@@ -449,7 +668,7 @@ export function ModelDialogs({
           </Checkbox>
         </>
       )}
-      {deleting && (
+      {(deleting || dialog.kind === 'rename') && (
         <>
           <ul>
             {dialog.kind === 'delete' ? (
@@ -462,7 +681,7 @@ export function ModelDialogs({
                   </li>
                 );
               })
-            ) : (
+            ) : dialog.kind === 'delete-property' ? (
               <li>
                 {label(
                   rows(rows(model.objects)[dialog.object]?.properties)[dialog.property]
@@ -471,31 +690,37 @@ export function ModelDialogs({
                 （{label(rows(rows(model.objects)[dialog.object]?.properties)[dialog.property]?.id)}
                 ）
               </li>
-            )}
+            ) : null}
           </ul>
-          <p>
-            将删除 {dialog.kind === 'delete' ? dialog.targets.length : 1}{' '}
-            个选中定义。不会自动级联删除其他关系或规则。
-          </p>
+          {deleting && (
+            <p>
+              将删除 {dialog.kind === 'delete' ? dialog.targets.length : 1}{' '}
+              个选中定义。不会自动级联删除其他关系或规则。
+            </p>
+          )}
           {hits.length > 0 && (
             <Alert
               type="warning"
               showIcon
-              title={`存在 ${hits.length} 处引用或文本命中，请先处理`}
+              title={`存在 ${hits.length} 处引用或文本命中${dialog.kind === 'rename' ? '；明确的当前文件引用将一起更新' : '，请先处理'}`}
             />
           )}
           <ul className="ontology-reference-list">
             {hits.map((hit, i) => (
               <li key={i}>
                 <strong>{hit.kind === 'reference' ? '明确引用' : '文本命中 · 需人工核对'}</strong>
-                <code>{hit.path}</code>
+                <code>
+                  {hit.fileName ? `${hit.fileName} · ` : ''}
+                  {hit.path}
+                </code>
                 <pre>{hit.value}</pre>
                 <Button
                   aria-label="定位"
                   size="small"
                   onClick={() => {
                     onClose();
-                    onReveal(hit.target ?? 'json');
+                    if (hit.fileId) onRevealExternal?.(hit.fileId, hit.target);
+                    else onReveal(hit.target ?? 'json');
                   }}
                 >
                   定位

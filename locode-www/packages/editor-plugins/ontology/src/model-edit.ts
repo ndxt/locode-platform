@@ -60,7 +60,7 @@ export function addDefinition(
 export function searchModel(model: ModelEntry, query: string) {
   const needle = query.trim().toLocaleLowerCase();
   if (!needle) return [];
-  return rows(model.objects).flatMap((object, index) => {
+  const objects = rows(model.objects).flatMap((object, index) => {
     const name = label(object.displayName) || label(object.id);
     const matches = (entry: ModelEntry) =>
       `${label(entry.id)} ${label(entry.displayName)}`.toLocaleLowerCase().includes(needle);
@@ -79,6 +79,23 @@ export function searchModel(model: ModelEntry, query: string) {
       ),
     ];
   });
+  return [
+    ...objects,
+    ...(['actions', 'policies', 'links'] as const).flatMap((collection) =>
+      rows(model[collection]).flatMap((entry, index) =>
+        `${label(entry.id)} ${label(entry.displayName)}`.toLocaleLowerCase().includes(needle)
+          ? [
+              {
+                target: `${collection}:${index}`,
+                label: label(entry.displayName) || label(entry.id),
+                kind:
+                  collection === 'actions' ? '动作' : collection === 'policies' ? '权限' : '关系',
+              },
+            ]
+          : [],
+      ),
+    ),
+  ];
 }
 
 export function propertyPrecisionError(property: ModelEntry) {

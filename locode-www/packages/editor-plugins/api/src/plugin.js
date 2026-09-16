@@ -8,6 +8,7 @@ export function collectPluginContributes(plugins) {
   const fileContextPanels = [];
   const sidebarTabs = [];
   const inspectorTabs = [];
+  const bottomPanelTabs = [];
   const auxiliaryPanels = [];
   const workbenchViews = [];
   const canvasRenderers = [];
@@ -27,6 +28,7 @@ export function collectPluginContributes(plugins) {
     fileContextPanels.push(...(contributes.fileContextPanels ?? []));
     sidebarTabs.push(...(contributes.sidebarTabs ?? []));
     inspectorTabs.push(...(contributes.inspectorTabs ?? []));
+    bottomPanelTabs.push(...(contributes.bottomPanelTabs ?? []));
     auxiliaryPanels.push(...(contributes.auxiliaryPanels ?? []));
     workbenchViews.push(...(contributes.workbenchViews ?? []));
     canvasRenderers.push(...(contributes.canvasRenderers ?? []));
@@ -43,6 +45,7 @@ export function collectPluginContributes(plugins) {
     fileContextPanels: mergeContributions([], fileContextPanels),
     sidebarTabs: mergeContributions([], sidebarTabs),
     inspectorTabs: mergeContributions([], inspectorTabs),
+    bottomPanelTabs: mergeContributions([], bottomPanelTabs),
     auxiliaryPanels: mergeContributions([], auxiliaryPanels),
     workbenchViews: mergeContributions([], workbenchViews),
     canvasRenderers: mergeContributions([], canvasRenderers),

@@ -9,6 +9,7 @@ import {
   mergeContributions,
   type ActivityBarItemContribution,
   type InspectorTabContribution,
+  type BottomPanelTabContribution,
   type PrimaryPanelContribution,
   type SidebarTabContribution,
   type WorkbenchViewContribution,
@@ -49,6 +50,7 @@ export interface PluginContributes {
   fileContextPanels?: FileContextPanelContribution[];
   sidebarTabs?: SidebarTabContribution[];
   inspectorTabs?: InspectorTabContribution[];
+  bottomPanelTabs?: BottomPanelTabContribution[];
   auxiliaryPanels?: AuxiliaryPanelContribution[];
   workbenchViews?: WorkbenchViewContribution[];
   canvasRenderers?: CanvasRendererContribution[];
@@ -74,6 +76,7 @@ export interface ResolvedPluginContributes {
   fileContextPanels: FileContextPanelContribution[];
   sidebarTabs: SidebarTabContribution[];
   inspectorTabs: InspectorTabContribution[];
+  bottomPanelTabs: BottomPanelTabContribution[];
   auxiliaryPanels: AuxiliaryPanelContribution[];
   workbenchViews: WorkbenchViewContribution[];
   canvasRenderers: CanvasRendererContribution[];
@@ -97,6 +100,7 @@ export function collectPluginContributes(
   const fileContextPanels: FileContextPanelContribution[] = [];
   const sidebarTabs: SidebarTabContribution[] = [];
   const inspectorTabs: InspectorTabContribution[] = [];
+  const bottomPanelTabs: BottomPanelTabContribution[] = [];
   const auxiliaryPanels: AuxiliaryPanelContribution[] = [];
   const workbenchViews: WorkbenchViewContribution[] = [];
   const canvasRenderers: CanvasRendererContribution[] = [];
@@ -117,6 +121,7 @@ export function collectPluginContributes(
     fileContextPanels.push(...(contributes.fileContextPanels ?? []));
     sidebarTabs.push(...(contributes.sidebarTabs ?? []));
     inspectorTabs.push(...(contributes.inspectorTabs ?? []));
+    bottomPanelTabs.push(...(contributes.bottomPanelTabs ?? []));
     auxiliaryPanels.push(...(contributes.auxiliaryPanels ?? []));
     workbenchViews.push(...(contributes.workbenchViews ?? []));
     canvasRenderers.push(...(contributes.canvasRenderers ?? []));
@@ -134,6 +139,7 @@ export function collectPluginContributes(
     fileContextPanels: mergeContributions([], fileContextPanels),
     sidebarTabs: mergeContributions([], sidebarTabs),
     inspectorTabs: [...inspectorTabs].sort((left, right) => (left.order ?? 0) - (right.order ?? 0)),
+    bottomPanelTabs: mergeContributions([], bottomPanelTabs),
     auxiliaryPanels: mergeContributions([], auxiliaryPanels),
     workbenchViews: mergeContributions([], workbenchViews),
     canvasRenderers: mergeContributions([], canvasRenderers),

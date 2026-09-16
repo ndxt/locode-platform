@@ -9,9 +9,13 @@ describe('ontology studio plugin', () => {
     'checks the host acknowledgement of remote refresh: %j',
     async (result) => {
       const execute = vi.fn(async () => result);
-      const renderer = createOntologyStudioPlugin().contributes!.canvasRenderers![0]!;
+      const plugin = createOntologyStudioPlugin();
+      const renderer = plugin.contributes!.canvasRenderers![0]!;
       render(
         <>
+          {plugin.contributes!.bottomPanelTabs![1]!.render({
+            file: { id: 'model', type: 'ontology' },
+          })}
           {renderer.render({
             file: { id: 'model', isDirty: false },
             content: {

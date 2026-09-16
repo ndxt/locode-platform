@@ -1,6 +1,6 @@
 import type React from 'react';
 
-export type OntologyLayer = 'objects' | 'actions' | 'policies';
+export type OntologyLayer = 'all' | 'objects' | 'actions' | 'policies';
 export type OntologyViewport = { x: number; y: number; zoom: number };
 export type OntologyPositions = Record<string, { x: number; y: number }>;
 export interface OntologyViewState {
@@ -17,7 +17,7 @@ export interface OntologyViewState {
 }
 const initial = (): OntologyViewState => ({
   view: 'graph',
-  layer: 'objects',
+  layer: 'all',
   selected: [],
   selectedByLayer: {},
   search: '',
@@ -36,7 +36,56 @@ export class OntologySessionStore {
   private inspectors = new Map<string, React.ReactNode>();
   private listeners = new Set<() => void>();
   private inspectorListeners = new Set<() => void>();
+  private panels = new Map<
+    string,
+    {
+      fields?: React.ReactNode;
+      review?: React.ReactNode;
+      count?: number | undefined;
+      status?: string | undefined;
+    }
+  >();
+  private badgeListeners = new Set<() => void>();
+  subscribeBadges = (listener: () => void) => {
+    this.badgeListeners.add(listener);
+    return () => {
+      this.badgeListeners.delete(listener);
+    };
+  };
+  private edits = new Map<string, () => void>();
   private active = true;
+  getPanel = (key: string, tab: 'fields' | 'review') => this.panels.get(key)?.[tab] ?? null;
+  getReviewCount = (key: string) => this.panels.get(key)?.count;
+  getReviewStatus = (key: string) => this.panels.get(key)?.status;
+  setPanel(
+    key: string,
+    tab: 'fields' | 'review',
+    content: React.ReactNode,
+    count?: number,
+    status?: string,
+  ) {
+    const previous = this.panels.get(key);
+    this.panels.set(key, {
+      ...this.panels.get(key),
+      [tab]: content,
+      ...(tab === 'review' ? { count, status } : {}),
+    });
+    if (tab === 'review' && (previous?.count !== count || previous?.status !== status))
+      this.badgeListeners.forEach((listener) => listener());
+    this.inspectorListeners.forEach((listener) => listener());
+  }
+  registerEdit(key: string, commit: () => void) {
+    this.edits.set(key, commit);
+    return () => {
+      if (this.edits.get(key) === commit) this.edits.delete(key);
+    };
+  }
+  commitEdit = (key: string) => this.edits.get(key)?.();
+  clearPanels(key: string) {
+    this.panels.delete(key);
+    this.edits.delete(key);
+    this.inspectorListeners.forEach((listener) => listener());
+  }
   constructor(private readonly getOpenFileIds?: () => ReadonlySet<string>) {}
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
@@ -91,6 +140,8 @@ export class OntologySessionStore {
       if (!open.has(key)) {
         this.entries.delete(key);
         this.inspectors.delete(key);
+        this.panels.delete(key);
+        this.edits.delete(key);
       }
     this.inspectorListeners.forEach((listener) => listener());
   }
@@ -103,6 +154,8 @@ export class OntologySessionStore {
       this.active = false;
       this.entries.clear();
       this.inspectors.clear();
+      this.panels.clear();
+      this.edits.clear();
     };
   }
 }

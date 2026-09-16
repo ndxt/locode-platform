@@ -1,8 +1,9 @@
 import { Button, Input } from 'antd';
 import { ChevronDown, ChevronRight, ShieldCheck, LoaderCircle } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PluginBackendService } from '@shenbi/editor-plugin-api';
 import { diagnosticTarget, diagnosticAttribution } from './diagnostic-target';
+import { diagnosticSource, type ModelSource } from './model-sources';
 import { record } from './model-graph';
 
 type Json = Record<string, unknown>;
@@ -18,6 +19,7 @@ interface Checkpoint {
   revisions: Json;
   definition: Json;
   diagnostics: Diagnostic[];
+  sources?: ModelSource[] | undefined;
 }
 // JSON key order is not a document change; arrays (including model element order) remain ordered.
 function canonical(value: unknown): string {
@@ -58,6 +60,9 @@ export function ModelReview({
   onBusy,
   onReveal,
   onRefresh,
+  onRender,
+  loadSources,
+  onRevealExternal,
 }: {
   content?: object | string | undefined;
   fileId?: string | undefined;
@@ -67,10 +72,13 @@ export function ModelReview({
   onBusy: (busy: boolean) => void;
   onReveal?: ((target: string) => void) | undefined;
   onRefresh?: (() => Promise<void>) | undefined;
+  loadSources?: (() => Promise<ModelSource[]>) | undefined;
+  onRevealExternal?: ((fileId: string, target?: string) => void) | undefined;
+  onRender?: (view: React.ReactNode, count?: number, status?: string) => void;
 }) {
   const [checkpoint, setCheckpoint] = useState<Checkpoint>();
   const [pending, setPending] = useState(false);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(Boolean(onRender));
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState<Json>();
   const [comment, setComment] = useState('');
@@ -239,6 +247,8 @@ export function ModelReview({
         definition.ontologyId !== current.ontologyId
       )
         throw new Error('后台草稿作用域或模型身份与当前文件不一致');
+      const sources = loadSources ? await loadSources() : undefined;
+      if (!active()) return;
       const diagnostics = await backend.request<unknown>(`${base}/validate/${suffix}`, {
         method: 'POST',
       });
@@ -274,6 +284,7 @@ export function ModelReview({
         revisions: after,
         definition,
         diagnostics: diagnostics as Diagnostic[],
+        sources,
       });
     } catch (cause) {
       if (active()) {
@@ -311,8 +322,18 @@ export function ModelReview({
         : checkpoint?.diagnostics.some((item) => item.severity === 'error')
           ? '请先处理错误并重新校验'
           : '');
-  return (
-    <section className="ontology-review" aria-label="模型诊断与评审">
+  const attribution = (path: string) => {
+    const source = checkpoint?.sources
+      ? diagnosticSource(path, checkpoint.definition, checkpoint.sources)
+      : undefined;
+    return source
+      ? `${source.source.fileId === fileId ? '当前文件' : source.source.name} · ${source.source.group ? `分组：${source.source.group}` : '默认模型文件'}`
+      : checkpoint && current
+        ? diagnosticAttribution(path, checkpoint.definition, current)
+        : '归属待核对';
+  };
+  const view = (
+    <section className="ontology-review ontology-ui" aria-label="模型诊断与评审">
       <div className="ontology-review__bar">
         <Button
           type="text"
@@ -374,16 +395,27 @@ export function ModelReview({
                       {item.severity} · {item.code}
                     </strong>{' '}
                     <code>{item.path}</code>：{item.message}
-                    <span className="ontology-muted">
-                      {' '}
-                      · {diagnosticAttribution(item.path, checkpoint.definition, current!)}
-                    </span>
+                    <span className="ontology-muted"> · {attribution(item.path)}</span>
                     {onReveal && (
                       <Button
                         size="small"
                         aria-label="定位"
                         disabled={pending}
                         onClick={() => {
+                          const source = checkpoint.sources
+                            ? diagnosticSource(item.path, checkpoint.definition, checkpoint.sources)
+                            : undefined;
+                          if (source && source.source.fileId !== fileId && onRevealExternal) {
+                            onRevealExternal(
+                              source.source.fileId,
+                              diagnosticTarget(
+                                item.path,
+                                checkpoint.definition,
+                                source.source.definition,
+                              ) ?? source.target,
+                            );
+                            return;
+                          }
                           const target = diagnosticTarget(
                             item.path,
                             checkpoint.definition,
@@ -394,7 +426,7 @@ export function ModelReview({
                             onReveal(target);
                           } else
                             setMessage(
-                              `${diagnosticAttribution(item.path, checkpoint.definition, current!)}。路径：${item.path}；请按完整合并草稿核对，未跳转到其他文件。`,
+                              `${attribution(item.path)}。路径：${item.path}；请按完整合并草稿核对，未跳转到其他文件。`,
                             );
                         }}
                       >
@@ -464,4 +496,12 @@ export function ModelReview({
       )}
     </section>
   );
+  useLayoutEffect(() => {
+    onRender?.(
+      view,
+      fresh ? checkpoint.diagnostics.length : undefined,
+      pending ? '处理中' : receipt ? '已评审' : fresh ? '已校验' : '未校验',
+    );
+  });
+  return onRender ? null : view;
 }

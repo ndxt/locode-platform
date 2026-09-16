@@ -25,7 +25,7 @@ export function readOntologyLayout(value: unknown) {
   });
   const viewports: OntologyViewState['viewports'] = {};
   if (record(value.viewports))
-    for (const layer of ['objects', 'actions', 'policies'] as const) {
+    for (const layer of ['all', 'objects', 'actions', 'policies'] as const) {
       const viewport = value.viewports[layer];
       if (
         record(viewport) &&
@@ -36,6 +36,7 @@ export function readOntologyLayout(value: unknown) {
       )
         viewports[layer] = viewport as OntologyViewport;
     }
+  if (!viewports.all && viewports.objects) viewports.all = viewports.objects;
   return { positions, viewports };
 }
 

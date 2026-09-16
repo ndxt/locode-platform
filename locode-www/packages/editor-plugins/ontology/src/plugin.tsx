@@ -7,22 +7,31 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { Alert, Button } from 'antd';
-import { ArrowLeft, SlidersHorizontal } from 'lucide-react';
+import { Alert, Button, Empty } from 'antd';
+import { ArrowLeft, SlidersHorizontal, TableProperties, ShieldCheck } from 'lucide-react';
 import {
   defineEditorPlugin,
   getPluginStorageAccess,
   type EditorPluginManifest,
+  type BottomPanelTabRenderContext,
   type CanvasRendererRenderContext,
 } from '@shenbi/editor-plugin-api';
 import { useJsonDocumentSession } from '@shenbi/editor-ui/json-document-editor';
 import { ModelReview } from './ModelReview';
 import { ModelGraph } from './ModelGraph';
+import { useModelLayout } from './useModelLayout';
 import { ModelInspector } from './ModelInspector';
 import { ModelDialogs, type ModelDialog } from './ModelDialogs';
 import { PropertyDrawer } from './PropertyDrawer';
 import { OntologySessionStore } from './session-store';
-import { record } from './model-graph';
+import { label, record, rows } from './model-graph';
+import {
+  createModelDraft,
+  positionKey,
+  vacantPosition,
+  type CreationRequest,
+} from './model-creation';
+import { loadModelSources } from './model-sources';
 import './ontology.css';
 
 export function ModelEditor({
@@ -40,6 +49,16 @@ export function ModelEditor({
   const dialogTrigger = useRef<HTMLElement | null>(null);
   const session = useMemo(() => store.acquire(fileId), [store, fileId]);
   const state = useSyncExternalStore(store.subscribe, session.get);
+  const backend = environment?.pluginContext?.backend;
+  const layout = useModelLayout(
+    session,
+    environment?.pluginContext
+      ? getPluginStorageAccess(environment.pluginContext).persistence
+      : undefined,
+    backend?.topUnit && backend.applicationId && backend.userCode
+      ? JSON.stringify([backend.topUnit, backend.applicationId, backend.userCode, file.id])
+      : undefined,
+  );
   const readOnlyReason = surface.readOnly
     ? '当前模型只读'
     : busy
@@ -47,6 +66,9 @@ export function ModelEditor({
       : undefined;
   const doc = useJsonDocumentSession({ content, document, readOnlyReason });
   const model = record(doc.parsed) ? doc.parsed : undefined;
+  const requestBottomPanel = canvasHost?.interaction?.requestBottomPanelTab;
+  const [creationError, setCreationError] = useState('');
+  const fieldCommit = useRef<(() => void) | undefined>(undefined);
   const requestInspector = canvasHost?.interaction?.requestInspectorTab;
   const onInspector = useCallback(
     () => requestInspector?.('ontology-properties', { minCanvasWidth: 600 }),
@@ -62,8 +84,6 @@ export function ModelEditor({
       }
       session.update((previous) => ({
         view: 'graph',
-        layer:
-          collection === 'actions' ? 'actions' : collection === 'policies' ? 'policies' : 'objects',
         selected: [`${collection}:${index}`],
         selectedByLayer: { ...previous.selectedByLayer, [previous.layer]: previous.selected },
         ...(child === 'properties'
@@ -77,8 +97,9 @@ export function ModelEditor({
         reveal: { target, sequence: (previous.reveal?.sequence ?? 0) + 1 },
       }));
       onInspector();
+      if (child === 'properties') requestBottomPanel?.('ontology-fields');
     },
-    [doc.commitEdit, session, onInspector],
+    [doc.commitEdit, session, onInspector, requestBottomPanel],
   );
   const onJSON = useCallback(() => {
     doc.commitEdit();
@@ -102,20 +123,116 @@ export function ModelEditor({
       doc.commitEdit();
       session.update({
         view: 'graph',
-        layer: 'objects',
         selected: [`objects:${object}`],
         drawer: { object },
       });
       onInspector();
+      requestBottomPanel?.('ontology-fields');
     },
-    [doc.commitEdit, session, onInspector],
+    [doc.commitEdit, session, onInspector, requestBottomPanel],
   );
-  const drawerHeight = useCallback(
-    (height: number) => {
-      if (session.get().drawerHeight !== height) session.update({ drawerHeight: height });
+  const onCreate = useCallback(
+    (request: CreationRequest) => {
+      if (!model || doc.readOnly) return;
+      try {
+        fieldCommit.current?.();
+        doc.commitEdit();
+        const result = createModelDraft(model, request);
+        onChange(result.model);
+        const positions = { ...session.get().positions };
+        const owner =
+          request.object === undefined ? undefined : rows(model.objects)[request.object];
+        const ownerPosition = owner
+          ? (positions[`objects:${label(owner.id)}`] ?? positions[label(owner.id)])
+          : undefined;
+        let nextPosition =
+          request.position ??
+          (ownerPosition ? { x: ownerPosition.x + 360, y: ownerPosition.y } : { x: 0, y: 0 });
+        for (const target of result.added) {
+          if (target.startsWith('links:') || target.includes(':properties:')) continue;
+          nextPosition = vacantPosition(nextPosition, Object.values(positions));
+          positions[positionKey(result.model, target)] = nextPosition;
+        }
+        layout.changed({ positions });
+        onReveal(result.target);
+        if (request.kind === 'field') requestBottomPanel?.('ontology-fields');
+        else
+          requestAnimationFrame(() =>
+            window.document
+              .querySelector<HTMLInputElement>('.ontology-inspector [data-primary-input]')
+              ?.focus(),
+          );
+        setCreationError('');
+      } catch (cause) {
+        setCreationError(cause instanceof Error ? cause.message : '创建失败');
+      }
     },
-    [session],
+    [
+      model,
+      doc.readOnly,
+      doc.commitEdit,
+      onChange,
+      session,
+      onReveal,
+      requestBottomPanel,
+      layout.changed,
+    ],
   );
+  const registerFieldCommit = useCallback((commit: () => void) => {
+    fieldCommit.current = commit;
+    return () => {
+      if (fieldCommit.current === commit) fieldCommit.current = undefined;
+    };
+  }, []);
+  useLayoutEffect(
+    () =>
+      store.registerEdit(fileId, () => {
+        fieldCommit.current?.();
+        doc.commitEdit();
+      }),
+    [store, fileId, doc.commitEdit],
+  );
+  const renderReview = useCallback(
+    (view: React.ReactNode, count?: number, status?: string) =>
+      store.setPanel(fileId, 'review', view, count, status),
+    [store, fileId],
+  );
+  useLayoutEffect(() => {
+    const selectedObject = state.selected.find((target) => target.startsWith('objects:'));
+    const objectIndex = selectedObject ? Number(selectedObject.split(':')[1]) : undefined;
+    store.setPanel(
+      fileId,
+      'fields',
+      model && objectIndex !== undefined ? (
+        <PropertyDrawer
+          model={model}
+          objectIndex={objectIndex}
+          propertyIndex={state.drawer?.object === objectIndex ? state.drawer?.property : undefined}
+          readOnly={doc.readOnly}
+          onChange={onChange}
+          onDialog={openDialog}
+          onAdd={() => onCreate({ kind: 'field', object: objectIndex })}
+          registerCommit={registerFieldCommit}
+        />
+      ) : (
+        <div className="ontology-panel-empty">
+          <Empty description="选择对象后编辑字段" />
+        </div>
+      ),
+    );
+  }, [
+    store,
+    fileId,
+    model,
+    state.drawer,
+    state.selected,
+    doc.readOnly,
+    onChange,
+    openDialog,
+    onCreate,
+    registerFieldCommit,
+  ]);
+  useEffect(() => () => store.clearPanels(fileId), [store, fileId]);
   useEffect(() => {
     onInspector();
   }, [onInspector]);
@@ -128,6 +245,8 @@ export function ModelEditor({
           selected={state.selected[0]}
           readOnly={doc.readOnly}
           onChange={onChange}
+          onCreate={onCreate}
+          commands={environment?.pluginContext?.commands}
           onEditFields={editFields}
           onDialog={openDialog}
           onReveal={onReveal}
@@ -149,13 +268,51 @@ export function ModelEditor({
     doc.commitEdit,
     onChange,
     editFields,
+    onCreate,
+    environment?.pluginContext?.commands,
     openDialog,
     onReveal,
     onJSON,
   ]);
   useEffect(() => () => store.setInspector(fileId, null), [store, fileId]);
+  const loadSources = useCallback(() => {
+    if (!model) throw new Error('请先修正模型 JSON');
+    return loadModelSources(environment?.pluginContext, fileId, model);
+  }, [environment?.pluginContext, fileId, model]);
+  const onRevealExternal = useCallback(
+    async (targetFile: string, target?: string) => {
+      if (!environment?.pluginContext?.commands?.execute) {
+        setCreationError(`当前宿主不支持打开文件：${targetFile}`);
+        return;
+      }
+      try {
+        await environment.pluginContext.commands.execute('file.openSchema', { fileId: targetFile });
+      } catch (cause) {
+        setCreationError(`文件定位失败：${cause instanceof Error ? cause.message : targetFile}`);
+        return;
+      }
+      const next = store.acquire(targetFile);
+      next.update({
+        view: target && !target.startsWith('json') ? 'graph' : 'json',
+        ...(target
+          ? {
+              selected: [target.split(':').slice(0, 2).join(':')],
+              reveal: { target, sequence: (next.get().reveal?.sequence ?? 0) + 1 },
+              ...(target.includes(':properties:')
+                ? {
+                    drawer: {
+                      object: Number(target.split(':')[1]),
+                      property: Number(target.split(':')[3]),
+                    },
+                  }
+                : {}),
+            }
+          : {}),
+      });
+    },
+    [environment?.pluginContext, store],
+  );
   const commands = environment?.pluginContext?.commands;
-  const backend = environment?.pluginContext?.backend;
   const refresh = useCallback(async () => {
     doc.commitEdit();
     const result = await commands?.execute?.('workspace.refreshRemote');
@@ -169,6 +326,15 @@ export function ModelEditor({
   }, [commands, doc.commitEdit]);
   return (
     <div className="ontology-editor ontology-ui">
+      {creationError && (
+        <Alert
+          type="error"
+          showIcon
+          title={creationError}
+          closable
+          onClose={() => setCreationError('')}
+        />
+      )}
       {doc.error && <Alert type="error" showIcon title={`JSON 格式错误：${doc.error}`} />}
       {state.view === 'graph' && model ? (
         <div className="ontology-workspace">
@@ -177,42 +343,13 @@ export function ModelEditor({
             state={state}
             session={session}
             readOnly={doc.readOnly}
+            onCreate={onCreate}
             onReveal={onReveal}
             onDialog={openDialog}
             onInspector={onInspector}
             onJSON={onJSON}
-            persistence={
-              environment?.pluginContext
-                ? getPluginStorageAccess(environment.pluginContext).persistence
-                : undefined
-            }
-            layoutKey={
-              backend?.topUnit && backend.applicationId && backend.userCode
-                ? JSON.stringify([
-                    backend.topUnit,
-                    backend.applicationId,
-                    backend.userCode,
-                    file.id,
-                  ])
-                : undefined
-            }
+            layout={layout}
           />
-          {state.drawer && state.layer === 'objects' && (
-            <PropertyDrawer
-              model={model}
-              objectIndex={state.drawer.object}
-              propertyIndex={state.drawer.property}
-              height={state.drawerHeight}
-              readOnly={doc.readOnly}
-              onChange={onChange}
-              onHeightChange={drawerHeight}
-              onDialog={openDialog}
-              onClose={() => {
-                doc.commitEdit();
-                session.update({ drawer: undefined });
-              }}
-            />
-          )}
         </div>
       ) : (
         <div className="ontology-json">
@@ -246,6 +383,11 @@ export function ModelEditor({
         </div>
       )}
       <ModelReview
+        onRender={renderReview}
+        loadSources={loadSources}
+        onRevealExternal={(targetFile, target) => {
+          void onRevealExternal(targetFile, target);
+        }}
         content={doc.source}
         fileId={file.id}
         isDirty={file.isDirty}
@@ -257,12 +399,35 @@ export function ModelEditor({
       />
       {dialog && model && (
         <ModelDialogs
+          key={JSON.stringify(dialog)}
           dialog={dialog}
+          fileId={fileId}
+          loadSources={loadSources}
+          onRevealExternal={(targetFile, target) => {
+            void onRevealExternal(targetFile, target);
+          }}
           model={model}
           readOnly={doc.readOnly}
           onChange={(value) => {
             doc.commitEdit();
             onChange(value);
+            if (dialog.kind === 'rename' && record(value)) {
+              const oldKey = positionKey(model, dialog.target);
+              const newKey = positionKey(value, dialog.target);
+              const positions = { ...session.get().positions };
+              const oldId = label(
+                rows(model[dialog.target.split(':')[0]!])[Number(dialog.target.split(':')[1])]?.id,
+              );
+              const oldPosition =
+                positions[oldKey] ??
+                (dialog.target.startsWith('objects:') ? positions[oldId] : undefined);
+              if (oldPosition) {
+                positions[newKey] = oldPosition;
+                delete positions[oldKey];
+                delete positions[oldId];
+                layout.changed({ positions });
+              }
+            }
             if (dialog.kind === 'delete') session.update({ selected: [], drawer: undefined });
             if (dialog.kind === 'delete-property')
               session.update({ drawer: { object: dialog.object } });
@@ -280,6 +445,17 @@ export function ModelEditor({
     </div>
   );
 }
+function OntologyBottom({
+  store,
+  fileId,
+  tab,
+}: {
+  store: OntologySessionStore;
+  fileId: string;
+  tab: 'fields' | 'review';
+}) {
+  return useSyncExternalStore(store.subscribeInspector, () => store.getPanel(fileId, tab));
+}
 function OntologyInspector({ store, fileId }: { store: OntologySessionStore; fileId: string }) {
   return useSyncExternalStore(store.subscribeInspector, () => store.getInspector(fileId));
 }
@@ -291,6 +467,25 @@ export function createOntologyStudioPlugin(
     name: 'Ontology Model',
     version: '0.1.0',
     contributes: {
+      bottomPanelTabs: [
+        ...(['fields', 'review'] as const).map((tab) => ({
+          id: `ontology-${tab}`,
+          label: tab === 'fields' ? '字段' : '模型校验与评审',
+          icon: tab === 'fields' ? TableProperties : ShieldCheck,
+          order: tab === 'fields' ? 10 : 20,
+          fileTypes: ['ontology'],
+          subscribe: store.subscribeBadges,
+          statusText: ({ file }: BottomPanelTabRenderContext) =>
+            tab === 'review' && file?.id ? store.getReviewStatus(file.id) : undefined,
+          badgeCount: ({ file }: BottomPanelTabRenderContext) =>
+            tab === 'review' && file?.id ? store.getReviewCount(file.id) : undefined,
+          onDeactivate: ({ file }: BottomPanelTabRenderContext) => {
+            if (file?.id) store.commitEdit(file.id);
+          },
+          render: ({ file }: BottomPanelTabRenderContext) =>
+            file ? <OntologyBottom store={store} fileId={file.id ?? 'untitled'} tab={tab} /> : null,
+        })),
+      ],
       inspectorTabs: [
         {
           id: 'ontology-properties',

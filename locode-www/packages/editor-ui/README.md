@@ -122,3 +122,9 @@ JSON 文档编辑原语通过 `@shenbi/editor-ui/json-document-editor` 导出，
 `@shenbi/editor-ui/editor-drawer` 导出无业务逻辑的 `EditorDrawer` 和高度兼容函数。ER 与本体论共用标题、标签、关闭、指针/键盘调高框架；领域行编辑、远端数据、保存仍由插件负责。所有样式限定在抽屉类名下。
 
 Inspector 请求可携带 `minCanvasWidth`。`useInspectorSpacePolicy` 计算当前容器减去侧栏/Inspector/停靠辅助栏后的宽度，临时隐藏辅助栏并保留已挂载会话；用户恢复优先、浮动栏不参与。该策略不写布局偏好，文件/属性栏退出或空间充足后还原。
+
+## 宿主底部 Panel 扩展
+
+宿主将插件的 `bottomPanelTabs` 与 Console 内置标签统一展示，通过 renderer 的 `requestBottomPanelTab(id)` 打开并激活。显示、高度、最大化和关闭归宿主；活动标签按工作区和打开文件保留，不支持的文件回退内置标签，关闭文件释放。切换、收起和离开文件前调用标签的 `onDeactivate`，用于提交单元格输入。
+
+领域正文、历史与异步控制器继续由 renderer 持有，底部标签只呈现领域视图。标签 `subscribe` 应仅通知标签可见性/徽标变化，内容订阅留在标签自身，避免内容更新反复触发宿主布局。最大化层级低于 Ant Design 弹框，底部高度可鼠标拖动或聚焦分隔线后使用上下键调整。本体论已迁入，ER 抽屉保持现有边界。

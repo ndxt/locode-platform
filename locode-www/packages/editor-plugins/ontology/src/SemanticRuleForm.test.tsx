@@ -20,6 +20,7 @@ describe('semantic rule write protection', () => {
         onChange={onChange}
       />,
     );
+    fireEvent.click(screen.getByText('前置条件 · 1'));
     fireEvent.change(screen.getByLabelText('前置条件 1'), { target: { value: 'b' } });
     expect(onChange).toHaveBeenCalledWith({
       actions: [{ ...action, preconditions: [{ ...action.preconditions[0], expression: 'b' }] }],

@@ -1,9 +1,14 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Alert, Button, Checkbox } from 'antd';
 import { Plus, Settings2, TableProperties, Trash2 } from 'lucide-react';
-import { DataGrid, renderTextEditor, type Column, type DataGridHandle } from 'react-data-grid';
+import {
+  DataGrid,
+  renderTextEditor,
+  type Column,
+  type DataGridHandle,
+  type RenderEditCellProps,
+} from 'react-data-grid';
 import 'react-data-grid/lib/styles.css';
-import { EditorDrawer } from '@shenbi/editor-ui/editor-drawer';
 import { label, record, rows, type ModelEntry } from './model-graph';
 import { patchEntry, propertyTypes, propertyPrecisionError } from './model-edit';
 import type { ModelDialog } from './ModelDialogs';
@@ -14,24 +19,24 @@ export function PropertyDrawer({
   model,
   objectIndex,
   propertyIndex,
-  height,
   readOnly,
   onChange,
-  onClose,
-  onHeightChange,
   onDialog,
+  onAdd,
+  registerCommit,
 }: {
   model: ModelEntry;
   objectIndex: number;
   propertyIndex?: number | undefined;
-  height: number;
   readOnly: boolean;
   onChange: (model: object) => void;
-  onClose: () => void;
-  onHeightChange: (height: number) => void;
   onDialog: (dialog: ModelDialog) => void;
+  onAdd: () => void;
+  registerCommit: (commit: () => void) => () => void;
 }) {
   const grid = useRef<DataGridHandle>(null);
+  const pending = useRef<(() => void) | undefined>(undefined);
+  useLayoutEffect(() => registerCommit(() => pending.current?.()), [registerCommit]);
   const object = rows(model.objects)[objectIndex];
   const properties = useMemo<PropertyRow[]>(
     () => rows(object?.properties).map((item, index) => ({ ...item, [rowIndex]: index })),
@@ -197,31 +202,17 @@ export function PropertyDrawer({
     },
   ];
   return (
-    <EditorDrawer
-      className="ontology-property-drawer"
-      title={
-        <>
-          <TableProperties size={16} />
-          {label(object.displayName) || label(object.id)}
-          <span className="ontology-muted">{label(object.id)}</span>
-        </>
-      }
-      initialHeight={height}
-      onHeightChange={onHeightChange}
-      onClose={onClose}
-      tabs={[{ id: 'properties', label: `属性结构 · ${properties.length}` }]}
-      activeTab="properties"
-      actions={
-        <Button
-          size="small"
-          disabled={readOnly}
-          icon={<Plus size={14} />}
-          onClick={() => onDialog({ kind: 'property', object: objectIndex })}
-        >
-          新增属性
+    <section className="ontology-fields-panel ontology-ui" aria-label="字段编辑面板">
+      <div className="ontology-fields-heading">
+        <TableProperties size={16} />
+        <strong>{label(object.displayName) || label(object.id)}</strong>
+        <span className="ontology-muted">
+          {label(object.id)} · {properties.length} 个字段
+        </span>
+        <Button size="small" disabled={readOnly} icon={<Plus size={14} />} onClick={onAdd}>
+          新增字段
         </Button>
-      }
-    >
+      </div>
       {object.properties !== undefined &&
       (!Array.isArray(object.properties) || !object.properties.every(record)) ? (
         <p role="alert">属性格式不正确，请在高级 JSON 中修正；原文已保留。</p>
@@ -230,7 +221,18 @@ export function PropertyDrawer({
           ref={grid}
           className="ontology-field-grid"
           aria-label="对象字段"
-          columns={columns}
+          columns={columns.map((column) =>
+            !column.renderEditCell
+              ? column
+              : {
+                  ...column,
+                  renderEditCell: (props: RenderEditCellProps<PropertyRow>) => (
+                    <CellCommitBridge commit={() => props.onClose(true)} pending={pending}>
+                      {column.renderEditCell!(props)}
+                    </CellCommitBridge>
+                  ),
+                },
+          )}
           rows={properties}
           rowKeyGetter={(row) => row[rowIndex]}
           rowHeight={32}
@@ -264,6 +266,16 @@ export function PropertyDrawer({
           }
         />
       )}
+      {!readOnly && (
+        <Button
+          type="text"
+          className="ontology-add-field"
+          icon={<Plus size={13} />}
+          onClick={onAdd}
+        >
+          {properties.length ? '继续新增字段' : '添加第一个字段'}
+        </Button>
+      )}
       {properties.some((property) => propertyPrecisionError(property)) && (
         <Alert
           type="warning"
@@ -279,6 +291,24 @@ export function PropertyDrawer({
         {readOnly ? '当前模型只读' : '单击单元格编辑，Enter 确认，Esc 取消；修改随文件一起保存。'}
         <span>主键与必填分别维护</span>
       </div>
-    </EditorDrawer>
+    </section>
   );
+}
+
+function CellCommitBridge({
+  commit,
+  pending,
+  children,
+}: {
+  commit: () => void;
+  pending: React.RefObject<(() => void) | undefined>;
+  children: React.ReactNode;
+}) {
+  useLayoutEffect(() => {
+    pending.current = commit;
+    return () => {
+      pending.current = undefined;
+    };
+  }, [commit, pending]);
+  return <>{children}</>;
 }

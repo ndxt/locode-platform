@@ -168,7 +168,7 @@ function Fixture() {
   const [status, setStatus] = useState('隔离测试数据');
   const documents = useRef<Record<string, FileContent>>({
     ontology: structuredClone(model),
-    'ontology-2': structuredClone(model),
+    'ontology-2': { ...structuredClone(model), scope: { ...model.scope, moduleId: 'secondary' } },
     database: er,
     api,
   });
@@ -276,6 +276,43 @@ function Fixture() {
         <span role="status">{status}</span>
       </div>
       <AppShell
+        pluginContext={{
+          commands: {
+            execute: async (id, payload) => {
+              if (id === 'locode.admin.authorization.list')
+                return [{ roleCode: 'applicant', roleName: '申请人' }];
+              if (
+                id === 'file.openSchema' &&
+                payload &&
+                typeof payload === 'object' &&
+                'fileId' in payload
+              )
+                setActive(String(payload.fileId));
+            },
+          },
+          filesystem: {
+            listTree: async () =>
+              tabs
+                .filter((tab) => tab.fileType === 'ontology')
+                .map((tab) => ({
+                  id: tab.fileId,
+                  name: tab.fileName,
+                  type: 'file' as const,
+                  fileType: 'ontology',
+                  path: tab.fileName,
+                })),
+            readFile: async (id) => documents.current[id] as Record<string, unknown>,
+            createFile: async () => {
+              throw new Error('验收文件仅在内存维护');
+            },
+            writeFile: async () => {
+              throw new Error('验收不写远端文件');
+            },
+            deleteFile: async () => {
+              throw new Error('验收不删除远端文件');
+            },
+          },
+        }}
         workspaceId="ontology-isolated-e2e"
         title="库存管理系统 · 编辑器对照验收"
         plugins={plugins}

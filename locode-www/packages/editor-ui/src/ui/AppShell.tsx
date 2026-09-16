@@ -1,3 +1,4 @@
+import { useBottomPanel } from '../hooks/useBottomPanel';
 import { useInspectorSpacePolicy } from '../hooks/useInspectorSpacePolicy';
 import React, { useCallback } from 'react';
 import { Button } from 'antd';
@@ -2707,6 +2708,36 @@ export function AppShell({
     },
     [sidebarProps],
   );
+  const bottomPanelContext = React.useMemo(
+    () => ({
+      ...(activeFileTab
+        ? {
+            file: {
+              id: activeFileTab.fileId,
+              name: activeFileTab.fileName,
+              type: activeFileTab.fileType,
+              isDirty: activeFileTab.isDirty,
+            },
+          }
+        : {}),
+      environment: { pluginContext: resolvedPluginContext },
+    }),
+    [activeFileTab, resolvedPluginContext],
+  );
+  const bottomOpenFiles = React.useMemo(
+    () => (tabs ?? []).filter(isFileTabState).map((tab) => tab.fileId),
+    [tabs],
+  );
+  const showBottomPanel = React.useCallback(() => setShowConsole(true), []);
+  const bottomPanel = useBottomPanel({
+    workspaceId,
+    openFileIds: bottomOpenFiles,
+    context: bottomPanelContext,
+    contributions: pluginContributes.bottomPanelTabs,
+    visible: showConsole,
+    show: showBottomPanel,
+  });
+  const handleRequestBottomPanelTab = bottomPanel.request;
   const handleRequestInspectorTab = React.useCallback(
     (tabId: string, options?: InspectorTabRequestOptions) => {
       if (options?.onlyIfActiveTabId && activeInspectorTabId !== options.onlyIfActiveTabId) {
@@ -3657,6 +3688,7 @@ export function AppShell({
           : { setActiveTool: setActiveCanvasTool as (mode: string) => void }),
         onRuntimeReady: handleActiveCanvasRuntimeReady,
         requestInspectorTab: handleRequestInspectorTab,
+        requestBottomPanelTab: handleRequestBottomPanelTab,
         ...(isPageSurfaceActive
           ? {
               runActive: pageDebugLockActive,
@@ -3687,6 +3719,7 @@ export function AppShell({
       handleSurfacePointerSelection,
       hoveredNodeSchemaId,
       handleRequestInspectorTab,
+      handleRequestBottomPanelTab,
       isRuntimePreviewableActive,
       isPageSurfaceActive,
       activeFileTab,
@@ -4800,9 +4833,33 @@ export function AppShell({
                 >
                   <div
                     className="absolute top-0 left-0 right-0 h-1 -mt-[2px] cursor-row-resize hover:bg-primary z-20 transition-colors"
+                    role="separator"
+                    aria-label="调整底部面板高度"
+                    aria-orientation="horizontal"
+                    aria-valuemin={100}
+                    aria-valuemax={800}
+                    aria-valuenow={consoleSize}
+                    tabIndex={0}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
+                      event.preventDefault();
+                      setConsoleSize(
+                        Math.max(
+                          100,
+                          Math.min(800, consoleSize + (event.key === 'ArrowUp' ? 24 : -24)),
+                        ),
+                      );
+                    }}
                     onMouseDown={(e) => startConsoleResize(e, 'vertical', true)}
                   />
                   <Console
+                    tabs={bottomPanel.tabs}
+                    panelContext={bottomPanelContext}
+                    selectedTab={bottomPanel.activeTab}
+                    onSelectTab={bottomPanel.select}
+                    maximized={bottomPanel.maximized}
+                    onMaximizedChange={bottomPanel.setMaximized}
+                    onClose={() => setShowConsole(false)}
                     resourceCommandExecutor={resourceCommandExecutor}
                     {...(jobController ? { jobController } : {})}
                     debugFocusTick={debugFocusTick}

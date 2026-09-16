@@ -78,6 +78,7 @@ function setup(readOnly = false, content: object | string = model) {
         environment: {},
         canvasHost: { interaction: {} },
       } as CanvasRendererRenderContext)}
+      {plugin.contributes!.bottomPanelTabs![0]!.render({ file: { id, type: 'ontology' } })}
       {plugin.contributes!.inspectorTabs![0]!.render({ file: { id } } as InspectorTabRenderContext)}
     </>
   );
@@ -123,27 +124,22 @@ it('field click opens its drawer, and view changes keep selection and drawer sta
   expect(app.store.acquire('first').get().drawer).toEqual(before.drawer);
   expect(app.replaceDocument).not.toHaveBeenCalled();
 });
-it('new-object cancellation makes no edit, confirmation emits once, and duplicate ID is rejected', async () => {
+it('creation picker cancellation does not edit, and choosing an object creates one undoable draft', async () => {
   const app = setup();
-  fireEvent.click(screen.getByRole('button', { name: '新增对象' }));
+  fireEvent.click(screen.getByRole('button', { name: '新增', exact: true }));
   let dialog = screen.getByRole('dialog');
-  fireEvent.change(within(dialog).getByLabelText('ID'), { target: { value: 'order' } });
-  fireEvent.change(within(dialog).getByLabelText('名称'), { target: { value: '新对象' } });
-  fireEvent.click(within(dialog).getByRole('button', { name: '确认' }));
-  expect(await within(dialog).findByText('ID 已存在')).toBeTruthy();
+  fireEvent.keyDown(dialog, { key: 'Escape' });
   expect(app.replaceDocument).not.toHaveBeenCalled();
-  fireEvent.click(within(dialog).getByRole('button', { name: '取消' }));
-  fireEvent.click(screen.getByRole('button', { name: '新增对象' }));
+  fireEvent.click(screen.getByRole('button', { name: '新增', exact: true }));
   dialog = screen.getByRole('dialog');
-  fireEvent.change(within(dialog).getByLabelText('ID'), { target: { value: 'detail' } });
-  fireEvent.change(within(dialog).getByLabelText('名称'), { target: { value: '明细' } });
-  fireEvent.click(within(dialog).getByRole('button', { name: '确认' }));
+  fireEvent.click(within(dialog).getByRole('option', { name: /新增对象/ }));
   expect(app.replaceDocument).toHaveBeenCalledTimes(1);
   expect(app.latest().objects[1]).toMatchObject({
-    id: 'detail',
+    id: expect.stringMatching(/^object_/),
     key: { properties: [] },
     properties: [],
   });
+  expect(screen.queryByRole('dialog')).toBeNull();
   app.undo();
   expect(app.latest()).toEqual(model);
 });
@@ -186,9 +182,9 @@ it('read-only models allow browsing but cannot edit fields or create definitions
   const app = setup(true);
   act(() => app.store.acquire('first').update({ selected: ['objects:0'] }));
   expect((screen.getByLabelText('名称') as HTMLInputElement).disabled).toBe(true);
-  expect((screen.getByRole('button', { name: '新增对象' }) as HTMLButtonElement).disabled).toBe(
-    true,
-  );
+  expect(
+    (screen.getByRole('button', { name: '新增', exact: true }) as HTMLButtonElement).disabled,
+  ).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: /编辑属性/ }));
   await waitFor(() => expect(screen.getByLabelText('对象字段')).toBeTruthy());
   expect(app.replaceDocument).not.toHaveBeenCalled();
@@ -214,4 +210,54 @@ it('starts a fresh input batch when typing after undo without leaving the field'
   fireEvent.input(input, { target: { value: '第二次' } });
   app.undo();
   expect(app.latest()).toEqual(model);
+});
+
+it('does not apply a rename if the dialog closes during its final reference check', async () => {
+  let finish!: (value: []) => void;
+  const loadSources = vi
+    .fn()
+    .mockResolvedValueOnce([])
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+  const change = vi.fn();
+  const view = render(
+    <ModelDialogs
+      model={model}
+      fileId="first"
+      dialog={{ kind: 'rename', target: 'actions:0' }}
+      readOnly={false}
+      loadSources={loadSources}
+      onChange={change}
+      onClose={vi.fn()}
+      onReveal={vi.fn()}
+    />,
+  );
+  await waitFor(() =>
+    expect((screen.getByRole('button', { name: '确认' }) as HTMLButtonElement).disabled).toBe(
+      false,
+    ),
+  );
+  fireEvent.change(screen.getByLabelText('新 ID'), { target: { value: 'submit2' } });
+  fireEvent.click(screen.getByRole('button', { name: '确认' }));
+  expect(loadSources).toHaveBeenCalledTimes(2);
+  view.unmount();
+  await act(async () => finish([]));
+  expect(change).not.toHaveBeenCalled();
+});
+
+it('field panel follows the selected object and prompts when selection is cleared', () => {
+  const app = setup();
+  act(() =>
+    app.store
+      .acquire('first')
+      .update({ selected: ['objects:0'], drawer: { object: 0, property: 1 } }),
+  );
+  expect(screen.getByRole('grid', { name: '对象字段' })).toBeTruthy();
+  act(() => app.store.acquire('first').update({ selected: [] }));
+  expect(screen.queryByRole('grid', { name: '对象字段' })).toBeNull();
+  expect(screen.getByText('选择对象后编辑字段')).toBeTruthy();
 });

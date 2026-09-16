@@ -220,3 +220,20 @@ describe('collectPluginContributes', () => {
     ).toBe(true);
   });
 });
+
+it('collects contextual bottom-panel tabs in order without adding a PluginContext service', () => {
+  const tabs = collectPluginContributes([
+    defineEditorPlugin({
+      id: 'one',
+      name: 'One',
+      contributes: {
+        bottomPanelTabs: [
+          { id: 'review', label: '评审', order: 20, fileTypes: ['ontology'], render: () => null },
+          { id: 'fields', label: '字段', order: 10, render: () => null },
+        ],
+      },
+    }),
+  ]).bottomPanelTabs;
+  expect(tabs.map((tab) => tab.id)).toEqual(['fields', 'review']);
+  expect(collectPluginContributes().bottomPanelTabs).toEqual([]);
+});

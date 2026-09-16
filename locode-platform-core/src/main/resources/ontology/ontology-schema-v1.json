@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://locode.dev/schemas/business-ontology/v1.json",
   "title": "Locode Business Ontology",
-  "description": "locode.business-ontology/v1：业务本体定义契约（草稿/发布共用一个结构；存储拆分规则见 ADR-6——默认文档存顶层定义，组文档存该组 objects/links/actions/lifecycles）。开放扩展的结构仅接受 x- 前缀扩展字段，其余未知字段按 Schema 错误处理。",
+  "description": "locode.business-ontology/v1：业务本体定义契约（草稿/发布共用一个结构；存储拆分规则见 ADR-6——默认文档存顶层定义，组文档存该组 objects/links/actions/policies/lifecycles）。开放扩展的结构仅接受 x- 前缀扩展字段，其余未知字段按 Schema 错误处理。",
   "type": "object",
   "required": ["$schema", "ontologyId", "displayName", "scope", "version", "objects"],
   "properties": {

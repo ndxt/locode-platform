@@ -34,6 +34,7 @@ public class ReferenceValidator {
         Set<String> inferredIds = collectInferredIds(definition);
         validateLinks(definition, diagnostics, objectIds, groupIds);
         validateObjects(definition, diagnostics, valueTypeIds, functionIds, policyIds, groupIds);
+        validatePolicies(definition, diagnostics, objectIds);
         validateLifecycles(definition, diagnostics, objectIds, actionIds);
         validateProjections(definition, diagnostics, objectIds, actionIds);
         validateActions(definition, diagnostics, objectIds, policyIds, functionIds, groupIds,
@@ -101,6 +102,19 @@ public class ReferenceValidator {
                             "objects." + objectId + ".policyRefs[" + j + "]", "policy");
                 }
             }
+        }
+    }
+
+    private void validatePolicies(JSONObject definition, List<OntologyDiagnostic> diagnostics,
+                                  Set<String> objectIds) {
+        JSONArray policies = definition.getJSONArray("policies");
+        if (policies == null) {
+            return;
+        }
+        for (int i = 0; i < policies.size(); i++) {
+            JSONObject policy = policies.getJSONObject(i);
+            checkRef(diagnostics, objectIds, policy.getString("object"),
+                    "policies[" + i + "].object", "object");
         }
     }
 

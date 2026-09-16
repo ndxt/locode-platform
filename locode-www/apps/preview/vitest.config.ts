@@ -207,7 +207,8 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     server: {
       deps: {
-        inline: ['react-i18next'],
+        // Workspace and vendor packages can resolve different physical React copies.
+        inline: ['react-i18next', 'zustand', '@tanstack/react-virtual'],
       },
     },
   },
