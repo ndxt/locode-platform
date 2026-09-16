@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "status": "published-awaiting-business-role-grants",
+  "status": "published-and-business-runtime-verified",
   "scope": {
     "topUnit": "Toftxj8v",
     "applicationId": "TestOnt01"
