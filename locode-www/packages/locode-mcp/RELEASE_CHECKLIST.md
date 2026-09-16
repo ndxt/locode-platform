@@ -1,7 +1,11 @@
 # Locode MCP 1.7.0 / Skills 1.3.0 发布检查清单
 
-当前状态：本地候选，尚未公开发布。默认只完成代码、测试、tarball 和隔离验收；
-`npm publish` 与 dist-tag 变更需要用户明确选择。不得把旧 1.6.1 重新标记为包含本次重构。
+当前状态（2026-09-16）：MCP 1.7.0 / Skills 1.3.0 已发布到 npm `latest` / `next`，
+并通过官方 registry 下载后的隔离验收；前端 `release.json` 已切换为 `published`。
+最终安装包摘要和验证结果见 `VALIDATION.md`。连接向导的线上生效需要另行部署前端。
+
+以下保留完整发布流程。新的 `npm publish` 与 dist-tag 变更需要用户明确授权；
+不得把旧 1.6.1 重新标记为包含本次重构。
 
 ## 候选准备
 
