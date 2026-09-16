@@ -1,4 +1,10 @@
-# 国际化支持
+# 国际化支持（历史任务记录）
+
+> 状态：任务已完成（2026-09-04）。`locode-platform-core` 全量 260 处 `ObjectException`
+> 中文消息已改造为 205 个 i18n key，zh_CN / en 双语齐备；getI18nMessage NPE 已修。
+> 本文保留作过程记录；**现行规范以
+> [CodeStandards.md](../../Description/CodeStandards.md) 的"国际化（i18n）规范"章节为准**
+> （该章节同时覆盖前端，且与当前代码核对过）。
 
 ## 系统通过 spring 的 MessageSource 来支持国际化
 
@@ -41,7 +47,8 @@ public MessageSource messageSource() {
 **判断现有的错误代码和提示信息是否合适，如果不合适可以修改**
 **这是一个比较大的任务，可以一个模块一个模块的逐步完成**
 
-## 现在的工作
+## 现在的工作（已完成）
 
-前面逐个扫描好像有遗漏，请再一次扫描/Users/codefan/projects/centit/locode/locode-platform-core 目录下所有的java类，
-找出其中    throw new ObjectException  中的字符串常量，进行国际化改造
+对 `/Users/codefan/projects/centit/locode/locode-platform-core` 目录下所有 Java 类中
+`throw new ObjectException` 的字符串常量做全量扫描与国际化改造——2026-09-04 完成，
+共 260 处、205 个 key，测试断言同步改为 key 片段匹配。

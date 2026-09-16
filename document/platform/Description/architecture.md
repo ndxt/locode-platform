@@ -7,12 +7,12 @@
 > 范围：Java 后端、`locode-www` 现代前端、表结构 / 页面 / API / 工作流四类设计工件，以及 `document/mcp` 已分析的 AI 与 MCP 能力。本文描述**已经存在的实现**，不把目标方案当作现状。未覆盖的细节将在后续专题中细化。
 >
 > 版本说明：第一版为 2026-07 基线。第二版（2026-09-01）在第一版基础上收编了三块已完成工作的
-> 事实：DDE 数据范围权限（`document/dde/data-scope-power`，第一/二阶段已实施）、数据集成（调度）
-> 与数据治理底座（`document/dde/DataMiddlePlatform`，阶段 0–4 已实施）、工作流引擎审批业务加强
+> 事实：DDE 数据范围权限（`document/dde/process/data-scope-power`，第一/二阶段已实施）、数据集成（调度）
+> 与数据治理底座（`document/dde/process/DataMiddlePlatform`，阶段 0–4 已实施）、工作流引擎审批业务加强
 > 与可靠性专项（`document/workflow`，2026-08 已实施）。计划中的本体论与最佳实践仍不计入现状。
 >
 > 位置说明：本文于 2026-09-01 从 `document/ai-prompt/model-design/` 迁移至 `document/platform/`
-> （平台能力文档目录，见 [README.md](./README.md)）；全仓引用已同步更新。
+> （平台能力文档目录，见 [README.md](../README.md)）；全仓引用已同步更新。
 
 ## 1. 一句话定位
 
@@ -184,7 +184,7 @@ DDE API 除同步调用外，已具备面向数据集成的长时作业执行模
 
 DDE 数据权限在原有 RolePower（操作权限）之上补齐了行级数据范围：
 
-- 配置载体：`OptDataScope`（数据范围定义，含 FILTER_CONDITION 表达式与机构表达式 DSL）+ API 绑定的 `OPT_SCOPE_CODES`，权威存储格式规范见 `document/dde/data-scope-power/08-data-scope-config-spec.md`；
+- 配置载体：`OptDataScope`（数据范围定义，含 FILTER_CONDITION 表达式与机构表达式 DSL）+ API 绑定的 `OPT_SCOPE_CODES`，权威存储格式规范见 `document/dde/process/data-scope-power/08-data-scope-config-spec.md`；
 - 产品语义：**按需启用**——API/目标完全未配置时放开访问，已配置但无效时失败关闭（fail-close）拒绝；主体覆盖用户、匿名、API Client、定时任务；
 - 执行机制：元数据驱动算子（query/update）由平台全自动注入过滤；参数驱动 SQL 经 `centit-database` 的 `ParamsDrivenSQL` strict API 按 `{required ...}` 锚点注入并报告锚点覆盖；写保护区分旧行（update/delete 校验数据库旧行）与新行（insert/merge 校验新行）；GET 缓存禁用；
 - 设计期保障：`DataScopeExpressionValidator` 保存时编译校验（错误消息国际化），permission 插件提供"全部数据 / 指定数据范围 / 不启用"三态授权界面与本人/本机构/本机构及下级/仅下级四预设模板；
@@ -192,7 +192,7 @@ DDE 数据权限在原有 RolePower（操作权限）之上补齐了行级数据
 
 #### 5.3.3 数据集成与治理底座（数据中台工具路线，2026-08 阶段 0–4 完成）
 
-平台对"数据中台"类需求的路线是**做研发数据中台的工具底座，不内置数据中台业务**（详见 `document/dde/DataMiddlePlatform/阶段3-4集成能力总结报告.md`）：
+平台对"数据中台"类需求的路线是**做研发数据中台的工具底座，不内置数据中台业务**（详见 `document/dde/process/DataMiddlePlatform/阶段3-4集成能力总结报告.md`）：
 
 ```text
 L0 作业运行模型（JobRun + timed-task-agent 执行器）   → 已落地（生产迁移/部署验收为条件项）
@@ -200,11 +200,11 @@ L2 执行算子（既有 90 算子 + 组合模板）                → 已落�
 L3 管理外壳（数据源管理、监控看板、血缘图等页面）      → 由被研发项目用页面编辑器 + DDE CRUD 自建
 ```
 
-已交付的组合模板（`document/BestPractice`，形态为"既有算子 + 项目库表 + flow JSON"，不是新算子）：阶段 1 集成模板（`full-table-sync` 页批全量、`watermark-increment` 水位增量 CAS、`ddl-sync` 探查-差异-受控 DDL），阶段 3-4 治理组合模板（元数据扫描-发布、SQL 表级血缘采集、递归血缘/影响查询、有界质量作业），阶段 5 流程业务集成（业务侧统一待办表 `biz_flow_task` 与操作流水表）。每条模板带验收矩阵与真实库测试证据。**明确不具备且为非目标**：日志级 CDC（binlog/日志位点）、指标体系/资产目录/主数据（阶段 5，用户决定不实施）；API 图血缘与字段级血缘为条件阻塞项。
+已交付的组合模板（`document/dde/BestPractice`，形态为"既有算子 + 项目库表 + flow JSON"，不是新算子）：阶段 1 集成模板（`full-table-sync` 页批全量、`watermark-increment` 水位增量 CAS、`ddl-sync` 探查-差异-受控 DDL），阶段 3-4 治理组合模板（元数据扫描-发布、SQL 表级血缘采集、递归血缘/影响查询、有界质量作业），阶段 5 流程业务集成（业务侧统一待办表 `biz_flow_task` 与操作流水表）。每条模板带验收矩阵与真实库测试证据。**明确不具备且为非目标**：日志级 CDC（binlog/日志位点）、指标体系/资产目录/主数据（阶段 5，用户决定不实施）；API 图血缘与字段级血缘为条件阻塞项。
 
 ### 5.4 工作流引擎
 
-> 权威背景材料为 `document/workflow/workflow-engine-overview.md`（2026-08，已收编
+> 权威背景材料为 `document/workflow/Description/workflow-engine-overview.md`（2026-08，已收编
 > `document/ai-prompt/workflow/` 历史文档并与代码逐项核对）；此处只保留架构视角摘要。
 
 工作流域分离定义、实例、节点实例、事件、变量、阶段、组织角色、任务和委托等 16 张持久表。`FlowInfo` 维护流程图、节点和迁移；`FlowInstance` 记录运行版本、发起人、租户 / 应用 / 模块、状态和计时信息；26 个领域服务按引擎核心、定义、生命周期、任务、查询/统计/视图、支撑六组拆分。与 DDE 引擎双向互调是核心特征：DDE 编排通过 11 个工作流组件驱动流程（统一经 `WorkflowDdeTenantGuard` 租户防护），流程自动节点经 `CallDdeApi` 回调 DDE API。
@@ -284,11 +284,11 @@ editor-ui + editor-plugins/* + engine ──> apps/locode-shell 与 apps/preview
 | 页面 | `page/po/PageDraft.java`、`PageDefine.java`、`page/service/impl/PageDefineManagerImpl.java` |
 | DDE | `dde/po/OptApiDraft.java`、`OptApiInfo.java`、`dde/engine/impl/RunOptApiImpl.java`、`BizOptFlowImpl.java` |
 | 作业调度（JobRun） | `dde/po/JobRun.java`、`dde/engine/bizopt/hub/`、`dde/controller/JobController.java`、`locode-timed-task-agent/.../JobRunPoller.java`、`JobExecutor.java` |
-| 数据范围权限 | `dde/po/OptDataScope.java`、`dde/service/impl/DataScopePowerManagerImpl.java`、`DataScopeExpressionValidator.java`、`document/dde/data-scope-power/08-data-scope-config-spec.md` |
-| 数据集成与治理底座 | `document/dde/DataMiddlePlatform/阶段3-4集成能力总结报告.md`、`document/BestPractice/阶段1-集成模板`、`阶段3-4治理组合模板`、`阶段5-流程业务集成` |
-| 工作流 | `workflow/po/FlowInfo.java`、`FlowInstance.java`、`workflow/service/impl/*`、权威背景 `document/workflow/workflow-engine-overview.md`、审批模式 `workflow/service/impl/FlowApproveServiceImpl.java`、`workflow/service/utils/ApproveSupport.java`、`PageBindingSupport.java` |
+| 数据范围权限 | `dde/po/OptDataScope.java`、`dde/service/impl/DataScopePowerManagerImpl.java`、`DataScopeExpressionValidator.java`、`document/dde/process/data-scope-power/08-data-scope-config-spec.md` |
+| 数据集成与治理底座 | `document/dde/process/DataMiddlePlatform/阶段3-4集成能力总结报告.md`、`document/dde/BestPractice/阶段1-集成模板`、`阶段3-4治理组合模板`、`阶段5-流程业务集成` |
+| 工作流 | `workflow/po/FlowInfo.java`、`FlowInstance.java`、`workflow/service/impl/*`、权威背景 `document/workflow/Description/workflow-engine-overview.md`、审批模式 `workflow/service/impl/FlowApproveServiceImpl.java`、`workflow/service/utils/ApproveSupport.java`、`PageBindingSupport.java` |
 | 前端编辑器 | `locode-www/packages/schema`、`engine`、`editor-core`、`editor-ui`、`editor-plugins` |
-| MCP / Agent | `document/mcp/README.md`、`document/mcp/01-architecture.md`、`locode-www/vendor/claude-lib/packages/locode-mcp`、`locode-bridge` |
+| MCP / Agent | `document/mcp/README.md`、`document/mcp/Description/01-architecture.md`、`locode-www/vendor/claude-lib/packages/locode-mcp`、`locode-bridge` |
 
 ## 10. 后续细化顺序
 

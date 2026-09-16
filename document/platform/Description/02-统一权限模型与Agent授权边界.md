@@ -4,7 +4,7 @@
 > 目标：盘点平台现有权限层，明确每一类 Agent 工具的**授权输入**与**审计输出**，
 > 为"Agent 最小权限上下文"提供可核对的基线。
 > 事实来源：`framework/certification`、`dde`、`workflow` 包代码、
-> `document/dde/data-scope-power`、`document/workflow/workflow-engine-overview.md`、
+> `document/dde/process/data-scope-power`、`document/workflow/Description/workflow-engine-overview.md`、
 > `locode-mcp` 工具定义。标注【待核实】的条目为推断、待代码复核。
 
 ## 1. 现有权限层盘点（七层）

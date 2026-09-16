@@ -3,17 +3,17 @@
 > 对应架构文档（[architecture.md](./architecture.md)）§10 细化项 3。
 > 目标：归纳四类工件 JSON 的共同骨架，识别可成为本体层"业务对象、关系、动作、
 > 约束"候选的字段，为本体建设（`document/model-design`）提供输入。
-> 事实来源：`document/ai-prompt/template/` 模板、skills 契约、后端 PO。
+> 事实来源：`document/shenbi/Description/templates/` 模板、skills 契约、后端 PO。
 > 标注【待核实】的条目待代码/Schema 复核。
 
 ## 1. 四类工件 JSON 现状
 
 | 工件 | JSON 载体 | 结构要点 | 模板/契约 |
 | --- | --- | --- | --- |
-| 表结构 | 模块 `tableDesignJson` / `.db.json` | 表、列（物理名 + propertyName 运行键 + 中文名/注释）、关系、视图 SQL | `template/tableStore-struct.json`、`prompt/tableDesignJson.md` |
+| 表结构 | 模块 `tableDesignJson` / `.db.json` | 表、列（物理名 + propertyName 运行键 + 中文名/注释）、关系、视图 SQL | `templates/tableStore-struct.json`、`prompt/tableDesignJson.md` |
 | 页面 | PageSchema（`.page.json`） | SchemaNode 树、组件 props、数据源与动作链、paramsSchema、context schema | `locode-page` skill references、`@shenbi/schema` |
-| 业务 API | `dataOptDescJson`（节点图）+ `extProps`（路由/参数/缓存/日志）+ `schemaProps`（Gateway 编辑文档） | DataOptStep/OptNode/LinkEdge 有向图；节点引用表/API/流程 | `template/optFlowExample.json`、`optNodeSpecification.json`、gateway-contracts |
-| 工作流 | `flowJsonDesc` | nodeList + transList + firstNodeId + 流程级 attrs；节点引用页面（PageBinding）与 DDE API | `template/workflowSpecification.json`、`workflowExample.json` |
+| 业务 API | `dataOptDescJson`（节点图）+ `extProps`（路由/参数/缓存/日志）+ `schemaProps`（Gateway 编辑文档） | DataOptStep/OptNode/LinkEdge 有向图；节点引用表/API/流程 | `templates/optFlowExample.json`、`optNodeSpecification.json`、gateway-contracts |
+| 工作流 | `flowJsonDesc` | nodeList + transList + firstNodeId + 流程级 attrs；节点引用页面（PageBinding）与 DDE API | `templates/workflowSpecification.json`、`workflowExample.json` |
 
 ## 2. 共同骨架（候选元模型）
 

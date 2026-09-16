@@ -10,7 +10,7 @@
 ## 技术栈
 
 ### 后端
-- Java 17 + Spring Boot 3.5.9
+- Java 17 + Spring Boot 3.5.15
 - MySQL 8.0.33 + Druid 连接池
 - Redis (Session 存储和缓存)
 - Maven 多模块项目
@@ -19,10 +19,10 @@
 - Centit 自研框架 (BaseDaoImpl, ObjectException, @WrapUpResponseBody)
 
 ### 前端
-- pnpm 10 workspace monorepo
-- React + TypeScript (主要)
-- Vite 7 构建
-- ESLint 8 + Prettier
+- pnpm 11 workspace monorepo
+- React 19 + TypeScript (主要)
+- Vite 6 构建
+- ESLint 10 + Prettier
 - Monaco Editor (代码编辑器)
 - Vitest + Playwright (测试)
 
@@ -36,9 +36,9 @@ locode-platform/
 ├── locode-timed-task-agent/    # 定时任务独立 Spring Boot 应用
 ├── locode-file-backup/         # 文件备份模块
 ├── locode-www/                 # 前端 pnpm monorepo
-│   ├── apps/                   # admin, preview, locode-shell, ai-api, im, documents
-│   └── packages/               # editor-core, editor-ui, editor-plugins, schema, ai-agents, locode-mcp 等
-└── document/                   # 平台/系统/DDE 文档
+│   ├── apps/                   # applications, documents, im, locode-shell, mobile-agent, preview
+│   └── packages/               # schema, engine, editor-core, editor-ui, editor-plugins, i18n, locode-mcp 等
+└── document/                   # 文档（按领域分目录，每目录 Description/ + process/）
 ```
 
 ## 模块依赖关系
@@ -118,18 +118,20 @@ PageQueryResult、操作日志等）和 `net.locode.platform.config.*`（Spring 
 - **日期**: `java.util.Date` + `DatetimeOpt`（不用 `java.time`）
 - **JSON**: Fastjson2（不用 Jackson）；**字符串**: `org.apache.commons.lang3.StringUtils`；
   不用 `Optional`，手动 null 检查
-- **测试**: 后端无测试框架，`mvn test` 为空操作；新增测试需先在 pom 加 `spring-boot-starter-test`
+- **测试**: JUnit 5 + Mockito（`spring-boot-starter-test` 已配置）。当前 core 有 230+ 测试类、
+  background-apis 与 timed-task-agent 各有少量测试。编译/测试一律用标准 JDK17。
+  数据中台 `Stage*` 集成测试打 `@Tag("middle-platform")` 默认排除（单类最长近 30 分钟），
+  日常回归不跑；改动作业编排相关算子后需带 `-Pmiddle-platform-tests` 执行。
 
 ## 前端代码规范
 
 ### 工作区结构
 
-- pnpm 10 workspace monorepo，活跃代码在 `apps/*`、`packages/*`、`packages/editor-plugins/*`
+- pnpm 11 workspace monorepo，活跃代码在 `apps/*`、`packages/*`、`packages/editor-plugins/*`
 - 核心包职责：`packages/schema`（PageSchema/组件契约源头）、`packages/engine`（schema 渲染运行时）、
   `packages/editor-core`（编辑器领域逻辑/历史/命令总线）、`packages/editor-ui`（编辑器宿主外壳）、
   `packages/editor-plugins/api`（插件协议唯一来源）、`packages/i18n`（共享语言资源）
-- 技术栈：Vite 7 + React 19 + TypeScript（strict, isolatedModules, moduleResolution: Bundler）
-- `packages/base/`、`packages/base_vue/` 为遗留 Vue 代码，非明确要求不改动
+- 技术栈：Vite 6 + React 19 + TypeScript（strict, isolatedModules, moduleResolution: Bundler）
 
 ### 命名与格式
 
@@ -138,13 +140,14 @@ PageQueryResult、操作日志等）和 `net.locode.platform.config.*`（Spring 
 - **包名**: `@locode/<name>` 或 `@shenbi/<name>` scope，小写
 - **导入顺序**: 外部库 → `@/` 别名 → 相对路径；命名导入优先
 - **路径别名**: `@` → `src/`
-- **格式化**: Prettier（分号、单引号、尾逗号、100 字符宽、2 空格缩进）+ ESLint 8
+- **格式化**: Prettier（分号、单引号、尾逗号、100 字符宽、2 空格缩进）+ ESLint 10
 - **Pre-commit**: Husky + lint-staged（`eslint --fix` + `prettier --write`）
 - **测试**: Vitest（各包单测）+ Playwright（`apps/preview` E2E）；改架构敏感代码前先读对应包的 README
 
 ## 国际化（i18n）规范
 
-详细任务背景见 `document/ai-prompt/improve/i18nTask.md`（该文档只覆盖后端，前端规范见本节）。
+后端消息国际化的全量改造已于 2026-09-04 完成（260 处 / 205 key，zh_CN 与 en 齐备）；
+历史任务记录见 `document/platform/process/i18n/i18nTask.md`，现行规范以本节为准。
 
 ### 后端国际化
 
@@ -220,36 +223,35 @@ pnpm test             # 运行测试
 ## API 文档
 
 - Swagger UI: `http://localhost:8080/apis/swagger-ui.html`
-- API 分组: 系统服务、平台与应用、基础服务、文件服务、资源与元数据、页面管理、数据处理引擎DDE、工作流引擎、项目管理
+- API 分组: 系统服务、平台与应用、基础服务、文件服务、资源与元数据、页面管理、数据处理引擎DDE、工作流引擎、项目管理、IM即时通讯
 - 响应格式: `@WrapUpResponseBody` 自动包装为 `{code, message, data}`
 
 ## AI 能力架构
 
-项目有两套 MCP 子系统:
-1. **独立 MCP Server (locode-mcp)**: 外部 CLI (Codex/Claude Code) 通过 stdio 连接，23 个工具
+AI 能力分三条线（详见 [architecture.md](./architecture.md) §7 与 [05-Agent工具治理统一方案](./05-Agent工具治理统一方案.md)）:
+1. **独立 MCP Server (locode-mcp)**: 外部 CLI (Codex/Claude Code/OpenCode) 通过 stdio 连接，
+   61 个平台工具（2026-09-16 清点，含工件暂存提交、库表、本体、application-map、测试、字典等）
 2. **应用内 Agent Runtime (locode-bridge + core)**: 浏览器内 LLM，本地 RuntimeTool
+3. **DDE 工具描述** (`/dde/meta/mcp-tools`): 把已发布 DDE API 动态生成为业务工具描述
 
 ## 关键文档位置
 
-- `document/乐扣平台介绍.md` - 平台总体介绍
-- `document/ai-prompt/` - AI 提示词和规范 (dde, workflow, pm, prompt 等)
-- `document/mcp/` - MCP 架构文档
-- `document/sql/` - 数据库迁移脚本
-- `document/dde/` - DDE 组件开发规范
+- `document/propaganda/乐扣平台介绍.md` - 平台总体介绍
+- `document/platform/Description/architecture.md` - 平台总体架构（权威基线）
+- `document/shenbi/Description/` - AI 提示词、模板与工件样例（templates/、prompt/）
+- `document/mcp/Description/` - MCP/Agent 子系统专题分析
+- `document/platform/sql/` - 平台数据库结构变更记录
+- `document/dde/Description/组件开发规范.md` - DDE 组件开发规范
 - `AGENTS.md` - AI 编码代理指南
 - `CLAUDE.md` - Claude Code 指南
-- `todoList.MD` - CRUD 页面构建体验优化方案
 
-## 当前开发重点
-
-- 前端编辑器体验优化 (State/方法/属性绑定等)
-- AI 能力深度整合 (AI 驱动的方法生成、CRUD 脚手架向导)
-- DDE 组件规范完善
-- 工作流引擎重构 (phase3-4-5 引擎重构)
+> 文档目录组织约定：每个领域目录（platform、dde、workflow、system、frontpage、shenbi、
+> model-design、sop、mcp、im、metadata、propaganda、help-doc 等）分为 `Description/`
+> （描述性文档）与 `process/`（开发过程记录）；platform 另有 `sql/`。新文档按此归类。
 
 ## 注意事项
 
-- **无测试框架**: 后端无 JUnit/Mockito，`mvn test` 实际是空操作。`src/test/` 下是 ad-hoc `main()` 工具
 - **无 Bean Validation**: 校验用手动 `if` 检查，非注解
 - **不用 Optional**: 手动 null 检查
-- **遗留前端**: `packages/base/` 和 `packages/base_vue/` 除非用户明确要求，不改动
+- **测试环境**: 通用测试环境（登录账号、开发库、服务启停）见
+  [测试环境信息.md](./测试环境信息.md)；连库集成测试的数据库前置条件以对应专项文档为准
