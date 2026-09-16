@@ -100,17 +100,58 @@ describe('business permission expansion', () => {
   const business = {
     id: 'business',
     name: '订单业务',
+    visible: true,
     children: [{ id: 'child', name: '子业务', visible: false }],
   } as PermissionMenuItem;
   const apis = [api('business'), api('child-api', 'child')];
 
-  it('shows every business and counts only directly assigned APIs', () => {
+  it('shows non-menu businesses with APIs but excludes them from cascading menu grants', () => {
     const rows = buildBusinessGrantRows([business], apis, new Set());
     expect(rows.map((row) => [row.id, row.apiCount])).toEqual([
       ['business', 1],
       ['child', 1],
     ]);
-    expect(rows[0]?.targetIds).toEqual(['business', 'child']);
+    expect(rows[0]?.targetIds).toEqual(['business']);
+    expect(rows[1]?.grantDisabled).toBe(true);
+    const grants = toggleResourceRoleGrant(
+      new Map([['child', new Set(['reader'])]]),
+      rows[0]!.targetIds,
+      'reader',
+    );
+    const revoked = toggleResourceRoleGrant(grants, rows[0]!.targetIds, 'reader');
+    expect(revoked.get('child')?.has('reader')).toBe(true);
+    expect(revoked.has('business')).toBe(false);
+  });
+
+  it('hides non-menu businesses without direct APIs while retaining eligible descendants', () => {
+    const tree = [
+      {
+        ...business,
+        id: 'hidden-parent',
+        visible: false,
+        children: [
+          { ...business, id: 'visible-empty', children: [] },
+          { ...business, id: 'hidden-empty', visible: false, children: [] },
+          { ...business, id: 'api-module', visible: false, children: [] },
+        ],
+      },
+    ];
+    const rows = buildBusinessGrantRows(
+      tree,
+      [api('only-api', 'api-module')],
+      new Set(['api-module']),
+    );
+    expect(rows.map((row) => [row.id, row.depth])).toEqual([
+      ['visible-empty', 0],
+      ['api-module', 0],
+      ['only-api', 1],
+    ]);
+    expect(rows[0]?.grantDisabled).toBe(false);
+    expect(rows[1]?.grantDisabled).toBe(true);
+    expect(rows[2]?.grantDisabled).not.toBe(true);
+    expect(
+      buildBusinessGrantRows([{ ...business, visible: false, children: [] }], [], new Set()),
+    ).toEqual([]);
   });
 
   it('expands APIs independently of child businesses and keeps M/A IDs separate', () => {

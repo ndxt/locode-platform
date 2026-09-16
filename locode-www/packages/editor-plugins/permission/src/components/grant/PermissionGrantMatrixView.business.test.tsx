@@ -60,10 +60,10 @@ const api = (id: string) => ({
   description: '',
 });
 
-async function setup(loaded = true) {
+async function setup(loaded = true, visible = true) {
   const state = {
     roles: [{ id: 'reader', name: '读者', code: 'reader', kind: 'normal' }],
-    menus: [{ id: 'business', name: '业务一', parentId: null, visible: false }],
+    menus: [{ id: 'business', name: '业务一', parentId: null, visible }],
     apiResources: [api('existing-api'), api('new-api')],
     apiResourcesLoaded: loaded,
     apiGrants: [{ roleId: 'reader', apiIds: ['existing-api'], fingerprint: 'snapshot' }],
@@ -102,11 +102,15 @@ describe('business/API permission matrix', () => {
   });
 
   it('keeps business visibility and API selection separate, retaining existing data scopes on save', async () => {
-    const { execute } = await setup();
+    const { execute } = await setup(true, false);
     expect(container.textContent).toContain('业务一 (2)');
+    expect((byLabel('业务一 / 读者') as HTMLInputElement).disabled).toBe(true);
+    await act(async () => byLabel('业务一 / 读者').click());
+    expect(execute).not.toHaveBeenCalled();
     expect(byLabel('new-api / 读者')).toBeNull();
     await act(async () => byLabel('展开业务一的接口').click());
     expect(execute).not.toHaveBeenCalled();
+    expect((byLabel('new-api / 读者') as HTMLInputElement).disabled).toBe(false);
     await act(async () => byLabel('new-api / 读者').click());
     expect(execute).toHaveBeenCalledWith('permission.role.saveApiDataPermissions', {
       roleId: 'reader',

@@ -16,6 +16,7 @@ export interface GrantMatrixResourceRow {
   depth: number;
   kind: GrantMatrixResourceKind;
   targetIds: string[];
+  grantDisabled?: boolean;
   apiCount?: number;
   ancestorIds?: string[];
   method?: PermissionApiResource['method'] | undefined;
@@ -56,10 +57,32 @@ export function buildBusinessGrantRows(
 ): GrantMatrixResourceRow[] {
   return menus.flatMap((menu) => {
     const apis = apiResources.filter((api) => api.moduleId === menu.id);
+    const hidden = !menu.visible && apis.length === 0;
+    const children = buildBusinessGrantRows(
+      menu.children ?? [],
+      apiResources,
+      expandedModuleIds,
+      hidden ? depth : depth + 1,
+    );
+    // 只隐藏当前业务行，仍保留符合条件的后代业务。
+    if (hidden) return children;
     return [
-      { ...flattenMenuGrantRows([menu], depth)[0]!, apiCount: apis.length },
+      {
+        ...flattenMenuGrantRows([menu], depth)[0]!,
+        apiCount: apis.length,
+        grantDisabled: !menu.visible,
+        // 父级批量授权同样跳过不可授权的业务，保留其已有权限。
+        targetIds: menu.visible
+          ? [
+              menu.id,
+              ...children
+                .filter((row) => row.kind === 'menu' && !row.grantDisabled)
+                .map((row) => row.id),
+            ]
+          : [menu.id],
+      },
       ...(expandedModuleIds.has(menu.id) ? apis.map((api) => apiGrantRow(api, depth + 1)) : []),
-      ...buildBusinessGrantRows(menu.children ?? [], apiResources, expandedModuleIds, depth + 1),
+      ...children,
     ];
   });
 }

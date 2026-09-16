@@ -9,7 +9,6 @@ import type { AdminDictsBlockProps, AdminDictionaryOption, AdminPageModule } fro
 const TENANT_PREFIX_DICT_CODES = new Set(['UT', 'DT', 'RT', 'ST', 'PR', 'RL']);
 
 const dictionaryOptionsCache = createAdminLocalCache<AdminDictionaryOption[]>();
-const currentTopUnitCache = createAdminLocalCache<string>();
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -85,25 +84,6 @@ function mergeCurrentValueOption(
   ];
 }
 
-async function loadCurrentTopUnit(
-  pluginContext: PluginContext,
-  pageModule: AdminPageModule,
-): Promise<string> {
-  const cacheKey = getAdminPluginContextCacheKey(pluginContext);
-  return currentTopUnitCache.getOrLoad(cacheKey, async () => {
-    const result = await invokeAdminHostAction(pluginContext, pageModule, 'getCurrentTenant');
-    if (!result.ok) {
-      throw new Error(result.reason ?? '当前租户读取失败。');
-    }
-    const payload = unwrapPayload(result.data);
-    const topUnit = isRecord(payload) ? pickString(payload, 'topUnit').trim() : '';
-    if (!topUnit) {
-      throw new Error('当前租户编码为空，无法读取租户字典。');
-    }
-    return topUnit;
-  });
-}
-
 export function AdminDictsBlock({
   pluginContext,
   catalogCode,
@@ -122,15 +102,11 @@ export function AdminDictsBlock({
     () => getAdminPageModule('admin.resource.dictionary') as AdminPageModule | undefined,
     [],
   );
-  const currentTenantPageModule = useMemo(
-    () => getAdminPageModule('admin.tenant.current') as AdminPageModule | undefined,
-    [],
-  );
   const loadedKeyRef = useRef('');
   const loadingRef = useRef(false);
   const valueRef = useRef(value ?? '');
   const normalizedCatalogCode = useMemo(() => catalogCode.trim(), [catalogCode]);
-  const normalizedTopUnit = useMemo(() => topUnit?.trim() ?? '', [topUnit]);
+  const normalizedTopUnit = topUnit?.trim() || pluginContext.backend?.topUnit?.trim() || '';
 
   valueRef.current = value ?? '';
 
@@ -144,13 +120,10 @@ export function AdminDictsBlock({
     try {
       let effectiveCatalogCode = normalizedCatalogCode;
       if (TENANT_PREFIX_DICT_CODES.has(normalizedCatalogCode)) {
-        if (!normalizedTopUnit && !currentTenantPageModule) {
-          throw new Error('当前租户模块不可用，无法读取租户字典。');
+        if (!normalizedTopUnit) {
+          throw new Error('当前租户编码为空，无法读取租户字典。');
         }
-        const currentTopUnit =
-          normalizedTopUnit ||
-          (await loadCurrentTopUnit(pluginContext, currentTenantPageModule as AdminPageModule));
-        effectiveCatalogCode = `${currentTopUnit}-${normalizedCatalogCode}`;
+        effectiveCatalogCode = `${normalizedTopUnit}-${normalizedCatalogCode}`;
       }
       if (loadedKeyRef.current === effectiveCatalogCode) {
         return;
@@ -177,14 +150,7 @@ export function AdminDictsBlock({
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [
-    currentTenantPageModule,
-    message,
-    normalizedCatalogCode,
-    normalizedTopUnit,
-    pageModule,
-    pluginContext,
-  ]);
+  }, [message, normalizedCatalogCode, normalizedTopUnit, pageModule, pluginContext]);
 
   useEffect(() => {
     loadedKeyRef.current = '';

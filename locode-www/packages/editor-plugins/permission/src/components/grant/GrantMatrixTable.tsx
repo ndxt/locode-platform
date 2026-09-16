@@ -157,7 +157,9 @@ export function GrantMatrixTable({
                       >
                         <Checkbox
                           aria-label={`${row.label} / ${role.name}`}
-                          disabled={disabled || Boolean(disabledRoleIds?.has(role.id))}
+                          disabled={
+                            disabled || row.grantDisabled || Boolean(disabledRoleIds?.has(role.id))
+                          }
                           checked={state.checked}
                           indeterminate={state.indeterminate}
                           onChange={() =>

@@ -1330,7 +1330,7 @@ export function AdminDeptUnitView({ pageModule, pluginContext }: AdminDeptUnitVi
           return isEditing ? (
             <AdminDictsBlock
               pluginContext={pluginContext}
-              catalogCode="relType"
+              catalogCode="RL"
               value={draft.relType}
               placeholder="请选择关系"
               onChange={(value) => updateUnitUserDraft(row, { relType: value })}
