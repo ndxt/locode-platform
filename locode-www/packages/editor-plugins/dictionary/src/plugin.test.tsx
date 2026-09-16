@@ -10,10 +10,6 @@ vi.mock('./components/DictionarySidebarPanel', () => ({
   DictionarySidebarPanel: () => null,
 }));
 
-vi.mock('./components/DictionaryPlaceholderView', () => ({
-  DictionaryPlaceholderView: () => null,
-}));
-
 vi.mock('./components/ResourceManagementView', () => ({
   DictionaryManagementView: dictionaryManagementView,
   PermissionExpressionsView: () => null,
@@ -44,7 +40,6 @@ describe('createDictionaryPlugin', () => {
       'dictionary.dict',
       'dictionary.validation',
       'dictionary.permissionExpression',
-      'dictionary.constant',
     ]);
     expect(plugin.contributes?.primaryPanels?.map((panel) => panel.id)).toEqual(['dictionary']);
     expect(plugin.contributes?.primaryPanels?.[0]?.label).toBe('配置与管理');
@@ -53,7 +48,6 @@ describe('createDictionaryPlugin', () => {
       'dictionary.dict',
       'dictionary.validation',
       'dictionary.permissionExpression',
-      'dictionary.constant',
     ]);
   });
 

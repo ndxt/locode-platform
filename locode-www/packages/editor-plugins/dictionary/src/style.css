@@ -109,38 +109,6 @@
   color: var(--text-primary);
 }
 
-.dictionary-placeholder {
-  height: 100%;
-  min-height: 360px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  color: var(--text-secondary);
-}
-
-.dictionary-placeholder__icon {
-  width: 72px;
-  height: 72px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 50%;
-  color: var(--primary);
-  background: var(--primary-bg);
-}
-
-.dictionary-placeholder__title {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.dictionary-placeholder__description {
-  font-size: 13px;
-}
-
 .dictionary-project-resources {
   display: flex;
   flex-direction: column;

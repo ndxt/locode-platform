@@ -11,7 +11,6 @@ const labels = [
   '角色管理',
   '权限管理',
   '权限表达式',
-  '常量',
 ];
 
 describe('configuration navigation', () => {

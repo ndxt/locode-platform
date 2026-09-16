@@ -1,7 +1,6 @@
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
-import { BookText, Braces, FileTerminal, ListChecks, Database } from 'lucide-react';
+import { BookText, FileTerminal, ListChecks, Database } from 'lucide-react';
 import { DictionarySidebarPanel } from './components/DictionarySidebarPanel';
-import { DictionaryPlaceholderView } from './components/DictionaryPlaceholderView';
 import { ProjectResourcesView } from './components/ProjectResourcesView';
 import {
   DictionaryManagementView,
@@ -32,7 +31,6 @@ const dictionaryPlugin = defineEditorPlugin({
           'dictionary.dict',
           'dictionary.validation',
           'dictionary.permissionExpression',
-          'dictionary.constant',
         ],
       },
     ],
@@ -91,19 +89,6 @@ const dictionaryPlugin = defineEditorPlugin({
         label: '权限表达式',
         icon: FileTerminal,
         render: (context) => <PermissionExpressionsView pluginContext={context} />,
-      },
-      {
-        id: 'dictionary.constant',
-        order: 40,
-        label: '常量',
-        icon: Braces,
-        render: () => (
-          <DictionaryPlaceholderView
-            title="常量"
-            description="系统常量、运行参数和固定配置将在这里维护。"
-            icon={Braces}
-          />
-        ),
       },
     ],
   },

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPluginCommandAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import {
   BookA,
-  Braces,
   FileTerminal,
   ListChecks,
   Database,
@@ -61,12 +60,6 @@ const NAVIGATION_ITEMS: DictionaryNavigationItem[] = [
     label: '权限表达式',
     description: '权限判断和访问控制表达式',
     icon: FileTerminal,
-  },
-  {
-    id: 'dictionary.constant',
-    label: '常量',
-    description: '系统常量和运行参数',
-    icon: Braces,
   },
 ];
 

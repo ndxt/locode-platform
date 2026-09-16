@@ -121,7 +121,6 @@ const operationSidebar: DefaultTheme.SidebarItem[] = [
             text: '权限表达式',
             link: '/guide/admin-tools/dictionary/permission-expressions',
           },
-          { text: '常量', link: '/guide/admin-tools/dictionary/constants' },
         ],
       },
       {
