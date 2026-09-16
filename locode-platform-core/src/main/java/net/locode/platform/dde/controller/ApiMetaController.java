@@ -68,21 +68,20 @@ public class ApiMetaController extends BaseController {
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "summary") String detail,
             @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "50") int limit,
             HttpServletRequest request) {
         String userCode = SessionDataUtils.assertGetSessionUserCode(request);
-        JSONArray apis = apiMetaDataService.listUserApis(topUnit, userCode,
-            applicationId, moduleId, apiTag, taskType, keyword, cursor);
+        JSONObject page = apiMetaDataService.listUserApis(topUnit, userCode,
+            applicationId, moduleId, apiTag, taskType, keyword, cursor, limit);
+        JSONArray apis = page.getJSONArray("apis");
         List<JSONObject> tools = new ArrayList<>(apis.size());
         for (Object row : apis) {
             tools.add(McpToolBuilder.buildByDetail((JSONObject) row, detail));
         }
 
-        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        Map<String, Object> result = new java.util.LinkedHashMap<>(page);
+        result.remove("apis");
         result.put("tools", tools);
-        result.put("totalCount", tools.size());
-        if (!apis.isEmpty()) {
-            result.put("nextCursor", ((JSONObject) apis.get(apis.size() - 1)).getString("optApiId"));
-        }
         return result;
     }
 
@@ -91,14 +90,22 @@ public class ApiMetaController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter
     public JSONObject getUserTool(@PathVariable String optApiId,
-                                            @RequestParam(defaultValue = "full") String detail) {
-        JSONObject apiRow = apiMetaDataService.getApiById(optApiId);
-        if (apiRow == null) {
-            return JSONObject.of("tool", null);
+            @RequestParam(defaultValue = "full") String detail,
+            @RequestParam(required = false) String topUnit,
+            @RequestParam(required = false) String applicationId,
+            HttpServletRequest request) {
+        String userCode = SessionDataUtils.assertGetSessionUserCode(request);
+        // Preserve ID-only browser clients; token clients must supply their tenant explicitly.
+        if (org.apache.commons.lang3.StringUtils.isBlank(topUnit)) {
+            var login = SessionDataUtils.getSessionLoginInfo(request);
+            topUnit = login == null ? null : login.getTopUnit();
         }
-        // 简单返回单个 tool（summary 或 full）
-        return  "summary".equalsIgnoreCase(detail)
-            ? McpToolBuilder.buildSummary(apiRow) : McpToolBuilder.buildFull(apiRow);
+        JSONObject apiRow = apiMetaDataService.getUserApiById(topUnit, userCode, applicationId, optApiId);
+        if (apiRow == null) {
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                I18nSupport.getMessage("dde.403.tool_not_available"));
+        }
+        return McpToolBuilder.buildByDetail(apiRow, detail);
     }
 
     @Operation(summary = "获取当前用户可访问的应用目录", description = "关联应用名 + 可见接口数")
