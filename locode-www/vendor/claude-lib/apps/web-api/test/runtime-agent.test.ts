@@ -1,6 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buildRuntimeAgentSystemPrompt, createRuntimeAgentRouter } from '../src/runtimeAgent.ts';
+import './runtime-identity.test.ts';
+import './runtime-scope.test.ts';
+import './runtime-policy.test.ts';
+import { parseRuntimePolicy } from '../src/runtimePolicy.ts';
+import { buildRuntimeAgentSystemPrompt, createRuntimeAgentRouter as createRouter, type RuntimeAgentRouterOptions } from '../src/runtimeAgent.ts';
+
+// Route behavior fixtures inject a trusted identity explicitly. Production never trusts these headers.
+const createRuntimeAgentRouter = (options: RuntimeAgentRouterOptions) => createRouter({
+  ...options,
+  authenticate: async (headers) => ({ userId: headers.get('x-user-id') || 'fixture-user' }),
+  authorizeScope: async ({ applicationId }) => ({ applicationId: applicationId || 'fixture-app', topUnit: 'fixture-tenant',
+    policy: parseRuntimePolicy({ schemaVersion: 1, enabled: true, attachments: true,
+      allowedApiIds: ['70f928d1aa34', '050ffffe8ee2', '89bc6b3eb9f0', 'df4c1688967f', '549c29536fcc',
+        ...(options.toolSets ?? []).flatMap(set => set.tools.map(tool => tool.gatewayFileId)),
+        ...(options.persistedState?.toolSets ?? []).flatMap(set => set.tools.map(tool => tool.gatewayFileId))] }) }),
+});
 
 const testModelOptions = {
   defaultProvider: 'openai',
@@ -728,7 +743,7 @@ test('runtime agent lists and deletes application-owned tool sets', async () => 
   });
   assert.equal(globalDeleteResponse.status, 403);
   const globalDeletePayload = (await globalDeleteResponse.json()) as { error?: string };
-  assert.match(globalDeletePayload.error ?? '', /application-owned/);
+  assert.match(globalDeletePayload.error ?? '', /Application access denied/);
 
   const deleteResponse = await app.request('/tool-sets/oa-tools?applicationId=demo-app', {
     method: 'DELETE',

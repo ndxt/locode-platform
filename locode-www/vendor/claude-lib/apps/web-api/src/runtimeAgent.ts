@@ -2,6 +2,9 @@ import { Buffer } from 'node:buffer';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import type { ModelOptionsResponse } from './modelOptions.js';
+import { RuntimeIdentityError, type RuntimeIdentity } from './runtimeIdentity.js';
+import { RuntimeScopeError, type RuntimeScope, type RuntimeScopeRequest } from './runtimeScope.js';
+import { requireRuntimePolicy, RuntimePolicyError, type RuntimeAssistantPolicy } from './runtimePolicy.js';
 
 export interface RuntimeAgentKnowledgeDocument {
   id: string;
@@ -67,6 +70,8 @@ export interface RuntimeAgentProfile {
 }
 
 export interface RuntimeAgentSession {
+  policyDigest?: string;
+  topUnit?: string;
   id: string;
   profileId: string;
   applicationId?: string;
@@ -130,6 +135,7 @@ interface RuntimeAgentTemporalContextOptions {
 }
 
 export interface RuntimeAgentStreamInput {
+  policy?: RuntimeAssistantPolicy;
   prompt: string;
   profile: RuntimeAgentProfile;
   session: RuntimeAgentSession;
@@ -179,6 +185,8 @@ export type RuntimeAgentModelStreamer = (
   | Promise<AsyncIterable<RuntimeAgentModelStreamChunk>>;
 
 export interface RuntimeAgentRouterOptions {
+  authorizeScope?: (request: RuntimeScopeRequest) => Promise<RuntimeScope>;
+  authenticate?: (headers: Headers) => Promise<RuntimeIdentity>;
   profiles?: RuntimeAgentProfile[];
   now?: () => string;
   idFactory?: (prefix: 'session' | 'attachment' | 'message') => string;
@@ -331,8 +339,24 @@ const DEFAULT_RUNTIME_TOOL_SETS: RuntimeAgentToolSet[] = [
 ];
 
 export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
-  const router = new Hono();
+  const router = new Hono<{ Variables: { runtimeIdentity: RuntimeIdentity; runtimeScope: RuntimeScope } }>();
+  router.use('*', async (context, next) => {
+    try {
+      // No verifier means no admission, including standalone router consumers.
+      if (!options.authenticate) throw new RuntimeIdentityError(503);
+      const identity = await options.authenticate(context.req.raw.headers);
+      if (!identity?.userId?.trim() || identity.userId === 'anonymous') {
+        throw new RuntimeIdentityError(401);
+      }
+      context.set('runtimeIdentity', identity);
+    } catch (error) {
+      const failure = error instanceof RuntimeIdentityError ? error : new RuntimeIdentityError(503);
+      return context.json({ error: failure.message }, failure.status);
+    }
+    await next();
+  });
   const now = options.now ?? (() => new Date().toISOString());
+  const activeSessions = new Set<string>();
   const idFactory = options.idFactory ?? createIncrementingIdFactory();
   const store: RuntimeAgentStore = {
     profiles: createProfileMap(
@@ -358,8 +382,74 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     messages: new Map(),
   };
 
+  router.use('*', async (context, next) => {
+    try {
+      const body = context.req.header('content-type')?.includes('application/json')
+        ? await readJsonBody<Record<string, unknown>>(context) : {};
+      if (!body || typeof body !== 'object' || Array.isArray(body)) throw new RuntimeScopeError(400);
+      const bodyApp = body.applicationId;
+      if (bodyApp !== undefined && (typeof bodyApp !== 'string' || !bodyApp.trim())) {
+        throw new RuntimeScopeError(400);
+      }
+      const queryApp = context.req.query('applicationId')?.trim();
+      if (bodyApp && queryApp && bodyApp !== queryApp) throw new RuntimeScopeError(400);
+      const requested = (bodyApp as string | undefined)?.trim() || queryApp;
+      const routePath = context.req.path.match(
+        /\/(?:sessions|tool-sets|knowledge\/bases|profiles|locode\/gateway-apis)(?:\/.*)?$/,
+      )?.[0] || context.req.path;
+      // Wildcard middleware does not have the later handler's named route parameters.
+      const pathId = (segment: string) => {
+        const value = routePath.match(new RegExp(`^/${segment}/([^/]+)(?:/|$)`))?.[1];
+        try { return value ? decodeURIComponent(value) : undefined; }
+        catch { throw new RuntimeScopeError(400); }
+      };
+      const sessionId = pathId('sessions');
+      const session = sessionId ? store.sessions.get(sessionId) : undefined;
+      if (sessionId && (!session || session.userId !== readRuntimeUserId(context))) {
+        throw new RuntimeScopeError(404);
+      }
+      const optionList = context.req.method === 'GET' && routePath.endsWith('/options');
+      const toolSetId = optionList ? undefined : pathId('tool-sets');
+      const knowledgeId = (optionList ? undefined : pathId('knowledge/bases'))
+        || (context.req.path.endsWith('/knowledge/bases') ? String(body.knowledgeBaseId || body.id || '') : '');
+      const resource = toolSetId ? store.toolSets.get(toolSetId)
+        : knowledgeId ? store.knowledgeBases.get(knowledgeId) : undefined;
+      const storedApp = session?.applicationId || resource?.applicationId;
+      if (storedApp && requested && storedApp !== requested) throw new RuntimeScopeError(404);
+      const sessionRoute = /^\/sessions(?:\/|$)/.test(routePath);
+      const publicProfile = context.req.method === 'GET'
+        && /^\/profiles\/[^/]+\/public$/.test(routePath);
+      // These catalogs and documents are editor configuration routes, not session APIs.
+      const manage = !sessionRoute && !publicProfile;
+      if (manage && resource && !resource.applicationId) throw new RuntimeScopeError(403);
+      if (!options.authorizeScope) throw new RuntimeScopeError(503);
+      const scope = await options.authorizeScope({
+        applicationId: storedApp || requested, manage, headers: context.req.raw.headers,
+      });
+      if (!scope.applicationId || !scope.topUnit || ((storedApp || requested) && scope.applicationId !== (storedApp || requested))) {
+        throw new RuntimeScopeError(403);
+      }
+      if (session && session.topUnit !== scope.topUnit) throw new RuntimeScopeError(404);
+      if (!manage) {
+        const policy = requireRuntimePolicy(scope.policy);
+        if (session && context.req.method !== 'DELETE' && session.policyDigest !== policy.digest) {
+          throw new RuntimePolicyError(409, 'Assistant configuration changed; create a new session.');
+        }
+      }
+      if (body.topUnit !== undefined && body.topUnit !== scope.topUnit) throw new RuntimeScopeError(403);
+      if (context.req.query('topUnit') && context.req.query('topUnit') !== scope.topUnit) throw new RuntimeScopeError(403);
+      context.set('runtimeScope', scope);
+      // Hono caches the parsed JSON object; handlers consume the verified application.
+      body.applicationId = scope.applicationId;
+    } catch (error) {
+      const failure = error instanceof RuntimeScopeError || error instanceof RuntimePolicyError ? error : new RuntimeScopeError(503);
+      return context.json({ error: failure.message }, failure.status);
+    }
+    await next();
+  });
+
   router.get('/locode/gateway-apis', async (context) => {
-    const applicationId = context.req.query('applicationId')?.trim();
+    const applicationId = readRuntimeScope(context).applicationId?.trim();
     if (!applicationId) {
       return context.json({ error: 'applicationId is required.' }, 400);
     }
@@ -378,14 +468,14 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
   });
 
   router.get('/tool-sets', (context) => {
-    const applicationId = context.req.query('applicationId')?.trim();
+    const applicationId = readRuntimeScope(context).applicationId?.trim();
     return context.json({
       toolSets: listVisibleToolSets(store, applicationId).map(toPublicToolSet),
     });
   });
 
   router.get('/tool-sets/options', (context) => {
-    const applicationId = context.req.query('applicationId')?.trim();
+    const applicationId = readRuntimeScope(context).applicationId?.trim();
     const toolSetOptions = listVisibleToolSets(store, applicationId).map((toolSet) => ({
       value: toolSet.id,
       label: toolSet.name,
@@ -414,6 +504,9 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     }>(context);
     const timestamp = now();
     const previous = store.toolSets.get(toolSetId);
+    if (previous && previous.applicationId !== readRuntimeScope(context).applicationId) {
+      return context.json({ error: 'Tool set belongs to another scope.' }, 403);
+    }
     const toolSet: RuntimeAgentToolSet = {
       id: toolSetId,
       ...(body.applicationId?.trim() ? { applicationId: body.applicationId.trim() } : {}),
@@ -428,7 +521,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
   });
 
   router.delete('/tool-sets/:toolSetId', async (context) => {
-    const applicationId = context.req.query('applicationId')?.trim();
+    const applicationId = readRuntimeScope(context).applicationId?.trim();
     const toolSet = getVisibleToolSetForRequest(store, context);
     if (!toolSet) {
       return context.json({ error: 'Tool set not found.' }, 404);
@@ -445,7 +538,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
   });
 
   router.get('/knowledge/bases/options', (context) => {
-    const applicationId = context.req.query('applicationId')?.trim();
+    const applicationId = readRuntimeScope(context).applicationId?.trim();
     const options = Array.from(store.knowledgeBases.values())
       .filter((knowledgeBase) => isKnowledgeBaseVisibleForApplication(knowledgeBase, applicationId))
       .map((knowledgeBase) => ({
@@ -476,6 +569,9 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     const name = body.name?.trim() || id;
     const timestamp = now();
     const previous = store.knowledgeBases.get(id);
+    if (previous && previous.applicationId !== readRuntimeScope(context).applicationId) {
+      return context.json({ error: 'Knowledge base belongs to another scope.' }, 403);
+    }
     const knowledgeBase: RuntimeAgentKnowledgeBase = {
       id,
       ...(body.applicationId?.trim() ? { applicationId: body.applicationId.trim() } : {}),
@@ -652,11 +748,14 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     const profile = getProfile(
       store,
       context.req.param('profileId') || DEFAULT_PROFILE_ID,
-      body.applicationId?.trim() || context.req.query('applicationId') || undefined,
+      body.applicationId?.trim() || readRuntimeScope(context).applicationId || undefined,
       options.modelOptions,
     );
     if (!profile) {
       return context.json({ error: 'Agent profile not found.' }, 404);
+    }
+    if (profile.applicationId !== readRuntimeScope(context).applicationId) {
+      return context.json({ error: 'Global profiles cannot be edited from an application.' }, 403);
     }
     const instruction =
       typeof body.systemInstructionMarkdown === 'string'
@@ -674,10 +773,11 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
 
   router.get('/sessions', (context) => {
     const profileId = context.req.query('profileId')?.trim();
-    const applicationId = context.req.query('applicationId')?.trim();
+    const applicationId = readRuntimeScope(context).applicationId?.trim();
     const userId = readRuntimeUserId(context);
     const sessions = Array.from(store.sessions.values())
       .filter((session) => session.userId === userId)
+      .filter((session) => session.topUnit === readRuntimeScope(context).topUnit)
       .filter((session) => !profileId || session.profileId === profileId)
       .filter((session) => !applicationId || session.applicationId === applicationId)
       .map(toPublicSession);
@@ -685,6 +785,8 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
   });
 
   router.post('/sessions', async (context) => {
+    const scope = readRuntimeScope(context);
+    const policy = requireRuntimePolicy(scope.policy);
     const body = await readJsonBody<{
       profileId?: string;
       applicationId?: string;
@@ -712,8 +814,13 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       return context.json({ error: toolSelection.error }, 400);
     }
 
+    const sessionCount = [...store.sessions.values()].filter(session => session.userId === readRuntimeUserId(context)
+      && session.applicationId === scope.applicationId && session.topUnit === scope.topUnit).length;
+    if (sessionCount >= policy.limits.maxSessionsPerUser) return context.json({ error: 'Assistant session limit reached.' }, 429);
     const timestamp = now();
     const session: RuntimeAgentSession = {
+      policyDigest: policy.digest,
+      topUnit: readRuntimeScope(context).topUnit,
       id: idFactory('session'),
       profileId: profile.id,
       ...(body.applicationId ? { applicationId: body.applicationId } : {}),
@@ -732,7 +839,19 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     return context.json(toPublicSession(session));
   });
 
+  router.delete('/sessions/:sessionId', (context) => {
+    const session = getOwnedSession(store, context);
+    if (!session) return context.json({ error: 'Agent session not found.' }, 404);
+    if (activeSessions.has(session.id)) return context.json({ error: 'Session turn is active.' }, 409);
+    store.sessions.delete(session.id);
+    store.messages.delete(session.id);
+    return context.json({ ok: true });
+  });
+
   router.post('/sessions/:sessionId/attachments', async (context) => {
+    if (!requireRuntimePolicy(readRuntimeScope(context).policy).attachments) {
+      return context.json({ error: 'Assistant attachments are disabled.' }, 403);
+    }
     const session = getOwnedSession(store, context);
     if (!session) {
       return context.json({ error: 'Agent session not found.' }, 404);
@@ -790,6 +909,11 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     if (!message) {
       return context.json({ error: 'message is required' }, 400);
     }
+    const policy = requireRuntimePolicy(readRuntimeScope(context).policy);
+    if (message.length > policy.limits.maxMessageChars) {
+      return context.json({ error: 'Assistant message limit exceeded.' }, 413);
+    }
+    if (activeSessions.has(session.id)) return context.json({ error: 'Session turn is active.' }, 409);
 
     const abortController = new AbortController();
     const encoder = new TextEncoder();
@@ -801,7 +925,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       store,
     );
     const sources = searchKnowledge(runtimeProfile, message);
-    const tools = collectSessionTools(session, store);
+    const tools = collectSessionTools(session, store).filter(tool => policy.allowedApiIds.includes(tool.gatewayFileId));
     const prompt = buildRuntimeAgentPrompt({
       profile: runtimeProfile,
       message,
@@ -817,6 +941,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     };
     messages.push(userMessage);
     store.messages.set(session.id, messages);
+    activeSessions.add(session.id);
 
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
@@ -826,6 +951,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
             controller.enqueue(encoder.encode(formatSse('source', toSourceEvent(source))));
           }
           const chunks = await options.streamModel({
+            policy,
             prompt,
             profile: sanitizeRuntimeProfile(runtimeProfile),
             session,
@@ -836,6 +962,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
             signal: abortController.signal,
           });
           for await (const chunk of chunks) {
+            if (abortController.signal.aborted) break;
             if (typeof chunk === 'string') {
               assistantText += chunk;
               controller.enqueue(encoder.encode(formatSse('message_delta', { text: chunk })));
@@ -872,6 +999,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
               );
             }
           }
+          if (abortController.signal.aborted) return;
           const assistantMessage: RuntimeAgentMessage = {
             id: idFactory('message'),
             role: 'assistant',
@@ -885,9 +1013,10 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
             encoder.encode(formatSse('message_done', { messageId: assistantMessage.id })),
           );
         } catch (error) {
-          controller.enqueue(encoder.encode(formatSse('error', { error: errorToMessage(error) })));
+          if (!abortController.signal.aborted) controller.enqueue(encoder.encode(formatSse('error', { error: errorToMessage(error) })));
         } finally {
-          controller.close();
+          activeSessions.delete(session.id);
+          if (!abortController.signal.aborted) controller.close();
         }
       },
       cancel() {
@@ -1458,7 +1587,7 @@ function findProfileForRequest(
   return getProfile(
     store,
     context.req.param('profileId') || DEFAULT_PROFILE_ID,
-    context.req.query('applicationId') || undefined,
+    readRuntimeScope(context).applicationId || undefined,
     modelOptions,
   );
 }
@@ -1477,7 +1606,7 @@ function getVisibleKnowledgeBaseForRequest(
     !knowledgeBase ||
     !isKnowledgeBaseVisibleForApplication(
       knowledgeBase,
-      applicationIdOverride ?? context.req.query('applicationId'),
+      applicationIdOverride ?? readRuntimeScope(context).applicationId,
     )
   ) {
     return undefined;
@@ -1499,7 +1628,7 @@ function getVisibleToolSetForRequest(
     !toolSet ||
     !isToolSetVisibleForApplication(
       toolSet,
-      applicationIdOverride ?? context.req.query('applicationId'),
+      applicationIdOverride ?? readRuntimeScope(context).applicationId,
     )
   ) {
     return undefined;
@@ -1595,13 +1724,16 @@ function getOwnedSession(
   return session.userId === readRuntimeUserId(context) ? session : undefined;
 }
 
+function readRuntimeScope(context: Context): RuntimeScope {
+  const scope = context.get('runtimeScope') as RuntimeScope | undefined;
+  if (!scope) throw new RuntimeScopeError(403);
+  return scope;
+}
+
 function readRuntimeUserId(context: Context): string {
-  return (
-    context.req.header('x-user-id') ||
-    context.req.header('x-user-code') ||
-    context.req.header('x-forwarded-user') ||
-    'anonymous'
-  );
+  const identity = context.get('runtimeIdentity') as RuntimeIdentity | undefined;
+  if (!identity) throw new RuntimeIdentityError(401);
+  return identity.userId;
 }
 
 async function readJsonBody<T extends Record<string, unknown>>(context: Context): Promise<T> {
@@ -1766,6 +1898,9 @@ function toPublicToolSetDetail(toolSet: RuntimeAgentToolSet) {
 function toPublicSession(session: RuntimeAgentSession) {
   return {
     sessionId: session.id,
+    policyDigest: session.policyDigest,
+    applicationId: session.applicationId,
+    topUnit: session.topUnit,
     profileId: session.profileId,
     ...(session.modelProvider ? { modelProvider: session.modelProvider } : {}),
     ...(session.model ? { model: session.model } : {}),

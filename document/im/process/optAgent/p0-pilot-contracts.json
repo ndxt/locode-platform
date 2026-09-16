@@ -1,0 +1,809 @@
+{
+  "schemaVersion": 1,
+  "status": "published-and-current-code-verified",
+  "scope": {
+    "topUnit": "Toftxj8v",
+    "applicationId": "TestOnt01"
+  },
+  "note": "Generated from authenticated draft readback. Verify current execution and metadata digests before applying through the official draft workflow. These declarations do not enforce runtime admission or replace authorization.",
+  "artifacts": [
+    {
+      "optApiId": "56efbc810574",
+      "name": "出库申请保存草稿（用途验收）",
+      "sourceExecutionSha256": "be1bf8ad54c652512fa85c048d620c3e4bc0bb11f3c0b3577f8323bec4a93426",
+      "sourceExtPropsSha256": "95af68a5b4cbd564ff93583d43eee190d7b50aa068af792f429f65f09c43918f",
+      "extProps": {
+        "transactionErrorPolicy": "rollbackOnError",
+        "type": "api-gateway",
+        "name": "出库申请保存草稿（用途验收）",
+        "params": [
+          {
+            "name": "collector",
+            "label": "取货人",
+            "required": true,
+            "type": "string",
+            "note": "手填，与申请人分开",
+            "paramName": "collector",
+            "paramIn": "body",
+            "description": "取货人；手填，与申请人分开",
+            "minLength": 1
+          },
+          {
+            "name": "department",
+            "label": "领用部门",
+            "required": true,
+            "type": "string",
+            "note": "手填",
+            "paramName": "department",
+            "paramIn": "body",
+            "description": "领用部门；手填",
+            "minLength": 1
+          },
+          {
+            "name": "purpose",
+            "label": "领用用途",
+            "required": true,
+            "type": "string",
+            "note": "GF-05/06新增：手填必填；缺失、空字符串或全空白拒绝",
+            "paramName": "purpose",
+            "paramIn": "body",
+            "description": "领用用途；GF-05/06新增：手填必填；缺失、空字符串或全空白拒绝",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          {
+            "name": "lines",
+            "label": "申请明细",
+            "required": true,
+            "type": "array",
+            "note": "至少一条；productName/specification手填必填，quantity>0最多2位小数，unit由服务端固定为升",
+            "paramName": "lines",
+            "paramIn": "body",
+            "description": "申请明细；至少一条；productName/specification手填必填，quantity>0最多2位小数，unit由服务端固定为升",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "properties": {
+                "productName": {
+                  "type": "string",
+                  "description": "产品名称，手填",
+                  "minLength": 1
+                },
+                "specification": {
+                  "type": "string",
+                  "description": "规格，手填",
+                  "minLength": 1
+                },
+                "quantity": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "multipleOf": 0.01,
+                  "description": "申请数量，单位固定为升"
+                }
+              },
+              "required": [
+                "productName",
+                "specification",
+                "quantity"
+              ]
+            }
+          }
+        ],
+        "responses": [
+          {
+            "statusCode": "200",
+            "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "const": 0
+                },
+                "message": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "requestNo": {
+                      "type": "string"
+                    },
+                    "applicantId": {
+                      "type": "string"
+                    },
+                    "collector": {
+                      "type": "string"
+                    },
+                    "department": {
+                      "type": "string"
+                    },
+                    "purpose": {
+                      "type": "string"
+                    },
+                    "requestedAt": {
+                      "type": "string",
+                      "description": "服务端申请时间；保留原始格式"
+                    },
+                    "reviewState": {
+                      "type": "string",
+                      "enum": [
+                        "draft",
+                        "pending",
+                        "approved",
+                        "rejected"
+                      ]
+                    },
+                    "p2_request_lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "lineId": {
+                            "type": "string"
+                          },
+                          "requestId": {
+                            "type": "string"
+                          },
+                          "productName": {
+                            "type": "string"
+                          },
+                          "specification": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "number"
+                          },
+                          "unit": {
+                            "type": "string",
+                            "const": "升"
+                          }
+                        },
+                        "required": [
+                          "productName",
+                          "specification",
+                          "quantity",
+                          "unit"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "requestId",
+                    "requestNo",
+                    "collector",
+                    "department",
+                    "purpose",
+                    "reviewState"
+                  ]
+                }
+              },
+              "required": [
+                "code",
+                "data"
+              ]
+            }
+          }
+        ],
+        "x-agent": {
+          "execution": {
+            "effect": "write",
+            "idempotent": false,
+            "openWorld": false,
+            "autoRetry": false,
+            "success": {
+              "httpStatus": 200,
+              "codePath": "$.code",
+              "codeEquals": 0,
+              "dataPath": "$.data"
+            }
+          },
+          "admission": {
+            "assistantWriteEnabled": false,
+            "reason": "P0 identity, confirmation and result recovery are not yet accepted"
+          }
+        }
+      }
+    },
+    {
+      "optApiId": "f047ddfb0e9b",
+      "name": "出库申请提交审核（用途验收）",
+      "sourceExecutionSha256": "d5a2cf84adaf605e3082a8e6944028d86fce0d937570baba44f59f3c899e6f68",
+      "sourceExtPropsSha256": "03a0c85ffd2cc6f193dd1a4edc47416ced3b57a9f838676d3a47af79d9a944df",
+      "extProps": {
+        "transactionErrorPolicy": "rollbackOnError",
+        "type": "api-gateway",
+        "name": "出库申请提交审核（用途验收）",
+        "params": [
+          {
+            "name": "requestId",
+            "label": "单据主键",
+            "required": true,
+            "type": "string",
+            "note": "申请人本人的草稿单据 requestId",
+            "paramName": "requestId",
+            "paramIn": "body",
+            "description": "单据主键；申请人本人的草稿单据 requestId",
+            "minLength": 1
+          }
+        ],
+        "responses": [
+          {
+            "statusCode": "200",
+            "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "const": 0
+                },
+                "message": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "requestId": {
+                      "type": "string"
+                    },
+                    "flowInstId": {
+                      "type": "string"
+                    },
+                    "flowCode": {
+                      "type": "string",
+                      "const": "de59e0c34e0e"
+                    },
+                    "reviewState": {
+                      "type": "string",
+                      "const": "pending"
+                    }
+                  },
+                  "required": [
+                    "requestId",
+                    "flowInstId",
+                    "flowCode",
+                    "reviewState"
+                  ]
+                }
+              },
+              "required": [
+                "code",
+                "data"
+              ]
+            }
+          }
+        ],
+        "x-agent": {
+          "execution": {
+            "effect": "write",
+            "idempotent": false,
+            "openWorld": false,
+            "autoRetry": false,
+            "success": {
+              "httpStatus": 200,
+              "codePath": "$.code",
+              "codeEquals": 0,
+              "dataPath": "$.data"
+            }
+          },
+          "admission": {
+            "assistantWriteEnabled": false,
+            "reason": "P0 identity, confirmation and result recovery are not yet accepted"
+          }
+        }
+      }
+    },
+    {
+      "optApiId": "ba1315d64e57",
+      "name": "出库申请审批通过（用途验收）",
+      "sourceExecutionSha256": "36a0162ae91c586defc61c8923752aa6c28bc3dbdf818be34a91e1f7108ef778",
+      "sourceExtPropsSha256": "5520be8a73870fd180c9b29d883c0617edd4bb92f01031853281ce92e9118cc5",
+      "extProps": {
+        "transactionErrorPolicy": "rollbackOnError",
+        "type": "api-gateway",
+        "name": "出库申请审批通过（用途验收）",
+        "params": [
+          {
+            "name": "objectKey",
+            "label": "单据主键",
+            "required": true,
+            "type": "string",
+            "note": "平台任务绑定的业务主键 requestId",
+            "paramName": "objectKey",
+            "paramIn": "body",
+            "description": "单据主键；平台任务绑定的业务主键 requestId",
+            "minLength": 1
+          },
+          {
+            "name": "nodeInstId",
+            "label": "待办节点实例",
+            "required": true,
+            "type": "string",
+            "note": "来自平台待办任务，不得客户端伪造",
+            "paramName": "nodeInstId",
+            "paramIn": "body",
+            "description": "待办节点实例；来自平台待办任务，不得客户端伪造",
+            "minLength": 1
+          }
+        ],
+        "responses": [
+          {
+            "statusCode": "200",
+            "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "const": 0
+                },
+                "message": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "objectKey": {
+                      "type": "string"
+                    },
+                    "flowInstId": {
+                      "type": "string"
+                    },
+                    "nodeInstId": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "const": "approved"
+                    },
+                    "approvalResult": {
+                      "type": "string",
+                      "const": "agree"
+                    }
+                  },
+                  "required": [
+                    "objectKey",
+                    "flowInstId",
+                    "nodeInstId",
+                    "state",
+                    "approvalResult"
+                  ]
+                }
+              },
+              "required": [
+                "code",
+                "data"
+              ]
+            }
+          }
+        ],
+        "x-agent": {
+          "execution": {
+            "effect": "write",
+            "idempotent": false,
+            "openWorld": false,
+            "autoRetry": false,
+            "success": {
+              "httpStatus": 200,
+              "codePath": "$.code",
+              "codeEquals": 0,
+              "dataPath": "$.data"
+            }
+          },
+          "admission": {
+            "assistantWriteEnabled": false,
+            "reason": "P0 identity, confirmation and result recovery are not yet accepted"
+          }
+        }
+      }
+    },
+    {
+      "optApiId": "5fbf4f7d6c9d",
+      "name": "出库申请审批驳回（用途验收）",
+      "sourceExecutionSha256": "c2b8f19d48f799020e9cbfe7b54919daec76553e55b7787faebb9251430547c1",
+      "sourceExtPropsSha256": "3c382fcdc77ab394112631c4ee97c294049b544826ed110a60baed85f8ca4049",
+      "extProps": {
+        "transactionErrorPolicy": "rollbackOnError",
+        "type": "api-gateway",
+        "name": "出库申请审批驳回（用途验收）",
+        "params": [
+          {
+            "name": "objectKey",
+            "label": "单据主键",
+            "required": true,
+            "type": "string",
+            "note": "平台任务绑定的业务主键 requestId",
+            "paramName": "objectKey",
+            "paramIn": "body",
+            "description": "单据主键；平台任务绑定的业务主键 requestId",
+            "minLength": 1
+          },
+          {
+            "name": "nodeInstId",
+            "label": "待办节点实例",
+            "required": true,
+            "type": "string",
+            "note": "来自平台待办任务，不得客户端伪造",
+            "paramName": "nodeInstId",
+            "paramIn": "body",
+            "description": "待办节点实例；来自平台待办任务，不得客户端伪造",
+            "minLength": 1
+          }
+        ],
+        "responses": [
+          {
+            "statusCode": "200",
+            "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "const": 0
+                },
+                "message": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "objectKey": {
+                      "type": "string"
+                    },
+                    "flowInstId": {
+                      "type": "string"
+                    },
+                    "nodeInstId": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "type": "string",
+                      "const": "rejected"
+                    },
+                    "approvalResult": {
+                      "type": "string",
+                      "const": "reject"
+                    }
+                  },
+                  "required": [
+                    "objectKey",
+                    "flowInstId",
+                    "nodeInstId",
+                    "state",
+                    "approvalResult"
+                  ]
+                }
+              },
+              "required": [
+                "code",
+                "data"
+              ]
+            }
+          }
+        ],
+        "x-agent": {
+          "execution": {
+            "effect": "write",
+            "idempotent": false,
+            "openWorld": false,
+            "autoRetry": false,
+            "success": {
+              "httpStatus": 200,
+              "codePath": "$.code",
+              "codeEquals": 0,
+              "dataPath": "$.data"
+            }
+          },
+          "admission": {
+            "assistantWriteEnabled": false,
+            "reason": "P0 identity, confirmation and result recovery are not yet accepted"
+          }
+        }
+      }
+    },
+    {
+      "optApiId": "b1a109e628c7",
+      "name": "我的出库申请查询（用途验收）",
+      "sourceExecutionSha256": "bc5353e732cbe1ef8dd6a0c688fc5d07ad398b97f3c324d43b1a70d47a071162",
+      "sourceExtPropsSha256": "9aa5ff4a3d32062cb22494bf02b42def9f5db9abc8bc56b6c27314d3e157fbd0",
+      "extProps": {
+        "transactionErrorPolicy": "rollbackOnError",
+        "type": "api-gateway",
+        "name": "我的出库申请查询（用途验收）",
+        "params": [
+          {
+            "paramName": "fromDate",
+            "description": "查询开始日期 yyyy-MM-dd（含当日，按申请时间 requestedAt，必填）",
+            "type": "string",
+            "paramIn": "query",
+            "required": true,
+            "minLength": 1,
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          },
+          {
+            "paramName": "toDate",
+            "description": "查询结束日期 yyyy-MM-dd（不含当日，按申请时间 requestedAt，必填，且必须晚于 fromDate）",
+            "type": "string",
+            "paramIn": "query",
+            "required": true,
+            "minLength": 1,
+            "format": "date",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+          }
+        ],
+        "responses": [
+          {
+            "statusCode": "200",
+            "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "const": 0
+                },
+                "message": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "requestId": {
+                        "type": "string"
+                      },
+                      "requestNo": {
+                        "type": "string"
+                      },
+                      "collector": {
+                        "type": "string"
+                      },
+                      "department": {
+                        "type": "string"
+                      },
+                      "purpose": {
+                        "type": "string"
+                      },
+                      "requestedAt": {
+                        "type": "string",
+                        "description": "服务端申请时间；保留原始格式"
+                      },
+                      "reviewState": {
+                        "type": "string",
+                        "enum": [
+                          "draft",
+                          "pending",
+                          "approved",
+                          "rejected"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "requestId",
+                      "requestNo",
+                      "collector",
+                      "department",
+                      "purpose",
+                      "requestedAt",
+                      "reviewState"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "code",
+                "data"
+              ]
+            }
+          }
+        ],
+        "x-agent": {
+          "execution": {
+            "effect": "read",
+            "idempotent": true,
+            "openWorld": false,
+            "autoRetry": false,
+            "success": {
+              "httpStatus": 200,
+              "codePath": "$.code",
+              "codeEquals": 0,
+              "dataPath": "$.data"
+            }
+          },
+          "admission": {
+            "assistantWriteEnabled": false,
+            "reason": "P0 identity, confirmation and result recovery are not yet accepted"
+          },
+          "resultLimits": {
+            "maxRows": 50,
+            "totalCountAvailable": false,
+            "mayBeTruncated": true
+          }
+        }
+      }
+    },
+    {
+      "optApiId": "77d4ab11d98e",
+      "name": "出库申请审批办理详情（用途验收）",
+      "sourceExecutionSha256": "584c314c534e26f5b014f97b761e48e82aa52f16247bdd2f2c8b8c2bf6e3b9fd",
+      "sourceExtPropsSha256": "02f4a73e691aad5b784b2120fa9d58d2596f14f47ed158eb74e70859b783f40f",
+      "extProps": {
+        "transactionErrorPolicy": "rollbackOnError",
+        "type": "api-gateway",
+        "name": "出库申请审批办理详情（用途验收）",
+        "params": [
+          {
+            "name": "objectKey",
+            "label": "单据主键",
+            "required": true,
+            "type": "string",
+            "note": "流程办理上下文 objectKey，等于出库申请单 requestId；由流程 optParam.params 从 flow.flowOptId 映射",
+            "paramName": "objectKey",
+            "paramIn": "body",
+            "description": "单据主键；流程办理上下文 objectKey，等于出库申请单 requestId；由流程 optParam.params 从 flow.flowOptId 映射",
+            "minLength": 1
+          },
+          {
+            "name": "nodeInstId",
+            "label": "流程节点实例标识",
+            "required": true,
+            "type": "string",
+            "note": "当前办理任务节点实例标识；服务端据此核实任务绑定，不信任客户端声明",
+            "paramName": "nodeInstId",
+            "paramIn": "body",
+            "description": "流程节点实例标识；当前办理任务节点实例标识；服务端据此核实任务绑定，不信任客户端声明",
+            "minLength": 1
+          }
+        ],
+        "responses": [
+          {
+            "statusCode": "200",
+            "description": "业务成功响应；必须先检查 HTTP 状态和 code，不能仅凭 HTTP 200 判成功",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "integer",
+                  "const": 0
+                },
+                "message": {
+                  "type": "string"
+                },
+                "data": {
+                  "type": "object",
+                  "properties": {
+                    "detail": {
+                      "type": "object",
+                      "properties": {
+                        "requestId": {
+                          "type": "string"
+                        },
+                        "requestNo": {
+                          "type": "string"
+                        },
+                        "applicantId": {
+                          "type": "string"
+                        },
+                        "collector": {
+                          "type": "string"
+                        },
+                        "department": {
+                          "type": "string"
+                        },
+                        "purpose": {
+                          "type": "string"
+                        },
+                        "requestedAt": {
+                          "type": "string",
+                          "description": "服务端申请时间；保留原始格式"
+                        },
+                        "reviewState": {
+                          "type": "string",
+                          "enum": [
+                            "draft",
+                            "pending",
+                            "approved",
+                            "rejected"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "requestId",
+                        "requestNo",
+                        "collector",
+                        "department",
+                        "purpose",
+                        "reviewState"
+                      ]
+                    },
+                    "lines": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "lineId": {
+                            "type": "string"
+                          },
+                          "requestId": {
+                            "type": "string"
+                          },
+                          "productName": {
+                            "type": "string"
+                          },
+                          "specification": {
+                            "type": "string"
+                          },
+                          "quantity": {
+                            "type": "number"
+                          },
+                          "unit": {
+                            "type": "string",
+                            "const": "升"
+                          }
+                        },
+                        "required": [
+                          "productName",
+                          "specification",
+                          "quantity",
+                          "unit"
+                        ]
+                      },
+                      "maxItems": 200
+                    },
+                    "objectKey": {
+                      "type": "string"
+                    },
+                    "nodeInstId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "detail",
+                    "lines",
+                    "objectKey",
+                    "nodeInstId"
+                  ]
+                }
+              },
+              "required": [
+                "code",
+                "data"
+              ]
+            }
+          }
+        ],
+        "x-agent": {
+          "execution": {
+            "effect": "read",
+            "idempotent": true,
+            "openWorld": false,
+            "autoRetry": false,
+            "success": {
+              "httpStatus": 200,
+              "codePath": "$.code",
+              "codeEquals": 0,
+              "dataPath": "$.data"
+            }
+          },
+          "admission": {
+            "assistantWriteEnabled": false,
+            "reason": "P0 identity, confirmation and result recovery are not yet accepted"
+          },
+          "resultLimits": {
+            "maxRows": 200,
+            "totalCountAvailable": false,
+            "mayBeTruncated": true
+          }
+        }
+      }
+    }
+  ],
+  "validationEvidence": "./acceptance/p0-contracts-2026-09-16.json",
+  "publicationEvidence": "./acceptance/p0-publication-2026-09-16.json"
+}

@@ -634,6 +634,7 @@ function extractLegacyGatewayDocumentFromDataOptDesc(
     type: 'api-gateway',
     nodes: dataOptDescJson.nodes as GatewayDocumentSchema['nodes'],
     edges: dataOptDescJson.edges as GatewayDocumentSchema['edges'],
+    ...(isRecord(draft.extProps) ? { extProps: structuredClone(draft.extProps) } : {}),
     ...(params ? { params } : {}),
     meta: documentMeta,
   });
@@ -729,6 +730,7 @@ export function backendDraftToGatewayDocument(
   if (storedDocument) {
     const mergedDocument: GatewayDocumentSchema = {
       ...storedDocument,
+      ...(isRecord(draft.extProps) ? { extProps: structuredClone(draft.extProps) } : {}),
       id: draft.optApiId ?? storedDocument.id ?? fallback?.id ?? 'gateway',
       name: draft.optName ?? storedDocument.name ?? fallback?.name ?? 'API Workflow',
       ...(extractDocumentParams(draft.extProps)
@@ -840,6 +842,7 @@ export function backendDraftToGatewayDocument(
     type: 'api-gateway',
     nodes,
     edges,
+    ...(isRecord(draft.extProps) ? { extProps: structuredClone(draft.extProps) } : {}),
     ...(extractDocumentParams(draft.extProps)
       ? { params: extractDocumentParams(draft.extProps) }
       : {}),
@@ -877,11 +880,14 @@ export function buildGatewayExtProps(
   extProps?: Record<string, unknown>,
 ): Record<string, unknown> | undefined {
   const meta = normalizeMeta(document);
-  const existingJob = isRecord(extProps?.job) ? extProps.job : undefined;
+  const extensions = { ...(extProps ?? {}), ...(document.extProps ?? {}) };
+  const existingJob = isRecord(extensions.job) ? extensions.job : undefined;
   const job = buildJobConfigFromMeta(meta, existingJob);
   const nextExtProps = {
-    ...(extProps ?? {}),
-    ...(document.params && Object.keys(document.params).length > 0
+    ...extensions,
+    ...(!Array.isArray(extensions.params) &&
+    document.params &&
+    Object.keys(document.params).length > 0
       ? { params: document.params }
       : {}),
     ...(job ? { job } : {}),

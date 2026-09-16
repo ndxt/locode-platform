@@ -1298,6 +1298,27 @@
       "jobRetryIntervalSeconds": "30",
       "jobTimeoutSeconds": "60",
       "jobAlertTargets": "owner"
+    },
+    "extProps": {
+      "futureExt": true,
+      "params": {
+        "p": {
+          "type": "string"
+        }
+      },
+      "job": {
+        "upstreamDeps": [
+          "a",
+          "b"
+        ],
+        "businessDateExpr": "today()",
+        "retryCount": 2,
+        "retryIntervalSeconds": 30,
+        "timeoutSeconds": 60,
+        "alertTargets": [
+          "owner"
+        ]
+      }
     }
   },
   "persisted": {
@@ -3810,7 +3831,28 @@
         "name": "check"
       }
     ],
-    "futureDocument": "keep"
+    "futureDocument": "keep",
+    "extProps": {
+      "futureExt": true,
+      "params": {
+        "p": {
+          "type": "string"
+        }
+      },
+      "job": {
+        "upstreamDeps": [
+          "a",
+          "b"
+        ],
+        "businessDateExpr": "today()",
+        "retryCount": 2,
+        "retryIntervalSeconds": 30,
+        "timeoutSeconds": 60,
+        "alertTargets": [
+          "owner"
+        ]
+      }
+    }
   },
   "storedPersisted": {
     "description": "描述",

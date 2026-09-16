@@ -223,6 +223,10 @@ describe('GatewayEditor', () => {
 
   it('saves the current gateway document when the host requests an explicit save', async () => {
     gatewayCanvasSpy.mockClear();
+    const extProps = {
+      responses: [{ statusCode: '200', schema: { type: 'object' } }],
+      'x-agent': { execution: { effect: 'read' } },
+    };
     const saveDocument = vi.fn(async () => undefined);
     const syncSchema = vi.fn();
     const saveHandlers: Array<() => void> = [];
@@ -242,7 +246,7 @@ describe('GatewayEditor', () => {
 
     render(
       <GatewayEditor
-        documentSchema={initialDocument}
+        documentSchema={{ ...initialDocument, extProps }}
         hostAdapter={createHostAdapter({ saveDocument })}
         documentContext={documentContext}
       />,
@@ -305,6 +309,7 @@ describe('GatewayEditor', () => {
       }),
     );
     expect(syncSchema.mock.calls.at(-1)?.[0]).not.toHaveProperty('viewport');
+    expect(syncSchema.mock.calls.at(-1)?.[0].extProps).toEqual(extProps);
     expect(saveHandlers.length).toBeGreaterThan(0);
 
     syncSchema.mockClear();

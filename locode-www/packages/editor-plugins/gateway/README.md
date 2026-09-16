@@ -24,7 +24,11 @@ Gateway 持久化文档的稳定形态在 `types.ts` 中定义。接口参数继
 - `GatewayDocumentSchema.params`: 接口参数默认值。
 - `GatewayDocumentSchema.contextSchema.params`: 接口参数结构化 schema。
 
-保存到后端时，参数默认值继续落到 `extProps.params`；结构化 Gateway 编辑器文档继续放在 `schemaProps.gatewayEditorDocument`。
+`GatewayDocumentSchema.extProps` 完整携带接口扩展元数据，包括参数契约、响应 Schema、事务策略和 `x-agent`；结构化 Gateway 编辑器文档继续放在 `schemaProps.gatewayEditorDocument`。画布编辑、显式保存及离线归档均保留这些元数据。
+
+保存到后端时，旧对象格式的参数默认值仍落到 `extProps.params`。当 `extProps.params` 是参数描述数组时，以该数组为接口契约，不用调试用的 `document.params` 覆盖；契约及其 `defaultValue` 可通过文件 JSON 维护。响应和业务效果声明同样在 `extProps` 中维护，本轮不自动从调试数据推断契约。
+
+后端默认更新忽略 null 字段；非空 JSON 列整体替换，不进行成员级合并。因此前端提交非空 `extProps` 时必须携带完整对象。不要把省略字段当作清空字段的接口。
 
 ## 上下文 Schema
 

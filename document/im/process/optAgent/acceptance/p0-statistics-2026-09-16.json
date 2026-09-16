@@ -1,0 +1,181 @@
+{
+  "at": "2026-09-16T09:29:03.0096567Z",
+  "branch": "codex/opt-agent",
+  "baseAfterMasterSync": "34f306bcd",
+  "state": "PUBLISHED_AWAITING_BUSINESS_ROLE_GRANTS",
+  "testEvidence": {
+    "javaTests": 48,
+    "failures": 0,
+    "errors": 0,
+    "newStatisticsIntegrationTests": 6
+  },
+  "artifactsSha256": "597D3018D1EFC9B3FD3C595C6122879FAD2EC1302B21B9557D63BE3DF8473B93",
+  "publication": {
+    "at": "2026-09-16T09:22:15.12Z",
+    "actor": "UserD",
+    "businessWrites": false,
+    "roleChanges": false,
+    "state": "PUBLISHED_AWAITING_BUSINESS_ROLE_GRANTS",
+    "artifacts": [
+      {
+        "key": "status",
+        "optApiId": "fb9a0c137bda9408f5cc0a",
+        "name": "我的申请单状态分布（P0统计）",
+        "state": "PUBLISHED_AND_DEVELOPER_READ_VERIFIED",
+        "publishTime": "2026-09-16 17:22:16.061",
+        "emptyDeveloperResponse": {
+          "rows": [],
+          "totalGroups": 0,
+          "truncated": false,
+          "unit": "单",
+          "metric": "requestCount",
+          "dimension": "reviewState",
+          "fromDate": "2099-01-01",
+          "toDate": "2099-01-02",
+          "reviewState": "all",
+          "scope": "current-user",
+          "timeZone": "Asia/Shanghai",
+          "dateBasis": "requestedAt",
+          "maxRows": 20,
+          "meaning": "按申请时间筛选本人申请，以主表单据为粒度按审批状态计数，不关联明细重复计单。"
+        }
+      },
+      {
+        "key": "daily",
+        "optApiId": "a9079625d46f992f9cd2de",
+        "name": "我的每日申请量（P0统计）",
+        "state": "PUBLISHED_AND_DEVELOPER_READ_VERIFIED",
+        "publishTime": "2026-09-16 17:22:16.816",
+        "emptyDeveloperResponse": {
+          "rows": [],
+          "totalGroups": 0,
+          "truncated": false,
+          "unit": "升",
+          "metric": "requestedQuantity",
+          "dimension": "requestDate",
+          "fromDate": "2099-01-01",
+          "toDate": "2099-01-02",
+          "reviewState": "all",
+          "scope": "current-user",
+          "timeZone": "Asia/Shanghai",
+          "dateBasis": "requestedAt",
+          "maxRows": 366,
+          "meaning": "按申请日汇总本人申请明细数量；无申请的日期不补零。申请量不代表实际出库量，approved 也不代表实际出库。"
+        }
+      },
+      {
+        "key": "dimension",
+        "optApiId": "6f039c5175c0f1682d54cb",
+        "name": "我的部门或产品申请量（P0统计）",
+        "state": "PUBLISHED_AND_DEVELOPER_READ_VERIFIED",
+        "publishTime": "2026-09-16 17:22:17.592",
+        "emptyDeveloperResponse": {
+          "rows": [],
+          "totalGroups": 0,
+          "truncated": false,
+          "unit": "升",
+          "metric": "requestedQuantity",
+          "dimension": "product",
+          "fromDate": "2099-01-01",
+          "toDate": "2099-01-02",
+          "reviewState": "all",
+          "scope": "current-user",
+          "timeZone": "Asia/Shanghai",
+          "dateBasis": "requestedAt",
+          "maxRows": 20,
+          "meaning": "按部门或产品原始文本汇总本人申请明细量，名称变体不自动合并，最多20组并返回总组数和截断标记。申请量不代表实际出库量。"
+        }
+      }
+    ]
+  },
+  "authorization": {
+    "at": "2026-09-16T09:24:34.797Z",
+    "businessWrites": false,
+    "roleChanges": false,
+    "modelCalls": 0,
+    "state": "AWAITING_BUSINESS_ROLE_GRANTS",
+    "checks": [
+      {
+        "name": "U: status detail denied",
+        "passed": true
+      },
+      {
+        "name": "U: status execution denied",
+        "passed": true
+      },
+      {
+        "name": "U: daily detail denied",
+        "passed": true
+      },
+      {
+        "name": "U: daily execution denied",
+        "passed": true
+      },
+      {
+        "name": "U: dimension detail denied",
+        "passed": true
+      },
+      {
+        "name": "U: dimension execution denied",
+        "passed": true
+      },
+      {
+        "name": "O: status detail denied",
+        "passed": true
+      },
+      {
+        "name": "O: status execution denied",
+        "passed": true
+      },
+      {
+        "name": "O: daily detail denied",
+        "passed": true
+      },
+      {
+        "name": "O: daily execution denied",
+        "passed": true
+      },
+      {
+        "name": "O: dimension detail denied",
+        "passed": true
+      },
+      {
+        "name": "O: dimension execution denied",
+        "passed": true
+      }
+    ],
+    "definitions": {},
+    "missing": [
+      {
+        "role": "A",
+        "apiId": "fb9a0c137bda9408f5cc0a",
+        "code": 403
+      },
+      {
+        "role": "A",
+        "apiId": "a9079625d46f992f9cd2de",
+        "code": 403
+      },
+      {
+        "role": "A",
+        "apiId": "6f039c5175c0f1682d54cb",
+        "code": 403
+      },
+      {
+        "role": "B",
+        "apiId": "fb9a0c137bda9408f5cc0a",
+        "code": 403
+      },
+      {
+        "role": "B",
+        "apiId": "a9079625d46f992f9cd2de",
+        "code": 403
+      },
+      {
+        "role": "B",
+        "apiId": "6f039c5175c0f1682d54cb",
+        "code": 403
+      }
+    ]
+  }
+}

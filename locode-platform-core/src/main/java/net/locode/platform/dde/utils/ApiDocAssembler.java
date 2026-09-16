@@ -47,7 +47,7 @@ public final class ApiDocAssembler {
         }
         JSONObject extProps = api.getExtProps();
         if (extProps != null) {
-            view.setParameters(extProps.getJSONArray("params"));
+            view.setParameters(ExtPropsSupport.normalizedParams(extProps));
             view.setRequestBody(extProps.getJSONObject("requestBody"));
             view.setResponses(extProps.getJSONArray("responses"));
         }

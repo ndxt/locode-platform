@@ -1,3 +1,4 @@
+import { parseRuntimePolicy } from '../src/runtimePolicy.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -13,9 +14,54 @@ import {
   listLocodeGatewayApis,
   resolveLocodeKnowledgeFileDocuments,
   resolveLocodeRuntimeAttachmentFile,
+  resolveAuthorizedRuntimeTools,
   streamRuntimeAgentModelWithAdapter,
 } from '../src/server.ts';
 import type { RuntimeAgentGatewayTool, RuntimeAgentStreamInput } from '../src/runtimeAgent.ts';
+
+test('Gateway business errors in HTTP 200 responses never become successful tool results', async () => {
+  const optAgent = { schemaVersion: 1, enabled: true, allowedApiIds: ['read'], apiDefinitionDigests: { read: 'a'.repeat(64) } };
+  for (const payload of [{ code: 701, data: null }, { data: [] }, {}, { code: '0', data: [] }]) {
+    await assert.rejects(executeLocodeGatewayTool({
+      scope: { applicationId: 'app', topUnit: 'tenant' }, policyDigest: parseRuntimePolicy(optAgent).digest,
+      tool: { id: 'read', gatewayFileId: 'read', label: 'read', description: 'read', method: 'GET' }, input: {},
+    }, { locodeApiBaseUrl: 'https://locode.invalid/apis', fetcher: async url => {
+      const path = String(url);
+      return Response.json(path.includes('/dde/run/') ? payload : { code: 0, data: path.includes('/app/info/')
+        ? { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent } }
+        : path.includes('mcp-tools?') ? { tools: [{}] } : { annotations: { readOnlyHint: true }, _meta: {
+          applicationId: 'app', optApiId: 'read', definitionDigest: 'a'.repeat(64), execution: { effect: 'read' },
+        } } });
+    } }), /business response/);
+  }
+});
+
+test('runtime discovery hides unauthorized tools and replaces stale configured schemas with pinned published contracts', async () => {
+  const config = { schemaVersion: 1, enabled: true, allowedApiIds: ['read', 'denied'],
+    apiDefinitionDigests: { read: 'a'.repeat(64), denied: 'b'.repeat(64) } };
+  const input = {
+    policy: parseRuntimePolicy(config), session: { applicationId: 'app', topUnit: 'tenant' },
+    tools: ['read', 'denied', 'unlisted'].map(id => ({ id, gatewayFileId: id, label: 'old', description: 'old', inputSchema: { stale: true } })),
+  } as unknown as RuntimeAgentStreamInput;
+  let digest = 'a'.repeat(64);
+  const options = { locodeApiBaseUrl: 'https://locode.invalid/apis', fetcher: async (url: RequestInfo | URL) => {
+    const path = String(url);
+    if (path.includes('/denied?')) return Response.json({ code: 403 });
+    return Response.json({ code: 0, data: path.includes('/app/info/')
+      ? { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent: config } }
+      : path.includes('mcp-tools?') ? { tools: [{}] } : {
+        title: 'Published title', description: 'Published description', inputSchema: { type: 'object', properties: { date: { type: 'string' } } },
+        annotations: { readOnlyHint: true }, _meta: { applicationId: 'app', optApiId: 'read', definitionDigest: digest, httpMethod: 'GET', execution: { effect: 'read' } },
+      } });
+  } };
+  const tools = await resolveAuthorizedRuntimeTools(input, options);
+  assert.deepEqual(tools.map(tool => tool.id), ['read']);
+  assert.equal(tools[0]?.label, 'Published title');
+  assert.equal(tools[0]?.method, 'GET');
+  assert.deepEqual(tools[0]?.inputSchema, { type: 'object', properties: { date: { type: 'string' } } });
+  digest = 'c'.repeat(64);
+  await assert.rejects(resolveAuthorizedRuntimeTools(input, options), /definition changed/);
+});
 
 test('server resolves Locode uploaded file ids into runtime knowledge documents', async () => {
   const calls: string[] = [];
@@ -1478,16 +1524,26 @@ test('server gives independent invalid tool calls their own directed recovery gr
 });
 
 test('server forwards runtime agent tool calls to Locode Gateway', async () => {
+  const optAgent = { schemaVersion: 1, enabled: true, allowedApiIds: ['api-leave-apply'], apiDefinitionDigests: { 'api-leave-apply': 'a'.repeat(64) } };
   const calls: Array<{ url: string; init?: RequestInit }> = [];
   const fetcher = async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).includes('/app/info/')) return Response.json({ code: 0, data: { applicationId: 'app-a', topUnit: 'tenant-a', appSetUp: { optAgent } } });
+    if (String(input).includes('/dde/meta/mcp-tools?')) return Response.json({ code: 0, data: { tools: [{}] } });
+    if (String(input).includes('/dde/meta/mcp-tools/')) {
+      assert.match(String(input), /applicationId=app-a/);
+      assert.match(String(input), /topUnit=tenant-a/);
+      return Response.json({ code: 0, data: { annotations: { readOnlyHint: true }, _meta: { applicationId: 'app-a', optApiId: 'api-leave-apply', definitionDigest: 'a'.repeat(64), execution: { effect: 'read' } } } });
+    }
     calls.push({ url: String(input), init });
-    return new Response(JSON.stringify({ data: { applyId: 'L-001' } }), {
+    return new Response(JSON.stringify({ code: 0, data: { applyId: 'L-001' } }), {
       headers: { 'content-type': 'application/json' },
     });
   };
 
   const result = await executeLocodeGatewayTool(
     {
+      scope: { applicationId: 'app-a', topUnit: 'tenant-a' },
+      policyDigest: parseRuntimePolicy(optAgent).digest,
       tool: {
         id: 'leave_apply',
         label: '提交请假申请',
@@ -1522,6 +1578,32 @@ test('server forwards runtime agent tool calls to Locode Gateway', async () => {
     leaveType: '2',
     leaveHours: 16,
   });
+});
+
+test('server never executes a Gateway tool outside the bound authorized scope', async () => {
+  const optAgent = { schemaVersion: 1, enabled: true, allowedApiIds: ['api-leave-apply'], apiDefinitionDigests: { 'api-leave-apply': 'a'.repeat(64) } };
+  for (const denied of [
+    { code: 403 },
+    { code: 0, data: { _meta: { applicationId: 'other-app', optApiId: 'api-leave-apply' } } },
+    { code: 0, data: { _meta: { applicationId: 'app-a', optApiId: 'other-api' } } },
+  ]) {
+    const calls: string[] = [];
+    await assert.rejects(executeLocodeGatewayTool({
+      scope: { applicationId: 'app-a', topUnit: 'tenant-a' },
+      policyDigest: parseRuntimePolicy(optAgent).digest,
+      tool: leaveApplyTool(), input: {},
+    }, { locodeApiBaseUrl: 'https://locode.invalid', fetcher: async (url) => {
+      calls.push(String(url));
+      if (String(url).includes('/app/info/')) return Response.json({ code: 0, data: { applicationId: 'app-a', topUnit: 'tenant-a', appSetUp: { optAgent } } });
+      if (String(url).includes('/dde/meta/mcp-tools?')) return Response.json({ code: 0, data: { tools: [{}] } });
+      return Response.json(denied);
+    } }), /Application access denied/);
+    assert.equal(calls.length, 3);
+    assert.ok(calls.every(url => !url.includes('/dde/run/')));
+  }
+  await assert.rejects(executeLocodeGatewayTool({ tool: leaveApplyTool(), input: {} }, {
+    fetcher: async () => { throw new Error('No network call without bound scope'); },
+  }), /Application access denied/);
 });
 
 async function collect<T>(input: AsyncIterable<T>): Promise<T[]> {

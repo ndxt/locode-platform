@@ -310,6 +310,8 @@ export interface GatewayDocumentSchema {
     targetHandle: string;
   }>;
   params?: Record<string, unknown> | undefined;
+  /** Published API contracts and extension metadata; separate from debug parameter defaults. */
+  extProps?: Record<string, unknown> | undefined;
   contextSchema?: GatewayDocumentContextSchema | undefined;
   meta?: GatewayDocumentMeta | undefined;
   viewport?: { x: number; y: number; zoom: number } | undefined;

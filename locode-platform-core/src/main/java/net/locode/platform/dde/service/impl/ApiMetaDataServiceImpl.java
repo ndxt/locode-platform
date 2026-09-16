@@ -5,10 +5,9 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
-import lombok.extern.slf4j.Slf4j;
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
@@ -18,6 +17,7 @@ import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.ApiMetaDataService;
 import net.locode.platform.dde.utils.ApiDocAssembler;
+import net.locode.platform.dde.utils.ApiDefinitionDigest;
 import net.locode.platform.dde.utils.ExtPropsSupport;
 import net.locode.platform.dde.utils.PostmanCollectionExporter;
 import net.locode.platform.dde.vo.ApiDocView;
@@ -41,10 +41,8 @@ import java.util.stream.Collectors;
  * 直接拿到"用户有权限 + 已发布 + 匹配过滤条件"的 API 列表。
  * 不拼接 canAccessApplications / currentUserOptPowers 两个端点。
  * <p>
- * 返回 JSONArray（每项含 optApiId/optName/optDesc/routeUrl/taskType/apiTag/
- * applicationId/moduleId/extProps），由 McpToolBuilder 转换为 MCP Tool。
+ * 返回有界分页及授权工件，由 McpToolBuilder 转换为 MCP Tool。
  */
-@Slf4j
 @Service
 @Transactional
 public class ApiMetaDataServiceImpl implements ApiMetaDataService {
@@ -66,86 +64,118 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
     @Autowired
     private ModuleInfoDao moduleInfoDao;
 
+    public static final int DEFAULT_TOOL_LIMIT = 50;
+    public static final int MAX_TOOL_LIMIT = 200;
+
+    private static final String TOOL_COLUMNS = "select api.OPT_API_ID, api.OPT_NAME, api.OPT_DESC, "
+        + "api.route_url, api.task_type, api.api_tag, api.TOP_UNIT, api.APPLICATION_ID, "
+        + "api.MODULE_ID, api.EXT_PROPS, api.data_opt_desc_json, api.schema_props, "
+        + "api.EXIT_WHEN_ERROR, api.BUFFER_FRESH_PERIOD, api.buffer_fresh_period_type, "
+        + "api.async_run, api.request_body_type, api.FALL_BACK_LEVEL, api.fake_data ";
+
+    private static final String AUTHORIZED_TOOLS = "from F_OPT_API_INFO api "
+        + "where api.TOP_UNIT = :topUnit and api.is_deleted = 'F' "
+        + "and api.opt_status = 'N' and api.publish_time is not null "
+        + "and exists (select 1 from F_ROLE_POWER rp where rp.OPT_API_ID = api.OPT_API_ID "
+        + "and rp.POWER_TYPE = 'A' and rp.ROLE_CODE in (:roleCodes)) ";
+
+    private Map<String, Object> toolScope(String topUnit, String userCode) {
+        if (StringUtils.isAnyBlank(topUnit, userCode)) {
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                I18nSupport.getMessage("dde.611.tool_scope_required"));
+        }
+        SecurityMetadata.assertTenantUser(topUnit, userCode);
+        List<String> roleCodes = SecurityMetadata.getUserRolesByTopUnit(topUnit, userCode);
+        return CollectionsOpt.createHashMap("topUnit", topUnit,
+            "roleCodes", roleCodes == null ? List.of() : roleCodes);
+    }
+
+    private void appendToolFilter(StringBuilder sql, Map<String, Object> params, String field, String value) {
+        if (StringUtils.isNotBlank(value)) {
+            sql.append("and api.").append(field).append(" = :").append(field).append(' ');
+            params.put(field, value);
+        }
+    }
+
+    private JSONArray queryTools(String sql, Map<String, Object> params, PageDesc page) {
+        try {
+            JSONArray rows = DatabaseOptUtils.listObjectsByNamedSqlAsJson(optApiInfoDao, sql, params, page);
+            if (rows != null) for (Object item : rows) {
+                JSONObject row = (JSONObject) item;
+                if (!row.containsKey("optApiId")) continue;
+                row.put("definitionDigest", ApiDefinitionDigest.compute(row));
+                for (String field : List.of("dataOptDescJson", "schemaProps", "exitWhenError",
+                    "bufferFreshPeriod", "bufferFreshPeriodType", "asyncRun", "requestBodyType",
+                    "fallBackLevel", "fakeData")) row.remove(field);
+            }
+            return rows == null ? new JSONArray() : rows;
+        } catch (Exception e) {
+            logger.error("Business tool catalog query failed", e);
+            throw new ObjectException(ResponseData.ERROR_INTERNAL_SERVER_ERROR,
+                I18nSupport.getMessage("dde.500.tool_catalog_failed"));
+        }
+    }
+
     /**
      * 查询当前用户权限内、匹配过滤条件的 API 列表
      */
-    public JSONArray listUserApis(String topUnit, String userCode,
+    @Override
+    public JSONObject listUserApis(String topUnit, String userCode,
                                   String applicationId, String moduleId,
                                   String apiTag, String taskType,
-                                  String keyword, String cursor) {
-        if (StringUtils.isAnyBlank(topUnit, userCode)) {
-            return new JSONArray();
-        }
-        List<String> roleCodes = SecurityMetadata.getUserRolesByTopUnit(topUnit, userCode);
-        if (roleCodes == null || roleCodes.isEmpty()) {
-            return new JSONArray();
-        }
-        StringBuilder sql = new StringBuilder(
-            "select distinct api.OPT_API_ID, api.OPT_NAME, api.OPT_DESC, api.route_url, " +
-            "api.task_type, api.api_tag, api.APPLICATION_ID, api.MODULE_ID, api.EXT_PROPS " +
-            "from F_ROLE_POWER rp " +
-            "inner join F_OPT_API_INFO api on rp.OPT_API_ID = api.OPT_API_ID " +
-            "where rp.POWER_TYPE = 'A' and rp.ROLE_CODE in (:roleCodes) and api.TOP_UNIT = :topUnit " +
-            "and api.is_deleted = 'F' and api.opt_status = 'N' and api.publish_time is not null ");
-        Map<String, Object> params = CollectionsOpt.createHashMap("roleCodes", roleCodes, "topUnit", topUnit);
-
-        if (StringUtils.isNotBlank(applicationId)) {
-            sql.append("and api.APPLICATION_ID = :applicationId ");
-            params.put("applicationId", applicationId);
-        }
-        if (StringUtils.isNotBlank(moduleId)) {
-            sql.append("and api.MODULE_ID = :moduleId ");
-            params.put("moduleId", moduleId);
-        }
-        if (StringUtils.isNotBlank(apiTag)) {
-            sql.append("and api.api_tag = :apiTag ");
-            params.put("apiTag", apiTag);
-        }
-        if (StringUtils.isNotBlank(taskType)) {
-            sql.append("and api.task_type = :taskType ");
-            params.put("taskType", taskType);
-        }
+                                  String keyword, String cursor, int limit) {
+        Map<String, Object> params = toolScope(topUnit, userCode);
+        int boundedLimit = Math.max(1, Math.min(MAX_TOOL_LIMIT, limit));
+        JSONObject result = JSONObject.of("apis", new JSONArray(), "totalCount", 0,
+            "returnedCount", 0, "limit", boundedLimit);
+        if (((List<?>) params.get("roleCodes")).isEmpty()) return result;
+        StringBuilder sql = new StringBuilder(AUTHORIZED_TOOLS);
+        appendToolFilter(sql, params, "APPLICATION_ID", applicationId);
+        appendToolFilter(sql, params, "MODULE_ID", moduleId);
+        appendToolFilter(sql, params, "api_tag", apiTag);
+        appendToolFilter(sql, params, "task_type", taskType);
         if (StringUtils.isNotBlank(keyword)) {
             sql.append("and (api.OPT_NAME like :kw or api.OPT_DESC like :kw) ");
             params.put("kw", "%" + keyword + "%");
         }
+        // Count before the cursor so totalCount has the same meaning on every page.
+        JSONArray count = queryTools("select count(*) as match_count " + sql, params, null);
+        result.put("totalCount", count.getJSONObject(0).getLongValue("matchCount"));
         if (StringUtils.isNotBlank(cursor)) {
             sql.append("and api.OPT_API_ID > :cursor ");
             params.put("cursor", cursor);
         }
-        sql.append("order by api.OPT_API_ID ");
-
-        try {
-            JSONArray rows = DatabaseOptUtils.listObjectsByNamedSqlAsJson(optApiInfoDao,
-                sql.toString(), params);
-            return rows == null ? new JSONArray() : rows;
-        } catch (Exception e) {
-            logger.warn("listUserApis 查询失败: {}", e.getMessage());
-            return new JSONArray();
+        JSONArray rows = queryTools(TOOL_COLUMNS + sql + "order by api.OPT_API_ID", params,
+            new PageDesc(1, boundedLimit + 1));
+        if (rows.size() > boundedLimit) {
+            rows.remove(rows.size() - 1);
+            result.put("nextCursor", rows.getJSONObject(rows.size() - 1).getString("optApiId"));
         }
+        result.put("apis", rows);
+        result.put("returnedCount", rows.size());
+        return result;
     }
 
     /**
      * 按 optApiId 查询单个 API 的完整信息（用于 detail=full）
      */
-    public JSONObject getApiById(String optApiId) {
-        if (StringUtils.isBlank(optApiId)) {
-            return null;
-        }
-        String sql = "select api.OPT_API_ID, api.OPT_NAME, api.OPT_DESC, api.route_url, " +
-            "api.task_type, api.api_tag, api.APPLICATION_ID, api.MODULE_ID, api.EXT_PROPS, " +
-            "app.APP_NAME as applicationName, m.MODULE_NAME as moduleName " +
-            "from F_OPT_API_INFO api " +
-            "left join F_APPLICATION_INFO app on api.APPLICATION_ID = app.APPLICATION_ID " +
-            "left join F_MODULE_INFO m on api.MODULE_ID = m.MODULE_ID " +
-            "where api.OPT_API_ID = ? and api.is_deleted = 'F' ";
-        try {
-            return DatabaseOptUtils.getObjectBySqlAsJson(optApiInfoDao,
-                sql, new Object[] {optApiId});
-        } catch (Exception e) {
-            logger.warn("getApiById 查询失败: optApiId={}", optApiId);
-            return null;
-        }
+    @Override
+    public JSONObject getUserApiById(String topUnit, String userCode, String applicationId, String optApiId) {
+        Map<String, Object> params = toolScope(topUnit, userCode);
+        if (StringUtils.isBlank(optApiId) || ((List<?>) params.get("roleCodes")).isEmpty()) return null;
+        StringBuilder sql = new StringBuilder(AUTHORIZED_TOOLS);
+        appendToolFilter(sql, params, "APPLICATION_ID", applicationId);
+        appendToolFilter(sql, params, "OPT_API_ID", optApiId);
+        JSONArray rows = queryTools(TOOL_COLUMNS + sql, params, new PageDesc(1, 1));
+        if (rows.isEmpty()) return null;
+        JSONObject row = rows.getJSONObject(0);
+        ApplicationInfo app = StringUtils.isBlank(row.getString("applicationId")) ? null
+            : applicationInfoDao.getObjectById(row.getString("applicationId"));
+        ModuleInfo module = StringUtils.isBlank(row.getString("moduleId")) ? null
+            : moduleInfoDao.getObjectById(row.getString("moduleId"));
+        if (app != null) row.put("applicationName", app.getAppName());
+        if (module != null) row.put("moduleName", module.getModuleName());
+        return row;
     }
 
     @Override
@@ -219,30 +249,17 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
 
     @Override
     public JSONArray listUserApplications(String topUnit, String userCode) {
-        Set<String> appIds = SecurityMetadata.getUserAppsByTopUnit(topUnit, userCode);
-        JSONArray apps = new JSONArray();
-        if (appIds == null || appIds.isEmpty()) {
-            return apps;
-        }
-        for (String appId : appIds) {
+        Map<String, Object> params = toolScope(topUnit, userCode);
+        if (((List<?>) params.get("roleCodes")).isEmpty()) return new JSONArray();
+        JSONArray apps = queryTools("select api.APPLICATION_ID, count(*) as api_count " + AUTHORIZED_TOOLS
+            + "group by api.APPLICATION_ID order by api.APPLICATION_ID", params, null);
+        for (Object item : apps) {
+            JSONObject entry = (JSONObject) item;
+            String appId = entry.getString("applicationId");
             ApplicationInfo app = applicationInfoDao.getObjectById(appId);
-            JSONObject a = new JSONObject(new LinkedHashMap<>());
-            a.put("applicationId", appId);
-            a.put("applicationName", app != null && StringUtils.isNotBlank(app.getAppName())
-                    ? app.getAppName() : appId);
-            a.put("apiCount", countUserApisInApp(userCode, appId));
-            apps.add(a);
+            entry.put("applicationName", app != null && StringUtils.isNotBlank(app.getAppName()) ? app.getAppName() : appId);
         }
         return apps;
-    }
-
-    private int countUserApisInApp(String userCode, String applicationId) {
-        String sqlSen = "select count(distinct a.OPT_API_ID) as api_count " +
-                "  from f_opt_api_info a join f_role_power b on a.OPT_API_ID = b.OPT_API_ID " +
-                "  join f_user_role c on b.ROLE_CODE  = c.ROLE_CODE  " +
-                "  where b.POWER_TYPE = 'A' and a.is_deleted ='F' and a.APPLICATION_ID = ? and c.USER_CODE = ?";
-        return NumberBaseOpt.castObjectToInteger(DatabaseOptUtils.getScalarObjectQuery(optApiInfoDao, sqlSen,
-                new Object[]{applicationId, userCode}), 0);
     }
 
     private String normalizeFakeData(Object fakeData) {

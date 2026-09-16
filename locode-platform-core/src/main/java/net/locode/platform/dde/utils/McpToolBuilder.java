@@ -1,7 +1,11 @@
 package net.locode.platform.dde.utils;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
+import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.LinkedHashMap;
@@ -13,7 +17,7 @@ import java.util.LinkedHashMap;
  * - summary：{name, title, description, annotations}，首轮意图匹配（省 token）
  * - full：{..., inputSchema, outputSchema, _meta}，命中后取参数定义
  * <p>
- * 数据来源（listUserApis/getApiById 返回的 JSONObject，字段驼峰）：
+ * 数据来源（已授权列表/详情返回的 JSONObject，字段驼峰）：
  * optApiId/optName/optDesc/routeUrl/taskType/apiTag/applicationId/moduleId/
  * applicationName/moduleName/extProps。
  * <p>
@@ -110,14 +114,14 @@ public final class McpToolBuilder {
         return sb.toString();
     }
 
-    /** inputSchema：扁平 type/format/enum/items；跳过 paramIn=header */
+    /** Preserve parameter schemas and the explicit body envelope; authentication headers are platform-owned. */
     private static JSONObject buildInputSchema(JSONObject extProps) {
         JSONObject schema = new JSONObject(new LinkedHashMap<>());
         schema.put("type", "object");
         JSONObject properties = new JSONObject();
         JSONArray required = new JSONArray();
         if (extProps != null) {
-            JSONArray params = extProps.getJSONArray("params");
+            JSONArray params = ExtPropsSupport.normalizedParams(extProps);
             if (params != null) {
                 for (Object item : params) {
                     if (!(item instanceof JSONObject p)) {
@@ -131,10 +135,20 @@ public final class McpToolBuilder {
                         continue;
                     }
                     properties.put(name, buildFieldSchema(p));
-                    if (Boolean.TRUE.equals(p.getBoolean("required"))) {
+                    if (Boolean.TRUE.equals(p.get("required")) || "path".equalsIgnoreCase(p.getString("paramIn"))) {
                         required.add(name);
                     }
                 }
+            }
+            JSONObject body = extProps.getJSONObject("requestBody");
+            if (body != null && body.get("schema") instanceof JSONObject bodySchema) {
+                if (properties.containsKey("body")) {
+                    throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                        I18nSupport.getMessage("dde.611.tool_body_argument_conflict"));
+                }
+                properties.put("body", JSON.parseObject(bodySchema.toJSONString()));
+                required.remove("body");
+                if (Boolean.TRUE.equals(body.getBoolean("required"))) required.add("body");
             }
         }
         schema.put("properties", properties);
@@ -146,6 +160,13 @@ public final class McpToolBuilder {
 
     private static JSONObject buildFieldSchema(JSONObject p) {
         JSONObject field = new JSONObject(new LinkedHashMap<>());
+        for (String key : new String[]{"type", "format", "enum", "const", "items", "properties",
+                "additionalProperties", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
+                "multipleOf", "minLength", "maxLength", "pattern", "minItems", "maxItems", "uniqueItems",
+                "minProperties", "maxProperties", "oneOf", "anyOf", "allOf", "$ref", "$defs"}) {
+            if (p.containsKey(key)) field.put(key, p.get(key));
+        }
+        if (p.get("required") instanceof JSONArray nestedRequired) field.put("required", nestedRequired);
         String type = StringUtils.defaultIfBlank(p.getString("type"), "string");
         if ("array".equals(type)) {
             field.put("type", "array");
@@ -153,9 +174,8 @@ public final class McpToolBuilder {
             if (items instanceof JSONObject) {
                 field.put("items", items);
             } else {
-                JSONObject defaultItems = new JSONObject(new LinkedHashMap<>());
-                defaultItems.put("type", "string");
-                field.put("items", defaultItems);
+                // Unknown item structure must not be invented as string[].
+                field.put("items", new JSONObject());
             }
         } else {
             field.put("type", mapType(type));
@@ -173,7 +193,7 @@ public final class McpToolBuilder {
         if (defaultValue != null) {
             field.put("default", defaultValue);
         }
-        return field;
+        return JSON.parseObject(field.toJSONString());
     }
 
     private static String mapType(String type) {
@@ -181,6 +201,8 @@ public final class McpToolBuilder {
             case "number" -> "number";
             case "integer" -> "integer";
             case "boolean" -> "boolean";
+            case "object" -> "object";
+            case "null" -> "null";
             default -> "string";
         };
     }
@@ -212,6 +234,16 @@ public final class McpToolBuilder {
 
     /** annotations：按 taskType 推断 readOnly/destructive/idempotent；T/M/S 返回 null */
     private static JSONObject buildAnnotations(JSONObject apiRow) {
+        JSONObject extProps = apiRow.getJSONObject("extProps");
+        JSONObject agent = extProps == null ? null : extProps.getJSONObject("x-agent");
+        JSONObject execution = agent == null ? null : agent.getJSONObject("execution");
+        String effect = execution == null ? null : execution.getString("effect");
+        if ("read".equals(effect) || "write".equals(effect)) {
+            boolean readOnly = "read".equals(effect);
+            return JSONObject.of("title", apiRow.getString("optName"), "readOnlyHint", readOnly,
+                "destructiveHint", !readOnly, "idempotentHint", readOnly || Boolean.TRUE.equals(execution.getBoolean("idempotent")),
+                "openWorldHint", Boolean.TRUE.equals(execution.getBoolean("openWorld")));
+        }
         String taskType = apiRow.getString("taskType");
         if (taskType == null) {
             return null;
@@ -260,6 +292,35 @@ public final class McpToolBuilder {
         meta.put("httpMethod", ApiDocAssembler.mapTaskTypeToHttp(apiRow.getString("taskType")));
         meta.put("gatewayUrl", ApiDocAssembler.buildGatewayUrl(apiRow.getString("routeUrl")));
         meta.put("runUrl", "/dde/run/" + apiRow.getString("optApiId"));
+        meta.put("definitionDigest", apiRow.getString("definitionDigest"));
+        JSONObject extProps = apiRow.getJSONObject("extProps");
+        JSONObject locations = new JSONObject();
+        JSONArray warnings = new JSONArray();
+        for (Object item : ExtPropsSupport.normalizedParams(extProps)) {
+            JSONObject param = (JSONObject) item;
+            String name = param.getString("paramName");
+            if (StringUtils.isBlank(name) || "header".equalsIgnoreCase(param.getString("paramIn"))) continue;
+            String location = param.getString("paramIn");
+            if (StringUtils.isBlank(location)) {
+                boolean legacyBody = param.containsKey("name") && !"G".equalsIgnoreCase(apiRow.getString("taskType"));
+                location = legacyBody ? "body" : "query";
+                if (legacyBody) warnings.add("LEGACY_BODY_PARAMETER:" + name);
+            }
+            locations.put(name, JSONObject.of("in", location, "name", name));
+            if ("array".equals(param.getString("type")) && !(param.get("items") instanceof JSONObject)) {
+                warnings.add("MISSING_ARRAY_ITEMS:" + name);
+            }
+        }
+        if (extProps != null && extProps.get("requestBody") instanceof JSONObject body && body.get("schema") instanceof JSONObject) {
+            locations.put("body", JSONObject.of("in", "body", "wholeBody", true));
+        }
+        if (!hasOutputSchema(extProps)) warnings.add("MISSING_OUTPUT_SCHEMA");
+        meta.put("inputBindings", locations);
+        meta.put("contractWarnings", warnings);
+        JSONObject agent = extProps == null ? null : extProps.getJSONObject("x-agent");
+        if (agent != null && agent.get("execution") instanceof JSONObject execution) {
+            meta.put("execution", JSON.parseObject(execution.toJSONString()));
+        }
         if (apiRow.getString("apiTag") != null) {
             meta.put("apiTag", apiRow.getString("apiTag"));
         }
@@ -270,17 +331,7 @@ public final class McpToolBuilder {
         if (extProps == null) {
             return 0;
         }
-        JSONArray params = extProps.getJSONArray("params");
-        if (params == null) {
-            return 0;
-        }
-        int n = 0;
-        for (Object item : params) {
-            if (item instanceof JSONObject p && !"header".equalsIgnoreCase(p.getString("paramIn"))) {
-                n++;
-            }
-        }
-        return n;
+        return buildInputSchema(extProps).getJSONObject("properties").size();
     }
 
     private static boolean hasOutputSchema(JSONObject extProps) {

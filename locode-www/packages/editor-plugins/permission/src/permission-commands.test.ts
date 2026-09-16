@@ -1,6 +1,9 @@
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { getPermissionStateSnapshot } from './components/permission-state';
+import {
+  getPermissionStateSnapshot,
+  refreshPermissionApiResources,
+} from './components/permission-state';
 import { PERMISSION_ROLE_COMMAND_IDS } from './components/role/role-host-commands';
 import { permissionCommands } from './permission-commands';
 import type { PermissionRole } from './types';
@@ -56,6 +59,58 @@ function resetPermissionState() {
 }
 
 describe('permission role commands', () => {
+  it.each([false, true])(
+    'waits for an in-flight API catalog before saving grants (failure=%s)',
+    async (fail) => {
+      resetPermissionState();
+      let resolveCatalog!: (value: unknown) => void;
+      let rejectCatalog!: (reason: Error) => void;
+      const pending = new Promise((resolve, reject) => {
+        resolveCatalog = resolve;
+        rejectCatalog = reject;
+      });
+      const execute = vi
+        .fn()
+        .mockResolvedValue({ ok: true, data: { powers: [], fingerprint: 'next' } });
+      const context = createContext(execute);
+      context.backend!.request = vi.fn((path: string) =>
+        path.includes('/permissions') ? pending : Promise.resolve({ fileTree: { nodes: [] } }),
+      ) as NonNullable<PluginContext['backend']>['request'];
+      const state = getPermissionStateSnapshot();
+      state.setRoles([createRole()]);
+      state.setApiGrants([{ roleId: 'admin', apiIds: [], fingerprint: 'current' }]);
+      const loading = refreshPermissionApiResources(context);
+      expect(refreshPermissionApiResources(context)).toBe(loading);
+      const saving = getCommand(PERMISSION_ROLE_COMMAND_IDS.saveApiDataPermissions).execute(
+        context,
+        {
+          roleId: 'admin',
+          apiIds: [],
+          menuIds: [],
+          dataScopes: [],
+        },
+      );
+      expect(execute).not.toHaveBeenCalled();
+      if (fail) {
+        const rejected = expect(saving).rejects.toThrow('接口清单尚未完整加载');
+        rejectCatalog(new Error('catalog unavailable'));
+        await rejected;
+        expect(execute).not.toHaveBeenCalled();
+      } else {
+        resolveCatalog([{ optApiId: 'api-loaded', optName: '接口' }]);
+        await saving;
+        expect(execute).toHaveBeenCalledWith(
+          'admin.invoke',
+          expect.objectContaining({
+            params: { record: expect.objectContaining({ managedApiIds: ['api-loaded'] }) },
+          }),
+        );
+      }
+      await loading;
+      expect(context.backend!.request).toHaveBeenCalledTimes(2);
+    },
+  );
+
   beforeEach(() => {
     resetPermissionState();
   });

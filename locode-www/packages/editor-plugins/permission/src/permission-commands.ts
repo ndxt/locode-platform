@@ -32,6 +32,7 @@ import {
 import {
   decodeRawScopeCodes,
   getPermissionStateSnapshot,
+  refreshPermissionApiResources,
   refreshRoleApiPowerGrant,
 } from './components/permission-state';
 import type {
@@ -255,7 +256,7 @@ function indexDataScopesByApiId(
 async function syncRoleApiDataPermissions(context: PluginContext, payload: unknown) {
   const { roleId, apiIds, dataScopes, menuIds } = requireApiDataPermissionPayload(payload);
   const role = findCommandRole(roleId);
-  const state = getPermissionRoleCommandState();
+  let state = getPermissionRoleCommandState();
   let currentGrant = state.apiGrants.find((item) => item.roleId === role.id);
   if (!currentGrant?.fingerprint) {
     // 整体加载时若后端暂不可用，该角色授权会被跳过；此处按需回读一次自动恢复
@@ -275,6 +276,10 @@ async function syncRoleApiDataPermissions(context: PluginContext, payload: unkno
           : '接口权限尚未完整回读，请刷新后重试。',
       );
     }
+  }
+  if (!getPermissionStateSnapshot().apiResourcesLoaded) {
+    await refreshPermissionApiResources(context);
+    state = getPermissionRoleCommandState();
   }
   if (!getPermissionStateSnapshot().apiResourcesLoaded)
     throw new Error('接口清单尚未完整加载，请刷新后重试。');

@@ -63,6 +63,28 @@ class WorkspaceGatewayCodecTest {
     }
 
     @Test
+    void preservesAndEditsContractsWithoutReplacingThemWithDebugDefaults() throws Exception {
+        JSONObject source = fixture().getJSONObject("source");
+        JSONObject contract = JSON.parseObject("""
+            {"params":[{"paramName":"lines","type":"array","items":{"type":"object"}}],
+             "responses":[{"statusCode":"200","schema":{"type":"object"}}],
+             "x-agent":{"execution":{"effect":"write"}},"futureExtension":true}
+            """);
+        source.put("extProps", contract);
+        WorkspaceArchive.Artifact artifact = WorkspaceArtifactCodec.encode("api", source);
+        JSONObject document = JSON.parseObject(artifact.content());
+        Assertions.assertEquals(contract, document.getJSONObject("extProps"));
+        document.put("params", JSONObject.of("lines", "debug-only"));
+        document.getJSONObject("extProps").getJSONObject("x-agent").getJSONObject("execution").put("effect", "read");
+        JSONObject restored = WorkspaceArtifactCodec.decode(entry(artifact), document.toJSONString());
+        Assertions.assertEquals(contract.getJSONArray("params"), restored.getJSONObject("extProps").getJSONArray("params"));
+        Assertions.assertEquals("read", restored.getJSONObject("extProps").getJSONObject("x-agent").getJSONObject("execution").getString("effect"));
+        Assertions.assertTrue(restored.getJSONObject("extProps").getBooleanValue("futureExtension"));
+        Assertions.assertEquals(document.getJSONObject("extProps"),
+            JSON.parseObject(WorkspaceArtifactCodec.encode("api", restored).content()).getJSONObject("extProps"));
+    }
+
+    @Test
     void disabledElseAndDuplicateBranchConditionIdsAreRejected() throws Exception {
         WorkspaceArchive.Artifact artifact = WorkspaceArtifactCodec.encode("api", fixture().getJSONObject("source"));
         JSONObject document = JSON.parseObject(artifact.content());

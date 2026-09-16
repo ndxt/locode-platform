@@ -1,6 +1,6 @@
 # IM 智能助手（AI 机器人）开发方案
 
-> 修订时间：2026-07-02（v3，架构纠偏：Agent 前置到前端浏览器，复用子系统B 模式）  
+> 修订时间：2026-09-16（v4，应用业务助手统一使用 Node Runtime 编排；IM 接线分阶段实施）
 > 关联文档：[im-bot-mcp-capability.md](./im-bot-mcp-capability.md)、[../../mcp/Description/01-architecture.md](../../mcp/Description/01-architecture.md)  
 > 基于：现有 IM 模块、平台前端 agent runtime（`@local/claude-code-agent-*`）、OneTimePage、PageSchema 渲染引擎
 
@@ -11,9 +11,9 @@
 > OneTimePage 控制器现挂 **`/page/onetime`**（`page/controller/OneTimePageController.java:29`，不再在 /im 下）。
 > ② **类已删/迁移**——`ImBotConstants` 已删（`BOT_USER_CODE`/`BOT_DISPLAY_NAME` 内联在
 > `im/service/impl/ImMessageManagerImpl.java:34,39`）；`McpToolBuilder` 迁至 `dde/utils/`。
-> ③ **架构前提待修订**——2026-09-15 [process/optAgent/](../process/optAgent/README.md) 提案记录：应用运行端
-> 已有**服务端**工具循环（AgentBubble → web-api `runtimeAgent.ts` 的 sessions 路由），建议业务助手改走
-> "扩展 Node Runtime"（路线 A），并明确要求修订本文的"前端浏览器 Agent"有效架构说明；该提案尚未实施。
+> ③ **有效架构已修订**——[process/optAgent/](../process/optAgent/README.md) 的 P0 已采用路线 A：应用业务助手由
+> Node Runtime 统一编排，Java 负责身份、权限与正式业务执行。下文 v3 浏览器编排示例保留为历史设计，
+> 不再作为业务助手的新实现要求；以 2.0 节及 optAgent 阶段计划为准。IM 的 Agent/genPage 接线尚未完成。
 > STOMP 推送（`/user/{receiver}/queue/messages`）、`sendBotMessage`/`sendBotGroupMessage`、
 > `/api/agent/model/stream` 代理等基础设施描述仍与代码一致。
 
@@ -36,15 +36,17 @@
 
 ## 二、现状分析
 
-### 2.0 架构定位（v3 纠偏）
+### 2.0 有效架构定位（v4）
 
-Agent **运行在前端浏览器内**，复用平台既有的子系统B 模式（见 [01-architecture.md](../../mcp/Description/01-architecture.md)）：
+应用业务助手复用 `AgentBubble → /api/agent/runtime → Node → Java DDE`。Node 是唯一业务编排所有者：
 
-- **Agent 在前端**（apps/im，React）：用户与机器人对话、意图理解、工具调用、PageSchema 生成，全部在浏览器内的 agent runtime 完成
-- **后端只做记录与存储**：Java 提供 OneTimePage CRUD、user-tools MCP 描述、机器人消息落库，**不承载 agent、不调 LLM**
-- **大模型调用**走既有 web-api 代理 `/api/agent/model/stream`（密钥留在服务端），鉴权沿用子系统B 的同源 + 网关模式
+- **前端**负责输入、消息展示、导航和受限交互渲染；IM 后续复用同一会话及 Surface/Action/Result 契约。
+- **Node**负责模型工具循环，每次业务请求先通过 Java 验证登录身份、应用租户和助手配置；发现与执行均核对用户授权和已发布接口摘要。客户端身份头不作为身份依据。
+- **Java**提供授权工具目录并执行正式 DDE/流程，拥有最终权限和业务状态判断。Node 不直连业务数据库。
+- P0 默认关闭助手，TestOnt01 仅准入已绑定摘要的只读接口；写操作的确认、幂等和持久回执在 P2 完成。Node 当前会话仍在进程内存中，重启不能恢复。
+- 原有设计期浏览器 Agent 与模型代理继续服务设计场景；不将设计侧建表、草稿执行或 SQL 权限带入业务助手。
 
-> v2 曾设计"Node 独立 agent 服务 + 后端 WebSocket 转发"，与平台既有的"前端 agent"架构不一致，v3 已纠正。
+> 这一修订复用现有 Node 服务，不新增第二套 Agent 服务或 Java WebSocket 中转。IM 普通消息、STOMP 和机器人消息存储保持既有职责；业务卡片与群场景按 P2/P5 接入。
 
 ### 2.1 已有基础（可直接复用）
 
