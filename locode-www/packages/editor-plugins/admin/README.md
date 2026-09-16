@@ -12,6 +12,7 @@
 - `AdminPageModule` 页面模块元数据
 - `AdminHostAdapter` / `AdminHostRuntimeContext` 宿主 adapter 协议
 - admin 通用页面壳、查询区、操作栏、表格与行操作协议
+- 公开 `ApplicationResourcesSection` 资源表格及资源归一化工具，供系统应用详情与项目配置复用。组件只接收数据和回调；请求及 workspace 刷新由各宿主调用既有应用资源命令完成，项目侧不传入“引入资源”操作。
 
 ## 不负责什么
 

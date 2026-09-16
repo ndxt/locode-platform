@@ -1,0 +1,195 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Tooltip, Button, Empty, Popconfirm, Space, Table, message as antdMessage } from 'antd';
+import { Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
+import type { PermissionDataScopeRecord } from '../../types';
+import { deleteDataScope, listDataScopesByModule } from './data-scope-backend';
+import { refreshDataScopeOptions } from '../permission-state';
+import { DataScopeEditForm } from './DataScopeEditForm';
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : '操作失败。';
+}
+
+/** 业务模块详情内的数据范围定义，保持原有表格和编辑弹窗操作。 */
+export function ModuleDataScopePanel({
+  context,
+  moduleId,
+}: {
+  context: PluginContext;
+  moduleId: string;
+}) {
+  const [scopes, setScopes] = useState<PermissionDataScopeRecord[]>([]);
+  const [scopesLoading, setScopesLoading] = useState(false);
+  const [editing, setEditing] = useState<PermissionDataScopeRecord | null>(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const requestVersion = useRef(0);
+  const reloadScopes = useCallback(async () => {
+    const version = ++requestVersion.current;
+    if (!moduleId) {
+      setScopes([]);
+      return;
+    }
+    setScopesLoading(true);
+    try {
+      const rows = await listDataScopesByModule(context, moduleId);
+      if (version === requestVersion.current) setScopes(rows);
+    } catch (error) {
+      if (version === requestVersion.current) antdMessage.error(getErrorMessage(error));
+    } finally {
+      if (version === requestVersion.current) setScopesLoading(false);
+    }
+  }, [context, moduleId]);
+
+  useEffect(() => {
+    setScopes([]);
+    setFormOpen(false);
+    void reloadScopes();
+    return () => {
+      requestVersion.current += 1;
+    };
+  }, [reloadScopes]);
+
+  const syncSharedDataScopeOptions = async () => {
+    try {
+      await refreshDataScopeOptions(context, true);
+    } catch (error) {
+      antdMessage.error(`数据范围已变更，但授权选项刷新失败：${getErrorMessage(error)}`);
+    }
+  };
+  const handleDelete = async (record: PermissionDataScopeRecord) => {
+    try {
+      await deleteDataScope(context, record.optScopeCode);
+      antdMessage.success('数据范围已删除。');
+      await reloadScopes();
+      await syncSharedDataScopeOptions();
+    } catch (error) {
+      antdMessage.error(getErrorMessage(error));
+    }
+  };
+  const columns = [
+    {
+      title: '范围名称',
+      dataIndex: 'scopeName',
+      key: 'scopeName',
+      width: 120,
+      ellipsis: true,
+    },
+    {
+      title: '过滤表达式',
+      dataIndex: 'filterCondition',
+      key: 'filterCondition',
+      ellipsis: true,
+      render: (_: unknown, record: PermissionDataScopeRecord) => (
+        <code className="permission-datascope__condition" title={record.filterCondition}>
+          {record.filterCondition}
+        </code>
+      ),
+    },
+    {
+      title: '说明',
+      dataIndex: 'scopeMemo',
+      key: 'scopeMemo',
+      width: 140,
+      ellipsis: true,
+    },
+    {
+      title: '操作',
+      key: 'actions',
+      width: 80,
+      render: (_: unknown, record: PermissionDataScopeRecord) => (
+        <Space size="small">
+          <Tooltip title="修改数据范围">
+            <Button
+              size="small"
+              className="permission-action--primary"
+              icon={<Pencil size={14} />}
+              aria-label="修改数据范围"
+              onClick={(event) => {
+                event.stopPropagation();
+                setEditing(record);
+                setFormOpen(true);
+              }}
+            />
+          </Tooltip>
+          <Popconfirm
+            title="删除数据范围"
+            description={`确定删除"${record.scopeName}"？已授权该范围的接口将失去此过滤。`}
+            okText="删除"
+            okButtonProps={{ danger: true }}
+            cancelText="取消"
+            onConfirm={() => void handleDelete(record)}
+          >
+            <Button
+              size="small"
+              className="permission-action--danger"
+              icon={<Trash2 size={14} />}
+              aria-label="删除数据范围"
+              onClick={(event) => event.stopPropagation()}
+            />
+          </Popconfirm>
+        </Space>
+      ),
+    },
+  ];
+
+  return (
+    <div className="permission-datascope__main">
+      <div className="permission-datascope__toolbar">
+        <div className="permission-datascope__toolbar-title">数据范围</div>
+        <Space size="small">
+          <Tooltip title="刷新数据范围">
+            <Button
+              size="small"
+              icon={<RotateCcw size={14} />}
+              aria-label="刷新数据范围"
+              disabled={scopesLoading || !moduleId}
+              onClick={() => void reloadScopes()}
+            />
+          </Tooltip>
+          <Tooltip title="新建数据范围">
+            <Button
+              size="small"
+              className="permission-action--primary"
+              icon={<Plus size={14} />}
+              aria-label="新建数据范围"
+              disabled={!moduleId}
+              onClick={() => {
+                setEditing(null);
+                setFormOpen(true);
+              }}
+            />
+          </Tooltip>
+        </Space>
+      </div>
+      <div className="permission-datascope__table">
+        {!moduleId ? (
+          <Empty description="请先在左侧选择业务模块。" />
+        ) : (
+          <Table<PermissionDataScopeRecord>
+            className="permission-table--fill"
+            size="small"
+            rowKey="optScopeCode"
+            loading={scopesLoading}
+            columns={columns}
+            dataSource={scopes}
+            pagination={false}
+            locale={{ emptyText: '当前业务还没有数据范围定义' }}
+          />
+        )}
+      </div>
+      <DataScopeEditForm
+        context={context}
+        open={formOpen}
+        editing={editing}
+        moduleId={moduleId}
+        onCancel={() => setFormOpen(false)}
+        onSaved={() => {
+          setFormOpen(false);
+          void reloadScopes();
+          void syncSharedDataScopeOptions();
+        }}
+      />
+    </div>
+  );
+}

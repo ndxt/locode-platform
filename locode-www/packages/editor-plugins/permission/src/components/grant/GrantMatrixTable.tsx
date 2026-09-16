@@ -1,5 +1,6 @@
+import { useState } from 'react';
 import { Checkbox } from 'antd';
-import { Folder, Menu, PlugZap } from 'lucide-react';
+import { ChevronDown, ChevronRight, Folder, Menu, PlugZap } from 'lucide-react';
 import type { PermissionRole } from '../../types';
 import {
   getGrantCellState,
@@ -13,7 +14,14 @@ interface GrantMatrixTableProps {
   roles: PermissionRole[];
   grantMap: ResourceRoleGrantMap;
   emptyText: string;
-  onChange: (grantMap: ResourceRoleGrantMap) => void;
+  resourceLabel?: string;
+  apiGrantMap?: ResourceRoleGrantMap;
+  expandedModuleIds?: Set<string>;
+  onToggleModule?: (moduleId: string) => void;
+  disabled?: boolean;
+  disabledRoleIds?: Set<string>;
+  onApiChange?: (grantMap: ResourceRoleGrantMap, roleId: string) => void;
+  onChange: (grantMap: ResourceRoleGrantMap, roleId: string) => void;
 }
 
 function getResourceIcon(row: GrantMatrixResourceRow) {
@@ -32,7 +40,15 @@ export function GrantMatrixTable({
   grantMap,
   emptyText,
   onChange,
+  resourceLabel = '接口',
+  apiGrantMap,
+  expandedModuleIds,
+  onToggleModule,
+  disabled = false,
+  disabledRoleIds,
+  onApiChange,
 }: GrantMatrixTableProps) {
+  const [collapsedDirectories, setCollapsedDirectories] = useState(() => new Set<string>());
   if (rows.length === 0) {
     return <div className="permission-role-empty">{emptyText}</div>;
   }
@@ -50,7 +66,7 @@ export function GrantMatrixTable({
           }}
         >
           <div className="permission-grant-matrix__cell permission-grant-matrix__cell--header permission-grant-matrix__resource-header">
-            资源
+            {resourceLabel}
           </div>
           {roles.length === 0 ? (
             <div className="permission-grant-matrix__cell permission-grant-matrix__cell--header permission-grant-matrix__role-header">
@@ -69,50 +85,94 @@ export function GrantMatrixTable({
             ))
           )}
 
-          {rows.map((row) => (
-            <div key={row.id} className="permission-grant-matrix__row-contents">
-              <div
-                className={`permission-grant-matrix__cell permission-grant-matrix__resource ${
-                  row.kind !== 'api' ? 'permission-grant-matrix__resource--group' : ''
-                }`}
-                style={{ paddingLeft: row.depth * 18 + 12 }}
-                title={row.description}
-              >
-                {getResourceIcon(row)}
-                {row.method ? (
-                  <span className={`permission-api-method permission-api-method--${row.method}`}>
-                    {row.method}
+          {rows
+            .filter((row) => !row.ancestorIds?.some((id) => collapsedDirectories.has(id)))
+            .map((row) => (
+              <div key={`${row.kind}:${row.id}`} className="permission-grant-matrix__row-contents">
+                <div
+                  className={`permission-grant-matrix__cell permission-grant-matrix__resource ${
+                    row.kind !== 'api' ? 'permission-grant-matrix__resource--group' : ''
+                  }`}
+                  style={{ paddingLeft: row.depth * 18 + 12 }}
+                  title={row.description}
+                >
+                  {getResourceIcon(row)}
+                  {row.method ? (
+                    <span className={`permission-api-method permission-api-method--${row.method}`}>
+                      {row.method}
+                    </span>
+                  ) : null}
+                  <span className="permission-grant-matrix__name">
+                    {row.label}
+                    {row.apiCount ? ` (${row.apiCount})` : ''}
                   </span>
-                ) : null}
-                <span className="permission-grant-matrix__name">{row.label}</span>
-                <span className="permission-grant-matrix__desc">{row.description}</span>
-              </div>
-              {roles.length === 0 ? (
-                <div className="permission-grant-matrix__cell permission-grant-matrix__checkbox permission-grant-matrix__empty-cell">
-                  请先选择角色
-                </div>
-              ) : (
-                roles.map((role) => {
-                  const state = getGrantCellState(grantMap, row.targetIds, role.id);
-                  return (
-                    <label
-                      key={`${row.id}:${role.id}`}
-                      className="permission-grant-matrix__cell permission-grant-matrix__checkbox"
-                      title={`${row.label} / ${role.name}`}
+                  {(row.kind === 'menu' && Boolean(row.apiCount)) || row.kind === 'api-group' ? (
+                    <button
+                      type="button"
+                      className="permission-menu-table__expand"
+                      aria-label={`${row.kind === 'menu' ? (expandedModuleIds?.has(row.id) ? '折叠' : '展开') : collapsedDirectories.has(row.id) ? '展开' : '折叠'}${row.label}的接口`}
+                      aria-expanded={
+                        row.kind === 'menu'
+                          ? Boolean(expandedModuleIds?.has(row.id))
+                          : !collapsedDirectories.has(row.id)
+                      }
+                      onClick={() => {
+                        if (row.kind === 'menu') onToggleModule?.(row.id);
+                        else
+                          setCollapsedDirectories((previous) => {
+                            const next = new Set(previous);
+                            if (next.has(row.id)) next.delete(row.id);
+                            else next.add(row.id);
+                            return next;
+                          });
+                      }}
                     >
-                      <Checkbox
-                        checked={state.checked}
-                        indeterminate={state.indeterminate}
-                        onChange={() =>
-                          onChange(toggleResourceRoleGrant(grantMap, row.targetIds, role.id))
-                        }
-                      />
-                    </label>
-                  );
-                })
-              )}
-            </div>
-          ))}
+                      {(
+                        row.kind === 'menu'
+                          ? expandedModuleIds?.has(row.id)
+                          : !collapsedDirectories.has(row.id)
+                      ) ? (
+                        <ChevronDown size={14} />
+                      ) : (
+                        <ChevronRight size={14} />
+                      )}
+                    </button>
+                  ) : null}
+                  <span className="permission-grant-matrix__desc">{row.description}</span>
+                </div>
+                {roles.length === 0 ? (
+                  <div className="permission-grant-matrix__cell permission-grant-matrix__checkbox permission-grant-matrix__empty-cell">
+                    请先选择角色
+                  </div>
+                ) : (
+                  roles.map((role) => {
+                    const rowGrantMap = row.kind === 'api' && apiGrantMap ? apiGrantMap : grantMap;
+                    const change = row.kind === 'api' && onApiChange ? onApiChange : onChange;
+                    const state = getGrantCellState(rowGrantMap, row.targetIds, role.id);
+                    return (
+                      <label
+                        key={`${row.id}:${role.id}`}
+                        className="permission-grant-matrix__cell permission-grant-matrix__checkbox"
+                        title={`${row.label} / ${role.name}`}
+                      >
+                        <Checkbox
+                          aria-label={`${row.label} / ${role.name}`}
+                          disabled={disabled || Boolean(disabledRoleIds?.has(role.id))}
+                          checked={state.checked}
+                          indeterminate={state.indeterminate}
+                          onChange={() =>
+                            change(
+                              toggleResourceRoleGrant(rowGrantMap, row.targetIds, role.id),
+                              role.id,
+                            )
+                          }
+                        />
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            ))}
         </div>
       </div>
     </div>

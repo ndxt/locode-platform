@@ -1,3 +1,4 @@
+import { applyApiWorkspacePaths } from './role/api-workspace-paths';
 import { useEffect, useSyncExternalStore } from 'react';
 import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import type {
@@ -103,6 +104,8 @@ let storeSnapshot: PermissionStateStore = {
 const listeners = new Set<PermissionStateListener>();
 let apiResourceLoadVersion = 0;
 let backendPermissionLoadVersion = 0;
+let backendMenuLoadVersion = 0;
+let backendPermissionScopeKey = '';
 let backendPermissionLoadedKey = '';
 let backendPermissionLoadingKey = '';
 let backendPermissionLoadingPromise: Promise<void> | null = null;
@@ -159,44 +162,56 @@ function trimApiPermissionState(resources: PermissionApiResource[]) {
   });
 }
 
-function loadApiResources(context: PluginContext) {
+export function refreshPermissionApiResources(context: PluginContext) {
   const version = ++apiResourceLoadVersion;
   updateSnapshot({ apiResourcesLoaded: false });
   const applicationId = context.backend?.applicationId?.trim();
   const loading =
     applicationId && context.backend?.request
-      ? requestBackend<unknown>(
-          context,
-          `/dde/info/application/${encodeURIComponent(applicationId)}/permissions`,
-        ).then((payload) =>
-          extractRows(payload).map(
-            (row): PermissionApiResource => ({
-              id: pickString(row, ['optApiId']),
-              moduleId: pickString(row, ['moduleId']),
-              group: pickString(row, ['moduleId']) || '未分类模块',
-              name: pickString(row, ['optName', 'optApiId']),
-              method:
-                ({ G: 'GET', P: 'POST', U: 'PUT', D: 'DELETE' } as const)[
-                  String(row.taskType) as 'G'
-                ] || 'POST',
-              path: pickString(row, ['routeUrl']),
-              permission: pickString(row, ['optApiId']),
-              description: pickString(row, ['optDesc']),
-              draftDeleted: row.draftDeleted === 'T',
-              publishedModuleId: pickString(row, ['publishedModuleId']),
-            }),
+      ? Promise.all([
+          requestBackend<unknown>(
+            context,
+            `/dde/info/application/${encodeURIComponent(applicationId)}/permissions`,
+          ),
+          requestBackend<unknown>(
+            context,
+            `/app/workspace/${encodeURIComponent(applicationId)}/snapshot`,
+          ),
+        ]).then(([payload, workspace]) =>
+          applyApiWorkspacePaths(
+            extractRows(payload).map(
+              (row): PermissionApiResource => ({
+                id: pickString(row, ['optApiId']),
+                moduleId: pickString(row, ['moduleId']),
+                group: '',
+                name: pickString(row, ['optName', 'optApiId']),
+                method:
+                  ({ G: 'GET', P: 'POST', U: 'PUT', D: 'DELETE' } as const)[
+                    String(row.taskType) as 'G'
+                  ] || 'POST',
+                path: pickString(row, ['routeUrl']),
+                permission: pickString(row, ['optApiId']),
+                description: pickString(row, ['optDesc']),
+                draftDeleted: row.draftDeleted === 'T',
+                publishedModuleId: pickString(row, ['publishedModuleId']),
+              }),
+            ),
+            workspace,
           ),
         )
       : loadApiResourcesFromFilesystem(getPluginStorageAccess(context).filesystem);
-  void loading
+  return loading
     .then((apiResources) => {
       if (version !== apiResourceLoadVersion) return;
       updateSnapshot({ apiResources, apiResourcesLoaded: true });
       trimApiPermissionState(apiResources);
     })
-    .catch(() => {
+    .catch((error) => {
       if (version !== apiResourceLoadVersion) return;
       updateSnapshot({ apiResourcesLoaded: false });
+      context.notifications?.warning?.(
+        error instanceof Error ? error.message : '接口清单加载失败，请刷新后重试。',
+      );
     });
 }
 
@@ -204,6 +219,36 @@ interface BackendRequestOptions {
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
+}
+
+interface PermissionMenuBackendAccess {
+  applicationId?: string | undefined;
+  topUnit?: string | undefined;
+  request: (path: string, options?: BackendRequestOptions) => Promise<unknown> | undefined;
+}
+
+/** Refresh only menu resources after a successful write, preserving role and API grant edits. */
+export async function refreshPermissionMenus(backend: PermissionMenuBackendAccess): Promise<void> {
+  const applicationId = backend.applicationId?.trim();
+  const topUnit = backend.topUnit?.trim();
+  const loadKey = `${applicationId}::${topUnit}`;
+  if (!applicationId || !topUnit || backendPermissionScopeKey !== loadKey) return;
+
+  const version = ++backendMenuLoadVersion;
+  try {
+    const pending = backend.request(`/app/module/list/${encodeURIComponent(applicationId)}`, {
+      query: { topUnit, applicationId },
+    });
+    if (!pending) throw new Error('当前环境不支持后台接口请求。');
+    const payload = await pending;
+    if (version !== backendMenuLoadVersion || backendPermissionScopeKey !== loadKey) return;
+    updateSnapshot({ menus: normalizeBackendMenus(payload, applicationId) });
+  } catch (error) {
+    if (version === backendMenuLoadVersion && backendPermissionScopeKey === loadKey) {
+      backendPermissionLoadedKey = '';
+    }
+    throw error;
+  }
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -378,10 +423,6 @@ function normalizeBackendMenus(value: unknown, applicationId: string): Permissio
     roots.push(item);
   }
   return sortMenus(roots);
-}
-
-function flattenMenus(items: PermissionMenuItem[]): PermissionMenuItem[] {
-  return items.flatMap((item) => [item, ...flattenMenus(item.children ?? [])]);
 }
 
 function normalizeRoleUsers(value: unknown): PermissionUser[] {
@@ -576,10 +617,14 @@ export async function refreshRoleApiPowerGrant(
   if (!applicationId) {
     throw new Error('当前环境缺少 applicationId，无法回读接口权限。');
   }
+  const scopeKey = backendPermissionScopeKey;
   const payload = await requestBackend<unknown>(
     context,
     `/sys/power/rolePower/${encodeURIComponent(roleCode)}/application/${encodeURIComponent(applicationId)}`,
   );
+  if (scopeKey !== backendPermissionScopeKey) {
+    throw new Error('当前项目已切换，请重新读取角色权限。');
+  }
   const parsed = normalizeRoleApiPowerState(payload, roleCode);
   const manageableApiIds = storeSnapshot.apiResourcesLoaded
     ? new Set(storeSnapshot.apiResources.map((resource) => resource.id))
@@ -590,7 +635,16 @@ export async function refreshRoleApiPowerGrant(
   const scopes = parsed.scopes.filter(
     (scope) => !manageableApiIds || manageableApiIds.has(scope.apiId),
   );
+  const menuRoleGrants = storeSnapshot.menuRoleGrants
+    .map((grant) => ({ ...grant, roleIds: grant.roleIds.filter((id) => id !== roleCode) }))
+    .filter((grant) => grant.roleIds.length > 0);
+  for (const menuId of parsed.menuIds) {
+    const grant = menuRoleGrants.find((item) => item.menuId === menuId);
+    if (grant) grant.roleIds.push(roleCode);
+    else menuRoleGrants.push({ menuId, roleIds: [roleCode] });
+  }
   updateSnapshot({
+    menuRoleGrants,
     apiGrants: [
       ...storeSnapshot.apiGrants.filter((grant) => grant.roleId !== roleCode),
       { roleId: roleCode, apiIds, fingerprint: parsed.fingerprint },
@@ -602,11 +656,38 @@ export async function refreshRoleApiPowerGrant(
   });
 }
 
+/** 进入角色权限编辑器时同时回读目录、业务和授权，避免沿用上次打开时的版本。 */
+export async function refreshPermissionRoleEditor(context: PluginContext, roleCode: string) {
+  const scopeKey = `${context.backend?.applicationId?.trim()}::${context.backend?.topUnit?.trim()}`;
+  // 先等待首次权限加载结束，防止它的旧快照稍后覆盖本次回读结果。
+  await loadBackendPermissionState(context);
+  const backend = context.backend;
+  if (!backend?.request || !backend.applicationId || !backend.topUnit) {
+    throw new Error('当前环境缺少项目或租户信息，无法刷新角色权限。');
+  }
+  if (scopeKey !== backendPermissionScopeKey)
+    throw new Error('当前项目已切换，请重新读取角色权限。');
+  await Promise.all([
+    refreshPermissionApiResources(context),
+    refreshPermissionMenus({ ...backend, request: backend.request }),
+    refreshDataScopeOptions(context, true).catch(() => undefined),
+  ]);
+  if (scopeKey !== backendPermissionScopeKey)
+    throw new Error('当前项目已切换，请重新读取角色权限。');
+  if (!storeSnapshot.apiResourcesLoaded) {
+    throw new Error('接口清单尚未完整加载，请刷新后重试。');
+  }
+  await refreshRoleApiPowerGrant(context, roleCode);
+}
+
 async function loadBackendPermissionState(context: PluginContext) {
   const request = context.backend?.request;
   const applicationId = context.backend?.applicationId?.trim();
   const topUnit = context.backend?.topUnit?.trim();
   if (!request || !applicationId || !topUnit) {
+    ++backendPermissionLoadVersion;
+    ++backendMenuLoadVersion;
+    backendPermissionScopeKey = '';
     backendPermissionLoadedKey = '';
     backendPermissionLoadingKey = '';
     backendPermissionLoadingPromise = null;
@@ -632,6 +713,9 @@ async function loadBackendPermissionState(context: PluginContext) {
   }
 
   const version = ++backendPermissionLoadVersion;
+  const menuVersion = ++backendMenuLoadVersion;
+  backendPermissionScopeKey = loadKey;
+  backendPermissionLoadedKey = '';
   backendPermissionLoadingKey = loadKey;
   backendPermissionLoadingPromise = (async () => {
     const [rolePayload, menuPayload, allUsersPayload] = await Promise.all([
@@ -741,7 +825,7 @@ async function loadBackendPermissionState(context: PluginContext) {
     updateSnapshot({
       roles: rolesWithUsers,
       users: [...usersById.values()],
-      menus,
+      ...(menuVersion === backendMenuLoadVersion ? { menus } : {}),
       menuRoleGrants,
       apiGrants,
       dataScopes,
@@ -780,7 +864,7 @@ export function usePermissionState(context: PluginContext): PermissionStateStore
   const topUnit = context.backend?.topUnit;
 
   useEffect(() => {
-    loadApiResources(context);
+    void refreshPermissionApiResources(context);
   }, [context]);
 
   useEffect(() => {

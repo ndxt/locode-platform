@@ -41,6 +41,7 @@ export function InstanceEdge({
       <BaseEdge
         id={id}
         path={edgePath}
+        className={`flow-edge__path${executed ? ' flow-edge__path--executed' : ''}`}
         style={{
           ...style,
           stroke: edgeStroke,
@@ -49,7 +50,7 @@ export function InstanceEdge({
         }}
       />
       <path
-        className="flow-edge__arrow"
+        className={`flow-edge__arrow${executed ? ' flow-edge__arrow--executed' : ''}`}
         d={edgeArrowPath}
         fill={edgeStroke}
         stroke={edgeStroke}

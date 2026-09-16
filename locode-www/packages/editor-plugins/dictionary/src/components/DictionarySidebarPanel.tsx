@@ -1,21 +1,42 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPluginCommandAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
-import { DatabaseSidebarPanel } from '@shenbi/editor-plugin-database-er';
-import { BookA, Braces, FileTerminal, ListChecks } from 'lucide-react';
+import {
+  BookA,
+  Braces,
+  FileTerminal,
+  ListChecks,
+  Database,
+  Menu,
+  SquareCheck,
+  UserCog,
+} from 'lucide-react';
 import type { DictionaryViewId } from '../types';
 
 interface DictionarySidebarPanelProps {
   context: SidebarTabRenderContext;
 }
 
+type ConfigurationViewId =
+  | DictionaryViewId
+  | 'permission.menu'
+  | 'permission.role'
+  | 'permission.grant';
+
 interface DictionaryNavigationItem {
-  id: DictionaryViewId;
+  id: ConfigurationViewId;
   label: string;
   description: string;
   icon: typeof BookA;
 }
 
 const NAVIGATION_ITEMS: DictionaryNavigationItem[] = [
+  { id: 'dictionary.resources', label: '数据与资源', description: '项目资源配置', icon: Database },
+  {
+    id: 'permission.menu',
+    label: '业务模块',
+    description: '业务页面、上下文与数据范围',
+    icon: Menu,
+  },
   {
     id: 'dictionary.dict',
     label: '数据字典',
@@ -27,6 +48,13 @@ const NAVIGATION_ITEMS: DictionaryNavigationItem[] = [
     label: '校验规则',
     description: '字段规则、格式和有效性约束',
     icon: ListChecks,
+  },
+  { id: 'permission.role', label: '角色管理', description: '角色授权与成员范围', icon: UserCog },
+  {
+    id: 'permission.grant',
+    label: '权限管理',
+    description: '角色与业务、接口授权矩阵',
+    icon: SquareCheck,
   },
   {
     id: 'dictionary.permissionExpression',
@@ -42,28 +70,25 @@ const NAVIGATION_ITEMS: DictionaryNavigationItem[] = [
   },
 ];
 
-const VIEW_LABELS: Record<DictionaryViewId, string> = {
-  'dictionary.dict': '数据字典',
-  'dictionary.validation': '校验规则',
-  'dictionary.permissionExpression': '权限表达式',
-  'dictionary.constant': '常量',
-};
-
 export function DictionarySidebarPanel({ context }: DictionarySidebarPanelProps) {
   const pluginContext = context.environment.pluginContext;
   const commandAccess = useMemo(
     () => (pluginContext ? getPluginCommandAccess(pluginContext) : undefined),
     [pluginContext],
   );
-  const [activeViewId, setActiveViewId] = useState<DictionaryViewId>('dictionary.dict');
+  const [activeViewId, setActiveViewId] = useState<ConfigurationViewId>('dictionary.resources');
   const openedDefaultRef = useRef(false);
+  const currentViewId = NAVIGATION_ITEMS.find((item) => item.id === context.file?.type)?.id;
+  useEffect(() => {
+    if (currentViewId) setActiveViewId(currentViewId);
+  }, [currentViewId]);
 
   const openView = useCallback(
-    (viewId: DictionaryViewId) => {
+    (viewId: ConfigurationViewId) => {
       setActiveViewId(viewId);
       void commandAccess?.execute('workbench.openView', {
         viewId,
-        label: VIEW_LABELS[viewId],
+        label: NAVIGATION_ITEMS.find((item) => item.id === viewId)?.label,
       });
     },
     [commandAccess],
@@ -74,11 +99,12 @@ export function DictionarySidebarPanel({ context }: DictionarySidebarPanelProps)
       return;
     }
     openedDefaultRef.current = true;
+    if (currentViewId || context.file?.type === 'db' || context.file?.type === 'menu') return;
     void commandAccess.execute('workbench.openView', {
-      viewId: 'dictionary.dict',
-      label: VIEW_LABELS['dictionary.dict'],
+      viewId: 'dictionary.resources',
+      label: '数据与资源',
     });
-  }, [commandAccess]);
+  }, [commandAccess, currentViewId, context.file?.type]);
 
   return (
     <div className="dictionary-sidebar">
@@ -87,12 +113,12 @@ export function DictionarySidebarPanel({ context }: DictionarySidebarPanelProps)
           <BookA size={18} />
         </div>
         <div>
-          <div className="dictionary-sidebar__brand-title">数据与资源</div>
-          <div className="dictionary-sidebar__brand-subtitle">基础数据、规则与数据库资源</div>
+          <div className="dictionary-sidebar__brand-title">配置与管理</div>
+          <div className="dictionary-sidebar__brand-subtitle">项目资源、业务与访问权限</div>
         </div>
       </div>
 
-      <nav className="dictionary-sidebar__nav" aria-label="数据与资源">
+      <nav className="dictionary-sidebar__nav" aria-label="配置与管理">
         {NAVIGATION_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeViewId === item.id;
@@ -116,10 +142,6 @@ export function DictionarySidebarPanel({ context }: DictionarySidebarPanelProps)
           );
         })}
       </nav>
-
-      <section className="dictionary-sidebar__database" aria-label="数据库">
-        <DatabaseSidebarPanel context={context} />
-      </section>
     </div>
   );
 }

@@ -1,14 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Tabs } from 'antd';
-import type { PluginContext } from '@shenbi/editor-plugin-api';
-import { usePermissionState } from '../permission-state';
-import { collectMenuIds, filterDisplayableMenuTree } from '../role/role-utils';
+import { Button, Tabs, Tooltip, message as antdMessage } from 'antd';
+import { RotateCcw } from 'lucide-react';
+import { getPluginCommandAccess, type PluginContext } from '@shenbi/editor-plugin-api';
+import { PERMISSION_ROLE_COMMAND_IDS } from '../role/role-host-commands';
+import type { PermissionRoleDataScope } from '../../types';
+import {
+  usePermissionState,
+  refreshPermissionApiResources,
+  refreshRoleApiPowerGrant,
+} from '../permission-state';
+import { collectMenuIds } from '../role/role-utils';
 import { GrantMatrixTable } from './GrantMatrixTable';
 import { GrantRoleFilter } from './GrantRoleFilter';
 import {
   apiGrantsToResourceRoleMap,
   buildApiGrantRows,
-  flattenMenuGrantRows,
+  buildBusinessGrantRows,
   menuGrantsToResourceRoleMap,
   resourceRoleMapToApiGrants,
   resourceRoleMapToMenuGrants,
@@ -22,14 +29,36 @@ interface PermissionGrantMatrixViewProps {
 type GrantMatrixTabKey = 'menu' | 'api';
 
 export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixViewProps) {
-  const { roles, menus, apiResources, menuRoleGrants, apiGrants, setMenuRoleGrants, setApiGrants } =
-    usePermissionState(context);
+  const {
+    roles,
+    menus,
+    apiResources,
+    apiResourcesLoaded,
+    menuRoleGrants,
+    apiGrants,
+    dataScopes,
+    setMenuRoleGrants,
+    setApiGrants,
+  } = usePermissionState(context);
   const [activeTab, setActiveTab] = useState<GrantMatrixTabKey>('menu');
   const [selectedRoleIds, setSelectedRoleIds] = useState<string[]>([]);
   const roleFilterInitializedRef = useRef(false);
   const menuGrantMap = useMemo(() => menuGrantsToResourceRoleMap(menuRoleGrants), [menuRoleGrants]);
   const apiGrantMap = useMemo(() => apiGrantsToResourceRoleMap(apiGrants), [apiGrants]);
-  const displayMenus = useMemo(() => filterDisplayableMenuTree(menus), [menus]);
+  const displayMenus = menus;
+  const [expandedModuleIds, setExpandedModuleIds] = useState(() => new Set<string>());
+  const [saving, setSaving] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const savingRef = useRef(false);
+  const commandAccess = useMemo(() => getPluginCommandAccess(context), [context]);
+  const backendReady = Boolean(context.backend?.request && context.backend?.applicationId);
+  const disabledRoleIds = new Set(
+    backendReady
+      ? roles
+          .filter((role) => !apiGrants.find((grant) => grant.roleId === role.id)?.fingerprint)
+          .map((role) => role.id)
+      : [],
+  );
   const displayMenuIds = useMemo(() => new Set(collectMenuIds(displayMenus)), [displayMenus]);
   const menuGrantCount = useMemo(
     () => menuRoleGrants.filter((grant) => displayMenuIds.has(grant.menuId)).length,
@@ -39,17 +68,82 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
     () => apiGrants.reduce((total, grant) => total + grant.apiIds.length, 0),
     [apiGrants],
   );
-  const menuRows = useMemo(() => flattenMenuGrantRows(displayMenus), [displayMenus]);
+  const menuRows = useMemo(
+    () => buildBusinessGrantRows(displayMenus, apiResources, expandedModuleIds),
+    [displayMenus, apiResources, expandedModuleIds],
+  );
   const apiRows = useMemo(() => buildApiGrantRows(apiResources), [apiResources]);
   const visibleRoles = useMemo(() => {
     const selectedRoleIdSet = new Set(selectedRoleIds);
     return roles.filter((role) => selectedRoleIdSet.has(role.id));
   }, [roles, selectedRoleIds]);
-  const updateMenuGrants = (nextGrantMap: ResourceRoleGrantMap) => {
-    setMenuRoleGrants(resourceRoleMapToMenuGrants(nextGrantMap, menuRoleGrants, roles));
+  const updateGrants = async (
+    kind: 'menu' | 'api',
+    nextGrantMap: ResourceRoleGrantMap,
+    roleId: string,
+  ) => {
+    if (savingRef.current) return;
+    if (!backendReady) {
+      if (kind === 'menu')
+        setMenuRoleGrants(resourceRoleMapToMenuGrants(nextGrantMap, menuRoleGrants, roles));
+      else setApiGrants(resourceRoleMapToApiGrants(nextGrantMap, roles));
+      return;
+    }
+    if (!commandAccess.canExecute() || !apiResourcesLoaded || disabledRoleIds.has(roleId)) {
+      antdMessage.warning('权限清单尚未完整加载，请刷新后重试。');
+      return;
+    }
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      const menuMap = kind === 'menu' ? nextGrantMap : menuGrantMap;
+      const apiMap = kind === 'api' ? nextGrantMap : apiGrantMap;
+      const apiIds = [...apiMap].filter(([, ids]) => ids.has(roleId)).map(([id]) => id);
+      const nextScopes: PermissionRoleDataScope[] = apiIds.map(
+        (apiId) =>
+          dataScopes.find((scope) => scope.roleId === roleId && scope.apiId === apiId) ?? {
+            roleId,
+            apiId,
+            mode: 'all',
+            scopeCodes: [],
+          },
+      );
+      await commandAccess.execute(PERMISSION_ROLE_COMMAND_IDS.saveApiDataPermissions, {
+        roleId,
+        apiIds,
+        dataScopes: nextScopes,
+        menuIds: [...menuMap].filter(([, ids]) => ids.has(roleId)).map(([id]) => id),
+      });
+    } catch (error) {
+      antdMessage.error(error instanceof Error ? error.message : '权限保存失败，请重试。');
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
-  const updateApiGrants = (nextGrantMap: ResourceRoleGrantMap) => {
-    setApiGrants(resourceRoleMapToApiGrants(nextGrantMap, roles));
+  const updateMenuGrants = (map: ResourceRoleGrantMap, roleId: string) => {
+    void updateGrants('menu', map, roleId);
+  };
+  const updateApiGrants = (map: ResourceRoleGrantMap, roleId: string) => {
+    void updateGrants('api', map, roleId);
+  };
+  const refresh = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setRefreshing(true);
+    try {
+      await refreshPermissionApiResources(context);
+      if (backendReady) {
+        const results = await Promise.allSettled(
+          roles.map((role) => refreshRoleApiPowerGrant(context, role.code)),
+        );
+        if (results.some((result) => result.status === 'rejected'))
+          antdMessage.error('部分角色权限读取失败，请刷新后重试。');
+      }
+    } finally {
+      savingRef.current = false;
+      setRefreshing(false);
+    }
   };
 
   useEffect(() => {
@@ -75,11 +169,21 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
       <div className="permission-grant-page">
         <div className="permission-grant-header">
           <div className="permission-grant-header__title">
-            <strong>授权管理</strong>
+            <strong>权限管理</strong>
           </div>
           <div className="permission-grant-header__meta">
+            <Tooltip title="刷新权限">
+              <Button
+                size="small"
+                aria-label="刷新权限"
+                icon={<RotateCcw size={14} />}
+                disabled={saving || refreshing}
+                loading={refreshing}
+                onClick={() => void refresh()}
+              />
+            </Tooltip>
             <span>角色：{roles.length}</span>
-            <span>菜单授权：{menuGrantCount}</span>
+            <span>业务授权：{menuGrantCount}</span>
             <span>接口授权：{apiGrantCount}</span>
           </div>
         </div>
@@ -101,7 +205,25 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
                   rows={menuRows}
                   roles={visibleRoles}
                   grantMap={menuGrantMap}
-                  emptyText="暂无菜单资源。"
+                  resourceLabel="业务模块"
+                  apiGrantMap={apiGrantMap}
+                  onApiChange={updateApiGrants}
+                  expandedModuleIds={expandedModuleIds}
+                  onToggleModule={(id) =>
+                    setExpandedModuleIds((previous) => {
+                      const next = new Set(previous);
+                      if (next.has(id)) next.delete(id);
+                      else next.add(id);
+                      return next;
+                    })
+                  }
+                  disabled={
+                    saving ||
+                    refreshing ||
+                    (backendReady && (!apiResourcesLoaded || !commandAccess.canExecute()))
+                  }
+                  disabledRoleIds={disabledRoleIds}
+                  emptyText="暂无业务模块。"
                   onChange={updateMenuGrants}
                 />
               ),
@@ -114,6 +236,12 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
                   rows={apiRows}
                   roles={visibleRoles}
                   grantMap={apiGrantMap}
+                  disabled={
+                    saving ||
+                    refreshing ||
+                    (backendReady && (!apiResourcesLoaded || !commandAccess.canExecute()))
+                  }
+                  disabledRoleIds={disabledRoleIds}
                   emptyText="暂无可授权的接口文件。"
                   onChange={updateApiGrants}
                 />

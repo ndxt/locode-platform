@@ -1,6 +1,6 @@
 # Locode 现有总体架构（第二版）
 
-> 2026-09-12 文件组织重构补充：文件目录由应用 workspace 统一管理，模块负责权限与工作流业务上下文。新的文档身份、A/M 授权和离线目录契约见 [文件、文档与权限的组织方式](./file-and-permission-organization.md)，其中单独列明尚未完成的数据切换与验收。以下历史盘点中的模块文件组织描述不作为新开发约定。
+> 2026-09-15 文件与项目配置重构补充：文件目录由应用 workspace 统一管理；业务模块（菜单）组织权限、业务日志、工作流业务上下文、数据范围定义和接口。IDE 将相关入口合并为“配置与管理”。文档身份、A/M 授权、目录浏览与离线目录契约见 [文件、文档与权限的组织方式](./file-and-permission-organization.md)，其中单独记录数据切换与验收状态。以下历史盘点中的模块文件组织描述不作为新开发约定。
 
 > 状态：基于当前代码库的架构盘点，供后续智能设计与本体模型设计使用。
 >
@@ -90,12 +90,16 @@ flowchart LR
   Role[角色与组角色]
   App[应用 applicationId]
   Module[模块 moduleId]
+  Workspace[应用 workspace\n文件目录与稳定对象引用]
   Resource[资源 resourceId\n数据服务、字典、规则、权限表达式]
   Artifact[设计工件\n表 / 页面 / API / 流程]
 
   Tenant --> Unit --> User
   User --> Role
-  Tenant --> App --> Module --> Artifact
+  Tenant --> App
+  App --> Module
+  App --> Workspace -->|目录组织| Artifact
+  Module -->|业务关联、权限与上下文| Artifact
   Tenant --> Resource
   App -->|ApplicationResources\nR / W 关联| Resource
   Role -->|应用成员 / 开发者 / 管理员| App
@@ -116,7 +120,7 @@ flowchart LR
 
 | 工件 | 设计态 | 发布 / 运行态 | 主要描述载体 | 执行或消费者 |
 | --- | --- | --- | --- | --- |
-| 数据资源与表 | `TableStruct`、模块 `tableDesignJson` | 物理表 / 视图与 `MetaTable`、`MetaColumn`、`MetaRelation` | 表、列、关系、视图 SQL、ER 图 JSON | `TableStructManagerImpl`、元数据查询 / DDE 数据节点 |
+| 数据资源与表 | `TableStruct`、`F_APPLICATION_DOCUMENT` 中的 `tableDesign` 文档 | 物理表 / 视图与 `MetaTable`、`MetaColumn`、`MetaRelation` | 表、列、关系、视图 SQL、ER 图 JSON；文档正文以 `resourceId` 关联数据库资源 | `TableStructManagerImpl`、元数据查询 / DDE 数据节点 |
 | 页面 | `PageDraft` | `PageDefine` | PC / 移动页面定义 JSON、数据结构 | 前端 `@shenbi/engine` 渲染；后端页面定义接口 |
 | 业务 API | `OptApiDraft` | `OptApiInfo` | `dataOptDescJson`（节点图）、`extProps`（请求 / 返回等）、`schemaProps` | 动态路由、`RunOptApiImpl`、`BizOptFlowImpl` |
 | 工作流 | `FlowInfo(flowVersion=0)` | `FlowInfo(flowVersion>0)` 与 `FlowInstance`、节点实例 | `flowJsonDesc`、节点、连线、角色、变量、阶段 | 工作流服务族、待办与实例运行时 |
@@ -137,6 +141,8 @@ flowchart LR
 4. 成功后将表 / 列 / 关系同步到 `MetaTable`、`MetaColumn`、`MetaRelation`，供数据查询、ER 图、DDE 节点及 AI 上下文复用。
 
 资源事务包中的 `ResourceScope`、`TransactionScope` 和连接池封装用于在 DDE 等跨资源操作中管理连接和事务结果。
+
+项目资源配置与系统管理的应用资源配置共用表格和资源命令。项目侧不提供引入资源操作，缺少本地文件数据库时可创建。资源绑定通过 `ApplicationResourcesManagerImpl.ensureApplicationTableDesignDocument` 及 workspace 事务登记表设计文档，文件树以 `db` 类型展示，避免仅创建资源而遗漏设计文件。
 
 ### 5.2 页面设计与页面运行
 
@@ -232,6 +238,8 @@ editor-ui + editor-plugins/* + engine ──> apps/locode-shell 与 apps/preview
 - `gateway`：`.api.json` 的 React Flow 编排。保存时会把参数默认值写入 DDE `extProps.params`，把 Gateway 编辑文档写入 `schemaProps.gatewayEditorDocument`；
 - `workflow`：流程定义文档与后端流程格式互转，并呈现流程实例运行态；
 - `page-canvas`、`react-page`、`setter`、`files`：页面编辑、源码页面、属性配置及工件文件工作流。
+
+项目 IDE 的“配置与管理”由 dictionary 插件贡献统一侧栏，按数据与资源、业务模块、数据字典、校验规则、角色管理、权限管理、权限表达式、常量排序。业务模块和授权页面仍归 permission 插件，项目资源表格复用 admin 插件；保留原分栏、表格和操作方式。业务模块页显示全部模块并在右侧维护数据范围；授权页既可在业务下展开接口，也可按 workspace 目录浏览接口。两种浏览方式共享 A/M 授权数据及带 fingerprint 的保存契约。
 
 `apps/locode-shell` 是后端同步的正式宿主，`apps/preview` 是预览与集成宿主。二者通过 API 客户端访问 Java 后端，并由 shell 的 VFS / draft-link 机制维护本地文件与远端草稿 ID 的对应关系。
 

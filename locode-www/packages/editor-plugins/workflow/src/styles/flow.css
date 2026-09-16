@@ -110,7 +110,8 @@
   opacity: 1;
 }
 
-.flow-edge__path--connected {
+.flow-edge__path--connected,
+.flow-edge__path--executed {
   stroke-dasharray: 10 8;
   animation: flow-edge-connected-dash 0.9s linear infinite;
   filter: drop-shadow(0 0 3px rgba(37, 99, 235, 0.22));
@@ -123,7 +124,8 @@
     stroke 0.2s;
 }
 
-.flow-edge__arrow--connected {
+.flow-edge__arrow--connected,
+.flow-edge__arrow--executed {
   animation: flow-edge-connected-pulse 1.2s ease-in-out infinite;
 }
 
@@ -146,7 +148,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .flow-edge__path--connected,
-  .flow-edge__arrow--connected {
+  .flow-edge__path--executed,
+  .flow-edge__arrow--connected,
+  .flow-edge__arrow--executed {
     animation: none;
   }
 }

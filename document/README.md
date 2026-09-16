@@ -31,6 +31,6 @@
 ## 被代码引用的路径（移动前需同步修改代码）
 
 - `platform/sql/*.sql`：后端集成测试以相对路径引用
-- `model-design/ontology-schema-v1.json`、`model-design/fixtures/`：`locode-platform-core/pom.xml` 与测试引用
+- `model-design/fixtures/`：`locode-platform-core` 测试引用（`ontology-schema-v1.json` 已迁至 `locode-platform-core/src/main/resources/ontology/`，不再位于本目录）
 - `dde/BestPractice/阶段5-流程业务集成`：`OntologyStage5IntegrationTest` 引用
 - `dde/process/improve/dde-operator-manifest.json`、`shenbi/Description/templates/optNodeList.json`：`locode-www/scripts/check-dde-operator-manifest.mjs` 引用

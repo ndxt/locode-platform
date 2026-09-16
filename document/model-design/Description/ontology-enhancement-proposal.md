@@ -1,6 +1,6 @@
 # 本体层研发方案
 
-更新：2026-09-13。当前实施范围以本文与 [开发计划](./ontology-development-plan.md) 为准；[过度设计复审](./ontology-simplification-review.md) 记录删减依据。已被本方案替代的旧版完整设想从工作树删除，必要时从 Git 历史查询，不再保留平行实施清单。
+更新：2026-09-13。当前实施范围以本文与 [开发计划](../process/ontology-development-plan.md) 为准；[过度设计复审](../process/ontology-simplification-review.md) 记录删减依据。已被本方案替代的旧版完整设想从工作树删除，必要时从 Git 历史查询，不再保留平行实施清单。
 
 ## 1. 目标
 

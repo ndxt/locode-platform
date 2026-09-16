@@ -5,6 +5,9 @@ import {
   invalidateDataScopeOptions,
   permissionStateTestSupport,
   refreshDataScopeOptions,
+  refreshPermissionMenus,
+  refreshRoleApiPowerGrant,
+  refreshPermissionRoleEditor,
 } from './permission-state';
 
 function resetState() {
@@ -20,6 +23,173 @@ function resetState() {
 
 describe('permission backend state', () => {
   beforeEach(resetState);
+
+  it('rereads the role fingerprint and inventory after business changes despite a cached bootstrap', async () => {
+    let revision = 'before';
+    const request = vi.fn(async (path: string) => {
+      if (path === '/sys/power/topUnitRole/tenant-editor')
+        return [{ roleCode: 'reader', roleName: '读者' }];
+      if (path === '/app/module/list/app-editor')
+        return [{ moduleId: revision, moduleName: revision }];
+      if (path === '/dde/info/application/app-editor/permissions')
+        return [{ optApiId: 'api-1', moduleId: revision }];
+      if (path === '/app/workspace/app-editor/snapshot') return { fileTree: { nodes: [] } };
+      if (path === '/sys/power/rolePower/reader/application/app-editor')
+        return {
+          fingerprint: revision,
+          powers: [
+            { powerType: 'M', optApiId: revision },
+            { powerType: 'A', optApiId: 'api-1', optScopeCodes: 'own-unit' },
+          ],
+        };
+      return [];
+    });
+    const context = {
+      backend: { applicationId: 'app-editor', topUnit: 'tenant-editor', request },
+    } as unknown as PluginContext;
+    await permissionStateTestSupport.reloadBackend(context);
+    expect(getPermissionStateSnapshot().apiGrants[0]?.fingerprint).toBe('before');
+    revision = 'after';
+    await refreshPermissionRoleEditor(context, 'reader');
+    const snapshot = getPermissionStateSnapshot();
+    expect(snapshot.apiGrants).toEqual([
+      { roleId: 'reader', apiIds: ['api-1'], fingerprint: 'after' },
+    ]);
+    expect(snapshot.menus[0]?.id).toBe('after');
+    expect(snapshot.apiResources[0]?.moduleId).toBe('after');
+    expect(snapshot.menuRoleGrants).toEqual([{ menuId: 'after', roleIds: ['reader'] }]);
+    expect(snapshot.dataScopes[0]?.scopeCodes).toEqual(['own-unit']);
+  });
+
+  it('refreshes M and A grants together while preserving other roles', async () => {
+    const context = {
+      backend: { applicationId: 'app-refresh', topUnit: 'tenant-refresh', request: async () => [] },
+    } as unknown as PluginContext;
+    await permissionStateTestSupport.reloadBackend(context);
+    const state = getPermissionStateSnapshot();
+    state.setMenuRoleGrants([{ menuId: 'old', roleIds: ['reader', 'other'] }]);
+    state.setApiResources([
+      {
+        id: 'api-1',
+        group: '',
+        name: 'API',
+        method: 'GET',
+        path: '/',
+        permission: '',
+        description: '',
+      },
+    ]);
+    const request = vi.fn(async () => ({
+      roleCode: 'reader',
+      fingerprint: 'new-fp',
+      powers: [
+        { powerType: 'M', optApiId: 'new' },
+        { powerType: 'A', optApiId: 'api-1', optScopeCodes: 'own-unit' },
+      ],
+    }));
+    await refreshRoleApiPowerGrant(
+      { backend: { ...context.backend, request } } as unknown as PluginContext,
+      'reader',
+    );
+    expect(getPermissionStateSnapshot().menuRoleGrants).toEqual([
+      { menuId: 'old', roleIds: ['other'] },
+      { menuId: 'new', roleIds: ['reader'] },
+    ]);
+    expect(getPermissionStateSnapshot().apiGrants).toEqual([
+      { roleId: 'reader', apiIds: ['api-1'], fingerprint: 'new-fp' },
+    ]);
+    expect(getPermissionStateSnapshot().dataScopes[0]).toMatchObject({
+      mode: 'scopes',
+      scopeCodes: ['own-unit'],
+    });
+  });
+
+  it('refreshes saved menu changes without replacing role grants or non-toolbar modules', async () => {
+    let moduleRows = [
+      { moduleId: 'files', moduleName: '文件目录', isInToolbar: 'F' },
+      { moduleId: 'existing', moduleName: '原菜单', isInToolbar: 'T' },
+    ];
+    const request = vi.fn(async (path: string) =>
+      path === '/app/module/list/app-menu' ? moduleRows : [],
+    );
+    const backend = { applicationId: 'app-menu', topUnit: 'tenant-menu', request };
+    await permissionStateTestSupport.reloadBackend({ backend } as unknown as PluginContext);
+    const state = getPermissionStateSnapshot();
+    const grants = [{ roleId: 'reader', apiIds: ['api-1'], fingerprint: 'fp' }];
+    state.setApiGrants(grants);
+    state.setMenuRoleGrants([{ menuId: 'existing', roleIds: ['reader'] }]);
+
+    moduleRows = [
+      moduleRows[0]!,
+      { moduleId: 'created', moduleName: '新增菜单', isInToolbar: 'T' },
+    ];
+    await refreshPermissionMenus(backend);
+
+    expect(getPermissionStateSnapshot().menus.map((menu) => menu.id)).toEqual(['files', 'created']);
+    expect(getPermissionStateSnapshot().menus[0]?.visible).toBe(false);
+    expect(getPermissionStateSnapshot().apiGrants).toBe(grants);
+    expect(getPermissionStateSnapshot().menuRoleGrants).toEqual([
+      { menuId: 'existing', roleIds: ['reader'] },
+    ]);
+  });
+
+  it('keeps newly refreshed menus when an earlier permission bootstrap completes later', async () => {
+    let finishUsers!: (rows: unknown[]) => void;
+    let moduleRows: unknown[] = [];
+    const request = vi.fn(async (path: string) => {
+      if (path === '/sys/user')
+        return new Promise<unknown[]>((resolve) => {
+          finishUsers = resolve;
+        });
+      if (path === '/app/module/list/app-pending') return moduleRows;
+      return [];
+    });
+    const backend = { applicationId: 'app-pending', topUnit: 'tenant-pending', request };
+    const loading = permissionStateTestSupport.reloadBackend({
+      backend,
+    } as unknown as PluginContext);
+    moduleRows = [{ moduleId: 'created', moduleName: '新增菜单', isInToolbar: 'T' }];
+    await refreshPermissionMenus(backend);
+    finishUsers([]);
+    await loading;
+
+    expect(getPermissionStateSnapshot().menus.map((menu) => menu.id)).toEqual(['created']);
+  });
+
+  it('ignores older menu refreshes and responses from a previous tenant', async () => {
+    const backend = {
+      applicationId: 'app-race',
+      topUnit: 'tenant-old',
+      request: vi.fn(async () => []),
+    };
+    await permissionStateTestSupport.reloadBackend({ backend } as unknown as PluginContext);
+    let finishOld!: (rows: unknown[]) => void;
+    const oldRequest = {
+      ...backend,
+      request: () =>
+        new Promise<unknown[]>((resolve) => {
+          finishOld = resolve;
+        }),
+    };
+    const oldRefresh = refreshPermissionMenus(oldRequest);
+    await refreshPermissionMenus({ ...backend, request: async () => [{ moduleId: 'latest' }] });
+    finishOld([{ moduleId: 'outdated' }]);
+    await oldRefresh;
+    expect(getPermissionStateSnapshot().menus.map((menu) => menu.id)).toEqual(['latest']);
+
+    const previousTenantRefresh = refreshPermissionMenus(oldRequest);
+    const nextBackend = { ...backend, topUnit: 'tenant-next', request: async () => [] };
+    await permissionStateTestSupport.reloadBackend({
+      backend: nextBackend,
+    } as unknown as PluginContext);
+    finishOld([{ moduleId: 'previous-tenant' }]);
+    await previousTenantRefresh;
+    await refreshPermissionMenus({
+      ...backend,
+      request: async () => [{ moduleId: 'previous-tenant' }],
+    });
+    expect(getPermissionStateSnapshot().menus).toEqual([]);
+  });
 
   it('normalizes scope codes into the three data scope modes', () => {
     const state = permissionStateTestSupport.normalizeRoleApiPowerState(

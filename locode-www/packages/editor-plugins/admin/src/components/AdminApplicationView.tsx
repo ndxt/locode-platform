@@ -18,9 +18,7 @@ import {
   BookA,
   FileText,
   Copy,
-  Database,
   ExternalLink,
-  HardDrive,
   LayoutGrid,
   Link2Off,
   List,
@@ -54,6 +52,10 @@ import type {
 } from '../types';
 import { AdminDatabaseView } from './AdminDatabaseView';
 import { AdminDictionaryView } from './AdminDictionaryView';
+import {
+  ApplicationResourcesSection,
+  normalizeApplicationResource,
+} from './ApplicationResourcesSection';
 import { AdminUsersBlock } from '../block/AdminUsersBlock';
 import { AdminPaginatedBlock } from '../block/AdminPaginatedBlock';
 import { AdminUploadBlock } from '../block/AdminUploadBlock';
@@ -114,17 +116,6 @@ const APPLICATION_VIEW_MODE_OPTIONS = [
     ),
   },
 ];
-
-const SERVICE_TYPE_LABELS: Record<string, string> = {
-  D: '数据库',
-  M: 'MongoDB',
-  R: 'Redis',
-  E: 'Elasticsearch',
-  K: 'Kafka',
-  B: 'RabbitMQ',
-  H: 'HTTP',
-  A: '全部',
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -208,29 +199,6 @@ function normalizeApplication(value: unknown): AdminApplicationRow | undefined {
   };
 }
 
-function normalizeResource(value: unknown, index: number): AdminApplicationResourceRow | undefined {
-  if (!isRecord(value)) return undefined;
-  const serviceId = pickString(value, 'serviceId').trim();
-  const catalogCode = pickString(value, 'catalogCode').trim();
-  const resourceId = (pickString(value, 'resourceId') || serviceId || catalogCode).trim();
-  if (!resourceId) return undefined;
-  return {
-    id: resourceId || `resource-${index}`,
-    applicationId: pickString(value, 'applicationId').trim(),
-    resourceId,
-    serviceId,
-    serviceName: pickString(value, 'serviceName'),
-    serviceUrl: pickString(value, 'serviceUrl'),
-    serviceType: pickString(value, 'serviceType'),
-    catalogCode,
-    catalogName: pickString(value, 'catalogName'),
-    catalogDesc: pickString(value, 'catalogDesc'),
-    allotTime: pickString(value, 'allotTime'),
-    allotUser: pickString(value, 'allotUser'),
-    raw: { ...value },
-  };
-}
-
 function getApplicationResourceId(
   row: AdminApplicationResourceRow,
   type: AdminApplicationPullResourceType,
@@ -240,12 +208,6 @@ function getApplicationResourceId(
       ? row.serviceId || row.resourceId || row.catalogCode
       : row.catalogCode || row.resourceId || row.serviceId
   ).trim();
-}
-
-function isApplicationLocalFileDatabase(row: AdminApplicationResourceRow): boolean {
-  const serviceName = (row.serviceName || pickString(row.raw, 'serviceName')).trim();
-  const serviceUrl = (row.serviceUrl || pickString(row.raw, 'serviceUrl')).trim().toLowerCase();
-  return serviceName.includes('内置文件数据库') && serviceUrl.startsWith('jdbc:h2:file:');
 }
 
 function buildListQuery(filters: AdminApplicationFilters): Record<string, string> {
@@ -407,12 +369,12 @@ export function AdminApplicationView({
 
         setServiceRows(
           extractRows(services.data)
-            .map(normalizeResource)
+            .map(normalizeApplicationResource)
             .filter((row): row is AdminApplicationResourceRow => Boolean(row)),
         );
         setDictionaryRows(
           extractRows(dictionaries.data)
-            .map(normalizeResource)
+            .map(normalizeApplicationResource)
             .filter((row): row is AdminApplicationResourceRow => Boolean(row)),
         );
 
@@ -1027,87 +989,6 @@ export function AdminApplicationView({
     [invoke, loadResources, notifyError, notifySuccess, notifyWarning, selectedApp],
   );
 
-  const serviceTableColumns = useMemo<TableColumnsType<AdminApplicationResourceRow>>(
-    () => [
-      {
-        title: '名称',
-        dataIndex: 'serviceName',
-        key: 'serviceName',
-        ellipsis: true,
-        render: (value: string) => value || '-',
-      },
-      {
-        title: 'URL',
-        dataIndex: 'serviceUrl',
-        key: 'serviceUrl',
-        ellipsis: true,
-        render: (value: string) => value || '-',
-      },
-      {
-        title: '资源类型',
-        dataIndex: 'serviceType',
-        key: 'serviceType',
-        ellipsis: true,
-        render: (value: string) => SERVICE_TYPE_LABELS[value] || value || '-',
-      },
-      {
-        title: '关联时间',
-        dataIndex: 'allotTime',
-        key: 'allotTime',
-        ellipsis: true,
-        render: (value: string) => value || '-',
-      },
-      {
-        title: '分配人',
-        dataIndex: 'allotUser',
-        key: 'allotUser',
-        ellipsis: true,
-        render: (value: string) => value || '-',
-      },
-      {
-        title: '操作',
-        key: 'actions',
-        width: 50,
-        className: 'admin-table__actions-cell',
-        render: (_, row) => {
-          if (isApplicationLocalFileDatabase(row)) return null;
-          return (
-            <span className="admin-table__actions">
-              <Tooltip title="解除关联">
-                <span
-                  onClick={(event) => {
-                    event.stopPropagation();
-                  }}
-                >
-                  <Popconfirm
-                    title={`解除资源关联（${row.serviceName || row.serviceId || row.resourceId || '-'}）？`}
-                    description="解除关联将同时删除该数据库的应用级 ER 设计文档。"
-                    okText="解除"
-                    cancelText="取消"
-                    onConfirm={(event) => {
-                      event?.stopPropagation();
-                      void removeDispense(row, 'database');
-                    }}
-                  >
-                    <Button
-                      size="small"
-                      danger
-                      aria-label="解除资源关联"
-                      className="admin-icon-button admin-icon-button--danger"
-                    >
-                      <Link2Off size={14} />
-                    </Button>
-                  </Popconfirm>
-                </span>
-              </Tooltip>
-            </span>
-          );
-        },
-      },
-    ],
-    [removeDispense],
-  );
-
   const dictionaryTableColumns = useMemo<TableColumnsType<AdminApplicationResourceRow>>(
     () => [
       {
@@ -1249,19 +1130,21 @@ export function AdminApplicationView({
                     {applications.map((application) => (
                       <div
                         key={application.applicationId || application.appName}
-                        className={`admin-app-card${application.applicationId === selectedId
-                          ? ' admin-app-card--selected'
-                          : ''
-                          }`}
+                        className={`admin-app-card${
+                          application.applicationId === selectedId
+                            ? ' admin-app-card--selected'
+                            : ''
+                        }`}
                         onClick={() => setSelectedId(application.applicationId)}
                       >
                         <Tooltip title={application.applicationDesc || '暂无描述'}>
                           <div className="admin-app-card__main">
                             <div
-                              className={`admin-app-card__banner${application.logoPreviewUrl
-                                ? ''
-                                : ' admin-app-card__banner--fallback'
-                                }`}
+                              className={`admin-app-card__banner${
+                                application.logoPreviewUrl
+                                  ? ''
+                                  : ' admin-app-card__banner--fallback'
+                              }`}
                             >
                               <img
                                 className="admin-app-card__logo"
@@ -1395,56 +1278,16 @@ export function AdminApplicationView({
         <div
           className={`app-resource-stack${canDeleteApplication ? ' app-resource-stack--with-danger' : ''}`}
         >
-          <div className="app-resource-section">
-            <div className="app-resource-section__header">
-              <span>资源配置</span>
-              <div className="app-resource-section__actions">
-                <Tooltip title="创建应用本地数据库">
-                  <Popconfirm
-                    title="确认创建应用本地数据库？"
-                    description="将为当前应用创建并关联本地数据库。"
-                    disabled={resourceSaving || resourceLoading || localDatabaseCreating}
-                    onConfirm={() => createLocalDatabaseForSelectedApp()}
-                  >
-                    <Button
-                      size="small"
-                      aria-label="创建应用本地数据库"
-                      className="admin-icon-button"
-                      disabled={resourceSaving || resourceLoading || localDatabaseCreating}
-                      loading={localDatabaseCreating}
-                    >
-                      <Database size={14} />
-                    </Button>
-                  </Popconfirm>
-                </Tooltip>
-                <Tooltip title="引入资源">
-                  <Button
-                    size="small"
-                    aria-label="引入资源"
-                    className="admin-icon-button"
-                    disabled={resourceSaving || resourceLoading}
-                    onClick={() => void openPull('database')}
-                  >
-                    <HardDrive size={14} />
-                  </Button>
-                </Tooltip>
-              </div>
-            </div>
-            <Table
-              className="admin-table--compact"
-              size="small"
-              rowKey="id"
-              columns={serviceTableColumns}
-              dataSource={serviceRows}
-              loading={resourceLoading}
-              pagination={false}
-              tableLayout="fixed"
-              scroll={{ y: '100%' }}
-              locale={{
-                emptyText: resourceLoading ? '正在加载...' : '当前应用还没有关联资源。',
-              }}
-            />
-          </div>
+          <ApplicationResourcesSection
+            applicationId={selectedApp.applicationId}
+            rows={serviceRows}
+            loading={resourceLoading}
+            saving={resourceSaving}
+            creating={localDatabaseCreating}
+            onCreate={createLocalDatabaseForSelectedApp}
+            onRemove={(row) => removeDispense(row, 'database')}
+            onReference={() => openPull('database')}
+          />
 
           <div className="app-resource-section">
             <div className="app-resource-section__header">
@@ -1506,9 +1349,7 @@ export function AdminApplicationView({
   return (
     <section className="admin-page admin-management-page">
       {canViewApplicationDetails ? (
-        <ResizableSplitPane
-          storageKey={APPLICATION_DETAIL_PANE_WIDTH_STORAGE_KEY}
-        >
+        <ResizableSplitPane storageKey={APPLICATION_DETAIL_PANE_WIDTH_STORAGE_KEY}>
           {listPanel}
           {detailPanel}
         </ResizableSplitPane>
@@ -1622,7 +1463,7 @@ export function AdminApplicationView({
                 <Input
                   value={deleteConfirmApplicationId}
                   {...(deleteConfirmApplicationId &&
-                    deleteConfirmApplicationId !== deletePreview.applicationId
+                  deleteConfirmApplicationId !== deletePreview.applicationId
                     ? { status: 'error' as const }
                     : {})}
                   onChange={(event) => setDeleteConfirmApplicationId(event.target.value)}
@@ -1670,57 +1511,57 @@ export function AdminApplicationView({
         <div className="app-pull-modal">
           {pullType === 'database'
             ? databasePageModule && (
-              <AdminDatabaseView
-                viewId="admin.resource.database"
-                pageModule={databasePageModule}
-                pluginContext={pluginContext}
-                runtimeContext={runtimeContext}
-                selectionMode
-                selectionAction={
-                  <Button
-                    size="small"
-                    type="primary"
-                    disabled={resourceSaving || selectedPullDatabases.length === 0}
-                    loading={resourceSaving}
-                    onClick={() => void submitPull()}
-                    style={{ width: 80 }}
-                  >
-                    引入
-                  </Button>
-                }
-                selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
-                disabledServiceIds={serviceRows.map((row) =>
-                  getApplicationResourceId(row, 'database'),
-                )}
-                onSelectionChange={setSelectedPullDatabases}
-              />
-            )
+                <AdminDatabaseView
+                  viewId="admin.resource.database"
+                  pageModule={databasePageModule}
+                  pluginContext={pluginContext}
+                  runtimeContext={runtimeContext}
+                  selectionMode
+                  selectionAction={
+                    <Button
+                      size="small"
+                      type="primary"
+                      disabled={resourceSaving || selectedPullDatabases.length === 0}
+                      loading={resourceSaving}
+                      onClick={() => void submitPull()}
+                      style={{ width: 80 }}
+                    >
+                      引入
+                    </Button>
+                  }
+                  selectedServiceIds={selectedPullDatabases.map((item) => item.serviceId)}
+                  disabledServiceIds={serviceRows.map((row) =>
+                    getApplicationResourceId(row, 'database'),
+                  )}
+                  onSelectionChange={setSelectedPullDatabases}
+                />
+              )
             : dictionaryPageModule && (
-              <AdminDictionaryView
-                viewId="admin.resource.dictionary"
-                pageModule={dictionaryPageModule}
-                pluginContext={pluginContext}
-                runtimeContext={runtimeContext}
-                selectionMode
-                selectionAction={
-                  <Button
-                    size="small"
-                    type="primary"
-                    disabled={resourceSaving || selectedPullDictionary.length === 0}
-                    loading={resourceSaving}
-                    onClick={() => void submitPull()}
-                    style={{ width: 80 }}
-                  >
-                    引入
-                  </Button>
-                }
-                selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}
-                disabledCatalogIds={dictionaryRows.map((row) =>
-                  getApplicationResourceId(row, 'dictionary'),
-                )}
-                onSelectionChange={setSelectedPullDictionary}
-              />
-            )}
+                <AdminDictionaryView
+                  viewId="admin.resource.dictionary"
+                  pageModule={dictionaryPageModule}
+                  pluginContext={pluginContext}
+                  runtimeContext={runtimeContext}
+                  selectionMode
+                  selectionAction={
+                    <Button
+                      size="small"
+                      type="primary"
+                      disabled={resourceSaving || selectedPullDictionary.length === 0}
+                      loading={resourceSaving}
+                      onClick={() => void submitPull()}
+                      style={{ width: 80 }}
+                    >
+                      引入
+                    </Button>
+                  }
+                  selectedCatalogIds={selectedPullDictionary.map((item) => item.catalogCode)}
+                  disabledCatalogIds={dictionaryRows.map((row) =>
+                    getApplicationResourceId(row, 'dictionary'),
+                  )}
+                  onSelectionChange={setSelectedPullDictionary}
+                />
+              )}
         </div>
       </Modal>
     </section>

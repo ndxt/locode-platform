@@ -1,8 +1,6 @@
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
-import { SquareCheck, Menu, ShieldCheck, UserCog, Database } from 'lucide-react';
+import { SquareCheck, Menu, UserCog } from 'lucide-react';
 import { MenuManagementView } from './components/MenuManagementView';
-import { PermissionSidebarPanel } from './components/PermissionSidebarPanel';
-import { DataScopeManagementView } from './components/datascope/DataScopeManagementView';
 import { PermissionGrantMatrixView } from './components/grant/PermissionGrantMatrixView';
 import { RoleManagementView } from './components/role/RoleManagementView';
 import { permissionCommands } from './permission-commands';
@@ -14,39 +12,17 @@ export const permissionPlugin = defineEditorPlugin({
   version: '0.1.0',
   contributes: {
     commands: permissionCommands,
-    activityBarItems: [
-      {
-        id: 'permission',
-        order: 70,
-        label: '权限管理',
-        icon: ShieldCheck,
-        section: 'main',
-        target: { type: 'panel', panelId: 'permission' },
-        relatedFileTypes: ['menu'],
-        relatedViewIds: [
-          'permission.menu',
-          'permission.role',
-          'permission.grant',
-          'permission.dataScope',
-        ],
-      },
-    ],
-    primaryPanels: [
-      {
-        id: 'permission',
-        label: '权限管理',
-        render: (context) => <PermissionSidebarPanel context={context} />,
-      },
-    ],
     workbenchViews: [
       {
         id: 'permission.menu',
         order: 10,
-        label: '菜单配置',
+        label: '业务模块',
         icon: Menu,
         render: (context, tab) => (
           <MenuManagementView
+            key={`${context.backend?.topUnit}:${context.backend?.applicationId}`}
             context={context}
+            detailTab={tab.params?.detailTab === 'dataScope' ? 'dataScope' : undefined}
             fileName={tab.fileName}
             fileId={typeof tab.params?.fileId === 'string' ? tab.params.fileId : undefined}
             refreshKey={
@@ -67,21 +43,24 @@ export const permissionPlugin = defineEditorPlugin({
         order: 20,
         label: '角色管理',
         icon: UserCog,
-        render: (context) => <RoleManagementView context={context} />,
+        render: (context) => (
+          <RoleManagementView
+            key={`${context.backend?.topUnit}:${context.backend?.applicationId}`}
+            context={context}
+          />
+        ),
       },
       {
         id: 'permission.grant',
         order: 30,
-        label: '授权管理',
+        label: '权限管理',
         icon: SquareCheck,
-        render: (context) => <PermissionGrantMatrixView context={context} />,
-      },
-      {
-        id: 'permission.dataScope',
-        order: 40,
-        label: '数据范围',
-        icon: Database,
-        render: (context) => <DataScopeManagementView context={context} />,
+        render: (context) => (
+          <PermissionGrantMatrixView
+            key={`${context.backend?.topUnit}:${context.backend?.applicationId}`}
+            context={context}
+          />
+        ),
       },
     ],
   },

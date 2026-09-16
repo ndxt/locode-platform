@@ -205,7 +205,7 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
                 hasBackendMenuSource
                   ? {
                       viewId: 'permission.menu',
-                      label: '菜单配置',
+                      label: '业务模块',
                       params: { refreshKey: Date.now(), sourceFileId: node.id },
                     }
                   : {
@@ -216,7 +216,7 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
                     },
               );
               await pluginContext.commands?.execute?.('workbench.openPrimaryPanel', {
-                panelId: 'permission',
+                panelId: 'dictionary',
               });
               return { opened: true, fileId: node.id, fileType };
             }

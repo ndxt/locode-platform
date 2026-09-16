@@ -15,6 +15,8 @@ vi.mock('@shenbi/editor-ui', () => ({
 }));
 
 import { MenuManagementView, type BackendRequestOptions } from './MenuManagementView';
+import { PermissionGrantMatrixView } from './grant/PermissionGrantMatrixView';
+import { getPermissionStateSnapshot, permissionStateTestSupport } from './permission-state';
 
 let currentRoot: Root | undefined;
 let currentContainer: HTMLDivElement | undefined;
@@ -98,7 +100,7 @@ async function renderMenuManagementView(
   });
   await flushEffects();
   await flushEffects();
-  return { container, notifications, root };
+  return { container, notifications, root, context };
 }
 
 function clickElement(element: Element) {
@@ -130,7 +132,7 @@ function findButtonByLabel(container: HTMLElement, label: string): HTMLButtonEle
 }
 
 function findPendingInput(container: HTMLElement): HTMLInputElement {
-  const input = container.querySelector('input[placeholder="输入菜单名称，回车保存"]');
+  const input = container.querySelector('input[placeholder="输入业务名称，回车保存"]');
   if (!(input instanceof HTMLInputElement)) {
     throw new Error('Pending create input not found');
   }
@@ -160,10 +162,84 @@ function isPermissionStateBootstrapRequest(path: string): boolean {
 }
 
 describe('MenuManagementView pending menu create', () => {
+  it('shows non-menu businesses and preserves module type and backend fields when saving', async () => {
+    const request = vi.fn(async (path: string, options?: BackendRequestOptions) => {
+      if (path === '/app/module/list/app-1')
+        return [
+          {
+            moduleId: 'business-common',
+            applicationId: 'app-1',
+            preModuleId: 'app-1',
+            moduleName: '日志业务',
+            moduleType: 'L',
+            isInToolbar: 'F',
+            pageCode: 'page-log',
+          },
+        ];
+      if (path === '/app/module' && options?.method === 'PUT') return options.body;
+      return [];
+    });
+    const { container } = await renderMenuManagementView(request);
+    expect(container.textContent).toContain('日志业务');
+    expect(request).toHaveBeenCalledWith('/app/module/list/app-1', undefined);
+    const input = container.querySelector<HTMLInputElement>('input[id="name"]')!;
+    setInputValue(input, '日志业务新名称');
+    clickElement(findButtonByLabel(container, '保存'));
+    await flushEffects();
+    expect(findBackendCall(request, '/app/module', 'PUT')?.[1]?.body).toMatchObject({
+      moduleId: 'business-common',
+      moduleName: '日志业务新名称',
+      moduleType: 'L',
+      preModuleId: 'app-1',
+      isInToolbar: 'F',
+      pageCode: 'page-log',
+    });
+  });
+
+  it('shows two newly saved menus in authorization management without reloading the application', async () => {
+    const moduleRows: Record<string, unknown>[] = [];
+    const request = vi.fn(async (path: string, options?: BackendRequestOptions) => {
+      if (path === '/app/module/list/app-1') return [...moduleRows];
+      if (path === '/app/module' && options?.method === 'POST') {
+        const saved = {
+          ...(options.body as Record<string, unknown>),
+          moduleId: `saved-${moduleRows.length + 1}`,
+        };
+        moduleRows.push(saved);
+        return saved;
+      }
+      return [];
+    });
+    await permissionStateTestSupport.reloadBackend(createMenuManagementContext(request));
+    const { container, root, context } = await renderMenuManagementView(request);
+
+    for (const name of ['新增业务一', '新增业务二']) {
+      clickElement(findButtonByLabel(container, '新增业务'));
+      await flushEffects();
+      expect(getPermissionStateSnapshot().menus).toHaveLength(moduleRows.length);
+      const input = findPendingInput(container);
+      setInputValue(input, name);
+      pressKey(input, 'Enter');
+      await flushEffects();
+    }
+
+    await act(async () => {
+      root.render(<PermissionGrantMatrixView context={context} />);
+    });
+    await flushEffects();
+
+    expect(container.textContent).toContain('新增业务一');
+    expect(container.textContent).toContain('新增业务二');
+    expect(getPermissionStateSnapshot().menus.map((menu) => menu.id)).toEqual([
+      'saved-1',
+      'saved-2',
+    ]);
+  });
+
   it('applies MCP menu focus only after the matching refresh has loaded', async () => {
     let menuListRead = 0;
     const request = vi.fn(async (path: string, options?: BackendRequestOptions) => {
-      if (path === '/app/module/list/app-1' && options?.query?.onlyMenu === true) {
+      if (path === '/app/module/list/app-1' && options?.query?.onlyMenu !== true) {
         menuListRead += 1;
         return [
           {
@@ -180,7 +256,7 @@ describe('MenuManagementView pending menu create', () => {
                   moduleId: 'created-menu',
                   applicationId: 'app-1',
                   preModuleId: 'parent-menu',
-                  moduleName: 'MCP 新建菜单',
+                  moduleName: 'MCP 新建业务',
                   orderInd: 1,
                   isInToolbar: 'T',
                 },
@@ -287,7 +363,7 @@ describe('MenuManagementView pending menu create', () => {
     const menuListCalls = request.mock.calls.filter(
       ([path, options]) =>
         path === '/app/module/list/app-1' &&
-        (options as BackendRequestOptions | undefined)?.query?.onlyMenu === true,
+        (options as BackendRequestOptions | undefined)?.query?.onlyMenu !== true,
     );
     expect(menuListCalls).toHaveLength(1);
 
@@ -379,7 +455,7 @@ describe('MenuManagementView pending menu create', () => {
     const menuListCalls = request.mock.calls.filter(
       ([path, options]) =>
         path === '/app/module/list/app-1' &&
-        (options as BackendRequestOptions | undefined)?.query?.onlyMenu === true,
+        (options as BackendRequestOptions | undefined)?.query?.onlyMenu !== true,
     );
     expect(menuListCalls).toHaveLength(1);
   });
@@ -412,7 +488,7 @@ describe('MenuManagementView pending menu create', () => {
 
     const { container } = await renderMenuManagementView(request);
 
-    clickElement(findButtonByLabel(container, '新增菜单'));
+    clickElement(findButtonByLabel(container, '新增业务'));
     await flushEffects();
     expect(findBackendCall(request, '/app/module', 'POST')).toBeUndefined();
 
@@ -479,7 +555,7 @@ describe('MenuManagementView pending menu create', () => {
 
     const { container } = await renderMenuManagementView(request);
 
-    clickElement(findButtonByLabel(container, '新增子菜单'));
+    clickElement(findButtonByLabel(container, '新增子业务'));
     await flushEffects();
     const input = findPendingInput(container);
     setInputValue(input, '子菜单');
@@ -512,14 +588,14 @@ describe('MenuManagementView pending menu create', () => {
 
     const { container } = await renderMenuManagementView(request);
 
-    clickElement(findButtonByLabel(container, '新增菜单'));
+    clickElement(findButtonByLabel(container, '新增业务'));
     await flushEffects();
     const input = findPendingInput(container);
     setInputValue(input, '不会保存');
     pressKey(input, 'Escape');
     await flushEffects();
 
-    expect(container.querySelector('input[placeholder="输入菜单名称，回车保存"]')).toBeNull();
+    expect(container.querySelector('input[placeholder="输入业务名称，回车保存"]')).toBeNull();
     expect(findBackendCall(request, '/app/module', 'POST')).toBeUndefined();
     expect(findBackendCall(request, '/dde/info/draft', 'POST')).toBeUndefined();
   });

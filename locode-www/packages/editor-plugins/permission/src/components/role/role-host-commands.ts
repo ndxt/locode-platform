@@ -6,7 +6,7 @@ import type {
   PermissionRoleUserGrant,
 } from '../../types';
 import { getPermissionStateSnapshot } from '../permission-state';
-import { collectMenuIds, filterDisplayableMenuTree } from './role-utils';
+import { collectMenuIds } from './role-utils';
 
 export const PERMISSION_ROLE_COMMAND_IDS = {
   getState: 'permission.role.getState',
@@ -401,7 +401,7 @@ export function executeSavePermissionRoleMenuPermissionsCommand(
   const { roleId, menuIds } = requireMenuPermissionPayload(payload);
   findRole(roleId);
   const { menus, setMenuRoleGrants } = getPermissionStateSnapshot();
-  const allMenuIds = collectMenuIds(filterDisplayableMenuTree(menus));
+  const allMenuIds = collectMenuIds(menus);
   let nextGrants: PermissionMenuRoleGrant[] = [];
   setMenuRoleGrants((previous) => {
     nextGrants = updateRoleMenuGrants(previous, allMenuIds, roleId, menuIds);

@@ -76,12 +76,16 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
     });
   }, [context]);
 
-  const handleOpenDataScopeDefinition = useCallback(() => {
-    void commandAccess?.execute('workbench.openView', {
-      viewId: 'permission.dataScope',
-      label: '数据范围',
-    });
-  }, [commandAccess]);
+  const handleOpenDataScopeDefinition = useCallback(
+    (moduleId?: string) => {
+      void commandAccess?.execute('workbench.openView', {
+        viewId: 'permission.menu',
+        label: '业务模块',
+        params: { menuId: moduleId, detailTab: 'dataScope', refreshKey: Date.now() },
+      });
+    },
+    [commandAccess],
+  );
 
   useEffect(() => {
     if (selectedRoleId && roles.some((role) => role.id === selectedRoleId)) {
@@ -331,6 +335,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
                   children: selectedRole ? (
                     <RoleApiDataPermissionTab
                       context={context}
+                      active={activeTab === 'api-data'}
                       role={selectedRole}
                       menus={menus}
                       menuRoleGrants={menuRoleGrants}

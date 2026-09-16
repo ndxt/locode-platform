@@ -1,14 +1,4 @@
-import {
-  BugPlay,
-  Database,
-  Package,
-  Search,
-  Map,
-  Network,
-  BookText,
-  UserCog,
-  Rocket,
-} from 'lucide-react';
+import { BugPlay, Database, Package, Search, Map, Network, BookText, Rocket } from 'lucide-react';
 import { i18n } from '@shenbi/i18n';
 import { mergeContributions, type ActivityBarItemContribution } from '@shenbi/editor-plugin-api';
 
@@ -57,17 +47,9 @@ function createBuiltinActivityItems(): ActivityBarItemContribution[] {
     },
     {
       id: 'dict',
-      label: i18n.t('workbench.dict', { ns: 'editorUi', defaultValue: '数据与资源' }),
+      label: i18n.t('workbench.configuration', { ns: 'editorUi', defaultValue: '配置与管理' }),
       icon: BookText,
       order: 60,
-      section: 'main',
-      target: { type: 'action' },
-    },
-    {
-      id: 'permission',
-      label: i18n.t('workbench.permission', { ns: 'editorUi', defaultValue: '权限管理' }),
-      icon: UserCog,
-      order: 70,
       section: 'main',
       target: { type: 'action' },
     },
