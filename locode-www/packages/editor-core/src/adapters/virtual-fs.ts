@@ -27,6 +27,8 @@ export interface CreateDirectoryOptions {
 
 export interface VirtualFileSystemCapabilities {
   atomicCreateDirectoryCas?: boolean | undefined;
+  /** Only an explicitly local workspace may use node IDs as local runtime identities. */
+  localRuntimeIdentity?: boolean | undefined;
 }
 
 export interface CopyNodeOptions {

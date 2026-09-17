@@ -1,4 +1,8 @@
-import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
+import {
+  getFileOptionRuntimeId,
+  getPluginStorageAccess,
+  type PluginContext,
+} from '@shenbi/editor-plugin-api';
 import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '@shenbi/i18n';
@@ -347,19 +351,12 @@ function normalizeFileVariableOptions(
     if (!isRecord(option)) {
       return [];
     }
-    const rawValue = String(
-      option.remoteId ?? option.rawValue ?? option.value ?? option.id ?? option.path ?? '',
-    );
+    const rawValue = getFileOptionRuntimeId(option);
     if (!rawValue) {
       return [];
     }
     const category = isVariableCategory(option.category) ? option.category : defaultCategory;
-    const path =
-      typeof option.remoteId === 'string'
-        ? `${category}.${rawValue}`
-        : typeof option.path === 'string' && option.path
-          ? option.path
-          : `${category}.${rawValue}`;
+    const path = `${category}.${rawValue}`;
     const normalized: VariableOption = {
       label: String(option.label ?? option.name ?? rawValue),
       meta: { nodeId: option.rawValue, remoteId: option.remoteId },

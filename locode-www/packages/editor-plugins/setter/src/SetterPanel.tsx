@@ -34,6 +34,7 @@ import { i18n, useTranslation } from '@shenbi/i18n';
 import { ExpressionInput, MethodBindInput, VariableSelectInput } from '@shenbi/expression-input';
 import type { VariableCategory, VariableOption } from '@shenbi/expression-input';
 import {
+  getFileOptionRuntimeId,
   getPluginDocumentAccess,
   getPluginFeedbackAccess,
   getPluginStorageAccess,
@@ -5836,19 +5837,12 @@ function normalizeFileVariableOptions(
     if (!isRecord(option)) {
       return [];
     }
-    const rawValue = String(
-      option.remoteId ?? option.rawValue ?? option.value ?? option.id ?? option.path ?? '',
-    );
+    const rawValue = getFileOptionRuntimeId(option);
     if (!rawValue) {
       return [];
     }
     const category = isVariableCategory(option.category) ? option.category : defaultCategory;
-    const path =
-      typeof option.remoteId === 'string'
-        ? `${category}.${rawValue}`
-        : typeof option.path === 'string' && option.path
-          ? option.path
-          : `${category}.${rawValue}`;
+    const path = `${category}.${rawValue}`;
     const normalized: VariableOption = {
       label: String(option.label ?? option.name ?? rawValue),
       meta: { nodeId: option.rawValue, remoteId: option.remoteId },
@@ -7557,12 +7551,12 @@ function EventAssistDialog({
       if (!isRecord(option)) {
         return undefined;
       }
-      const value = String(option.rawValue ?? option.value ?? option.id ?? option.path ?? '');
+      const value = getFileOptionRuntimeId(option);
       if (!value) {
         return undefined;
       }
       return {
-        value: value.startsWith('page.') ? value.slice('page.'.length) : value,
+        value,
         label: String(option.label ?? option.name ?? value),
       };
     })

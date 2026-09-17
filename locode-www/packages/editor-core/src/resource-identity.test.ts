@@ -35,11 +35,23 @@ describe('resource identity boundary', () => {
       matchFileReference([page], { kind: 'node', id: 'node-a', fileType: 'api' }),
     ).toThrow('类型');
   });
+  it('does not assume unknown adapters have local runtime identities', async () => {
+    const vfs = { listTree: vi.fn().mockResolvedValue([{ ...page, remoteId: undefined }]) };
+    expect(
+      (await resolveFileIdentity(vfs, 'app-a', { kind: 'node', id: 'node-a' })).runtimeId,
+    ).toBeUndefined();
+    vfs.listTree.mockResolvedValue([page]);
+    expect(
+      (await resolveFileIdentity(vfs, 'app-a', { kind: 'node', id: 'node-a', requireRemote: true }))
+        .runtimeId,
+    ).toBe('page-a');
+  });
   it('uses metadata only, and preserves local-only adapters', async () => {
     const readFile = vi.fn();
     const vfs = {
       listTree: vi.fn().mockResolvedValue([{ ...page, remoteId: undefined }]),
       readFile,
+      capabilities: { localRuntimeIdentity: true },
     } as unknown as VirtualFileSystemAdapter;
     expect(await resolveFileIdentity(vfs, 'app-a', { kind: 'node', id: 'node-a' })).toEqual({
       nodeId: 'node-a',
@@ -47,6 +59,9 @@ describe('resource identity boundary', () => {
       runtimeId: 'node-a',
       fileType: 'page',
     });
+    await expect(
+      resolveFileIdentity(vfs, 'app-a', { kind: 'node', id: 'node-a', requireRemote: true }),
+    ).rejects.toThrow('尚未同步');
     expect(readFile).not.toHaveBeenCalled();
     await expect(
       resolveFileIdentity(vfs, 'app-a', { kind: 'node', id: 'missing' }),

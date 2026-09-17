@@ -336,8 +336,8 @@ describe('ComponentQuickInsertPanel', () => {
         pluginContext={{
           filesystem: {
             queryFileOptions: vi.fn(() => [
-              { rawValue: 'current-page', label: 'Current Page' },
-              { rawValue: 'detail-page', label: 'Detail Page' },
+              { rawValue: 'current-page-node', remoteId: 'current-page', label: 'Current Page' },
+              { rawValue: 'detail-page-node', remoteId: 'detail-page', label: 'Detail Page' },
             ]),
             readFile,
           },

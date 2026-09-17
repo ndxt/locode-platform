@@ -349,6 +349,7 @@ export interface WorkspaceHostNotifications {
 
 export interface WorkspaceHostVfsAdapter extends Pick<
   VirtualFileSystemAdapter,
+  | 'capabilities'
   | 'initialize'
   | 'listTree'
   | 'createFile'
@@ -1440,10 +1441,13 @@ export function useWorkspaceHost({
                 fileType: node.fileType ?? type,
                 rawValue: node.id,
                 remoteId: node.remoteId,
+                runtimeId:
+                  node.remoteId?.trim() ||
+                  (vfs.capabilities?.localRuntimeIdentity ? node.id : undefined),
                 category:
                   type === 'api'
                     ? 'gateway'
-                    : type === 'page' || type === 'react-page'
+                    : type === 'page' || type === 'mobile' || type === 'react-page'
                       ? 'page'
                       : 'ds',
                 status: 'available',
@@ -1456,7 +1460,9 @@ export function useWorkspaceHost({
         return options;
       },
     };
-  }, [activeProjectId, fileEditor.commands, refreshFsTree, setFsTreeSnapshot, vfs, vfsInitialized]);
+  }, [
+    activeProjectId, fileEditor.commands, fsTree, refreshFsTree, setFsTreeSnapshot, vfs, vfsInitialized,
+  ]);
 
   const handleActivateTab = useCallback(
     (fileId: string) => {

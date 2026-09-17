@@ -42,17 +42,19 @@ export function matchFileReference(
 }
 
 export async function resolveFileIdentity(
-  vfs: Pick<VirtualFileSystemAdapter, 'listTree' | 'resolveFileIdentity'>,
+  vfs: Pick<VirtualFileSystemAdapter, 'listTree' | 'resolveFileIdentity' | 'capabilities'>,
   projectId: string,
   ref: FileReference,
 ): Promise<FileIdentity> {
   if (vfs.resolveFileIdentity) return vfs.resolveFileIdentity(projectId, ref);
   const node = matchFileReference(await vfs.listTree(projectId), ref);
   if (!node?.fileType) throw new Error('资源尚未同步或不存在');
+  const remoteId = node.remoteId?.trim() || undefined;
+  if (ref.requireRemote && !remoteId) throw new Error('资源尚未同步或不存在');
   return {
     nodeId: node.id,
-    remoteId: node.remoteId,
-    runtimeId: node.remoteId ?? node.id,
+    remoteId,
+    runtimeId: remoteId ?? (vfs.capabilities?.localRuntimeIdentity ? node.id : undefined),
     fileType: node.fileType,
   };
 }

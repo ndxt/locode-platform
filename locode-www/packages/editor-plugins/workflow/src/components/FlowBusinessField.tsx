@@ -1,5 +1,9 @@
 ﻿import React from 'react';
-import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
+import {
+  getFileOptionRuntimeId,
+  getPluginStorageAccess,
+  type PluginContext,
+} from '@shenbi/editor-plugin-api';
 import { SelectField } from './FlowFields';
 import type {
   FlowBusinessFieldProps,
@@ -17,26 +21,18 @@ const EMPTY_OPTION_LABEL_BY_SOURCE: Record<FlowBusinessSource, string> = {
   flow: '请选择流程',
 };
 
-function normalizeBusinessOption(
-  option: unknown,
-  source: FlowBusinessSource,
-): FlowBusinessOption | undefined {
+function normalizeBusinessOption(option: unknown): FlowBusinessOption | undefined {
   if (!option || typeof option !== 'object') {
     return undefined;
   }
 
   const record = option as Record<string, unknown>;
-  const rawValue = record.rawValue ?? record.value ?? record.id ?? record.path;
+  const rawValue = getFileOptionRuntimeId(record);
   if (typeof rawValue !== 'string' || !rawValue.trim()) {
     return undefined;
   }
 
-  const trimmedValue = rawValue.trim();
-  const valuePrefix = source === 'api' ? 'gateway' : source;
-  const prefixedValue = valuePrefix + '.';
-  const normalizedValue = trimmedValue.startsWith(prefixedValue)
-    ? trimmedValue.slice(prefixedValue.length)
-    : trimmedValue;
+  const normalizedValue = rawValue.trim();
   const rawLabel = record.label ?? record.name ?? record.fileName ?? normalizedValue;
 
   return {
@@ -60,7 +56,8 @@ export function queryBusinessOptions(
   const filesystem = pluginContext ? getPluginStorageAccess(pluginContext).filesystem : undefined;
 
   return (filesystem?.queryFileOptions?.(source) ?? [])
-    .map((option: unknown) => normalizeBusinessOption(option, source))
+    .filter((option) => source !== 'flow' || !excludedFlowIds.has(option.rawValue ?? ''))
+    .map((option: unknown) => normalizeBusinessOption(option))
     .filter(
       (option): option is FlowBusinessOption => Boolean(option?.value) && Boolean(option?.label),
     )

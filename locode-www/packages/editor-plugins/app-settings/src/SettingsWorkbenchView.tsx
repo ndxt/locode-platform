@@ -15,7 +15,7 @@ import {
   Tooltip,
   Upload,
 } from 'antd';
-import type { PluginContext } from '@shenbi/editor-plugin-api';
+import { getFileOptionRuntimeId, type PluginContext } from '@shenbi/editor-plugin-api';
 import {
   getPluginCommandAccess,
   getPluginFeedbackAccess,
@@ -199,7 +199,7 @@ function invalidateCachedSettingsDetail(applicationId: string): void {
   settingsDetailCache.delete(normalizedApplicationId);
 }
 
-function dedupeSelectOptions(options: Array<{ value: string; label: string }>) {
+function dedupeSelectOptions(options: Array<{ value: string; label: string; disabled?: boolean }>) {
   const seen = new Set<string>();
   return options.filter((option) => {
     if (seen.has(option.value)) {
@@ -633,7 +633,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       storageAccess.filesystem
         ?.queryFileOptions?.('page')
         .map((option) => {
-          const fileId = (option.remoteId ?? option.rawValue).trim();
+          const fileId = getFileOptionRuntimeId(option);
           if (!fileId) {
             return null;
           }
@@ -647,9 +647,16 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
         })
         .filter((option): option is { value: string; label: string } => Boolean(option))
         .sort((left, right) => left.label.localeCompare(right.label, 'zh-CN')) ?? [];
-    const nextOptions = [...DEFAULT_LOGIN_PAGE_OPTIONS, ...pageOptions];
+    const nextOptions: Array<{ value: string; label: string; disabled?: boolean }> = [
+      ...DEFAULT_LOGIN_PAGE_OPTIONS,
+      ...pageOptions,
+    ];
     if (currentValue && !nextOptions.some((item) => item.value === currentValue)) {
-      nextOptions.push({ value: currentValue, label: currentValue });
+      nextOptions.push({
+        value: currentValue,
+        label: `${currentValue}（绑定无效，请重新选择）`,
+        disabled: true,
+      });
     }
     return dedupeSelectOptions(nextOptions);
   }, [formValues.loginPage, storageAccess.filesystem]);
@@ -1021,7 +1028,19 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
               <Form.Item label="日志级别" name="logLevel">
                 <Select aria-label="日志级别" options={LOG_LEVEL_OPTIONS} />
               </Form.Item>
-              <Form.Item label="登录页" name="loginPage">
+              <Form.Item
+                label="登录页"
+                name="loginPage"
+                rules={[
+                  {
+                    validator: (_, value) =>
+                      !value ||
+                      loginPageOptions.some((option) => !option.disabled && option.value === value)
+                        ? Promise.resolve()
+                        : Promise.reject(new Error('登录页绑定无效，请重新选择已同步的页面。')),
+                  },
+                ]}
+              >
                 <Select
                   showSearch
                   aria-label="登录页"

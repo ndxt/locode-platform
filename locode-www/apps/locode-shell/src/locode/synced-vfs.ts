@@ -1232,7 +1232,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
   }
   get capabilities(): NonNullable<VirtualFileSystemAdapter['capabilities']> {
-    return this.baseVfs.capabilities ?? {};
+    return { ...this.baseVfs.capabilities, localRuntimeIdentity: false };
   }
   private debug(
     event: string,

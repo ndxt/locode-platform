@@ -1245,6 +1245,7 @@ describe('useWorkspaceHost', () => {
 
     expect(execute).toHaveBeenCalledWith('fs.deleteNodes', { nodeIds: ['page-1'] });
     expect(service.queryFileOptions?.('page').map((option) => option.rawValue)).toEqual(['page-2']);
+    expect(result.current.filesystemService).not.toBe(service);
   });
 
   it('queries React pages separately from PageSchema and helper modules', async () => {
@@ -1257,6 +1258,7 @@ describe('useWorkspaceHost', () => {
     vfs.listTree.mockResolvedValue([
       {
         id: 'page-1',
+        remoteId: 'artifact-page-1',
         name: '普通页面',
         type: 'file',
         fileType: 'page',
@@ -1329,11 +1331,13 @@ describe('useWorkspaceHost', () => {
     });
 
     expect(result.current.filesystemService?.queryFileOptions?.('page')).toEqual([
-      expect.objectContaining({ rawValue: 'page-1', label: '普通页面', fileType: 'page' }),
+      expect.objectContaining({ rawValue: 'page-1', remoteId: 'artifact-page-1', runtimeId: 'artifact-page-1', label: '普通页面', fileType: 'page' }),
     ]);
+    expect(result.current.filesystemService?.queryFileOptions?.('mobile')).toEqual([expect.objectContaining({rawValue: 'mobile-1', category: 'page', runtimeId: undefined})]);
     expect(result.current.filesystemService?.queryFileOptions?.('react-page')).toEqual([
       expect.objectContaining({
         rawValue: 'react-page-1',
+        runtimeId: undefined,
         label: '收入试算',
         fileType: 'react-page',
         category: 'page',

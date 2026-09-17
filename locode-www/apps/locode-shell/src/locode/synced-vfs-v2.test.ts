@@ -62,6 +62,8 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       scopeKey: projectId,
     });
     try {
+      expect(baseVfs.capabilities.localRuntimeIdentity).toBe(true);
+      expect(adapter.capabilities.localRuntimeIdentity).toBe(false);
       await adapter.initialize(projectId);
       await adapter.requestRemotePull(projectId);
       const pull = vi.spyOn(adapter, 'requestRemotePull');

@@ -163,9 +163,13 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 ## 文件引用与运行身份
 
 `PluginFileOption.rawValue` 和 `PluginFSTreeNode.id` 保持节点语义；新增可选 `remoteId`
-供运行引用选择器使用。插件不得更改标签、路径和编辑命令的 ID 语义。在线宿主负责在
+和宿主确认的 `runtimeId` 供运行引用选择器使用。选择器统一调用 `getFileOptionRuntimeId`，
+禁止退回 `rawValue`、路径、名称或从 ID 字符串中剥离前缀。缺失/冲突映射不进入可选项。
+`runtimeId` 的节点同值只允许显式声明本地运行身份的宿主；Locode 在线宿主不继承底层本地缓存的能力。
+插件不得更改标签、路径和编辑命令的 ID 语义。在线宿主负责在
 轻量文件元数据中提供已确认的工件 ID；新选择的 Model、跳转、API 和菜单字段保存工件 ID，
-旧字段继续兼容读取，不批量改写业务文档。
+旧字段不批量改写。菜单和登录页表单对无效绑定提示重新选择，保存前拦截；菜单后端另行校验
+页面工件存在、属于当前应用且未回收。清空绑定仍然允许。
 
 宿主命令 `workspace.resolveResource` 接受 `{ nodeId, fileType? }`，返回
 `{ nodeId, remoteId?, runtimeId, fileType }`。Locode 在线宿主要求确认远端映射；缺失时拒绝，不能生成

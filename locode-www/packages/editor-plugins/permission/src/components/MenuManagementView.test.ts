@@ -6,6 +6,7 @@ vi.mock('@shenbi/editor-ui', () => ({
 
 import {
   buildPageFileOptions,
+  getMenuPageBindingError,
   calculateBackendMenuRoleGrantDiff,
   calculateBackendMenuRoleCodeGrantDiff,
   collectPageFileOptionValues,
@@ -72,7 +73,7 @@ describe('queryPermissionPageFileOptions', () => {
       expect.objectContaining({ rawValue: 'page-1', label: '普通页面' }),
       expect.objectContaining({ rawValue: 'react-page-1', label: '收入试算' }),
     ]);
-    expect(queryFileOptions.mock.calls).toEqual([['page'], ['react-page']]);
+    expect(queryFileOptions.mock.calls).toEqual([['page'], ['mobile'], ['react-page']]);
   });
 });
 
@@ -179,7 +180,7 @@ describe('normalizeGeneratedMenuSyncPayload', () => {
 });
 
 describe('page file options', () => {
-  it('writes the artifact ID while preserving legacy node aliases for display and validation', () => {
+  it('accepts only confirmed artifact IDs, never editor aliases', () => {
     const files = [
       {
         label: 'Page',
@@ -188,39 +189,25 @@ describe('page file options', () => {
         filePath: '/Page.page.json',
       },
     ];
-    expect(buildPageFileOptions(files)[0]).toMatchObject({
-      value: 'artifact-page',
-      nodeId: 'node-page',
-    });
-    expect(collectPageFileOptionValues(files)).toEqual(
-      expect.arrayContaining(['artifact-page', 'node-page']),
-    );
+    const options = buildPageFileOptions(files);
+    expect(options[0]).toMatchObject({ value: 'artifact-page', nodeId: 'node-page' });
+    expect(collectPageFileOptionValues(files)).toEqual(['artifact-page']);
+    for (const value of ['node-page', '/Page.page.json', 'Page']) {
+      expect(getMenuPageBindingError(value, options)).toContain('重新选择');
+    }
+    expect(getMenuPageBindingError('artifact-page', options)).toBeUndefined();
+    expect(getMenuPageBindingError('', options)).toBeUndefined();
   });
-  it('uses page rawValue as the menu component value while retaining path aliases', () => {
-    const options = buildPageFileOptions([
-      {
-        label: '合同列表',
-        rawValue: 'page-contract-list',
-        filePath: '/pages/contract-list.page.json',
-      },
-    ]);
-
-    expect(options[0]).toMatchObject({
-      label: '合同列表',
-      value: 'page-contract-list',
-      filePath: '/pages/contract-list.page.json',
-    });
+  it('omits unsynced files and preserves confirmed equal IDs and local runtime IDs', () => {
+    expect(
+      buildPageFileOptions([{ label: 'Unsynced', rawValue: 'node', filePath: '/Page.page.json' }]),
+    ).toEqual([]);
     expect(
       collectPageFileOptionValues([
-        {
-          label: '合同列表',
-          rawValue: 'page-contract-list',
-          filePath: '/pages/contract-list.page.json',
-        },
+        { label: 'Equal', rawValue: 'same', remoteId: 'same' },
+        { label: 'Local', rawValue: 'local', runtimeId: 'local' },
       ]),
-    ).toEqual(
-      expect.arrayContaining(['page-contract-list', '/pages/contract-list.page.json', '合同列表']),
-    );
+    ).toEqual(['same', 'local']);
   });
 });
 
