@@ -1,11 +1,11 @@
 {
   "schemaVersion": 1,
   "kind": "p0-resource-inventory",
-  "recordedAt": "2026-09-16",
-  "sourceCommit": "34f5d9c98",
-  "status": "current-authenticated-verified",
+  "recordedAt": "2026-09-17",
+  "sourceCommit": "45be9b656",
+  "status": "p0-preparation-complete-ready-for-p1",
   "isRuntimeConfiguration": false,
-  "note": "仅供P0核对资源，不配置权限或启用工具。账号凭据沿用来源文档，不写入本文件。",
+  "note": "P0 验收资源及 P1 准备映射，不是运行配置或能力白名单；历史状态见 acceptance，后续执行前重验。凭据沿用来源文档。",
   "sourceDocuments": [
     "document/model-design/process/test-ontplogy-case.md",
     "document/model-design/acceptance/ontology-delivery-review.md",
@@ -106,16 +106,19 @@
   "pages": [
     {
       "purpose": "create-request",
-      "pageId": "fc040a37e8cb4aefb608d44444731470"
+      "pageId": "fc040a37e8cb4aefb608d44444731470",
+      "menuCandidateStatus": "published-and-visible-to-A-and-B"
     },
     {
       "purpose": "query-own-requests",
-      "pageId": "c5dc1dc94ea745eaa3cea0383e7184c0"
+      "pageId": "c5dc1dc94ea745eaa3cea0383e7184c0",
+      "menuCandidateStatus": "published-and-visible-to-A-and-B"
     },
     {
       "purpose": "handle-assigned-review",
       "pageId": "8828ec67f847",
-      "requiresActiveTaskResolution": true
+      "requiresActiveTaskResolution": true,
+      "note": "v2 page; do not substitute for active v1 task bindings"
     }
   ],
   "apis": [
@@ -259,23 +262,74 @@
     }
   ],
   "analytics": {
-    "verifiedApiIds": [],
-    "proposedMetrics": [
+    "verifiedApiIds": [
+      "fb9a0c137bda9408f5cc0a",
+      "a9079625d46f992f9cd2de",
+      "6f039c5175c0f1682d54cb"
+    ],
+    "note": "P0 已发布并通过业务角色与数据验收；申请量不等于实际出库量或库存，当前仅验证 H2。",
+    "verifiedMetrics": [
       "request-count-by-status",
       "requested-quantity-trend",
       "requested-quantity-by-department-or-product"
     ],
-    "initialProposedScope": "current-applicant-own-records",
-    "note": "候选口径尚待确认，申请量不等于实际出库量或库存。"
+    "scope": "current-applicant-own-records"
   },
-  "outstandingPreparation": [
-    "current-publication-and-role-readback",
-    "deployed-version-and-trusted-identity-chain",
-    "input-output-schema-normalization",
-    "tool-detail-authorization-pagination-and-error-semantics",
-    "business-page-and-current-task-bindings",
-    "per-action-success-idempotency-and-result-lookup-contracts",
-    "assistant-scope-version-limits-and-disable-configuration",
-    "analytics-definitions-apis-and-fixtures"
-  ]
+  "outstandingPreparation": [],
+  "assistantEntry": {
+    "pageId": "mu4w7smip6i4mi",
+    "source": "user-created",
+    "verificationStatus": "draft-scope-menu-and-schema-verified-not-published",
+    "applicationId": "TestOnt01",
+    "topUnit": "Toftxj8v",
+    "menuRoles": [
+      "UserA",
+      "UserB"
+    ],
+    "remainingStep": "P1 removes legacy toolSetId before normal publication"
+  },
+  "outstandingDevelopment": [
+    "p1-dynamic-authorized-api-and-page-discovery",
+    "p1-browser-scoped-memory-cache-and-invalidation",
+    "p1-remove-business-toolset-crud-file-and-static-policy-dependency",
+    "p1-business-page-and-current-task-bindings",
+    "p1-persistent-conversation-and-history-authorization",
+    "p2-write-idempotency-and-exact-result-lookup"
+  ],
+  "navigationPreparation": {
+    "publishedPageReadPolicy": "anonymous-allowed",
+    "assistantCandidatePolicy": "current-application-authorized-menus-and-own-active-task-bindings",
+    "oneTimePagePolicy": "authenticated-creator-only",
+    "backendAuthorizationChanges": "none; required conflicts must first be proposed to user",
+    "requestMenu": {
+      "moduleId": "mu22i38s",
+      "moduleName": "出库申请",
+      "modulePath": "库存管理系统/出库申请",
+      "observedPageId": "fc040a37e8cb4aefb608d44444731470",
+      "workspacePagePath": "/出库申请/GF-05-06需求变更/出库申请录入（用途增量验收）",
+      "backendPageId": "fc040a37e8cb4aefb608d44444731470",
+      "backendPublishedDefinition": true,
+      "observedRoles": [
+        "UserA",
+        "UserB"
+      ],
+      "note": "User changed menu name, page binding and grants; read-only verification passed. No assistant-issued permission mutations."
+    },
+    "activeTasks": {
+      "UserA": 0,
+      "UserB": 2,
+      "flowCode": "de59e0c34e0e",
+      "flowVersion": "1",
+      "pageId": "ontOilRequestPageV1",
+      "note": "Read-only observation; no historical task IDs persisted or instances modified"
+    },
+    "unpublishedMenuPage": "8e48aed1cf5f53f56fb4b5",
+    "createRequestEntry": {
+      "pageId": "fc040a37e8cb4aefb608d44444731470",
+      "workspacePagePath": "/出库申请/GF-05-06需求变更/出库申请录入（用途增量验收）",
+      "note": "User configured existing menu mu22i38s; both applicant and reviewer can discover it.",
+      "status": "configured-and-verified"
+    }
+  },
+  "preparationCompletedAt": "2026-09-17T07:34:35.263Z"
 }
