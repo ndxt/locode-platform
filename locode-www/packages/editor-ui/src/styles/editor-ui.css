@@ -1,12 +1,13 @@
 @import 'tailwindcss';
+/* @import 必须先于 @source 等其他语句：applications 等未接入 @tailwindcss/vite 的
+   宿主由 vite 内置 postcss-import 处理，顺序不符会持续告警。 */
+@import './preview-ide.css';
 
 /* Shared scan strategy for editor-ui package components. */
 @source "../**/*.{ts,tsx}";
 
 /* Scan editor-plugins so Tailwind generates CSS for plugin components (e.g. ai-chat). */
 @source "../../../editor-plugins/**/src/**/*.{ts,tsx}";
-
-@import './preview-ide.css';
 
 .activity-bar-badge {
   position: absolute;
