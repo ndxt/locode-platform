@@ -39,7 +39,7 @@ export function ReferencesDialog({
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 90,
+        zIndex: 110,
         background: 'rgba(15,23,42,0.28)',
         display: 'flex',
         alignItems: 'center',

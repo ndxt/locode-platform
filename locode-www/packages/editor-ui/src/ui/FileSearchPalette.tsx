@@ -203,7 +203,7 @@ export function FileSearchPalette({ tree, open, onClose, onOpenFile }: FileSearc
 
   return (
     <div
-      className="absolute inset-0 z-[200] flex items-start justify-center bg-black/20 pt-20"
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/20"
       onClick={onClose}
     >
       <div
