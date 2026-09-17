@@ -156,11 +156,11 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
         notifyWarning('请输入角色名称。');
         return null;
       }
-      if (!code) {
+      if (currentRoleId && !code) {
         notifyWarning('请输入角色编码。');
         return null;
       }
-      if (roles.some((role) => role.id !== currentRoleId && role.code === code)) {
+      if (code && roles.some((role) => role.id !== currentRoleId && role.code === code)) {
         notifyWarning('角色编码已存在。');
         return null;
       }

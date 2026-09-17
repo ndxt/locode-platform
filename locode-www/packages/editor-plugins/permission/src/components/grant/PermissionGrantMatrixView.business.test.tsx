@@ -15,7 +15,6 @@ vi.mock('../permission-state', () => ({
   refreshPermissionApiResources: vi.fn(async () => {}),
   refreshRoleApiPowerGrant: vi.fn(async () => {}),
 }));
-vi.mock('./GrantRoleFilter', () => ({ GrantRoleFilter: () => null }));
 
 let root: Root;
 let container: HTMLDivElement;
@@ -60,7 +59,7 @@ const api = (id: string) => ({
   description: '',
 });
 
-async function setup(loaded = true, visible = true) {
+async function setup(loaded = true, visible = true, builtIns = false) {
   const state = {
     roles: [{ id: 'reader', name: '读者', code: 'reader', kind: 'normal' }],
     menus: [{ id: 'business', name: '业务一', parentId: null, visible }],
@@ -74,6 +73,11 @@ async function setup(loaded = true, visible = true) {
     setMenuRoleGrants: vi.fn(),
     setApiGrants: vi.fn(),
   };
+  if (builtIns)
+    state.roles.push(
+      { id: 'anonymous', code: 'anonymous', name: '匿名角色', kind: 'anonymous' },
+      { id: 'public', code: 'public', name: '公共角色', kind: 'public' },
+    );
   vi.mocked(usePermissionState).mockReturnValue(state as any);
   const execute = vi.fn(async () => undefined);
   const context = {
@@ -85,6 +89,19 @@ async function setup(loaded = true, visible = true) {
 }
 
 describe('business/API permission matrix', () => {
+  it('leaves built-in role filters unchecked until explicitly selected', async () => {
+    const { execute } = await setup(true, true, true);
+    const filters = Array.from(container.querySelectorAll('.permission-grant-role-filter__item'));
+    for (const name of ['匿名角色', '公共角色']) {
+      const filter = filters.find((item) => item.textContent?.includes(name))!;
+      expect(filter.querySelector<HTMLInputElement>('input')!.checked).toBe(false);
+      expect(byLabel(`业务一 / ${name}`)).toBeNull();
+    }
+    const anonymous = filters.find((item) => item.textContent?.includes('匿名角色'))!;
+    await act(async () => anonymous.querySelector<HTMLInputElement>('input')!.click());
+    expect(byLabel('业务一 / 匿名角色')).not.toBeNull();
+    expect(execute).not.toHaveBeenCalled();
+  });
   it('blocks edits until both the directory inventory and role snapshot have refreshed', async () => {
     await setup();
     let finish!: () => void;

@@ -65,7 +65,7 @@ public class RolePowerController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "新增角色")
     @RecordOperationLog(content = "创建角色：{roleInfo.roleName}", module = "rolePower", method = "create", topUnit = "roleInfo.topUnit")
-    public void saveRole(@RequestBody RoleInfo roleInfo, HttpServletRequest request) {
+    public RoleInfo saveRole(@RequestBody RoleInfo roleInfo, HttpServletRequest request) {
         if(StringUtils.isBlank(roleInfo.getTopUnit())){
             throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
                     I18nSupport.getMessage("error.611.role_topunit_required"));
@@ -75,6 +75,7 @@ public class RolePowerController extends BaseController {
         roleInfo.setCreator(currentUser.getUserCode());
         roleInfo.setLastUpdator(currentUser.getUserCode());
         rolePowerManager.saveRole(roleInfo);
+        return roleInfo;
     }
 
     @PutMapping("/role")

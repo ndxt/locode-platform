@@ -59,6 +59,18 @@ function resetPermissionState() {
 }
 
 describe('permission role commands', () => {
+  it('creates a role without a code and uses the server-generated identity', async () => {
+    resetPermissionState();
+    const execute = vi.fn().mockResolvedValue({ ok: true, data: { roleCode: 'server-role' } });
+    const result = await getCommand(PERMISSION_ROLE_COMMAND_IDS.create).execute(
+      createContext(execute),
+      { name: '新角色', code: '', description: '' },
+    );
+    const record = execute.mock.calls[0][1].params.record;
+    expect(record).not.toHaveProperty('roleCode');
+    expect(result).toMatchObject({ id: 'server-role', code: 'server-role', name: '新角色' });
+    expect(getPermissionStateSnapshot().roles[0]?.id).toBe('server-role');
+  });
   it.each([false, true])(
     'waits for an in-flight API catalog before saving grants (failure=%s)',
     async (fail) => {
