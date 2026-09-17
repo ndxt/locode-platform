@@ -21,16 +21,11 @@ interface RoleListPanelProps {
 
 const CREATE_ROLE_ID = '__permission-role-create__';
 
-function createRoleCodeSuffix(): string {
-  return Date.now().toString(36);
-}
-
 function createRoleDraft(): PermissionRole {
-  const suffix = createRoleCodeSuffix();
   return {
     id: CREATE_ROLE_ID,
     name: '',
-    code: `role_${suffix}`,
+    code: '',
     kind: 'normal',
     status: 'enabled',
     description: '',

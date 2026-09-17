@@ -256,7 +256,7 @@ function buildRolePayload(
   const applicationId = values.applicationId.trim();
   return {
     ...(row?.raw ?? {}),
-    roleCode: values.roleCode.trim(),
+    ...(values.roleCode.trim() ? { roleCode: values.roleCode.trim() } : {}),
     roleName: values.roleName.trim(),
     applicationId,
     roleDesc: values.roleDesc.trim(),
@@ -279,7 +279,11 @@ function getAuthorizationRoleListCacheKey(
   return `${cacheScope}::roles::${topUnit ?? ''}::${filters.roleName.trim()}::${filters.applicationId.trim()}`;
 }
 
-export function AdminAuthorizationView({ pageModule, pluginContext, runtimeContext }: AdminAuthorizationViewProps) {
+export function AdminAuthorizationView({
+  pageModule,
+  pluginContext,
+  runtimeContext,
+}: AdminAuthorizationViewProps) {
   const { message } = App.useApp();
   const topUnit = runtimeContext?.topUnit;
   const [filters, setFilters] = useState<AdminAuthorizationFilters>(INITIAL_FILTERS);
@@ -329,19 +333,19 @@ export function AdminAuthorizationView({ pageModule, pluginContext, runtimeConte
     () =>
       editingRoleKey === NEW_ROLE_KEY
         ? [
-          {
-            id: NEW_ROLE_KEY,
-            key: NEW_ROLE_KEY,
-            roleCode: '',
-            roleName: '',
-            applicationId: '',
-            appName: '',
-            roleDesc: '',
-            roleType: '',
-            raw: {},
-          },
-          ...roles,
-        ]
+            {
+              id: NEW_ROLE_KEY,
+              key: NEW_ROLE_KEY,
+              roleCode: '',
+              roleName: '',
+              applicationId: '',
+              appName: '',
+              roleDesc: '',
+              roleType: '',
+              raw: {},
+            },
+            ...roles,
+          ]
         : roles,
     [editingRoleKey, roles],
   );
@@ -350,18 +354,18 @@ export function AdminAuthorizationView({ pageModule, pluginContext, runtimeConte
     () =>
       editingRoleUserKey === NEW_ROLE_USER_KEY
         ? [
-          {
-            id: NEW_ROLE_USER_KEY,
-            key: NEW_ROLE_USER_KEY,
-            userCode: '',
-            userName: '',
-            loginName: '',
-            obtainDate: '',
-            secedeDate: '',
-            changeDesc: '',
-          },
-          ...roleUsers,
-        ]
+            {
+              id: NEW_ROLE_USER_KEY,
+              key: NEW_ROLE_USER_KEY,
+              userCode: '',
+              userName: '',
+              loginName: '',
+              obtainDate: '',
+              secedeDate: '',
+              changeDesc: '',
+            },
+            ...roleUsers,
+          ]
         : roleUsers,
     [editingRoleUserKey, roleUsers],
   );
@@ -649,8 +653,8 @@ export function AdminAuthorizationView({ pageModule, pluginContext, runtimeConte
     async (row: AdminAuthorizationRoleRow) => {
       const values = roleDrafts[row.key];
       if (!values) return;
-      if (!values.roleCode.trim() || !values.roleName.trim() || !values.applicationId.trim()) {
-        void message.warning('请填写角色编码、角色名称、所属应用。');
+      if (!values.roleName.trim() || !values.applicationId.trim()) {
+        void message.warning('请填写角色名称、所属应用。');
         return;
       }
       const action = row.key === NEW_ROLE_KEY ? 'create' : 'update';
@@ -664,7 +668,10 @@ export function AdminAuthorizationView({ pageModule, pluginContext, runtimeConte
       setRoleDrafts({});
       setEditingRoleKey('');
       void message.success(result.reason ?? '保存成功。');
-      setSelectedRoleCode(values.roleCode.trim());
+      const savedRole = unwrapPayload(result.data);
+      setSelectedRoleCode(
+        (isRecord(savedRole) ? pickString(savedRole, 'roleCode') : '') || values.roleCode.trim(),
+      );
       await loadRoles(filters, false, { forceReload: true });
     },
     [filters, loadRoles, message, pageModule, pluginContext, roleDrafts],
@@ -995,13 +1002,13 @@ export function AdminAuthorizationView({ pageModule, pluginContext, runtimeConte
               value={
                 roleUserDrafts[row.key]?.obtainDate || roleUserDrafts[row.key]?.secedeDate
                   ? [
-                    roleUserDrafts[row.key]?.obtainDate
-                      ? dayjs(roleUserDrafts[row.key]?.obtainDate)
-                      : null,
-                    roleUserDrafts[row.key]?.secedeDate
-                      ? dayjs(roleUserDrafts[row.key]?.secedeDate)
-                      : null,
-                  ]
+                      roleUserDrafts[row.key]?.obtainDate
+                        ? dayjs(roleUserDrafts[row.key]?.obtainDate)
+                        : null,
+                      roleUserDrafts[row.key]?.secedeDate
+                        ? dayjs(roleUserDrafts[row.key]?.secedeDate)
+                        : null,
+                    ]
                   : null
               }
               onChange={(_, dateStrings) =>

@@ -119,7 +119,7 @@ function buildRoleRecord(
   values: { code: string; name: string; description: string },
 ): Record<string, unknown> {
   return {
-    roleCode: values.code,
+    ...(values.code ? { roleCode: values.code } : {}),
     roleName: values.name,
     applicationId: requireBackendApplicationId(context),
     roleDesc: values.description,
@@ -367,9 +367,18 @@ export const permissionCommands: PluginCommandContribution[] = [
     category: 'Permission',
     description: '新增普通角色，支持编码、名称和描述。',
     execute: async (context, payload) => {
-      const values = requireRoleEditValues(payload);
-      await invokeAuthorizationAction(context, 'create', buildRoleRecord(context, values));
-      return executeCreatePermissionRoleCommand(values);
+      const values = requireRoleEditValues(payload, true);
+      const result = await invokeAuthorizationAction(
+        context,
+        'create',
+        buildRoleRecord(context, values),
+      );
+      const code =
+        isRecord(result) && typeof result.roleCode === 'string'
+          ? result.roleCode.trim()
+          : values.code;
+      if (!code) throw new Error('角色已创建，但后台未返回角色编码，请刷新角色列表。');
+      return executeCreatePermissionRoleCommand({ ...values, code });
     },
   },
   {

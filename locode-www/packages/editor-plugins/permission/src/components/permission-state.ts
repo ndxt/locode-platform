@@ -336,8 +336,12 @@ function readVisible(record: Record<string, unknown>, fallback = true): boolean 
   return fallback;
 }
 
-function normalizeBackendRoles(value: unknown): PermissionRole[] {
+function normalizeBackendRoles(value: unknown, applicationId: string): PermissionRole[] {
   return extractRows(value)
+    .filter((row) => {
+      const roleApplicationId = pickString(row, ['applicationId']).trim();
+      return !roleApplicationId || roleApplicationId === applicationId;
+    })
     .map((row, index): PermissionRole | undefined => {
       const code = pickString(row, ['roleCode', 'code', 'id']);
       if (!code) {
@@ -744,7 +748,7 @@ async function loadBackendPermissionState(context: PluginContext) {
       return;
     }
 
-    const roles = normalizeBackendRoles(rolePayload);
+    const roles = normalizeBackendRoles(rolePayload, applicationId);
     const menus = normalizeBackendMenus(menuPayload, applicationId);
     const allUsers = normalizeRoleUsers(allUsersPayload);
 

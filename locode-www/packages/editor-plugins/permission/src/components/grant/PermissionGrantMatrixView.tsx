@@ -148,7 +148,7 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
 
   useEffect(() => {
     roleFilterInitializedRef.current = false;
-  }, [roles]);
+  }, [context.backend?.applicationId, context.backend?.topUnit]);
 
   useEffect(() => {
     const validRoleIds = new Set(roles.map((role) => role.id));
@@ -158,11 +158,15 @@ export function PermissionGrantMatrixView({ context }: PermissionGrantMatrixView
     }
     if (!roleFilterInitializedRef.current) {
       roleFilterInitializedRef.current = true;
-      setSelectedRoleIds(roles.map((role) => role.id));
+      setSelectedRoleIds(
+        roles
+          .filter((role) => role.kind !== 'anonymous' && role.kind !== 'public')
+          .map((role) => role.id),
+      );
       return;
     }
     setSelectedRoleIds((previous) => previous.filter((roleId) => validRoleIds.has(roleId)));
-  }, [roles]);
+  }, [roles, context.backend?.applicationId, context.backend?.topUnit]);
 
   return (
     <section className="permission-page permission-menu-page">

@@ -197,16 +197,22 @@ export function GatewayDocumentConfigPanel({
   onChange,
 }: GatewayDocumentConfigPanelProps) {
   const [modules, setModules] = useState<ContractEnumOption[]>([enumOption('', '通用模块（默认）')]);
+  const [commonModuleId, setCommonModuleId] = useState('');
   const [moduleError, setModuleError] = useState('');
   useEffect(() => {
     let active = true;
     const backend = pluginContext?.backend;
+    setModules([enumOption('', '通用模块（默认）')]);
+    setCommonModuleId('');
     if (!backend?.request || !backend.applicationId) return;
     void backend.request<unknown>(`/app/module/list/${encodeURIComponent(backend.applicationId)}`).then((payload) => {
       const rows = Array.isArray(payload) ? payload : (payload as { data?: unknown })?.data;
       if (!Array.isArray(rows)) throw new Error('模块清单格式错误');
       if (active) {
-        setModules([enumOption('', '通用模块（默认）'), ...rows.map((row) => enumOption(String(row.moduleId), String(row.moduleName)))]);
+        const common = rows.find((row) => row.moduleType === 'C' || row.moduleId === `${backend.applicationId}_common`);
+        const options = rows.map((row) => enumOption(String(row.moduleId), String(row.moduleName)));
+        setCommonModuleId(common ? String(common.moduleId) : '');
+        setModules(common ? options : [enumOption('', '通用模块（默认）'), ...options]);
         setModuleError('');
       }
     }).catch(() => { if (active) setModuleError('归属模块加载失败，请重新打开接口配置。'); });
@@ -238,8 +244,8 @@ export function GatewayDocumentConfigPanel({
   const selectedNode = useMemo<SchemaNode>(() => ({
     id: 'gateway-api-meta',
     component: 'Gateway.ApiMeta',
-    props: normalizedMeta as unknown as Record<string, unknown> as SchemaNode['props'] & Record<string, unknown>,
-  }), [normalizedMeta]);
+    props: { ...normalizedMeta, moduleId: normalizedMeta.moduleId || commonModuleId } as unknown as SchemaNode['props'] & Record<string, unknown>,
+  }), [normalizedMeta, commonModuleId]);
 
   return (
     <div className="gateway-config-panel gateway-config-panel--inspector">

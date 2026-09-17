@@ -24,6 +24,30 @@ function resetState() {
 describe('permission backend state', () => {
   beforeEach(resetState);
 
+  it('loads shared and current application roles without requesting other application grants', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path === '/sys/power/topUnitRole/tenant-scope')
+        return [
+          { roleCode: 'anonymous' },
+          { roleCode: 'public' },
+          { roleCode: 'shared', roleType: 'D', applicationId: '' },
+          { roleCode: 'current', roleType: 'S', applicationId: 'app-scope' },
+          { roleCode: 'other', roleType: 'S', applicationId: 'other-app' },
+        ];
+      return [];
+    });
+    await permissionStateTestSupport.reloadBackend({
+      backend: { applicationId: 'app-scope', topUnit: 'tenant-scope', request },
+    } as unknown as PluginContext);
+    expect(getPermissionStateSnapshot().roles.map((role) => role.id)).toEqual([
+      'anonymous',
+      'public',
+      'shared',
+      'current',
+    ]);
+    expect(request.mock.calls.some(([path]) => path.includes('/other/'))).toBe(false);
+  });
+
   it('rereads the role fingerprint and inventory after business changes despite a cached bootstrap', async () => {
     let revision = 'before';
     const request = vi.fn(async (path: string) => {
