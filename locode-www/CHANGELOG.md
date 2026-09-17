@@ -1,5 +1,24 @@
 # CHANGELOG
 
+## cloud-v0.1.33 - 2026-09-17
+
+- Version: 0.1.33
+- Previous tag: cloud-v0.1.32
+- Source commit: b484b785321a10638767634ea4362633ec6812de
+
+### Notes
+
+- 支持页面发布状态、单页发布与一键发布；发布前保存同步并校验草稿摘要，区分草稿预览和正式版本。
+
+### Changes
+
+- b484b7853 merge(page): 整合远端资源身份规范与页面发布功能
+- e8817f385 feat(page): 支持页面发布状态、单页发布与一键发布
+- bc43a2ffd merge: 同步远端 Agent 设计文档与云端发布记录
+- 98fd625b3 merge(opt-agent): 合入 P0 准备交接与动态能力设计
+- d14aa81ba docs(opt-agent): 收敛动态能力设计并完成 P0 准备交接
+
+
 ## cloud-v0.1.32 - 2026-09-17
 
 - Version: 0.1.32
