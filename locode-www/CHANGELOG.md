@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## cloud-v0.1.32 - 2026-09-17
+
+- Version: 0.1.32
+- Previous tag: cloud-v0.1.31
+- Source commit: a54722a2fc5f024057cb64fdea1b2d3b12381215
+
+### Notes
+
+- 统一菜单、页面、接口与流程的工件引用；无效旧绑定提示重选，缺失映射不再回退节点 ID。后端菜单保存校验已提交，Java 服务需单独部署。
+
+### Changes
+
+- a54722a2f fix(resource): 统一工件引用并阻止无效菜单绑定
+
 ## cloud-v0.1.31 - 2026-09-17
 
 - Version: 0.1.31
