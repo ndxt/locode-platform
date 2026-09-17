@@ -98,6 +98,10 @@ function buildApplicationMenuTree(value: unknown): ApplicationMenuTreeNode[] {
       const currentSourceOrder = sourceOrder;
       sourceOrder += 1;
       const moduleInfo = normalizeApplicationMenuModule(item);
+      // Hidden menus suppress descendants; non-menu containers may still be flattened.
+      if (item.moduleType === 'O' && !isVisibleApplicationMenuRecord(item)) {
+        continue;
+      }
       const children = visit(item.children);
 
       if (!moduleInfo.moduleId || !isVisibleApplicationMenuRecord(item)) {

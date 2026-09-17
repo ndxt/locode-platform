@@ -87,7 +87,7 @@ describe('loadApplicationMenuModules', () => {
     expect(mocks.request).toHaveBeenCalledWith('/sys/auth/modules/app%20%2Fcn');
   });
 
-  it('filters non-menu nodes and promotes visible descendants to the nearest visible ancestor', async () => {
+  it('hides menu subtrees and promotes only descendants of non-menu containers', async () => {
     mocks.request.mockResolvedValue([
       {
         moduleId: 'hidden-root',
@@ -149,17 +149,13 @@ describe('loadApplicationMenuModules', () => {
 
     expect(modules.map((item) => item.moduleId)).toEqual([
       'first-promoted-root',
-      'promoted-root',
       'visible-root',
-      'promoted-child',
     ]);
     expect(modules.find((item) => item.moduleId === 'first-promoted-root')?.preModuleId).toBe(
       'app-1',
     );
-    expect(modules.find((item) => item.moduleId === 'promoted-root')?.preModuleId).toBe('app-1');
-    expect(modules.find((item) => item.moduleId === 'promoted-child')?.preModuleId).toBe(
-      'visible-root',
-    );
+    expect(modules.find((item) => item.moduleId === 'promoted-root')).toBeUndefined();
+    expect(modules.find((item) => item.moduleId === 'promoted-child')).toBeUndefined();
   });
 
   it('sorts every resulting sibling group by orderInd and keeps source order for ties', async () => {

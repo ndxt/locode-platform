@@ -975,6 +975,15 @@ function createDraftMenuItem(parentId: string | null, order: number): Permission
   };
 }
 
+export function setPermissionMenuSubtreeVisibility(item: PermissionMenuItem, visible: boolean): PermissionMenuItem {
+  return {
+    ...item,
+    visible,
+    status: visible ? 'enabled' : 'hidden',
+    ...(item.children ? { children: item.children.map((child) => setPermissionMenuSubtreeVisibility(child, visible)) } : {}),
+  };
+}
+
 function itemFromDraft(base: PermissionMenuItem, draft: MenuFormValues): PermissionMenuItem {
   const visible = draft.visible;
   const status: PermissionMenuStatus = visible ? 'enabled' : 'hidden';
@@ -996,7 +1005,7 @@ function itemFromDraft(base: PermissionMenuItem, draft: MenuFormValues): Permiss
     remark: draft.remark.trim(),
   };
 
-  return nextItem;
+  return base.visible === visible ? nextItem : setPermissionMenuSubtreeVisibility(nextItem, visible);
 }
 
 function getBackendApplicationId(backendAccess: BackendAccess): string | undefined {
@@ -1548,6 +1557,8 @@ export function MenuManagementView({
     [context.filesystem, context.persistence],
   );
   const [menus, setMenus] = useState<PermissionMenuItem[]>([]);
+  const [savingMenu, setSavingMenu] = useState(false);
+  const savingMenuRef = useRef(false);
   const [selectedId, setSelectedId] = useState('');
   const [expandedIds, setExpandedIds] = useState(() => new Set(BACKEND_MENU_EXPANDED_ROOTS));
   const [menuKeyword, setMenuKeyword] = useState('');
@@ -2099,7 +2110,7 @@ export function MenuManagementView({
   );
 
   const handleSaveDraft = useCallback(async (): Promise<boolean> => {
-    if (!selectedMenu) {
+    if (!selectedMenu || savingMenuRef.current) {
       return false;
     }
     if (selectedMenu.id === pendingCreateId) {
@@ -2111,6 +2122,9 @@ export function MenuManagementView({
       return false;
     }
 
+    savingMenuRef.current = true;
+    setSavingMenu(true);
+    try {
     const nextItem = itemFromDraft(selectedMenu, draft);
     const nextMenus = saveMenuItem(menus, nextItem, nextItem.parentId);
     if (menuDataSource === 'backend') {
@@ -2119,7 +2133,12 @@ export function MenuManagementView({
         return false;
       }
       try {
-        await updateBackendMenuModule(backendAccess, backendApplicationId, nextItem);
+        const itemsToSave = selectedMenu.visible === nextItem.visible
+          ? [nextItem]
+          : flattenPermissionMenus([nextItem]);
+        for (const item of itemsToSave) {
+          await updateBackendMenuModule(backendAccess, backendApplicationId, item);
+        }
       } catch (error) {
         notifyWarning(
           error instanceof Error && error.message
@@ -2138,6 +2157,10 @@ export function MenuManagementView({
     await persistMenuFile(nextMenus, menuRoleGrants);
     notifySuccess(`已保存「${nextItem.name}」配置。`);
     return true;
+    } finally {
+      savingMenuRef.current = false;
+      setSavingMenu(false);
+    }
   }, [
     backendAccess,
     backendApplicationId,
@@ -2161,7 +2184,14 @@ export function MenuManagementView({
   }, [selectedMenu]);
 
   return (
-    <section className="permission-page permission-menu-page">
+    <section className="permission-page permission-menu-page" aria-busy={savingMenu} style={{ position: 'relative' }}>
+      {savingMenu && (
+        <div role="status" style={{ position: 'absolute', inset: 0, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, background: 'rgba(255, 255, 255, 0.65)' }}>
+          <Spin />
+          <span>正在保存菜单及下级配置，请稍候…</span>
+        </div>
+      )}
+      <div inert={savingMenu} style={{ display: 'contents' }}>
       <ResizableSplitPane
         className="permission-menu-workspace"
         defaultLeftWidth={640}
@@ -2500,6 +2530,7 @@ export function MenuManagementView({
                           className="permission-action--primary"
                           icon={<Check size={14} />}
                           aria-label="保存"
+                          loading={savingMenu}
                           onClick={() => {
                             void menuForm
                               .validateFields()
@@ -2640,6 +2671,7 @@ export function MenuManagementView({
           </div>
         }
       />
+      </div>
     </section>
   );
 }

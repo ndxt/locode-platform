@@ -18,9 +18,28 @@ import {
   queryPermissionPageFileOptions,
   resolveRequestedMenuFocusId,
   syncGeneratedPermissionMenus,
+  setPermissionMenuSubtreeVisibility,
   type BackendAccess,
 } from './MenuManagementView';
 import type { PermissionMenuItem } from '../types';
+
+describe('setPermissionMenuSubtreeVisibility', () => {
+  it('cascades visibility to all descendants without mutating the original tree', () => {
+    const { menus } = normalizeMenuFileDocument({ menus: [{
+      id: 'parent', name: 'Parent', children: [{
+        id: 'child', name: 'Child', children: [{ id: 'grandchild', name: 'Grandchild' }],
+      }],
+    }] }, undefined);
+    const parent = menus[0]!;
+    const hidden = setPermissionMenuSubtreeVisibility(parent, false);
+    for (const item of [hidden, hidden.children![0]!, hidden.children![0]!.children![0]!]) {
+      expect(item.visible).toBe(false);
+      expect(item.status).toBe('hidden');
+    }
+    expect(parent.visible).toBe(true);
+    expect(setPermissionMenuSubtreeVisibility(hidden, true)).toEqual(parent);
+  });
+});
 
 describe('queryPermissionPageFileOptions', () => {
   it('combines PageSchema and React Page options without widening the page query', () => {
