@@ -1,5 +1,11 @@
 # Locode MCP 服务架构分析
 
+> **历史快照（2026-06-27）· 数据已全面过期，请勿引用**：本文按 2026-06 时点代码撰写——当时 23 个工具、
+> artifactService 2191 行、单一静态 token、manifest 心跳等均已被取代（现为 70 工具/7638 行/双模式认证/
+> 状态 Hub 心跳，见 [01-architecture.md](./01-architecture.md)、[02-components.md](./02-components.md)）；
+> 文中"提升改进建议"章节与 `../process/03-improvements.md` 重叠且更陈旧（含各条 2026-09-16 状态复核）。
+> 保留仅作过程存档。
+
 ## 概述
 
 Locode MCP (Model Context Protocol) 服务是一个连接外部 Codex 客户端与 Locode 后端的中间层，提供了实时后端上下文、工件 IO、数据库访问、菜单管理等核心功能。该服务基于 MCP 协议标准，通过 stdio 传输方式与外部 AI 代理工具进行通信。

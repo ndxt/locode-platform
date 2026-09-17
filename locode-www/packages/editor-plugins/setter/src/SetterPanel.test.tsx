@@ -5841,7 +5841,7 @@ describe('SetterPanel/Events watchers', () => {
     const onPatchEvents = vi.fn();
     const pluginContext: PluginContext = {
       filesystem: {
-        queryFileOptions: vi.fn(() => [{ rawValue: 'page.attendance', label: '考勤页面' }]),
+        queryFileOptions: vi.fn(() => [{ rawValue: 'attendance-node', remoteId: 'attendance', label: '考勤页面' }]),
       } as PluginContext['filesystem'],
     };
 

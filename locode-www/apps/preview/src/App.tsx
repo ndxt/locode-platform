@@ -1,3 +1,4 @@
+import { resolveFileIdentity, requireRuntimeFileId } from '@shenbi/editor-core';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import * as antd from 'antd';
 import { validatePageStaticDocument, type PageSchema } from '@shenbi/schema';
@@ -540,8 +541,9 @@ export function buildApplicationsRuntimePageUrl(
       : `/page/${encodeURIComponent(input.pageId)}`;
   const query = params.toString();
   if (input.direct) {
+    if (input.applicationId) params.set('applicationId', input.applicationId);
     url.pathname = `${url.pathname.replace(/\/+$/g, '')}${path}`;
-    url.search = query ? `?${query}` : '';
+    url.search = params.size ? `?${params.toString()}` : '';
     url.hash = '';
   } else {
     url.hash = query ? `${path}?${query}` : path;
@@ -1623,8 +1625,22 @@ function PreviewShellAppContent({
     window.URL.revokeObjectURL(downloadUrl);
   }, [activeDocumentTab, fileEditor.sessions]);
 
+  const runtimeWorkspaceRef = useRef({ projectId: runtimeProjectId, vfs });
+  if (
+    runtimeWorkspaceRef.current.projectId !== runtimeProjectId ||
+    runtimeWorkspaceRef.current.vfs !== vfs
+  ) {
+    runtimeWorkspaceRef.current = { projectId: runtimeProjectId, vfs };
+  }
+  useEffect(
+    () => () => {
+      runtimeWorkspaceRef.current = { projectId: '', vfs };
+    },
+    [vfs],
+  );
+
   const handleOpenRuntimePage = useCallback(
-    (file: FileTabState) => {
+    async (file: FileTabState) => {
       if (!isRuntimePreviewableFileType(file.fileType)) {
         void messageApi.warning('只有页面/手机/React 页面文件可以打开运行时');
         return;
@@ -1636,12 +1652,26 @@ function PreviewShellAppContent({
         return;
       }
 
+      const workspaceGeneration = runtimeWorkspaceRef.current;
+      let identity;
+      try {
+        identity = await resolveFileIdentity(vfs, runtimeProjectId, {
+          kind: 'node',
+          id: file.fileId,
+          fileType: file.fileType,
+          requireRemote: true,
+        });
+      } catch (error) {
+        void messageApi.warning(error instanceof Error ? error.message : '资源尚未同步或不存在');
+        return;
+      }
+      if (runtimeWorkspaceRef.current !== workspaceGeneration) return;
       const token = getAccessToken();
       const isMobileFile = file.fileType === 'mobile';
       const isReactPageFile = file.fileType === 'react-page';
       const runtimeUrl = buildApplicationsRuntimePageUrl({
-        pageId: file.fileId,
-        ...(!isMobileFile && runtimeProjectId ? { applicationId: runtimeProjectId } : {}),
+        pageId: requireRuntimeFileId(identity),
+        ...(runtimeProjectId ? { applicationId: runtimeProjectId } : {}),
         ...(token ? { token } : {}),
         ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
         ...(isMobileFile ? { direct: true } : {}),
@@ -1660,6 +1690,7 @@ function PreviewShellAppContent({
       publicationEnabled,
       publication.targets,
       openPublicationPage,
+      vfs,
     ],
   );
 
@@ -1679,13 +1710,27 @@ function PreviewShellAppContent({
         void messageApi.warning('只有页面/手机/React 页面文件可以打开运行时');
         return { opened: false, reason: 'unsupported-file-type' };
       }
+      const workspaceGeneration = runtimeWorkspaceRef.current;
+      let identity;
+      try {
+        identity = await resolveFileIdentity(vfs, runtimeProjectId, {
+          kind: 'node',
+          id: node.id,
+          fileType: node.fileType,
+          requireRemote: true,
+        });
+      } catch (error) {
+        void messageApi.warning(error instanceof Error ? error.message : '资源尚未同步或不存在');
+        return { opened: false, reason: 'unresolved-resource' };
+      }
+      if (runtimeWorkspaceRef.current !== workspaceGeneration) return;
       const token = getAccessToken();
       const isMobileFile = fileType === 'mobile';
       const isReactPageFile = fileType === 'react-page';
       const runtimeUrl = buildApplicationsRuntimePageUrl({
-        pageId: node.id,
+        pageId: requireRuntimeFileId(identity),
         ...(isPlainRecord(payload.query) ? { query: payload.query as Record<string, string> } : {}),
-        ...(!isMobileFile ? { applicationId: runtimeProjectId } : {}),
+        ...{ applicationId: runtimeProjectId },
         ...(token ? { token } : {}),
         ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
         ...(isMobileFile ? { direct: true } : {}),
@@ -1757,7 +1802,12 @@ function PreviewShellAppContent({
 
   const fileLoader = useCallback(
     async (fileId: string) => {
-      const content = await vfs.readFile(runtimeProjectId, fileId);
+      const identity = await resolveFileIdentity(vfs, runtimeProjectId, {
+        kind: 'legacy',
+        id: fileId,
+        fileType: 'page',
+      });
+      const content = await vfs.readFile(runtimeProjectId, identity.nodeId);
       if (!content) {
         throw new Error(`File not found: ${fileId}`);
       }

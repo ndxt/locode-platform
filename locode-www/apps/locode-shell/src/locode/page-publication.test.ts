@@ -35,6 +35,7 @@ function fixture() {
   const row = status();
   const node = {
     id: 'local-1',
+    remoteId: row.pageId,
     name: '业务助手',
     type: 'file',
     fileType: 'page',
@@ -100,7 +101,11 @@ describe('page publication', () => {
     expect(request).toHaveBeenNthCalledWith(
       2,
       '/page/info/publish/remote-1',
-      expect.objectContaining({ method: 'POST', body: { expectedDraftDigest: 'expected' } }),
+      expect.objectContaining({
+        method: 'POST',
+        headers: { 'X-Locode-Application-Id': 'app/one', 'X-Locode-Reference-Kind': 'resource' },
+        body: { expectedDraftDigest: 'expected' },
+      }),
     );
   });
 
@@ -133,6 +138,15 @@ describe('page publication', () => {
     sync.lastError = '并发冲突';
     const results = await publishPageBatch(host, [target], vi.fn());
     expect(results[0]).toMatchObject({ phase: 'failed', message: '并发冲突' });
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('refuses publishing when a synchronized node has no confirmed remote identity', async () => {
+    const { host, target, node, sync, publish } = fixture();
+    delete node.remoteId;
+    delete sync.remoteId;
+    const results = await publishPageBatch(host, [target], vi.fn());
+    expect(results[0]).toMatchObject({ phase: 'failed', message: '资源尚未同步或不存在' });
     expect(publish).not.toHaveBeenCalled();
   });
 
@@ -179,9 +193,10 @@ describe('page publication', () => {
   });
 
   it('includes dirty React source modules before saving the entry and publishing', async () => {
-    const { host, target, vfs, dirty, saveFile, row } = fixture();
+    const { host, target, vfs, dirty, saveFile, row, node } = fixture();
     target.fileType = 'react-page';
     row.fileType = 'react-page';
+    node.fileType = 'react-page';
     target.relatedFileIds = ['module-1', 'local-1'];
     vi.mocked(vfs.getPagePublicationFileIds!).mockResolvedValue(target.relatedFileIds);
     dirty.add('module-1');

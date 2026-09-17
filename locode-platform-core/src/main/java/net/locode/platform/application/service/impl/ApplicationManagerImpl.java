@@ -113,7 +113,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
     }
 
     @Override
-    public String createApplication(ApplicationInfo applicationInfo, UserInfo currentUser) {
+    public ApplicationInfo createApplication(ApplicationInfo applicationInfo, UserInfo currentUser) {
         if(StringUtils.isNotBlank(applicationInfo.getApplicationId())){
             if (applicationInfoDao.isExistApplication(applicationInfo.getApplicationId())) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -157,7 +157,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
         group.setGroupType("W");//工作组
 
         imGroupDao.saveGroup(group);
-        return applicationInfo.getApplicationId();
+        return applicationInfo;
     }
 
     private void setApplicationManager(ApplicationInfo applicationInfo, String projectManager, UserInfo currentUser) {

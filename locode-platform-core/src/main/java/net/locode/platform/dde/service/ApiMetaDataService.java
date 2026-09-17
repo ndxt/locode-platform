@@ -11,15 +11,15 @@ import java.util.List;
 
 public interface ApiMetaDataService {
 
-    JSONArray listUserApis(String topUnit, String userCode,
+    JSONObject listUserApis(String topUnit, String userCode,
                                   String applicationId, String moduleId,
                                   String apiTag, String taskType,
-                                  String keyword, String cursor);
+                                  String keyword, String cursor, int limit);
 
     /**
-     * 按 optApiId 查询单个 API 的完整信息（用于 detail=full）
+     * 与列表使用相同的租户、角色及发布约束；无权或不存在时返回 null。
      */
-    JSONObject getApiById(String optApiId);
+    JSONObject getUserApiById(String topUnit, String userCode, String applicationId, String optApiId);
 
     /**
      * 整体保存 extProps + fakeData，返回校验 warnings（C1–C7，见 01 §10）。

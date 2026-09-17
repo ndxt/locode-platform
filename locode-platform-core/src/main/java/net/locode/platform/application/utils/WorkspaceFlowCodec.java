@@ -7,11 +7,7 @@ import com.alibaba.fastjson2.JSONWriter;
 import com.centit.support.common.ObjectException;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 /** 与 workflow/flow-backend-format.ts 一致的离线流程图转换。 */
 final class WorkspaceFlowCodec {

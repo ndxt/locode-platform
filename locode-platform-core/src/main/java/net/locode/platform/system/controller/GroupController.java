@@ -76,12 +76,13 @@ public class GroupController extends BaseController {
     @Operation(summary = "新增工作组成员")
     @WrapUpResponseBody
     @RecordOperationLog(content = "添加工作组成员：{workGroup.userCode}", module = "workGroup", method = "addMember", topUnit = "workGroup.topUnit")
-    public void createGroupMember(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
+    public WorkGroup createGroupMember(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
         checkUserCanManageGroup(currentUser.getUserCode(), workGroup.getTopUnit(), workGroup.getGroupId());
         workGroup.setCreator(currentUser.getUserCode());
         workGroup.setCreateTime(DatetimeOpt.currentUtilDate());
         workGroupManager.createGroupMember(workGroup);
+        return workGroup;
     }
 
     /**

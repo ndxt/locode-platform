@@ -74,7 +74,17 @@ function createMenuManagementContext(
       request,
     },
     filesystem: {
-      queryFileOptions: () => [],
+      queryFileOptions: (type) =>
+        type === 'page'
+          ? [
+              {
+                label: '日志页面',
+                rawValue: 'node-log',
+                remoteId: 'page-log',
+                filePath: '/log.page.json',
+              },
+            ]
+          : [],
     },
     notifications,
   };
@@ -225,6 +235,49 @@ describe('MenuManagementView pending menu create', () => {
       isInToolbar: 'F',
       pageCode: 'page-log',
     });
+  });
+
+  it('blocks a legacy node binding then saves the selected artifact ID exactly once', async () => {
+    const request = vi.fn(async (path: string, options?: BackendRequestOptions) => {
+      if (path === '/app/module/list/app-1')
+        return [
+          {
+            moduleId: 'menu',
+            applicationId: 'app-1',
+            moduleName: '旧菜单',
+            moduleType: 'O',
+            pageCode: 'node-log',
+            isInToolbar: 'T',
+          },
+        ];
+      if (path === '/app/module' && options?.method === 'PUT') return options.body;
+      return [];
+    });
+    const { container } = await renderMenuManagementView(request);
+    expect(container.textContent).toContain('重新选择');
+    clickElement(findButtonByLabel(container, '保存'));
+    await flushEffects();
+    expect(findBackendCall(request, '/app/module', 'PUT')).toBeUndefined();
+    const select = container.querySelector('#component')!;
+    act(() => {
+      select.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    await flushEffects();
+    const option = Array.from(document.querySelectorAll('.ant-select-item-option')).find(
+      (el) =>
+        el.textContent?.includes('日志页面') &&
+        !el.classList.contains('ant-select-item-option-disabled'),
+    );
+    expect(option).toBeDefined();
+    clickElement(option!);
+    await flushEffects();
+    clickElement(findButtonByLabel(container, '保存'));
+    await flushEffects();
+    const writes = request.mock.calls.filter(
+      ([path, options]) => path === '/app/module' && options?.method === 'PUT',
+    );
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.[1]?.body).toMatchObject({ pageCode: 'page-log' });
   });
 
   it('shows two newly saved menus in authorization management without reloading the application', async () => {

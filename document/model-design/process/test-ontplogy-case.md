@@ -2,7 +2,7 @@
 
 ## 2026-09-13 P2 启动增量（历史资源修复记录）
 
-P1 开发及技术验收已完成，P2 已启动。经真实元数据核对和 UserD workspace 提交，恢复油料演示 ER 文档内两表、13 列和一条关系；`oilOutboundReview / TestOnt01_common` 校验现为 **0 error、18 warning**。模型仍是修订 4，未代签批准；下方 P1 的 16 条 error 为修复前历史结果。修复范围、文档 ID、验证和复验命令见 [P2 来源修复记录](./acceptance/ontology-p2-source-results.md)。此修复已经执行，不重复运行迁移或覆盖当前表设计。
+P1 开发及技术验收已完成，P2 已启动。经真实元数据核对和 UserD workspace 提交，恢复油料演示 ER 文档内两表、13 列和一条关系；`oilOutboundReview / TestOnt01_common` 校验现为 **0 error、18 warning**。模型仍是修订 4，未代签批准；下方 P1 的 16 条 error 为修复前历史结果。修复范围、文档 ID、验证和复验命令见 [P2 来源修复记录](../acceptance/ontology-p2-source-results.md)。此修复已经执行，不重复运行迁移或覆盖当前表设计。
 
 ## 2026-09-13 当前分支登录复验
 
@@ -18,7 +18,7 @@ P1 收尾复验：六账号登录、身份、租户及 workspace 权限预检通
 
 > **2026-09-13 承接说明**：当前范围以 [开发计划第4节](./ontology-development-plan.md#milestone-progress) 为准。下文 2026-09-11 的测试结果、PID、端口和 M3～M6 待办属于历史记录。本轮已重新部署 feature/ontology 后台和前端，8080/5173 保持运行；实际 PID 以 target 中 pid 文件和端口检查为准。旧模型批准已因迁移失效；复用脚本前核对当前模块/文档 ID、目录与 A/M 授权，固定通用模块为 `applicationId_common`，不得靠目录推导权限。现有账号资料和业务规则继续保留；独立运行时相关测试不纳入本期计划，既有 DDE/流程测试仍用于生成质量和业务验收。
 
-> 更新：2026-09-11。继承[平台通用测试环境](../platform/测试环境信息.md)的数据库、Redis、登录接口及服务构建/启停方法。本文负责本体角色、租户应用、需求资料、专用测试命令及历史证据。
+> 更新：2026-09-11。继承[平台通用测试环境](../../platform/Description/测试环境信息.md)的数据库、Redis、登录接口及服务构建/启停方法。本文负责本体角色、租户应用、需求资料、专用测试命令及历史证据。
 > 资源由用户提供；最新登录与角色实测见第 15 节。“已提供”与“已验证”分别记录，不代表业务闭环已验收。保留现有文件名 test-ontplogy-case.md，避免打断引用。
 
 
@@ -26,7 +26,7 @@ P1 可写验收入口（仓库根目录）：`node document/model-design/scripts
 
 组件及构建命令：在 `locode-www` 执行 `pnpm --filter @shenbi/editor-plugin-ontology test`、`pnpm --filter @shenbi/editor-plugin-ontology type-check`、`pnpm --filter @shenbi/editor-ui exec vitest run src/ui/JsonDocumentEditor.test.tsx src/hooks/useCanvasDocumentHistory.test.tsx`、`pnpm lint:plugin-context-boundaries` 和 `pnpm --filter @shenbi/locode-shell build`。后台新增定向测试为 `mvn -pl locode-platform-core -am test -Dtest=OntologySourceScopeTest -Dsurefire.failIfNoSpecifiedTests=false -DskipTests=false`，使用 Java 17。平台通用构建/启动步骤继续维护在平台测试环境文档，本文仅记录本体专用命令及资源。
 
-技术验收明细与后续业务待办见 [P1 验收记录](./acceptance/ontology-p1-results.md)。浏览器已验证实际组件及宿主历史；真实登录整页的业务模型签认仍需来源修复后执行，不与 HTTP 文件验收混为一项。
+技术验收明细与后续业务待办见 [P1 验收记录](../acceptance/ontology-p1-results.md)。浏览器已验证实际组件及宿主历史；真实登录整页的业务模型签认仍需来源修复后执行，不与 HTTP 文件验收混为一项。
 
 ## 1. 当前租户、应用和待补资源
 
@@ -36,7 +36,7 @@ P1 可写验收入口（仓库根目录）：`node document/model-design/scripts
 | 同租户跨应用反例 | Toftxj8v | 考勤管理系统 / TestOnt02 | 用户已提供，访问隔离待验证 |
 | 另一租户资源 | Txuy9xgj | P5r46zx8 | 用户已提供，仅作为跨租户访问反例；属于已有项目，不用于破坏性测试 |
 
-待实际核对/创建：主测试 moduleId、无本体回归模块、角色 roleCode、实际 userCode、测试业务数据源注册 ID，以及本轮表/API/页面/流程/本体 ID 和版本。资源准备清单见[运行模板](./acceptance/run-manifest.template.json)。不要用应用 ID 代替模块 ID。
+待实际核对/创建：主测试 moduleId、无本体回归模块、角色 roleCode、实际 userCode、测试业务数据源注册 ID，以及本轮表/API/页面/流程/本体 ID 和版本。资源准备清单见[运行模板](../acceptance/run-manifest.template.json)。不要用应用 ID 代替模块 ID。
 
 `Txuy9xgj / P5r46zx8` 也是历史审批试点所在范围，旧来源模块为 `P5r46zx8_7jFPWQVQThagZUqYdhB9Sg`；其存在不代表已获确认的业务设计，也不代表新主场景应继续使用它。
 
@@ -59,7 +59,7 @@ D/A/B/U/M 按主租户 Toftxj8v 准备，O 按另一租户 Txuy9xgj 准备；实
 
 ## 3. testLogin 与就绪核对
 
-当前工作区 AuthController 已列出六个 User 账号，继续使用真实用户名和密码登录。完整构建、重启步骤及接口行为见[平台通用环境](../platform/测试环境信息.md)。文档整理时未启动新版服务；随后已使用现有运行服务完成六账号登录和角色范围检查，结果见第 15 节。该检查不证明运行服务已加载所有工作区修改。
+当前工作区 AuthController 已列出六个 User 账号，继续使用真实用户名和密码登录。完整构建、重启步骤及接口行为见[平台通用环境](../../platform/Description/测试环境信息.md)。文档整理时未启动新版服务；随后已使用现有运行服务完成六账号登录和角色范围检查，结果见第 15 节。该检查不证明运行服务已加载所有工作区修改。
 
 逐个账号独立执行：
 
@@ -72,9 +72,9 @@ D/A/B/U/M 按主租户 Toftxj8v 准备，O 按另一租户 Txuy9xgj 准备；实
 
 ## 4. 需求资料与场景选择
 
-用户提供的油料仓库管理需求：[oil-warehouse-mag.docx](./test-case-doc/oil-warehouse-mag.docx)。可采用更简单的仓库入库/出库申请审批场景。该文件是需求参考，不意味着全文已评审或全部范围纳入本轮。
+用户提供的油料仓库管理需求：[oil-warehouse-mag.docx](../test-case-doc/oil-warehouse-mag.docx)。可采用更简单的仓库入库/出库申请审批场景。该文件是需求参考，不意味着全文已评审或全部范围纳入本轮。
 
-当前[联合验收方案](./ontology-m1-m6-joint-acceptance.md)及[验收基线包](./acceptance/README.md)仍以“申请单＋明细”为最小语义结构；接下来可将其映射为仓库入/出库申请。若加入库存扣减、余额、单位换算或出入库方向等语义，先明确需求与预期，再更新 fixture/hash；不得将旧金额/流程用例通过当成库存业务已验收。
+当前[联合验收方案](./ontology-m1-m6-joint-acceptance.md)及[验收基线包](../acceptance/README.md)仍以“申请单＋明细”为最小语义结构；接下来可将其映射为仓库入/出库申请。若加入库存扣减、余额、单位换算或出入库方向等语义，先明确需求与预期，再更新 fixture/hash；不得将旧金额/流程用例通过当成库存业务已验收。
 
 ## 5. 本体离线基线与验收入口
 
@@ -87,7 +87,7 @@ node document/model-design/scripts/validate-ontology-acceptance-fixture.mjs
 node --test document/model-design/scripts/validate-ontology-acceptance-fixture.test.mjs
 ```
 
-第一条输出 fixtureSha256、两条旅程和统计金额校验结果，错误返回非零退出码；第二条包含正常及破坏性数据的 10 项回归。本轮全部通过，仅证明测试输入/预期一致。真实业务执行仍待开发和联合验收。数据与账号资源模板见[验收基线包](./acceptance/README.md)，真实用户名已由用户提供，userCode 和实际授权仍待登录核对，模板 userCode 暂保留 null。
+第一条输出 fixtureSha256、两条旅程和统计金额校验结果，错误返回非零退出码；第二条包含正常及破坏性数据的 10 项回归。本轮全部通过，仅证明测试输入/预期一致。真实业务执行仍待开发和联合验收。数据与账号资源模板见[验收基线包](../acceptance/README.md)，真实用户名已由用户提供，userCode 和实际授权仍待登录核对，模板 userCode 暂保留 null。
 
 联合验收的需求、主路径、分支、覆盖矩阵和退出标准见[本体层 M1～M6 联合验收方案](./ontology-m1-m6-joint-acceptance.md)。本文维护本体专用测试命令；服务启动方法统一引用平台通用环境，用例状态由验收记录维护。现有 HTTP/MCP 冒烟和隔离流程测试只作为联合验收前置证据，不等于双账号、独立业务表、生成工件和本体受控执行已全部验收。新增联合执行脚本将在开发就绪后补入，当前不提供尚未实现的命令。
 
@@ -104,7 +104,7 @@ node --test document/model-design/scripts/validate-ontology-acceptance-fixture.t
 
 ## 7. 本体 Java 自动化测试
 
-仓库现在已有本体 JUnit 测试，早期“mvn test 无实际测试”的说明不再适用于本体模块。可复用入口是 [Run-OntologyTests.ps1](scripts/Run-OntologyTests.ps1)，从平台通用测试环境文档读取数据库配置，运行结束恢复原环境变量，不输出密码。
+仓库现在已有本体 JUnit 测试，早期“mvn test 无实际测试”的说明不再适用于本体模块。可复用入口是 [Run-OntologyTests.ps1](../scripts/Run-OntologyTests.ps1)，从平台通用测试环境文档读取数据库配置，运行结束恢复原环境变量，不输出密码。
 
 ```powershell
 # 本地/H2：无须启动 Spring Boot；MySQL 与在线来源用例预期跳过
@@ -124,7 +124,7 @@ node --test document/model-design/scripts/validate-ontology-acceptance-fixture.t
 
 ## 8. 历史试点真实 HTTP / MCP 联调
 
-可复用入口是 [ontology-http-mcp-smoke.mjs](scripts/ontology-http-mcp-smoke.mjs)。历史脚本仍读取平台通用测试环境的通用账号，调用 `/sys/auth/testLogin`，会话 token 仅在内存中使用。默认目标是本机 `/apis`，试点应用 `P5r46zx8`、模块 `P5r46zx8_7jFPWQVQThagZUqYdhB9Sg`。
+可复用入口是 [ontology-http-mcp-smoke.mjs](../scripts/ontology-http-mcp-smoke.mjs)。历史脚本仍读取平台通用测试环境的通用账号，调用 `/sys/auth/testLogin`，会话 token 仅在内存中使用。默认目标是本机 `/apis`，试点应用 `P5r46zx8`、模块 `P5r46zx8_7jFPWQVQThagZUqYdhB9Sg`。
 
 ```powershell
 # 只验证真实登录、匿名拒绝、草稿、组版本、诊断和现有发布快照
@@ -281,7 +281,7 @@ Pop-Location
 
 主应用已有模块：应用入口 qVf4fHTjSK-Y-rqzIcItBw、通用模块 ijMR5mihToOJWwyoEmzkPA，另外两个内部模块 TestOnt01_files/TestOnt01_flow 保留。当前选通用模块做只读 scope 探测，不写本体或业务数据。D/A/B 返回主应用 scope，U/M/O 拒绝（403），6/6 通过。它验证的是定义入口范围，不是对象实例读权限或业务执行权限。
 
-可复用入口 [prepare-ontology-test-roles.mjs](scripts/prepare-ontology-test-roles.mjs)：
+可复用入口 [prepare-ontology-test-roles.mjs](../scripts/prepare-ontology-test-roles.mjs)：
 
 ```powershell
 # 默认只读：分别登录六个账号、盘点角色、检查已有角色分配及 scope 访问
@@ -310,7 +310,7 @@ mvn -pl locode-platform-core test '-DskipTests=false' '-Dtest=OntologyPublicatio
 
 ## 17. 生成价值切片与上下文更新（2026-09-11）
 
-用户已确认油料场景首轮范围为出库申请单、明细、单据审核和查询，审批通过不扣库存，FIFO/二次校验/库存扣减后续实施。见[生成价值切片](./ontology-generation-first-slice.md)及[原文证据](./acceptance/oil-outbound-source.json)。现有金额 fixture 是独立技术回归，不作为油料数量对账。
+用户已确认油料场景首轮范围为出库申请单、明细、单据审核和查询，审批通过不扣库存，FIFO/二次校验/库存扣减后续实施。见[生成价值切片](./ontology-generation-first-slice.md)及[原文证据](../acceptance/oil-outbound-source.json)。现有金额 fixture 是独立技术回归，不作为油料数量对账。
 
 full 上下文字段契约修复的后端回归：沿用第 16 节 Maven 命令，23 项通过。新增 required/title/derived/constraints 及可见对象引用的 valueTypes；omittedContractSections 表示仍需额外取得的生成契约。新代码未部署到当前服务，尚无四类生成工件/浏览器对照结果。
 
@@ -507,7 +507,7 @@ verify 使用 UserA/UserB 执行新建单据、提交、同意/驳回、重复�
 后端回归：`mvn -pl locode-platform-core test -DskipTests=false -Dtest=OilOutboundApprovalExecutionTest -B`（10/10）。前端协议/生成回归：`node --import tsx --test test/ontology.test.ts test/ontologyTransitionDraft.test.ts test/ontologyApprovalDraft.test.ts`（29/29）。本轮后端Java只增加测试，无需重启后台即可加载新发布的DDE/流程定义。页面仅为只读模型模板，正式M6交互方案仍待讨论。
 ## 申请人查询生成与真实 HTTP 验证（2026-09-11）
 
-结果与边界见 [查询验证说明](./acceptance/oil-outbound-query-results.md)。MCP package目录执行 `node --import tsx test/runOilQueryHttp.ts --apply`，更新并发布TestOnt01既有 `ontOilQueryV1`、授权申请人测试角色，再执行UserA查询与UserB拒绝检查；不新建业务记录。去掉 `--apply` 只生成本地草稿。API参数 `fromDate/toDate` 为后台时区 `yyyy-MM-dd`，起日包含、止日不包含，仅返回有界第一页。
+结果与边界见 [查询验证说明](../acceptance/oil-outbound-query-results.md)。MCP package目录执行 `node --import tsx test/runOilQueryHttp.ts --apply`，更新并发布TestOnt01既有 `ontOilQueryV1`、授权申请人测试角色，再执行UserA查询与UserB拒绝检查；不新建业务记录。去掉 `--apply` 只生成本地草稿。API参数 `fromDate/toDate` 为后台时区 `yyyy-MM-dd`，起日包含、止日不包含，仅返回有界第一页。
 
 通用引擎回归：先在MCP package运行 `node --import tsx test/generateOntologyQueryFixture.ts`，再在根目录以JDK17运行 `mvn -pl locode-platform-core test -DskipTests=false -Dtest=OntologyQueryExecutionTest -B`（3/3）。Node查询测试 `node --import tsx --test test/ontologyQueryDraft.test.ts`（4/4）。测试不代表M5对象门面、完整翻页或M6交互验收。
 ## 2026-09-13 P2 追加测试资源
@@ -524,7 +524,7 @@ node --import tsx --test test/ontologyPageDraft.test.ts test/ontologyPageReconci
 node node_modules/typescript/bin/tsc -p tsconfig.json
 ```
 
-生成证据及尚未覆盖的范围见 [P2 Agent 生成记录](./acceptance/ontology-p2-agent-results.md)，阶段状态仍统一查看开发计划第 4 节。
+生成证据及尚未覆盖的范围见 [P2 Agent 生成记录](../acceptance/ontology-p2-agent-results.md)，阶段状态仍统一查看开发计划第 4 节。
 
 本轮补充真实 UserD 浏览器验证：通过 `testLogin` 的会话进入已有 bootstrap 入口，模型逻辑图、API/流程编辑器及查询页画布可加载。普通页面画布内容位于 iframe，自动化应检查对应 frame，不能仅检查宿主正文。首次远端文件树加载较慢，可用文件工具栏“刷新”复核。
 
@@ -540,13 +540,13 @@ GF-05/06 使用隔离验收副本新增“领用用途”：出库申请单的�
 
 ### GF-05/06 隔离资源（2026-09-14）
 
-08:23补记：审批页与流程版本2已发布，真实页面通过/驳回闭环均已验收；以下资源段中的早期“办理UI另验”进展详见[本次运行验证](./acceptance/ontology-p3-runtime-results.md#0823-实际页面业务闭环)。
+08:23补记：审批页与流程版本2已发布，真实页面通过/驳回闭环均已验收；以下资源段中的早期“办理UI另验”进展详见[本次运行验证](../acceptance/ontology-p3-runtime-results.md#0823-实际页面业务闭环)。
 
 用途变更使用模块 `Mq37gdbdS4-vEr7jxWFGBw`，目录 `/出库申请/GF-05-06需求变更`（节点 `2c1c610319c64a588e76cd54ad4d911a`）。模型 `a3db79f0f83b4ae99163cb354d858302` 的当前已批准修订为3；评审 `1269af66-fbc2-4c5e-8c84-ddae02ace28e`，内容哈希 `de1447851846aa0cf516d2ec5a912dff83ec80692c4c8ff3ee98dd096eb3228f`。每次继续生成仍须重新读取当前评审，不能仅信任本文记录。
 
 基线需求副本 `d6967bb322804e0191a229a4d29c2c25`、用途变更需求副本 `031ed6f822a94a4b95bd7bf8edb9e1a4` 与各自原件正文一致，模型来源在本模块内重新绑定。新增业务信息仅为 `outboundRequest.purpose` 及其用户确认溯源；原动作仍允许暂不绑定实现。该设计批准不代表生成或业务验收已完成。
 
-真实生成使用 codefan 的 Web 测试会话、ShenBi Mini、kimi/k3；优先在已绑定测试资源中新建独立的用途验收表和保存接口，保留原工件供对照。实际生成ID及验证结果持续记录在 [P2 Agent 生成记录](./acceptance/ontology-p2-agent-results.md)，勿将建议名称当成已存在资源。
+真实生成使用 codefan 的 Web 测试会话、ShenBi Mini、kimi/k3；优先在已绑定测试资源中新建独立的用途验收表和保存接口，保留原工件供对照。实际生成ID及验证结果持续记录在 [P2 Agent 生成记录](../acceptance/ontology-p2-agent-results.md)，勿将建议名称当成已存在资源。
 
 已由真实Agent生成并发布的用途表（2026-09-14）：资源 `TestOnt01:H2`，主表 `p2_purpose_request` / `_B7-adZPSvm9Nx5CBgx0Zw`，明细 `p2_purpose_line` / `yOVQt4cRSQuvM3beooBGqQ`；元数据关系 `p2_request_lines` / `_moPhBT2Swm-N6xNDEd2Kg`。物理/元数据/草稿三层已回读一致。宿主数据库写工具的fileId是隐藏上下文 `__db_resource__TestOnt01_H2__context`，不能用资源ID代替；该缓存不进入项目文件树或远程同步。表层不能代替非空白、数量正数及审批权限的API/页面验证。
 
@@ -572,13 +572,13 @@ node document/model-design/scripts/ontology-purpose-save-acceptance.mjs
 
 自审业务守卫专项：`node document/model-design/scripts/ontology-purpose-self-review-acceptance.mjs`。已真实验证通过/驳回均拒绝自审（701而非角色403），单据和任务未变。脚本创建专用待审核单据，管理员只临时变更该单据的申请人以隔离业务分支，finally 恢复并核对；不改角色、定义或发布状态。每轮保留新增待办及时间戳报告。报告 `locode-platform-core/target/ontology-purpose-self-review-latest.json` 必须同时检查 passed 和 ownerRestored；失败后先核对恢复记录再重跑。
 
-P3审批详情只读验收（2026-09-14恢复网络后7项通过）：`node document/model-design/scripts/ontology-purpose-review-detail-acceptance.mjs`。目标API为`77d4ab11d98e`，本轮已完成生成、独立检查、发布和审批人授权；真实结果见[运行验证](./acceptance/ontology-p3-runtime-results.md)。后续重跑须先确认API发布状态和角色权限。读取上述自审专项成功且已恢复的最新待审核记录，检查UserB详情与明细、申请人/无权限用户拒绝、异单据任务拒绝、缺任务拒绝及伪造身份无效，调用前后核对单据/流程节点不变。不创建或修改业务数据，不发布或改权限。输出`ontology-purpose-review-detail-latest.json`及时间戳报告；若原待办已结束，应重新准备隔离fixture后执行。
+P3审批详情只读验收（2026-09-14恢复网络后7项通过）：`node document/model-design/scripts/ontology-purpose-review-detail-acceptance.mjs`。目标API为`77d4ab11d98e`，本轮已完成生成、独立检查、发布和审批人授权；真实结果见[运行验证](../acceptance/ontology-p3-runtime-results.md)。后续重跑须先确认API发布状态和角色权限。读取上述自审专项成功且已恢复的最新待审核记录，检查UserB详情与明细、申请人/无权限用户拒绝、异单据任务拒绝、缺任务拒绝及伪造身份无效，调用前后核对单据/流程节点不变。不创建或修改业务数据，不发布或改权限。输出`ontology-purpose-review-detail-latest.json`及时间戳报告；若原待办已结束，应重新准备隔离fixture后执行。
 
 ### 真实页面闭环复测（2026-09-14 08:23）
 
-集中验收入口：[交付复核](./acceptance/ontology-delivery-review.md)。真实UserB访问门户首页显示“应用未配置入口页面”；下述直接页面路径可用，不代表待办列表入口已配置。该缺口、200条明细及终态详情边界单独跟踪。
+集中验收入口：[交付复核](../acceptance/ontology-delivery-review.md)。真实UserB访问门户首页显示“应用未配置入口页面”；下述直接页面路径可用，不代表待办列表入口已配置。该缺口、200条明细及终态详情边界单独跟踪。
 
-审批页`8828ec67f847`及流程`de59e0c34e0e`版本2已发布，替换旧只读办理模板的绑定。以下通过、驳回路径均已实测成功，覆盖用途增量；详细证据见[运行验证](./acceptance/ontology-p3-runtime-results.md)。
+审批页`8828ec67f847`及流程`de59e0c34e0e`版本2已发布，替换旧只读办理模板的绑定。以下通过、驳回路径均已实测成功，覆盖用途增量；详细证据见[运行验证](../acceptance/ontology-p3-runtime-results.md)。
 
 1. 按本文testLogin方式分别登录UserA和UserB，使用独立浏览器上下文，避免混用身份。在运行中的应用门户`http://localhost:8890/`操作，远程访问用该服务的主机地址。
 2. UserA打开`/#/app/TestOnt01/page/fc040a37e8cb4aefb608d44444731470?unit=Toftxj8v`；填写取货人、唯一的`AI_TEST`领用用途、部门，新增明细，手填产品/规格及1.25升，点击保存。记录保存响应requestId，勿因等待超时重复保存。
@@ -587,4 +587,4 @@ P3审批详情只读验收（2026-09-14恢复网络后7项通过）：`node docu
 5. 核对用途、明细、数量/单位；打开通过或驳回确认框，确认前无办理请求，确认后相应API恰好一次。结果提示与详情状态一致，按钮关闭。UserA再次查询，应显示相应终态且没有提交按钮；通过仅表示审核通过，不扣库存。
 6. 用另一笔新申请验证相反分支。管理员独立回读业务和流程：通过为approved/C，驳回为rejected/F，办理节点均C且办理人为UserB。不要将已结束任务重新用于pending详情测试；历史详情与超过200条明细尚未验收。
 
-服务启动方式继续使用[平台通用测试环境](../platform/测试环境信息.md)。本节只维护本体用例入口和断言，不复制服务密钥或通用配置。
+服务启动方式继续使用[平台通用测试环境](../../platform/Description/测试环境信息.md)。本节只维护本体用例入口和断言，不复制服务密钥或通用配置。

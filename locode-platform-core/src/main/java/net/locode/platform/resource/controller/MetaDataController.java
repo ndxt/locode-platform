@@ -359,7 +359,7 @@ public class MetaDataController extends BaseController {
     @Operation(summary = "新建关联关系元数据")
     @PostMapping("/relation")
     @WrapUpResponseBody
-    public void createTableRelation(
+    public MetaRelation createTableRelation(
             @RequestBody MetaRelation metaRelation,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
@@ -371,6 +371,7 @@ public class MetaDataController extends BaseController {
             .topUnit(getTopUnitByTableId(metaRelation.getParentTableId()))
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("创建关联关系"));
+        return metaRelation;
     }
 
     @Operation(summary = "更新关联关系元数据, 更新子表")

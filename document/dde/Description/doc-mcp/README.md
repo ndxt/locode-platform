@@ -1,7 +1,9 @@
 # DDE 接口元数据 · 接口文档 · MCP 工具描述（规范与计划）
 
 > 本目录为 `todolist.md` 所述需求的设计文档集。
-> 状态：**规范与计划制定完成，待评审；暂不落地实现。**
+> 状态（2026-09-16 核实）：**P1 后端一期已全部实施**（extProps v1.3 扁平格式、`ApiDocView` 文档组装、
+> MCP 工具描述含 outputSchema 与 `ToolNameResolver`、Postman 单接口导出，端点见 `ApiMetaController`）；
+> **P2 前端二期（自研接口文档展示页）暂不执行**，前端尚无 `ApiDocView` 消费方；P3 增强按需。
 > 制定日期：2026-07。
 > extProps 格式 **v1.3**：扁平友好字段（`paramName`/`paramIn`/`type`/`format`/`defaultValue`/`contentType`/`statusCode`）；前端展示类 Swagger（**OpenAPI 3.0 仅为展示参考，非 extProps 合规标准**）；Postman 导出必选（接口展示页单接口）。见 `01`/`02`。
 
@@ -86,16 +88,15 @@ DDE 中设计的业务 API（`OptApiInfo` / `OptApiDraft`）的参数与返回�
 
 ---
 
-## 5. 现状速览（基于源码核实）
+## 5. 现状速览（2026-09-16 按源码重新核实）
 
-- `extProps.params` 现有 6 字段：`paramName / paramType(S/N/T) / defaultValue / description / required / enumValues`；**缺请求体、响应结构**。v1.3 将改为扁平友好字段（`paramName`/`paramIn`/`type`/`format`），废弃 `paramType`。
-- `McpToolBuilder` 只输出 `inputSchema`，**无 `outputSchema`**；工具名直接用 `optApiId`。
-- `ApiMetaController.getApiDocument` 当前仅委托 DAO 取原始数据，**无 OpenAPI 转换**。
+P1 后端已实施后的现状（以下为**当前代码事实**，各规范文档中的"现状回顾"小节描述的是 2026-07 制定时的旧现状）：
+
+- `extProps.params` 已是 v1.3 扁平字段（`paramName`/`paramIn`/`type`/`format` 等），请求体、响应结构齐备。
+- `McpToolBuilder` 输出 `inputSchema` + `outputSchema`（full 形态含 `_meta`）；工具名经 `ToolNameResolver`：优先 `extProps.mcpToolName`（持久化），否则派生语义 slug（D1/D2 已落地）。
+- `ApiMetaController` 端点：`GET /dde/meta/mcp-tools`、`/mcp-tools/{optApiId}`、`/mcp-tools/applications`、`GET /dde/meta/{optApiId}`（返回 `ApiDocView`）、`/applications/{applicationId}/doc`、`/modules/{moduleId}/doc`、`GET /dde/meta/{optApiId}/postman`（`PostmanCollectionExporter`）、`PUT /dde/meta/{optApiId}`。
 - 业务 API 运行时入口：`/apis/dde/gateway{routeUrl}`（按路径）、`/apis/dde/run/{optApiId}`（按 ID）。
-- 平台已用 springdoc 2.2.0 为**平台自身 Controller**生成文档；**业务动态 API 的 OpenAPI 生成是空白**。
-- Postman 兼容：**0 实现**，仅 `todolist.md` 一句 TODO。
-
-> 详见各规范文档的"现状回顾"小节。
+- 前端 `ApiDocView` 展示页（P2）未实施，前端暂无消费方。
 
 ---
 
@@ -103,8 +104,8 @@ DDE 中设计的业务 API（`OptApiInfo` / `OptApiDraft`）的参数与返回�
 
 | 阶段 | 主题 | 关键产物 | 人力 | 执行 |
 |------|------|----------|------|------|
-| P0 | 规范评审与冻结 | 6 份文档定稿 | — | 待评审 |
-| P1 | **后端全部** | extProps 重构 + `ApiDocView` 组装 + MCP 描述 + Postman 导出 + 所有 `/dde/meta` 端点 | 8–12 人日 | 一期 |
+| P0 | 规范评审与冻结 | 6 份文档定稿 | — | 已完成 |
+| P1 | **后端全部** | extProps 重构 + `ApiDocView` 组装 + MCP 描述 + Postman 导出 + 所有 `/dde/meta` 端点 | 8–12 人日 | **已实施** |
 | P2 | **前端（自研，不用 Swagger UI）** | 接口文档展示页 + 设计器文档编辑器 | 11–18 人日 | 二期，**暂不执行** |
 | P3 | 增强 | MCP `tools/call` 代理、增量同步、完整度看板、i18n | 4–8 人日 | 按需 |
 | 合计 | — | — | 23–38 人日 | — |
@@ -113,6 +114,5 @@ DDE 中设计的业务 API（`OptApiInfo` / `OptApiDraft`）的参数与返回�
 
 ## 7. 下一步
 
-1. 评审本目录 5 份文档（P0）。
-2. 就 §4 的 D1–D6 做出决策。
-3. 确认 P1 排期，启动数据层底座开发。
+1. P2 启动前复核 `02`/`04` 的前端方案（消费 `ApiDocView`、Postman 导出入口）。
+2. P3 增强项（MCP `tools/call` 代理、增量同步、完整度看板、i18n）按真实需求排期。

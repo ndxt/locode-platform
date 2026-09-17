@@ -149,3 +149,14 @@ apply the new behavior.
 - `doctor [--application-id <id>]`: check Node, bundled skills, authentication, tenant access, optional local artifact root, and optional Workspace access.
 - `skills status|update|remove --client <name>`: compatibility proxy to the independent Skills package.
 - `version`: print the package version.
+
+
+### Resource identities
+
+Workspace node IDs identify editor files; artifact IDs identify backend pages, APIs and flows.
+They may differ. Explicit `fileId` inputs are resolved within the selected application's Workspace V2
+metadata before reads, staging or Gateway execution. Paths continue to resolve through the workspace.
+Ambiguous or incompatible references are rejected. Execution uses the resolved artifact once; failures
+do not retry a different identity or switch between draft and published definitions.
+`X-Locode-Application-Id` and `X-Locode-Reference-Kind` are reserved transport headers, never business
+query/body fields. Deploy the server compatibility changes before installing this candidate.

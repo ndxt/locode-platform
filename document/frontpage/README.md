@@ -6,6 +6,9 @@
 
 1. 日常开发先看 `locode-www/packages/*/README.md`（包级接口、契约、扩展规则）。
 2. 跨包设计背景、冻结结论、路线图再看本目录。
+3. 注意：`Description/architecture-overview.md` 为**历史设计文档**（2026-02-20，并行执行计划已完成，
+   文首附 2026-09-16 过期事实清单）；当前权威入口为 `locode-www/README.md` 与
+   `packages/editor-plugins/api/README.md`。
 
 ## 目录约定
 

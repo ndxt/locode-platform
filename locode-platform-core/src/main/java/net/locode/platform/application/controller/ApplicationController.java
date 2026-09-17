@@ -58,13 +58,15 @@ public class ApplicationController  extends BaseController {
 
     /**
      * 1. 新增应用（项目）：创建项目、项目组成员、通用模块
+     *
+     * @return 创建后的应用信息（含生成的应用ID）
      */
     @Operation(summary = "新增应用", description = "创建新的应用项目，包括项目组成员和内置模块")
     @PostMapping
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "applicationInfo.topUnit")
     @RecordOperationLog(content = "创建应用：{applicationInfo.appName}", module = "application", method = "create", topUnit = "applicationInfo.topUnit")
-    public String createApplication(
+    public ApplicationInfo createApplication(
             @Parameter(description = "应用信息") @RequestBody ApplicationInfo applicationInfo,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);

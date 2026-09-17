@@ -117,6 +117,10 @@ export interface PluginDebugSessionState {
 }
 
 export interface PluginFileOption {
+  /** Confirmed runtime target, including explicitly local-only workspaces. Never infer from rawValue. */
+  runtimeId?: string | undefined;
+  /** Runtime artifact identity; rawValue continues to identify the editor node. */
+  remoteId?: string | undefined;
   label: string;
   path?: string;
   filePath?: string;
@@ -129,6 +133,7 @@ export interface PluginFileOption {
 }
 
 export interface PluginFSTreeNode {
+  remoteId?: string | undefined;
   id: string;
   name: string;
   type: 'file' | 'directory';
@@ -184,7 +189,7 @@ export interface PluginFileSystemService {
   stopDebugSession?: ((sessionId: string) => Promise<PluginDebugSessionState>) | undefined;
   queryFileOptions?:
     | ((
-        type: 'api' | 'flow' | 'page' | 'react-page' | 'db' | 'dict' | 'menu',
+        type: 'api' | 'flow' | 'page' | 'mobile' | 'react-page' | 'db' | 'dict' | 'menu',
       ) => PluginFileOption[])
     | undefined;
 }

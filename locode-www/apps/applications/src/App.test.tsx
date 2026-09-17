@@ -459,7 +459,11 @@ describe('applications App', () => {
     expect(screen.queryByLabelText('breadcrumb')).not.toBeInTheDocument();
     expect(screen.queryByText('通用模块')).not.toBeInTheDocument();
     expect(screen.queryByText('未授权菜单')).not.toBeInTheDocument();
-    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-1');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
+      'page-1',
+      undefined,
+      expect.any(Object),
+    );
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-page');
     expect(mocks.locodeRequest).toHaveBeenCalledWith('/sys/auth/modules/app-from-page');
     await waitFor(() => {
@@ -575,7 +579,7 @@ describe('applications App', () => {
     window.history.replaceState(
       null,
       '',
-      '/applications/#/app/app-from-page/page/react-page-draft?__locodePreview=draft',
+      '/applications/#/app/app-from-page/page/react-page-node?__locodePreview=draft',
     );
     mocks.loadLocodeRuntimePageDraftDetail.mockResolvedValue({
       pageId: 'react-page-draft',
@@ -604,8 +608,16 @@ describe('applications App', () => {
     renderHashApp();
 
     expect(await screen.findByTestId('react-page-runtime')).toHaveTextContent('草稿运行');
-    expect(mocks.loadLocodeRuntimePageDraftDetail).toHaveBeenCalledWith('react-page-draft');
-    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith('react-page-draft');
+    expect(mocks.loadLocodeRuntimePageDraftDetail).toHaveBeenCalledWith(
+      'react-page-node',
+      undefined,
+      { applicationId: 'app-from-page' },
+    );
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith(
+      'react-page-node',
+      undefined,
+      { applicationId: 'app-from-page' },
+    );
 
     fireEvent.click(await screen.findByText('父级菜单'));
     fireEvent.click(await screen.findByText('第二页'));
@@ -613,7 +625,11 @@ describe('applications App', () => {
       expect(window.location.hash).toBe('#/app/app-from-page/page/page-2?__locodePreview=draft');
     });
     await waitFor(() => {
-      expect(mocks.loadLocodeRuntimePageDraftDetail).toHaveBeenCalledWith('page-2');
+      expect(mocks.loadLocodeRuntimePageDraftDetail).toHaveBeenCalledWith(
+        'page-2',
+        undefined,
+        expect.any(Object),
+      );
     });
   });
 
@@ -667,7 +683,11 @@ describe('applications App', () => {
       window.location.hash = '#/app/app-from-page/page/source-switch?recordId=7';
     });
     await waitFor(() => {
-      expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('source-switch');
+      expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
+        'source-switch',
+        undefined,
+        expect.any(Object),
+      );
     });
     expect(screen.queryByText('草稿版本')).not.toBeInTheDocument();
 
@@ -783,7 +803,11 @@ describe('applications App', () => {
     expect(screen.queryByText('User')).not.toBeInTheDocument();
     expect(screen.queryByText('父级菜单')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('breadcrumb')).not.toBeInTheDocument();
-    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('mobile-page');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
+      'mobile-page',
+      undefined,
+      expect.any(Object),
+    );
     expect(mocks.loadLocodeRuntimeApplication).not.toHaveBeenCalled();
     await waitFor(() => expect(document.title).toBe('移动运行页'));
     expect(setLocodeBootstrapAuth).toHaveBeenCalledWith({
@@ -818,7 +842,11 @@ describe('applications App', () => {
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('包含子页面');
     await waitFor(() => {
-      expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('child-page');
+      expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
+        'child-page',
+        undefined,
+        expect.any(Object),
+      );
     });
   });
 
@@ -851,7 +879,11 @@ describe('applications App', () => {
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('运行页面');
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-page');
-    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-1');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
+      'page-1',
+      undefined,
+      expect.any(Object),
+    );
     expect(mocks.useLocodeAuth).toHaveBeenCalledWith(
       expect.objectContaining({
         applicationId: 'app-from-page',
@@ -898,7 +930,11 @@ describe('applications App', () => {
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('Hash 运行页面');
     expect(document.querySelector('.admin-sider')).toHaveStyle({ width: '220px' });
-    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-from-hash');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
+      'page-from-hash',
+      undefined,
+      expect.any(Object),
+    );
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-hash');
     expect(mocks.useLocodeAuth).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1285,8 +1321,16 @@ describe('applications App', () => {
     const page = await screen.findByTestId('runtime-page');
     expect(page).toHaveTextContent('详情页面');
     expect(page).toHaveAttribute('data-params', '{"userCode":"wang_xf","id":"row-1"}');
-    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('detail-page');
-    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith('wrong-page');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
+      'detail-page',
+      undefined,
+      expect.any(Object),
+    );
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith(
+      'wrong-page',
+      undefined,
+      expect.any(Object),
+    );
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-hash');
     expect(mocks.loadLocodeRuntimeApplication).not.toHaveBeenCalledWith('wrong-app');
   });
@@ -1319,7 +1363,11 @@ describe('applications App', () => {
     renderApp();
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('Browser Hash 运行页面');
-    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-from-browser-hash');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
+      'page-from-browser-hash',
+      undefined,
+      expect.any(Object),
+    );
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-browser-hash');
     expect(mocks.useLocodeAuth).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1380,7 +1428,11 @@ describe('applications App', () => {
     expect(screen.getByTestId('runtime-page').closest('main')).not.toHaveAttribute(
       'data-runtime-mobile-transition',
     );
-    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-2');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
+      'page-2',
+      undefined,
+      expect.any(Object),
+    );
     expect(await screen.findByText('应用一')).toBeInTheDocument();
   });
 
@@ -1603,7 +1655,11 @@ describe('applications App', () => {
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('入口页面');
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-1');
-    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('entry-page');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
+      'entry-page',
+      undefined,
+      expect.any(Object),
+    );
     await waitFor(() => {
       expect(
         replaceState.mock.calls.some((call) =>
@@ -1636,8 +1692,16 @@ describe('applications App', () => {
     renderApp();
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('URL页面');
-    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('url-page');
-    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith('app-entry-page');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
+      'url-page',
+      undefined,
+      expect.any(Object),
+    );
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith(
+      'app-entry-page',
+      undefined,
+      expect.any(Object),
+    );
     const applicationCallOrder = mocks.loadLocodeRuntimeApplication.mock.invocationCallOrder[0];
     const pageCallOrder = mocks.loadLocodeRuntimePageDetail.mock.invocationCallOrder[0];
     expect(applicationCallOrder).toBeDefined();
@@ -1713,9 +1777,21 @@ describe('applications App', () => {
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('首个菜单页面');
     expect(mocks.locodeRequest).toHaveBeenCalledWith('/sys/auth/modules/app-empty');
-    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('first-child-page');
-    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith('denied-page');
-    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith('sibling-page');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
+      'first-child-page',
+      undefined,
+      expect.any(Object),
+    );
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith(
+      'denied-page',
+      undefined,
+      expect.any(Object),
+    );
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith(
+      'sibling-page',
+      undefined,
+      expect.any(Object),
+    );
     await waitFor(() => {
       expect(
         replaceState.mock.calls.some((call) =>
@@ -1827,7 +1903,11 @@ describe('applications App', () => {
 
     expect(await screen.findByText('页面加载失败')).toBeInTheDocument();
     expect(screen.getByText('页面定义接口异常')).toBeInTheDocument();
-    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('broken-page');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
+      'broken-page',
+      undefined,
+      expect.any(Object),
+    );
   });
 
   it('shows a 404 result when neither applicationId nor pageId is provided', () => {

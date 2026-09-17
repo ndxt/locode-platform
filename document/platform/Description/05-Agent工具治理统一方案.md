@@ -9,14 +9,15 @@
 
 | 能力线 | 位置 | 工具来源 | 传输 |
 | --- | --- | --- | --- |
-| 外部 MCP Server | `locode-mcp`（独立 Node stdio 进程） | `toolDefinitions.ts` 硬编码 **45 个工具常量**（2026-09-01 按 `TOOL_NAME` 常量清点：上下文/技能/id/库表 11/字典 4/文件/测试/工件暂存提交/Gateway/流程/菜单/文件树） | MCP over stdio → HTTP 调 Java 后端 |
+| 外部 MCP Server | `locode-mcp`（独立 Node stdio 进程） | `toolDefinitions.ts` 硬编码 **70 个工具常量**（2026-09-16 全量清点，注意 9 个常量为 `=` 换行多行声明、同 grep 会漏计：库表 14、本体 11、application-map 9、测试 7、字典 4、菜单 4、工件暂存提交 4、文件操作 3、流程 3、swagger 2、技能 2、文件读写 2、上下文/application/id/gateway/文件树各 1；对外名称为短 wire name，仅 5 个保留全名） | MCP over stdio → HTTP 调 Java 后端 |
 | 应用内 Agent Runtime | `locode-bridge` + `core`（浏览器内） | 本地 `RuntimeTool`（`mcp__locode_*` 同名命名），复用 `LOCODE_ARTIFACT_TOOLS` 定义 | 浏览器内直接调用 → HTTP |
 | DDE 工具描述 | `ApiMetaController` / `McpToolBuilder` | 按用户/租户/应用过滤**已发布 DDE API**，动态生成工具描述 | HTTP 端点 `/dde/meta/mcp-tools` |
 
-> 口径提醒：平台工具数量随版本变化（例如 2026-09-01 合并的 MCP 字典能力新增了
-> `dictionary__create` / `dictionary__update`，字典工具从 2 个变为 4 个）。本文的
-> "45 个"仅是清点当日的快照；T1 期制作工具授权登记表时必须以当时代码重新清点，
-> 清点方式：`rg "TOOL_NAME = " locode-www/vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts`。
+> 口径提醒：平台工具数量随版本变化（2026-09-01 清点为 45 个；随后本体模型接入新增
+> `ontology__*` 11 个、application-map 暂存提交链 5 个、`file_operation__*` 3 个、
+> `swagger__*` 2 个等，2026-09-16 清点为 61 个）。本文数字仅是清点当日快照；T1 期
+> 制作工具授权登记表时必须以当时代码重新清点，清点方式：
+> `rg "TOOL_NAME = " locode-www/vendor/claude-lib/packages/locode-mcp/src/toolDefinitions.ts`。
 
 三者关系：前两者共享一套平台操作工具定义（不同运行路径）；第三者是把**业务 API
 本身**变成工具——一个是"平台工具"，一个是"业务工具"，治理粒度不同。

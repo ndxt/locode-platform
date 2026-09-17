@@ -1,5 +1,16 @@
 # Git 仓库目录结构
 
+> **状态（2026-09-16 代码核实）：本文描述的"模块制导出"结构已大部分失效，仅作历史格式参考**。
+> ① `modules/[moduleId]/` per-module 目录（requirement.md、tableDesign.json、apis/、pages/、flows/）
+> 在现行导出中**不写**——`flowContext` 已改为根目录单文件 `flowContexts.json`（按 moduleId 为 key，
+> `ApplicationVersionManagerImpl.java:126,279-281`）；② `ModuleInfo` 的 `requirementDesc`/`tableDesignJson`
+> 大字段已于 2026-09-08 删除（dc593cc9a），后端无代码写 requirement.md；③ 现行 workspace V2 保留根还有
+> workspace.json、artifact-index.json、applicationmap.json、teststats.json、回收站 等本文未列
+> （`application/utils/WorkspaceFilePaths.java` RESERVED_ROOTS）。**现行业务交付结构见
+> [../../process/quick-generation-test/快速生成测试文档.md](../../process/quick-generation-test/快速生成测试文档.md)**
+> （workspace 业务目录 + `*.page.json`/`*.api.json`/`*.menu.json` 命名）。同目录
+> `templates/modules.json`、`templates/tableStore-struct.json` 同属遗留模块格式样例。
+
 ## 概述
 LoCode 平台应用在 Git 仓库中的目录结构设计，用于版本管理、导出导入和备份。
 

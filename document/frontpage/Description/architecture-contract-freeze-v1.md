@@ -3,7 +3,12 @@
 版本：`v1.0.0`  
 冻结日期：`2026-02-20`
 
-本文档对应 `docs/active/architecture-overview.md` 第五节，作为并行开发的契约基线。
+> **状态（2026-09-16）**：冻结使命（MVP-1 并行开发）已完成。七个接口仍然存在且 Source of Truth
+> 路径正确（四个 mock 文件也都在），但接口已增量演进（如 `CompiledNode` 新增 `compiledPropNodes`、
+> `CompiledColumn` 新增 `dynamicConfig`）——"并行期间禁止改动"的时态已结束；后续增量扩展沿用
+> §变更规则 2 的兼容策略，并同步更新 `contracts.ts` 与对应 mock。
+
+本文档对应 [`architecture-overview.md`](./architecture-overview.md) 第五节，作为并行开发的契约基线。
 
 ## Source Of Truth
 
@@ -36,7 +41,7 @@
 ## 变更规则
 
 1. 任何契约变更必须同时更新：
-`docs/active/architecture-contract-freeze-v1.md`、`packages/engine/src/types/contracts.ts`、`docs/archive/history-phase-2-plan.md`（若影响任务依赖）。
+本文档（`document/frontpage/Description/architecture-contract-freeze-v1.md`）、`packages/engine/src/types/contracts.ts`、`document/frontpage/process/archive/history-phase-2-plan.md`（若影响任务依赖）。
 2. 契约变更必须附带兼容策略（例如新增字段默认值、旧字段废弃期）。
 3. 并行阶段内禁止破坏性改动（重命名、删除、语义反转）。
 

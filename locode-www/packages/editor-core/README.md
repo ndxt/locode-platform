@@ -99,3 +99,15 @@ IndexedDB v3 为 Outbox 和冲突提供不含正文的元数据镜像，以及�
 若期间又有修改，`acknowledgeSavedContent` 更新持久化基线并保留新的工作副本和 dirty。
 保存已关闭或已切换的文件不会替换当前编辑器内容。批量领域操作可逐文件调用现有
 `tab.saveFile`，无需激活对应标签页。
+
+## 资源身份边界
+
+`FSNodeMetadata.id` / `FSTreeNode.id` 是节点 ID，供树、路径、标签、会话和文件操作使用。
+可选 `remoteId` 是后端工件 ID，供页面/API/流程读取、运行、发布使用；两者不要求相等。
+`resolveFileIdentity(vfs, projectId, { kind: 'node' | 'resource' | 'legacy', id, fileType?, requireRemote? })`
+统一正反向解析，只读取元数据。在线适配器在缺映射时刷新一次，仍缺失则报错；纯本地
+适配器通过 `capabilities.localRuntimeIdentity: true` 显式允许返回本地身份；未知适配器默认不允许。
+`requireRemote: true` 即使在本地适配器上也必须有工件映射。`requireRuntimeFileId(identity)` 只接受解析器确认的 `runtimeId`；
+仅纯本地适配器可以将节点身份设为运行目标。调用方不能自行用节点 ID 充当未知工件 ID。映射属于当前工作区，
+不建立全局缓存，也不为解析加载文件正文。旧字符串字段使用 `legacy`，歧义和类型错误必须拒绝。
+资源入口测试必须包含 `nodeId !== remoteId`，并覆盖同值兼容、跨工作区和迟到响应。

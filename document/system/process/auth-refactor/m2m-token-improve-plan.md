@@ -3,7 +3,7 @@
 > 本文回应 [`todolist.md`](./todolist.md) 中"m2m-token 设计反省"的三个疑问，结论以当前代码与
 > [`auth-refactor-design.md`](./auth-refactor-design.md)（P7 已落地）为准。写作日期 2026-08-13。
 >
-> 关联文档：[`m2m-token.md`](./m2m-token.md)（有效期与换发）、
+> 关联文档：[`m2m-token.md`](../../Description/m2m-token.md)（有效期与换发）、
 > [`auth-framework-analysis.md`](./auth-framework-analysis.md)（自研框架 vs Spring Security）。
 
 ---
@@ -199,7 +199,7 @@ M2M 是高频、无浏览器、跨系统调用，每一行都指向"必须无状
 
 ### P0 — 文档与实现不一致 ✅ 已修复（2026-08-13）
 
-~~[`m2m-token.md`](./m2m-token.md) 与 [`auth-refactor-design.md`](./auth-refactor-design.md) 都把 token 端点写成 `/sys/auth/oauth/token`，但实际代码是 `/sys/m2m/token`。~~
+~~[`m2m-token.md`](../../Description/m2m-token.md) 与 [`auth-refactor-design.md`](./auth-refactor-design.md) 都把 token 端点写成 `/sys/auth/oauth/token`，但实际代码是 `/sys/m2m/token`。~~
 
 **已修复**：所有文档中的 `/sys/auth/oauth/token` 已统一为实际端点 `/sys/m2m/token`，覆盖 `m2m-token.md`、`auth-refactor-design.md`（5.2/5.3/5.4 节）、`auth-refactor-final-report.md`、`auth-refactor-roadmap.md`；Java 代码侧（含测试）的路径不一致已同步修正。`RateLimitFilter` 代码中本就是 `/sys/m2m/token`，M2M token 端点限流正常生效。
 

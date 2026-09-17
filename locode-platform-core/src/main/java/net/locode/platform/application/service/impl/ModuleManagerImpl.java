@@ -8,13 +8,16 @@ import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
+import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.dde.po.RolePower;
-import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.page.po.PageDraft;
+import net.locode.platform.page.po.PageDefine;
+import net.locode.platform.page.service.PageDefineManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -39,6 +42,9 @@ public class ModuleManagerImpl implements ModuleManager {
     @Autowired
     private RolePowerDao rolePowerDao;
 
+    @Autowired
+    private PageDefineManager pageDefineManager;
+
     @Override
     public ModuleInfo createModule(ModuleInfo moduleInfo, UserInfo currentUser) {
         if (StringUtils.isBlank(moduleInfo.getApplicationId())) {
@@ -50,6 +56,7 @@ public class ModuleManagerImpl implements ModuleManager {
                 || StringUtils.equals(moduleInfo.getModuleId(), moduleInfo.getApplicationId() + "_flow")) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能创建内部模块；通用模块由应用初始化创建");
         }
+        moduleInfo.setPageCode(validatePageBinding(moduleInfo.getApplicationId(), moduleInfo.getPageCode()));
         Date now = DatetimeOpt.currentUtilDate();
         moduleInfo.setCreator(currentUser.getUserCode());
         moduleInfo.setCreateTime(now);
@@ -92,10 +99,11 @@ public class ModuleManagerImpl implements ModuleManager {
                     || "A".equals(moduleInfo.getModuleType()))) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不能修改通用模块类型或创建应用入口模块");
         }
+        String pageCode = validatePageBinding(dbModuleInfo.getApplicationId(), moduleInfo.getPageCode());
         dbModuleInfo.setPreModuleId(moduleInfo.getPreModuleId());
         dbModuleInfo.setModuleName(moduleInfo.getModuleName());
         dbModuleInfo.setModuleType(moduleInfo.getModuleType());
-        dbModuleInfo.setPageCode(moduleInfo.getPageCode());
+        dbModuleInfo.setPageCode(pageCode);
         dbModuleInfo.setIsInToolbar(moduleInfo.getIsInToolbar());
         dbModuleInfo.setOrderInd(moduleInfo.getOrderInd());
         dbModuleInfo.setIconUri(moduleInfo.getIconUri());
@@ -107,6 +115,28 @@ public class ModuleManagerImpl implements ModuleManager {
         moduleInfoDao.updateModuleInfo(dbModuleInfo);
     }
 
+
+    /** Menu pageCode is an artifact ID, never a workspace node ID or a path. */
+    private String validatePageBinding(String applicationId, String pageCode) {
+        String id = StringUtils.trimToNull(pageCode);
+        if (id == null) {
+            return null;
+        }
+        PageDraft draft = pageDefineManager.getPageDraft(id);
+        if (draft != null) {
+            if (StringUtils.equals(applicationId, draft.getApplicationId()) && !Boolean.TRUE.equals(draft.isDeleted())) {
+                return id;
+            }
+        } else {
+            PageDefine published = pageDefineManager.getPageDefine(id);
+            if (published != null && StringUtils.equals(applicationId, published.getApplicationId())
+                    && !Boolean.TRUE.equals(published.isDeleted())) {
+                return id;
+            }
+        }
+        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+            I18nSupport.getMessage("error.module.invalid_page_binding"));
+    }
 
     @Override
     public List<ModuleInfo> listModulesByApp(String applicationId, boolean onlyInToolbar) {

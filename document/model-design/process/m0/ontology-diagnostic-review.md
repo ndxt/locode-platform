@@ -268,6 +268,6 @@
 - `OntologyPilotSourceTest,OntologyCloseoutTest`：8 tests，0 failures/errors/skipped。
 - 原始草稿、保存响应与前后完整诊断备份位于 `locode-platform-core/target/ontology-triage-1789047233990/`；target 会被 clean 删除，长期留存时需自行归档。审阅 JSON 记录备份 SHA-256。
 - 全量 454 条原始诊断均已按 code/path 与清单对账；这表示完成审阅分流，不代表全部解决。
-- VPN 中断曾阻塞 Redis 会话保存；恢复后旧 MySQL 连接仍慢，确认 revision 3 保存成功后重启测试后端，再完成读回和校验。启动与测试命令见 [测试环境信息](../../platform/测试环境信息.md)。
+- VPN 中断曾阻塞 Redis 会话保存；恢复后旧 MySQL 连接仍慢，确认 revision 3 保存成功后重启测试后端，再完成读回和校验。启动与测试命令见 [测试环境信息](../../../platform/Description/测试环境信息.md)。
 
 最终复用脚本完整实跑通过：真实登录 HTTP 200/code=0、匿名访问 HTTP 401、草稿 revision=3、校验 451 条；MCP 初始化及工具列表成功，ontology_validate / ontology_summary 均 isError=false，脚本 passed=true、退出码 0。现有已发布版本仍为 2。

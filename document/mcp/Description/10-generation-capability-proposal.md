@@ -1,5 +1,12 @@
 # MCP 生成能力提升方案
 
+> **状态（2026-09-16 核实）：未实施**——三条主线（后端元数据查询接口 / 定义级校验接口 / MCP meta 工具族）在后端均无对应物
+> （`/dde/meta/operations`、`/dde/draft/validate`、`/flow/define/validate`、`mcp__locode_meta__*` 等全部不存在，
+> `checkFlowDef` 仍为 private、`validateRolesExp/validateUnitsExp` 仍未暴露 REST）。已落地的**相邻**事实：
+> ①后端 `/dde/meta/mcp-tools*` 承接了"机器可读真相源"的工具描述维度（DDE API 侧，见
+> `document/dde/Description/doc-mcp/`）；②技能规范分发改由 `@locode2/skills` npm 包承担。文中"64 个算子"等
+> 基线数字需重新清点（接口名已变为 `BizOptFlowExecutor extends BizOptFlow`）。本文作为设计参考保留。
+
 > 目标：让 AI agent 更好地生成 **API 编排服务（Gateway/OptFlow）**、**数据库表结构（ER/元数据）**、**工作流流程图**，以及其中的细节——JSON 格式转换、表达式生成、流程任务分配（权限表达式与权限引擎）等。
 >
 > 本方案基于对后端 Java 代码、`document/ai-prompt` 规范、`locode-www/skills` 技能库、`locode-www/packages/schema/contracts/gateway` 契约、以及 MCP 服务（`locode-mcp` + `locode-bridge`）的联合分析。
@@ -8,11 +15,11 @@
 
 ## 文档索引
 
-- [README.md](./README.md) —— MCP 现状分析（基线）
-- [01-architecture.md](./01-architecture.md) / [02-components.md](./02-components.md) / [03-improvements.md](./03-improvements.md) —— MCP 现状的架构、组成、工程改进
+- [README.md](../README.md) —— MCP 现状分析（基线）
+- [01-architecture.md](./01-architecture.md) / [02-components.md](./02-components.md) / [03-improvements.md](../process/03-improvements.md) —— MCP 现状的架构、组成、工程改进
 - **[10-generation-capability-proposal.md](./10-generation-capability-proposal.md)** —— 本方案：生成能力提升的总体设计（本文件）
 - **[11-knowledge-architecture.md](./11-knowledge-architecture.md)** —— AI 知识供给的三层架构现状与差距
-- **[12-execution-plan.md](./12-execution-plan.md)** —— 分阶段执行计划与任务清单
+- **[12-execution-plan.md](../process/12-execution-plan.md)** —— 分阶段执行计划与任务清单
 
 ---
 
@@ -81,4 +88,4 @@
 - SKILL.md 中相当一部分 `Hard Rules` 可下沉为接口契约/校验，缩短提示词、降低 token、提升稳定性。
 - 后端成为单一真相源，前端契约、技能库 references、MCP 工具三者自动对齐。
 
-> 详细的知识架构现状见 [11-knowledge-architecture.md](./11-knowledge-architecture.md)，分阶段任务见 [12-execution-plan.md](./12-execution-plan.md)。
+> 详细的知识架构现状见 [11-knowledge-architecture.md](./11-knowledge-architecture.md)，分阶段任务见 [12-execution-plan.md](../process/12-execution-plan.md)。

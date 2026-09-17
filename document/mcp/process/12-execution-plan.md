@@ -1,6 +1,11 @@
 # 12 · 执行计划
 
-> 配合 [10-生成能力提升方案](./10-generation-capability-proposal.md) 与 [11-知识架构现状](./11-knowledge-architecture.md)。
+> **状态（2026-09-16 核实）：未实施**——P0–P5 全部任务未启动（checkbox 均未勾选，后端无对应端点落地）。
+> 文末**附录中的规范（`__type__` 信封语法、JSONTransformer 模板规则、assignment 参数规范、OperationSpec
+> 建议枚举）与当前代码无冲突，独立于实施状态、长期有效**，仍值得参考；P5.1 引用的
+> `POST /dde/run/testFormula` 仍存在。
+
+> 配合 [10-生成能力提升方案](../Description/10-generation-capability-proposal.md) 与 [11-知识架构现状](../Description/11-knowledge-architecture.md)。
 >
 > 原则：**只读/校验接口优先，不动运行时执行路径；后端做真相源，MCP 与技能库做消费；每阶段可独立交付、独立验证收益。**
 >

@@ -152,12 +152,13 @@ export function Model(props: ModelProps): ReactElement | null {
       : parentChain.length >= MAX_MODEL_DEPTH + 1
         ? `页面模块嵌套超过 ${MAX_MODEL_DEPTH} 层: ${fileId}`
         : undefined;
-  const modelFileChain = useMemo(
-    () => (fileId ? [...parentChain, fileId] : parentChain),
-    [parentChain, fileId],
-  );
   const [loadedFileId, setLoadedFileId] = useState<string>();
   const [schema, setSchema] = useState<PageSchema | null>(null);
+  const canonicalFileId = loadedFileId === fileId ? schema?.id || fileId : fileId;
+  const modelFileChain = useMemo(
+    () => (canonicalFileId ? [...parentChain, canonicalFileId] : parentChain),
+    [parentChain, canonicalFileId],
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
@@ -200,6 +201,9 @@ export function Model(props: ModelProps): ReactElement | null {
     fileLoader(fileId)
       .then((s) => {
         if (isMounted) {
+          if (parentChain.includes(s.id || fileId)) {
+            throw new Error(`页面模块循环引用: ${[...parentChain, s.id || fileId].join(' → ')}`);
+          }
           setLoadedFileId(fileId);
           setSchema(s);
           setError(null);
@@ -225,8 +229,12 @@ export function Model(props: ModelProps): ReactElement | null {
     return designMode ? wrapInShell(createDesignPlaceholder()) : null;
   }
 
-  if (referenceError) {
-    return wrapInShell(createDesignPlaceholder(referenceError));
+  const resolvedReferenceError =
+    canonicalFileId && parentChain.includes(canonicalFileId)
+      ? `页面模块循环引用: ${[...parentChain, canonicalFileId].join(' → ')}`
+      : referenceError;
+  if (resolvedReferenceError) {
+    return wrapInShell(createDesignPlaceholder(resolvedReferenceError));
   }
 
   if (loading || (schema && loadedFileId !== fileId)) {

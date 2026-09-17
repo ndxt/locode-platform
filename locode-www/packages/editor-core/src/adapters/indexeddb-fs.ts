@@ -467,7 +467,7 @@ function removeLegacyFiles(): void {
 export class IndexedDBFileSystemAdapter
   implements VirtualFileSystemAdapter, WorkspaceSyncPersistenceCapability
 {
-  readonly capabilities = { atomicCreateDirectoryCas: true } as const;
+  readonly capabilities = { atomicCreateDirectoryCas: true, localRuntimeIdentity: true } as const;
 
   private readonly dbCache = new Map<string, Promise<IDBDatabase>>();
 

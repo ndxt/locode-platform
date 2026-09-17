@@ -3,11 +3,8 @@ package net.locode.platform.ontology.utils;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.ontology.validation.OntologyDiagnostic;
-import java.util.Date;
-import java.util.List;
-import java.util.Map;
-import java.util.TreeMap;
-import java.util.ArrayList;
+
+import java.util.*;
 
 /** Publication-only checks; draft diagnostics remain useful before human review. */
 public final class OntologyPublication {

@@ -148,6 +148,61 @@ function createBranchDocument(): GatewayDocumentSchema {
 }
 
 describe('backend-flow', () => {
+  it.each(['runtime', 'stored', 'legacy'])(
+    'preserves API contracts through %s hydration and shell save',
+    (format) => {
+      const document = createBranchDocument();
+      const extProps = {
+        params: [
+          {
+            paramName: 'lines',
+            paramIn: 'body',
+            type: 'array',
+            items: {
+              type: 'object',
+              properties: { quantity: { type: 'number', minimum: 0.01 } },
+            },
+          },
+        ],
+        responses: [
+          {
+            statusCode: '200',
+            schema: { type: 'object', properties: { requestId: { type: 'string' } } },
+          },
+        ],
+        'x-agent': { execution: { effect: 'write', idempotent: false } },
+        futureExtension: { enabled: true },
+      };
+      const draft = {
+        optApiId: document.id,
+        extProps,
+        dataOptDescJson: format === 'legacy' ? document : gatewayDocumentToBackendFlow(document),
+        ...(format === 'stored' ? { schemaProps: buildGatewaySchemaProps(document) } : {}),
+      };
+      const hydrated = backendDraftToGatewayDocument(draft);
+      expect(hydrated.extProps).toEqual(extProps);
+      expect(hydrated.extProps).not.toBe(extProps);
+      // The shell does not supply the original draft as the second argument.
+      hydrated.params = { lines: [] };
+      const saved = buildGatewayExtProps(hydrated, {});
+      expect(saved).toEqual(extProps);
+      const reopened = backendDraftToGatewayDocument({
+        ...draft,
+        extProps: saved,
+        schemaProps: buildGatewaySchemaProps(hydrated),
+      });
+      expect(buildGatewayExtProps(reopened, {})).toEqual(extProps);
+    },
+  );
+
+  it('lets JSON document edits replace response contracts while retaining unrelated metadata', () => {
+    const document = createBranchDocument();
+    document.extProps = { responses: [], 'x-agent': { execution: { effect: 'read' } } };
+    expect(
+      buildGatewayExtProps(document, { responses: [{ statusCode: '200' }], custom: true }),
+    ).toMatchObject({ responses: [], custom: true, 'x-agent': { execution: { effect: 'read' } } });
+  });
+
   it('round-trips all four stage2 job orchestration kinds with explicit backend types', () => {
     const document: GatewayDocumentSchema = {
       id: 'api-job-orchestration',

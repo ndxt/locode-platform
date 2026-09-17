@@ -3,7 +3,10 @@ import type { LocodeGatewayRunInput, LocodeGatewayRunResult } from './types.js';
 import { isRecord, normalizeString } from './utils.js';
 
 export class LocodeGatewayRuntimeService {
-  constructor(private readonly client: LocodeBackendClient) {}
+  constructor(
+    private readonly client: LocodeBackendClient,
+    private readonly applicationId?: string,
+  ) {}
 
   async run(input: LocodeGatewayRunInput): Promise<LocodeGatewayRunResult> {
     const fileId = normalizeString(input.fileId);
@@ -17,6 +20,9 @@ export class LocodeGatewayRuntimeService {
     const startedAt = Date.now();
     const requestOptions = {
       method,
+      ...(this.applicationId
+        ? { resourceScope: { applicationId: this.applicationId, kind: 'resource' as const } }
+        : {}),
       ...(isRecord(input.query) ? { query: input.query } : {}),
       ...(method !== 'GET' && method !== 'DELETE' && input.body !== undefined
         ? { body: input.body }

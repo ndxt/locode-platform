@@ -1,6 +1,6 @@
 # Resource 模块元数据反向工程（syncDb）优化改进方案
 
-> 状态：**待确认**。本文档为分析与改进计划，**尚未执行任何代码改动**。请审阅后确认方案，确认后再实施。
+> 状态：**部分执行**。第一阶段（修 P0-1/P1-1 bug + tableId 确定性生成，2026-06-22）已落地并编译通过，见第八节执行进度；分布式锁、唯一索引（DBA 侧）及 P2 清理项未执行。
 > 涉及代码：`locode-platform-core/src/main/java/net/locode/platform/resource/`
 > 核心方法：`MetaDataManagerImpl.syncDb()`（`MetaDataManagerImpl.java:78-106`）
 > 创建日期：2026-06-22

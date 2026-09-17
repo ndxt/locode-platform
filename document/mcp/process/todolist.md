@@ -1,5 +1,10 @@
 # MCP 服务提升方案
 
+> **状态（2026-09-16）**：本任务已完成——2026-06-29 产出 10/11/12 三份方案文档（见 `../Description/` 与本目录）。
+> 文中路径 `document/ai-prompt/*` 已于 2026-09-14 迁移（prompt → `document/shenbi/Description/prompt/`）；
+> 补充材料所引 `FlowEngineImpl.java` 已删除（工作流引擎能力归位，见
+> `document/workflow/Description/workflow-engine-overview.md` §3.1）。
+
 ## 目标
 更好的生成 API编排服务、数据库表结构、工作流流程图； 有很多细节比如：json格式转换、表达式生成、流程引擎中的任务分配（权限表达式和权限引擎）等等；它们相关的规范在 document\ai-prompt\prompt 目录和 locode-www\packages\schema\contracts\gateway\fixtures\nodeCallParams 中
 

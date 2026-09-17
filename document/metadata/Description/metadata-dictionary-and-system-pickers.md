@@ -191,11 +191,11 @@ stdio MCP 通过当前 MCP 会话的 `skill_read` 证明 Skill 就绪；内置 b
 - stdio MCP 服务、工具 schema、Swagger 推导：
   `vendor/claude-lib/packages/locode-mcp`。
 - 内置 Agent 工具桥：`vendor/claude-lib/packages/locode-bridge`。
-- Agent 指令唯一真源：`skills/locode`、`skills/locode-db`、`skills/locode-api`、
-  `skills/locode-page`。
-- 通用表达式说明：`document/ai-prompt/prompt/funcDesc.md`。
-- 发行镜像：`packages/locode-skills` 从根 `skills/` 构建，`packages/locode-mcp` 精确依赖对应
-  Skill 版本；不要手工维护另一套 Skill 内容。
+- Agent 指令唯一真源：`locode-www/skills/` 下的 `locode`、`locode-db`、`locode-api`、
+  `locode-page`。
+- 通用表达式说明：`document/shenbi/Description/prompt/funcDesc.md`。
+- 发行镜像：`packages/locode-skills` 从 `locode-www/skills/` 构建，`packages/locode-mcp` 精确依赖对应
+  Skill 版本（当前 `workspace:1.3.0`）；不要手工维护另一套 Skill 内容。
 
 ## 8. 更新顺序与规划
 
@@ -205,7 +205,7 @@ stdio MCP 通过当前 MCP 会话的 `skill_read` 证明 Skill 就绪；内置 b
 2. `packages/schema` 类型和组件契约；确认请求/响应字段边界。
 3. 前端配置界面与运行时组件。
 4. MCP 输入白名单、预览/确认写、回读恢复、Swagger 推导与工具测试。
-5. 根 `skills/` 的 DB → API → Page 路由、生成器、验证器及联合用例。
+5. `locode-www/skills/` 的 DB → API → Page 路由、生成器、验证器及联合用例。
 6. 跨栈文档、表达式文档、包 README 和 release notes。
 7. 同步发行版本与精确依赖，最后执行目标测试和包内容校验。
 
@@ -220,5 +220,6 @@ stdio MCP 通过当前 MCP 会话的 `skill_read` 证明 Skill 就绪；内置 b
 - MCP：完整工具名、preview 无 PUT、确认写 Skill/权限 gate、多字段合并、null diff、字典租户
   校验、部分失败回读、成功后工作区刷新。
 - Swagger：simple/type2/type3 Desc、显式 displayPropertyName、JSON 映射键、响应只读、请求排除。
-- 发行结果：`@locode2/skills@1.1.0`、`@locode2/mcp@1.5.0` 已于 2026-08-31 发布，后者
-  精确依赖前者；两个包的 npm `latest` 与 `next` 均已更新。
+- 发行结果：`@locode2/skills`、`@locode2/mcp` 已发布 npm，后者精确依赖前者
+  （2026-08-31 首发 1.1.0 / 1.5.0，当前 1.3.0 / 1.7.0）；两个包的 npm `latest` 与 `next`
+  均已更新。

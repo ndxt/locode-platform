@@ -47,7 +47,7 @@ public class TenantUserDirectoryController extends BaseController {
     @PostMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "directory.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
-    public void createDirectory(@RequestBody TenantUserDirectory directory, HttpServletRequest request) {
+    public TenantUserDirectory createDirectory(@RequestBody TenantUserDirectory directory, HttpServletRequest request) {
         if (StringUtils.isBlank(directory.getTopUnit())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.611.topunit_required"));
@@ -56,6 +56,7 @@ public class TenantUserDirectoryController extends BaseController {
         directory.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         directory.setLastUpdator(currentUser.getUserCode());
         tenantUserDirectoryManager.saveTenantUserDirectory(directory);
+        return directory;
     }
 
     @Operation(summary = "删除租户用户目录")

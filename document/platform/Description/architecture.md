@@ -7,16 +7,16 @@
 > 范围：Java 后端、`locode-www` 现代前端、表结构 / 页面 / API / 工作流四类设计工件，以及 `document/mcp` 已分析的 AI 与 MCP 能力。本文描述**已经存在的实现**，不把目标方案当作现状。未覆盖的细节将在后续专题中细化。
 >
 > 版本说明：第一版为 2026-07 基线。第二版（2026-09-01）在第一版基础上收编了三块已完成工作的
-> 事实：DDE 数据范围权限（`document/dde/data-scope-power`，第一/二阶段已实施）、数据集成（调度）
-> 与数据治理底座（`document/dde/DataMiddlePlatform`，阶段 0–4 已实施）、工作流引擎审批业务加强
+> 事实：DDE 数据范围权限（`document/dde/process/data-scope-power`，第一/二阶段已实施）、数据集成（调度）
+> 与数据治理底座（`document/dde/process/DataMiddlePlatform`，阶段 0–4 已实施）、工作流引擎审批业务加强
 > 与可靠性专项（`document/workflow`，2026-08 已实施）。计划中的本体论与最佳实践仍不计入现状。
 >
 > 位置说明：本文于 2026-09-01 从 `document/ai-prompt/model-design/` 迁移至 `document/platform/`
-> （平台能力文档目录，见 [README.md](./README.md)）；全仓引用已同步更新。
+> （平台能力文档目录，见 [README.md](../README.md)）；全仓引用已同步更新。
 
 ## 1. 一句话定位
 
-Locode 是一个以租户、应用和模块作为业务边界，把数据资源、页面、可执行 API、工作流等工件以可编辑描述保存，并由运行时引擎执行的低代码平台。现代前端提供统一编辑器与多种领域插件；后端提供元数据、DDE、工作流等领域服务；AI 能力目前以工件上下文、MCP 工具和浏览器内 Agent Runtime 的方式接入这些已有能力。
+Locode 是一个以租户、应用和模块作为业务边界，把数据资源、页面、可执行 API、工作流等工件以可编辑描述保存，并由运行时引擎执行的低代码平台。现代前端提供统一编辑器与多种领域插件；后端提供元数据、DDE、工作流等领域服务。设计期 AI 通过工件上下文、MCP 工具和浏览器 Agent Runtime 接入；应用业务助手复用 AgentBubble 和 Node 编排，Java 保持业务执行权威，两者权限场景分开。
 
 平台的核心不是单一的“页面生成器”，而是下列链路：
 
@@ -184,7 +184,7 @@ DDE API 除同步调用外，已具备面向数据集成的长时作业执行模
 
 DDE 数据权限在原有 RolePower（操作权限）之上补齐了行级数据范围：
 
-- 配置载体：`OptDataScope`（数据范围定义，含 FILTER_CONDITION 表达式与机构表达式 DSL）+ API 绑定的 `OPT_SCOPE_CODES`，权威存储格式规范见 `document/dde/data-scope-power/08-data-scope-config-spec.md`；
+- 配置载体：`OptDataScope`（数据范围定义，含 FILTER_CONDITION 表达式与机构表达式 DSL）+ API 绑定的 `OPT_SCOPE_CODES`，权威存储格式规范见 `document/dde/process/data-scope-power/08-data-scope-config-spec.md`；
 - 产品语义：**按需启用**——API/目标完全未配置时放开访问，已配置但无效时失败关闭（fail-close）拒绝；主体覆盖用户、匿名、API Client、定时任务；
 - 执行机制：元数据驱动算子（query/update）由平台全自动注入过滤；参数驱动 SQL 经 `centit-database` 的 `ParamsDrivenSQL` strict API 按 `{required ...}` 锚点注入并报告锚点覆盖；写保护区分旧行（update/delete 校验数据库旧行）与新行（insert/merge 校验新行）；GET 缓存禁用；
 - 设计期保障：`DataScopeExpressionValidator` 保存时编译校验（错误消息国际化），permission 插件提供"全部数据 / 指定数据范围 / 不启用"三态授权界面与本人/本机构/本机构及下级/仅下级四预设模板；
@@ -192,7 +192,7 @@ DDE 数据权限在原有 RolePower（操作权限）之上补齐了行级数据
 
 #### 5.3.3 数据集成与治理底座（数据中台工具路线，2026-08 阶段 0–4 完成）
 
-平台对"数据中台"类需求的路线是**做研发数据中台的工具底座，不内置数据中台业务**（详见 `document/dde/DataMiddlePlatform/阶段3-4集成能力总结报告.md`）：
+平台对"数据中台"类需求的路线是**做研发数据中台的工具底座，不内置数据中台业务**（详见 `document/dde/process/DataMiddlePlatform/阶段3-4集成能力总结报告.md`）：
 
 ```text
 L0 作业运行模型（JobRun + timed-task-agent 执行器）   → 已落地（生产迁移/部署验收为条件项）
@@ -200,11 +200,11 @@ L2 执行算子（既有 90 算子 + 组合模板）                → 已落�
 L3 管理外壳（数据源管理、监控看板、血缘图等页面）      → 由被研发项目用页面编辑器 + DDE CRUD 自建
 ```
 
-已交付的组合模板（`document/BestPractice`，形态为"既有算子 + 项目库表 + flow JSON"，不是新算子）：阶段 1 集成模板（`full-table-sync` 页批全量、`watermark-increment` 水位增量 CAS、`ddl-sync` 探查-差异-受控 DDL），阶段 3-4 治理组合模板（元数据扫描-发布、SQL 表级血缘采集、递归血缘/影响查询、有界质量作业），阶段 5 流程业务集成（业务侧统一待办表 `biz_flow_task` 与操作流水表）。每条模板带验收矩阵与真实库测试证据。**明确不具备且为非目标**：日志级 CDC（binlog/日志位点）、指标体系/资产目录/主数据（阶段 5，用户决定不实施）；API 图血缘与字段级血缘为条件阻塞项。
+已交付的组合模板（`document/dde/BestPractice`，形态为"既有算子 + 项目库表 + flow JSON"，不是新算子）：阶段 1 集成模板（`full-table-sync` 页批全量、`watermark-increment` 水位增量 CAS、`ddl-sync` 探查-差异-受控 DDL），阶段 3-4 治理组合模板（元数据扫描-发布、SQL 表级血缘采集、递归血缘/影响查询、有界质量作业），阶段 5 流程业务集成（业务侧统一待办表 `biz_flow_task` 与操作流水表）。每条模板带验收矩阵与真实库测试证据。**明确不具备且为非目标**：日志级 CDC（binlog/日志位点）、指标体系/资产目录/主数据（阶段 5，用户决定不实施）；API 图血缘与字段级血缘为条件阻塞项。
 
 ### 5.4 工作流引擎
 
-> 权威背景材料为 `document/workflow/workflow-engine-overview.md`（2026-08，已收编
+> 权威背景材料为 `document/workflow/Description/workflow-engine-overview.md`（2026-08，已收编
 > `document/ai-prompt/workflow/` 历史文档并与代码逐项核对）；此处只保留架构视角摘要。
 
 工作流域分离定义、实例、节点实例、事件、变量、阶段、组织角色、任务和委托等 16 张持久表。`FlowInfo` 维护流程图、节点和迁移；`FlowInstance` 记录运行版本、发起人、租户 / 应用 / 模块、状态和计时信息；26 个领域服务按引擎核心、定义、生命周期、任务、查询/统计/视图、支撑六组拆分。与 DDE 引擎双向互调是核心特征：DDE 编排通过 11 个工作流组件驱动流程（统一经 `WorkflowDdeTenantGuard` 租户防护），流程自动节点经 `CallDdeApi` 回调 DDE API。
@@ -243,17 +243,22 @@ editor-ui + editor-plugins/* + engine ──> apps/locode-shell 与 apps/preview
 
 `apps/locode-shell` 是后端同步的正式宿主，`apps/preview` 是预览与集成宿主。二者通过 API 客户端访问 Java 后端，并由 shell 的 VFS / draft-link 机制维护本地文件与远端草稿 ID 的对应关系。
 
-## 7. AI、Agent 与 MCP：当前是三条能力线
+## 7. AI、Agent 与 MCP：设计期与业务运行期
 
-`document/mcp` 的既有分析表明，当前 AI 相关实现不应被理解为单一“内置 Agent 服务”。至少存在以下三条已实现链路：
+`document/mcp` 的既有分析表明，当前 AI 相关实现不应被理解为单一“内置 Agent 服务”。当前链路如下；业务助手动态目录改造的目标与现状分别说明：
 
 | 能力线 | 位置 | 作用与边界 |
 | --- | --- | --- |
 | DDE 的 MCP 工具描述 | `ApiMetaController`、`ApiMetaDataServiceImpl`、`McpToolBuilder` | `/dde/meta/mcp-tools` 按用户、租户、应用等过滤已发布 DDE API，并生成工具描述。这是“把平台业务 API 变成可发现工具”的后端能力；该控制器本身不是 MCP stdio Server。 |
 | 外部 CLI MCP Server | `locode-www/vendor/claude-lib/packages/locode-mcp` | 独立 Node 进程，通过 MCP over stdio 面向 Codex、Claude Code、OpenCode 等客户端；工具处理器以 HTTP 调用 Java 后端，支持工件读取、校验、暂存、提交、数据库、流程、菜单等能力。Shell 负责生成配置和展示连接状态，不代理模型工具流量。 |
-| 应用内 Agent Runtime | `locode-bridge`、`core`、web API | 浏览器内 Runtime 把编辑器命令和部分后端能力封装为本地 `RuntimeTool`，可请求用户权限后执行；资源 / skill 还通过 MCP 风格的 facade 暴露。它采用 MCP 命名和语义，但不等价于对外 stdio MCP 传输。 |
+| 设计期浏览器 Agent Runtime | `locode-bridge`、`core`、web API | 浏览器内 Runtime 把编辑器命令和部分后端能力封装为本地 `RuntimeTool`，可请求用户权限后执行；资源 / skill 还通过 MCP 风格的 facade 暴露。它采用 MCP 命名和语义，但不等价于对外 stdio MCP 传输。 |
+| 应用业务助手 | `apps/applications` 的 AgentBubble、web-api Node Runtime、Java DDE | P0 已验证身份、授权目录和只读调用。P1 将从固定工具集迁到用户动态 API/页面目录；目录缓存在应用浏览器，Node 只保留本轮已验证候选，正式执行再次鉴权。 |
 
-三者共同使用的关键资产是：应用 / 模块 / 工件的结构化上下文、数据库元数据、DDE API 的参数与返回描述、工作流运行态，以及明确区分只读、暂存、校验、提交和真实写入的工具语义。外部 MCP 与应用内 Runtime 的连接状态可在状态端点汇聚，但其工具调用路径不同。
+这些链路共同使用的关键资产是：应用 / 模块 / 工件的结构化上下文、数据库元数据、DDE API 的参数与返回描述、工作流运行态，以及明确区分只读、暂存、校验、提交和真实写入的工具语义。外部 MCP 与设计期 Runtime 的连接状态可在状态端点汇聚，但其工具调用路径不同。
+
+应用业务助手随应用开发和发布，不提供预制助手工具集选择或独立工具集维护接口，不把业务能力目录保存在 IDE 项目文件或服务端目录缓存中。浏览器缓存是当前授权资源的可重建视图，不改变 Node 编排和 Java 鉴权职责；应用政策与组件配置仍随现有应用/页面资源管理。长期规则见[业务助手总体设计](../../im/Description/application-business-assistant.md)，迁移顺序及尚未实现项见[执行计划](../../im/process/optAgent/execution-plan.md)。
+
+应用业务 API 发现直接复用 `ApiMetaController` 的 `/dde/meta/mcp-tools` 列表与单接口描述。页面候选按当前菜单和本人待办筛选；`/page/info/definition/{pageId}` 保持匿名访问以支持公开业务，页面内 API 另行鉴权；一次性页面 `/page/onetime` 沿用登录与生成者校验。接入助手不统一收紧这些不同用途的后台入口，必要的控制变更先提出冲突由用户修改。
 
 本次盘点未把 Maven 中的 AI 相关依赖视作“已完成的后端 LLM 编排”：在所分析的生产 Java 代码中，已经确认的是 DDE 工具描述生成，未将依赖声明本身作为模型调用或多 Agent 调度的证据。
 
@@ -284,11 +289,11 @@ editor-ui + editor-plugins/* + engine ──> apps/locode-shell 与 apps/preview
 | 页面 | `page/po/PageDraft.java`、`PageDefine.java`、`page/service/impl/PageDefineManagerImpl.java` |
 | DDE | `dde/po/OptApiDraft.java`、`OptApiInfo.java`、`dde/engine/impl/RunOptApiImpl.java`、`BizOptFlowImpl.java` |
 | 作业调度（JobRun） | `dde/po/JobRun.java`、`dde/engine/bizopt/hub/`、`dde/controller/JobController.java`、`locode-timed-task-agent/.../JobRunPoller.java`、`JobExecutor.java` |
-| 数据范围权限 | `dde/po/OptDataScope.java`、`dde/service/impl/DataScopePowerManagerImpl.java`、`DataScopeExpressionValidator.java`、`document/dde/data-scope-power/08-data-scope-config-spec.md` |
-| 数据集成与治理底座 | `document/dde/DataMiddlePlatform/阶段3-4集成能力总结报告.md`、`document/BestPractice/阶段1-集成模板`、`阶段3-4治理组合模板`、`阶段5-流程业务集成` |
-| 工作流 | `workflow/po/FlowInfo.java`、`FlowInstance.java`、`workflow/service/impl/*`、权威背景 `document/workflow/workflow-engine-overview.md`、审批模式 `workflow/service/impl/FlowApproveServiceImpl.java`、`workflow/service/utils/ApproveSupport.java`、`PageBindingSupport.java` |
+| 数据范围权限 | `dde/po/OptDataScope.java`、`dde/service/impl/DataScopePowerManagerImpl.java`、`DataScopeExpressionValidator.java`、`document/dde/process/data-scope-power/08-data-scope-config-spec.md` |
+| 数据集成与治理底座 | `document/dde/process/DataMiddlePlatform/阶段3-4集成能力总结报告.md`、`document/dde/BestPractice/阶段1-集成模板`、`阶段3-4治理组合模板`、`阶段5-流程业务集成` |
+| 工作流 | `workflow/po/FlowInfo.java`、`FlowInstance.java`、`workflow/service/impl/*`、权威背景 `document/workflow/Description/workflow-engine-overview.md`、审批模式 `workflow/service/impl/FlowApproveServiceImpl.java`、`workflow/service/utils/ApproveSupport.java`、`PageBindingSupport.java` |
 | 前端编辑器 | `locode-www/packages/schema`、`engine`、`editor-core`、`editor-ui`、`editor-plugins` |
-| MCP / Agent | `document/mcp/README.md`、`document/mcp/01-architecture.md`、`locode-www/vendor/claude-lib/packages/locode-mcp`、`locode-bridge` |
+| MCP / Agent | `document/mcp/README.md`、`document/mcp/Description/01-architecture.md`、`locode-www/vendor/claude-lib/packages/locode-mcp`、`locode-bridge` |
 
 ## 10. 后续细化顺序
 

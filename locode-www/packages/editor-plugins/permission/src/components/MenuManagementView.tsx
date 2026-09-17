@@ -15,6 +15,7 @@ import {
 } from 'antd';
 import type { InputRef } from 'antd';
 import {
+  getFileOptionRuntimeId,
   getPluginStorageAccess,
   type PluginContext,
   type PluginFileOption,
@@ -169,6 +170,8 @@ export interface PermissionGeneratedMenuSyncContext {
 }
 
 export interface PageFileOption {
+  disabled?: boolean;
+  nodeId?: string | undefined;
   label: string;
   value: string;
   filePath: string;
@@ -654,7 +657,7 @@ function validateGeneratedMenuSyncItems(
   const knownPageValues = new Set(
     [...options.pageComponentValues].map((value) => value.trim()).filter(Boolean),
   );
-  const unknownPageItems = visibleLeafItems.filter(
+  const unknownPageItems = items.filter(
     (item) => item.component.trim() && !knownPageValues.has(item.component.trim()),
   );
   if (unknownPageItems.length > 0) {
@@ -975,6 +978,15 @@ function createDraftMenuItem(parentId: string | null, order: number): Permission
   };
 }
 
+export function setPermissionMenuSubtreeVisibility(item: PermissionMenuItem, visible: boolean): PermissionMenuItem {
+  return {
+    ...item,
+    visible,
+    status: visible ? 'enabled' : 'hidden',
+    ...(item.children ? { children: item.children.map((child) => setPermissionMenuSubtreeVisibility(child, visible)) } : {}),
+  };
+}
+
 function itemFromDraft(base: PermissionMenuItem, draft: MenuFormValues): PermissionMenuItem {
   const visible = draft.visible;
   const status: PermissionMenuStatus = visible ? 'enabled' : 'hidden';
@@ -996,7 +1008,7 @@ function itemFromDraft(base: PermissionMenuItem, draft: MenuFormValues): Permiss
     remark: draft.remark.trim(),
   };
 
-  return nextItem;
+  return base.visible === visible ? nextItem : setPermissionMenuSubtreeVisibility(nextItem, visible);
 }
 
 function getBackendApplicationId(backendAccess: BackendAccess): string | undefined {
@@ -1434,18 +1446,23 @@ function readStringProperty(value: unknown, key: string): string {
 
 export function buildPageFileOptions(rawOptions: unknown[]): PageFileOption[] {
   return rawOptions
-    .map((option) => {
+    .map((option): PageFileOption | null => {
       const label = readStringProperty(option, 'label') || readStringProperty(option, 'fileName');
       const filePath = readStringProperty(option, 'filePath');
       const rawValue = readStringProperty(option, 'rawValue');
       const path = readStringProperty(option, 'path');
-      const value = rawValue || filePath || path || label;
+      const value = getFileOptionRuntimeId({
+        remoteId: readStringProperty(option, 'remoteId'),
+        runtimeId: readStringProperty(option, 'runtimeId'),
+        status: readStringProperty(option, 'status'),
+      });
       if (!label || !value) {
         return null;
       }
       return {
         label,
         value,
+        nodeId: rawValue || undefined,
         filePath: filePath || path || rawValue || value,
         searchText: [label, filePath, rawValue, path].filter(Boolean).join(' ').toLowerCase(),
       };
@@ -1458,24 +1475,28 @@ export function queryPermissionPageFileOptions(
 ): PluginFileOption[] | undefined {
   const queryFileOptions = filesystem?.queryFileOptions;
   if (!queryFileOptions) return undefined;
-  return [...queryFileOptions('page'), ...queryFileOptions('react-page')];
+  return [
+    ...queryFileOptions('page'),
+    ...queryFileOptions('mobile'),
+    ...queryFileOptions('react-page'),
+  ];
 }
 
 export function collectPageFileOptionValues(rawOptions: unknown[]): string[] {
-  const values = new Set<string>();
-  for (const option of rawOptions) {
-    for (const key of ['rawValue', 'filePath', 'path', 'label', 'fileName']) {
-      const value = readStringProperty(option, key).trim();
-      if (value) {
-        values.add(value);
-      }
-    }
+  return [...new Set(buildPageFileOptions(rawOptions).map((option) => option.value))];
+}
+
+export function getMenuPageBindingError(
+  component: string,
+  options: PageFileOption[],
+): string | undefined {
+  if (
+    !component.trim() ||
+    options.some((option) => !option.disabled && option.value === component.trim())
+  ) {
+    return undefined;
   }
-  for (const option of buildPageFileOptions(rawOptions)) {
-    values.add(option.value);
-    values.add(option.filePath);
-  }
-  return [...values];
+  return '页面绑定无效或尚未同步，请重新选择已同步的页面。';
 }
 
 function resolveMenuDropTarget(event: DragEvent<HTMLElement>, row: MenuTableRow): MenuDropTarget {
@@ -1548,6 +1569,8 @@ export function MenuManagementView({
     [context.filesystem, context.persistence],
   );
   const [menus, setMenus] = useState<PermissionMenuItem[]>([]);
+  const [savingMenu, setSavingMenu] = useState(false);
+  const savingMenuRef = useRef(false);
   const [selectedId, setSelectedId] = useState('');
   const [expandedIds, setExpandedIds] = useState(() => new Set(BACKEND_MENU_EXPANDED_ROOTS));
   const [menuKeyword, setMenuKeyword] = useState('');
@@ -1588,16 +1611,19 @@ export function MenuManagementView({
     return buildPageFileOptions(rawOptions ?? []);
   }, [storageAccess]);
   const pageFileOptionMap = useMemo(
-    () => new Map(pageFileOptions.map((option) => [option.value, option])),
+    () => new Map(pageFileOptions.flatMap((option) => [
+      [option.value, option] as const,
+      ...(option.nodeId ? [[option.nodeId, option] as const] : []),
+    ])),
     [pageFileOptions],
   );
   const componentFileOptions = useMemo(() => {
-    if (!draft.component || pageFileOptionMap.has(draft.component)) {
+    if (!draft.component || pageFileOptions.some((option) => option.value === draft.component)) {
       return pageFileOptions;
     }
     return [
       {
-        label: getMenuFileName(draft.component),
+        label: `${pageFileOptionMap.get(draft.component)?.label ?? getMenuFileName(draft.component)}（绑定无效，请重新选择）`,
         value: draft.component,
         filePath: draft.component,
         searchText: draft.component.toLowerCase(),
@@ -2099,7 +2125,7 @@ export function MenuManagementView({
   );
 
   const handleSaveDraft = useCallback(async (): Promise<boolean> => {
-    if (!selectedMenu) {
+    if (!selectedMenu || savingMenuRef.current) {
       return false;
     }
     if (selectedMenu.id === pendingCreateId) {
@@ -2111,6 +2137,15 @@ export function MenuManagementView({
       return false;
     }
 
+    const bindingError = getMenuPageBindingError(draft.component, pageFileOptions);
+    if (bindingError) {
+      notifyWarning(bindingError);
+      return false;
+    }
+
+    savingMenuRef.current = true;
+    setSavingMenu(true);
+    try {
     const nextItem = itemFromDraft(selectedMenu, draft);
     const nextMenus = saveMenuItem(menus, nextItem, nextItem.parentId);
     if (menuDataSource === 'backend') {
@@ -2119,7 +2154,16 @@ export function MenuManagementView({
         return false;
       }
       try {
-        await updateBackendMenuModule(backendAccess, backendApplicationId, nextItem);
+        const itemsToSave = selectedMenu.visible === nextItem.visible
+          ? [nextItem]
+          : flattenPermissionMenus([nextItem]);
+        for (const item of itemsToSave) {
+          const error = getMenuPageBindingError(item.component, pageFileOptions);
+          if (error) throw new Error(`${item.name}：${error}`);
+        }
+        for (const item of itemsToSave) {
+          await updateBackendMenuModule(backendAccess, backendApplicationId, item);
+        }
       } catch (error) {
         notifyWarning(
           error instanceof Error && error.message
@@ -2138,6 +2182,10 @@ export function MenuManagementView({
     await persistMenuFile(nextMenus, menuRoleGrants);
     notifySuccess(`已保存「${nextItem.name}」配置。`);
     return true;
+    } finally {
+      savingMenuRef.current = false;
+      setSavingMenu(false);
+    }
   }, [
     backendAccess,
     backendApplicationId,
@@ -2150,6 +2198,7 @@ export function MenuManagementView({
     pendingCreateId,
     persistMenuFile,
     handleCommitPendingCreate,
+    pageFileOptions,
     selectedMenu,
   ]);
 
@@ -2161,7 +2210,14 @@ export function MenuManagementView({
   }, [selectedMenu]);
 
   return (
-    <section className="permission-page permission-menu-page">
+    <section className="permission-page permission-menu-page" aria-busy={savingMenu} style={{ position: 'relative' }}>
+      {savingMenu && (
+        <div role="status" style={{ position: 'absolute', inset: 0, zIndex: 100, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, background: 'rgba(255, 255, 255, 0.65)' }}>
+          <Spin />
+          <span>正在保存菜单及下级配置，请稍候…</span>
+        </div>
+      )}
+      <div inert={savingMenu} style={{ display: 'contents' }}>
       <ResizableSplitPane
         className="permission-menu-workspace"
         defaultLeftWidth={640}
@@ -2500,6 +2556,7 @@ export function MenuManagementView({
                           className="permission-action--primary"
                           icon={<Check size={14} />}
                           aria-label="保存"
+                          loading={savingMenu}
                           onClick={() => {
                             void menuForm
                               .validateFields()
@@ -2568,6 +2625,18 @@ export function MenuManagementView({
                           label="业务页面"
                           name="component"
                           normalize={(value) => value ?? ''}
+                          validateStatus={
+                            getMenuPageBindingError(draft.component, pageFileOptions) ? 'error' : ''
+                          }
+                          help={getMenuPageBindingError(draft.component, pageFileOptions)}
+                          rules={[
+                            {
+                              validator: async (_, value) => {
+                                const error = getMenuPageBindingError(value ?? '', pageFileOptions);
+                                if (error) throw new Error(error);
+                              },
+                            },
+                          ]}
                         >
                           <Select
                             showSearch
@@ -2575,7 +2644,7 @@ export function MenuManagementView({
                             options={componentFileOptions}
                             optionFilterProp="searchText"
                             placeholder="请选择页面文件"
-                            notFoundContent="暂无可选页面文件"
+                            notFoundContent="暂无已同步页面，请先保存并同步页面"
                           />
                         </Form.Item>
                         <Form.Item
@@ -2640,6 +2709,7 @@ export function MenuManagementView({
           </div>
         }
       />
+      </div>
     </section>
   );
 }

@@ -1,3 +1,4 @@
+export { getFileOptionRuntimeId } from './file-reference';
 export type {
   PluginDialogService,
   PluginPersistenceService,

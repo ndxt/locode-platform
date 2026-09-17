@@ -12,7 +12,7 @@
 
 ### 1.1 现状与痛点
 
-locode 是一个面向"研发数据中台"的低代码 / AI agent 研发平台（详见 [architecture.md](../platform/architecture.md)）。平台采用 Spring Boot 3.5.9 + Java 17，由两个可执行进程组成：
+locode 是一个面向"研发数据中台"的低代码 / AI agent 研发平台（详见 [architecture.md](../../Description/architecture.md)）。平台采用 Spring Boot 3.5.9 + Java 17，由两个可执行进程组成：
 
 - **主 API 进程** `locode-background-apis`：REST 服务（`/apis`，端口 8080），聚合系统、应用、资源、页面、DDE、工作流等领域。
 - **定时任务进程** `locode-timed-task-agent`：独立 Spring Boot / Quartz 进程，调度 DDE API。
@@ -64,7 +64,7 @@ locode 是一个面向"研发数据中台"的低代码 / AI agent 研发平台�
 
 ## 2. 现状盘点（可观测性资产清点）
 
-> 说明：本节基于 `CallApiLogManagerImpl` 源码与 [architecture.md](../platform/architecture.md) 整理。带 ⚠️ 标记的项为依文档 / 配置推断、待代码盘点最终核实的结论，详见文末"待核实清单"。
+> 说明：本节基于 `CallApiLogManagerImpl` 源码与 [architecture.md](../../Description/architecture.md) 整理。带 ⚠️ 标记的项为依文档 / 配置推断、待代码盘点最终核实的结论，详见文末"待核实清单"。
 
 ### 2.1 已有可观测性资产
 

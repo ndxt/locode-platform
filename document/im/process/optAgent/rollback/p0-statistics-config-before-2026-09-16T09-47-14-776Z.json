@@ -1,0 +1,55 @@
+{
+  "at": "2026-09-16T09:47:14.776Z",
+  "appSetUp": {
+    "optAgent": {
+      "schemaVersion": 1,
+      "enabled": true,
+      "allowedApiIds": [
+        "77d4ab11d98e",
+        "b1a109e628c7"
+      ],
+      "attachments": false,
+      "limits": {
+        "maxSessionsPerUser": 5,
+        "maxMessageChars": 4000,
+        "maxToolCallsPerTurn": 4
+      },
+      "apiDefinitionDigests": {
+        "77d4ab11d98e": "fdedfc90b9d0691ce144f02f388522d5645960b9f2fee40f82426058b8e3637a",
+        "b1a109e628c7": "9af1ba07a85a45c10b4adcbae6fe6b73053c379afd90f7899a78ebbbda115c0b"
+      }
+    }
+  },
+  "toolSet": {
+    "id": "opt-agent-p0-TestOnt01",
+    "applicationId": "TestOnt01",
+    "name": "P0 只读业务助手",
+    "toolCount": 2,
+    "tools": [
+      {
+        "id": "query_own_requests",
+        "label": "查询我的申请",
+        "description": "按申请日期查询本人申请，最多50条。",
+        "gatewayFileId": "b1a109e628c7",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "readOnly": true
+      },
+      {
+        "id": "review_detail",
+        "label": "审核详情",
+        "description": "查看当前分配给本人的待办详情。",
+        "gatewayFileId": "77d4ab11d98e",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "additionalProperties": false
+        },
+        "readOnly": true
+      }
+    ]
+  }
+}

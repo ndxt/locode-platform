@@ -4,9 +4,9 @@
 
 
 > 用途：供管理层评估是否在现有智能研发平台中投入业务本体层建设
-> 关联方案：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md)
+> 关联方案：[ontology-enhancement-proposal.md](../Description/ontology-enhancement-proposal.md)
 > 关联计划：[ontology-development-plan.md](./ontology-development-plan.md)
-> 现状基线：[architecture.md](../platform/architecture.md)
+> 现状基线：[architecture.md](../../platform/Description/architecture.md)
 > 分析日期：2026-07-30
 > 结论性质：决策建议；收益数字需通过试点验证
 
@@ -750,7 +750,7 @@ Object.status
 
 ## 附录 D：参考产品印证与增补成本（2026-09）
 
-2026-09 复核了 Semantica（开源上下文图/决策智能框架）、allmeta Ontology（中软国际可执行本体）、Palantir Foundry 2026 年新形态，并扫描了 Cube、dbt Semantic Layer、Stardog、Anzo 等同类工具（详见 [reference-features-analysis.md](./reference-features-analysis.md)）。对投资判断的影响：
+2026-09 复核了 Semantica（开源上下文图/决策智能框架）、allmeta Ontology（中软国际可执行本体）、Palantir Foundry 2026 年新形态，并扫描了 Cube、dbt Semantic Layer、Stardog、Anzo 等同类工具（详见 [reference-features-analysis.md](../Description/reference-features-analysis.md)）。对投资判断的影响：
 
 ### 1. 行业收敛验证投资方向
 

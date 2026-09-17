@@ -4,6 +4,9 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.search.annotation.ESField;
 import com.centit.search.annotation.ESType;
 import com.centit.search.document.ESDocument;
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
@@ -23,6 +26,7 @@ public class HelpDoc implements ESDocument {
     @Id
     @Column(name = "DOC_ID")
     @ESField(type="keyword")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     @Schema(title = "文档ID", description = "文档ID")
     private String docId;
 

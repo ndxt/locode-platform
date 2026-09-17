@@ -197,7 +197,7 @@ function createDatabaseDocument(name: string): FileContent {
 function createBaseVfs(node: FSNodeMetadata): VirtualFileSystemAdapter {
   return Object.assign(new IndexedDBFileSystemAdapter(), {
     initialize: vi.fn(async () => undefined),
-    listTree: vi.fn(async () => []),
+    listTree: vi.fn(async () => [node]),
     createFile: vi.fn(async () => node),
     readFile: vi.fn(async () => createPageSchema('Page 1')),
     writeFile: vi.fn(async () => undefined),
@@ -506,6 +506,16 @@ describe('LocodeSyncedVfsAdapter', () => {
       lastSyncedDigest: JSON.stringify(gatewayContent),
     });
 
+    listLocodeDraftLinksMock.mockResolvedValue([
+      {
+        projectId: 'app-1',
+        fileId: 'api-1',
+        fileType: 'api',
+        remoteId: 'remote-api-1',
+        syncStatus: 'synced',
+      },
+    ]);
+
     const adapter = new LocodeSyncedVfsAdapter({
       applicationId: 'app-1',
       baseVfs,
@@ -545,6 +555,16 @@ describe('LocodeSyncedVfsAdapter', () => {
       syncStatus: 'synced',
       lastSyncedDigest: JSON.stringify(gatewayContent),
     });
+
+    listLocodeDraftLinksMock.mockResolvedValue([
+      {
+        projectId: 'app-1',
+        fileId: 'api-1',
+        fileType: 'api',
+        remoteId: 'remote-api-1',
+        syncStatus: 'synced',
+      },
+    ]);
 
     const adapter = new LocodeSyncedVfsAdapter({
       applicationId: 'app-1',
@@ -600,6 +620,16 @@ describe('LocodeSyncedVfsAdapter', () => {
       syncStatus: 'synced',
       lastSyncedDigest: JSON.stringify(gatewayContent),
     });
+
+    listLocodeDraftLinksMock.mockResolvedValue([
+      {
+        projectId: 'app-1',
+        fileId: 'api-1',
+        fileType: 'api',
+        remoteId: 'remote-api-1',
+        syncStatus: 'synced',
+      },
+    ]);
 
     const adapter = new LocodeSyncedVfsAdapter({
       applicationId: 'app-1',

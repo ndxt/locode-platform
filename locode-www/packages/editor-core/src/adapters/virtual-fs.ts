@@ -1,3 +1,4 @@
+import type { FileReference, FileIdentity } from '../resource-identity';
 import type {
   VersionedFileContent,
   WorkspaceAtomicWriteOptions,
@@ -26,6 +27,8 @@ export interface CreateDirectoryOptions {
 
 export interface VirtualFileSystemCapabilities {
   atomicCreateDirectoryCas?: boolean | undefined;
+  /** Only an explicitly local workspace may use node IDs as local runtime identities. */
+  localRuntimeIdentity?: boolean | undefined;
 }
 
 export interface CopyNodeOptions {
@@ -111,6 +114,7 @@ export interface WorkspaceTrackedMutationOptions {
 }
 
 export interface VirtualFileSystemAdapter {
+  resolveFileIdentity?(projectId: string, reference: FileReference): Promise<FileIdentity>;
   readonly capabilities?: Readonly<VirtualFileSystemCapabilities>;
   initialize(projectId: string): Promise<void>;
   listTree(projectId: string): Promise<FSNodeMetadata[]>;

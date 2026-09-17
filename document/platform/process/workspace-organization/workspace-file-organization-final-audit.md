@@ -68,4 +68,4 @@ P0–P7 的开发、开发库结构与数据切换、离线/Git 往返及正式�
 
 最终 Maven install/package 成功，交付包已核对包含本轮回收保护。origin/master 与重构分支没有分叉，按用户授权采用快进合并及普通推送，不重写历史。
 
-后续开发入口：[文件、文档与权限的组织方式](../../platform/file-and-permission-organization.md)。历史证据：[执行进度](workspace-file-organization-progress.md)。
+后续开发入口：[文件、文档与权限的组织方式](../../Description/file-and-permission-organization.md)。历史证据：[执行进度](workspace-file-organization-progress.md)。

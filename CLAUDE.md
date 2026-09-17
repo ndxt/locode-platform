@@ -13,13 +13,17 @@ The project consists of:
 ## Technology Stack
 
 ### Backend
-- **Java 17** - Spring Boot 3.5.9 application
+- **Java 17** - Spring Boot 3.5.15 application
 - **Spring Framework**: Web, JDBC, AOP, Data Redis
 - **Database**: MySQL 8.0.33 with Druid connection pool
 - **Session Management**: Redis-based session storage
 - **Documentation**: SpringDoc OpenAPI (Swagger)
 - **Payment Integration**: Alipay SDK, WeChat Pay
 - **Build Tool**: Maven
+
+### Frontend (`locode-www/`)
+- pnpm 11 workspace monorepo；React 19 + TypeScript + Vite 6 + ESLint 10 + Prettier
+- 测试：Vitest（各包单测）+ Playwright（`apps/preview` E2E）
 
 ## Common Development Commands
 
@@ -54,6 +58,11 @@ mvn clean compile
 ```
 
 ### Testing
+后端为 JUnit 5 + Mockito（`spring-boot-starter-test` 已配置）：`locode-platform-core` 有 230+ 测试类，
+background-apis 与 timed-task-agent 各有少量测试。编译/测试一律使用标准 JDK 17。
+数据中台 `Stage*` 集成测试打 `@Tag("middle-platform")` 默认排除（单类最长近 30 分钟），
+改动作业编排算子后需带 `-Pmiddle-platform-tests` 执行。
+
 ```bash
 # Run all tests
 mvn test
@@ -90,14 +99,14 @@ pnpm format
 # Check formatting
 pnpm format:check
 
-# Generate new package (uses Plop.js)
-pnpm gen
+# Type-check (includes skills/contract & plugin boundary checks)
+pnpm type-check
 ```
 
 ### API Documentation
 - Application runs on port 8080 with context path `/apis`
 - Swagger UI: `http://localhost:8080/apis/swagger-ui.html`
-- API docs are grouped by module (系统服务、平台与应用、基础服务、文件服务、资源与元数据、页面管理、数据处理引擎DDE、工作流引擎、项目管理)
+- API docs are grouped by module (系统服务、平台与应用、基础服务、文件服务、资源与元数据、页面管理、数据处理引擎DDE、工作流引擎、项目管理、IM即时通讯)
 
 ## Project Structure
 
@@ -117,8 +126,7 @@ locode-platform/
 │   │   ├── system/             # 系统管理 (用户、租户、组织)
 │   │   └── workflow/           # 工作流引擎
 │   └── src/main/resources/
-│       ├── application.yaml    # 主配置文件
-│       └── i18n/               # 国际化资源
+│       └── application.yaml    # 主配置文件
 │
 ├── locode-platform-core/       # 核心业务库 (被其他模块依赖)
 │   ├── src/main/java/net/locode/platform/
@@ -148,24 +156,37 @@ locode-platform/
 │
 ├── locode-www/                 # 前端 (pnpm workspace monorepo)
 │   ├── apps/                   # 应用
-│   │   ├── admin/              # 管理后台
-│   │   ├── preview/            # 页面编辑器
-│   │   ├── locode-shell/       # 编辑器外壳
-│   │   └── ...
+│   │   ├── locode-shell/       # 编辑器外壳 (IDE)
+│   │   ├── preview/            # 预览与集成宿主
+│   │   ├── applications/       # 最终用户运行门户
+│   │   ├── documents/          # 文档应用
+│   │   ├── im/                 # IM 应用
+│   │   └── mobile-agent/       # 移动端 Agent
 │   ├── packages/               # 子包
-│   │   ├── base/               # 基础包
-│   │   └── materials/          # 组件材料包
+│   │   ├── schema/             # PageSchema/组件契约源头
+│   │   ├── engine/             # schema 渲染运行时
+│   │   ├── editor-core/        # 编辑器领域逻辑
+│   │   ├── editor-ui/          # 编辑器宿主外壳
+│   │   ├── editor-plugins/     # 领域插件（协议在 editor-plugins/api）
+│   │   ├── i18n/               # 共享语言资源
+│   │   └── ...                 # materials、locode-mcp 等
 │   ├── package.json            # pnpm workspace配置
 │   └── .husky/                 # Git hooks
 │
-├── document/                   # 文档目录
-│   ├── platform/               # 平台API文档
-│   ├── system/                 # 系统文档
-│   └── dde/                    # DDE组件规范
+├── document/                   # 文档目录（按领域分目录）
+│   ├── platform/               # 平台级横切能力（含 Description/、process/、sql/）
+│   ├── dde/                    # DDE（组件规范、数据中台等）
+│   ├── workflow/               # 工作流
+│   ├── system/                 # 系统管理
+│   ├── frontpage/              # 交互界面
+│   ├── shenbi/                 # 智能体（AI 提示词、模板）
+│   ├── model-design/           # 本体论
+│   ├── sop/                    # 标准作业过程
+│   ├── mcp/                    # MCP/Agent 专题
+│   └── ...                     # im、metadata、propaganda、help-doc
 │
 ├── pom.xml                     # Maven父配置
-├── readme.md                   # 项目README
-└── todoList.MD                 # TODO列表
+└── readme.md                   # 项目README
 ```
 
 ### Module Dependency Hierarchy
@@ -237,10 +258,13 @@ locode-timed-task-agent
 
 #### 5. **Workflow Module** (`net.locode.platform.workflow`)
 - **流程定义**: FlowInfo/NodeInfo, FlowDefine - 工作流模板
-- **流程实例**: FlowInstance/NodeInstance, FlowEngine - 流程执行引擎
+- **流程实例**: FlowInstance/NodeInstance - 流程执行由约 26 个领域服务分担
+  （创建/提交 FlowExecutionService、调度 FlowNodeDispatchService、查询 RuntimeQuery、
+  生命周期 FlowInstanceLifecycleService、审批 FlowApproveService 等；原 FlowEngine 门面已删除）
 - **任务管理**: UserTask, FlowTaskManager - 待办任务处理
 - **流程变量**: FlowVariable, FlowVariableDefine - 流程数据传递
 - **角色委派**: RoleRelegate - 角色代理机制
+- 权威背景文档：`document/workflow/Description/workflow-engine-overview.md`
 
 #### 6. **DDE Module** (`net.locode.platform.dde`)
 - **API管理**: OptApiInfo, OptApiInfoManager - 动态API定义
@@ -357,10 +381,10 @@ locode-timed-task-agent
 
 ### Adding New Frontend Features
 1. The frontend uses pnpm workspaces with multiple packages
-2. Use `pnpm gen` to create new packages (interactive Plop.js generator)
-3. Each package follows the standard structure: `src/index.ts`, `package.json`, `tsconfig.json`, `README.md`
-4. Pre-commit hooks automatically run ESLint and Prettier on staged files
-5. Configure git hooks if needed: `git config core.hooksPath ./locode-www/.husky`
+2. Each package follows the standard structure: `src/index.ts`, `package.json`, `tsconfig.json`, `README.md`
+3. Pre-commit hooks automatically run ESLint and Prettier on staged files
+4. Configure git hooks if needed: `git config core.hooksPath ./locode-www/.husky`
+5. 领域功能以编辑器插件形式接入（协议见 `packages/editor-plugins/api`），不写入编辑器壳
 
 ### Module Dependency Notes
 - When adding dependencies to `locode-platform-core`, they will be available to all dependent modules
@@ -368,16 +392,16 @@ locode-timed-task-agent
 - Framework-level integrations (like database connections, Redis) belong in `locode-platform-adaptor`
 
 ### Session Management
-- Session data structure is documented in `document/platform/sessionData.md`
-- Contains user info, login info, tenant context, and application context
+- Session contains user info, login info, tenant context, and application context
 - Use Redis for distributed session storage (database 4 by default)
-- Access session data via `SessionDataUtils` class
+- Access session data via `SessionDataUtils` class (`framework/session/`)
+- 测试环境（登录账号、库地址、服务启停）见 `document/platform/Description/测试环境信息.md`
 
 ### API Development
 - Follow REST conventions
 - Use SpringDoc for API documentation with `@Operation`, `@Tag`, `@Parameter` annotations
 - Implement proper error handling and validation
-- Refer to `document/platform/PlatformApis.md` for API structure
+- 返回前端的提示信息一律走 i18n 资源（`I18nSupport.getMessage`，zh_CN + en 双语），不得硬编码中文串
 - API documentation is grouped by module in Swagger UI
 
 ## Important Files
@@ -387,17 +411,19 @@ locode-timed-task-agent
 - `locode-background-apis/src/main/resources/application.yaml` - Core API configuration
 - `locode-timed-task-agent/src/main/java/net/locode/platform/timedtask/` - Timed task agent application
 - `locode-platform-core/` - Core business logic library
-- `document/platform/` - Platform API and session documentation
-- `document/system/` - System documentation
-- `document/dde/` - DDE component specifications
+- `locode-platform-core/src/main/resources/i18n/` - 后端国际化资源（messages/dde/workflow × zh_CN/en）
+- `document/platform/Description/` - 平台架构、代码规范与测试环境文档
+- `document/workflow/Description/workflow-engine-overview.md` - 工作流权威背景
+- `document/dde/Description/组件开发规范.md` - DDE 组件开发规范
 - `pom.xml` - Maven parent configuration with dependency versions
 
 ### Frontend
 - `locode-www/package.json` - pnpm workspace configuration
 - `locode-www/pnpm-workspace.yaml` - Workspace packages configuration
 - `locode-www/.husky/` - Git hooks for pre-commit checks
-- `locode-www/packages/` - Frontend packages (base, materials)
-- `locode-www/apps/` - Frontend apps (admin, preview, locode-shell, im, documents, ai-api)
+- `locode-www/AGENTS.md` - 前端 monorepo 详细指引（改前端前先读）
+- `locode-www/packages/` - Frontend packages (schema, engine, editor-core, editor-ui, editor-plugins, i18n, materials, ...)
+- `locode-www/apps/` - Frontend apps (locode-shell, preview, applications, documents, im, mobile-agent)
 
 ## Module Startup
 

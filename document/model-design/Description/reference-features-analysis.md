@@ -1,11 +1,18 @@
 # 参考产品特性分析：采用与不采用
 
-> 2026-09-10 复审：[设计修订、证据边界与下一轮计划](./ontology-design-review-2026-09.md)。下文特性与预算为原分析基线；新增范围及收益尚未测定，不能据外部产品描述宣称 Locode 已具备能力。参考文献可访问性与核验范围见复审第 7 节。
+> 2026-09-10 复审：[设计修订、证据边界与下一轮计划](../process/ontology-design-review-2026-09.md)。下文特性与预算为原分析基线；新增范围及收益尚未测定，不能据外部产品描述宣称 Locode 已具备能力。参考文献可访问性与核验范围见复审第 7 节。
+
+> **2026-09-16 落点复核**：本文"落点"引用（M2/M3/M5 里程碑、Ontology Studio 十视图、
+> §16/§10.2/§12.3/§11.3/§9 等节号）基于**已被替代的旧方案结构**（M0–M7 里程碑版）。
+> 现行方案为 [研发方案](./ontology-enhancement-proposal.md)（6 节制，2026-09-13）+
+> [开发计划](../process/ontology-development-plan.md)（P0–P3 阶段制）：
+> 独立 Studio 原型已删除、M5 独立运行时暂缓、对象查询门面不建（见计划第 3 节）。
+> 本文分析结论（外部产品特性取舍）仍可参考，但**落点编号一律以现行两文档为准**。
 
 
 > 状态：方案增补依据
 > 分析日期：2026-09-01
-> 关联方案：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md)、[ontology-development-plan.md](./ontology-development-plan.md)、[ontology-investment-decision-report.md](./ontology-investment-decision-report.md)
+> 关联方案：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md)、[ontology-development-plan.md](../process/ontology-development-plan.md)、[ontology-investment-decision-report.md](../process/ontology-investment-decision-report.md)
 > 分析对象：Semantica（semantica-agi/semantica）、allmeta Ontology（中软国际）、Palantir Foundry（2026 形态复核）、阿里云 PolarDB ONTOLOGY 本体构建（2026-09-08 增补），以及 Cube、dbt Semantic Layer、Stardog、Anzo（RapidMiner Graph Studio）等同类语义层/知识图谱工具
 > 结论性质：特性取舍建议；标注"暂缓"的特性只进入 P4 评估，不进入 v1 契约
 

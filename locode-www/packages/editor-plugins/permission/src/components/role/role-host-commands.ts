@@ -90,7 +90,10 @@ export function requireRoleId(payload: Record<string, unknown>): string {
   return roleId;
 }
 
-export function requireRoleEditValues(payload: unknown): PermissionRoleEditValues {
+export function requireRoleEditValues(
+  payload: unknown,
+  allowEmptyCode = false,
+): PermissionRoleEditValues {
   const record = requirePayloadRecord(payload);
   const values = isRecord(record.values) ? record.values : record;
   const code = readString(values.code);
@@ -99,7 +102,7 @@ export function requireRoleEditValues(payload: unknown): PermissionRoleEditValue
   if (!name) {
     throw new Error('请输入角色名称。');
   }
-  if (!code) {
+  if (!code && !allowEmptyCode) {
     throw new Error('请输入角色编码。');
   }
   return { code, name, description };

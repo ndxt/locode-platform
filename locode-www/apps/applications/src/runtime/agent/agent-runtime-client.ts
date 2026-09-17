@@ -97,7 +97,13 @@ export interface AgentRuntimeClient {
 export function createAgentRuntimeClient(
   options: AgentRuntimeClientOptions = {},
 ): AgentRuntimeClient {
-  const fetcher = options.fetcher ?? fetch;
+  const transport = options.fetcher ?? fetch;
+  const fetcher: typeof fetch = (input, init) => {
+    const headers = new Headers(init?.headers);
+    const token = getAccessToken();
+    if (token) headers.set('x-auth-token', token);
+    return transport(input, { ...init, credentials: 'include', headers });
+  };
   const basePath = options.basePath ?? resolveAgentRuntimeBasePath();
 
   return {
@@ -127,17 +133,12 @@ export function createAgentRuntimeClient(
     },
 
     async attachLocodeFile(sessionId, input) {
-      const headers = new Headers({ 'content-type': 'application/json' });
-      const token = getAccessToken();
-      if (token) {
-        headers.set('x-auth-token', token);
-      }
       const response = await fetcher(
         `${basePath}/sessions/${encodeURIComponent(sessionId)}/attachments`,
         {
           method: 'POST',
           credentials: 'include',
-          headers,
+          headers: { 'content-type': 'application/json' },
           body: JSON.stringify(input),
         },
       );

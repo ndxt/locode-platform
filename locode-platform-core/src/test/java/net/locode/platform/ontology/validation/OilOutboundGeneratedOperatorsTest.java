@@ -2,8 +2,8 @@ package net.locode.platform.ontology.validation;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import net.locode.platform.dde.engine.bizopt.logic.CheckRuleOperation;
 import net.locode.platform.dde.engine.bizopt.logic.AssignmentOperation;
+import net.locode.platform.dde.engine.bizopt.logic.CheckRuleOperation;
 import net.locode.platform.dde.engine.bizopt.logic.MapDataOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;

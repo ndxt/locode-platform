@@ -40,6 +40,7 @@ function stripGatewayViewport(document: GatewayDocumentSchema): GatewayDocumentS
     nodes: document.nodes,
     edges: document.edges,
     ...(document.params ? { params: document.params } : {}),
+    ...(document.extProps ? { extProps: document.extProps } : {}),
     ...(document.contextSchema ? { contextSchema: document.contextSchema } : {}),
     ...(document.meta ? { meta: document.meta } : {}),
     ...(document.tests ? { tests: document.tests } : {}),
@@ -568,7 +569,13 @@ export function GatewayEditor({
         onNodesChange={setNodes}
         onEdgesChange={setEdges}
         onDocumentChange={(nextDocument) => {
-          const normalizedDocument = stripGatewayViewport(applyGatewayMetaToDocument(nextDocument));
+          const currentDocument = lastLocalDocumentRef.current ?? history.document;
+          const normalizedDocument = stripGatewayViewport(
+            applyGatewayMetaToDocument({
+              ...nextDocument,
+              ...(currentDocument.extProps ? { extProps: currentDocument.extProps } : {}),
+            }),
+          );
           persistDocument(normalizedDocument);
         }}
         onInteractionEnd={flushPendingDocument}

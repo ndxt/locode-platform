@@ -192,6 +192,7 @@ export function gatewayGraphToDocument({
   edges,
   viewport,
   params,
+  extProps,
   contextSchema,
   meta,
   tests,
@@ -199,6 +200,7 @@ export function gatewayGraphToDocument({
   id: string;
   name: string;
   params?: Record<string, unknown> | undefined;
+  extProps?: GatewayDocumentSchema['extProps'];
   contextSchema?: GatewayDocumentSchema['contextSchema'];
   meta?: GatewayDocumentSchema['meta'];
   tests?: GatewayDocumentSchema['tests'];
@@ -222,6 +224,7 @@ export function gatewayGraphToDocument({
       targetHandle: edge.targetHandle ?? '',
     })),
     ...(params && Object.keys(params).length > 0 ? { params } : {}),
+    ...(extProps ? { extProps } : {}),
     ...(contextSchema ? { contextSchema } : {}),
     ...(meta ? { meta } : {}),
     ...(viewport ? { viewport } : {}),

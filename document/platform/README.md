@@ -17,6 +17,8 @@
 | [04-AI生成-校验-暂存-发布契约.md](./Description/04-AI生成-校验-暂存-发布契约.md) | 细化项 4：以 DDE、表发布、工作流推进为样本的 AI 工件生命周期契约 | 细化稿 |
 | [05-Agent工具治理统一方案.md](./Description/05-Agent工具治理统一方案.md) | 细化项 5：外部 MCP、应用内 Runtime、DDE 工具描述三条能力线的统一治理 | 细化稿 |
 | [06-数据中台能力.md](./Description/06-数据中台能力.md) | 数据中台（数据治理）能力汇总：数据集成、作业调度编排、元数据与血缘、数据质量四大能力域的现状、边界、可扩展潜力与代码落点（源自 `document/dde/process/DataMiddlePlatform` 建设工作与实证） | 能力清单 |
+| [CodeStandards.md](./Description/CodeStandards.md) | 项目概览与前后端代码规范（分层架构、命名、i18n、构建命令） | 规范 |
+| [测试环境信息.md](./Description/测试环境信息.md) | 通用测试环境：登录账号、开发库/测试库、服务构建启停、AI 服务配置、运行门户 | 环境说明 |
 
 ## 与其他目录的关系
 

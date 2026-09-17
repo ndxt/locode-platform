@@ -28,18 +28,18 @@ M4/GEN-C 已实现模型驱动的页面/表草稿、人工修改三方合并、�
 
 GEN-C 已统一新建/恢复的单据与流程返回契约（requestId/flowInstId/flowCode/reviewState），补充创建后响应丢失的重试故障注入验证（后端 18/18、MCP 3/3，真实跨库待验，见生成切片 §12）。已补单据主键查询已有实例及严格复用分支，使用实际引擎/H2验证、流程服务替身；显式 rollbackOnError 已进入运行时 extProps。真实跨资源恢复仍未验收，默认错误结束部分提交问题已记录于生成切片 §11。测试脚本已迁入 document/model-design/scripts。接下来沿 GEN-C 完成单据/流程绑定、失败恢复及审批回写，随后进入 GEN-D 必要交互与人工修正。stage/approve 等原要求保留待办，按实际生成评审依赖收敛实现，不以推迟删除任务或宣布 M3 已完成。
 
-> **当前最高优先级（2026-09-11 目标校准）**：按[增强方案 §1.0](./ontology-enhancement-proposal.md)和[生成价值切片 GEN-A～E](./ontology-generation-first-slice.md)推进，提高 Agent 生成数据、页面、DDE API、工作流的需求符合度，并复用平台组件和可视化能力。用户已确认“出库申请单＋明细＋单据审核＋查询”，审核不扣库存。GEN 顺序优先于下文旧 DEV 顺序：先补生成上下文、最小工件生成和可视化修正；通用运行网关、复杂发布/补偿按实际依赖后移。旧任务和安全要求保留，不因后移标完成。
+> **当前最高优先级（2026-09-11 目标校准）**：按[增强方案 §1.0](../Description/ontology-enhancement-proposal.md)和[生成价值切片 GEN-A～E](./ontology-generation-first-slice.md)推进，提高 Agent 生成数据、页面、DDE API、工作流的需求符合度，并复用平台组件和可视化能力。用户已确认“出库申请单＋明细＋单据审核＋查询”，审核不扣库存。GEN 顺序优先于下文旧 DEV 顺序：先补生成上下文、最小工件生成和可视化修正；通用运行网关、复杂发布/补偿按实际依赖后移。旧任务和安全要求保留，不因后移标完成。
 
-> 测试资源更新（2026-09-11）：[本体专用环境](./test-ontplogy-case.md)已收录用户提供的 UserD/A/B/U/M/O、Toftxj8v 下 TestOnt01/TestOnt02、另一租户 Txuy9xgj 的 P5r46zx8 及油料仓库需求参考；实际 userCode/roleCode、moduleId 和权限仍待核对。通用服务/数据库配置继续由[平台测试环境](../platform/测试环境信息.md)维护，历史试点脚本不能直接作为新应用验收。
+> 测试资源更新（2026-09-11）：[本体专用环境](./test-ontplogy-case.md)已收录用户提供的 UserD/A/B/U/M/O、Toftxj8v 下 TestOnt01/TestOnt02、另一租户 Txuy9xgj 的 P5r46zx8 及油料仓库需求参考；实际 userCode/roleCode、moduleId 和权限仍待核对。通用服务/数据库配置继续由[平台测试环境](../../platform/Description/测试环境信息.md)维护，历史试点脚本不能直接作为新应用验收。
 
-> DEV-01 离线输入进展（2026-09-11）：[验收基线包](./acceptance/README.md)已包含普通业务/已有数据建模模板、精确金额及跨日统计 fixture、账号资源清单和 36 条待执行记录；10 项离线校验回归通过。真实账号/资源仍待准备，不计联合验收通过。下一步推进 DEV-02 的候选与确认依据分离及草稿状态契约。
+> DEV-01 离线输入进展（2026-09-11）：[验收基线包](../acceptance/README.md)已包含普通业务/已有数据建模模板、精确金额及跨日统计 fixture、账号资源清单和 36 条待执行记录；10 项离线校验回归通过。真实账号/资源仍待准备，不计联合验收通过。下一步推进 DEV-02 的候选与确认依据分离及草稿状态契约。
 
 > 2026-09-11 执行方式更新：采用[本体层 M1～M6 联合验收方案与开发覆盖清单](./ontology-m1-m6-joint-acceptance.md)。先固定需求、主路径和分支用例，连续推进 M3～M6，开发期间保留自动化门禁，最后集中业务验收。具体工作顺序按该方案 DEV-01～09 执行；原任务编号、验收条件和历史记录保留，不能将隔离切片通过等同于全部里程碑完成。
 
 > 2026-09-10 收尾实施更新：[验证结果与剩余门禁](./m1-m2-closeout-results.md)、[接口及迁移契约](./ontology-closeout-api-and-migration.md)。首轮提交 `1e65d51fd` 已推送；第二轮已完成审批工件事实映射及 H2/MySQL 定义服务闭环，业务语义与角色范围见 [确认单](./m0/approval-business-mapping.md)。真实 HTTP/MCP 会话联调已在后续轮次完成；真实业务执行与业务确认仍未完成，尚不宣布全部验收。
 
-> 关联方案：[ontology-enhancement-proposal.md](./ontology-enhancement-proposal.md)
-> 基线文档：[architecture.md](../platform/architecture.md)
+> 关联方案：[ontology-enhancement-proposal.md](../Description/ontology-enhancement-proposal.md)
+> 基线文档：[architecture.md](../../platform/Description/architecture.md)
 > 参考资料：[Palantir-Foundry.md](./Palantir-Foundry.md)
 > 当前状态：M1/M2 技术收尾已有验证，业务确认未完成；按本轮复审继续小范围验证
 > 计划版本：v1.4（2026-09-10）

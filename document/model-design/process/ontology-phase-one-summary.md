@@ -1,6 +1,6 @@
 # 本体层第一阶段总结报告
 
-结束日期：2026-09-14。范围为当前方案的P1～P3及已完成的P0清理，不代表旧M0～M7全量计划完成。当前状态见[开发计划第4节](./ontology-development-plan.md)，详细证据见[集中验收报告](./acceptance/ontology-delivery-review.md)。
+结束日期：2026-09-14。范围为当前方案的P1～P3及已完成的P0清理，不代表旧M0～M7全量计划完成。当前状态见[开发计划第4节](./ontology-development-plan.md)，详细证据见[集中验收报告](../acceptance/ontology-delivery-review.md)。
 
 ## 目标与交付
 
@@ -23,13 +23,13 @@
 - 详情API7项权限/只读检查，查询页9项交互及错误恢复，审批页5项只读/确认取消/缺参/恢复检查通过。自审业务拒绝与角色403分开验证；保存回滚仅证明显式rollbackOnError下同一测试资源事务，不代表跨资源原子性。
 - 页面等业务工件由平台神笔生成及修改；Codex负责提示指导、共享平台修复、独立回读和验收。用户认可这种交互指导方式，不能据此改写为一次零干预生成成功。
 
-关键实例、测试步骤及脱敏证据见[运行结果](./acceptance/ontology-p3-runtime-results.md)、[交付证据](./acceptance/ontology-delivery-evidence.json)和[专用环境](./test-ontplogy-case.md)。失败样本、测试记录和待办保留供复查，未发布回滚探针不发布。
+关键实例、测试步骤及脱敏证据见[运行结果](../acceptance/ontology-p3-runtime-results.md)、[交付证据](../acceptance/ontology-delivery-evidence.json)和[专用环境](./test-ontplogy-case.md)。失败样本、测试记录和待办保留供复查，未发布回滚探针不发布。
 
 ## 用户反馈与最后修复
 
 用户基本接受生成模型，明确认为交互界面与预期仍有较大差距，但不是本次重点，留作后续专题。因此结束本期开发，不宣称交互体验已达到预期，也不据此扩建另一套模型界面。
 
-最后发现管理端进入运行端失败：本机换网后，忽略文件`.env.local`中的VITE_APPLICATIONS_ORIGIN仍指向旧IP192.168.0.67，已修正为当时可达的192.168.133.27:8890。实际入口构造器携带真实登录上下文，TestOnt01及Toftxj8v下Pl15669g均成功进入各自运行界面。入口和首页解析源码与master一致，无须改业务代码或首页数据。用户确认“未配置入口页面”在master也是相同行为，能正常进入即可。换网后的配置检查方式已写入[通用环境](../platform/测试环境信息.md)。
+最后发现管理端进入运行端失败：本机换网后，忽略文件`.env.local`中的VITE_APPLICATIONS_ORIGIN仍指向旧IP192.168.0.67，已修正为当时可达的192.168.133.27:8890。实际入口构造器携带真实登录上下文，TestOnt01及Toftxj8v下Pl15669g均成功进入各自运行界面。入口和首页解析源码与master一致，无须改业务代码或首页数据。用户确认“未配置入口页面”在master也是相同行为，能正常进入即可。换网后的配置检查方式已写入[通用环境](../../platform/Description/测试环境信息.md)。
 
 ## 限制与下一阶段建议
 

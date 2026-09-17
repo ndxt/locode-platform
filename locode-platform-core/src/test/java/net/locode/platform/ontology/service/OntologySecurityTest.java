@@ -7,10 +7,11 @@ import net.locode.platform.ontology.dao.OntologyDependencyDao;
 import net.locode.platform.ontology.po.OntologyDefine;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+
 import java.util.Set;
+
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
-import static org.mockito.ArgumentMatchers.*;
 
 class OntologySecurityTest {
     @Test void applicationReadScopeAndDeclaredScopeAreChecked() {

@@ -5,6 +5,9 @@ import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.page.po.PageDraft;
+import net.locode.platform.page.po.PageDefine;
+import net.locode.platform.page.service.PageDefineManager;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,10 +18,13 @@ class ModuleManagerImplTest {
     private ModuleManagerImpl manager;
     private ModuleInfoDao moduleDao;
     private RolePowerDao powerDao;
+    private PageDefineManager pages;
 
     @BeforeEach
     void setUp() {
         manager = new ModuleManagerImpl();
+        pages = Mockito.mock(PageDefineManager.class);
+        ReflectionTestUtils.setField(manager, "pageDefineManager", pages);
         moduleDao = Mockito.mock(ModuleInfoDao.class);
         powerDao = Mockito.mock(RolePowerDao.class);
         ReflectionTestUtils.setField(manager, "moduleInfoDao", moduleDao);
@@ -74,4 +80,68 @@ class ModuleManagerImplTest {
         Mockito.verifyNoInteractions(moduleDao, powerDao);
     }
 
+
+    @Test
+    void acceptsArtifactIdForDraftAndPublishedOnlyPages() {
+        PageDraft draft = new PageDraft();
+        draft.setApplicationId("app");
+        Mockito.when(pages.getPageDraft("artifact-page")).thenReturn(draft);
+        ModuleInfo input = module("menu", "O");
+        input.setPageCode(" artifact-page ");
+        manager.createModule(input, new UserInfo());
+        Assertions.assertEquals("artifact-page", input.getPageCode());
+        Mockito.verify(moduleDao).saveModuleInfo(input);
+        PageDefine published = new PageDefine();
+        published.setApplicationId("app");
+        Mockito.when(pages.getPageDefine("published-page")).thenReturn(published);
+        input.setPageCode("published-page");
+        ModuleInfo existing = module("menu", "O");
+        manager.updateModuleInfo(existing, input, new UserInfo());
+        Assertions.assertEquals("published-page", existing.getPageCode());
+    }
+
+    @Test
+    void rejectsNodeIdsAndPathsBeforeAnyWriteOrMutation() {
+        for (String invalid : new String[]{"node-page", "/Page.page.json", "Page"}) {
+            ModuleInfo input = module("menu", "O");
+            input.setPageCode(invalid);
+            ModuleInfo existing = module("menu", "O");
+            existing.setPageCode("original-artifact");
+            existing.setModuleName("original");
+            Assertions.assertThrows(ObjectException.class, () -> manager.createModule(input, new UserInfo()));
+            Assertions.assertThrows(ObjectException.class, () -> manager.updateModuleInfo(existing, input, new UserInfo()));
+            Assertions.assertEquals("original-artifact", existing.getPageCode());
+            Assertions.assertEquals("original", existing.getModuleName());
+        }
+        Mockito.verifyNoInteractions(moduleDao, powerDao);
+    }
+
+    @Test
+    void rejectsCrossApplicationAndRecycledPagesWithoutPublishedFallback() {
+        for (boolean deleted : new boolean[]{false, true}) {
+            PageDraft draft = new PageDraft();
+            draft.setApplicationId(deleted ? "app" : "another-app");
+            draft.setDeleted(deleted);
+            Mockito.when(pages.getPageDraft("artifact-page")).thenReturn(draft);
+            ModuleInfo input = module("menu", "O");
+            input.setPageCode("artifact-page");
+            Assertions.assertThrows(ObjectException.class, () -> manager.createModule(input, new UserInfo()));
+            Assertions.assertThrows(ObjectException.class,
+                () -> manager.updateModuleInfo(module("menu", "O"), input, new UserInfo()));
+        }
+        Mockito.verify(pages, Mockito.never()).getPageDefine(Mockito.anyString());
+        Mockito.verifyNoInteractions(moduleDao, powerDao);
+    }
+
+    @Test
+    void allowsRemovingAnInvalidBindingWithoutLoadingPages() {
+        ModuleInfo existing = module("menu", "O");
+        existing.setPageCode("old-node");
+        ModuleInfo input = module("menu", "O");
+        input.setPageCode("  ");
+        manager.updateModuleInfo(existing, input, new UserInfo());
+        Assertions.assertNull(existing.getPageCode());
+        Mockito.verify(moduleDao).updateModuleInfo(existing);
+        Mockito.verifyNoInteractions(pages);
+    }
 }

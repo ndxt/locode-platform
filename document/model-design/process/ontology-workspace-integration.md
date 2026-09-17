@@ -4,7 +4,7 @@
 
 ## 组织规则
 
-遵循 [文件与权限组织说明](../platform/file-and-permission-organization.md) 和 [workspace 重构方案](../ai-prompt/workspace-organization/workspace-file-organization-refactor-plan.md)。
+遵循 [文件与权限组织说明](../../platform/Description/file-and-permission-organization.md) 和 [workspace 重构方案](../../platform/process/workspace-organization/workspace-file-organization-refactor-plan.md)。
 
 - 删除导航栏独立“本体设计”入口。在文件中新建“模型”，使用 ontology 类型和 .ontology.json 扩展名，通过文件标签打开编辑器。
 - 草稿仍保存在 F_APPLICATION_DOCUMENT（docType=ontology），发布快照和索引仍由本体领域维护。文件名、目录和 UUID 文档身份分离，不再按模块与文件名生成 DOC_ID。

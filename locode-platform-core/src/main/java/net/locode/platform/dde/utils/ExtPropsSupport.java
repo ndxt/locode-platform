@@ -41,6 +41,36 @@ public final class ExtPropsSupport {
 
     private static final Pattern PATH_PARAM_PATTERN = Pattern.compile("\\{(\\w+)}");
 
+    /** Read adapter for Gateway name/label/note and historical parameter maps; never mutates stored metadata. */
+    public static JSONArray normalizedParams(JSONObject extProps) {
+        JSONArray result = new JSONArray();
+        if (extProps == null) return result;
+        Object raw = extProps.get("params");
+        if (raw instanceof JSONArray array) {
+            for (Object item : array) {
+                if (item instanceof JSONObject field) result.add(normalizeParam(field, null));
+            }
+        } else if (raw instanceof JSONObject map) {
+            for (String name : map.keySet()) {
+                Object value = map.get(name);
+                JSONObject field = value instanceof JSONObject object ? object
+                    : JSONObject.of("description", value == null ? name : String.valueOf(value));
+                result.add(normalizeParam(field, name));
+            }
+        }
+        return result;
+    }
+
+    private static JSONObject normalizeParam(JSONObject source, String mapName) {
+        JSONObject field = new JSONObject(source);
+        String name = StringUtils.firstNonBlank(field.getString("paramName"), field.getString("name"), mapName);
+        if (name != null) field.put("paramName", name);
+        if (StringUtils.isBlank(field.getString("description"))) {
+            field.put("description", StringUtils.firstNonBlank(field.getString("note"), field.getString("label"), name));
+        }
+        return field;
+    }
+
     /**
      * 按 type + format 强转默认值（getApiDefaultParams 用）。
      * <p>
@@ -86,7 +116,7 @@ public final class ExtPropsSupport {
             return warnings;
         }
 
-        JSONArray params = extProps.getJSONArray("params");
+        JSONArray params = normalizedParams(extProps);
         Set<String> pathPlaceholders = extractPathParams(routeUrl);
         if (params != null) {
             // C1 同一 paramIn 下 paramName 不可重复；C3 type 取值；C4 array 须有 items；C2 path 须在 routeUrl

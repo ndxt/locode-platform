@@ -95,7 +95,7 @@
 
 `TenantUserDirectory.extProps` 的完整字段规范已经单独维护在：
 
-- [`tenant-user-directory-ext-props.md`](./tenant-user-directory-ext-props.md)
+- [`tenant-user-directory-ext-props.md`](../../Description/tenant-user-directory-ext-props.md)
 
 该文档覆盖 LDAP、CAS、OIDC、SAML2 预留格式以及 WX/DD/QQ/FS 与用户目录配置的边界。
 
@@ -121,7 +121,7 @@ auth:
 
 必须执行的数据库脚本：
 
-- [`p2_usbkey_bind_info_public_key.sql`](../sql/p2_usbkey_bind_info_public_key.sql)
+- [`p2_usbkey_bind_info_public_key.sql`](../../../platform/sql/p2_usbkey_bind_info_public_key.sql)
 
 当前仍缺少真实 UKey 客户端/驱动联调、证书吊销策略、SM2 适配和多 UKey 元数据模型。
 
@@ -214,7 +214,7 @@ SessionDataUtils / DoApiController.judgePower
 
 令牌有效期和换发规则见：
 
-- [`m2m-token.md`](./m2m-token.md)
+- [`m2m-token.md`](../../Description/m2m-token.md)
 
 当前设计不签发 `refresh_token`。M2M 令牌到期后，客户端重新调用同一个 `/token` 接口即可。精确吊销、scope、客户端管理界面、RS256/JWKS 和代表用户令牌属于后续需求。
 
@@ -246,9 +246,9 @@ SessionDataUtils / DoApiController.judgePower
 
 | 脚本 | 用途 | 处理方式 |
 | --- | --- | --- |
-| [`p2_usbkey_bind_info_public_key.sql`](../sql/p2_usbkey_bind_info_public_key.sql) | `F_USER_BIND_INFO.PUBLIC_KEY` | 按目标数据库执行对应语句 |
-| [`p3_third_auth_bind_unique.sql`](../sql/p3_third_auth_bind_unique.sql) | 第三方绑定唯一约束 | 先检查历史重复数据，再加索引 |
-| [`p4_sso_directory_type.sql`](../sql/p4_sso_directory_type.sql) | CAS/OIDC/SAML2 取值和示例 | 无结构变更，按需参考示例 |
+| [`p2_usbkey_bind_info_public_key.sql`](../../../platform/sql/p2_usbkey_bind_info_public_key.sql) | `F_USER_BIND_INFO.PUBLIC_KEY` | 按目标数据库执行对应语句 |
+| [`p3_third_auth_bind_unique.sql`](../../../platform/sql/p3_third_auth_bind_unique.sql) | 第三方绑定唯一约束 | 先检查历史重复数据，再加索引 |
+| [`p4_sso_directory_type.sql`](../../../platform/sql/p4_sso_directory_type.sql) | CAS/OIDC/SAML2 取值和示例 | 无结构变更，按需参考示例 |
 
 `F_API_CLIENT` 需要确认目标环境已有表结构；当前代码提供实体、DAO 和服务，但没有通用跨数据库建表迁移脚本。正式开放 M2M 前应补齐版本化 DDL 或由部署平台明确管理表结构。
 
@@ -365,9 +365,9 @@ Could not initialize inline Byte Buddy mock maker
 
 - [`auth-refactor-design.md`](./auth-refactor-design.md)：整体架构、边界和设计决策；
 - [`auth-refactor-roadmap.md`](./auth-refactor-roadmap.md)：P0～P8 阶段和触发条件；
-- [`tenant-user-directory-ext-props.md`](./tenant-user-directory-ext-props.md)：目录扩展参数规范；
-- [`m2m-token.md`](./m2m-token.md)：M2M 有效期、换发和不使用 refresh token 的说明；
-- [`thirdpartauth.md`](./thirdpartauth.md)：消费级第三方账号绑定和扫码登录。
+- [`tenant-user-directory-ext-props.md`](../../Description/tenant-user-directory-ext-props.md)：目录扩展参数规范；
+- [`m2m-token.md`](../../Description/m2m-token.md)：M2M 有效期、换发和不使用 refresh token 的说明；
+- [`thirdpartauth.md`](../../Description/thirdpartauth.md)：消费级第三方账号绑定和扫码登录。
 
 ### 代码地标
 

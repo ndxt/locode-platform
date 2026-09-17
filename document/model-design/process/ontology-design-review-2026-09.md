@@ -1,7 +1,7 @@
 # 本体层设计复审与生命周期定位（2026-09-10）
 
 > 状态：修订设计与下一轮实施依据；不是业务确认记录，也不代表新增能力已实现。
-> 基线：已有收尾变更提交 `268b2af70`；[平台架构](../platform/architecture.md)、[收尾结果](./m1-m2-closeout-results.md)、[SOP 元模型](../sop/02-标准作业过程元模型.md)。
+> 基线：已有收尾变更提交 `268b2af70`；[平台架构](../../platform/Description/architecture.md)、[收尾结果](./m1-m2-closeout-results.md)、[SOP 元模型](../../sop/Description/02-标准作业过程元模型.md)。
 
 ## 1. 结论与反省
 

@@ -1,6 +1,6 @@
 # P1 文件逻辑视图技术验收
 
-日期：2026-09-13；分支：feature/ontology。进度仅以 [研发计划第 4 节](../ontology-development-plan.md#milestone-progress) 为准。
+日期：2026-09-13；分支：feature/ontology。进度仅以 [研发计划第 4 节](../process/ontology-development-plan.md#milestone-progress) 为准。
 
 ## 自动化与构建
 

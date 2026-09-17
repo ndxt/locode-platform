@@ -4,7 +4,7 @@
 >
 > 责任人：张凯（文档治理 DRI，负责讲解、归属仲裁和定期复核）
 >
-> 最后复核：2026-08-24
+> 最后复核：2026-09-16（本次复核：Skill 清单 9→11、docs/ 目录迁移至 document/、§13 入口链接重定向；§12 条 1/2/5/6 经复核仍属实）
 >
 > 适用范围：Locode Agent 运行时、Locode Skills、Locode MCP 及其关联文档
 
@@ -28,7 +28,7 @@ Agent、Skill 和 MCP 应分层维护：
 2. 包级接口和运行说明放在 owning package 的 README。
 3. Skill 的流程与领域知识只在仓库根 `skills/` 下维护。
 4. MCP 的工具、认证、错误和兼容契约由 MCP 代码、测试和包 README 共同负责。
-5. `docs/active/` 只维护跨包地图、职责、更新链和规划，不复制各包的详细接口。
+5. 跨包地图、职责、更新链和规划只维护在文档目录（原 `docs/active/`，2026-09-14 起迁移为仓库 `document/<领域>/Description/`，如本文所在的 `document/shenbi/Description/`），不复制各包的详细接口。
 6. 生成目录、发布镜像和用户本机安装副本都不是编辑源。
 
 ## 2. 概念与文档边界
@@ -90,11 +90,12 @@ packages/locode-mcp-activity/README.md
 packages/editor-plugins/mcp-activity/README.md
   MCP 活动协议与编辑器展示/跟随策略
 
-docs/active/
-  仍有效的跨包架构、流程和治理文档
+（docs/ 目录已于 2026-09-14 整体迁出 monorepo）
+document/<领域>/Description/
+  仍有效的跨包架构、流程和治理文档（按 platform/dde/workflow/frontpage/shenbi/mcp 等领域分目录）
 
-docs/archive/
-  已失效或已完成的历史方案
+document/<领域>/process/
+  开发过程记录与历史方案（原 docs/archive 职责并入此结构）
 ```
 
 ### 3.2 Agent 文档
@@ -110,19 +111,21 @@ docs/archive/
 
 ### 3.3 Skill 文档
 
-【现状】仓库根 `skills/` 是九个 Locode Skill 的唯一内容真源：
+【现状】前端 monorepo 的 `locode-www/skills/` 是十一个 Locode Skill 的唯一内容真源（2026-08-10 新增 `locode-application-map`，2026-09-11 新增 `locode-ontology`）：
 
-| Skill               | 主要职责                                           |
-| ------------------- | -------------------------------------------------- |
-| `locode`            | Locode 工作区总入口、跨文件组织和各专用 Skill 路由 |
-| `locode-page`       | PageSchema 页面 JSON                               |
-| `locode-page-theme` | 后台页面视觉质量门                                 |
-| `locode-react-page` | 明确需要 TSX 时的 React Page                       |
-| `locode-mobile`     | 移动端 PageSchema                                  |
-| `locode-api`        | API Gateway JSON                                   |
-| `locode-flow`       | 页面 ActionChain、工作流和审批流                   |
-| `locode-menu`       | 菜单定义、同步和权限入口                           |
-| `locode-db`         | 数据库 ER 元数据                                   |
+| Skill                  | 主要职责                                           |
+| ---------------------- | -------------------------------------------------- |
+| `locode`               | Locode 工作区总入口、跨文件组织和各专用 Skill 路由 |
+| `locode-page`          | PageSchema 页面 JSON                               |
+| `locode-page-theme`    | 后台页面视觉质量门                                 |
+| `locode-react-page`    | 明确需要 TSX 时的 React Page                       |
+| `locode-mobile`        | 移动端 PageSchema                                  |
+| `locode-api`           | API Gateway JSON                                   |
+| `locode-flow`          | 页面 ActionChain、工作流和审批流                   |
+| `locode-menu`          | 菜单定义、同步和权限入口                           |
+| `locode-db`            | 数据库 ER 元数据                                   |
+| `locode-application-map` | 应用能力地图（applicationmap.json，2026-08-10 加入） |
+| `locode-ontology`      | 本体模型文件（.ontology.json，2026-09-11 加入）    |
 
 `packages/locode-skills` 读取上述真源，负责校验、构建、安装和分发。其 `dist/skills/**` 和 manifest 是构建产物，不应手工维护。
 
@@ -152,10 +155,10 @@ docs/archive/
 | Skill 确定性操作         | `skills/<name>/scripts/`                  | 验证说明和脚本测试                            | 用大段自然语言替代可验证脚本          |
 | 生成型 Skill 参考        | 生成器及其上游 contract                   | 重新生成 reference、运行 drift 检查           | 只手改生成结果                        |
 | Agent 运行时契约         | 对应 `packages/agent-*/README.md` 和代码  | 跨包边界变化时更新本文                        | 在 Skill 中描述引擎内部实现           |
-| MCP 工具契约             | MCP tool definition、类型、handler 和测试 | `packages/locode-mcp/README.md`、受影响 Skill | 在 `docs/active` 手写易漂移的工具全集 |
+| MCP 工具契约             | MCP tool definition、类型、handler 和测试 | `packages/locode-mcp/README.md`、受影响 Skill | 在治理文档手写易漂移的工具全集       |
 | MCP 安装、认证和运维     | `packages/locode-mcp/README.md`           | 配置模板、doctor 测试                         | 在示例中写真实 Token 或个人路径       |
-| 跨包关系、责任和路线图   | 本文                                      | `docs/README.md` 索引                         | 再创建平行的总览文档                  |
-| 已失效方案               | `docs/archive/`                           | 从 active 索引移除或改为历史链接              | 让过期计划继续留在 active             |
+| 跨包关系、责任和路线图   | 本文                                      | 各领域 `document/<领域>/README.md` 索引        | 再创建平行的总览文档                  |
+| 已失效方案               | `document/<领域>/process/`（历史归档）    | 从 Description 索引移除或改为历史链接         | 让过期计划继续留在 Description        |
 
 ## 5. Skill 的组织与更新
 
@@ -240,7 +243,7 @@ pnpm skills:sync:locode
 - Skill 说明“先获取上下文，再生成，再校验、diff、stage、commit”的工作流。
 - MCP 定义 `context_get`、`artifact_validate` 等工具真实接受什么、返回什么、怎样失败。
 - Skill 可以引用工具名，但不复制完整 JSON Schema。
-- MCP server instructions 可以给出跨工具约束和速率/安全提醒，但不复制九个 Skill 的领域细节。
+- MCP server instructions 可以给出跨工具约束和速率/安全提醒，但不复制各 Skill 的领域细节。
 - 同一工具被重命名或弃用时，MCP 先提供兼容策略，再同步更新引用它的 Skill。
 
 ### 6.2 每个 MCP 工具必须可回答的问题
@@ -312,7 +315,7 @@ pnpm --filter @locode2/mcp test
 6. **双层评审**：实现 Owner 确认事实，张凯确认跨层归属、链接和更新链。
 7. **安全复核**：涉及认证、凭证、写操作或外部访问时增加安全 reviewer。
 8. **发布与安装验证**：版本、Changelog、doctor、安装和目标客户端 smoke test 按需执行。
-9. **归档**：被替代的阶段文档移到 `docs/archive/`，不要留两个有效入口。
+9. **归档**：被替代的阶段文档移到 `document/<领域>/process/`，不要留两个有效入口。
 
 发布是外部状态变更，必须由发布负责人按项目发布流程单独执行；本文不自动授权 npm 发布或生产配置修改。
 
@@ -372,14 +375,14 @@ pnpm --filter @locode2/mcp test
 
 | 阶段             | 建议周期 | 主要产物                                                             | 验收标准                                    | 状态                   |
 | ---------------- | -------- | -------------------------------------------------------------------- | ------------------------------------------- | ---------------------- |
-| P0：建立基线     | 1～2 天  | 本文、`docs/README.md` 索引、根 README 安装路径修正、首次讲解        | 团队能从一个入口定位 Agent/Skill/MCP 真源   | 文档已落地，讲解待安排 |
-| P1：责任收口     | 1 周     | 九个 Skill Owner、MCP 工具域 Owner、Agent 能力矩阵、关键 README 互链 | 每类变更都有明确实现 Owner 和 reviewer      | 待执行                 |
+| P0：建立基线     | 1～2 天  | 本文、各领域 `document/<领域>/README.md` 索引、根 README 安装路径修正、首次讲解        | 团队能从一个入口定位 Agent/Skill/MCP 真源   | 文档已落地，讲解待安排 |
+| P1：责任收口     | 1 周     | 十一个 Skill Owner、MCP 工具域 Owner、Agent 能力矩阵、关键 README 互链 | 每类变更都有明确实现 Owner 和 reviewer      | 待执行                 |
 | P2：模板与自动化 | 1～2 周  | Skill/MCP 文档模板、PR 检查项、链接/版本/生成漂移检查                | 关键漂移在合并前自动失败                    | 待执行                 |
 | P3：常态治理     | 持续     | 月度轻量巡检、季度正式复核、发布兼容表、故障后 FAQ                   | active 文档无已知过期入口，历史方案及时归档 | 待执行                 |
 
 ### P1 具体动作
 
-1. 为九个 Skill 登记领域 Owner、最后复核日期和主要 contract 依赖。
+1. 为十一个 Skill 登记领域 Owner、最后复核日期和主要 contract 依赖。
 2. 为 MCP 工具按 context、artifact、file、menu、database、runtime 等域登记 Owner。
 3. 补充 Claude/Pi 等 Agent 的能力矩阵，明确 MCP、RuntimeTools、Skills 和多 Agent 差异。
 4. 在关键 package README 之间增加最少的“相关文档”互链。
@@ -404,7 +407,7 @@ pnpm --filter @locode2/mcp test
 
 1. **【待决】pnpm 版本口径**：根 `AGENTS.md` 当前写 `pnpm@10`，根 `package.json` 当前声明 `pnpm@11.9.0`。应由仓库维护者确认目标版本后在同一 PR 统一，本文不替团队选择。
 2. **【待决】contract drift 质量门**：`skills:check-contracts` 已存在，但根 `type-check` 当前只固定包含 `skills:check`。P2 决定是否提升为必跑门禁。
-3. **【待决】Owner 清单**：九个 Skill 和 MCP 工具域还没有可检索的实名 Owner 表。
+3. **【待决】Owner 清单**：十一个 Skill 和 MCP 工具域还没有可检索的实名 Owner 表。
 4. **【待决】Agent 能力矩阵**：现有 README 分别描述能力，但缺少一个由各 owning package 共同确认的轻量矩阵。
 5. **【待决】旧 Skill 镜像**：`vendor/claude-lib/skills/locode` 已与根 `skills/locode` 分叉，当前打包只认根 `skills/`；需要归档、移除或显式标记为非真源。
 6. **【待决】旧生成器**：`scripts/generate-skill-refs.ts` 仍面向已废弃的 `.claude/skills/shenbi-schema`，不应进入当前更新 SOP，后续需确认移除。
@@ -415,16 +418,16 @@ pnpm --filter @locode2/mcp test
 
 仓库内入口：
 
-- [Docs 索引](../README.md)
-- [仓库 Agent 约定](../../AGENTS.md)
-- [Skill 子树约定](../../skills/AGENTS.md)
-- [Locode Skills 构建与分发](../../packages/locode-skills/README.md)
-- [Locode MCP](../../packages/locode-mcp/README.md)
-- [Agent Runtime](../../packages/agent-runtime/README.md)
-- [ShenBi Mini](../../packages/agent-pi/README.md)
-- [Agent 编辑器插件](../../packages/editor-plugins/agent/README.md)
-- [MCP Activity 协议](../../packages/locode-mcp-activity/README.md)
-- [MCP Activity 编辑器插件](../../packages/editor-plugins/mcp-activity/README.md)
+- [document 文档索引](../../../document/README.md)
+- [前端仓库 Agent 约定](../../../locode-www/AGENTS.md)
+- [Skill 子树约定](../../../locode-www/skills/AGENTS.md)
+- [Locode Skills 构建与分发](../../../locode-www/packages/locode-skills/README.md)
+- [Locode MCP](../../../locode-www/packages/locode-mcp/README.md)
+- [Agent Runtime](../../../locode-www/packages/agent-runtime/README.md)
+- [ShenBi Mini](../../../locode-www/packages/agent-pi/README.md)
+- [Agent 编辑器插件](../../../locode-www/packages/editor-plugins/agent/README.md)
+- [MCP Activity 协议](../../../locode-www/packages/locode-mcp-activity/README.md)
+- [MCP Activity 编辑器插件](../../../locode-www/packages/editor-plugins/mcp-activity/README.md)
 
 外部规范基线（最后核对：2026-08-24）：
 

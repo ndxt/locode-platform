@@ -309,3 +309,10 @@ describe('Model runtime isolation and reference limits', () => {
     expect(loader).toHaveBeenCalledTimes(3);
   });
 });
+
+it('rejects an alias that resolves to a canonical ancestor before mounting its runtime', async () => {
+  const fileLoader = vi.fn().mockResolvedValue({ id: 'canonical-parent', body: [] });
+  renderModel({ fileId: 'node-alias' }, { modelFileChain: ['canonical-parent'], fileLoader });
+  expect(await screen.findByText(/页面模块循环引用/)).toBeTruthy();
+  expect(fileLoader).toHaveBeenCalledTimes(1);
+});

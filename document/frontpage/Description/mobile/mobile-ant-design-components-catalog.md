@@ -1,6 +1,10 @@
 # Ant Design Mobile 组件清单
 
-本文档用于移动端页面组件契约建设的第一版目录。主清单以 Ant Design Mobile 官网组件目录为准，先完整收集分类、组件名、地址、说明、何时使用和后续实现备注。本阶段只做组件收集，不新增真实契约。
+本文档用于移动端页面组件契约建设的第一版目录。主清单以 Ant Design Mobile 官网组件目录为准，完整收集分类、组件名、地址、说明、何时使用和后续实现备注。
+
+> **2026-09-16 复核**：下表所列组件的**契约与 Setter 已全部生成**（`packages/schema/contracts/mobile/`，
+> 34 个非测试 ts，按 general/layout/navigation/…/experimental/charts 分域 + state-presets.ts）——
+> "只做收集、不新增契约"的阶段描述已过期；表中"已完成（已生成契约和 Setter）"状态即现状。
 
 ## 来源
 
@@ -148,4 +152,4 @@
 
 ## 后续落地建议
 
-第一批建议从移动端页面高频组件开始：`Button`、`NavBar`、`TabBar`、`Tabs`、`List`、`Card`、`Form`、`Input`、`TextArea`、`SearchBar`、`Switch`、`Toast`、`Popup`、`Dialog`、`Empty`。这些组件覆盖页面骨架、基础展示、表单录入和常见反馈，可以尽快验证 mobile 契约、画布拖拽和运行时渲染链路。
+~~第一批建议从移动端页面高频组件开始~~ → **已全部完成**（2026-09-16 复核，契约见 `packages/schema/contracts/mobile/`）。注意：当前运行时渲染链路尚未接入移动端 resolver（engine 仅有 `antdResolver`），mobile 契约目前服务于配置面。

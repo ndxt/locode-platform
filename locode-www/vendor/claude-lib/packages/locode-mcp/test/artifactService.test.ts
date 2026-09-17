@@ -1997,7 +1997,21 @@ test('Locode database context keeps tables when metadata relation lookup fails',
 });
 
 test('Locode file search, artifact diff, and Gateway run tools use backend drafts', async () => {
-  const workspaceBackend = workspaceFixture();
+  const workspaceBackend = workspaceFixture({
+    ...emptyFileTree(),
+    nodes: [
+      {
+        id: 'api-node',
+        remoteId: 'api1',
+        type: 'file',
+        fileType: 'api',
+        name: '接口一',
+        parentId: null,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ],
+  });
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   const existingApiDoc = { ...apiDoc, id: 'api1', name: '接口一' };
   const fetchImpl: typeof fetch = async (url, init) => {
@@ -2075,11 +2089,16 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
   );
 
   const run = (await executeLocodeArtifactTool(service, LOCODE_GATEWAY_RUN_TOOL_NAME, {
-    fileId: 'api1',
+    fileId: 'api-node',
     method: 'POST',
     body: { certNo: 'ORD0001' },
   })) as Awaited<ReturnType<LocodeArtifactService['runGateway']>>;
   assert.equal(run.status, 200);
+  assert.equal(requests.filter((request) => request.pathname.endsWith('/dde/run/api1')).length, 1);
+  assert.equal(
+    requests.some((request) => request.pathname.endsWith('/dde/run/api-node')),
+    false,
+  );
   assert.deepEqual(run.data, { success: true, body: { certNo: 'ORD0001' } });
   assert.equal(
     requests.some(
@@ -2099,6 +2118,8 @@ test('Gateway run explicitly selects draft execution without publishing or chang
     baseUrl: 'https://locode.example',
     apiPrefix: '/apis',
     fetchImpl: async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      if (path.endsWith('/snapshot')) return workspaceFixture()(path)!;
       requests.push({
         path: new URL(String(url)).pathname,
         method: init?.method ?? 'GET',
@@ -4413,6 +4434,7 @@ test('LocodeArtifactService does not invent missing references when shape errors
 test('LocodeArtifactService validates one page against existing application artifacts', async () => {
   const fetchImpl: typeof fetch = async (url) => {
     const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith('/snapshot')) return workspaceFixture()(parsed.pathname)!;
     if (parsed.pathname.endsWith('/app/info/app1')) {
       return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
     }
@@ -5240,6 +5262,7 @@ test('Locode MCP run_saved_test_cases executes saved API cases and persists last
   };
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith('/snapshot')) return workspaceFixture()(parsed.pathname)!;
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     requests.push({ method, pathname: parsed.pathname, body });
@@ -5397,6 +5420,7 @@ test('Locode MCP run_saved_test_cases resolves lifecycle captures in cleanup req
   };
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith('/snapshot')) return workspaceFixture()(parsed.pathname)!;
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     requests.push({ method, pathname: parsed.pathname, search: parsed.search, body });
@@ -5854,6 +5878,20 @@ test('Locode page test tools read context, validate static checks, and save page
 test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', async () => {
   const fetchImpl: typeof fetch = async (url) => {
     const parsed = new URL(String(url));
+    if (parsed.pathname.endsWith('/snapshot'))
+      return workspaceFixture({
+        ...emptyFileTree(),
+        nodes: ['page', 'api', 'flow'].map((fileType) => ({
+          id: `${fileType}-node`,
+          remoteId: `${fileType}1`,
+          type: 'file',
+          fileType,
+          name: fileType,
+          parentId: null,
+          createdAt: 1,
+          updatedAt: 1,
+        })),
+      })(parsed.pathname)!;
     if (parsed.pathname.endsWith('/app/info/app1')) {
       return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
     }
@@ -5928,9 +5966,9 @@ test('LocodeArtifactService reads page/api/flow backend drafts as editor JSON', 
     fetchImpl,
   });
 
-  const page = await service.readFile({ fileId: 'page1', fileType: 'page' });
-  const api = await service.readFile({ fileId: 'api1', fileType: 'api' });
-  const flow = await service.readFile({ fileId: 'flow1', fileType: 'flow' });
+  const page = await service.readFile({ fileId: 'page-node', fileType: 'page' });
+  const api = await service.readFile({ fileId: 'api-node', fileType: 'api' });
+  const flow = await service.readFile({ fileId: 'flow-node', fileType: 'flow' });
 
   assert.ok(page.content);
   assert.ok(api.content);

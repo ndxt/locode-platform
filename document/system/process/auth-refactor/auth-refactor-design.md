@@ -233,7 +233,7 @@ public class SsoUserPrincipal {
 企业 SSO 天然是"每个租户对接自己的 IdP"，这与现有 `TenantUserDirectory` 的语义一致。`directoryType` 区分 `LDAP/OIDC/CAS/SAML2` 及未来的厂商类型，协议特定的可变配置放入 `extProps`。表中 `directoryId` 是实例唯一标识，`topUnit` 是租户边界。本轮重点是让不同 `topUnit` 可以选择不同协议和配置，也可以同选 CAS 但分别配置不同服务器。一个租户一般只有一个企业目录；如业务上存在多个，本轮仅支持它们为不同协议类型，不设计同协议重复目录。
 
 各目录类型的 `extProps` 字段、默认值和 JSON 示例统一维护在
-[`tenant-user-directory-ext-props.md`](./tenant-user-directory-ext-props.md)，实体类不再内嵌某一种协议的配置说明。
+[`tenant-user-directory-ext-props.md`](../../Description/tenant-user-directory-ext-props.md)，实体类不再内嵌某一种协议的配置说明。
 
 **不新建"身份源"表的理由**：`TenantUserDirectory` 已经承担"租户级、可登录、可同步用户、按目录类型区分协议"的职责，SSO 身份源在业务语义上就是"另一种用户目录"，新建一张几乎同构的表只会造成两套并行的租户身份源管理界面/API，增加维护面。这是本方案里"最大化复用现有表结构"原则的典型应用。
 
@@ -357,7 +357,7 @@ CREATE TABLE F_API_CLIENT (
 - 默认 `auth.m2m.enabled=false`；开启前用安全随机源生成至少 32 字节密钥，Base64 后通过 `LOCODE_M2M_JWT_SIGNING_KEY` 注入，不把真实密钥提交到 YAML；
 - `CLIENT_SECRET_HASH` 必须由当前部署的 `PasswordEncoder` 生成：构造 `UserInfo`，令 `userCode=clientId`，再调用 `encodePassword(userInfo, clientSecret)`；带 salt 的 SHA1/SM3 配置会使用 `clientId` 作 salt，不能直接存明文或与当前编码器不匹配的 hash；
 - token 签发时检查 `F_API_CLIENT.STATUS=T`。P7 是无状态 JWT，暂无 token 吊销列表；禁用客户端不会立即使已签发 token 失效，最迟在 `access-token-seconds`（默认 7200 秒）后失效。如需紧急全量失效可轮换签名密钥；精确吊销留给真实需求触发的后续阶段。
-- M2M token 的有效期和换发约定见 [`m2m-token.md`](./m2m-token.md)：`expires_in` 来自 `auth.m2m.access-token-seconds`，`client_credentials` 到期后重复调用 `/sys/m2m/token`，不单独签发 `refresh_token`。
+- M2M token 的有效期和换发约定见 [`m2m-token.md`](../../Description/m2m-token.md)：`expires_in` 来自 `auth.m2m.access-token-seconds`，`client_credentials` 到期后重复调用 `/sys/m2m/token`，不单独签发 `refresh_token`。
 
 ### 5.3 代表用户场景：平台作为 OAuth2 Authorization Server
 

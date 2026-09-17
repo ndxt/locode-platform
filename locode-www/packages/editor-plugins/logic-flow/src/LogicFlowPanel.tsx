@@ -1,4 +1,8 @@
-import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
+import {
+  getFileOptionRuntimeId,
+  getPluginStorageAccess,
+  type PluginContext,
+} from '@shenbi/editor-plugin-api';
 import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '@shenbi/i18n';
@@ -347,15 +351,15 @@ function normalizeFileVariableOptions(
     if (!isRecord(option)) {
       return [];
     }
-    const rawValue = String(option.rawValue ?? option.value ?? option.id ?? option.path ?? '');
+    const rawValue = getFileOptionRuntimeId(option);
     if (!rawValue) {
       return [];
     }
     const category = isVariableCategory(option.category) ? option.category : defaultCategory;
-    const path =
-      typeof option.path === 'string' && option.path ? option.path : `${category}.${rawValue}`;
+    const path = `${category}.${rawValue}`;
     const normalized: VariableOption = {
       label: String(option.label ?? option.name ?? rawValue),
+      meta: { nodeId: option.rawValue, remoteId: option.remoteId },
       path,
       rawValue,
       category,
@@ -1415,7 +1419,10 @@ function InlineActionSetter({
                 mode="single"
                 schema={schema}
                 externalOptions={gatewayFileOptions}
-                value={String(val)}
+                value={
+                  gatewayFileOptions.find((option) => option.meta?.nodeId === String(val))
+                    ?.rawValue ?? String(val)
+                }
                 placeholder={param.descriptionEn ?? param.name}
                 ariaLabel={`${action.type}.${param.name}`}
                 allowedCategories={['gateway']}

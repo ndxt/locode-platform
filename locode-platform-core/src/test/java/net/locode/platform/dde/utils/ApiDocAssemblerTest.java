@@ -70,4 +70,14 @@ class ApiDocAssemblerTest {
         assertNull(ApiDocAssembler.parseFakeData(null));
         assertNull(ApiDocAssembler.parseFakeData(""));
     }
+
+    @Test
+    void historicalParameterMapIsReadableWithoutChangingTheApi() {
+        OptApiInfo api = new OptApiInfo();
+        JSONObject extProps = JSONObject.of("params", JSONObject.of("fromDate", "Inclusive start"));
+        api.setExtProps(extProps);
+        ApiDocView view = ApiDocAssembler.buildApiDoc(api, null, null);
+        assertEquals("fromDate", view.getParameters().getJSONObject(0).getString("paramName"));
+        assertTrue(api.getExtProps().get("params") instanceof JSONObject);
+    }
 }

@@ -53,6 +53,8 @@ export function isPageSchemaFileType(
 // ---------------------------------------------------------------------------
 
 export interface FSNodeMetadata {
+  /** Backend artifact identity; id remains the workspace node identity. */
+  remoteId?: string | undefined;
   /** Presentation label, independent of filename/path. */
   displayName?: string | undefined;
   id: string;
@@ -77,6 +79,7 @@ export interface FSNodeMetadata {
 export type FileContent = PageSchema | Record<string, unknown> | string;
 
 export interface FSTreeNode {
+  remoteId?: string | undefined;
   id: string;
   name: string;
   type: 'file' | 'directory';

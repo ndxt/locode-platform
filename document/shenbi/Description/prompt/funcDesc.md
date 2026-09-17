@@ -160,7 +160,7 @@ today()                          // 零参函数
 | `dictTrans(catalogCode, expression)` | 字典表达式翻译 | |
 | `size(obj)` | Collection/Map/Array.size()；null=0；其他=1（字符串建议用 `strlen`） | |
 | `fileToText(fileObjOrMap)` | 用 Tika 从文件流提取文本 | |
-| `loadFile(fileId)` | 按 `__topUnit` + fileId 加载文件为 byte[] | |
+| `loadFile(fileId)` | 按 `__topUnit` + fileId 加载文件为 byte[]（注册于 `BizOptFlowImpl.init()` 运行期，非 `DataSetOptUtil` 静态注册，详见 functionUsage.md §12） | |
 
 `sha256` 会保留数组顺序；如果摘要不应受集合顺序影响，调用方必须先对数组稳定排序。
 

@@ -1,13 +1,7 @@
 package net.locode.platform.ontology.service;
 
-import net.locode.platform.ontology.validation.DefinitionSchemaValidator;
-import net.locode.platform.ontology.validation.CrossArtifactValidator;
-import net.locode.platform.ontology.validation.ImplementationValidator;
-import net.locode.platform.ontology.validation.OntologyDiagnostic;
-import net.locode.platform.ontology.validation.PolicyValidator;
-import net.locode.platform.ontology.validation.ReferenceValidator;
-import net.locode.platform.ontology.validation.SemanticGraphValidator;
 import com.alibaba.fastjson2.JSONObject;
+import net.locode.platform.ontology.validation.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 

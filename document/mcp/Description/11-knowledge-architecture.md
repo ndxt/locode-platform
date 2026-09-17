@@ -1,18 +1,26 @@
 # 11 · AI 知识供给的三层架构现状与差距
 
+> **状态（2026-09-16 复核）**：现状文档——三个领域的四大差距结论（无 schema 查询接口 / 无定义级校验接口 /
+> 无表达式目录接口 / 四份真相无对账）至今全部成立。以下细节已过期并就地修订：①第 1 层路径已迁至
+> `document/shenbi/Description/prompt/`（2026-09-14，原 `document/ai-prompt/prompt/`）；②第 2 层技能库现为
+> 9 个 `locode-*` 技能包（locode / -api / -application-map / -db / -flow / -menu / -mobile / -ontology / -page），
+> 经 `@locode2/skills` npm 包分发；③流程元数据查询已从 `FlowDefineImpl` 拆出至
+> `FlowDefinitionMetadataServiceImpl`（`listInsideUnitExp` 仍为 5 个硬编码示例——该结论仍成立；RO/BJ 角色
+> roleTypes 已含、roles 明细仍缺）；④"64 个算子"等基线数字需重新清点。
+
 > 本文档梳理：AI agent 生成编排/表结构/流程时，"知识从哪来、在哪校验、与后端真相差多远"。这是 [10-生成能力提升方案](./10-generation-capability-proposal.md) 的事实依据。
 
 ## 全景：三层知识供给
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│  第 1 层：静态规范文档  document/ai-prompt/prompt/                  │
+│  第 1 层：静态规范文档  document/shenbi/Description/prompt/        │
 │    expressionUsage / JSONTransformer / optNodeCallParams /         │
 │    tableDesignJson / roleFormula / funcDesc / functionUsage ...    │
 │    —— 人工编写，声明"以后端测试为准"，但人工同步                    │
 └──────────────────────────────────────────────────────────────────┘
 ┌──────────────────────────────────────────────────────────────────┐
-│  第 2 层：技能库  locode-www/skills/{db,api,flow,page,menu,...}     │
+│  第 2 层：技能库  locode-www/skills/{locode,locode-api,locode-db..} │
 │    SKILL.md（工作流程 + Hard Rules）                               │
 │    references/（schema、recipes、nodes/*.md、examples）            │
 │    scripts/（validate-*.mjs 离线校验、generate-*-refs.mjs 生成）  │

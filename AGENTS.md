@@ -13,7 +13,7 @@ mvn clean compile
 # Build a single module
 mvn clean compile -pl locode-background-apis -am
 
-# Package (skip tests — no real test suite exists yet)
+# Package (skipping tests — see testing notes below)
 mvn clean package -DskipTests
 
 # Run the main API server
@@ -23,12 +23,14 @@ cd locode-background-apis && mvn spring-boot:run
 cd locode-timed-task-agent && mvn spring-boot:run
 ```
 
-Testing: There is **no test framework configured**. No JUnit/Mockito dependencies, no
-`@Test`-annotated classes. Files under `src/test/` are ad-hoc `main()` utilities, not unit tests.
-`mvn test` is effectively a no-op. If you add tests, add `spring-boot-starter-test` to the
-module's pom.xml first.
+Testing: JUnit 5 + Mockito via `spring-boot-starter-test` (already configured).
+`locode-platform-core` has 230+ test classes; the API and timed-task modules have a smaller set.
+Compile/test with a standard JDK 17. Data-middle-platform `Stage*` integration tests are tagged
+`@Tag("middle-platform")` and excluded by default (they can run ~30 min per class); run them with
+`-Pmiddle-platform-tests` after touching job-orchestration operators. Do not present a
+`-DskipTests` package build as test evidence.
 
-### Frontend (TypeScript/JS, pnpm 10, Vite 7)
+### Frontend (TypeScript/JS, pnpm 11, Vite 6)
 
 ```bash
 cd locode-www
@@ -42,16 +44,13 @@ pnpm format:check           # prettier --check
 pnpm type-check             # workspace typecheck + plugin boundary checks
 pnpm test                   # run package tests
 pnpm --filter @shenbi/preview test:e2e   # preview Playwright e2e
-pnpm gen                    # scaffold a new package (Plop.js)
 ```
 
-Testing: `locode-www` now has real tests in the active monorepo. Many packages use Vitest, and
-`apps/preview` also has Playwright E2E coverage.
+Testing: many packages use Vitest, and `apps/preview` also has Playwright E2E coverage.
 
 Frontend note: the actively maintained frontend work is in the `locode-www` pnpm monorepo
-(`apps/*`, `packages/*`, `packages/editor-plugins/*`). Unless the user explicitly asks for legacy
-Vue code, do **not** spend time in `locode-www/packages/base/` or
-`locode-www/packages/base_vue/`.
+(`apps/*`, `packages/*`, `packages/editor-plugins/*`). The legacy Vue packages
+(`packages/base/`, `packages/base_vue/`) and the old `apps/admin` have been removed.
 
 ## Project Layout
 
@@ -63,8 +62,9 @@ locode-platform/
 ├── locode-timed-task-agent/    # Standalone scheduled-task Spring Boot app
 ├── locode-file-backup/         # File backup module
 ├── locode-www/                 # Frontend monorepo (pnpm workspaces)
-│   └── packages/{base, base_vue, materials}
-└── document/                   # Platform/system/DDE docs
+│   ├── apps/                   # applications, documents, im, locode-shell, mobile-agent, preview
+│   └── packages/               # schema, engine, editor-core, editor-ui, editor-plugins, i18n, ...
+└── document/                   # Docs by domain; each has Description/ + process/ (+ platform/sql/)
 ```
 
 ## Code Style — Backend (Java)
@@ -128,8 +128,11 @@ No static imports. Wildcard imports used selectively for annotation-heavy packag
 ### Error Handling
 
 - No custom exception classes. Use `ObjectException` from Centit framework:
-  `throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "中文错误消息")`.
+  `throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.xxx.yyy", arg))`.
 - Error codes: `ObjectException.DATA_VALIDATE_ERROR`, `ResponseData.ERROR_*` (700-series).
+- Messages must come from i18n resources (`I18nSupport.getMessage(...)`, keys in
+  `locode-platform-core/src/main/resources/i18n/`, zh_CN + en required) — do not add new
+  hardcoded Chinese message strings.
 - Centralized handling in `BaseController.exceptionHandler()` via `@ExceptionHandler`.
 - Validation is manual `if`-checks, not Bean Validation annotations.
 
@@ -154,22 +157,19 @@ No static imports. Wildcard imports used selectively for annotation-heavy packag
 
 ### Workspace & Build
 
-- pnpm 10 workspace monorepo. Active work is under `apps/*`, `packages/*`,
+- pnpm 11 workspace monorepo. Active work is under `apps/*`, `packages/*`,
   `packages/editor-plugins/*`.
 - `locode-www/AGENTS.md` contains the detailed guidance for the active editor shell, preview app,
   schema packages, and Gateway editor plugin. Read that file before changing the modern frontend.
-- `packages/base/` and `packages/base_vue/` are legacy and out of scope unless the user explicitly
-  asks for them.
 - `materials`（纯 TS 库，`tsc` 编译）。
 - Shared `tsconfig.base.json`: `target: ESNext`, `module: ESNext`, `moduleResolution: Bundler`,
   `strict: true`, `isolatedModules: true`.
-- Active editor/frontend packages are mainly React + TypeScript; legacy Vue notes only apply when
-  the user explicitly points to those directories.
+- Active editor/frontend packages are React + TypeScript (React 19, Vite 6).
 
 ### Formatting & Linting
 
 - Prettier: semicolons, single quotes, trailing commas, 100-char width, 2-space indent.
-- ESLint 8: `eslint:recommended` + `@typescript-eslint/recommended` + `prettier`.
+- ESLint 10: `eslint:recommended` + `@typescript-eslint/recommended` + `prettier`.
 - EditorConfig: UTF-8, LF line endings, 2-space indent, final newline.
 - Pre-commit (Husky + lint-staged): `eslint --fix` + `prettier --write` on `.js`/`.ts` files.
 
@@ -177,9 +177,8 @@ No static imports. Wildcard imports used selectively for annotation-heavy packag
 
 - Directories: `snake_case` (`logic_flow/`, `send_verify/`).
 - JS/JSX files: `camelCase` for utilities (`router.jsx`, `zustand.jsx`).
-- Vue components: `PascalCase` SFCs (`MonacoEditor.vue`, `DictListSelect.vue`).
 - React components: `snake_case` directory with `index.jsx` entry point.
-- Packages: `@locode/<name>` scope, lowercase.
+- Packages: `@locode/<name>` or `@shenbi/<name>` scope, lowercase.
 
 ### Import & Export Patterns
 
@@ -204,5 +203,8 @@ No static imports. Wildcard imports used selectively for annotation-heavy packag
   `locode-www/packages/editor-plugins/gateway/src/types.ts`, and the graph/document conversion is in
   `locode-www/packages/editor-plugins/gateway/src/gateway-document.ts`.
 - Gateway node kinds, ports, colors, and component contract metadata come from
-  `locode-www/packages/schema/contracts/gateway-contracts.ts`; if drag/drop or generated node JSON
-  looks wrong, inspect contracts there before patching the canvas.
+  `locode-www/packages/schema/contracts/gateway/` (`index.ts` assembles the contract list from
+  `nodes/`, `props.ts`, `shared.ts`); if drag/drop or generated node JSON looks wrong, inspect
+  contracts there before patching the canvas. Operator registration must stay four-source in sync
+  (backend / Gateway contracts / fixtures / AI prompt descriptors) — check with
+  `pnpm dde:operators:check` in `locode-www`.

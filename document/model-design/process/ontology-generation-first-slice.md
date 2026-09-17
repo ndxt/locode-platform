@@ -3,11 +3,11 @@
 > **2026-09-13 适用范围调整**：本文作为已确认业务规则、生成输入和历史证据保留。执行顺序以 [当前计划第4节](./ontology-development-plan.md#milestone-progress) 为准，不再由下文历史 GEN/M 编号扩展研发范围；本期在 workspace 模型文件中维护和确认，由既有工具生成并由既有引擎运行，不建设独立本体运行时。
 
 > 2026-09-11 用户确认：出库申请单＋明细＋单据审核＋查询。审批通过仅代表单据审核通过，不扣库存；FIFO、二次校验、库存扣减后续实施。
-> 首要目标见[增强方案 §1](./ontology-enhancement-proposal.md)。本文件保留生成验收依据，不将生成草稿或通过结构测试写成完整业务验收。
+> 首要目标见[增强方案 §1](../Description/ontology-enhancement-proposal.md)。本文件保留生成验收依据，不将生成草稿或通过结构测试写成完整业务验收。
 
 ## 1. 原始需求依据与边界
 
-来源：[油料仓库需求 DOCX](./test-case-doc/oil-warehouse-mag.docx)，[段落证据与 hash](./acceptance/oil-outbound-source.json)。P 编号为 word/document.xml 的 body 直属段落序号，计入空段落，不是页码。
+来源：[油料仓库需求 DOCX](../test-case-doc/oil-warehouse-mag.docx)，[段落证据与 hash](../acceptance/oil-outbound-source.json)。P 编号为 word/document.xml 的 body 直属段落序号，计入空段落，不是页码。
 
 | 需求编号 | 来源/决策 | 本轮必须体现 | 明确不等同于 |
 | --- | --- | --- | --- |
@@ -24,7 +24,7 @@
 
 候选对象：OutboundRequest（单号、取货人、领用部门、申请时间、审核状态）与 OutboundLine（产品、规格、数量）；以单据—明细关系表达可多行申请。对象主键、行主键、申请人身份与取货人字段分开，避免误认为取货人必定是登录用户。
 
-已交付[canonical Schema 候选文件](./acceptance/oil-outbound-candidate.ontology.json)：实际语义 ID 为 outboundRequest/outboundLine，离线结构校验通过，未写入开发库。provenance 保持 inferred；实现未知的动作只作为 x-action-intents 中的待绑定意图，不伪造 canonical action 的 optApiId。x-source-evidence 使用文件 SHA-256，不能当成平台 requirementRef 的章节 MD5。该文件不是可直接发布/执行的业务模型。
+已交付[canonical Schema 候选文件](../acceptance/oil-outbound-candidate.ontology.json)：实际语义 ID 为 outboundRequest/outboundLine，离线结构校验通过，未写入开发库。provenance 保持 inferred；实现未知的动作只作为 x-action-intents 中的待绑定意图，不伪造 canonical action 的 optApiId。x-source-evidence 使用文件 SHA-256，不能当成平台 requirementRef 的章节 MD5。该文件不是可直接发布/执行的业务模型。
 
 以下为首次候选阶段的问题记录；当前隔离验收答复已在第 7 节更新，真实业务签认仍独立保留：
 

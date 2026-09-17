@@ -3,6 +3,7 @@ package net.locode.platform.page.service;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.page.po.PageDraft;
 import org.apache.commons.lang3.StringUtils;
@@ -47,7 +48,8 @@ public final class PagePublicationDigest {
         } catch (RuntimeException ignored) {
             // Return a domain error rather than silently publishing malformed JSON.
         }
-        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "页面定义或数据结构不是有效的 JSON 对象");
+        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.page.publication_invalid_json"));
     }
 
     public static void validate(PageDraft page) {
@@ -55,14 +57,16 @@ public final class PagePublicationDigest {
         JSONObject mobile = parseObject(page.getAppPageDefinition());
         parseObject(page.getDataStructure());
         if ((desktop == null || desktop.isEmpty()) && (mobile == null || mobile.isEmpty())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "页面定义为空，不能发布");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.page.publication_empty_definition"));
         }
         for (JSONObject definition : new JSONObject[]{desktop, mobile}) {
             if (definition == null) continue;
             JSONObject config = definition.getJSONObject("config");
             if (config != null && "react-page".equals(config.getString("type"))
                     && StringUtils.isBlank(config.getString("source"))) {
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "React 页面缺少入口源码");
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.page.publication_missing_source"));
             }
         }
     }

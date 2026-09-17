@@ -9,13 +9,12 @@ import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.dto.WorkspaceSyncOperation;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
-import net.locode.platform.application.service.WorkspaceSyncManager;
-import net.locode.platform.application.dto.WorkspaceSyncOperation;
-import org.springframework.transaction.annotation.Transactional;
 import net.locode.platform.application.service.ModuleManager;
+import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
@@ -37,6 +36,7 @@ import net.locode.platform.workflow.service.FlowDefinitionMetadataService;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -132,7 +132,7 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "新增流程定义")
     @PostMapping("/draft")
     @WrapUpResponseBody
-    public ResponseData createFlowDefine(@RequestBody FlowInfo flowInfo,
+    public FlowInfo createFlowDefine(@RequestBody FlowInfo flowInfo,
             @RequestParam(required = false) String parentId, HttpServletRequest request) {
         String topUnit;
         if (StringUtils.isNotBlank(flowInfo.getModuleId())) {
@@ -159,7 +159,7 @@ public class FlowDefineController extends BaseController {
             .user(SessionDataUtils.getSessionUserCode(request))
             .topUnit(topUnit).loginIp(WebOptUtils.getRequestAddr(request))
             .content("创建流程定义：" + flowInfo.getFlowName()));
-        return ResponseData.makeSuccessResponse();
+        return flowInfo;
     }
 
     @Operation(summary = "更新流程定义(包括流程图)")

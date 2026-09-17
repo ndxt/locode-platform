@@ -383,6 +383,47 @@ describe('preview-plugin-registry', () => {
     expect(rendered?.props?.options?.subscribeWorkspaceChanges).toBe(subscribeWorkspaceChanges);
   });
 
+  it('resolves runtime identities and opens MCP artifact IDs using the editor node identity', async () => {
+    const context = createContext('shell');
+    const node = {
+      id: 'node-page',
+      remoteId: 'artifact-page',
+      type: 'file',
+      fileType: 'page',
+      name: 'Page',
+      path: '/Page.page.json',
+      parentId: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const readFile = vi.fn();
+    context.vfs = {
+      listTree: vi.fn(async () => [node]),
+      getNode: vi.fn(async (_project, id) => (id === node.id ? node : undefined)),
+      readFile,
+    } as any;
+    const commands = resolvePreviewPlugins(context).find((item) => item.id === 'preview.workspace')
+      ?.contributes?.commands;
+    const execute = vi.fn();
+    expect(
+      await commands
+        ?.find((item) => item.id === 'workspace.resolveResource')
+        ?.execute?.({} as any, { nodeId: node.id, fileType: 'page' }),
+    ).toEqual({
+      nodeId: node.id,
+      remoteId: node.remoteId,
+      runtimeId: node.remoteId,
+      fileType: 'page',
+    });
+    expect(
+      await commands
+        ?.find((item) => item.id === 'engine.openResource')
+        ?.execute?.({ commands: { execute } } as any, { fileId: node.remoteId }),
+    ).toMatchObject({ fileId: node.id, opened: true });
+    expect(execute).toHaveBeenCalledWith('tab.open', expect.objectContaining({ fileId: node.id }));
+    expect(readFile).not.toHaveBeenCalled();
+  });
+
   it('engine.openResource 打开普通资源时使用 Preview 文件 tab 并定位文件树', async () => {
     const context = createContext('shell');
     const pageNode: FSNodeMetadata = {

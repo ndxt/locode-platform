@@ -5,12 +5,17 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.ontology.utils.OntologyIdentity;
 import net.locode.platform.ontology.utils.OntologyPublication;
-import net.locode.platform.ontology.validation.*;
+import net.locode.platform.ontology.validation.DefinitionSchemaValidator;
+import net.locode.platform.ontology.validation.OntologyDiagnostic;
+import net.locode.platform.ontology.validation.OntologyJsonSchema;
+import net.locode.platform.ontology.validation.PolicyValidator;
 import org.junit.jupiter.api.Test;
+
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 class OntologyCloseoutTest {

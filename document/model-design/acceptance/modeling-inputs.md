@@ -1,6 +1,6 @@
 # 两类建模输入与交付模板
 
-> 隔离技术规则，关联 [REQ-01～11](../ontology-m1-m6-joint-acceptance.md)。字段为设计建议；不是 canonical ontology JSON，不直接提交到发布接口。
+> 隔离技术规则，关联 [REQ-01～11](../process/ontology-m1-m6-joint-acceptance.md)。字段为设计建议；不是 canonical ontology JSON，不直接提交到发布接口。
 
 ## 1. 普通业务：先语义，后物理实现
 

@@ -2,6 +2,13 @@ package net.locode.platform.dde.controller;
 
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.RunOptApi;
+import net.locode.platform.dde.engine.IOptApiInfo;
+import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.application.service.ResourceIdentityManager;
+import net.locode.platform.system.po.UserInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
+import java.util.Locale;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
@@ -17,6 +24,43 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.util.List;
 
 class RecycledApiExecutionTest {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aliasesKeepTargetAuthorizationAndNeverRetryBusinessExecution(boolean allowed) throws Exception {
+        DoApiController controller = new DoApiController() {
+            @Override protected void judgeDraftPower(String unit, IOptApiInfo api, UserInfo user, HttpServletRequest request) {
+                Assertions.assertEquals("artifact-api", api.getOptApiId());
+                Assertions.assertEquals("app", api.getApplicationId());
+                if (!allowed) throw new ObjectException(403, "forbidden");
+            }
+            @Override protected DataOptContext makeDataOptContext(UserInfo user, IOptApiInfo api, String runType,
+                    String taskType, List<String> params, HttpServletRequest request) {
+                return new DataOptContext(Locale.ROOT);
+            }
+        };
+        ResourceIdentityManager identities = Mockito.mock(ResourceIdentityManager.class);
+        ReflectionTestUtils.setField(controller, "resourceIdentityManager", identities);
+        controller.optApiInfoManager = Mockito.mock(OptApiInfoManager.class);
+        controller.optApiInfoCache = Mockito.mock(OptApiInfoCache.class);
+        controller.runOptApi = Mockito.mock(RunOptApi.class);
+        OptApiDraft draft = new OptApiDraft();
+        draft.setOptApiId("artifact-api"); draft.setApplicationId("app"); draft.setDeleted(false);
+        draft.setTaskType(ConstantValue.TASK_TYPE_GET);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(ResourceIdentityManager.APPLICATION_HEADER, "app");
+        Mockito.when(identities.resolve(request, "api", "node-api")).thenReturn("artifact-api");
+        Mockito.when(controller.optApiInfoManager.getOptApiDraft("artifact-api")).thenReturn(draft);
+        Mockito.when(controller.runOptApi.callOptApi(Mockito.same(draft), Mockito.any()))
+            .thenThrow(new IllegalStateException("business failure"));
+        Class<? extends RuntimeException> expected = allowed ? IllegalStateException.class : ObjectException.class;
+        Assertions.assertThrows(expected,
+            () -> controller.returnObject("node-api", ConstantValue.RUN_TYPE_DEBUG, ConstantValue.TASK_TYPE_GET,
+                List.of(), request, new MockHttpServletResponse()));
+        Mockito.verify(controller.runOptApi, Mockito.times(allowed ? 1 : 0)).callOptApi(Mockito.same(draft), Mockito.any());
+        Mockito.verify(controller.optApiInfoManager, Mockito.never()).getOptApiDraft("node-api");
+        Mockito.verifyNoInteractions(controller.optApiInfoCache);
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void recycledPublishedAndDraftApisCannotExecute(boolean draft) {

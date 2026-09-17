@@ -6,6 +6,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.page.dao.PageDefineDao;
 import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.page.po.PageDefine;
@@ -83,10 +84,12 @@ public class PageDefineManagerImpl implements PageDefineManager {
     public PageDefine publishPageDraft(String pageId, String optUser, String expectedDraftDigest) {
         PageDraft pageDraft = pageDraftDao.getObjectById(pageId);
         if (pageDraft == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "页面草稿不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.page.publication_draft_missing"));
         }
         if (Boolean.TRUE.equals(pageDraft.isDeleted())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "页面已在回收站，请先恢复再发布");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.page.publication_recycled"));
         }
 
         // 所有 workspace 保存先锁同一行；在锁内重新读取，不能发布校验之后被替换的草稿。
@@ -95,12 +98,13 @@ public class PageDefineManagerImpl implements PageDefineManager {
         pageDraft = pageDraftDao.getObjectById(pageId);
         if (pageDraft == null || Boolean.TRUE.equals(pageDraft.isDeleted())
                 || !Objects.equals(applicationId, pageDraft.getApplicationId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "页面状态已变化，请刷新后重试");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.page.publication_state_changed"));
         }
         PagePublicationDigest.validate(pageDraft);
         String draftDigest = PagePublicationDigest.digest(pageDraft);
         if (expectedDraftDigest != null && !draftDigest.equals(expectedDraftDigest)) {
-            throw new ObjectException(409, "页面草稿已变化，请刷新并重新发布");
+            throw new ObjectException(409, I18nSupport.getMessage("error.page.publication_draft_changed"));
         }
 
         // 检查是否已存在发布的页面

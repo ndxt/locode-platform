@@ -4,6 +4,13 @@
 > **Date:** 2026-02-21
 > **Design Language:** Professional IDE (VS Code Inspired)
 > **Tech Stack:** Tailwind CSS v4 + shadcn/ui + Radix UI + Monaco Editor
+>
+> **2026-09-16 复核**：本文定位为**视觉与交互参考（非实现约束）**。原 Tech Stack 声明与实际依赖不符：
+> shadcn/ui、`@radix-ui/react-resizable-panels`、`@monaco-editor/react` 在全部 package.json 中零引用
+> （Monaco 相关仅有 `packages/monaco-tools`，基于 monaco-editor 本体）；布局未用 react-resizable-panels。
+> 实际技术栈：Tailwind CSS v4 + antd（编辑器 UI 组件在 `packages/editor-ui/src/ui/`）。
+> 另注：本文内容是整个 IDE 的 UI/UX 规范，与"流程设计器"无直接关系（本目录名沿用历史归类）；
+> 工作流/流程设计器的实现在 `packages/editor-plugins/workflow`。
 
 ---
 

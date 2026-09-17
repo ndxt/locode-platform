@@ -1052,13 +1052,29 @@ export function FlowEditor({
     [renderContext],
   );
 
-  const handleOpenFlowInstances = useCallback(() => {
+  const handleOpenFlowInstances = useCallback(async () => {
     const context = pluginContextRef.current;
     const commandAccess = context ? getPluginCommandAccess(context) : undefined;
     if (!commandAccess) {
       return;
     }
-    const flowCode = fileId ?? history.document.id;
+    let flowCode = history.document.id;
+    if (fileId) {
+      try {
+        const identity = (await commandAccess.execute('workspace.resolveResource', {
+          nodeId: fileId,
+          fileType: 'flow',
+        })) as { nodeId: string; runtimeId: string } | undefined;
+        if (!identity?.runtimeId) throw new Error('资源尚未同步或不存在');
+        if (pluginContextRef.current !== context) return;
+        flowCode = identity.runtimeId;
+      } catch (error) {
+        void context?.notifications?.warning?.(
+          error instanceof Error ? error.message : '资源尚未同步或不存在',
+        );
+        return;
+      }
+    }
     const flowName =
       (fileName ? stripFlowFileExtension(fileName) : '') || history.document.name || flowCode;
     void commandAccess.execute('workbench.openView', {

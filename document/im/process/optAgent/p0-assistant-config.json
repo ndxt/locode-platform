@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "enabled": true,
+  "allowedApiIds": [
+    "6f039c5175c0f1682d54cb",
+    "77d4ab11d98e",
+    "a9079625d46f992f9cd2de",
+    "b1a109e628c7",
+    "fb9a0c137bda9408f5cc0a"
+  ],
+  "attachments": false,
+  "limits": {
+    "maxSessionsPerUser": 5,
+    "maxMessageChars": 4000,
+    "maxToolCallsPerTurn": 4
+  },
+  "apiDefinitionDigests": {
+    "77d4ab11d98e": "fdedfc90b9d0691ce144f02f388522d5645960b9f2fee40f82426058b8e3637a",
+    "b1a109e628c7": "9af1ba07a85a45c10b4adcbae6fe6b73053c379afd90f7899a78ebbbda115c0b",
+    "fb9a0c137bda9408f5cc0a": "67fc006c72eeb823a87c7fd5c291daf269468907447d5e327478978cd2491fa0",
+    "a9079625d46f992f9cd2de": "4223be3f5a594a680e95a994b34735133b3ab89ae4601b7605362b2ecbba604a",
+    "6f039c5175c0f1682d54cb": "6342330a7d7dc8f4e0aaf44a82f9f1b0710daff3838a054b63cca0e15acd98bc"
+  }
+}

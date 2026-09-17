@@ -1,8 +1,13 @@
 # Setter 条件依赖与默认值规范
 
-状态：`Draft`  
+状态：`Implemented / 冻结 v1（2026-09-16 复核：设计已完全落地）`  
 适用范围：`ComponentContract.props`、Gateway 节点属性、`objectList` / `keyValueList` 行内字段  
 目标：让属性面板能按前置字段取值显示或隐藏后续字段，并把默认值、重置策略和组件合约维护入口统一到一套可机读规范。
+
+> **2026-09-16 复核**：§9 落地顺序已全部完成（SetterPanel 已消费 `isPropVisible` 语义，兼容旧
+> `setter.dependsOn` 的逻辑在 `contract.ts`）；求值实现独立为
+> `packages/schema/types/contract-visibility.ts`（`evaluateContractPropDependsOn`，§8 表已补）。
+> SetterPanel.tsx 现约 1 万行，本文不维护行号级描述。
 
 ## 1. 设计结论
 
@@ -203,6 +208,7 @@ const sqlQueryProps = {
 | 修改目标 | 主要文件 | 说明 |
 |----------|----------|------|
 | 条件依赖类型 | `packages/schema/types/contract.ts` | 增加 `ContractPropDependsOn`、`resetOnHidden`，并兼容旧的 `setter.dependsOn`。 |
+| 条件依赖求值 | `packages/schema/types/contract-visibility.ts` | `evaluateContractPropDependsOn` 等求值实现（2026-09-16 补录）。 |
 | AntD / 页面组件契约 | `packages/schema/contracts/page/*` | Button、Input、Form.Item、Table 等普通组件按领域归档，根同名旧路径已删除。 |
 | Gateway/API 节点契约 | `packages/schema/contracts/gateway/` | Gateway 节点属性、端口、默认值、`dependsOn` 按节点领域归档，根同名旧路径已删除。 |
 | Gateway 节点参数 fixture 对齐 | `packages/schema/contracts/gateway/fixtures/nodeCallParams/*.json` | 确认字段名、默认值和业务语义，前端合约不要臆造不存在的字段。 |

@@ -3,7 +3,9 @@ import type {
   VirtualFileSystemAdapter,
   WorkspaceFileSyncState,
 } from '@shenbi/editor-core';
+import { requireRuntimeFileId, resolveFileIdentity } from '@shenbi/editor-core';
 import { LocodeApiClient } from './client';
+import { resourceReferenceHeaders } from './resource-reference';
 
 export type PagePublicationState = 'unpublished' | 'published' | 'modified' | 'unknown';
 export interface PagePublicationStatus {
@@ -67,7 +69,13 @@ export class PagePublicationApi {
   async publish(pageId: string, expectedDraftDigest: string, signal?: AbortSignal): Promise<void> {
     const result = await this.client.request<{ pageId?: string } | null>(
       `/page/info/publish/${encodeURIComponent(pageId)}`,
-      { method: 'POST', body: { expectedDraftDigest }, signal, timeoutMs: 60_000 },
+      {
+        method: 'POST',
+        headers: resourceReferenceHeaders({ applicationId: this.applicationId, kind: 'resource' }),
+        body: { expectedDraftDigest },
+        signal,
+        timeoutMs: 60_000,
+      },
     );
     if (result?.pageId !== pageId) throw new Error('后台未确认页面发布结果，请刷新状态后重试');
   }
@@ -97,7 +105,8 @@ export async function loadPagePublicationTargets(
   await Promise.all(
     nodes.map(async (node) => {
       const sync = await vfs.getFileSyncState?.(projectId, node.id);
-      const pageId = sync?.remoteId ?? node.id;
+      // A local node ID is only a panel key until saveAndSync resolves the remote identity.
+      const pageId = node.remoteId ?? sync?.remoteId ?? node.id;
       const remote = targets.get(pageId);
       const localOnly =
         ['local-only', 'pending', 'syncing'].includes(sync?.status ?? node.syncStatus ?? '') &&
@@ -207,7 +216,14 @@ export async function saveAndSyncPageDraft(
     if (!syncedState || !['clean', 'metadata-only'].includes(syncedState.status)) {
       throw new Error(syncedState?.lastError || '页面草稿尚未同步成功，请处理同步冲突或失败后重试');
     }
-    pageId = syncedState.remoteId ?? pageId;
+    pageId = requireRuntimeFileId(
+      await resolveFileIdentity(host.vfs, host.projectId, {
+        kind: 'node',
+        id: target.fileId,
+        fileType: target.fileType,
+        requireRemote: true,
+      }),
+    );
   }
   assertActive(host);
   return { pageId, saved, syncedState };

@@ -41,6 +41,7 @@ final class WorkspaceGatewayCodec {
         for (String field : META_FIELDS) if (entity.get(field) != null) meta.put(field, entity.get(field));
         if (meta.get("taskType") instanceof String task) meta.put("taskType", task.trim().toUpperCase(java.util.Locale.ROOT));
         JSONObject ext = optionalObject(entity.get("extProps"));
+        if (entity.get("extProps") instanceof JSONObject) document.put("extProps", copy(ext));
         JSONObject job = optionalObject(ext.get("job"));
         for (Map.Entry<String, String> field : JOB_FIELDS.entrySet()) {
             Object value = job.get(field.getKey());
@@ -127,7 +128,9 @@ final class WorkspaceGatewayCodec {
         JSONObject schema = optionalObject(entity.get("schemaProps")); schema.put("gatewayEditorDocument", document);
         entity.put("schemaProps", schema); entity.put("dataOptDescJson", graph);
         JSONObject ext = optionalObject(entity.get("extProps"));
-        if (document.get("params") instanceof JSONObject params && !params.isEmpty()) ext.put("params", params);
+        if (document.get("extProps") instanceof JSONObject documentExt) ext.putAll(copy(documentExt));
+        if (!(ext.get("params") instanceof JSONArray)
+            && document.get("params") instanceof JSONObject params && !params.isEmpty()) ext.put("params", params);
         JSONObject job = optionalObject(ext.get("job"));
         for (Map.Entry<String, String> field : JOB_FIELDS.entrySet()) {
             if (!meta.containsKey(field.getValue())) continue;

@@ -35,7 +35,9 @@ function fixture() {
     projectId: 'project',
     activeFileId: 'local',
     vfs: {
-      listTree: async () => [{ id: 'local', name: '业务助手', type: 'file', fileType: 'page' }],
+      listTree: async () => [
+        { id: 'local', remoteId: 'remote', name: '业务助手', type: 'file', fileType: 'page' },
+      ],
       getFileSyncState: async () => ({
         status: 'clean',
         remoteId: 'remote',

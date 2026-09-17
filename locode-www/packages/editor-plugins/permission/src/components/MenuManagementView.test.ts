@@ -6,6 +6,7 @@ vi.mock('@shenbi/editor-ui', () => ({
 
 import {
   buildPageFileOptions,
+  getMenuPageBindingError,
   calculateBackendMenuRoleGrantDiff,
   calculateBackendMenuRoleCodeGrantDiff,
   collectPageFileOptionValues,
@@ -18,9 +19,41 @@ import {
   queryPermissionPageFileOptions,
   resolveRequestedMenuFocusId,
   syncGeneratedPermissionMenus,
+  setPermissionMenuSubtreeVisibility,
   type BackendAccess,
 } from './MenuManagementView';
 import type { PermissionMenuItem } from '../types';
+
+describe('setPermissionMenuSubtreeVisibility', () => {
+  it('cascades visibility to all descendants without mutating the original tree', () => {
+    const { menus } = normalizeMenuFileDocument(
+      {
+        menus: [
+          {
+            id: 'parent',
+            name: 'Parent',
+            children: [
+              {
+                id: 'child',
+                name: 'Child',
+                children: [{ id: 'grandchild', name: 'Grandchild' }],
+              },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
+    const parent = menus[0]!;
+    const hidden = setPermissionMenuSubtreeVisibility(parent, false);
+    for (const item of [hidden, hidden.children![0]!, hidden.children![0]!.children![0]!]) {
+      expect(item.visible).toBe(false);
+      expect(item.status).toBe('hidden');
+    }
+    expect(parent.visible).toBe(true);
+    expect(setPermissionMenuSubtreeVisibility(hidden, true)).toEqual(parent);
+  });
+});
 
 describe('queryPermissionPageFileOptions', () => {
   it('combines PageSchema and React Page options without widening the page query', () => {
@@ -40,7 +73,7 @@ describe('queryPermissionPageFileOptions', () => {
       expect.objectContaining({ rawValue: 'page-1', label: '普通页面' }),
       expect.objectContaining({ rawValue: 'react-page-1', label: '收入试算' }),
     ]);
-    expect(queryFileOptions.mock.calls).toEqual([['page'], ['react-page']]);
+    expect(queryFileOptions.mock.calls).toEqual([['page'], ['mobile'], ['react-page']]);
   });
 });
 
@@ -147,31 +180,34 @@ describe('normalizeGeneratedMenuSyncPayload', () => {
 });
 
 describe('page file options', () => {
-  it('uses page rawValue as the menu component value while retaining path aliases', () => {
-    const options = buildPageFileOptions([
+  it('accepts only confirmed artifact IDs, never editor aliases', () => {
+    const files = [
       {
-        label: '合同列表',
-        rawValue: 'page-contract-list',
-        filePath: '/pages/contract-list.page.json',
+        label: 'Page',
+        rawValue: 'node-page',
+        remoteId: 'artifact-page',
+        filePath: '/Page.page.json',
       },
-    ]);
-
-    expect(options[0]).toMatchObject({
-      label: '合同列表',
-      value: 'page-contract-list',
-      filePath: '/pages/contract-list.page.json',
-    });
+    ];
+    const options = buildPageFileOptions(files);
+    expect(options[0]).toMatchObject({ value: 'artifact-page', nodeId: 'node-page' });
+    expect(collectPageFileOptionValues(files)).toEqual(['artifact-page']);
+    for (const value of ['node-page', '/Page.page.json', 'Page']) {
+      expect(getMenuPageBindingError(value, options)).toContain('重新选择');
+    }
+    expect(getMenuPageBindingError('artifact-page', options)).toBeUndefined();
+    expect(getMenuPageBindingError('', options)).toBeUndefined();
+  });
+  it('omits unsynced files and preserves confirmed equal IDs and local runtime IDs', () => {
+    expect(
+      buildPageFileOptions([{ label: 'Unsynced', rawValue: 'node', filePath: '/Page.page.json' }]),
+    ).toEqual([]);
     expect(
       collectPageFileOptionValues([
-        {
-          label: '合同列表',
-          rawValue: 'page-contract-list',
-          filePath: '/pages/contract-list.page.json',
-        },
+        { label: 'Equal', rawValue: 'same', remoteId: 'same' },
+        { label: 'Local', rawValue: 'local', runtimeId: 'local' },
       ]),
-    ).toEqual(
-      expect.arrayContaining(['page-contract-list', '/pages/contract-list.page.json', '合同列表']),
-    );
+    ).toEqual(['same', 'local']);
   });
 });
 
