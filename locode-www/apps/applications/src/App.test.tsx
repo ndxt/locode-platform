@@ -1807,12 +1807,12 @@ describe('applications App', () => {
 
     renderApp();
 
-    expect(await screen.findByText('网站施工中')).toBeInTheDocument();
+    expect(await screen.findByText('页面加载失败')).toBeInTheDocument();
     expect(screen.getByText('应用未配置入口页面')).toBeInTheDocument();
     expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
   });
 
-  it('shows the construction result when runtime page detail request fails', async () => {
+  it('shows the loading error when runtime page detail request fails', async () => {
     window.history.replaceState(null, '', '/applications/?pageId=broken-page&applicationId=app-1');
     mocks.loadLocodeRuntimeApplication.mockResolvedValue({
       applicationId: 'app-1',
@@ -1825,7 +1825,7 @@ describe('applications App', () => {
 
     renderApp();
 
-    expect(await screen.findByText('网站施工中')).toBeInTheDocument();
+    expect(await screen.findByText('页面加载失败')).toBeInTheDocument();
     expect(screen.getByText('页面定义接口异常')).toBeInTheDocument();
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('broken-page');
   });
@@ -1844,4 +1844,23 @@ describe('applications App', () => {
     expect(mocks.loadLocodeRuntimeApplication).not.toHaveBeenCalled();
     expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [{ runtimePageError: 'definition' }, '页面不存在或尚未发布'],
+    [{ status: 403 }, '无权访问此页面'],
+  ])(
+    'distinguishes missing formal definitions and permission failures: %s',
+    async (details, title) => {
+      window.history.replaceState(
+        null,
+        '',
+        '/applications/?pageId=unpublished&applicationId=app-1',
+      );
+      mocks.loadLocodeRuntimePageDetail.mockRejectedValue(Object.assign(new Error(title), details));
+      renderApp();
+      expect(await screen.findByText(title)).toBeInTheDocument();
+      expect(mocks.loadLocodeRuntimePageDraftDetail).not.toHaveBeenCalled();
+      expect(screen.queryByText('网站施工中')).not.toBeInTheDocument();
+    },
+  );
 });

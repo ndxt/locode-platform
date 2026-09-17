@@ -2420,14 +2420,17 @@ function registerTabCommands(
       sessions.updateWorkingContent(tab.fileId, content, currentState.getIsDirty());
     }
 
+    const savingRevision = session.revision;
     await vfs.writeFile(projectId, tab.fileId, content);
-    sessions.replacePersistedContent(tab.fileId, content);
-    tabManager.markDirty(tab.fileId, false);
-    if (session.owner === 'page-editor' && isActiveTab) {
-      currentState.setDirty(false);
+    if (sessions.getSession(tab.fileId) !== session) return { saved: true, fileId: tab.fileId };
+    const acknowledged = sessions.acknowledgeSavedContent(tab.fileId, content, savingRevision);
+    const remainsDirty = acknowledged?.dirty ?? true;
+    tabManager.markDirty(tab.fileId, remainsDirty);
+    if (session.owner === 'page-editor' && tabManager.getActiveTabId() === tab.fileId) {
+      currentState.setDirty(remainsDirty);
       history.replaceCurrent(currentState.getSnapshot());
     }
-    eventBus.emit('tab:dirtyChanged', { fileId: tab.fileId, isDirty: false });
+    eventBus.emit('tab:dirtyChanged', { fileId: tab.fileId, isDirty: remainsDirty });
     eventBus.emit('file:saved', { fileId: tab.fileId, source });
     return { saved: true, fileId: tab.fileId };
   };

@@ -114,6 +114,21 @@ export class DocumentSessionManager {
     return session;
   }
 
+  /** Acknowledge a save without discarding edits made while persistence was in flight. */
+  acknowledgeSavedContent(
+    fileId: string,
+    content: FileContent,
+    revision: number,
+  ): Readonly<DocumentSession> | undefined {
+    const session = this.sessions.get(fileId);
+    if (!session) return undefined;
+    if (session.revision === revision) return this.replacePersistedContent(fileId, content);
+    session.persistedContent = cloneContent(content);
+    session.savedRevision = revision;
+    session.dirty = true;
+    return session;
+  }
+
   removeSession(fileId: string): void {
     this.sessions.delete(fileId);
   }

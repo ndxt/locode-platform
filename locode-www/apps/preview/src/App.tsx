@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import * as antd from 'antd';
-import type { PageSchema } from '@shenbi/schema';
+import { validatePageStaticDocument, type PageSchema } from '@shenbi/schema';
+import { usePagePublication } from './hooks/usePagePublication';
+import {
+  PagePublicationBadge,
+  PagePublicationPanel,
+  PagePublicationToolbar,
+} from './components/PagePublication';
+import {
+  isPublishablePageType,
+  needsPagePublication,
+  type PagePublicationTarget,
+} from '../../locode-shell/src/locode/page-publication';
 import { DocumentsShell } from '@shenbi/editor-plugin-documents';
 import {
   convertFigmaToPageSchema,
@@ -1269,6 +1280,119 @@ function PreviewShellAppContent({
     messageApi,
   });
 
+  const publicationEnabled = Boolean(
+    locodeDatabaseHost?.applicationId && 'flushPendingChanges' in vfs && vfs.flushPendingChanges,
+  );
+  const savePublicationFile = useCallback(
+    async (fileId: string) => {
+      if (workspaceState.notifyGenerationLock()) throw new Error('页面生成中，请完成后再发布');
+      const tab = tabManager.getTab(fileId);
+      if (!tab || !isFileTabState(tab)) throw new Error('待保存页面已关闭，请重新打开后重试');
+      if (tabManager.getActiveTabId() === fileId && !isPageSchemaFileType(tab.fileType)) {
+        await activeRendererDispatchRef.current?.save();
+      }
+      const content =
+        tabManager.getActiveTabId() === fileId && isPageSchemaFileType(tab.fileType)
+          ? fileEditor.state.getSchema()
+          : fileEditor.sessions?.getSession(fileId)?.workingContent;
+      if (isPageSchemaFileType(tab.fileType)) {
+        const validation = validatePageStaticDocument(content, { checks: ['schema'] });
+        if (!validation.ok)
+          throw new Error(
+            validation.issues
+              .filter((issue) => issue.severity === 'error')
+              .map((issue) => issue.message)
+              .join('；'),
+          );
+      }
+      // Avoid the generic save notification dispatching a different renderer after a tab switch.
+      const result = (await fileEditor.commands.execute('tab.saveFile', {
+        fileId,
+        source: 'external',
+      })) as { saved?: boolean } | undefined;
+      if (!result?.saved) throw new Error('页面草稿未保存成功');
+    },
+    [fileEditor, tabManager, workspaceState.notifyGenerationLock],
+  );
+  const publication = usePagePublication({
+    enabled: publicationEnabled && workspaceState.vfsInitialized,
+    applicationId: locodeDatabaseHost?.applicationId ?? runtimeProjectId ?? '',
+    projectId: workspaceProjectId,
+    vfs,
+    activeFileId: activeDocumentTab?.fileId,
+    getDirtyFileIds: () =>
+      new Set(
+        tabManager
+          .getTabs()
+          .filter((tab) => tab.kind === 'file' && tab.isDirty)
+          .map((tab) => tab.fileId),
+      ),
+    // Session revisions also advance on tab/selection bookkeeping. Compare content so
+    // switching tabs during a batch does not reject unchanged working copies.
+    getFileRevision: (fileId) =>
+      JSON.stringify(fileEditor.sessions?.getSession(fileId)?.workingContent),
+    saveFile: savePublicationFile,
+  });
+  const activePublicationTarget = publication.targets.find(
+    (target) => target.fileId === activeDocumentTab?.fileId,
+  );
+  const activePublicationDirty = Boolean(
+    activePublicationTarget?.relatedFileIds.some((id) => workspaceState.dirtyFileIds.has(id)),
+  );
+  const publicationCount = publication.targets.filter((target) =>
+    needsPagePublication(target, workspaceState.dirtyFileIds),
+  ).length;
+  const publishSelectedPages = useCallback(
+    async (targets: PagePublicationTarget[]) => {
+      if (publication.error || workspaceState.notifyGenerationLock()) return;
+      const results = await publication.publish(targets);
+      const failures = results.filter((result) => result.phase === 'failed');
+      if (failures.length) {
+        messageApi.error(
+          failures.length === 1
+            ? failures[0]!.message
+            : `${failures.length} 个页面发布失败，请查看结果`,
+        );
+        publication.setOpen(true);
+      } else if (results.length) {
+        messageApi.success(
+          results.some((result) => result.phase === 'success')
+            ? '页面发布完成'
+            : '页面已是最新版本',
+        );
+      }
+    },
+    [publication, workspaceState.notifyGenerationLock, messageApi],
+  );
+  const openPublicationPage = useCallback(
+    async (target: PagePublicationTarget, draft: boolean) => {
+      // Reserve the window during the user gesture; slow saves must not trigger popup blockers.
+      const opened = window.open('about:blank', '_blank');
+      if (!opened) {
+        messageApi.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
+        return;
+      }
+      opened.opener = null;
+      try {
+        const pageId = draft ? (await publication.preparePreview(target)).pageId : target.pageId;
+        const token = getAccessToken();
+        opened.location.href = buildApplicationsRuntimePageUrl({
+          pageId,
+          applicationId: locodeDatabaseHost?.applicationId ?? runtimeProjectId,
+          ...(target.fileType === 'mobile' ? { direct: true } : {}),
+          ...(token ? { token } : {}),
+          ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
+          draftPreview: draft,
+          ideOrigin: window.location.origin,
+        });
+      } catch (error) {
+        opened.close();
+        messageApi.error(error instanceof Error ? error.message : '页面预览失败');
+      }
+    },
+    [publication, locodeDatabaseHost, runtimeProjectId, messageApi],
+  );
+
   const synchronizeExternalWorkspace = useCallback(
     async (options: { requireRemote: boolean }) => {
       if (appMode !== 'shell' || !runtimeProjectId) return undefined;
@@ -1505,6 +1629,12 @@ function PreviewShellAppContent({
         void messageApi.warning('只有页面/手机/React 页面文件可以打开运行时');
         return;
       }
+      if (publicationEnabled) {
+        const target = publication.targets.find((item) => item.fileId === file.fileId);
+        if (target) void openPublicationPage(target, true);
+        else void messageApi.warning('页面信息正在加载，请稍后再试');
+        return;
+      }
 
       const token = getAccessToken();
       const isMobileFile = file.fileType === 'mobile';
@@ -1523,7 +1653,14 @@ function PreviewShellAppContent({
         void messageApi.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
       }
     },
-    [locodeDatabaseHost?.topUnit, messageApi, runtimeProjectId],
+    [
+      locodeDatabaseHost?.topUnit,
+      messageApi,
+      runtimeProjectId,
+      publicationEnabled,
+      publication.targets,
+      openPublicationPage,
+    ],
   );
 
   const handleOpenRuntimeResource = useCallback(
@@ -2845,6 +2982,19 @@ function PreviewShellAppContent({
   );
 
   const plugins = usePreviewPlugins({
+    extraFileNodeMeta: publicationEnabled
+      ? (node) => {
+          if (!isPublishablePageType(node.fileType)) return null;
+          const target = publication.targets.find((item) => item.fileId === node.id);
+          return (
+            <PagePublicationBadge
+              target={target}
+              dirty={target?.relatedFileIds.some((id) => workspaceState.dirtyFileIds.has(id))}
+              onRefresh={() => void publication.refresh()}
+            />
+          );
+        }
+      : undefined,
     workspaceProjectId,
     appMode,
     previewT: previewT as (...args: any[]) => string,
@@ -3155,6 +3305,20 @@ function PreviewShellAppContent({
           [fileEditor.sessions],
         )}
         onImportProject={workspaceState.handleImportProjectZip}
+        applicationActions={
+          publicationEnabled ? (
+            <antd.Button
+              size="small"
+              onClick={() => {
+                publication.setOpen(true);
+                void publication.refresh();
+              }}
+            >
+              页面发布{publication.error ? ' · 状态未知' : `（${publicationCount}）`}
+            </antd.Button>
+          ) : undefined
+        }
+        showRuntimePageButton={!publicationEnabled}
         onExportProject={workspaceState.handleExportProjectZip}
         onOpenCodexMcpSetup={
           canShowCodexMcpSetup ? () => setShowCodexMcpSetupDialog(true) : undefined
@@ -3162,38 +3326,70 @@ function PreviewShellAppContent({
         codexMcpStatus={canShowCodexMcpSetup ? codexMcpStatus : undefined}
         codexMcpConnected={canShowCodexMcpSetup ? codexMcpConnected : false}
         toolbarExtra={
-          <PreviewToolbar
-            previewT={previewT as (...args: any[]) => string}
-            appMode={appMode}
-            activeScenario={activeScenario}
-            scenarioOptions={scenarioOptions}
-            onActiveScenarioChange={setActiveScenario}
-            fileInputRef={fileInputRef}
-            onImportJSONFile={workspaceState.handleImportJSONFile}
-            figmaFileInputRef={figmaFileInputRef}
-            onImportFigmaFile={handleImportFigmaFile}
-            onOpenFigmaImport={handleOpenFigmaImportDialog}
-            onImportFigmaSample={handleImportFigmaSample}
-            onExportJSON={handleExportJSON}
-            onDownloadMarkdown={handleDownloadMarkdown}
-            showSaveAction={jsonTransferVisibility.save}
-            showImportJSON={jsonTransferVisibility.importJSON}
-            showImportFigmaSample={jsonTransferVisibility.importJSON}
-            showExportJSON={jsonTransferVisibility.exportJSON}
-            showDownloadMarkdown={jsonTransferVisibility.downloadMarkdown}
-            showHistoryActions={jsonTransferVisibility.history}
-            isDirty={workspaceState.isDirty}
-            isSaving={Boolean(
-              workspaceState.tabSnapshot.activeTabId &&
-              workspaceState.savingFileIds.has(workspaceState.tabSnapshot.activeTabId),
-            )}
-            canUndo={workspaceState.canUndo}
-            canRedo={workspaceState.canRedo}
-            shellGenerationLock={workspaceState.shellGenerationLock}
-            onSave={workspaceState.handleSaveGuarded}
-            onUndo={workspaceState.handleUndoGuarded}
-            onRedo={workspaceState.handleRedoGuarded}
-          />
+          <div className="flex items-center gap-2">
+            <PreviewToolbar
+              previewT={previewT as (...args: any[]) => string}
+              appMode={appMode}
+              activeScenario={activeScenario}
+              scenarioOptions={scenarioOptions}
+              onActiveScenarioChange={setActiveScenario}
+              fileInputRef={fileInputRef}
+              onImportJSONFile={workspaceState.handleImportJSONFile}
+              figmaFileInputRef={figmaFileInputRef}
+              onImportFigmaFile={handleImportFigmaFile}
+              onOpenFigmaImport={handleOpenFigmaImportDialog}
+              onImportFigmaSample={handleImportFigmaSample}
+              onExportJSON={handleExportJSON}
+              onDownloadMarkdown={handleDownloadMarkdown}
+              showSaveAction={
+                jsonTransferVisibility.save &&
+                !(publicationEnabled && isPublishablePageType(activeDocumentTab?.fileType))
+              }
+              showImportJSON={jsonTransferVisibility.importJSON}
+              showImportFigmaSample={jsonTransferVisibility.importJSON}
+              showExportJSON={jsonTransferVisibility.exportJSON}
+              showDownloadMarkdown={jsonTransferVisibility.downloadMarkdown}
+              showHistoryActions={jsonTransferVisibility.history}
+              isDirty={workspaceState.isDirty}
+              isSaving={Boolean(
+                workspaceState.tabSnapshot.activeTabId &&
+                workspaceState.savingFileIds.has(workspaceState.tabSnapshot.activeTabId),
+              )}
+              canUndo={workspaceState.canUndo}
+              canRedo={workspaceState.canRedo}
+              shellGenerationLock={workspaceState.shellGenerationLock}
+              onSave={workspaceState.handleSaveGuarded}
+              onUndo={workspaceState.handleUndoGuarded}
+              onRedo={workspaceState.handleRedoGuarded}
+            />
+            {publicationEnabled && isPublishablePageType(activeDocumentTab?.fileType) ? (
+              <PagePublicationToolbar
+                target={activePublicationTarget}
+                dirty={activePublicationDirty}
+                busy={publication.busy || workspaceState.shellGenerationLock}
+                onRefresh={() => void publication.refresh()}
+                onSave={() => {
+                  if (activePublicationTarget)
+                    void publication
+                      .saveDraft(activePublicationTarget)
+                      .catch((error) =>
+                        messageApi.error(error instanceof Error ? error.message : '保存失败'),
+                      );
+                }}
+                onPreview={() => {
+                  if (activePublicationTarget)
+                    void openPublicationPage(activePublicationTarget, true);
+                }}
+                onViewPublished={() => {
+                  if (activePublicationTarget)
+                    void openPublicationPage(activePublicationTarget, false);
+                }}
+                onPublish={() => {
+                  if (activePublicationTarget) void publishSelectedPages([activePublicationTarget]);
+                }}
+              />
+            ) : null}
+          </div>
         }
       >
         <PreviewCanvasStage
@@ -3243,6 +3439,20 @@ function PreviewShellAppContent({
           />
         )}
       </AppShell>
+      {publicationEnabled ? (
+        <PagePublicationPanel
+          open={publication.open}
+          targets={publication.targets}
+          dirtyIds={workspaceState.dirtyFileIds}
+          loading={publication.loading}
+          busy={publication.busy}
+          error={publication.error}
+          results={publication.results}
+          onClose={() => publication.setOpen(false)}
+          onRefresh={() => void publication.refresh()}
+          onPublish={(targets) => void publishSelectedPages(targets)}
+        />
+      ) : null}
 
       <antd.Modal
         open={figmaImportDialogOpen}

@@ -2,7 +2,11 @@ import { IndexedDBFileSystemAdapter } from '@shenbi/editor-core';
 import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocodeApiError, type LocodeApiClient, type LocodeRequestOptions } from './client';
-import { disposeLocodeDraftLinkStore, saveLocodeDraftLink } from './draft-link-store';
+import {
+  disposeLocodeDraftLinkStore,
+  loadLocodeDraftLink,
+  saveLocodeDraftLink,
+} from './draft-link-store';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
 import type { WorkspaceSyncCommitCommand } from './workspace-sync-protocol';
 
@@ -596,106 +600,137 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     adapter.dispose();
   });
 
-  it('queues the metadata persisted by the atomic local write instead of stale pre-write metadata', async () => {
-    const projectId = 'project-atomic-write';
-    const applicationId = 'app-atomic-write';
-    const originalUpdatedAt = Date.now() - 60_000;
-    const remoteNode = {
-      id: 'page-write',
-      type: 'file' as const,
-      fileType: 'page' as const,
-      name: '待修改页面',
-      parentId: null,
-      remoteId: 'draft-write',
-      remoteModuleId: `${applicationId}_files`,
-      createdAt: originalUpdatedAt,
-      updatedAt: originalUpdatedAt,
-      nodeRevision: '1',
-      contentRevision: '1',
-    };
-    let committed: WorkspaceSyncCommitCommand | undefined;
-    const client = {
-      request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
-        if (path === `/app/module/list/${applicationId}`) {
-          return [
-            { moduleId: `${applicationId}_files`, applicationId, moduleName: '文件' },
-            { moduleId: `${applicationId}_flow`, applicationId, moduleName: '流程' },
-            { moduleId: `${applicationId}_db`, applicationId, moduleName: '数据资源' },
-          ];
-        }
-        if (path === `/app/workspace/${applicationId}/snapshot`) {
-          return {
-            applicationId,
-            mode: 'v2',
-            revision: '1',
-            minRetainedRevision: '1',
-            fileTree: {
-              version: 1,
+  it.each(['page', 'react-page'] as const)(
+    'queues atomic %s writes and deduplicates synced drafts without a publication digest',
+    async (fileType) => {
+      const projectId = 'project-atomic-write';
+      const applicationId = 'app-atomic-write';
+      const originalUpdatedAt = Date.now() - 60_000;
+      const remoteNode = {
+        id: 'page-write',
+        type: 'file' as const,
+        fileType,
+        name: '待修改页面',
+        parentId: null,
+        remoteId: 'draft-write',
+        remoteModuleId: `${applicationId}_files`,
+        createdAt: originalUpdatedAt,
+        updatedAt: originalUpdatedAt,
+        nodeRevision: '1',
+        contentRevision: '1',
+      };
+      let committed: WorkspaceSyncCommitCommand | undefined;
+      const client = {
+        request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
+          if (path === `/app/module/list/${applicationId}`) {
+            return [
+              { moduleId: `${applicationId}_files`, applicationId, moduleName: '文件' },
+              { moduleId: `${applicationId}_flow`, applicationId, moduleName: '流程' },
+              { moduleId: `${applicationId}_db`, applicationId, moduleName: '数据资源' },
+            ];
+          }
+          if (path === `/app/workspace/${applicationId}/snapshot`) {
+            return {
               applicationId,
-              updatedAt: new Date(originalUpdatedAt).toISOString(),
-              nodes: [remoteNode],
-              tombstones: [],
-            },
-            workspaceSync: {
-              protocolVersion: 2,
               mode: 'v2',
               revision: '1',
               minRetainedRevision: '1',
-            },
-          };
-        }
-        if (path === `/app/workspace/${applicationId}/commit`) {
-          committed = structuredClone(options?.body) as WorkspaceSyncCommitCommand;
-          const node = committed.operations[0]?.node;
-          return {
-            status: 'committed',
-            applicationId,
-            operationId: committed.operationId,
-            transactionId: committed.transactionId,
-            revision: '2',
-            nodes: node ? [{ ...node, nodeRevision: '2', contentRevision: '2' }] : [],
-            deletedNodeIds: [],
-          };
-        }
-        throw new Error(`unexpected request: ${path}`);
-      }),
-    } as unknown as LocodeApiClient;
-    const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: 'atomic-write-test' });
-    const adapter = new LocodeSyncedVfsAdapter({
-      applicationId,
-      baseVfs,
-      client,
-      scopeKey: 'atomic-write-test',
-    });
-    await adapter.initialize(projectId);
-    await adapter.getSyncSummary(projectId);
-
-    await adapter.writeFile(projectId, remoteNode.id, {
-      id: remoteNode.id,
-      name: remoteNode.name,
-      body: [],
-      marker: 'updated locally',
-    });
-    await adapter.flushPendingChanges(projectId);
-
-    expect(committed?.operations).toHaveLength(1);
-    expect(committed?.operations[0]).toEqual(
-      expect.objectContaining({
-        kind: 'upsert',
-        node: expect.objectContaining({
-          id: remoteNode.id,
-          updatedAt: expect.any(Number),
+              fileTree: {
+                version: 1,
+                applicationId,
+                updatedAt: new Date(originalUpdatedAt).toISOString(),
+                nodes: [remoteNode],
+                tombstones: [],
+              },
+              workspaceSync: {
+                protocolVersion: 2,
+                mode: 'v2',
+                revision: '1',
+                minRetainedRevision: '1',
+              },
+            };
+          }
+          if (path === `/app/workspace/${applicationId}/commit`) {
+            committed = structuredClone(options?.body) as WorkspaceSyncCommitCommand;
+            const node = committed.operations[0]?.node;
+            return {
+              status: 'committed',
+              applicationId,
+              operationId: committed.operationId,
+              transactionId: committed.transactionId,
+              revision: '2',
+              nodes: node ? [{ ...node, nodeRevision: '2', contentRevision: '2' }] : [],
+              deletedNodeIds: [],
+            };
+          }
+          throw new Error(`unexpected request: ${path}`);
         }),
-      }),
-    );
-    expect(committed!.operations[0]!.node!.updatedAt).toBeGreaterThan(originalUpdatedAt);
-    await expect(baseVfs.getNode(projectId, remoteNode.id)).resolves.toEqual(
-      expect.objectContaining({
-        updatedAt: committed!.operations[0]!.node!.updatedAt,
-      }),
-    );
-    adapter.dispose();
-  });
+      } as unknown as LocodeApiClient;
+      const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: 'atomic-write-test' });
+      const adapter = new LocodeSyncedVfsAdapter({
+        applicationId,
+        baseVfs,
+        client,
+        scopeKey: 'atomic-write-test',
+      });
+      await adapter.initialize(projectId);
+      await adapter.getSyncSummary(projectId);
+
+      await adapter.writeFile(
+        projectId,
+        remoteNode.id,
+        fileType === 'react-page'
+          ? 'export default function Page() { return null; }'
+          : {
+              id: remoteNode.id,
+              name: remoteNode.name,
+              body: [],
+              marker: 'updated locally',
+            },
+      );
+      await adapter.flushPendingChanges(projectId);
+
+      expect(committed?.operations).toHaveLength(1);
+      expect(committed?.operations[0]).toEqual(
+        expect.objectContaining({
+          kind: 'upsert',
+          node: expect.objectContaining({
+            id: remoteNode.id,
+            updatedAt: expect.any(Number),
+          }),
+        }),
+      );
+      expect(committed!.operations[0]!.node!.updatedAt).toBeGreaterThan(originalUpdatedAt);
+      await expect(baseVfs.getNode(projectId, remoteNode.id)).resolves.toEqual(
+        expect.objectContaining({
+          updatedAt: committed!.operations[0]!.node!.updatedAt,
+        }),
+      );
+      const draftLink = await loadLocodeDraftLink(projectId, remoteNode.id, 'atomic-write-test');
+      expect(draftLink?.lastSyncedDigest).toBeTruthy();
+      expect(draftLink?.lastPublishedDigest).toBeUndefined();
+      const commitCount = vi
+        .mocked(client.request)
+        .mock.calls.filter(([path]) => path.endsWith('/commit')).length;
+      await adapter.writeFile(
+        projectId,
+        remoteNode.id,
+        await baseVfs.readFile(projectId, remoteNode.id),
+      );
+      await adapter.flushPendingChanges(projectId);
+      expect(
+        vi.mocked(client.request).mock.calls.filter(([path]) => path.endsWith('/commit')),
+      ).toHaveLength(commitCount);
+      if (fileType === 'react-page') {
+        await expect(
+          adapter.validatePagePublication(projectId, remoteNode.id),
+        ).resolves.toBeUndefined();
+        await baseVfs.writeFile(projectId, remoteNode.id, 'export default function Broken( {');
+        await expect(adapter.validatePagePublication(projectId, remoteNode.id)).rejects.toThrow();
+      }
+      adapter.dispose();
+    },
+  );
 
   it('repairs a missing local content row before accepting a remote conflict', async () => {
     const projectId = 'project-missing-content-conflict';

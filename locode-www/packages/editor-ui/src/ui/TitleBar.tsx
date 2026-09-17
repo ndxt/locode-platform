@@ -138,6 +138,7 @@ function formatTenantMetaLabel(tenant: TenantDropdownItem): string | undefined {
 }
 
 interface TitleBarProps {
+  applicationActions?: React.ReactNode;
   theme: ThemeMode;
   onToggleTheme: (theme: ThemeMode) => void;
   locale: SupportedLocale;
@@ -252,6 +253,7 @@ export function TitleBar({
   onToggleMaximize,
   onOpenCommandPalette,
   showContextInfo = true,
+  applicationActions,
   showWorkbenchControls = true,
   title,
   subtitle,
@@ -707,6 +709,7 @@ export function TitleBar({
             )}
           </div>
 
+          {applicationActions}
           {showContextInfo ? (
             <>
               {branches && branches.length > 0 && onBranchChange ? (

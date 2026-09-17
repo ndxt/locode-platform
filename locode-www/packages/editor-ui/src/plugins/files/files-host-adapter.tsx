@@ -97,6 +97,7 @@ export function createWorkspaceFilesHostAdapter(
   workspace: WorkspaceFilesHostSourceWithMeta,
   options?: {
     problemCountByFileId?: Record<string, number> | undefined;
+    extraFileNodeMeta?: FileExplorerProps['renderNodeMeta'];
   },
 ): FilesHostAdapter {
   const activeFileId = workspace.tabSnapshot.tabs.find(
@@ -113,7 +114,14 @@ export function createWorkspaceFilesHostAdapter(
       activeFileId,
       dirtyFileIds: workspace.dirtyFileIds,
       savingFileIds: workspace.savingFileIds,
-      renderNodeMeta: workspace.renderFileNodeMeta ?? renderWorkspaceFileNodeMeta,
+      renderNodeMeta: options?.extraFileNodeMeta
+        ? (node) => (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+              {(workspace.renderFileNodeMeta ?? renderWorkspaceFileNodeMeta)(node)}
+              {options.extraFileNodeMeta?.(node)}
+            </span>
+          )
+        : (workspace.renderFileNodeMeta ?? renderWorkspaceFileNodeMeta),
       ...(options?.problemCountByFileId
         ? { problemCountByFileId: options.problemCountByFileId }
         : {}),

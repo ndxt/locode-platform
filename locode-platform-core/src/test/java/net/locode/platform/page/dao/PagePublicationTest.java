@@ -1,0 +1,138 @@
+package net.locode.platform.page.dao;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
+import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.service.ApplicationDocumentManager;
+import net.locode.platform.page.dto.PagePublicationStatus;
+import net.locode.platform.page.po.PageDefine;
+import net.locode.platform.page.po.PageDraft;
+import net.locode.platform.page.service.PagePublicationDigest;
+import net.locode.platform.page.service.impl.PageDefineManagerImpl;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.Date;
+import java.util.List;
+
+class PagePublicationTest {
+    private PageDraftDao drafts;
+    private PageDefineDao definitions;
+    private ApplicationDocumentManager documents;
+    private PageDefineManagerImpl manager;
+    private PageDraft draft;
+
+    @BeforeEach
+    void setup() {
+        drafts = Mockito.mock(PageDraftDao.class);
+        definitions = Mockito.mock(PageDefineDao.class);
+        documents = Mockito.mock(ApplicationDocumentManager.class);
+        manager = new PageDefineManagerImpl();
+        ReflectionTestUtils.setField(manager, "pageDraftDao", drafts);
+        ReflectionTestUtils.setField(manager, "pageDefineDao", definitions);
+        ReflectionTestUtils.setField(manager, "applicationDocumentManager", documents);
+        draft = new PageDraft();
+        draft.setPageId("p1"); draft.setApplicationId("app"); draft.setTopUnit("tenant");
+        draft.setPageName("业务助手");
+        draft.setPageDefinition("{\"body\":{\"component\":\"Container\",\"id\":\"root\"}}");
+        draft.setDataStructure("{\"state\":{\"a\":1,\"b\":2}}");
+        Mockito.when(drafts.getObjectById("p1")).thenReturn(draft);
+        Mockito.when(drafts.listPageWithDefByApplicationId("app")).thenReturn(List.of(draft));
+        Mockito.when(definitions.listPageWithDefByApplicationId("app")).thenReturn(List.of());
+    }
+
+    @Test
+    void digestIgnoresJsonKeyOrderAndSystemFieldsButPreservesArraysAndSource() {
+        String digest = PagePublicationDigest.digest(draft);
+        draft.setDataStructure("{ \"state\":{\"b\":2,\"a\":1.0} }");
+        draft.setPublishTime(new Date()); draft.setLastUpdator("someone"); draft.setLastUpdateTime(new Date());
+        Assertions.assertEquals(digest, PagePublicationDigest.digest(draft));
+        draft.setPageDefinition("{\"body\":[1,2]}");
+        String array = PagePublicationDigest.digest(draft);
+        draft.setPageDefinition("{\"body\":[2,1]}");
+        Assertions.assertNotEquals(array, PagePublicationDigest.digest(draft));
+        draft.setPageDefinition("{\"config\":{\"type\":\"react-page\",\"source\":\"const a = 1;\"}}");
+        String source = PagePublicationDigest.digest(draft);
+        draft.setPageDefinition("{\"config\":{\"type\":\"react-page\",\"source\":\"const a = 2;\"}}");
+        Assertions.assertNotEquals(source, PagePublicationDigest.digest(draft));
+    }
+
+    @Test
+    void publicationCopiesTenantAndIsIdempotentEvenAfterNoOpSave() {
+        PageDefine published = manager.publishPageDraft("p1", "publisher", PagePublicationDigest.digest(draft));
+        Assertions.assertEquals("tenant", published.getTopUnit());
+        Assertions.assertEquals(draft.getPageDefinition(), published.getPageDefinition());
+        Date timestamp = published.getPublishTime();
+        published.setTopUnit(null); // Older formal copies did not copy tenant metadata.
+        Mockito.when(definitions.getObjectById("p1")).thenReturn(published);
+        draft.setLastUpdateTime(new Date(timestamp.getTime() + 1000));
+        Assertions.assertSame(published, manager.publishPageDraft("p1", "someone"));
+        Assertions.assertEquals(timestamp, published.getPublishTime());
+        Assertions.assertEquals("tenant", published.getTopUnit());
+        Mockito.verify(definitions).updateObject(Mockito.eq(new String[]{"topUnit"}), Mockito.same(published));
+        Mockito.verify(definitions, Mockito.times(1)).saveNewObject(Mockito.any(PageDefine.class));
+        Mockito.verify(definitions, Mockito.never()).updateObject(Mockito.any(PageDefine.class));
+    }
+
+    @Test
+    void checksTheDraftAgainInsideTheWorkspaceLock() {
+        String expected = PagePublicationDigest.digest(draft);
+        Mockito.doAnswer(invocation -> {
+            draft.setDataStructure("{\"state\":{\"new\":true}}");
+            return null;
+        }).when(documents).lockDocument("app", null, ApplicationDocument.DOC_TYPE_WORKSPACE, null);
+        ObjectException failure = Assertions.assertThrows(ObjectException.class,
+            () -> manager.publishPageDraft("p1", "publisher", expected));
+        Assertions.assertEquals(409, failure.getExceptionCode());
+        Mockito.verify(drafts, Mockito.times(2)).getObjectById("p1");
+        Mockito.verifyNoInteractions(definitions);
+    }
+
+    @Test
+    void returnsMetadataOnlyAndUsesActualDefinitionRatherThanPublishTime() {
+        draft.setPublishTime(new Date());
+        PagePublicationStatus unpublished = manager.listPublicationStatus("app").get(0);
+        Assertions.assertEquals("unpublished", unpublished.status());
+        PageDefine definition = new PageDefine(); definition.copyForm(draft); definition.setPageId("p1");
+        Mockito.when(definitions.listPageWithDefByApplicationId("app")).thenReturn(List.of(definition));
+        Assertions.assertEquals("published", manager.listPublicationStatus("app").get(0).status());
+        draft.setDataStructure("{\"state\":{\"a\":3}}");
+        PagePublicationStatus modified = manager.listPublicationStatus("app").get(0);
+        Assertions.assertEquals("modified", modified.status());
+        JSONObject json = (JSONObject) JSON.toJSON(modified);
+        Assertions.assertFalse(json.containsKey("pageDefinition"));
+        Assertions.assertFalse(json.containsKey("dataStructure"));
+        Mockito.verify(drafts, Mockito.never()).getObjectById(Mockito.anyString());
+        Mockito.verify(definitions, Mockito.never()).getObjectById(Mockito.anyString());
+    }
+
+    @Test
+    void deletedAndMalformedDraftsCannotBePublished() {
+        draft.setDeleted(true);
+        Assertions.assertThrows(ObjectException.class, () -> manager.publishPageDraft("p1", "publisher"));
+        Assertions.assertTrue(manager.listPublicationStatus("app").isEmpty());
+        draft.setDeleted(false); draft.setPageDefinition("broken json");
+        Assertions.assertThrows(ObjectException.class, () -> manager.publishPageDraft("p1", "publisher"));
+        Assertions.assertEquals("unknown", manager.listPublicationStatus("app").get(0).status());
+        Mockito.verify(definitions, Mockito.never()).saveNewObject(Mockito.any(PageDefine.class));
+        Mockito.verify(definitions, Mockito.never()).updateObject(Mockito.any(PageDefine.class));
+    }
+
+    @Test
+    void moduleChangesAndMobileDefinitionChangesRequireRepublishing() {
+        draft.setPageDefinition("{\"surface\":\"mobile\",\"body\":[]}");
+        Assertions.assertEquals("mobile", manager.listPublicationStatus("app").get(0).fileType());
+        String original = PagePublicationDigest.digest(draft);
+        draft.setAppPageDefinition("{\"body\":[{\"component\":\"Text\"}]}");
+        Assertions.assertNotEquals(original, PagePublicationDigest.digest(draft));
+        draft.setPageDefinition("{\"config\":{\"type\":\"react-page\",\"source\":\"export default Page\",\"modules\":{\"x.ts\":\"export const x=1\"}}}");
+        original = PagePublicationDigest.digest(draft);
+        draft.setPageDefinition(draft.getPageDefinition().replace("x=1", "x=2"));
+        Assertions.assertNotEquals(original, PagePublicationDigest.digest(draft));
+        Assertions.assertEquals("react-page", manager.listPublicationStatus("app").get(0).fileType());
+    }
+}

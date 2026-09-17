@@ -56,7 +56,7 @@ import {
   getFlowSaveBlockReason,
   type FlowDocumentSchema,
 } from '@shenbi/editor-plugin-workflow';
-import type { PageSchema } from '@shenbi/schema';
+import { validatePageStaticDocument, type PageSchema } from '@shenbi/schema';
 import { LocodeApiClient } from './client';
 import { isLocodeDatabaseSnapshotFileName } from './database-draft-bindings';
 import { draftDigest, draftDigestMigration, normalizeDraftDigest } from './draft-digest';
@@ -693,7 +693,6 @@ function hasRemoteDraft(link: LocodeDraftLink | undefined): boolean {
     link &&
     (link.syncStatus === 'synced' ||
       link.remoteExists === true ||
-      link.lastPublishedDigest ||
       link.lastRemoteUpdateTime ||
       link.lastRemoteUpdatedAt !== undefined),
   );
@@ -1793,7 +1792,19 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       };
       await persistence.putFileSyncState(projectId, nextState);
       if (node?.type === 'file' && isSharedFileType(node.fileType)) {
-        const content = await this.baseVfs.readFile(projectId, fileId).catch(() => undefined);
+        const reactProject =
+          node.fileType === REACT_PAGE_FILE_TYPE
+            ? extractReactPageProjectFromDraft(
+                command.operations.find((operation) => operation.nodeId === fileId)?.draft ?? {},
+              )
+            : undefined;
+        const content = reactProject
+          ? ({
+              source: reactProject.source,
+              entry: reactProject.entryFileName,
+              modules: reactProject.modules,
+            } as unknown as FileContent)
+          : await this.baseVfs.readFile(projectId, fileId).catch(() => undefined);
         const existingLink = linkByFileId.get(fileId);
         await this.saveDraftLink({
           projectId,
@@ -1802,10 +1813,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           remoteId: responseNode?.remoteId ?? existingLink?.remoteId ?? fileId,
           visibility: 'workspace',
           syncStatus: 'synced',
+          remoteExists: true,
           ...(content !== undefined
             ? {
                 lastSyncedDigest: getDraftDigest(node, content),
-                lastPublishedDigest: getDraftDigest(node, content),
               }
             : {}),
           ...(existingLink?.createdAt ? { createdAt: existingLink.createdAt } : {}),
@@ -3047,7 +3058,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       remoteId: state.remoteId,
       syncStatus: 'synced',
       visibility: 'workspace',
-      lastSyncedDigest: getDraftDigest(node, loaded.content),
+      lastSyncedDigest: getDraftDigest(
+        node,
+        loaded.reactPageProject
+          ? ({
+              source: loaded.reactPageProject.source,
+              entry: loaded.reactPageProject.entry,
+              modules: loaded.reactPageProject.modules,
+            } as unknown as FileContent)
+          : loaded.content,
+      ),
       ...(link?.lastPublishedDigest ? { lastPublishedDigest: link.lastPublishedDigest } : {}),
       ...(loaded.lastUpdateTime ? { lastRemoteUpdateTime: loaded.lastUpdateTime } : {}),
       ...(loaded.remoteUpdatedAt !== undefined
@@ -3121,7 +3141,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       fileType: node.fileType,
       syncStatus: 'synced',
       visibility: 'workspace',
-      lastSyncedDigest: getDraftDigest(node, content),
+      lastSyncedDigest: getDraftDigest(
+        node,
+        node.fileType === REACT_PAGE_FILE_TYPE
+          ? ((await this.collectReactPageProjectFiles(
+              projectId,
+              node,
+              content,
+            )) as unknown as FileContent)
+          : content,
+      ),
       updatedAt: new Date().toISOString(),
     });
     this.notifyWorkspace(projectId, { changedFileIds: [fileId] });
@@ -3216,8 +3245,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const nextDigest = getDraftDigest(owner, projectFiles as unknown as FileContent);
       if (
         ownerLink?.syncStatus === 'synced' &&
-        normalizeDraftDigest(ownerLink.lastSyncedDigest) === nextDigest &&
-        normalizeDraftDigest(ownerLink.lastPublishedDigest) === nextDigest
+        normalizeDraftDigest(ownerLink.lastSyncedDigest) === nextDigest
       ) {
         {
           await this.syncPersistence.putFileSyncState(projectId, {
@@ -3274,8 +3302,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         : getDraftDigest(persistedNode, content);
     if (
       existingLink?.syncStatus === 'synced' &&
-      normalizeDraftDigest(existingLink.lastSyncedDigest) === nextDigest &&
-      normalizeDraftDigest(existingLink.lastPublishedDigest) === nextDigest
+      normalizeDraftDigest(existingLink.lastSyncedDigest) === nextDigest
     ) {
       {
         const currentState = await this.syncPersistence.getFileSyncState(projectId, fileId);
@@ -4223,14 +4250,20 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
     try {
       const content = await this.baseVfs.readFile(projectId, node.id);
-      if (!link?.lastSyncedDigest && !link?.lastPublishedDigest) {
+      if (!link?.lastSyncedDigest) {
         return 'dirty';
       }
-      const digest = getDraftDigest(node, content);
-      return digest !== normalizeDraftDigest(link.lastSyncedDigest) &&
-        digest !== normalizeDraftDigest(link.lastPublishedDigest)
-        ? 'dirty'
-        : 'clean';
+      const digest = getDraftDigest(
+        node,
+        node.fileType === REACT_PAGE_FILE_TYPE
+          ? ((await this.collectReactPageProjectFiles(
+              projectId,
+              node,
+              content,
+            )) as unknown as FileContent)
+          : content,
+      );
+      return digest !== normalizeDraftDigest(link.lastSyncedDigest) ? 'dirty' : 'clean';
     } catch {
       return 'missing';
     }
@@ -4516,6 +4549,75 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       }
     }
     throw new Error(`Recycle pagination exceeded 1000 pages: ${path}`);
+  }
+  /** Validate saved page content and parse React sources without executing user code. */
+  async validatePagePublication(projectId: string, fileId: string): Promise<void> {
+    const node = await this.baseVfs.getNode(projectId, fileId);
+    if (!node || (!isPageSchemaFileType(node.fileType) && node.fileType !== REACT_PAGE_FILE_TYPE)) {
+      throw new Error('只能发布页面文件');
+    }
+    const content = await this.readFile(projectId, fileId);
+    if (isPageSchemaFileType(node.fileType)) {
+      const validation = validatePageStaticDocument(content, { checks: ['schema'] });
+      if (!validation.ok)
+        throw new Error(
+          validation.issues
+            .filter((issue) => issue.severity === 'error')
+            .map((issue) => issue.message)
+            .join('；'),
+        );
+      return;
+    }
+    const project = await this.collectReactPageProjectFiles(projectId, node, content);
+    if (!project.source.trim()) throw new Error('React 页面缺少入口源码');
+    // Parse every saved source file without executing user code or loading external modules.
+    const ts = await import('typescript');
+    for (const [fileName, source] of Object.entries({
+      ...project.modules,
+      [project.entry]: project.source,
+    })) {
+      const compiled = ts.transpileModule(source, {
+        fileName,
+        reportDiagnostics: true,
+        compilerOptions: {
+          jsx: ts.JsxEmit.ReactJSX,
+          target: ts.ScriptTarget.ESNext,
+          module: ts.ModuleKind.ESNext,
+        },
+      });
+      const errors =
+        compiled.diagnostics?.filter(
+          (diagnostic) => diagnostic.category === ts.DiagnosticCategory.Error,
+        ) ?? [];
+      if (errors.length)
+        throw new Error(
+          `${fileName}：${errors.map((error) => ts.flattenDiagnosticMessageText(error.messageText, '\n')).join('；')}`,
+        );
+    }
+  }
+
+  /** Read-only ownership lookup; publication saves source modules through the normal tab lifecycle. */
+  async getPagePublicationFileIds(projectId: string, fileId: string): Promise<string[]> {
+    const node = await this.baseVfs.getNode(projectId, fileId);
+    if (
+      !node ||
+      node.type !== 'file' ||
+      !['page', 'mobile', REACT_PAGE_FILE_TYPE].includes(node.fileType ?? '')
+    ) {
+      throw new Error('只能发布页面文件');
+    }
+    if (node.fileType !== REACT_PAGE_FILE_TYPE) return [fileId];
+    const tree = await this.baseVfs.listTree(projectId);
+    return [
+      ...tree
+        .filter(
+          (candidate) =>
+            candidate.fileType === REACT_PAGE_MODULE_FILE_TYPE &&
+            relativeOwnedReactPageModulePath(node, candidate),
+        )
+        .map((candidate) => candidate.id),
+      fileId,
+    ];
   }
   private async collectReactPageProjectFiles(
     projectId: string,

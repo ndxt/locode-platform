@@ -11,6 +11,10 @@ import net.locode.platform.page.dao.PageDraftDao;
 import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.page.po.PageDraft;
 import net.locode.platform.page.service.PageDefineManager;
+import net.locode.platform.page.service.PagePublicationDigest;
+import net.locode.platform.page.dto.PagePublicationStatus;
+import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.service.ApplicationDocumentManager;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -18,6 +22,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.HashMap;
+import java.util.Objects;
 
 @Service
 @Transactional
@@ -26,6 +32,8 @@ public class PageDefineManagerImpl implements PageDefineManager {
      private PageDefineDao pageDefineDao;
      @Autowired
      private PageDraftDao pageDraftDao;
+     @Autowired
+     private ApplicationDocumentManager applicationDocumentManager;
 
     @Override
     public PageDraft createPageDraft(PageDraft pageDraft) {
@@ -65,17 +73,46 @@ public class PageDefineManagerImpl implements PageDefineManager {
     }
 
     @Override
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public PageDefine publishPageDraft(String pageId, String optUser) {
+        return publishPageDraft(pageId, optUser, null);
+    }
+
+    @Override
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public PageDefine publishPageDraft(String pageId, String optUser, String expectedDraftDigest) {
         PageDraft pageDraft = pageDraftDao.getObjectById(pageId);
         if (pageDraft == null) {
-            return null;
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "页面草稿不存在");
         }
         if (Boolean.TRUE.equals(pageDraft.isDeleted())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "页面已在回收站，请先恢复再发布");
         }
 
+        // 所有 workspace 保存先锁同一行；在锁内重新读取，不能发布校验之后被替换的草稿。
+        String applicationId = pageDraft.getApplicationId();
+        applicationDocumentManager.lockDocument(applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null);
+        pageDraft = pageDraftDao.getObjectById(pageId);
+        if (pageDraft == null || Boolean.TRUE.equals(pageDraft.isDeleted())
+                || !Objects.equals(applicationId, pageDraft.getApplicationId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "页面状态已变化，请刷新后重试");
+        }
+        PagePublicationDigest.validate(pageDraft);
+        String draftDigest = PagePublicationDigest.digest(pageDraft);
+        if (expectedDraftDigest != null && !draftDigest.equals(expectedDraftDigest)) {
+            throw new ObjectException(409, "页面草稿已变化，请刷新并重新发布");
+        }
+
         // 检查是否已存在发布的页面
         PageDefine existingDefine = pageDefineDao.getObjectById(pageId);
+        if (PagePublicationDigest.hasDefinition(existingDefine)
+                && draftDigest.equals(PagePublicationDigest.digest(existingDefine))) {
+            if (!Objects.equals(existingDefine.getTopUnit(), pageDraft.getTopUnit())) {
+                existingDefine.setTopUnit(pageDraft.getTopUnit());
+                pageDefineDao.updateObject(new String[]{"topUnit"}, existingDefine);
+            }
+            return existingDefine;
+        }
         PageDefine pageDefine;
 
         if (existingDefine != null) {
@@ -99,6 +136,48 @@ public class PageDefineManagerImpl implements PageDefineManager {
         pageDraft.setPublishTime(pageDefine.getPublishTime());
         pageDraftDao.updateObject(new String[]{"publishTime"}, pageDraft);
         return pageDefine;
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = org.springframework.transaction.annotation.Isolation.REPEATABLE_READ)
+    public List<PagePublicationStatus> listPublicationStatus(String applicationId) {
+        Map<String, JSONObject> nodes = new HashMap<>();
+        JSONObject workspace = applicationDocumentManager.getDocumentJson(
+            applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null);
+        JSONObject tree = workspace == null ? null : workspace.getJSONObject("fileTree");
+        if (tree != null && tree.getJSONArray("nodes") != null) {
+            for (Object item : tree.getJSONArray("nodes")) {
+                if (item instanceof JSONObject node) {
+                    String remoteId = node.getString("remoteId");
+                    nodes.put(StringUtils.isBlank(remoteId) ? node.getString("id") : remoteId, node);
+                }
+            }
+        }
+        Map<String, PageDefine> definitions = new HashMap<>();
+        for (PageDefine definition : pageDefineDao.listPageWithDefByApplicationId(applicationId)) {
+            definitions.put(definition.getPageId(), definition);
+        }
+        return pageDraftDao.listPageWithDefByApplicationId(applicationId).stream()
+            .filter(draft -> !Boolean.TRUE.equals(draft.isDeleted()))
+            .map(draft -> {
+                PageDefine definition = definitions.get(draft.getPageId());
+                JSONObject node = nodes.get(draft.getPageId());
+                String revision = node == null ? null : node.getString("contentRevision");
+                try {
+                    String draftDigest = PagePublicationDigest.digest(draft);
+                    boolean published = PagePublicationDigest.hasDefinition(definition);
+                    String publishedDigest = published ? PagePublicationDigest.digest(definition) : null;
+                    return new PagePublicationStatus(draft.getPageId(), draft.getPageName(),
+                        node == null || StringUtils.isBlank(node.getString("fileType"))
+                            ? PagePublicationDigest.fileType(draft) : node.getString("fileType"), !published ? "unpublished"
+                            : draftDigest.equals(publishedDigest) ? "published" : "modified",
+                        published, draftDigest, publishedDigest,
+                        published ? definition.getPublishTime() : null, revision, null);
+                } catch (RuntimeException exception) {
+                    return new PagePublicationStatus(draft.getPageId(), draft.getPageName(), "page",
+                        "unknown", false, null, null, null, revision, exception.getMessage());
+                }
+            }).toList();
     }
 
     @Override

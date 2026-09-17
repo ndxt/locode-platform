@@ -224,14 +224,31 @@ describe('locode runtime page loader', () => {
     });
   });
 
-  it('throws a Chinese runtime error when published page definition is empty', async () => {
-    const request = vi.fn().mockResolvedValue(undefined);
+  it.each([undefined, {}, { page: null, structure: {} }, { page: {} }])(
+    'reports a missing formal definition for %j without falling back to drafts',
+    async (response) => {
+      const request = vi.fn().mockResolvedValue(response);
 
+      await expect(
+        loadLocodeRuntimePageDetail('missing-page', createClient(request)),
+      ).rejects.toThrow('页面不存在或尚未发布');
+
+      expect(request).toHaveBeenCalledWith('/page/info/definition/missing-page');
+      expect(request).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('classifies formal HTTP 404 separately from network and permission failures', async () => {
+    const request = vi
+      .fn()
+      .mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }));
     await expect(
-      loadLocodeRuntimePageDetail('missing-page', createClient(request)),
-    ).rejects.toThrow('页面定义不存在或尚未发布');
-
-    expect(request).toHaveBeenCalledWith('/page/info/definition/missing-page');
+      loadLocodeRuntimePageDetail('missing', createClient(request)),
+    ).rejects.toMatchObject({ runtimePageError: 'definition' });
+    request.mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
+    await expect(
+      loadLocodeRuntimePageDetail('missing', createClient(request)),
+    ).rejects.toMatchObject({ status: 403, message: 'Forbidden' });
   });
 
   it('loads an explicit react-page draft without falling back from the published endpoint', async () => {

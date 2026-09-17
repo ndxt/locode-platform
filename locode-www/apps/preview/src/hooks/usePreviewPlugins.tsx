@@ -52,6 +52,7 @@ interface UsePreviewPluginsOptions {
   services: PreviewServiceContainer;
   project: PreviewProjectState;
   workspace: PreviewWorkspaceState;
+  extraFileNodeMeta?: import('@shenbi/editor-plugin-files').FileExplorerProps['renderNodeMeta'];
   workspaceEvents?: PreviewWorkspaceEvents | undefined;
   canvas: PreviewCanvasState;
   locode?: import('../preview-types').PreviewPluginFactoryContext['locode'];
@@ -90,6 +91,7 @@ export function usePreviewPlugins({
   services,
   project,
   workspace,
+  extraFileNodeMeta,
   workspaceEvents,
   canvas,
   locode,
@@ -211,6 +213,7 @@ export function usePreviewPlugins({
   );
   filesHostAdapterRef.current = createWorkspaceFilesHostAdapter(workspace, {
     problemCountByFileId,
+    extraFileNodeMeta,
   });
 
   // Only recreate plugins when truly structural properties change:

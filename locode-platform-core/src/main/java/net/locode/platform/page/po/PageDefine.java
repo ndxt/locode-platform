@@ -96,6 +96,7 @@ public class PageDefine {
         this.setPageName(pageDraft.getPageName());
         this.setModuleId(pageDraft.getModuleId());
         this.setApplicationId(pageDraft.getApplicationId());
+        this.setTopUnit(pageDraft.getTopUnit());
         this.setModelComment(pageDraft.getModelComment());
         this.setAppPageDefinition(pageDraft.getAppPageDefinition());
         this.setPageDefinition(pageDraft.getPageDefinition());

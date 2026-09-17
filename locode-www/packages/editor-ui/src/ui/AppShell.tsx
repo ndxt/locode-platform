@@ -175,6 +175,8 @@ interface AppShellProps {
   /** Optional externally-controlled page debug runtime epoch */
   pageDebugRunEpoch?: number;
   toolbarExtra?: React.ReactNode;
+  applicationActions?: React.ReactNode;
+  showRuntimePageButton?: boolean | undefined;
   onImportProject?:
     | ((event: React.ChangeEvent<HTMLInputElement>) => void | Promise<void>)
     | undefined;
@@ -902,6 +904,8 @@ export function AppShell({
   pageDebugActive,
   pageDebugRunEpoch,
   toolbarExtra,
+  applicationActions,
+  showRuntimePageButton = true,
   onImportProject,
   onExportProject,
   onOpenSwaggerDocs,
@@ -4467,6 +4471,7 @@ export function AppShell({
       className="h-screen w-screen flex flex-col bg-bg-canvas text-text-primary overflow-hidden font-inter"
     >
       <TitleBar
+        applicationActions={isAdminWorkbenchMode ? undefined : applicationActions}
         theme={theme}
         onToggleTheme={toggleTheme}
         locale={currentLocale}
@@ -4631,7 +4636,9 @@ export function AppShell({
               canOpenRuntimePage={Boolean(
                 isRuntimePreviewableFileType(activeFileTab?.fileType) && onOpenRuntimePage,
               )}
-              showRuntimePageButton={isRuntimePreviewableFileType(activeFileTab?.fileType)}
+              showRuntimePageButton={
+                showRuntimePageButton && isRuntimePreviewableFileType(activeFileTab?.fileType)
+              }
               onOpenRuntimePage={() => {
                 if (activeFileTab && isRuntimePreviewableFileType(activeFileTab.fileType)) {
                   onOpenRuntimePage?.(activeFileTab);

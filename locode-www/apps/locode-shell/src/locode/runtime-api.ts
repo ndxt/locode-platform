@@ -206,7 +206,7 @@ export async function loadLocodeRuntimePageDetail(
   return loadLocodeRuntimePageDetailFromEndpoint(
     pageId,
     `/page/info/definition/${pageId}`,
-    '页面定义不存在或尚未发布',
+    '页面不存在或尚未发布',
     client,
   );
 }
@@ -229,10 +229,22 @@ async function loadLocodeRuntimePageDetailFromEndpoint(
   missingMessage: string,
   client: LocodeApiClient,
 ): Promise<LocodeRuntimePageDetail> {
-  const page = await client.request<LocodePageDraft | null | undefined>(endpoint);
-  if (!isRecord(page)) {
-    throw new Error(missingMessage);
-  }
+  const missing = () =>
+    Object.assign(new Error(missingMessage), {
+      runtimePageError: endpoint.includes('/definition/') ? 'definition' : 'draft',
+    });
+  const page = await client
+    .request<LocodePageDraft | null | undefined>(endpoint)
+    .catch((error: unknown) => {
+      if ((error as { status?: number } | null)?.status === 404) throw missing();
+      throw error;
+    });
+  if (!isRecord(page)) throw missing();
+  const definition =
+    parseOptionalJsonObject(page.pageDefinition) ??
+    parseOptionalJsonObject(page.appPageDefinition) ??
+    parseOptionalJsonObject(page.page);
+  if (!definition || Object.keys(definition).length === 0) throw missing();
   const raw = page;
   const schema = mergeLocodePageDraftToSchema(page);
   const resolvedPageId =

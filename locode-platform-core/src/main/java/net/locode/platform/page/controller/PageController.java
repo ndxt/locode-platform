@@ -146,18 +146,33 @@ public class PageController extends ResourceBaseController {
     @WrapUpResponseBody
     public PageDefine publishPageDraft(
             @Parameter(description = "页面草稿ID", required = true) @PathVariable String pageId,
+            @RequestBody(required = false) JSONObject publication,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         PageDraft pageDraft = pageDefineManager.getPageDraft(pageId);
+        if (pageDraft == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "页面草稿不存在");
+        }
         SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
                 pageDraft.getApplicationId(), currentUser.getUserCode());
+        PageDefine result = pageDefineManager.publishPageDraft(pageId, currentUser.getUserCode(),
+            publication == null ? null : publication.getString("expectedDraftDigest"));
         OperationLogCenter.log(OperationLog.create()
             .module("page").method("publish")
             .user(currentUser.getUserCode())
             .topUnit(pageDraft.getTopUnit())
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("发布页面：" + pageDraft.getPageName() + "(" + pageId + ")"));
-        return pageDefineManager.publishPageDraft(pageId, currentUser.getUserCode());
+        return result;
+    }
+
+    @Operation(summary = "查询应用页面发布状态", description = "批量比较草稿与正式定义，不返回页面正文")
+    @GetMapping("/publication-status")
+    @WrapUpResponseBody
+    public List<net.locode.platform.page.dto.PagePublicationStatus> listPublicationStatus(
+            @RequestParam String applicationId, HttpServletRequest request) {
+        applicationManager.checkApplicationDeveloper(applicationId, SessionDataUtils.assertGetSessionUserCode(request));
+        return pageDefineManager.listPublicationStatus(applicationId);
     }
 
     @Operation(summary = "移动页面到回收站", description = "将页面草稿和已发布信息移动到回收站")

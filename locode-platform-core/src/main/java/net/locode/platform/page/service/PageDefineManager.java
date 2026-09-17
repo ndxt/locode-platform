@@ -54,6 +54,10 @@ public interface PageDefineManager {
      */
     PageDefine publishPageDraft(String pageId, String optUser);
 
+    PageDefine publishPageDraft(String pageId, String optUser, String expectedDraftDigest);
+
+    List<net.locode.platform.page.dto.PagePublicationStatus> listPublicationStatus(String applicationId);
+
     /**
      * 根据ID获取页面草稿
      * @param pageId 页面ID

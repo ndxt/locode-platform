@@ -208,6 +208,41 @@ function createMemoryVFS(
 }
 
 describe('createEditor', () => {
+  it('preserves edits made while a tab save is awaiting persistence', async () => {
+    const vfs = createMemoryVFS(createSchema('original'));
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: createSchema('empty'),
+      vfs,
+      tabManager,
+      projectId: 'project-1',
+    });
+    await editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
+    await editor.commands.execute('schema.replace', { schema: createSchema('saved-version') });
+    let complete!: () => void;
+    const originalWrite = vfs.writeFile.bind(vfs);
+    const entered = new Promise<void>((resolve) => {
+      vi.spyOn(vfs, 'writeFile').mockImplementation(async (...args) => {
+        resolve();
+        await new Promise<void>((finish) => {
+          complete = finish;
+        });
+        await originalWrite(...args);
+      });
+    });
+    const saving = editor.commands.execute('tab.saveFile', { fileId: 'demo', source: 'manual' });
+    await entered;
+    await editor.commands.execute('schema.replace', { schema: createSchema('newer-edit') });
+    complete();
+    await saving;
+    expect(editor.state.getSchema().name).toBe('newer-edit');
+    expect(editor.state.getIsDirty()).toBe(true);
+    expect(tabManager.getTab('demo')?.isDirty).toBe(true);
+    expect(editor.sessions?.getSession('demo')?.persistedContent).toMatchObject({
+      name: 'saved-version',
+    });
+    expect(await vfs.readFile('project-1', 'demo')).toMatchObject({ name: 'saved-version' });
+  });
   it('registers builtin commands', () => {
     const editor = createEditor();
     expect(editor.commands.has('schema.replace')).toBe(true);

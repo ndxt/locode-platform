@@ -128,3 +128,11 @@ Inspector 请求可携带 `minCanvasWidth`。`useInspectorSpacePolicy` 计算当
 宿主将插件的 `bottomPanelTabs` 与 Console 内置标签统一展示，通过 renderer 的 `requestBottomPanelTab(id)` 打开并激活。显示、高度、最大化和关闭归宿主；活动标签按工作区和打开文件保留，不支持的文件回退内置标签，关闭文件释放。切换、收起和离开文件前调用标签的 `onDeactivate`，用于提交单元格输入。
 
 领域正文、历史与异步控制器继续由 renderer 持有，底部标签只呈现领域视图。标签 `subscribe` 应仅通知标签可见性/徽标变化，内容订阅留在标签自身，避免内容更新反复触发宿主布局。最大化层级低于 Ant Design 弹框，底部高度可鼠标拖动或聚焦分隔线后使用上下键调整。本体论已迁入，ER 抽屉保持现有边界。
+
+## 应用操作与文件元信息扩展
+
+`AppShell.applicationActions` 在应用名称附近提供常驻展示插槽。
+`showRuntimePageButton` 可关闭默认运行入口，由宿主 `toolbarExtra` 提供领域操作。
+`createWorkspaceFilesHostAdapter` 的 `extraFileNodeMeta` 与现有云图标等元信息组合，不替换同步提示。
+Locode 页面发布在 `apps/locode-shell` 接入后端，在 `apps/preview` 编排与呈现；
+这些插槽不持有发布状态或增加通用插件服务。

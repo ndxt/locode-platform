@@ -77,6 +77,7 @@ interface PageLoadState {
   pageParams?: Record<string, string>;
   draftPreview?: boolean;
   error?: string;
+  errorKind?: 'definition' | 'draft' | 'permission' | 'load';
 }
 
 interface ApplicationPreloadState {
@@ -142,8 +143,30 @@ function RuntimeSpin({ description }: { description: string }) {
   );
 }
 
-function RuntimeErrorResult({ message }: { message?: string | undefined }) {
-  return <Result status="500" title="网站施工中" subTitle={message ?? '页面数据为空'} />;
+function RuntimeErrorResult({
+  message,
+  kind,
+}: {
+  message?: string | undefined;
+  kind?: PageLoadState['errorKind'];
+}) {
+  const title =
+    kind === 'definition'
+      ? '页面不存在或尚未发布'
+      : kind === 'draft'
+        ? '页面草稿不存在或已删除'
+        : kind === 'permission'
+          ? '无权访问此页面'
+          : '页面加载失败';
+  return (
+    <Result
+      status={
+        kind === 'permission' ? '403' : kind === 'definition' || kind === 'draft' ? '404' : '500'
+      }
+      title={title}
+      subTitle={message === title ? '请联系应用管理员确认页面状态。' : (message ?? '请稍后重试')}
+    />
+  );
 }
 
 function parseRuntimePathContext(pathname = window.location.pathname): RuntimeRouteContext {
@@ -851,7 +874,16 @@ export function App() {
         }
       } catch (error) {
         if (!cancelled) {
-          setLoadState({ loading: false, error: extractErrorMessage(error) });
+          const failure = error as { runtimePageError?: string; status?: number } | null;
+          const errorKind =
+            failure?.runtimePageError === 'definition'
+              ? 'definition'
+              : failure?.runtimePageError === 'draft'
+                ? 'draft'
+                : failure?.status === 401 || failure?.status === 403
+                  ? 'permission'
+                  : 'load';
+          setLoadState({ loading: false, error: extractErrorMessage(error), errorKind });
         }
       }
     }
@@ -1482,7 +1514,7 @@ export function App() {
     if (directPageRoute) {
       return (
         <div className="runtime-center">
-          <RuntimeErrorResult message={loadState.error} />
+          <RuntimeErrorResult message={loadState.error} kind={loadState.errorKind} />
         </div>
       );
     }
@@ -1499,7 +1531,7 @@ export function App() {
         onLogout={auth.logout}
       >
         <div className="runtime-center runtime-center-in-shell">
-          <RuntimeErrorResult message={loadState.error} />
+          <RuntimeErrorResult message={loadState.error} kind={loadState.errorKind} />
         </div>
       </ApplicationRuntimeLayout>
     );
