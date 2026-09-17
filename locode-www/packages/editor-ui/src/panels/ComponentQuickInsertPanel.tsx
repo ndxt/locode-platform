@@ -275,6 +275,7 @@ function formatTypeLabel(schema: ContextValueSchema | undefined): string {
 }
 
 interface PluginFilesystemOption {
+  remoteId?: unknown;
   rawValue?: unknown;
   value?: unknown;
   id?: unknown;
@@ -322,7 +323,7 @@ function normalizePageFileOptions(
   const options = getPluginFilesystem(pluginContext)?.queryFileOptions?.('page') ?? [];
   return options
     .map((option): ContractCommandEnumOption | null => {
-      const value = option.rawValue ?? option.value ?? option.id ?? option.path;
+      const value = option.remoteId ?? option.rawValue ?? option.value ?? option.id ?? option.path;
       const label = option.label ?? option.name ?? option.path ?? value;
       const path = typeof option.path === 'string' ? option.path : undefined;
       if (typeof value !== 'string' || !value.trim()) {
@@ -330,6 +331,7 @@ function normalizePageFileOptions(
       }
       if (
         currentIdentities.has(value.trim()) ||
+        (typeof option.rawValue === 'string' && currentIdentities.has(option.rawValue.trim())) ||
         (path && currentIdentities.has(path.trim())) ||
         (typeof label === 'string' && currentIdentities.has(label.trim()))
       ) {

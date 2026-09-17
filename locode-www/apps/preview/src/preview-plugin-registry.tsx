@@ -3,7 +3,13 @@ import {
   type CanvasRendererRevealTarget,
   type PluginContext,
 } from '@shenbi/editor-plugin-api';
-import { isFileTabState, type FileType, type FSNodeMetadata } from '@shenbi/editor-core';
+import {
+  resolveFileIdentity,
+  requireRuntimeFileId,
+  isFileTabState,
+  type FileType,
+  type FSNodeMetadata,
+} from '@shenbi/editor-core';
 import {
   createFilesHostCommandsPlugin,
   createFilesHostPlugin,
@@ -88,7 +94,13 @@ async function resolveResourceNode(
         ? activityTarget.fileId.trim()
         : undefined;
   if (fileId) {
-    return await context.vfs.getNode(projectId, fileId);
+    const directNode = await context.vfs.getNode(projectId, fileId);
+    if (directNode?.type === 'directory') return directNode;
+    const identity = await resolveFileIdentity(context.vfs, projectId, {
+      kind: 'legacy',
+      id: fileId,
+    });
+    return await context.vfs.getNode(projectId, identity.nodeId);
   }
   const path =
     typeof payload.path === 'string' && payload.path.trim()
@@ -169,6 +181,26 @@ function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
     name: 'Preview Workspace Commands',
     contributes: {
       commands: [
+        {
+          id: 'workspace.resolveResource',
+          title: 'Resolve Workspace Resource',
+          category: 'Workspace',
+          execute: async (_pluginContext, payload) => {
+            const projectId = getActiveVfsProjectId(context);
+            if (!projectId || !isRecord(payload) || typeof payload.nodeId !== 'string') {
+              throw new Error('资源尚未同步或不存在');
+            }
+            const identity = await resolveFileIdentity(context.vfs, projectId, {
+              kind: 'node',
+              id: payload.nodeId,
+              requireRemote: true,
+              ...(typeof payload.fileType === 'string'
+                ? { fileType: payload.fileType as FileType }
+                : {}),
+            });
+            return { ...identity, runtimeId: requireRuntimeFileId(identity) };
+          },
+        },
         {
           id: 'workspace.resetDocument',
           title: context.translations.previewT('commands.resetDocument.title'),

@@ -1,3 +1,4 @@
+import { resourceReferenceHeaders, type RuntimeResourceScope } from './resource-reference';
 import type { PageSchema, PageSurface } from '@shenbi/schema';
 import type {
   GatewayDownloader,
@@ -202,24 +203,28 @@ export async function loadLocodeRuntimePage(
 export async function loadLocodeRuntimePageDetail(
   pageId: string,
   client = new LocodeApiClient(),
+  scope?: RuntimeResourceScope,
 ): Promise<LocodeRuntimePageDetail> {
   return loadLocodeRuntimePageDetailFromEndpoint(
     pageId,
     `/page/info/definition/${pageId}`,
     '页面定义不存在或尚未发布',
     client,
+    scope,
   );
 }
 
 export async function loadLocodeRuntimePageDraftDetail(
   pageId: string,
   client = new LocodeApiClient(),
+  scope?: RuntimeResourceScope,
 ): Promise<LocodeRuntimePageDetail> {
   return loadLocodeRuntimePageDetailFromEndpoint(
     pageId,
     `/page/info/draft/${pageId}`,
     '页面草稿不存在或已删除',
     client,
+    scope,
   );
 }
 
@@ -228,8 +233,13 @@ async function loadLocodeRuntimePageDetailFromEndpoint(
   endpoint: string,
   missingMessage: string,
   client: LocodeApiClient,
+  scope?: RuntimeResourceScope,
 ): Promise<LocodeRuntimePageDetail> {
-  const page = await client.request<LocodePageDraft | null | undefined>(endpoint);
+  const page = scope
+    ? await client.request<LocodePageDraft | null | undefined>(endpoint, {
+        headers: resourceReferenceHeaders(scope),
+      })
+    : await client.request<LocodePageDraft | null | undefined>(endpoint);
   if (!isRecord(page)) {
     throw new Error(missingMessage);
   }
@@ -237,6 +247,7 @@ async function loadLocodeRuntimePageDetailFromEndpoint(
   const schema = mergeLocodePageDraftToSchema(page);
   const resolvedPageId =
     firstString(raw, ['pageId']) ?? (typeof schema.id === 'string' ? schema.id : pageId);
+  schema.id = resolvedPageId;
   const pageName =
     firstString(raw, ['pageName']) ?? (typeof schema.name === 'string' ? schema.name : undefined);
   const applicationId = firstString(raw, ['applicationId']);
@@ -317,6 +328,7 @@ function getErrorMessage(error: unknown): string {
 
 function buildGatewayRequestOptions(request: GatewayExecuteRequest): {
   method: string;
+  headers?: Record<string, string>;
   query: Record<string, string>;
   body?: unknown;
 } {
@@ -330,10 +342,14 @@ function buildGatewayRequestOptions(request: GatewayExecuteRequest): {
   };
 }
 
-export function createLocodeGatewayExecutor(client = new LocodeApiClient()): GatewayExecutor {
+export function createLocodeGatewayExecutor(
+  client = new LocodeApiClient(),
+  scope?: RuntimeResourceScope,
+): GatewayExecutor {
   return async (gatewayFileId, request): Promise<GatewayExecuteResult> => {
     const startedAt = Date.now();
     const options = buildGatewayRequestOptions(request);
+    if (scope) options.headers = { ...options.headers, ...resourceReferenceHeaders(scope) };
     try {
       const data = await client.request(`/dde/run/${gatewayFileId}`, options);
       return {
@@ -355,9 +371,13 @@ export function createLocodeGatewayExecutor(client = new LocodeApiClient()): Gat
   };
 }
 
-export function createLocodeGatewayDownloader(client = new LocodeApiClient()): GatewayDownloader {
+export function createLocodeGatewayDownloader(
+  client = new LocodeApiClient(),
+  scope?: RuntimeResourceScope,
+): GatewayDownloader {
   return async (gatewayFileId, request) => {
     const options = buildGatewayRequestOptions(request);
+    if (scope) options.headers = { ...options.headers, ...resourceReferenceHeaders(scope) };
     const url = await client.createObjectUrl(`/dde/run/${gatewayFileId}`, options);
     return {
       url,

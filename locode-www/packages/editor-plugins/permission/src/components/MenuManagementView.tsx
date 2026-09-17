@@ -169,6 +169,7 @@ export interface PermissionGeneratedMenuSyncContext {
 }
 
 export interface PageFileOption {
+  nodeId?: string | undefined;
   label: string;
   value: string;
   filePath: string;
@@ -1443,18 +1444,19 @@ function readStringProperty(value: unknown, key: string): string {
 
 export function buildPageFileOptions(rawOptions: unknown[]): PageFileOption[] {
   return rawOptions
-    .map((option) => {
+    .map((option): PageFileOption | null => {
       const label = readStringProperty(option, 'label') || readStringProperty(option, 'fileName');
       const filePath = readStringProperty(option, 'filePath');
       const rawValue = readStringProperty(option, 'rawValue');
       const path = readStringProperty(option, 'path');
-      const value = rawValue || filePath || path || label;
+      const value = readStringProperty(option, 'remoteId') || rawValue || filePath || path || label;
       if (!label || !value) {
         return null;
       }
       return {
         label,
         value,
+        nodeId: rawValue || undefined,
         filePath: filePath || path || rawValue || value,
         searchText: [label, filePath, rawValue, path].filter(Boolean).join(' ').toLowerCase(),
       };
@@ -1473,7 +1475,7 @@ export function queryPermissionPageFileOptions(
 export function collectPageFileOptionValues(rawOptions: unknown[]): string[] {
   const values = new Set<string>();
   for (const option of rawOptions) {
-    for (const key of ['rawValue', 'filePath', 'path', 'label', 'fileName']) {
+    for (const key of ['remoteId', 'rawValue', 'filePath', 'path', 'label', 'fileName']) {
       const value = readStringProperty(option, key).trim();
       if (value) {
         values.add(value);
@@ -1599,16 +1601,19 @@ export function MenuManagementView({
     return buildPageFileOptions(rawOptions ?? []);
   }, [storageAccess]);
   const pageFileOptionMap = useMemo(
-    () => new Map(pageFileOptions.map((option) => [option.value, option])),
+    () => new Map(pageFileOptions.flatMap((option) => [
+      [option.value, option] as const,
+      ...(option.nodeId ? [[option.nodeId, option] as const] : []),
+    ])),
     [pageFileOptions],
   );
   const componentFileOptions = useMemo(() => {
-    if (!draft.component || pageFileOptionMap.has(draft.component)) {
+    if (!draft.component || pageFileOptions.some((option) => option.value === draft.component)) {
       return pageFileOptions;
     }
     return [
       {
-        label: getMenuFileName(draft.component),
+        label: pageFileOptionMap.get(draft.component)?.label ?? getMenuFileName(draft.component),
         value: draft.component,
         filePath: draft.component,
         searchText: draft.component.toLowerCase(),

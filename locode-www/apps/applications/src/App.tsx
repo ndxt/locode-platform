@@ -624,10 +624,20 @@ export function App() {
         !applicationPreload.loading),
   });
   const runtimeFetch = useMemo(() => createLocodeAuthorizedFetch(), []);
-  const gatewayExecutor = useMemo(() => createLocodeGatewayExecutor(), []);
-  const gatewayDownloader = useMemo(() => createLocodeGatewayDownloader(), []);
   const runtimePageCacheRef = useRef(new Map<string, Promise<PageSchema>>());
   const [loadState, setLoadState] = useState<PageLoadState>({ loading: false });
+  const resourceApplicationId = routeContext.applicationId ?? loadState.pageDetail?.applicationId;
+  const gatewayExecutor = useMemo(
+    () => createLocodeGatewayExecutor(undefined, { applicationId: resourceApplicationId }),
+    [resourceApplicationId],
+  );
+  const gatewayDownloader = useMemo(
+    () => createLocodeGatewayDownloader(undefined, { applicationId: resourceApplicationId }),
+    [resourceApplicationId],
+  );
+  useEffect(() => {
+    runtimePageCacheRef.current = new Map();
+  }, [routeContext.applicationId, routeContext.draftPreview]);
   const [mobilePageCacheEntries, setMobilePageCacheEntries] = useState<MobilePageCacheEntry[]>([]);
   const mobilePageCacheEntriesRef = useRef<MobilePageCacheEntry[]>([]);
   const mobileRouteResultsRef = useRef(new Map<string, MobileRouteResultEntry>());
@@ -649,11 +659,11 @@ export function App() {
   }, []);
   const [issueCapabilities, setIssueCapabilities] = useState<RuntimeIssueCapabilities>();
   const loadRuntimePageDetailForRoute = useCallback(
-    (pageId: string) =>
+    (pageId: string, applicationId = routeContext.applicationId) =>
       routeContext.draftPreview
-        ? loadLocodeRuntimePageDraftDetail(pageId)
-        : loadLocodeRuntimePageDetail(pageId),
-    [routeContext.draftPreview],
+        ? loadLocodeRuntimePageDraftDetail(pageId, undefined, { applicationId })
+        : loadLocodeRuntimePageDetail(pageId, undefined, { applicationId }),
+    [routeContext.draftPreview, routeContext.applicationId],
   );
   const fileLoader = useCallback(
     async (fileId: string): Promise<PageSchema> => {
@@ -668,21 +678,37 @@ export function App() {
       ) {
         return loadState.page;
       }
-      const cacheKey = `${routeContext.draftPreview ? 'draft' : 'definition'}:${normalizedFileId}`;
+      const cacheKey = `${resourceApplicationId ?? ''}:${routeContext.draftPreview ? 'draft' : 'definition'}:${normalizedFileId}`;
       const cached = runtimePageCacheRef.current.get(cacheKey);
       if (cached) {
         return cached;
       }
-      const loading = loadRuntimePageDetailForRoute(normalizedFileId)
-        .then((detail) => detail.schema)
+      const cache = runtimePageCacheRef.current;
+      while (cache.size >= 64) cache.delete(cache.keys().next().value!);
+      const loading = loadRuntimePageDetailForRoute(normalizedFileId, resourceApplicationId)
+        .then((detail) => {
+          if (runtimePageCacheRef.current === cache && cache.get(cacheKey) === loading) {
+            const canonicalKey = `${resourceApplicationId ?? ''}:${routeContext.draftPreview ? 'draft' : 'definition'}:${detail.pageId ?? normalizedFileId}`;
+            if (!cache.has(canonicalKey) && cache.size >= 64)
+              cache.delete(cache.keys().next().value!);
+            cache.set(canonicalKey, loading);
+          }
+          return detail.schema;
+        })
         .catch((error) => {
-          runtimePageCacheRef.current.delete(cacheKey);
+          if (cache.get(cacheKey) === loading) cache.delete(cacheKey);
           throw error;
         });
       runtimePageCacheRef.current.set(cacheKey, loading);
       return loading;
     },
-    [loadRuntimePageDetailForRoute, loadState.page, loadState.pageId, routeContext.draftPreview],
+    [
+      loadRuntimePageDetailForRoute,
+      loadState.page,
+      loadState.pageId,
+      routeContext.draftPreview,
+      resourceApplicationId,
+    ],
   );
 
   useEffect(() => {
@@ -811,6 +837,7 @@ export function App() {
 
         if (resolvedPageId) {
           pageDetail = await loadRuntimePageDetailForRoute(resolvedPageId);
+          resolvedPageId = pageDetail.pageId ?? resolvedPageId;
           resolvedApplicationId = directPageRoute
             ? undefined
             : (resolvedApplicationId ?? pageDetail.applicationId);
@@ -837,6 +864,16 @@ export function App() {
 
         const topUnit = pageDetail.topUnit ?? application?.topUnit ?? routeContext.unit;
         if (!cancelled) {
+          const cache = runtimePageCacheRef.current;
+          const scope = routeContext.applicationId ?? pageDetail.applicationId ?? '';
+          const source = routeContext.draftPreview ? 'draft' : 'definition';
+          const loaded = Promise.resolve(pageDetail.schema);
+          for (const id of new Set([resolvedPageId, routeContext.pageId])) {
+            if (!id) continue;
+            const key = `${scope}:${source}:${id}`;
+            if (!cache.has(key) && cache.size >= 64) cache.delete(cache.keys().next().value!);
+            cache.set(key, loaded);
+          }
           setLoadState({
             loading: false,
             page: pageDetail.schema,

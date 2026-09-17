@@ -25,6 +25,8 @@ export interface LocodeAuthCredential {
 }
 
 export interface LocodeRequestOptions {
+  /** Reserved resource scope, kept separate from business query/body. */
+  resourceScope?: { applicationId: string; kind: 'node' | 'resource' | 'legacy' };
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
@@ -71,6 +73,10 @@ export class LocodeBackendClient {
       headers.set('x-auth-token', this.auth.token);
     } else if (this.auth?.kind === 'bearer') {
       headers.set('Authorization', `Bearer ${this.auth.token}`);
+    }
+    if (options.resourceScope) {
+      headers.set('X-Locode-Application-Id', options.resourceScope.applicationId);
+      headers.set('X-Locode-Reference-Kind', options.resourceScope.kind);
     }
     if (options.body !== undefined && method !== 'GET') {
       headers.set('Content-Type', 'application/json');

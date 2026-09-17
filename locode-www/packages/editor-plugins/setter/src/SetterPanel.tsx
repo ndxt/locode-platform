@@ -2125,7 +2125,10 @@ function PropsGroup({
                   mode="single"
                   schema={undefined}
                   externalOptions={fileOptions}
-                  value={String(rawValue)}
+                  value={
+                    fileOptions.find((option) => option.meta?.nodeId === String(rawValue))
+                      ?.rawValue ?? String(rawValue)
+                  }
                   placeholder={propMeta.description ?? propName}
                   ariaLabel={`Model.${propName}`}
                   allowedCategories={['page']}
@@ -2134,7 +2137,9 @@ function PropsGroup({
                   optionFilter={(option) => {
                     if (
                       currentFileId &&
-                      (option.rawValue === currentFileId || option.path === `page.${currentFileId}`)
+                      (option.rawValue === currentFileId ||
+                        option.meta?.nodeId === currentFileId ||
+                        option.path === `page.${currentFileId}`)
                     ) {
                       return false;
                     }
@@ -5831,15 +5836,22 @@ function normalizeFileVariableOptions(
     if (!isRecord(option)) {
       return [];
     }
-    const rawValue = String(option.rawValue ?? option.value ?? option.id ?? option.path ?? '');
+    const rawValue = String(
+      option.remoteId ?? option.rawValue ?? option.value ?? option.id ?? option.path ?? '',
+    );
     if (!rawValue) {
       return [];
     }
     const category = isVariableCategory(option.category) ? option.category : defaultCategory;
     const path =
-      typeof option.path === 'string' && option.path ? option.path : `${category}.${rawValue}`;
+      typeof option.remoteId === 'string'
+        ? `${category}.${rawValue}`
+        : typeof option.path === 'string' && option.path
+          ? option.path
+          : `${category}.${rawValue}`;
     const normalized: VariableOption = {
       label: String(option.label ?? option.name ?? rawValue),
+      meta: { nodeId: option.rawValue, remoteId: option.remoteId },
       path,
       rawValue,
       category,

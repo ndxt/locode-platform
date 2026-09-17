@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { matchFileReference, resolveFileIdentity } from './resource-identity';
+import { matchFileReference, resolveFileIdentity, requireRuntimeFileId } from './resource-identity';
 import { buildFSTree } from './adapters/fs-tree-utils';
 import type { FSNodeMetadata } from './adapters/file-storage';
 import type { VirtualFileSystemAdapter } from './adapters/virtual-fs';
@@ -15,6 +15,9 @@ const page: FSNodeMetadata = {
   updatedAt: 1,
 };
 describe('resource identity boundary', () => {
+  it('never constructs a runtime target from an unresolved online node', () => {
+    expect(() => requireRuntimeFileId({ nodeId: 'node-a', fileType: 'page' })).toThrow('尚未同步');
+  });
   it('keeps editor identity and runtime identity distinct through tree projection', () => {
     expect(buildFSTree([page])[0]).toMatchObject({ id: 'node-a', remoteId: 'page-a' });
     for (const id of ['node-a', 'page-a'])
@@ -41,6 +44,7 @@ describe('resource identity boundary', () => {
     expect(await resolveFileIdentity(vfs, 'app-a', { kind: 'node', id: 'node-a' })).toEqual({
       nodeId: 'node-a',
       remoteId: undefined,
+      runtimeId: 'node-a',
       fileType: 'page',
     });
     expect(readFile).not.toHaveBeenCalled();

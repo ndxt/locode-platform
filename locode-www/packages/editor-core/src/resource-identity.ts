@@ -12,6 +12,8 @@ export interface FileReference {
 export interface FileIdentity {
   nodeId: string;
   remoteId?: string | undefined;
+  /** Confirmed runtime target; only local adapters may use the node identity here. */
+  runtimeId?: string | undefined;
   fileType: FileType;
 }
 
@@ -47,5 +49,15 @@ export async function resolveFileIdentity(
   if (vfs.resolveFileIdentity) return vfs.resolveFileIdentity(projectId, ref);
   const node = matchFileReference(await vfs.listTree(projectId), ref);
   if (!node?.fileType) throw new Error('资源尚未同步或不存在');
-  return { nodeId: node.id, remoteId: node.remoteId, fileType: node.fileType };
+  return {
+    nodeId: node.id,
+    remoteId: node.remoteId,
+    runtimeId: node.remoteId ?? node.id,
+    fileType: node.fileType,
+  };
+}
+
+export function requireRuntimeFileId(identity: FileIdentity): string {
+  if (!identity.runtimeId) throw new Error('资源尚未同步或不存在');
+  return identity.runtimeId;
 }

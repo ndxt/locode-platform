@@ -3818,7 +3818,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
     if (!node?.fileType || (reference.requireRemote && !node.remoteId))
       throw new Error('资源尚未同步或不存在，请完成同步后重试');
-    return { nodeId: node.id, remoteId: node.remoteId, fileType: node.fileType };
+    return {
+      nodeId: node.id,
+      remoteId: node.remoteId,
+      runtimeId: node.remoteId,
+      fileType: node.fileType,
+    };
   }
   async getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined> {
     const node = await this.baseVfs.getNode(projectId, nodeId);

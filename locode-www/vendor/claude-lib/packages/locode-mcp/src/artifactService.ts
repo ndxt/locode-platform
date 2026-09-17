@@ -1,3 +1,4 @@
+import { resolveWorkspaceArtifactId } from './resourceIdentity.js';
 import {
   generateOntologyTransitionDraft,
   type OntologyTransitionInput,
@@ -398,7 +399,7 @@ export class LocodeArtifactService {
       getApplicationInfo: () => this.getApplicationInfo(),
     });
     this.flowRuntimeService = new LocodeFlowRuntimeService(this.client);
-    this.gatewayRuntimeService = new LocodeGatewayRuntimeService(this.client);
+    this.gatewayRuntimeService = new LocodeGatewayRuntimeService(this.client, this.applicationId);
   }
 
   get applicationId(): string {
@@ -1166,7 +1167,7 @@ export class LocodeArtifactService {
     }
 
     if (ref.fileType === REACT_PAGE_FILE_TYPE) {
-      const draft = await this.client.request<unknown>(`/page/info/draft/${ref.fileId}`);
+      const draft = await this.readArtifactDraft('/page/info/draft/', ref.fileId);
       const source = isRecord(draft) ? extractReactPageSourceFromDraft(draft) : undefined;
       return {
         ref,
@@ -1174,7 +1175,7 @@ export class LocodeArtifactService {
       };
     }
     if (ref.fileType === 'page' || ref.fileType === 'mobile') {
-      const draft = await this.client.request<unknown>(`/page/info/draft/${ref.fileId}`);
+      const draft = await this.readArtifactDraft('/page/info/draft/', ref.fileId);
       return {
         ref,
         content: mergeLocodePageDraftToSchema(isRecord(draft) ? draft : {}) as unknown as Record<
@@ -1184,7 +1185,7 @@ export class LocodeArtifactService {
       };
     }
     if (ref.fileType === 'api') {
-      const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+      const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
       ref.moduleId = firstString(isRecord(draft) ? draft : undefined, ['moduleId']) ?? ref.moduleId;
       return {
         ref,
@@ -1194,7 +1195,7 @@ export class LocodeArtifactService {
         }) as unknown as Record<string, unknown>,
       };
     }
-    const draft = await this.client.request<unknown>(`/flow/define/draft/${ref.fileId}`);
+    const draft = await this.readArtifactDraft('/flow/define/draft/', ref.fileId);
     const raw = isRecord(draft) ? draft : {};
     ref.moduleId = firstString(raw, ['moduleId']) ?? ref.moduleId;
     return {
@@ -1394,6 +1395,27 @@ export class LocodeArtifactService {
       issues.push(...validateArtifactInput(artifact, index));
       issues.push(...this.validateArtifactModule(artifact, index));
     });
+    if (
+      !issues.some((issue) => issue.severity === 'error') &&
+      artifacts.some((artifact) => artifact.fileId)
+    ) {
+      const state = await this.readSharedFileTreeManifest({ raw: {} });
+      artifacts = artifacts.map((artifact) => {
+        if (!artifact.fileId) return artifact;
+        const fileId = resolveWorkspaceArtifactId(
+          state.manifest.nodes,
+          artifact.fileId,
+          artifact.fileType,
+        );
+        return {
+          ...artifact,
+          fileId,
+          ...(artifact.content?.id === artifact.fileId
+            ? { content: { ...artifact.content, id: fileId } }
+            : {}),
+        };
+      });
+    }
     const referencedArtifacts = !issues.some((issue) => issue.severity === 'error')
       ? await this.readReferencedArtifacts(artifacts)
       : [];
@@ -2006,7 +2028,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'api') {
       throw new Error('API test context only supports api drafts.');
     }
-    const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+    const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
     const document = backendDraftToGatewayDocument(draft, {
       id: ref.fileId,
       name: ref.name,
@@ -2040,7 +2062,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'api') {
       throw new Error('API swagger context only supports api drafts.');
     }
-    const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+    const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
     const document = backendDraftToGatewayDocument(draft, {
       id: ref.fileId,
       name: ref.name,
@@ -2094,7 +2116,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'api') {
       throw new Error('Swagger can only be saved to api drafts.');
     }
-    const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+    const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
     const document = backendDraftToGatewayDocument(draft, {
       id: ref.fileId,
       name: ref.name,
@@ -2192,7 +2214,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'api') {
       throw new Error('API static validation only supports api drafts.');
     }
-    const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+    const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
     const document = backendDraftToGatewayDocument(draft, {
       id: ref.fileId,
       name: ref.name,
@@ -2231,7 +2253,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'api') {
       throw new Error('API test cases can only be saved to api drafts.');
     }
-    const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+    const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
     const document = backendDraftToGatewayDocument(draft, {
       id: ref.fileId,
       name: ref.name,
@@ -2328,7 +2350,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'page' && ref.fileType !== 'mobile') {
       throw new Error('Page test context only supports page/mobile drafts.');
     }
-    const draft = await this.client.request<unknown>(`/page/info/draft/${ref.fileId}`);
+    const draft = await this.readArtifactDraft('/page/info/draft/', ref.fileId);
     const document = mergeLocodePageDraftToSchema(isRecord(draft) ? draft : {});
     return {
       ref,
@@ -2356,7 +2378,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'page' && ref.fileType !== 'mobile') {
       throw new Error('Page static validation only supports page/mobile drafts.');
     }
-    const draft = await this.client.request<unknown>(`/page/info/draft/${ref.fileId}`);
+    const draft = await this.readArtifactDraft('/page/info/draft/', ref.fileId);
     const document = mergeLocodePageDraftToSchema(isRecord(draft) ? draft : {});
     const validation = validatePageStaticDocument(document);
     return {
@@ -2390,7 +2412,7 @@ export class LocodeArtifactService {
     if (ref.fileType !== 'page' && ref.fileType !== 'mobile') {
       throw new Error('Page test cases can only be saved to page/mobile drafts.');
     }
-    const draft = await this.client.request<unknown>(`/page/info/draft/${ref.fileId}`);
+    const draft = await this.readArtifactDraft('/page/info/draft/', ref.fileId);
     const rawDraft = isRecord(draft) ? draft : {};
     const document = mergeLocodePageDraftToSchema(rawDraft);
     const existing = normalizeExistingPageTestCases(document.tests, {
@@ -2538,7 +2560,7 @@ export class LocodeArtifactService {
       fileType: 'api',
     });
     try {
-      await this.client.request<unknown>(`/dde/info/draft/${apiRef.fileId}`);
+      await this.readArtifactDraft('/dde/info/draft/', apiRef.fileId);
       return apiRef;
     } catch {
       return await this.resolveArtifactRef({ fileId: normalizedTargetId, fileType: 'page' });
@@ -2549,7 +2571,7 @@ export class LocodeArtifactService {
     targetResult: LocodeSavedTestTargetRunResult;
     failures: LocodeSavedTestRunFailure[];
   }> {
-    const draft = await this.client.request<unknown>(`/dde/info/draft/${ref.fileId}`);
+    const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
     const document = backendDraftToGatewayDocument(draft, {
       id: ref.fileId,
       name: ref.name,
@@ -2613,7 +2635,7 @@ export class LocodeArtifactService {
     targetResult: LocodeSavedTestTargetRunResult;
     failures: LocodeSavedTestRunFailure[];
   }> {
-    const draft = await this.client.request<unknown>(`/page/info/draft/${ref.fileId}`);
+    const draft = await this.readArtifactDraft('/page/info/draft/', ref.fileId);
     const rawDraft = isRecord(draft) ? draft : {};
     const document = mergeLocodePageDraftToSchema(rawDraft);
     const cases = normalizeExistingPageTestCases(document.tests, {
@@ -2771,13 +2793,21 @@ export class LocodeArtifactService {
   }
 
   async runGateway(input: LocodeGatewayRunInput): Promise<LocodeGatewayRunResult> {
-    return await this.gatewayRuntimeService.run(input);
+    const ref = await this.resolveArtifactRef({ fileId: input.fileId, fileType: 'api' });
+    return await this.gatewayRuntimeService.run({ ...input, fileId: ref.fileId });
   }
 
   async listFlowInstances(
     input: LocodeFlowListInstancesInput = {},
   ): Promise<LocodeFlowListInstancesResult> {
-    return await this.flowRuntimeService.listInstances(input);
+    const flowCode = normalizeString(input.flowCode);
+    const ref = flowCode
+      ? await this.resolveArtifactRef({ fileId: flowCode, fileType: 'flow' })
+      : undefined;
+    return await this.flowRuntimeService.listInstances({
+      ...input,
+      ...(ref ? { flowCode: ref.fileId } : {}),
+    });
   }
 
   async getFlowInstanceGraph(
@@ -3171,12 +3201,27 @@ export class LocodeArtifactService {
     }
   }
 
+  private async readArtifactDraft(endpoint: string, fileId: string): Promise<unknown> {
+    const draft = await this.client.request<unknown>(`${endpoint}${encodeURIComponent(fileId)}`, {
+      resourceScope: { applicationId: this.applicationId, kind: 'resource' },
+    });
+    const applicationId = firstString(isRecord(draft) ? draft : undefined, ['applicationId']);
+    if (applicationId && applicationId !== this.applicationId) {
+      throw new Error('Resource does not belong to the current application.');
+    }
+    return draft;
+  }
+
   private async resolveArtifactRef(input: {
     fileId?: string;
     path?: string;
     fileType?: LocodeArtifactType;
   }): Promise<LocodeArtifactRef> {
-    const fileId = normalizeString(input.fileId);
+    let fileId = normalizeString(input.fileId);
+    if (fileId) {
+      const state = await this.readSharedFileTreeManifest({ raw: {} });
+      fileId = resolveWorkspaceArtifactId(state.manifest.nodes, fileId, input.fileType);
+    }
     const path = normalizeString(input.path);
     if (fileId && input.fileType) {
       return {

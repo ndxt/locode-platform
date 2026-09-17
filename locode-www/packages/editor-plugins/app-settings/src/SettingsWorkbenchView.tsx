@@ -633,7 +633,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       storageAccess.filesystem
         ?.queryFileOptions?.('page')
         .map((option) => {
-          const fileId = option.rawValue.trim();
+          const fileId = (option.remoteId ?? option.rawValue).trim();
           if (!fileId) {
             return null;
           }
@@ -1022,7 +1022,13 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                 <Select aria-label="日志级别" options={LOG_LEVEL_OPTIONS} />
               </Form.Item>
               <Form.Item label="登录页" name="loginPage">
-                <Select showSearch aria-label="登录页" optionFilterProp="label" options={loginPageOptions} popupMatchSelectWidth={false} />
+                <Select
+                  showSearch
+                  aria-label="登录页"
+                  optionFilterProp="label"
+                  options={loginPageOptions}
+                  popupMatchSelectWidth={false}
+                />
               </Form.Item>
               <Form.Item
                 label="限制登录权限"

@@ -73,7 +73,12 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             fileType: 'page',
             requireRemote: true,
           }),
-        ).resolves.toEqual({ nodeId: 'node-page', remoteId: 'artifact-page', fileType: 'page' });
+        ).resolves.toEqual({
+          nodeId: 'node-page',
+          remoteId: 'artifact-page',
+          runtimeId: 'artifact-page',
+          fileType: 'page',
+        });
       }
       expect(pull).not.toHaveBeenCalled();
       expect(readFile).not.toHaveBeenCalled();

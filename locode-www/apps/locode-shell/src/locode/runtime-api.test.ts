@@ -608,3 +608,44 @@ export default function Page() {
     });
   });
 });
+
+describe('runtime resource identity transport', () => {
+  it('passes app scope outside business params and adopts canonical page identity', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValue({
+        pageId: 'artifact-page',
+        applicationId: 'app-a',
+        pageDefinition: { id: 'node-page', body: [] },
+      });
+    const result = await loadLocodeRuntimePageDraftDetail('node-page', createClient(request), {
+      applicationId: 'app-a',
+    });
+    expect(request).toHaveBeenCalledExactlyOnceWith('/page/info/draft/node-page', {
+      headers: { 'X-Locode-Application-Id': 'app-a' },
+    });
+    expect(result.pageId).toBe('artifact-page');
+    expect(result.schema.id).toBe('artifact-page');
+  });
+  it('does not re-execute a failed business request or switch to a draft', async () => {
+    const request = vi.fn().mockRejectedValue(new Error('denied'));
+    const execute = createLocodeGatewayExecutor(createClient(request), { applicationId: 'app-a' });
+    const result = await execute('node-api', {
+      method: 'POST',
+      body: { value: 1 },
+      path: '',
+      query: {},
+      params: {},
+      headers: {},
+    });
+    expect(request).toHaveBeenCalledExactlyOnceWith(
+      '/dde/run/node-api',
+      expect.objectContaining({
+        body: { value: 1 },
+        query: {},
+        headers: { 'X-Locode-Application-Id': 'app-a' },
+      }),
+    );
+    expect(result.status).not.toBe(200);
+  });
+});

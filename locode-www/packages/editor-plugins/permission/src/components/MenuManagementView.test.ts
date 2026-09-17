@@ -25,11 +25,24 @@ import type { PermissionMenuItem } from '../types';
 
 describe('setPermissionMenuSubtreeVisibility', () => {
   it('cascades visibility to all descendants without mutating the original tree', () => {
-    const { menus } = normalizeMenuFileDocument({ menus: [{
-      id: 'parent', name: 'Parent', children: [{
-        id: 'child', name: 'Child', children: [{ id: 'grandchild', name: 'Grandchild' }],
-      }],
-    }] }, undefined);
+    const { menus } = normalizeMenuFileDocument(
+      {
+        menus: [
+          {
+            id: 'parent',
+            name: 'Parent',
+            children: [
+              {
+                id: 'child',
+                name: 'Child',
+                children: [{ id: 'grandchild', name: 'Grandchild' }],
+              },
+            ],
+          },
+        ],
+      },
+      undefined,
+    );
     const parent = menus[0]!;
     const hidden = setPermissionMenuSubtreeVisibility(parent, false);
     for (const item of [hidden, hidden.children![0]!, hidden.children![0]!.children![0]!]) {
@@ -166,6 +179,23 @@ describe('normalizeGeneratedMenuSyncPayload', () => {
 });
 
 describe('page file options', () => {
+  it('writes the artifact ID while preserving legacy node aliases for display and validation', () => {
+    const files = [
+      {
+        label: 'Page',
+        rawValue: 'node-page',
+        remoteId: 'artifact-page',
+        filePath: '/Page.page.json',
+      },
+    ];
+    expect(buildPageFileOptions(files)[0]).toMatchObject({
+      value: 'artifact-page',
+      nodeId: 'node-page',
+    });
+    expect(collectPageFileOptionValues(files)).toEqual(
+      expect.arrayContaining(['artifact-page', 'node-page']),
+    );
+  });
   it('uses page rawValue as the menu component value while retaining path aliases', () => {
     const options = buildPageFileOptions([
       {

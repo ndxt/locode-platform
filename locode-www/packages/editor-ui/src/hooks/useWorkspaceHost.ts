@@ -1,5 +1,6 @@
 import {
   buildFSTree,
+  resolveFileIdentity,
   cloneSchema,
   exportPageApiProjectZip,
   hasSchemaContent,
@@ -1295,7 +1296,13 @@ export function useWorkspaceHost({
         return node.id;
       },
       readFile: async (fileId: string) => {
-        return (await vfs.readFile(activeProjectId, fileId)) as Record<string, unknown> | string;
+        const identity = await resolveFileIdentity(vfs, activeProjectId, {
+          kind: 'legacy',
+          id: fileId,
+        });
+        return (await vfs.readFile(activeProjectId, identity.nodeId)) as
+          | Record<string, unknown>
+          | string;
       },
       writeFile: async (fileId: string, content: Record<string, unknown> | string) => {
         await vfs.writeFile(activeProjectId, fileId, content);
@@ -1432,6 +1439,7 @@ export function useWorkspaceHost({
                 fileName: node.name,
                 fileType: node.fileType ?? type,
                 rawValue: node.id,
+                remoteId: node.remoteId,
                 category:
                   type === 'api'
                     ? 'gateway'

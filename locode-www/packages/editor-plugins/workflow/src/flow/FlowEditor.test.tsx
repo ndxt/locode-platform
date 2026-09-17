@@ -19,10 +19,10 @@ function createPluginContext(execute: ReturnType<typeof vi.fn>): PluginContext {
 
 describe('FlowEditor', () => {
   it('opens the flow instance list from the canvas floating button', async () => {
-    const execute = vi.fn(async () => ({}));
+    const execute = vi.fn(async () => ({ nodeId: 'flow-node', runtimeId: 'flow-1' }));
     render(
       <FlowEditor
-        fileId="flow-1"
+        fileId="flow-node"
         fileName="请假审批.flow.json"
         pluginContext={createPluginContext(execute)}
       />,
