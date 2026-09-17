@@ -310,6 +310,7 @@ describe('FileExplorer', () => {
         onRefresh={overrides.onRefresh ?? onRefresh}
         onMoveNode={overrides.onMoveNode}
         onCopyNode={overrides.onCopyNode}
+        onLocateReferences={overrides.onLocateReferences}
         sharedFileTreeInspection={overrides.sharedFileTreeInspection}
         sharedFileTreeInspectionLoading={overrides.sharedFileTreeInspectionLoading}
         sharedFileTreeInspectionError={overrides.sharedFileTreeInspectionError}
@@ -1537,5 +1538,96 @@ describe('FileExplorer', () => {
       expect(confirmDelete).toHaveBeenCalledWith('确定清空当前应用回收站？');
       expect(onClear).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('提供 onLocateReferences 时，页面文件右键菜单展示定位引用并打开来源文件', async () => {
+    const onLocateReferences = vi.fn().mockResolvedValue({
+      targetFileId: 'file-1',
+      groups: [
+        {
+          fileId: 'file-2',
+          name: '详情页',
+          fileType: 'page',
+          path: '/pages/detail.page.json',
+          refs: [
+            {
+              kind: 'gateway-call',
+              schemaPath: '$.methods.submit.body[0]',
+              targetFileId: 'file-1',
+            },
+          ],
+        },
+      ],
+      unresolved: [],
+      scannedFileCount: 3,
+    });
+    const { onOpenFile } = renderExplorer({
+      tree: [
+        ...tree,
+        {
+          id: 'file-2',
+          name: '详情页',
+          type: 'file',
+          fileType: 'page',
+          path: '/pages/detail.page.json',
+        },
+      ],
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      onLocateReferences,
+    });
+
+    fireEvent.contextMenu(getNodeRow('file-1'));
+    expect(screen.getByText('定位引用')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('定位引用'));
+
+    expect(onLocateReferences).toHaveBeenCalledWith({
+      fileId: 'file-1',
+      name: 'home',
+      fileType: 'page',
+    });
+    const dialog = await screen.findByRole('dialog', { name: /定位引用/ });
+    await waitFor(() => {
+      expect(within(dialog).getByText('详情页')).toBeInTheDocument();
+    });
+    fireEvent.click(within(dialog).getByText(/调用接口/));
+    expect(onOpenFile).toHaveBeenCalledWith('file-2');
+    // 打开来源文件后弹窗关闭
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('定位引用扫描中显示加载态，无引用时显示空态', async () => {
+    let resolveScan!: (report: unknown) => void;
+    const onLocateReferences = vi
+      .fn()
+      .mockImplementation(() => new Promise((res) => { resolveScan = res; }));
+    renderExplorer({
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      onLocateReferences,
+    });
+
+    fireEvent.contextMenu(getNodeRow('file-1'));
+    fireEvent.click(screen.getByText('定位引用'));
+
+    expect((await screen.findAllByText('正在扫描引用...')).length).toBeGreaterThan(0);
+    resolveScan({
+      targetFileId: 'file-1',
+      groups: [],
+      unresolved: [],
+      scannedFileCount: 5,
+    });
+    expect((await screen.findAllByText('未找到引用')).length).toBeGreaterThan(0);
+    expect(screen.getByText(/已扫描 5 个文件/)).toBeInTheDocument();
+  });
+
+  it('未提供 onLocateReferences 时右键菜单不展示定位引用', async () => {
+    renderExplorer({ activeFileId: undefined, initialExpandedIds: ['dir-1'] });
+
+    fireEvent.contextMenu(getNodeRow('file-1'));
+    expect(screen.getByText('重命名')).toBeInTheDocument();
+    expect(screen.queryByText('定位引用')).not.toBeInTheDocument();
   });
 });

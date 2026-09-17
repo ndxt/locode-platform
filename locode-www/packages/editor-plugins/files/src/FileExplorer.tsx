@@ -31,6 +31,7 @@ import {
   FolderPlus,
   GitMerge,
   Loader2,
+  LocateFixed,
   Pencil,
   RefreshCw,
   RotateCcw,
@@ -47,7 +48,13 @@ import {
   nodeMatchesExplorerEntry,
   type ExplorerTypeEntry,
 } from './explorer-type-registry';
+import { supportsFileReferences, type FileReferenceReport } from './file-references';
 import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
+import {
+  ReferencesDialog,
+  type FileReferenceRequestTarget,
+  type ReferencesDialogState,
+} from './ReferencesDialog';
 import './i18n';
 
 export type FileExplorerOpenTrigger = 'singleClick' | 'doubleClick' | 'manual';
@@ -141,6 +148,13 @@ export interface FileExplorerProps {
     | ((conflictId: string, resolution: 'keep-local' | 'accept-remote') => Promise<void>)
     | undefined;
   confirmDelete?: ((message: string) => boolean | Promise<boolean>) | undefined;
+  /**
+   * 「定位引用」：提供时，右键菜单对 page/mobile/api/flow 文件展示定位入口，
+   * 宿主负责调用 collectFileReferences 扫描并返回报告。
+   */
+  onLocateReferences?:
+    | ((target: FileReferenceRequestTarget) => Promise<FileReferenceReport>)
+    | undefined;
   dialogPortal?: React.ReactNode;
 }
 
@@ -2005,6 +2019,7 @@ function ContextMenuPanel({
   handleRestoreRecycleNodes,
   handleRefreshRecycleBin,
   handleClearRecycleBin,
+  startLocateReferences,
 }: {
   contextMenu: ContextMenuState;
   closeContextMenu: () => void;
@@ -2021,6 +2036,7 @@ function ContextMenuPanel({
   handleRestoreRecycleNodes: (targets: RecycleFileTarget[]) => void;
   handleRefreshRecycleBin: () => void;
   handleClearRecycleBin: () => void;
+  startLocateReferences?: ((target: FileReferenceRequestTarget) => void) | undefined;
 }) {
   const { t } = useTranslation('pluginFiles');
   const [submenuOpen, setSubmenuOpen] = useState(false);
@@ -2225,6 +2241,25 @@ function ContextMenuPanel({
       {contextMenu.node && (
         <>
           <div style={{ margin: '4px 4px', height: 1, background: 'var(--color-border-ide)' }} />
+          {startLocateReferences &&
+            contextMenu.node.type === 'file' &&
+            contextMenu.selectedNodeIds.length <= 1 &&
+            supportsFileReferences(contextMenu.node.fileType) && (
+              <MenuItemBtn
+                onClick={() => {
+                  const node = contextMenu.node!;
+                  closeContextMenu();
+                  startLocateReferences({
+                    fileId: node.id,
+                    name: node.name,
+                    fileType: node.fileType,
+                  });
+                }}
+              >
+                <LocateFixed size={14} style={{ color: 'var(--color-text-secondary)' }} />
+                <span>{t('menu.findReferences')}</span>
+              </MenuItemBtn>
+            )}
           {contextMenu.selectedNodeIds.length <= 1 && (
             <MenuItemBtn
               onClick={() => {
@@ -2320,6 +2355,7 @@ export function FileExplorer({
   onRefresh,
   onMoveNode,
   onCopyNode,
+  onLocateReferences,
   sharedFileTreeInspection,
   sharedFileTreeInspectionLoading,
   sharedFileTreeInspectionError,
@@ -2353,6 +2389,8 @@ export function FileExplorer({
     selectedNodeIds: [],
   });
   const [directoryAction, setDirectoryAction] = useState<DirectoryActionState | null>(null);
+  const [referencesState, setReferencesState] = useState<ReferencesDialogState | null>(null);
+  const locateRequestSeqRef = useRef(0);
   const [dragState, setDragState] = useState<DragState | null>(null);
   const dragStateRef = useRef<DragState | null>(null);
   const autoExpandTimerRef = useRef<number | undefined>(undefined);
@@ -2996,6 +3034,34 @@ export function FileExplorer({
       });
     },
     [getOrderedNormalNodeIds, nodeLookup, rawParentLookup, t],
+  );
+
+  const startLocateReferences = useCallback(
+    (target: FileReferenceRequestTarget) => {
+      if (!onLocateReferences) {
+        return;
+      }
+      const seq = locateRequestSeqRef.current + 1;
+      locateRequestSeqRef.current = seq;
+      setReferencesState({ target, status: 'loading' });
+      onLocateReferences(target).then(
+        (report) => {
+          if (locateRequestSeqRef.current === seq) {
+            setReferencesState({ target, status: 'ready', report });
+          }
+        },
+        (error: unknown) => {
+          if (locateRequestSeqRef.current === seq) {
+            setReferencesState({
+              target,
+              status: 'error',
+              errorMessage: error instanceof Error ? error.message : String(error),
+            });
+          }
+        },
+      );
+    },
+    [onLocateReferences],
   );
 
   const confirmDirectoryAction = useCallback(async () => {
@@ -3927,6 +3993,9 @@ export function FileExplorer({
             handleRestoreRecycleNodes={handleRestoreRecycleNodes}
             handleRefreshRecycleBin={handleRefreshRecycleBin}
             handleClearRecycleBin={handleClearRecycleBin}
+            startLocateReferences={
+              onLocateReferences ? startLocateReferences : undefined
+            }
           />,
           document.body,
         )}
@@ -3944,6 +4013,17 @@ export function FileExplorer({
           }
           onConfirm={confirmDirectoryAction}
           onCancel={() => setDirectoryAction(null)}
+        />
+      )}
+
+      {referencesState && (
+        <ReferencesDialog
+          state={referencesState}
+          onOpenSource={(sourceFileId) => {
+            setReferencesState(null);
+            onOpenFile(sourceFileId);
+          }}
+          onClose={() => setReferencesState(null)}
         />
       )}
 

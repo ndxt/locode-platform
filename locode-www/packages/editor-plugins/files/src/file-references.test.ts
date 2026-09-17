@@ -1,0 +1,325 @@
+import { describe, expect, it } from 'vitest';
+import type { FSTreeNode } from '@shenbi/editor-core';
+import { collectFileReferences, supportsFileReferences } from './file-references';
+
+function fileNode(id: string, fileType: string, name = id): FSTreeNode {
+  return { id, name, type: 'file', fileType, path: `/${name}` };
+}
+
+function directoryNode(id: string, children: FSTreeNode[]): FSTreeNode {
+  return { id, name: id, type: 'directory', path: `/${id}`, children };
+}
+
+function contentMap(contents: Record<string, unknown>) {
+  return async (fileId: string) => {
+    if (!(fileId in contents)) throw new Error(`missing file: ${fileId}`);
+    return contents[fileId];
+  };
+}
+
+describe('supportsFileReferences', () => {
+  it('only enables the menu for page/mobile/api/flow files', () => {
+    expect(supportsFileReferences('page')).toBe(true);
+    expect(supportsFileReferences('mobile')).toBe(true);
+    expect(supportsFileReferences('api')).toBe(true);
+    expect(supportsFileReferences('flow')).toBe(true);
+    expect(supportsFileReferences('md')).toBe(false);
+    expect(supportsFileReferences('db')).toBe(false);
+    expect(supportsFileReferences(undefined)).toBe(false);
+  });
+});
+
+describe('collectFileReferences', () => {
+  it('finds gateway calls, model embeds, and navigation from page documents', async () => {
+    const tree = [
+      directoryNode('folder', [
+        fileNode('page-list', 'page', '列表页'),
+        fileNode('page-detail', 'page', '详情页'),
+        fileNode('api-save', 'api', '保存接口'),
+      ]),
+    ];
+    const contents = {
+      'page-list': {
+        name: '列表页',
+        body: [
+          {
+            id: 'model-1',
+            component: 'Model',
+            props: { fileId: 'page-detail' },
+          },
+          {
+            id: 'btn-save',
+            component: 'Button',
+            events: {
+              onClick: [{ type: 'callGateway', gatewayFileId: 'api-save' }],
+            },
+          },
+          {
+            id: 'btn-open',
+            component: 'Button',
+            events: {
+              onClick: [
+                { type: 'confirm', onOk: [{ type: 'navigate', to: 'page-detail' }] },
+              ],
+            },
+          },
+        ],
+      },
+      'page-detail': { name: '详情页', body: [] },
+      'api-save': { id: 'api-save', name: '保存接口', type: 'api-gateway', nodes: [] },
+    };
+
+    const report = await collectFileReferences({
+      tree,
+      readFile: contentMap(contents),
+      targetFileId: 'page-detail',
+    });
+
+    expect(report.groups).toHaveLength(1);
+    expect(report.groups[0]?.fileId).toBe('page-list');
+    expect(report.groups[0]?.refs.map((ref) => ref.kind).sort()).toEqual([
+      'model-embed',
+      'navigate',
+    ]);
+  });
+
+  it('resolves an API target from callGateway and fetch datasource routes', async () => {
+    const tree = [
+      fileNode('page-a', 'page', '页面A'),
+      fileNode('api-query', 'api', '查询接口'),
+      fileNode('api-other', 'api', '其他接口'),
+    ];
+    const contents = {
+      'page-a': {
+        name: '页面A',
+        dataSources: {
+          list: { api: { method: 'GET', url: '/locode/app/api-query/query' } },
+        },
+        methods: {
+          submit: { body: [{ type: 'callGateway', gatewayFileId: 'api-query' }] },
+          open: { body: [{ type: 'navigate', to: 'api-query' }] },
+        },
+      },
+      'api-query': {
+        id: 'opt-1001',
+        name: '查询接口',
+        type: 'api-gateway',
+        routeUrl: '/locode/app/api-query/query',
+        nodes: [],
+      },
+      'api-other': { id: 'opt-1002', name: '其他接口', type: 'api-gateway', nodes: [] },
+    };
+
+    const report = await collectFileReferences({
+      tree,
+      readFile: contentMap(contents),
+      targetFileId: 'api-query',
+    });
+
+    const refs = report.groups[0]?.refs ?? [];
+    expect(report.groups).toHaveLength(1);
+    expect(report.groups[0]?.fileId).toBe('page-a');
+    expect(refs.map((ref) => ref.kind).sort()).toEqual(['fetch-url', 'gateway-call', 'navigate']);
+  });
+
+  it('resolves call-module sub API references through the api document id', async () => {
+    const tree = [fileNode('api-parent', 'api', '父接口'), fileNode('api-child', 'api', '子接口')];
+    const contents = {
+      'api-parent': {
+        id: 'opt-parent',
+        name: '父接口',
+        type: 'api-gateway',
+        nodes: [
+          {
+            id: 'node-1',
+            kind: 'call-module',
+            label: '调用模块',
+            position: { x: 0, y: 0 },
+            config: { optApiId: 'opt-child' },
+          },
+        ],
+      },
+      'api-child': { id: 'opt-child', name: '子接口', type: 'api-gateway', nodes: [] },
+    };
+
+    const report = await collectFileReferences({
+      tree,
+      readFile: contentMap(contents),
+      targetFileId: 'api-child',
+    });
+
+    expect(report.groups).toHaveLength(1);
+    expect(report.groups[0]?.fileId).toBe('api-parent');
+    expect(report.groups[0]?.refs[0]?.kind).toBe('api-sub-call');
+    expect(report.groups[0]?.refs[0]?.schemaPath).toBe('nodes[0].config.optApiId');
+  });
+
+  it('finds flow page bindings and sub flows from flow documents', async () => {
+    const tree = [
+      fileNode('flow-main', 'flow', '主流程'),
+      fileNode('flow-sub', 'flow', '子流程'),
+      fileNode('page-handle', 'page', '办理页'),
+    ];
+    const contents = {
+      'flow-main': {
+        id: 'flow-main-doc',
+        name: '主流程',
+        type: 'workflow-flow',
+        attrs: { moduleId: 'FLOW_MAIN' },
+        nodes: [
+          {
+            id: 'node-business',
+            type: 'commonly',
+            properties: {
+              optCode: 'page-handle',
+              optParam: JSON.stringify({ mode: 'handle', viewPageId: 'page-handle' }),
+            },
+          },
+          {
+            id: 'node-child',
+            type: 'child',
+            properties: { subFlowCode: 'FLOW_SUB' },
+          },
+        ],
+      },
+      'flow-sub': {
+        id: 'flow-sub-doc',
+        name: '子流程',
+        type: 'workflow-flow',
+        attrs: { moduleId: 'FLOW_SUB' },
+        nodes: [],
+      },
+      'page-handle': { name: '办理页', body: [] },
+    };
+
+    const report = await collectFileReferences({
+      tree,
+      readFile: contentMap(contents),
+      targetFileId: 'page-handle',
+    });
+
+    expect(report.groups).toHaveLength(1);
+    expect(report.groups[0]?.fileId).toBe('flow-main');
+    expect(report.groups[0]?.refs).toHaveLength(2);
+
+    const subFlowReport = await collectFileReferences({
+      tree,
+      readFile: contentMap(contents),
+      targetFileId: 'flow-sub',
+    });
+    expect(subFlowReport.groups[0]?.refs[0]?.kind).toBe('sub-flow');
+  });
+
+  it('finds flow-start references from gateway documents', async () => {
+    const tree = [fileNode('api-start', 'api', '发起接口'), fileNode('flow-approve', 'flow', '审批流')];
+    const contents = {
+      'api-start': {
+        id: 'opt-start',
+        name: '发起接口',
+        type: 'api-gateway',
+        nodes: [
+          {
+            id: 'node-flow',
+            kind: 'create-flow',
+            label: '创建流程',
+            position: { x: 0, y: 0 },
+            config: { flowCode: 'FLOW_APPROVE' },
+          },
+        ],
+      },
+      'flow-approve': {
+        id: 'flow-approve-doc',
+        name: '审批流',
+        type: 'workflow-flow',
+        attrs: { moduleId: 'FLOW_APPROVE' },
+        nodes: [],
+      },
+    };
+
+    const report = await collectFileReferences({
+      tree,
+      readFile: contentMap(contents),
+      targetFileId: 'flow-approve',
+    });
+
+    expect(report.groups).toHaveLength(1);
+    expect(report.groups[0]?.fileId).toBe('api-start');
+    expect(report.groups[0]?.refs[0]?.kind).toBe('flow-start');
+  });
+
+  it('reports dynamic references as unresolved instead of pretending confidence', async () => {
+    const tree = [fileNode('page-dynamic', 'page', '动态页'), fileNode('page-target', 'page', '目标页')];
+    const contents = {
+      'page-dynamic': {
+        name: '动态页',
+        body: [
+          {
+            id: 'model-dyn',
+            component: 'Model',
+            props: { fileId: { type: 'JSExpression', value: 'state.targetId' } },
+          },
+          {
+            id: 'btn',
+            component: 'Button',
+            events: {
+              onClick: [
+                { type: 'callGateway', gatewayFileId: '{{state.apiId}}' },
+                { type: 'navigate', to: 'https://example.com' },
+              ],
+            },
+          },
+        ],
+      },
+      'page-target': { name: '目标页', body: [] },
+    };
+
+    const report = await collectFileReferences({
+      tree,
+      readFile: contentMap(contents),
+      targetFileId: 'page-target',
+    });
+
+    expect(report.groups).toHaveLength(0);
+    const kinds = report.unresolved.map((entry) => entry.kind).sort();
+    expect(kinds).toEqual(['gateway-call', 'model-embed', 'navigate']);
+    const navigate = report.unresolved.find((entry) => entry.kind === 'navigate');
+    expect(navigate?.rawValue).toBe('https://example.com');
+  });
+
+  it('skips unreadable files and resolves callModuleMethod through Model nodes', async () => {
+    const tree = [
+      fileNode('page-host', 'page', '宿主页'),
+      fileNode('page-child', 'page', '子页'),
+    ];
+    const contents = {
+      'page-host': {
+        name: '宿主页',
+        body: [
+          { id: 'model-9', component: 'Model', props: { fileId: 'page-child' } },
+        ],
+        methods: {
+          refresh: {
+            body: [{ type: 'callModuleMethod', moduleNodeId: 'model-9', name: 'reload' }],
+          },
+        },
+      },
+      'page-child': { name: '子页', body: [] },
+    };
+
+    const report = await collectFileReferences({
+      tree,
+      readFile: async (fileId) => {
+        if (fileId === 'page-host') return contents['page-host'];
+        throw new Error('read failed');
+      },
+      targetFileId: 'page-child',
+    });
+
+    expect(report.scannedFileCount).toBe(2);
+    expect(report.groups).toHaveLength(1);
+    expect(report.groups[0]?.refs.map((ref) => ref.kind).sort()).toEqual([
+      'model-embed',
+      'module-method',
+    ]);
+  });
+});

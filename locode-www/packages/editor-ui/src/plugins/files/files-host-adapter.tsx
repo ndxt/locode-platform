@@ -4,10 +4,12 @@ import {
   type PluginBackendService,
 } from '@shenbi/editor-plugin-api';
 import {
+  collectFileReferences,
   createFilesPlugin,
   FileExplorer,
   type CreateFilesPluginOptions,
   type FileExplorerProps,
+  type FileReferenceRequestTarget,
 } from '@shenbi/editor-plugin-files';
 import { AlertTriangle, Braces, Cloud, LoaderCircle } from 'lucide-react';
 import { useDialog } from '../../hooks/use-dialog';
@@ -58,6 +60,7 @@ type WorkspaceFilesHostSource = Pick<
   | 'handleRetrySyncOperation'
   | 'handleDiscardSyncOperation'
   | 'handleResolveWorkspaceConflict'
+  | 'filesystemService'
 >;
 
 type WorkspaceFilesHostSourceWithMeta = WorkspaceFilesHostSource & {
@@ -141,6 +144,16 @@ export function createWorkspaceFilesHostAdapter(
       onRefresh: workspace.refreshFsTree,
       onMoveNode: workspace.handleMoveNode,
       onCopyNode: workspace.handleCopyNode,
+      ...(workspace.filesystemService
+        ? {
+            onLocateReferences: (target: FileReferenceRequestTarget) =>
+              collectFileReferences({
+                tree: workspace.fsTree,
+                readFile: (fileId) => workspace.filesystemService!.readFile(fileId),
+                targetFileId: target.fileId,
+              }),
+          }
+        : {}),
       ...(workspace.sharedFileTreeSyncSupported
         ? {
             sharedFileTreeInspection: workspace.sharedFileTreeInspection,
