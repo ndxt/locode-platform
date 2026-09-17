@@ -16,7 +16,7 @@
 
 ## 1. 一句话定位
 
-Locode 是一个以租户、应用和模块作为业务边界，把数据资源、页面、可执行 API、工作流等工件以可编辑描述保存，并由运行时引擎执行的低代码平台。现代前端提供统一编辑器与多种领域插件；后端提供元数据、DDE、工作流等领域服务；AI 能力目前以工件上下文、MCP 工具和浏览器内 Agent Runtime 的方式接入这些已有能力。
+Locode 是一个以租户、应用和模块作为业务边界，把数据资源、页面、可执行 API、工作流等工件以可编辑描述保存，并由运行时引擎执行的低代码平台。现代前端提供统一编辑器与多种领域插件；后端提供元数据、DDE、工作流等领域服务。设计期 AI 通过工件上下文、MCP 工具和浏览器 Agent Runtime 接入；应用业务助手复用 AgentBubble 和 Node 编排，Java 保持业务执行权威，两者权限场景分开。
 
 平台的核心不是单一的“页面生成器”，而是下列链路：
 
@@ -243,17 +243,22 @@ editor-ui + editor-plugins/* + engine ──> apps/locode-shell 与 apps/preview
 
 `apps/locode-shell` 是后端同步的正式宿主，`apps/preview` 是预览与集成宿主。二者通过 API 客户端访问 Java 后端，并由 shell 的 VFS / draft-link 机制维护本地文件与远端草稿 ID 的对应关系。
 
-## 7. AI、Agent 与 MCP：当前是三条能力线
+## 7. AI、Agent 与 MCP：设计期与业务运行期
 
-`document/mcp` 的既有分析表明，当前 AI 相关实现不应被理解为单一“内置 Agent 服务”。至少存在以下三条已实现链路：
+`document/mcp` 的既有分析表明，当前 AI 相关实现不应被理解为单一“内置 Agent 服务”。当前链路如下；业务助手动态目录改造的目标与现状分别说明：
 
 | 能力线 | 位置 | 作用与边界 |
 | --- | --- | --- |
 | DDE 的 MCP 工具描述 | `ApiMetaController`、`ApiMetaDataServiceImpl`、`McpToolBuilder` | `/dde/meta/mcp-tools` 按用户、租户、应用等过滤已发布 DDE API，并生成工具描述。这是“把平台业务 API 变成可发现工具”的后端能力；该控制器本身不是 MCP stdio Server。 |
 | 外部 CLI MCP Server | `locode-www/vendor/claude-lib/packages/locode-mcp` | 独立 Node 进程，通过 MCP over stdio 面向 Codex、Claude Code、OpenCode 等客户端；工具处理器以 HTTP 调用 Java 后端，支持工件读取、校验、暂存、提交、数据库、流程、菜单等能力。Shell 负责生成配置和展示连接状态，不代理模型工具流量。 |
-| 应用内 Agent Runtime | `locode-bridge`、`core`、web API | 浏览器内 Runtime 把编辑器命令和部分后端能力封装为本地 `RuntimeTool`，可请求用户权限后执行；资源 / skill 还通过 MCP 风格的 facade 暴露。它采用 MCP 命名和语义，但不等价于对外 stdio MCP 传输。 |
+| 设计期浏览器 Agent Runtime | `locode-bridge`、`core`、web API | 浏览器内 Runtime 把编辑器命令和部分后端能力封装为本地 `RuntimeTool`，可请求用户权限后执行；资源 / skill 还通过 MCP 风格的 facade 暴露。它采用 MCP 命名和语义，但不等价于对外 stdio MCP 传输。 |
+| 应用业务助手 | `apps/applications` 的 AgentBubble、web-api Node Runtime、Java DDE | P0 已验证身份、授权目录和只读调用。P1 将从固定工具集迁到用户动态 API/页面目录；目录缓存在应用浏览器，Node 只保留本轮已验证候选，正式执行再次鉴权。 |
 
-三者共同使用的关键资产是：应用 / 模块 / 工件的结构化上下文、数据库元数据、DDE API 的参数与返回描述、工作流运行态，以及明确区分只读、暂存、校验、提交和真实写入的工具语义。外部 MCP 与应用内 Runtime 的连接状态可在状态端点汇聚，但其工具调用路径不同。
+这些链路共同使用的关键资产是：应用 / 模块 / 工件的结构化上下文、数据库元数据、DDE API 的参数与返回描述、工作流运行态，以及明确区分只读、暂存、校验、提交和真实写入的工具语义。外部 MCP 与设计期 Runtime 的连接状态可在状态端点汇聚，但其工具调用路径不同。
+
+应用业务助手随应用开发和发布，不提供预制助手工具集选择或独立工具集维护接口，不把业务能力目录保存在 IDE 项目文件或服务端目录缓存中。浏览器缓存是当前授权资源的可重建视图，不改变 Node 编排和 Java 鉴权职责；应用政策与组件配置仍随现有应用/页面资源管理。长期规则见[业务助手总体设计](../../im/Description/application-business-assistant.md)，迁移顺序及尚未实现项见[执行计划](../../im/process/optAgent/execution-plan.md)。
+
+应用业务 API 发现直接复用 `ApiMetaController` 的 `/dde/meta/mcp-tools` 列表与单接口描述。页面候选按当前菜单和本人待办筛选；`/page/info/definition/{pageId}` 保持匿名访问以支持公开业务，页面内 API 另行鉴权；一次性页面 `/page/onetime` 沿用登录与生成者校验。接入助手不统一收紧这些不同用途的后台入口，必要的控制变更先提出冲突由用户修改。
 
 本次盘点未把 Maven 中的 AI 相关依赖视作“已完成的后端 LLM 编排”：在所分析的生产 Java 代码中，已经确认的是 DDE 工具描述生成，未将依赖声明本身作为模型调用或多 Agent 调度的证据。
 
