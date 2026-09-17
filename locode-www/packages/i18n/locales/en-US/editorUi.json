@@ -354,6 +354,7 @@
     "popOutAuxiliaryPanel": "Pop out {{label}}",
     "restoreAuxiliaryPanel": "Dock {{label}}",
     "openCommandPalette": "Open Command Palette",
+    "openFileSearch": "Search Files (Ctrl+Shift+F)",
     "importProjectPackage": "Import Project Package",
     "exportProjectPackage": "Export Project Package",
     "codexMcpSetup": "Locode MCP Setup",
@@ -412,8 +413,17 @@
     "recent": "Recent",
     "other": "Other"
   },
+  "fileSearch": {
+    "title": "Global File Search",
+    "searchLabel": "File Search",
+    "placeholder": "Search files by name",
+    "resultsLabel": "File Search Results",
+    "noResults": "No matching files found.",
+    "filterLabel": "Filter by type"
+  },
   "hostCommands": {
     "openCommandPalette": "Open Command Palette",
+    "openFileSearch": "Search Files (Ctrl+Shift+F)",
     "openComponentQuickInsert": "Quick Insert Component",
     "undo": "Undo",
     "redo": "Redo",

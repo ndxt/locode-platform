@@ -11,6 +11,7 @@ export * from './ui/EditorTabs';
 export * from './ui/WorkbenchToolbar';
 export * from './ui/FloatingTooltip';
 export * from './ui/CommandPalette';
+export * from './ui/FileSearchPalette';
 export * from './ui/SelectionOverlay';
 export * from './ui/CanvasToolRail';
 export * from './ui/CanvasMinimap';

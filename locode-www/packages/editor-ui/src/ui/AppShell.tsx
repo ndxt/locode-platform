@@ -36,6 +36,7 @@ import {
   type FileContent,
   type FileTabState,
   type FileType,
+  type FSTreeNode,
   type TabState,
   getTreeIdBySchemaNodeId,
 } from '@shenbi/editor-core';
@@ -46,6 +47,8 @@ import { WorkbenchToolbar } from './WorkbenchToolbar';
 import { EditorTabs } from './EditorTabs';
 import { Inspector } from './Inspector';
 import { CommandPalette, type CommandPaletteItem } from './CommandPalette';
+import { FileSearchPalette } from './FileSearchPalette';
+import type { WorkspaceTreeNodeOpenInfo } from '../hooks/useWorkspaceHost';
 import { ContextMenuOverlay, type ContextMenuItem } from './ContextMenuOverlay';
 import { Console } from './Console';
 import type { JobStatusController } from './ApiLogsPanel';
@@ -335,6 +338,10 @@ interface AppShellProps {
         params?: Record<string, unknown> | undefined;
       }
     | undefined;
+  /** Workspace file tree backing the global file search palette. */
+  fileSearchFiles?: FSTreeNode[] | undefined;
+  /** Opens a file chosen in the global file search palette. */
+  onFileSearchOpenFile?: ((fileId: string, node?: WorkspaceTreeNodeOpenInfo) => void) | undefined;
 }
 
 export type ThemeMode = 'light' | 'dark' | 'cursor' | 'webstorm-dark';
@@ -392,6 +399,7 @@ function resolveInitialTheme(
 }
 
 const EMPTY_WORKSPACE_SHORTCUTS = [
+  { id: 'openFileSearch', keybinding: 'Mod+Shift+F' },
   { id: 'openCommandPalette', keybinding: 'Mod+Shift+P' },
   { id: 'toggleSidebar', keybinding: 'Mod+B' },
   { id: 'showConsole', keybinding: 'Mod+J' },
@@ -557,6 +565,8 @@ function isCleanup(value: unknown): value is EditorPluginCleanup {
 }
 
 const FILES_PRIMARY_PANEL_ID = 'files';
+
+const EMPTY_FILE_SEARCH_TREE: FSTreeNode[] = [];
 
 function resolveActivityItemPanelId(
   item: ActivityBarItemContribution,
@@ -987,6 +997,8 @@ export function AppShell({
   onOpenDocuments,
   initialWorkbenchModeId,
   initialWorkbenchView,
+  fileSearchFiles,
+  onFileSearchOpenFile,
 }: AppShellProps) {
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const auxiliaryPanelContainerRef = React.useRef<HTMLDivElement | null>(null);
@@ -1060,6 +1072,7 @@ export function AppShell({
   const [showConsole, setShowConsole] = React.useState(false);
   const [showAssistantPanel, setShowAssistantPanel] = React.useState(false);
   const [showCommandPalette, setShowCommandPalette] = React.useState(false);
+  const [showFileSearch, setShowFileSearch] = React.useState(false);
   const [showComponentQuickInsert, setShowComponentQuickInsert] = React.useState(false);
   const [showNewProjectWizard, setShowNewProjectWizard] = React.useState(false);
   const [internalPageDebugActive, setInternalPageDebugActive] = React.useState(false);
@@ -2180,6 +2193,8 @@ export function AppShell({
           setShowAssistantPanel(value);
         },
         setShowCommandPalette,
+        canOpenFileSearch: Boolean(onFileSearchOpenFile) && !isAdminWorkbenchMode,
+        setShowFileSearch,
         openPrimaryPanel,
         openAuxiliaryPanel: (panelId) => {
           const panel = panelId
@@ -4515,6 +4530,13 @@ export function AppShell({
         isMaximized={isMaximized}
         onToggleMaximize={toggleMaximize}
         onOpenCommandPalette={() => setShowCommandPalette(true)}
+        onOpenFileSearch={
+          !isAdminWorkbenchMode && onFileSearchOpenFile
+            ? () => {
+                setShowFileSearch(true);
+              }
+            : undefined
+        }
         showContextInfo={!isAdminWorkbenchMode}
         showWorkbenchControls={!isAdminWorkbenchMode}
         title={title}
@@ -4823,6 +4845,14 @@ export function AppShell({
                   void runCommand(commandId);
                 }}
               />
+              {onFileSearchOpenFile ? (
+                <FileSearchPalette
+                  tree={fileSearchFiles ?? EMPTY_FILE_SEARCH_TREE}
+                  open={showFileSearch}
+                  onClose={() => setShowFileSearch(false)}
+                  onOpenFile={onFileSearchOpenFile}
+                />
+              ) : null}
               <ContextMenuOverlay
                 items={activeContextMenuItems}
                 open={contextMenuState.open}

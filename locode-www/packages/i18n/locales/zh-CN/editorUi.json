@@ -354,6 +354,7 @@
     "popOutAuxiliaryPanel": "弹出{{label}}",
     "restoreAuxiliaryPanel": "将{{label}}恢复停靠",
     "openCommandPalette": "打开命令面板",
+    "openFileSearch": "搜索文件（Ctrl+Shift+F）",
     "importProjectPackage": "导入项目包",
     "exportProjectPackage": "导出项目包",
     "codexMcpSetup": "Locode MCP 配置",
@@ -412,8 +413,17 @@
     "recent": "最近",
     "other": "其他"
   },
+  "fileSearch": {
+    "title": "全局文件搜索",
+    "searchLabel": "文件搜索",
+    "placeholder": "输入文件名",
+    "resultsLabel": "文件搜索结果",
+    "noResults": "未找到匹配的文件。",
+    "filterLabel": "按类型过滤"
+  },
   "hostCommands": {
     "openCommandPalette": "打开命令面板",
+    "openFileSearch": "搜索文件（Ctrl+Shift+F）",
     "openComponentQuickInsert": "快速插入组件",
     "undo": "撤销",
     "redo": "重做",

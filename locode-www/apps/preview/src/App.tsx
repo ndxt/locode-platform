@@ -3238,6 +3238,8 @@ function PreviewShellAppContent({
         onBreadcrumbHover={canvasState.handleBreadcrumbHover}
         tabs={appMode === 'shell' ? workspaceState.tabSnapshot.tabs : undefined}
         activeTabId={workspaceState.tabSnapshot.activeTabId}
+        fileSearchFiles={workspaceState.fsTree}
+        onFileSearchOpenFile={workspaceState.handleOpenFileFromTree}
         savingFileIds={workspaceState.savingFileIds}
         remoteConflictFileIds={mcpRemoteConflictFileIds}
         remoteChangeConflict={

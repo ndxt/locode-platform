@@ -7,7 +7,7 @@ import {
   PanelLeftOpen,
   PanelBottom,
   PanelRight,
-  Search,
+  Terminal,
   Sparkles,
   Maximize,
   Minimize,
@@ -28,6 +28,7 @@ import {
   CircleHelp,
   Building2,
   FolderOpen,
+  Search,
 } from 'lucide-react';
 import { type SupportedLocale, useTranslation } from '@shenbi/i18n';
 import { ThemeMode } from './AppShell';
@@ -170,6 +171,8 @@ interface TitleBarProps {
   isMaximized: boolean;
   onToggleMaximize: () => void;
   onOpenCommandPalette?: () => void;
+  /** Called when user clicks the global file search button */
+  onOpenFileSearch?: (() => void) | undefined;
   showContextInfo?: boolean | undefined;
   showWorkbenchControls?: boolean | undefined;
   title?: string | undefined;
@@ -252,6 +255,7 @@ export function TitleBar({
   isMaximized,
   onToggleMaximize,
   onOpenCommandPalette,
+  onOpenFileSearch,
   showContextInfo = true,
   applicationActions,
   showWorkbenchControls = true,
@@ -788,6 +792,15 @@ export function TitleBar({
             onChange={onImportProject}
           />
         ) : null}
+        {onOpenFileSearch ? (
+          <TooltipButton
+            label={t('titleBar.openFileSearch')}
+            onClick={onOpenFileSearch}
+            className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
+          >
+            <Search size={16} />
+          </TooltipButton>
+        ) : null}
         {onImportProject ? (
           <TooltipButton
             label={t('titleBar.importProjectPackage')}
@@ -926,7 +939,7 @@ export function TitleBar({
               onClick={onOpenCommandPalette}
               className="p-1 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
             >
-              <Search size={14} />
+              <Terminal size={14} />
             </TooltipButton>
           </div>
         ) : null}

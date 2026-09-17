@@ -394,4 +394,28 @@ describe('TitleBar', () => {
 
     expect(onOpenCodexMcpSetup).toHaveBeenCalledTimes(1);
   });
+
+  it('renders the global file search button before the import button and opens on click', () => {
+    const onOpenFileSearch = vi.fn();
+    const { container } = renderTitleBar({
+      onImportProject: vi.fn(),
+      onOpenFileSearch,
+    });
+
+    const fileSearchButton = screen.getByRole('button', { name: '搜索文件（Ctrl+Shift+F）' });
+    const importButton = screen.getByRole('button', { name: '导入项目包' });
+    const allButtons = Array.from(container.querySelectorAll('button'));
+    expect(allButtons.indexOf(fileSearchButton)).toBeLessThan(allButtons.indexOf(importButton));
+    expect(fileSearchButton.querySelector('.lucide-search')).not.toBeNull();
+
+    fireEvent.click(fileSearchButton);
+
+    expect(onOpenFileSearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the global file search button when no handler is provided', () => {
+    renderTitleBar({ onImportProject: vi.fn() });
+
+    expect(screen.queryByRole('button', { name: '搜索文件（Ctrl+Shift+F）' })).toBeNull();
+  });
 });

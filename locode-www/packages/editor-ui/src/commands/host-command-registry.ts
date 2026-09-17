@@ -14,6 +14,8 @@ export interface HostCommandDefinition {
   aliases?: string[];
   keywords?: string[];
   shortcut?: string;
+  /** Additional keybindings that trigger the same command (first `shortcut` stays the display one). */
+  extraShortcuts?: string[];
   when?: string;
   enabledWhen?: string;
   priority?: number;
@@ -36,6 +38,8 @@ export interface HostCommandRegistryOptions {
   setShowConsole: (value: boolean) => void;
   setShowAssistantPanel: (value: boolean) => void;
   setShowCommandPalette: (value: boolean) => void;
+  canOpenFileSearch?: boolean | undefined;
+  setShowFileSearch?: ((value: boolean) => void) | undefined;
   openPrimaryPanel?: ((panelId: string) => void) | undefined;
   openAuxiliaryPanel?: ((panelId?: string) => boolean) | undefined;
   enterWorkbenchMode?: ((payload?: unknown) => void) | undefined;
@@ -108,6 +112,23 @@ export function createHostCommandRegistry(
         options.setShowCommandPalette(true);
       },
     },
+    options.canOpenFileSearch && options.setShowFileSearch
+      ? {
+          id: 'fileSearch.open',
+          title: t('hostCommands.openFileSearch'),
+          category: t('hostCommands.category.workbench'),
+          aliases: ['search files', 'find file', 'open file'],
+          keywords: ['file', 'search', 'find', 'goto'],
+          description: 'Open the file search palette to find and open workspace files.',
+          shortcut: 'Mod+Shift+F',
+          extraShortcuts: ['Mod+P'],
+          when: '!inputFocused',
+          priority: 95,
+          execute: () => {
+            options.setShowFileSearch?.(true);
+          },
+        }
+      : undefined,
     options.canOpenComponentQuickInsert && options.openComponentQuickInsert
       ? {
           id: 'componentQuickInsert.open',
@@ -460,13 +481,23 @@ export function hostCommandsToShortcuts(
 ): PluginShortcutContribution[] {
   return hostCommands
     .filter((command) => Boolean(command.shortcut))
-    .map((command) => ({
-      id: `host.shortcut.${command.id}`,
-      commandId: command.id,
-      keybinding: command.shortcut!,
-      ...(command.priority !== undefined ? { priority: command.priority } : {}),
-      ...(command.when ? { when: command.when } : {}),
-    }));
+    .flatMap((command) => {
+      const primary = {
+        id: `host.shortcut.${command.id}`,
+        commandId: command.id,
+        keybinding: command.shortcut!,
+        ...(command.priority !== undefined ? { priority: command.priority } : {}),
+        ...(command.when ? { when: command.when } : {}),
+      };
+      const extras = (command.extraShortcuts ?? []).map((keybinding, index) => ({
+        id: `host.shortcut.${command.id}.${index}`,
+        commandId: command.id,
+        keybinding,
+        ...(command.priority !== undefined ? { priority: command.priority } : {}),
+        ...(command.when ? { when: command.when } : {}),
+      }));
+      return [primary, ...extras];
+    });
 }
 
 export function hostCommandsToMenus(
