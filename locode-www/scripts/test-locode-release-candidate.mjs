@@ -196,18 +196,39 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     assert.ok(reference, 'Committed API must be present in immediate context read');
     const reread = await callTool(rpc, tools.read, { applicationId, path: reference.path });
     assert.equal(reread.content.metadata.largeText, largeText);
+    const byNode = await callTool(rpc, tools.read, {
+      applicationId,
+      fileId: `node-${document.id}`,
+      fileType: 'api',
+    });
+    assert.equal(byNode.ref.fileId, document.id);
+    assert.equal(byNode.content.metadata.largeText, largeText);
     const replay = await callTool(rpc, tools.commit, { applicationId, stageId: stage.stageId });
     assert.equal(replay.replayed, true);
     assert.equal(backend.commits.length, countBefore + 1);
     const draft = await callTool(rpc, tools.run, {
       applicationId,
-      fileId: document.id,
+      fileId: `node-${document.id}`,
       mode: 'draft',
       method: 'POST',
       body: { sample: true },
     });
     assert.equal(draft.status, 200);
     assert.equal(draft.data.endpoint, 'draft');
+    const executed = backend.requests.findLast(
+      (request) => request.path === `/dde/runDraft/${document.id}`,
+    );
+    assert.equal(executed.headers['x-locode-application-id'], applicationId);
+    assert.equal(executed.headers['x-locode-reference-kind'], 'resource');
+
+    assert.equal(
+      backend.requests.filter((request) => request.path === `/dde/runDraft/${document.id}`).length,
+      mode === 'inline' ? 1 : 2,
+    );
+    assert.equal(
+      backend.requests.some((request) => request.path.includes('/dde/runDraft/node-')),
+      false,
+    );
     const published = await callTool(rpc, tools.run, { applicationId, fileId: document.id });
     assert.equal(published.status, 200);
     assert.equal(published.data.endpoint, 'published');
@@ -217,6 +238,31 @@ test('installed release candidates preserve the Workspace V2 contract over real 
     backend.commits[1].operations.find((entry) => entry.kind === 'upsert').draft.schemaProps,
     'Inline and localFiles must preserve exactly the same API document',
   );
+  const aliasStage = await callTool(rpc, tools.stage, {
+    applicationId,
+    artifacts: [
+      {
+        fileType: 'api',
+        fileId: 'node-candidate-api',
+        content: apiDocument('node-candidate-api', largeText),
+      },
+    ],
+  });
+  assert.equal(aliasStage.ok, true, JSON.stringify(aliasStage.issues));
+  const writesBeforeAlias = backend.commits.length;
+  await callTool(rpc, tools.commit, { applicationId, stageId: aliasStage.stageId });
+  assert.equal(backend.commits.length, writesBeforeAlias + 1);
+  const aliasWrite = backend.commits.at(-1).operations.find((entry) => entry.kind === 'upsert');
+  assert.equal(aliasWrite.remoteId, 'candidate-api');
+  assert.equal(aliasWrite.node.id, 'node-candidate-api');
+  assert.equal(aliasWrite.draft.schemaProps.gatewayEditorDocument.id, 'candidate-api');
+  const aliasReplay = await callTool(rpc, tools.commit, {
+    applicationId,
+    stageId: aliasStage.stageId,
+  });
+  assert.equal(aliasReplay.replayed, true);
+  assert.equal(backend.commits.length, writesBeforeAlias + 1);
+
   const menuStart = backend.requests.length;
   for (const operation of [
     {
@@ -322,7 +368,7 @@ function createBackend() {
     let text = '';
     for await (const chunk of request) text += chunk;
     const body = text ? JSON.parse(text) : undefined;
-    requests.push({ method, path, body });
+    requests.push({ method, path, body, headers: request.headers });
     response.setHeader('Content-Type', 'application/json');
     const send = (data) => response.end(JSON.stringify({ code: 0, data }));
     if (path === '/sys/user/listTenant') return send([{ topUnit, tenantName: 'Candidate tenant' }]);
@@ -341,8 +387,8 @@ function createBackend() {
       for (const operation of body.operations) {
         if (operation.node)
           fileTree.nodes = [
-            ...fileTree.nodes.filter((node) => node.id !== operation.node.id),
-            operation.node,
+            ...fileTree.nodes.filter((node) => node.remoteId !== operation.node.remoteId),
+            { ...operation.node, id: `node-${operation.node.remoteId}` },
           ];
         if (operation.draft) drafts.set(operation.remoteId, operation.draft);
       }

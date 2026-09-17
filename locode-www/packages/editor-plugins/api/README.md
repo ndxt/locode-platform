@@ -158,3 +158,16 @@ Canvas renderer 可通过 `CanvasRendererHostRuntime.revealTarget()` 实现资�
 仓库同时保留 `src/plugin.ts` 和供扩展名省略解析使用的 `src/plugin.js`，贡献聚合变更须同步两者；浏览器回归验证实际加载的运行时入口。
 
 底部标签可通过 `statusText(context)` 提供简短实时状态；状态或计数变化使用 `subscribe` 通知宿主，正文渲染更新无需通知标签元数据。
+
+
+## 文件引用与运行身份
+
+`PluginFileOption.rawValue` 和 `PluginFSTreeNode.id` 保持节点语义；新增可选 `remoteId`
+供运行引用选择器使用。插件不得更改标签、路径和编辑命令的 ID 语义。在线宿主负责在
+轻量文件元数据中提供已确认的工件 ID；新选择的 Model、跳转、API 和菜单字段保存工件 ID，
+旧字段继续兼容读取，不批量改写业务文档。
+
+宿主命令 `workspace.resolveResource` 接受 `{ nodeId, fileType? }`，返回
+`{ nodeId, remoteId?, runtimeId, fileType }`。Locode 在线宿主要求确认远端映射；缺失时拒绝，不能生成
+运行链接。纯本地宿主允许返回本地身份。流程等插件通过该命令跨越运行边界，不直接读取
+宿主 VFS。`engine.openResource` 可反向定位已有工件 ID，最终仍以节点 ID 打开编辑标签。

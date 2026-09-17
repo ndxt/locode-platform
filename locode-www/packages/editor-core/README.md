@@ -92,3 +92,15 @@ IndexedDB v3 为 Outbox 和冲突提供不含正文的元数据镜像，以及�
 后台提交。实现方应等待提交前在途拉取结束，再启动或加入之后发起的拉取；默认调用仍可
 合并现有请求。返回时元数据应已写入本地 VFS，并通过 `subscribeWorkspace` 通知变更。
 文件正文继续按需加载。调用方不能将仅刷新本地 `listTree` 视为远端同步完成。
+
+
+## 资源身份边界
+
+`FSNodeMetadata.id` / `FSTreeNode.id` 是节点 ID，供树、路径、标签、会话和文件操作使用。
+可选 `remoteId` 是后端工件 ID，供页面/API/流程读取、运行、发布使用；两者不要求相等。
+`resolveFileIdentity(vfs, projectId, { kind: 'node' | 'resource' | 'legacy', id, fileType?, requireRemote? })`
+统一正反向解析，只读取元数据。在线适配器在缺映射时刷新一次，仍缺失则报错；纯本地
+适配器返回本地身份。`requireRuntimeFileId(identity)` 只接受解析器确认的 `runtimeId`；
+仅纯本地适配器可以将节点身份设为运行目标。调用方不能自行用节点 ID 充当未知工件 ID。映射属于当前工作区，
+不建立全局缓存，也不为解析加载文件正文。旧字符串字段使用 `legacy`，歧义和类型错误必须拒绝。
+资源入口测试必须包含 `nodeId !== remoteId`，并覆盖同值兼容、跨工作区和迟到响应。
