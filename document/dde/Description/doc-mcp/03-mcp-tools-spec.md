@@ -1,11 +1,13 @@
 # MCP 工具描述文件规范（AI 助手用）
 
 > 版本：v1.0（草案）
-> 关联：`ApiMetaController` 中 `/dde/meta/mcp-tools/*` 全部端点（**整体重新设计**）、`McpToolBuilder`（重写）、`ApiMetaDataServiceImpl`
+> 关联：`ApiMetaController` 中 `/dde/meta/mcp-tools/*` 现有端点、`McpToolBuilder`、`ApiMetaDataServiceImpl`；按需演进，保留已有职责及授权设计
 > 依赖：`01-extprops-spec.md`
-> 状态：**已部分落地，2026-09-16 P0 复核**。当前源码已有授权目录、详情、分页、输入/输出 Schema 和 annotations；不再以“暂不落地”估算。业务助手试点的实现与部署证据见 [P0 验收](../../../im/process/optAgent/14-p0-definition-and-resident-acceptance.md)，本文其余条目仍应逐项对照实现。
+> 状态：**已部分落地，2026-09-17 整理**。P0 已完成授权目录、详情、分页、输入/输出 Schema 和 annotations 的试点验收，见 [P0 基线](../../../im/process/optAgent/p0-baseline.md)。本文其他扩展仍须对照实现，不因 P0 完成自动视为已交付。
+>
+> 应用业务助手遵循[总体设计](../../../im/Description/application-business-assistant.md)：根据当前用户、租户、应用动态发现能力，目录只在应用浏览器内存缓存；不提供独立工具集维护接口，不保存 Node/IDE 目录文件。浏览器缓存不作为授权或执行定义来源，模型前和调用时均由服务端重验。API 描述仍由原工件维护。
 
-> P0 扩展：完整工具 `_meta.definitionDigest` 是已发布契约与执行定义的 SHA-256，供应用助手配置固定准入版本；`_meta.execution.effect` 来自 `extProps.x-agent.execution.effect`，HTTP 方法提示不代替业务 effect。摘要不赋予调用权限，也不覆盖子 API、数据源和表结构的传递版本。
+> P0 扩展：完整工具 `_meta.definitionDigest` 是已发布契约与执行定义的 SHA-256；P0 曾用应用配置固定摘要名单，P1 改为发现时取得、操作时绑定、执行时核对，不再维护人工摘要表。`_meta.execution.effect` 来自 `extProps.x-agent.execution.effect`，HTTP 方法不代替业务 effect。摘要不赋予调用权限，也不覆盖子 API、数据源和表结构的传递版本。
 
 ---
 
@@ -17,20 +19,13 @@
 2. **调用**：在 `tools/call` 阶段按 `inputSchema` 生成正确参数。
 3. **解读**：通过 `outputSchema` 知道返回值结构，进而总结给用户。
 
-### 现状回顾（要重写的原因）
+### 当前可复用基线（2026-09-17）
 
-`McpToolBuilder.java` 当前实现：
+`listUserTools` 与 `getUserTool` 就是为 opt agent 取得当前用户授权 API 及 MCP 描述的现有入口。P0 已验证租户/应用绑定、列表与详情一致鉴权、发布/停用过滤、有界分页、输入/输出 Schema、显式 effect 与定义摘要。P1 直接复用，不重新建设工具目录维护服务；不足的响应契约可按需调整。
 
-| 维度 | 现状 | 问题 |
-|------|------|------|
-| 工具 `name` | `optApiId`（UUID22） | 对 LLM 不语义化，意图匹配靠 description 单点支撑 |
-| `description` | 优先 `optDesc`，否则模板拼 `optName + HTTP + routeUrl + apiTag` | 模板缺模块/应用上下文；LLM 选工具时缺业务归属 |
-| `inputSchema` | 仅识别 `paramName/paramType(S/N/T)/defaultValue/description/required/enumValues` | 未识别 `paramIn/array/format`；无 `paramType=B` |
-| `outputSchema` | ❌ 无 | AI 调用后无法解读返回值（本次重点补齐） |
-| 规模控制 | `limit` 截断 + `truncated` 标记 | 一个大租户可能上千接口，summary 全量仍可能 token 爆炸 |
-| `applications` 端点 | 返回 `applicationId`，但 `applicationName` 直接填了 ID | 名称不可读 |
+应用运行时显式传 `topUnit/applicationId`，身份取服务端登录上下文。summary 检索后按需取 full，浏览器仅缓存派生视图。现有响应尚无 Cache-Control/ETag，也没有已核实的统一权限版本；P1 先正确重读分页目录，再补缓存传输契约。后续章节保留描述规范及扩展设计，不能把其中所有候选扩展视为已实现或必须整体重写。
 
-> 现有端点路由（`/dde/meta/mcp-tools`、`/mcp-tools/{optApiId}`、`/mcp-tools/applications`）的**职责保留**，但**实现全部重写**，并补齐 outputSchema、语义化 name、应用可读名称等。
+后台访问控制以现有设计为准；必要变更先提出冲突，由用户修改。公开页面定义继续匿名可读、一次性页面要求登录，与 MCP API 授权目录分别按各自职责运行。
 
 ---
 
@@ -74,7 +69,7 @@
 }
 ```
 
-summary 粒度（省 token，首轮匹配用）只保留 `name / title / description / annotations`，**不含** `inputSchema / outputSchema`。
+当前 summary 粒度只保留 `name / title / description / annotations`，不含 `inputSchema / outputSchema`。P1 浏览器目录需要完整稳定的 optApiId 与归属，计划在该摘要上补轻量 `_meta`（optApiId、applicationId、moduleId、effect、definitionDigest 等实际可提供字段）；不从工具名短后缀或 description 反解析 ID，不伪造权限版本。此响应扩展不改变现有授权规则。
 
 ---
 
@@ -236,9 +231,9 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
 
 ---
 
-## 8. `/dde/meta/mcp-tools/*` 端点重新设计
+## 8. `/dde/meta/mcp-tools/*` 现有端点及演进契约
 
-> 所有端点都需要登录（`@CertificateFilter`），`topUnit` 必填。
+> 所有端点需要登录（`@CertificateFilter`）。列表/应用目录要求 topUnit；详情保留从登录会话补租户的 ID-only 兼容行为，应用助手仍显式传 topUnit/applicationId。
 
 ### 8.1 `GET /dde/meta/mcp-tools` —— 工具列表（发现）
 
@@ -295,9 +290,9 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
 ]
 ```
 
-### 8.4 新增 `GET /dde/meta/mcp-tools/diff` —— 工具集差异（可选，二期）
+### 8.4 候选扩展 `GET /dde/meta/mcp-tools/diff` —— 授权目录差异（尚未实现）
 
-供 client 本地缓存工具集后增量同步：传入 `since=<上次同步时间>`，返回新增 / 变更 / 删除的 `optApiId` 列表。避免每次全量拉取。
+供应用浏览器缓存后按需增量同步。不能仅用 `since=<发布时间>`：角色新增/撤销、成员变化、应用政策、资源停用/删除也会改变可见性。必须先有可信的用户权限与资源版本，且覆盖新增、变化及撤销。版本不连续或无法证明一致时回退授权全量/分页读取。P1 先完成正确刷新，不依赖此扩展；不在服务端建立另一份可维护目录。
 
 ---
 
@@ -336,14 +331,14 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
      → 过滤：is_deleted='F' AND opt_status='N' AND publish_time IS NOT NULL
 ```
 
-**重写时的增强点**：
+**当前边界与后续增强**：
 
 | 项 | 现状 | 增强 |
 |----|------|------|
-| 发布检查 | 仅 `opt_status='N'` | 增加 `publish_time IS NOT NULL`（未发布的不进 MCP） |
-| 应用归属 | 仅过滤 `applicationId` | 同步校验该应用属于当前 `topUnit` |
-| 排序 | `OPT_ORDER desc, OPT_NAME` | 同上，保持稳定顺序（利于 cursor 分页） |
-| 缓存 | 无 | 按 `(topUnit, userCode, 过滤条件)` 缓存 summary；用户权限变更时失效 |
+| 发布检查 | P0 已验证发布/停用过滤 | 保留并覆盖发布变化回归 |
+| 应用归属 | P0 已验证租户/应用绑定 | 沿用现有设计，不用客户端声明替代校验 |
+| 分页 | P0 已验证有界分页与游标 | 浏览器保留筛选条件及完整性；刷新时不混合旧批次 |
+| 能力目录缓存 | 当前未实现应用动态缓存 | 应用浏览器内存按租户、应用、用户、登录代次、过滤/分页及服务端版本隔离；TTL、身份/权限/发布变化失效。后端逐请求鉴权，不新增服务端目录缓存 |
 
 ---
 
@@ -427,13 +422,13 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
 
 ---
 
-## 14. 落地清单（供研发计划参考）
+## 14. 落地状态与后续计划
 
-| 新增 / 改动 | 文件 |
-|-------------|------|
-| 重写 | `McpToolBuilder.java`（语义化 name、补 outputSchema、annotations、增强 description） |
-| 重写 | `ApiMetaController` 三个 `/mcp-tools/*` 端点 + 新增 cursor 分页 / `detail` 取值 |
-| 改 | `ApiMetaDataServiceImpl.listUserApis`：补 `publish_time` 过滤、cursor 分页、关联 ApplicationInfo |
-| 新增 | `ToolNameResolver.java`（slug 派生 + 冲突处理 + 持久化） |
-| 新增（二期） | MCP `tools/call` 代理端点（真实 HTTP 调用） |
-| 新增（二期） | `/mcp-tools/diff` 增量同步 |
+| 状态 | 内容 |
+| --- | --- |
+| 已有 | McpToolBuilder、ToolNameResolver、ApiMetaController、ApiMetaDataServiceImpl；不再次整体重写 |
+| P0 已验 | 授权目录/详情、发布过滤、有界分页、输入输出契约、effect、definitionDigest |
+| P1 待补 | summary 的稳定资源 ID/归属/定义摘要、个性化 HTTP 缓存契约，配合浏览器目录与 Node 按需详情；不改变后台权限规则 |
+| 按需扩展 | 外部 MCP tools/call 传输、可靠版本驱动的 diff；不是应用助手 P1 的前置条件 |
+
+阶段任务及验收统一维护在[执行计划](../../../im/process/optAgent/execution-plan.md)，避免在此保留第二套过期的重写清单。
