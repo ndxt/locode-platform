@@ -1,0 +1,51 @@
+import { describe, expect, it, vi } from 'vitest';
+import { matchFileReference, resolveFileIdentity } from './resource-identity';
+import { buildFSTree } from './adapters/fs-tree-utils';
+import type { FSNodeMetadata } from './adapters/file-storage';
+import type { VirtualFileSystemAdapter } from './adapters/virtual-fs';
+const page: FSNodeMetadata = {
+  id: 'node-a',
+  remoteId: 'page-a',
+  type: 'file',
+  fileType: 'page',
+  name: 'A',
+  path: '/A.page.json',
+  parentId: null,
+  createdAt: 1,
+  updatedAt: 1,
+};
+describe('resource identity boundary', () => {
+  it('keeps editor identity and runtime identity distinct through tree projection', () => {
+    expect(buildFSTree([page])[0]).toMatchObject({ id: 'node-a', remoteId: 'page-a' });
+    for (const id of ['node-a', 'page-a'])
+      expect(matchFileReference([page], { kind: 'legacy', id })).toBe(page);
+    expect(matchFileReference([page], { kind: 'node', id: 'page-a' })).toBeUndefined();
+  });
+  it('rejects ambiguity and incompatible types rather than picking the first node', () => {
+    expect(() =>
+      matchFileReference([page, { ...page, id: 'page-a', remoteId: 'other' }], {
+        kind: 'legacy',
+        id: 'page-a',
+      }),
+    ).toThrow('歧义');
+    expect(() =>
+      matchFileReference([page], { kind: 'node', id: 'node-a', fileType: 'api' }),
+    ).toThrow('类型');
+  });
+  it('uses metadata only, and preserves local-only adapters', async () => {
+    const readFile = vi.fn();
+    const vfs = {
+      listTree: vi.fn().mockResolvedValue([{ ...page, remoteId: undefined }]),
+      readFile,
+    } as unknown as VirtualFileSystemAdapter;
+    expect(await resolveFileIdentity(vfs, 'app-a', { kind: 'node', id: 'node-a' })).toEqual({
+      nodeId: 'node-a',
+      remoteId: undefined,
+      fileType: 'page',
+    });
+    expect(readFile).not.toHaveBeenCalled();
+    await expect(
+      resolveFileIdentity(vfs, 'app-a', { kind: 'node', id: 'missing' }),
+    ).rejects.toThrow('不存在');
+  });
+});

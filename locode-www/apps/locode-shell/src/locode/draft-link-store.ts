@@ -31,7 +31,7 @@ export interface LocodeDraftLink {
 
 export type LocodeDraftLinkMetadata = Pick<
   LocodeDraftLink,
-  'projectId' | 'fileId' | 'fileType' | 'remoteId' | 'syncStatus' | 'visibility'
+  'projectId' | 'fileId' | 'fileType' | 'remoteId' | 'remoteExists' | 'syncStatus' | 'visibility'
 >;
 
 function metadata(link: StoredLocodeDraftLink) {
@@ -42,6 +42,7 @@ function metadata(link: StoredLocodeDraftLink) {
     fileId: link.fileId,
     fileType: link.fileType,
     remoteId: link.remoteId,
+    remoteExists: link.remoteExists,
     syncStatus: link.syncStatus,
     visibility: link.visibility,
   };
@@ -348,6 +349,7 @@ export async function listLocodeDraftLinkMetadata(
           fileId: link.fileId,
           fileType: link.fileType,
           remoteId: link.remoteId,
+          remoteExists: link.remoteExists,
           syncStatus: link.syncStatus,
           ...(link.visibility ? { visibility: link.visibility } : {}),
         })),

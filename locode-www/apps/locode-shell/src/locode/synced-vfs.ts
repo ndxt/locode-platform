@@ -1,3 +1,4 @@
+import { matchFileReference, type FileReference, type FileIdentity } from '@shenbi/editor-core';
 import {
   FILE_TYPE_EXTENSIONS,
   IndexedDBFileSystemAdapter,
@@ -1290,6 +1291,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   private async decorateVisibleWorkspaceNodes(
     projectId: string,
     nodes: FSNodeMetadata[],
+    includeHiddenNodes = false,
   ): Promise<FSNodeMetadata[]> {
     const links = await listLocodeDraftLinkMetadata(projectId, this.options.scopeKey).catch(
       () => [],
@@ -1301,7 +1303,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const visibleNodes = nodes.filter(
       (node) =>
         !recoveryFileIds.has(node.id) &&
-        (node.type !== 'file' ||
+        (includeHiddenNodes ||
+          node.type !== 'file' ||
           node.fileType !== 'db' ||
           !isLocodeDatabaseSnapshotFileName(node.name)),
     );
@@ -1309,12 +1312,19 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       visibleNodes.map((node) => decorateDbNodeDisplayName(projectId, this.baseVfs, node)),
     );
     const syncDecoratedNodes = dbDecoratedNodes.map((node) => {
-      if (node.type !== 'file' || node.syncStatus) return node;
+      if (node.type !== 'file') return node;
       const link = linkByFileId.get(node.id);
       if (!link) return node;
       return {
         ...node,
-        syncStatus: link.syncStatus === 'synced' ? ('clean' as const) : ('pending' as const),
+        remoteId:
+          link.remoteExists !== false &&
+          (link.remoteExists === true || link.syncStatus === 'synced' || node.remoteNodeRevision)
+            ? link.remoteId
+            : undefined,
+        syncStatus:
+          node.syncStatus ??
+          (link.syncStatus === 'synced' ? ('clean' as const) : ('pending' as const)),
       };
     });
     return await this.decorateCachedApiSwaggerNodes(syncDecoratedNodes, linkByFileId);
@@ -3797,13 +3807,26 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return result;
     }
   }
+  async resolveFileIdentity(projectId: string, reference: FileReference): Promise<FileIdentity> {
+    if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
+    const find = async () => matchFileReference(await this.listTree(projectId), reference);
+    let node = await find();
+    if (!node || (reference.requireRemote && !node.remoteId)) {
+      await this.requestRemotePull(projectId, { fresh: true });
+      node = await find();
+    }
+    if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
+    if (!node?.fileType || (reference.requireRemote && !node.remoteId))
+      throw new Error('资源尚未同步或不存在，请完成同步后重试');
+    return { nodeId: node.id, remoteId: node.remoteId, fileType: node.fileType };
+  }
   async getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined> {
     const node = await this.baseVfs.getNode(projectId, nodeId);
     if (!node) return undefined;
     if (await this.isRecoveryFile(projectId, node)) {
       return undefined;
     }
-    return await decorateDbNodeDisplayName(projectId, this.baseVfs, node);
+    return (await this.decorateVisibleWorkspaceNodes(projectId, [node], true))[0];
   }
   async getNodeByPath(projectId: string, path: string): Promise<FSNodeMetadata | undefined> {
     const node = await this.baseVfs.getNodeByPath(projectId, path);
@@ -3811,7 +3834,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (await this.isRecoveryFile(projectId, node)) {
       return undefined;
     }
-    return await decorateDbNodeDisplayName(projectId, this.baseVfs, node);
+    return (await this.decorateVisibleWorkspaceNodes(projectId, [node], true))[0];
   }
   private async isRecoveryFile(projectId: string, node: FSNodeMetadata): Promise<boolean> {
     if (node.type !== 'file' || !isSharedFileType(node.fileType)) {
@@ -3977,8 +4000,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     error?: unknown;
   }> {
     const startedAt = Date.now();
-    const link = await this.loadDraftLink(projectId, fileId);
-    const remoteId = link?.remoteId ?? fileId;
+    const identity = await this.resolveFileIdentity(projectId, {
+      kind: 'legacy',
+      id: fileId,
+      fileType: 'api',
+      requireRemote: true,
+    });
+    fileId = identity.nodeId;
+    const remoteId = identity.remoteId!;
     const method = (
       options?.method ??
       getGatewayDebugHttpMethod(await this.readGatewayDocument(projectId, fileId)) ??
@@ -4018,8 +4047,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     request: Record<string, unknown>,
     options?: PluginDebugSessionStartOptions,
   ): Promise<PluginDebugSessionState> {
-    const link = await this.loadDraftLink(projectId, fileId);
-    const remoteId = link?.remoteId ?? fileId;
+    const identity = await this.resolveFileIdentity(projectId, {
+      kind: 'legacy',
+      id: fileId,
+      fileType: 'api',
+      requireRemote: true,
+    });
+    fileId = identity.nodeId;
+    const remoteId = identity.remoteId!;
     const method = (
       options?.method ??
       getGatewayDebugHttpMethod(await this.readGatewayDocument(projectId, fileId)) ??

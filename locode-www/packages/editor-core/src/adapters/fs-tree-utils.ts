@@ -1,6 +1,7 @@
 import type { FSNodeMetadata, FSTreeNode } from './file-storage';
 
 interface InternalTreeNode {
+  remoteId?: string | undefined;
   docType?: string | undefined;
   id: string;
   name: string;
@@ -41,6 +42,7 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
       remoteNodeRevision: meta.remoteNodeRevision,
       remoteContentRevision: meta.remoteContentRevision,
       contentCached: meta.contentCached,
+      remoteId: meta.remoteId,
       children: meta.type === 'directory' ? [] : undefined,
       _sortOrder: meta.sortOrder ?? 0,
     };
@@ -89,6 +91,7 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
       path: node.path,
       updatedAt: node.updatedAt,
     };
+    if (node.remoteId) result.remoteId = node.remoteId;
     if (node.fileType) {
       result.fileType = node.fileType as FSTreeNode['fileType'];
     }

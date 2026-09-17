@@ -19,6 +19,82 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     vi.unstubAllGlobals();
   });
 
+  it('resolves unequal IDs from metadata without reading content and refreshes missing mappings once', async () => {
+    const projectId = 'identity-test';
+    const node = {
+      id: 'node-page',
+      remoteId: 'artifact-page',
+      type: 'file',
+      fileType: 'page',
+      name: 'Page',
+      parentId: null,
+      createdAt: 1,
+      updatedAt: 1,
+      nodeRevision: '1',
+      contentRevision: '1',
+    };
+    const client = {
+      request: vi.fn(async (path: string) => {
+        if (path.endsWith('/snapshot'))
+          return {
+            applicationId: projectId,
+            mode: 'v2',
+            revision: '1',
+            minRetainedRevision: '1',
+            fileTree: { version: 1, applicationId: projectId, nodes: [node] },
+            workspaceSync: {
+              protocolVersion: 2,
+              mode: 'v2',
+              revision: '1',
+              minRetainedRevision: '1',
+            },
+          };
+        if (path.includes('/changes')) return { revision: '1', resetRequired: false, changes: [] };
+        throw new Error(`Unexpected body request: ${path}`);
+      }),
+    } as unknown as LocodeApiClient;
+    const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
+    const readFile = vi.spyOn(baseVfs, 'readFile');
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: projectId,
+      baseVfs,
+      client,
+      scopeKey: projectId,
+    });
+    try {
+      await adapter.initialize(projectId);
+      await adapter.requestRemotePull(projectId);
+      const pull = vi.spyOn(adapter, 'requestRemotePull');
+      for (const id of ['node-page', 'artifact-page']) {
+        await expect(
+          adapter.resolveFileIdentity(projectId, {
+            kind: 'legacy',
+            id,
+            fileType: 'page',
+            requireRemote: true,
+          }),
+        ).resolves.toEqual({ nodeId: 'node-page', remoteId: 'artifact-page', fileType: 'page' });
+      }
+      expect(pull).not.toHaveBeenCalled();
+      expect(readFile).not.toHaveBeenCalled();
+      await expect(
+        adapter.resolveFileIdentity(projectId, {
+          kind: 'node',
+          id: 'missing',
+          requireRemote: true,
+        }),
+      ).rejects.toThrow('尚未同步');
+      expect(pull).toHaveBeenCalledTimes(1);
+      expect(pull).toHaveBeenCalledWith(projectId, { fresh: true });
+      adapter.dispose();
+      await expect(
+        adapter.resolveFileIdentity(projectId, { kind: 'node', id: 'node-page' }),
+      ).rejects.toThrow('disposed');
+    } finally {
+      adapter.dispose();
+    }
+  });
+
   it.each([false, true])(
     'starts a fresh pull after an older request (failed=%s) while ordinary pulls coalesce',
     async (failOld) => {

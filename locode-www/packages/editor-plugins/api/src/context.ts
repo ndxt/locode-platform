@@ -117,6 +117,8 @@ export interface PluginDebugSessionState {
 }
 
 export interface PluginFileOption {
+  /** Runtime artifact identity; rawValue continues to identify the editor node. */
+  remoteId?: string | undefined;
   label: string;
   path?: string;
   filePath?: string;
@@ -129,6 +131,7 @@ export interface PluginFileOption {
 }
 
 export interface PluginFSTreeNode {
+  remoteId?: string | undefined;
   id: string;
   name: string;
   type: 'file' | 'directory';

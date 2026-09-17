@@ -1,5 +1,6 @@
 package net.locode.platform.dde.controller;
 
+import net.locode.platform.application.service.ResourceIdentityManager;
 import com.alibaba.fastjson2.JSON;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
@@ -46,6 +47,9 @@ import java.util.*;
  * @author codefan@sina.com
  */
 public abstract class DoApiController extends BaseController {
+    @Autowired
+    private ResourceIdentityManager resourceIdentityManager;
+
 
     @Autowired
     protected OptApiInfoManager optApiInfoManager;
@@ -311,19 +315,22 @@ public abstract class DoApiController extends BaseController {
 
     protected void returnObject(String optApiId, String runType, String taskType, List<String> urlParams,
                                 HttpServletRequest request, HttpServletResponse response) throws IOException {
+        String resourceId = ResourceIdentityManager.hasReferenceHeaders(request)
+                ? resourceIdentityManager.resolve(request, "api", optApiId) : optApiId;
         // 获取接口信息
         IOptApiInfo optApiInfo;
         if (ConstantValue.RUN_TYPE_DEBUG.equals(runType)) {
-            optApiInfo = optApiInfoManager.getOptApiDraft(optApiId);
+            optApiInfo = optApiInfoManager.getOptApiDraft(resourceId);
         } else {
             // OptApiInfoCache 用 publish_time 版本号校验保证强一致（compute single-flight 重载）
-            optApiInfo = optApiInfoCache.get(optApiId);
+            optApiInfo = optApiInfoCache.get(resourceId);
         }
 
         if (optApiInfo == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     getI18nMessage("dde.604.api_not_found", request, optApiId));
         }
+        ResourceIdentityManager.assertApplication(request, optApiInfo.getApplicationId());
         if (ConstantValue.TASK_TYPE_MSG.equals(optApiInfo.getTaskType())) {
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
                     getI18nMessage("dde.405.method_not_support", request, optApiId));

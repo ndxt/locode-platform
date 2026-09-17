@@ -1,3 +1,4 @@
+import type { FileReference, FileIdentity } from '../resource-identity';
 import type {
   VersionedFileContent,
   WorkspaceAtomicWriteOptions,
@@ -111,6 +112,7 @@ export interface WorkspaceTrackedMutationOptions {
 }
 
 export interface VirtualFileSystemAdapter {
+  resolveFileIdentity?(projectId: string, reference: FileReference): Promise<FileIdentity>;
   readonly capabilities?: Readonly<VirtualFileSystemCapabilities>;
   initialize(projectId: string): Promise<void>;
   listTree(projectId: string): Promise<FSNodeMetadata[]>;

@@ -2,6 +2,10 @@ package net.locode.platform.page.dao;
 
 import com.centit.support.common.ObjectException;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.application.service.ResourceIdentityManager;
+import net.locode.platform.application.service.ApplicationDocumentManager;
+import net.locode.platform.application.po.ApplicationDocument;
+import com.alibaba.fastjson2.JSONObject;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.page.controller.PageController;
 import net.locode.platform.page.po.PageDraft;
@@ -14,6 +18,54 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class RecycledPagePreviewTest {
+    @Test
+    void legacyIncidentLinkResolvesBeforeAuthorizationAndNeverFallsBackToDraft() {
+        PageController controller = new PageController();
+        PageDefineManager pages = Mockito.mock(PageDefineManager.class);
+        ResourceIdentityManager identity = new ResourceIdentityManager();
+        ApplicationDocumentManager documents = Mockito.mock(ApplicationDocumentManager.class);
+        ReflectionTestUtils.setField(identity, "documentManager", documents);
+        ReflectionTestUtils.setField(controller, "resourceIdentityManager", identity);
+        ReflectionTestUtils.setField(controller, "pageDefineManager", pages);
+        String nodeId = "2fbe35c2b8eb531b8235951e1bc65b1a";
+        String pageId = "ontOilRequestPageV1";
+        Mockito.when(documents.getDocumentJson("TestOnt01", null, ApplicationDocument.DOC_TYPE_WORKSPACE, null))
+            .thenReturn(JSONObject.parseObject("{\"fileTree\":{\"nodes\":[{\"id\":\"" + nodeId + "\",\"remoteId\":\"" + pageId + "\",\"type\":\"file\",\"fileType\":\"page\"}]}}"));
+        PageDraft draft = new PageDraft();
+        draft.setPageId(pageId);
+        draft.setApplicationId("TestOnt01");
+        draft.setTopUnit("tenant");
+        draft.setDeleted(false);
+        Mockito.when(pages.getPageDraft(pageId)).thenReturn(draft);
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.addHeader(ResourceIdentityManager.APPLICATION_HEADER, "TestOnt01");
+        UserInfo user = new UserInfo(); user.setUserCode("developer");
+        try (var session = Mockito.mockStatic(SessionDataUtils.class);
+             var security = Mockito.mockStatic(SecurityMetadata.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(user);
+            Assertions.assertSame(draft, controller.getPageDraft(nodeId, request));
+            security.verify(() -> SecurityMetadata.assertAdminOrDeveloper("tenant", "TestOnt01", "developer"));
+            ObjectException unpublished = Assertions.assertThrows(ObjectException.class, () -> controller.getPageDefinition(nodeId, request));
+            Assertions.assertTrue(unpublished.getMessage().contains("尚未发布"));
+            Mockito.verify(pages, Mockito.never()).getPcPageDraftDefJson(Mockito.anyString());
+            Mockito.verify(pages, Mockito.never()).getPageDraft(nodeId);
+            security.when(() -> SecurityMetadata.assertAdminOrDeveloper("tenant", "TestOnt01", "developer"))
+                .thenThrow(new ObjectException(403, "forbidden"));
+            Assertions.assertThrows(ObjectException.class, () -> controller.getPageDraft(nodeId, request));
+        }
+    }
+
+    @Test
+    void missingDraftHasADomainErrorInsteadOfNullPointer() {
+        PageController controller = new PageController();
+        ReflectionTestUtils.setField(controller, "pageDefineManager", Mockito.mock(PageDefineManager.class));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        try (var session = Mockito.mockStatic(SessionDataUtils.class)) {
+            session.when(() -> SessionDataUtils.assertGetSessionUser(request)).thenReturn(new UserInfo());
+            Assertions.assertThrows(ObjectException.class, () -> controller.getPageDraft("missing", request));
+        }
+    }
+
     @Test
     void evenAnAuthorizedDeveloperMustRestoreBeforePreviewing() {
         PageController controller = new PageController();

@@ -12,6 +12,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.dto.WorkspaceSyncOperation;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
+import net.locode.platform.application.service.ResourceIdentityManager;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -44,6 +45,9 @@ import java.util.Map;
 @Controller
 @RequestMapping("/page/info")
 public class PageController extends ResourceBaseController {
+
+    @Autowired
+    private ResourceIdentityManager resourceIdentityManager;
 
     @Autowired
     private WorkspaceSyncManager workspaceSyncManager;
@@ -132,7 +136,7 @@ public class PageController extends ResourceBaseController {
     @WrapUpResponseBody
     public PageDraft getPageDraft(@PathVariable String pageId, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        PageDraft pageDraft = pageDefineManager.getPageDraft(pageId);
+        PageDraft pageDraft = requirePageDraft(pageId, request);
         SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
                 pageDraft.getApplicationId(), currentUser.getUserCode());
         if (Boolean.TRUE.equals(pageDraft.isDeleted())) {
@@ -148,7 +152,7 @@ public class PageController extends ResourceBaseController {
             @Parameter(description = "页面草稿ID", required = true) @PathVariable String pageId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        PageDraft pageDraft = pageDefineManager.getPageDraft(pageId);
+        PageDraft pageDraft = requirePageDraft(pageId, request);
         SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
                 pageDraft.getApplicationId(), currentUser.getUserCode());
         OperationLogCenter.log(OperationLog.create()
@@ -157,7 +161,7 @@ public class PageController extends ResourceBaseController {
             .topUnit(pageDraft.getTopUnit())
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("发布页面：" + pageDraft.getPageName() + "(" + pageId + ")"));
-        return pageDefineManager.publishPageDraft(pageId, currentUser.getUserCode());
+        return pageDefineManager.publishPageDraft(pageDraft.getPageId(), currentUser.getUserCode());
     }
 
     @Operation(summary = "移动页面到回收站", description = "将页面草稿和已发布信息移动到回收站")
@@ -167,7 +171,7 @@ public class PageController extends ResourceBaseController {
             @Parameter(description = "页面ID", required = true) @PathVariable String pageId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        PageDraft pageDraft = pageDefineManager.getPageDraft(pageId);
+        PageDraft pageDraft = requirePageDraft(pageId, request);
         SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
                 pageDraft.getApplicationId(), currentUser.getUserCode());
         OperationLogCenter.log(OperationLog.create()
@@ -177,7 +181,7 @@ public class PageController extends ResourceBaseController {
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("移动页面到回收站：" + pageDraft.getPageName() + "(" + pageId + ")"));
         workspaceSyncManager.commitArtifact(pageDraft.getApplicationId(),
-                WorkspaceSyncOperation.artifact("delete", "page", pageId, null, null), currentUser);
+                WorkspaceSyncOperation.artifact("delete", "page", pageDraft.getPageId(), null, null), currentUser);
     }
 
     @Operation(summary = "查询回收站")
@@ -203,7 +207,7 @@ public class PageController extends ResourceBaseController {
             @Parameter(description = "页面ID", required = true) @PathVariable String pageId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        PageDraft pageDraft = pageDefineManager.getPageDraft(pageId);
+        PageDraft pageDraft = requirePageDraft(pageId, request);
         SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
                 pageDraft.getApplicationId(), currentUser.getUserCode());
         OperationLogCenter.log(OperationLog.create()
@@ -213,7 +217,7 @@ public class PageController extends ResourceBaseController {
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("从回收站恢复页面：" + pageDraft.getPageName() + "(" + pageId + ")"));
         workspaceSyncManager.commitArtifact(pageDraft.getApplicationId(),
-                WorkspaceSyncOperation.artifact("restore", "page", pageId, null, null), currentUser);
+                WorkspaceSyncOperation.artifact("restore", "page", pageDraft.getPageId(), null, null), currentUser);
     }
 
     @Operation(summary = "从回收站删除页面", description = "永久删除回收站中的页面")
@@ -248,10 +252,24 @@ public class PageController extends ResourceBaseController {
     @GetMapping("/definition/{pageId}")
     @WrapUpResponseBody
     public JSONObject getPageDefinition(@PathVariable String pageId, HttpServletRequest request) {
-        if (WebOptUtils.isMobileDevice(request)) {
-            return pageDefineManager.getAppPageDefJson(pageId);
+        String remoteId = resolvePageId(pageId, request);
+        PageDefine page = pageDefineManager.getPageDefine(remoteId);
+        if (page == null) {
+            PageDraft draft = pageDefineManager.getPageDraft(remoteId);
+            if (draft == null) throw ResourceIdentityManager.missing();
+            ResourceIdentityManager.assertApplication(request, draft.getApplicationId());
+            throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
+                    Boolean.TRUE.equals(draft.isDeleted()) ? "页面已在回收站，请先恢复" : "页面尚未发布，请发布后访问正式版本");
         }
-        return pageDefineManager.getPcPageDefJson(pageId);
+        ResourceIdentityManager.assertApplication(request, page.getApplicationId());
+        if (Boolean.TRUE.equals(page.isDeleted())) throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, "页面已在回收站，请先恢复");
+        JSONObject content = WebOptUtils.isMobileDevice(request)
+                ? pageDefineManager.getAppPageDefJson(remoteId) : pageDefineManager.getPcPageDefJson(remoteId);
+        if (content == null) throw ResourceIdentityManager.missing();
+        content.put("pageId", page.getPageId());
+        content.put("applicationId", page.getApplicationId());
+        content.put("topUnit", page.getTopUnit());
+        return content;
     }
 
     @Operation(summary = "获取页面草稿定义JSON", description = "根据页面ID获取页面草稿定义的JSON内容，自动根据设备类型返回PC端或移动端页面")
@@ -260,10 +278,21 @@ public class PageController extends ResourceBaseController {
     @WrapUpResponseBody
     @CertificateFilter
     public JSONObject getPageDraftDefinition(@PathVariable String pageId, HttpServletRequest request) {
-        if (WebOptUtils.isMobileDevice(request)) {
-            return pageDefineManager.getAppPageDraftDefJson(pageId);
-        }
-        return pageDefineManager.getPcPageDraftDefJson(pageId);
+        PageDraft page = getPageDraft(pageId, request);
+        return WebOptUtils.isMobileDevice(request)
+                ? pageDefineManager.getAppPageDraftDefJson(page.getPageId())
+                : pageDefineManager.getPcPageDraftDefJson(page.getPageId());
     }
 
+    private String resolvePageId(String pageId, HttpServletRequest request) {
+        return ResourceIdentityManager.hasReferenceHeaders(request)
+                ? resourceIdentityManager.resolve(request, "page", pageId) : pageId;
+    }
+
+    private PageDraft requirePageDraft(String pageId, HttpServletRequest request) {
+        PageDraft page = pageDefineManager.getPageDraft(resolvePageId(pageId, request));
+        if (page == null) throw ResourceIdentityManager.missing();
+        ResourceIdentityManager.assertApplication(request, page.getApplicationId());
+        return page;
+    }
 }
