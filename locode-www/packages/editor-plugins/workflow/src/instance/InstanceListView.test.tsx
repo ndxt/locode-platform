@@ -33,7 +33,7 @@ describe('InstanceListView initialization', () => {
       render(strict ? <StrictMode>{view}</StrictMode> : view);
 
       await waitFor(() =>
-        expect(execute).toHaveBeenCalledWith(commands.getModuleContext, undefined),
+        expect(execute).toHaveBeenCalledWith(commands.getModuleContext, { moduleId: undefined }),
       );
       fireEvent.click(screen.getByRole('button', { name: /刷\s*新/ }));
       expect(execute.mock.calls.some(([id]) => id === commands.listInstances)).toBe(false);
@@ -41,6 +41,7 @@ describe('InstanceListView initialization', () => {
       await act(async () => resolveContext({ applicationId: 'P7oze9yj' }));
       await waitFor(() =>
         expect(execute).toHaveBeenCalledWith(commands.listInstances, {
+          moduleId: undefined,
           applicationId: 'P7oze9yj',
           flowCode: '27c775ee132c',
           pageNo: 1,

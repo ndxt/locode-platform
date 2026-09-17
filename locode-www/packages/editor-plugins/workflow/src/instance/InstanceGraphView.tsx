@@ -50,7 +50,6 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
   const loadGenRef = useRef(0);
   const lastFocusRequestTokenRef = useRef<number | undefined>(undefined);
   const lastProgressRequestTokenRef = useRef<number | undefined>(undefined);
-  const isStrictModeStableRef = useRef(false);
   const flowStoreKey = tab.fileId || instanceDocument?.id || flowCode || 'flow';
 
   const applyInstanceGraphResult = useCallback(
@@ -114,7 +113,9 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       applyInstanceGraphResult(result);
     } catch (error) {
       if (loadGenRef.current !== gen) return;
-      setInstanceLoadError(error instanceof Error ? error.message : 'Instance graph failed to load');
+      setInstanceLoadError(
+        error instanceof Error ? error.message : 'Instance graph failed to load',
+      );
     }
   }, [applyInstanceGraphResult, flowCode, flowInstId]);
 
@@ -153,7 +154,9 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
       setInstanceRefreshVersion((version) => version + 1);
     } catch (error) {
       if (loadGenRef.current !== gen) return;
-      setInstanceLoadError(error instanceof Error ? error.message : 'Instance graph failed to load');
+      setInstanceLoadError(
+        error instanceof Error ? error.message : 'Instance graph failed to load',
+      );
     }
   }, [flowCode, flowInstId, loadInstanceGraph]);
 
@@ -169,23 +172,17 @@ export function InstanceGraphView({ pluginContext, tab }: InstanceGraphViewProps
     edgesRef.current = edges;
   }, [edges]);
 
-  // 标记组件已通过 StrictMode 的双重挂载验证，避免开发模式下重复请求
   useEffect(() => {
-    return () => {
-      isStrictModeStableRef.current = true;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!isStrictModeStableRef.current) {
-      return;
-    }
     if (!flowInstId?.trim()) {
       setInstanceLoadError('请通过 flowInstId 指定流程实例代码');
       return;
     }
 
     void loadInstanceGraph();
+    return () => {
+      // 实例切换、卸载及 StrictMode 重放时，忽略此前的加载和刷新响应。
+      loadGenRef.current += 1;
+    };
   }, [flowInstId, loadInstanceGraph]);
 
   useEffect(() => {
