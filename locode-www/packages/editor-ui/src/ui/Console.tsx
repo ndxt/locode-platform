@@ -46,8 +46,8 @@ export function Console({
   debugFocusTick?: number;
   problemFocusTick?: number;
   resourceCommandExecutor?:
-    | ((commandId: string, payload?: unknown) => Promise<unknown>)
-    | undefined;
+  | ((commandId: string, payload?: unknown) => Promise<unknown>)
+  | undefined;
   /** 作业控制接口，透传给接口日志面板的任务状态区 */
   jobController?: JobStatusController;
 }) {
@@ -159,25 +159,27 @@ export function Console({
             />
           ))}
         </div>
-        <button
-          type="button"
-          className="ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded border border-border-ide text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
-          aria-label={isMaximized ? '还原控制台' : '最大化控制台'}
-          title={isMaximized ? '还原控制台' : '最大化控制台'}
-          onClick={handleToggleMaximize}
-        >
-          {isMaximized ? <Minimize size={14} /> : <Maximize size={14} />}
-        </button>
-        {onClose && (
+        <div style={{ display: 'flex' }}>
           <button
             type="button"
-            className="ml-2 text-text-secondary"
-            aria-label="关闭底部面板"
-            onClick={onClose}
+            className="ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
+            aria-label={isMaximized ? '还原控制台' : '最大化控制台'}
+            title={isMaximized ? '还原控制台' : '最大化控制台'}
+            onClick={handleToggleMaximize}
           >
-            <X size={14} />
+            {isMaximized ? <Minimize size={14} /> : <Maximize size={14} />}
           </button>
-        )}
+          {onClose && (
+            <button
+              type="button"
+              className="ml-2 flex h-7 w-7 shrink-0 items-center justify-center rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
+              aria-label="关闭底部面板"
+              onClick={onClose}
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
       </div>
       <div className="flex-1 overflow-hidden min-h-0 bg-bg-canvas">
         {contributed ? (

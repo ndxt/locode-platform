@@ -43,22 +43,22 @@ const DATA_SCOPE_MODES: Array<{
   value: PermissionDataScopeMode;
   description: string;
 }> = [
-  {
-    label: '全部数据',
-    value: 'all',
-    description: '显式保存为 all，可访问授权接口下的全部业务数据。',
-  },
-  {
-    label: '不启用',
-    value: 'none',
-    description: '保存为空，数据范围过滤不生效（接口放开）。',
-  },
-  {
-    label: '指定数据范围',
-    value: 'scopes',
-    description: '从应用内已定义的数据范围中选择，多个范围取并集。',
-  },
-];
+    {
+      label: '全部数据',
+      value: 'all',
+      description: '显式保存为 all，可访问授权接口下的全部业务数据。',
+    },
+    {
+      label: '不启用',
+      value: 'none',
+      description: '保存为空，数据范围过滤不生效（接口放开）。',
+    },
+    {
+      label: '指定数据范围',
+      value: 'scopes',
+      description: '从应用内已定义的数据范围中选择，多个范围取并集。',
+    },
+  ];
 
 function getRoleApiIds(grants: PermissionRoleApiGrant[], roleId: string): string[] {
   return grants.find((grant) => grant.roleId === roleId)?.apiIds ?? [];
@@ -337,25 +337,25 @@ export function RoleApiDataPermissionTab({
                     onChange={(event) => toggleGroup(resources, event.target.checked)}
                   />
                   <strong>{modules.get(group)?.name || '未分类模块'}</strong>
-                  {modules.get(group)?.visible && (
-                    <Checkbox
-                      disabled={editingDisabled}
-                      checked={checkedMenuIds.has(group)}
-                      onChange={(event) =>
-                        setCheckedMenuIds((previous) => {
-                          const next = new Set(previous);
-                          if (event.target.checked) next.add(group);
-                          else next.delete(group);
-                          return next;
-                        })
-                      }
-                    >
-                      菜单可见
-                    </Checkbox>
-                  )}
-                  <span>
-                    {checkedCount}/{resources.length}
-                  </span>
+                  <div>
+                    {modules.get(group)?.visible && (
+                      <Checkbox
+                        disabled={editingDisabled}
+                        checked={checkedMenuIds.has(group)}
+                        onChange={(event) =>
+                          setCheckedMenuIds((previous) => {
+                            const next = new Set(previous);
+                            if (event.target.checked) next.add(group);
+                            else next.delete(group);
+                            return next;
+                          })
+                        }
+                      >
+                        菜单可见
+                      </Checkbox>
+                    )}
+                    <span>{checkedCount}/{resources.length}</span>
+                  </div>
                 </div>
                 {resources.map((resource) => {
                   const selected = selectedApiId === resource.id;
@@ -364,9 +364,8 @@ export function RoleApiDataPermissionTab({
                       key={resource.id}
                       role="button"
                       tabIndex={0}
-                      className={`permission-role-api-row ${
-                        selected ? 'permission-role-api-row--selected' : ''
-                      }`}
+                      className={`permission-role-api-row ${selected ? 'permission-role-api-row--selected' : ''
+                        }`}
                       onClick={() => setSelectedApiId(resource.id)}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') {
@@ -422,9 +421,8 @@ export function RoleApiDataPermissionTab({
           {DATA_SCOPE_MODES.map((option) => (
             <div
               key={option.value}
-              className={`permission-role-data-option ${
-                scopeMode === option.value ? 'permission-role-data-option--selected' : ''
-              }`}
+              className={`permission-role-data-option ${scopeMode === option.value ? 'permission-role-data-option--selected' : ''
+                }`}
             >
               <label className="permission-role-data-option__label">
                 <input
