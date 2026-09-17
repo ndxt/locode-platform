@@ -61,11 +61,11 @@ public class FlowModuleController extends BaseController {
     @Operation(summary = "新增流程角色定义")
     @PostMapping("/role")
     @WrapUpResponseBody
-    public ResponseData saveFlowRoleDefine(@RequestBody FlowRoleDefine roleDefine, HttpServletRequest request) {
+    public FlowRoleDefine saveFlowRoleDefine(@RequestBody FlowRoleDefine roleDefine, HttpServletRequest request) {
         FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, roleDefine.getModuleId(), request, true,
             "workflow", "create", "创建流程角色定义：" + roleDefine.getRoleCode());
         flowModuleManager.saveFlowRoleDefine(roleDefine);
-        return ResponseData.makeSuccessResponse();
+        return roleDefine;
     }
 
     @Operation(summary = "更新流程角色定义")
@@ -114,11 +114,11 @@ public class FlowModuleController extends BaseController {
     @Operation(summary = "新增流程变量定义")
     @PostMapping("/variable")
     @WrapUpResponseBody
-    public ResponseData saveFlowVariableDefine(@RequestBody FlowVariableDefine variableDefine, HttpServletRequest request) {
+    public FlowVariableDefine saveFlowVariableDefine(@RequestBody FlowVariableDefine variableDefine, HttpServletRequest request) {
         FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, variableDefine.getModuleId(), request, true,
             "workflow", "create", "创建流程变量定义：" + variableDefine.getVarName());
         flowModuleManager.saveFlowVariableDefine(variableDefine);
-        return ResponseData.makeSuccessResponse();
+        return variableDefine;
     }
 
     @Operation(summary = "更新流程变量定义")
@@ -167,11 +167,11 @@ public class FlowModuleController extends BaseController {
     @Operation(summary = "新增流程阶段定义")
     @PostMapping("/stage")
     @WrapUpResponseBody
-    public ResponseData saveFlowStageDefine(@RequestBody FlowStageDefine stageDefine, HttpServletRequest request) {
+    public FlowStageDefine saveFlowStageDefine(@RequestBody FlowStageDefine stageDefine, HttpServletRequest request) {
         FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, stageDefine.getModuleId(), request, true,
             "workflow", "create", "创建流程阶段定义：" + stageDefine.getStageCode());
         flowModuleManager.saveFlowStageDefine(stageDefine);
-        return ResponseData.makeSuccessResponse();
+        return stageDefine;
     }
 
     @Operation(summary = "更新流程阶段定义")
@@ -220,11 +220,11 @@ public class FlowModuleController extends BaseController {
     @Operation(summary = "新增流程机构定义")
     @PostMapping("/organize")
     @WrapUpResponseBody
-    public ResponseData saveFlowOrganizeDefine(@RequestBody FlowOrganizeDefine organizeDefine, HttpServletRequest request) {
+    public FlowOrganizeDefine saveFlowOrganizeDefine(@RequestBody FlowOrganizeDefine organizeDefine, HttpServletRequest request) {
         FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, organizeDefine.getModuleId(), request, true,
             "workflow", "create", "创建流程机构定义：" + organizeDefine.getRoleCode());
         flowModuleManager.saveFlowOrganizeDefine(organizeDefine);
-        return ResponseData.makeSuccessResponse();
+        return organizeDefine;
     }
 
     @Operation(summary = "更新流程机构定义")

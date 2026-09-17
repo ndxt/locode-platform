@@ -93,13 +93,14 @@ public class HelpDocController extends BaseController {
     @CertificateFilter(topUnit = "helpDoc.topUnit", projectId = "helpDoc.applicationId",
             groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
     @RecordOperationLog(content = "创建项目文档：{helpDoc.docTitle}", module = "helpDoc", method = "create", topUnit = "helpDoc.topUnit")
-    public void createHelpDoc(
+    public HelpDoc createHelpDoc(
             @Parameter(description = "文档信息", required = true)
             @RequestBody HelpDoc helpDoc,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         helpDoc.setLastUpdator(currentUser.getUserCode());
         helpDocManager.createHelpDoc(helpDoc);
+        return helpDoc;
     }
 
     @Operation(summary = "更新文档信息", description = "更新文档的标题、归属等信息，不包括内容")

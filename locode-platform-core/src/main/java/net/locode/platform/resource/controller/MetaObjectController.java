@@ -130,13 +130,13 @@ public class MetaObjectController extends BaseController {
     @PostMapping("/{tableId}")
     @WrapUpResponseBody
     @MetadataJdbcTransaction
-    public ResponseData saveObject(
+    public JSONObject saveObject(
             @Parameter(description = "表ID", required = true) @PathVariable String tableId,
             @Parameter(description = "数据内容", required = true) @RequestBody JSONObject jsonObject,
             HttpServletRequest request) {
         checkUserOptPower(request, tableId);
         metaObjectService.saveObject(tableId, jsonObject);
-        return ResponseData.makeSuccessResponse();
+        return jsonObject;
     }
 
     @Operation(summary = "删除数据库表数据")

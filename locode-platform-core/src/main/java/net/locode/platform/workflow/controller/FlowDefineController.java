@@ -132,7 +132,7 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "新增流程定义")
     @PostMapping("/draft")
     @WrapUpResponseBody
-    public ResponseData createFlowDefine(@RequestBody FlowInfo flowInfo,
+    public FlowInfo createFlowDefine(@RequestBody FlowInfo flowInfo,
             @RequestParam(required = false) String parentId, HttpServletRequest request) {
         String topUnit;
         if (StringUtils.isNotBlank(flowInfo.getModuleId())) {
@@ -159,7 +159,7 @@ public class FlowDefineController extends BaseController {
             .user(SessionDataUtils.getSessionUserCode(request))
             .topUnit(topUnit).loginIp(WebOptUtils.getRequestAddr(request))
             .content("创建流程定义：" + flowInfo.getFlowName()));
-        return ResponseData.makeSuccessResponse();
+        return flowInfo;
     }
 
     @Operation(summary = "更新流程定义(包括流程图)")

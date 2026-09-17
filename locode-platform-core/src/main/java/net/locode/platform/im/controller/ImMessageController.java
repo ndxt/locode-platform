@@ -42,10 +42,11 @@ public class ImMessageController extends BaseController {
     @PostMapping("/registerDevice")
     @WrapUpResponseBody
     @CertificateFilter
-    public void registerUserDevice(@RequestBody MsgPushDevice device, HttpServletRequest request) {
+    public MsgPushDevice registerUserDevice(@RequestBody MsgPushDevice device, HttpServletRequest request) {
         String currentUser = SessionDataUtils.assertGetSessionUserCode(request);
         device.setUserCode(currentUser);
         imMessageManager.registerUserDevice(device);
+        return device;
     }
 
     // ===== 消息管理接口 =====

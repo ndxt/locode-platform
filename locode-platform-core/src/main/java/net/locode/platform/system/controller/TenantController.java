@@ -66,17 +66,22 @@ public class TenantController extends BaseController {
 
     /**
      * 新建租户
+     *
+     * @param tenantInfo 租户信息
+     * @param request    请求
+     * @return 创建后的租户信息（含生成的 topUnit 主键）
      */
     @Operation(summary = "新建租户")
     @PostMapping
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
     @RecordOperationLog(content = "创建租户：{tenantInfo.tenantName}", module = "tenant", method = "create", topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
-    public void createTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
+    public TenantInfo createTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         tenantInfo.setCreator(currentUser.getUserCode());
         tenantInfo.setTenantStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
         tenantManager.createTenant(tenantInfo);
+        return tenantInfo;
     }
 
     /**

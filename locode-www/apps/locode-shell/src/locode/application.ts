@@ -438,12 +438,6 @@ export async function createLocodeApplication(
       ...(input.projectManager ? { projectManager: input.projectManager } : {}),
     },
   });
-  if (typeof payload === 'string' && payload.trim()) {
-    return {
-      applicationId: payload.trim(),
-      raw: { applicationId: payload.trim() },
-    };
-  }
   return normalizeApplicationInfo(payload);
 }
 

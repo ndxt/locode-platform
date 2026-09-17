@@ -56,11 +56,12 @@ public class OrganizeController extends BaseController {
     @Operation(summary = "新建机构")
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "unitInfo.topUnit")
     @RecordOperationLog(content = "创建机构：{unitInfo.unitName}", module = "organize", method = "create", topUnit = "unitInfo.topUnit")
-    public void saveUnit(@RequestBody UnitInfo unitInfo, HttpServletRequest request) {
+    public UnitInfo saveUnit(@RequestBody UnitInfo unitInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         unitInfo.setCreator(currentUser.getUserCode());
         unitInfo.setLastUpdator(currentUser.getUserCode());
         organizeManager.saveUnit(unitInfo);
+        return unitInfo;
     }
 
     @PutMapping("/unit")

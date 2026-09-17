@@ -359,7 +359,7 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "创建个人租户, 只能指定租户名和logo，其他的又后台指定", description = "个人只能创建一个租户，如果名下已经有租户不能再次创建")
     @PostMapping(value = "/createTenant")
     @WrapUpResponseBody
-    public void createTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
+    public TenantInfo createTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         if(!ConstValueRepo.USER_TYPE_SELF_REGISTER.equals(userInfo.getUserType())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -371,6 +371,7 @@ public class PersonalSettingController extends BaseController {
         newTenate.setTenantName(tenantInfo.getTenantName());
         newTenate.setLogoFileId(tenantInfo.getLogoFileId());
         personalSettingManager.createUserTenant(newTenate);
+        return newTenate;
     }
 
     @Operation(summary = "申请加入租户", description = "输入租户ID：topUnit，和申请理由")
