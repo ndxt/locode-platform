@@ -1,5 +1,40 @@
 # CHANGELOG
 
+## cloud-v0.1.31 - 2026-09-17
+
+- Version: 0.1.31
+- Previous tag: cloud-v0.1.30
+- Source commit: db2103450eeade5288d049249bf74ea3cf459640
+
+### Notes
+
+- 统一节点 ID 与工件 ID，修复预览、菜单、页面引用、流程及 MCP/Agent 的运行身份。
+- 旧节点链接兼容需线上 Java 后端同步部署；本次 publish:cloud 发布前端与内置 Agent 服务。
+
+### Changes
+
+- db2103450 test(resource): 补充异构资源身份集成回归与部署规范
+- f11450c22 fix(resource): 对齐预览菜单引用与流程及智能体运行身份
+- 5cabb3737 fix(resource): 统一节点与工件身份解析并兼容旧资源入口
+- 4e5cee955 1
+- 4943f001c fix(menu): cascade visibility changes and show saving indicator
+- 45be9b656 refactor: 创建类 REST 接口统一返回创建后的对象（含生成主键）
+- d8d7e0e60 merge: 合并角色管理与通用模块修复
+- 2909e12b1 fix: 修正角色创建编码与应用角色范围及通用模块选项
+- a1461666a merge: 完成业务助手 P0 基础与统计准入
+- baa7e6559 docs(opt-agent): 关闭权限差异并完成 P0 验收
+- 62f03674f feat(opt-agent): 完成统计只读准入并记录授权复验
+- 8b5e8669c feat(opt-agent): 补齐 P0 统计接口与数据验收准备
+- 34f306bcd merge: 同步 master 最新整理到业务助手开发分支
+- 25588e621 docs(opt-agent): 记录 P0 部署验收与本批次合并范围
+- d029b7caf feat(opt-agent): 实现可信身份与只读业务助手准入
+- 2fedbac44 feat(opt-agent): 完善 P0 授权工具契约与定义摘要
+- 4a9ab6a11 整理代码
+- 4f7a9bd7f fix: 接口调用交由后台鉴权并修复权限保存加载竞态
+- c348a667d docs 废弃代码分析报告
+- d1866830c docs: 全领域文档复核更新——过期内容修正、状态横幅与断链修复
+- 010bedb5f docs: 按代码现状更新平台文档并清理过期内容
+
 ## cloud-v0.1.30 - 2026-09-16
 
 - Version: 0.1.30
