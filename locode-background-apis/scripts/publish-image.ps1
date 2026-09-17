@@ -4,6 +4,8 @@ param(
   [string]$EnvFile,
   [string]$Registry,
   [string]$PushRegistry,
+  [ValidateSet('http', 'https')]
+  [string]$PushProtocol,
   [string]$HarborApiBase,
   [string]$Project,
   [string]$Repository,
@@ -13,7 +15,11 @@ param(
   [string]$ModuleMavenGoals,
   [switch]$SkipGitPull,
   [switch]$SkipPackage,
+  [switch]$SkipBuild,
   [switch]$SkipDockerLogin,
+  [switch]$Deploy,
+  [switch]$SkipDeploy,
+  [switch]$DeployOnly,
   [switch]$NoPush,
   [switch]$NoVerify
 )
@@ -132,6 +138,50 @@ function Assert-DockerReady {
   Write-Host "Docker server: $serverVersion"
 }
 
+function Get-Regctl {
+  # Pin the HTTP transport tool and verify it before executing downloaded code.
+  $version = 'v0.11.6'
+  $expectedHash = '02778e22c482d437e14fc06ee1e8504aa8f0f0d2ac266a89ab80c8a5503c8024'
+  $toolDir = Join-Path $env:LOCALAPPDATA "locode-publish/$version"
+  $toolPath = Join-Path $toolDir 'regctl.exe'
+  if (-not (Test-Path -LiteralPath $toolPath)) {
+    New-Item -ItemType Directory -Path $toolDir -Force | Out-Null
+    Invoke-WebRequest -Uri "https://github.com/regclient/regclient/releases/download/$version/regctl-windows-amd64.exe" -OutFile $toolPath
+  }
+  if ((Get-FileHash -LiteralPath $toolPath -Algorithm SHA256).Hash -ine $expectedHash) {
+    throw "regctl checksum mismatch: $toolPath"
+  }
+  return $toolPath
+}
+
+function Push-HttpImage {
+  param([string]$Image, [string]$RegistryName, [string]$WorkingDirectory)
+
+  $regctl = Get-Regctl
+  $tempDir = Join-Path ([IO.Path]::GetTempPath()) ('locode-publish-' + [Guid]::NewGuid().ToString('N'))
+  New-Item -ItemType Directory -Path $tempDir | Out-Null
+  $archive = Join-Path $tempDir 'image.tar'
+  $config = Join-Path $tempDir 'regctl.json'
+  $previousConfig = $env:REGCTL_CONFIG
+  try {
+    $env:REGCTL_CONFIG = $config
+    Invoke-External -File $regctl -Arguments @('registry', 'set', $RegistryName, '--tls', 'disabled') -WorkingDirectory $WorkingDirectory
+    if (-not $SkipDockerLogin) {
+      # regctl reuses Docker's credential helper; Harbor's root ping can reject regctl login.
+      Invoke-ExternalWithRetry -File docker -Arguments @('login', $RegistryName, '-u', $Username, '--password-stdin') -WorkingDirectory $WorkingDirectory -InputText $Password
+    }
+    Invoke-External -File docker -Arguments @('save', '--output', $archive, $Image) -WorkingDirectory $WorkingDirectory
+    Invoke-ExternalWithRetry -File $regctl -Arguments @('image', 'import', $Image, $archive) -WorkingDirectory $WorkingDirectory
+  } finally {
+    $env:REGCTL_CONFIG = $previousConfig
+    # Remove only this invocation's known files; never recursively delete a computed path.
+    foreach ($path in @($archive, $config)) {
+      if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
+    }
+    if (@(Get-ChildItem -LiteralPath $tempDir -Force).Count -eq 0) { Remove-Item -LiteralPath $tempDir }
+  }
+}
+
 function Get-NextImageVersion {
   param(
     [string]$ApiBase,
@@ -216,9 +266,16 @@ if (-not $EnvFile) {
   $EnvFile = Join-Path $moduleDir '.harbor.env'
 }
 Import-EnvFile -Path $EnvFile
+$deployEnvFile = Join-Path $moduleDir '.env.local'
+Import-EnvFile -Path $deployEnvFile
+if ($SkipDeploy -and ($Deploy -or $DeployOnly)) { throw 'SkipDeploy cannot be combined with Deploy or DeployOnly.' }
+if ($NoPush -and ($Deploy -or $DeployOnly)) { throw 'NoPush cannot be combined with Deploy or DeployOnly.' }
+if ($DeployOnly -and -not $Version) { throw 'DeployOnly requires an explicit Version already present in Harbor.' }
+$shouldDeploy = -not $NoPush -and -not $SkipDeploy -and ($Deploy -or $DeployOnly)
 
 if (-not $Registry) { $Registry = if ($env:HARBOR_REGISTRY) { $env:HARBOR_REGISTRY } else { 'hub.centit.com' } }
-if (-not $PushRegistry) { $PushRegistry = if ($env:HARBOR_PUSH_REGISTRY) { $env:HARBOR_PUSH_REGISTRY } else { 'hub.centit.com' } }
+if (-not $PushRegistry) { $PushRegistry = if ($env:HARBOR_PUSH_REGISTRY) { $env:HARBOR_PUSH_REGISTRY } else { $Registry } }
+if (-not $PushProtocol -and $env:HARBOR_PUSH_PROTOCOL) { $PushProtocol = $env:HARBOR_PUSH_PROTOCOL }
 if (-not $HarborApiBase) { $HarborApiBase = if ($env:HARBOR_API_BASE) { $env:HARBOR_API_BASE } else { "http://$Registry" } }
 if (-not $Project) { $Project = if ($env:HARBOR_PROJECT) { $env:HARBOR_PROJECT } else { 'locode' } }
 if (-not $Repository) { $Repository = if ($env:HARBOR_REPOSITORY) { $env:HARBOR_REPOSITORY } else { 'locode-background-apis' } }
@@ -235,17 +292,17 @@ if ($Registry -match '://') {
 if ($PushRegistry -match '://') {
   throw 'HARBOR_PUSH_REGISTRY must be a Docker registry name without http:// or https://.'
 }
-if ($PushRegistry -ieq 'hub.centit.com:80') {
-  Write-Warning 'Legacy HARBOR_PUSH_REGISTRY hub.centit.com:80 was normalized to hub.centit.com.'
-  $PushRegistry = 'hub.centit.com'
+if (-not $PushProtocol) {
+  $PushProtocol = if ($PushRegistry -in @('hub.centit.com', 'hub.centit.com:80')) { 'http' } else { 'https' }
+}
+if ($PushProtocol -notin @('http', 'https')) {
+  throw 'HARBOR_PUSH_PROTOCOL must be http or https.'
+}
+if ($PushProtocol -eq 'http' -and $PushRegistry -ieq 'hub.centit.com') {
+  $PushRegistry = 'hub.centit.com:80'
 }
 
-Require-Command -Name git
-Require-Command -Name mvn
-Require-Command -Name docker
-Assert-DockerReady
-
-if (-not $NoPush -and -not $SkipDockerLogin -and (-not $Username -or -not $Password)) {
+if (-not $DeployOnly -and -not $NoPush -and -not $SkipDockerLogin -and (-not $Username -or -not $Password)) {
   throw 'HARBOR_USERNAME and HARBOR_PASSWORD must be set in the environment or .harbor.env.'
 }
 
@@ -262,6 +319,23 @@ Write-Host "Repository root: $repoRoot"
 Write-Host "Module dir:      $moduleDir"
 Write-Host "Image:           $image"
 Write-Host "Push image:      $pushImage"
+Write-Host "Push endpoint:   $PushProtocol`://$PushRegistry"
+
+$deployScript = Join-Path $PSScriptRoot 'deploy-kubesphere.ps1'
+if ($DeployOnly) {
+  if (-not (Wait-HarborTag -ApiBase $HarborApiBase -ProjectName $Project -RepositoryName $Repository -Tag $Version)) {
+    throw "Harbor tag '$Version' was not found; deployment cancelled."
+  }
+  & $deployScript -Image $image -EnvFile $deployEnvFile
+  Write-Host "Done: deployed $image"
+  return
+}
+
+Require-Command -Name git
+Require-Command -Name mvn
+Require-Command -Name docker
+Assert-DockerReady
+if ($shouldDeploy) { & $deployScript -CheckOnly -EnvFile $deployEnvFile }
 
 if (-not $SkipGitPull) {
   Invoke-External -File git -Arguments @('pull') -WorkingDirectory $repoRoot
@@ -285,25 +359,33 @@ if (-not (Test-Path -LiteralPath $dockerfilePath)) {
   ) | Set-Content -LiteralPath $dockerfilePath -Encoding ASCII
 }
 
-Invoke-External -File docker -Arguments @('build', '--provenance=false', '-t', $image, '.') -WorkingDirectory $moduleDir
+if ($SkipBuild) {
+  Invoke-External -File docker -Arguments @('image', 'inspect', '--format', '{{.Id}}', $image) -WorkingDirectory $moduleDir
+} else {
+  Invoke-External -File docker -Arguments @('build', '--provenance=false', '-t', $image, '.') -WorkingDirectory $moduleDir
+}
 
 if ($pushImage -ne $image) {
   Invoke-External -File docker -Arguments @('tag', $image, $pushImage) -WorkingDirectory $moduleDir
 }
 
 if (-not $NoPush) {
-  if (-not $SkipDockerLogin) {
-    Invoke-ExternalWithRetry -File docker -Arguments @('login', $PushRegistry, '-u', $Username, '--password-stdin') -WorkingDirectory $moduleDir -InputText $Password
+  if ($PushProtocol -eq 'http') {
+    Push-HttpImage -Image $pushImage -RegistryName $PushRegistry -WorkingDirectory $moduleDir
+  } else {
+    if (-not $SkipDockerLogin) {
+      Invoke-ExternalWithRetry -File docker -Arguments @('login', $PushRegistry, '-u', $Username, '--password-stdin') -WorkingDirectory $moduleDir -InputText $Password
+    }
+    Invoke-ExternalWithRetry -File docker -Arguments @('push', $pushImage) -WorkingDirectory $moduleDir
   }
 
-  Invoke-ExternalWithRetry -File docker -Arguments @('push', $pushImage) -WorkingDirectory $moduleDir
-
-  if (-not $NoVerify) {
+  if (-not $NoVerify -or $shouldDeploy) {
     if (-not (Wait-HarborTag -ApiBase $HarborApiBase -ProjectName $Project -RepositoryName $Repository -Tag $Version)) {
       throw "Push finished, but Harbor tag '$Version' was not found."
     }
     Write-Host "Verified Harbor tag: $Version"
   }
+  if ($shouldDeploy) { & $deployScript -Image $image -EnvFile $deployEnvFile }
 }
 
 Write-Host "Done: $pushImage"

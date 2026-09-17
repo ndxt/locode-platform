@@ -1,0 +1,82 @@
+# Backend image publishing
+
+Run `./scripts/publish-image.ps1` from this module (or use its full path).
+The script pulls Git, builds the Maven modules, builds the image, pushes it,
+and verifies the tag in Harbor. Add `-Deploy` to update KubeSphere after verification.
+
+Copy `.harbor.env.example` to `.harbor.env` and supply the Harbor credentials.
+The Centit push endpoint is `http://hub.centit.com:80`:
+
+```dotenv
+HARBOR_PUSH_REGISTRY=hub.centit.com:80
+HARBOR_PUSH_PROTOCOL=http
+HARBOR_API_BASE=http://hub.centit.com:80
+```
+
+Keep registry values as `host:port`, without a URL scheme. The protocol is
+configured separately. Existing `HARBOR_PUSH_REGISTRY=hub.centit.com` settings
+also resolve to HTTP port 80. Other registries default to HTTPS.
+
+For HTTP, Docker handles login and image creation. The script exports the image
+and imports it through regctl with explicit HTTP transport. This avoids Docker
+Desktop/containerd attempting HTTPS on port 80 or HTTP uploads on port 443.
+The Windows amd64 regctl v0.11.6 binary is downloaded from its official GitHub
+release on first use, SHA-256 checked, and cached in
+`%LOCALAPPDATA%/locode-publish/v0.11.6`. Later runs reuse the verified binary.
+It reads Docker credentials; temporary archive/config files are cleaned up.
+HTTPS registries continue to use `docker push`.
+
+Retry a failed upload using an already-built local image:
+
+```powershell
+./scripts/publish-image.ps1 -Version 34 -SkipGitPull -SkipPackage -SkipBuild
+```
+
+`-SkipBuild` checks that the specified local image exists. Always specify the
+original version when retrying. `-NoPush` builds only; `-SkipDockerLogin` reuses
+existing Docker credentials. Maven builds follow the project's test settings.
+
+## KubeSphere deployment (explicit opt-in)
+
+Copy `.env.local.example` from the module directory to `.env.local` and fill in
+the login credentials. `.env.local` is Git-ignored. Do not put credentials into
+scripts or commit them. Existing local configuration already targets:
+
+- Console: `http://192.168.134.250:30880`
+- Cluster/namespace: `default/platform-prev`
+- Deployment: `locode-backgound-apis` (the deployed name intentionally lacks `r`)
+- Image repository: `hub.centit.com/locode/locode-background-apis`
+
+Deployment and image repository names are independent. This console uses the
+single-cluster API prefix `/apis`. For multi-cluster consoles, configure
+`/apis/clusters/<cluster>` instead. Set `KUBESPHERE_CONTAINER` when the Deployment
+contains more than one container.
+
+```powershell
+# Build, push, verify Harbor, then deploy and wait for ready replicas.
+./scripts/publish-image.ps1 -Deploy
+
+# Deploy an already-published version without Git, Maven, Docker build, or push.
+./scripts/publish-image.ps1 -DeployOnly -Version 34
+
+# Read the target and current image without changing anything.
+./scripts/deploy-kubesphere.ps1 -CheckOnly
+
+# Local rollout logic regression tests (no cluster access).
+./scripts/deploy-kubesphere.test.ps1
+```
+
+A plain publish command still only publishes the image. Deployment always checks
+that the tag exists in Harbor, even if `-NoVerify` is passed. `-NoPush` never
+updates the cluster and cannot be combined with deployment switches.
+
+The deployment script uses the installed console's login encoding and keeps the
+session in memory. It patches only the selected container image using strategic
+merge and a resource-version guard. It leaves the image registry name unchanged
+from `HARBOR_REGISTRY`, so the cluster can reuse its existing pull credentials.
+Success requires the new generation to be observed and every desired replica to
+be updated, ready, and available, with old replicas gone. Paused or scaled-to-zero
+deployments, concurrent changes, rollout failures, and timeouts return errors.
+The default wait limit is 300 seconds; the standalone deployment script accepts
+`-TimeoutSeconds` to override it. A failed rollout is reported without automatic
+rollback or additional cluster changes.
