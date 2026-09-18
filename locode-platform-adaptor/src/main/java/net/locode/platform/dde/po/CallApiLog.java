@@ -43,7 +43,9 @@ public class CallApiLog implements ESDocument {
     @Schema(title =  "菜单ID", hidden = true)
     private String topUnit;
 
-    @ESField(type = "keyword",query = true, highlight = true, analyzer = "ik_smart")
+    // 注意：keyword 类型不允许 analyzer，否则 ESIndexer 按注解建索引会失败（异常被吞，
+    // 索引退化为动态映射），requestIp 按精确匹配检索，去掉 query/analyzer。
+    @ESField(type = "keyword")
     @Schema(title =  "请求方地址")
     private String requestIp;
 
@@ -71,15 +73,17 @@ public class CallApiLog implements ESDocument {
     @Schema(title =  "其他提示信息", requiredMode = Schema.RequiredMode.REQUIRED)
     private String otherMessage;
 
-    @ESField(type = "keyword") //(name="error_pieces")
+    // 数值字段必须是数值类型：统计查询对 errorPieces/successPieces 做 sum 聚合与范围过滤，
+    // keyword 类型会导致聚合报错（all shards failed）。
+    @ESField(type = "integer") //(name="error_pieces")
     @Schema(title =  "失败条数")
     private Integer errorPieces;
 
-    @ESField(type = "keyword") //(name="success_pieces")
+    @ESField(type = "integer") //(name="success_pieces")
     @Schema(title =  "成功条数")
     private Integer successPieces;
 
-    @ESField(type = "keyword") //(name="api_type")
+    @ESField(type = "integer") //(name="api_type")
     @Schema(title =  "API类别，是草稿还是正式运行的日志，0 草稿，1 正式")
     private Integer apiType;
 

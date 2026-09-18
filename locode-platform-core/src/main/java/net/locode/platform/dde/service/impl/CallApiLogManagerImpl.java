@@ -202,7 +202,7 @@ public class CallApiLogManagerImpl implements CallApiLogManager {
         for(Object obj : jsonArr) {
             if(obj instanceof Map<?, ?> mapObj) {
                 Map<String, Object> map = (Map<String, Object>) mapObj;
-                String optApiId = StringBaseOpt.castObjectToString(map.get("taskId"));
+                String optApiId = StringBaseOpt.castObjectToString(map.get("optApiId"));
                 if(StringUtils.isNotBlank(optApiId)) {
                     apiIds.add(optApiId);
                 }
@@ -213,7 +213,7 @@ public class CallApiLogManagerImpl implements CallApiLogManager {
         for(Object obj : jsonArr) {
             if(obj instanceof Map<?, ?> mapObj) {
                 Map<String, Object> map = (Map<String, Object>) mapObj;
-                String optApiId = StringBaseOpt.castObjectToString(map.get("taskId"));
+                String optApiId = StringBaseOpt.castObjectToString(map.get("optApiId"));
                 map.put("taskName", apiNameMap.get(optApiId));
             }
         }

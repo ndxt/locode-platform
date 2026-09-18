@@ -14,6 +14,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.search.service.Impl.ESIndexer;
 import com.centit.search.service.Impl.ESSearcher;
 import com.centit.search.service.IndexerSearcherFactory;
+import com.centit.search.document.DocumentUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
@@ -48,6 +49,10 @@ public class CallApiLogDao {
     private final static Logger logger = LoggerFactory.getLogger(CallApiLogDao.class);
     /** Elasticsearch 默认的 index.max_result_window。 */
     private static final int DEFAULT_MAX_RESULT_WINDOW = 10_000;
+
+    /** 统计查询的索引名，与 CallApiLog 的 @ESType(indexName) 保持一致（写入与查询同源）。 */
+    private static final String CALL_API_LOG_INDEX =
+            DocumentUtils.obtainDocumentIndexName(CallApiLog.class);
 
     /** 与 ES 索引的 index.max_result_window 保持一致。 */
     @Value("${framework.elastic-search.max-result-window:10000}")
@@ -263,7 +268,7 @@ public class CallApiLogDao {
                 .aggregations("successPiecesSum", SumAggregation.of(s -> s.field("successPieces"))._toAggregation()));
 
         SearchRequest searchRequest = SearchRequest.of(s -> s
-                .index("callapilog")
+                .index(CALL_API_LOG_INDEX)
                 .query(boolQueryBuilder.build()._toQuery())
                 .aggregations("hourly", dateHistogramAggregation));
 
@@ -308,7 +313,7 @@ public class CallApiLogDao {
                 .timeZone(ZoneId.systemDefault().toString()))._toAggregation();
 
         SearchRequest searchRequest = SearchRequest.of(s -> s
-                .index("callapilog")
+                .index(CALL_API_LOG_INDEX)
                 .query(boolQuery._toQuery())
                 .aggregations("daily", dateHistogramAggregation));
 
@@ -347,11 +352,11 @@ public class CallApiLogDao {
 
         // 构建聚合 - 按文档数量降序排序
         Aggregation termsAggregation = TermsAggregation.of(t -> t
-                .field("taskId")
+                .field("optApiId")
                 .size(topSize))._toAggregation();
 
         SearchRequest searchRequest = SearchRequest.of(s -> s
-                .index("callapilog")
+                .index(CALL_API_LOG_INDEX)
                 .query(boolQueryBuilder.build()._toQuery())
                 .aggregations("top_task_ids", termsAggregation));
 
@@ -365,7 +370,7 @@ public class CallApiLogDao {
                 String keyAsString = bucket.key().stringValue();
                 long docCount = bucket.docCount();
 
-                result.add(CollectionsOpt.createHashMap("taskId", keyAsString, "callSum", docCount));
+                result.add(CollectionsOpt.createHashMap("optApiId", keyAsString, "callSum", docCount));
             }
         } catch (Exception e) {
             logger.error("Error occurred while processing application: {}, countType: {}, start date: {}, end date: {}",
@@ -390,7 +395,7 @@ public class CallApiLogDao {
                         .lte(JsonData.of(endDate)))._toQuery()));
 
         SearchRequest searchRequest = SearchRequest.of(s -> s
-                .index("callapilog")
+                .index(CALL_API_LOG_INDEX)
                 .query(boolQuery._toQuery())
                 .size(1000)
                 .source(sr -> sr.filter(f -> f

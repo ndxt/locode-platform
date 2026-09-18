@@ -33,6 +33,10 @@
         <commons-email.version>1.6.0</commons-email.version>
         <commons-lang3.version>3.18.0</commons-lang3.version>
         <elasticsearch.version>7.17.29</elasticsearch.version>
+        <!-- 覆盖 Spring Boot BOM 的 elasticsearch-client.version(8.18.8)：ES 服务端是 7.17.x，
+             且 core 按 7.17.29 编译（RangeQuery.Builder.field 等签名在 8.15+ 已移除），
+             传递依赖被 BOM 管理成 8.18.x 会导致运行时 NoSuchMethodError。 -->
+        <elasticsearch-client.version>7.17.29</elasticsearch-client.version>
         <aspectjweaver.version>1.9.24</aspectjweaver.version>
         <graaljs.version>25.0.1</graaljs.version>
         <jython.version>2.7.3</jython.version>
