@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## cloud-v0.1.36 - 2026-09-18
+
+- Version: 0.1.36
+- Previous tag: cloud-v0.1.35
+- Source commit: 5f32722084b2cd25a7d2d30619c7a77e4f12c71f
+
+### Notes
+
+- 发布聊天组件布局优化、紧凑附件交互和可视化配置更新。
+
+### Changes
+
+- 5f3272208 feat(agent): 优化聊天组件布局并完善可视化配置
+
 ## cloud-v0.1.35 - 2026-09-18
 
 - Version: 0.1.35
