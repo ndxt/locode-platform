@@ -1,0 +1,28 @@
+.locode-agent-chat {
+  min-width: 0;
+  max-width: 100%;
+}
+.locode-agent-chat .ant-bubble,
+.locode-agent-chat .ant-bubble-content-wrapper,
+.locode-agent-chat .ant-bubble-content,
+.locode-agent-chat .ant-sender,
+.locode-agent-chat .ant-sender-content,
+.locode-agent-chat .ant-sender-input {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.locode-agent-chat .ant-bubble-content {
+  overflow-wrap: anywhere;
+}
+.locode-agent-chat .ant-bubble-content pre,
+.locode-agent-chat .ant-bubble-content table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.locode-agent-chat .ant-bubble-content table {
+  display: block;
+}
+.locode-agent-chat .ant-bubble-content pre {
+  white-space: pre;
+}

@@ -20,7 +20,7 @@ only apply while `allowUpload` is enabled. Hidden setter values are retained.
 The sidebar currently represents the current conversation only. Below 600px it
 opens as a panel-local drawer; wider panels respect the collapse settings. Disabling
 the title does not remove close/sidebar controls. Input rows are clamped to 1–12,
-sidebar width to 120–360px, panel width to 280–3840px and height to 240–2160px before
+sidebar width to 120–360px, requested panel width to 1–3840px and height to 240–2160px before
 viewport constraints. Attachment limits are clamped to 1–100. Empty input hints
 follow the selected submit shortcut.
 
@@ -32,3 +32,5 @@ ignoring configured panel dimensions and the viewport height cap. Give the paren
 definite height (including a height assigned by flex/grid). Messages scroll inside
 the panel. The setter hides width/height while this option is active, retaining their
 values for when it is disabled. Floating mode ignores this option.
+
+Messages may include an optional epoch-millisecond `createdAt`. It renders above the bubble as a muted 11px timestamp with seconds (and a date for older days). Hosts retain the original time during streaming; welcome messages and legacy messages without a timestamp show none. Inline roots and content use `min-width: 0` so flex containers can shrink below the requested width.

@@ -34,6 +34,7 @@ export interface AgentBubbleToolSuccessEvent extends AgentRuntimeToolSuccess {
 }
 
 interface ChatMessage {
+  createdAt?: number;
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
@@ -250,8 +251,9 @@ export function AgentBubble({
   );
 
   const messageItems = messages.map(
-    (message): BubbleItemType => ({
+    (message): BubbleItemType & { createdAt?: number | undefined } => ({
       key: message.id,
+      createdAt: message.createdAt,
       role: message.role === 'user' ? 'user' : 'ai',
       content:
         message.role === 'user' ? (
@@ -308,6 +310,7 @@ function createMessage(role: ChatMessage['role'], content: string, loading = fal
   localMessageCounter += 1;
   return {
     id: `${role}-${localMessageCounter}`,
+    createdAt: Date.now(),
     role,
     content,
     loading,

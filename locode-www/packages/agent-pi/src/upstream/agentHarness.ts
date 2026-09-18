@@ -48,6 +48,7 @@ export class PiToolStreamError extends Error {
 }
 
 export interface PiAssistantTurn {
+  createdAt?: number;
   messageId: string;
   text: string;
   reasoning?: string;
@@ -59,7 +60,7 @@ export interface PiAssistantTurn {
 export type PiHarnessEvent =
   | Extract<ModelStreamEvent, { type: 'scheduler_status' }>
   | { type: 'message_start'; messageId: string }
-  | { type: 'text_delta'; messageId: string; text: string }
+  | { type: 'text_delta'; messageId: string; text: string; createdAt?: number }
   | {
       type: 'thinking_delta';
       messageId: string;
@@ -132,7 +133,12 @@ export class PiAgentHarness {
   }
 
   appendMessages(messages: RuntimeMessage[]): void {
-    this.messages.push(...cloneMessages(messages));
+    this.messages.push(
+      ...cloneMessages(messages).map((message) => ({
+        ...message,
+        createdAt: message.createdAt ?? Date.now(),
+      })),
+    );
   }
 
   abort(reason?: string): void {
@@ -183,6 +189,7 @@ export async function* streamAssistantTurn(
   request: PiHarnessTurnRequest,
 ): AsyncGenerator<PiHarnessEvent, PiAssistantTurn> {
   const accumulators = new ToolCallAccumulator();
+  const createdAt = Date.now();
   let messageId = `pi_assistant_${randomId()}`;
   let text = '';
   let reasoning = '';
@@ -218,7 +225,7 @@ export async function* streamAssistantTurn(
     }
     if (event.type === 'text_delta') {
       text += event.text;
-      yield { type: 'text_delta', messageId, text: event.text };
+      yield { type: 'text_delta', messageId, text: event.text, createdAt };
       continue;
     }
     if (event.type === 'thinking_delta') {
@@ -262,6 +269,7 @@ export async function* streamAssistantTurn(
         event.error,
         {
           messageId,
+          createdAt,
           text,
           reasoning: reasoning || undefined,
           toolCalls: [],
@@ -276,6 +284,7 @@ export async function* streamAssistantTurn(
   }
 
   const turn: PiAssistantTurn = {
+    createdAt,
     messageId,
     text,
     reasoning: reasoning || undefined,
@@ -312,6 +321,7 @@ function partialRuntimeMessage(error: PiPartialTurnError): RuntimeMessage {
   const partialResponseStatus = aborted ? 'aborted' : incomplete ? 'incomplete' : 'error';
   return {
     id: turn.messageId,
+    createdAt: turn.createdAt,
     engineId: 'pi',
     role: 'assistant',
     content: turn.text,

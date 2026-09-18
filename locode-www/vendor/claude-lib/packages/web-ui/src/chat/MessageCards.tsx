@@ -15,6 +15,7 @@ export const UserMessageCard = memo(function UserMessageCard({
 }) {
   return (
     <article className="chat-bubble-row user-bubble-row">
+      <MessageMeta createdAt={item.createdAt} />
       <div className="timeline-message user-message">
         <pre>{item.text}</pre>
         {item.attachments.length > 0 && (
@@ -24,7 +25,6 @@ export const UserMessageCard = memo(function UserMessageCard({
               .join(', ')}
           </div>
         )}
-        <MessageMeta createdAt={item.createdAt} />
       </div>
     </article>
   );
@@ -37,9 +37,9 @@ export const AssistantMessageCard = memo(function AssistantMessageCard({
 }) {
   return (
     <article className={item.streaming ? 'assistant-message streaming' : 'assistant-message'}>
+      <MessageMeta createdAt={item.createdAt} />
       <div className="assistant-bubble">
         <MarkdownMessage text={item.text} />
-        <MessageMeta createdAt={item.createdAt} />
       </div>
     </article>
   );

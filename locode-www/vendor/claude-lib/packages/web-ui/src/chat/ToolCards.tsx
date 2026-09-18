@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { CheckCircle2, FileCode2, Loader2, Search, TerminalSquare, XCircle } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
 import { summarizeFileRead, summarizeToolInput, summarizeToolResult } from './toolDisplay.js';
-import { StatusIcon, StatusPill, statusClass } from './timelineRenderUtils.js';
+import { MessageMeta, StatusIcon, StatusPill, statusClass } from './timelineRenderUtils.js';
 import type { CompactGroupItem } from './timelineBlocks.js';
 import type { FileReadTimelineItem, ToolTimelineItem } from './types.js';
 import { formatUnknown } from './format.js';
@@ -113,30 +113,33 @@ export const ToolGroupCard = memo(function ToolGroupCard({ items }: { items: Com
   );
   const errors = items.filter((item) => item.type === 'tool' && item.status === 'error').length;
   return (
-    <details className={`timeline-card tool-group-card ${errors > 0 ? 'error' : ''}`}>
-      <summary>
-        {running ? (
-          <Loader2 className="spin" size={15} />
-        ) : errors > 0 ? (
-          <XCircle size={15} />
-        ) : (
-          <CheckCircle2 size={15} />
-        )}
-        <span>{t('tools.workspaceOperations', { count: items.length })}</span>
-        {errors > 0 && (
-          <span className="status-pill error">{t('tools.errors', { count: errors })}</span>
-        )}
-      </summary>
-      <div className="tool-group-list">
-        {items.map((item) =>
-          item.type === 'file_read' ? (
-            <FileReadCard key={item.id} item={item} compact />
+    <div className="tool-group-timed">
+      <MessageMeta createdAt={items[0]?.createdAt ?? 0} />
+      <details className={`timeline-card tool-group-card ${errors > 0 ? 'error' : ''}`}>
+        <summary>
+          {running ? (
+            <Loader2 className="spin" size={15} />
+          ) : errors > 0 ? (
+            <XCircle size={15} />
           ) : (
-            <CompactToolRow key={item.id} item={item} />
-          ),
-        )}
-      </div>
-    </details>
+            <CheckCircle2 size={15} />
+          )}
+          <span>{t('tools.workspaceOperations', { count: items.length })}</span>
+          {errors > 0 && (
+            <span className="status-pill error">{t('tools.errors', { count: errors })}</span>
+          )}
+        </summary>
+        <div className="tool-group-list">
+          {items.map((item) =>
+            item.type === 'file_read' ? (
+              <FileReadCard key={item.id} item={item} compact />
+            ) : (
+              <CompactToolRow key={item.id} item={item} />
+            ),
+          )}
+        </div>
+      </details>
+    </div>
   );
 }, areCompactGroupItemsEqual);
 

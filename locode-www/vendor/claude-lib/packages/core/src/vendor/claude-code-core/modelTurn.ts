@@ -46,6 +46,7 @@ export type TurnWebSearch = {
 };
 
 export type TurnResult = {
+  createdAt: number;
   messageId: string;
   text: string;
   reasoning?: string;
@@ -73,6 +74,7 @@ export async function* runModelTurn(input: {
   persistTranscript(): Promise<void>;
 }): AsyncGenerator<AgentStreamEvent, TurnResult> {
   const { container, tools, messages, agentId, parentToolUseId, agentPrompt } = input;
+  const createdAt = Date.now();
   const memory = await container.memoryLoader?.loadSystemPromptBlock();
   const appState = container.appState.get();
   const system = buildSystemPrompt({
@@ -223,6 +225,7 @@ export async function* runModelTurn(input: {
           text += event.text;
           yield {
             type: 'assistant_text_delta',
+            createdAt,
             messageId,
             text: event.text,
             agentId,
@@ -393,6 +396,7 @@ export async function* runModelTurn(input: {
           const partialStatus = aborted ? 'aborted' : incomplete ? 'incomplete' : 'error';
           const partialMessage: RuntimeMessage = {
             id: messageId,
+            createdAt,
             role: 'assistant',
             content: text,
             toolCalls: [],
@@ -487,6 +491,7 @@ export async function* runModelTurn(input: {
   }
 
   return {
+    createdAt,
     messageId,
     text,
     reasoning,

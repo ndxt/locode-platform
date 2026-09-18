@@ -2431,7 +2431,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       attachmentsRef.current = [];
       setAttachments([]);
     }
-    setTimelineItems((current) => appendUserTimelineItem(current, text, inputAttachments));
+    const messageCreatedAt = Date.now();
+    setTimelineItems((current) => appendUserTimelineItem(current, text, inputAttachments, messageCreatedAt));
     setRunning(true);
     startRunTimer();
     stopRequestedRef.current = false;
@@ -2538,6 +2539,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         inputAttachments.length > 0
           ? {
               text: inputText,
+              createdAt: messageCreatedAt,
               attachments: inputAttachments,
               metadata: inputMetadata,
               trace,
@@ -2545,6 +2547,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
             }
           : {
               text: inputText,
+              createdAt: messageCreatedAt,
               metadata: inputMetadata,
               trace,
               ...(executionPolicy ? { executionPolicy } : {}),

@@ -576,6 +576,8 @@ export class PiAgentSession implements AgentSession {
 
       const normalized = await this.normalizeInput(input, trace);
       this.harness.replaceMessages(completeInterruptedPiToolGroups(this.harness.getMessages()));
+      if (typeof input !== 'string' && Number.isFinite(input.createdAt))
+        normalized.message.createdAt = input.createdAt;
       this.harness.appendMessages([normalized.message]);
       for (const skillName of preloadedSkillNames) {
         yield { type: 'skill_start', skill: skillName };
@@ -1466,6 +1468,7 @@ export class PiAgentSession implements AgentSession {
       await options.checkpoint?.('assistant');
       yield {
         type: 'assistant_message',
+        createdAt: assistantMessage.createdAt,
         messageId: completed.messageId,
         text: completed.text,
         content: assistantContent(completed),
@@ -3069,6 +3072,7 @@ function mapHarnessEvent(event: PiHarnessEvent, agentId?: string): AgentStreamEv
   if (event.type === 'text_delta') {
     return {
       type: 'assistant_text_delta',
+      createdAt: event.createdAt,
       messageId: event.messageId,
       text: event.text,
       agentId,
@@ -3093,6 +3097,7 @@ function assistantRuntimeMessage(
 ): RuntimeMessage {
   return {
     id: turn.messageId,
+    createdAt: turn.createdAt ?? Date.now(),
     engineId: 'pi',
     role: 'assistant',
     content: turn.text,

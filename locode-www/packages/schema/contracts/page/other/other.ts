@@ -379,7 +379,7 @@ export const agentBubbleContract: ComponentContract = {
       default: 420,
       allowExpression: true,
       setterGroup: 'display',
-      description: '聊天窗口宽度。',
+      description: '聊天窗口期望宽度；可随父容器缩小，不设置最小宽度。',
       dependsOn: {
         any: [
           { field: 'displayMode', op: 'ne', value: 'inline' },

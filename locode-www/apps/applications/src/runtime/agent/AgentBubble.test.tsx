@@ -209,7 +209,10 @@ describe('AgentBubble runtime component', () => {
 
     await waitFor(() => {
       expect(screen.getByText('第一段')).toBeInTheDocument();
+      expect(document.querySelectorAll('time')).toHaveLength(2);
     });
+
+    const initialTimes = Array.from(document.querySelectorAll('time'), time => time.getAttribute('datetime'));
 
     streamController?.enqueue(
       encoder.encode(
@@ -228,6 +231,7 @@ describe('AgentBubble runtime component', () => {
 
     await waitFor(() => {
       expect(screen.getByText('第二段')).toBeInTheDocument();
+      expect(Array.from(document.querySelectorAll('time'), time => time.getAttribute('datetime'))).toEqual(initialTimes);
     });
   });
 
