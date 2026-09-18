@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## cloud-v0.1.37 - 2026-09-18
+
+- Version: 0.1.37
+- Previous tag: cloud-v0.1.36
+- Source commit: bff4ca66aded9cd13afa73f0d21851e54ea69b0d
+
+### Notes
+
+- 修复数据库顶部批量同步与发布，保护未保存字段并优化结果展示；合并项目统计与接口调用统计修复
+
+### Changes
+
+- bff4ca66a fix(database-er): 修复顶部批量同步与发布并保护未保存编辑
+- e9e2d633f feat(stat): 新增 IDE 项目统计页面（插件形式）
+- 9f076d807 fix(dde): 修复 API 调用统计 ES 链路三层故障
+- b35a8d996 fix(preview): 过滤 dev 代理噪音日志并将 web-api 未就绪统一回 503
+
+
 ## cloud-v0.1.36 - 2026-09-18
 
 - Version: 0.1.36
