@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## cloud-v0.1.34 - 2026-09-18
+
+- Version: 0.1.34
+- Previous tag: cloud-v0.1.33
+- Source commit: 1f65b8d29ac1ca490b9a0a2d2344e157390efa76
+
+### Notes
+
+- 支持接口草稿与正式版本管理，统一页面和接口发布中心，优化批量发布按钮、类型筛选和失败详情。
+
+### Changes
+
+- 1f65b8d29 feat(publication): 支持接口发布并优化统一发布中心
+- a048aadbc fix(editor-ui): 调整 editor-ui.css 的 @import 顺序消除 postcss 告警
+- 0933c000d fix(workflow): 修复流程实例图首次加载与过期响应处理
+- 74e9b1102 feat(deploy): 支持后端镜像发布与 KubeSphere 滚动更新
+- aca1e5c83 fix(ui): 搜索文件与命令面板弹窗全窗口居中，定位引用遮罩层级调整为 110
+- 1fd0f3bf7 feat(files): 文件树右键菜单新增「定位引用」
+- 88908913f feat(editor-ui): 头部新增搜索文件功能（Ctrl+Shift+F / Ctrl+P）
+
+
 ## cloud-v0.1.33 - 2026-09-17
 
 - Version: 0.1.33
