@@ -22,6 +22,15 @@ publication. Validate bindings when supplied. Model publication is not execution
 5. For draft review use `ontology_validate` and `ontology_drift` within the current application/module. Their diagnostics are draft evidence, not a published contract. Never mark inferred items verified solely to clear warnings.
 6. When the user requests generation from a model, preserve that input throughout error recovery. If `modelBasis` review/hash/revisions or field mappings fail validation, reread the selected ontology file with `mcp__locode_file__read`, correct the evidence and retry. Do not remove `modelBasis` or `modelElementRef` to bypass the check, and do not substitute published scope discovery for reading the selected draft. Report missing or unapproved evidence as a blocker. Ordinary generation without a model remains available when the task does not require one.
 
+## Write large models incrementally
+
+When creating or updating an ontology document from a requirement document, do not emit the
+whole model in one huge Write/Edit call. Write the document skeleton (objects with identifiers
+and key fields) first, then add properties, actions, relations, and states through several
+targeted edits. Keep each tool call payload small: streamed JSON arguments of many thousands of
+characters are frequently corrupted before they reach the platform, and a corrupted call is
+rejected without executing.
+
 ## Compare against the agreed scope
 
 - Every required change needs a confirmed requirement/model rule, the affected artifact and property/node, and an observed mismatch. Separate verified gaps, checks still pending, and optional improvements.

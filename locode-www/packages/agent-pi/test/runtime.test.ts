@@ -506,6 +506,184 @@ test('Pi recovers once from malformed tool JSON before history or execution', as
   await runtime.dispose();
 });
 
+test('Pi directs an oversized malformed tool payload to split the work', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const oversizedPayload = `{"value":"${'x'.repeat(17_000)}`;
+  let executions = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (model.requests.length === 1) {
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'oversized-malformed' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'oversized-malformed-call',
+          name: 'Write',
+          inputDelta: oversizedPayload,
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    if (model.requests.length === 2) {
+      const recovery = request.messages.find(
+        (message) => message.metadata?.runtime === 'tool_input_recovery',
+      );
+      assert.ok(recovery);
+      assert.match(recovery.content, /split the work into several smaller tool calls/);
+      assert.match(recovery.content, new RegExp(`${oversizedPayload.length} characters`));
+      assert.equal(request.toolChoice, 'required');
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'oversized-corrected' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'oversized-corrected-call',
+          name: 'Write',
+          inputDelta: '{"value":"small"}',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'oversized-done' },
+      { type: 'text_delta', text: 'done' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    toolRegistry: recordToolRegistry(() => {
+      executions += 1;
+    }),
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(session.send('record oversized input'));
+
+  assert.equal(executions, 1);
+  assert.equal(model.requests.length, 3);
+  assert.equal(events.filter((event) => event.type === 'tool_use_start').length, 1);
+  await runtime.dispose();
+});
+
+test('Pi grants a second directed recovery after repeated malformed tool JSON', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  let executions = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    if (model.requests.length <= 2) {
+      const recoveryCount = request.messages.filter(
+        (message) => message.metadata?.runtime === 'tool_input_recovery',
+      ).length;
+      if (model.requests.length === 2) {
+        assert.equal(recoveryCount, 1);
+        assert.match(
+          request.messages.filter(
+            (message) => message.metadata?.runtime === 'tool_input_recovery',
+          )[0].content,
+          /Directed retry 1\/2/,
+        );
+      }
+      return browserStreamEvents([
+        { type: 'message_start', messageId: `repeat-malformed-${model.requests.length}` },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: `repeat-malformed-call-${model.requests.length}`,
+          name: 'Write',
+          inputDelta: '{"value":',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    if (model.requests.length === 3) {
+      const recoveryMessages = request.messages.filter(
+        (message) => message.metadata?.runtime === 'tool_input_recovery',
+      );
+      assert.equal(recoveryMessages.length, 2);
+      assert.match(recoveryMessages[1].content, /Directed retry 2\/2/);
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'repeat-corrected' },
+        {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: 'repeat-corrected-call',
+          name: 'Write',
+          inputDelta: '{"value":"accepted"}',
+        },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ]);
+    }
+    return browserStreamEvents([
+      { type: 'message_start', messageId: 'repeat-done' },
+      { type: 'text_delta', text: 'done' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]);
+  });
+  const runtime = await createPiAgentRuntime({
+    toolRegistry: recordToolRegistry(() => {
+      executions += 1;
+    }),
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(session.send('record repeated malformed input'));
+
+  assert.equal(executions, 1);
+  assert.equal(model.requests.length, 4);
+  assert.equal(events.filter((event) => event.type === 'tool_use_start').length, 1);
+  assert.equal(events.some((event) => event.type === 'runtime_error'), false);
+  await runtime.dispose();
+});
+
+test('Pi still stops after the second malformed recovery fails', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  let executions = 0;
+  const model = new ScriptedBrowserModel(async () =>
+    browserStreamEvents([
+      { type: 'message_start', messageId: `exhaust-malformed-${model.requests.length}` },
+      {
+        type: 'tool_use_delta',
+        index: 0,
+        toolUseId: `exhaust-malformed-call-${model.requests.length}`,
+        name: 'Write',
+        inputDelta: '{"value":',
+      },
+      { type: 'message_stop', stopReason: 'tool_calls' },
+    ]),
+  );
+  const runtime = await createPiAgentRuntime({
+    toolRegistry: recordToolRegistry(() => {
+      executions += 1;
+    }),
+    adapters: {
+      model,
+      workspace,
+      permissions: browserAutoPermission(),
+      storage: createMemoryStorageAdapter(),
+    },
+  });
+  const session = await runtime.createSession({ cwd: workspace.cwd() });
+  const events = await collectBrowserEvents(session.send('record always malformed'));
+  const runtimeError = events.find((event) => event.type === 'runtime_error');
+
+  assert.equal(executions, 0);
+  assert.equal(model.requests.length, 3);
+  assert.equal(
+    runtimeError?.type === 'runtime_error' ? runtimeError.code : undefined,
+    TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
+  );
+  await runtime.dispose();
+});
+
 test('Pi recovers once from an adapter-level malformed tool error', async () => {
   const workspace = createMemoryWorkspaceAdapter();
   let executions = 0;
