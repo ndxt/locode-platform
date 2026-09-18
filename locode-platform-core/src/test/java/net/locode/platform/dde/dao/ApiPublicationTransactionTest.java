@@ -9,6 +9,7 @@ import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.dde.service.ApiPublicationDigest;
 import net.locode.platform.dde.service.impl.OptApiInfoManagerImpl;
+import net.locode.platform.dde.service.impl.OptApiInfoCache;
 import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,6 +36,7 @@ class ApiPublicationTransactionTest {
     private OptApiDraftDao drafts;
     private OptApiInfoManager manager;
     private net.locode.platform.dde.engine.RouteMetadata routes;
+    private OptApiInfoCache apiCache;
     private CountDownLatch initialRead;
     private OptApiDraft original;
 
@@ -80,6 +82,8 @@ class ApiPublicationTransactionTest {
         ReflectionTestUtils.setField(implementation, "applicationDocumentManager", documents);
         routes = Mockito.mock(net.locode.platform.dde.engine.RouteMetadata.class);
         ReflectionTestUtils.setField(implementation, "routeMetadata", routes);
+        apiCache = Mockito.mock(OptApiInfoCache.class);
+        ReflectionTestUtils.setField(implementation, "optApiInfoCache", apiCache);
         DataSourceTransactionManager transactions = new DataSourceTransactionManager(dataSource);
         transaction = new TransactionTemplate(transactions);
         ProxyFactory proxy = new ProxyFactory(implementation);
@@ -111,7 +115,7 @@ class ApiPublicationTransactionTest {
             ExecutionException failure = Assertions.assertThrows(ExecutionException.class, () -> publisher.get(5, TimeUnit.SECONDS));
             Assertions.assertEquals(409, Assertions.assertInstanceOf(ObjectException.class, failure.getCause()).getExceptionCode());
             Assertions.assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM api_definition", Integer.class));
-            Mockito.verifyNoInteractions(routes);
+            Mockito.verifyNoInteractions(routes, apiCache);
         } finally {
             commitSave.countDown();
             executor.shutdownNow();
@@ -124,6 +128,6 @@ class ApiPublicationTransactionTest {
             .when(drafts).updateObject(Mockito.any(String[].class), Mockito.any(OptApiDraft.class));
         Assertions.assertThrows(IllegalStateException.class, () -> manager.publishOptApiDraft("api", "publisher", ApiPublicationDigest.digest(original)));
         Assertions.assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM api_definition", Integer.class));
-        Mockito.verifyNoInteractions(routes);
+        Mockito.verifyNoInteractions(routes, apiCache);
     }
 }

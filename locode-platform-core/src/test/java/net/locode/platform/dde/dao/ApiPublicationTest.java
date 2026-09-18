@@ -10,6 +10,7 @@ import net.locode.platform.dde.engine.RouteMetadata;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.ApiPublicationDigest;
+import net.locode.platform.dde.service.impl.OptApiInfoCache;
 import net.locode.platform.dde.service.impl.OptApiInfoManagerImpl;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +27,7 @@ class ApiPublicationTest {
     private OptApiInfoDao definitions;
     private ApplicationDocumentManager documents;
     private RouteMetadata routes;
+    private OptApiInfoCache apiCache;
     private OptApiInfoManagerImpl manager;
     private OptApiDraft draft;
 
@@ -35,11 +37,13 @@ class ApiPublicationTest {
         definitions = Mockito.mock(OptApiInfoDao.class);
         documents = Mockito.mock(ApplicationDocumentManager.class);
         routes = Mockito.mock(RouteMetadata.class);
+        apiCache = Mockito.mock(OptApiInfoCache.class);
         manager = new OptApiInfoManagerImpl();
         ReflectionTestUtils.setField(manager, "optApiDraftDao", drafts);
         ReflectionTestUtils.setField(manager, "optApiInfoDao", definitions);
         ReflectionTestUtils.setField(manager, "applicationDocumentManager", documents);
         ReflectionTestUtils.setField(manager, "routeMetadata", routes);
+        ReflectionTestUtils.setField(manager, "optApiInfoCache", apiCache);
         draft = new OptApiDraft();
         draft.setOptApiId("api"); draft.setOptName("出库查询");
         draft.setApplicationId("app"); draft.setTopUnit("tenant");
@@ -99,6 +103,29 @@ class ApiPublicationTest {
         Assertions.assertEquals("tenant", published.getTopUnit());
         Mockito.verify(definitions).updateObject(Mockito.eq(new String[]{"topUnit"}), Mockito.same(published));
         Mockito.verify(routes, Mockito.times(1)).rebuildMetadataTree("app");
+        Mockito.verify(apiCache, Mockito.times(2)).evict("api");
+    }
+
+    @Test
+    void metadataRepairRefreshesACachedFormalCopyWithoutChangingItsVersion() {
+        OptApiInfo stored = new OptApiInfo();
+        stored.copyFrom(draft);
+        stored.setOptApiId("api");
+        stored.setTopUnit(null);
+        stored.setPublishTime(new Date(1000));
+        Mockito.when(definitions.getObjectById("api"))
+                .thenAnswer(call -> JSON.parseObject(JSON.toJSONString(stored), OptApiInfo.class));
+        Mockito.when(definitions.getApiPublishTime("api")).thenReturn(stored.getPublishTime());
+        Mockito.doAnswer(call -> {
+            stored.setTopUnit(((OptApiInfo) call.getArgument(1)).getTopUnit());
+            return null;
+        }).when(definitions).updateObject(Mockito.eq(new String[]{"topUnit"}), Mockito.any(OptApiInfo.class));
+        OptApiInfoCache cache = new OptApiInfoCache(definitions);
+        ReflectionTestUtils.setField(manager, "optApiInfoCache", cache);
+        Assertions.assertNull(cache.get("api").getTopUnit());
+        manager.publishOptApiDraft("api", "publisher", ApiPublicationDigest.digest(draft));
+        Assertions.assertEquals("tenant", cache.get("api").getTopUnit());
+        Assertions.assertEquals(new Date(1000), cache.get("api").getPublishTime());
     }
 
     @Test
@@ -130,9 +157,10 @@ class ApiPublicationTest {
         TransactionSynchronizationManager.initSynchronization();
         try {
             manager.publishOptApiDraft("api", "publisher");
-            Mockito.verifyNoInteractions(routes);
+            Mockito.verifyNoInteractions(routes, apiCache);
             TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
             Mockito.verify(routes).rebuildMetadataTree("app");
+            Mockito.verify(apiCache).evict("api");
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
         }

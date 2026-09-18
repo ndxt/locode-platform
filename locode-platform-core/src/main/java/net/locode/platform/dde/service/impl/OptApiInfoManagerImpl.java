@@ -53,6 +53,9 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
     private RouteMetadata routeMetadata;
 
     @Autowired
+    private OptApiInfoCache optApiInfoCache;
+
+    @Autowired
     private ArtifactModuleResolver artifactModuleResolver;
 
     @Autowired
@@ -194,6 +197,7 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
             if (!Objects.equals(existingInfo.getTopUnit(), apiDraft.getTopUnit())) {
                 existingInfo.setTopUnit(apiDraft.getTopUnit());
                 optApiInfoDao.updateObject(new String[]{"topUnit"}, existingInfo);
+                refreshPublicationCaches(optApiId, applicationId, false);
             }
             return existingInfo;
         }
@@ -227,18 +231,27 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         }
         apiDraft.setPublishTime(now);
         optApiDraftDao.updateObject(new String[]{"publishTime"}, apiDraft);
-        // Invalidate only after commit, otherwise concurrent requests can cache the old route again.
+        refreshPublicationCaches(optApiId, applicationId, true);
+        return apiInfo;
+    }
+
+    private void refreshPublicationCaches(String optApiId, String applicationId, boolean refreshRoutes) {
+        // Metadata repairs keep publishTime; explicit eviction also covers coarse DB timestamps.
+        Runnable refresh = () -> {
+            optApiInfoCache.evict(optApiId);
+            if (refreshRoutes) routeMetadata.rebuildMetadataTree(applicationId);
+        };
+        // Invalidate only after commit, otherwise concurrent requests can cache the old version again.
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    routeMetadata.rebuildMetadataTree(applicationId);
+                    refresh.run();
                 }
             });
         } else {
-            routeMetadata.rebuildMetadataTree(applicationId);
+            refresh.run();
         }
-        return apiInfo;
     }
 
     @Override
