@@ -9,6 +9,7 @@ interface InternalTreeNode {
   fileType?: string | undefined;
   path: string;
   updatedAt: number;
+  apiTaskType?: string | undefined;
   hasSwaggerDoc?: boolean | undefined;
   syncStatus?: FSNodeMetadata['syncStatus'];
   localRevision?: number | undefined;
@@ -36,6 +37,7 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
       path: meta.path,
       updatedAt: meta.updatedAt,
       fileType: meta.fileType,
+      apiTaskType: meta.apiTaskType,
       hasSwaggerDoc: meta.hasSwaggerDoc,
       syncStatus: meta.syncStatus,
       localRevision: meta.localRevision,
@@ -91,6 +93,7 @@ export function buildFSTree(nodes: FSNodeMetadata[]): FSTreeNode[] {
       path: node.path,
       updatedAt: node.updatedAt,
     };
+    if (node.apiTaskType) result.apiTaskType = node.apiTaskType;
     if (node.remoteId) result.remoteId = node.remoteId;
     if (node.fileType) {
       result.fileType = node.fileType as FSTreeNode['fileType'];

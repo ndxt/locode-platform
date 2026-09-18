@@ -512,6 +512,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
                     id: `unopened-${index}`,
                     type: 'file',
                     fileType: index % 2 ? 'api' : 'page',
+                    ...(index % 2 ? { apiTaskType: 'T' } : {}),
                     name: `未打开文件-${index}`,
                     parentId: null,
                     remoteId: `draft-unopened-${index}`,
@@ -569,6 +570,9 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
 
       const snapshot = await adapter.getSnapshot('project-v2');
       expect(snapshot.nodes).toHaveLength(count);
+      if (count > 2) {
+        expect(snapshot.nodes.find((node) => node.id === 'unopened-1')?.apiTaskType).toBe('T');
+      }
 
       expect(snapshot.nodes).toEqual(
         expect.arrayContaining([

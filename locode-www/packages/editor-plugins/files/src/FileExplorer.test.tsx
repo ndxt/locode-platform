@@ -272,6 +272,36 @@ describe('FileExplorer', () => {
     expect(getNodeRow(nodeId).getAttribute('data-selected')).toBe(selected ? 'true' : null);
   }
 
+  it('distinguishes API methods and task triggers in equal-width icon slots', () => {
+    const codes = ['G', 'P', 'U', 'D', 'T', 'S', 'M', 'unknown'];
+    renderExplorer({
+      tree: codes.map((code) => ({
+        id: code,
+        name: `API ${code}`,
+        type: 'file',
+        fileType: 'api',
+        apiTaskType: code,
+        path: `/${code}.api.json`,
+      })),
+    });
+    for (const label of [
+      'GET',
+      'POST',
+      'PUT',
+      'DELETE',
+      '定时任务',
+      '子模块任务',
+      '消息触发任务',
+      '接口（类型未知）',
+    ]) {
+      const badge = screen.getByRole('img', { name: label });
+      expect(badge.getAttribute('title')).toBe(label);
+      expect(badge.style.width).toBe('32px');
+      expect(badge.style.height).toBe('18px');
+      expect(badge.querySelector('svg.lucide-plug')).not.toBeNull();
+    }
+  });
+
   function renderExplorer(overrides: Partial<React.ComponentProps<typeof FileExplorer>> = {}) {
     const onOpenFile = vi.fn();
     const onCreateFile = vi.fn();
@@ -1600,9 +1630,12 @@ describe('FileExplorer', () => {
 
   it('定位引用扫描中显示加载态，无引用时显示空态', async () => {
     let resolveScan!: (report: unknown) => void;
-    const onLocateReferences = vi
-      .fn()
-      .mockImplementation(() => new Promise((res) => { resolveScan = res; }));
+    const onLocateReferences = vi.fn().mockImplementation(
+      () =>
+        new Promise((res) => {
+          resolveScan = res;
+        }),
+    );
     renderExplorer({
       activeFileId: undefined,
       initialExpandedIds: ['dir-1'],

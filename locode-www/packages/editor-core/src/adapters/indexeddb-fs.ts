@@ -506,7 +506,7 @@ export class IndexedDBFileSystemAdapter
 
   private async projectDerivedMetadata(db: IDBDatabase): Promise<void> {
     for (const source of [OUTBOX_STORE, CONFLICT_STORE, 'fs_nodes']) {
-      const key = `derived-metadata:v1:${source}`;
+      const key = `derived-metadata:${source === 'fs_nodes' ? 'v2' : 'v1'}:${source}`;
       let done = false;
       while (!done) {
         await tx<void>(
@@ -559,7 +559,9 @@ export class IndexedDBFileSystemAdapter
                       transaction
                         .objectStore(CONFLICT_METADATA_STORE)
                         .put(conflictMetadata(cursor.value));
-                    else if ((cursor.value as FSNodeMetadata).fileType === 'db') {
+                    else if (
+                      ['db', 'api'].includes((cursor.value as FSNodeMetadata).fileType ?? '')
+                    ) {
                       const row = await getByKey<{ content: FileContent }>(
                         transaction.objectStore('fs_content'),
                         cursor.primaryKey,
@@ -567,7 +569,7 @@ export class IndexedDBFileSystemAdapter
                       if (row)
                         cursor.update({
                           ...cursor.value,
-                          ...databaseDisplayName('db', row.content),
+                          ...contentDerivedMetadata(cursor.value.fileType, row.content),
                         });
                     }
                     meta.put({ key, value: { lastKey: cursor.primaryKey }, updatedAt: Date.now() });
@@ -821,10 +823,11 @@ export class IndexedDBFileSystemAdapter
                 const row = entry.value as { fileId: string; content: FileContent };
                 const request = transaction.objectStore('fs_nodes').get(row.fileId);
                 request.onsuccess = () => {
-                  if (request.result?.fileType === 'db')
-                    transaction
-                      .objectStore('fs_nodes')
-                      .put({ ...request.result, ...databaseDisplayName('db', row.content) });
+                  if (['db', 'api'].includes(request.result?.fileType ?? ''))
+                    transaction.objectStore('fs_nodes').put({
+                      ...request.result,
+                      ...contentDerivedMetadata(request.result.fileType, row.content),
+                    });
                 };
               }
             }
@@ -907,7 +910,7 @@ export class IndexedDBFileSystemAdapter
         transaction.abort();
         return;
       }
-      Object.assign(node, databaseDisplayName(fileType, content));
+      Object.assign(node, contentDerivedMetadata(fileType, content));
       nodeStore.put(node);
       transaction.objectStore('fs_content').put({
         fileId: nodeId,
@@ -1438,7 +1441,7 @@ export class IndexedDBFileSystemAdapter
         const sourceContent = source ? contentByFileId.get(source.id) : undefined;
         const copiedContent = normalizeCopiedFileContent(sourceContent, copiedNode);
         if (copiedContent !== undefined) {
-          Object.assign(copiedNode, databaseDisplayName(copiedNode.fileType, copiedContent));
+          Object.assign(copiedNode, contentDerivedMetadata(copiedNode.fileType, copiedContent));
           nodeStore.put(copiedNode);
           contentStore.put({
             fileId: copiedNode.id,
@@ -1642,7 +1645,7 @@ export class IndexedDBFileSystemAdapter
         updatedAt: Math.max(currentNode.updatedAt, now),
         size: JSON.stringify(content).length,
       };
-      Object.assign(updatedNode, databaseDisplayName(updatedNode.fileType, content));
+      Object.assign(updatedNode, contentDerivedMetadata(updatedNode.fileType, content));
       nodeStore.put(updatedNode);
       contentStore.put({ fileId, content, updatedAt: now });
       searchStore.put({ fileId, text: searchableText(content), updatedAt: now });
@@ -2309,7 +2312,7 @@ export class IndexedDBFileSystemAdapter
         updatedAt: now,
         size,
       };
-      Object.assign(updatedNode, databaseDisplayName(updatedNode.fileType, content));
+      Object.assign(updatedNode, contentDerivedMetadata(updatedNode.fileType, content));
       nodeStore.put(updatedNode);
       contentStore.put({ fileId, content, updatedAt: now });
       searchStore.put({ fileId, text: searchableText(content), updatedAt: now });
@@ -2462,7 +2465,7 @@ export class IndexedDBFileSystemAdapter
         // Copy file content if exists
         const content = contentMap.get(node.id);
         if (content) {
-          Object.assign(newNode, databaseDisplayName(newNode.fileType, content));
+          Object.assign(newNode, contentDerivedMetadata(newNode.fileType, content));
           nodeStore.put(newNode);
           contentStore.put({ fileId: newId, content });
         }
@@ -2480,10 +2483,18 @@ function normalizeRequestedNodeId(id: string | undefined): string | undefined {
   return normalized ? normalized : undefined;
 }
 
-function databaseDisplayName(
+function contentDerivedMetadata(
   fileType: FileType | undefined,
   content: FileContent,
-): { displayName?: string | undefined } {
+): Pick<FSNodeMetadata, 'displayName' | 'apiTaskType'> {
+  if (fileType === 'api') {
+    const record = isPlainRecord(content) ? content : {};
+    const meta = isPlainRecord(record.meta) ? record.meta : {};
+    const taskType = meta.taskType ?? record.taskType;
+    return {
+      apiTaskType: typeof taskType === 'string' ? taskType.trim().toUpperCase() : undefined,
+    };
+  }
   if (fileType !== 'db') return {};
   const record =
     typeof content === 'object' && content !== null ? (content as Record<string, unknown>) : {};

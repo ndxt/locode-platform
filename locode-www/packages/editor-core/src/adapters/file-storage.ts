@@ -68,6 +68,8 @@ export interface FSNodeMetadata {
   updatedAt: number;
   size?: number | undefined;
   sortOrder?: number | undefined;
+  /** Gateway trigger code: G/P/U/D (HTTP), T (timer), M (message), S (submodule). */
+  apiTaskType?: string | undefined;
   hasSwaggerDoc?: boolean | undefined;
   syncStatus?: WorkspaceFileSyncStatus | undefined;
   localRevision?: number | undefined;
@@ -87,6 +89,8 @@ export interface FSTreeNode {
   docType?: string | undefined;
   path: string;
   updatedAt?: number | undefined;
+  /** Gateway trigger code: G/P/U/D (HTTP), T (timer), M (message), S (submodule). */
+  apiTaskType?: string | undefined;
   hasSwaggerDoc?: boolean | undefined;
   syncStatus?: WorkspaceFileSyncStatus | undefined;
   localRevision?: number | undefined;

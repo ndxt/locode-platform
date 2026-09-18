@@ -56,6 +56,7 @@ import {
   type ReferencesDialogState,
 } from './ReferencesDialog';
 import './i18n';
+import { ApiTaskTypeBadge } from './ApiTaskTypeBadge';
 
 export type FileExplorerOpenTrigger = 'singleClick' | 'doubleClick' | 'manual';
 export type FileExplorerTreeLoadState = 'loading' | 'ready' | 'error';
@@ -1605,7 +1606,9 @@ function TreeNodeItem({
           <span className="w-[16px] shrink-0" />
         )}
 
-        {Icon ? (
+        {!isDir && node.fileType === 'api' ? (
+          <ApiTaskTypeBadge taskType={node.apiTaskType} />
+        ) : Icon ? (
           <Icon
             size={isRecycleRoot ? 18 : 16}
             className={

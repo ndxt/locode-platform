@@ -131,6 +131,7 @@ export function fsNodeToWorkspaceManifestNode(
     parentId: node.parentId,
     ...(node.fileType ? { fileType: node.fileType } : {}),
     ...(node.docType ? { docType: node.docType } : {}),
+    ...(node.fileType === 'api' && node.apiTaskType ? { apiTaskType: node.apiTaskType } : {}),
     ...(node.sortOrder !== undefined ? { sortOrder: node.sortOrder } : {}),
     createdAt: node.createdAt,
     updatedAt: node.updatedAt,

@@ -165,6 +165,7 @@ interface SharedFileTreeDirectoryNode {
   updatedAt: number;
 }
 interface SharedFileTreeFileNode {
+  apiTaskType?: string | undefined;
   id: string;
   type: 'file';
   fileType: SharedFileTreeFileType;
@@ -816,6 +817,9 @@ function normalizeSharedFileTreeManifest(
             type: 'file',
             fileType,
             ...(docType ? { docType } : {}),
+            ...(fileType === 'api'
+              ? { apiTaskType: firstString(item, ['apiTaskType', 'taskType']) }
+              : {}),
             name,
             parentId,
             ...(sortOrder !== undefined ? { sortOrder } : {}),
@@ -977,7 +981,11 @@ function sharedManifestNodeToDiffItem(
     source: reason === 'metadataDifferent' ? 'both' : 'manifest',
     reason,
     ...(node.type === 'file'
-      ? { fileType: node.fileType, ...(node.docType ? { docType: node.docType } : {}) }
+      ? {
+          fileType: node.fileType,
+          ...(node.docType ? { docType: node.docType } : {}),
+          ...(node.fileType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
+        }
       : {}),
     parentId: node.parentId,
     ...(detail ? { detail } : {}),
@@ -1474,7 +1482,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
     if (
       storedMode === 'v2' &&
-      cacheVersion === 2 &&
+      cacheVersion === 3 &&
       storedRevision !== undefined &&
       (await this.bootstrapWorkspaceSyncFromChanges(projectId, outbox))
     ) {
@@ -1576,7 +1584,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       projectId,
       'workspace-sync:cache-version',
     );
-    const firstV2Bootstrap = cacheVersion !== 2;
+    const firstV2Bootstrap = cacheVersion !== 2 && cacheVersion !== 3;
     const migratedFileIds = await this.quarantineManifestExternalLocalFiles(projectId, manifest);
     if (migratedFileIds.length > 0) {
       const migratedLinks = new Map(
@@ -1620,7 +1628,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         name: node.name,
         type: node.type,
         ...(node.type === 'file'
-          ? { fileType: node.fileType, ...(node.docType ? { docType: node.docType } : {}) }
+          ? {
+              fileType: node.fileType,
+              ...(node.docType ? { docType: node.docType } : {}),
+              ...(node.fileType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
+            }
           : {}),
         parentId: node.parentId,
         path: pathById.get(node.id)!,
@@ -1736,7 +1748,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       }),
       persistence.putWorkspaceMeta(projectId, {
         key: 'workspace-sync:cache-version',
-        value: 2,
+        value: 3,
         updatedAt: Date.now(),
       }),
     ]);
@@ -2244,7 +2256,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             name: node.name,
             type: node.type,
             ...(node.type === 'file'
-              ? { fileType: node.fileType, ...(node.docType ? { docType: node.docType } : {}) }
+              ? {
+                  fileType: node.fileType,
+                  ...(node.docType ? { docType: node.docType } : {}),
+                  ...(node.fileType === 'api' ? { apiTaskType: node.apiTaskType } : {}),
+                }
               : {}),
             parentId: node.parentId,
             path: pathById.get(node.id)!,

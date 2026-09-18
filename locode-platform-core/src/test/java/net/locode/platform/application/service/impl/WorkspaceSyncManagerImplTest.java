@@ -61,6 +61,26 @@ class WorkspaceSyncManagerImplTest {
     }
 
     @Test
+    void snapshotIncludesApiTaskTypesWithoutLoadingApiContents() {
+        net.locode.platform.dde.dao.OptApiDraftDao apiDrafts = Mockito.mock(net.locode.platform.dde.dao.OptApiDraftDao.class);
+        ReflectionTestUtils.setField(manager, "optApiDraftDao", apiDrafts);
+        JSONObject source = JSONObject.of("fileTree", JSONObject.of("nodes", List.of(
+                JSONObject.of("id", "local-api", "remoteId", "remote-api", "type", "file", "fileType", "api"),
+                JSONObject.of("id", "unknown", "type", "file", "fileType", "api"))));
+        Mockito.when(documents.getDocumentJson("app", null, "workspace", null)).thenReturn(source);
+        net.locode.platform.dde.po.OptApiDraft draft = new net.locode.platform.dde.po.OptApiDraft();
+        draft.setOptApiId("remote-api");
+        draft.setTaskType("T");
+        Mockito.when(apiDrafts.listTaskTypesByApplicationId("app")).thenReturn(List.of(draft));
+        var nodes = manager.getSnapshot("app").getJSONObject("fileTree").getJSONArray("nodes");
+        Assertions.assertEquals("T", nodes.getJSONObject(0).getString("apiTaskType"));
+        Assertions.assertFalse(nodes.getJSONObject(1).containsKey("apiTaskType"));
+        Assertions.assertFalse(source.getJSONObject("fileTree").getJSONArray("nodes").getJSONObject(0).containsKey("apiTaskType"));
+        Mockito.verify(apiDrafts).listTaskTypesByApplicationId("app");
+        Mockito.verifyNoMoreInteractions(apiDrafts);
+    }
+
+    @Test
     void serverDocumentWritesKeepDirectoryAndRecycleStateTogether() {
         java.util.Map<String, ApplicationDocument> stored = new java.util.HashMap<>();
         Mockito.when(documents.getDocumentById(Mockito.anyString())).thenAnswer(call -> stored.get(call.getArgument(0)));

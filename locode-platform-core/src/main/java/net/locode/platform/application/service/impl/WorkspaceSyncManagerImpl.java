@@ -15,6 +15,7 @@ import net.locode.platform.application.service.ArtifactModuleResolver;
 import net.locode.platform.application.service.WorkspaceSyncManager;
 import net.locode.platform.application.utils.WorkspaceFilePaths;
 import net.locode.platform.dde.po.OptApiDraft;
+import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.service.OptApiInfoManager;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.page.po.PageDraft;
@@ -52,6 +53,9 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
 
     @Autowired
     private OptApiInfoManager optApiInfoManager;
+
+    @Autowired
+    private OptApiDraftDao optApiDraftDao;
 
     @Autowired
     private FlowDefine flowDefine;
@@ -500,7 +504,25 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         response.put("mode", workspaceSync.getString("mode"));
         response.put("revision", workspaceSync.getString("revision"));
         response.put("minRetainedRevision", workspaceSync.getString("minRetainedRevision"));
-        response.put("fileTree", normalizeManifest(workspaceDoc.get("fileTree"), applicationId));
+        JSONObject manifest = deepCopy(normalizeManifest(workspaceDoc.get("fileTree"), applicationId));
+        JSONArray nodes = array(manifest.get("nodes"));
+        if (nodes.stream().anyMatch(value -> "api".equals(object(value).getString("fileType")))) {
+            Map<String, String> taskTypes = new HashMap<>();
+            for (OptApiDraft draft : optApiDraftDao.listTaskTypesByApplicationId(applicationId)) {
+                if (StringUtils.isNotBlank(draft.getTaskType())) {
+                    taskTypes.put(draft.getOptApiId(), draft.getTaskType());
+                }
+            }
+            for (int index = 0; index < nodes.size(); index++) {
+                JSONObject node = nodes.getJSONObject(index);
+                if (!"api".equals(node.getString("fileType"))) continue;
+                String remoteId = StringUtils.defaultIfBlank(node.getString("remoteId"), node.getString("id"));
+                String taskType = taskTypes.get(remoteId);
+                if (taskType != null) node.put("apiTaskType", taskType);
+            }
+        }
+        manifest.put("nodes", nodes);
+        response.put("fileTree", manifest);
         JSONObject publicWorkspaceSync = new JSONObject();
         publicWorkspaceSync.put("protocolVersion", workspaceSync.getIntValue("protocolVersion"));
         publicWorkspaceSync.put("mode", workspaceSync.getString("mode"));
@@ -834,6 +856,9 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                 optApiInfoManager.createOptApiDraft(draft);
             } else {
                 optApiInfoManager.updateOptApiDraft(draft);
+            }
+            if (operation.getNode() != null && StringUtils.isNotBlank(draft.getTaskType())) {
+                operation.getNode().put("apiTaskType", draft.getTaskType());
             }
             if (Boolean.TRUE.equals(operation.getPublish())) {
                 optApiInfoManager.publishOptApiDraft(remoteId, currentUser.getUserCode());

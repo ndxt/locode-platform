@@ -1,5 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange, IDBRequest, IDBObjectStore } from 'fake-indexeddb';
+import { buildFSTree } from './fs-tree-utils';
 import { IndexedDBFileSystemAdapter } from './indexeddb-fs';
 
 async function seed(count: number) {
@@ -26,49 +27,56 @@ async function seed(count: number) {
     ['fs_nodes', 'fs_content', 'fs_outbox', 'fs_conflicts'],
     'readwrite',
   );
-  transaction
-    .objectStore('fs_nodes')
-    .put({
-      id: 'db',
-      name: 'resource',
-      type: 'file',
-      fileType: 'db',
-      parentId: null,
-      path: '/resource.db.json',
-      createdAt: 1,
-      updatedAt: 1,
-    });
+  transaction.objectStore('fs_nodes').put({
+    id: 'db',
+    name: 'resource',
+    type: 'file',
+    fileType: 'db',
+    parentId: null,
+    path: '/resource.db.json',
+    createdAt: 1,
+    updatedAt: 1,
+  });
   transaction
     .objectStore('fs_content')
     .put({ fileId: 'db', content: { name: '展示名称', data: 'x'.repeat(65536) } });
-  for (let i = 0; i < count; i++)
-    transaction
-      .objectStore('fs_outbox')
-      .put({
-        id: `op-${String(i).padStart(4, '0')}`,
-        projectId: 'metadata',
-        transactionId: String(i),
-        aggregateIds: ['db'],
-        localRevisions: { db: 1 },
-        state: 'pending',
-        attempts: 0,
-        nextAttemptAt: 0,
-        createdAt: i,
-        updatedAt: i,
-        payload: { text: 'x'.repeat(65536) },
-      });
+  transaction.objectStore('fs_nodes').put({
+    id: 'legacy-api',
+    name: 'Legacy API',
+    type: 'file',
+    fileType: 'api',
+    parentId: null,
+    path: '/legacy.api.json',
+    createdAt: 1,
+    updatedAt: 1,
+  });
   transaction
-    .objectStore('fs_conflicts')
-    .put({
-      id: 'conflict',
+    .objectStore('fs_content')
+    .put({ fileId: 'legacy-api', content: { meta: { taskType: 'M' } } });
+  for (let i = 0; i < count; i++)
+    transaction.objectStore('fs_outbox').put({
+      id: `op-${String(i).padStart(4, '0')}`,
       projectId: 'metadata',
-      fileId: 'db',
-      operationId: 'op-0000',
-      reason: 'conflict',
-      createdAt: 0,
-      local: { text: 'x'.repeat(65536) },
-      remote: { text: 'y'.repeat(65536) },
+      transactionId: String(i),
+      aggregateIds: ['db'],
+      localRevisions: { db: 1 },
+      state: 'pending',
+      attempts: 0,
+      nextAttemptAt: 0,
+      createdAt: i,
+      updatedAt: i,
+      payload: { text: 'x'.repeat(65536) },
     });
+  transaction.objectStore('fs_conflicts').put({
+    id: 'conflict',
+    projectId: 'metadata',
+    fileId: 'db',
+    operationId: 'op-0000',
+    reason: 'conflict',
+    createdAt: 0,
+    local: { text: 'x'.repeat(65536) },
+    remote: { text: 'y'.repeat(65536) },
+  });
   await new Promise<void>((resolve, reject) => {
     transaction.oncomplete = () => resolve();
     transaction.onabort = () => reject(transaction.error);
@@ -86,6 +94,21 @@ describe('derived workspace metadata', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
+  it('projects API trigger metadata on create and save without retaining stale types', async () => {
+    const adapter = new IndexedDBFileSystemAdapter();
+    const node = await adapter.createFile('api-types', null, '接口', 'api', {
+      meta: { taskType: 'G' },
+    });
+    expect(buildFSTree(await adapter.listTree('api-types'))[0]?.apiTaskType).toBe('G');
+    await adapter.writeFile('api-types', node.id, { meta: { taskType: 'T' } });
+    expect((await adapter.getNode('api-types', node.id))?.apiTaskType).toBe('T');
+    await adapter.writeFile('api-types', node.id, { meta: { taskType: 'S' } });
+    expect(buildFSTree(await adapter.listTree('api-types'))[0]?.apiTaskType).toBe('S');
+    await adapter.writeFile('api-types', node.id, {});
+    expect((await adapter.getNode('api-types', node.id))?.apiTaskType).toBeUndefined();
+    adapter.dispose();
+  });
+
   it.each([100, 1000])(
     'migrates %i records without bulk payload reads and maintains mirrors',
     async (count) => {
@@ -107,6 +130,7 @@ describe('derived workspace metadata', () => {
       expect(conflicts[0]).not.toHaveProperty('local');
       expect(conflicts[0]).not.toHaveProperty('remote');
       expect((await adapter.getNode('metadata', 'db'))?.displayName).toBe('展示名称');
+      expect((await adapter.getNode('metadata', 'legacy-api'))?.apiTaskType).toBe('M');
       const row = (await adapter.getOutboxRecord('metadata', 'op-0000'))!;
       await adapter.putOutboxRecord('metadata', { ...row, state: 'failed' });
       expect((await adapter.listOutboxMetadata('metadata'))[0]?.state).toBe('failed');

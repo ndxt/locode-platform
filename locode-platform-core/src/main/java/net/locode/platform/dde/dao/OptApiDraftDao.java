@@ -38,6 +38,13 @@ public class OptApiDraftDao extends BaseDaoImpl<OptApiDraft, String> {
         return rows == null ? new JSONArray() : rows;
     }
 
+    /** 文件树仅需触发类型，避免加载所有接口的流程正文。 */
+    public List<OptApiDraft> listTaskTypesByApplicationId(String applicationId) {
+        return listObjectsBySql(
+                "select OPT_API_ID, TASK_TYPE from F_OPT_API_DRAFT where APPLICATION_ID = ? and coalesce(IS_DELETED, 'F') = 'F'",
+                new Object[]{applicationId});
+    }
+
     public String getApiIdByUrl(String appId, String taskType, String routeUrl) {
         String packetId = StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
                 "select a.OPT_API_ID " +

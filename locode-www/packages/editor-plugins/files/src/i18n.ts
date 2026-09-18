@@ -2,6 +2,7 @@ import { registerTranslationNamespace } from '@shenbi/i18n';
 
 export const filesLocaleResources = {
   'zh-CN': {
+    apiTaskType: { T: '定时任务', S: '子模块任务', M: '消息触发任务', unknown: '接口（类型未知）' },
     title: '文件',
     pluginName: '文件插件',
     empty: '暂无文件，点击上方按钮创建',
@@ -154,6 +155,12 @@ export const filesLocaleResources = {
     },
   },
   'en-US': {
+    apiTaskType: {
+      T: 'Scheduled task',
+      S: 'Submodule task',
+      M: 'Message-triggered task',
+      unknown: 'API (unknown type)',
+    },
     title: 'Files',
     pluginName: 'Files Plugin',
     empty: 'No files. Click the button above to create one.',

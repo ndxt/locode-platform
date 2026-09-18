@@ -57,3 +57,5 @@ Files 插件不直接操作宿主私有状态，统一通过命令执行器工�
 在线创建模型时，宿主通过 primary panel 的 `SidebarTabRenderContext` 传入公共 `PluginBackendService`。Files 仅在打开模型创建框后读取当前应用的 `/app/module/list/{applicationId}`，按名称选择模块；存在 `applicationId_common` 时默认选中，没有通用模块时须明确选择。加载失败时阻止创建并提供重试，不降级为默认模块。应用切换会取消未完成的创建，已取消请求的响应不再使用。
 
 顶部新建文件使用根目录，目录右键新建使用该目录；所选模块只进入初始正文 `scope.moduleId`。创建、保存、权限检查仍由 workspace 和现有后台负责。没有后台服务的离线宿主保留手填模块 ID，在线错误不会触发离线路径。
+
+接口文件图标使用固定 32×18px 的组合图标：统一保留接口插头主图标，右下角显示 GET/POST/PUT/DEL 或 T/S/M 对应的时钟、积木、消息角标，悬停展示完整类型说明（DEL 对应 DELETE）。类型来自 `FSTreeNode.apiTaskType`；缺失或未知时显示普通接口图标，不推断为 GET。
