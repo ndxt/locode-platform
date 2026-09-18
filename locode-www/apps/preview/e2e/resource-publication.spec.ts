@@ -105,11 +105,16 @@ async function backend(page: Page) {
 
 test('save, preview, publish, update draft, and republish retain separate formal content', async ({
   page,
-}) => {
+}, testInfo) => {
   const server = await backend(page);
   const toolbar = page.getByTestId('page-toolbar');
   await expect(toolbar.getByText('未发布', { exact: true })).toBeVisible();
   await expect(toolbar.getByRole('button', { name: '查看正式版' })).toBeDisabled();
+  await toolbar.getByRole('button', { name: '保存草稿' }).hover();
+  await page.screenshot({
+    path: testInfo.outputPath('publication-toolbar-icons.png'),
+    fullPage: true,
+  });
   await page.getByRole('textbox', { name: '页面内容' }).fill('第一版');
   await toolbar.getByRole('button', { name: '草稿预览' }).click();
   await expect(page.getByTestId('preview-id')).toHaveText('remote-pc');

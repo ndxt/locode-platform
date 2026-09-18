@@ -1,24 +1,33 @@
-.publication-entry.ant-btn {
-  gap: 6px;
-  padding-inline: 9px;
-  border-color: var(--color-border, #e2e8f0);
-  box-shadow: none;
+.publication-entry {
+  position: relative;
+  overflow: visible;
 }
 .publication-entry-count {
-  min-width: 18px;
-  padding: 0 5px;
-  border-radius: 5px;
-  color: #3159d8;
-  background: #eef2ff;
-  font-size: 11px;
-  line-height: 18px;
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  min-width: 14px;
+  padding: 0 4px;
+  border-radius: 7px;
+  color: #fff;
+  background: var(--color-primary, #3159d8);
+  box-shadow: 0 0 0 2px var(--color-bg-sidebar, #fff);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 14px;
   font-variant-numeric: tabular-nums;
+  pointer-events: none;
 }
 .publication-unknown-dot {
-  width: 5px;
-  height: 5px;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: #d97706;
+  box-shadow: 0 0 0 2px var(--color-bg-sidebar, #fff);
+  pointer-events: none;
 }
 .publication-title {
   display: flex;

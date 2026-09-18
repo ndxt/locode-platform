@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { Button, ConfigProvider, Input, Space } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import 'antd/dist/reset.css';
+import '../../../packages/editor-ui/src/styles/editor-ui.css';
 import {
   ResourcePublicationBadge,
   ResourcePublicationPanel,
@@ -188,6 +189,8 @@ function Fixture() {
     </div>
   );
 }
+
+document.documentElement.classList.add('theme-light');
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

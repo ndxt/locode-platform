@@ -11,7 +11,8 @@ import {
   Tooltip,
   Typography,
 } from 'antd';
-import { CloudUpload, RefreshCw, Search } from 'lucide-react';
+import { TooltipButton } from '@shenbi/editor-ui';
+import { CloudUpload, ExternalLink, Eye, Loader2, RefreshCw, Save, Search } from 'lucide-react';
 import './resource-publication.css';
 import { useEffect, useState } from 'react';
 import {
@@ -37,6 +38,9 @@ const phaseLabels: Record<ResourcePublicationResult['phase'], string> = {
   skipped: '已是最新版本',
   failed: '失败',
 };
+
+const publicationIconButtonClass =
+  'inline-flex h-7 w-7 items-center justify-center rounded border-0 bg-transparent p-1.5 text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40';
 
 export function ResourcePublicationBadge({
   target,
@@ -72,16 +76,17 @@ export function ResourcePublicationBadge({
       </span>
       {dirty ? <span>· 本地未保存</span> : unsynced ? <span>· 草稿未同步</span> : null}
       {state === 'unknown' && onRefresh ? (
-        <button
-          type="button"
-          className="text-primary"
+        <TooltipButton
+          label="刷新"
+          tooltipLabel="刷新发布状态"
+          className="inline-flex items-center justify-center rounded border-0 bg-transparent p-0.5 text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
           onClick={(event) => {
             event.stopPropagation();
             onRefresh();
           }}
         >
-          刷新
-        </button>
+          <RefreshCw size={12} aria-hidden="true" />
+        </TooltipButton>
       ) : null}
     </span>
   );
@@ -115,37 +120,61 @@ export function ResourcePublicationToolbar({
       ? '已是最新'
       : '发布';
   return (
-    <Space size={6}>
+    <div className="flex items-center gap-2" role="group" aria-label="发布操作">
       <ResourcePublicationBadge target={target} dirty={dirty} onRefresh={onRefresh} />
-      <Button size="small" disabled={busy || !target} onClick={onSave}>
-        保存草稿
-      </Button>
+      <TooltipButton
+        label="保存草稿"
+        className={publicationIconButtonClass}
+        disabled={busy || !target}
+        onClick={onSave}
+      >
+        <Save size={15} aria-hidden="true" />
+      </TooltipButton>
       {target?.fileType !== 'api' ? (
         <>
-          <Button size="small" disabled={busy || !target} onClick={onPreview}>
-            草稿预览
-          </Button>
-          <Button
-            size="small"
+          <TooltipButton
+            label="草稿预览"
+            tooltipLabel="草稿预览（自动保存）"
+            className={publicationIconButtonClass}
+            disabled={busy || !target}
+            onClick={onPreview}
+          >
+            <Eye size={15} aria-hidden="true" />
+          </TooltipButton>
+          <TooltipButton
+            label="查看正式版"
+            tooltipLabel={
+              unknown
+                ? '发布状态未知，请刷新后重试'
+                : !target?.status?.hasPublishedVersion
+                  ? '尚未发布正式版本'
+                  : '查看正式版'
+            }
+            className={publicationIconButtonClass}
             disabled={unknown || !target?.status?.hasPublishedVersion}
             onClick={onViewPublished}
           >
-            查看正式版
-          </Button>
+            <ExternalLink size={15} aria-hidden="true" />
+          </TooltipButton>
         </>
       ) : null}
-      <Button
-        size="small"
-        type="primary"
-        aria-label={publishLabel}
+      <TooltipButton
+        label={publishLabel}
+        tooltipLabel={
+          busy ? '正在保存或发布，请稍候' : unknown ? '发布状态未知，请刷新后重试' : publishLabel
+        }
+        className={publicationIconButtonClass}
         aria-busy={busy}
-        loading={busy}
         disabled={busy || !target || (!pending && !dirty) || unknown}
         onClick={onPublish}
       >
-        {publishLabel}
-      </Button>
-    </Space>
+        {busy ? (
+          <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+        ) : (
+          <CloudUpload size={15} aria-hidden="true" />
+        )}
+      </TooltipButton>
+    </div>
   );
 }
 
@@ -158,20 +187,23 @@ export function PublicationEntry({
   unknown: boolean;
   onClick(): void;
 }) {
+  const label = `发布中心，${count} 项待发布`;
   return (
-    <Tooltip title={unknown ? '部分发布状态未知，打开后刷新' : '管理页面与接口的正式版本'}>
-      <Button
-        size="small"
-        className="publication-entry"
-        onClick={onClick}
-        icon={<CloudUpload size={14} />}
-        aria-label={`发布中心，${count} 项待发布`}
-      >
-        发布
-        {count > 0 ? <span className="publication-entry-count">{count}</span> : null}
-        {unknown ? <span aria-label="部分状态未知" className="publication-unknown-dot" /> : null}
-      </Button>
-    </Tooltip>
+    <TooltipButton
+      label={label}
+      tooltipLabel={unknown ? `${label}；部分状态未知，打开后刷新` : label}
+      className={`${publicationIconButtonClass} publication-entry`}
+      onClick={onClick}
+      aria-haspopup="dialog"
+    >
+      <CloudUpload size={16} aria-hidden="true" />
+      {count > 0 ? (
+        <span className="publication-entry-count" aria-hidden="true">
+          {count > 99 ? '99+' : count}
+        </span>
+      ) : null}
+      {unknown ? <span aria-label="部分状态未知" className="publication-unknown-dot" /> : null}
+    </TooltipButton>
   );
 }
 
