@@ -1,5 +1,6 @@
 {
   "propLabels": {
+    "fillContainer": "Fill container",
     "id": "ID",
     "key": "Key",
     "name": "Name",
@@ -221,7 +222,35 @@
     "traverseType": "Traverse Type",
     "childrenField": "Children Field",
     "maxLoopTimes": "Max Loop Times",
-    "endType": "End Type"
+    "endType": "End Type",
+    "agentProfileId": "Agent profile",
+    "modelSelection": "Model",
+    "knowledgeBaseId": "Knowledge base",
+    "knowledgeFileIds": "Knowledge files",
+    "toolSetId": "Tool set",
+    "welcomeMessage": "Welcome message",
+    "displayMode": "Display mode",
+    "defaultOpen": "Initially open",
+    "position": "Floating position",
+    "allowUpload": "Allow attachments",
+    "maxFiles": "Maximum attachments",
+    "accept": "Accepted file types",
+    "uploadTitle": "Upload title",
+    "uploadDescription": "Upload description",
+    "showSources": "Show sources",
+    "showConversationList": "Show conversation sidebar",
+    "attachmentDisplay": "Attachment layout",
+    "allowDragUpload": "Allow file drop",
+    "allowPasteUpload": "Allow file paste",
+    "conversationListWidth": "Sidebar width",
+    "conversationListCollapsible": "Collapsible sidebar",
+    "defaultConversationListCollapsed": "Initially collapsed sidebar",
+    "showAvatar": "Show avatars",
+    "userBubbleVariant": "User bubble style",
+    "assistantBubbleVariant": "Assistant bubble style",
+    "submitType": "Submit shortcut",
+    "inputMinRows": "Minimum input rows",
+    "inputMaxRows": "Maximum input rows"
   },
   "propEnumLabels": {
     "taskType": {
@@ -346,6 +375,36 @@
     "scriptType": {
       "python": "Python",
       "js": "JavaScript"
+    },
+    "displayMode": {
+      "floating": "Floating",
+      "inline": "Inline"
+    },
+    "attachmentDisplay": {
+      "compact": "Compact button",
+      "dropzone": "Drop zone"
+    },
+    "submitType": {
+      "enter": "Enter to send",
+      "shiftEnter": "Shift + Enter to send"
+    },
+    "userBubbleVariant": {
+      "filled": "Filled",
+      "outlined": "Outlined",
+      "shadow": "Shadow",
+      "borderless": "Borderless"
+    },
+    "assistantBubbleVariant": {
+      "filled": "Filled",
+      "outlined": "Outlined",
+      "shadow": "Shadow",
+      "borderless": "Borderless"
+    },
+    "position": {
+      "right-bottom": "Bottom right",
+      "right-top": "Top right",
+      "left-bottom": "Bottom left",
+      "left-top": "Top left"
     }
   },
   "propDescriptions": {

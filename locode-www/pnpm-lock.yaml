@@ -2085,6 +2085,12 @@ importers:
 
   packages/locode-runtime-components:
     dependencies:
+      '@ant-design/x':
+        specifier: ^2.8.0
+        version: 2.8.0(antd@6.4.5(react-dom@19.2.7(react@19.2.7))(react@19.2.7))(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
+      '@ant-design/icons':
+        specifier: ^6.1.0
+        version: 6.2.5(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
       '@xyflow/react':
         specifier: ^12.0.0
         version: 12.11.1(@types/react-dom@19.2.3(@types/react@19.2.17))(@types/react@19.2.17)(react-dom@19.2.7(react@19.2.7))(react@19.2.7)

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
 import {
+  agentBubbleContract,
   buttonContract,
   calendarContract,
   descriptionsContract,
@@ -5841,7 +5842,9 @@ describe('SetterPanel/Events watchers', () => {
     const onPatchEvents = vi.fn();
     const pluginContext: PluginContext = {
       filesystem: {
-        queryFileOptions: vi.fn(() => [{ rawValue: 'attendance-node', remoteId: 'attendance', label: '考勤页面' }]),
+        queryFileOptions: vi.fn(() => [
+          { rawValue: 'attendance-node', remoteId: 'attendance', label: '考勤页面' },
+        ]),
       } as PluginContext['filesystem'],
     };
 
@@ -6340,5 +6343,85 @@ describe('SetterPanel/Events watchers', () => {
 
     expect(validChip).not.toHaveClass('var-select__tag--missing');
     expect(missingChip).toHaveClass('var-select__tag--missing');
+  });
+});
+
+describe('SetterPanel/AgentBubble configuration', () => {
+  it('hides fixed dimensions only while an inline chat fills its container', () => {
+    let saved: SchemaNode = {
+      id: 'agent-fill',
+      component: 'AgentBubble',
+      props: { displayMode: 'inline', width: 760, height: 620 },
+    };
+    function Host() {
+      const [node, setNode] = useState(saved);
+      return (
+        <SetterPanel
+          activeTab="props"
+          selectedNode={node}
+          contract={agentBubbleContract}
+          onPatchProps={(patch) => {
+            saved = { ...node, props: { ...node.props, ...patch } };
+            setNode(saved);
+          }}
+        />
+      );
+    }
+    render(<Host />);
+    expandSetterGroup('布局');
+    expect(screen.getByText('撑满容器')).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'width' })).toHaveValue(760);
+    fireEvent.click(screen.getByRole('switch', { name: 'fillContainer' }));
+    expect(screen.queryByRole('spinbutton', { name: 'width' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('spinbutton', { name: 'height' })).not.toBeInTheDocument();
+    expect(saved.props).toMatchObject({ width: 760, height: 620, fillContainer: true });
+    fireEvent.click(screen.getByRole('switch', { name: 'fillContainer' }));
+    expect(screen.getByRole('spinbutton', { name: 'width' })).toHaveValue(760);
+  });
+
+  it('shows Chinese attachment controls and preserves hidden values on save and reload', () => {
+    const onPatchProps = vi.fn();
+    let saved: SchemaNode = {
+      id: 'agent',
+      component: 'AgentBubble',
+      props: { allowUpload: true, attachmentDisplay: 'dropzone' },
+    };
+    function Host() {
+      const [node, setNode] = useState(saved);
+      return (
+        <SetterPanel
+          activeTab="props"
+          selectedNode={node}
+          contract={agentBubbleContract}
+          onPatchProps={(patch) => {
+            onPatchProps(patch);
+            saved = { ...node, props: { ...node.props, ...patch } };
+            setNode(saved);
+          }}
+        />
+      );
+    }
+    const { unmount } = render(<Host />);
+    expandSetterGroup('上传');
+    expect(screen.getByText('附件区域布局')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'allowUpload' }));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ allowUpload: false });
+    expect(screen.queryByText('附件区域布局')).not.toBeInTheDocument();
+    expect(saved.props?.attachmentDisplay).toBe('dropzone');
+    unmount();
+    render(<Host />);
+    expandSetterGroup('上传');
+    expect(screen.getByRole('switch', { name: 'allowUpload' })).not.toBeChecked();
+    fireEvent.click(screen.getByRole('switch', { name: 'allowUpload' }));
+    expect(screen.getByText('附件区域布局')).toBeInTheDocument();
+    expect(saved.props?.attachmentDisplay).toBe('dropzone');
+    expandSetterGroup('侧栏');
+    expect(screen.getByText('显示会话侧栏')).toBeInTheDocument();
+    expect(screen.getByText('侧栏宽度')).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'conversationListWidth' })).toHaveValue(200);
+    fireEvent.click(screen.getByRole('switch', { name: 'showConversationList' }));
+    expect(screen.queryByText('侧栏宽度')).not.toBeInTheDocument();
+    expandSetterGroup('输入框');
+    expect(screen.getByRole('spinbutton', { name: 'inputMaxRows' })).toHaveValue(4);
   });
 });

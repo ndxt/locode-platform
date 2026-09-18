@@ -13,8 +13,6 @@ import * as antd from 'antd';
 import * as antdMobile from 'antd-mobile';
 import type { UploadFile, UploadProps } from 'antd';
 import { Line, Column, Bar, Area, Pie, Gauge } from '@ant-design/charts';
-import { PaperClipOutlined } from '@ant-design/icons';
-import { Attachments, Bubble, Conversations, Sender, XProvider } from '@ant-design/x';
 import type { BubbleItemType } from '@ant-design/x';
 import {
   mobileBuiltinContracts,
@@ -40,6 +38,9 @@ import { installMockFetch } from '../mock/mock-fetch';
 import { normalizeAntdTableProps } from './antdTableProps';
 import { AntdSchemaIcon } from './AntdSchemaIcon';
 import {
+  AgentChatView,
+  type AgentChatOptions,
+  type AgentChatAttachment,
   DictionaryPicker,
   SystemPickerRuntimeProvider,
   WorkflowInstanceGraph,
@@ -70,61 +71,41 @@ function isRecord(value: unknown): value is Record<string, any> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-interface AgentBubblePreviewProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
-  title?: string;
+interface AgentBubblePreviewProps extends AgentChatOptions {
   welcomeMessage?: string;
-  displayMode?: 'floating' | 'inline';
-  placeholder?: string;
-  defaultOpen?: boolean;
-  width?: number;
-  height?: number;
-  allowUpload?: boolean;
-  maxFiles?: number;
-  accept?: string;
-  uploadTitle?: string;
-  uploadDescription?: string;
-  showConversationList?: boolean;
+  agentProfileId?: string;
+  modelSelection?: string;
+  knowledgeBaseId?: string;
+  knowledgeFileIds?: string[];
+  toolSetId?: string;
+  showSources?: boolean;
+  onToolSuccess?: unknown;
 }
 
-function AgentBubblePreview({
-  title = 'AI 助手',
-  welcomeMessage = '您好，请问有什么可以帮您？',
-  displayMode = 'floating',
-  placeholder = '输入问题，Shift + Enter 换行',
-  defaultOpen = false,
-  width = 420,
-  height = 620,
-  allowUpload = true,
-  maxFiles = 5,
-  accept = '.txt,.md,.json,.csv,.pdf,.doc,.docx',
-  uploadTitle = '上传文件',
-  uploadDescription = '支持文档、PDF 和文本文件',
-  showConversationList = true,
-  className,
-  style,
-  ...domProps
-}: AgentBubblePreviewProps) {
+function AgentBubblePreview(props: AgentBubblePreviewProps) {
+  const {
+    welcomeMessage = '您好，请问有什么可以帮您？',
+    agentProfileId: _profile,
+    modelSelection: _model,
+    knowledgeBaseId: _knowledge,
+    knowledgeFileIds: _files,
+    toolSetId: _tools,
+    showSources: _sources,
+    onToolSuccess: _success,
+    ...viewProps
+  } = props;
   const [input, setInput] = useState('');
+  const [attachments, setAttachments] = useState<AgentChatAttachment[]>([]);
+  const nextFileId = useRef(0);
   const [messages, setMessages] = useState<BubbleItemType[]>(() =>
-    welcomeMessage
-      ? [
-          {
-            key: 'welcome',
-            role: 'ai',
-            content: welcomeMessage,
-          },
-        ]
-      : [],
+    welcomeMessage ? [{ key: 'welcome', role: 'ai', content: welcomeMessage }] : [],
   );
   const handleSubmit = useCallback((message: string) => {
-    const text = message.trim();
-    if (!text) {
-      return;
-    }
+    if (!message.trim()) return;
     setInput('');
     setMessages((items) => [
       ...items,
-      { key: `user-${items.length}`, role: 'user', content: text },
+      { key: `user-${items.length}`, role: 'user', content: message.trim() },
       {
         key: `preview-${items.length}`,
         role: 'ai',
@@ -132,147 +113,31 @@ function AgentBubblePreview({
       },
     ]);
   }, []);
-  const panelWidth = normalizePreviewSize(width, 420);
-  const panelHeight = normalizePreviewSize(height, 620);
-  const panel = (
-    <XProvider>
-      <antd.Card
-        data-agent-bubble-preview-panel
-        title={
-          <div style={agentPreviewHeaderStyle}>
-            <span>{title}</span>
-          </div>
-        }
-        style={{
-          width: panelWidth,
-          maxWidth: 'calc(100vw - 32px)',
-          height: panelHeight,
-          maxHeight: 'calc(100vh - 32px)',
-          boxShadow: '0 18px 48px rgba(15, 23, 42, 0.18)',
-        }}
-        styles={{
-          body: {
-            height: Math.max(360, panelHeight - 58),
-            padding: 0,
-            display: 'flex',
-            overflow: 'hidden',
-          },
-        }}
-      >
-        {showConversationList ? (
-          <div style={agentPreviewConversationStyle}>
-            <Conversations
-              activeKey="preview"
-              items={[
-                {
-                  key: 'preview',
-                  label: title,
-                },
-              ]}
-            />
-          </div>
-        ) : null}
-        <div style={agentPreviewChatStyle}>
-          <Bubble.List
-            autoScroll
-            items={messages}
-            role={{
-              user: { placement: 'end', variant: 'filled' },
-              ai: { placement: 'start', variant: 'outlined' },
-            }}
-            style={{ flex: 1, minHeight: 0, padding: 16 }}
-          />
-          <div style={agentPreviewComposerStyle}>
-            <Sender
-              value={input}
-              placeholder={placeholder}
-              submitType="enter"
-              onChange={setInput}
-              onSubmit={handleSubmit}
-              onPasteFile={() => undefined}
-              header={
-                allowUpload ? (
-                  <Attachments
-                    accept={accept}
-                    maxCount={maxFiles}
-                    items={[]}
-                    beforeUpload={() => false}
-                    placeholder={{
-                      icon: <PaperClipOutlined />,
-                      title: uploadTitle,
-                      description: uploadDescription,
-                    }}
-                  />
-                ) : (
-                  false
-                )
-              }
-            />
-          </div>
-        </div>
-      </antd.Card>
-    </XProvider>
-  );
-
-  if (displayMode === 'inline') {
-    return (
-      <div {...domProps} className={className} style={style}>
-        {panel}
-      </div>
-    );
-  }
-
   return (
-    <div {...domProps} className={className} style={{ ...agentPreviewFloatingStyle, ...style }}>
-      {defaultOpen ? <div style={agentPreviewFloatingPanelStyle}>{panel}</div> : null}
-      <antd.Button shape="circle" type="primary" aria-label="AI 助手预览">
-        AI
-      </antd.Button>
-    </div>
+    <AgentChatView
+      {...viewProps}
+      preview
+      messages={messages}
+      input={input}
+      attachments={attachments}
+      onInputChange={setInput}
+      onSubmit={handleSubmit}
+      onAttachFiles={(files) =>
+        setAttachments((items) => [
+          ...items,
+          ...files.map(
+            (file): AgentChatAttachment => ({
+              id: `preview-${++nextFileId.current}`,
+              name: file.name,
+              status: 'done',
+            }),
+          ),
+        ])
+      }
+      onRemoveAttachment={(id) => setAttachments((items) => items.filter((item) => item.id !== id))}
+    />
   );
 }
-
-function normalizePreviewSize(value: number | undefined, fallback: number): number {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) {
-    return fallback;
-  }
-  return value;
-}
-
-const agentPreviewHeaderStyle: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'space-between',
-  gap: 12,
-};
-
-const agentPreviewConversationStyle: CSSProperties = {
-  width: 132,
-  borderRight: '1px solid rgba(5, 5, 5, 0.08)',
-  padding: 8,
-  overflow: 'auto',
-};
-
-const agentPreviewChatStyle: CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-  display: 'flex',
-  flexDirection: 'column',
-};
-
-const agentPreviewComposerStyle: CSSProperties = {
-  borderTop: '1px solid rgba(5, 5, 5, 0.08)',
-  padding: 12,
-};
-
-const agentPreviewFloatingStyle: CSSProperties = {
-  position: 'relative',
-  minHeight: 96,
-};
-
-const agentPreviewFloatingPanelStyle: CSSProperties = {
-  marginBottom: 12,
-};
 
 interface FileUploadPreviewProps extends Omit<UploadProps, 'value' | 'onChange' | 'fileList'> {
   value?: string | string[] | undefined;

@@ -44,11 +44,11 @@ describe('ScenarioRuntimeView AgentBubble preview', () => {
 
     render(<ScenarioRuntimeView schema={schema} designMode />);
 
-    expect(screen.getAllByText(/油料仓库 AI 助手/).length).toBeGreaterThan(1);
+    expect(screen.getAllByText(/油料仓库 AI 助手/).length).toBeGreaterThan(0);
     expect(screen.getByPlaceholderText('输入问题，Enter 发送')).toBeInTheDocument();
     const wrapper = document.querySelector('[data-shenbi-node-id="agent-bubble-node"]');
     expect(wrapper).toHaveAttribute('data-shenbi-component-type', 'AgentBubble');
-    expect(screen.getAllByText('上传文件').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('支持文档、PDF 和文本文件').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: '上传文件' })).toBeInTheDocument();
+    expect(screen.queryByText('支持文档、PDF 和文本文件')).not.toBeInTheDocument();
   });
 });

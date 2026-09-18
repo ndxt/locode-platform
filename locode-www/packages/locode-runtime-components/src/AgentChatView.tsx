@@ -1,0 +1,584 @@
+import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes } from 'react';
+import { Avatar, Button, Drawer, Tooltip, theme } from 'antd';
+import {
+  CloseOutlined,
+  MenuOutlined,
+  MessageOutlined,
+  PaperClipOutlined,
+  RobotOutlined,
+  UserOutlined,
+} from '@ant-design/icons';
+import {
+  Bubble,
+  Conversations,
+  FileCard,
+  Sender,
+  XProvider,
+  type BubbleItemType,
+} from '@ant-design/x';
+
+export interface AgentChatOptions extends Omit<
+  HTMLAttributes<HTMLDivElement>,
+  'children' | 'onSubmit'
+> {
+  displayMode?: 'floating' | 'inline';
+  fillContainer?: boolean;
+  title?: string;
+  placeholder?: string;
+  defaultOpen?: boolean;
+  position?: 'right-bottom' | 'right-top' | 'left-bottom' | 'left-top';
+  width?: number;
+  height?: number;
+  showHeader?: boolean;
+  allowUpload?: boolean;
+  attachmentDisplay?: 'compact' | 'dropzone';
+  allowDragUpload?: boolean;
+  allowPasteUpload?: boolean;
+  maxFiles?: number;
+  accept?: string;
+  uploadTitle?: string;
+  uploadDescription?: string;
+  showConversationList?: boolean;
+  conversationListWidth?: number;
+  conversationListCollapsible?: boolean;
+  defaultConversationListCollapsed?: boolean;
+  showAvatar?: boolean;
+  userBubbleVariant?: 'filled' | 'outlined' | 'shadow' | 'borderless';
+  assistantBubbleVariant?: 'filled' | 'outlined' | 'shadow' | 'borderless';
+  submitType?: 'enter' | 'shiftEnter';
+  inputMinRows?: number;
+  inputMaxRows?: number;
+  disabled?: boolean;
+}
+
+export interface AgentChatAttachment {
+  id: string;
+  name: string;
+  status: 'uploading' | 'done' | 'error';
+  error?: string;
+  url?: string;
+  thumbUrl?: string;
+}
+
+export function normalizeAgentNumber(
+  value: number | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, Math.floor(value)))
+    : fallback;
+}
+
+export function acceptsAgentFile(file: File, accept: string): boolean {
+  const rules = accept
+    .toLowerCase()
+    .split(',')
+    .map((rule) => rule.trim())
+    .filter(Boolean);
+  return (
+    !rules.length ||
+    rules.some(
+      (rule) =>
+        rule === '*/*' ||
+        (rule.startsWith('.')
+          ? file.name.toLowerCase().endsWith(rule)
+          : rule.endsWith('/*')
+            ? file.type.toLowerCase().startsWith(rule.slice(0, -1))
+            : file.type.toLowerCase() === rule),
+    )
+  );
+}
+
+interface AgentChatViewProps extends AgentChatOptions {
+  messages: BubbleItemType[];
+  input: string;
+  requesting?: boolean;
+  attachments: AgentChatAttachment[];
+  onInputChange: (value: string) => void;
+  onSubmit: (message: string) => void;
+  onAttachFiles: (files: File[]) => void | Promise<void>;
+  onRemoveAttachment: (id: string) => void;
+  preview?: boolean;
+}
+
+/** Shared presentation only: session creation and network requests belong to the host. */
+export function AgentChatView({
+  displayMode = 'floating',
+  fillContainer = false,
+  title = 'AI 助手',
+  placeholder,
+  defaultOpen = false,
+  position = 'right-bottom',
+  width = 420,
+  height = 620,
+  showHeader = true,
+  allowUpload = true,
+  attachmentDisplay = 'compact',
+  allowDragUpload = true,
+  allowPasteUpload = true,
+  maxFiles = 5,
+  accept = '.txt,.md,.json,.csv,.pdf,.doc,.docx',
+  uploadTitle = '上传文件',
+  uploadDescription = '支持文档、PDF 和文本文件',
+  showConversationList = true,
+  conversationListWidth = 200,
+  conversationListCollapsible = true,
+  defaultConversationListCollapsed = false,
+  showAvatar = false,
+  userBubbleVariant = 'filled',
+  assistantBubbleVariant = 'outlined',
+  submitType = 'enter',
+  inputMinRows = 1,
+  inputMaxRows = 4,
+  disabled = false,
+  messages,
+  input,
+  requesting = false,
+  attachments,
+  onInputChange,
+  onSubmit,
+  onAttachFiles,
+  onRemoveAttachment,
+  preview = false,
+  className,
+  style,
+  ...domProps
+}: AgentChatViewProps) {
+  const { token } = theme.useToken();
+  const [open, setOpen] = useState(defaultOpen);
+  const [collapsed, setCollapsed] = useState(defaultConversationListCollapsed);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const panelWidth = normalizeAgentNumber(width, 420, 280, 3840);
+  const panelHeight = normalizeAgentNumber(height, 620, 240, 2160);
+  const [narrow, setNarrow] = useState(panelWidth < 600);
+  const [dragging, setDragging] = useState(false);
+  const [fileError, setFileError] = useState('');
+  const panelRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const pendingFiles = useRef(0);
+  const attachmentsRef = useRef(attachments);
+  attachmentsRef.current = attachments;
+  // Hosts publish pending cards synchronously; reserve slots until that render commits.
+  useLayoutEffect(() => {
+    pendingFiles.current = 0;
+  }, [attachments]);
+  const minRows = normalizeAgentNumber(inputMinRows, 1, 1, 12);
+  const maxRows = Math.max(minRows, normalizeAgentNumber(inputMaxRows, 4, 1, 12));
+  const sidebarWidth = normalizeAgentNumber(conversationListWidth, 200, 120, 360);
+  const canUpload = allowUpload && !disabled;
+  const sidebarVisible =
+    showConversationList && !narrow && (!conversationListCollapsible || !collapsed);
+  const visible = displayMode === 'inline' || open;
+  const fillsParent = displayMode === 'inline' && fillContainer;
+
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!panel) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setNarrow(entry.contentRect.width < 600);
+    });
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [visible]);
+  useEffect(() => {
+    setCollapsed(defaultConversationListCollapsed);
+  }, [defaultConversationListCollapsed]);
+  useEffect(() => {
+    setOpen(defaultOpen);
+  }, [defaultOpen]);
+  useEffect(() => {
+    setDragging(false);
+    setFileError('');
+  }, [allowUpload, disabled, allowDragUpload]);
+
+  const attach = async (files: File[]) => {
+    if (!canUpload) return;
+    const limit = normalizeAgentNumber(maxFiles, 5, 1, 100);
+    const errors: string[] = [];
+    const accepted = files.filter((file) => {
+      if (acceptsAgentFile(file, accept)) return true;
+      errors.push(`${file.name}：不支持此文件类型`);
+      return false;
+    });
+    const available = Math.max(0, limit - attachmentsRef.current.length - pendingFiles.current);
+    if (accepted.length > available) errors.push(`最多添加 ${limit} 个附件，请先移除已有附件`);
+    const selected = accepted.slice(0, available);
+    setFileError(errors.join('；'));
+    if (!selected.length) return;
+    pendingFiles.current += selected.length;
+    try {
+      await onAttachFiles(selected);
+    } catch (error) {
+      pendingFiles.current = Math.max(0, pendingFiles.current - selected.length);
+      setFileError(error instanceof Error ? error.message : String(error));
+    }
+  };
+
+  const conversations = (
+    <Conversations activeKey="current" items={[{ key: 'current', label: title }]} />
+  );
+  const sidebarToggle =
+    showConversationList && (narrow || conversationListCollapsible) ? (
+      <Button
+        type="text"
+        aria-label={sidebarVisible ? '收起会话侧栏' : '展开会话侧栏'}
+        aria-expanded={sidebarVisible || (narrow && drawerOpen)}
+        icon={<MenuOutlined />}
+        onClick={() => (narrow ? setDrawerOpen(true) : setCollapsed((value) => !value))}
+      />
+    ) : null;
+  const closeButton =
+    displayMode === 'floating' ? (
+      <Button
+        type="text"
+        aria-label="关闭 AI 助手"
+        icon={<CloseOutlined />}
+        onClick={() => setOpen(false)}
+      />
+    ) : null;
+  const uploadButton = (
+    <Tooltip title={uploadTitle}>
+      <Button
+        type="text"
+        aria-label={uploadTitle}
+        disabled={!canUpload}
+        icon={<PaperClipOutlined />}
+        onClick={() => inputRef.current?.click()}
+      />
+    </Tooltip>
+  );
+  const edge = {
+    [position.startsWith('left') ? 'left' : 'right']: 24,
+    [position.endsWith('top') ? 'top' : 'bottom']: 92,
+  };
+
+  return (
+    <div
+      {...domProps}
+      className={className}
+      style={
+        fillsParent
+          ? {
+              ...style,
+              width: '100%',
+              height: '100%',
+              minWidth: 0,
+              minHeight: 0,
+              boxSizing: 'border-box',
+              display: 'flex',
+              flexDirection: 'column',
+            }
+          : style
+      }
+    >
+      <XProvider>
+        {visible && (
+          <div
+            ref={panelRef}
+            data-agent-bubble-panel
+            data-agent-bubble-preview-panel={preview || undefined}
+            onDragOver={(event) => {
+              if (!event.dataTransfer.types.includes('Files')) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = canUpload && allowDragUpload ? 'copy' : 'none';
+              if (canUpload && allowDragUpload) setDragging(true);
+            }}
+            onDragLeave={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                setDragging(false);
+            }}
+            onDrop={(event) => {
+              if (!event.dataTransfer.files.length) return;
+              event.preventDefault();
+              event.stopPropagation();
+              setDragging(false);
+              if (canUpload && allowDragUpload) void attach(Array.from(event.dataTransfer.files));
+            }}
+            style={{
+              position: displayMode === 'floating' && !preview ? 'fixed' : 'relative',
+              ...(displayMode === 'floating' && !preview ? { ...edge, zIndex: 1000 } : {}),
+              width: fillsParent ? '100%' : panelWidth,
+              maxWidth: displayMode === 'floating' && !preview ? 'calc(100vw - 48px)' : '100%',
+              height: fillsParent ? '100%' : panelHeight,
+              boxSizing: 'border-box',
+              minHeight: 0,
+              ...(fillsParent ? { flex: '1 1 auto' } : {}),
+              maxHeight: fillsParent
+                ? 'none'
+                : displayMode === 'floating' && !preview
+                  ? 'calc(100dvh - 116px)'
+                  : 'calc(100dvh - 32px)',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              border: `1px solid ${token.colorBorderSecondary}`,
+              borderRadius: token.borderRadiusLG,
+              background: token.colorBgContainer,
+              color: token.colorText,
+              fontFamily: token.fontFamily,
+              fontSize: token.fontSize,
+              lineHeight: token.lineHeight,
+              boxShadow: displayMode === 'floating' ? token.boxShadowSecondary : undefined,
+            }}
+          >
+            {(showHeader || sidebarToggle || closeButton) && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: token.marginXS,
+                  padding: `${token.paddingXS}px ${token.paddingSM}px`,
+                  flexShrink: 0,
+                  borderBottom: showHeader ? `1px solid ${token.colorBorderSecondary}` : undefined,
+                }}
+              >
+                {sidebarToggle}
+                {showHeader && (
+                  <strong
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {title}
+                  </strong>
+                )}
+                {!showHeader && <span style={{ flex: 1 }} />}
+                {closeButton}
+              </div>
+            )}
+            <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+              {sidebarVisible && (
+                <aside
+                  aria-label="会话侧栏"
+                  style={{
+                    width: sidebarWidth,
+                    flexShrink: 0,
+                    overflow: 'auto',
+                    padding: token.paddingXS,
+                    borderRight: `1px solid ${token.colorBorderSecondary}`,
+                  }}
+                >
+                  {conversations}
+                </aside>
+              )}
+              <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                <Bubble.List
+                  autoScroll
+                  items={messages}
+                  role={{
+                    user: {
+                      placement: 'end',
+                      variant: userBubbleVariant,
+                      ...(showAvatar ? { avatar: <Avatar icon={<UserOutlined />} /> } : {}),
+                    },
+                    ai: {
+                      placement: 'start',
+                      variant: assistantBubbleVariant,
+                      ...(showAvatar ? { avatar: <Avatar icon={<RobotOutlined />} /> } : {}),
+                    },
+                  }}
+                  style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: token.padding }}
+                />
+                <div style={{ padding: token.paddingSM, flexShrink: 0 }}>
+                  {allowUpload && (
+                    <input
+                      ref={inputRef}
+                      type="file"
+                      aria-label="选择聊天附件"
+                      hidden
+                      multiple
+                      accept={accept}
+                      disabled={!canUpload}
+                      onChange={(event) => {
+                        const files = Array.from(event.target.files ?? []);
+                        event.target.value = '';
+                        void attach(files);
+                      }}
+                    />
+                  )}
+                  <Sender
+                    value={input}
+                    onChange={onInputChange}
+                    loading={requesting}
+                    disabled={disabled}
+                    submitType={submitType}
+                    autoSize={{ minRows, maxRows }}
+                    placeholder={
+                      placeholder ||
+                      (submitType === 'shiftEnter'
+                        ? '输入问题，Shift + Enter 发送，Enter 换行'
+                        : '输入问题，Shift + Enter 换行')
+                    }
+                    onSubmit={(value) => {
+                      if (!disabled) onSubmit(value);
+                    }}
+                    onPasteFile={(files) => {
+                      if (allowPasteUpload && canUpload) void attach(Array.from(files));
+                    }}
+                    prefix={allowUpload ? uploadButton : undefined}
+                    header={
+                      allowUpload &&
+                      (attachments.length > 0 || attachmentDisplay === 'dropzone' || fileError) ? (
+                        <div style={{ padding: token.paddingSM }}>
+                          {attachments.length > 0 ? (
+                            <FileCard.List
+                              overflow="scrollX"
+                              styles={{
+                                root: { padding: 4 },
+                                file: { padding: 8, width: 220 },
+                                icon: { fontSize: 20 },
+                                description: {
+                                  margin: 0,
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                },
+                              }}
+                              removable={!disabled}
+                              onRemove={(item) => onRemoveAttachment(String(item.key))}
+                              items={attachments.map((file) => ({
+                                key: file.id,
+                                'aria-label': file.name,
+                                name: file.name,
+                                type: 'file' as const,
+                                loading: file.status === 'uploading',
+                                description: file.error ? (
+                                  <span
+                                    role="alert"
+                                    title={file.error}
+                                    style={{
+                                      color:
+                                        file.status === 'error'
+                                          ? token.colorError
+                                          : token.colorWarning,
+                                    }}
+                                  >
+                                    {file.error}
+                                  </span>
+                                ) : file.status === 'uploading' ? (
+                                  '上传中…'
+                                ) : file.url ? (
+                                  <a href={file.url} target="_blank" rel="noreferrer">
+                                    已添加 · 查看文件
+                                  </a>
+                                ) : (
+                                  '已添加'
+                                ),
+                                ...(file.url ? { src: file.url } : {}),
+                              }))}
+                            />
+                          ) : attachmentDisplay === 'dropzone' ? (
+                            <button
+                              type="button"
+                              disabled={!canUpload}
+                              onClick={() => inputRef.current?.click()}
+                              style={{
+                                width: '100%',
+                                minHeight: 80,
+                                padding: token.paddingXS,
+                                border: `1px dashed ${token.colorBorder}`,
+                                borderRadius: token.borderRadius,
+                                background: token.colorFillQuaternary,
+                                color: token.colorText,
+                                cursor: canUpload ? 'pointer' : 'not-allowed',
+                              }}
+                            >
+                              <PaperClipOutlined /> {uploadTitle}
+                              <div
+                                style={{
+                                  color: token.colorTextSecondary,
+                                  fontSize: token.fontSizeSM,
+                                }}
+                              >
+                                {uploadDescription}
+                              </div>
+                            </button>
+                          ) : null}
+                          {fileError && (
+                            <div
+                              role="alert"
+                              style={{ color: token.colorError, marginTop: token.marginXS }}
+                            >
+                              {fileError}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        false
+                      )
+                    }
+                  />
+                </div>
+              </div>
+            </div>
+            <Drawer
+              title="当前会话"
+              placement="left"
+              size={sidebarWidth}
+              open={showConversationList && narrow && drawerOpen}
+              onClose={() => setDrawerOpen(false)}
+              getContainer={false}
+              rootStyle={{ position: 'absolute' }}
+            >
+              {conversations}
+            </Drawer>
+            {dragging && canUpload && allowDragUpload && (
+              <div
+                role="status"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  pointerEvents: 'none',
+                  background: token.colorBgMask,
+                  display: 'grid',
+                  placeContent: 'center',
+                  zIndex: 1100,
+                }}
+              >
+                <div
+                  style={{
+                    padding: token.paddingLG,
+                    borderRadius: token.borderRadiusLG,
+                    background: token.colorBgElevated,
+                  }}
+                >
+                  <PaperClipOutlined /> 拖放文件以添加附件<div>{uploadDescription}</div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+        {displayMode === 'floating' && (
+          <Tooltip title={title}>
+            <Button
+              aria-label="打开 AI 助手"
+              shape="circle"
+              type="primary"
+              size="large"
+              icon={<MessageOutlined />}
+              onClick={() => setOpen((value) => !value)}
+              style={
+                preview
+                  ? { marginTop: token.marginSM }
+                  : {
+                      position: 'fixed',
+                      zIndex: 1000,
+                      width: 56,
+                      height: 56,
+                      [position.startsWith('left') ? 'left' : 'right']: 24,
+                      [position.endsWith('top') ? 'top' : 'bottom']: 24,
+                    }
+              }
+            />
+          </Tooltip>
+        )}
+      </XProvider>
+    </div>
+  );
+}

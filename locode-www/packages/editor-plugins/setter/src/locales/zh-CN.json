@@ -1,5 +1,6 @@
 {
   "propLabels": {
+    "fillContainer": "撑满容器",
     "id": "ID",
     "key": "键",
     "name": "名称",
@@ -101,7 +102,7 @@
     "rowKey": "行键",
     "rowSelection": "行选择",
     "scroll": "滚动",
-    "showHeader": "显示表头",
+    "showHeader": "显示头部",
     "rowHoverable": "行悬停",
     "tableLayout": "表格布局",
     "virtual": "虚拟滚动",
@@ -221,7 +222,35 @@
     "traverseType": "遍历方式",
     "childrenField": "子节点字段",
     "maxLoopTimes": "最大循环次数",
-    "endType": "循环控制方式"
+    "endType": "循环控制方式",
+    "agentProfileId": "Agent Profile",
+    "modelSelection": "模型",
+    "knowledgeBaseId": "知识库",
+    "knowledgeFileIds": "知识文档范围",
+    "toolSetId": "工具集",
+    "welcomeMessage": "欢迎语",
+    "displayMode": "展示模式",
+    "defaultOpen": "默认打开",
+    "position": "悬浮位置",
+    "allowUpload": "允许附件",
+    "maxFiles": "附件数量上限",
+    "accept": "允许文件类型",
+    "uploadTitle": "上传标题",
+    "uploadDescription": "上传说明",
+    "showSources": "显示知识来源",
+    "showConversationList": "显示会话侧栏",
+    "attachmentDisplay": "附件区域布局",
+    "allowDragUpload": "允许拖拽附件",
+    "allowPasteUpload": "允许粘贴附件",
+    "conversationListWidth": "侧栏宽度",
+    "conversationListCollapsible": "允许折叠侧栏",
+    "defaultConversationListCollapsed": "默认折叠侧栏",
+    "showAvatar": "显示头像",
+    "userBubbleVariant": "用户气泡样式",
+    "assistantBubbleVariant": "助手气泡样式",
+    "submitType": "发送快捷键",
+    "inputMinRows": "输入框最小行数",
+    "inputMaxRows": "输入框最大行数"
   },
   "propEnumLabels": {
     "taskType": {
@@ -346,6 +375,36 @@
     "scriptType": {
       "python": "Python",
       "js": "JavaScript"
+    },
+    "displayMode": {
+      "floating": "悬浮气泡",
+      "inline": "内嵌面板"
+    },
+    "attachmentDisplay": {
+      "compact": "紧凑按钮",
+      "dropzone": "常驻上传区"
+    },
+    "submitType": {
+      "enter": "Enter 发送",
+      "shiftEnter": "Shift + Enter 发送"
+    },
+    "userBubbleVariant": {
+      "filled": "填充",
+      "outlined": "描边",
+      "shadow": "阴影",
+      "borderless": "无边框"
+    },
+    "assistantBubbleVariant": {
+      "filled": "填充",
+      "outlined": "描边",
+      "shadow": "阴影",
+      "borderless": "无边框"
+    },
+    "position": {
+      "right-bottom": "右下",
+      "right-top": "右上",
+      "left-bottom": "左下",
+      "left-top": "左上"
     }
   },
   "propDescriptions": {

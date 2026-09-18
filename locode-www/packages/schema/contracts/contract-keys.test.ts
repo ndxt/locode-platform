@@ -148,7 +148,9 @@ describe('contract-keys snapshot', () => {
       'tools',
       'display',
       'upload',
-      'advanced',
+      'sidebar',
+      'messages',
+      'input',
     ]);
     expect(props.agentProfileId).toMatchObject({
       type: 'string',
@@ -189,7 +191,26 @@ describe('contract-keys snapshot', () => {
       setterGroup: 'display',
     });
     expect(props.allowUpload).toMatchObject({ default: true, setterGroup: 'upload' });
-    expect(props.maxFiles).toMatchObject({ default: 5, setterGroup: 'upload' });
+    expect(props.maxFiles).toMatchObject({
+      default: 5,
+      setterGroup: 'upload',
+      dependsOn: { field: 'allowUpload', value: true },
+    });
+    expect(props.attachmentDisplay).toMatchObject({ default: 'compact', setterGroup: 'upload' });
+    expect(props.showConversationList).toMatchObject({ default: true, setterGroup: 'sidebar' });
+    expect(props.submitType).toMatchObject({ default: 'enter', setterGroup: 'input' });
+    expect(props.placeholder.default).toBeUndefined();
+    expect(props.fillContainer).toMatchObject({
+      default: false,
+      setterGroup: 'display',
+      dependsOn: { field: 'displayMode', value: 'inline' },
+    });
+    expect(props.defaultConversationListCollapsed.dependsOn).toEqual({
+      all: [
+        { field: 'showConversationList', value: true },
+        { field: 'conversationListCollapsible', value: true },
+      ],
+    });
     expect(props.systemPrompt).toBeUndefined();
     expect(props.mcpServers).toBeUndefined();
     expect(props.toolAllowlist).toBeUndefined();

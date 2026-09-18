@@ -1,9 +1,10 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RuntimePageView } from '../RuntimePageView';
+import { AgentBubble } from './AgentBubble';
 
 class ResizeObserverStub {
   observe() {}
@@ -367,6 +368,7 @@ describe('AgentBubble runtime component', () => {
             allowUpload: true,
             maxFiles: 10,
             showConversationList: false,
+            attachmentDisplay: 'dropzone',
             uploadTitle: '上传发票图片',
             uploadDescription: '支持 JPG、PNG、WEBP，可多张',
           },
@@ -472,8 +474,57 @@ describe('AgentBubble runtime component', () => {
     expect(
       await screen.findByText('发票图片识别失败：Model request failed (http_404): 404'),
     ).toBeInTheDocument();
-    expect(document.querySelector('.ant-attachment-list-card-status-error')).toBeNull();
+    expect(screen.getByLabelText('invoice.png')).toBeInTheDocument();
   });
+});
+
+it('reserves attachment slots across pending uploads and omits attachments when disabled', async () => {
+  let resolveSession!: (response: Response) => void;
+  const session = new Promise<Response>((resolve) => {
+    resolveSession = resolve;
+  });
+  let fileCount = 0;
+  let attachmentCount = 0;
+  const sent: unknown[] = [];
+  const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/api/agent/runtime/sessions')) return session;
+    if (url.includes('/file/upload/whole?'))
+      return jsonResponse({ code: 0, data: { fileId: `file-${++fileCount}` } });
+    if (url.endsWith('/attachments'))
+      return jsonResponse({ attachmentId: `attachment-${++attachmentCount}` });
+    if (url.endsWith('/messages/stream')) {
+      sent.push(JSON.parse(String(init?.body)));
+      return new Response('event: message_done\ndata: {"messageId":"done"}\n\n', {
+        headers: { 'content-type': 'text/event-stream' },
+      });
+    }
+    throw new Error(`Unexpected request: ${url}`);
+  });
+  vi.stubGlobal('fetch', fetcher);
+  const { rerender } = render(
+    <AgentBubble agentProfileId="support" displayMode="inline" maxFiles={2} />,
+  );
+  const choose = (name: string) =>
+    fireEvent.change(screen.getByLabelText('选择聊天附件'), {
+      target: { files: [new File(['text'], name, { type: 'text/plain' })] },
+    });
+  choose('first.txt');
+  choose('second.txt');
+  choose('third.txt');
+  expect(screen.getByRole('alert')).toHaveTextContent('最多添加 2 个附件');
+  expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/sessions'))).toHaveLength(1);
+  await act(async () => resolveSession(jsonResponse({ sessionId: 'session-1' })));
+  await waitFor(() =>
+    expect(screen.getAllByRole('link', { name: '已添加 · 查看文件' })).toHaveLength(2),
+  );
+  expect(fileCount).toBe(2);
+  rerender(
+    <AgentBubble agentProfileId="support" displayMode="inline" maxFiles={2} allowUpload={false} />,
+  );
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'hello' } });
+  fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter', code: 'Enter' });
+  await waitFor(() => expect(sent).toEqual([{ message: 'hello' }]));
 });
 
 function jsonResponse(value: unknown): Response {
