@@ -452,6 +452,11 @@ public class FileLibraryManagerImpl implements FileLibraryManager {
     }
 
     @Override
+    public JSONObject calcApplicationFileSize(String applicationId) {
+        return fileInfoDao.calcFileSizeByApplicationId(applicationId);
+    }
+
+    @Override
     public boolean checkTenantFileSpace(String topUnit) {
         TenantInfo tenantInfo = tenantInfoDao.getObjectById(topUnit);
         // 租户不存在或未设置空间限额，视为不限

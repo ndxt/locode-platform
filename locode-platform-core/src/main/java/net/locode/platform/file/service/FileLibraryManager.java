@@ -162,6 +162,13 @@ public interface FileLibraryManager {
     JSONObject calcFolderFileSize(String folderId);
 
     /**
+     * 统计应用关联文件的数量和总大小
+     * @param applicationId 应用ID
+     * @return JSONObject 含 fileCount（文件数量）和 totalSize（文件总大小）
+     */
+    JSONObject calcApplicationFileSize(String applicationId);
+
+    /**
      * 检测租户文件空间是否充足。
      * 读取 tenant_info 的 fileSpaceLimit/fileSpaceSize/fileSpaceStatTime，
      * 若统计时间非当天则重新统计并更新，返回当前占用是否小于限额。

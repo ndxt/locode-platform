@@ -7,6 +7,8 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
@@ -46,6 +48,9 @@ public class FileController extends BaseController {
 
     @Autowired
     private FileLibraryManager fileLibraryManager;
+
+    @Autowired
+    private ApplicationManager applicationManager;
 
     @Operation(summary = "创建文件库")
     @PostMapping("/library")
@@ -448,5 +453,20 @@ public class FileController extends BaseController {
         FileLibraryInfo libraryInfo = fileLibraryManager.getFileLibraryInfoById(folderInfo.getLibraryId());
         SecurityMetadata.assertTenantUser(libraryInfo.getTopUnit(), currentUser.getUserCode());
         return fileLibraryManager.calcFolderFileSize(folderId);
+    }
+
+    @Operation(summary = "统计应用文件大小", description = "统计指定应用关联的所有文件的数量和总大小，返回 fileCount（文件数量）和 totalSize（文件总大小，字节）")
+    @GetMapping("/stat/application/{applicationId}")
+    @WrapUpResponseBody
+    public JSONObject calcApplicationFileSize(
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
+            HttpServletRequest request) {
+        ApplicationInfo applicationInfo = applicationManager.getAppRunningInfoById(applicationId);
+        if (applicationInfo == null) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
+        }
+        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId,
+                SessionDataUtils.assertGetSessionUserCode(request));
+        return fileLibraryManager.calcApplicationFileSize(applicationId);
     }
 }

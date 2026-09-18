@@ -100,6 +100,18 @@ public class FileInfoDao extends BaseDaoImpl<FileInfo, String> {
         return row == null ? emptyStatistics() : row;
     }
 
+    /**
+     * 统计指定应用关联文件的数量和总大小
+     * @param applicationId 应用ID
+     * @return JSONObject 含 fileCount（文件数量）和 totalSize（文件总大小）
+     */
+    public JSONObject calcFileSizeByApplicationId(String applicationId) {
+        String sql = "select count(*) as fileCount, coalesce(sum(file_size), 0) as totalSize" +
+                " from F_file_info where application_id = ?";
+        JSONObject row = DatabaseOptUtils.getObjectBySqlAsJson(this, sql, new Object[]{applicationId});
+        return row == null ? emptyStatistics() : row;
+    }
+
     private JSONObject emptyStatistics() {
         JSONObject result = new JSONObject();
         result.put("fileCount", 0L);

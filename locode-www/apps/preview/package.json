@@ -42,6 +42,7 @@
     "@shenbi/editor-plugin-ontology": "workspace:*",
     "@shenbi/editor-plugin-page-canvas": "workspace:*",
     "@shenbi/editor-plugin-permission": "workspace:*",
+    "@shenbi/editor-plugin-project-stats": "workspace:*",
     "@shenbi/editor-plugin-react-page": "workspace:*",
     "@shenbi/editor-plugin-shadow-docs-viewer": "workspace:*",
     "@shenbi/editor-plugin-test-center": "workspace:*",

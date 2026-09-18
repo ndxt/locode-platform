@@ -31,6 +31,7 @@ import { createAiUsagePlugin, type AiUsageLogRecord } from '@shenbi/editor-plugi
 import { createTestCenterPlugin } from '@shenbi/editor-plugin-test-center';
 import { createImPlugin } from '@shenbi/editor-plugin-im';
 import { createIssuesPlugin } from '@shenbi/editor-plugin-issues';
+import { createProjectStatsPlugin } from '@shenbi/editor-plugin-project-stats';
 import { createMcpActivityPlugin } from '@shenbi/editor-plugin-mcp-activity';
 import { createLocodeAgentPlugin } from '@shenbi/editor-plugin-agent';
 import {
@@ -651,6 +652,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 56,
     when: () => true,
     create: () => databaseErPlugin,
+  },
+  {
+    id: 'shenbi.plugin.project-stats',
+    order: 56.2,
+    when: (context) => context.featureFlags.shellMode && Boolean(context.locode?.applicationId),
+    create: () => createProjectStatsPlugin(),
   },
   {
     id: 'shenbi.plugin.im',
