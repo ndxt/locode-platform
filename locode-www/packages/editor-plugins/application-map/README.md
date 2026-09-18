@@ -3,6 +3,10 @@
 Application-level interface and user-function map for the Locode shell. It replaces the built-in
 `sitemap` placeholder with a virtualized outline, large-graph workbench, and two-level inspector.
 
+`createApplicationMapPlugin({ showWorkbench: false })` disables the activity, sidebar, workbench,
+inspector and user-facing commands, including the builtin sitemap placeholder. The hidden plan-session
+bridge remains callable and existing map data is preserved. The host filters old map tabs on restore.
+
 The v2 canvas displays application/entry/menu-tree/surface topology. Each entry owns one menu card;
 its editable items form a flat ordered tree and each routable row has one source port. Each surface
 has a fixed-size card with an ordered feature list and each feature row likewise has one source port.

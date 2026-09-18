@@ -12,6 +12,7 @@ import {
 } from './constants';
 import { IssueSaveRegistry } from './save-registry';
 import { IssueStore } from './store';
+import { IssuesSidebarSections } from './IssuesSidebarSections';
 import type { CreateIssuesPluginOptions } from './types';
 import {
   IssueComposeView,
@@ -37,12 +38,19 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
           icon: CircleDot,
           order: options.activityOrder ?? 90,
           section: 'main',
-          target: { type: 'panel', panelId: ISSUES_PRIMARY_PANEL_ID },
+          target: {
+            type: 'workbenchMode',
+            modeId: 'ide',
+            panelId: ISSUES_PRIMARY_PANEL_ID,
+            viewId: ISSUES_LIST_VIEW_ID,
+            label: 'Issue 列表',
+          },
           relatedViewIds: [
             ISSUES_LIST_VIEW_ID,
             ISSUES_STATS_VIEW_ID,
             ISSUES_DETAIL_VIEW_ID,
             ISSUES_COMPOSE_VIEW_ID,
+            ...(options.relatedViewIds ?? []),
           ],
         },
       ],
@@ -52,7 +60,14 @@ export function createIssuesPlugin(options: CreateIssuesPluginOptions = {}): Edi
           modeId: 'ide',
           label: 'Issues',
           order: options.panelOrder ?? 50,
-          render: (context) => <IssuesSidebar context={context} store={store} />,
+          render: (context) =>
+            options.secondarySection ? (
+              <IssuesSidebarSections context={context} secondary={options.secondarySection}>
+                <IssuesSidebar context={context} store={store} compact />
+              </IssuesSidebarSections>
+            ) : (
+              <IssuesSidebar context={context} store={store} />
+            ),
         },
       ],
       workbenchViews: [

@@ -45,10 +45,12 @@ const publicationIconButtonClass =
 export function ResourcePublicationBadge({
   target,
   dirty = false,
+  compact = false,
   onRefresh,
 }: {
   target?: ResourcePublicationTarget | undefined;
   dirty?: boolean | undefined;
+  compact?: boolean | undefined;
   onRefresh?: (() => void) | undefined;
 }) {
   const state = target?.status?.status ?? 'unknown';
@@ -57,10 +59,12 @@ export function ResourcePublicationBadge({
   );
   const text =
     state === 'published' && (dirty || unsynced) ? '正式版已发布' : publicationLabels[state];
+  const showPublishedIcon = compact && state === 'published' && !dirty && !unsynced;
+  const detail = `${text}${dirty ? ' · 本地未保存' : unsynced ? ' · 草稿未同步' : ''}`;
   return (
     <span
       className="inline-flex items-center gap-1 text-[11px]"
-      title={target?.status?.message ?? '发布状态与云图标的草稿同步状态独立'}
+      title={`${detail}；${target?.status?.message ?? '发布状态与云图标的草稿同步状态独立'}`}
     >
       <span
         style={{
@@ -72,7 +76,22 @@ export function ResourcePublicationBadge({
                 : 'var(--color-text-secondary)',
         }}
       >
-        {text}
+        {showPublishedIcon ? (
+          <svg width="14" height="14" viewBox="0 0 14 14" role="img" aria-label="已发布">
+            <title>已发布</title>
+            <rect width="14" height="14" rx="3" fill="currentColor" />
+            <path
+              d="m3.2 7 2.4 2.4 5.2-5"
+              fill="none"
+              stroke="white"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        ) : (
+          text
+        )}
       </span>
       {dirty ? <span>· 本地未保存</span> : unsynced ? <span>· 草稿未同步</span> : null}
       {state === 'unknown' && onRefresh ? (

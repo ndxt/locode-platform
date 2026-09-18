@@ -15,7 +15,12 @@ describe('MCP activity plugin', () => {
     const controller = {
       ingestBrowserWorkspaceChange,
     } as unknown as McpActivityController;
-    const manifest = createMcpActivityPlugin({ controller });
+    const manifest = createMcpActivityPlugin({ controller, showActivityPanel: false });
+    expect(manifest.contributes?.activityBarItems).toEqual([]);
+    expect(manifest.contributes?.primaryPanels).toEqual([]);
+    expect(manifest.contributes?.workbenchViews?.map((view) => view.id)).toContain(
+      'mcp-activity.conflict-diff',
+    );
     const command = manifest.contributes?.commands?.find(
       (item) => item.id === MCP_ACTIVITY_INGEST_WORKSPACE_CHANGE_COMMAND,
     );

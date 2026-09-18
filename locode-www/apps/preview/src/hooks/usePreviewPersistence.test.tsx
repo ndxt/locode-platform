@@ -160,9 +160,17 @@ describe('usePreviewPersistence', () => {
     });
   });
 
-  it('空项目会过滤历史 admin 标签并恢复为空工作区', async () => {
+  it.each([false, true])('过滤历史地图与 admin 标签，保留测试标签：%s', async (keepTestTab) => {
     const restoreSnapshot = vi.fn();
     const execute = vi.fn(async () => undefined);
+    const testTab = {
+      fileId: 'workbench:test-center:api-1',
+      fileName: '查询 · 用例',
+      kind: 'workbench',
+      viewId: 'test-center',
+      instanceId: 'api-1',
+      isDirty: false,
+    };
     const workspacePersistence = {
       getJSON: vi.fn(async <T,>(_: string, key: string) => {
         if (key === 'shell-session:project-empty') {
@@ -176,8 +184,16 @@ describe('usePreviewPersistence', () => {
                   viewId: 'admin.myApplications',
                   isDirty: false,
                 },
+                {
+                  fileId: 'workbench:application-map.workspace',
+                  fileName: '网站地图',
+                  kind: 'workbench',
+                  viewId: 'application-map.workspace',
+                  isDirty: false,
+                },
+                ...(keepTestTab ? [testTab] : []),
               ],
-              activeTabId: 'workbench:admin.myApplications',
+              activeTabId: 'workbench:application-map.workspace',
             },
             expandedIds: [],
           } as T;
@@ -239,8 +255,8 @@ describe('usePreviewPersistence', () => {
 
     await waitFor(() => {
       expect(restoreSnapshot).toHaveBeenCalledWith({
-        tabs: [],
-        activeTabId: undefined,
+        tabs: keepTestTab ? [expect.objectContaining(testTab)] : [],
+        activeTabId: keepTestTab ? testTab.fileId : undefined,
       });
       expect(execute).toHaveBeenCalledWith('editor.restoreSnapshot', {
         snapshot: {

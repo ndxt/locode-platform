@@ -10,10 +10,19 @@ describe('Issues plugin manifest', () => {
       id: ISSUES_ACTIVITY_ITEM_ID,
       icon: CircleDot,
       order: 90,
-      target: { type: 'panel', panelId: ISSUES_PRIMARY_PANEL_ID },
+      target: {
+        type: 'workbenchMode',
+        modeId: 'ide',
+        panelId: ISSUES_PRIMARY_PANEL_ID,
+        viewId: ISSUES_LIST_VIEW_ID,
+      },
     });
     expect(
       plugin.contributes?.workbenchViews?.some((view) => view.id === ISSUES_LIST_VIEW_ID),
     ).toBe(true);
+  });
+  it('associates embedded workbench views with Issues', () => {
+    const plugin = createIssuesPlugin({ relatedViewIds: ['test-center'] });
+    expect(plugin.contributes?.activityBarItems?.[0]?.relatedViewIds).toContain('test-center');
   });
 });

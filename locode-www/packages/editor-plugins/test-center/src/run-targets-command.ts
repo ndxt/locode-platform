@@ -71,13 +71,14 @@ const EMPTY_STATS: TestCaseStats = {
 
 export function createTestCenterRunTargetsCommand(
   store: TestCenterStore,
+  panelId = TEST_CENTER_PRIMARY_PANEL_ID,
 ): PluginCommandContribution {
   return {
     id: TEST_CENTER_RUN_TARGETS_COMMAND_ID,
     title: 'Run Test Center Targets',
     category: '测试中心',
     description: '打开测试中心并执行指定页面或接口的已保存测试用例。',
-    execute: (context, payload) => runTestCenterTargets(context, store, payload),
+    execute: (context, payload) => runTestCenterTargets(context, store, payload, panelId),
   };
 }
 
@@ -85,6 +86,7 @@ export async function runTestCenterTargets(
   context: PluginContext,
   store: TestCenterStore,
   payload?: unknown,
+  panelId = TEST_CENTER_PRIMARY_PANEL_ID,
 ): Promise<TestCenterRunTargetsResult> {
   const input = normalizeInput(payload);
   const setupFailures: TestCenterRunFailure[] = [];
@@ -142,7 +144,7 @@ export async function runTestCenterTargets(
   );
 
   if (input.activate) {
-    await executeCommand?.('workbench.openPrimaryPanel', { panelId: TEST_CENTER_PRIMARY_PANEL_ID });
+    await executeCommand?.('workbench.openPrimaryPanel', { panelId });
   }
 
   const openedRunTargets = new Set<string>();

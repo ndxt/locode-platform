@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { useWorkspacePersistence } from '@shenbi/editor-ui';
 import type { DocumentSessionManager } from '@shenbi/editor-core';
 import type { ScenarioKey, RenderMode } from '../preview-types';
@@ -44,11 +45,18 @@ export interface UsePreviewPersistenceOptions {
 }
 
 export function usePreviewPersistence(options: UsePreviewPersistenceOptions) {
+  const shouldRestoreShellTab = useCallback(
+    (tab: import('@shenbi/editor-core').TabManagerSnapshot['tabs'][number]) =>
+      !(tab.kind === 'workbench' && tab.viewId === 'application-map.workspace') &&
+      options.shouldRestoreShellTab?.(tab) !== false,
+    [options.shouldRestoreShellTab],
+  );
   const shellSessionKey = options.activeProjectId
     ? `${SHELL_SESSION_PERSISTENCE_KEY}:${options.activeProjectId}`
     : SHELL_SESSION_PERSISTENCE_KEY;
   useWorkspacePersistence({
     ...options,
+    shouldRestoreShellTab,
     shellSessionPersistenceEnabled: options.shellSessionPersistenceEnabled ?? true,
     renderModeValues: ['direct', 'iframe'] as const,
     persistenceKeys: {

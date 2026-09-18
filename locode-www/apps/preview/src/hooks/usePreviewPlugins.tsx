@@ -1,5 +1,7 @@
 import { OntologySessionStore } from '@shenbi/editor-plugin-ontology';
 import { GatewayHistoryStore } from '@shenbi/editor-plugin-gateway';
+import { createTestCenterInstance } from '@shenbi/editor-plugin-test-center';
+import { ISSUES_PRIMARY_PANEL_ID } from '@shenbi/editor-plugin-issues';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
   createWorkspaceFilesHostAdapter,
@@ -114,6 +116,13 @@ export function usePreviewPlugins({
   const workspaceProxy = useMemo(() => createRefProxy(workspaceRef), []);
   const canvasProxy = useMemo(() => createRefProxy(canvasRef), []);
   const projectProxy = useMemo(() => createRefProxy(projectRef), []);
+  const testCenterInstance = useMemo(
+    () =>
+      createTestCenterInstance({
+        embeddedInPanel: locode?.applicationId ? ISSUES_PRIMARY_PANEL_ID : undefined,
+      }),
+    [workspaceProjectId, vfs, locode?.applicationId, locode?.topUnit, locode?.userCode],
+  );
 
   const gatewayHistoryStore = useMemo(
     () =>
@@ -292,6 +301,7 @@ export function usePreviewPlugins({
       appMode,
       gatewayHistoryStore,
       ontologySessionStore,
+      testCenterInstance,
       project: projectProxy,
       workspace: workspaceProxy,
       workspaceEvents,
@@ -325,6 +335,7 @@ export function usePreviewPlugins({
   }, [
     gatewayHistoryStore,
     ontologySessionStore,
+    testCenterInstance,
     appMode,
     executeAppCommand,
     filesT,

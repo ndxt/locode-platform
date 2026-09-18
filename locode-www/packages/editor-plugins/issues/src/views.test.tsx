@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import React from 'react';
-import { render, waitFor } from '@testing-library/react';
+import { fireEvent, render, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type {
   PluginContext,
@@ -26,7 +26,7 @@ Object.defineProperty(window, 'matchMedia', {
 });
 
 describe('Issues sidebar', () => {
-  it('opens the list view by default when the activity panel mounts', async () => {
+  it('keeps the current test tab on mount and opens the list only on a user click', async () => {
     const execute = vi.fn(async () => undefined);
     const request = vi.fn(async (path: string) => {
       if (path.endsWith('/counts')) return { openCount: 1, closedCount: 0, totalCount: 1 };
@@ -52,7 +52,10 @@ describe('Issues sidebar', () => {
       environment: { pluginContext },
     } as SidebarTabRenderContext;
 
-    render(<IssuesSidebar context={context} store={new IssueStore()} />);
+    const view = render(<IssuesSidebar context={context} store={new IssueStore()} />);
+    await waitFor(() => expect(request).toHaveBeenCalled());
+    expect(execute).not.toHaveBeenCalled();
+    fireEvent.click(view.getByRole('button', { name: 'Issue 列表' }));
 
     await waitFor(() =>
       expect(execute).toHaveBeenCalledWith('workbench.openView', {
