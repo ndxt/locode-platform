@@ -4591,12 +4591,43 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     throw new Error(`Recycle pagination exceeded 1000 pages: ${path}`);
   }
   /** Validate saved page content and parse React sources without executing user code. */
-  async validatePagePublication(projectId: string, fileId: string): Promise<void> {
+  async validateResourcePublication(projectId: string, fileId: string): Promise<void> {
     const node = await this.baseVfs.getNode(projectId, fileId);
-    if (!node || (!isPageSchemaFileType(node.fileType) && node.fileType !== REACT_PAGE_FILE_TYPE)) {
-      throw new Error('只能发布页面文件');
+    if (
+      !node ||
+      (!isPageSchemaFileType(node.fileType) &&
+        node.fileType !== REACT_PAGE_FILE_TYPE &&
+        node.fileType !== 'api')
+    ) {
+      throw new Error('只能发布页面或接口文件');
     }
     const content = await this.readFile(projectId, fileId);
+    if (node.fileType === 'api') {
+      const document = typeof content === 'string' ? JSON.parse(content) : content;
+      if (
+        !document ||
+        typeof document !== 'object' ||
+        Array.isArray(document) ||
+        Object.keys(document).length === 0
+      )
+        throw new Error('接口定义为空或不是有效的 JSON 对象');
+      if ('type' in document && document.type === 'api-gateway' && !isGatewayDocument(document))
+        throw new Error('接口编排缺少节点数组');
+      if (isGatewayDocument(document)) {
+        if (!Array.isArray(document.edges)) throw new Error('接口编排缺少连线数组');
+        if (document.nodes.length === 0) throw new Error('接口缺少编排节点');
+        const ids = new Set(document.nodes.map((item) => item.id));
+        if (
+          ids.size !== document.nodes.length ||
+          document.nodes.some((item) => typeof item.id !== 'string' || !item.id.trim())
+        )
+          throw new Error('接口节点标识缺失或重复');
+        if (document.edges.some((edge) => !ids.has(edge.source) || !ids.has(edge.target)))
+          throw new Error('接口连线引用了不存在的节点');
+        gatewayDocumentToBackendFlow(document);
+      }
+      return;
+    }
     if (isPageSchemaFileType(node.fileType)) {
       const validation = validatePageStaticDocument(content, { checks: ['schema'] });
       if (!validation.ok)
@@ -4637,14 +4668,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   /** Read-only ownership lookup; publication saves source modules through the normal tab lifecycle. */
-  async getPagePublicationFileIds(projectId: string, fileId: string): Promise<string[]> {
+  async getResourcePublicationFileIds(projectId: string, fileId: string): Promise<string[]> {
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (
       !node ||
       node.type !== 'file' ||
-      !['page', 'mobile', REACT_PAGE_FILE_TYPE].includes(node.fileType ?? '')
+      !['page', 'mobile', REACT_PAGE_FILE_TYPE, 'api'].includes(node.fileType ?? '')
     ) {
-      throw new Error('只能发布页面文件');
+      throw new Error('只能发布页面或接口文件');
     }
     if (node.fileType !== REACT_PAGE_FILE_TYPE) return [fileId];
     const tree = await this.baseVfs.listTree(projectId);

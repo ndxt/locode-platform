@@ -10,6 +10,11 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.common.TreeNode;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.service.ArtifactModuleResolver;
+import net.locode.platform.application.po.ApplicationDocument;
+import net.locode.platform.application.service.ApplicationDocumentManager;
+import net.locode.platform.dde.dto.ApiPublicationStatus;
+import net.locode.platform.dde.service.ApiPublicationDigest;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.dao.RolePowerDao;
@@ -23,11 +28,16 @@ import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.HashMap;
+import java.util.Objects;
 
 @Service("optApiInfoManager")
 @Transactional
@@ -47,6 +57,9 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
 
     @Autowired
     private RolePowerDao rolePowerDao;
+
+    @Autowired
+    private ApplicationDocumentManager applicationDocumentManager;
 
     @Override
     public OptApiInfo getOptApiInfo(String optApiId) {
@@ -142,17 +155,48 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
     }
 
     @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public OptApiInfo publishOptApiDraft(String optApiId, String optUser) {
+        return publishOptApiDraft(optApiId, optUser, null);
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public OptApiInfo publishOptApiDraft(String optApiId, String optUser, String expectedDraftDigest) {
         OptApiDraft apiDraft = optApiDraftDao.getObjectById(optApiId);
         if (apiDraft == null) {
-            return null;
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.api.publication_draft_missing"));
         }
         if (Boolean.TRUE.equals(apiDraft.isDeleted())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "接口已在回收站，请先恢复再发布");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.api.publication_recycled"));
+        }
+
+        String applicationId = apiDraft.getApplicationId();
+        applicationDocumentManager.lockDocument(applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null);
+        apiDraft = optApiDraftDao.getObjectById(optApiId);
+        if (apiDraft == null || Boolean.TRUE.equals(apiDraft.isDeleted())
+                || !Objects.equals(applicationId, apiDraft.getApplicationId())) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.api.publication_state_changed"));
+        }
+        ApiPublicationDigest.validate(apiDraft);
+        String digest = ApiPublicationDigest.digest(apiDraft);
+        if (expectedDraftDigest != null && !digest.equals(expectedDraftDigest)) {
+            throw new ObjectException(409, I18nSupport.getMessage("error.api.publication_draft_changed"));
         }
 
         // 检查是否已存在发布的API
         OptApiInfo existingInfo = optApiInfoDao.getObjectById(optApiId);
+        if (ApiPublicationDigest.hasDefinition(existingInfo)
+                && digest.equals(ApiPublicationDigest.digest(existingInfo))) {
+            if (!Objects.equals(existingInfo.getTopUnit(), apiDraft.getTopUnit())) {
+                existingInfo.setTopUnit(apiDraft.getTopUnit());
+                optApiInfoDao.updateObject(new String[]{"topUnit"}, existingInfo);
+            }
+            return existingInfo;
+        }
         OptApiInfo apiInfo;
 
         if (existingInfo != null) {
@@ -170,7 +214,12 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         apiInfo.setLastUpdateTime(now);
 
         if (existingInfo != null) {
-            optApiInfoDao.updateObject(apiInfo);
+            // Publish a complete snapshot, including configuration cleared in the draft.
+            optApiInfoDao.updateObject(new String[]{"optName", "topUnit", "applicationId", "moduleId",
+                    "optDesc", "routeUrl", "optOrder", "dataOptDescJson", "extProps", "schemaProps",
+                    "taskType", "taskCron", "asyncRun", "optStatus", "exitWhenError", "bufferFreshPeriod",
+                    "bufferFreshPeriodType", "logLevel", "deleted", "requestBodyType", "fallBackLevel",
+                    "apiTag", "fakeData", "sourceId", "publishTime", "lastUpdator", "lastUpdateTime"}, apiInfo);
         } else {
             apiInfo.setCreator(optUser);
             apiInfo.setCreateTime(now);
@@ -178,9 +227,58 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         }
         apiDraft.setPublishTime(now);
         optApiDraftDao.updateObject(new String[]{"publishTime"}, apiDraft);
-        // 刷新路由树缓存，使新发布的 API 路由立即生效（不再等 15 分钟 TTL）
-        routeMetadata.rebuildMetadataTree(apiInfo.getApplicationId());
+        // Invalidate only after commit, otherwise concurrent requests can cache the old route again.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    routeMetadata.rebuildMetadataTree(applicationId);
+                }
+            });
+        } else {
+            routeMetadata.rebuildMetadataTree(applicationId);
+        }
         return apiInfo;
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<ApiPublicationStatus> listPublicationStatus(String applicationId) {
+        Map<String, JSONObject> nodes = new HashMap<>();
+        JSONObject workspace = applicationDocumentManager.getDocumentJson(
+                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null);
+        JSONObject tree = workspace == null ? null : workspace.getJSONObject("fileTree");
+        if (tree != null && tree.getJSONArray("nodes") != null) {
+            for (Object item : tree.getJSONArray("nodes")) {
+                if (item instanceof JSONObject node && "api".equals(node.getString("fileType"))) {
+                    String remoteId = node.getString("remoteId");
+                    nodes.put(StringUtils.isBlank(remoteId) ? node.getString("id") : remoteId, node);
+                }
+            }
+        }
+        Map<String, OptApiInfo> definitions = new HashMap<>();
+        for (OptApiInfo definition : optApiInfoDao.listApiWithDefByApplicationId(applicationId)) {
+            definitions.put(definition.getOptApiId(), definition);
+        }
+        return optApiDraftDao.listApiWithDefByApplicationId(applicationId).stream()
+                .filter(draft -> !Boolean.TRUE.equals(draft.isDeleted()))
+                .map(draft -> {
+                    OptApiInfo definition = definitions.get(draft.getOptApiId());
+                    JSONObject node = nodes.get(draft.getOptApiId());
+                    String revision = node == null ? null : node.getString("contentRevision");
+                    try {
+                        String draftDigest = ApiPublicationDigest.digest(draft);
+                        boolean published = ApiPublicationDigest.hasDefinition(definition);
+                        String publishedDigest = published ? ApiPublicationDigest.digest(definition) : null;
+                        return new ApiPublicationStatus(draft.getOptApiId(), draft.getOptName(),
+                                !published ? "unpublished" : draftDigest.equals(publishedDigest) ? "published" : "modified",
+                                published, draftDigest, publishedDigest, published ? definition.getPublishTime() : null,
+                                revision, null);
+                    } catch (RuntimeException exception) {
+                        return new ApiPublicationStatus(draft.getOptApiId(), draft.getOptName(), "unknown", false,
+                                null, null, null, revision, I18nSupport.getMessage("error.api.publication_status_failed"));
+                    }
+                }).toList();
     }
 
     @Override

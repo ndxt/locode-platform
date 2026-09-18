@@ -1,12 +1,12 @@
 import { StrictMode, type PropsWithChildren } from 'react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { usePagePublication } from './usePagePublication';
+import { useResourcePublication } from './useResourcePublication';
 import {
-  PagePublicationApi,
-  type PagePublicationStatus,
+  ResourcePublicationApi,
+  type ResourcePublicationStatus,
   type PublicationVfs,
-} from '../../../locode-shell/src/locode/page-publication';
+} from '../../../locode-shell/src/locode/resource-publication';
 
 afterEach(() => {
   cleanup();
@@ -14,9 +14,9 @@ afterEach(() => {
 });
 
 function fixture() {
-  const row: PagePublicationStatus = {
-    pageId: 'remote',
-    pageName: '业务助手',
+  const row: ResourcePublicationStatus = {
+    resourceId: 'remote',
+    name: '业务助手',
     fileType: 'page',
     status: 'unpublished',
     hasPublishedVersion: false,
@@ -26,9 +26,9 @@ function fixture() {
     publishTime: null,
   };
   const list = vi
-    .spyOn(PagePublicationApi.prototype, 'list')
+    .spyOn(ResourcePublicationApi.prototype, 'list')
     .mockImplementation(async () => [{ ...row }]);
-  const publish = vi.spyOn(PagePublicationApi.prototype, 'publish').mockResolvedValue();
+  const publish = vi.spyOn(ResourcePublicationApi.prototype, 'publish').mockResolvedValue();
   const options = {
     enabled: true,
     applicationId: 'app',
@@ -52,11 +52,45 @@ function fixture() {
   return { options, list, publish, row };
 }
 
-describe('usePagePublication', () => {
+describe('useResourcePublication', () => {
+  it('marks only the failed resource family unknown and can still publish the other family', async () => {
+    const { options, list, publish, row } = fixture();
+    const tree = options.vfs.listTree;
+    options.vfs.listTree = async (projectId) => [
+      ...(await tree(projectId)),
+      {
+        id: 'local-api',
+        remoteId: 'remote-api',
+        name: '接口',
+        type: 'file',
+        fileType: 'api',
+        path: '/test.api.json',
+        parentId: null,
+        createdAt: 0,
+        updatedAt: 0,
+      },
+    ];
+    list.mockImplementation(async function (this: ResourcePublicationApi) {
+      this.queryErrors = { api: '接口状态不可用' };
+      return [{ ...row }];
+    });
+    const { result } = renderHook(() => useResourcePublication(options));
+    await waitFor(() => expect(result.current.targets).toHaveLength(2));
+    expect(
+      result.current.targets.find((target) => target.fileType === 'api')?.status,
+    ).toBeUndefined();
+    expect(result.current.error).toBe('接口状态不可用');
+    await act(async () => {
+      await result.current.publish(result.current.targets);
+    });
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(publish).toHaveBeenCalledWith('remote', 'd1', expect.any(AbortSignal), 'page');
+  });
+
   it('loads local targets on query failure and can still save and preview without publishing', async () => {
     const { options, list, publish } = fixture();
     list.mockRejectedValue(new Error('后台不可用'));
-    const { result } = renderHook(() => usePagePublication(options));
+    const { result } = renderHook(() => useResourcePublication(options));
     await waitFor(() => expect(result.current.targets).toHaveLength(1));
     expect(result.current.error).toBe('后台不可用');
     expect(result.current.targets[0]?.status).toBeUndefined();
@@ -66,7 +100,7 @@ describe('usePagePublication', () => {
     expect(options.saveFile).toHaveBeenCalledWith('local');
     await act(async () => {
       expect(await result.current.preparePreview(result.current.targets[0]!)).toMatchObject({
-        pageId: 'remote',
+        resourceId: 'remote',
       });
     });
     await act(async () => {
@@ -85,7 +119,7 @@ describe('usePagePublication', () => {
         }),
     );
     const wrapper = ({ children }: PropsWithChildren) => <StrictMode>{children}</StrictMode>;
-    const { result } = renderHook(() => usePagePublication(options), { wrapper });
+    const { result } = renderHook(() => useResourcePublication(options), { wrapper });
     await waitFor(() => expect(result.current.targets).toHaveLength(1));
     let first!: Promise<unknown>;
     act(() => {

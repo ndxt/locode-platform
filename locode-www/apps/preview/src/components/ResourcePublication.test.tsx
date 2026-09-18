@@ -1,0 +1,216 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  ResourcePublicationBadge,
+  ResourcePublicationPanel,
+  ResourcePublicationToolbar,
+  PublicationEntry,
+} from './ResourcePublication';
+import type { ResourcePublicationTarget } from '../../../locode-shell/src/locode/resource-publication';
+
+function target(
+  id: string,
+  state: 'unpublished' | 'published' | 'modified' | 'unknown' = 'unpublished',
+): ResourcePublicationTarget {
+  return {
+    resourceId: id,
+    name: id,
+    fileId: id,
+    fileType: 'page',
+    relatedFileIds: [id],
+    syncStatus: 'clean',
+    status: {
+      resourceId: id,
+      name: id,
+      fileType: 'page',
+      status: state,
+      hasPublishedVersion: state === 'published' || state === 'modified',
+      draftDigest: 'draft',
+      publishedDigest: state === 'published' ? 'draft' : null,
+      contentRevision: '1',
+      publishTime: null,
+    },
+  };
+}
+
+beforeEach(() => {
+  const computedStyle = window.getComputedStyle;
+  vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => computedStyle(element));
+  vi.stubGlobal(
+    'matchMedia',
+    vi.fn(() => ({ matches: false, addListener() {}, removeListener() {} })),
+  );
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('page publication controls', () => {
+  it('shows a compact publish entry with a separate pending count', () => {
+    const open = vi.fn();
+    render(<PublicationEntry count={12} unknown={false} onClick={open} />);
+    fireEvent.click(screen.getByRole('button', { name: '发布中心，12 项待发布' }));
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('12')).toBeInTheDocument();
+  });
+
+  it('offers saving and publication for APIs without page preview links', () => {
+    const api = { ...target('接口'), fileType: 'api' as const };
+    render(
+      <ResourcePublicationToolbar
+        target={api}
+        dirty
+        busy={false}
+        onSave={vi.fn()}
+        onPreview={vi.fn()}
+        onViewPublished={vi.fn()}
+        onPublish={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '保存并发布' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '草稿预览' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '查看正式版' })).not.toBeInTheDocument();
+  });
+
+  it('separates page/API selections and expands deduplicated failure details on demand', () => {
+    const page = target('同名页面');
+    const api = { ...target('查询接口'), resourceId: page.resourceId, fileType: 'api' as const };
+    const publish = vi.fn();
+    render(
+      <ResourcePublicationPanel
+        open
+        targets={[page, api]}
+        dirtyIds={new Set()}
+        loading={false}
+        busy={false}
+        results={{
+          'api:同名页面': {
+            resourceId: page.resourceId,
+            fileType: 'api',
+            phase: 'failed',
+            message: '字段缺失；动作参数不完整；字段缺失',
+          },
+        }}
+        onClose={vi.fn()}
+        onRefresh={vi.fn()}
+        onPublish={publish}
+      />,
+    );
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择 同名页面' }));
+    fireEvent.click(screen.getByRole('button', { name: '发布所选（1）' }));
+    expect(publish).toHaveBeenCalledWith([api]);
+    expect(screen.queryByText('动作参数不完整')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '查看 查询接口 的发布详情' }));
+    expect(
+      // The shared test setup fixes antd's useId; locate the second dialog by its actual title.
+      within(
+        screen.getByText('发布失败详情').closest('[role="dialog"]') as HTMLElement,
+      ).getAllByRole('listitem'),
+    ).toHaveLength(2);
+    expect(screen.getByText('动作参数不完整')).toBeInTheDocument();
+  });
+
+  it('separates published content from unsaved local changes', () => {
+    render(<ResourcePublicationBadge target={target('page', 'published')} dirty />);
+    expect(screen.getByText('正式版已发布')).toBeInTheDocument();
+    expect(screen.getByText('· 本地未保存')).toBeInTheDocument();
+  });
+
+  it('keeps saving and draft preview available when publication status is unknown', () => {
+    render(
+      <ResourcePublicationToolbar
+        target={target('page', 'unknown')}
+        dirty
+        busy={false}
+        onSave={vi.fn()}
+        onPreview={vi.fn()}
+        onViewPublished={vi.fn()}
+        onPublish={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '保存草稿' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '草稿预览' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '查看正式版' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '保存并发布' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '刷新' })).toBeEnabled();
+  });
+
+  it('distinguishes a saved but unsynced draft from the published version', () => {
+    const page = { ...target('page', 'published'), syncStatus: 'conflict' as const };
+    render(
+      <ResourcePublicationToolbar
+        target={page}
+        dirty={false}
+        busy={false}
+        onSave={vi.fn()}
+        onPreview={vi.fn()}
+        onViewPublished={vi.fn()}
+        onPublish={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('正式版已发布')).toBeInTheDocument();
+    expect(screen.getByText('· 草稿未同步')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '发布' })).toBeEnabled();
+  });
+
+  it('defaults to pending pages, includes inactive dirty pages, and retries only failures', () => {
+    const pages = [
+      target('新页面'),
+      target('已发布', 'published'),
+      target('后台更新', 'modified'),
+      target('未保存', 'published'),
+      target('查询失败', 'unknown'),
+    ];
+    const publish = vi.fn();
+    render(
+      <ResourcePublicationPanel
+        open
+        targets={pages}
+        dirtyIds={new Set(['未保存'])}
+        loading={false}
+        busy={false}
+        results={{
+          'page:新页面': { resourceId: '新页面', fileType: 'page', phase: 'success' },
+          'page:后台更新': {
+            resourceId: '后台更新',
+            fileType: 'page',
+            phase: 'failed',
+            message: '同步冲突',
+          },
+        }}
+        onClose={vi.fn()}
+        onRefresh={vi.fn()}
+        onPublish={publish}
+      />,
+    );
+    expect(screen.getByRole('checkbox', { name: '选择 已发布' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '选择 未保存' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: '选择 查询失败' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '发布所选（3）' }));
+    expect(
+      publish.mock.calls[0]?.[0].map((page: ResourcePublicationTarget) => page.resourceId),
+    ).toEqual(['新页面', '后台更新', '未保存']);
+    fireEvent.click(screen.getByRole('button', { name: '重试失败（1）' }));
+    expect(
+      publish.mock.calls[1]?.[0].map((page: ResourcePublicationTarget) => page.resourceId),
+    ).toEqual(['后台更新']);
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择当前列表全部资源' }));
+    expect(screen.getByRole('checkbox', { name: '选择 查询失败' })).not.toBeChecked();
+    expect(
+      within(screen.getByRole('status')).getByText(/成功 1 · 跳过 0 · 失败 1/),
+    ).toBeInTheDocument();
+  });
+});

@@ -683,7 +683,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     adapter.dispose();
   });
 
-  it.each(['page', 'react-page'] as const)(
+  it.each(['page', 'react-page', 'api'] as const)(
     'queues atomic %s writes and deduplicates synced drafts without a publication digest',
     async (fileType) => {
       const projectId = 'project-atomic-write';
@@ -806,10 +806,32 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       ).toHaveLength(commitCount);
       if (fileType === 'react-page') {
         await expect(
-          adapter.validatePagePublication(projectId, remoteNode.id),
+          adapter.validateResourcePublication(projectId, remoteNode.id),
         ).resolves.toBeUndefined();
         await baseVfs.writeFile(projectId, remoteNode.id, 'export default function Broken( {');
-        await expect(adapter.validatePagePublication(projectId, remoteNode.id)).rejects.toThrow();
+        await expect(
+          adapter.validateResourcePublication(projectId, remoteNode.id),
+        ).rejects.toThrow();
+      }
+      if (fileType === 'api') {
+        await expect(
+          adapter.getResourcePublicationFileIds(projectId, remoteNode.id),
+        ).resolves.toEqual([remoteNode.id]);
+        await expect(
+          adapter.validateResourcePublication(projectId, remoteNode.id),
+        ).resolves.toBeUndefined();
+        await baseVfs.writeFile(projectId, remoteNode.id, {});
+        await expect(adapter.validateResourcePublication(projectId, remoteNode.id)).rejects.toThrow(
+          '接口定义为空',
+        );
+        await baseVfs.writeFile(projectId, remoteNode.id, {
+          type: 'api-gateway',
+          nodes: [{ id: 'start' }],
+          edges: [{ source: 'start', target: 'missing' }],
+        });
+        await expect(adapter.validateResourcePublication(projectId, remoteNode.id)).rejects.toThrow(
+          '不存在的节点',
+        );
       }
       adapter.dispose();
     },

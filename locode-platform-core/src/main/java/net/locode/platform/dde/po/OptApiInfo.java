@@ -258,6 +258,7 @@ public class OptApiInfo implements ExecutableOptApiInfo {
         this.setRequestBodyType(apiDraft.getRequestBodyType());
         this.setFallBackLevel(apiDraft.getFallBackLevel());
         this.setApiTag(apiDraft.getApiTag());
+        this.setFakeData(apiDraft.getFakeData());
         this.setSourceId(apiDraft.getSourceId());
     }
 }

@@ -1,0 +1,386 @@
+import type {
+  FSNodeMetadata,
+  VirtualFileSystemAdapter,
+  WorkspaceFileSyncState,
+} from '@shenbi/editor-core';
+import { requireRuntimeFileId, resolveFileIdentity } from '@shenbi/editor-core';
+import { LocodeApiClient } from './client';
+import { resourceReferenceHeaders } from './resource-reference';
+
+export type ResourcePublicationState = 'unpublished' | 'published' | 'modified' | 'unknown';
+export interface ResourcePublicationStatus {
+  resourceId: string;
+  name: string;
+  fileType: 'page' | 'mobile' | 'react-page' | 'api';
+  status: ResourcePublicationState;
+  hasPublishedVersion: boolean;
+  draftDigest: string | null;
+  publishedDigest: string | null;
+  publishTime: string | number | null;
+  contentRevision: string | null;
+  message?: string | null;
+}
+
+export interface PublicationVfs extends VirtualFileSystemAdapter {
+  getFileSyncState?(projectId: string, fileId: string): Promise<WorkspaceFileSyncState | undefined>;
+  getResourcePublicationFileIds?(projectId: string, fileId: string): Promise<string[]>;
+  validateResourcePublication?(projectId: string, fileId: string): Promise<void>;
+}
+
+export interface ResourcePublicationTarget {
+  resourceId: string;
+  name: string;
+  fileType: ResourcePublicationStatus['fileType'];
+  fileId?: string | undefined;
+  status?: ResourcePublicationStatus | undefined;
+  relatedFileIds: string[];
+  syncStatus?: WorkspaceFileSyncState['status'] | undefined;
+}
+
+export const isPublishableResourceType = (
+  value?: string,
+): value is ResourcePublicationStatus['fileType'] =>
+  value === 'page' || value === 'mobile' || value === 'react-page' || value === 'api';
+
+/** Page and API identifiers can coincide; selection/results must remain type-scoped. */
+export const publicationKey = (
+  target: Pick<ResourcePublicationTarget, 'resourceId' | 'fileType'>,
+) => `${target.fileType === 'api' ? 'api' : 'page'}:${target.resourceId}`;
+
+export class ResourcePublicationApi {
+  queryErrors: Partial<Record<'page' | 'api', string>> = {};
+  constructor(
+    readonly applicationId: string,
+    private readonly client = new LocodeApiClient(),
+  ) {}
+
+  private async listKind(
+    kind: 'page' | 'api',
+    signal?: AbortSignal,
+  ): Promise<ResourcePublicationStatus[]> {
+    const result = await this.client.request<unknown>(
+      `/${kind === 'api' ? 'dde' : 'page'}/info/publication-status`,
+      {
+        query: { applicationId: this.applicationId },
+        signal,
+        cache: 'no-store',
+      },
+    );
+    if (
+      !Array.isArray(result) ||
+      result.some(
+        (row) =>
+          !row ||
+          typeof row[kind === 'api' ? 'optApiId' : 'pageId'] !== 'string' ||
+          !row[kind === 'api' ? 'optApiId' : 'pageId'] ||
+          (kind === 'page' && !['page', 'mobile', 'react-page'].includes(row.fileType)) ||
+          !['unpublished', 'published', 'modified', 'unknown'].includes(row.status),
+      )
+    ) {
+      throw new Error(`无法读取${kind === 'api' ? '接口' : '页面'}发布状态，请检查后台版本并刷新`);
+    }
+    return result.map((row) => ({
+      ...row,
+      resourceId: kind === 'api' ? row.optApiId : row.pageId,
+      name:
+        (kind === 'api' ? row.optName : row.pageName) ||
+        (kind === 'api' ? row.optApiId : row.pageId),
+      fileType: kind === 'api' ? 'api' : row.fileType,
+    }));
+  }
+
+  async list(
+    signal?: AbortSignal,
+    fileType?: ResourcePublicationStatus['fileType'],
+  ): Promise<ResourcePublicationStatus[]> {
+    if (fileType) return this.listKind(fileType === 'api' ? 'api' : 'page', signal);
+    const kinds = ['page', 'api'] as const;
+    const responses = await Promise.allSettled(kinds.map((kind) => this.listKind(kind, signal)));
+    const errors: ResourcePublicationApi['queryErrors'] = {};
+    const rows: ResourcePublicationStatus[] = [];
+    responses.forEach((response, index) => {
+      if (response.status === 'fulfilled') rows.push(...response.value);
+      else
+        errors[kinds[index]!] =
+          response.reason instanceof Error ? response.reason.message : '发布状态查询失败';
+    });
+    this.queryErrors = errors;
+    return rows;
+  }
+
+  async publish(
+    resourceId: string,
+    expectedDraftDigest: string,
+    signal?: AbortSignal,
+    fileType: ResourcePublicationStatus['fileType'] = 'page',
+  ): Promise<void> {
+    const api = fileType === 'api';
+    const result = await this.client.request<{ pageId?: string; optApiId?: string } | null>(
+      `/${api ? 'dde' : 'page'}/info/publish/${encodeURIComponent(resourceId)}`,
+      {
+        method: 'POST',
+        headers: resourceReferenceHeaders({ applicationId: this.applicationId, kind: 'resource' }),
+        body: { expectedDraftDigest },
+        signal,
+        timeoutMs: 60_000,
+      },
+    );
+    if ((api ? result?.optApiId : result?.pageId) !== resourceId)
+      throw new Error('后台未确认发布结果，请刷新状态后重试');
+  }
+}
+
+export async function loadResourcePublicationTargets(
+  vfs: PublicationVfs,
+  projectId: string,
+  statuses: ResourcePublicationStatus[],
+): Promise<ResourcePublicationTarget[]> {
+  const nodes = (await vfs.listTree(projectId)).filter(
+    (node): node is FSNodeMetadata & { fileType: ResourcePublicationStatus['fileType'] } =>
+      node.type === 'file' && isPublishableResourceType(node.fileType),
+  );
+  const targets = new Map(
+    statuses.map((status) => [
+      publicationKey(status),
+      {
+        resourceId: status.resourceId,
+        name: status.name,
+        fileType: status.fileType,
+        status,
+        relatedFileIds: [],
+      } as ResourcePublicationTarget,
+    ]),
+  );
+  await Promise.all(
+    nodes.map(async (node) => {
+      const sync = await vfs.getFileSyncState?.(projectId, node.id);
+      // A local node ID is only a panel key until saveAndSync resolves the remote identity.
+      const resourceId = node.remoteId ?? sync?.remoteId ?? node.id;
+      const key = publicationKey({ resourceId, fileType: node.fileType });
+      const remote = targets.get(key);
+      const localOnly =
+        ['local-only', 'pending', 'syncing'].includes(sync?.status ?? node.syncStatus ?? '') &&
+        !sync?.remoteContentRevision;
+      targets.set(key, {
+        ...remote,
+        resourceId,
+        name: remote?.name ?? node.name,
+        fileType: node.fileType,
+        fileId: node.id,
+        status:
+          remote?.status ??
+          (localOnly
+            ? {
+                resourceId,
+                name: node.name,
+                fileType: node.fileType,
+                status: 'unpublished',
+                hasPublishedVersion: false,
+                draftDigest: null,
+                publishedDigest: null,
+                publishTime: null,
+                contentRevision: null,
+              }
+            : undefined),
+        relatedFileIds: (await vfs.getResourcePublicationFileIds?.(projectId, node.id)) ?? [
+          node.id,
+        ],
+        syncStatus: sync?.status ?? node.syncStatus,
+      });
+    }),
+  );
+  return [...targets.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function needsResourcePublication(
+  target: ResourcePublicationTarget,
+  dirtyIds: ReadonlySet<string>,
+): boolean {
+  return (
+    target.status?.status === 'unpublished' ||
+    target.status?.status === 'modified' ||
+    target.relatedFileIds.some((id) => dirtyIds.has(id)) ||
+    ['local-only', 'pending', 'syncing', 'error', 'conflict'].includes(target.syncStatus ?? '')
+  );
+}
+
+export type PublicationPhase =
+  | 'queued'
+  | 'saving'
+  | 'syncing'
+  | 'publishing'
+  | 'success'
+  | 'skipped'
+  | 'failed';
+export interface ResourcePublicationResult {
+  resourceId: string;
+  fileType: ResourcePublicationStatus['fileType'];
+  phase: PublicationPhase;
+  message?: string | undefined;
+}
+export interface ResourcePublicationHost {
+  vfs: PublicationVfs;
+  projectId: string;
+  api: ResourcePublicationApi;
+  getDirtyFileIds(): ReadonlySet<string>;
+  getFileRevision?(fileId: string): string | number | undefined;
+  saveFile(fileId: string): Promise<void>;
+  signal?: AbortSignal | undefined;
+}
+
+function assertActive(host: ResourcePublicationHost) {
+  host.signal?.throwIfAborted();
+}
+
+/** Saving to IndexedDB alone is insufficient: the target must be acknowledged by the backend. */
+export async function saveAndSyncResourceDraft(
+  host: ResourcePublicationHost,
+  target: ResourcePublicationTarget,
+  report: (phase: PublicationPhase) => void = () => {},
+) {
+  assertActive(host);
+  let resourceId = target.resourceId;
+  let saved = false;
+  let syncedState: WorkspaceFileSyncState | undefined;
+  if (target.fileId) {
+    const related =
+      (await host.vfs.getResourcePublicationFileIds?.(host.projectId, target.fileId)) ??
+      target.relatedFileIds;
+    report('saving');
+    for (const fileId of related) {
+      assertActive(host);
+      if (host.getDirtyFileIds().has(fileId)) {
+        await host.saveFile(fileId);
+        saved = true;
+      }
+    }
+    // Recollect all saved modules once, after saving the last dirty module.
+    if (saved && target.fileType === 'react-page') {
+      const content = await host.vfs.readFile(host.projectId, target.fileId);
+      await host.vfs.writeFile(host.projectId, target.fileId, content);
+    }
+    assertActive(host);
+    report('syncing');
+    if (!host.vfs.flushPendingChanges || !host.vfs.getFileSyncState) {
+      throw new Error('当前工作区无法确认后台草稿同步状态');
+    }
+    await host.vfs.flushPendingChanges(host.projectId);
+    syncedState = await host.vfs.getFileSyncState(host.projectId, target.fileId);
+    if (!syncedState || !['clean', 'metadata-only'].includes(syncedState.status)) {
+      throw new Error(syncedState?.lastError || '草稿尚未同步成功，请处理同步冲突或失败后重试');
+    }
+    resourceId = requireRuntimeFileId(
+      await resolveFileIdentity(host.vfs, host.projectId, {
+        kind: 'node',
+        id: target.fileId,
+        fileType: target.fileType,
+        requireRemote: true,
+      }),
+    );
+  }
+  assertActive(host);
+  return { resourceId, saved, syncedState };
+}
+
+export async function prepareResourcePublication(
+  host: ResourcePublicationHost,
+  target: ResourcePublicationTarget,
+  report: (phase: PublicationPhase) => void = () => {},
+): Promise<ResourcePublicationStatus> {
+  const { resourceId, saved, syncedState } = await saveAndSyncResourceDraft(host, target, report);
+  if (target.fileId) await host.vfs.validateResourcePublication?.(host.projectId, target.fileId);
+  assertActive(host);
+  const status = (await host.api.list(host.signal, target.fileType)).find(
+    (row) => publicationKey(row) === publicationKey({ ...target, resourceId }),
+  );
+  if (!status?.draftDigest || status.status === 'unknown') {
+    throw new Error(status?.message || '草稿不存在或发布状态未知，请刷新');
+  }
+  if (syncedState) {
+    if (!status.contentRevision || status.contentRevision !== syncedState.remoteContentRevision) {
+      throw new Error('远端草稿已变化，请同步并检查后重新发布');
+    }
+    const latest = await host.vfs.getFileSyncState!(host.projectId, target.fileId!);
+    if (
+      !latest ||
+      latest.localRevision !== syncedState.localRevision ||
+      latest.remoteContentRevision !== syncedState.remoteContentRevision ||
+      !['clean', 'metadata-only'].includes(latest.status)
+    ) {
+      throw new Error('正在保存新的修改，请同步完成后重新发布');
+    }
+  }
+  if (
+    !saved &&
+    target.status?.draftDigest &&
+    target.status.draftDigest !== status.draftDigest &&
+    !['local-only', 'pending', 'syncing'].includes(target.syncStatus ?? '')
+  ) {
+    throw new Error('草稿已变化，请刷新并重新发布');
+  }
+  assertActive(host);
+  return status;
+}
+
+/** In-memory, sequential queue. A failure never prevents the remaining resources from publishing. */
+export async function publishResourceBatch(
+  host: ResourcePublicationHost,
+  targets: readonly ResourcePublicationTarget[],
+  onResult: (result: ResourcePublicationResult) => void,
+): Promise<ResourcePublicationResult[]> {
+  const results: ResourcePublicationResult[] = [];
+  const dirtyAtStart = new Set(host.getDirtyFileIds());
+  const revisions = new Map([...dirtyAtStart].map((id) => [id, host.getFileRevision?.(id)]));
+  const frozenHost: ResourcePublicationHost = {
+    ...host,
+    getDirtyFileIds: () => dirtyAtStart,
+    saveFile: async (fileId) => {
+      if (host.getFileRevision && revisions.get(fileId) !== host.getFileRevision(fileId)) {
+        throw new Error('本次发布开始后又有修改，已保留，请检查后重新发布');
+      }
+      await host.saveFile(fileId);
+    },
+  };
+  for (const target of [...targets]) {
+    if (host.signal?.aborted) break;
+    const report = (phase: PublicationPhase, message?: string) => {
+      const result = { resourceId: target.resourceId, fileType: target.fileType, phase, message };
+      onResult(result);
+      return result;
+    };
+    try {
+      const status = await prepareResourcePublication(frozenHost, target, (phase) => report(phase));
+      if (status.status === 'published') {
+        results.push(report('skipped', '已是最新版本'));
+        continue;
+      }
+      report('publishing');
+      try {
+        await host.api.publish(
+          status.resourceId,
+          status.draftDigest!,
+          host.signal,
+          target.fileType,
+        );
+      } catch (error) {
+        assertActive(host);
+        // A lost response may follow a committed publication. Reconcile before offering a retry.
+        const observed = await host.api.list(host.signal, target.fileType).catch(() => []);
+        if (
+          !observed.some(
+            (row) =>
+              publicationKey(row) === publicationKey(status) &&
+              row.hasPublishedVersion &&
+              row.publishedDigest === status.draftDigest,
+          )
+        )
+          throw error;
+      }
+      results.push(report('success', '已发布'));
+    } catch (error) {
+      if (host.signal?.aborted) break;
+      results.push(report('failed', error instanceof Error ? error.message : '发布失败'));
+    }
+  }
+  return results;
+}

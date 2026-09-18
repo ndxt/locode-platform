@@ -6,21 +6,23 @@ import { Button, ConfigProvider, Input, Space } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import 'antd/dist/reset.css';
 import {
-  PagePublicationBadge,
-  PagePublicationPanel,
-  PagePublicationToolbar,
-} from './components/PagePublication';
-import { usePagePublication } from './hooks/usePagePublication';
+  ResourcePublicationBadge,
+  ResourcePublicationPanel,
+  ResourcePublicationToolbar,
+  PublicationEntry,
+} from './components/ResourcePublication';
+import { useResourcePublication } from './hooks/useResourcePublication';
 import {
-  needsPagePublication,
+  needsResourcePublication,
   type PublicationVfs,
-} from '../../locode-shell/src/locode/page-publication';
+} from '../../locode-shell/src/locode/resource-publication';
 import type { WorkspaceFileSyncState } from '@shenbi/editor-core';
 
 const nodes = [
   { id: 'local-pc', remoteId: 'remote-pc', name: '业务助手', fileType: 'page' },
   { id: 'local-mobile', remoteId: 'remote-mobile', name: '移动工作台', fileType: 'mobile' },
   { id: 'local-react', remoteId: 'remote-react', name: 'React 看板', fileType: 'react-page' },
+  { id: 'local-api', remoteId: 'remote-api', name: '出库申请查询', fileType: 'api' },
 ];
 
 function Fixture() {
@@ -55,14 +57,14 @@ function Fixture() {
         listTree: async () =>
           nodes.map((node) => ({ ...node, type: 'file', path: `/${node.name}`, parentId: null })),
         getFileSyncState: async (_project: string, fileId: string) => sync.current.get(fileId),
-        getPagePublicationFileIds: async (_project: string, fileId: string) => [fileId],
+        getResourcePublicationFileIds: async (_project: string, fileId: string) => [fileId],
         flushPendingChanges: async () => {},
         readFile: async (_project: string, fileId: string) => contents.current[fileId] ?? '',
         writeFile: async () => {},
       }) as unknown as PublicationVfs,
     [],
   );
-  const publication = usePagePublication({
+  const publication = useResourcePublication({
     enabled: true,
     applicationId: 'TestOnt01',
     projectId: 'fixture',
@@ -75,7 +77,10 @@ function Fixture() {
       const response = await fetch('/__publication_fixture__/save', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pageId: node.remoteId, content: contents.current[fileId] ?? '' }),
+        body: JSON.stringify({
+          resourceId: node.remoteId,
+          content: contents.current[fileId] ?? '',
+        }),
       });
       if (!response.ok) throw new Error('保存失败');
       const saved = (await response.json()) as { contentRevision: string };
@@ -107,23 +112,26 @@ function Fixture() {
         }}
       >
         <strong>TestOnt01</strong>
-        <Button onClick={() => publication.setOpen(true)}>
-          页面发布（
-          {publication.targets.filter((item) => needsPagePublication(item, dirtyIds)).length}）
-        </Button>
+        <PublicationEntry
+          onClick={() => publication.setOpen(true)}
+          unknown={Boolean(publication.error)}
+          count={
+            publication.targets.filter((item) => needsResourcePublication(item, dirtyIds)).length
+          }
+        />
       </header>
       <div style={{ display: 'flex', minHeight: 500 }}>
         <aside style={{ width: 280, padding: 16, borderRight: '1px solid #ddd' }}>
           <Space orientation="vertical" style={{ width: '100%' }}>
             {publication.targets.map((item) => (
-              <div key={item.pageId} data-testid={`tree-${item.pageId}`}>
+              <div key={item.resourceId} data-testid={`tree-${item.resourceId}`}>
                 <Button
                   type={item.fileId === activeId ? 'primary' : 'text'}
                   onClick={() => setActiveId(item.fileId!)}
                 >
-                  {item.pageName}
+                  {item.name}
                 </Button>
-                <PagePublicationBadge target={item} dirty={dirtyIds.has(item.fileId!)} />
+                <ResourcePublicationBadge target={item} dirty={dirtyIds.has(item.fileId!)} />
               </div>
             ))}
           </Space>
@@ -133,21 +141,25 @@ function Fixture() {
             data-testid="page-toolbar"
             style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 32 }}
           >
-            <PagePublicationToolbar
+            <ResourcePublicationToolbar
               target={target}
               dirty={dirtyIds.has(activeId)}
               busy={publication.busy}
               onSave={() => target && run(publication.saveDraft(target))}
               onPreview={() =>
                 target &&
-                run(publication.preparePreview(target).then((saved) => setPreviewId(saved.pageId)))
+                run(
+                  publication
+                    .preparePreview(target)
+                    .then((saved) => setPreviewId(saved.resourceId)),
+                )
               }
-              onViewPublished={() => setPreviewId(`formal:${target?.pageId}`)}
+              onViewPublished={() => setPreviewId(`formal:${target?.resourceId}`)}
               onPublish={() => target && run(publication.publish([target]))}
               onRefresh={() => run(publication.refresh())}
             />
           </div>
-          <h2>{target?.pageName}</h2>
+          <h2>{target?.name}</h2>
           <Input
             aria-label="页面内容"
             value={values[activeId] ?? ''}
@@ -161,7 +173,7 @@ function Fixture() {
           {error ? <p role="alert">{error}</p> : null}
         </main>
       </div>
-      <PagePublicationPanel
+      <ResourcePublicationPanel
         open={publication.open}
         targets={publication.targets}
         dirtyIds={dirtyIds}

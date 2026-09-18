@@ -68,6 +68,10 @@ public interface OptApiInfoManager {
      */
     OptApiInfo publishOptApiDraft(String optApiId, String optUser);
 
+    OptApiInfo publishOptApiDraft(String optApiId, String optUser, String expectedDraftDigest);
+
+    List<net.locode.platform.dde.dto.ApiPublicationStatus> listPublicationStatus(String applicationId);
+
     /**
      * 根据模块ID查询API草稿列表
      * @param moduleId 模块ID

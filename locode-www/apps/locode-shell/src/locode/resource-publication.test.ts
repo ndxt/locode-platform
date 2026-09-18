@@ -2,25 +2,26 @@ import { describe, expect, it, vi } from 'vitest';
 import type { FSNodeMetadata, WorkspaceFileSyncState } from '@shenbi/editor-core';
 import { LocodeApiClient } from './client';
 import {
-  PagePublicationApi,
-  loadPagePublicationTargets,
-  needsPagePublication,
-  preparePagePublication,
-  publishPageBatch,
-  saveAndSyncPageDraft,
-  type PagePublicationHost,
-  type PagePublicationStatus,
-  type PagePublicationTarget,
+  ResourcePublicationApi,
+  publicationKey,
+  loadResourcePublicationTargets,
+  needsResourcePublication,
+  prepareResourcePublication,
+  publishResourceBatch,
+  saveAndSyncResourceDraft,
+  type ResourcePublicationHost,
+  type ResourcePublicationStatus,
+  type ResourcePublicationTarget,
   type PublicationVfs,
-} from './page-publication';
+} from './resource-publication';
 
 function status(
-  pageId = 'remote-1',
-  overrides: Partial<PagePublicationStatus> = {},
-): PagePublicationStatus {
+  resourceId = 'remote-1',
+  overrides: Partial<ResourcePublicationStatus> = {},
+): ResourcePublicationStatus {
   return {
-    pageId,
-    pageName: '业务助手',
+    resourceId,
+    name: '业务助手',
     fileType: 'page',
     status: 'unpublished',
     hasPublishedVersion: false,
@@ -35,7 +36,7 @@ function fixture() {
   const row = status();
   const node = {
     id: 'local-1',
-    remoteId: row.pageId,
+    remoteId: row.resourceId,
     name: '业务助手',
     type: 'file',
     fileType: 'page',
@@ -45,7 +46,7 @@ function fixture() {
   const sync: WorkspaceFileSyncState = {
     fileId: node.id,
     status: 'clean',
-    remoteId: row.pageId,
+    remoteId: row.resourceId,
     localRevision: 2,
     remoteContentRevision: '7',
     updatedAt: 0,
@@ -53,28 +54,28 @@ function fixture() {
   const vfs = {
     listTree: vi.fn(async () => [node]),
     getFileSyncState: vi.fn(async () => sync),
-    getPagePublicationFileIds: vi.fn(async () => [node.id]),
+    getResourcePublicationFileIds: vi.fn(async () => [node.id]),
     flushPendingChanges: vi.fn(async () => ({})),
     readFile: vi.fn(async () => 'export default function Page() {}'),
     writeFile: vi.fn(async () => {}),
   } as unknown as PublicationVfs;
-  const api = new PagePublicationApi('app');
+  const api = new ResourcePublicationApi('app');
   const list = vi.spyOn(api, 'list').mockImplementation(async () => [{ ...row }]);
   const publish = vi.spyOn(api, 'publish').mockResolvedValue();
   const dirty = new Set<string>();
   const saveFile = vi.fn(async (fileId: string) => {
     dirty.delete(fileId);
   });
-  const host: PagePublicationHost = {
+  const host: ResourcePublicationHost = {
     vfs,
     projectId: 'project',
     api,
     saveFile,
     getDirtyFileIds: () => dirty,
   };
-  const target: PagePublicationTarget = {
-    pageId: row.pageId,
-    pageName: row.pageName,
+  const target: ResourcePublicationTarget = {
+    resourceId: row.resourceId,
+    name: row.name,
     fileType: 'page',
     fileId: node.id,
     status: { ...row },
@@ -85,13 +86,72 @@ function fixture() {
 }
 
 describe('page publication', () => {
+  it('publishes an API through the scoped API endpoint with its expected draft digest', async () => {
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce([{ ...status(), optApiId: 'api/one', optName: '查询接口' }])
+      .mockResolvedValueOnce({ optApiId: 'api/one' });
+    const api = new ResourcePublicationApi('app', { request } as unknown as LocodeApiClient);
+    expect(await api.list(undefined, 'api')).toEqual([
+      expect.objectContaining({ resourceId: 'api/one', name: '查询接口', fileType: 'api' }),
+    ]);
+    await api.publish('api/one', 'expected', undefined, 'api');
+    expect(request).toHaveBeenLastCalledWith(
+      '/dde/info/publish/api%2Fone',
+      expect.objectContaining({
+        body: { expectedDraftDigest: 'expected' },
+        headers: { 'X-Locode-Application-Id': 'app', 'X-Locode-Reference-Kind': 'resource' },
+      }),
+    );
+  });
+
+  it('keeps page status available when the API status endpoint fails', async () => {
+    const request = vi.fn(async (path: string) => {
+      if (path.startsWith('/dde/')) throw new Error('接口查询失败');
+      return [{ ...status(), pageId: 'remote-1', pageName: '业务助手' }];
+    });
+    const api = new ResourcePublicationApi('app', { request } as unknown as LocodeApiClient);
+    expect(await api.list()).toHaveLength(1);
+    expect(api.queryErrors).toEqual({ api: '接口查询失败' });
+  });
+
+  it('keeps API and page identities distinct even if their backend IDs coincide', async () => {
+    const { vfs, row, node } = fixture();
+    vi.mocked(vfs.listTree).mockResolvedValue([
+      node,
+      { ...node, id: 'local-api', fileType: 'api' },
+    ]);
+    const targets = await loadResourcePublicationTargets(vfs, 'project', [
+      row,
+      { ...row, fileType: 'api', name: '接口' },
+    ]);
+    expect(targets).toHaveLength(2);
+    expect(new Set(targets.map(publicationKey))).toEqual(
+      new Set(['page:remote-1', 'api:remote-1']),
+    );
+    expect(targets.find((target) => target.fileType === 'api')?.fileId).toBe('local-api');
+  });
+
+  it('saves an inactive dirty API and publishes its remote identity after synchronization', async () => {
+    const { host, target, row, node, dirty, saveFile, publish } = fixture();
+    row.fileType = 'api';
+    node.fileType = 'api';
+    target.fileType = 'api';
+    target.status = { ...row };
+    dirty.add(node.id);
+    const results = await publishResourceBatch(host, [target], vi.fn());
+    expect(saveFile).toHaveBeenCalledWith('local-1');
+    expect(publish).toHaveBeenCalledWith('remote-1', 'draft-1', undefined, 'api');
+    expect(results[0]).toMatchObject({ phase: 'success', fileType: 'api' });
+  });
+
   it('queries application-scoped status and sends a digest to the existing publish endpoint', async () => {
     const request = vi
       .fn()
-      .mockResolvedValueOnce([status()])
+      .mockResolvedValueOnce([{ ...status(), pageId: 'remote-1', pageName: '业务助手' }])
       .mockResolvedValueOnce({ pageId: 'remote-1' });
-    const api = new PagePublicationApi('app/one', { request } as unknown as LocodeApiClient);
-    expect(await api.list()).toHaveLength(1);
+    const api = new ResourcePublicationApi('app/one', { request } as unknown as LocodeApiClient);
+    expect(await api.list(undefined, 'page')).toHaveLength(1);
     await api.publish('remote-1', 'expected');
     expect(request).toHaveBeenNthCalledWith(
       1,
@@ -111,16 +171,16 @@ describe('page publication', () => {
 
   it('maps remote IDs without downloading metadata-only files', async () => {
     const { vfs, row } = fixture();
-    const targets = await loadPagePublicationTargets(vfs, 'project', [row]);
+    const targets = await loadResourcePublicationTargets(vfs, 'project', [row]);
     expect(targets).toHaveLength(1);
-    expect(targets[0]).toMatchObject({ pageId: 'remote-1', fileId: 'local-1' });
+    expect(targets[0]).toMatchObject({ resourceId: 'remote-1', fileId: 'local-1' });
     expect(vfs.readFile).not.toHaveBeenCalled();
   });
 
   it('saves dirty tabs, waits for backend acknowledgement, then publishes the remote ID', async () => {
     const { host, target, dirty, saveFile, vfs, publish } = fixture();
     dirty.add('local-1');
-    const result = await publishPageBatch(host, [target], vi.fn());
+    const result = await publishResourceBatch(host, [target], vi.fn());
     expect(saveFile).toHaveBeenCalledWith('local-1');
     expect(vi.mocked(saveFile).mock.invocationCallOrder[0]).toBeLessThan(
       vi.mocked(vfs.flushPendingChanges!).mock.invocationCallOrder[0]!,
@@ -128,7 +188,7 @@ describe('page publication', () => {
     expect(vi.mocked(vfs.flushPendingChanges!).mock.invocationCallOrder[0]).toBeLessThan(
       publish.mock.invocationCallOrder[0]!,
     );
-    expect(publish).toHaveBeenCalledWith('remote-1', 'draft-1', undefined);
+    expect(publish).toHaveBeenCalledWith('remote-1', 'draft-1', undefined, 'page');
     expect(result[0]?.phase).toBe('success');
   });
 
@@ -136,7 +196,7 @@ describe('page publication', () => {
     const { host, target, sync, publish } = fixture();
     sync.status = 'conflict';
     sync.lastError = '并发冲突';
-    const results = await publishPageBatch(host, [target], vi.fn());
+    const results = await publishResourceBatch(host, [target], vi.fn());
     expect(results[0]).toMatchObject({ phase: 'failed', message: '并发冲突' });
     expect(publish).not.toHaveBeenCalled();
   });
@@ -145,7 +205,7 @@ describe('page publication', () => {
     const { host, target, node, sync, publish } = fixture();
     delete node.remoteId;
     delete sync.remoteId;
-    const results = await publishPageBatch(host, [target], vi.fn());
+    const results = await publishResourceBatch(host, [target], vi.fn());
     expect(results[0]).toMatchObject({ phase: 'failed', message: '资源尚未同步或不存在' });
     expect(publish).not.toHaveBeenCalled();
   });
@@ -154,7 +214,7 @@ describe('page publication', () => {
     const { host, target, row, publish } = fixture();
     row.contentRevision = '8';
     row.draftDigest = 'someone-elses-draft';
-    const results = await publishPageBatch(host, [target], vi.fn());
+    const results = await publishResourceBatch(host, [target], vi.fn());
     expect(results[0]?.phase).toBe('failed');
     expect(publish).not.toHaveBeenCalled();
   });
@@ -163,19 +223,19 @@ describe('page publication', () => {
     const { host, target, row, publish, list } = fixture();
     const second = {
       ...target,
-      pageId: 'p2',
+      resourceId: 'p2',
       fileId: undefined,
       status: status('p2'),
       relatedFileIds: [],
     };
     list.mockResolvedValue([row, status('p2')]);
     publish.mockRejectedValueOnce(new Error('第一张页面发布失败'));
-    const results = await publishPageBatch(host, [target, second], vi.fn());
+    const results = await publishResourceBatch(host, [target, second], vi.fn());
     expect(results.map((result) => result.phase)).toEqual(['failed', 'success']);
     row.status = 'published';
     row.hasPublishedVersion = true;
     row.publishedDigest = row.draftDigest;
-    const skipped = await publishPageBatch(host, [target], vi.fn());
+    const skipped = await publishResourceBatch(host, [target], vi.fn());
     expect(skipped[0]?.phase).toBe('skipped');
     expect(publish).toHaveBeenCalledTimes(2);
   });
@@ -188,7 +248,7 @@ describe('page publication', () => {
       row.publishedDigest = row.draftDigest;
       throw new Error('请求超时');
     });
-    expect((await publishPageBatch(host, [target], vi.fn()))[0]?.phase).toBe('success');
+    expect((await publishResourceBatch(host, [target], vi.fn()))[0]?.phase).toBe('success');
     expect(publish).toHaveBeenCalledTimes(1);
   });
 
@@ -198,11 +258,11 @@ describe('page publication', () => {
     row.fileType = 'react-page';
     node.fileType = 'react-page';
     target.relatedFileIds = ['module-1', 'local-1'];
-    vi.mocked(vfs.getPagePublicationFileIds!).mockResolvedValue(target.relatedFileIds);
+    vi.mocked(vfs.getResourcePublicationFileIds!).mockResolvedValue(target.relatedFileIds);
     dirty.add('module-1');
     dirty.add('local-1');
-    expect(needsPagePublication(target, dirty)).toBe(true);
-    await preparePagePublication(host, target);
+    expect(needsResourcePublication(target, dirty)).toBe(true);
+    await prepareResourcePublication(host, target);
     expect(saveFile.mock.calls.map((call) => call[0])).toEqual(['module-1', 'local-1']);
     expect(vfs.writeFile).toHaveBeenCalledWith('project', 'local-1', expect.any(String));
   });
@@ -210,16 +270,18 @@ describe('page publication', () => {
   it('does not fall back to stale status when the status endpoint is unavailable', async () => {
     const { host, target, list, publish } = fixture();
     list.mockRejectedValue(new Error('状态不可用'));
-    expect((await publishPageBatch(host, [target], vi.fn()))[0]?.phase).toBe('failed');
+    expect((await publishResourceBatch(host, [target], vi.fn()))[0]?.phase).toBe('failed');
     expect(publish).not.toHaveBeenCalled();
-    await expect(saveAndSyncPageDraft(host, target)).resolves.toMatchObject({ pageId: 'remote-1' });
+    await expect(saveAndSyncResourceDraft(host, target)).resolves.toMatchObject({
+      resourceId: 'remote-1',
+    });
   });
 
   it('does not include edits made to a later page after batch publication started', async () => {
     const { host, target, vfs, row, dirty, list, publish, saveFile } = fixture();
     const later = {
       ...target,
-      pageId: 'p2',
+      resourceId: 'p2',
       fileId: 'local-2',
       status: status('p2'),
       relatedFileIds: ['local-2'],
@@ -227,14 +289,14 @@ describe('page publication', () => {
     dirty.add('local-2');
     let revision = 1;
     host.getFileRevision = () => revision;
-    vi.mocked(vfs.getPagePublicationFileIds!).mockImplementation(async (_project, fileId) => [
+    vi.mocked(vfs.getResourcePublicationFileIds!).mockImplementation(async (_project, fileId) => [
       fileId,
     ]);
     list.mockResolvedValue([row, status('p2')]);
     publish.mockImplementation(async () => {
       revision += 1;
     });
-    const results = await publishPageBatch(host, [target, later], vi.fn());
+    const results = await publishResourceBatch(host, [target, later], vi.fn());
     expect(results.map((result) => result.phase)).toEqual(['success', 'failed']);
     expect(results[1]?.message).toContain('本次发布开始后');
     expect(saveFile).not.toHaveBeenCalled();
@@ -247,14 +309,14 @@ describe('page publication', () => {
     const controller = new AbortController();
     controller.abort();
     host.signal = controller.signal;
-    expect(await publishPageBatch(host, [target], vi.fn())).toEqual([]);
+    expect(await publishResourceBatch(host, [target], vi.fn())).toEqual([]);
     expect(publish).not.toHaveBeenCalled();
   });
 
   it('stops a page with invalid saved content before sending a publication request', async () => {
     const { host, target, publish, vfs } = fixture();
-    vfs.validatePagePublication = vi.fn().mockRejectedValue(new Error('页面定义校验失败'));
-    const results = await publishPageBatch(host, [target], vi.fn());
+    vfs.validateResourcePublication = vi.fn().mockRejectedValue(new Error('页面定义校验失败'));
+    const results = await publishResourceBatch(host, [target], vi.fn());
     expect(results[0]).toMatchObject({ phase: 'failed', message: '页面定义校验失败' });
     expect(publish).not.toHaveBeenCalled();
   });

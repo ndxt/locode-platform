@@ -2,17 +2,18 @@ import { resolveFileIdentity, requireRuntimeFileId } from '@shenbi/editor-core';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import * as antd from 'antd';
 import { validatePageStaticDocument, type PageSchema } from '@shenbi/schema';
-import { usePagePublication } from './hooks/usePagePublication';
+import { useResourcePublication } from './hooks/useResourcePublication';
 import {
-  PagePublicationBadge,
-  PagePublicationPanel,
-  PagePublicationToolbar,
-} from './components/PagePublication';
+  ResourcePublicationBadge,
+  ResourcePublicationPanel,
+  ResourcePublicationToolbar,
+  PublicationEntry,
+} from './components/ResourcePublication';
 import {
-  isPublishablePageType,
-  needsPagePublication,
-  type PagePublicationTarget,
-} from '../../locode-shell/src/locode/page-publication';
+  isPublishableResourceType,
+  needsResourcePublication,
+  type ResourcePublicationTarget,
+} from '../../locode-shell/src/locode/resource-publication';
 import { DocumentsShell } from '@shenbi/editor-plugin-documents';
 import {
   convertFigmaToPageSchema,
@@ -1312,11 +1313,11 @@ function PreviewShellAppContent({
         fileId,
         source: 'external',
       })) as { saved?: boolean } | undefined;
-      if (!result?.saved) throw new Error('页面草稿未保存成功');
+      if (!result?.saved) throw new Error('草稿未保存成功');
     },
     [fileEditor, tabManager, workspaceState.notifyGenerationLock],
   );
-  const publication = usePagePublication({
+  const publication = useResourcePublication({
     enabled: publicationEnabled && workspaceState.vfsInitialized,
     applicationId: locodeDatabaseHost?.applicationId ?? runtimeProjectId ?? '',
     projectId: workspaceProjectId,
@@ -1342,32 +1343,28 @@ function PreviewShellAppContent({
     activePublicationTarget?.relatedFileIds.some((id) => workspaceState.dirtyFileIds.has(id)),
   );
   const publicationCount = publication.targets.filter((target) =>
-    needsPagePublication(target, workspaceState.dirtyFileIds),
+    needsResourcePublication(target, workspaceState.dirtyFileIds),
   ).length;
-  const publishSelectedPages = useCallback(
-    async (targets: PagePublicationTarget[]) => {
-      if (publication.error || workspaceState.notifyGenerationLock()) return;
+  const publishSelectedResources = useCallback(
+    async (targets: ResourcePublicationTarget[]) => {
+      if (workspaceState.notifyGenerationLock()) return;
       const results = await publication.publish(targets);
       const failures = results.filter((result) => result.phase === 'failed');
       if (failures.length) {
-        messageApi.error(
-          failures.length === 1
-            ? failures[0]!.message
-            : `${failures.length} 个页面发布失败，请查看结果`,
-        );
+        messageApi.error(`${failures.length} 项发布失败，请在发布中心查看详情`);
         publication.setOpen(true);
       } else if (results.length) {
         messageApi.success(
           results.some((result) => result.phase === 'success')
-            ? '页面发布完成'
-            : '页面已是最新版本',
+            ? '发布完成'
+            : '所选内容已是最新版本',
         );
       }
     },
     [publication, workspaceState.notifyGenerationLock, messageApi],
   );
   const openPublicationPage = useCallback(
-    async (target: PagePublicationTarget, draft: boolean) => {
+    async (target: ResourcePublicationTarget, draft: boolean) => {
       // Reserve the window during the user gesture; slow saves must not trigger popup blockers.
       const opened = window.open('about:blank', '_blank');
       if (!opened) {
@@ -1376,7 +1373,9 @@ function PreviewShellAppContent({
       }
       opened.opener = null;
       try {
-        const pageId = draft ? (await publication.preparePreview(target)).pageId : target.pageId;
+        const pageId = draft
+          ? (await publication.preparePreview(target)).resourceId
+          : target.resourceId;
         const token = getAccessToken();
         opened.location.href = buildApplicationsRuntimePageUrl({
           pageId,
@@ -3034,10 +3033,10 @@ function PreviewShellAppContent({
   const plugins = usePreviewPlugins({
     extraFileNodeMeta: publicationEnabled
       ? (node) => {
-          if (!isPublishablePageType(node.fileType)) return null;
+          if (!isPublishableResourceType(node.fileType)) return null;
           const target = publication.targets.find((item) => item.fileId === node.id);
           return (
-            <PagePublicationBadge
+            <ResourcePublicationBadge
               target={target}
               dirty={target?.relatedFileIds.some((id) => workspaceState.dirtyFileIds.has(id))}
               onRefresh={() => void publication.refresh()}
@@ -3359,15 +3358,14 @@ function PreviewShellAppContent({
         onImportProject={workspaceState.handleImportProjectZip}
         applicationActions={
           publicationEnabled ? (
-            <antd.Button
-              size="small"
+            <PublicationEntry
+              count={publicationCount}
+              unknown={Boolean(publication.error)}
               onClick={() => {
                 publication.setOpen(true);
                 void publication.refresh();
               }}
-            >
-              页面发布{publication.error ? ' · 状态未知' : `（${publicationCount}）`}
-            </antd.Button>
+            />
           ) : undefined
         }
         showRuntimePageButton={!publicationEnabled}
@@ -3395,7 +3393,7 @@ function PreviewShellAppContent({
               onDownloadMarkdown={handleDownloadMarkdown}
               showSaveAction={
                 jsonTransferVisibility.save &&
-                !(publicationEnabled && isPublishablePageType(activeDocumentTab?.fileType))
+                !(publicationEnabled && isPublishableResourceType(activeDocumentTab?.fileType))
               }
               showImportJSON={jsonTransferVisibility.importJSON}
               showImportFigmaSample={jsonTransferVisibility.importJSON}
@@ -3414,8 +3412,8 @@ function PreviewShellAppContent({
               onUndo={workspaceState.handleUndoGuarded}
               onRedo={workspaceState.handleRedoGuarded}
             />
-            {publicationEnabled && isPublishablePageType(activeDocumentTab?.fileType) ? (
-              <PagePublicationToolbar
+            {publicationEnabled && isPublishableResourceType(activeDocumentTab?.fileType) ? (
+              <ResourcePublicationToolbar
                 target={activePublicationTarget}
                 dirty={activePublicationDirty}
                 busy={publication.busy || workspaceState.shellGenerationLock}
@@ -3437,7 +3435,8 @@ function PreviewShellAppContent({
                     void openPublicationPage(activePublicationTarget, false);
                 }}
                 onPublish={() => {
-                  if (activePublicationTarget) void publishSelectedPages([activePublicationTarget]);
+                  if (activePublicationTarget)
+                    void publishSelectedResources([activePublicationTarget]);
                 }}
               />
             ) : null}
@@ -3492,7 +3491,7 @@ function PreviewShellAppContent({
         )}
       </AppShell>
       {publicationEnabled ? (
-        <PagePublicationPanel
+        <ResourcePublicationPanel
           open={publication.open}
           targets={publication.targets}
           dirtyIds={workspaceState.dirtyFileIds}
@@ -3502,7 +3501,7 @@ function PreviewShellAppContent({
           results={publication.results}
           onClose={() => publication.setOpen(false)}
           onRefresh={() => void publication.refresh()}
-          onPublish={(targets) => void publishSelectedPages(targets)}
+          onPublish={(targets) => void publishSelectedResources(targets)}
         />
       ) : null}
 

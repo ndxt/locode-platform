@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  PagePublicationApi,
-  loadPagePublicationTargets,
-  saveAndSyncPageDraft,
-  publishPageBatch,
-  type PagePublicationHost,
-  type PagePublicationResult,
-  type PagePublicationTarget,
+  ResourcePublicationApi,
+  loadResourcePublicationTargets,
+  saveAndSyncResourceDraft,
+  publishResourceBatch,
+  publicationKey,
+  type ResourcePublicationHost,
+  type ResourcePublicationResult,
+  type ResourcePublicationTarget,
   type PublicationVfs,
-} from '../../../locode-shell/src/locode/page-publication';
+} from '../../../locode-shell/src/locode/resource-publication';
 
 interface Options {
   enabled: boolean;
@@ -16,24 +17,24 @@ interface Options {
   projectId: string;
   vfs: PublicationVfs;
   activeFileId?: string | undefined;
-  getDirtyFileIds: PagePublicationHost['getDirtyFileIds'];
-  getFileRevision?: PagePublicationHost['getFileRevision'];
-  saveFile: PagePublicationHost['saveFile'];
+  getDirtyFileIds: ResourcePublicationHost['getDirtyFileIds'];
+  getFileRevision?: ResourcePublicationHost['getFileRevision'];
+  saveFile: ResourcePublicationHost['saveFile'];
 }
 
-export function usePagePublication(options: Options) {
+export function useResourcePublication(options: Options) {
   const { enabled, applicationId, projectId, vfs, activeFileId } = options;
   const callbacks = useRef(options);
   callbacks.current = options;
-  const [targets, setTargets] = useState<PagePublicationTarget[]>([]);
+  const [targets, setTargets] = useState<ResourcePublicationTarget[]>([]);
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [results, setResults] = useState<Record<string, PagePublicationResult>>({});
+  const [results, setResults] = useState<Record<string, ResourcePublicationResult>>({});
   const [open, setOpen] = useState(false);
   const scope = useMemo(
     () => ({
-      api: new PagePublicationApi(applicationId),
+      api: new ResourcePublicationApi(applicationId),
       abort: new AbortController(),
       request: 0,
       busy: false,
@@ -41,7 +42,7 @@ export function usePagePublication(options: Options) {
     [applicationId, projectId, vfs, enabled],
   );
 
-  const host = useMemo<PagePublicationHost>(
+  const host = useMemo<ResourcePublicationHost>(
     () => ({
       api: scope.api,
       vfs,
@@ -60,13 +61,20 @@ export function usePagePublication(options: Options) {
     setLoading(true);
     try {
       const statuses = await scope.api.list(scope.abort.signal);
-      const next = await loadPagePublicationTargets(vfs, projectId, statuses);
+      const errors = { ...scope.api.queryErrors };
+      const next = await loadResourcePublicationTargets(vfs, projectId, statuses);
       if (request === scope.request && !scope.abort.signal.aborted) {
-        setTargets(next);
-        setError(undefined);
+        setTargets(
+          next.map((target) =>
+            errors[target.fileType === 'api' ? 'api' : 'page']
+              ? { ...target, status: undefined }
+              : target,
+          ),
+        );
+        setError(Object.values(errors).join('；') || undefined);
       }
     } catch (failure) {
-      const local = await loadPagePublicationTargets(vfs, projectId, []).catch(() => undefined);
+      const local = await loadResourcePublicationTargets(vfs, projectId, []).catch(() => undefined);
       if (request === scope.request && !scope.abort.signal.aborted) {
         setError(failure instanceof Error ? failure.message : '发布状态查询失败');
         // Keep the names and local IDs, but never present stale publication status as authoritative.
@@ -114,26 +122,30 @@ export function usePagePublication(options: Options) {
   }, [activeFileId, refresh]);
 
   const publish = useCallback(
-    async (selection: readonly PagePublicationTarget[]) => {
-      if (!enabled || error || scope.busy || scope.abort.signal.aborted) return [];
+    async (selection: readonly ResourcePublicationTarget[]) => {
+      if (!enabled || scope.busy || scope.abort.signal.aborted) return [];
+      const frozen = selection.filter(
+        (target) => target.status && target.status.status !== 'unknown',
+      );
+      if (frozen.length === 0) return [];
       scope.busy = true;
       setBusy(true);
-      const frozen = [...selection];
       setResults(
         Object.fromEntries(
           frozen.map((target) => [
-            target.pageId,
+            publicationKey(target),
             {
-              pageId: target.pageId,
+              resourceId: target.resourceId,
+              fileType: target.fileType,
               phase: 'queued',
             },
           ]),
         ),
       );
       try {
-        return await publishPageBatch(host, frozen, (result) => {
+        return await publishResourceBatch(host, frozen, (result) => {
           if (!scope.abort.signal.aborted)
-            setResults((previous) => ({ ...previous, [result.pageId]: result }));
+            setResults((previous) => ({ ...previous, [publicationKey(result)]: result }));
         });
       } finally {
         scope.busy = false;
@@ -143,16 +155,16 @@ export function usePagePublication(options: Options) {
         }
       }
     },
-    [enabled, error, scope, host, refresh],
+    [enabled, scope, host, refresh],
   );
 
   const preparePreview = useCallback(
-    async (target: PagePublicationTarget) => {
-      if (scope.busy) throw new Error('正在保存或发布页面，请稍后再试');
+    async (target: ResourcePublicationTarget) => {
+      if (scope.busy) throw new Error('正在保存或发布，请稍后再试');
       scope.busy = true;
       setBusy(true);
       try {
-        return await saveAndSyncPageDraft(host, target);
+        return await saveAndSyncResourceDraft(host, target);
       } finally {
         scope.busy = false;
         if (!scope.abort.signal.aborted) {
@@ -165,13 +177,13 @@ export function usePagePublication(options: Options) {
   );
 
   const saveDraft = useCallback(
-    async (target: PagePublicationTarget) => {
-      if (scope.busy) throw new Error('正在保存或发布页面，请稍后再试');
+    async (target: ResourcePublicationTarget) => {
+      if (scope.busy) throw new Error('正在保存或发布，请稍后再试');
       scope.busy = true;
       setBusy(true);
       try {
         const related = target.fileId
-          ? ((await vfs.getPagePublicationFileIds?.(projectId, target.fileId)) ??
+          ? ((await vfs.getResourcePublicationFileIds?.(projectId, target.fileId)) ??
             target.relatedFileIds)
           : target.relatedFileIds;
         for (const fileId of related) {

@@ -1,6 +1,7 @@
 package net.locode.platform.dde.controller;
 
 import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
@@ -11,7 +12,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.dto.WorkspaceSyncOperation;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
+import net.locode.platform.application.service.ResourceIdentityManager;
 import net.locode.platform.application.service.WorkspaceSyncManager;
+import net.locode.platform.dde.dto.ApiPublicationStatus;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
@@ -55,6 +58,18 @@ public class OptApiInfoController extends ResourceBaseController {
 
     @Autowired
     private ModuleManager moduleManager;
+
+    @Autowired
+    private ResourceIdentityManager resourceIdentityManager;
+
+    @Operation(summary = "查询应用接口发布状态", description = "批量比较草稿与正式定义，不返回接口正文")
+    @GetMapping("/publication-status")
+    @WrapUpResponseBody
+    public List<ApiPublicationStatus> listPublicationStatus(
+            @RequestParam String applicationId, HttpServletRequest request) {
+        applicationManager.checkApplicationDeveloper(applicationId, SessionDataUtils.assertGetSessionUserCode(request));
+        return optApiInfoManager.listPublicationStatus(applicationId);
+    }
 
     @GetMapping("/application/{applicationId}/permissions")
     @WrapUpResponseBody
@@ -161,18 +176,25 @@ public class OptApiInfoController extends ResourceBaseController {
     @WrapUpResponseBody
     public OptApiInfo publishOptApiDraft(
             @Parameter(description = "API草稿ID", required = true) @PathVariable String optApiId,
+            @RequestBody(required = false) JSONObject publication,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiId);
+        String remoteId = ResourceIdentityManager.hasReferenceHeaders(request)
+                ? resourceIdentityManager.resolve(request, "api", optApiId) : optApiId;
+        OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(remoteId);
+        if (optApiDraft == null) throw ResourceIdentityManager.missing();
+        ResourceIdentityManager.assertApplication(request, optApiDraft.getApplicationId());
         SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
                 optApiDraft.getApplicationId(), currentUser.getUserCode());
+        OptApiInfo result = optApiInfoManager.publishOptApiDraft(remoteId, currentUser.getUserCode(),
+                publication == null ? null : publication.getString("expectedDraftDigest"));
         OperationLogCenter.log(OperationLog.create()
             .module("optApi").method("publish")
             .user(currentUser.getUserCode())
             .topUnit(optApiDraft.getTopUnit())
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("发布API：" + optApiDraft.getOptName() + "(" + optApiId + ")"));
-        return optApiInfoManager.publishOptApiDraft(optApiId, currentUser.getUserCode());
+        return result;
     }
 
     @Operation(summary = "查询回收站")
