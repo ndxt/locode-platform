@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## cloud-v0.1.35 - 2026-09-18
+
+- Version: 0.1.35
+- Previous tag: cloud-v0.1.34
+- Source commit: f289f902d3ffde0d2e8080aff2af47aaec247136
+
+### Notes
+
+- 统一页面与接口发布工具栏的图标风格，保留状态文字、操作提示和待发布数量角标。
+
+### Changes
+
+- f289f902d style(publication): 统一页面与接口发布工具栏图标风格
+- 76c71c797 chore: 合并 cloud-v0.1.34 发布记录
+- 1d53cdd48 fix(publication): 发布事务提交后刷新接口定义缓存
+
 ## cloud-v0.1.34 - 2026-09-18
 
 - Version: 0.1.34
