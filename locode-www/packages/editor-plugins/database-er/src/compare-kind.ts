@@ -3,8 +3,13 @@ import type { DatabaseCompareKind, DraftPublishStatus, PhysicalDriftStatus } fro
 export function canSyncMetadata(
   compareKind: DatabaseCompareKind | undefined,
   physicalDriftStatus?: PhysicalDriftStatus,
+  publishStatus?: DraftPublishStatus,
 ) {
   return (
+    ((publishStatus === 'N' || publishStatus === 'W') &&
+      (physicalDriftStatus === 'matched' ||
+        physicalDriftStatus === 'different' ||
+        physicalDriftStatus === 'physical_only')) ||
     compareKind === 'physical_only' ||
     (compareKind === 'different' && physicalDriftStatus === 'different')
   );

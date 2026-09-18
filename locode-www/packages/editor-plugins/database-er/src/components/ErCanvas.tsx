@@ -60,7 +60,18 @@ import {
   normalizeDatabaseDocument,
 } from '../document';
 import { TableNode } from '../nodes/TableNode';
-import { TableManager, resolveTableManagerHeight } from '../panels/TableManager';
+import {
+  TableManager,
+  resolveTableManagerHeight,
+  type TableManagerEditState,
+} from '../panels/TableManager';
+import { TableOperationPanel, type TableOperationPanelProps } from './TableOperationPanel';
+import {
+  buildTableOperationRows,
+  normalizeTablePublishSql,
+  tableOperationKey,
+  type TableOperation,
+} from '../table-operations';
 import {
   buildRelationNodeHighlightStateForEdges,
   getRelationSignature,
@@ -295,7 +306,10 @@ function isDatabaseAiContextContent(
 }
 
 function canSyncMetadataFromNode(node: DisplayTableNode | null | undefined) {
-  return Boolean(node && canSyncMetadata(node.data.compareKind, node.data.physicalDriftStatus));
+  return Boolean(
+    node &&
+    canSyncMetadata(node.data.compareKind, node.data.physicalDriftStatus, node.data.publishStatus),
+  );
 }
 
 function getNonSelectionChanges<T extends { type: string }>(changes: readonly T[]): T[] {
@@ -338,43 +352,6 @@ function areTemporarySearchNodeChanges(changes: readonly { type: string }[]) {
 
 function isSameTableName(first: string, second: string) {
   return first.trim().toUpperCase() === second.trim().toUpperCase();
-}
-
-function normalizePublishSqlPreview(value: unknown): string[] {
-  if (Array.isArray(value)) {
-    return value.filter(
-      (item): item is string => typeof item === 'string' && item.trim().length > 0,
-    );
-  }
-  if (typeof value === 'string' && value.trim()) {
-    return [value];
-  }
-  return [];
-}
-
-function confirmPublishSql(tableName: string, sqlList: string[]): Promise<boolean> {
-  return new Promise((resolve) => {
-    Modal.confirm({
-      title: `发布表「${tableName}」`,
-      width: 760,
-      okText: '确认发布',
-      cancelText: '取消',
-      content: (
-        <div className="er-publish-sql-preview">
-          <div className="er-publish-sql-preview__summary">
-            后端生成 {sqlList.length} 条 SQL，确认后将执行到真实数据库。
-          </div>
-          <pre className="er-publish-sql-preview__code">{sqlList.join('\n\n')}</pre>
-        </div>
-      ),
-      onOk: () => {
-        resolve(true);
-      },
-      onCancel: () => {
-        resolve(false);
-      },
-    });
-  });
 }
 
 function findPhysicalProjectionPosition(nodes: readonly InteractiveTableNode[], tableName: string) {
@@ -544,7 +521,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     Map<string, { x: number; y: number }>
   >(new Map());
   const [canvasBusyState, setCanvasBusyState] = useState<CanvasBusyState | null>(null);
-  const [syncingTableName, setSyncingTableName] = useState<string | null>(null);
   const [publishingTableName, setPublishingTableName] = useState<string | null>(null);
   const [fieldTypeLabels, setFieldTypeLabels] = useState<FieldTypeLabelMap>({});
   const [newDraftTableModalOpen, setNewDraftTableModalOpen] = useState(false);
@@ -1275,6 +1251,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       updateFocus?: boolean;
       syncDocument?: boolean;
       canCommitDocument?: () => boolean;
+      preserveView?: boolean;
     }) => {
       if (!hasFileId || !commandAccess) {
         return undefined;
@@ -1353,7 +1330,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       if (options?.updateFocus ?? true) {
         setFocusedCompareTable(fileId, options?.tableName);
       }
-      if (!options?.tableName) {
+      if (!options?.tableName && !options?.preserveView) {
         pendingCompareFitRef.current = true;
       }
       return nextResult;
@@ -1513,13 +1490,151 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     ],
   );
 
+  const tableEditStateRef = useRef<TableManagerEditState>({ dirty: false, saving: false });
+  const reportTableEditState = useCallback((state: TableManagerEditState) => {
+    tableEditStateRef.current = state;
+  }, []);
+  const resourceIdentity = `${fileId}:${document.locodeResource?.serviceId ?? ''}`;
+  const activeResourceRef = useRef(resourceIdentity);
+  activeResourceRef.current = resourceIdentity;
+  const [tableOperation, setTableOperation] = useState<Omit<
+    TableOperationPanelProps,
+    'onClose'
+  > | null>(null);
+  const tableOperationRef = useRef(tableOperation);
+  tableOperationRef.current = tableOperation;
+  const preparingTableOperationRef = useRef(false);
+  const [preparingTableOperation, setPreparingTableOperation] = useState(false);
+  useEffect(() => {
+    activeResourceRef.current = resourceIdentity;
+    setTableOperation(null);
+    tableEditStateRef.current = { dirty: false, saving: false };
+    return () => {
+      activeResourceRef.current = '';
+    };
+  }, [resourceIdentity]);
+
+  const openTableOperation = useCallback(
+    async (operation: TableOperation, tableName?: string) => {
+      if (preparingTableOperationRef.current || tableOperation) return;
+      const identity = resourceIdentity;
+      const assertReady = () => {
+        if (activeResourceRef.current !== identity)
+          throw new Error('数据库资源已切换，请在当前资源重新操作。');
+        if (tableEditStateRef.current.saving)
+          throw new Error('表结构正在保存，请保存完成后再操作。');
+        if (tableEditStateRef.current.dirty)
+          throw new Error('表结构有未保存修改，请先在下方保存草稿，再进行同步或发布。');
+      };
+      try {
+        assertReady();
+        if (!hasFileId || !commandAccess) throw new Error('当前环境不支持数据库操作。');
+        preparingTableOperationRef.current = true;
+        setPreparingTableOperation(true);
+        const read = async () => {
+          assertReady();
+          const result = await enqueueResourceDiffScan({
+            force: true,
+            updateFocus: false,
+            preserveView: true,
+            syncDocument: true,
+            notifyOnFailure: false,
+            canCommitDocument: () =>
+              activeResourceRef.current === identity &&
+              !tableEditStateRef.current.dirty &&
+              !tableEditStateRef.current.saving,
+          });
+          assertReady();
+          if (!result) throw new Error('数据库状态读取失败，请稍后刷新重试。');
+          return buildTableOperationRows(result, operation);
+        };
+        const initialRows = await read();
+        assertReady();
+        setTableOperation({
+          operation,
+          resourceName: latestDocumentRef.current.name,
+          initialRows,
+          ...(tableName ? { initialTableKey: tableOperationKey(tableName) } : {}),
+          service: {
+            assertReady,
+            read,
+            preview: async (row) => {
+              assertReady();
+              if (!row.tableId) throw new Error('没有可发布的表结构草稿。');
+              return normalizeTablePublishSql(
+                await commandAccess.execute('locode.database.previewPublishTableSql', {
+                  fileId,
+                  tableId: row.tableId,
+                  tableName: row.tableName,
+                }),
+              );
+            },
+            write: async (row) => {
+              assertReady();
+              const position = findPhysicalProjectionPosition(
+                latestCanvasNodesRef.current,
+                row.tableName,
+              );
+              return (await commandAccess.execute(
+                operation === 'publish'
+                  ? 'locode.database.publishTable'
+                  : 'locode.database.syncSingleTableMetadata',
+                {
+                  fileId,
+                  tableName: row.tableName,
+                  ...(operation === 'publish'
+                    ? { tableId: row.tableId }
+                    : position
+                      ? { position }
+                      : {}),
+                },
+              )) as DatabaseSchemaBundle | undefined;
+            },
+            accept: (bundle) => {
+              assertReady();
+              // Read the latest document after each response, preserving layout and other table updates.
+              const next = syncDocumentWithSchemaBundle(latestDocumentRef.current, bundle);
+              latestDocumentRef.current = next;
+              replaceDocument(next, { markDirty: false });
+              const result = compareDatabaseSchemas(next, bundle.metadata, {
+                draftSnapshot: bundle.draft,
+                physicalDrift: bundle.physicalDrift,
+                scannedAt: bundle.scannedAt,
+              });
+              setCompareResult(fileId, result);
+              return buildTableOperationRows(result, operation);
+            },
+          },
+        });
+      } catch (error) {
+        feedbackAccess?.notifications?.warning?.(
+          error instanceof Error ? error.message : String(error),
+        );
+      } finally {
+        preparingTableOperationRef.current = false;
+        setPreparingTableOperation(false);
+      }
+    },
+    [
+      commandAccess,
+      enqueueResourceDiffScan,
+      feedbackAccess,
+      fileId,
+      hasFileId,
+      replaceDocument,
+      resourceIdentity,
+      setCompareResult,
+      tableOperation,
+    ],
+  );
+
   const executePull = useCallback(
     async (tableName?: string) => {
       if (!hasFileId) {
         return;
       }
       if (isLocodeResourceFile) {
-        feedbackAccess?.notifications?.warning?.('真实接口模式暂不支持同步写入，请先查看差异。');
+        await openTableOperation('sync', tableName);
         return;
       }
       const baseResult = await runDiff(tableName);
@@ -1541,6 +1656,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       );
     },
     [
+      openTableOperation,
       document,
       feedbackAccess,
       fileId,
@@ -1559,89 +1675,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         return;
       }
       if (isLocodeResourceFile) {
-        if (!tableName) {
-          feedbackAccess?.notifications?.warning?.('请选择需要发布的表。');
-          return;
-        }
-        if (!commandAccess) {
-          feedbackAccess?.notifications?.warning?.('当前环境不支持发布表。');
-          return;
-        }
-        setPublishingTableName(tableName);
-        let publishBusyToken: number | undefined;
-        try {
-          const tableKey = normalizeTableNameForCompare(tableName);
-          let tableId = compareResult?.tables.find(
-            (table) => normalizeTableNameForCompare(table.tableName) === tableKey,
-          )?.draftTableId;
-          if (!tableId) {
-            const baseResult = await runDiff(tableName);
-            tableId = baseResult?.tables.find(
-              (table) => normalizeTableNameForCompare(table.tableName) === tableKey,
-            )?.draftTableId;
-          }
-          if (!tableId) {
-            feedbackAccess?.notifications?.warning?.(`表「${tableName}」没有可发布的草稿。`);
-            return;
-          }
-
-          publishBusyToken = beginCanvasBusy(`准备发布表「${tableName}」...`);
-          const sqlList = normalizePublishSqlPreview(
-            await commandAccess.execute('locode.database.previewPublishTableSql', {
-              fileId,
-              tableId,
-              tableName,
-            }),
-          );
-          if (sqlList.length === 0) {
-            feedbackAccess?.notifications?.warning?.(
-              `表「${tableName}」没有可发布 SQL，请先保存草稿或重新 Diff。`,
-            );
-            return;
-          }
-
-          const confirmed = await confirmPublishSql(tableName, sqlList);
-          if (!confirmed) {
-            return;
-          }
-
-          updateCanvasBusy(publishBusyToken, `发布表「${tableName}」...`);
-          const schemaBundle = (await commandAccess.execute('locode.database.publishTable', {
-            fileId,
-            tableId,
-            tableName,
-          })) as DatabaseSchemaBundle | undefined;
-          if (schemaBundle) {
-            updateCanvasBusy(publishBusyToken, `刷新表「${tableName}」差异...`);
-            const nextDocument = syncDocumentWithSchemaBundle(document, schemaBundle);
-            replaceDocument(nextDocument, { markDirty: false });
-            const refreshedResult = compareDatabaseSchemas(nextDocument, schemaBundle.metadata, {
-              draftSnapshot: schemaBundle.draft,
-              physicalDrift: schemaBundle.physicalDrift,
-              scannedAt: schemaBundle.scannedAt,
-              debugDifferences: true,
-              debugSource: 'publishTable',
-            });
-            setCompareResult(fileId, refreshedResult);
-            setFocusedCompareTable(fileId, tableName);
-          } else {
-            updateCanvasBusy(publishBusyToken, `刷新表「${tableName}」差异...`);
-            await runDiff(tableName, { forceRemoteScan: true });
-            setFocusedCompareTable(fileId, tableName);
-          }
-          feedbackAccess?.notifications?.success?.(`已发布表「${tableName}」`);
-        } catch (error) {
-          feedbackAccess?.notifications?.warning?.(
-            error instanceof Error && error.message
-              ? `发布表「${tableName}」失败：${error.message}`
-              : `发布表「${tableName}」失败`,
-          );
-        } finally {
-          if (publishBusyToken !== undefined) {
-            endCanvasBusy(publishBusyToken);
-          }
-          setPublishingTableName(null);
-        }
+        await openTableOperation('publish', tableName);
         return;
       }
       setPublishingTableName(tableName ?? null);
@@ -1671,88 +1705,21 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       }
     },
     [
-      beginCanvasBusy,
-      commandAccess,
-      compareResult,
       document,
-      endCanvasBusy,
       feedbackAccess,
       fileId,
       hasFileId,
       isLocodeResourceFile,
-      replaceDocument,
+      openTableOperation,
       runDiff,
       setCompareResult,
       setFocusedCompareTable,
-      updateCanvasBusy,
     ],
   );
 
   const executeMetadataSync = useCallback(
-    async (tableName: string) => {
-      if (!hasFileId || !isLocodeResourceFile) {
-        return;
-      }
-      if (!commandAccess) {
-        feedbackAccess?.notifications?.warning?.('当前工作区命令不可用，请稍后重试。');
-        return;
-      }
-
-      const physicalProjectionPosition = findPhysicalProjectionPosition(
-        latestCanvasNodesRef.current,
-        tableName,
-      );
-
-      setSyncingTableName(tableName);
-      const busyToken = beginCanvasBusy(`同步表「${tableName}」到元数据...`);
-      try {
-        const schemaBundle = (await commandAccess.execute(
-          'locode.database.syncSingleTableMetadata',
-          {
-            fileId,
-            tableName,
-            ...(physicalProjectionPosition ? { position: physicalProjectionPosition } : {}),
-          },
-        )) as DatabaseSchemaBundle | undefined;
-        if (schemaBundle) {
-          updateCanvasBusy(busyToken, `刷新表「${tableName}」差异...`);
-          const refreshedResult = compareDatabaseSchemas(document, schemaBundle.metadata, {
-            draftSnapshot: schemaBundle.draft,
-            physicalDrift: schemaBundle.physicalDrift,
-            scannedAt: schemaBundle.scannedAt,
-            debugDifferences: true,
-            debugSource: 'syncSingleTableMetadata',
-          });
-          setCompareResult(fileId, refreshedResult);
-          setFocusedCompareTable(fileId, tableName);
-          feedbackAccess?.notifications?.success?.(`已同步表「${tableName}」到元数据。`);
-        } else {
-          feedbackAccess?.notifications?.warning?.(
-            `表「${tableName}」已同步到元数据，但差异结果刷新失败，请手动重新 Diff。`,
-          );
-        }
-      } catch (error) {
-        feedbackAccess?.notifications?.error?.(
-          error instanceof Error ? `同步表失败：${error.message}` : '同步表失败',
-        );
-      } finally {
-        setSyncingTableName((current) => (current === tableName ? null : current));
-        endCanvasBusy(busyToken);
-      }
-    },
-    [
-      beginCanvasBusy,
-      commandAccess,
-      document,
-      endCanvasBusy,
-      feedbackAccess,
-      fileId,
-      hasFileId,
-      isLocodeResourceFile,
-      setCompareResult,
-      setFocusedCompareTable,
-      updateCanvasBusy,
-    ],
+    (tableName: string) => openTableOperation('sync', tableName),
+    [openTableOperation],
   );
 
   const runDiffRef = useRef(runDiff);
@@ -1904,7 +1871,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           onPushTable: handlePushTable,
           ...(isLocodeResourceFile ? { onSyncMetadata: handleSyncMetadataTable } : {}),
           publishingTableName,
-          syncingTableName,
           relationHighlightedNodeIds: relationNodeHighlightState.highlightedNodeIds,
           relationHighlightedColumnNamesByNodeId:
             relationNodeHighlightState.columnHighlightsByNodeId,
@@ -1923,7 +1889,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       publishingTableName,
       relationNodeHighlightState,
       selectedNodeId,
-      syncingTableName,
       visibleGraph.nodes,
     ],
   );
@@ -2022,6 +1987,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       duration = 180,
     ) => {
       requestAnimationFrame(() => {
+        if (preparingTableOperationRef.current || tableOperationRef.current) return;
         const nextViewport = buildErAutoLayoutViewport({
           bounds: layoutResult.bounds,
           viewportSize,
@@ -2086,13 +2052,27 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     wasTableSearchActiveRef.current = isTableSearchActive;
   }, [document.viewport, isTableSearchActive, setViewportImmediately]);
 
+  const appliedSearchLayoutKeyRef = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (!isTableSearchActive) {
+      appliedSearchLayoutKeyRef.current = undefined;
       return;
     }
-
+    const key = `${normalizedTableSearchText}:${selectedGroupId}:${tableSearchLayoutKey}:${viewportSize.width}:${viewportSize.height}`;
+    if (appliedSearchLayoutKeyRef.current === key) return;
+    appliedSearchLayoutKeyRef.current = key;
+    if (preparingTableOperation || tableOperation) return;
     applyTemporarySearchLayout({ duration: 180 });
-  }, [applyTemporarySearchLayout, isTableSearchActive, tableSearchLayoutKey]);
+  }, [
+    applyTemporarySearchLayout,
+    isTableSearchActive,
+    normalizedTableSearchText,
+    selectedGroupId,
+    tableSearchLayoutKey,
+    viewportSize,
+    preparingTableOperation,
+    tableOperation,
+  ]);
 
   useEffect(() => {
     const instance = reactFlowInstance.current;
@@ -3138,17 +3118,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         throw new Error('缺少元数据字段的完整原始快照，为避免覆盖结构信息已停止保存。');
       }
 
-      const schemaBundle = (await commandAccess.execute(
-        'locode.database.updateMetadataColumn',
-        {
-          fileId,
-          tableName: selectedNode.data.tableName,
-          tableId: resolvedSelectedMetadataTableId,
-          columnName: column.name,
-          original: { ...column.raw },
-          values,
-        },
-      )) as DatabaseSchemaBundle | undefined;
+      const schemaBundle = (await commandAccess.execute('locode.database.updateMetadataColumn', {
+        fileId,
+        tableName: selectedNode.data.tableName,
+        tableId: resolvedSelectedMetadataTableId,
+        columnName: column.name,
+        original: { ...column.raw },
+        values,
+      })) as DatabaseSchemaBundle | undefined;
       if (!schemaBundle) {
         throw new Error('字段配置已保存，但元数据详情刷新失败，请重新打开数据库资源。');
       }
@@ -3315,15 +3292,21 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     );
   }, []);
 
-  const pushPreviewCount = compareResult?.pushPreview.length ?? 0;
-  const pullPreviewCount = compareResult?.pullPreview.length ?? 0;
+  const pushPreviewCount =
+    isLocodeResourceFile && compareResult
+      ? buildTableOperationRows(compareResult, 'publish').filter((row) => row.eligible).length
+      : (compareResult?.pushPreview.length ?? 0);
+  const pullPreviewCount =
+    isLocodeResourceFile && compareResult
+      ? buildTableOperationRows(compareResult, 'sync').filter((row) => row.eligible).length
+      : (compareResult?.pullPreview.length ?? 0);
   const activeDiffCount =
     compareResult?.tables.filter((table) => table.status !== 'synced').length ?? 0;
   const createTableTitle = isLocodeResourceFile ? '创建表结构草稿' : '新建表';
   const pullTitle = isLocodeResourceFile
-    ? '真实接口模式暂不支持同步写入，请先查看差异。'
+    ? '选择表，批量同步物理结构到元数据和草稿'
     : '同步真实库结构到画布';
-  const pushTitle = isLocodeResourceFile ? '发布当前表结构草稿到真实表' : '发布画布结构到真实库';
+  const pushTitle = isLocodeResourceFile ? '选择表，批量发布表结构草稿' : '发布画布结构到真实库';
   const canvasBusyStatus = useMemo(
     () => buildCanvasBusyStatus(databaseDiffTask, canvasBusyState),
     [canvasBusyState, databaseDiffTask],
@@ -3370,17 +3353,21 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
             type="button"
             className="er-canvas__secondary-button er-canvas__toolbar-action--pull"
             title={pullTitle}
+            disabled={preparingTableOperation || Boolean(tableOperation)}
             onClick={() => {
               void executePull();
             }}
           >
             <Download size={16} />
-            <span>同步</span>
+            <span>
+              同步{isLocodeResourceFile && pullPreviewCount > 0 ? ` (${pullPreviewCount})` : ''}
+            </span>
           </button>
           <button
             type="button"
             className={`er-canvas__sync-button er-canvas__toolbar-action--publish${pushPreviewCount > 0 ? ' er-canvas__sync-button--active' : ''}`}
             title={pushTitle}
+            disabled={preparingTableOperation || Boolean(tableOperation)}
             onClick={() => {
               void executePush();
             }}
@@ -3546,14 +3533,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         onlyRenderVisibleElements
       >
         <CanvasZoomHud
-            onMinimapViewportChange={({ x, y }) => {
-              const instance = reactFlowInstance.current;
-              if (!instance) return;
-              const zoom = instance.getZoom();
-              const nextViewport = { x: -x * zoom, y: -y * zoom, zoom };
-              void instance.setViewport(nextViewport, { duration: 0 });
-              setViewportImmediately(nextViewport);
-            }}
+          onMinimapViewportChange={({ x, y }) => {
+            const instance = reactFlowInstance.current;
+            if (!instance) return;
+            const zoom = instance.getZoom();
+            const nextViewport = { x: -x * zoom, y: -y * zoom, zoom };
+            void instance.setViewport(nextViewport, { duration: 0 });
+            setViewportImmediately(nextViewport);
+          }}
           className="nopan"
           scale={zoom}
           showMinimap
@@ -3735,6 +3722,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         </div>
       </Modal>
 
+      {tableOperation && (
+        <TableOperationPanel {...tableOperation} onClose={() => setTableOperation(null)} />
+      )}
+
       {selectedNode ? (
         <TableManager
           key={selectedNode.id}
@@ -3756,7 +3747,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           }
           onTableDataTabActiveChange={isLocodeResourceFile ? setSelectedTableDataActive : undefined}
           showMetadataSyncAction={canSyncSelectedNodeMetadata}
-          isSyncingMetadata={syncingTableName === selectedNode.data.tableName}
           initialHeight={tableDrawerHeight}
           onHeightChange={handleTableDrawerHeightChange}
           onClose={() => updateSelectedNodeId(null)}
@@ -3764,6 +3754,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           onUpdateTableName={handleUpdateTableName}
           fieldTypeLabels={fieldTypeLabels}
           onSaveColumns={handleSaveColumns}
+          onEditStateChange={reportTableEditState}
           canSaveColumns={!isLocodeResourceFile || Boolean(selectedCompareTable?.draftTableId)}
           saveDisabledReason={
             isLocodeResourceFile && !selectedCompareTable?.draftTableId

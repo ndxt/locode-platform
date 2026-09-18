@@ -40,7 +40,7 @@ import {
   type MetadataColumnReferenceBehavior,
   type MetadataColumnReferenceType,
 } from '@shenbi/schema';
-import type { LocodeApiClient } from './client';
+import { LocodeApiError, type LocodeApiClient } from './client';
 import { encodeLocodeSecret } from './security';
 
 // 数据库加载读侧维护文档见 README.database-resource-loading.md。
@@ -3137,12 +3137,20 @@ export async function publishLocodeDatabaseTable(
     throw new Error('缺少需要发布的表ID');
   }
 
-  await client.request(`/res/table/publish/${encodeURIComponent(tableId)}`, {
-    method: 'POST',
-    body: {
-      tableId,
-    },
-  });
+  try {
+    await client.request(`/res/table/publish/${encodeURIComponent(tableId)}`, {
+      method: 'POST',
+      body: { tableId },
+    });
+  } catch (error) {
+    // Table publication code 2 means no DDL was needed; metadata/ORM may still have
+    // been published. This exception belongs only to this endpoint.
+    const payload = error instanceof LocodeApiError ? error.payload : undefined;
+    const code =
+      payload && typeof payload === 'object' && 'code' in payload ? payload.code : undefined;
+    if (!(error instanceof LocodeApiError) || error.status !== 400 || (code !== 2 && code !== '2'))
+      throw error;
+  }
   clearMetadataTableListCache(input.databaseId);
 }
 

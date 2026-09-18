@@ -49,6 +49,11 @@ import { MetadataColumnConfigDialog } from './MetadataColumnConfigDialog';
 import 'react-data-grid/lib/styles.css';
 import '../styles/er.css';
 
+export interface TableManagerEditState {
+  dirty: boolean;
+  saving: boolean;
+}
+
 export interface TableManagerProps {
   documentNode: TableNode | null;
   displayNode: DisplayTableNode;
@@ -63,6 +68,7 @@ export interface TableManagerProps {
   initialHeight?: number | undefined;
   onHeightChange?: ((height: number) => void) | undefined;
   onClose: () => void;
+  onEditStateChange?: ((state: TableManagerEditState) => void) | undefined;
   onUpdateColumns: (nodeId: string, columns: ColumnDef[]) => void;
   onUpdateTableName: (nodeId: string, name: string) => void;
   fieldTypeLabels?: FieldTypeLabelMap | undefined;
@@ -705,6 +711,7 @@ export function TableManager({
   onUpdateTableName: _onUpdateTableName,
   fieldTypeLabels,
   onSaveColumns,
+  onEditStateChange,
   canSaveColumns = true,
   saveDisabledReason,
   onPublishTable,
@@ -743,7 +750,11 @@ export function TableManager({
   const singlePaneMode = isSinglePaneCompareKind(compareKind);
   const canSyncMetadataAction =
     Boolean(showMetadataSyncAction) &&
-    canSyncMetadata(compareKind, displayNode.data.physicalDriftStatus) &&
+    canSyncMetadata(
+      compareKind,
+      displayNode.data.physicalDriftStatus,
+      displayNode.data.publishStatus,
+    ) &&
     Boolean(onSyncMetadata);
   const effectiveReadOnly = Boolean(readOnly) || isMetadataReadonlyCompareKind(compareKind);
   const canEditStructure = hasPersistentSource && !effectiveReadOnly;
@@ -759,6 +770,8 @@ export function TableManager({
     () => serializeEditableColumns(sourceStructureRows.map(normalizeEditableColumn)),
     [sourceStructureRows],
   );
+  const sourceStructureRowsRef = useRef(sourceStructureRows);
+  sourceStructureRowsRef.current = sourceStructureRows;
   const savedRowsById = useMemo(
     () => new Map(savedRows.map((row) => [row.__editId, row])),
     [savedRows],
@@ -771,6 +784,10 @@ export function TableManager({
     () => draftRows.some((row) => row.__editStatus !== 'clean'),
     [draftRows],
   );
+  useEffect(() => {
+    onEditStateChange?.({ dirty: hasStructureChanges, saving: isSavingColumns });
+  }, [draftRows, hasStructureChanges, isSavingColumns, onEditStateChange]);
+  useEffect(() => () => onEditStateChange?.({ dirty: false, saving: false }), [onEditStateChange]);
   const selectedRowHasChanges = Boolean(
     selectedStructureRow && selectedStructureRow.__editStatus !== 'clean',
   );
@@ -817,7 +834,9 @@ export function TableManager({
   }, [activeTab, canShowRemoteDataTab, onTableDataTabActiveChange]);
 
   useEffect(() => {
-    const nextRows = sourceStructureRows.map(normalizeEditableColumn);
+    // Canvas layout and selection recreate display rows without changing their content.
+    // Only a semantic source change may replace the drawer's working copy.
+    const nextRows = sourceStructureRowsRef.current.map(normalizeEditableColumn);
     setDraftRows(nextRows);
     setSavedRows(nextRows);
     setStructureSaveError(undefined);
@@ -825,7 +844,7 @@ export function TableManager({
       current && nextRows.some((row) => row.__editId === current) ? current : null,
     );
     setPendingNameEditRowId(null);
-  }, [displayNode.id, sourceStructureRows, structureRowsSignature]);
+  }, [displayNode.id, structureRowsSignature]);
 
   useEffect(() => {
     setSqlQuery(`SELECT * FROM ${displayNode.data.tableName} LIMIT 100;`);
@@ -999,6 +1018,7 @@ export function TableManager({
     if (!documentNode || !canSaveStructure) {
       return;
     }
+    onEditStateChange?.({ dirty: hasStructureChanges, saving: true });
     setIsSavingColumns(true);
     setStructureSaveError(undefined);
     try {
@@ -1611,6 +1631,11 @@ export function TableManager({
       <div
         className="er-table-drawer__grid-shell"
         ref={structureGridShellRef}
+        onChangeCapture={() => {
+          // React Data Grid keeps the active cell outside draftRows until blur/commit.
+          // Notify the host immediately, before a toolbar click can start a refresh.
+          if (canEditStructure) onEditStateChange?.({ dirty: true, saving: isSavingColumns });
+        }}
         onPointerDown={handleStructureGridShellPointerDown}
       >
         <DataGrid

@@ -675,8 +675,9 @@ describe('TableManager', () => {
     };
     const onUpdateColumns = vi.fn();
     const onSaveColumns = vi.fn().mockResolvedValue(undefined);
+    const onEditStateChange = vi.fn();
 
-    render(
+    const { rerender } = render(
       <TableManager
         documentNode={documentNode}
         displayNode={withCompareKinds(displayNode)}
@@ -684,6 +685,7 @@ describe('TableManager', () => {
         onClose={() => {}}
         onUpdateColumns={onUpdateColumns}
         onSaveColumns={onSaveColumns}
+        onEditStateChange={onEditStateChange}
         onUpdateTableName={() => {}}
       />,
     );
@@ -692,6 +694,21 @@ describe('TableManager', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '新增字段' }));
     expect(await screen.findByDisplayValue('new_column')).toBeInTheDocument();
+    expect(onEditStateChange).toHaveBeenLastCalledWith({ dirty: true, saving: false });
+    rerender(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={withCompareKinds(structuredClone(displayNode))}
+        fieldTypeLabels={{ string: '字符串', long: '长整型' }}
+        onClose={() => {}}
+        onUpdateColumns={onUpdateColumns}
+        onSaveColumns={onSaveColumns}
+        onEditStateChange={onEditStateChange}
+        onUpdateTableName={() => {}}
+      />,
+    );
+    expect(screen.getByDisplayValue('new_column')).toBeInTheDocument();
+
     expect(onUpdateColumns).not.toHaveBeenCalled();
 
     await waitFor(() => expect(screen.getByRole('button', { name: '保存' })).toBeEnabled());
@@ -713,6 +730,9 @@ describe('TableManager', () => {
       ),
     );
     expect(onUpdateColumns).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(onEditStateChange).toHaveBeenLastCalledWith({ dirty: false, saving: false }),
+    );
   });
 
   it('saves deleted rows by excluding them and keeps publish diff visible after save', async () => {
@@ -908,9 +928,7 @@ describe('TableManager', () => {
       'title',
       "字符串默认值按 SQL 表达式发布；普通文本请写成 'abc'。",
     );
-    expect(screen.getByText('active')).toHaveClass(
-      'er-table-drawer__cell-text--default-warning',
-    );
+    expect(screen.getByText('active')).toHaveClass('er-table-drawer__cell-text--default-warning');
     expect(screen.getByText('active').closest('[role="gridcell"]')).toHaveClass(
       'er-table-drawer__rdg-cell--default-warning',
     );

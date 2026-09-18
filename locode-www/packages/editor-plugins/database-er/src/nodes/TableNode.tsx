@@ -209,7 +209,8 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
     canPublishTable(data.compareKind, data.publishStatus) && Boolean(data.onPushTable);
   const publishActionLabel = getPublishActionLabel(data.publishStatus);
   const canSyncMetadataAction =
-    canSyncMetadata(data.compareKind, data.physicalDriftStatus) && Boolean(data.onSyncMetadata);
+    canSyncMetadata(data.compareKind, data.physicalDriftStatus, data.publishStatus) &&
+    Boolean(data.onSyncMetadata);
   const tableTitle = buildTitleText([
     renderTooltipField('表名', data.tableName),
     renderTooltipField('中文名', tableLabelName),
@@ -329,9 +330,7 @@ function TableNodeComponent({ id, data, selected }: TableNodeProps) {
                   getRowClassName(col),
                   columnLabel ? 'er-table-node__row--has-secondary' : '',
                   data.highlightedColumnName === col.name ? 'er-table-node__row--highlighted' : '',
-                  isRelationHighlighted
-                    ? 'er-table-node__row--relation-highlighted'
-                    : '',
+                  isRelationHighlighted ? 'er-table-node__row--relation-highlighted' : '',
                 ]
                   .filter(Boolean)
                   .join(' ')}

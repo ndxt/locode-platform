@@ -54,7 +54,7 @@ function getTableActions(table: TableCompareState, readOnly?: boolean) {
     return actions;
   }
 
-  if (canSyncMetadata(table.compareKind, table.physicalDriftStatus)) {
+  if (canSyncMetadata(table.compareKind, table.physicalDriftStatus, table.publishStatus)) {
     appendAction(actions, 'syncMetadata');
   }
   if (canPublishTable(table.compareKind, table.publishStatus)) {

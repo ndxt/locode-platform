@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearLocodeModuleListCache } from './application';
-import type { LocodeApiClient } from './client';
+import { LocodeApiError, type LocodeApiClient } from './client';
 import {
   clearApplicationTableDesignDocIdCache,
   createLocodeDatabaseAiContextContent,
@@ -408,6 +408,24 @@ describe('database resources adapters', () => {
         tableId: 'table-publish-1',
       },
     });
+  });
+
+  it.each([2, '2'])('accepts table publication no-DDL result code %s', async (code) => {
+    const client = {
+      request: vi.fn().mockRejectedValue(new LocodeApiError('无需执行SQL', 400, { code })),
+    } as unknown as LocodeApiClient;
+    await expect(
+      publishLocodeDatabaseTable(client, { tableId: 'orm-only', databaseId: 'db' }),
+    ).resolves.toBeUndefined();
+    expect(client.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves table publication errors other than the documented no-DDL code', async () => {
+    const error = new LocodeApiError('SQL 执行失败', 400, { code: 1 });
+    const client = { request: vi.fn().mockRejectedValue(error) } as unknown as LocodeApiClient;
+    await expect(
+      publishLocodeDatabaseTable(client, { tableId: 'invalid', databaseId: 'db' }),
+    ).rejects.toBe(error);
   });
 
   it('previews the actual publish SQL through the table publish preview endpoint', async () => {

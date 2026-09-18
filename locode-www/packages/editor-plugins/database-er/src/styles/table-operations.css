@@ -1,0 +1,93 @@
+.er-table-operations .ant-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.er-table-operations__description {
+  margin: 0;
+  color: var(--text-secondary, #6b7280);
+  font-size: 13px;
+}
+.er-table-operations__tools,
+.er-table-operations__footer,
+.er-table-operations__footer > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.er-table-operations__tools .ant-input-affix-wrapper {
+  max-width: 340px;
+  margin-right: auto;
+}
+.er-table-operations__footer {
+  justify-content: space-between;
+}
+.er-table-operations__footer > span,
+.er-table-operations__summary {
+  color: var(--text-secondary, #6b7280);
+  font-size: 12px;
+}
+.er-table-operations__name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.er-table-operations__name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.er-table-operations__name small {
+  color: var(--text-secondary, #6b7280);
+}
+.er-table-operations__result {
+  display: flex;
+  align-items: start;
+  gap: 4px;
+}
+.er-table-operations__result details {
+  min-width: 0;
+  flex: 1;
+}
+.er-table-operations__result summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.er-table-operations__result details > div {
+  max-height: 140px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  margin-top: 8px;
+}
+.er-table-operations__sql {
+  max-height: 220px;
+  overflow: auto;
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  padding: 12px;
+}
+.er-table-operations__sql p {
+  margin: 0 0 10px;
+  color: var(--text-secondary, #6b7280);
+  font-size: 12px;
+}
+.er-table-operations__sql summary {
+  cursor: pointer;
+  padding: 4px 0;
+}
+.er-table-operations__sql pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg-secondary, #f6f8fa);
+  border-radius: 4px;
+  padding: 10px;
+}
+@media (max-width: 680px) {
+  .er-table-operations__tools,
+  .er-table-operations__footer {
+    flex-wrap: wrap;
+  }
+}
