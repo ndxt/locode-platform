@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite';
+import { createLogger, defineConfig } from 'vite';
+import type { Logger, ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
@@ -38,7 +39,63 @@ function normalizePublicBase(value: string | undefined, fallback: string): strin
   return normalized.endsWith('/') ? normalized : `${normalized}/`;
 }
 
+// dev 下两类高频代理噪音日志，均无功能影响（浏览器侧会自行重试/展示错误）：
+// 1) 浏览器断开被代理的 WS 连接：`ws proxy socket error` + read ECONNRESET / write EPIPE；
+// 2) web-api(3100) 前置包构建完成前端口未监听：`http/ws proxy error` + connect ECONNREFUSED。
+// vite 对这两类日志没有开关，只能在 logger 层按错误码过滤；其余错误照常输出。
+const PROXY_NOISE_PATTERN =
+  /proxy (socket )?error[\s\S]*(read ECONNRESET|write EPIPE|connect ECONNREFUSED)/;
+
+function createDevNoiseFilteredLogger(): Logger {
+  const base = createLogger();
+  const filtered: Logger = {
+    ...base,
+    error: (msg, opts) => {
+      if (typeof msg === 'string' && PROXY_NOISE_PATTERN.test(msg)) {
+        return;
+      }
+      base.error(msg, opts);
+    },
+  };
+  // hasWarned 是普通属性，对象展开只会拷贝创建时的快照值，改为委托读取基础 logger。
+  Object.defineProperty(filtered, 'hasWarned', {
+    get: () => base.hasWarned,
+  });
+  return filtered;
+}
+
+// web-api (3100) 与 preview 并发启动时可能晚于首个请求就绪（其启动命令前置了
+// 两个包的构建），连接被拒时统一回 503：普通 HTTP 请求返回 JSON，WS 升级请求
+// 手工写回 503 握手响应，让浏览器立即失败并按自身节奏重试，避免启动窗口期噪音。
+const quietWebApiRefusals: NonNullable<ProxyOptions['configure']> = (proxy) => {
+  proxy.on('error', (err, req, res) => {
+    if ((err as NodeJS.ErrnoException).code !== 'ECONNREFUSED') {
+      return; // 其他错误保持默认行为（打日志）。
+    }
+    const url = req.url ?? '';
+    if (!url.startsWith('/api/agent') && !url.startsWith('/locode2/agents')) {
+      return;
+    }
+    if (res && 'writeHead' in res && typeof res.writeHead === 'function') {
+      res.writeHead(503, {
+        'Content-Type': 'application/json',
+        'Retry-After': '2',
+      });
+      res.end(JSON.stringify({ status: 'starting' }));
+      return;
+    }
+    if (res && typeof (res as { write?: unknown }).write === 'function') {
+      const socket = res as { write(chunk: string): void; end(): void };
+      socket.write(
+        'HTTP/1.1 503 Service Unavailable\r\nRetry-After: 2\r\nConnection: close\r\n\r\n',
+      );
+      socket.end();
+    }
+  });
+};
+
 export default defineConfig(({ command, mode }) => ({
+  customLogger: createDevNoiseFilteredLogger(),
   base:
     command === 'build'
       ? normalizePublicBase(process.env.VITE_PREVIEW_PUBLIC_BASE, '/locode2/')
@@ -67,35 +124,14 @@ export default defineConfig(({ command, mode }) => ({
         target: 'http://127.0.0.1:3100',
         changeOrigin: true,
         ws: true,
-        // web-api (3100) 与 preview 并发启动时可能晚于首个请求就绪，
-        // 在连接被拒时自动重试，避免启动瞬间的 ECONNREFUSED 噪音。
-        configure: (proxy) => {
-          proxy.on('error', (err, req, res) => {
-            if ('code' in err && err.code === 'ECONNREFUSED') {
-              const target = (req as { url?: string }).url ?? '';
-              if (target.includes('/api/agent/mcp/status')) {
-                // 健康检查类请求：返回 503 让客户端稍后重试，不抛错到日志。
-                if (res && typeof (res as { writeHead?: unknown }).writeHead === 'function') {
-                  (res as import('node:http').ServerResponse).writeHead(503, {
-                    'Content-Type': 'application/json',
-                    'Retry-After': '1',
-                  });
-                  (res as import('node:http').ServerResponse).end(
-                    JSON.stringify({ status: 'starting' }),
-                  );
-                }
-                return;
-              }
-            }
-            // 其他错误保持默认行为（打日志）。
-          });
-        },
+        configure: quietWebApiRefusals,
       },
       '/locode2/agents': {
         target: 'http://127.0.0.1:3100',
         changeOrigin: true,
         ws: true,
         rewrite: (proxyPath) => proxyPath.replace(/^\/locode2\/agents/, '/api/agent'),
+        configure: quietWebApiRefusals,
       },
       '/apis/locode': createLocodeApiProxy({
         appName: 'preview',
