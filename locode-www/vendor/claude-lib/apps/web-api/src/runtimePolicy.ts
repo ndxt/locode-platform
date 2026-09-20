@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 export interface RuntimeAssistantPolicy {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2;
   enabled: boolean;
   allowedApiIds: string[];
   apiDefinitionDigests: Record<string, string>;
@@ -29,16 +29,24 @@ export function parseRuntimePolicy(value: unknown): RuntimeAssistantPolicy {
   };
   if (
     !record(value) ||
-    value.schemaVersion !== 1 ||
+    ![1, 2].includes(value.schemaVersion as number) ||
     typeof value.enabled !== 'boolean' ||
-    !Array.isArray(value.allowedApiIds) ||
-    value.allowedApiIds.length > 200 ||
-    value.allowedApiIds.some((id) => typeof id !== 'string' || !id.trim() || id.length > 128) ||
+    (value.schemaVersion === 1 &&
+      (!Array.isArray(value.allowedApiIds) ||
+        value.allowedApiIds.length > 200 ||
+        value.allowedApiIds.some(
+          (id) => typeof id !== 'string' || !id.trim() || id.length > 128,
+        ))) ||
+    (value.schemaVersion === 2 &&
+      (value.allowedApiIds !== undefined ||
+        value.apiDefinitionDigests !== undefined ||
+        value.executionMode !== 'read-only')) ||
     (value.attachments !== undefined && typeof value.attachments !== 'boolean') ||
     Object.keys(value).some(
       (key) =>
         ![
           'schemaVersion',
+          ...(value.schemaVersion === 2 ? ['executionMode'] : []),
           'enabled',
           'allowedApiIds',
           'apiDefinitionDigests',
@@ -63,7 +71,7 @@ export function parseRuntimePolicy(value: unknown): RuntimeAssistantPolicy {
     return number;
   };
   const allowedApiIds = [
-    ...new Set((value.allowedApiIds as string[]).map((id) => id.trim())),
+    ...new Set(((value.allowedApiIds ?? []) as string[]).map((id) => id.trim())),
   ].sort();
   const definitions = value.apiDefinitionDigests ?? {};
   if (
@@ -75,7 +83,7 @@ export function parseRuntimePolicy(value: unknown): RuntimeAssistantPolicy {
   )
     return invalid();
   const config = {
-    schemaVersion: 1 as const,
+    schemaVersion: value.schemaVersion as 1 | 2,
     enabled: value.enabled,
     allowedApiIds,
     apiDefinitionDigests: Object.fromEntries(
@@ -100,7 +108,7 @@ export function createRuntimeToolGate(policy: RuntimeAssistantPolicy) {
   let calls = 0;
   return (apiId: string) => {
     requireRuntimePolicy(policy);
-    if (!policy.allowedApiIds.includes(apiId))
+    if (policy.schemaVersion === 1 && !policy.allowedApiIds.includes(apiId))
       throw new RuntimePolicyError(403, 'API is outside assistant capability scope.');
     if (++calls > policy.limits.maxToolCallsPerTurn)
       throw new RuntimePolicyError(429, 'Assistant tool call limit reached.');

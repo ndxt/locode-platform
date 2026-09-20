@@ -25,6 +25,16 @@ public class OneTimePageManagerImpl implements OneTimePageManager {
     private OneTimePageDao oneTimePageDao;
 
     @Override
+    public void deleteOneTimePage(String pageId, String currentUser) {
+        getOneTimePage(pageId, currentUser);
+        // SQL 再绑定生成者，避免检查后记录变化导致越权删除。
+        if (oneTimePageDao.deleteByCreator(pageId, currentUser) != 1) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                I18nSupport.getMessage("error.604.onetime_page_not_found", pageId));
+        }
+    }
+
+    @Override
     public OneTimePage createOneTimePage(OneTimePage page, String currentUser) {
         if (StringUtils.isBlank(currentUser)) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,

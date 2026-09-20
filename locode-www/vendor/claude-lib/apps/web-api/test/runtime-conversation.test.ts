@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createRuntimeAgentRouter, type RuntimeAgentRouterOptions } from '../src/runtimeAgent.ts';
+import {
+  createLocodeConversationStore,
+  type RuntimeConversationState,
+} from '../src/runtimeConversation.ts';
+import { parseRuntimePolicy, RuntimePolicyError } from '../src/runtimePolicy.ts';
+import { RuntimeScopeError } from '../src/runtimeScope.ts';
+
+function fixture() {
+  const saved = new Map<string, { state: RuntimeConversationState; revision: string }>();
+  let sequence = 0;
+  let unavailable = false;
+  const options: RuntimeAgentRouterOptions = {
+    authenticate: async (headers) => ({ userId: headers.get('test-user') || 'A' }),
+    authorizeScope: async ({ applicationId }) => ({
+      applicationId: applicationId || 'app',
+      topUnit: 'tenant',
+      policy: parseRuntimePolicy({ schemaVersion: 2, enabled: true, executionMode: 'read-only' }),
+    }),
+    streamModel: async function* () {
+      yield 'saved answer';
+    },
+    conversationStore: (headers) => {
+      const owner = headers.get('test-user') || 'A';
+      return {
+        async list(applicationId) {
+          return [...saved.values()]
+            .filter(
+              (item) =>
+                item.state.session.applicationId === applicationId &&
+                item.state.session.userId === owner,
+            )
+            .map((item) => ({
+              sessionId: item.state.session.id,
+              title: item.state.session.title,
+              profileId: item.state.session.profileId,
+              revision: item.revision,
+            }));
+        },
+        async load(id) {
+          const item = saved.get(id);
+          if (!item || item.state.session.userId !== owner) throw new RuntimeScopeError(404);
+          return structuredClone(item);
+        },
+        async save(id, _app, state, revision) {
+          if (unavailable) throw new RuntimeScopeError(503);
+          if (saved.get(id)?.revision !== revision) throw new RuntimePolicyError(409, 'changed');
+          const next = String(++sequence);
+          saved.set(id, structuredClone({ state, revision: next }));
+          return next;
+        },
+        async delete(id, revision) {
+          if (saved.get(id)?.revision !== revision) throw new RuntimePolicyError(409, 'changed');
+          saved.delete(id);
+        },
+      };
+    },
+  };
+  return {
+    options,
+    saved,
+    fail: () => {
+      unavailable = true;
+    },
+  };
+}
+const post = (body: unknown) => ({
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+test('conversation messages survive a new router and remain owned by the same user', async () => {
+  const { options, saved } = fixture();
+  const first = createRuntimeAgentRouter(options);
+  const session = await (await first.request('/sessions', post({ applicationId: 'app' }))).json();
+  assert.match(session.sessionId, /^[a-f0-9]{32}$/);
+  const response = await first.request(
+    `/sessions/${session.sessionId}/messages/stream`,
+    post({ message: 'question' }),
+  );
+  assert.match(await response.text(), /message_done/);
+  const second = createRuntimeAgentRouter(options);
+  const restored = await (await second.request(`/sessions/${session.sessionId}`)).json();
+  assert.deepEqual(
+    restored.messages.map((m: { content: string }) => m.content),
+    ['question', 'saved answer'],
+  );
+  assert.equal(restored.busy, false);
+  assert.equal(
+    (await second.request(`/sessions/${session.sessionId}`, { headers: { 'test-user': 'B' } }))
+      .status,
+    404,
+  );
+  assert.equal(saved.size, 1);
+  assert.equal(
+    (await second.request(`/sessions/${session.sessionId}`, { method: 'DELETE' })).status,
+    200,
+  );
+  assert.equal(saved.size, 0);
+});
+
+test('storage failure stops the model before a user turn can run', async () => {
+  const { options, fail } = fixture();
+  let calls = 0;
+  options.streamModel = async function* () {
+    calls++;
+    yield 'unexpected';
+  };
+  const router = createRuntimeAgentRouter(options);
+  const session = await (await router.request('/sessions', post({ applicationId: 'app' }))).json();
+  fail();
+  const response = await router.request(
+    `/sessions/${session.sessionId}/messages/stream`,
+    post({ message: 'question' }),
+  );
+  assert.equal(response.status, 503);
+  assert.equal(calls, 0);
+});
+
+test('a persisted running turn blocks a second Node process', async () => {
+  const { options } = fixture();
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  options.streamModel = async function* () {
+    await wait;
+    yield 'finished';
+  };
+  const first = createRuntimeAgentRouter(options);
+  const session = await (await first.request('/sessions', post({ applicationId: 'app' }))).json();
+  const response = await first.request(
+    `/sessions/${session.sessionId}/messages/stream`,
+    post({ message: 'first' }),
+  );
+  try {
+    const second = createRuntimeAgentRouter(options);
+    assert.equal(
+      (
+        await second.request(
+          `/sessions/${session.sessionId}/messages/stream`,
+          post({ message: 'overlap' }),
+        )
+      ).status,
+      409,
+    );
+    assert.equal(
+      (await second.request(`/sessions/${session.sessionId}`, { method: 'DELETE' })).status,
+      409,
+    );
+  } finally {
+    release();
+    await response.text();
+  }
+});
+
+test('Java storage adapter forwards credentials privately and maps version conflicts', async () => {
+  const adapter = createLocodeConversationStore({
+    baseUrl: 'https://locode.invalid/apis',
+    headers: new Headers({ 'x-auth-token': 'credential' }),
+    fetch: async (_url, init) => {
+      assert.equal(new Headers(init?.headers).get('x-auth-token'), 'credential');
+      assert.equal(init?.cache, 'no-store');
+      assert.ok(!String(init?.body).includes('credential'));
+      return Response.json({ code: 409, message: 'changed' });
+    },
+  });
+  await assert.rejects(adapter.load('session'), { status: 409 });
+});
+
+test('failed final persistence cannot restore an unmarked successful reply', async () => {
+  const { options } = fixture();
+  const storeFactory = options.conversationStore!;
+  let saves = 0;
+  options.conversationStore = (headers) => {
+    const adapter = storeFactory(headers);
+    return {
+      ...adapter,
+      async save(...args) {
+        saves++;
+        // Session creation and user turn succeed; final reply fails once.
+        if (saves === 3) throw new RuntimeScopeError(503);
+        return adapter.save(...args);
+      },
+    };
+  };
+  const router = createRuntimeAgentRouter(options);
+  const session = await (await router.request('/sessions', post({ applicationId: 'app' }))).json();
+  const response = await router.request(
+    `/sessions/${session.sessionId}/messages/stream`,
+    post({ message: 'question' }),
+  );
+  const events = await response.text();
+  assert.match(events, /event: error/);
+  assert.doesNotMatch(events, /event: message_done/);
+  const restoredRouter = createRuntimeAgentRouter(options);
+  const restored = await (await restoredRouter.request(`/sessions/${session.sessionId}`)).json();
+  assert.equal(restored.messages.length, 2);
+  assert.match(restored.messages[1].content, /Response interrupted/);
+  assert.equal(restored.busy, false);
+});

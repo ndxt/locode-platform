@@ -21,7 +21,7 @@ import java.util.Map;
 /**
  * 一次性页面（生成式页面）接口——供 IM 智能助手使用
  * 页面由前端 agent 生成后通过保存接口落库；creator = 当前登录用户（生成者）。
- * 所有操作均校验 creator == 当前用户（仅生成者可查询/接受自己的页面）。
+ * 所有操作均校验 creator == 当前用户（仅生成者可查询/接受/删除自己的页面）。
  * 提交数据由前端调用 PageSchema 内绑定的业务接口处理。
  */
 @Tag(name = "一次性页面（生成式页面）接口", description = "IM 智能助手一次性页面接口")
@@ -57,6 +57,15 @@ public class OneTimePageController extends BaseController {
     public OneTimePage acceptOneTimePage(@PathVariable String pageId, HttpServletRequest request) {
         String currentUser = SessionDataUtils.assertGetSessionUserCode(request);
         return oneTimePageManager.acceptOneTimePage(pageId, currentUser);
+    }
+
+    @Operation(summary = "删除一次性页面（仅生成者）", description = "仅删除页面，不删除关联会话或撤销已提交业务")
+    @DeleteMapping("/{pageId}")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public void deleteOneTimePage(@PathVariable String pageId, HttpServletRequest request) {
+        String currentUser = SessionDataUtils.assertGetSessionUserCode(request);
+        oneTimePageManager.deleteOneTimePage(pageId, currentUser);
     }
 
     @Operation(summary = "当前用户生成的一次性页面列表")

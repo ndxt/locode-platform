@@ -21,6 +21,7 @@ import {
 } from './runtime-component-registry';
 import { FileUploadRuntimeContext } from './file-upload-context';
 import { createApplicationRuntimeRouterAdapter } from './runtime-router';
+import type { CapabilityStore } from './agent/capability-store';
 import { AgentRuntimeContext } from './agent/agent-runtime-context';
 import { SystemPickerRuntimeProvider } from '@shenbi/locode-runtime-components';
 
@@ -43,6 +44,7 @@ interface RuntimeConfirmConfig {
 }
 
 export interface RuntimePageViewProps {
+  capabilityStore?: CapabilityStore | undefined;
   schema: PageSchema;
   fetcher: typeof fetch;
   agentRuntimeFetcher?: typeof fetch | undefined;
@@ -90,6 +92,7 @@ export function createRuntimeConfirmAdapter(
 const defaultAgentRuntimeFetcher: typeof fetch = (...args) => globalThis.fetch(...args);
 
 function RuntimePageViewContent({
+  capabilityStore,
   schema,
   fetcher,
   agentRuntimeFetcher,
@@ -168,11 +171,22 @@ function RuntimePageViewContent({
   const runtimeSurface = resolvePageSchemaSurface(schema, surface);
   const agentRuntimeContextValue = useMemo(
     () => ({
+      capabilityStore,
+      navigate: (target: {
+        applicationId: string;
+        pageId: string;
+        params: Record<string, string>;
+      }) => {
+        if (target.applicationId !== applicationId || !/^[A-Za-z0-9_-]{1,128}$/.test(target.pageId))
+          throw new Error('页面不属于当前应用');
+        if (!router.push) throw new Error('当前运行环境不支持页面跳转');
+        router.push({ pageId: target.pageId, applicationId, params: target.params });
+      },
       fetcher: agentRuntimeFetcher ?? defaultAgentRuntimeFetcher,
       ...(agentRuntimeBasePath ? { basePath: agentRuntimeBasePath } : {}),
       ...(applicationId ? { applicationId } : {}),
     }),
-    [agentRuntimeBasePath, agentRuntimeFetcher, applicationId],
+    [agentRuntimeBasePath, agentRuntimeFetcher, applicationId, capabilityStore, router],
   );
 
   const pageElement = (

@@ -121,48 +121,13 @@ describe('createLocodeAdminCommandBindings', () => {
     });
   });
 
-  it('lists runtime agent tool set options for commandEnum setters', async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      void input;
-      void init;
-      return new Response(
-        JSON.stringify({
-          options: [
-            { value: 'oa-tools', label: '请假报销工具', groupLabel: 'demo-app' },
-            { value: 'read-only-tools', label: '查询工具' },
-          ],
-        }),
-        { headers: { 'content-type': 'application/json' } },
-      );
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    vi.stubGlobal('window', {
-      location: {
-        pathname: '/locode2/',
-        origin: 'https://cloud.centit.com',
-      },
-    });
+  it('does not register static business tool set selection', () => {
     const bindings = createLocodeAdminCommandBindings({
-      locodeDatabaseApiClient: undefined,
-      locodeDatabaseApi: undefined,
-      locodeFlowApi: undefined,
-      locodeFlowInstanceApi: undefined,
-      locodeDatabaseHost: { applicationId: 'demo-app' },
-      locodeDatabaseCommandContext: undefined,
-      locodeFlowCommandContext: undefined,
+      locodeDatabaseApiClient: undefined, locodeDatabaseApi: undefined, locodeFlowApi: undefined,
+      locodeFlowInstanceApi: undefined, locodeDatabaseHost: { applicationId: 'demo-app' },
+      locodeDatabaseCommandContext: undefined, locodeFlowCommandContext: undefined,
     });
-
-    const result = await bindings['locode.agent.listRuntimeToolSetOptions']!();
-
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe(
-      'https://cloud.centit.com/locode2/agents/runtime/tool-sets/options?applicationId=demo-app',
-    );
-    expect(result).toEqual({
-      options: [
-        { value: 'oa-tools', label: '请假报销工具', groupLabel: 'demo-app' },
-        { value: 'read-only-tools', label: '查询工具' },
-      ],
-    });
+    expect(bindings['locode.agent.listRuntimeToolSetOptions']).toBeUndefined();
   });
 
   it('requests the permission tree from /dde/info/apiTree/{topUnit}', async () => {

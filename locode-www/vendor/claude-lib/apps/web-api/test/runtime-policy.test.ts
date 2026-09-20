@@ -9,11 +9,10 @@ import {
 import { assertLocodeToolScope } from '../src/runtimeScope.ts';
 
 const config = {
-  schemaVersion: 1,
+  schemaVersion: 2,
+  executionMode: 'read-only',
   enabled: true,
   attachments: false,
-  allowedApiIds: ['read-api'],
-  apiDefinitionDigests: { 'read-api': 'a'.repeat(64) },
   limits: { maxSessionsPerUser: 1, maxMessageChars: 8, maxToolCallsPerTurn: 1 },
 };
 const json = (body: unknown): RequestInit => ({
@@ -31,14 +30,14 @@ test('policy defaults closed, validates hard ceilings and hashes normalized conf
   assert.throws(() => parseRuntimePolicy({ ...config, allowWrites: true }), /Invalid/);
   assert.equal(
     parseRuntimePolicy(config).digest,
-    parseRuntimePolicy({ ...config, allowedApiIds: ['read-api', 'read-api'] }).digest,
+    parseRuntimePolicy({ ...config }).digest,
   );
   assert.notEqual(
     parseRuntimePolicy(config).digest,
     parseRuntimePolicy({ ...config, attachments: true }).digest,
   );
   const admit = createRuntimeToolGate(parseRuntimePolicy(config));
-  assert.throws(() => admit('unlisted'), /capability scope/);
+  assert.throws(() => parseRuntimePolicy({ ...config, allowedApiIds: ['read-api'] }), /Invalid/);
   admit('read-api');
   assert.throws(() => admit('read-api'), /limit reached/);
 });
@@ -73,12 +72,12 @@ test('sessions enforce size, attachment and session limits; changed policy inval
       .status,
     403,
   );
-  policy = parseRuntimePolicy({ ...config, allowedApiIds: [], apiDefinitionDigests: {} });
+  policy = parseRuntimePolicy({ ...config, attachments: true });
   assert.equal(
     (
       await app.request(
         `/sessions/${session.sessionId}/messages/stream`,
-        json({ message: 'hello' }),
+        json({ message: 'hello', candidates: [{ optApiId: 'read-api', definitionDigest: 'a'.repeat(64) }] }),
       )
     ).status,
     409,
@@ -102,19 +101,6 @@ test('policy filters model tools and prevents overlapping turns and deletion of 
   const app = createRuntimeAgentRouter({
     authenticate: async () => ({ userId: 'user' }),
     authorizeScope: async () => ({ applicationId: 'app', topUnit: 'tenant', policy }),
-    toolSets: [
-      {
-        id: 'tools',
-        applicationId: 'app',
-        name: 'tools',
-        tools: ['read-api', 'other-api'].map((id) => ({
-          id,
-          gatewayFileId: id,
-          label: id,
-          description: id,
-        })),
-      },
-    ],
     streamModel: async function* ({ tools }) {
       assert.deepEqual(
         tools.map((tool) => tool.gatewayFileId),
@@ -128,7 +114,7 @@ test('policy filters model tools and prevents overlapping turns and deletion of 
     await app.request('/sessions', json({ applicationId: 'app', toolSetId: 'tools' }))
   ).json();
   const path = `/sessions/${session.sessionId}`;
-  const active = await app.request(`${path}/messages/stream`, json({ message: 'hello' }));
+  const active = await app.request(`${path}/messages/stream`, json({ message: 'hello', candidates: [{ optApiId: 'read-api', definitionDigest: 'a'.repeat(64) }] }));
   assert.equal(
     (await app.request(`${path}/messages/stream`, json({ message: 'again' }))).status,
     409,
@@ -151,6 +137,7 @@ test('execution rechecks current policy and never admits writes based on HTTP me
         scope: { applicationId: 'app', topUnit: 'tenant' },
         policyDigest: policy.digest,
         toolId: 'read-api',
+        definitionDigest: 'a'.repeat(64),
         headers: new Headers(),
       },
       {
@@ -188,8 +175,7 @@ test('execution rechecks current policy and never admits writes based on HTTP me
   effect = 'read';
   current = {
     ...config,
-    allowedApiIds: [],
-    apiDefinitionDigests: {} as typeof config.apiDefinitionDigests,
+    attachments: true,
   };
   await assert.rejects(verify(), /configuration changed/);
   current = { ...config, enabled: false };
@@ -215,7 +201,7 @@ test('cancelling a stream retains its session lock until the producer exits', as
   });
   const session = await (await app.request('/sessions', json({ applicationId: 'app' }))).json();
   const path = `/sessions/${session.sessionId}`;
-  const response = await app.request(`${path}/messages/stream`, json({ message: 'hello' }));
+  const response = await app.request(`${path}/messages/stream`, json({ message: 'hello', candidates: [{ optApiId: 'read-api', definitionDigest: 'a'.repeat(64) }] }));
   await response.body!.cancel();
   assert.equal((await app.request(path, { method: 'DELETE' })).status, 409);
   finish();

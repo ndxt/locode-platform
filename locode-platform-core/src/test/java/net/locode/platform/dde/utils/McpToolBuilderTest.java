@@ -8,6 +8,31 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 
 class McpToolBuilderTest {
+    @Test
+    void summaryIdentifiesTheAuthorizedResourceWithoutExposingFullContract() {
+        JSONObject row = JSONObject.of("optApiId", "api-full-stable-id", "applicationId", "app",
+            "topUnit", "tenant", "moduleId", "module", "taskType", "P", "definitionDigest", "digest",
+            "extProps", JSON.parseObject("""
+                {"x-agent":{"execution":{"effect":"read"}},
+                 "params":[{"paramName":"secretInput","type":"string"}]}
+                """));
+        JSONObject summary = McpToolBuilder.buildSummary(row);
+        JSONObject meta = summary.getJSONObject("_meta");
+        Assertions.assertEquals("api-full-stable-id", meta.getString("optApiId"));
+        Assertions.assertEquals("app", meta.getString("applicationId"));
+        Assertions.assertEquals("tenant", meta.getString("topUnit"));
+        Assertions.assertEquals("module", meta.getString("moduleId"));
+        Assertions.assertEquals("digest", meta.getString("definitionDigest"));
+        Assertions.assertEquals("read", meta.getJSONObject("execution").getString("effect"));
+        Assertions.assertFalse(summary.containsKey("inputSchema"));
+        Assertions.assertFalse(meta.containsKey("inputBindings"));
+        Assertions.assertFalse(meta.containsKey("runUrl"));
+        row.put("taskType", "G");
+        row.remove("extProps");
+        Assertions.assertEquals("unknown", McpToolBuilder.buildSummary(row).getJSONObject("_meta")
+            .getJSONObject("execution").getString("effect"));
+    }
+
     private JSONObject tool(String method, String extProps) {
         return McpToolBuilder.buildFull(JSONObject.of("optApiId", "api-123", "optName", "test",
             "taskType", method, "applicationId", "app", "routeUrl", "/test", "extProps", JSON.parseObject(extProps)));

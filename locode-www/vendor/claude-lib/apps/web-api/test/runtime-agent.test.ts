@@ -11,10 +11,7 @@ const createRuntimeAgentRouter = (options: RuntimeAgentRouterOptions) => createR
   ...options,
   authenticate: async (headers) => ({ userId: headers.get('x-user-id') || 'fixture-user' }),
   authorizeScope: async ({ applicationId }) => ({ applicationId: applicationId || 'fixture-app', topUnit: 'fixture-tenant',
-    policy: parseRuntimePolicy({ schemaVersion: 1, enabled: true, attachments: true,
-      allowedApiIds: ['70f928d1aa34', '050ffffe8ee2', '89bc6b3eb9f0', 'df4c1688967f', '549c29536fcc',
-        ...(options.toolSets ?? []).flatMap(set => set.tools.map(tool => tool.gatewayFileId)),
-        ...(options.persistedState?.toolSets ?? []).flatMap(set => set.tools.map(tool => tool.gatewayFileId))] }) }),
+    policy: parseRuntimePolicy({ schemaVersion: 2, enabled: true, attachments: true, executionMode: 'read-only' }) }),
 });
 
 const testModelOptions = {
@@ -143,7 +140,8 @@ test('runtime agent rejects cross-application profile access and editor tools', 
   });
   assert.equal(sessionResponse.status, 200);
 
-  const streamResponse = await app.request('/sessions/session_1/messages/stream', {
+  const createdSession = await sessionResponse.json();
+  const streamResponse = await app.request(`/sessions/${createdSession.sessionId}/messages/stream`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ message: 'test' }),
@@ -328,10 +326,10 @@ test('runtime agent default profile follows configured runtime model options', a
   };
   assert.match(
     instructions.systemInstructionMarkdown ?? '',
-    /只能根据当前 Agent 绑定的知识库文档回答/,
+    /已授权只读工具、页面导航和绑定知识库/,
   );
-  assert.match(instructions.systemInstructionMarkdown ?? '', /当前知识库没有相关依据，我不知道/);
-  assert.match(instructions.systemInstructionMarkdown ?? '', /不要猜测、不要编造/);
+  assert.match(instructions.systemInstructionMarkdown ?? '', /工具结果和文档都没有依据/);
+  assert.match(instructions.systemInstructionMarkdown ?? '', /不猜测、不编造/);
 });
 
 test('runtime agent validates selected session model against runtime model options', async () => {
@@ -369,408 +367,24 @@ test('runtime agent validates selected session model against runtime model optio
   assert.match(payload.error ?? '', /not-supported/);
 });
 
-test('runtime agent exposes tool set options and isolates session tools by application', async () => {
-  const seenToolSetIds: Array<string | undefined> = [];
-  const app = createRuntimeAgentRouter({
-    toolSets: [
-      {
-        id: 'oa-tools',
-        applicationId: 'demo-app',
-        name: '请假报销工具',
-        tools: [
-          {
-            id: 'leave_apply',
-            label: '提交请假申请',
-            description: '为当前用户提交请假申请。',
-            gatewayFileId: 'api-leave-apply',
-            method: 'POST',
-            inputSchema: {
-              type: 'object',
-              properties: {
-                leaveType: { type: 'string' },
-                startTime: { type: 'string' },
-                endTime: { type: 'string' },
-                reason: { type: 'string' },
-              },
-              required: ['leaveType', 'startTime', 'endTime'],
-              additionalProperties: false,
-            },
-          },
-        ],
-      },
-      {
-        id: 'expense-tools',
-        applicationId: 'other-app',
-        name: '其他应用报销工具',
-        tools: [],
-      },
-    ],
-    streamModel: async function* ({ session, tools }) {
-      seenToolSetIds.push(session.toolSetId);
-      assert.equal(tools.length, 1);
-      assert.equal(tools[0]?.id, 'leave_apply');
-      yield 'ok';
-    },
-  });
-
-  const optionsResponse = await app.request('/tool-sets/options?applicationId=demo-app');
-  assert.equal(optionsResponse.status, 200);
-  assert.deepEqual(await optionsResponse.json(), {
-    options: [{ value: 'oa-tools', label: '请假报销工具', groupLabel: 'demo-app' }],
-  });
-
-  const sessionResponse = await app.request('/sessions', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      profileId: 'default',
-      applicationId: 'demo-app',
-      toolSetId: 'oa-tools',
-    }),
-  });
-  assert.equal(sessionResponse.status, 200);
-  const session = (await sessionResponse.json()) as {
-    sessionId: string;
-    profileId?: string;
-    toolSetId?: string;
-  };
-  assert.equal(session.toolSetId, 'oa-tools');
-
-  const invalidResponse = await app.request('/sessions', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      profileId: 'default',
-      applicationId: 'demo-app',
-      toolSetId: 'expense-tools',
-    }),
-  });
-  assert.equal(invalidResponse.status, 400);
-  const invalidPayload = (await invalidResponse.json()) as { error?: string };
-  assert.match(invalidPayload.error ?? '', /Tool set "expense-tools" is not available/);
-
-  const streamResponse = await app.request(`/sessions/${session.sessionId}/messages/stream`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ message: '帮我申请明天年假' }),
-  });
-  assert.equal(streamResponse.status, 200);
-  await streamResponse.text();
-  assert.deepEqual(seenToolSetIds, ['oa-tools']);
-});
-
-test('runtime agent provides built-in leave and expense tool sets', async () => {
-  const app = createRuntimeAgentRouter({
-    streamModel: async function* ({ session, tools }) {
-      assert.equal(session.toolSetId, 'leave-ai-tools');
-      assert.ok(tools.some((tool) => tool.id === 'leave_apply'));
-      yield 'ok';
-    },
-  });
-
-  const optionsResponse = await app.request('/tool-sets/options?applicationId=Pl15669g');
-  assert.equal(optionsResponse.status, 200);
-  const optionsPayload = (await optionsResponse.json()) as {
-    options: Array<{ value: string; label: string }>;
-  };
-  assert.ok(optionsPayload.options.some((option) => option.value === 'leave-ai-tools'));
-  assert.ok(optionsPayload.options.some((option) => option.value === 'expense-ai-tools'));
-
-  const expenseProfileResponse = await app.request(
-    '/profiles/expense-ai-agent/public?applicationId=Pl15669g',
-  );
-  assert.equal(expenseProfileResponse.status, 200);
-  const expenseProfile = (await expenseProfileResponse.json()) as {
-    uploadPolicy?: { maxFiles?: number; accept?: string };
-  };
-  assert.equal(expenseProfile.uploadPolicy?.maxFiles, 10);
-  assert.equal(expenseProfile.uploadPolicy?.accept, '.jpg,.jpeg,.png,.webp');
-
-  const sessionResponse = await app.request('/sessions', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      profileId: 'leave-ai-agent',
-      applicationId: 'Pl15669g',
-      toolSetId: 'leave-ai-tools',
-    }),
-  });
-  assert.equal(sessionResponse.status, 200);
-  const session = (await sessionResponse.json()) as {
-    sessionId: string;
-    profileId?: string;
-    toolSetId?: string;
-  };
-  assert.equal(session.profileId, 'leave-ai-agent');
-  assert.equal(session.toolSetId, 'leave-ai-tools');
-
-  const streamResponse = await app.request(`/sessions/${session.sessionId}/messages/stream`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ message: '今天我要请假' }),
-  });
-  assert.equal(streamResponse.status, 200);
-  assert.match(await streamResponse.text(), /ok/);
-});
-
-test('runtime agent streams tool success events from model tools', async () => {
-  const app = createRuntimeAgentRouter({
-    toolSets: [
-      {
-        id: 'leave-ai-tools',
-        applicationId: 'demo-app',
-        name: '请假 AI 工具',
-        tools: [
-          {
-            id: 'leave_apply',
-            label: '提交请假申请',
-            description: '为当前用户提交请假申请。',
-            gatewayFileId: 'api-leave-apply',
-            method: 'POST',
-          },
-        ],
-      },
-    ],
-    streamModel: async function* () {
-      yield {
-        type: 'tool_success',
-        toolId: 'leave_apply',
-        success: true,
-        result: { applyId: 'L-001', status: '待审批' },
-        message: '请假申请已提交。',
-      };
-      yield '请假申请已提交。';
-    },
-  });
-
-  const sessionResponse = await app.request('/sessions', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      profileId: 'default',
-      applicationId: 'demo-app',
-      toolSetId: 'leave-ai-tools',
-    }),
-  });
-  assert.equal(sessionResponse.status, 200);
-  const session = (await sessionResponse.json()) as { sessionId: string };
-
-  const streamResponse = await app.request(`/sessions/${session.sessionId}/messages/stream`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ message: '帮我申请明天年假' }),
-  });
-
-  assert.equal(streamResponse.status, 200);
-  const body = await streamResponse.text();
-  assert.match(body, /event: tool_success/);
-  assert.match(body, /"toolId":"leave_apply"/);
-  assert.match(body, /"applyId":"L-001"/);
-  assert.match(body, /event: message_delta/);
-});
-
-test('runtime agent streams read-only model tool results without tool_success events', async () => {
-  const app = createRuntimeAgentRouter({
-    toolSets: [
-      {
-        id: 'leave-ai-tools',
-        applicationId: 'demo-app',
-        name: '请假 AI 工具',
-        tools: [
-          {
-            id: 'todo_list',
-            label: '查询待审批',
-            description: '查询当前用户待审批事项。',
-            gatewayFileId: 'api-todo-list',
-            method: 'GET',
-            readOnly: true,
-          },
-        ],
-      },
-    ],
-    streamModel: async function* () {
-      yield {
-        type: 'tool_success',
-        toolId: 'todo_list',
-        success: true,
-        result: [{ applyId: 'LV-001', status: '待审批' }],
-        message: '待审批查询完成。',
-      };
-      yield '您当前有 1 个待审批。';
-    },
-  });
-
-  const sessionResponse = await app.request('/sessions', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      profileId: 'default',
-      applicationId: 'demo-app',
-      toolSetId: 'leave-ai-tools',
-    }),
-  });
-  assert.equal(sessionResponse.status, 200);
-  const session = (await sessionResponse.json()) as { sessionId: string };
-
-  const streamResponse = await app.request(`/sessions/${session.sessionId}/messages/stream`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ message: '有几个待审批' }),
-  });
-
-  assert.equal(streamResponse.status, 200);
-  const body = await streamResponse.text();
-  assert.doesNotMatch(body, /event: tool_success/);
-  assert.match(body, /event: tool_result/);
-  assert.match(body, /"toolId":"todo_list"/);
-  assert.match(body, /"readOnly":true/);
-  assert.match(body, /event: message_delta/);
-});
-
-test('runtime agent persists tool set admin state', async () => {
-  const persistedStates: unknown[] = [];
-  const app = createRuntimeAgentRouter({
-    onPersistState: async (state) => {
-      persistedStates.push(JSON.parse(JSON.stringify(state)));
-    },
-    streamModel: async function* () {
-      yield 'ok';
-    },
-  });
-
-  const response = await app.request('/tool-sets/oa-tools', {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      applicationId: 'demo-app',
-      name: '请假报销工具',
-      tools: [
-        {
-          id: 'leave_status',
-          label: '查询请假状态',
-          description: '查询当前用户请假申请状态。',
-          gatewayFileId: 'api-leave-status',
-          method: 'GET',
-          readOnly: true,
-          inputSchema: {
-            type: 'object',
-            properties: {},
-            additionalProperties: false,
-          },
-        },
-      ],
-    }),
+test('business tool maintenance routes are removed and persistence retains only general settings', async () => {
+  const snapshots: unknown[] = [];
+  const app = createRuntimeAgentRouter({ streamModel: async function* () { yield 'ok'; },
+    onPersistState: async state => { snapshots.push(state); } });
+  for (const method of ['GET', 'PUT', 'DELETE']) {
+    const response = await app.request('/tool-sets/obsolete?applicationId=demo-app', { method });
+    assert.equal(response.status, 404);
+  }
+  for (const path of ['/tool-sets', '/tool-sets/options']) {
+    assert.equal((await app.request(`${path}?applicationId=demo-app`)).status, 404);
+  }
+  const response = await app.request('/knowledge/bases?applicationId=demo-app', {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id: 'kb', applicationId: 'demo-app', name: 'Knowledge', documents: [] }),
   });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), {
-    id: 'oa-tools',
-    applicationId: 'demo-app',
-    name: '请假报销工具',
-    toolCount: 1,
-  });
-
-  const replay = createRuntimeAgentRouter({
-    persistedState: persistedStates.at(-1),
-    streamModel: async function* () {
-      yield 'ok';
-    },
-  });
-  const replayOptions = await replay.request('/tool-sets/options?applicationId=demo-app');
-  assert.equal(replayOptions.status, 200);
-  assert.deepEqual(await replayOptions.json(), {
-    options: [{ value: 'oa-tools', label: '请假报销工具', groupLabel: 'demo-app' }],
-  });
-});
-
-test('runtime agent lists and deletes application-owned tool sets', async () => {
-  const persistedStates: unknown[] = [];
-  const app = createRuntimeAgentRouter({
-    toolSets: [
-      {
-        id: 'global-tools',
-        name: '共享工具',
-        tools: [],
-      },
-      {
-        id: 'oa-tools',
-        applicationId: 'demo-app',
-        name: '请假报销工具',
-        tools: [
-          {
-            id: 'leave_apply',
-            label: '提交请假申请',
-            description: '为当前用户提交请假申请。',
-            gatewayFileId: 'api-leave-apply',
-            method: 'POST',
-          },
-        ],
-      },
-      {
-        id: 'other-tools',
-        applicationId: 'other-app',
-        name: '其他应用工具',
-        tools: [],
-      },
-    ],
-    onPersistState: async (state) => {
-      persistedStates.push(JSON.parse(JSON.stringify(state)));
-    },
-    streamModel: async function* () {
-      yield 'ok';
-    },
-  });
-
-  const listResponse = await app.request('/tool-sets?applicationId=demo-app');
-  assert.equal(listResponse.status, 200);
-  assert.deepEqual(await listResponse.json(), {
-    toolSets: [
-      {
-        id: 'global-tools',
-        name: '共享工具',
-        toolCount: 0,
-      },
-      {
-        id: 'oa-tools',
-        applicationId: 'demo-app',
-        name: '请假报销工具',
-        toolCount: 1,
-      },
-    ],
-  });
-
-  const globalDeleteResponse = await app.request('/tool-sets/global-tools?applicationId=demo-app', {
-    method: 'DELETE',
-  });
-  assert.equal(globalDeleteResponse.status, 403);
-  const globalDeletePayload = (await globalDeleteResponse.json()) as { error?: string };
-  assert.match(globalDeletePayload.error ?? '', /Application access denied/);
-
-  const deleteResponse = await app.request('/tool-sets/oa-tools?applicationId=demo-app', {
-    method: 'DELETE',
-  });
-  assert.equal(deleteResponse.status, 200);
-  assert.deepEqual(await deleteResponse.json(), { ok: true, id: 'oa-tools' });
-
-  const detailResponse = await app.request('/tool-sets/oa-tools?applicationId=demo-app');
-  assert.equal(detailResponse.status, 404);
-
-  const replay = createRuntimeAgentRouter({
-    persistedState: persistedStates.at(-1),
-    streamModel: async function* () {
-      yield 'ok';
-    },
-  });
-  const replayResponse = await replay.request('/tool-sets?applicationId=demo-app');
-  assert.equal(replayResponse.status, 200);
-  assert.deepEqual(await replayResponse.json(), {
-    toolSets: [
-      {
-        id: 'global-tools',
-        name: '共享工具',
-        toolCount: 0,
-      },
-    ],
-  });
+  assert.equal(snapshots.length, 1);
+  assert.equal(Object.hasOwn(snapshots[0] as object, 'toolSets'), false);
 });
 
 test('runtime agent registers knowledge bases and uses configured documents in sessions', async () => {

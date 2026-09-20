@@ -261,7 +261,6 @@ export const agentBubbleContract: ComponentContract = {
   setterGroups: [
     { key: 'basic', label: '基础', category: 'data', icon: 'Bot', defaultOpen: true, order: 10 },
     { key: 'knowledge', label: '知识库', category: 'data', icon: 'BookOpen', order: 20 },
-    { key: 'tools', label: '工具', category: 'data', icon: 'Wrench', order: 30 },
     { key: 'display', label: '布局', category: 'style', icon: 'PanelTop', order: 40 },
     { key: 'upload', label: '上传', category: 'data', icon: 'Paperclip', order: 50 },
     { key: 'sidebar', label: '侧栏', category: 'style', icon: 'PanelLeft', order: 60 },
@@ -304,16 +303,6 @@ export const agentBubbleContract: ComponentContract = {
       setter: 'stringList',
       setterGroup: 'knowledge',
       description: '可选的知识文档 fileId 白名单。为空时使用知识库内全部文档。',
-    },
-    toolSetId: {
-      type: 'string',
-      allowExpression: true,
-      setter: {
-        type: 'commandEnum',
-        commandId: 'locode.agent.listRuntimeToolSetOptions',
-      },
-      setterGroup: 'tools',
-      description: '当前组件允许调用的业务工具集。为空时不开放业务接口调用。',
     },
     title: {
       type: 'string',

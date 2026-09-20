@@ -222,6 +222,7 @@ export type {
   ThinkingRuntimeOptions,
   PermissionAdapter,
   StorageAdapter,
+  SessionStateAdapter,
   StoredSessionSummary,
   TranscriptMetadata,
   ListSessionsOptions,

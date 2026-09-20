@@ -33,7 +33,7 @@ public class ImMessage {
 
     @Column(name = "MSG_TYPE", nullable = false, length = 1)
     //description = "chat私聊 group群聊 system系统 read_receipt已读回执 user_online用户上线 user_offline用户下线 error错误")
-    @Schema(title = "消息类别", description = "C chat  G Group S 系统通知，E error， R 回执 O online  F offline  ")
+    @Schema(title = "消息类别", description = "C chat G Group S 系统通知 E error R 回执 O online F offline A 助手会话存储（不推送）")
     private String msgType;
 
     @Column(name = "GROUP_ID", length = 32)

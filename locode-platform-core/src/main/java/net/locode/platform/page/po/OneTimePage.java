@@ -1,5 +1,8 @@
 package net.locode.platform.page.po;
 
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -17,6 +20,7 @@ public class OneTimePage {
     @Id
     @Column(name = "page_id")
     @Schema(title = "页面ID")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String pageId;
 
     @Column(name = "top_unit")

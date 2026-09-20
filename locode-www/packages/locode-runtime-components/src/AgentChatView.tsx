@@ -1,7 +1,7 @@
 import { MessageTimestamp } from './MessageTimestamp';
 import './agent-chat.css';
 import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes } from 'react';
-import { Avatar, Button, Drawer, Tooltip, theme } from 'antd';
+import { Avatar, Button, Drawer, Popconfirm, Tooltip, theme } from 'antd';
 import {
   CloseOutlined,
   MenuOutlined,
@@ -94,6 +94,11 @@ export function acceptsAgentFile(file: File, accept: string): boolean {
 }
 
 interface AgentChatViewProps extends AgentChatOptions {
+  conversationItems?: Array<{ key: string; label: string }>;
+  activeConversationId?: string | undefined;
+  onConversationSelect?: ((id: string) => void) | undefined;
+  onNewConversation?: (() => void) | undefined;
+  onDeleteConversation?: (() => void | Promise<void>) | undefined;
   messages: (BubbleItemType & { createdAt?: number | undefined })[];
   input: string;
   requesting?: boolean;
@@ -144,6 +149,11 @@ export function AgentChatView({
   onAttachFiles,
   onRemoveAttachment,
   preview = false,
+  conversationItems,
+  activeConversationId,
+  onConversationSelect,
+  onNewConversation,
+  onDeleteConversation,
   className,
   style,
   ...domProps
@@ -219,7 +229,31 @@ export function AgentChatView({
   };
 
   const conversations = (
-    <Conversations activeKey="current" items={[{ key: 'current', label: title }]} />
+    <>
+      {onNewConversation && (
+        <Button block disabled={disabled || requesting} onClick={onNewConversation}>
+          新会话
+        </Button>
+      )}
+      <Conversations
+        activeKey={activeConversationId ?? 'current'}
+        items={conversationItems ?? [{ key: 'current', label: title }]}
+        onActiveChange={(key) => {
+          if (!disabled && !requesting) onConversationSelect?.(key);
+        }}
+      />
+      {onDeleteConversation && activeConversationId && (
+        <Popconfirm
+          title="删除当前会话及消息？"
+          onConfirm={onDeleteConversation}
+          disabled={disabled || requesting}
+        >
+          <Button block danger disabled={disabled || requesting}>
+            删除当前会话
+          </Button>
+        </Popconfirm>
+      )}
+    </>
   );
   const sidebarToggle =
     showConversationList && (narrow || conversationListCollapsible) ? (

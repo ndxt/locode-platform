@@ -1,0 +1,39 @@
+{
+  "kind": "acceptance-fixture-not-runtime-configuration",
+  "purpose": "P1-A09: completed own task invalidates a previously issued navigation target",
+  "applicationId": "TestOnt01",
+  "actor": "UserD",
+  "resources": {
+    "page": "New empty published page, no data sources or event handlers",
+    "flow": "New uniquely named P1 task lifecycle flow",
+    "instance": "One new instance owned and handled by UserD"
+  },
+  "flowJsonDescTemplate": {
+    "nodeList": [
+      { "nodeId": "start", "nodeType": "A", "nodeName": "开始" },
+      {
+        "nodeId": "probe",
+        "nodeCode": "probe",
+        "nodeType": "C",
+        "nodeName": "P1导航失效验收",
+        "optCode": "${newEmptyPageId}",
+        "optParam": { "pageId": "${newEmptyPageId}", "params": [] },
+        "roleType": "NO",
+        "optType": "A"
+      },
+      { "nodeId": "end", "nodeType": "F", "nodeName": "完成" }
+    ],
+    "transList": [
+      { "transId": "t1", "startNodeId": "start", "endNodeId": "probe" },
+      { "transId": "t2", "startNodeId": "probe", "endNodeId": "end" }
+    ]
+  },
+  "checks": [
+    "Resolve newly created own task to the new empty page",
+    "Submit only that test task through the existing workflow engine",
+    "Verify test instance completed and task disappeared",
+    "Reject saved navigation reference with 403"
+  ],
+  "cleanup": "Disable/recycle only the new flow definition and recycle the new empty page; retain the completed test instance and audit records",
+  "excluded": ["Existing application/approval records", "Role changes", "Business API execution", "External model calls"]
+}

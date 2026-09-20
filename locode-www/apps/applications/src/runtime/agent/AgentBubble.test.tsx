@@ -5,6 +5,8 @@ import type { PageSchema } from '@shenbi/schema';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RuntimePageView } from '../RuntimePageView';
 import { AgentBubble } from './AgentBubble';
+import { AgentRuntimeContext } from './agent-runtime-context';
+import { CapabilityStore } from './capability-store';
 
 class ResizeObserverStub {
   observe() {}
@@ -22,6 +24,165 @@ afterEach(() => {
 });
 
 describe('AgentBubble runtime component', () => {
+  it('lets the user distinguish equal-title entries and revalidates only the selected identity', async () => {
+    const targets = ['create', 'list'].map((id, index) => ({
+      source: 'menu',
+      id,
+      applicationId: 'app',
+      pageId: `page-${id}`,
+      title: '申请',
+      description: index === 0 ? '新增申请' : '查看已有申请',
+      params: {},
+      definitionDigest: 'a'.repeat(64),
+    }));
+    const navigate = vi.fn();
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/navigation')) {
+        expect(JSON.parse(String(init?.body)).reference).toEqual({ source: 'menu', id: 'list' });
+        return jsonResponse(targets[1]);
+      }
+      if (String(url).includes('/sessions?'))
+        return jsonResponse({ sessions: [{ sessionId: 'same-title' }] });
+      return jsonResponse({
+        session: { sessionId: 'same-title', capabilityMode: 'dynamic' },
+        busy: false,
+        messages: [
+          {
+            id: 'm',
+            role: 'assistant',
+            content: '请选择具体用途',
+            createdAt: '',
+            navigation: targets,
+          },
+        ],
+      });
+    });
+    const capabilityStore = new CapabilityStore(
+      { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'same-title' },
+      vi.fn(),
+    );
+    render(
+      <AgentRuntimeContext.Provider
+        value={{ fetcher, applicationId: 'app', capabilityStore, navigate }}
+      >
+        <AgentBubble
+          agentProfileId="default"
+          displayMode="inline"
+          allowUpload={false}
+          width={800}
+        />
+      </AgentRuntimeContext.Provider>,
+    );
+    const selected = await screen.findByRole('button', { name: /选项 2.*查看已有申请/ });
+    expect(screen.getByRole('button', { name: /选项 1.*新增申请/ })).toBeInTheDocument();
+    expect(navigate).not.toHaveBeenCalled();
+    fireEvent.click(selected);
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith(targets[1]));
+    expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/navigation'))).toHaveLength(
+      1,
+    );
+  });
+  it('restores committed messages and unsent input after returning to the page', async () => {
+    const capabilityStore = new CapabilityStore(
+      { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: '1' },
+      vi.fn(),
+    );
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+      if (String(url).includes('/sessions?'))
+        return jsonResponse({ sessions: [{ sessionId: 'saved' }] });
+      return jsonResponse({
+        session: { sessionId: 'saved', capabilityMode: 'dynamic' },
+        busy: false,
+        messages: [
+          {
+            id: 'm1',
+            role: 'assistant',
+            content: '已持久保存的历史消息',
+            createdAt: '2026-09-20T00:00:00Z',
+          },
+        ],
+      });
+    });
+    const view = () => (
+      <AgentRuntimeContext.Provider value={{ fetcher, applicationId: 'app', capabilityStore }}>
+        <AgentBubble
+          agentProfileId="default"
+          displayMode="inline"
+          allowUpload={false}
+          width={800}
+        />
+      </AgentRuntimeContext.Provider>
+    );
+    const first = render(view());
+    expect(await screen.findByText('已持久保存的历史消息')).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('输入问题，Shift + Enter 换行'), {
+      target: { value: '尚未发送的追问' },
+    });
+    first.unmount();
+    render(view());
+    expect(await screen.findByText('已持久保存的历史消息')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('输入问题，Shift + Enter 换行')).toHaveValue(
+      '尚未发送的追问',
+    );
+    expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: '新会话' }));
+    expect(screen.queryByText('已持久保存的历史消息')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('输入问题，Shift + Enter 换行')).toHaveValue('');
+  });
+
+  it('discovers dynamic candidates without a tool set and sends only IDs and digests', async () => {
+    const catalogFetch = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+      if (String(url).includes('/sys/auth/modules/')) return jsonResponse({ code: 0, data: [] });
+      if (String(url).includes('/flow/task/userTasks'))
+        return jsonResponse({ code: 0, data: { objList: [] } });
+      return jsonResponse({
+        code: 0,
+        data: {
+          tools: [
+            {
+              title: '我的申请',
+              _meta: {
+                optApiId: 'my-applications',
+                topUnit: 'tenant',
+                applicationId: 'demo-app',
+                definitionDigest: 'a'.repeat(64),
+                execution: { effect: 'read' },
+              },
+            },
+          ],
+        },
+      });
+    });
+    const capabilityStore = new CapabilityStore(
+      { userCode: 'A', topUnit: 'tenant', applicationId: 'demo-app', loginEpoch: '1' },
+      catalogFetch,
+    );
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (input, init) => {
+      if (String(input).includes('/sessions?')) return jsonResponse({ sessions: [] });
+      if (String(input).endsWith('/sessions')) {
+        expect(JSON.parse(String(init?.body))).not.toHaveProperty('toolSetId');
+        return jsonResponse({ sessionId: 'dynamic-session', capabilityMode: 'dynamic' });
+      }
+      expect(JSON.parse(String(init?.body)).candidates).toEqual([
+        { optApiId: 'my-applications', definitionDigest: 'a'.repeat(64) },
+      ]);
+      return new Response(
+        'event: message_delta\ndata: {"text":"动态查询完成"}\n\nevent: message_done\ndata: {}\n\n',
+      );
+    });
+    render(
+      <AgentRuntimeContext.Provider value={{ fetcher, applicationId: 'demo-app', capabilityStore }}>
+        <AgentBubble agentProfileId="default" displayMode="inline" allowUpload={false} />
+      </AgentRuntimeContext.Provider>,
+    );
+    const input = screen.getByPlaceholderText('输入问题，Shift + Enter 换行');
+    await waitFor(() => expect(input).not.toBeDisabled());
+    fireEvent.change(input, { target: { value: '查我的申请' } });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+    expect(await screen.findByText('动态查询完成')).toBeInTheDocument();
+    expect(catalogFetch).toHaveBeenCalledTimes(3);
+  });
+
   it('passes editor DOM markers to a stable wrapper without creating a session eagerly', async () => {
     const fetcher = vi.fn(async () =>
       jsonResponse({ sessionId: 'unexpected' }),
@@ -73,7 +234,6 @@ describe('AgentBubble runtime component', () => {
           model: 'gpt-4o',
           knowledgeBaseId: 'kb-hr',
           knowledgeFileIds: ['leave-policy', 'expense-policy'],
-          toolSetId: 'oa-tools',
         });
         return jsonResponse({ sessionId: 'session-1' });
       }
@@ -212,7 +372,9 @@ describe('AgentBubble runtime component', () => {
       expect(document.querySelectorAll('time')).toHaveLength(2);
     });
 
-    const initialTimes = Array.from(document.querySelectorAll('time'), time => time.getAttribute('datetime'));
+    const initialTimes = Array.from(document.querySelectorAll('time'), (time) =>
+      time.getAttribute('datetime'),
+    );
 
     streamController?.enqueue(
       encoder.encode(
@@ -231,7 +393,9 @@ describe('AgentBubble runtime component', () => {
 
     await waitFor(() => {
       expect(screen.getByText('第二段')).toBeInTheDocument();
-      expect(Array.from(document.querySelectorAll('time'), time => time.getAttribute('datetime'))).toEqual(initialTimes);
+      expect(
+        Array.from(document.querySelectorAll('time'), (time) => time.getAttribute('datetime')),
+      ).toEqual(initialTimes);
     });
   });
 
