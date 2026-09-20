@@ -163,7 +163,7 @@
   justify-content: center;
   border: 1.5px solid var(--color-text-muted, #94a3b8);
   border-radius: 999px;
-  background: #fff;
+  background: var(--color-bg-panel, #fff);
   color: var(--color-text-secondary, #64748b);
   cursor: pointer;
   padding: 0;
@@ -187,7 +187,7 @@
 
 .flow-edge__label {
   max-width: 180px;
-  background: #fff;
+  background: var(--color-bg-panel, #fff);
   color: var(--color-text-primary, #142033);
   font-size: 12px;
   font-weight: 500;
@@ -224,7 +224,7 @@
   padding: 14px 16px;
   border: 1px solid var(--color-border-ide, #dbe3ef);
   border-radius: 6px;
-  background: #fff;
+  background: var(--color-bg-panel, #fff);
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
@@ -251,7 +251,7 @@
   padding: 0 10px;
   border: 1px solid rgba(239, 68, 68, 0.35);
   border-radius: 6px;
-  background: #fff;
+  background: var(--color-bg-panel, #fff);
   color: #dc2626;
   font-size: 12px;
   font-weight: 600;
@@ -380,8 +380,7 @@
   border: 1px solid var(--color-node-border, #cbd5e1);
   border-radius: 8px;
   isolation: isolate;
-  background: #fff;
-  background-color: #fff;
+  background: var(--color-node-bg, #fff);
   background-clip: padding-box;
   box-shadow:
     0 1px 2px rgba(15, 23, 42, 0.1),
@@ -406,7 +405,7 @@
 }
 
 .flow-node:hover:not(.flow-node--selected):not(.flow-node--error) {
-  border-color: color-mix(in srgb, var(--flow-node-color) 55%, #cbd5e1);
+  border-color: color-mix(in srgb, var(--flow-node-color) 55%, var(--color-node-border, #cbd5e1));
   box-shadow:
     0 0 0 2px color-mix(in srgb, var(--flow-node-color) 14%, transparent),
     0 2px 4px rgba(15, 23, 42, 0.12),
@@ -435,7 +434,7 @@
     0 0 0 2px rgba(16, 185, 129, 0.18),
     0 1px 2px rgba(15, 23, 42, 0.1),
     0 8px 18px rgba(15, 23, 42, 0.2);
-    border-width: 3px;
+  border-width: 3px;
 }
 
 .flow-node--instance-suspend {
@@ -446,7 +445,7 @@
 .flow-node--selected {
   border-color: var(--flow-node-color, var(--color-primary, #2563eb));
   box-shadow:
-    0 0 0 2px #fff,
+    0 0 0 2px var(--color-bg-canvas, #f1f5f9),
     0 0 0 5px color-mix(in srgb, var(--flow-node-color) 52%, transparent),
     0 3px 8px rgba(15, 23, 42, 0.16),
     0 12px 26px rgba(15, 23, 42, 0.24);
@@ -503,7 +502,7 @@
 .flow-node__code {
   overflow: hidden;
   margin-top: 2px;
-  color: var(--color-text-muted, #94a3b8);
+  color: var(--color-text-secondary, #64748b);
   font-size: 10px;
   line-height: 1.3;
   text-overflow: ellipsis;
@@ -513,7 +512,7 @@
 .flow-node__handle {
   width: 10px;
   height: 10px;
-  border: 2px solid #fff;
+  border: 2px solid var(--color-node-bg, #fff);
   background: var(--flow-node-color);
   box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
 }
@@ -528,7 +527,7 @@
   z-index: 8;
   width: 18px;
   height: 18px;
-  border: 2px solid #fff;
+  border: 2px solid var(--color-node-bg, #fff);
   border-radius: 999px;
   background: var(--flow-node-color);
   box-shadow:
@@ -588,7 +587,7 @@
 }
 
 .flow-node__port-dragger--target {
-  background: #fff;
+  background: var(--color-bg-panel, #fff);
   border-color: var(--flow-node-color);
 }
 
@@ -628,7 +627,7 @@
   position: absolute;
   border: 1.5px dashed #64748b;
   border-radius: 6px;
-  background: rgba(248, 250, 252, 0.76);
+  background: color-mix(in srgb, var(--color-bg-panel, #f8fafc) 76%, transparent);
   box-shadow: inset 0 0 0 1px rgba(100, 116, 139, 0.08);
 }
 
@@ -667,8 +666,8 @@
   align-items: center;
   gap: 6px;
   border-radius: 4px;
-  background: rgba(255, 255, 255, 0.86);
-  color: #334155;
+  background: var(--color-bg-panel, #fff);
+  color: var(--color-text-primary, #334155);
   padding: 5px 8px;
   pointer-events: auto;
   box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
@@ -706,7 +705,7 @@
 .flow-group-node__handle {
   width: 10px;
   height: 10px;
-  border: 2px solid #fff;
+  border: 2px solid var(--color-node-bg, #fff);
   background: #64748b;
   pointer-events: auto;
 }
@@ -784,9 +783,10 @@
   min-height: 34px;
   align-items: center;
   gap: 7px;
-  border: 1px solid color-mix(in srgb, var(--flow-stage-accent, #2563eb) 72%, #fff);
+  border: 1px solid
+    color-mix(in srgb, var(--flow-stage-accent, #2563eb) 72%, var(--color-bg-panel, #fff));
   border-radius: 5px;
-  background: color-mix(in srgb, var(--flow-stage-color, #2563eb) 28%, #fff);
+  background: color-mix(in srgb, var(--flow-stage-color, #2563eb) 28%, var(--color-bg-panel, #fff));
   color: var(--color-text-primary, #142033);
   cursor: pointer;
   font: inherit;
@@ -858,9 +858,10 @@
   height: 28px;
   align-items: center;
   justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--flow-stage-accent, #2563eb) 48%, #fff);
+  border: 1px solid
+    color-mix(in srgb, var(--flow-stage-accent, #2563eb) 48%, var(--color-bg-panel, #fff));
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.88);
+  background: var(--color-bg-panel, #fff);
   color: var(--flow-stage-accent, #2563eb);
   cursor: grab;
   padding: 0;
@@ -873,7 +874,7 @@
 }
 
 .flow-stage-lane__reorder:hover {
-  background: #fff;
+  background: var(--color-bg-panel, #fff);
   box-shadow: 0 6px 16px rgba(15, 23, 42, 0.16);
 }
 
@@ -888,7 +889,7 @@
   justify-content: center;
   border: 1px solid rgba(239, 68, 68, 0.28);
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.82);
+  background: var(--color-bg-panel, #fff);
   color: #ef4444;
   cursor: pointer;
   padding: 0;
@@ -922,7 +923,11 @@
 .flow-stage-lane__divider-line {
   position: absolute;
   opacity: 0.72;
-  background: color-mix(in srgb, var(--flow-stage-accent, #2563eb) 58%, #fff);
+  background: color-mix(
+    in srgb,
+    var(--flow-stage-accent, #2563eb) 58%,
+    var(--color-bg-panel, #fff)
+  );
 }
 
 .flow-stage-lane__divider--vertical .flow-stage-lane__divider-line {
@@ -941,10 +946,15 @@
 
 .flow-stage-lane__divider-handle {
   position: absolute;
-  border: 1px solid color-mix(in srgb, var(--flow-stage-accent, #2563eb) 46%, #fff);
+  border: 1px solid
+    color-mix(in srgb, var(--flow-stage-accent, #2563eb) 46%, var(--color-bg-panel, #fff));
   border-radius: 999px;
-  background: color-mix(in srgb, var(--flow-stage-accent, #2563eb) 72%, #fff);
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.72);
+  background: color-mix(
+    in srgb,
+    var(--flow-stage-accent, #2563eb) 72%,
+    var(--color-bg-panel, #fff)
+  );
+  box-shadow: 0 0 0 2px var(--color-bg-canvas, #f1f5f9);
 }
 
 .flow-stage-lane__divider--vertical .flow-stage-lane__divider-handle {

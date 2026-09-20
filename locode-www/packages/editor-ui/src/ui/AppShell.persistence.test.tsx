@@ -297,6 +297,41 @@ describe('AppShell persistence', () => {
     });
   });
 
+  it('admin 模式可切换主题并在重新进入时恢复', async () => {
+    const renderAdmin = () =>
+      render(
+        <AppShell workspaceId={TEST_WORKSPACE_ID} initialWorkbenchModeId="admin">
+          <div>Admin content</div>
+        </AppShell>,
+      );
+    const firstRender = renderAdmin();
+    const themeButton = await screen.findByRole('button', { name: /Change Theme|切换主题/ });
+    fireEvent.click(themeButton);
+    fireEvent.click(screen.getByRole('button', { name: /WebStorm Dark|WebStorm 深色/ }));
+
+    await waitFor(() => {
+      expect(document.documentElement).toHaveClass('theme-webstorm-dark');
+      const preferences = JSON.parse(
+        window.localStorage.getItem(
+          getScopedStorageKey(
+            TEST_WORKSPACE_ID,
+            WORKSPACE_PREFERENCES_NAMESPACE,
+            WORKSPACE_WORKBENCH_KEY,
+          ),
+        ) ?? '{}',
+      );
+      expect(preferences.theme).toBe('webstorm-dark');
+    });
+
+    firstRender.unmount();
+    document.documentElement.className = '';
+    renderAdmin();
+    await waitFor(() => {
+      expect(document.documentElement).toHaveClass('theme-webstorm-dark');
+      expect(screen.getByRole('button', { name: /Change Theme|切换主题/ })).toBeInTheDocument();
+    });
+  });
+
   it('不同 workspaceId 的偏好互不污染', async () => {
     window.localStorage.setItem(
       getScopedStorageKey('workspace-a', WORKSPACE_PREFERENCES_NAMESPACE, WORKSPACE_WORKBENCH_KEY),

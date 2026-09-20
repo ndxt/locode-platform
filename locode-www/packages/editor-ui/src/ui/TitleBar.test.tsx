@@ -269,7 +269,23 @@ describe('TitleBar', () => {
     expect(container.querySelector('.lucide-maximize')).toBeNull();
     expect(screen.getByRole('button', { name: '打开文档' })).toBeInTheDocument();
     expect(container.querySelector('.lucide-languages')).toBeNull();
-    expect(container.querySelector('.lucide-palette')).toBeNull();
+    expect(screen.getByRole('button', { name: '切换主题' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['Locode 深色', 'dark'],
+    ['Locode 亮色', 'light'],
+    ['Cursor 深色', 'cursor'],
+    ['WebStorm 深色', 'webstorm-dark'],
+  ])('switches to %s from the admin title bar', (name, theme) => {
+    const onToggleTheme = vi.fn();
+    renderTitleBar({ showWorkbenchControls: false, onToggleTheme });
+
+    fireEvent.click(screen.getByRole('button', { name: '切换主题' }));
+    fireEvent.click(screen.getByRole('button', { name }));
+
+    expect(onToggleTheme).toHaveBeenCalledWith(theme);
+    expect(screen.queryByText('选择主题')).toBeNull();
   });
 
   it('opens user settings from the user/avatar area when configured', () => {

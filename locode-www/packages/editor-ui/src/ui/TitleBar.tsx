@@ -1001,41 +1001,41 @@ export function TitleBar({
                 </div>
               )}
             </div>
-
-            <div className="relative" ref={dropdownRef}>
-              <TooltipButton
-                label={t('titleBar.changeTheme')}
-                onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                className="flex items-center gap-1.5 p-1.5 rounded hover:bg-bg-panel transition-colors text-text-secondary hover:text-text-primary"
-              >
-                <Palette size={16} />
-              </TooltipButton>
-
-              {isDropdownOpen && (
-                <div className="absolute top-full right-0 mt-1 w-48 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50 !text-[14px]">
-                  <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
-                    {t('titleBar.selectTheme')}
-                  </div>
-                  {themes.map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => {
-                        onToggleTheme(t.id);
-                        setIsDropdownOpen(false);
-                      }}
-                      className="w-full flex items-center gap-2 px-3 py-1.5 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
-                    >
-                      <div className="w-4 flex justify-center">
-                        {theme === t.id && <Check size={14} className="text-primary" />}
-                      </div>
-                      {t.name}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
           </>
         ) : null}
+
+        <div className="relative" ref={dropdownRef}>
+          <TooltipButton
+            label={t('titleBar.changeTheme')}
+            onClick={() => setIsDropdownOpen(!isDropdownOpen)}
+            className="flex items-center gap-1.5 p-1.5 rounded hover:bg-bg-panel transition-colors text-text-secondary hover:text-text-primary"
+          >
+            <Palette size={16} />
+          </TooltipButton>
+
+          {isDropdownOpen && (
+            <div className="absolute top-full right-0 mt-1 w-48 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50 !text-[14px]">
+              <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
+                {t('titleBar.selectTheme')}
+              </div>
+              {themes.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => {
+                    onToggleTheme(t.id);
+                    setIsDropdownOpen(false);
+                  }}
+                  className="w-full flex items-center gap-2 px-3 py-1.5 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
+                >
+                  <div className="w-4 flex justify-center">
+                    {theme === t.id && <Check size={14} className="text-primary" />}
+                  </div>
+                  {t.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         {userAvatarUrl || userName ? (
           <div className="flex items-center gap-1.5 pl-2 border-l border-border-ide ml-1">
             {onOpenUserSettings ? (
