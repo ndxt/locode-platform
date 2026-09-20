@@ -236,6 +236,7 @@ interface AppShellProps {
   onActivateTab?: ((fileId: string) => void) | undefined;
   onCloseTab?: ((fileId: string) => void) | undefined;
   onCloseOtherTabs?: ((fileId: string) => void) | undefined;
+  onCloseRightTabs?: ((fileId: string) => void) | undefined;
   onCloseAllTabs?: (() => void) | undefined;
   onCloseSavedTabs?: (() => void) | undefined;
   onMoveTab?: ((fromIndex: number, toIndex: number) => void) | undefined;
@@ -954,6 +955,7 @@ export function AppShell({
   onActivateTab,
   onCloseTab,
   onCloseOtherTabs,
+  onCloseRightTabs,
   onCloseAllTabs,
   onCloseSavedTabs,
   onMoveTab,
@@ -4636,6 +4638,7 @@ export function AppShell({
             onActivateTab={handleActivateEditorTab}
             onCloseTab={onCloseTab}
             onCloseOtherTabs={onCloseOtherTabs}
+            onCloseRightTabs={onCloseRightTabs}
             onCloseAllTabs={onCloseAllTabs}
             onCloseSavedTabs={onCloseSavedTabs}
             onMoveTab={onMoveTab}

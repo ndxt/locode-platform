@@ -450,6 +450,97 @@ describe('useWorkspaceHost', () => {
     expect(execute).toHaveBeenCalledWith('tab.closeOthers', { fileId: 'page-1' });
   });
 
+  it.each([true, false])(
+    'closes only tabs to the right after dirty confirmation (%s)',
+    async (confirmed) => {
+      Object.defineProperty(globalThis, 'indexedDB', {
+        configurable: true,
+        value: {},
+      });
+      useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+
+      const tabManager = new TabManager();
+      tabManager.openTab('page-1', {
+        filePath: '/page-1.page.json',
+        fileType: 'page',
+        fileName: 'Page 1',
+        isDirty: false,
+      });
+      tabManager.pinTab('page-1');
+      tabManager.openTab('page-2', {
+        filePath: '/page-2.page.json',
+        fileType: 'page',
+        fileName: 'Page 2',
+        isDirty: true,
+      });
+      tabManager.pinTab('page-2');
+      tabManager.openTab('page-3', {
+        filePath: '/page-3.page.json',
+        fileType: 'page',
+        fileName: 'Page 3',
+        isDirty: false,
+      });
+      tabManager.moveTab(2, 0);
+      const confirmClose = vi.fn(async () => confirmed);
+      const execute = vi.fn(async () => undefined);
+
+      const { result } = renderWorkspaceHost({
+        appMode: 'shell',
+        activeProjectId: 'project-1',
+        activeScenarioSnapshot: createSnapshot('scenario'),
+        consumePendingMigration: () => null,
+        fileEditor: {
+          commands: { execute },
+          eventBus: { on: vi.fn(() => () => undefined) },
+        },
+        shellSnapshot: {
+          schema: createSchema('shell'),
+          currentFileId: 'page-1',
+          isDirty: false,
+          canUndo: false,
+          canRedo: false,
+        },
+        tabManager,
+        vfs: createVfs(),
+        createEmptySchema: () => createSchema('empty'),
+        messages: createMessages(),
+        dialogs: { confirmClose },
+        notifications: {
+          warning: vi.fn(),
+          error: vi.fn(),
+          success: vi.fn(),
+        },
+        activeDocument: {
+          fileId: 'page-1',
+          fileType: 'page',
+          state: { isDirty: false, canUndo: false, canRedo: false },
+          actions: {
+            save: vi.fn(),
+            undo: vi.fn(),
+            redo: vi.fn(),
+          },
+        },
+      });
+
+      await (result.current.handleCloseRightTabs as unknown as (fileId: string) => Promise<void>)(
+        'page-1',
+      );
+
+      expect(confirmClose).toHaveBeenCalledWith('文件未保存，确定关闭？');
+      if (confirmed) {
+        expect(execute).toHaveBeenCalledExactlyOnceWith('tab.close', { fileId: 'page-2' });
+      } else {
+        expect(execute).not.toHaveBeenCalled();
+      }
+      execute.mockClear();
+      confirmClose.mockClear();
+      await result.current.handleCloseRightTabs('missing');
+      await result.current.handleCloseRightTabs('page-2');
+      expect(execute).not.toHaveBeenCalled();
+      expect(confirmClose).not.toHaveBeenCalled();
+    },
+  );
+
   it('syncs the active document dirty state back into the active tab when they diverge', () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,
@@ -1331,9 +1422,17 @@ describe('useWorkspaceHost', () => {
     });
 
     expect(result.current.filesystemService?.queryFileOptions?.('page')).toEqual([
-      expect.objectContaining({ rawValue: 'page-1', remoteId: 'artifact-page-1', runtimeId: 'artifact-page-1', label: '普通页面', fileType: 'page' }),
+      expect.objectContaining({
+        rawValue: 'page-1',
+        remoteId: 'artifact-page-1',
+        runtimeId: 'artifact-page-1',
+        label: '普通页面',
+        fileType: 'page',
+      }),
     ]);
-    expect(result.current.filesystemService?.queryFileOptions?.('mobile')).toEqual([expect.objectContaining({rawValue: 'mobile-1', category: 'page', runtimeId: undefined})]);
+    expect(result.current.filesystemService?.queryFileOptions?.('mobile')).toEqual([
+      expect.objectContaining({ rawValue: 'mobile-1', category: 'page', runtimeId: undefined }),
+    ]);
     expect(result.current.filesystemService?.queryFileOptions?.('react-page')).toEqual([
       expect.objectContaining({
         rawValue: 'react-page-1',

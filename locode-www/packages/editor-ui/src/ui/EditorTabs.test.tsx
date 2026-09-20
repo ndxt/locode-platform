@@ -4,6 +4,29 @@ import { vi } from 'vitest';
 import { EditorTabs } from './EditorTabs';
 
 describe('EditorTabs', () => {
+  it('closes tabs to the right of the context tab and disables the action on the last tab', () => {
+    const onCloseRightTabs = vi.fn();
+    render(
+      <EditorTabs
+        tabs={['left', 'middle', 'right'].map((id) => ({
+          kind: 'file' as const,
+          fileId: id,
+          filePath: `/${id}.page.json`,
+          fileType: 'page' as const,
+          fileName: id,
+          isDirty: false,
+        }))}
+        activeTabId="left"
+        onCloseRightTabs={onCloseRightTabs}
+      />,
+    );
+    fireEvent.contextMenu(screen.getByText('middle'));
+    fireEvent.click(screen.getByRole('button', { name: /关闭右侧|Close to the Right/ }));
+    expect(onCloseRightTabs).toHaveBeenCalledExactlyOnceWith('middle');
+    fireEvent.contextMenu(screen.getByText('right'));
+    expect(screen.getByRole('button', { name: /关闭右侧|Close to the Right/ })).toBeDisabled();
+  });
+
   it('does not render a placeholder tab when both tabs and label are missing', () => {
     const { container } = render(<EditorTabs />);
 
