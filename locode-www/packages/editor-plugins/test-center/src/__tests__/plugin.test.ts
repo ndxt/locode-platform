@@ -29,6 +29,7 @@ import {
   TEST_CENTER_RUN_TARGETS_COMMAND_ID,
   TEST_CENTER_WORKBENCH_VIEW_ID,
   createTestCenterPlugin,
+  createTestCenterInstance,
 } from '../plugin';
 import { buildTestCenterOpenViewPayload, resolveTestCenterNodeStats } from '../TestCenterPanel';
 
@@ -97,6 +98,31 @@ async function waitUntil(predicate: () => boolean): Promise<void> {
 }
 
 describe('test center plugin', () => {
+  it('shares the embedded tree store with the workbench and routes run commands to its host panel', async () => {
+    const instance = createTestCenterInstance({ embeddedInPanel: 'issues' });
+    const { plugin } = instance;
+    expect(plugin.contributes?.activityBarItems?.[0]).toMatchObject({
+      hidden: true,
+      relatedViewIds: [],
+    });
+    expect(plugin.contributes?.primaryPanels).toEqual([]);
+    const tree = instance.renderSidebar(createSidebarContext()) as React.ReactElement<{
+      store: TestCenterStore;
+    }>;
+    const view = plugin.contributes?.workbenchViews?.[0]?.render(createContext(), {
+      fileId: 'test',
+      fileName: '测试',
+      viewId: 'test-center',
+    }) as React.ReactElement<{ store: TestCenterStore }>;
+    expect(tree.props.store).toBe(view.props.store);
+    loadTestTargetTreeMock.mockResolvedValue({ tree: [], targets: [] });
+    const execute = vi.fn(async () => undefined);
+    await plugin.contributes?.commands?.[0]?.execute(createContext(execute), {
+      targetIds: [],
+      waitForCompletion: false,
+    });
+    expect(execute).toHaveBeenCalledWith('workbench.openPrimaryPanel', { panelId: 'issues' });
+  });
   beforeEach(() => {
     loadTestTargetTreeMock.mockReset();
     loadEmbeddedTestCasesMock.mockReset();

@@ -250,6 +250,7 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.database-er',
       'shenbi.plugin.admin',
       'shenbi.plugin.app-settings',
+      'shenbi.plugin.application-map',
       'shenbi.plugin.ontology-studio',
       'shenbi.plugin.dictionary',
       'shenbi.plugin.permission',
@@ -274,6 +275,7 @@ describe('preview-plugin-registry', () => {
       'database-er',
       'admin',
       'app-settings',
+      'shenbi.plugin.application-map',
       'shenbi.plugin.ontology-studio',
       'dictionary',
       'permission',
@@ -349,16 +351,31 @@ describe('preview-plugin-registry', () => {
     ]);
   });
 
-  it('Locode Shell 注入活动控制器后挂载 MCP 活动插件', () => {
+  it('保留 MCP 桥接并把测试中心嵌入 Issues，不暴露网站地图和活动列表', () => {
     const context = createContext('shell');
+    context.locode = { applicationId: 'app-1' };
     context.mcpActivityController = {
       setCommandExecutor: vi.fn(),
     } as any;
 
     expect(getEnabledPreviewPluginIds(context)).toContain('shenbi.plugin.mcp-activity');
-    expect(resolvePreviewPlugins(context).map((manifest) => manifest.id)).toContain(
-      'shenbi.plugin.mcp-activity',
+    const manifests = resolvePreviewPlugins(context);
+    const activity = manifests.flatMap((manifest) => manifest.contributes?.activityBarItems ?? []);
+    expect(activity.find((item) => item.id === 'sitemap')?.hidden).toBe(true);
+    expect(activity.find((item) => item.id === 'debug')?.hidden).toBe(true);
+    expect(activity.find((item) => item.id === 'issues.activity')?.relatedViewIds).toContain(
+      'test-center',
     );
+    const views = manifests
+      .flatMap((manifest) => manifest.contributes?.workbenchViews ?? [])
+      .map((view) => view.id);
+    expect(views).not.toContain('application-map.workspace');
+    expect(views).toContain('test-center');
+    expect(views).toContain('mcp-activity.conflict-diff');
+    expect(
+      manifests.find((manifest) => manifest.id === 'shenbi.plugin.mcp-activity')?.contributes
+        ?.activityBarItems,
+    ).toEqual([]);
   });
 
   it('AI 使用统计插件使用当前项目的 Agent IndexedDB 命名规则', () => {

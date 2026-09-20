@@ -97,3 +97,72 @@ test('fillContainer follows parent dimensions and resize without viewport clippi
   await expect(page.getByRole('textbox')).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('fill-container.png') });
 });
+
+for (const fill of [false, true]) {
+  test(`chat continuously shrinks with its container (fill=${fill})`, async ({
+    page,
+  }, testInfo) => {
+    await page.setViewportSize({ width: 1000, height: 1100 });
+    await page.goto(`/e2e/fixtures/agent-chat.html?timestamps&container=600${fill ? '&fill' : ''}`);
+    const panel = page.locator('[data-agent-bubble-panel]');
+    await expect(panel.locator('time')).toHaveCount(2);
+    await page.getByLabel('选择聊天附件').setInputFiles({
+      name: 'very-long-attachment-name.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('test'),
+    });
+    for (const width of [600, 375, 280, 240, 180]) {
+      await page.locator('main').evaluate((element, width) => {
+        element.style.width = `${width + 32}px`;
+      }, width);
+      await expect.poll(async () => (await panel.boundingBox())!.width).toBeLessThanOrEqual(width);
+      const box = (await panel.boundingBox())!;
+      const sender = (await panel.locator('.ant-sender').first().boundingBox())!;
+      expect(sender.x + sender.width).toBeLessThanOrEqual(box.x + box.width + 1);
+      const send = panel.locator('.ant-sender-actions-btn').last();
+      const sendBox = (await send.boundingBox())!;
+      expect(sendBox.x + sendBox.width).toBeLessThanOrEqual(box.x + box.width + 1);
+      expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await panel.locator('.ant-bubble-list').evaluate((el) => {
+        el.scrollTop = 0;
+      });
+      await panel.screenshot({ path: testInfo.outputPath(`chat-${width}.png`) });
+    }
+  });
+}
+
+test('editor timestamps appear above bubbles and grouped operations', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/e2e/fixtures/editor-chat-time.html');
+  await expect(page.locator('.user-bubble-row > .message-meta time')).toHaveCount(1);
+  await expect(page.locator('.assistant-message > .message-meta time')).toHaveCount(2);
+  for (const row of await page.locator('.assistant-message, .user-bubble-row').all()) {
+    const timeBox = (await row.locator('.message-meta').boundingBox())!;
+    const bubbleBox = (await row.locator('.assistant-bubble, .user-message').boundingBox())!;
+    expect(timeBox.y + timeBox.height).toBeLessThanOrEqual(bubbleBox.y);
+  }
+  const groupTime = page.locator('.tool-group-timed > .message-meta time');
+  await expect(groupTime).toHaveCount(1);
+  const time = await groupTime.getAttribute('datetime');
+  await page.locator('.tool-group-card summary').click();
+  await expect(groupTime).toHaveAttribute('datetime', time!);
+  await page.locator('.tool-group-card summary').click();
+  await page
+    .locator('.locode-agent-panel')
+    .screenshot({ path: testInfo.outputPath('editor-chat-time.png') });
+});
+
+test('page chat timestamp alignment', async ({ page }, testInfo) => {
+  await page.goto('/e2e/fixtures/agent-chat.html?timestamps&short&container=375');
+  const panel = page.locator('[data-agent-bubble-panel]');
+  await expect(panel.locator('time')).toHaveCount(2);
+  for (const bubble of await panel.locator('.ant-bubble').all()) {
+    if (await bubble.locator('time').count()) {
+      const time = (await bubble.locator('time').boundingBox())!;
+      const content = (await bubble.locator('.ant-bubble-content').boundingBox())!;
+      expect(time.y + time.height).toBeLessThanOrEqual(content.y);
+    }
+  }
+  await panel.screenshot({ path: testInfo.outputPath('page-chat-time.png') });
+});

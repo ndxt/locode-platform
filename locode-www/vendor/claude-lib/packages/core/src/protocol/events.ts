@@ -27,6 +27,7 @@ export type UserInput =
   | string
   | {
       text: string;
+      createdAt?: number;
       attachments?: RuntimeAttachment[];
       metadata?: Record<string, unknown>;
       trace?: AgentTraceContext;
@@ -37,6 +38,8 @@ export type RuntimeMessageRole = 'system' | 'user' | 'assistant' | 'tool';
 
 export interface RuntimeMessage {
   id: string;
+  /** Original creation time in epoch milliseconds; absent on legacy transcripts. */
+  createdAt?: number;
   engineId?: 'claude' | 'pi';
   role: RuntimeMessageRole;
   content: string;
@@ -107,6 +110,7 @@ export interface ContextUsageEvent {
 }
 
 export interface AssistantTextDeltaEvent {
+  createdAt?: number;
   type: 'assistant_text_delta';
   messageId: string;
   text: string;
@@ -115,6 +119,7 @@ export interface AssistantTextDeltaEvent {
 }
 
 export interface AssistantMessageEvent {
+  createdAt?: number;
   type: 'assistant_message';
   messageId: string;
   text: string;

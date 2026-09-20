@@ -15,12 +15,18 @@ function Fixture() {
             ? {
                 padding: 16,
                 boxSizing: 'border-box',
-                width: 780,
+                width: Number(params.get('container') || 748) + 32,
                 maxWidth: '100%',
                 height: 900,
                 display: 'flex',
               }
-            : { padding: 16 }
+            : {
+                padding: 16,
+                width: Number(params.get('container') || 900) + 32,
+                maxWidth: '100%',
+                boxSizing: 'border-box',
+                display: 'flex',
+              }
         }
       >
         <AgentChatView
@@ -37,6 +43,29 @@ function Fixture() {
               role: 'ai',
               content: '您好，我是库存管理系统的智能助手，请问有什么可以帮您？',
             },
+            ...(params.has('timestamps')
+              ? [
+                  { key: 'user', role: 'user', createdAt: Date.now(), content: '请帮我查询库存' },
+                  {
+                    key: 'reply',
+                    role: 'ai',
+                    createdAt: Date.now(),
+                    content: params.has('short') ? '已查询库存，当前库存数据正常。' : (
+                      <div>
+                        <p>{'库存说明'.repeat(25)}</p>
+                        <pre>{'long_code_'.repeat(50)}</pre>
+                        <table>
+                          <tbody>
+                            <tr>
+                              <td>{'column'.repeat(30)}</td>
+                            </tr>
+                          </tbody>
+                        </table>
+                      </div>
+                    ),
+                  },
+                ]
+              : []),
           ]}
           input={input}
           onInputChange={setInput}

@@ -4,6 +4,8 @@ export {
   TEST_CENTER_WORKBENCH_VIEW_ID,
   TEST_CENTER_RUN_TARGETS_COMMAND_ID,
   createTestCenterPlugin,
+  createTestCenterInstance,
+  type TestCenterInstance,
   testCenterPlugin,
 } from './plugin';
 export type {

@@ -2,6 +2,10 @@
 
 测试中心插件覆盖 IDE 内置 `debug` activity item，用 VFS 文件树作为测试目标来源，用后端草稿接口保存测试用例。
 
+`createTestCenterInstance({ embeddedInPanel: 'issues' })` 返回 `plugin` 和 `renderSidebar`，
+用于由宿主组合测试侧栏。侧栏、用例工作台和运行命令共用实例内的 store；嵌入模式隐藏独立
+`debug` 入口，运行命令打开指定宿主面板。宿主负责关联 `test-center` 工作台视图，折叠时须保留侧栏挂载。
+
 ## Scope
 
 - 左侧 primary panel 展示 `page | mobile | api` 文件。

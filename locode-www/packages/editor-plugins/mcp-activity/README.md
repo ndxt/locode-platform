@@ -18,3 +18,5 @@ file. Database and menu navigation keep their renderer-specific behavior.
 
 The `mcpActivity.ingestWorkspaceChange` command is an internal compatibility bridge for the
 embedded Browser Agent. It must remain hidden from the command palette.
+
+Factory option `showActivityPanel: false` hides the activity list and sidebar contributions. The command bridge, controller activation and conflict comparison workbench remain available.

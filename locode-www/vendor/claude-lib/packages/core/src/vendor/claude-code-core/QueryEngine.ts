@@ -251,6 +251,10 @@ export class QueryEngine {
     const content = prepared?.text ?? text;
     this.messages.push({
       id: createMessageId('user'),
+      createdAt:
+        typeof submittedInput !== 'string' && Number.isFinite(submittedInput.createdAt)
+          ? submittedInput.createdAt
+          : Date.now(),
       role: 'user',
       content,
       contentBlocks: prepared?.contentBlocks,
@@ -328,6 +332,7 @@ export class QueryEngine {
         if (noProgressAction === 'remind') {
           this.messages.push({
             id: createMessageId('user'),
+            createdAt: Date.now(),
             role: 'user',
             content:
               'Runtime progress check: no new page milestone was reached in consecutive model turns. Continue with the next concrete milestone now: submit the PageSchema object, validate it, diff it, or report one precise blocker.',
@@ -362,6 +367,7 @@ export class QueryEngine {
         ) {
           this.messages.push({
             id: createMessageId('user'),
+            createdAt: Date.now(),
             role: 'user',
             content:
               'Runtime guard: begin writing the complete delegated file now. Do not load more background material unless the write is blocked by one specific missing fact.',
@@ -498,6 +504,8 @@ export class QueryEngine {
             });
             yield {
               type: 'assistant_message',
+              createdAt: this.messages.find((message) => message.id === partial.messageId)
+                ?.createdAt,
               messageId: partial.messageId,
               text: partial.text,
               content: [{ type: 'text', text: partial.text }],
@@ -610,6 +618,7 @@ export class QueryEngine {
         if (assistant.text.length > 0 || assistantToolCalls.length > 0) {
           this.messages.push({
             id: assistant.messageId,
+            createdAt: assistant.createdAt,
             role: 'assistant',
             content: assistant.text,
             toolCalls: assistantToolCalls,
@@ -627,6 +636,7 @@ export class QueryEngine {
           if (!suppressPreliminaryAssistant) {
             yield {
               type: 'assistant_message',
+              createdAt: assistant.createdAt,
               messageId: assistant.messageId,
               text: assistant.text,
               content: assistantToolCalls.length
@@ -642,6 +652,7 @@ export class QueryEngine {
             outputTokenRecoveries += 1;
             this.messages.push({
               id: createMessageId('user'),
+              createdAt: Date.now(),
               role: 'user',
               content: outputTokenRecoveryMessage(
                 outputTokenRecoveries,
@@ -720,6 +731,7 @@ export class QueryEngine {
                 });
                 this.messages.push({
                   id: createMessageId('subagent_results'),
+                  createdAt: Date.now(),
                   role: 'user',
                   content: injectedResults,
                   metadata: { runtime: 'subagent_barrier', isMeta: true },
@@ -1419,6 +1431,7 @@ export class QueryEngine {
   private applyPreloadedSkill(skill: LoadedSkill): void {
     this.messages.push({
       id: createMessageId('skill'),
+      createdAt: Date.now(),
       role: 'user',
       content: skill.content,
       metadata: { runtime: 'skill', skill: skill.name, isMeta: true, preloaded: true },
@@ -1628,6 +1641,7 @@ export class QueryEngine {
     for (const { toolCall, result } of executed) {
       this.messages.push({
         id: createMessageId('tool'),
+        createdAt: Date.now(),
         role: 'tool',
         content: result.content,
         toolCallId: toolCall.id,
@@ -1659,7 +1673,12 @@ export class QueryEngine {
         }
       }
       if (result.newMessages?.length) {
-        pendingNewMessages.push(...cloneRuntimeMessages(result.newMessages));
+        pendingNewMessages.push(
+          ...cloneRuntimeMessages(result.newMessages).map((message) => ({
+            ...message,
+            createdAt: message.createdAt ?? Date.now(),
+          })),
+        );
       }
       this.recordSuccessfulToolResult(toolCall.name, result);
     }
@@ -1712,6 +1731,7 @@ export class QueryEngine {
     this.toolInputRecovery = recovery;
     this.messages.push({
       id: createMessageId('user'),
+      createdAt: Date.now(),
       role: 'user',
       content: toolInputRecoveryMessage(error, recovery.attempt, MAX_TOOL_INPUT_RECOVERY_LIMIT),
       metadata: {

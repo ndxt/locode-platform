@@ -8,6 +8,8 @@ export const MCP_ACTIVITY_RECORD_LOCAL_COMMAND = 'mcpActivity.recordLocalActivit
 
 export interface CreateMcpActivityPluginOptions {
   controller: McpActivityController;
+  /** The command bridge and file conflict comparison remain available. */
+  showActivityPanel?: boolean | undefined;
 }
 
 function parseBrowserWorkspaceChange(payload: unknown): McpBrowserWorkspaceChange | undefined {
@@ -66,24 +68,30 @@ export function createMcpActivityPlugin(
       return () => options.controller.setCommandExecutor(undefined);
     },
     contributes: {
-      activityBarItems: [
-        {
-          id: MCP_ACTIVITY_PANEL_ID,
-          label: 'MCP 活动',
-          icon: ActivityIcon,
-          order: 110,
-          section: 'main',
-          target: { type: 'panel', panelId: MCP_ACTIVITY_PANEL_ID },
-        },
-      ],
-      primaryPanels: [
-        {
-          id: MCP_ACTIVITY_PANEL_ID,
-          label: 'MCP 活动',
-          order: 12,
-          render: () => <McpActivityPanel controller={options.controller} />,
-        },
-      ],
+      activityBarItems:
+        options.showActivityPanel === false
+          ? []
+          : [
+              {
+                id: MCP_ACTIVITY_PANEL_ID,
+                label: 'MCP 活动',
+                icon: ActivityIcon,
+                order: 110,
+                section: 'main',
+                target: { type: 'panel', panelId: MCP_ACTIVITY_PANEL_ID },
+              },
+            ],
+      primaryPanels:
+        options.showActivityPanel === false
+          ? []
+          : [
+              {
+                id: MCP_ACTIVITY_PANEL_ID,
+                label: 'MCP 活动',
+                order: 12,
+                render: () => <McpActivityPanel controller={options.controller} />,
+              },
+            ],
       workbenchViews: [
         {
           id: 'mcp-activity.conflict-diff',

@@ -178,7 +178,9 @@ type PiResolvedPlanMode = {
   planFilePath: string;
 };
 
-const MAX_TOOL_INPUT_RECOVERY_ATTEMPTS = 1;
+const MAX_TOOL_INPUT_RECOVERY_ATTEMPTS = 2;
+const MAX_ADMISSION_TOOL_INPUT_RECOVERY_ATTEMPTS = 1;
+const OVERSIZED_TOOL_ARGUMENT_CHARS = 16_000;
 const MAX_OUTPUT_TOKEN_RECOVERY_ATTEMPTS = 1;
 
 type PiToolInputRecoveryGroup = {
@@ -574,6 +576,8 @@ export class PiAgentSession implements AgentSession {
 
       const normalized = await this.normalizeInput(input, trace);
       this.harness.replaceMessages(completeInterruptedPiToolGroups(this.harness.getMessages()));
+      if (typeof input !== 'string' && Number.isFinite(input.createdAt))
+        normalized.message.createdAt = input.createdAt;
       this.harness.appendMessages([normalized.message]);
       for (const skillName of preloadedSkillNames) {
         yield { type: 'skill_start', skill: skillName };
@@ -1209,6 +1213,33 @@ export class PiAgentSession implements AgentSession {
         const originalError = error instanceof PiPartialTurnError ? error.originalError : error;
         if (isRecoverablePiToolInputError(originalError)) {
           const diagnostic = recordPiToolInputRejection(state, originalError);
+          if (
+            activeToolInputRecovery &&
+            (!(originalError instanceof ToolInputAdmissionError) ||
+              isMalformedToolJsonError(originalError)) &&
+            activeToolInputRecovery.attempt < MAX_TOOL_INPUT_RECOVERY_ATTEMPTS
+          ) {
+            activeToolInputRecovery.attempt += 1;
+            this.emitTrace(modelTrace, {
+              level: 'warn',
+              category: 'model',
+              name: 'tool_input_recovery',
+              durationMs: Date.now() - turnStartedAt,
+              data: {
+                attempt: activeToolInputRecovery.attempt,
+                maxAttempts: MAX_TOOL_INPUT_RECOVERY_ATTEMPTS,
+                errorCode: stableRuntimeErrorCode(originalError),
+                recoveryGroupId: activeToolInputRecovery.id,
+                toolName: activeToolInputRecovery.toolName,
+                ...diagnostic,
+              },
+            });
+            harness.appendMessages([
+              piToolInputRecoveryRuntimeMessage(originalError, activeToolInputRecovery),
+            ]);
+            await options.checkpoint?.('assistant');
+            continue;
+          }
           if (activeToolInputRecovery) {
             this.emitTrace(modelTrace, {
               level: 'error',
@@ -1419,7 +1450,7 @@ export class PiAgentSession implements AgentSession {
             name: 'tool_input_recovery',
             data: {
               attempt: recovery.attempt,
-              maxAttempts: MAX_TOOL_INPUT_RECOVERY_ATTEMPTS,
+              maxAttempts: MAX_ADMISSION_TOOL_INPUT_RECOVERY_ATTEMPTS,
               errorCode: error.code,
               recoveryGroupId: recovery.id,
               toolName: recovery.toolName,
@@ -1437,6 +1468,7 @@ export class PiAgentSession implements AgentSession {
       await options.checkpoint?.('assistant');
       yield {
         type: 'assistant_message',
+        createdAt: assistantMessage.createdAt,
         messageId: completed.messageId,
         text: completed.text,
         content: assistantContent(completed),
@@ -3040,6 +3072,7 @@ function mapHarnessEvent(event: PiHarnessEvent, agentId?: string): AgentStreamEv
   if (event.type === 'text_delta') {
     return {
       type: 'assistant_text_delta',
+      createdAt: event.createdAt,
       messageId: event.messageId,
       text: event.text,
       agentId,
@@ -3064,6 +3097,7 @@ function assistantRuntimeMessage(
 ): RuntimeMessage {
   return {
     id: turn.messageId,
+    createdAt: turn.createdAt ?? Date.now(),
     engineId: 'pi',
     role: 'assistant',
     content: turn.text,
@@ -3730,19 +3764,57 @@ function readPiDiagnosticString(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 && value.length <= 256 ? value : undefined;
 }
 
+function isMalformedToolJsonError(error: unknown): boolean {
+  const code = stableRuntimeErrorCode(error);
+  return (
+    code === MODEL_MALFORMED_TOOL_CALL_CODE || code === MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE
+  );
+}
+
+function oversizedToolArgumentGuidance(error: unknown, toolName: string): string {
+  let argumentChars: number | undefined;
+  if (isStructuredModelError(error)) {
+    const details = error.details;
+    const raw =
+      details && typeof details === 'object'
+        ? (details as Record<string, unknown>).argumentChars
+        : undefined;
+    if (typeof raw === 'number') argumentChars = raw;
+  } else if (error instanceof PiToolStreamError) {
+    argumentChars = error.diagnostics.inputLength;
+  }
+  if (argumentChars === undefined || argumentChars < OVERSIZED_TOOL_ARGUMENT_CHARS) {
+    return '';
+  }
+  return [
+    `The rejected "${toolName}" call carried about ${argumentChars} characters of tool arguments, and payloads that large are frequently corrupted while streaming.`,
+    'Do not resend an equally large call: split the work into several smaller tool calls instead — one targeted edit per call with a short old_string/new_string, or write a skeleton first and append content in batches.',
+    `Keep each tool call payload well under ${OVERSIZED_TOOL_ARGUMENT_CHARS} characters.`,
+  ].join(' ');
+}
+
 function piToolInputRecoveryRuntimeMessage(
   error: unknown,
   recovery: PiToolInputRecoveryGroup,
 ): RuntimeMessage {
   const attempt = recovery.attempt;
-  const maxAttempts = MAX_TOOL_INPUT_RECOVERY_ATTEMPTS;
+  const maxAttempts = isMalformedToolJsonError(error)
+    ? MAX_TOOL_INPUT_RECOVERY_ATTEMPTS
+    : error instanceof ToolInputAdmissionError
+      ? MAX_ADMISSION_TOOL_INPUT_RECOVERY_ATTEMPTS
+      : MAX_TOOL_INPUT_RECOVERY_ATTEMPTS;
+  const oversizedGuidance = oversizedToolArgumentGuidance(error, recovery.toolName);
   const content =
     error instanceof ToolInputAdmissionError
-      ? toolInputRecoveryMessage(error, attempt, maxAttempts)
+      ? [toolInputRecoveryMessage(error, attempt, maxAttempts)]
+          .filter((part) => part.length > 0)
+          .concat(oversizedGuidance ? [oversizedGuidance] : [])
+          .join(' ')
       : [
           `The previous tool call was rejected before execution (${stableRuntimeErrorCode(error) ?? 'PI_MALFORMED_TOOL_CALL'}).`,
           `Directed retry ${attempt}/${maxAttempts}: call only "${recovery.toolName}" as one complete JSON object matching its advertised schema.`,
           'Only that rejected tool is available and tool choice is required. Do not switch tools or continue unrelated work.',
+          ...(oversizedGuidance ? [oversizedGuidance] : []),
         ].join(' ');
   return {
     id: `pi_tool_input_recovery_${randomId()}`,

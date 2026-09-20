@@ -19,12 +19,14 @@ import './styles.css';
 export interface CreateApplicationMapPluginOptions {
   applicationName?: string | undefined;
   activityOrder?: number | undefined;
+  /** Keep the data/Agent bridge without contributing the map workbench. */
+  showWorkbench?: boolean | undefined;
 }
 
 export function createApplicationMapPlugin(
   options: CreateApplicationMapPluginOptions = {},
 ): EditorPluginManifest {
-  return defineEditorPlugin({
+  const plugin = defineEditorPlugin({
     id: 'shenbi.plugin.application-map',
     name: 'Application Map',
     version: '0.1.0',
@@ -109,6 +111,7 @@ export function createApplicationMapPlugin(
           id: 'applicationMap.planSessionUpdated',
           title: '更新应用网站地图规划会话',
           category: '应用网站地图',
+          when: 'false',
           execute: (_context, payload) => {
             if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return undefined;
             const session = payload as import('@shenbi/application-map').ApplicationMapPlanSession;
@@ -122,4 +125,22 @@ export function createApplicationMapPlugin(
       ],
     },
   });
+  if (options.showWorkbench !== false) return plugin;
+  return {
+    ...plugin,
+    contributes: {
+      ...plugin.contributes,
+      // Override the builtin placeholder as well as removing the workbench.
+      activityBarItems: [
+        { id: 'sitemap', label: '网站地图', icon: Map, hidden: true, target: { type: 'action' } },
+      ],
+      primaryPanels: [],
+      workbenchViews: [],
+      inspectorTabs: [],
+      commands:
+        plugin.contributes?.commands?.filter(
+          (command) => command.id === 'applicationMap.planSessionUpdated',
+        ) ?? [],
+    },
+  };
 }

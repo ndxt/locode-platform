@@ -121,6 +121,12 @@ export function reduceTimelineEvent(
   event: AgentStreamEvent,
   createdAt = Date.now(),
 ): TimelineItem[] {
+  if (
+    (event.type === 'assistant_text_delta' || event.type === 'assistant_message') &&
+    Number.isFinite(event.createdAt)
+  ) {
+    createdAt = event.createdAt!;
+  }
   switch (event.type) {
     case 'session_init':
       return [

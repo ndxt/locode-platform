@@ -406,7 +406,7 @@ function buildAutoLoginBody(
   };
 }
 
-function normalizeLdapDirectories(payload: unknown): LocodeLdapDirectory[] {
+export function normalizeLdapDirectories(payload: unknown): LocodeLdapDirectory[] {
   if (!Array.isArray(payload)) {
     return [];
   }
@@ -429,6 +429,20 @@ function normalizeLdapDirectories(payload: unknown): LocodeLdapDirectory[] {
       };
     })
     .filter((item): item is LocodeLdapDirectory => Boolean(item));
+}
+
+/**
+ * 过滤出可走 /sys/ldap/login 的目录：canLogin 未关闭，且目录类型为空或 LDAP
+ * （与后端 LdapUserManagerImpl#isLdapDirectory 的判定保持一致）。
+ */
+export function filterLoginLdapDirectories(
+  directories: readonly LocodeLdapDirectory[],
+): LocodeLdapDirectory[] {
+  return directories.filter(
+    (item) =>
+      item.canLogin !== false &&
+      (!item.directoryType || item.directoryType.toUpperCase() === 'LDAP'),
+  );
 }
 
 function buildVerifyChannelPayload(loginCode: string): Record<string, unknown> {
@@ -641,18 +655,15 @@ export function useLocodeAuth(
       setState({ status: 'authenticated', user, loginInfo: state.loginInfo! });
     };
     window.addEventListener(LOCODE_USER_PROFILE_UPDATED_EVENT, handleProfileUpdated);
-    return () => window.removeEventListener(LOCODE_USER_PROFILE_UPDATED_EVENT, handleProfileUpdated);
+    return () =>
+      window.removeEventListener(LOCODE_USER_PROFILE_UPDATED_EVENT, handleProfileUpdated);
   }, [enabled, state]);
 
   const loadLdapDirectories = useCallback(async () => {
     setLdapDirectoriesLoading(true);
     try {
       const response = await client.request<unknown>('/sys/user-directory/listCanLogin/LDAP');
-      const directories = normalizeLdapDirectories(response).filter(
-        (item) =>
-          item.canLogin !== false &&
-          (!item.directoryType || item.directoryType.toUpperCase() === 'LDAP'),
-      );
+      const directories = filterLoginLdapDirectories(normalizeLdapDirectories(response));
       setLdapDirectories(directories);
       return directories;
     } finally {

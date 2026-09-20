@@ -1,3 +1,5 @@
+import { MessageTimestamp } from './MessageTimestamp';
+import './agent-chat.css';
 import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes } from 'react';
 import { Avatar, Button, Drawer, Tooltip, theme } from 'antd';
 import {
@@ -92,7 +94,7 @@ export function acceptsAgentFile(file: File, accept: string): boolean {
 }
 
 interface AgentChatViewProps extends AgentChatOptions {
-  messages: BubbleItemType[];
+  messages: (BubbleItemType & { createdAt?: number | undefined })[];
   input: string;
   requesting?: boolean;
   attachments: AgentChatAttachment[];
@@ -150,7 +152,7 @@ export function AgentChatView({
   const [open, setOpen] = useState(defaultOpen);
   const [collapsed, setCollapsed] = useState(defaultConversationListCollapsed);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const panelWidth = normalizeAgentNumber(width, 420, 280, 3840);
+  const panelWidth = normalizeAgentNumber(width, 420, 1, 3840);
   const panelHeight = normalizeAgentNumber(height, 620, 240, 2160);
   const [narrow, setNarrow] = useState(panelWidth < 600);
   const [dragging, setDragging] = useState(false);
@@ -257,7 +259,7 @@ export function AgentChatView({
   return (
     <div
       {...domProps}
-      className={className}
+      className={['locode-agent-chat', className].filter(Boolean).join(' ')}
       style={
         fillsParent
           ? {
@@ -270,7 +272,7 @@ export function AgentChatView({
               display: 'flex',
               flexDirection: 'column',
             }
-          : style
+          : { ...style, minWidth: 0, maxWidth: '100%' }
       }
     >
       <XProvider>
@@ -304,6 +306,7 @@ export function AgentChatView({
               height: fillsParent ? '100%' : panelHeight,
               boxSizing: 'border-box',
               minHeight: 0,
+              minWidth: 0,
               ...(fillsParent ? { flex: '1 1 auto' } : {}),
               maxHeight: fillsParent
                 ? 'none'
@@ -352,7 +355,7 @@ export function AgentChatView({
                 {closeButton}
               </div>
             )}
-            <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+            <div style={{ display: 'flex', flex: 1, minHeight: 0, minWidth: 0 }}>
               {sidebarVisible && (
                 <aside
                   aria-label="会话侧栏"
@@ -370,7 +373,10 @@ export function AgentChatView({
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
                 <Bubble.List
                   autoScroll
-                  items={messages}
+                  items={messages.map(({ createdAt, ...message }) => ({
+                    ...message,
+                    ...(createdAt ? { header: <MessageTimestamp createdAt={createdAt} /> } : {}),
+                  }))}
                   role={{
                     user: {
                       placement: 'end',

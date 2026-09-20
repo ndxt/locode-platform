@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   Copy,
   FilePlus2,
+  LoaderCircle,
   Maximize2,
   Minimize2,
   Play,
@@ -23,9 +24,8 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { runApiTestCase } from './api-runner';
+import { executeTestCase } from './test-case-executor';
 import { buildCaseStats } from './file-tree';
-import { runPageTestCase } from './page-runner';
 import { buildPresetTestCasesForTarget } from './presets';
 import {
   createEmbeddedTestCaseDraft,
@@ -75,11 +75,7 @@ interface TestCaseTemplate {
 }
 
 type JsonPanelId = 'input' | 'expected' | 'actual';
-type LayoutResizeKind =
-  | 'case-width'
-  | 'top-height'
-  | 'compare-left'
-  | 'assertion-height';
+type LayoutResizeKind = 'case-width' | 'top-height' | 'compare-left' | 'assertion-height';
 
 interface LayoutResizeState {
   kind: LayoutResizeKind;
@@ -605,10 +601,21 @@ function isBodyInputMethod(method: ApiTestCaseContent['method'] | undefined): bo
 }
 
 function buildApiInputJson(content: ApiTestCaseContent): unknown {
+  if (content.steps?.length || content.cleanupSteps?.length) {
+    return { steps: content.steps ?? [], cleanupSteps: content.cleanupSteps ?? [] };
+  }
   return isBodyInputMethod(content.method) ? (content.body ?? {}) : (content.query ?? {});
 }
 
 function applyApiInputJson(content: ApiTestCaseContent, input: unknown): ApiTestCaseContent {
+  if (content.steps?.length || content.cleanupSteps?.length) {
+    if (!isRecord(input)) throw new Error('生命周期输入 JSON 必须是对象');
+    return {
+      ...content,
+      steps: Array.isArray(input.steps) ? input.steps : [],
+      cleanupSteps: Array.isArray(input.cleanupSteps) ? input.cleanupSteps : [],
+    };
+  }
   if (isBodyInputMethod(content.method)) {
     return {
       ...content,
@@ -687,6 +694,9 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const [layoutResize, setLayoutResize] = React.useState<LayoutResizeState | undefined>();
   const [schema, setSchema] = React.useState<PageSchema | undefined>();
   const [busy, setBusy] = React.useState(false);
+  const [fileBatchRunning, setFileBatchRunning] = React.useState(false);
+  const [fileBatchCaseId, setFileBatchCaseId] = React.useState<string | undefined>();
+  const [globalRunPrepareVersion, setGlobalRunPrepareVersion] = React.useState(0);
   const [workbenchError, setWorkbenchError] = React.useState<string | undefined>();
   const [createDialogOpen, setCreateDialogOpen] = React.useState(false);
   const [createName, setCreateName] = React.useState('');
@@ -699,6 +709,17 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   const detailLayoutRef = React.useRef<HTMLDivElement | null>(null);
   const compareCardRef = React.useRef<HTMLElement | null>(null);
   const loadCasesRequestSeqRef = React.useRef(0);
+  const globalRunCaseRef = React.useRef<string | undefined>(undefined);
+  const globalRunClearedTargetRef = React.useRef<string | undefined>(undefined);
+  const globalRunPreparingTargetRef = React.useRef<string | undefined>(undefined);
+  const latestCasesRef = React.useRef<TestCaseDraft[]>([]);
+  const runOneRef = React.useRef<
+    ((testCase: TestCaseDraft) => Promise<TestRunResult | undefined>) | undefined
+  >(undefined);
+
+  React.useEffect(() => {
+    latestCasesRef.current = cases;
+  }, [cases]);
   const savedExpectedResponse =
     activeCase && isApiTestCaseContent(activeCase.content)
       ? activeCase.content.expected?.response
@@ -739,16 +760,13 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
           : '';
   const expandedJsonReadOnly = expandedJsonPanel === 'actual';
 
-  const setJsonPanelValue = React.useCallback(
-    (panel: JsonPanelId, value: string) => {
-      if (panel === 'input') {
-        setApiInputJsonText(value);
-      } else if (panel === 'expected') {
-        setApiExpectedJsonText(value);
-      }
-    },
-    [],
-  );
+  const setJsonPanelValue = React.useCallback((panel: JsonPanelId, value: string) => {
+    if (panel === 'input') {
+      setApiInputJsonText(value);
+    } else if (panel === 'expected') {
+      setApiExpectedJsonText(value);
+    }
+  }, []);
 
   const formatJsonPanel = React.useCallback(
     (panel: JsonPanelId, value: string) => {
@@ -996,6 +1014,13 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
     [context, store, target],
   );
 
+  const clearCurrentTargetRunResults = React.useCallback(async () => {
+    if (!target) return [];
+    const clearedCases = store.clearTargetRunResults(target.id);
+    if (clearedCases.length === 0) return [];
+    return persistCases(clearedCases);
+  }, [persistCases, store, target]);
+
   const saveActiveCase = React.useCallback(async () => {
     if (!target || !activeCase) return;
     let content: TestCaseContent;
@@ -1140,19 +1165,14 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
 
   const runOne = React.useCallback(
     async (testCase: TestCaseDraft) => {
-      if (!target) return;
+      if (!target) return undefined;
       setBusy(true);
       try {
-        const storage = getPluginStorageAccess(context);
-        const result = isApiTestCaseContent(testCase.content)
-          ? await runApiTestCase(testCase, {
-              remoteExecutor: storage.filesystem?.executeFile
-                ? { executeFile: storage.filesystem.executeFile }
-                : undefined,
-            })
-          : await runPageTestCase(testCase, {
-              root: previewRef.current ?? undefined,
-            });
+        const result = await executeTestCase({
+          context,
+          testCase,
+          previewRoot: previewRef.current ?? undefined,
+        });
         store.setResult(testCase.caseId, result);
         const localUpdated = updateCaseLocally(testCase, { lastRun: result });
         const currentCases = store.getState().casesByTarget[target.id] ?? cases;
@@ -1160,8 +1180,10 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
           currentCases.map((item) => (item.caseId === testCase.caseId ? localUpdated : item)),
         );
         setWorkbenchError(undefined);
+        return result;
       } catch (error) {
         setWorkbenchError(`执行或保存结果失败：${formatError(error)}`);
+        return undefined;
       } finally {
         setBusy(false);
       }
@@ -1170,10 +1192,28 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   );
 
   const runEnabled = React.useCallback(async () => {
-    for (const testCase of cases.filter((item) => item.enabled)) {
-      await runOne(testCase);
+    if (fileBatchRunning) return;
+    setFileBatchRunning(true);
+    setWorkbenchError(undefined);
+    try {
+      const clearedCases = await clearCurrentTargetRunResults();
+      const enabledCases = clearedCases.filter((item) => item.enabled);
+      for (const testCase of enabledCases) {
+        store.setActiveCase(testCase.targetFileId, testCase.caseId);
+        setFileBatchCaseId(testCase.caseId);
+        await runOne(testCase);
+      }
+    } catch (error) {
+      setWorkbenchError(`执行或清理结果失败：${formatError(error)}`);
+    } finally {
+      setFileBatchCaseId(undefined);
+      setFileBatchRunning(false);
     }
-  }, [cases, runOne]);
+  }, [clearCurrentTargetRunResults, fileBatchRunning, runOne, store]);
+
+  React.useEffect(() => {
+    runOneRef.current = runOne;
+  }, [runOne]);
 
   const reloadCases = React.useCallback(() => {
     if (!target) return;
@@ -1191,6 +1231,118 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
   );
   const caseLoadState = target ? (state.caseLoadStateByTarget[target.id] ?? 'idle') : 'idle';
   const isLoadingCases = caseLoadState === 'loading';
+
+  const globalRunStatus = state.globalRun.status;
+  const globalRunId = state.globalRun.runId;
+  const globalRunCurrentTargetId = state.globalRun.currentTargetId;
+  const globalRunCompletedCount = state.globalRun.completedCaseIds.length;
+
+  React.useEffect(() => {
+    if (!target || caseLoadState !== 'loaded') return;
+    if (
+      globalRunStatus !== 'running' &&
+      globalRunStatus !== 'paused' &&
+      globalRunStatus !== 'stopping'
+    ) {
+      return;
+    }
+    if (!store.getState().globalRun.targetIds.includes(target.id)) return;
+    store.syncGlobalRunTargetTotal(
+      target.id,
+      latestCasesRef.current.filter((item) => item.enabled).length,
+    );
+  }, [caseLoadState, cases, globalRunId, globalRunStatus, store, target]);
+
+  React.useEffect(() => {
+    if (!target || caseLoadState !== 'loaded') return undefined;
+    if (globalRunStatus !== 'running' || globalRunCurrentTargetId !== target.id) {
+      return undefined;
+    }
+    const targetId = target.id;
+    const targetRunKey = `${globalRunId}:${targetId}`;
+    if (globalRunClearedTargetRef.current !== targetRunKey) {
+      if (globalRunPreparingTargetRef.current === targetRunKey) return undefined;
+      globalRunPreparingTargetRef.current = targetRunKey;
+      void (async () => {
+        try {
+          await clearCurrentTargetRunResults();
+          const latest = store.getState().globalRun;
+          if (
+            latest.runId === globalRunId &&
+            latest.currentTargetId === targetId &&
+            latest.status === 'running'
+          ) {
+            globalRunClearedTargetRef.current = targetRunKey;
+            setGlobalRunPrepareVersion((version) => version + 1);
+          }
+        } catch (error) {
+          setWorkbenchError(`清理旧结果失败：${formatError(error)}`);
+          const latest = store.getState().globalRun;
+          if (latest.runId === globalRunId && latest.currentTargetId === targetId) {
+            store.finishGlobalRun('stopped');
+          }
+        } finally {
+          if (globalRunPreparingTargetRef.current === targetRunKey) {
+            globalRunPreparingTargetRef.current = undefined;
+          }
+        }
+      })();
+      return undefined;
+    }
+    const enabledCases = latestCasesRef.current.filter((item) => item.enabled);
+    const latest = store.getState().globalRun;
+    const completed = new Set(latest.completedCaseIds);
+    const nextCase = enabledCases.find((item) => {
+      const key = `${targetId}:${item.caseId}`;
+      return !completed.has(key) && !completed.has(item.caseId);
+    });
+
+    if (!nextCase) {
+      store.completeGlobalRunTarget(targetId);
+      return undefined;
+    }
+
+    const runKey = `${globalRunId}:${targetId}:${nextCase.caseId}`;
+    if (globalRunCaseRef.current === runKey) return undefined;
+
+    globalRunCaseRef.current = runKey;
+    void (async () => {
+      try {
+        store.setActiveCase(targetId, nextCase.caseId);
+        store.setGlobalRunCurrentCase(targetId, nextCase.caseId);
+        const result = await runOneRef.current?.(nextCase);
+        const afterCase = store.getState().globalRun;
+        if (
+          afterCase.runId === globalRunId &&
+          afterCase.currentTargetId === targetId &&
+          (afterCase.status === 'running' ||
+            afterCase.status === 'paused' ||
+            afterCase.status === 'stopping')
+        ) {
+          globalRunCaseRef.current = undefined;
+          store.completeGlobalRunCase(`${targetId}:${nextCase.caseId}`, result?.status ?? 'failed');
+          if (afterCase.status === 'stopping') {
+            store.finishGlobalRun('stopped');
+          }
+        }
+      } finally {
+        if (globalRunCaseRef.current === runKey) {
+          globalRunCaseRef.current = undefined;
+        }
+      }
+    })();
+    return undefined;
+  }, [
+    caseLoadState,
+    clearCurrentTargetRunResults,
+    globalRunCompletedCount,
+    globalRunCurrentTargetId,
+    globalRunId,
+    globalRunPrepareVersion,
+    globalRunStatus,
+    store,
+    target,
+  ]);
 
   if (!target) {
     return <div className="test-center-workbench-empty">请先在左侧选择页面或接口文件</div>;
@@ -1238,10 +1390,14 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
               className="test-center-icon-action"
               title="批量执行启用用例"
               aria-label="批量执行启用用例"
-              disabled={busy}
+              disabled={busy || fileBatchRunning}
               onClick={() => void runEnabled()}
             >
-              <PlaySquare size={14} />
+              {fileBatchRunning ? (
+                <LoaderCircle size={14} className="test-center-spin-icon" />
+              ) : (
+                <PlaySquare size={14} />
+              )}
             </button>
             <button
               type="button"
@@ -1343,12 +1499,18 @@ export function TestCenterWorkbenchView({ context, tab, store }: TestCenterWorkb
               <button
                 key={testCase.caseId}
                 type="button"
-                className={`test-center-case-item${testCase.caseId === activeCase?.caseId ? ' is-active' : ''}`}
+                className={`test-center-case-item${testCase.caseId === activeCase?.caseId ? ' is-active' : ''}${fileBatchCaseId === testCase.caseId ? ' is-running' : ''}`}
                 onClick={() => store.setActiveCase(testCase.targetFileId, testCase.caseId)}
               >
                 <span className="test-center-case-name">{testCase.name}</span>
                 <span className="test-center-case-meta">
                   {testCase.source}
+                  {fileBatchCaseId === testCase.caseId ? (
+                    <span className="test-center-case-running">
+                      <LoaderCircle size={12} className="test-center-spin-icon" />
+                      执行中
+                    </span>
+                  ) : null}
                   <span className={resultClass(result)}>{statusText(result)}</span>
                 </span>
               </button>

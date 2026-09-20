@@ -56,6 +56,36 @@ afterEach(() => {
 });
 
 describe('page publication controls', () => {
+  it.each(['page', 'api'] as const)(
+    'uses an accessible green check only for clean published %s tree nodes',
+    (fileType) => {
+      const published = { ...target('resource', 'published'), fileType };
+      const view = render(<ResourcePublicationBadge target={published} compact />);
+      const icon = screen.getByRole('img', { name: '已发布' });
+      expect(icon).toHaveAttribute('width', '14');
+      expect(icon.closest('[title]')).toHaveAttribute('title', expect.stringContaining('已发布'));
+      view.rerender(<ResourcePublicationBadge target={published} compact dirty />);
+      expect(screen.queryByRole('img', { name: '已发布' })).not.toBeInTheDocument();
+      expect(screen.getByText('正式版已发布')).toBeInTheDocument();
+      expect(screen.getByText('· 本地未保存')).toBeInTheDocument();
+      view.rerender(
+        <ResourcePublicationBadge target={{ ...published, syncStatus: 'pending' }} compact />,
+      );
+      expect(screen.getByText('· 草稿未同步')).toBeInTheDocument();
+      view.rerender(<ResourcePublicationBadge target={published} />);
+      expect(screen.getByText('已发布')).toBeInTheDocument();
+      expect(screen.queryByRole('img')).not.toBeInTheDocument();
+    },
+  );
+
+  it.each(['unpublished', 'modified', 'unknown'] as const)(
+    'keeps %s text in the tree',
+    (status) => {
+      const view = render(<ResourcePublicationBadge target={target('resource', status)} compact />);
+      expect(view.container.querySelector('svg')).toBeNull();
+      expect(view.container.textContent).toMatch(/未发布|待发布更新|状态未知/);
+    },
+  );
   it('shows a compact publish entry with a separate pending count', () => {
     const open = vi.fn();
     render(<PublicationEntry count={12} unknown={false} onClick={open} />);

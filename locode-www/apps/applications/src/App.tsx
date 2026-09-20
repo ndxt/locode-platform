@@ -20,7 +20,12 @@ import {
 import type { PageSchema } from '@shenbi/schema';
 import { DocumentsShell } from '@shenbi/editor-plugin-documents';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
-import { resolveLocodeUserAvatarUrl, useLocodeAuth } from '../../locode-shell/src/locode/auth';
+import {
+  filterLoginLdapDirectories,
+  normalizeLdapDirectories,
+  resolveLocodeUserAvatarUrl,
+  useLocodeAuth,
+} from '../../locode-shell/src/locode/auth';
 import { LocodeApiClient, setLocodeBootstrapAuth } from '../../locode-shell/src/locode/client';
 import {
   createLocodeAuthorizedFetch,
@@ -37,7 +42,7 @@ import {
   findFirstApplicationMenuPageId,
   loadApplicationMenuModules,
 } from './admin/application-menu';
-import { LoginPage } from './login/LoginPage';
+import { LoginPage, type LoginDirectoryOption } from './login/LoginPage';
 import { RuntimePageView } from './runtime/RuntimePageView';
 import {
   buildRuntimePagePath,
@@ -87,6 +92,13 @@ interface ApplicationPreloadState {
   error?: string;
 }
 
+/** 未登录时按应用所属租户拉取的企业登录目录（/sys/user-directory/list/{topUnit}?canLogin=true） */
+interface TenantLoginDirectoriesState {
+  topUnit: string;
+  status: 'loading' | 'loaded';
+  directories: LoginDirectoryOption[];
+}
+
 interface MobilePageCacheEntry {
   routeIdentity: string;
   directPageRoute: boolean;
@@ -112,6 +124,7 @@ interface MobileRouteResultEntry {
 }
 
 const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
+const EMPTY_TENANT_LOGIN_DIRECTORIES: readonly LoginDirectoryOption[] = [];
 const SENSITIVE_RUNTIME_QUERY_KEYS = ['token', 'unit'] as const;
 const RUNTIME_ROUTE_QUERY_KEYS = [
   'pageId',
@@ -646,6 +659,10 @@ export function App() {
       (applicationPreload.applicationId === routeContext.applicationId &&
         !applicationPreload.loading),
   });
+  const loginDirectoriesClient = useMemo(() => new LocodeApiClient(), []);
+  const [tenantLoginDirectories, setTenantLoginDirectories] = useState<
+    TenantLoginDirectoriesState | undefined
+  >(undefined);
   const runtimeFetch = useMemo(() => createLocodeAuthorizedFetch(), []);
   const runtimePageCacheRef = useRef(new Map<string, Promise<PageSchema>>());
   const [loadState, setLoadState] = useState<PageLoadState>({ loading: false });
@@ -774,6 +791,45 @@ export function App() {
       cancelled = true;
     };
   }, [directPageRoute, documentsRoute, routeContext.applicationId]);
+
+  // 未登录时按应用所属租户拉取企业登录目录，替代全局 LDAP 目录列表
+  useEffect(() => {
+    const topUnit =
+      auth.state.status === 'unauthenticated' &&
+      routeContext.applicationId &&
+      applicationPreload.applicationId === routeContext.applicationId
+        ? applicationPreload.application?.topUnit?.trim() || undefined
+        : undefined;
+    if (!topUnit) {
+      setTenantLoginDirectories(undefined);
+      return;
+    }
+
+    let cancelled = false;
+    setTenantLoginDirectories({ topUnit, status: 'loading', directories: [] });
+    loginDirectoriesClient
+      .request<unknown>(`/sys/user-directory/list/${encodeURIComponent(topUnit)}`, {
+        query: { canLogin: 'true' },
+      })
+      .then((payload) => {
+        if (cancelled) {
+          return;
+        }
+        const directories = filterLoginLdapDirectories(normalizeLdapDirectories(payload)).map(
+          (item) => ({ directoryId: item.directoryId, directoryName: item.directoryName }),
+        );
+        setTenantLoginDirectories({ topUnit, status: 'loaded', directories });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setTenantLoginDirectories({ topUnit, status: 'loaded', directories: [] });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [applicationPreload, auth.state.status, loginDirectoriesClient, routeContext.applicationId]);
 
   useEffect(() => {
     if (directPageRoute && loadState.page?.name) {
@@ -1126,11 +1182,30 @@ export function App() {
     !documentsRoute &&
     (applicationPreload.applicationId !== routeContext.applicationId || applicationPreload.loading);
 
-  if (isApplicationPreloadPending || auth.state.status === 'checking') {
+  const loginTopUnit =
+    routeContext.applicationId && applicationPreload.applicationId === routeContext.applicationId
+      ? applicationPreload.application?.topUnit?.trim() || undefined
+      : undefined;
+  const tenantLoginDirectoriesForUnit =
+    tenantLoginDirectories && loginTopUnit && tenantLoginDirectories.topUnit === loginTopUnit
+      ? tenantLoginDirectories
+      : undefined;
+  const isTenantLoginDirectoriesPending =
+    auth.state.status === 'unauthenticated' && tenantLoginDirectoriesForUnit?.status === 'loading';
+
+  if (
+    isApplicationPreloadPending ||
+    auth.state.status === 'checking' ||
+    isTenantLoginDirectoriesPending
+  ) {
     return (
       <div className="runtime-center">
         <div className="runtime-status">
-          {isApplicationPreloadPending ? '正在加载应用信息...' : '正在校验登录状态...'}
+          {isApplicationPreloadPending
+            ? '正在加载应用信息...'
+            : isTenantLoginDirectoriesPending
+              ? '正在加载登录配置...'
+              : '正在校验登录状态...'}
         </div>
       </div>
     );
@@ -1171,11 +1246,24 @@ export function App() {
 
   // Not logged in — show Ant Design login page
   if (auth.state.status === 'unauthenticated') {
+    const tenantDirectoriesReady = tenantLoginDirectoriesForUnit?.status === 'loaded';
+    const tenantDirectories = tenantDirectoriesReady
+      ? tenantLoginDirectoriesForUnit.directories
+      : EMPTY_TENANT_LOGIN_DIRECTORIES;
     return (
       <LoginPage
         appName={runtimeShellApplicationName}
-        ldapDirectories={auth.ldapDirectories}
-        ldapDirectoriesLoading={auth.ldapDirectoriesLoading}
+        ldapDirectories={tenantDirectoriesReady ? tenantDirectories : auth.ldapDirectories}
+        ldapDirectoriesLoading={tenantDirectoriesReady ? false : auth.ldapDirectoriesLoading}
+        directoryMode={
+          tenantDirectoriesReady
+            ? {
+                label: '企业登录',
+                hidden: tenantDirectories.length === 0,
+                initialMode: tenantDirectories.length > 0 ? 'ldap' : 'password',
+              }
+            : undefined
+        }
         loadCaptcha={auth.loadCaptcha}
         onLogin={async (values) => {
           const loggedIn = await auth.login({

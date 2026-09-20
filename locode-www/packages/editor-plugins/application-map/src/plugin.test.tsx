@@ -44,7 +44,17 @@ describe('application map plugin', () => {
   });
 
   it('retains plan updates even when the map workspace is not mounted yet', async () => {
-    const plugin = createApplicationMapPlugin();
+    const plugin = createApplicationMapPlugin({ showWorkbench: false });
+    expect(plugin.contributes?.activityBarItems?.[0]).toMatchObject({
+      id: 'sitemap',
+      hidden: true,
+    });
+    expect(plugin.contributes?.primaryPanels).toEqual([]);
+    expect(plugin.contributes?.workbenchViews).toEqual([]);
+    expect(plugin.contributes?.inspectorTabs).toEqual([]);
+    expect(plugin.contributes?.commands?.map((item) => item.id)).toEqual([
+      'applicationMap.planSessionUpdated',
+    ]);
     const command = plugin.contributes?.commands?.find(
       (item) => item.id === 'applicationMap.planSessionUpdated',
     );
@@ -54,6 +64,7 @@ describe('application map plugin', () => {
     });
 
     expect(result).toEqual({ accepted: true });
+    expect(command?.when).toBe('false');
     expect(getPublishedApplicationMapPlanSession('app-1')?.planId).toBe('plan-before-workspace');
   });
 });

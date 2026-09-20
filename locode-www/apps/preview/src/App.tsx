@@ -3037,6 +3037,7 @@ function PreviewShellAppContent({
           const target = publication.targets.find((item) => item.fileId === node.id);
           return (
             <ResourcePublicationBadge
+              compact
               target={target}
               dirty={target?.relatedFileIds.some((id) => workspaceState.dirtyFileIds.has(id))}
               onRefresh={() => void publication.refresh()}

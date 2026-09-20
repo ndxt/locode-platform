@@ -9,7 +9,12 @@ export function MessageMeta({ createdAt }: { createdAt: number }) {
   if (!time) return null;
   return (
     <div className="message-meta">
-      <span>{time}</span>
+      <time
+        dateTime={new Date(createdAt).toISOString()}
+        title={new Date(createdAt).toLocaleString()}
+      >
+        {time}
+      </time>
     </div>
   );
 }
@@ -103,11 +108,17 @@ export function assertNever(value: never): never {
 
 function formatTimelineTime(createdAt: number): string {
   if (!Number.isFinite(createdAt) || createdAt < 946684800000) return '';
-  return new Intl.DateTimeFormat(undefined, {
+  const date = new Date(createdAt);
+  if (!Number.isFinite(date.getTime())) return '';
+  const time = new Intl.DateTimeFormat(undefined, {
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
     hour12: false,
-  }).format(new Date(createdAt));
+  }).format(date);
+  return date.toDateString() === new Date().toDateString()
+    ? time
+    : `${date.toLocaleDateString()} ${time}`;
 }
 
 function statusLabel(status: string, t: AgentChatTranslator): string {

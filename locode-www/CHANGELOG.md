@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## cloud-v0.1.38 - 2026-09-18
+
+- Version: 0.1.38
+- Previous tag: cloud-v0.1.37
+- Source commit: 0c8d7ebb90d0425fd585946397196f7bc2169f67
+
+### Notes
+
+- 文件树已发布状态改为绿色勾选；移除网站地图和 MCP 活动入口；测试中心整合至 Issues 可折叠分区并保存布局；恢复总体测试执行及生命周期用例编辑，包含最新聊天修复。
+
+### Changes
+
+- 0c8d7ebb9 feat(editor): 精简发布标记并将测试中心整合至 Issues 侧栏
+- 0c565404e fix(chat): 完善聊天时间显示并修复窄容器适配
+- ba11bf04e fix(agent-pi): 修复超大工具参数 malformed 后恢复必然失败的问题
+- d9f681e2b feat(files): 为接口文件添加紧凑类型角标
+
+
 ## cloud-v0.1.37 - 2026-09-18
 
 - Version: 0.1.37

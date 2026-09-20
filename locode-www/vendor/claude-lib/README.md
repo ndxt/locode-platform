@@ -603,3 +603,5 @@ MVP 中暂不启用：
 ## MVP 边界
 
 当前运行时不会暴露 Bash、PowerShell、MCP、Web、Git、hooks、后台 Agents 或 worktree 隔离，除非后续添加相应适配器和功能开关。不可用工具不会注册到模型可见的工具列表中。
+
+消息时间：`RuntimeMessage.createdAt` 是可选的 Unix 毫秒时间戳，新消息创建后保持不变，存储与恢复均需保留。旧记录缺失时间时不补造。`UserInput.createdAt` 可携带发送时间，助手文本增量和完成事件的 `createdAt` 与消息一致。

@@ -101,7 +101,6 @@ public class TenantUserDirectoryController extends BaseController {
     @Operation(summary = "获取租户用户目录列表")
     @GetMapping("/list/{topUnit}")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
     public List<JSONObject> listDirectory(
             @Parameter(description = "租户代码") @PathVariable String topUnit,
             @Parameter(description = "是否可用于登录过滤：all 不过滤；true / false") @RequestParam(defaultValue = "all") String canLogin) {

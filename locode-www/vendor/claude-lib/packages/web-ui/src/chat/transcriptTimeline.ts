@@ -11,8 +11,8 @@ export function transcriptToTimelineItems(
   const visibleMessages = sliceAfterMessage(messages, options.clearAfterMessageId);
   const items: TimelineItem[] = [];
 
-  for (const [index, message] of visibleMessages.entries()) {
-    const createdAt = index + 1;
+  for (const message of visibleMessages) {
+    const createdAt = message.createdAt ?? 0;
     if (message.role === 'user') {
       appendUserMessage(items, message, createdAt);
       continue;

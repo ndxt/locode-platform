@@ -142,13 +142,14 @@ function openView(context: PluginContext, payload: Record<string, unknown>) {
 export function IssuesSidebar({
   context,
   store,
+  compact = false,
 }: {
   context: SidebarTabRenderContext;
   store: IssueStore;
+  compact?: boolean;
 }) {
   const pluginContext = context.environment.pluginContext;
   const snapshot = useIssueStore(store);
-  const openedRef = useRef(false);
   const lastResourceRef = useRef<{ id?: string; name?: string; type?: string } | undefined>(
     undefined,
   );
@@ -178,27 +179,25 @@ export function IssuesSidebar({
     if (!pluginContext) return;
     store.ensureApplication(pluginContext);
     void store.loadBootstrap(pluginContext);
-    if (!openedRef.current) {
-      openedRef.current = true;
-      showList();
-    }
-  }, [pluginContext, showList, store]);
+  }, [pluginContext, store]);
 
   if (!pluginContext)
     return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Issue 服务未就绪" />;
   const currentResource = lastResourceRef.current;
 
   return (
-    <div className="issues-sidebar">
-      <div className="issues-sidebar__brand">
-        <span className="issues-sidebar__logo">
-          <CircleDot size={19} />
-        </span>
-        <div>
-          <strong>Issues</strong>
-          <small>项目问题与需求协作</small>
+    <div className={`issues-sidebar${compact ? ' issues-sidebar--compact' : ''}`}>
+      {!compact && (
+        <div className="issues-sidebar__brand">
+          <span className="issues-sidebar__logo">
+            <CircleDot size={19} />
+          </span>
+          <div>
+            <strong>Issues</strong>
+            <small>项目问题与需求协作</small>
+          </div>
         </div>
-      </div>
+      )}
       <nav className="issues-sidebar__nav">
         <button type="button" onClick={() => showList()}>
           <ListFilter size={16} />
