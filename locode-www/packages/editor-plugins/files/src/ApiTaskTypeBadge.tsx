@@ -1,6 +1,7 @@
 import React from 'react';
 import { Blocks, Clock3, MessageSquare, Plug } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
+import { getFileColor } from './explorer-type-registry';
 import './i18n';
 
 const methods: Record<string, { label: string; title: string; color: string }> = {
@@ -34,14 +35,14 @@ export function ApiTaskTypeBadge({ taskType }: { taskType?: string | undefined }
       }}
     >
       <Plug
-        size={14}
+        size={16}
         aria-hidden="true"
         strokeWidth={1.8}
         style={{
           position: 'absolute',
           left: 0,
           top: 0,
-          color: 'color-mix(in srgb, #16a34a 75%, var(--text-primary, #fff) 25%)',
+          color: getFileColor('api'),
         }}
       />
       {(method || TaskIcon) && (

@@ -80,15 +80,9 @@ export function ReferencesDialog({
             {status === 'ready' && report
               ? `${t('references.scannedHint', { count: report.scannedFileCount })} · ${
                   report.groups.length > 0
-                    ? t(
-                        'references.groupRefs',
-                        {
-                          count: report.groups.reduce(
-                            (total, group) => total + group.refs.length,
-                            0,
-                          ),
-                        },
-                      )
+                    ? t('references.groupRefs', {
+                        count: report.groups.reduce((total, group) => total + group.refs.length, 0),
+                      })
                     : t('references.empty')
                 }`
               : t('references.loading')}
@@ -154,7 +148,7 @@ export function ReferencesDialog({
                     const Icon = getFileIcon(group.fileType);
                     return (
                       <Icon
-                        size={14}
+                        size={16}
                         style={{ flex: '0 0 auto', color: getFileColor(group.fileType) }}
                       />
                     );
@@ -199,10 +193,7 @@ export function ReferencesDialog({
             title={
               status === 'ready' && report
                 ? report.unresolved
-                    .map(
-                      (entry) =>
-                        `${entry.kind}${entry.rawValue ? `: ${entry.rawValue}` : ''}`,
-                    )
+                    .map((entry) => `${entry.kind}${entry.rawValue ? `: ${entry.rawValue}` : ''}`)
                     .join('\n')
                 : undefined
             }
@@ -275,10 +266,7 @@ function ReferenceRowButton({
         cursor: 'pointer',
       }}
     >
-      <LocateFixed
-        size={13}
-        style={{ flex: '0 0 auto', color: 'var(--color-text-secondary)' }}
-      />
+      <LocateFixed size={13} style={{ flex: '0 0 auto', color: 'var(--color-text-secondary)' }} />
       <span style={{ flex: '0 0 auto', color: 'var(--color-text-secondary)' }}>{kindLabel}</span>
       <span
         style={{

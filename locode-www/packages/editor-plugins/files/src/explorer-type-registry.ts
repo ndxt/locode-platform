@@ -35,7 +35,7 @@ export interface ExplorerTypeEntry {
   /** en-US fallback label. */
   labelEn: string;
   icon: LucideIcon;
-  /** Inline CSS color (hex), consistent across tree rows and menus. */
+  /** Inline CSS color, consistent across tree rows and menus. */
   color: string;
   creatable: boolean;
   filterable: boolean;
@@ -74,7 +74,7 @@ export const EXPLORER_TYPE_REGISTRY: readonly ExplorerTypeEntry[] = [
     labelZh: 'API',
     labelEn: 'API',
     icon: Plug,
-    color: '#4ade80',
+    color: 'color-mix(in srgb, #16a34a 75%, var(--text-primary, #fff) 25%)',
     creatable: true,
     filterable: true,
   },

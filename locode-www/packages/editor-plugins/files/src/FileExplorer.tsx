@@ -203,9 +203,7 @@ function isRecycleNode(node: ExplorerTreeNode | null | undefined): boolean {
  * keep their own management actions.
  */
 function isViewOnlyDatabaseNode(node: ExplorerTreeNode | null | undefined): boolean {
-  return (
-    getExplorerNodeKind(node) === 'normal' && node?.type === 'file' && node.fileType === 'db'
-  );
+  return getExplorerNodeKind(node) === 'normal' && node?.type === 'file' && node.fileType === 'db';
 }
 
 function isSelectableNodeKind(kind: ExplorerNodeKind): boolean {
@@ -497,10 +495,7 @@ function FileTypeDropdown({
             onClose();
           }}
         >
-          <entry.icon
-            size={14}
-            style={{ color: entry.color, flexShrink: 0, minWidth: 24 }}
-          />
+          <entry.icon size={16} style={{ color: entry.color, flexShrink: 0, minWidth: 24 }} />
           <span>{translateEntry(entry)}</span>
         </MenuItemBtn>
       ))}
@@ -591,22 +586,22 @@ function FilterSortDropdown({
         <span style={{ width: 14 }} />
         <span>{t('filter.all', '全部')}</span>
       </MenuItemBtn>
-      {FILTERABLE_TYPES.filter(
-        (entry) => !visibleFileTypes || visibleFileTypes.has(entry.key),
-      ).map((entry) => (
-        <MenuItemBtn
-          key={entry.key}
-          onClick={() => {
-            setFilterType(entry.key);
-          }}
-        >
-          <span style={{ width: 14 }}>
-            {filterType === entry.key && <Check size={14} color="var(--color-primary)" />}
-          </span>
-          <entry.icon size={14} style={{ color: entry.color, flexShrink: 0 }} />
-          <span>{t(entry.labelKey, entry.labelZh)}</span>
-        </MenuItemBtn>
-      ))}
+      {FILTERABLE_TYPES.filter((entry) => !visibleFileTypes || visibleFileTypes.has(entry.key)).map(
+        (entry) => (
+          <MenuItemBtn
+            key={entry.key}
+            onClick={() => {
+              setFilterType(entry.key);
+            }}
+          >
+            <span style={{ width: 14 }}>
+              {filterType === entry.key && <Check size={14} color="var(--color-primary)" />}
+            </span>
+            <entry.icon size={16} style={{ color: entry.color, flexShrink: 0 }} />
+            <span>{t(entry.labelKey, entry.labelZh)}</span>
+          </MenuItemBtn>
+        ),
+      )}
       <div style={{ margin: '4px 4px', height: 1, background: 'var(--border-ide)' }} />
 
       <div
@@ -1216,7 +1211,7 @@ function InlineCreateInput({
           style={{ left: `${i * 16 + 16}px` }}
         />
       ))}
-      <Icon size={14} style={{ flexShrink: 0, color: iconColorValue }} />
+      <Icon size={16} style={{ flexShrink: 0, color: iconColorValue }} />
       <input
         ref={inputRef}
         className="flex-1 min-w-0 outline-none"
@@ -2218,7 +2213,7 @@ function ContextMenuPanel({
                   startCreating(contextMenu.targetParentId, 'file', entry);
                 }}
               >
-                <entry.icon size={14} style={{ color: entry.color }} />
+                <entry.icon size={16} style={{ color: entry.color }} />
                 <span>
                   {(() => {
                     const resolved = t(entry.labelKey);
@@ -2486,7 +2481,10 @@ export function FileExplorer({
             filtered.push({ ...node, children: sortNodes(processedChildren) });
           }
         } else {
-          if (filterType === 'all' || (activeEntry && nodeMatchesExplorerEntry(node, activeEntry))) {
+          if (
+            filterType === 'all' ||
+            (activeEntry && nodeMatchesExplorerEntry(node, activeEntry))
+          ) {
             filtered.push(node);
           }
         }
@@ -3111,7 +3109,11 @@ export function FileExplorer({
   }, [closeContextMenu, contextMenu.open]);
 
   const startCreating = useCallback(
-    (parentId: string | null, type: 'file' | 'directory', entry?: ExplorerTypeEntry | undefined) => {
+    (
+      parentId: string | null,
+      type: 'file' | 'directory',
+      entry?: ExplorerTypeEntry | undefined,
+    ) => {
       if (readOnly) return;
       setCreating({
         parentId,
@@ -3859,14 +3861,12 @@ export function FileExplorer({
                 return (
                   <span
                     title={
-                      resolved === entry.activeLabelKey
-                        ? `当前过滤：${entry.labelZh}`
-                        : resolved
+                      resolved === entry.activeLabelKey ? `当前过滤：${entry.labelZh}` : resolved
                     }
                     style={{ display: 'flex', alignItems: 'center' }}
                   >
                     <ActiveIcon
-                      size={14}
+                      size={16}
                       style={{ color: 'var(--color-primary)', marginRight: 6, marginLeft: 2 }}
                     />
                   </span>
@@ -3996,9 +3996,7 @@ export function FileExplorer({
             handleRestoreRecycleNodes={handleRestoreRecycleNodes}
             handleRefreshRecycleBin={handleRefreshRecycleBin}
             handleClearRecycleBin={handleClearRecycleBin}
-            startLocateReferences={
-              onLocateReferences ? startLocateReferences : undefined
-            }
+            startLocateReferences={onLocateReferences ? startLocateReferences : undefined}
           />,
           document.body,
         )}
