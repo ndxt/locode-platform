@@ -417,7 +417,7 @@ export function EditorTabs({
         {/* Context menu */}
         {ctxMenu && (
           <div
-            className="fixed bg-bg-panel border border-border-ide rounded shadow-lg py-1 min-w-[160px] z-50 !text-[14px]"
+            className="fixed bg-bg-panel border border-border-ide rounded shadow-lg py-1 w-[160px] z-50 !text-[14px]"
             style={{ left: ctxMenu.x, top: ctxMenu.y }}
             onMouseDown={(e) => e.stopPropagation()}
           >

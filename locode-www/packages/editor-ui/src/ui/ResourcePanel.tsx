@@ -1,5 +1,5 @@
 import React from 'react';
-import { Descriptions, Empty, Modal, Spin, Tag, message } from 'antd';
+import { Descriptions, Dropdown, Empty, Modal, Spin, Tag, message } from 'antd';
 import {
   Archive,
   ArrowUpDown,
@@ -18,7 +18,6 @@ import {
   Image,
   Info,
   List,
-  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
@@ -838,12 +837,12 @@ export function ResourcePanel({
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border-ide px-3">
         <div className="flex shrink-0 items-center gap-2">
           <button
-            className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-[12px] font-medium text-white shadow-sm hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-primary/45"
+            className="inline-flex h-8 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-3 text-[12px] text-text-primary hover:bg-text-primary/5 disabled:cursor-not-allowed disabled:text-text-secondary/45 disabled:hover:bg-bg-panel"
             disabled={activeCategoryId === 'trash'}
-            onClick={handleUploadButtonClick}
+            onClick={handleOpenCreateFolderDialog}
           >
-            <Upload size={14} />
-            上传文件
+            <FolderPlus size={14} />
+            新建文件夹
           </button>
           <input
             ref={uploadInputRef}
@@ -854,12 +853,12 @@ export function ResourcePanel({
             onChange={handleUploadFiles}
           />
           <button
-            className="inline-flex h-8 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-3 text-[12px] text-text-primary hover:bg-text-primary/5 disabled:cursor-not-allowed disabled:text-text-secondary/45 disabled:hover:bg-bg-panel"
+            className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-[12px] font-medium text-white shadow-sm hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-primary/45"
             disabled={activeCategoryId === 'trash'}
-            onClick={handleOpenCreateFolderDialog}
+            onClick={handleUploadButtonClick}
           >
-            <FolderPlus size={14} />
-            新建文件夹
+            <Upload size={14} />
+            上传文件
           </button>
         </div>
 
@@ -870,19 +869,20 @@ export function ResourcePanel({
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary"
             />
             <input
-              className="h-8 w-full rounded border border-border-ide bg-bg-panel pl-8 pr-3 text-[12px] outline-none placeholder:text-text-secondary/70 focus:border-primary"
+              className="h-8 w-full rounded border border-border-ide bg-bg-panel pl-8 pr-3 text-[12px] outline-none placeholder:text-text-secondary/70 focus:border-primary disabled:cursor-not-allowed disabled:opacity-40"
               placeholder="搜索文件或文件夹"
+              disabled
             />
           </label>
           <span className="hidden max-w-[160px] truncate text-text-secondary 2xl:inline">
             {lastActionText}
           </span>
-          <IconTextButton icon={ArrowUpDown} label="排序" />
-          <IconTextButton icon={Filter} label="筛选" />
+          <IconTextButton icon={ArrowUpDown} label="排序" disabled />
+          <IconTextButton icon={Filter} label="筛选" disabled />
           <button className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-2.5 text-[12px] text-text-primary hover:bg-text-primary/5" onClick={() => void reloadFromHost()}>
             <RefreshCw size={14} /><span className="hidden sm:inline">刷新</span>
           </button>
-          <div className="flex h-8 overflow-hidden rounded border border-border-ide">
+          <div className="h-8 overflow-hidden rounded border border-border-ide">
             <ViewToggleButton
               active={viewMode === 'grid'}
               icon={Grid}
@@ -927,7 +927,10 @@ export function ResourcePanel({
               );
             })}
           </nav>
-          <div className="mt-auto px-1 pb-1">
+          <div
+            className="mt-auto cursor-not-allowed select-none px-1 pb-1 opacity-40 grayscale"
+            aria-disabled="true"
+          >
             <div className="mb-1 text-[12px] font-medium">存储使用</div>
             <div className="text-[12px] text-text-primary">2.45 GB / 10.00 GB</div>
             <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-text-primary/10">
@@ -1034,7 +1037,7 @@ function ResourceGrid({
   onJumpToTrailIndex: (trailIndex: number) => void;
 }) {
   return (
-    <div className="flex min-h-full flex-col gap-2">
+    <div className="flex min-h-full flex-col gap-1">
       <ResourceBreadcrumb
         categoryLabel={categoryLabel}
         currentFolderPath={currentFolderPath}
@@ -1043,7 +1046,7 @@ function ResourceGrid({
         onResetFolder={onResetFolder}
         onJumpToTrailIndex={onJumpToTrailIndex}
       />
-      <div className="relative">
+      <div className={`relative ${loading && items.length > 0 ? 'flex-1' : ''}`}>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">
           {items.map((item) => (
             <ResourceCard
@@ -1090,7 +1093,7 @@ function ResourceList({
   onJumpToTrailIndex: (trailIndex: number) => void;
 }) {
   return (
-    <div className="flex min-h-full flex-col gap-2">
+    <div className="flex min-h-full flex-col gap-1">
       <ResourceBreadcrumb
         categoryLabel={categoryLabel}
         currentFolderPath={currentFolderPath}
@@ -1102,7 +1105,7 @@ function ResourceList({
       <div className="text-[12px] text-text-secondary">
         {loading ? `${categoryLabel}，加载中` : `${categoryLabel}，共 ${items.length} 项，已按最近更新排序`}
       </div>
-      <div className="relative min-w-[820px] rounded border border-border-ide bg-bg-panel">
+      <div className={`relative min-w-[820px] rounded border border-border-ide bg-bg-panel ${loading && items.length > 0 ? 'flex-1' : ''}`}>
         <div className="grid h-9 grid-cols-[minmax(260px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)_minmax(160px,1fr)_44px] items-center border-b border-border-ide px-3 text-[12px] font-medium text-text-secondary">
           <div className="flex items-center gap-1">
             名称
@@ -1115,8 +1118,8 @@ function ResourceList({
           <div />
         </div>
         {items.slice(0, 16).map((item) => (
+          <ResourceContextMenu key={item.uiKey} item={item} open={openActionMenuId === item.uiKey} onOpenChange={(open) => onToggleActionMenu(open ? item.uiKey : null)} onAction={onAction}>
           <div
-            key={item.uiKey}
             className={`relative grid h-8 grid-cols-[minmax(260px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)_minmax(160px,1fr)_44px] items-center border-b border-border-ide/80 px-3 text-[12px] last:border-b-0 hover:bg-text-primary/[0.03] ${item.kind === 'folder' ? 'cursor-pointer' : ''
               } ${openActionMenuId === item.uiKey ? 'bg-primary/5' : ''}`}
             onClick={() => onOpenFolder(item)}
@@ -1131,23 +1134,6 @@ function ResourceList({
             </div>
             <div className="truncate text-text-secondary">{item.updatedAt}</div>
             <div className="truncate text-text-secondary">{item.location}</div>
-            <button
-              className={`ml-auto inline-flex h-7 w-7 items-center justify-center rounded text-text-secondary hover:bg-text-primary/5 hover:text-text-primary ${openActionMenuId === item.uiKey ? 'bg-primary/10 text-primary' : ''
-                } disabled:cursor-not-allowed disabled:text-text-secondary/35`}
-              disabled={item.uploading}
-              aria-expanded={openActionMenuId === item.uiKey}
-              aria-label={`${item.name} 更多操作`}
-              title="更多操作"
-              onClick={(event) => {
-                event.stopPropagation();
-                onToggleActionMenu(openActionMenuId === item.uiKey ? null : item.uiKey);
-              }}
-            >
-              <MoreHorizontal size={16} />
-            </button>
-            {openActionMenuId === item.uiKey ? (
-              <ResourceActionMenu item={item} onAction={onAction} align="right" />
-            ) : null}
             {item.uploading ? (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary/10">
                 <div
@@ -1157,6 +1143,7 @@ function ResourceList({
               </div>
             ) : null}
           </div>
+          </ResourceContextMenu>
         ))}
         {loading && items.length > 0 ? <ResourceLoadingOverlay /> : null}
       </div>
@@ -1168,7 +1155,7 @@ function ResourceList({
 
 function ResourceEmptyState({ categoryLabel }: { categoryLabel: string }) {
   return (
-    <div className="flex min-h-[120px] items-center justify-center rounded border border-dashed border-border-ide bg-bg-panel/70 px-4">
+    <div className="flex min-h-[120px] flex-1 items-center justify-center rounded border border-dashed border-border-ide bg-bg-panel/70 px-4">
       <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={`${categoryLabel}暂无资源`} />
     </div>
   );
@@ -1176,7 +1163,7 @@ function ResourceEmptyState({ categoryLabel }: { categoryLabel: string }) {
 
 function ResourceLoadingState() {
   return (
-    <div className="flex min-h-[120px] flex-col items-center justify-center rounded border border-dashed border-border-ide bg-bg-panel/70 text-[12px] text-text-secondary">
+    <div className="flex min-h-[120px] flex-1 flex-col items-center justify-center rounded border border-dashed border-border-ide bg-bg-panel/70 text-[12px] text-text-secondary">
       <RefreshCw size={18} className="mb-2 animate-spin" />
       <div>正在加载资源...</div>
     </div>
@@ -1268,6 +1255,7 @@ function ResourceCard({
   onOpenFolder: (item: ResourceItem) => void;
 }) {
   return (
+    <ResourceContextMenu item={item} open={menuOpen} onOpenChange={(open) => onToggleActionMenu(open ? item.uiKey : null)} onAction={onAction}>
     <div
       className={`group relative flex h-[64px] min-w-0 items-center gap-2 rounded border bg-bg-panel px-2.5 py-2 shadow-sm transition-colors hover:border-primary/30 ${item.kind === 'folder' ? 'cursor-pointer' : ''
         } ${menuOpen ? 'border-primary/50 ring-1 ring-primary/20' : 'border-border-ide'}`}
@@ -1278,13 +1266,11 @@ function ResourceCard({
         <div className="truncate text-[12px] font-semibold leading-4 text-text-primary">
           {item.name}
         </div>
-        <div className="mt-0.5 truncate text-[12px] leading-4 text-text-secondary">
-          {item.uploading
-            ? `上传中 ${item.uploadProgress ?? 0}%`
-            : item.kind === 'folder'
-              ? `${item.count ?? 0} 项`
-              : item.size}
-        </div>
+        {item.kind !== 'folder' && (
+          <div className="mt-0.5 truncate text-[12px] leading-4 text-text-secondary">
+            {item.uploading ? `上传中 ${item.uploadProgress ?? 0}%` : item.size}
+          </div>
+        )}
         {item.uploading ? (
           <div className="mt-1 h-1 overflow-hidden rounded-full bg-primary/10">
             <div
@@ -1298,63 +1284,54 @@ function ResourceCard({
           </div>
         )}
       </div>
-      <button
-        className={`absolute bottom-1.5 right-1.5 inline-flex h-5 w-5 items-center justify-center rounded transition-opacity hover:bg-text-primary/5 hover:text-text-primary group-hover:opacity-100 ${menuOpen ? 'bg-primary/10 text-primary opacity-100' : 'text-text-secondary opacity-0'
-          } disabled:cursor-not-allowed disabled:text-text-secondary/35`}
-        disabled={item.uploading}
-        aria-label={`${item.name} 更多操作`}
-        aria-expanded={menuOpen}
-        title="更多操作"
-        onClick={(event) => {
-          event.stopPropagation();
-          onToggleActionMenu(menuOpen ? null : item.uiKey);
-        }}
-      >
-        <MoreHorizontal size={14} />
-      </button>
-      {menuOpen ? <ResourceActionMenu item={item} onAction={onAction} align="right" /> : null}
+
     </div>
+    </ResourceContextMenu>
   );
 }
 
-function ResourceActionMenu({
-  item,
-  onAction,
-  align,
-}: {
+function ResourceContextMenu({ item, open, onOpenChange, onAction, children }: {
   item: ResourceItem;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   onAction: (item: ResourceItem, action: ResourceAction) => void;
-  align: 'right';
+  children: React.ReactElement;
 }) {
   return (
-    <div
-      className={`absolute ${align === 'right' ? 'right-1.5' : 'left-1.5'} top-7 z-50 w-[108px] rounded border border-border-ide bg-bg-panel py-1 text-[12px] shadow-lg`}
-      role="menu"
-      onClick={(event) => event.stopPropagation()}
+    <Dropdown
+      trigger={['contextMenu']}
+      disabled={item.uploading ?? false}
+      open={open}
+      onOpenChange={onOpenChange}
+      autoAdjustOverflow
+      getPopupContainer={() => document.body}
+      overlayStyle={{
+        maxHeight: 'calc(100vh - 16px)',
+        maxWidth: 'calc(100vw - 16px)',
+        overflowY: 'auto',
+        borderRadius: 8,
+        boxShadow: '0 8px 24px rgba(0, 0, 0, 0.2), 0 2px 6px rgba(0, 0, 0, 0.12)',
+      }}
+      menu={{
+        items: resourceActions.filter((action) => !action.visible || action.visible(item)).map((action) => {
+          const Icon = action.icon;
+          return {
+            key: action.id,
+            label: <span title={action.title}>{action.label}</span>,
+            icon: <Icon size={14} />,
+            disabled: action.disabled ?? false,
+            danger: action.tone === 'danger',
+            onClick: ({ domEvent }) => {
+              domEvent.stopPropagation();
+              onOpenChange(false);
+              onAction(item, action);
+            },
+          };
+        }),
+      }}
     >
-      {resourceActions.filter((action) => (action.visible ? action.visible(item) : true)).map((action) => {
-        const Icon = action.icon;
-        const danger = action.tone === 'danger';
-        return (
-          <button
-            key={action.id}
-            disabled={action.disabled}
-            title={action.title}
-            className={`flex h-7 w-full items-center gap-2 px-2 text-left transition-colors ${action.disabled
-                ? 'cursor-not-allowed text-text-secondary/45'
-                : danger
-                  ? 'text-red-500 hover:bg-red-500/10'
-                  : 'text-text-primary hover:bg-text-primary/5'
-              }`}
-            role="menuitem"
-            onClick={() => onAction(item, action)}
-          >
-            <Icon size={14} />
-            <span>{action.label}</span>
-          </button>
-        );
-      })}
-    </div>
+      {children}
+    </Dropdown>
   );
 }
 
@@ -1994,9 +1971,9 @@ function getUniqueResourceName(baseName: string, location: string, resources: Re
   return nextName;
 }
 
-function IconTextButton({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
+function IconTextButton({ icon: Icon, label, disabled = false }: { icon: LucideIcon; label: string; disabled?: boolean }) {
   return (
-    <button className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-2.5 text-[12px] text-text-primary hover:bg-text-primary/5">
+    <button disabled={disabled} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-2.5 text-[12px] text-text-primary hover:bg-text-primary/5 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-bg-panel">
       <Icon size={14} />
       <span className="hidden sm:inline">{label}</span>
     </button>
@@ -2019,7 +1996,7 @@ function ViewToggleButton({
       aria-label={label}
       title={label}
       onClick={onClick}
-      className={`inline-flex h-full w-9 items-center justify-center transition-colors ${active ? 'bg-primary text-white' : 'bg-bg-panel text-text-secondary hover:text-text-primary'
+      className={`inline-flex h-full w-[30px] items-center justify-center transition-colors ${active ? 'bg-primary text-white' : 'bg-bg-panel text-text-secondary hover:text-text-primary'
         }`}
     >
       <Icon size={14} />
