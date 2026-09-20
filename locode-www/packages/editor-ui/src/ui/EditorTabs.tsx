@@ -67,6 +67,7 @@ export interface EditorTabsProps {
   onActivateTab?: ((fileId: string) => void) | undefined;
   onCloseTab?: ((fileId: string) => void) | undefined;
   onCloseOtherTabs?: ((fileId: string) => void) | undefined;
+  onCloseRightTabs?: ((fileId: string) => void) | undefined;
   onCloseAllTabs?: (() => void) | undefined;
   onCloseSavedTabs?: (() => void) | undefined;
   onMoveTab?: ((fromIndex: number, toIndex: number) => void) | undefined;
@@ -242,6 +243,7 @@ export function EditorTabs({
   onActivateTab,
   onCloseTab,
   onCloseOtherTabs,
+  onCloseRightTabs,
   onCloseAllTabs,
   onCloseSavedTabs,
   onMoveTab,
@@ -438,6 +440,21 @@ export function EditorTabs({
               }}
             >
               {t('editorTabs.closeOthers')}
+            </button>
+            <button
+              type="button"
+              disabled={
+                !onCloseRightTabs ||
+                tabs.findIndex((tab) => tab.fileId === ctxMenu.fileId) < 0 ||
+                tabs[tabs.length - 1]?.fileId === ctxMenu.fileId
+              }
+              className="w-full px-3 py-1 text-left !text-[14px] text-text-primary hover:bg-hover-bg transition-colors leading-relaxed disabled:opacity-40 disabled:cursor-not-allowed"
+              onClick={() => {
+                onCloseRightTabs?.(ctxMenu.fileId);
+                setCtxMenu(null);
+              }}
+            >
+              {t('editorTabs.closeRight')}
             </button>
             <button
               type="button"

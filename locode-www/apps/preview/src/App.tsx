@@ -3285,6 +3285,7 @@ function PreviewShellAppContent({
         onActivateTab={workspaceState.handleActivateTab}
         onCloseTab={workspaceState.handleCloseTab}
         onCloseOtherTabs={workspaceState.handleCloseOtherTabs}
+        onCloseRightTabs={workspaceState.handleCloseRightTabs}
         onCloseAllTabs={workspaceState.handleCloseAllTabs}
         onCloseSavedTabs={workspaceState.handleCloseSavedTabs}
         onMoveTab={workspaceState.handleMoveTab}

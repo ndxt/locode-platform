@@ -473,6 +473,7 @@ export interface WorkspaceHostState {
   handleActivateTab: (fileId: string) => void;
   handleCloseTab: (fileId: string) => void;
   handleCloseOtherTabs: (fileId: string) => void;
+  handleCloseRightTabs: (fileId: string) => Promise<void>;
   handleCloseAllTabs: () => void;
   handleCloseSavedTabs: () => void;
   handleMoveTab: (fromIndex: number, toIndex: number) => void;
@@ -1502,6 +1503,20 @@ export function useWorkspaceHost({
     [confirmCloseIfNeeded, fileEditor.commands],
   );
 
+  const handleCloseRightTabs = useCallback(
+    async (fileId: string) => {
+      const tabs = tabManager.getTabs();
+      const index = tabs.findIndex((tab) => tab.fileId === fileId);
+      if (index < 0) return;
+      const fileIdsToClose = tabs.slice(index + 1).map((tab) => tab.fileId);
+      if (fileIdsToClose.length === 0 || !(await confirmCloseIfNeeded(fileIdsToClose))) return;
+      for (const closingFileId of fileIdsToClose.reverse()) {
+        await fileEditor.commands.execute('tab.close', { fileId: closingFileId });
+      }
+    },
+    [confirmCloseIfNeeded, fileEditor.commands, tabManager],
+  );
+
   const handleCloseOtherTabs = useCallback(
     async (fileId: string) => {
       const fileIdsToClose = tabManager
@@ -2227,6 +2242,7 @@ export function useWorkspaceHost({
     handleActivateTab,
     handleCloseTab,
     handleCloseOtherTabs,
+    handleCloseRightTabs,
     handleCloseAllTabs,
     handleCloseSavedTabs,
     handleMoveTab,
