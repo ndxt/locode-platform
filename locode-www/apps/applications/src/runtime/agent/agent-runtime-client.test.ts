@@ -7,6 +7,37 @@ import {
 } from './agent-runtime-client';
 
 describe('agent runtime client', () => {
+  it('parses navigation and revalidates only its reference and digest before opening', async () => {
+    const navigation = {
+      source: 'menu' as const,
+      id: 'menu1',
+      applicationId: 'app',
+      pageId: 'page1',
+      title: '申请',
+      params: {},
+      definitionDigest: 'a'.repeat(64),
+    };
+    const events = Array.from(
+      parseAgentRuntimeSse(
+        `event: tool_result\ndata: ${JSON.stringify({ success: true, result: { navigation } })}\n\n`,
+      ),
+    );
+    expect(events).toEqual([{ type: 'navigation', navigation }]);
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(navigation));
+    const client = createAgentRuntimeClient({ fetcher });
+    await expect(client.resolveNavigation('session1', navigation)).resolves.toEqual(navigation);
+    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
+      reference: { source: 'menu', id: 'menu1' },
+      definitionDigest: navigation.definitionDigest,
+    });
+    fetcher.mockResolvedValue(
+      new Response(JSON.stringify({ error: 'Application access denied.' }), { status: 403 }),
+    );
+    await expect(client.resolveNavigation('session1', navigation)).rejects.toMatchObject({
+      status: 403,
+    });
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
     window.history.pushState({}, '', '/');
@@ -62,7 +93,6 @@ describe('agent runtime client', () => {
           model: 'gpt-4o',
           knowledgeBaseId: 'kb-hr',
           knowledgeFileIds: ['leave-policy', 'expense-policy'],
-          toolSetId: 'oa-tools',
         });
         return jsonResponse({ sessionId: 'session-1' });
       }
@@ -97,7 +127,6 @@ describe('agent runtime client', () => {
       model: 'gpt-4o',
       knowledgeBaseId: 'kb-hr',
       knowledgeFileIds: ['leave-policy', 'expense-policy'],
-      toolSetId: 'oa-tools',
     });
     const attachment = await client.uploadAttachment(
       session.sessionId,

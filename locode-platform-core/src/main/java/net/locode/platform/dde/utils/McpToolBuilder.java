@@ -14,7 +14,7 @@ import java.util.LinkedHashMap;
  * 把 OptApiInfo 信息转换为 MCP Tool 描述（见 03-mcp-tools-spec.md）。
  * <p>
  * 两种粒度：
- * - summary：{name, title, description, annotations}，首轮意图匹配（省 token）
+ * - summary：{name, title, description, annotations, _meta}，轻量标识与首轮意图匹配
  * - full：{..., inputSchema, outputSchema, _meta}，命中后取参数定义
  * <p>
  * 数据来源（已授权列表/详情返回的 JSONObject，字段驼峰）：
@@ -40,7 +40,22 @@ public final class McpToolBuilder {
         if (annotations != null) {
             tool.put("annotations", annotations);
         }
+        tool.put("_meta", buildSummaryMeta(apiRow));
         return tool;
+    }
+
+    private static JSONObject buildSummaryMeta(JSONObject apiRow) {
+        JSONObject meta = new JSONObject(new LinkedHashMap<>());
+        for (String key : new String[]{"optApiId", "topUnit", "applicationId", "moduleId", "definitionDigest"}) {
+            meta.put(key, apiRow.getString(key));
+        }
+        JSONObject extProps = apiRow.getJSONObject("extProps");
+        JSONObject agent = extProps == null ? null : extProps.getJSONObject("x-agent");
+        JSONObject execution = agent == null ? null : agent.getJSONObject("execution");
+        String effect = execution == null ? null : execution.getString("effect");
+        meta.put("execution", JSONObject.of("effect",
+            "read".equals(effect) || "write".equals(effect) ? effect : "unknown"));
+        return meta;
     }
 
     /** 完整 MCP Tool（含 inputSchema + outputSchema + _meta） */

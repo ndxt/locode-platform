@@ -1,0 +1,150 @@
+package net.locode.platform.im.service.impl;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.UuidOpt;
+import com.centit.support.common.ObjectException;
+import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.im.dao.ImAgentConversationDao;
+import net.locode.platform.im.service.ImAgentConversationManager;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+import java.util.Set;
+
+@Service("imAgentConversationManager")
+@Transactional(isolation = Isolation.REPEATABLE_READ)
+public class ImAgentConversationManagerImpl implements ImAgentConversationManager {
+    @Autowired private ImAgentConversationDao conversationDao;
+    @Autowired private ApplicationInfoDao applicationInfoDao;
+
+    private static ObjectException error(int code, String key) {
+        return new ObjectException(code, I18nSupport.getMessage(key));
+    }
+
+    private ApplicationInfo scope(String app, String owner) {
+        if (app == null || owner == null) throw error(403, "im.agent.denied");
+        ApplicationInfo info = applicationInfoDao.getObjectById(app);
+        if (info == null) throw error(403, "im.agent.denied");
+        SecurityMetadata.assertTenantUser(info.getTopUnit(), owner);
+        return info;
+    }
+
+    private String scopeKey(String app, String tenant, String owner) {
+        return UUID.nameUUIDFromBytes(JSONArray.of(app, tenant, owner).toJSONString()
+            .getBytes(StandardCharsets.UTF_8)).toString().replace("-", "");
+    }
+
+    private JSONObject metadata(String id, String owner) {
+        JSONObject row = conversationDao.metadata(id, owner);
+        if (row == null) throw error(404, "im.agent.denied");
+        JSONObject meta = JSON.parseObject(row.getString("content"));
+        ApplicationInfo app = scope(meta.getString("applicationId"), owner);
+        if (!app.getTopUnit().equals(meta.getString("topUnit"))) throw error(403, "im.agent.denied");
+        return row;
+    }
+
+    @Override public JSONArray list(String applicationId, String owner) {
+        ApplicationInfo app = scope(applicationId, owner);
+        JSONArray result = new JSONArray();
+        for (Object item : conversationDao.list(scopeKey(applicationId, app.getTopUnit(), owner), owner)) {
+            JSONObject row = (JSONObject) item;
+            JSONObject meta = JSON.parseObject(row.getString("content"));
+            result.add(JSONObject.of("sessionId", row.getString("msgId"), "revision", meta.getString("revision"),
+                "title", meta.getString("title"), "profileId", meta.getString("profileId"), "updatedAt", row.get("sendTime")));
+        }
+        return result;
+    }
+
+    @Override public JSONObject get(String id, String owner) {
+        JSONObject row = metadata(id, owner);
+        JSONObject meta = JSON.parseObject(row.getString("content"));
+        String revision = meta.getString("revision");
+        List<JSONObject> parts = new ArrayList<>();
+        for (Object item : conversationDao.parts(id, owner)) parts.add((JSONObject) item);
+        parts.sort(Comparator.comparingInt(part -> JSON.parseObject(part.getString("extraParams")).getIntValue("index")));
+        if (parts.size() != meta.getIntValue("parts")) throw error(409, "im.agent.changed");
+        StringBuilder text = new StringBuilder();
+        for (int index = 0; index < parts.size(); index++) {
+            JSONObject extra = JSON.parseObject(parts.get(index).getString("extraParams"));
+            if (!revision.equals(extra.getString("revision")) || extra.getIntValue("index") != index)
+                throw error(409, "im.agent.changed");
+            text.append(parts.get(index).getString("content"));
+        }
+        return JSONObject.of("revision", revision, "state", JSON.parseObject(text.toString()));
+    }
+
+    @Override public JSONObject save(String id, String applicationId, String revision, JSONObject state, String owner) {
+        if (id == null || !id.matches("[a-zA-Z0-9_-]{1,32}") || state == null)
+            throw error(400, "im.agent.invalid");
+        ApplicationInfo app = scope(applicationId, owner);
+        JSONObject session = state.getJSONObject("session");
+        JSONArray messages = state.getJSONArray("messages");
+        if (session == null || messages == null || messages.size() > 200 || !id.equals(session.getString("id")))
+            throw error(400, "im.agent.invalid");
+        if (!Set.of("session", "messages").containsAll(state.keySet()) ||
+            !Set.of("id", "profileId", "applicationId", "topUnit", "userId", "title", "createdAt", "updatedAt",
+                "messageCount", "attachments", "capabilityMode", "policyDigest", "modelProvider", "model",
+                "knowledgeBaseId", "knowledgeFileIds", "turnLeaseUntil").containsAll(session.keySet())) throw error(400, "im.agent.invalid");
+        for (Object item : messages) {
+            if (!(item instanceof JSONObject message) || !Set.of("user", "assistant").contains(message.getString("role"))
+                || !(message.get("content") instanceof String)
+                || !Set.of("id", "role", "content", "createdAt", "navigation", "capabilityReferences").containsAll(message.keySet()))
+                throw error(400, "im.agent.invalid");
+        }
+        // Identity is always assigned by Java, never restored from a client snapshot.
+        session.put("userId", owner); session.put("applicationId", applicationId); session.put("topUnit", app.getTopUnit());
+        String text = state.toJSONString();
+        if (text.length() > 262144) throw error(413, "im.agent.limit");
+        JSONObject old = conversationDao.metadata(id, owner);
+        if ((old == null && revision != null) || (old != null && !JSON.parseObject(old.getString("content")).getString("revision").equals(revision)))
+            throw error(409, "im.agent.changed");
+        if (old != null) {
+            JSONObject meta = JSON.parseObject(metadata(id, owner).getString("content"));
+            if (!applicationId.equals(meta.getString("applicationId"))) throw error(403, "im.agent.denied");
+        } else if (conversationDao.list(scopeKey(applicationId, app.getTopUnit(), owner), owner).size() >= 100) {
+            throw error(429, "im.agent.limit");
+        }
+        List<String> chunks = split(text);
+        String next = UuidOpt.getUuidAsString32();
+        String title = session.getString("title");
+        JSONObject meta = JSONObject.of("revision", next, "applicationId", applicationId, "topUnit", app.getTopUnit(),
+            "profileId", session.getString("profileId"), "title", title == null ? "" : title.substring(0,
+                title.offsetByCodePoints(0, Math.min(title.codePointCount(0, title.length()), 100))), "parts", chunks.size());
+        if (meta.toJSONString().length() > 900) throw error(400, "im.agent.invalid");
+        if (old == null) conversationDao.insert(id, scopeKey(applicationId, app.getTopUnit(), owner), owner, "agent-session", meta.toJSONString(), null);
+        else if (conversationDao.replaceMetadata(id, owner, old.getString("content"), meta.toJSONString()) != 1)
+            throw error(409, "im.agent.changed");
+        conversationDao.clearParts(id, owner);
+        for (int index = 0; index < chunks.size(); index++) conversationDao.insertPart(id, owner, next, index, chunks.get(index));
+        return JSONObject.of("revision", next);
+    }
+
+    static List<String> split(String text) {
+        List<String> parts = new ArrayList<>();
+        for (int start = 0; start < text.length();) {
+            int end = Math.min(start + 900, text.length());
+            if (end < text.length() && Character.isHighSurrogate(text.charAt(end - 1))) end--;
+            parts.add(text.substring(start, end)); start = end;
+        }
+        return parts;
+    }
+
+    @Override public void delete(String id, String revision, String owner) {
+        JSONObject row = metadata(id, owner);
+        if (!JSON.parseObject(row.getString("content")).getString("revision").equals(revision)
+            || conversationDao.deleteMetadata(id, owner, row.getString("content")) != 1) throw error(409, "im.agent.changed");
+        conversationDao.clearParts(id, owner);
+    }
+}

@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
@@ -69,7 +70,8 @@ public class ApiMetaController extends BaseController {
             @RequestParam(defaultValue = "summary") String detail,
             @RequestParam(required = false) String cursor,
             @RequestParam(defaultValue = "50") int limit,
-            HttpServletRequest request) {
+            HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "private, no-store");
         String userCode = SessionDataUtils.assertGetSessionUserCode(request);
         JSONObject page = apiMetaDataService.listUserApis(topUnit, userCode,
             applicationId, moduleId, apiTag, taskType, keyword, cursor, limit);
@@ -93,7 +95,8 @@ public class ApiMetaController extends BaseController {
             @RequestParam(defaultValue = "full") String detail,
             @RequestParam(required = false) String topUnit,
             @RequestParam(required = false) String applicationId,
-            HttpServletRequest request) {
+            HttpServletRequest request, HttpServletResponse response) {
+        response.setHeader("Cache-Control", "private, no-store");
         String userCode = SessionDataUtils.assertGetSessionUserCode(request);
         // Preserve ID-only browser clients; token clients must supply their tenant explicitly.
         if (org.apache.commons.lang3.StringUtils.isBlank(topUnit)) {

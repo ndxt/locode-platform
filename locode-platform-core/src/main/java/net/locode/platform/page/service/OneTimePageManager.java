@@ -20,6 +20,13 @@ import java.util.Map;
 public interface OneTimePageManager {
 
     /**
+     * 删除本人生成的一次性页面；不删除关联消息，也不撤销页面已提交的业务。
+     * @param pageId 页面ID
+     * @param currentUser 当前登录用户 userCode
+     */
+    void deleteOneTimePage(String pageId, String currentUser);
+
+    /**
      * 新建一次性页面（保存前端 agent 生成的 PageSchema）
      * <p>
      * creator 强制取自当前登录用户，忽略前端传入值。relEntityId 若为空则默认取 currentUser。

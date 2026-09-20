@@ -56,7 +56,6 @@ exports[`contract-keys snapshot > AgentBubble keys snapshot 1`] = `
     "showSources",
     "submitType",
     "title",
-    "toolSetId",
     "uploadDescription",
     "uploadTitle",
     "userBubbleVariant",
