@@ -49,7 +49,38 @@
 }
 
 .project-stats__kpi-card--wide {
-  grid-column: span 2;
+  grid-column: 1 / -1;
+}
+
+.project-stats .project-stats__kpi-card--artifact {
+  position: relative;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--artifact-color) 10%, var(--color-bg-panel, #fff));
+  border-color: color-mix(in srgb, var(--artifact-color) 25%, var(--color-border-ide, #e2e8f0));
+}
+
+.project-stats__kpi-content {
+  position: relative;
+  z-index: 1;
+}
+
+.project-stats__kpi-watermark {
+  position: absolute;
+  right: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--artifact-color);
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.project-stats__kpi-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 18px;
+  color: var(--color-text-secondary, #64748b);
 }
 
 .project-stats__kpi-skeleton,
@@ -61,7 +92,7 @@
   margin-left: 6px;
   padding: 0 6px;
   border-radius: 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
   opacity: 0.75;
   background: color-mix(in srgb, currentColor 10%, transparent);
@@ -97,9 +128,16 @@
   gap: 12px;
 }
 
-.project-stats__grid--runtime,
 .project-stats__grid--issues {
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.project-stats__grid--runtime {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.project-stats__grid--runtime .project-stats__chart-card--wide {
+  grid-column: 1 / -1;
 }
 
 .project-stats__chart-card--wide {
@@ -110,6 +148,18 @@
   margin-bottom: 6px;
   font-size: 11px;
   opacity: 0.55;
+}
+
+.project-stats__chart-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.project-stats__chart-title > svg {
+  flex-shrink: 0;
+  color: var(--color-primary, #2563eb);
 }
 
 .project-stats__chart-spin {
@@ -128,6 +178,12 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px 8px;
+}
+
+.project-stats__task-status-list {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
 }
 
 /* 测试用例分段条（部分与整体） */
@@ -258,7 +314,14 @@
 }
 
 .project-stats-sidebar__metric-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
   font-size: 12px;
+}
+
+.project-stats-sidebar__metric-label > span {
   opacity: 0.65;
 }
 
@@ -278,7 +341,7 @@
   opacity: 0.55;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 700px) {
   .project-stats__kpi-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

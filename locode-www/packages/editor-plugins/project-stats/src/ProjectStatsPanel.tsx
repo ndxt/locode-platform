@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Button, Skeleton } from 'antd';
-import { BarChart3, LayoutDashboard } from 'lucide-react';
+import { BarChart3, ClipboardList, File, LayoutDashboard } from 'lucide-react';
 import { getPluginCommandAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
+import { getFileColor, getFileIcon } from '@shenbi/editor-plugin-files';
 import { PROJECT_STATS_OVERVIEW_VIEW_ID } from './constants';
 import { useProjectStatsStore, type ProjectStatsStore } from './stats-store';
 import { formatBytes, formatCount } from './stats-format';
@@ -9,6 +10,28 @@ import { formatBytes, formatCount } from './stats-format';
 export interface ProjectStatsPanelProps {
   context: SidebarTabRenderContext;
   store: ProjectStatsStore;
+}
+
+function MetricLabel({
+  type,
+  children,
+}: {
+  type: 'api' | 'page' | 'flow' | 'file' | 'task';
+  children: React.ReactNode;
+}) {
+  const Icon = type === 'file' ? File : type === 'task' ? ClipboardList : getFileIcon(type);
+  const color =
+    type === 'file'
+      ? '#eab308'
+      : type === 'task'
+        ? 'var(--color-primary, #2563eb)'
+        : getFileColor(type);
+  return (
+    <span className="project-stats-sidebar__metric-label">
+      <Icon size={16} aria-hidden="true" style={{ color, flexShrink: 0 }} />
+      <span>{children}</span>
+    </span>
+  );
 }
 
 export function ProjectStatsPanel({ context, store }: ProjectStatsPanelProps): React.ReactElement {
@@ -79,7 +102,7 @@ export function ProjectStatsPanel({ context, store }: ProjectStatsPanelProps): R
         ) : (
           <>
             <div className="project-stats-sidebar__metric">
-              <span className="project-stats-sidebar__metric-label">接口</span>
+              <MetricLabel type="api">接口</MetricLabel>
               <span className="project-stats-sidebar__metric-value">
                 {formatCount(summary?.apiCount)}
                 {snapshot.drafts.apiDrafts ? (
@@ -90,7 +113,7 @@ export function ProjectStatsPanel({ context, store }: ProjectStatsPanelProps): R
               </span>
             </div>
             <div className="project-stats-sidebar__metric">
-              <span className="project-stats-sidebar__metric-label">页面</span>
+              <MetricLabel type="page">页面</MetricLabel>
               <span className="project-stats-sidebar__metric-value">
                 {formatCount(summary?.pageCount)}
                 {snapshot.drafts.pageDrafts ? (
@@ -101,13 +124,13 @@ export function ProjectStatsPanel({ context, store }: ProjectStatsPanelProps): R
               </span>
             </div>
             <div className="project-stats-sidebar__metric">
-              <span className="project-stats-sidebar__metric-label">流程</span>
+              <MetricLabel type="flow">流程</MetricLabel>
               <span className="project-stats-sidebar__metric-value">
                 {formatCount(summary?.flowCount)}
               </span>
             </div>
             <div className="project-stats-sidebar__metric">
-              <span className="project-stats-sidebar__metric-label">文件</span>
+              <MetricLabel type="file">文件</MetricLabel>
               <span className="project-stats-sidebar__metric-value">
                 {formatCount(snapshot.files?.fileCount)}
                 <em className="project-stats-sidebar__metric-sub">
@@ -116,7 +139,7 @@ export function ProjectStatsPanel({ context, store }: ProjectStatsPanelProps): R
               </span>
             </div>
             <div className="project-stats-sidebar__metric">
-              <span className="project-stats-sidebar__metric-label">开放任务</span>
+              <MetricLabel type="task">开放任务</MetricLabel>
               <span className="project-stats-sidebar__metric-value">
                 {formatCount(snapshot.issues?.totals.openCount)}
               </span>
