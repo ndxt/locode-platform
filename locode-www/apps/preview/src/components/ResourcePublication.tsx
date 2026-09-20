@@ -79,11 +79,10 @@ export function ResourcePublicationBadge({
         {showPublishedIcon ? (
           <svg width="14" height="14" viewBox="0 0 14 14" role="img" aria-label="已发布">
             <title>已发布</title>
-            <rect width="14" height="14" rx="3" fill="currentColor" />
             <path
               d="m3.2 7 2.4 2.4 5.2-5"
               fill="none"
-              stroke="white"
+              stroke="currentColor"
               strokeWidth="1.7"
               strokeLinecap="round"
               strokeLinejoin="round"

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { isFileTabState, type FileType, type TabState } from '@shenbi/editor-core';
 import type { ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
+import { getFileColor } from '@shenbi/editor-plugin-files';
 import { FloatingTooltip } from './FloatingTooltip';
 import { useTranslation } from '@shenbi/i18n';
 
@@ -87,6 +88,7 @@ interface TabContextMenu {
 function TabItem({
   label,
   icon: Icon,
+  iconColor,
   active = false,
   isDirty = false,
   isPreview = false,
@@ -109,6 +111,7 @@ function TabItem({
 }: {
   label: string;
   icon: TabIconComponent;
+  iconColor?: string | undefined;
   active?: boolean;
   isDirty?: boolean;
   isPreview?: boolean;
@@ -166,7 +169,12 @@ function TabItem({
           {dropSide === 'right' && (
             <div className="absolute right-0 top-1 bottom-1 w-[2px] bg-primary z-10" />
           )}
-          <Icon size={14} className={active ? 'text-primary' : 'text-text-secondary'} />
+          <span
+            className={`inline-flex shrink-0 ${iconColor ? '' : active ? 'text-primary' : 'text-text-secondary'}`}
+            style={{ color: iconColor }}
+          >
+            <Icon size={16} />
+          </span>
           <span className={`text-[12px] truncate flex-1 ${isDirty || isPreview ? 'italic' : ''}`}>
             {label}
           </span>
@@ -368,6 +376,7 @@ export function EditorTabs({
                 key={tab.fileId}
                 label={tab.fileName}
                 icon={Icon}
+                iconColor={isFileTabState(tab) ? getFileColor(tab.fileType) : undefined}
                 active={tab.fileId === activeTabId}
                 isDirty={tab.isDirty}
                 isPreview={tab.isPreview === true}
@@ -464,7 +473,7 @@ export function EditorTabs({
   }
   return (
     <div className="h-9 bg-bg-panel border-b border-border-ide flex items-center shrink-0 overflow-x-auto scrollbar-hide">
-      <TabItem label={displayLabel} icon={FileCode} active t={t} />
+      <TabItem label={displayLabel} icon={FileCode} iconColor={getFileColor('page')} active t={t} />
     </div>
   );
 }

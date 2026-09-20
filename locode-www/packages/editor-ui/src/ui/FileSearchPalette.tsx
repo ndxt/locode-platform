@@ -258,7 +258,7 @@ export function FileSearchPalette({ tree, open, onClose, onOpenFile }: FileSearc
             >
               {activeFilterEntry ? (
                 <activeFilterEntry.icon
-                  size={13}
+                  size={16}
                   style={{ color: activeFilterEntry.color, flexShrink: 0 }}
                 />
               ) : null}
@@ -297,7 +297,7 @@ export function FileSearchPalette({ tree, open, onClose, onOpenFile }: FileSearc
                         <Check size={13} className="text-primary" />
                       ) : null}
                     </span>
-                    <entry.icon size={13} style={{ color: entry.color, flexShrink: 0 }} />
+                    <entry.icon size={16} style={{ color: entry.color, flexShrink: 0 }} />
                     <span>{tFiles(entry.labelKey, entry.labelZh)}</span>
                   </button>
                 ))}
@@ -328,7 +328,7 @@ export function FileSearchPalette({ tree, open, onClose, onOpenFile }: FileSearc
                   role="option"
                   aria-selected={selectedFileId === node.id}
                   title={node.path || node.name}
-                  className={`flex w-full items-center gap-2 px-3 py-2 text-left ${
+                  className={`flex w-full items-center gap-2 px-3 py-1 text-left ${
                     selectedFileId === node.id ? 'bg-bg-activity-bar' : 'hover:bg-bg-activity-bar'
                   }`}
                   onMouseEnter={() => setSelectedFileId(node.id)}
@@ -339,7 +339,7 @@ export function FileSearchPalette({ tree, open, onClose, onOpenFile }: FileSearc
                   }}
                 >
                   <FileIcon
-                    size={14}
+                    size={16}
                     style={{ color: getFileColor(node.fileType, node.docType), flexShrink: 0 }}
                   />
                   <span className="min-w-0 truncate text-sm text-text-primary">{node.name}</span>
