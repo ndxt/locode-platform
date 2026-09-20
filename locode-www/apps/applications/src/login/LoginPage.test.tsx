@@ -165,6 +165,61 @@ describe('LoginPage', () => {
     });
   });
 
+  it('renames the directory login mode with the configured label', () => {
+    renderLoginPage({
+      ldapDirectories: [{ directoryId: 'dir-enterprise', directoryName: '企业目录' }],
+      directoryMode: { label: '企业登录', initialMode: 'ldap' },
+    });
+
+    expect(screen.getByRole('radio', { name: '企业登录' })).toBeChecked();
+    expect(screen.queryByRole('radio', { name: '活动目录' })).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: '企业登录' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: '活动目录' })).not.toBeInTheDocument();
+  });
+
+  it('uses the configured label in directory validation messages', async () => {
+    const { onLogin } = renderLoginPage({
+      ldapDirectories: [
+        { directoryId: 'dir-one', directoryName: '目录一' },
+        { directoryId: 'dir-two', directoryName: '目录二' },
+      ],
+      directoryMode: { label: '企业登录', initialMode: 'ldap' },
+    });
+
+    fillCredentials();
+    fireEvent.click(screen.getByRole('button', { name: /登\s*录/ }));
+
+    expect(
+      await screen.findByText('请选择企业登录', {
+        selector: '.ant-form-item-explain-error',
+      }),
+    ).toBeInTheDocument();
+    expect(onLogin).not.toHaveBeenCalled();
+  });
+
+  it('hides the whole mode switch and corrects a cached ldap preference when hidden', async () => {
+    window.localStorage.setItem('locode2_store', JSON.stringify({ loginMode: 'ldap' }));
+
+    renderLoginPage({ directoryMode: { hidden: true } });
+
+    expect(screen.queryByRole('radio', { name: '普通账号' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: '活动目录' })).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('账号')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem('locode2_store') ?? '{}')).toEqual({
+        loginMode: 'password',
+      });
+    });
+  });
+
+  it('prefers the provided initial mode over the configured default', () => {
+    vi.stubEnv('VITE_APPLICATIONS_DEFAULT_LOGIN_MODE', 'password');
+
+    renderLoginPage({ directoryMode: { initialMode: 'ldap' } });
+
+    expect(screen.getByRole('radio', { name: '活动目录' })).toBeChecked();
+  });
+
   it('keeps the shared captcha URL alive when initial and manual refresh share one request', async () => {
     let resolveCaptcha: ((url: string) => void) | undefined;
     const captchaPromise = new Promise<string>((resolve) => {

@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   gatewayExecutor: vi.fn(),
   gatewayDownloader: vi.fn(),
   authStatus: 'authenticated' as 'checking' | 'authenticated' | 'unauthenticated',
+  authLdapDirectories: [] as Array<{ directoryId: string; directoryName: string }>,
   useLocodeAuth: vi.fn((_context: unknown, options?: { enabled?: boolean }) => ({
     state: {
       status: options?.enabled === false ? 'checking' : mocks.authStatus,
@@ -39,17 +40,17 @@ const mocks = vi.hoisted(() => ({
     logout: vi.fn(),
     loadCaptcha: vi.fn(async () => 'captcha-url'),
     loadLdapDirectories: vi.fn(),
-    ldapDirectories: [],
+    ldapDirectories: mocks.authLdapDirectories,
   })),
 }));
 
-vi.mock('../../locode-shell/src/locode/auth', () => ({
-  resolveLocodeUserAvatarUrl: (user?: { avatarUrl?: string }) =>
-    user?.avatarUrl
-      ? `/locode2/api/file/download/preview/${encodeURIComponent(user.avatarUrl)}`
-      : undefined,
-  useLocodeAuth: mocks.useLocodeAuth,
-}));
+vi.mock('../../locode-shell/src/locode/auth', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../locode-shell/src/locode/auth')>();
+  return {
+    ...actual,
+    useLocodeAuth: mocks.useLocodeAuth,
+  };
+});
 
 vi.mock('../../locode-shell/src/locode/runtime-api', () => ({
   loadLocodeRuntimePageDraftDetail: mocks.loadLocodeRuntimePageDraftDetail,
@@ -237,6 +238,7 @@ describe('applications App', () => {
     vi.clearAllMocks();
     window.localStorage.clear();
     mocks.authStatus = 'authenticated';
+    mocks.authLdapDirectories = [];
     document.title = 'Locode Applications Runtime';
     Object.defineProperty(window, 'ResizeObserver', {
       writable: true,
@@ -1859,6 +1861,94 @@ describe('applications App', () => {
     expect(await screen.findByRole('heading', { name: '考勤管理系统' })).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('考勤管理系统'));
     expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
+  });
+
+  it('loads tenant login directories and renames the directory mode to enterprise login', async () => {
+    mocks.authStatus = 'unauthenticated';
+    mocks.authLdapDirectories = [{ directoryId: 'global-dir', directoryName: '全局目录' }];
+    window.history.replaceState(null, '', '/applications/?applicationId=app-login');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-login',
+      appName: '考勤管理系统',
+      topUnit: 'tenant-a',
+      appSetUp: { pageCode: 'entry-page' },
+      raw: {},
+    });
+    mocks.locodeRequest.mockImplementation(async (path: string) => {
+      if (path === '/sys/user-directory/list/tenant-a') {
+        return [
+          {
+            directoryId: 'dir-enterprise',
+            directoryName: '企业目录一',
+            directoryType: 'LDAP',
+            canLogin: true,
+          },
+        ];
+      }
+      return [];
+    });
+
+    renderApp();
+
+    expect(await screen.findByRole('radio', { name: '企业登录' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: '普通账号' })).not.toBeChecked();
+    expect(screen.queryByRole('radio', { name: '活动目录' })).not.toBeInTheDocument();
+    expect(await screen.findByText('企业目录一')).toBeInTheDocument();
+    expect(screen.queryByText('全局目录')).not.toBeInTheDocument();
+    expect(mocks.locodeRequest).toHaveBeenCalledWith('/sys/user-directory/list/tenant-a', {
+      query: { canLogin: 'true' },
+    });
+  });
+
+  it('hides the directory login mode when the tenant has no login directories', async () => {
+    mocks.authStatus = 'unauthenticated';
+    window.history.replaceState(null, '', '/applications/?applicationId=app-login');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-login',
+      appName: '考勤管理系统',
+      topUnit: 'tenant-a',
+      appSetUp: { pageCode: 'entry-page' },
+      raw: {},
+    });
+    mocks.locodeRequest.mockImplementation(async (path: string) => {
+      if (path === '/sys/user-directory/list/tenant-a') {
+        return [];
+      }
+      return [];
+    });
+
+    renderApp();
+
+    expect(await screen.findByRole('heading', { name: '考勤管理系统' })).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: '普通账号' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: '活动目录' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: '企业登录' })).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText('账号')).toBeInTheDocument();
+    expect(mocks.locodeRequest).toHaveBeenCalledWith('/sys/user-directory/list/tenant-a', {
+      query: { canLogin: 'true' },
+    });
+  });
+
+  it('keeps the global directory login mode when the application has no topUnit', async () => {
+    mocks.authStatus = 'unauthenticated';
+    mocks.authLdapDirectories = [{ directoryId: 'global-dir', directoryName: '全局目录' }];
+    window.history.replaceState(null, '', '/applications/?applicationId=app-login');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-login',
+      appName: '考勤管理系统',
+      appSetUp: { pageCode: 'entry-page' },
+      raw: {},
+    });
+
+    renderApp();
+
+    expect(await screen.findByRole('radio', { name: '活动目录' })).toBeChecked();
+    expect(screen.queryByRole('radio', { name: '企业登录' })).not.toBeInTheDocument();
+    expect(
+      mocks.locodeRequest.mock.calls.some(([path]) =>
+        String(path).includes('/sys/user-directory/list/'),
+      ),
+    ).toBe(false);
   });
 
   it('shows an error when applicationId entry has no configured pageCode', async () => {

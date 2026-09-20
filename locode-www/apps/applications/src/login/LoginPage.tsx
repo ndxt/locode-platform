@@ -22,12 +22,23 @@ export interface LoginDirectoryOption {
   directoryName: string;
 }
 
+export interface LoginDirectoryModeConfig {
+  /** 目录登录模式显示名称（单选项、下拉、校验提示），默认"活动目录" */
+  label?: string;
+  /** 隐藏整个登录方式切换（如租户无可登录目录时，只剩普通账号密码表单） */
+  hidden?: boolean;
+  /** 初始选中的登录模式，覆盖 localStorage 缓存与环境变量默认值 */
+  initialMode?: LoginMode;
+}
+
 export interface LoginPageProps {
   appName?: string | undefined;
   loadCaptcha: () => Promise<string>;
   onLogin: (values: LoginFormValues) => Promise<void>;
   ldapDirectories?: readonly LoginDirectoryOption[];
   ldapDirectoriesLoading?: boolean;
+  /** 目录登录模式的展示与可用性配置（企业登录场景）；缺省时保持"活动目录"默认行为 */
+  directoryMode?: LoginDirectoryModeConfig | undefined;
 }
 
 type LoginFields = Omit<LoginFormValues, 'mode'>;
@@ -102,9 +113,17 @@ export function LoginPage({
   onLogin,
   ldapDirectories = EMPTY_LDAP_DIRECTORIES,
   ldapDirectoriesLoading = false,
+  directoryMode,
 }: LoginPageProps) {
   const [form] = Form.useForm<LoginFields>();
-  const [mode, setMode] = useState<LoginMode>(() => readLoginMode());
+  const directoryLabel = directoryMode?.label ?? '活动目录';
+  const directoryModeHidden = directoryMode?.hidden ?? false;
+  const [mode, setMode] = useState<LoginMode>(() => {
+    if (directoryModeHidden) {
+      return 'password';
+    }
+    return directoryMode?.initialMode ?? readLoginMode();
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [captchaUrl, setCaptchaUrl] = useState<string | null>(null);
@@ -135,6 +154,12 @@ export function LoginPage({
     writeLoginMode(mode);
     setError(null);
   }, [mode]);
+
+  useEffect(() => {
+    if (directoryModeHidden && mode === 'ldap') {
+      setMode('password');
+    }
+  }, [directoryModeHidden, mode]);
 
   useEffect(() => {
     if (mode !== 'ldap') {
@@ -225,30 +250,39 @@ export function LoginPage({
             size="large"
             onFinish={handleFinish}
           >
-            <div className="login-mode-switch">
-              <Radio.Group
-                buttonStyle="solid"
-                optionType="button"
-                options={[
-                  { label: '普通账号', value: 'password' },
-                  { label: '活动目录', value: 'ldap' },
-                ]}
-                value={mode}
-                onChange={handleModeChange}
-              />
-            </div>
+            {directoryModeHidden ? null : (
+              <div className="login-mode-switch">
+                <Radio.Group
+                  buttonStyle="solid"
+                  optionType="button"
+                  options={[
+                    { label: '普通账号', value: 'password' },
+                    { label: directoryLabel, value: 'ldap' },
+                  ]}
+                  value={mode}
+                  onChange={handleModeChange}
+                />
+              </div>
+            )}
 
             {mode === 'ldap' ? (
-              <Form.Item name="directoryId" rules={[{ required: true, message: '请选择活动目录' }]}>
+              <Form.Item
+                name="directoryId"
+                rules={[{ required: true, message: `请选择${directoryLabel}` }]}
+              >
                 <Select
-                  aria-label="活动目录"
+                  aria-label={directoryLabel}
                   disabled={ldapDirectoriesLoading || ldapDirectories.length === 0}
                   loading={ldapDirectoriesLoading}
                   options={ldapDirectories.map((item) => ({
                     label: item.directoryName,
                     value: item.directoryId,
                   }))}
-                  placeholder={ldapDirectoriesLoading ? '正在加载活动目录...' : '请选择活动目录'}
+                  placeholder={
+                    ldapDirectoriesLoading
+                      ? `正在加载${directoryLabel}...`
+                      : `请选择${directoryLabel}`
+                  }
                 />
               </Form.Item>
             ) : null}
