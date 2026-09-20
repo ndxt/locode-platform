@@ -4,7 +4,7 @@ Shared React presentation components used by the preview and application runtime
 
 ## AgentChatView
 
-`AgentChatView` owns the chat layout, responsive current-conversation sidebar, file
+`AgentChatView` owns the chat layout, responsive conversation sidebar, file
 selection/drop/paste controls, attachment cards and composer. The host owns messages,
 attachments, session creation and network requests. Preview hosts only simulate
 messages and attachments; the shared component never contacts an API. The
@@ -17,7 +17,9 @@ groups include layout, attachments, sidebar, messages and input. `attachmentDisp
 defaults to `compact`; use `dropzone` for a permanent 80px upload area. Upload options
 only apply while `allowUpload` is enabled. Hidden setter values are retained.
 
-The sidebar currently represents the current conversation only. Below 600px it
+Hosts can supply conversation items and callbacks for selection, creation and deletion.
+Persistence and authorization remain host responsibilities; without those props the
+sidebar represents only the current conversation. Below 600px it
 opens as a panel-local drawer; wider panels respect the collapse settings. Disabling
 the title does not remove close/sidebar controls. Input rows are clamped to 1–12,
 sidebar width to 120–360px, requested panel width to 1–3840px and height to 240–2160px before

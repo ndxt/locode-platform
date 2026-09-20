@@ -23,7 +23,7 @@
 
 `listUserTools` 与 `getUserTool` 就是为 opt agent 取得当前用户授权 API 及 MCP 描述的现有入口。P0 已验证租户/应用绑定、列表与详情一致鉴权、发布/停用过滤、有界分页、输入/输出 Schema、显式 effect 与定义摘要。P1 直接复用，不重新建设工具目录维护服务；不足的响应契约可按需调整。
 
-应用运行时显式传 `topUnit/applicationId`，身份取服务端登录上下文。summary 检索后按需取 full，浏览器仅缓存派生视图。现有响应尚无 Cache-Control/ETag，也没有已核实的统一权限版本；P1 先正确重读分页目录，再补缓存传输契约。后续章节保留描述规范及扩展设计，不能把其中所有候选扩展视为已实现或必须整体重写。
+应用运行时显式传 `topUnit/applicationId`，身份取服务端登录上下文。summary 检索后按需取 full，浏览器仅缓存派生视图。2026-09-20 源码已为 MCP 列表/详情补 `Cache-Control: private, no-store`；尚无 ETag 或已核实的统一权限版本，仍需重读授权分页目录。后续章节保留描述规范及扩展设计，不能把其中所有候选扩展视为已实现或必须整体重写。
 
 后台访问控制以现有设计为准；必要变更先提出冲突，由用户修改。公开页面定义继续匿名可读、一次性页面要求登录，与 MCP API 授权目录分别按各自职责运行。
 
@@ -69,7 +69,7 @@
 }
 ```
 
-当前 summary 粒度只保留 `name / title / description / annotations`，不含 `inputSchema / outputSchema`。P1 浏览器目录需要完整稳定的 optApiId 与归属，计划在该摘要上补轻量 `_meta`（optApiId、applicationId、moduleId、effect、definitionDigest 等实际可提供字段）；不从工具名短后缀或 description 反解析 ID，不伪造权限版本。此响应扩展不改变现有授权规则。
+summary 保留 `name / title / description / annotations`，另含轻量 `_meta`：`optApiId/topUnit/applicationId/moduleId/definitionDigest/execution.effect`。它不包含 inputSchema/outputSchema、inputBindings 或执行 URL；完整契约按需读取 full。effect 只采用资源明确声明的 read/write，其余为 unknown，不按 GET 推定只读。不从工具名短后缀或 description 反解析 ID，不伪造权限版本。此响应扩展不改变现有授权规则。
 
 ---
 
@@ -432,3 +432,9 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
 | 按需扩展 | 外部 MCP tools/call 传输、可靠版本驱动的 diff；不是应用助手 P1 的前置条件 |
 
 阶段任务及验收统一维护在[执行计划](../../../im/process/optAgent/execution-plan.md)，避免在此保留第二套过期的重写清单。
+
+### 助手执行版本绑定（P1）
+
+助手通过 `/dde/run` 执行只读工具时携带 `X-Locode-Assistant-Definition: <definitionDigest>`。该可选头不是授权凭证：原有权限校验照常执行。Java 对接口定义建立私有副本，比较摘要并要求 `extProps.x-agent.execution.effect=read`、同步及正式运行；校验后执行该副本。摘要变化或不满足条件时，在业务执行前拒绝。不携带该头的既有调用不改变行为。
+
+摘要算法版本为 2，统一 JDBC T/F 与 Java Boolean，以及缓存周期缺省值的序列化表示；旧摘要必须通过授权 MCP 入口刷新，不手工维护。此机制绑定当前 API 的契约与执行定义，不承诺锁定子 API、数据源、表结构或配置等传递依赖。
