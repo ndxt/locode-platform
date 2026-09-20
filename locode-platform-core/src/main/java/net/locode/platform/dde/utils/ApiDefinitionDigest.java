@@ -17,12 +17,20 @@ public final class ApiDefinitionDigest {
 
     public static String compute(JSONObject row) {
         Map<String, Object> definition = new TreeMap<>();
-        definition.put("digestVersion", 1);
+        definition.put("digestVersion", 2);
         for (String field : new String[]{"optApiId", "topUnit", "applicationId", "moduleId", "optName",
             "optDesc", "routeUrl", "taskType", "extProps", "dataOptDescJson", "schemaProps",
             "exitWhenError", "bufferFreshPeriod", "bufferFreshPeriodType", "asyncRun",
             "requestBodyType", "fallBackLevel", "fakeData"}) {
             Object value = row.get(field);
+            // JDBC JSON rows may expose T/F while entity getters expose Boolean.
+            if (field.equals("asyncRun") || field.equals("exitWhenError")) {
+                if (value != null) value = Boolean.TRUE.equals(value) || "T".equalsIgnoreCase(value.toString())
+                    || "true".equalsIgnoreCase(value.toString()) || "1".equals(value.toString());
+                else if (field.equals("asyncRun")) value = false;
+            }
+            if (value == null && field.equals("bufferFreshPeriod")) value = 0;
+            if (value == null && field.equals("bufferFreshPeriodType")) value = -1;
             if (value instanceof String text && (field.equals("extProps") || field.equals("dataOptDescJson")
                 || field.equals("schemaProps"))) value = JSON.parse(text);
             definition.put(field, canonical(value));

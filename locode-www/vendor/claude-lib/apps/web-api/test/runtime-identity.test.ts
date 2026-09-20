@@ -23,7 +23,7 @@ test('Java identity owns sessions; spoofing and revoked credentials cannot read 
   let calls = 0;
   const app = createRuntimeAgentRouter({ streamModel,
     authorizeScope: async ({ applicationId }) => ({ applicationId: applicationId || 'app-a', topUnit: 'tenant-a',
-      policy: parseRuntimePolicy({ schemaVersion: 1, enabled: true, allowedApiIds: [] }) }),
+      policy: parseRuntimePolicy({ schemaVersion: 2, enabled: true, executionMode: 'read-only' }) }),
     authenticate: createLocodeIdentityVerifier({
     baseUrl: () => 'https://locode.invalid/apis/',
     fetch: async (url, init) => {

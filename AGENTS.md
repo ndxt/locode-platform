@@ -4,6 +4,23 @@ Guidance for AI coding agents operating in this repository.
 
 ## Build / Lint / Test Commands
 
+### Required restart workflow after pulling or syncing code
+
+Every restart after a Git pull, sync, or branch switch must include both backend rebuilding
+and frontend dependency installation, even when dependency manifests appear unchanged:
+
+1. Verify and stop the existing backend before packaging on Windows to release the JAR.
+2. From the repository root, rebuild and install core and its reactor dependencies:
+   `mvn -pl locode-platform-core -am install '-DskipTests' '-Dmaven.jar.forceCreation=true' -B`.
+3. Repackage the backend against the newly installed core:
+   `mvn -f locode-background-apis/pom.xml package '-DskipTests' '-Dmaven.jar.forceCreation=true' -B`.
+4. In `locode-www`, run `pnpm install --frozen-lockfile` to restore workspace dependency links
+   in local `node_modules`. Do not skip this because the lockfile did not change.
+5. Start services only after the relevant build/install commands succeed. Verify backend login,
+   frontend API proxies, and affected frontend modules; a homepage HTTP 200 alone is insufficient.
+
+These package commands skip test execution and are not evidence that tests passed.
+
 ### Backend (Java 17, Maven, Spring Boot 3.5)
 
 ```bash

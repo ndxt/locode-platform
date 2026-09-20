@@ -1,0 +1,94 @@
+package net.locode.platform.im.service.impl;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.common.ObjectException;
+import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.im.dao.ImAgentConversationDao;
+import org.junit.jupiter.api.Assertions;
+import org.junit.jupiter.api.Test;
+import org.mockito.Mockito;
+import org.mockito.MockedStatic;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.HashMap;
+import java.util.Map;
+
+class ImAgentConversationManagerImplTest {
+    private final ImAgentConversationDao dao = Mockito.mock(ImAgentConversationDao.class);
+    private final ApplicationInfoDao apps = Mockito.mock(ApplicationInfoDao.class);
+    private final ImAgentConversationManagerImpl manager = new ImAgentConversationManagerImpl();
+    private final Map<String, JSONObject> records = new HashMap<>();
+    private final JSONArray parts = new JSONArray();
+
+    ImAgentConversationManagerImplTest() {
+        ReflectionTestUtils.setField(manager, "conversationDao", dao);
+        ReflectionTestUtils.setField(manager, "applicationInfoDao", apps);
+        ApplicationInfo app = new ApplicationInfo(); app.setApplicationId("app"); app.setTopUnit("tenant");
+        Mockito.when(apps.getObjectById("app")).thenReturn(app);
+        Mockito.when(dao.metadata(Mockito.anyString(), Mockito.anyString())).thenAnswer(call -> records.get(call.getArgument(0) + ":" + call.getArgument(1)));
+        Mockito.when(dao.list(Mockito.anyString(), Mockito.anyString())).thenReturn(new JSONArray());
+        Mockito.when(dao.parts("session", "A")).thenReturn(parts);
+        Mockito.doAnswer(call -> { records.put(call.getArgument(0) + ":" + call.getArgument(2),
+            JSONObject.of("content", call.getArgument(4))); return null; })
+            .when(dao).insert(Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.isNull());
+        Mockito.doAnswer(call -> { parts.clear(); return null; }).when(dao).clearParts("session", "A");
+        Mockito.doAnswer(call -> { parts.add(JSONObject.of("content", call.getArgument(4), "extraParams",
+            JSONObject.of("revision", call.getArgument(2), "index", call.getArgument(3)).toJSONString())); return null; })
+            .when(dao).insertPart(Mockito.anyString(), Mockito.anyString(), Mockito.anyString(), Mockito.anyInt(), Mockito.anyString());
+    }
+
+    private JSONObject state(String content) {
+        return JSONObject.of("session", JSONObject.of("id", "session", "userId", "spoofed", "title", "test"),
+            "messages", JSONArray.of(JSONObject.of("id", "m", "role", "user", "content", content)));
+    }
+
+    @Test void longMessagesRoundTripWithServerIdentityAndOldImColumnLimits() {
+        try (MockedStatic<SecurityMetadata> security = Mockito.mockStatic(SecurityMetadata.class)) {
+            String content = "申请😀".repeat(1200);
+            JSONObject saved = manager.save("session", "app", null, state(content), "A");
+            JSONObject restored = manager.get("session", "A");
+            Assertions.assertEquals(saved.getString("revision"), restored.getString("revision"));
+            JSONObject session = restored.getJSONObject("state").getJSONObject("session");
+            Assertions.assertEquals("A", session.getString("userId"));
+            Assertions.assertEquals("tenant", session.getString("topUnit"));
+            Assertions.assertEquals(content, restored.getJSONObject("state").getJSONArray("messages").getJSONObject(0).getString("content"));
+            for (Object item : parts) {
+                String part = ((JSONObject) item).getString("content");
+                Assertions.assertTrue(part.length() <= 900);
+                Assertions.assertFalse(Character.isHighSurrogate(part.charAt(part.length() - 1)));
+            }
+            security.verify(() -> SecurityMetadata.assertTenantUser("tenant", "A"), Mockito.atLeastOnce());
+            Assertions.assertThrows(ObjectException.class, () -> manager.get("session", "B"));
+        }
+    }
+
+    @Test void staleRevisionAndLostCompareAndSwapCannotOverwriteConversation() {
+        try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
+            String revision = manager.save("session", "app", null, state("old"), "A").getString("revision");
+            Assertions.assertThrows(ObjectException.class, () -> manager.save("session", "app", "stale", state("new"), "A"));
+            Assertions.assertThrows(ObjectException.class, () -> manager.save("session", "app", revision, state("new"), "A"));
+            Assertions.assertEquals("old", manager.get("session", "A").getJSONObject("state").getJSONArray("messages").getJSONObject(0).getString("content"));
+        }
+    }
+
+    @Test void missingChunkFailsInsteadOfReturningPartialHistory() {
+        try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
+            manager.save("session", "app", null, state("x".repeat(2000)), "A");
+            parts.remove(0);
+            Assertions.assertThrows(ObjectException.class, () -> manager.get("session", "A"));
+        }
+    }
+
+    @Test void capabilityCatalogsAndOversizeStateAreNotAcceptedAsConversation() {
+        try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject state = state("text"); state.put("tools", new JSONArray());
+            Assertions.assertThrows(ObjectException.class, () -> manager.save("session", "app", null, state, "A"));
+            Assertions.assertThrows(ObjectException.class, () -> manager.save("session", "app", null, state("x".repeat(262144)), "A"));
+            Mockito.verify(dao, Mockito.never()).clearParts(Mockito.anyString(), Mockito.anyString());
+        }
+    }
+}

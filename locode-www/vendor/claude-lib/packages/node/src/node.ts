@@ -97,6 +97,7 @@ export type {
   SkillToolRunnerDefinition,
   SkillToolRunnerKind,
   StorageAdapter,
+  SessionStateAdapter,
   SubagentAccess,
   SubagentContextPack,
   SubagentControl,

@@ -20,6 +20,14 @@ import java.util.Map;
 @Repository("oneTimePageDao")
 public class OneTimePageDao extends BaseDaoImpl<OneTimePage, String> {
 
+    /** 删除指定生成者的页面，不级联删除会话和业务数据。 */
+    @Transactional
+    public int deleteByCreator(String pageId, String creator) {
+        return DatabaseOptUtils.doExecuteSql(this,
+            "DELETE FROM F_ONE_TIME_PAGE WHERE PAGE_ID = ? AND CREATOR = ?",
+            new Object[]{pageId, creator});
+    }
+
     /**
      * 按发起人查询其一次性页面列表（我发起的）
      */

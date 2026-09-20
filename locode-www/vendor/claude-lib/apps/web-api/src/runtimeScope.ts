@@ -13,6 +13,7 @@ export interface RuntimeScope {
 }
 
 export interface RuntimeScopeRequest {
+  userId?: string;
   applicationId?: string | undefined;
   manage: boolean;
   headers: Headers;
@@ -50,6 +51,7 @@ export async function assertLocodeToolScope(
     toolId: string;
     headers: Headers;
     policyDigest?: string | undefined;
+    definitionDigest?: string | undefined;
   },
   options: { baseUrl: string; fetch: typeof fetch },
 ): Promise<AuthorizedRuntimeTool> {
@@ -75,7 +77,7 @@ export async function assertLocodeToolScope(
     ) {
       throw new RuntimePolicyError(409, 'Assistant configuration changed; create a new session.');
     }
-    if (!policy.allowedApiIds.includes(input.toolId))
+    if (policy.schemaVersion === 1 && !policy.allowedApiIds.includes(input.toolId))
       throw new RuntimePolicyError(403, 'API is outside assistant capability scope.');
     const response = await options.fetch(
       `${options.baseUrl}/dde/meta/mcp-tools/${encodeURIComponent(input.toolId)}?${query}`,
@@ -97,11 +99,14 @@ export async function assertLocodeToolScope(
       payload.data._meta.optApiId !== input.toolId
     )
       throw new RuntimeScopeError(403);
-    const expected = policy.apiDefinitionDigests[input.toolId];
+    const expected =
+      policy.schemaVersion === 2
+        ? input.definitionDigest
+        : policy.apiDefinitionDigests[input.toolId];
     if (!expected || payload.data._meta.definitionDigest !== expected) {
       throw new RuntimePolicyError(
         409,
-        'API definition changed or is not pinned; review assistant configuration.',
+        'API definition changed or is missing; refresh capabilities and retry.',
       );
     }
     // P0 does not yet provide write confirmation, idempotency or reliable write receipts.
@@ -111,7 +116,7 @@ export async function assertLocodeToolScope(
     ) {
       throw new RuntimePolicyError(
         403,
-        'Assistant writes or unclassified effects are not enabled in P0.',
+        'Assistant writes or unclassified effects are not enabled in read-only mode.',
       );
     }
     return payload.data;
@@ -125,12 +130,13 @@ export function createLocodeScopeAuthorizer(options: {
   baseUrl: () => string;
   fetch?: typeof fetch;
 }): (request: RuntimeScopeRequest) => Promise<RuntimeScope> {
-  return async ({ applicationId, manage, headers }) => {
+  return async ({ applicationId, manage, headers, userId }) => {
     if (!applicationId?.trim()) throw new RuntimeScopeError(400);
     const base = options.baseUrl().replace(/\/+$/, '');
     const read = async (path: string): Promise<unknown> => {
       const response = await (options.fetch ?? fetch)(`${base}${path}`, {
         headers: runtimeCredentialHeaders(headers),
+        cache: 'no-store',
         redirect: 'manual',
         signal: AbortSignal.timeout(5000),
       });
@@ -161,9 +167,43 @@ export function createLocodeScopeAuthorizer(options: {
         requireRuntimePolicy(parseRuntimePolicy(app.appSetUp?.optAgent));
         const query = new URLSearchParams({ applicationId, topUnit: app.topUnit, limit: '1' });
         const catalog = (await read(`/dde/meta/mcp-tools?${query}`)) as { tools?: unknown } | null;
-        // P0 admission is deliberately limited to applications with a visible published API.
-        if (!catalog || !Array.isArray(catalog.tools) || catalog.tools.length === 0) {
+        if (!catalog || !Array.isArray(catalog.tools)) {
           throw new RuntimeScopeError(403);
+        }
+        if (!catalog.tools.length) {
+          const menu = await read(`/sys/auth/modules/${encodeURIComponent(applicationId)}`);
+          const containsPage = (value: unknown, depth = 0): boolean => {
+            if (!value || typeof value !== 'object' || depth > 30) return false;
+            const row = value as Record<string, unknown>;
+            if (
+              row.moduleType === 'O' &&
+              (row.isInToolbar === true || row.isInToolbar === 'T') &&
+              typeof row.pageCode === 'string' &&
+              row.pageCode
+            )
+              return true;
+            return Object.values(row).some((child) => containsPage(child, depth + 1));
+          };
+          if (!containsPage(menu)) {
+            if (!userId) throw new RuntimeScopeError(403);
+            let found = false;
+            for (let pageNo = 1; pageNo <= 20; pageNo++) {
+              const tasks = (await read(
+                `/flow/task/userTasks?${new URLSearchParams({ applicationId, userCode: userId, pageNo: String(pageNo), pageSize: '50' })}`,
+              )) as { objList?: unknown } | null;
+              if (!Array.isArray(tasks?.objList)) throw new RuntimeScopeError(503);
+              found = tasks.objList.some(
+                (task) =>
+                  task &&
+                  task.userCode === userId &&
+                  task.applicationId === applicationId &&
+                  task.nodeType === 'C',
+              );
+              if (found || tasks.objList.length < 50) break;
+              if (pageNo === 20) throw new RuntimeScopeError(503);
+            }
+            if (!found) throw new RuntimeScopeError(403);
+          }
         }
       }
       return {

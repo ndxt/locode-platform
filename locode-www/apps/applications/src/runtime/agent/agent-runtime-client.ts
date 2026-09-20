@@ -1,8 +1,18 @@
+import type { ApiCandidate, NavigationCandidate } from './capability-store';
 import { getAccessToken } from '../../../../locode-shell/src/locode/client';
 
 export interface AgentRuntimeClientOptions {
   fetcher?: typeof fetch;
   basePath?: string;
+}
+
+export class AgentRuntimeRequestError extends Error {
+  constructor(
+    public readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
 }
 
 const DEPLOYED_LOCODE_PREFIX = '/locode2';
@@ -29,15 +39,14 @@ export interface CreateAgentRuntimeSessionInput {
   model?: string | undefined;
   knowledgeBaseId?: string | undefined;
   knowledgeFileIds?: string[] | undefined;
-  toolSetId?: string | undefined;
 }
 
 export interface AgentRuntimeSession {
+  capabilityMode?: 'dynamic';
   sessionId: string;
   profileId?: string;
   knowledgeBaseId?: string;
   knowledgeFileIds?: string[];
-  toolSetId?: string;
   title?: string;
 }
 
@@ -53,7 +62,18 @@ export interface AttachLocodeFileInput {
   fileId: string;
 }
 
+export interface AgentNavigationTarget extends NavigationCandidate {
+  applicationId: string;
+  pageId: string;
+  title: string;
+  description?: string;
+  params: Record<string, string>;
+  definitionDigest: string;
+}
+
 export interface StreamAgentRuntimeMessageInput {
+  navigationCandidates?: NavigationCandidate[];
+  candidates?: ApiCandidate[];
   message: string;
   attachmentIds?: string[];
 }
@@ -74,14 +94,38 @@ export interface AgentRuntimeToolSuccess {
 }
 
 export type AgentRuntimeStreamEvent =
+  | { type: 'navigation'; navigation: AgentNavigationTarget }
   | { type: 'source'; source: AgentRuntimeSource }
   | { type: 'message_delta'; text: string }
   | { type: 'message_done'; messageId?: string }
   | { type: 'tool_confirmation'; toolId: string; message: string; input?: unknown }
   | ({ type: 'tool_success' } & AgentRuntimeToolSuccess)
-  | { type: 'error'; error: string };
+  | { type: 'error'; error: string; status?: number };
+
+export interface AgentRuntimeConversation {
+  interrupted?: boolean;
+  session: AgentRuntimeSession;
+  busy: boolean;
+  messages: Array<{
+    id: string;
+    role: 'user' | 'assistant';
+    content: string;
+    createdAt: string;
+    navigation?: AgentNavigationTarget[];
+  }>;
+}
 
 export interface AgentRuntimeClient {
+  deleteSession(sessionId: string): Promise<void>;
+  listSessions(
+    applicationId: string,
+    profileId: string,
+  ): Promise<{ sessions: AgentRuntimeSession[] }>;
+  getConversation(sessionId: string): Promise<AgentRuntimeConversation>;
+  resolveNavigation(
+    sessionId: string,
+    target: AgentNavigationTarget,
+  ): Promise<AgentNavigationTarget>;
   createSession(input: CreateAgentRuntimeSessionInput): Promise<AgentRuntimeSession>;
   uploadAttachment(sessionId: string, file: File): Promise<AgentRuntimeAttachment>;
   attachLocodeFile(
@@ -107,6 +151,40 @@ export function createAgentRuntimeClient(
   const basePath = options.basePath ?? resolveAgentRuntimeBasePath();
 
   return {
+    async deleteSession(sessionId) {
+      await readJsonResponse(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}`, {
+          method: 'DELETE',
+        }),
+      );
+    },
+    async listSessions(applicationId, profileId) {
+      const query = new URLSearchParams({ applicationId, profileId });
+      return readJsonResponse(
+        await fetcher(`${basePath}/sessions?${query}`, { cache: 'no-store' }),
+      );
+    },
+    async getConversation(sessionId) {
+      return readJsonResponse(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}`, {
+          cache: 'no-store',
+        }),
+      );
+    },
+    async resolveNavigation(sessionId, target) {
+      const response = await fetcher(
+        `${basePath}/sessions/${encodeURIComponent(sessionId)}/navigation`,
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            reference: { source: target.source, id: target.id },
+            definitionDigest: target.definitionDigest,
+          }),
+        },
+      );
+      return readJsonResponse<AgentNavigationTarget>(response);
+    },
     async createSession(input) {
       const response = await fetcher(`${basePath}/sessions`, {
         method: 'POST',
@@ -155,7 +233,7 @@ export function createAgentRuntimeClient(
         },
       );
       if (!response.ok) {
-        throw new Error(await readResponseError(response));
+        throw new AgentRuntimeRequestError(response.status, await readResponseError(response));
       }
       if (!response.body) {
         return;
@@ -234,6 +312,26 @@ function parseAgentRuntimeSseFrame(frame: string): AgentRuntimeStreamEvent | und
     .join('\n');
   const data = dataText ? parseJsonRecord(dataText) : {};
 
+  if (eventName === 'tool_result' && data.success === true) {
+    const result = data.result as { navigation?: AgentNavigationTarget } | undefined;
+    const nav = result?.navigation;
+    if (
+      nav &&
+      ['menu', 'task'].includes(nav.source) &&
+      typeof nav.id === 'string' &&
+      typeof nav.pageId === 'string' &&
+      typeof nav.applicationId === 'string' &&
+      typeof nav.title === 'string' &&
+      !!nav.params &&
+      typeof nav.params === 'object' &&
+      !Array.isArray(nav.params) &&
+      Object.values(nav.params).every((value) => typeof value === 'string') &&
+      typeof nav.definitionDigest === 'string' &&
+      /^[a-f0-9]{64}$/.test(nav.definitionDigest)
+    ) {
+      return { type: 'navigation', navigation: nav };
+    }
+  }
   if (eventName === 'source' && typeof data.id === 'string') {
     return {
       type: 'source',
@@ -277,7 +375,11 @@ function parseAgentRuntimeSseFrame(frame: string): AgentRuntimeStreamEvent | und
     };
   }
   if (eventName === 'error') {
-    return { type: 'error', error: typeof data.error === 'string' ? data.error : '请求失败' };
+    return {
+      type: 'error',
+      error: typeof data.error === 'string' ? data.error : '请求失败',
+      ...(typeof data.status === 'number' ? { status: data.status } : {}),
+    };
   }
   return undefined;
 }
@@ -304,7 +406,7 @@ function parseJsonRecord(value: string): Record<string, unknown> {
 
 async function readJsonResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    throw new Error(await readResponseError(response));
+    throw new AgentRuntimeRequestError(response.status, await readResponseError(response));
   }
   return (await response.json()) as T;
 }

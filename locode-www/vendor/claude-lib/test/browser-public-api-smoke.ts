@@ -16,6 +16,7 @@ import {
   type RuntimeAdapters,
   type RuntimeMessage,
   type StorageAdapter,
+  type SessionStateAdapter,
   type UserInput,
   type WorkspaceAdapter,
 } from '../packages/core/src/browser.js'
@@ -40,6 +41,7 @@ type RecommendedBrowserApi = {
   model: ModelAdapter
   permissions: PermissionAdapter
   storage: StorageAdapter
+  sessionState?: SessionStateAdapter<{ messages: string[] }>
   input: UserInput
   message: RuntimeMessage
   event: AgentStreamEvent

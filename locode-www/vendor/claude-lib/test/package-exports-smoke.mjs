@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -44,7 +45,10 @@ assert(webExports.includes('importBrowserSkillZip'))
 assert(webExports.includes('createBrowserWorkspaceMemoryServiceFactory'))
 assert(webExports.includes('listBrowserWorkspaceInstructionFiles'))
 
-const webUiExports = importExportKeys(webUiPackageName)
+// Web UI is consumed by a browser bundler. Its workspace i18n dependency exports
+// TypeScript source, so a bare Node import does not exercise the supported path.
+// Resolve and bundle the complete public entry (including i18n), without externals.
+const webUiExports = bundleBrowserExportKeys(webUiPackageName)
 assert(webUiExports.includes('ChatPanel'))
 assert(webUiExports.includes('WorkbenchLayout'))
 assert(webUiExports.includes('SkillSidebar'))
@@ -69,6 +73,26 @@ function importExportKeys(packageName, ...nodeArgs) {
     },
   )
   return JSON.parse(stdout)
+}
+
+function bundleBrowserExportKeys(packageName) {
+  const workspaceRequire = createRequire(path.resolve(rootDir, '../../apps/applications/package.json'))
+  const viteRequire = createRequire(workspaceRequire.resolve('vite/package.json'))
+  const { buildSync } = viteRequire('esbuild')
+  const result = buildSync({
+    absWorkingDir: rootDir,
+    stdin: { contents: `export * from ${JSON.stringify(packageName)};`, resolveDir: rootDir },
+    bundle: true,
+    platform: 'browser',
+    format: 'esm',
+    conditions: ['browser'],
+    write: false,
+    metafile: true,
+    logLevel: 'silent',
+  })
+  const entry = Object.values(result.metafile.outputs).find(output => output.entryPoint)
+  assert(entry, 'Browser bundle must expose a public entry')
+  return entry.exports
 }
 
 function assertImportFails(specifier) {

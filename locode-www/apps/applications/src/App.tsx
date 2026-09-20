@@ -43,6 +43,7 @@ import {
   loadApplicationMenuModules,
 } from './admin/application-menu';
 import { LoginPage, type LoginDirectoryOption } from './login/LoginPage';
+import { resolveCapabilityTenant, useCapabilityStore } from './runtime/agent/use-capability-store';
 import { RuntimePageView } from './runtime/RuntimePageView';
 import {
   buildRuntimePagePath,
@@ -688,6 +689,15 @@ export function App() {
     loadState.pageDetail?.applicationId ??
     applicationPreload.applicationId ??
     routeContext.applicationId;
+  const capabilityStore = useCapabilityStore(
+    auth.state.status === 'authenticated' ? auth.state.user : undefined,
+    resolveCapabilityTenant(
+      runtimeShellApplicationId,
+      applicationPreload.application,
+      loadState.application,
+      loadState.pageDetail,
+    ), runtimeShellApplicationId, runtimeFetch,
+  );
   const runtimeShellApplicationName =
     loadState.application?.appName ?? applicationPreload.application?.appName;
   const runtimeShellLogoFileId =
@@ -1419,6 +1429,7 @@ export function App() {
           </Suspense>
         ) : (
           <RuntimePageView
+          capabilityStore={capabilityStore}
             key={loadedRuntimeRouteIdentity ?? routeIdentity}
             schema={loadState.page!}
             fetcher={runtimeFetch}
@@ -1487,6 +1498,7 @@ export function App() {
           {entry.page.name ?? entry.application?.appName ?? '应用页面'}
         </h1>
         <RuntimePageView
+          capabilityStore={capabilityStore}
           key={entry.routeIdentity}
           schema={entry.page}
           fetcher={runtimeFetch}

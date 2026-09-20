@@ -301,6 +301,14 @@ export interface StorageAdapter {
   readAgentMetadata(agentId: string): Promise<Record<string, unknown> | undefined>;
 }
 
+/** A request-scoped adapter for atomically persisted conversation state. */
+export interface SessionStateAdapter<TState> {
+  list(applicationId: string): Promise<Array<{ sessionId: string; title: string; revision: string; profileId?: string }>>;
+  load(sessionId: string): Promise<{ state: TState; revision: string }>;
+  save(sessionId: string, applicationId: string, state: TState, revision?: string): Promise<string>;
+  delete(sessionId: string, revision: string): Promise<void>;
+}
+
 export interface AgentDefinitionProvider {
   listAgents(context: { cwd: string; workspace: WorkspaceAdapter }): Promise<AgentDefinition[]>;
 }

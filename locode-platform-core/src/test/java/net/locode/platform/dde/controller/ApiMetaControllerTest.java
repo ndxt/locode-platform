@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class ApiMetaControllerTest {
@@ -33,11 +34,25 @@ class ApiMetaControllerTest {
     }
 
     @Test
+    void personalizedDiscoveryAndDetailsDisallowHttpCaching() {
+        Mockito.when(service.listUserApis("tenant", "applicant", "app", null, null, null, null, null, 50))
+            .thenReturn(JSONObject.of("apis", new JSONArray(), "hasMore", false));
+        MockHttpServletResponse listResponse = new MockHttpServletResponse();
+        controller.listUserTools("tenant", "app", null, null, null, null, "summary", null, 50,
+            request, listResponse);
+        Assertions.assertEquals("private, no-store", listResponse.getHeader("Cache-Control"));
+        MockHttpServletResponse deniedResponse = new MockHttpServletResponse();
+        Assertions.assertThrows(ObjectException.class,
+            () -> controller.getUserTool("hidden", "full", "tenant", "app", request, deniedResponse));
+        Assertions.assertEquals("private, no-store", deniedResponse.getHeader("Cache-Control"));
+    }
+
+    @Test
     void identityComesFromSessionAndIdOnlyClientsUseSessionTenant() {
         request.addHeader("x-user-code", "reviewer");
         Mockito.when(service.getUserApiById("tenant", "applicant", null, "api"))
             .thenReturn(JSONObject.of("optApiId", "api", "taskType", "G"));
-        JSONObject tool = controller.getUserTool("api", "full", null, null, request);
+        JSONObject tool = controller.getUserTool("api", "full", null, null, request, new MockHttpServletResponse());
         Assertions.assertEquals("api", tool.getJSONObject("_meta").getString("optApiId"));
         Mockito.verify(service).getUserApiById("tenant", "applicant", null, "api");
     }
@@ -45,14 +60,14 @@ class ApiMetaControllerTest {
     @Test
     void missingOrUnauthorizedIdsAreDeniedRatherThanReturningMetadata() {
         Assertions.assertThrows(ObjectException.class,
-            () -> controller.getUserTool("hidden", "full", "tenant", "app", request));
+            () -> controller.getUserTool("hidden", "full", "tenant", "app", request, new MockHttpServletResponse()));
         Mockito.verify(service).getUserApiById("tenant", "applicant", "app", "hidden");
     }
 
     @Test
     void anonymousDetailRequestsNeverReachTheCatalogService() {
         Assertions.assertThrows(ObjectException.class,
-            () -> controller.getUserTool("api", "full", "tenant", "app", new MockHttpServletRequest()));
+            () -> controller.getUserTool("api", "full", "tenant", "app", new MockHttpServletRequest(), new MockHttpServletResponse()));
         Mockito.verifyNoInteractions(service);
     }
 
@@ -61,7 +76,7 @@ class ApiMetaControllerTest {
         JSONObject extProps = JSONObject.of("responses", JSONArray.of(JSONObject.of("statusCode", "200", "schema", JSONObject.of("type", "object"))));
         Mockito.when(service.getUserApiById("tenant", "applicant", "app", "api"))
             .thenReturn(JSONObject.of("optApiId", "api", "taskType", "G", "extProps", extProps));
-        JSONObject result = controller.getUserTool("api", "output-only", "tenant", "app", request);
+        JSONObject result = controller.getUserTool("api", "output-only", "tenant", "app", request, new MockHttpServletResponse());
         Assertions.assertTrue(result.containsKey("outputSchema"));
         Assertions.assertFalse(result.containsKey("inputSchema"));
     }
