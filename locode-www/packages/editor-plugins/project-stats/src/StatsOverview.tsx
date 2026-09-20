@@ -1,6 +1,20 @@
 import React, { Suspense, useEffect, useRef } from 'react';
 import { Alert, Button, Card, Segmented, Skeleton, Spin, Statistic } from 'antd';
-import { LayoutDashboard, RefreshCw } from 'lucide-react';
+import {
+  Activity,
+  ChartColumn,
+  ChartNoAxesCombined,
+  ChartPie,
+  ClipboardList,
+  File,
+  Flag,
+  LayoutDashboard,
+  RefreshCw,
+  TrendingUp,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
+import { getFileColor, getFileIcon } from '@shenbi/editor-plugin-files';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { API_STAT_TYPE_OPTIONS, type ApiStatType } from './constants';
 import { useProjectStatsStore, type ProjectStatsStore } from './stats-store';
@@ -31,6 +45,47 @@ const ISSUE_PRIORITY_NAMES: Record<string, string> = {
 export interface StatsOverviewProps {
   context: PluginContext;
   store: ProjectStatsStore;
+}
+
+const artifactTypes = { api: 'api', page: 'page', flow: 'flow', file: undefined } as const;
+
+function ArtifactCard({
+  type,
+  children,
+}: {
+  type: keyof typeof artifactTypes;
+  children: React.ReactNode;
+}) {
+  const Icon = type === 'file' ? File : getFileIcon(artifactTypes[type]);
+  const color = type === 'file' ? '#eab308' : getFileColor(artifactTypes[type]);
+  return (
+    <Card
+      className="project-stats__kpi-card project-stats__kpi-card--artifact"
+      style={{ '--artifact-color': color } as React.CSSProperties}
+      hoverable
+    >
+      <div className="project-stats__kpi-content">{children}</div>
+      <Icon
+        className="project-stats__kpi-watermark"
+        size={80}
+        strokeWidth={1.4}
+        aria-hidden="true"
+      />
+    </Card>
+  );
+}
+
+function ArtifactTitle({ children }: { children: React.ReactNode }) {
+  return <span className="project-stats__kpi-title">{children}</span>;
+}
+
+function ChartTitle({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) {
+  return (
+    <span className="project-stats__chart-title">
+      <Icon size={16} aria-hidden="true" />
+      <span>{children}</span>
+    </span>
+  );
 }
 
 function DraftBadge({ count }: { count: number | undefined }) {
@@ -143,34 +198,34 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
           </Card>
         ) : (
           <>
-            <Card className="project-stats__kpi-card" hoverable>
+            <ArtifactCard type="api">
               <Statistic
                 title={
-                  <span>
+                  <ArtifactTitle>
                     接口 <DraftBadge count={snapshot.drafts.apiDrafts} />
-                  </span>
+                  </ArtifactTitle>
                 }
                 value={formatCount(summary?.apiCount)}
                 suffix="个"
               />
-            </Card>
-            <Card className="project-stats__kpi-card" hoverable>
+            </ArtifactCard>
+            <ArtifactCard type="page">
               <Statistic
                 title={
-                  <span>
+                  <ArtifactTitle>
                     页面 <DraftBadge count={snapshot.drafts.pageDrafts} />
-                  </span>
+                  </ArtifactTitle>
                 }
                 value={formatCount(summary?.pageCount)}
                 suffix="个"
               />
-            </Card>
-            <Card className="project-stats__kpi-card" hoverable>
+            </ArtifactCard>
+            <ArtifactCard type="flow">
               <Statistic
                 title={
-                  <span>
+                  <ArtifactTitle>
                     流程 <DraftBadge count={snapshot.drafts.flowDrafts} />
-                  </span>
+                  </ArtifactTitle>
                 }
                 value={formatCount(summary?.flowCount)}
                 suffix="个"
@@ -178,7 +233,17 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
               <div className="project-stats__kpi-footnote">
                 模块 {formatCount(summary?.moduleCount)} 个
               </div>
-            </Card>
+            </ArtifactCard>
+            <ArtifactCard type="file">
+              <Statistic
+                title={<ArtifactTitle>文件</ArtifactTitle>}
+                value={formatCount(snapshot.files?.fileCount)}
+                suffix="个"
+              />
+              <div className="project-stats__kpi-footnote">
+                总大小 {formatBytes(snapshot.files?.totalSize)}
+              </div>
+            </ArtifactCard>
             <Card className="project-stats__kpi-card project-stats__kpi-card--wide" hoverable>
               <div className="project-stats__kpi-with-bar">
                 <Statistic
@@ -198,12 +263,6 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
                 <TestCaseSegmentBar snapshot={snapshot} />
               </div>
             </Card>
-            <Card className="project-stats__kpi-card" hoverable>
-              <Statistic title="文件" value={formatCount(snapshot.files?.fileCount)} suffix="个" />
-              <div className="project-stats__kpi-footnote">
-                总大小 {formatBytes(snapshot.files?.totalSize)}
-              </div>
-            </Card>
           </>
         )}
       </section>
@@ -220,7 +279,7 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
         ) : (
           <div className="project-stats__grid project-stats__grid--runtime">
             <Card
-              title="调用趋势"
+              title={<ChartTitle icon={TrendingUp}>调用趋势</ChartTitle>}
               className="project-stats__chart-card project-stats__chart-card--wide"
             >
               <div className="project-stats__chart-note">
@@ -236,7 +295,10 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
                 </Suspense>
               )}
             </Card>
-            <Card title="调用汇总" className="project-stats__chart-card">
+            <Card
+              title={<ChartTitle icon={ChartColumn}>调用汇总</ChartTitle>}
+              className="project-stats__chart-card"
+            >
               <div className="project-stats__summary-grid">
                 <Statistic title="今日" value={formatCount(summary?.todaySum ?? 0)} />
                 <Statistic title="昨日" value={formatCount(summary?.yesterdaySum ?? 0)} />
@@ -245,7 +307,11 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
               </div>
             </Card>
             <Card
-              title={`Top 活跃接口（${API_STAT_TYPE_OPTIONS.find((o) => o.value === snapshot.statType)?.label}）`}
+              title={
+                <ChartTitle
+                  icon={Activity}
+                >{`Top 活跃接口（${API_STAT_TYPE_OPTIONS.find((o) => o.value === snapshot.statType)?.label}）`}</ChartTitle>
+              }
               className="project-stats__chart-card"
             >
               {snapshot.loading.runtime ? (
@@ -259,7 +325,11 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
               )}
             </Card>
             <Card
-              title={`Top 失败接口（${API_STAT_TYPE_OPTIONS.find((o) => o.value === snapshot.statType)?.label}）`}
+              title={
+                <ChartTitle
+                  icon={TriangleAlert}
+                >{`Top 失败接口（${API_STAT_TYPE_OPTIONS.find((o) => o.value === snapshot.statType)?.label}）`}</ChartTitle>
+              }
               className="project-stats__chart-card"
             >
               {snapshot.loading.runtime ? (
@@ -291,8 +361,11 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
           </Card>
         ) : (
           <div className="project-stats__grid project-stats__grid--issues">
-            <Card title="任务状态" className="project-stats__chart-card">
-              <div className="project-stats__summary-grid">
+            <Card
+              title={<ChartTitle icon={ClipboardList}>任务状态</ChartTitle>}
+              className="project-stats__chart-card project-stats__chart-card--wide"
+            >
+              <div className="project-stats__task-status-list">
                 <Statistic title="全部" value={formatCount(issues.totals.totalCount)} />
                 <Statistic
                   title="开放"
@@ -305,14 +378,19 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
               </div>
             </Card>
             <Card
-              title="新建 / 关闭趋势（近 30 天）"
+              title={
+                <ChartTitle icon={ChartNoAxesCombined}>新建 / 关闭趋势（近 30 天）</ChartTitle>
+              }
               className="project-stats__chart-card project-stats__chart-card--wide"
             >
               <Suspense fallback={<Spin className="project-stats__chart-spin" />}>
                 <LazyIssueTrendChart stats={issues} />
               </Suspense>
             </Card>
-            <Card title="类型分布" className="project-stats__chart-card">
+            <Card
+              title={<ChartTitle icon={ChartPie}>类型分布</ChartTitle>}
+              className="project-stats__chart-card"
+            >
               {issues.byType.length === 0 ? (
                 <div className="project-stats__empty-hint">暂无任务</div>
               ) : (
@@ -321,7 +399,10 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
                 </Suspense>
               )}
             </Card>
-            <Card title="优先级分布" className="project-stats__chart-card">
+            <Card
+              title={<ChartTitle icon={Flag}>优先级分布</ChartTitle>}
+              className="project-stats__chart-card"
+            >
               {issues.byPriority.length === 0 ? (
                 <div className="project-stats__empty-hint">暂无任务</div>
               ) : (

@@ -1491,6 +1491,9 @@ importers:
       '@shenbi/editor-plugin-api':
         specifier: workspace:*
         version: link:../api
+      '@shenbi/editor-plugin-files':
+        specifier: workspace:*
+        version: link:../files
       antd:
         specifier: ^6.3.0
         version: 6.4.5(react-dom@19.2.7(react@19.2.7))(react@19.2.7)
