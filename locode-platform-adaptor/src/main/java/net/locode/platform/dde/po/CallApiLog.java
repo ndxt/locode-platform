@@ -88,7 +88,7 @@ public class CallApiLog implements ESDocument {
     private Integer apiType;
 
     @ESField(type = "keyword")
-    @Schema(title = "执行关联ID")
+    @Schema(title = "执行关联ID 等同于 system log 的 correlationId")
     private String runId;
 
     @ESField(type = "integer")

@@ -39,6 +39,15 @@ public interface CallApiLogManager {
 
     List<Map<String, Object>> listOptLogs(Map<String, Object> param, PageDesc pageDesc);
 
+    /**
+     * 按执行关联ID（runId）查询日志。异步调用返回的 runId 即此值；
+     * 同一 runId 在关联方复用（工作流 correlationId、定时作业重试）时可能对应多条日志。
+     * 注意：日志在执行结束后才写入 ES，异步任务执行中查询返回空列表。
+     * @param runId 执行关联ID
+     * @return 日志列表（最多50条，按时间倒序），无匹配时返回空列表
+     */
+    List<Map<String, Object>> listLogByRunId(String runId);
+
     void deleteApiLogById(String logId);
 
     JSONArray statApiCallSumByApi(String optApiId, Date startDate, Date endDate);

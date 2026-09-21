@@ -373,7 +373,9 @@ public abstract class DoApiController extends BaseController {
             });
             // 立即返回成功响应
             JsonResultUtils.writeOriginalObject(
-                ResponseData.makeErrorMessage(ResponseData.RESULT_OK, "任务已提交，后台执行中"), response);
+                    ResponseData.makeErrorMessageWithData(
+                           Map.of("runId" ,dataOptContext.getRunId()), // 返回runId 可以通过这个获取执行日志信息
+                     ResponseData.RESULT_OK, "任务已提交，后台执行中" ), response);
             return;
         }
         // 调用DDE数据执行引擎

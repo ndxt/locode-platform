@@ -2,6 +2,8 @@ package net.locode.platform.dde.service.impl;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.search.service.Impl.ESSearcher;
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
@@ -38,6 +40,8 @@ public class CallApiLogManagerImpl implements CallApiLogManager {
     private static final Logger logger = LoggerFactory.getLogger(CallApiLogManagerImpl.class);
     private static final int MAX_LOG_COUNT_ONE_TIME = 30;
     private static final int MAX_WAIT_WRITE_LOG_COUNT = 1000;
+    /** 按 runId 查询日志的单次返回上限；runId 被关联方复用时（工作流批次、作业重试）可能对应多条日志。 */
+    private static final int MAX_LOG_COUNT_BY_RUN_ID = 50;
     private static CallApiLogDao backgroundTaskLogDao = null;
     private static final LinkedBlockingQueue<CallApiLog> waitingForWriteLogs = new LinkedBlockingQueue<>(MAX_WAIT_WRITE_LOG_COUNT);
     private static final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(
@@ -121,6 +125,19 @@ public class CallApiLogManagerImpl implements CallApiLogManager {
     @Override
     public List<Map<String, Object>> listOptLogs(Map<String, Object> param, PageDesc pageDesc) {
         return this.callApiLogDao.listLogsByProperties(param, pageDesc);
+    }
+
+    @Override
+    public List<Map<String, Object>> listLogByRunId(String runId) {
+        if (StringUtils.isBlank(runId)) {
+            return new ArrayList<>();
+        }
+        PageDesc pageDesc = new PageDesc(1, MAX_LOG_COUNT_BY_RUN_ID);
+        List<Map<String, Object>> logs = this.callApiLogDao.listLogsByProperties(
+                CollectionsOpt.createHashMap("runId", runId,
+                        ESSearcher.SELF_ORDER_BY2, "runBeginTime desc"),
+                pageDesc);
+        return logs == null ? new ArrayList<>() : logs;
     }
 
     @Override

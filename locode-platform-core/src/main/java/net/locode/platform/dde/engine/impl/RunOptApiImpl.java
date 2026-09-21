@@ -326,6 +326,7 @@ public class RunOptApiImpl implements RunOptApi {
     private CallApiLog buildLogInfo(DataOptContext context, IOptApiInfo optApiInfo) {
         CallApiLog callApiLog = new CallApiLog();
         callApiLog.setRunBeginTime(DatetimeOpt.currentUtilDate());
+        // logId 是 ES 文档 _id，必须每次执行唯一；runId 是执行关联ID，异步调用时返回给调用方用于查询
         callApiLog.setLogId(UuidOpt.getUuidAsString22());
         callApiLog.setRunId(context.getRunId());
         if(ConstantValue.RUN_TYPE_DEBUG.equals(context.getRunType())) {
@@ -335,6 +336,9 @@ public class RunOptApiImpl implements RunOptApi {
             optApiInfo.setLogLevel(ConstantValue.LOGLEVEL_TYPE_DEBUG);
         } else {
             callApiLog.setApiType(1);
+            if(optApiInfo.isAsyncRun() && ConstantValue.LOGLEVEL_TYPE_ERROR == optApiInfo.getLogLevel() ){
+                optApiInfo.setLogLevel(ConstantValue.LOGLEVEL_TYPE_INFO);
+            }
         }
         callApiLog.setModuleId(optApiInfo.getModuleId());
         callApiLog.setTopUnit(context.getOptApiInfo().getTopUnit());

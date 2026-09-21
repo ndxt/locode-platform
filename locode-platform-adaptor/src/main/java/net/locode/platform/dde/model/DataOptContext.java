@@ -3,6 +3,7 @@ package net.locode.platform.dde.model;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.network.HardWareUtils;
 import lombok.Data;
@@ -112,7 +113,7 @@ public class DataOptContext {
         this.locale = locale;
         breakStepNo = -1;
         debugId = null;
-        runId = UUID.randomUUID().toString();
+        runId = UuidOpt.getUuidAsString22();
         executionLimits = DataOptExecutionLimits.defaults();
         cancellationToken = new DataOptCancellationToken();
         redactionPolicy = new DataOptRedactionPolicy();

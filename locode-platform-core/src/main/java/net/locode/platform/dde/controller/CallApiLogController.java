@@ -3,6 +3,7 @@ package net.locode.platform.dde.controller;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -28,6 +29,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -83,6 +85,30 @@ public class CallApiLogController extends BaseController {
         if(callApiLog == null) return null;
         SecurityMetadata.assertTenantUser(callApiLog.getTopUnit(), SessionDataUtils.assertGetSessionUserCode(request));
         return callApiLog;
+    }
+
+    @Operation(summary = "按执行关联ID查询任务日志",
+            description = "runId 为异步调用接口返回的执行ID，也是工作流 correlationId、定时作业 jobRunId 的关联键；"
+                    + "日志在执行结束后才写入 ES，异步任务执行中查询返回一条占位记录（state=pending），"
+                    + "前端轮询到真实日志（state 非 pending）即表示执行完成。")
+    @GetMapping("/run/{runId}")
+    @WrapUpResponseBody
+    public List<Map<String, Object>> listOptLogsByRunId(
+            @Parameter(description = "执行关联ID", required = true) @PathVariable String runId,
+            HttpServletRequest request) {
+        List<Map<String, Object>> logs = callApiLogManager.listLogByRunId(runId);
+        if (logs.isEmpty()) {
+            // 日志在执行结束才写 ES：查不到时返回占位提示，任务不存在与执行中两种情况均可能
+            Map<String, Object> hint = new HashMap<>();
+            hint.put("runId", runId);
+            hint.put("state", "pending");
+            hint.put("otherMessage", getI18nMessage("dde.612.run_log_not_found_or_running", request));
+            logs.add(hint);
+            return logs;
+        }
+        SecurityMetadata.assertTenantUser(StringBaseOpt.objectToString(logs.get(0).get("topUnit")),
+                SessionDataUtils.assertGetSessionUserCode(request));
+        return logs;
     }
 
     @Operation(summary = "查询任务日志明细")
