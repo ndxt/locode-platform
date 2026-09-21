@@ -428,13 +428,14 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
 | --- | --- |
 | 已有 | McpToolBuilder、ToolNameResolver、ApiMetaController、ApiMetaDataServiceImpl；不再次整体重写 |
 | P0 已验 | 授权目录/详情、发布过滤、有界分页、输入输出契约、effect、definitionDigest |
-| P1 待补 | summary 的稳定资源 ID/归属/定义摘要、个性化 HTTP 缓存契约，配合浏览器目录与 Node 按需详情；不改变后台权限规则 |
+| P1 已实现 | summary 的资源 ID/归属/摘要、个性化 HTTP 缓存、浏览器目录与 Node 按需重验；实际验收见执行计划 |
+| P2 生成链路 | 2026-09-21 补 ShenBi 技能及 MCP 草稿转换的 extProps 保留；完整生成发布联调待验。extProps.swagger 不代替 params/requestBody/responses |
 | 按需扩展 | 外部 MCP tools/call 传输、可靠版本驱动的 diff；不是应用助手 P1 的前置条件 |
 
 阶段任务及验收统一维护在[执行计划](../../../im/process/optAgent/execution-plan.md)，避免在此保留第二套过期的重写清单。
 
-### 助手执行版本绑定（P1）
+### 助手执行版本绑定（P1 基础，P2 演进）
 
-助手通过 `/dde/run` 执行只读工具时携带 `X-Locode-Assistant-Definition: <definitionDigest>`。该可选头不是授权凭证：原有权限校验照常执行。Java 对接口定义建立私有副本，比较摘要并要求 `extProps.x-agent.execution.effect=read`、同步及正式运行；校验后执行该副本。摘要变化或不满足条件时，在业务执行前拒绝。不携带该头的既有调用不改变行为。
+助手通过 `/dde/run` 执行工具时携带 `X-Locode-Assistant-Definition: <definitionDigest>`。该可选头不是授权凭证：原有权限校验照常执行。Java 对接口定义建立私有副本，比较摘要并检查同步及正式运行，再执行该副本。P1 曾限定 effect=read；P2 按用户要求取消额外只读限制，明确只读可直接查询，其他有权接口经参数卡片由用户提交。effect 描述交互方式，不替代原业务授权。摘要变化或不满足条件时，在业务执行前拒绝。不携带该头的既有调用不改变行为。
 
 摘要算法版本为 2，统一 JDBC T/F 与 Java Boolean，以及缓存周期缺省值的序列化表示；旧摘要必须通过授权 MCP 入口刷新，不手工维护。此机制绑定当前 API 的契约与执行定义，不承诺锁定子 API、数据源、表结构或配置等传递依赖。
