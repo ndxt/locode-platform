@@ -1,5 +1,21 @@
 # CHANGELOG
 
+## cloud-v0.1.40 - 2026-09-21
+
+- Version: 0.1.40
+- Previous tag: cloud-v0.1.39
+- Source commit: 97010a7e040cd287ad4d354ee916872ec412ef56
+
+### Notes
+
+- 修复后端升级后旧工作区仍缺少接口方法角标的问题，自动重新补齐目录元数据，保留正文、未同步修改和冲突记录。
+- 后端镜像同步升级至 42，目录批量返回接口类型，无需打开接口正文。
+
+### Changes
+
+- 97010a7e0 fix(files): 后端升级后重新补齐接口类型缓存
+- 6f1ee72ad test(backend): 修正 H2 测试库重复索引名
+
 ## cloud-v0.1.39 - 2026-09-21
 
 - Version: 0.1.39
