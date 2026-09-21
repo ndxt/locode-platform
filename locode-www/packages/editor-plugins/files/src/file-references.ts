@@ -1,7 +1,7 @@
 import type { FSTreeNode } from '@shenbi/editor-core';
 
 /**
- * 「定位引用」扫描器：给定一个工作区文件（页面 / API / 流程），找出工作区内
+ * 「引用来源」扫描器：给定一个工作区文件（页面 / API / 流程），找出工作区内
  * 所有引用它的地方。引用关系全部来自文件内容本身（PageSchema 动作链、
  * Gateway 文档节点、流程文档节点属性），因此这里只做纯前端遍历，不依赖后端。
  *
@@ -21,6 +21,7 @@ export type FileReferenceKind =
   | 'gateway-call'
   | 'fetch-url'
   | 'api-sub-call'
+  | 'flow-api-call'
   | 'flow-start'
   | 'flow-page-binding'
   | 'sub-flow';
@@ -57,7 +58,7 @@ export interface CollectFileReferencesInput {
   targetFileId: string;
 }
 
-/** 该文件类型是否支持「定位引用」菜单。 */
+/** 该文件类型是否支持「引用来源」菜单。 */
 export function supportsFileReferences(fileType: string | undefined | null): boolean {
   return typeof fileType === 'string' && REFERENCEABLE_FILE_TYPES.has(fileType);
 }
@@ -122,6 +123,18 @@ interface PendingEntry {
   dynamic?: boolean | undefined;
 }
 
+export type FileDependencyType = 'page' | 'api' | 'flow';
+
+const DEPENDENCY_KINDS: Record<FileDependencyType, readonly FileReferenceKind[]> = {
+  page: ['model-embed', 'navigate', 'module-method', 'flow-page-binding'],
+  api: ['gateway-call', 'fetch-url', 'api-sub-call', 'flow-api-call'],
+  flow: ['flow-start', 'sub-flow'],
+};
+
+function matchesDependencyType(fileType: string | undefined, type: FileDependencyType): boolean {
+  return fileType === type || (type === 'page' && fileType === 'mobile');
+}
+
 class ReportBuilder {
   private readonly entries = new Map<string, PendingEntry[]>();
   private readonly fileById = new Map<string, FSTreeNode>();
@@ -149,6 +162,44 @@ class ReportBuilder {
         if (resolved) entry.targetFileId = resolved;
       }
     }
+  }
+
+  buildDependencies(
+    sourceFileId: string,
+    scannedFileCount: number,
+    dependencyType: FileDependencyType,
+  ): FileReferenceReport {
+    const groups = new Map<string, FileReferenceSourceGroup>();
+    const unresolved: FileReferenceReport['unresolved'] = [];
+    const kinds = DEPENDENCY_KINDS[dependencyType];
+    for (const entry of this.entries.get(sourceFileId) ?? []) {
+      if (!kinds.includes(entry.kind)) continue;
+      const file = entry.targetFileId ? this.fileById.get(entry.targetFileId) : undefined;
+      if (file && matchesDependencyType(file.fileType, dependencyType)) {
+        const group: FileReferenceSourceGroup = groups.get(file.id) ?? {
+          fileId: file.id,
+          name: file.name,
+          fileType: file.fileType,
+          path: file.path,
+          refs: [],
+        };
+        group.refs.push({ kind: entry.kind, schemaPath: entry.schemaPath, targetFileId: file.id });
+        groups.set(file.id, group);
+      } else {
+        unresolved.push({
+          kind: entry.kind,
+          schemaPath: entry.schemaPath,
+          rawValue: entry.rawValue,
+          sourceFileId,
+        });
+      }
+    }
+    return {
+      targetFileId: sourceFileId,
+      groups: [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN')),
+      unresolved,
+      scannedFileCount,
+    };
   }
 
   build(targetFileId: string, scannedFileCount: number): FileReferenceReport {
@@ -200,9 +251,7 @@ function collectPageModelMap(value: unknown, moduleMap: Map<string, string>): vo
   const component = text(value.component) ?? text(value.type);
   if (component === 'Model') {
     const nodeId = text(value.id);
-    const childFileId = staticReferenceText(
-      isRecord(value.props) ? value.props.fileId : undefined,
-    );
+    const childFileId = staticReferenceText(isRecord(value.props) ? value.props.fileId : undefined);
     if (nodeId && childFileId) moduleMap.set(nodeId, childFileId);
   }
   for (const child of Object.values(value)) collectPageModelMap(child, moduleMap);
@@ -225,7 +274,9 @@ function walkPageDocument(state: PageScanState, value: unknown, path: string): v
       builder.add(sourceFileId, {
         kind: 'model-embed',
         schemaPath: path,
-        ...(builder.hasFile(childFileId) ? { targetFileId: childFileId } : { rawValue: childFileId }),
+        ...(builder.hasFile(childFileId)
+          ? { targetFileId: childFileId }
+          : { rawValue: childFileId }),
       });
     } else {
       builder.add(sourceFileId, { kind: 'model-embed', schemaPath: path, dynamic: true });
@@ -266,7 +317,9 @@ function walkPageDocument(state: PageScanState, value: unknown, path: string): v
       builder.add(sourceFileId, {
         kind: 'module-method',
         schemaPath: path,
-        ...(builder.hasFile(childFileId) ? { targetFileId: childFileId } : { rawValue: childFileId }),
+        ...(builder.hasFile(childFileId)
+          ? { targetFileId: childFileId }
+          : { rawValue: childFileId }),
       });
     }
   } else if (!nodeType && !componentType && value.url !== undefined) {
@@ -283,7 +336,12 @@ function walkPageDocument(state: PageScanState, value: unknown, path: string): v
 }
 
 /** Gateway 发起流程类节点：config 中可能携带流程标识字段。 */
-const FLOW_START_NODE_KINDS = new Set(['create-flow', 'submit-flow', 'flow-dispatch', 'flow-runtime']);
+const FLOW_START_NODE_KINDS = new Set([
+  'create-flow',
+  'submit-flow',
+  'flow-dispatch',
+  'flow-runtime',
+]);
 const FLOW_START_CONFIG_KEYS = ['flowId', 'flowCode', 'flowOptId'] as const;
 
 function walkApiDocument(
@@ -297,14 +355,12 @@ function walkApiDocument(
     const kind = text(rawNode.kind);
     const config = isRecord(rawNode.config) ? rawNode.config : {};
     const basePath = `nodes[${index}]`;
-    if (kind === 'call-module') {
+    if (kind === 'call-module' || kind === 'job-submit') {
       const optApiId = staticReferenceText(config.optApiId);
       builder.add(sourceFileId, {
         kind: 'api-sub-call',
         schemaPath: `${basePath}.config.optApiId`,
-        ...(optApiId
-          ? { rawValue: optApiId }
-          : { dynamic: true }),
+        ...(optApiId ? { rawValue: optApiId } : { dynamic: true }),
       });
       return;
     }
@@ -336,19 +392,46 @@ function parseBindingRecord(value: unknown): Record<string, unknown> | undefined
   return undefined;
 }
 
+function collectFlowTimeoutApi(
+  builder: ReportBuilder,
+  sourceFileId: string,
+  value: unknown,
+  path: string,
+): void {
+  if (!isRecord(value) || value.expireOpt !== 'A') return;
+  const apiId = staticReferenceText(value.expireCallApi);
+  builder.add(sourceFileId, {
+    kind: 'flow-api-call',
+    schemaPath: path + '.expireCallApi',
+    ...(apiId ? { rawValue: apiId } : { dynamic: true }),
+  });
+}
+
 function walkFlowDocument(
   builder: ReportBuilder,
   sourceFileId: string,
   content: Record<string, unknown>,
 ): void {
+  collectFlowTimeoutApi(builder, sourceFileId, content.attrs, 'attrs');
+  const stages = Array.isArray(content.stages) ? content.stages : [];
+  stages.forEach((stage, index) =>
+    collectFlowTimeoutApi(builder, sourceFileId, stage, 'stages[' + index + ']'),
+  );
   const nodes = Array.isArray(content.nodes) ? content.nodes : [];
   nodes.forEach((rawNode, index) => {
     if (!isRecord(rawNode)) return;
     const properties = isRecord(rawNode.properties) ? rawNode.properties : {};
     const basePath = `nodes[${index}].properties`;
 
+    collectFlowTimeoutApi(builder, sourceFileId, properties, basePath);
     const optCode = staticReferenceText(properties.optCode);
-    if (optCode) {
+    if (properties.optType === 'C') {
+      builder.add(sourceFileId, {
+        kind: 'flow-api-call',
+        schemaPath: `${basePath}.optCode`,
+        ...(optCode ? { rawValue: optCode } : { dynamic: true }),
+      });
+    } else if (optCode) {
       builder.add(sourceFileId, {
         kind: 'flow-page-binding',
         schemaPath: `${basePath}.optCode`,
@@ -392,20 +475,50 @@ function collectApiRoutes(content: Record<string, unknown>): string[] {
   return routes.filter((route): route is string => Boolean(route));
 }
 
-export async function collectFileReferences({
-  tree,
-  readFile,
-  targetFileId,
-}: CollectFileReferencesInput): Promise<FileReferenceReport> {
-  const files = flattenFiles(tree);
+export function collectFileReferences(
+  input: CollectFileReferencesInput,
+): Promise<FileReferenceReport> {
+  return scanFileReferences(input);
+}
+
+/** 查询选中文件直接调用的工作区接口，按被调用接口分组。 */
+export function collectApiReferences(
+  input: CollectFileReferencesInput,
+): Promise<FileReferenceReport> {
+  return scanFileReferences(input, 'api');
+}
+
+export function collectPageReferences(
+  input: CollectFileReferencesInput,
+): Promise<FileReferenceReport> {
+  return scanFileReferences(input, 'page');
+}
+
+export function collectFlowReferences(
+  input: CollectFileReferencesInput,
+): Promise<FileReferenceReport> {
+  return scanFileReferences(input, 'flow');
+}
+
+async function scanFileReferences(
+  { tree, readFile, targetFileId }: CollectFileReferencesInput,
+  outgoing?: FileDependencyType,
+): Promise<FileReferenceReport> {
+  const files = flattenFiles(tree).filter(
+    (file) =>
+      !outgoing || file.id === targetFileId || matchesDependencyType(file.fileType, outgoing),
+  );
   const builder = new ReportBuilder(files);
 
   const contents = await Promise.all(
     files.map(async (file) => {
       try {
         const content: unknown = await readFile(file.id);
+        if (outgoing && file.id === targetFileId && !isRecord(content))
+          throw new Error('Invalid source document');
         return { file, content: isRecord(content) ? content : undefined };
-      } catch {
+      } catch (error) {
+        if (outgoing && file.id === targetFileId) throw error;
         return { file, content: undefined };
       }
     }),
@@ -431,14 +544,11 @@ export async function collectFileReferences({
 
   for (const { file, content } of contents) {
     if (!content) continue;
+    if (outgoing && file.id !== targetFileId) continue;
     if (file.fileType === 'page' || file.fileType === 'mobile') {
       const moduleFileIdByNodeId = new Map<string, string>();
       collectPageModelMap(content, moduleFileIdByNodeId);
-      walkPageDocument(
-        { builder, sourceFileId: file.id, moduleFileIdByNodeId },
-        content,
-        '$',
-      );
+      walkPageDocument({ builder, sourceFileId: file.id, moduleFileIdByNodeId }, content, '$');
     } else if (file.fileType === 'api') {
       walkApiDocument(builder, file.id, content);
     } else if (file.fileType === 'flow') {
@@ -464,12 +574,22 @@ export async function collectFileReferences({
           normalized.endsWith(`/${route.normalized}`),
       )?.fileId;
     }
-    if (entry.kind === 'api-sub-call') return apiIdToFileId.get(rawValue);
+    if (entry.kind === 'api-sub-call' || entry.kind === 'flow-api-call') {
+      return (
+        apiIdToFileId.get(rawValue) ??
+        files.find((file) => file.id === rawValue && file.fileType === 'api')?.id
+      );
+    }
     if (entry.kind === 'flow-start' || entry.kind === 'sub-flow') {
-      return flowCodeToFileId.get(rawValue);
+      return (
+        flowCodeToFileId.get(rawValue) ??
+        files.find((file) => file.id === rawValue && file.fileType === 'flow')?.id
+      );
     }
     return undefined;
   });
 
-  return builder.build(targetFileId, files.length);
+  return outgoing
+    ? builder.buildDependencies(targetFileId, files.length, outgoing)
+    : builder.build(targetFileId, files.length);
 }

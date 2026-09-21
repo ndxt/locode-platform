@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { FSTreeNode } from '@shenbi/editor-core';
-import { collectFileReferences, supportsFileReferences } from './file-references';
+import {
+  collectApiReferences,
+  collectPageReferences,
+  collectFlowReferences,
+  collectFileReferences,
+  supportsFileReferences,
+} from './file-references';
 
 function fileNode(id: string, fileType: string, name = id): FSTreeNode {
   return { id, name, type: 'file', fileType, path: `/${name}` };
@@ -58,9 +64,7 @@ describe('collectFileReferences', () => {
             id: 'btn-open',
             component: 'Button',
             events: {
-              onClick: [
-                { type: 'confirm', onOk: [{ type: 'navigate', to: 'page-detail' }] },
-              ],
+              onClick: [{ type: 'confirm', onOk: [{ type: 'navigate', to: 'page-detail' }] }],
             },
           },
         ],
@@ -211,7 +215,10 @@ describe('collectFileReferences', () => {
   });
 
   it('finds flow-start references from gateway documents', async () => {
-    const tree = [fileNode('api-start', 'api', '发起接口'), fileNode('flow-approve', 'flow', '审批流')];
+    const tree = [
+      fileNode('api-start', 'api', '发起接口'),
+      fileNode('flow-approve', 'flow', '审批流'),
+    ];
     const contents = {
       'api-start': {
         id: 'opt-start',
@@ -248,7 +255,10 @@ describe('collectFileReferences', () => {
   });
 
   it('reports dynamic references as unresolved instead of pretending confidence', async () => {
-    const tree = [fileNode('page-dynamic', 'page', '动态页'), fileNode('page-target', 'page', '目标页')];
+    const tree = [
+      fileNode('page-dynamic', 'page', '动态页'),
+      fileNode('page-target', 'page', '目标页'),
+    ];
     const contents = {
       'page-dynamic': {
         name: '动态页',
@@ -287,16 +297,11 @@ describe('collectFileReferences', () => {
   });
 
   it('skips unreadable files and resolves callModuleMethod through Model nodes', async () => {
-    const tree = [
-      fileNode('page-host', 'page', '宿主页'),
-      fileNode('page-child', 'page', '子页'),
-    ];
+    const tree = [fileNode('page-host', 'page', '宿主页'), fileNode('page-child', 'page', '子页')];
     const contents = {
       'page-host': {
         name: '宿主页',
-        body: [
-          { id: 'model-9', component: 'Model', props: { fileId: 'page-child' } },
-        ],
+        body: [{ id: 'model-9', component: 'Model', props: { fileId: 'page-child' } }],
         methods: {
           refresh: {
             body: [{ type: 'callModuleMethod', moduleNodeId: 'model-9', name: 'reload' }],
@@ -321,5 +326,175 @@ describe('collectFileReferences', () => {
       'model-embed',
       'module-method',
     ]);
+  });
+});
+
+describe('collectApiReferences', () => {
+  const tree = [
+    fileNode('page', 'page'),
+    fileNode('mobile', 'mobile'),
+    fileNode('api', 'api'),
+    fileNode('other', 'api'),
+    fileNode('flow', 'flow'),
+  ];
+  const contents = {
+    page: {
+      methods: {
+        save: {
+          body: [
+            { type: 'callGateway', gatewayFileId: 'api' },
+            { type: 'downloadGateway', gatewayFileId: { value: 'api' } },
+            { type: 'navigate', to: 'mobile' },
+            { type: 'callGateway', gatewayFileId: '{{state.api}}' },
+            { type: 'callGateway', gatewayFileId: 'missing' },
+          ],
+        },
+      },
+      dataSources: [{ api: { url: '/save?x=1' } }],
+    },
+    mobile: { methods: [{ type: 'callGateway', gatewayFileId: 'other' }] },
+    api: {
+      id: 'backend-api',
+      path: '/save',
+      nodes: [{ kind: 'call-module', config: { optApiId: 'backend-other' } }],
+    },
+    other: { id: 'backend-other', nodes: [] },
+    flow: {
+      nodes: [
+        { properties: { optType: 'C', optCode: 'backend-api' } },
+        { properties: { optType: 'C', optCode: 'other' } },
+        { properties: { optType: 'S', optCode: 'page' } },
+      ],
+    },
+  };
+
+  it('groups direct page calls by API, excludes incoming/transitive/page references, and scopes unresolved entries', async () => {
+    const report = await collectApiReferences({
+      tree,
+      readFile: contentMap(contents),
+      targetFileId: 'page',
+    });
+    expect(report.groups.map((group) => group.fileId)).toEqual(['api']);
+    expect(report.groups[0]?.refs).toHaveLength(3);
+    expect(report.groups[0]?.refs.map((ref) => ref.kind)).toEqual([
+      'gateway-call',
+      'gateway-call',
+      'fetch-url',
+    ]);
+    expect(report.unresolved).toHaveLength(2);
+    expect(report.unresolved.every((entry) => entry.sourceFileId === 'page')).toBe(true);
+  });
+
+  it.each([
+    ['mobile', ['other']],
+    ['api', ['other']],
+    ['flow', ['api', 'other']],
+    ['other', []],
+  ])('resolves direct calls from %s', async (targetFileId, expected) => {
+    const report = await collectApiReferences({
+      tree,
+      readFile: contentMap(contents),
+      targetFileId,
+    });
+    expect(report.groups.map((group) => group.fileId)).toEqual(expected);
+  });
+
+  it('reports source read failures instead of an empty success', async () => {
+    await expect(
+      collectApiReferences({ tree, readFile: contentMap({}), targetFileId: 'page' }),
+    ).rejects.toThrow('missing file: page');
+  });
+});
+
+it('collects workflow timeout APIs and job submissions, ignoring inactive settings and query filters', async () => {
+  const tree = [fileNode('flow', 'flow'), fileNode('api', 'api'), fileNode('job', 'api')];
+  const readFile = contentMap({
+    flow: {
+      attrs: { expireOpt: 'A', expireCallApi: 'backend-job' },
+      stages: [
+        { expireOpt: 'A', expireCallApi: 'job' },
+        { expireOpt: 'O', expireCallApi: 'job' },
+      ],
+      nodes: [{ properties: { expireOpt: 'A', expireCallApi: 'job' } }],
+    },
+    api: {
+      nodes: [
+        { kind: 'job-submit', config: { optApiId: 'backend-job' } },
+        { kind: 'job-run-query', config: { optApiId: 'backend-job' } },
+      ],
+    },
+    job: { id: 'backend-job' },
+  });
+  const flow = await collectApiReferences({ tree, readFile, targetFileId: 'flow' });
+  expect(flow.groups[0]?.refs.map((ref) => ref.schemaPath)).toEqual([
+    'attrs.expireCallApi',
+    'stages[0].expireCallApi',
+    'nodes[0].properties.expireCallApi',
+  ]);
+  const api = await collectApiReferences({ tree, readFile, targetFileId: 'api' });
+  expect(api.groups[0]?.refs).toHaveLength(1);
+});
+
+describe('page and flow dependencies', () => {
+  const tree = [
+    fileNode('page', 'page'),
+    fileNode('child', 'mobile'),
+    fileNode('view', 'page'),
+    fileNode('api', 'api'),
+    fileNode('flow', 'flow'),
+    fileNode('sub', 'flow'),
+  ];
+  const readFile = contentMap({
+    page: {
+      body: [{ id: 'model', component: 'Model', props: { fileId: 'child' } }],
+      methods: [
+        { type: 'navigate', to: 'view' },
+        { type: 'callModuleMethod', moduleNodeId: 'model' },
+        { type: 'navigate', to: '{{state.page}}' },
+        { type: 'callGateway', gatewayFileId: 'api' },
+      ],
+    },
+    child: { methods: [{ type: 'navigate', to: 'page' }] },
+    view: {},
+    api: { nodes: [{ kind: 'create-flow', config: { flowCode: 'MAIN' } }] },
+    flow: {
+      attrs: { moduleId: 'MAIN' },
+      nodes: [
+        { properties: { optCode: 'page', optParam: JSON.stringify({ viewPageId: 'view' }) } },
+        { properties: { subFlowCode: 'SUB' } },
+        { properties: { subFlowCode: 'missing' } },
+      ],
+    },
+    sub: { attrs: { moduleId: 'SUB' } },
+  });
+  it('groups page dependencies including mobile pages without traversing them', async () => {
+    const report = await collectPageReferences({ tree, readFile, targetFileId: 'page' });
+    expect(report.groups.map((group) => group.fileId)).toEqual(['child', 'view']);
+    expect(report.groups[0]?.refs).toHaveLength(2);
+    expect(report.unresolved).toHaveLength(1);
+  });
+  it('finds workflow handling and viewing pages and excludes subflows', async () => {
+    const report = await collectPageReferences({ tree, readFile, targetFileId: 'flow' });
+    expect(report.groups.map((group) => group.fileId)).toEqual(['page', 'view']);
+    expect(report.unresolved).toHaveLength(0);
+  });
+  it('resolves API flow codes and child flow codes with unresolved references scoped to the source', async () => {
+    expect(
+      (await collectFlowReferences({ tree, readFile, targetFileId: 'api' })).groups.map(
+        (group) => group.fileId,
+      ),
+    ).toEqual(['flow']);
+    const report = await collectFlowReferences({ tree, readFile, targetFileId: 'flow' });
+    expect(report.groups.map((group) => group.fileId)).toEqual(['sub']);
+    expect(report.unresolved).toHaveLength(1);
+    expect(report.unresolved[0]?.rawValue).toBe('missing');
+  });
+  it('does not infer transitive flow dependencies through a page API call', async () => {
+    expect((await collectFlowReferences({ tree, readFile, targetFileId: 'page' })).groups).toEqual(
+      [],
+    );
+    expect((await collectPageReferences({ tree, readFile, targetFileId: 'api' })).groups).toEqual(
+      [],
+    );
   });
 });

@@ -341,6 +341,9 @@ describe('FileExplorer', () => {
         onMoveNode={overrides.onMoveNode}
         onCopyNode={overrides.onCopyNode}
         onLocateReferences={overrides.onLocateReferences}
+        onLocateApiReferences={overrides.onLocateApiReferences}
+        onLocatePageReferences={overrides.onLocatePageReferences}
+        onLocateFlowReferences={overrides.onLocateFlowReferences}
         sharedFileTreeInspection={overrides.sharedFileTreeInspection}
         sharedFileTreeInspectionLoading={overrides.sharedFileTreeInspectionLoading}
         sharedFileTreeInspectionError={overrides.sharedFileTreeInspectionError}
@@ -1590,7 +1593,7 @@ describe('FileExplorer', () => {
     });
   });
 
-  it('提供 onLocateReferences 时，页面文件右键菜单展示定位引用并打开来源文件', async () => {
+  it('提供 onLocateReferences 时，页面文件右键菜单展示引用来源并打开来源文件', async () => {
     const onLocateReferences = vi.fn().mockResolvedValue({
       targetFileId: 'file-1',
       groups: [
@@ -1628,15 +1631,15 @@ describe('FileExplorer', () => {
     });
 
     fireEvent.contextMenu(getNodeRow('file-1'));
-    expect(screen.getByText('定位引用')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('定位引用'));
+    expect(screen.getByText('引用来源')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('引用来源'));
 
     expect(onLocateReferences).toHaveBeenCalledWith({
       fileId: 'file-1',
       name: 'home',
       fileType: 'page',
     });
-    const dialog = await screen.findByRole('dialog', { name: /定位引用/ });
+    const dialog = await screen.findByRole('dialog', { name: /引用来源/ });
     await waitFor(() => {
       expect(within(dialog).getByText('详情页')).toBeInTheDocument();
     });
@@ -1648,7 +1651,181 @@ describe('FileExplorer', () => {
     });
   });
 
-  it('定位引用扫描中显示加载态，无引用时显示空态', async () => {
+  it('提供 onLocateApiReferences 时，页面文件右键菜单展示接口依赖并打开来源文件', async () => {
+    const onLocateApiReferences = vi.fn().mockResolvedValue({
+      targetFileId: 'file-1',
+      groups: [
+        {
+          fileId: 'file-2',
+          name: '保存接口',
+          fileType: 'page',
+          path: '/pages/detail.page.json',
+          refs: [
+            {
+              kind: 'gateway-call',
+              schemaPath: '$.methods.submit.body[0]',
+              targetFileId: 'file-1',
+            },
+          ],
+        },
+      ],
+      unresolved: [],
+      scannedFileCount: 3,
+    });
+    const { onOpenFile } = renderExplorer({
+      tree: [
+        ...tree,
+        {
+          id: 'file-2',
+          name: '保存接口',
+          type: 'file',
+          fileType: 'page',
+          path: '/pages/detail.page.json',
+        },
+      ],
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      onLocateApiReferences,
+    });
+
+    fireEvent.contextMenu(getNodeRow('file-1'));
+    expect(screen.getByText('接口依赖')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('接口依赖'));
+
+    expect(onLocateApiReferences).toHaveBeenCalledWith({
+      fileId: 'file-1',
+      name: 'home',
+      fileType: 'page',
+    });
+    const dialog = await screen.findByRole('dialog', { name: /接口依赖/ });
+    await waitFor(() => {
+      expect(within(dialog).getByText('保存接口')).toBeInTheDocument();
+    });
+    fireEvent.click(within(dialog).getByText(/调用接口/));
+    expect(onOpenFile).toHaveBeenCalledWith('file-2');
+    // 打开来源文件后弹窗关闭
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('提供 onLocatePageReferences 时，页面文件右键菜单展示页面依赖并打开来源文件', async () => {
+    const onLocatePageReferences = vi.fn().mockResolvedValue({
+      targetFileId: 'file-1',
+      groups: [
+        {
+          fileId: 'file-2',
+          name: '保存接口',
+          fileType: 'page',
+          path: '/pages/detail.page.json',
+          refs: [
+            {
+              kind: 'gateway-call',
+              schemaPath: '$.methods.submit.body[0]',
+              targetFileId: 'file-1',
+            },
+          ],
+        },
+      ],
+      unresolved: [],
+      scannedFileCount: 3,
+    });
+    const { onOpenFile } = renderExplorer({
+      tree: [
+        ...tree,
+        {
+          id: 'file-2',
+          name: '保存接口',
+          type: 'file',
+          fileType: 'page',
+          path: '/pages/detail.page.json',
+        },
+      ],
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      onLocatePageReferences,
+    });
+
+    fireEvent.contextMenu(getNodeRow('file-1'));
+    expect(screen.getByText('页面依赖')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('页面依赖'));
+
+    expect(onLocatePageReferences).toHaveBeenCalledWith({
+      fileId: 'file-1',
+      name: 'home',
+      fileType: 'page',
+    });
+    const dialog = await screen.findByRole('dialog', { name: /页面依赖/ });
+    await waitFor(() => {
+      expect(within(dialog).getByText('保存接口')).toBeInTheDocument();
+    });
+    fireEvent.click(within(dialog).getByText(/调用接口/));
+    expect(onOpenFile).toHaveBeenCalledWith('file-2');
+    // 打开来源文件后弹窗关闭
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('提供 onLocateFlowReferences 时，页面文件右键菜单展示流程依赖并打开来源文件', async () => {
+    const onLocateFlowReferences = vi.fn().mockResolvedValue({
+      targetFileId: 'file-1',
+      groups: [
+        {
+          fileId: 'file-2',
+          name: '保存接口',
+          fileType: 'page',
+          path: '/pages/detail.page.json',
+          refs: [
+            {
+              kind: 'gateway-call',
+              schemaPath: '$.methods.submit.body[0]',
+              targetFileId: 'file-1',
+            },
+          ],
+        },
+      ],
+      unresolved: [],
+      scannedFileCount: 3,
+    });
+    const { onOpenFile } = renderExplorer({
+      tree: [
+        ...tree,
+        {
+          id: 'file-2',
+          name: '保存接口',
+          type: 'file',
+          fileType: 'page',
+          path: '/pages/detail.page.json',
+        },
+      ],
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      onLocateFlowReferences,
+    });
+
+    fireEvent.contextMenu(getNodeRow('file-1'));
+    expect(screen.getByText('流程依赖')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('流程依赖'));
+
+    expect(onLocateFlowReferences).toHaveBeenCalledWith({
+      fileId: 'file-1',
+      name: 'home',
+      fileType: 'page',
+    });
+    const dialog = await screen.findByRole('dialog', { name: /流程依赖/ });
+    await waitFor(() => {
+      expect(within(dialog).getByText('保存接口')).toBeInTheDocument();
+    });
+    fireEvent.click(within(dialog).getByText(/调用接口/));
+    expect(onOpenFile).toHaveBeenCalledWith('file-2');
+    // 打开来源文件后弹窗关闭
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('引用来源扫描中显示加载态，无引用时显示空态', async () => {
     let resolveScan!: (report: unknown) => void;
     const onLocateReferences = vi.fn().mockImplementation(
       () =>
@@ -1663,7 +1840,7 @@ describe('FileExplorer', () => {
     });
 
     fireEvent.contextMenu(getNodeRow('file-1'));
-    fireEvent.click(screen.getByText('定位引用'));
+    fireEvent.click(screen.getByText('引用来源'));
 
     expect((await screen.findAllByText('正在扫描引用...')).length).toBeGreaterThan(0);
     resolveScan({
@@ -1676,11 +1853,57 @@ describe('FileExplorer', () => {
     expect(screen.getByText(/已扫描 5 个文件/)).toBeInTheDocument();
   });
 
-  it('未提供 onLocateReferences 时右键菜单不展示定位引用', async () => {
+  it('接口依赖扫描中显示加载态，无引用时显示空态', async () => {
+    let resolveScan!: (report: unknown) => void;
+    const onLocateApiReferences = vi.fn().mockImplementation(
+      () =>
+        new Promise((res) => {
+          resolveScan = res;
+        }),
+    );
+    renderExplorer({
+      activeFileId: undefined,
+      initialExpandedIds: ['dir-1'],
+      onLocateApiReferences,
+    });
+
+    fireEvent.contextMenu(getNodeRow('file-1'));
+    fireEvent.click(screen.getByText('接口依赖'));
+
+    expect((await screen.findAllByText('正在扫描引用...')).length).toBeGreaterThan(0);
+    resolveScan({
+      targetFileId: 'file-1',
+      groups: [],
+      unresolved: [],
+      scannedFileCount: 5,
+    });
+    expect((await screen.findAllByText('未找到调用的工作区接口')).length).toBeGreaterThan(0);
+    expect(screen.getByText(/已扫描 5 个文件/)).toBeInTheDocument();
+  });
+
+  it('关闭接口依赖弹窗后扫描完成不重新打开', async () => {
+    let resolveScan!: (report: unknown) => void;
+    renderExplorer({
+      initialExpandedIds: ['dir-1'],
+      onLocateApiReferences: () =>
+        new Promise((resolve) => {
+          resolveScan = resolve;
+        }),
+    });
+    fireEvent.contextMenu(getNodeRow('file-1'));
+    fireEvent.click(screen.getByText('接口依赖'));
+    fireEvent.click(screen.getByText('关闭'));
+    await act(async () =>
+      resolveScan({ targetFileId: 'file-1', groups: [], unresolved: [], scannedFileCount: 1 }),
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('未提供 onLocateReferences 时右键菜单不展示引用来源', async () => {
     renderExplorer({ activeFileId: undefined, initialExpandedIds: ['dir-1'] });
 
     fireEvent.contextMenu(getNodeRow('file-1'));
     expect(screen.getByText('重命名')).toBeInTheDocument();
-    expect(screen.queryByText('定位引用')).not.toBeInTheDocument();
+    expect(screen.queryByText('引用来源')).not.toBeInTheDocument();
   });
 });

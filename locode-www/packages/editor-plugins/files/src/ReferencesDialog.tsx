@@ -13,12 +13,13 @@ export interface FileReferenceRequestTarget {
 
 export interface ReferencesDialogState {
   target: FileReferenceRequestTarget;
+  mode?: 'incoming' | 'page' | 'api' | 'flow';
   status: 'loading' | 'ready' | 'error';
   report?: FileReferenceReport | undefined;
   errorMessage?: string | undefined;
 }
 
-/** 「定位引用」结果弹窗：按来源文件分组列出引用，点击行打开来源文件。 */
+/** 「引用来源」结果弹窗：按来源文件分组列出引用，点击行打开来源文件。 */
 export function ReferencesDialog({
   state,
   onOpenSource,
@@ -30,7 +31,9 @@ export function ReferencesDialog({
 }) {
   const { t } = useTranslation('pluginFiles');
   const { target, status, report, errorMessage } = state;
-  const title = `${t('references.title')} · ${target.name}`;
+  const dependencyType = state.mode && state.mode !== 'incoming' ? state.mode : undefined;
+  const title = `${t(dependencyType ? `references.${dependencyType}Title` : 'references.title')} · ${target.name}`;
+  const emptyLabel = t(dependencyType ? `references.${dependencyType}Empty` : 'references.empty');
   const unresolvedCount = report?.unresolved.length ?? 0;
 
   return (
@@ -83,7 +86,7 @@ export function ReferencesDialog({
                     ? t('references.groupRefs', {
                         count: report.groups.reduce((total, group) => total + group.refs.length, 0),
                       })
-                    : t('references.empty')
+                    : emptyLabel
                 }`
               : t('references.loading')}
           </div>
@@ -126,7 +129,7 @@ export function ReferencesDialog({
                 textAlign: 'center',
               }}
             >
-              {t('references.empty')}
+              {emptyLabel}
             </div>
           )}
           {status === 'ready' &&

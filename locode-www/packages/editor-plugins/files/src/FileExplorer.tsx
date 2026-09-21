@@ -156,10 +156,20 @@ export interface FileExplorerProps {
     | undefined;
   confirmDelete?: ((message: string) => boolean | Promise<boolean>) | undefined;
   /**
-   * 「定位引用」：提供时，右键菜单对 page/mobile/api/flow 文件展示定位入口，
+   * 「引用来源」：提供时，右键菜单对 page/mobile/api/flow 文件展示定位入口，
    * 宿主负责调用 collectFileReferences 扫描并返回报告。
    */
   onLocateReferences?:
+    | ((target: FileReferenceRequestTarget) => Promise<FileReferenceReport>)
+    | undefined;
+  /** 查找当前文件直接调用的接口。 */
+  onLocateApiReferences?:
+    | ((target: FileReferenceRequestTarget) => Promise<FileReferenceReport>)
+    | undefined;
+  onLocatePageReferences?:
+    | ((target: FileReferenceRequestTarget) => Promise<FileReferenceReport>)
+    | undefined;
+  onLocateFlowReferences?:
     | ((target: FileReferenceRequestTarget) => Promise<FileReferenceReport>)
     | undefined;
   dialogPortal?: React.ReactNode;
@@ -2023,6 +2033,9 @@ function ContextMenuPanel({
   handleRefreshRecycleBin,
   handleClearRecycleBin,
   startLocateReferences,
+  startLocatePageReferences,
+  startLocateFlowReferences,
+  startLocateApiReferences,
 }: {
   contextMenu: ContextMenuState;
   closeContextMenu: () => void;
@@ -2040,8 +2053,14 @@ function ContextMenuPanel({
   handleRefreshRecycleBin: () => void;
   handleClearRecycleBin: () => void;
   startLocateReferences?: ((target: FileReferenceRequestTarget) => void) | undefined;
+  startLocatePageReferences?: ((target: FileReferenceRequestTarget) => void) | undefined;
+  startLocateFlowReferences?: ((target: FileReferenceRequestTarget) => void) | undefined;
+  startLocateApiReferences?: ((target: FileReferenceRequestTarget) => void) | undefined;
 }) {
   const { t } = useTranslation('pluginFiles');
+  const PageIcon = getFileIcon('page');
+  const ApiIcon = getFileIcon('api');
+  const FlowIcon = getFileIcon('flow');
   const [submenuOpen, setSubmenuOpen] = useState(false);
   const submenuTimer = useRef<number | undefined>(undefined);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -2263,6 +2282,83 @@ function ContextMenuPanel({
                 <span>{t('menu.findReferences')}</span>
               </MenuItemBtn>
             )}
+          {startLocateReferences &&
+            (startLocatePageReferences || startLocateApiReferences || startLocateFlowReferences) &&
+            contextMenu.node.type === 'file' &&
+            contextMenu.selectedNodeIds.length <= 1 &&
+            supportsFileReferences(contextMenu.node.fileType) && (
+              <div
+                style={{ margin: '4px 4px', height: 1, background: 'var(--color-border-ide)' }}
+              />
+            )}
+          {startLocatePageReferences &&
+            contextMenu.node.type === 'file' &&
+            contextMenu.selectedNodeIds.length <= 1 &&
+            supportsFileReferences(contextMenu.node.fileType) && (
+              <MenuItemBtn
+                onClick={() => {
+                  const node = contextMenu.node!;
+                  closeContextMenu();
+                  startLocatePageReferences({
+                    fileId: node.id,
+                    name: node.name,
+                    fileType: node.fileType,
+                  });
+                }}
+              >
+                <PageIcon size={14} style={{ color: 'var(--color-text-secondary)' }} />
+                <span>{t('menu.findPageReferences')}</span>
+              </MenuItemBtn>
+            )}
+          {startLocateApiReferences &&
+            contextMenu.node.type === 'file' &&
+            contextMenu.selectedNodeIds.length <= 1 &&
+            supportsFileReferences(contextMenu.node.fileType) && (
+              <MenuItemBtn
+                onClick={() => {
+                  const node = contextMenu.node!;
+                  closeContextMenu();
+                  startLocateApiReferences({
+                    fileId: node.id,
+                    name: node.name,
+                    fileType: node.fileType,
+                  });
+                }}
+              >
+                <ApiIcon size={14} style={{ color: 'var(--color-text-secondary)' }} />
+                <span>{t('menu.findApiReferences')}</span>
+              </MenuItemBtn>
+            )}
+          {startLocateFlowReferences &&
+            contextMenu.node.type === 'file' &&
+            contextMenu.selectedNodeIds.length <= 1 &&
+            supportsFileReferences(contextMenu.node.fileType) && (
+              <MenuItemBtn
+                onClick={() => {
+                  const node = contextMenu.node!;
+                  closeContextMenu();
+                  startLocateFlowReferences({
+                    fileId: node.id,
+                    name: node.name,
+                    fileType: node.fileType,
+                  });
+                }}
+              >
+                <FlowIcon size={14} style={{ color: 'var(--color-text-secondary)' }} />
+                <span>{t('menu.findFlowReferences')}</span>
+              </MenuItemBtn>
+            )}
+          {(startLocateReferences ||
+            startLocatePageReferences ||
+            startLocateApiReferences ||
+            startLocateFlowReferences) &&
+            contextMenu.node.type === 'file' &&
+            contextMenu.selectedNodeIds.length <= 1 &&
+            supportsFileReferences(contextMenu.node.fileType) && (
+              <div
+                style={{ margin: '4px 4px', height: 1, background: 'var(--color-border-ide)' }}
+              />
+            )}
           {contextMenu.selectedNodeIds.length <= 1 && (
             <MenuItemBtn
               onClick={() => {
@@ -2303,6 +2399,9 @@ function ContextMenuPanel({
                   : t('menu.copyTo')}
               </span>
             </MenuItemBtn>
+          )}
+          {(contextMenu.selectedNodeIds.length <= 1 || canMoveNode || canCopyNode) && (
+            <div style={{ margin: '4px 4px', height: 1, background: 'var(--color-border-ide)' }} />
           )}
           <MenuItemBtn
             danger
@@ -2359,6 +2458,9 @@ export function FileExplorer({
   onMoveNode,
   onCopyNode,
   onLocateReferences,
+  onLocatePageReferences,
+  onLocateFlowReferences,
+  onLocateApiReferences,
   sharedFileTreeInspection,
   sharedFileTreeInspectionLoading,
   sharedFileTreeInspectionError,
@@ -3043,23 +3145,33 @@ export function FileExplorer({
   );
 
   const startLocateReferences = useCallback(
-    (target: FileReferenceRequestTarget) => {
-      if (!onLocateReferences) {
+    (
+      target: FileReferenceRequestTarget,
+      mode: 'incoming' | 'page' | 'api' | 'flow' = 'incoming',
+    ) => {
+      const collect = {
+        incoming: onLocateReferences,
+        page: onLocatePageReferences,
+        api: onLocateApiReferences,
+        flow: onLocateFlowReferences,
+      }[mode];
+      if (!collect) {
         return;
       }
       const seq = locateRequestSeqRef.current + 1;
       locateRequestSeqRef.current = seq;
-      setReferencesState({ target, status: 'loading' });
-      onLocateReferences(target).then(
+      setReferencesState({ target, mode, status: 'loading' });
+      collect(target).then(
         (report) => {
           if (locateRequestSeqRef.current === seq) {
-            setReferencesState({ target, status: 'ready', report });
+            setReferencesState({ target, mode, status: 'ready', report });
           }
         },
         (error: unknown) => {
           if (locateRequestSeqRef.current === seq) {
             setReferencesState({
               target,
+              mode,
               status: 'error',
               errorMessage: error instanceof Error ? error.message : String(error),
             });
@@ -3067,7 +3179,7 @@ export function FileExplorer({
         },
       );
     },
-    [onLocateReferences],
+    [onLocateReferences, onLocatePageReferences, onLocateApiReferences, onLocateFlowReferences],
   );
 
   const confirmDirectoryAction = useCallback(async () => {
@@ -4002,6 +4114,15 @@ export function FileExplorer({
             handleRefreshRecycleBin={handleRefreshRecycleBin}
             handleClearRecycleBin={handleClearRecycleBin}
             startLocateReferences={onLocateReferences ? startLocateReferences : undefined}
+            startLocatePageReferences={
+              onLocatePageReferences ? (target) => startLocateReferences(target, 'page') : undefined
+            }
+            startLocateFlowReferences={
+              onLocateFlowReferences ? (target) => startLocateReferences(target, 'flow') : undefined
+            }
+            startLocateApiReferences={
+              onLocateApiReferences ? (target) => startLocateReferences(target, 'api') : undefined
+            }
           />,
           document.body,
         )}
@@ -4029,7 +4150,10 @@ export function FileExplorer({
             setReferencesState(null);
             onOpenFile(sourceFileId);
           }}
-          onClose={() => setReferencesState(null)}
+          onClose={() => {
+            locateRequestSeqRef.current += 1;
+            setReferencesState(null);
+          }}
         />
       )}
 

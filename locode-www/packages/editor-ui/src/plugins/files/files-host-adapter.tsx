@@ -5,6 +5,9 @@ import {
 } from '@shenbi/editor-plugin-api';
 import {
   collectFileReferences,
+  collectApiReferences,
+  collectPageReferences,
+  collectFlowReferences,
   createFilesPlugin,
   FileExplorer,
   type CreateFilesPluginOptions,
@@ -152,6 +155,24 @@ export function createWorkspaceFilesHostAdapter(
       onCopyNode: workspace.handleCopyNode,
       ...(workspace.filesystemService
         ? {
+            onLocatePageReferences: (target: FileReferenceRequestTarget) =>
+              collectPageReferences({
+                tree: workspace.fsTree,
+                readFile: (fileId) => workspace.filesystemService!.readFile(fileId),
+                targetFileId: target.fileId,
+              }),
+            onLocateFlowReferences: (target: FileReferenceRequestTarget) =>
+              collectFlowReferences({
+                tree: workspace.fsTree,
+                readFile: (fileId) => workspace.filesystemService!.readFile(fileId),
+                targetFileId: target.fileId,
+              }),
+            onLocateApiReferences: (target: FileReferenceRequestTarget) =>
+              collectApiReferences({
+                tree: workspace.fsTree,
+                readFile: (fileId) => workspace.filesystemService!.readFile(fileId),
+                targetFileId: target.fileId,
+              }),
             onLocateReferences: (target: FileReferenceRequestTarget) =>
               collectFileReferences({
                 tree: workspace.fsTree,
