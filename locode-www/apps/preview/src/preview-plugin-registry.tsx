@@ -661,7 +661,7 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     id: 'shenbi.plugin.project-stats',
     order: 56.2,
     when: (context) => context.featureFlags.shellMode && Boolean(context.locode?.applicationId),
-    create: () => createProjectStatsPlugin(),
+    create: (context) => context.projectStatsPlugin ?? createProjectStatsPlugin(),
   },
   {
     id: 'shenbi.plugin.im',

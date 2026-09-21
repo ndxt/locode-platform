@@ -148,9 +148,11 @@ export function createProjectStatsStore(): ProjectStatsStore {
         return;
       }
       const request = (async () => {
-        void loadBasics(context);
-        void loadIssues(context);
-        await loadRuntimeGroup(context, snapshot.statType);
+        await Promise.all([
+          loadBasics(context),
+          loadIssues(context),
+          loadRuntimeGroup(context, snapshot.statType),
+        ]);
       })().finally(() => {
         if (pendingLoad === request) {
           pendingLoad = undefined;

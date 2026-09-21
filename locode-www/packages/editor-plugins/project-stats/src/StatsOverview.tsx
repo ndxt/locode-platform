@@ -100,7 +100,7 @@ function ChartTitle({
 }) {
   return (
     <div className="project-stats__chart-heading">
-      <Icon size={16} aria-hidden="true" />
+      <Icon size={16} aria-hidden="true" style={{ marginTop: 5 }} />
       <div className="project-stats__chart-heading-text">
         <div className="project-stats__chart-title">{children}</div>
         <div className="project-stats__chart-note">{description}</div>

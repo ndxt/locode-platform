@@ -150,6 +150,39 @@ function createServices(): PreviewServiceContainer {
 }
 
 describe('usePreviewPlugins', () => {
+  it('preserves the stats instance across registry rebuilds but isolates project and user changes', () => {
+    const base = {
+      appMode: 'shell' as const,
+      previewT: (key: string) => key,
+      filesT: (key: string) => key,
+      executeAppCommand: vi.fn(async () => undefined),
+      vfs: {} as never,
+      services: createServices(),
+      project: createProject(),
+      workspace: createWorkspace(),
+      canvas: createCanvas(),
+    };
+    const { result, rerender } = renderHook(
+      ({ applicationId, userCode, tenantRole }) =>
+        usePreviewPlugins({
+          ...base,
+          locode: { applicationId, userCode, tenantRole, topUnit: 'tenant-1' },
+        }),
+      { initialProps: { applicationId: 'app-1', userCode: 'user-1', tenantRole: 'developer' } },
+    );
+    const stats = () =>
+      result.current.find((plugin) => plugin.id === 'shenbi.plugin.project-stats');
+    const first = stats();
+    expect(first).toBeDefined();
+    rerender({ applicationId: 'app-1', userCode: 'user-1', tenantRole: 'tenantOwner' });
+    expect(stats()).toBe(first);
+    rerender({ applicationId: 'app-2', userCode: 'user-1', tenantRole: 'tenantOwner' });
+    expect(stats()).not.toBe(first);
+    const second = stats();
+    rerender({ applicationId: 'app-2', userCode: 'user-2', tenantRole: 'tenantOwner' });
+    expect(stats()).not.toBe(second);
+  });
+
   it('keeps plugin manifests stable across workspace object churn in shell mode', () => {
     const services = createServices();
     const project = createProject();
