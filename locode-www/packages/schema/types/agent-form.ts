@@ -30,6 +30,7 @@ export interface AgentFormField {
   multipleOf?: number;
   fields?: AgentFormField[];
   item?: AgentFormField;
+  uniqueItems?: boolean;
   minItems?: number;
   maxItems?: number;
 }
@@ -60,7 +61,7 @@ const annotations = [
 const common = new Set(['type', 'enum', 'const', ...annotations]);
 const keywords: Record<AgentFormField['kind'], Set<string>> = {
   object: new Set(['properties', 'required', 'additionalProperties']),
-  array: new Set(['items', 'minItems', 'maxItems']),
+  array: new Set(['items', 'minItems', 'maxItems', 'uniqueItems']),
   string: new Set(['minLength', 'maxLength', 'format', 'pattern']),
   number: new Set(['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf']),
   integer: new Set(['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf']),
@@ -188,6 +189,12 @@ export function compileAgentForm(inputSchema: unknown): AgentFormCompilation {
       field.maxItems = Math.min(field.maxItems ?? 20, 20);
       field.item = read(value.items, 'item', true, depth + 1, `${path}[]`);
       if (field.item.kind === 'array') fail('nested-array', path);
+      if (value.uniqueItems !== undefined) {
+        if (typeof value.uniqueItems !== 'boolean') fail('invalid-unique-items', path);
+        if (value.uniqueItems && field.item.kind === 'object')
+          fail('object-uniqueness-requires-business-page', path);
+        field.uniqueItems = value.uniqueItems;
+      }
     } else if (kind === 'string') {
       bound('minLength', true);
       bound('maxLength', true);
@@ -279,6 +286,7 @@ export function validateAgentFormValues(
       }
       if ((mode === 'submit' && v.length < (field.minItems ?? 0)) || v.length > field.maxItems!)
         issue(path, 'array-length');
+      if (field.uniqueItems && new Set(v).size !== v.length) issue(path, 'array-duplicates');
       for (let i = 0; i < Math.min(v.length, field.maxItems!); i++)
         visit(field.item!, v[i], [...path, i]);
     } else if (field.kind === 'string') {

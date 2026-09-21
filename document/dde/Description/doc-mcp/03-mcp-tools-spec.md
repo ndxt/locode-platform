@@ -69,7 +69,9 @@
 }
 ```
 
-summary 保留 `name / title / description / annotations`，另含轻量 `_meta`：`optApiId/topUnit/applicationId/moduleId/definitionDigest/execution.effect`。它不包含 inputSchema/outputSchema、inputBindings 或执行 URL；完整契约按需读取 full。effect 只采用资源明确声明的 read/write，其余为 unknown，不按 GET 推定只读。不从工具名短后缀或 description 反解析 ID，不伪造权限版本。此响应扩展不改变现有授权规则。
+summary 保留 `name / title / description / annotations`，另含轻量 `_meta`：`optApiId/topUnit/applicationId/moduleId/definitionDigest/execution.effect/asyncRun`。它不包含 inputSchema/outputSchema、inputBindings 或执行 URL；完整契约按需读取 full。effect 只采用资源明确声明的 read/write，其余为 unknown，不按 GET 推定只读。不从工具名短后缀或 description 反解析 ID，不伪造权限版本。此响应扩展不改变现有授权规则。
+
+`_meta.asyncRun` 在 summary/full 中均为布尔值，来自正式 API 的原生 `async_run` 字段，不从 `extProps` 推断或覆盖。元数据查询在计算摘要后仍保留该字段供工具构建器投影。助手参数提交把调用前读取到的异步标记随既有会话执行记录保存；异步返回 code=0 只显示“已受理，业务结果待核实”，保留后台原始响应。标记不增加执行限制或版本锁，不承诺调用前后重发布时的原子一致性。普通 DDE 异步响应目前没有统一任务 ID，实际完成情况须使用对应业务已有状态查询/页面，不能推断完成或生成虚构任务标识。
 
 ---
 

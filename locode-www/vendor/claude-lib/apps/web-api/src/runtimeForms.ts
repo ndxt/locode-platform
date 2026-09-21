@@ -14,9 +14,10 @@ export interface RuntimeFormDraft {
   expiresAt: string;
   values: AgentFormObject;
   selections?: RuntimeParameterSelection[];
-  execution?: { status: 'submitting' | 'received' | 'unknown'; result?: unknown };
+  execution?: { status: 'submitting' | 'received' | 'unknown'; result?: unknown; asyncRun?: boolean };
 }
 
+/** A successful call receipt does not imply that asynchronous business work has completed. */
 export function isFormComplete(form?: RuntimeFormDraft): boolean {
   return (
     form?.execution?.status === 'received' &&

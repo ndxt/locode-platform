@@ -850,7 +850,9 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       throw new RuntimeScopeError(400);
     await verifySelectionObjects(context, session, draft.selections, draft.values, tool.inputSchema);
     activeSessions.add(session.id);
-    draft.execution = { status: 'submitting' };
+    // Snapshot the authorized native execution mode; a receipt is not business completion.
+    const executionMode = tool._meta?.asyncRun === true ? { asyncRun: true } : {};
+    draft.execution = { status: 'submitting', ...executionMode };
     session.turnLeaseUntil = new Date(Date.now() + 120_000).toISOString();
     try {
       try {
@@ -868,9 +870,9 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
           headers: context.req.raw.headers,
         });
         if (JSON.stringify(result)?.length > 16000) throw new Error('Result too large to retain.');
-        draft.execution = { status: 'received', result };
+        draft.execution = { status: 'received', result, ...executionMode };
       } catch {
-        draft.execution = { status: 'unknown' };
+        draft.execution = { status: 'unknown', ...executionMode };
       }
       delete session.turnLeaseUntil;
       if (draft.execution.status === 'received') {
@@ -885,7 +887,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
         messages.push({
           id: idFactory('message'),
           role: 'assistant',
-          content: `${tool.title || '本次调用'}：${typeof result.message === 'string' && result.message ? result.message : result.code === 0 ? '已收到接口返回' : '接口返回错误'}${details}`,
+          content: `${tool.title || '本次调用'}：${draft.execution.asyncRun && result.code === 0 ? '异步请求已受理，业务结果待核实。' : ''}${typeof result.message === 'string' && result.message ? result.message : result.code === 0 ? '已收到接口返回' : '接口返回错误'}${details}`,
           createdAt: now(),
           capabilityReferences: {
             apis: [],

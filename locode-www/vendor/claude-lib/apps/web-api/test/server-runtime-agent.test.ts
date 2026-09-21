@@ -52,8 +52,10 @@ test('actual tool preparation binds query results to API and page choices withou
   assert.deepEqual(query.result, { rows });
   assert.match(query.selectionResultId, /^[a-f0-9]{32}$/);
   const selections = [{ field: 'projectId', resultId: query.selectionResultId, itemsPath: ['rows'], valueField: 'id', labelFields: ['name'] }];
-  await run('form_apply', { values: {}, selections });
+  const preparedCard = await run('form_apply', { values: {}, selections }) as any;
+  assert.deepEqual(preparedCard.selectionBindings, [{ field: 'projectId', choiceCount: 2 }]);
   assert.deepEqual((preparedForms[0] as any[])[2][0].options, [{ value: 'P1', label: 'Same [P1]' }, { value: 'P2', label: 'Same [P2]' }]);
+  assert.deepEqual((await run('form_apply', { values: {} }) as any).selectionBindings, []);
   const page = await run('navigation_page_details', { values: {}, selections }) as any;
   assert.match(page.navigation.navigationId, /^[a-f0-9]{32}$/);
   assert.deepEqual(page.navigation.inputSchema.properties.projectId.enum, ['P1', 'P2']);
@@ -1694,6 +1696,65 @@ async function collect<T>(input: AsyncIterable<T>): Promise<T[]> {
   }
   return output;
 }
+
+test('tool budget accepts a persisted final form but preserves genuine exhaustion errors', async () => {
+  for (const mode of ['prepared', 'failed', 'read', 'missing-id', 'later-failure']) {
+    let calls = 0;
+    let executions = 0;
+    const tool = leaveApplyTool();
+    if (mode !== 'read')
+      tool.formReference = { optApiId: 'api-leave-apply', definitionDigest: 'digest' };
+    const adapter: ModelAdapter = {
+      async *stream() {
+        calls += 1;
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: `call-${calls}`,
+          name: tool.id,
+          inputDelta: JSON.stringify({ leaveType: 'annual', days: 1 }),
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+      },
+    };
+    const output = collect(
+      streamRuntimeAgentModelWithAdapter(
+        runtimeAgentTestInput([tool]),
+        adapter,
+        { provider: 'test-provider', model: 'test-model' },
+        async () => {
+          executions += 1;
+          if (mode === 'failed' || (mode === 'later-failure' && executions === 4))
+            return { success: false };
+          return mode === 'missing-id' ? { success: true } : { formId: 'persisted-card' };
+        },
+      ),
+    );
+    if (mode === 'prepared') assert.match(JSON.stringify(await output), /参数卡片已更新/);
+    else await assert.rejects(output, /exceeded max tool turns/);
+    assert.equal(calls, 4);
+    assert.equal(executions, 4);
+  }
+});
+
+test('rejected parameter preparation is visible and never emits a success event', async () => {
+  const tool = leaveApplyTool();
+  tool.formReference = { optApiId: 'api-leave-apply', definitionDigest: 'digest' };
+  let calls = 0;
+  const adapter: ModelAdapter = {
+    async *stream() {
+      if (calls++ > 0) return;
+      yield { type: 'tool_use_delta', index: 0, toolUseId: 'rejected-form', name: tool.id,
+        inputDelta: JSON.stringify({ leaveType: 'annual', days: 1 }) };
+      yield { type: 'message_stop', stopReason: 'tool_calls' };
+    },
+  };
+  const chunks = await collect(streamRuntimeAgentModelWithAdapter(runtimeAgentTestInput([tool]),
+    adapter, { provider: 'test-provider', model: 'test-model' }, async () =>
+      ({ success: false, message: 'Query result path is unavailable.' })));
+  assert.match(JSON.stringify(chunks), /参数卡片未更新.*Query result path is unavailable/);
+  assert.ok(chunks.every(chunk => typeof chunk === 'string'));
+});
 
 function runtimeAgentTestInput(tools: RuntimeAgentGatewayTool[]): RuntimeAgentStreamInput {
   return {

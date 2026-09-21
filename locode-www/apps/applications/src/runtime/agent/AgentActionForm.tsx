@@ -27,6 +27,7 @@ const issueLabels: Record<string, string> = {
   object: '请填写对象字段',
   'unknown-field': '存在契约未声明的字段',
   array: '请填写明细列表',
+  'array-duplicates': '不能重复选择同一项',
   'array-length': '明细条数超出当前表单范围',
   string: '请输入文本',
   'string-length': '文本长度不符合要求',
@@ -104,6 +105,38 @@ export function AgentActionForm({
         <fieldset disabled={disabled}>
           {field.fields!.map((f) => renderField(f, data[f.name], [...path, f.name]))}
         </fieldset>
+      );
+    } else if (field.kind === 'array' && field.item?.choices && field.uniqueItems) {
+      const choices = field.item.choices;
+      const selected = Array.isArray(value) ? value : [];
+      control = (
+        <Space orientation="vertical" style={{ width: '100%' }}>
+          <Select
+            {...props}
+            mode="multiple"
+            style={{ minWidth: 260, width: '100%' }}
+            allowClear
+            value={selected
+              .map((value) => choices.findIndex((choice) => choice === value))
+              .filter((i) => i >= 0)}
+            options={choices.map((value, i) => ({
+              value: i,
+              label:
+                parameterOptions?.[field.name]?.find((option) => option.value === value)?.label ??
+                String(value),
+              disabled: selected.length >= field.maxItems! && !selected.includes(value),
+            }))}
+            onChange={(indices: number[]) =>
+              change(
+                path,
+                indices.map((i) => choices[i]!),
+              )
+            }
+          />
+          <span>
+            已选择 {selected.length} 项，最多 {field.maxItems} 项
+          </span>
+        </Space>
       );
     } else if (field.kind === 'array') {
       const rows = Array.isArray(value) ? value : [];
@@ -236,11 +269,17 @@ export function AgentActionForm({
   const summary = (field: AgentFormField, value: AgentFormValue | undefined): ReactNode => {
     if (field.kind === 'array' && Array.isArray(value))
       return (
-        <ol style={{ paddingInlineStart: 20 }}>
-          {value.map((row, i) => (
-            <li key={i}>{summary(field.item!, row)}</li>
-          ))}
-        </ol>
+        <div>
+          <span>共 {value.length} 项</span>
+          <ol style={{ paddingInlineStart: 20 }}>
+            {value.map((row, i) => (
+              <li key={i}>
+                {parameterOptions?.[field.name]?.find((option) => option.value === row)?.label ??
+                  summary(field.item!, row)}
+              </li>
+            ))}
+          </ol>
+        </div>
       );
     if (field.kind === 'object' && value && typeof value === 'object' && !Array.isArray(value))
       return (

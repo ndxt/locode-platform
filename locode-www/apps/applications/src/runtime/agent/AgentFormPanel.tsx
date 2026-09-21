@@ -1,3 +1,4 @@
+import { AgentReceiptData } from './AgentReceiptData';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Alert, Button, Space } from 'antd';
 import { compileAgentForm, validateAgentFormValues, type AgentFormObject } from '@shenbi/schema';
@@ -258,25 +259,20 @@ export function AgentFormPanel({
               <Alert
                 type={payload?.code === 0 ? 'info' : 'warning'}
                 title={
-                  typeof payload?.message === 'string' && payload.message
-                    ? payload.message
-                    : '已收到接口返回'
+                  execution.asyncRun && payload?.code === 0
+                    ? '异步请求已受理，业务结果待核实'
+                    : typeof payload?.message === 'string' && payload.message
+                      ? payload.message
+                      : '已收到接口返回'
                 }
               />
-              {payload?.data !== undefined && (
-                <div style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                  {typeof payload.data === 'object' && payload.data !== null
-                    ? Object.entries(payload.data)
-                        .slice(0, 30)
-                        .map(([key, value]) => (
-                          <div key={key}>
-                            <strong>{key}：</strong>
-                            {typeof value === 'object' ? JSON.stringify(value) : String(value)}
-                          </div>
-                        ))
-                    : String(payload.data)}
-                </div>
+              {execution.asyncRun && payload?.code === 0 && (
+                <span>
+                  此回执仅表示受理。请通过已有业务状态查询或业务页面核实结果。
+                  {typeof payload.message === 'string' ? ` 后台返回：${payload.message}` : ''}
+                </span>
               )}
+              {payload?.data !== undefined && <AgentReceiptData value={payload.data} />}
               {rejected && (
                 <span>输入已保留。请根据返回信息修正；重新提交前核对原操作是否已部分生效。</span>
               )}

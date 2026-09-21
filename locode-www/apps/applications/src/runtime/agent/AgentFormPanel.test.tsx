@@ -136,3 +136,45 @@ it('submits a complete call with one click, no prepare/save/confirm step', async
   );
   expect(screen.queryByRole('button', { name: /^提\s*交$/ })).not.toBeInTheDocument();
 });
+
+it.each([0, 701])(
+  'distinguishes async acceptance from business result and errors (%s)',
+  async (code) => {
+    const transport = vi.fn<typeof fetch>(async () =>
+      Response.json({
+        form: {
+          ...initial,
+          executionEnabled: true,
+          execution: {
+            status: 'received',
+            asyncRun: true,
+            result: { code, message: code === 0 ? 'queued' : 'rejected' },
+          },
+        },
+      }),
+    );
+    const client = createAgentRuntimeClient({ fetcher: transport });
+    const scope = new CapabilityStore(
+      { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'async' },
+      transport,
+    );
+    render(
+      <AgentFormPanel
+        client={client}
+        scope={scope}
+        sessionId="s"
+        busy={false}
+        panelRef={createRef()}
+        onCancelled={vi.fn()}
+      />,
+    );
+    if (code === 0) {
+      await screen.findByText('异步请求已受理，业务结果待核实');
+      expect(screen.getByText(/此回执仅表示受理/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^提\s*交$/ })).not.toBeInTheDocument();
+    } else {
+      await screen.findByText('rejected');
+      expect(screen.queryByText('异步请求已受理，业务结果待核实')).not.toBeInTheDocument();
+    }
+  },
+);

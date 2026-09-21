@@ -18,7 +18,11 @@ export interface AgentRuntimeForm {
   values: AgentFormObject;
   expiresAt: string;
   executionEnabled: boolean;
-  execution?: { status: 'submitting' | 'received' | 'unknown'; result?: unknown };
+  execution?: {
+    status: 'submitting' | 'received' | 'unknown';
+    result?: unknown;
+    asyncRun?: boolean;
+  };
 }
 
 export class AgentRuntimeRequestError extends Error {

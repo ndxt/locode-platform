@@ -646,5 +646,772 @@
     "published": true,
     "scope": "Only TestOnt01 published submission fixture; draft and published digests matched before editing; owner, draft-state and non-self-review guards unchanged.",
     "javaExpressionTestsPassed": 6
+  },
+  "realSelectionWriteAcceptance": {
+    "at": "2026-09-21T07:15:12.768Z",
+    "marker": "P2SELECT0e529be323ff",
+    "created": [
+      {
+        "purpose": "P2SELECT0e529be323ff",
+        "requestedAt": "2026-09-21 15:15:13.384",
+        "requestId": "3595c02254544ecea9d8555b504447e9",
+        "p2_request_lines": [
+          {
+            "lineId": "f1a41db3553d4fdd98d33dbf51ab0614",
+            "specification": "0号",
+            "unit": "升",
+            "quantity": 1.25,
+            "productName": "柴油",
+            "requestId": "3595c02254544ecea9d8555b504447e9"
+          }
+        ],
+        "requestNo": "2eb8553b2cab4db0b0e1f46f24f8d456",
+        "applicantId": "Uuxbgvbt",
+        "department": "P2同名选择测试",
+        "reviewState": "draft",
+        "collector": "P2SELECT0e529be323ff"
+      },
+      {
+        "purpose": "P2SELECT0e529be323ff",
+        "requestedAt": "2026-09-21 15:15:13.489",
+        "requestId": "999d9794b5404b5da7b75251164539ff",
+        "p2_request_lines": [
+          {
+            "lineId": "fca7a83935d144928664311a7c61b1c2",
+            "specification": "0号",
+            "unit": "升",
+            "quantity": 1.25,
+            "productName": "柴油",
+            "requestId": "999d9794b5404b5da7b75251164539ff"
+          }
+        ],
+        "requestNo": "f8b47109cf8d4a8faba976307c27a2b3",
+        "applicantId": "Uuxbgvbt",
+        "department": "P2同名选择测试",
+        "reviewState": "draft",
+        "collector": "P2SELECT0e529be323ff"
+      }
+    ],
+    "modelTurns": 6,
+    "checks": [
+      "two independent real GLM queries bind stable record IDs, including same collector/department candidates",
+      "real published browser chooses the stable ID and restores the selection after reload",
+      "selected request submits once; replay returns receipt; another pre-existing query-bound card rejects changed pending state and preserves selection",
+      "selected record completes actual approval while the other same-name candidate stays draft"
+    ],
+    "errors": [],
+    "createAttempt": 1,
+    "selectedId": "999d9794b5404b5da7b75251164539ff",
+    "previousErrors": [
+      "locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: '修改requestId', exact: true })\u001b[22m\n",
+      "locator.waitFor: Timeout 45000ms exceeded.\nCall log:\n\u001b[2m  - waiting for locator('section[aria-label=\"接口参数补充\"]').getByRole('combobox') to be visible\u001b[22m\n"
+    ],
+    "submitAttempted": true,
+    "submitted": {
+      "requestId": "999d9794b5404b5da7b75251164539ff",
+      "flowInstId": "86d3bb4e603d4abb950df4b44276f7ef",
+      "flowCode": "de59e0c34e0e",
+      "reviewState": "pending"
+    },
+    "nodeInstId": "0cd6190e296646feb118e05a01a5c375",
+    "reviewed": {
+      "objectKey": "999d9794b5404b5da7b75251164539ff",
+      "flowInstId": "86d3bb4e603d4abb950df4b44276f7ef",
+      "nodeInstId": "0cd6190e296646feb118e05a01a5c375",
+      "state": "approved",
+      "approvalResult": "agree"
+    },
+    "finalState": "approved",
+    "retained": "Two marked test requests; selected request completed, other remains draft; no existing business record changed",
+    "scope": "Real GLM query, real published browser selection/reload/submit, existing authorized DDE APIs and actual workflow. No mocked browser responses.",
+    "recoveredHarnessIssues": "First attempt used the raw field key instead of its display title for the edit button; second attempt updated the older session before browser restoration and thereby restored that session. Both failed before business submission. The final attempt restored the newest unselected card first, selected in browser, reloaded, and only then prepared the second card. The same two draft records were reused after verifying both remained draft.",
+    "modelTurnsExplanation": "Six real GLM query/prepare turns across three attempts; the successful attempt used two. Failed harness attempts are not counted as end-to-end passes.",
+    "cleanup": "All temporary forms cancelled and sessions deleted in finally; completed test request/workflow and the unselected draft retained for audit.",
+    "limits": [
+      "This scenario covers real API submission after object selection, not the separate page-navigation target combination.",
+      "The selected record was chosen in the browser; cross-turn ordinal selection has separate evidence.",
+      "Approval used the assistant form protocol without a model turn; automated multi-step planning and notifications remain open.",
+      "No stock movement; two marked test requests and two lines were created."
+    ]
+  },
+  "asyncReceiptAcceptance": {
+    "at": "2026-09-21T07:42:06.272Z",
+    "id": "0908d89ac3ac4c7b994da3fbdf90f260",
+    "checks": [
+      "published native asyncRun appears in the authorized full contract",
+      "one real browser submission receives native async acceptance; Java persistence, browser reload and replay preserve async receipt",
+      "conversation explicitly describes acceptance rather than completed business"
+    ],
+    "errors": [],
+    "modelTurns": 0,
+    "receipt": {
+      "status": "received",
+      "result": {
+        "code": 0,
+        "message": "任务已提交，后台执行中"
+      },
+      "asyncRun": true
+    },
+    "limit": "No unified task ID is returned by native DDE; no terminal state or business-status-query integration is claimed. Echo fixture does not write business data.",
+    "sessionDeleted": true,
+    "grantRevoked": true,
+    "recycled": true,
+    "earlierAttempts": [
+      {
+        "at": "2026-09-21T07:32:07.161Z",
+        "id": "114ce97cd87d42adbe321eea297606ab",
+        "checks": [],
+        "errors": [
+          "Expected values to be strictly equal:\n\nfalse !== true\n"
+        ],
+        "modelTurns": 0,
+        "grantRevoked": true,
+        "recycled": true
+      },
+      {
+        "at": "2026-09-21T07:35:51.246Z",
+        "id": "7e56ee1714244655a8e258019f785009",
+        "checks": [],
+        "errors": [
+          "Expected values to be strictly equal:\n\nfalse !== true\n"
+        ],
+        "modelTurns": 0,
+        "grantRevoked": true,
+        "recycled": true
+      },
+      {
+        "at": "2026-09-21T07:39:20.163Z",
+        "id": "9e306a825ddd4b268c166eec2c34b4e5",
+        "checks": [
+          "published native asyncRun appears in the authorized full contract"
+        ],
+        "errors": [
+          "Expected values to be strictly equal:\n+ actual - expected\n\n+ 'OK'\n- '任务已提交，后台执行中'\n"
+        ],
+        "modelTurns": 0,
+        "sessionDeleted": true,
+        "grantRevoked": true,
+        "recycled": true
+      }
+    ],
+    "fixes": [
+      "Preserve native asyncRun after the catalog query computes its digest; expose it in summary/full MCP metadata.",
+      "Normalize JDBC T/F, native booleans and numbers with the existing platform boolean converter.",
+      "Persist asyncRun with the existing conversation execution receipt; show acceptance separately from business completion, retaining the original response."
+    ],
+    "validation": {
+      "java": {
+        "passed": 22,
+        "suites": [
+          "McpToolBuilderTest",
+          "ApiMetaDataServiceImplTest",
+          "ImAgentConversationManagerImplTest"
+        ],
+        "realCatalogSql": true
+      },
+      "node": {
+        "passed": 22,
+        "suites": [
+          "runtime-forms",
+          "runtime-conversation",
+          "runtime-scope"
+        ]
+      },
+      "frontend": {
+        "passed": 6,
+        "suites": [
+          "AgentFormPanel"
+        ]
+      },
+      "typeChecks": [
+        "web-api passed",
+        "applications passed"
+      ],
+      "deployment": [
+        "core/reactor install passed (tests skipped; not test evidence)",
+        "backend package passed (tests skipped; not test evidence)",
+        "pnpm install --frozen-lockfile passed"
+      ]
+    },
+    "environment": "Default local startup produced a synchronous OK result for an async-marked API. Native async acceptance was verified with the existing Spring option --spring.task.execution.mode=force temporarily enabled. That option was removed after verification; original startup arguments and LOCODE_APP_HOME retained. No executor configuration was committed.",
+    "boundary": "This implements accepted-receipt display and persistence for form submissions. It does not implement business terminal-state polling, a generic job ledger, notifications, or a new async restriction.",
+    "restoredDefaultEnvironment": {
+      "backendPid": 4276,
+      "agentPid": 24932,
+      "ports": [
+        8080,
+        3100,
+        5173,
+        8890
+      ],
+      "temporaryForceOptionRemoved": true,
+      "appHome": "D:\\projects\\RunData\\locodeHome",
+      "verification": {
+        "at": "2026-09-21T07:44:20.019Z",
+        "script": "scripts/p2-parameter-smoke.mjs",
+        "modelCalls": 0,
+        "businessWrites": 0,
+        "checks": [
+          "published assistant missing-field collection",
+          "leave/return and refresh restoration",
+          "real DDE empty-period read and duplicate receipt",
+          "temporary conversation cleanup"
+        ],
+        "errors": []
+      }
+    }
+  },
+  "batchAcceptance": {
+    "status": "passed for isolated TestOnt01 batch API; not full P2 exit",
+    "scripts": [
+      "scripts/p2-batch-fixture.mjs --apply",
+      "scripts/p2-batch-smoke.mjs --apply",
+      "scripts/p2-batch-fixture.mjs --apply --cleanup"
+    ],
+    "implementation": [
+      "Query-derived scalar ID arrays with uniqueItems, stable labels/count and whole-array corrections",
+      "Revalidate every selected ID and query authorization before submission",
+      "Display native per-item results without treating top-level code 0 as all-item success",
+      "Replay recorded receipts without dispatch; new explicit failed-only subset remains a separate user submission",
+      "Successful final form preparation at the tool budget ends normally; failed preparations remain visible",
+      "Form tool reports actual selectionBindings rather than claiming that a prior query automatically bound choices"
+    ],
+    "regression": {
+      "node": {
+        "passed": 185,
+        "suite": "web-api complete pnpm test"
+      },
+      "schema": {
+        "passed": 10,
+        "suite": "agent-form"
+      },
+      "frontend": {
+        "passed": 14,
+        "suites": [
+          "AgentActionForm",
+          "AgentReceiptData",
+          "AgentFormPanel"
+        ]
+      },
+      "typeChecks": [
+        "web-api passed",
+        "applications passed"
+      ],
+      "schemaBuild": "passed"
+    },
+    "realModel": {
+      "provider": "zhipu",
+      "model": "glm-5.3",
+      "totalTurnsIncludingFailedAttempts": 8,
+      "successfulRunTurns": 2
+    },
+    "realAcceptance": {
+      "at": "2026-09-21T08:17:31.586Z",
+      "table": "p2_batch_a9e8d02a06a2",
+      "ids": {
+        "setup": "0c1102ecefda45708bf4d005f66fdc52",
+        "query": "1b7eae53fad04d25a213318ecd0c971c",
+        "batch": "80782f8c044a4de1b7756e9ba35cc413"
+      },
+      "modelTurns": 2,
+      "checks": [
+        "real GLM query supplies two same-caption choices with actual stable IDs; other user row is absent",
+        "published browser multi-selects real IDs, shows the count and restores both labels after reload",
+        "real DDE updates one editable row and rejects the locked row; browser shows both results; receipt replay leaves revision at one",
+        "second real GLM turn prepares only the failed ID; explicit subset submission never replays the successful record"
+      ],
+      "errors": [],
+      "submitAttempted": true,
+      "receipt": {
+        "status": "received",
+        "result": {
+          "code": 0,
+          "data": {
+            "results": [
+              {
+                "rowid": "764b5fb844bd46e6a06e71df9ad07a72",
+                "code": 0,
+                "message": "用途已保存",
+                "revision": 1
+              },
+              {
+                "rowid": "f248ece34f744314be26f40dcc03b01b",
+                "code": 701,
+                "message": "未修改：不属于本人或当前状态不可修改",
+                "revision": 0
+              }
+            ],
+            "affectedRows": 1
+          },
+          "message": "OK"
+        }
+      },
+      "retryReceipt": {
+        "status": "received",
+        "result": {
+          "code": 0,
+          "data": {
+            "results": [
+              {
+                "rowid": "f248ece34f744314be26f40dcc03b01b",
+                "code": 701,
+                "message": "未修改：不属于本人或当前状态不可修改",
+                "revision": 0
+              }
+            ],
+            "affectedRows": 0
+          },
+          "message": "OK"
+        }
+      },
+      "after": [
+        {
+          "rowid": "764b5fb844bd46e6a06e71df9ad07a72",
+          "owner": "Uuxbgvbt",
+          "caption": "同名测试单",
+          "state": "draft",
+          "purpose": "P2真实批量验收 p2_batch_a9e8d02a06a2",
+          "revision": 1
+        },
+        {
+          "rowid": "f248ece34f744314be26f40dcc03b01b",
+          "owner": "Uuxbgvbt",
+          "caption": "同名测试单",
+          "state": "locked",
+          "purpose": "不可修改",
+          "revision": 0
+        }
+      ],
+      "sessionDeleted": true
+    },
+    "failedAttempts": [
+      {
+        "at": "2026-09-21T08:02:06.858Z",
+        "table": "p2_batch_806d03c83035",
+        "ids": {
+          "setup": "524e300eec664a2a898bc8697f6bac20",
+          "query": "c4a07ae85ad34fd18afba115bb33043b",
+          "batch": "8881256a56af4b3ba2cce68f19fe69b4"
+        },
+        "modelTurns": 2,
+        "checks": [
+          "real GLM query supplies two same-caption choices with actual stable IDs; other user row is absent",
+          "published browser multi-selects real IDs, shows the count and restores both labels after reload",
+          "real DDE updates one editable row and rejects the locked row; browser shows both results; receipt replay leaves revision at one"
+        ],
+        "errors": [
+          "Model must prepare an actual card"
+        ],
+        "submitAttempted": true,
+        "receipt": {
+          "status": "received",
+          "result": {
+            "code": 0,
+            "data": {
+              "results": [
+                {
+                  "rowid": "7703798f93d8412b9613e643efcf7fbd",
+                  "code": 0,
+                  "message": "用途已保存",
+                  "revision": 1
+                },
+                {
+                  "rowid": "8d88affa43154f129ac2b35237ad4a58",
+                  "code": 701,
+                  "message": "未修改：不属于本人或当前状态不可修改",
+                  "revision": 0
+                }
+              ],
+              "affectedRows": 1
+            },
+            "message": "OK"
+          }
+        },
+        "sessionDeleted": true
+      },
+      {
+        "at": "2026-09-21T08:10:37.672Z",
+        "table": "p2_batch_92143113c508",
+        "ids": {
+          "setup": "05482bf7ea784d13afc6260f16a5c78d",
+          "query": "39bed003eb544f3d99860921d3091d09",
+          "batch": "f930a0c53bbe44ad9cee64f99eabca2e"
+        },
+        "modelTurns": 1,
+        "checks": [],
+        "errors": [
+          "Model must prepare an actual card"
+        ],
+        "sessionDeleted": true
+      },
+      {
+        "at": "2026-09-21T08:12:44.402Z",
+        "table": "p2_batch_92143113c508",
+        "ids": {
+          "setup": "05482bf7ea784d13afc6260f16a5c78d",
+          "query": "39bed003eb544f3d99860921d3091d09",
+          "batch": "f930a0c53bbe44ad9cee64f99eabca2e"
+        },
+        "modelTurns": 2,
+        "checks": [
+          "real GLM query supplies two same-caption choices with actual stable IDs; other user row is absent",
+          "published browser multi-selects real IDs, shows the count and restores both labels after reload",
+          "real DDE updates one editable row and rejects the locked row; browser shows both results; receipt replay leaves revision at one"
+        ],
+        "errors": [
+          "Model must prepare an actual card"
+        ],
+        "submitAttempted": true,
+        "receipt": {
+          "status": "received",
+          "result": {
+            "code": 0,
+            "data": {
+              "results": [
+                {
+                  "rowid": "5b1f6b5b69cd40849863a88d6f975b49",
+                  "code": 701,
+                  "message": "未修改：不属于本人或当前状态不可修改",
+                  "revision": 0
+                },
+                {
+                  "rowid": "690608bc67324aeb926ecc0adb8cb30b",
+                  "code": 0,
+                  "message": "用途已保存",
+                  "revision": 1
+                }
+              ],
+              "affectedRows": 1
+            },
+            "message": "OK"
+          }
+        },
+        "sessionDeleted": true
+      },
+      {
+        "at": "2026-09-21T08:15:56.095Z",
+        "table": "p2_batch_a9e8d02a06a2",
+        "ids": {
+          "setup": "0c1102ecefda45708bf4d005f66fdc52",
+          "query": "1b7eae53fad04d25a213318ecd0c971c",
+          "batch": "80782f8c044a4de1b7756e9ba35cc413"
+        },
+        "modelTurns": 1,
+        "checks": [],
+        "errors": [
+          "Cannot read properties of undefined (reading 'length')"
+        ],
+        "sessionDeleted": true
+      }
+    ],
+    "cleanup": [
+      {
+        "at": "2026-09-21T08:00:18.413Z",
+        "table": "p2_batch_806d03c83035",
+        "ids": {
+          "setup": "524e300eec664a2a898bc8697f6bac20",
+          "query": "c4a07ae85ad34fd18afba115bb33043b",
+          "batch": "8881256a56af4b3ba2cce68f19fe69b4"
+        },
+        "rows": [
+          {
+            "rowid": "7703798f93d8412b9613e643efcf7fbd",
+            "owner": "Uuxbgvbt",
+            "caption": "同名测试单",
+            "state": "draft",
+            "purpose": "原用途",
+            "revision": 0
+          },
+          {
+            "rowid": "8d88affa43154f129ac2b35237ad4a58",
+            "owner": "Uuxbgvbt",
+            "caption": "同名测试单",
+            "state": "locked",
+            "purpose": "不可修改",
+            "revision": 0
+          },
+          {
+            "rowid": "be141d50af9c4963974b5981ec5f1510",
+            "owner": "Urlk7ejo",
+            "caption": "另一用户测试单",
+            "state": "draft",
+            "purpose": "他人用途",
+            "revision": 0
+          }
+        ],
+        "created": [
+          "524e300eec664a2a898bc8697f6bac20",
+          "c4a07ae85ad34fd18afba115bb33043b",
+          "8881256a56af4b3ba2cce68f19fe69b4"
+        ],
+        "grants": [
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "c4a07ae85ad34fd18afba115bb33043b"
+          },
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "8881256a56af4b3ba2cce68f19fe69b4"
+          }
+        ],
+        "errors": [],
+        "preflight": {
+          "visible": [
+            "7703798f93d8412b9613e643efcf7fbd",
+            "8d88affa43154f129ac2b35237ad4a58"
+          ],
+          "lockedAttempt": {
+            "results": [
+              {
+                "rowid": "8d88affa43154f129ac2b35237ad4a58",
+                "code": 701,
+                "message": "未修改：不属于本人或当前状态不可修改",
+                "revision": 0
+              }
+            ],
+            "affectedRows": 0
+          }
+        },
+        "grantsRevoked": true,
+        "finalRows": [
+          {
+            "rowid": "7703798f93d8412b9613e643efcf7fbd",
+            "owner": "Uuxbgvbt",
+            "caption": "同名测试单",
+            "state": "draft",
+            "purpose": "P2真实批量验收 p2_batch_806d03c83035",
+            "revision": 1
+          },
+          {
+            "rowid": "8d88affa43154f129ac2b35237ad4a58",
+            "owner": "Uuxbgvbt",
+            "caption": "同名测试单",
+            "state": "locked",
+            "purpose": "不可修改",
+            "revision": 0
+          },
+          {
+            "rowid": "be141d50af9c4963974b5981ec5f1510",
+            "owner": "Urlk7ejo",
+            "caption": "另一用户测试单",
+            "state": "draft",
+            "purpose": "他人用途",
+            "revision": 0
+          }
+        ],
+        "tableDropped": true,
+        "recycled": [
+          "524e300eec664a2a898bc8697f6bac20",
+          "c4a07ae85ad34fd18afba115bb33043b",
+          "8881256a56af4b3ba2cce68f19fe69b4"
+        ],
+        "cleanedAt": "2026-09-21T08:10:15.653Z"
+      },
+      {
+        "at": "2026-09-21T08:10:26.105Z",
+        "table": "p2_batch_92143113c508",
+        "ids": {
+          "setup": "05482bf7ea784d13afc6260f16a5c78d",
+          "query": "39bed003eb544f3d99860921d3091d09",
+          "batch": "f930a0c53bbe44ad9cee64f99eabca2e"
+        },
+        "rows": [
+          {
+            "rowid": "690608bc67324aeb926ecc0adb8cb30b",
+            "owner": "Uuxbgvbt",
+            "caption": "同名测试单",
+            "state": "draft",
+            "purpose": "原用途",
+            "revision": 0
+          },
+          {
+            "rowid": "5b1f6b5b69cd40849863a88d6f975b49",
+            "owner": "Uuxbgvbt",
+            "caption": "同名测试单",
+            "state": "locked",
+            "purpose": "不可修改",
+            "revision": 0
+          },
+          {
+            "rowid": "3f9583cc060d416a9623fcff8279814d",
+            "owner": "Urlk7ejo",
+            "caption": "另一用户测试单",
+            "state": "draft",
+            "purpose": "他人用途",
+            "revision": 0
+          }
+        ],
+        "created": [
+          "05482bf7ea784d13afc6260f16a5c78d",
+          "39bed003eb544f3d99860921d3091d09",
+          "f930a0c53bbe44ad9cee64f99eabca2e"
+        ],
+        "grants": [
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "39bed003eb544f3d99860921d3091d09"
+          },
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "f930a0c53bbe44ad9cee64f99eabca2e"
+          }
+        ],
+        "errors": [],
+        "preflight": {
+          "visible": [
+            "5b1f6b5b69cd40849863a88d6f975b49",
+            "690608bc67324aeb926ecc0adb8cb30b"
+          ],
+          "lockedAttempt": {
+            "results": [
+              {
+                "rowid": "5b1f6b5b69cd40849863a88d6f975b49",
+                "code": 701,
+                "message": "未修改：不属于本人或当前状态不可修改",
+                "revision": 0
+              }
+            ],
+            "affectedRows": 0
+          }
+        },
+        "grantsRevoked": true,
+        "finalRows": [
+          {
+            "rowid": "3f9583cc060d416a9623fcff8279814d",
+            "owner": "Urlk7ejo",
+            "caption": "另一用户测试单",
+            "state": "draft",
+            "purpose": "他人用途",
+            "revision": 0
+          },
+          {
+            "rowid": "5b1f6b5b69cd40849863a88d6f975b49",
+            "owner": "Uuxbgvbt",
+            "caption": "同名测试单",
+            "state": "locked",
+            "purpose": "不可修改",
+            "revision": 0
+          },
+          {
+            "rowid": "690608bc67324aeb926ecc0adb8cb30b",
+            "owner": "Uuxbgvbt",
+            "caption": "同名测试单",
+            "state": "draft",
+            "purpose": "P2真实批量验收 p2_batch_92143113c508",
+            "revision": 1
+          }
+        ],
+        "tableDropped": true,
+        "recycled": [
+          "05482bf7ea784d13afc6260f16a5c78d",
+          "39bed003eb544f3d99860921d3091d09",
+          "f930a0c53bbe44ad9cee64f99eabca2e"
+        ],
+        "cleanedAt": "2026-09-21T08:15:34.551Z"
+      },
+      {
+        "at": "2026-09-21T08:15:50.432Z",
+        "table": "p2_batch_a9e8d02a06a2",
+        "ids": {
+          "setup": "0c1102ecefda45708bf4d005f66fdc52",
+          "query": "1b7eae53fad04d25a213318ecd0c971c",
+          "batch": "80782f8c044a4de1b7756e9ba35cc413"
+        },
+        "rows": [
+          {
+            "rowid": "764b5fb844bd46e6a06e71df9ad07a72",
+            "owner": "Uuxbgvbt",
+            "caption": "同名测试单",
+            "state": "draft",
+            "purpose": "原用途",
+            "revision": 0
+          },
+          {
+            "rowid": "f248ece34f744314be26f40dcc03b01b",
+            "owner": "Uuxbgvbt",
+            "caption": "同名测试单",
+            "state": "locked",
+            "purpose": "不可修改",
+            "revision": 0
+          },
+          {
+            "rowid": "2ad51b4136474a06b0873755bbfaa95a",
+            "owner": "Urlk7ejo",
+            "caption": "另一用户测试单",
+            "state": "draft",
+            "purpose": "他人用途",
+            "revision": 0
+          }
+        ],
+        "created": [
+          "0c1102ecefda45708bf4d005f66fdc52",
+          "1b7eae53fad04d25a213318ecd0c971c",
+          "80782f8c044a4de1b7756e9ba35cc413"
+        ],
+        "grants": [
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "1b7eae53fad04d25a213318ecd0c971c"
+          },
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "80782f8c044a4de1b7756e9ba35cc413"
+          }
+        ],
+        "errors": [],
+        "preflight": {
+          "visible": [
+            "764b5fb844bd46e6a06e71df9ad07a72",
+            "f248ece34f744314be26f40dcc03b01b"
+          ],
+          "lockedAttempt": {
+            "results": [
+              {
+                "rowid": "f248ece34f744314be26f40dcc03b01b",
+                "code": 701,
+                "message": "未修改：不属于本人或当前状态不可修改",
+                "revision": 0
+              }
+            ],
+            "affectedRows": 0
+          }
+        },
+        "grantsRevoked": true,
+        "finalRows": [
+          {
+            "rowid": "2ad51b4136474a06b0873755bbfaa95a",
+            "owner": "Urlk7ejo",
+            "caption": "另一用户测试单",
+            "state": "draft",
+            "purpose": "他人用途",
+            "revision": 0
+          },
+          {
+            "rowid": "764b5fb844bd46e6a06e71df9ad07a72",
+            "owner": "Uuxbgvbt",
+            "caption": "同名测试单",
+            "state": "draft",
+            "purpose": "P2真实批量验收 p2_batch_a9e8d02a06a2",
+            "revision": 1
+          },
+          {
+            "rowid": "f248ece34f744314be26f40dcc03b01b",
+            "owner": "Uuxbgvbt",
+            "caption": "同名测试单",
+            "state": "locked",
+            "purpose": "不可修改",
+            "revision": 0
+          }
+        ],
+        "tableDropped": true,
+        "recycled": [
+          "0c1102ecefda45708bf4d005f66fdc52",
+          "1b7eae53fad04d25a213318ecd0c971c",
+          "80782f8c044a4de1b7756e9ba35cc413"
+        ],
+        "cleanedAt": "2026-09-21T08:20:48.787Z"
+      }
+    ],
+    "boundary": "Real published DDE APIs and real H2 test-table writes, not browser mocks. Does not assert completion of inventory, approval, notifications, or other business flows. Earlier failed model attempts are retained and do not count as acceptance. No generic transaction engine, automatic bulk retry or assistant execution lock was added."
   }
 }

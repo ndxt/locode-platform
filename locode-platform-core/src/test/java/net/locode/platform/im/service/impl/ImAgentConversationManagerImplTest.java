@@ -46,6 +46,24 @@ class ImAgentConversationManagerImplTest {
             "messages", JSONArray.of(JSONObject.of("id", "m", "role", "user", "content", content)));
     }
 
+    @Test void asyncReceiptModePersistsButMustBeBoolean() {
+        try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject snapshot = state("accepted");
+            JSONObject execution = JSONObject.of("status", "received", "asyncRun", true,
+                "result", JSONObject.of("code", 0, "message", "accepted"));
+            snapshot.getJSONObject("session").put("formDraft", JSONObject.of(
+                "formId", "a".repeat(32), "revision", "b".repeat(32), "optApiId", "api",
+                "definitionDigest", "c".repeat(64), "createdAt", "2026-09-21T00:00:00Z",
+                "expiresAt", "2026-09-22T00:00:00Z", "values", new JSONObject(), "execution", execution));
+            manager.save("session", "app", null, snapshot, "A");
+            JSONObject restored = manager.get("session", "A").getJSONObject("state")
+                .getJSONObject("session").getJSONObject("formDraft").getJSONObject("execution");
+            Assertions.assertTrue(restored.getBooleanValue("asyncRun"));
+            execution.put("asyncRun", "true");
+            Assertions.assertThrows(ObjectException.class, () -> manager.save("invalid", "app", null, snapshot, "A"));
+        }
+    }
+
     @Test void finiteFormDraftSurvivesAndCannotStoreExecutionClaims() {
         try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject snapshot = state("collecting");

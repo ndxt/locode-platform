@@ -22,7 +22,8 @@
   - `builtinContracts`
   - `getBuiltinContract(...)`
 - 定义助手有限表单契约（`types/agent-form.ts`）：从 API inputSchema 编译 `AgentFormSpec`，未知规则回退业务页面；草稿与正式提交分开校验。此模块只处理字段和数据，不解释字符串表达式、不执行网络调用，也不承担授权或用户确认。
-- `AgentParameterOptions` 为实际查询结果派生的 ID/标签，供 API 和页面补参共用；原参数 Schema 不变，查询来源核验与使用时重验由运行服务完成，前端标签不授予业务权限。
+- `AgentParameterOptions` 为实际查询结果派生的 ID/标签，供 API 和页面补参共用；原参数 Schema 不变，查询来源核验与使用时重验由运行服务完成，前端标签不授予业务权限。支持顶层单个 ID 或字符串/数值 ID 数组，数组选项约束应用到 items，提交前逐个重验且不得重复对象。
+- 有限表单支持标量数组的 `uniqueItems`，保留原 minItems/maxItems 并遵守最多 20 项的表单范围；对象数组的 uniqueItems 语义尚不支持，仍明确回退业务页面，不忽略该约束。
 
 ## 对外入口
 

@@ -30,6 +30,7 @@ export interface AuthorizedRuntimeTool {
     definitionDigest?: unknown;
     httpMethod?: string;
     execution?: { effect?: unknown };
+    asyncRun?: boolean;
   };
 }
 

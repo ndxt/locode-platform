@@ -147,3 +147,68 @@ it('only asks for the missing leave category and preserves known date and durati
   expect(screen.getByLabelText('kind')).toBeInTheDocument();
   expect(screen.getByText('2026-09-21')).toBeInTheDocument();
 });
+
+it('selects a batch with real labels and stable numeric IDs, showing the selected count', () => {
+  const changes = vi.fn();
+  function Host() {
+    const [values, setValues] = useState<AgentFormObject>({ note: '保留' });
+    return (
+      <AgentActionForm
+        inputSchema={{
+          type: 'object',
+          properties: {
+            ids: {
+              type: 'array',
+              title: '对象',
+              minItems: 1,
+              maxItems: 2,
+              uniqueItems: true,
+              items: { type: 'integer', enum: [0, 2] },
+            },
+            note: { type: 'string' },
+          },
+          required: ['ids'],
+        }}
+        parameterOptions={{
+          ids: [
+            { value: 0, label: '同名 / 一部 [0]' },
+            { value: 2, label: '同名 / 二部 [2]' },
+          ],
+        }}
+        values={values}
+        onChange={(next) => {
+          changes(next);
+          setValues(next);
+        }}
+      />
+    );
+  }
+  const view = render(<Host />);
+  fireEvent.mouseDown(screen.getByLabelText('ids'));
+  fireEvent.click(screen.getByText('同名 / 一部 [0]'));
+  fireEvent.click(screen.getByText('同名 / 二部 [2]'));
+  expect(changes).toHaveBeenLastCalledWith({ note: '保留', ids: [0, 2] });
+  expect(screen.getByText('已选择 2 项，最多 2 项')).toBeInTheDocument();
+  view.unmount();
+  render(
+    <AgentActionForm
+      inputSchema={{
+        type: 'object',
+        properties: {
+          ids: { type: 'array', uniqueItems: true, items: { type: 'integer', enum: [0, 2] } },
+        },
+      }}
+      parameterOptions={{
+        ids: [
+          { value: 0, label: '同名 / 一部 [0]' },
+          { value: 2, label: '同名 / 二部 [2]' },
+        ],
+      }}
+      values={{ ids: [0, 2] }}
+      onChange={vi.fn()}
+    />,
+  );
+  expect(screen.getByText('共 2 项')).toBeInTheDocument();
+  expect(screen.getByText('同名 / 一部 [0]')).toBeInTheDocument();
+  expect(screen.getByText('同名 / 二部 [2]')).toBeInTheDocument();
+});

@@ -429,3 +429,57 @@ test('a crash after dispatch but before result persistence cannot redispatch on 
   assert.equal((await response.json()).form.execution.status, 'submitting');
   assert.equal(calls, 1);
 });
+
+
+test('native async receipts survive restart/replay without claiming business completion', async () => {
+  for (const code of [0, 701]) {
+    const f = fixture();
+    const describe = f.options.describeFormTool!;
+    f.options.describeFormTool = async (request) => ({ ...(await describe(request)), _meta: { asyncRun: true } });
+    let calls = 0;
+    f.options.executeForm = async ({ draft }) => {
+      assert.equal(draft.execution?.asyncRun, true);
+      calls++;
+      return { code, message: code === 0 ? 'queued' : 'rejected' };
+    };
+    const router = createRuntimeAgentRouter(f.options);
+    const session = await (await router.request('/sessions', request('POST', { applicationId: 'app' }))).json();
+    const path = `/sessions/${session.sessionId}/form`;
+    const form = (await (await router.request(path, request('POST', { reference: ref, values: { purpose: 'keep' } }))).json()).form;
+    const first = await (await router.request(path + '/submit', request('POST', { revision: form.revision }))).json();
+    assert.equal(first.form.execution.asyncRun, true);
+    assert.equal(first.form.execution.result.code, code);
+    const restarted = createRuntimeAgentRouter(f.options);
+    const replay = await (await restarted.request(path + '/submit', request('POST', { revision: form.revision }))).json();
+    assert.deepEqual(replay.form.execution, first.form.execution);
+    assert.equal(calls, 1);
+    const saved = await (await restarted.request(`/sessions/${session.sessionId}`)).json();
+    assert.equal(saved.messages.some((m: {content: string}) => m.content.includes('异步请求已受理，业务结果待核实')), code === 0);
+  }
+});
+
+
+test('a partial batch receipt is replayed without redispatch; a new explicit subset is a separate call', async () => {
+  const f=fixture();
+  const describe=f.options.describeFormTool!;
+  f.options.describeFormTool=async input=>({...await describe(input),inputSchema:{type:'object',properties:{ids:{type:'array',minItems:1,maxItems:20,uniqueItems:true,items:{type:'string'}}},required:['ids']}});
+  const calls: unknown[]=[];
+  f.options.executeForm=async ({draft})=>{
+    calls.push(draft.values.ids);
+    return {code:0,data:{results:[{id:'P1',code:0},{id:'P2',code:701,message:'state changed'}]}};
+  };
+  const router=createRuntimeAgentRouter(f.options);
+  const session=await(await router.request('/sessions',request('POST',{applicationId:'app'}))).json();
+  const path=`/sessions/${session.sessionId}/form`;
+  const first=(await(await router.request(path,request('POST',{reference:ref,values:{ids:['P1','P2']}}))).json()).form;
+  const receipt=await(await router.request(path+'/submit',request('POST',{revision:first.revision}))).json();
+  const restarted=createRuntimeAgentRouter(f.options);
+  const replay=await(await restarted.request(path+'/submit',request('POST',{revision:first.revision}))).json();
+  assert.deepEqual(replay.form.execution,receipt.form.execution);
+  assert.deepEqual(calls,[['P1','P2']]);
+  const next=(await(await restarted.request(path,request('POST',{reference:ref,values:{ids:['P2']}}))).json()).form;
+  assert.equal(next.execution,undefined);
+  assert.deepEqual(calls,[['P1','P2']]);
+  await restarted.request(path+'/submit',request('POST',{revision:next.revision}));
+  assert.deepEqual(calls,[['P1','P2'],['P2']]);
+});

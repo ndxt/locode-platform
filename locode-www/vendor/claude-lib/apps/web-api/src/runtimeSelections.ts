@@ -28,14 +28,25 @@ const invalid = (message: string): never => {
 /** Tool input contains paths into a real query result, never model-written options or labels. */
 export const selectionRequestSchema = {
   type: 'array',
+  description:
+    'Required when offering query-derived object choices: querying alone does not bind a selector. Pass this array alongside values in the form tool call. Each entry binds one field to a real query result.',
   maxItems: 3,
   items: {
     type: 'object',
     additionalProperties: false,
     properties: {
       field: { type: 'string' },
-      resultId: { type: 'string' },
-      itemsPath: { type: 'array', items: { type: 'string' }, maxItems: 6 },
+      resultId: {
+        type: 'string',
+        description: 'Exact selectionResultId returned by a successful query in this turn.',
+      },
+      itemsPath: {
+        type: 'array',
+        items: { type: 'string' },
+        maxItems: 6,
+        description:
+          'Path inside the query result value, excluding the tool response wrapper. Use [] when result is already an array; do not use ["result"].',
+      },
       valueField: { type: 'string' },
       labelFields: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 3 },
     },
@@ -115,8 +126,9 @@ export function selectionOptions(
   const target = compiled.supported
     ? compiled.form.fields.find((item) => item.name === field)
     : undefined;
-  if (!target || !['string', 'number', 'integer'].includes(target.kind))
-    return invalid('Object selection requires a declared scalar parameter.');
+  const item = target?.kind === 'array' ? target.item : target;
+  if (!target || !item || !['string', 'number', 'integer'].includes(item.kind))
+    return invalid('Object selection requires a declared scalar or scalar-array parameter.');
   let rows = data;
   for (const key of itemsPath) {
     if (!record(rows) || !Object.hasOwn(rows, key))
@@ -138,8 +150,11 @@ export function selectionOptions(
       return invalid('Object ID must be text or a finite number.');
     if (
       compiled.supported &&
-      validateAgentFormValues({ ...compiled.form, fields: [target] }, { [field]: value }, 'submit')
-        .length
+      validateAgentFormValues(
+        { ...compiled.form, fields: [{ ...item, name: field }] },
+        { [field]: value },
+        'submit',
+      ).length
     )
       return invalid('Query object ID does not satisfy the target parameter contract.');
     const labels = labelFields.map((key) => {
@@ -167,7 +182,14 @@ export function selectionInputSchema(
     const field = schema.properties?.[selection.field];
     if (!record(field) || !selection.options.length)
       return invalid('Object selection contract changed.');
-    field.enum = selection.options.map((option) => option.value);
+    const target = (
+      Array.isArray(field.type) ? field.type.includes('array') : field.type === 'array'
+    )
+      ? field.items
+      : field;
+    if (!record(target)) return invalid('Object selection contract changed.');
+    if (target !== field) field.uniqueItems = true;
+    target.enum = selection.options.map((option) => option.value);
   }
   return schema;
 }
@@ -178,7 +200,10 @@ export function checkSelectionValues(
 ): void {
   for (const selection of selections) {
     const value = values[selection.field];
-    if (value !== undefined && !selection.options.some((option) => option.value === value))
+    if (value === undefined) continue;
+    const selected = Array.isArray(value) ? value : [value];
+    if (new Set(selected).size !== selected.length) invalid('Choose each object only once.');
+    if (selected.some((value) => !selection.options.some((option) => option.value === value)))
       invalid('Selected object is not among the authorized query results.');
   }
 }
@@ -198,7 +223,11 @@ export async function revalidateSelections(
     const key = JSON.stringify(selection.source);
     if (!results.has(key)) results.set(key, await read(selection.source));
     const current = selectionOptions(selection, results.get(key), inputSchema);
-    if (!current.some((option) => option.value === value))
+    if (
+      (Array.isArray(value) ? value : [value]).some(
+        (value) => !current.some((option) => option.value === value),
+      )
+    )
       invalid('Selected object changed or is no longer visible; query again.');
   }
 }

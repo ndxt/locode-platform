@@ -416,3 +416,45 @@ test('page opening uses persisted selection bindings and rejects replacement que
   assert.equal((await router.request(path + '/navigation', request(body))).status, 403);
   assert.equal(f.state.writes, 0);
 });
+
+test('batch object choices constrain each scalar ID, preserve order and revalidate every selected object', async () => {
+  const contract = {
+    type: 'object',
+    properties: {
+      projectId: { type: 'array', minItems: 1, maxItems: 2, items: { type: 'string' } },
+    },
+    required: ['projectId'],
+  };
+  const selections = bind({ rows }, contract);
+  const derived = selectionInputSchema(contract, selections) as any;
+  assert.deepEqual(derived.properties.projectId.items.enum, ['P1', 'P2']);
+  assert.equal(derived.properties.projectId.enum, undefined);
+  assert.equal(derived.properties.projectId.uniqueItems, true);
+  await revalidateSelections(selections, { projectId: ['P2', 'P1'] }, contract, async () => ({
+    rows: [...rows].reverse(),
+  }));
+  await assert.rejects(
+    revalidateSelections(selections, { projectId: ['P2', 'P1'] }, contract, async () => ({
+      rows: [rows[0]],
+    })),
+    { status: 409 },
+  );
+  for (const ids of [
+    ['P1', 'P1'],
+    ['P1', 'fabricated'],
+  ]) {
+    await assert.rejects(
+      revalidateSelections(selections, { projectId: ids }, contract, async () => {
+        throw Error('must not query');
+      }),
+      { status: 409 },
+    );
+  }
+  await assert.rejects(
+    revalidateSelections(selections, { projectId: ['P1'] }, contract, async () => {
+      throw new RuntimeScopeError(403);
+    }),
+    { status: 403 },
+  );
+  assert.throws(() => bind({ rows: [{ ...rows[0], id: 1 }] }, contract));
+});

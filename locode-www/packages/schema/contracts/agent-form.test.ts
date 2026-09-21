@@ -161,3 +161,52 @@ describe('finite assistant form contract', () => {
     expect(validateAgentFormValues(compiled.form, { at: '2026-09-20T08:00:00+08:00' })).toEqual([]);
   });
 });
+
+it('enforces unique scalar batch parameters without conflating numeric and text IDs', () => {
+  const compiled = compileAgentForm({
+    type: 'object',
+    properties: {
+      ids: {
+        type: 'array',
+        minItems: 1,
+        maxItems: 3,
+        uniqueItems: true,
+        items: { type: 'integer' },
+      },
+    },
+    required: ['ids'],
+  });
+  expect(compiled.supported).toBe(true);
+  if (!compiled.supported) return;
+  expect(validateAgentFormValues(compiled.form, { ids: [0, 1] })).toEqual([]);
+  expect(validateAgentFormValues(compiled.form, { ids: [1, 1] })).toContainEqual({
+    path: ['ids'],
+    code: 'array-duplicates',
+  });
+  expect(validateAgentFormValues(compiled.form, { ids: [] })).toContainEqual({
+    path: ['ids'],
+    code: 'array-length',
+  });
+  expect(validateAgentFormValues(compiled.form, { ids: [1, '1'] })).toContainEqual({
+    path: ['ids', 1],
+    code: 'number',
+  });
+  expect(
+    compileAgentForm({
+      type: 'object',
+      properties: { ids: { type: 'array', uniqueItems: 'true', items: { type: 'string' } } },
+    }).supported,
+  ).toBe(false);
+  expect(
+    compileAgentForm({
+      type: 'object',
+      properties: {
+        ids: {
+          type: 'array',
+          uniqueItems: true,
+          items: { type: 'object', properties: { id: { type: 'string' } } },
+        },
+      },
+    }).supported,
+  ).toBe(false);
+});

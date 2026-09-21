@@ -110,7 +110,8 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
             if (form.getJSONObject("values").toJSONString().length() > 32000) throw error(413, "im.agent.limit");
             if (form.containsKey("execution")) {
                 if (!(form.get("execution") instanceof JSONObject execution)
-                    || !Set.of("status", "result").containsAll(execution.keySet())
+                    || !Set.of("status", "result", "asyncRun").containsAll(execution.keySet())
+                    || (execution.containsKey("asyncRun") && !(execution.get("asyncRun") instanceof Boolean))
                     || !Set.of("submitting", "received", "unknown").contains(execution.getString("status"))) throw error(400, "im.agent.invalid");
                 if (execution.toJSONString().length() > 18000) throw error(413, "im.agent.limit");
             }
