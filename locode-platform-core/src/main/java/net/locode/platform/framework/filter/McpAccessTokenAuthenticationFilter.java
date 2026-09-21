@@ -117,6 +117,13 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
         if (startsWithPath(path, "/sys/power/rolePower")) {
             return "GET".equals(method) || "DELETE".equals(method);
         }
+        // context_get reads document summaries; the controller still checks application access.
+        String documentListPrefix = "/app/document/list/";
+        if (path.startsWith(documentListPrefix)) {
+            String applicationId = path.substring(documentListPrefix.length());
+            return "GET".equals(method) && !applicationId.isEmpty()
+                    && applicationId.indexOf('/') < 0;
+        }
         if (isAllowedWorkspacePath(path, method)) {
             return true;
         }
