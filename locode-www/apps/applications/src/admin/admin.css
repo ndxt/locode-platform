@@ -4,7 +4,7 @@
   background: #f5f7fb;
   --applications-primary-color: #2563eb;
   --applications-menu-background: #0f172a;
-  --applications-header-height: 48px;
+  --applications-header-height: 40px;
 }
 
 .admin-header {
