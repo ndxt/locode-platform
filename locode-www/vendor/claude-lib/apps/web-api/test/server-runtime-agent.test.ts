@@ -84,6 +84,56 @@ test('actual tool preparation binds query results to API and page choices withou
   assert.deepEqual(executions, ['/dde/run/lookup']);
 });
 
+test('unsupported authorized forms retain diagnostics and navigate without exposing denied APIs or dispatching writes', async () => {
+  const digest = 'a'.repeat(64);
+  const config = { schemaVersion: 2, enabled: true };
+  const schemas = {
+    attachment: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } },
+    conditional: { type: 'object', properties: {}, if: { required: ['type'] }, then: { required: ['file'] } },
+    large: { type: 'object', properties: { rows: { type: 'array', minItems: 21, items: { type: 'string' } } } },
+  };
+  let preparations = 0;
+  const input = { ...runtimeAgentTestInput([]), policy: parseRuntimePolicy(config),
+    formCandidates: [...Object.keys(schemas), 'denied'].map(id => ({ id, gatewayFileId: id, definitionDigest: digest, label: id, description: '' })),
+    navigationCandidates: [{ source: 'page', id: 'existing' }],
+    prepareForm: async () => { preparations++; return { formId: 'unexpected' }; },
+  } as RuntimeAgentStreamInput;
+  input.session.topUnit = 'tenant';
+  const prepared = await prepareRuntimeAgentTools(input, { locodeApiBaseUrl: 'https://locode.invalid',
+    fetcher: async url => {
+      const path = new URL(String(url)).pathname;
+      assert.ok(!path.startsWith('/dde/run/'), 'Fallback must never dispatch a business API');
+      if (path.endsWith('/denied')) return Response.json({ code: 403 });
+      if (path.startsWith('/app/info/')) return Response.json({ code: 0, data: { applicationId: 'demo-app', topUnit: 'tenant', appSetUp: { optAgent: config } } });
+      if (path === '/dde/meta/mcp-tools') return Response.json({ code: 0, data: { tools: [{}] } });
+      if (path.startsWith('/page/meta/entries/')) return Response.json({ code: 0, data: {
+        pageId: 'existing', applicationId: 'demo-app', topUnit: 'tenant', title: 'Existing business page', definitionDigest: digest,
+        paramsSchema: { recordId: { kind: 'string', required: true } },
+      } });
+      const id = path.split('/').at(-1)!;
+      return Response.json({ code: 0, data: { title: id, inputSchema: schemas[id as keyof typeof schemas],
+        _meta: { applicationId: 'demo-app', topUnit: 'tenant', optApiId: id, definitionDigest: digest, execution: { effect: 'write' } } } });
+    } });
+  assert.equal(prepared.tools.filter(tool => tool.formReference).length, 0);
+  assert.deepEqual(prepared.formLimitations.map(item => item.title), Object.keys(schemas));
+  assert.ok(prepared.formLimitations.every(item => item.reason && item.path));
+  let turns = 0;
+  const adapter: ModelAdapter = { async *stream(request) {
+    assert.match(JSON.stringify(request.messages), /Authorized operations unavailable/);
+    assert.doesNotMatch(JSON.stringify(request.messages), /denied/);
+    if (turns++ === 0) {
+      yield { type: 'tool_use_delta', index: 0, toolUseId: 'nav', name: 'navigation_page_existing',
+        inputDelta: JSON.stringify({ values: { recordId: 'known-object' } }) };
+      yield { type: 'message_stop', stopReason: 'tool_calls' };
+    }
+  } };
+  const chunks = await collect(streamRuntimeAgentModelWithAdapter({ ...input, tools: prepared.tools,
+    formLimitations: prepared.formLimitations }, adapter, { provider: 'test-provider', model: 'test-model' }, prepared.execute));
+  assert.equal(preparations, 0);
+  assert.match(JSON.stringify(chunks), /known-object/);
+  assert.match(JSON.stringify(chunks), /Existing business page/);
+});
+
 test('parameter submission calls the existing DDE route with exact values and never a page/action endpoint', async () => {
   const calls: string[] = [];
   const result = await executeRuntimeForm({

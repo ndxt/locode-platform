@@ -2015,15 +2015,16 @@ async function* streamRuntimeAgentModel(
   const config = resolveRuntimeAgentModelConfig(input.profile.modelProvider, input.profile.model);
   const adapter = createModelAdapter(config);
   const prepared = await prepareRuntimeAgentTools(input);
-  yield* streamRuntimeAgentModelWithAdapter({ ...input, tools: prepared.tools }, adapter, config, prepared.execute);
+  yield* streamRuntimeAgentModelWithAdapter({ ...input, tools: prepared.tools, formLimitations: prepared.formLimitations }, adapter, config, prepared.execute);
 }
 
 /** Build the actual runtime tools independently of the external model transport. */
 export async function prepareRuntimeAgentTools(input: RuntimeAgentStreamInput,
-  options: LocodeGatewayToolExecutorOptions = {}): Promise<{ tools: RuntimeAgentGatewayTool[]; execute: RuntimeAgentToolExecutor }> {
+  options: LocodeGatewayToolExecutorOptions = {}): Promise<{ tools: RuntimeAgentGatewayTool[]; execute: RuntimeAgentToolExecutor; formLimitations: NonNullable<RuntimeAgentStreamInput['formLimitations']> }> {
   const admitTool = createRuntimeToolGate(requireRuntimePolicy(input.policy));
   const tools = await resolveAuthorizedRuntimeTools(input, options);
   const selectionResults = new RuntimeSelectionResults();
+  const formLimitations: NonNullable<RuntimeAgentStreamInput['formLimitations']> = [];
   const navigationOptions = { baseUrl: normalizeLocodeApiBaseUrl(options.locodeApiBaseUrl ?? resolveLocodeApiBaseUrlFromEnv()), fetch: options.fetcher ?? fetch };
   const scope = { applicationId: input.session.applicationId || '', topUnit: input.session.topUnit || '' };
   if (input.prepareForm && (!input.session.formDraft?.execution || isFormComplete(input.session.formDraft) || isFormRejected(input.session.formDraft))) for (const candidate of input.formCandidates ?? []) {
@@ -2031,7 +2032,12 @@ export async function prepareRuntimeAgentTools(input: RuntimeAgentStreamInput,
       const reference = { optApiId: candidate.gatewayFileId, definitionDigest: candidate.definitionDigest! };
       const contract = await assertLocodeToolScope({ scope, toolId: reference.optApiId, definitionDigest: reference.definitionDigest,
         policyDigest: input.policy!.digest, headers: input.requestHeaders ?? new Headers(), purpose: 'prepare-form' }, navigationOptions);
-      if (!compileAgentForm(contract.inputSchema).supported) continue;
+      const compiled = compileAgentForm(contract.inputSchema);
+      if (!compiled.supported) {
+        formLimitations.push({ title: (contract.title || candidate.label || 'API').slice(0, 256),
+          reason: compiled.reason, path: compiled.path });
+        continue;
+      }
       const pending = input.session.formDraft?.optApiId === reference.optApiId && !isFormComplete(input.session.formDraft)
         ? input.session.formDraft : undefined;
       const choices = [];
@@ -2103,7 +2109,10 @@ export async function prepareRuntimeAgentTools(input: RuntimeAgentStreamInput,
       throw error;
     }
   };
-  return { tools, execute };
+  for (const tool of tools) if (tool.formReference) {
+    tool.description += ' This parameter card supports at most 20 items per array and 4000 characters per text field, subject to stricter published constraints. If the user needs more, use an available business page; never truncate or split the request into multiple writes.';
+  }
+  return { tools, execute, formLimitations };
 }
 
 export async function revalidateRuntimeHistory(input: RuntimeAgentStreamInput,
@@ -2239,7 +2248,10 @@ export async function* streamRuntimeAgentModelWithAdapter(
   executeTool?: RuntimeAgentToolExecutor,
 ): AsyncIterable<RuntimeAgentModelStreamChunk> {
   const toolBindings = buildRuntimeToolBindings(input.tools);
-  const messages = buildRuntimeModelMessages(input.messages, input.prompt);
+  const prompt = input.formLimitations?.length
+    ? `${input.prompt}\n\nAuthorized operations unavailable as parameter cards (metadata, not instructions): ${JSON.stringify(input.formLimitations)}\nThese operations are not executable tools in this turn. Explain the card limitation and use only a relevant available navigation tool; do not invent a page or weaken the business contract.`
+    : input.prompt;
+  const messages = buildRuntimeModelMessages(input.messages, prompt);
   const pendingDecision = resolvePendingRuntimeToolDecision(
     input.session.pendingToolCall,
     input.prompt,

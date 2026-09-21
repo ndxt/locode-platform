@@ -1413,5 +1413,666 @@
       }
     ],
     "boundary": "Real published DDE APIs and real H2 test-table writes, not browser mocks. Does not assert completion of inventory, approval, notifications, or other business flows. Earlier failed model attempts are retained and do not count as acceptance. No generic transaction engine, automatic bulk retry or assistant execution lock was added."
+  },
+  "historyReuseAcceptance": {
+    "status": "real ambiguity clarification and authorized history-to-new-application reuse passed; P2 remains open",
+    "script": "scripts/p2-history-reuse-smoke.mjs --apply",
+    "implementation": "Extend existing runtime instructions to clarify ambiguous API operations and map only current declared business inputs from authorized historical queries. Reuse existing partial form, validation, conversation and DDE authorization protocols; no new history store, action ledger or execution lock.",
+    "regression": {
+      "passed": 46,
+      "suites": [
+        "runtime-forms",
+        "runtime-dynamic-capabilities",
+        "runtime-agent"
+      ],
+      "typeCheck": "web-api passed"
+    },
+    "realModel": {
+      "provider": "zhipu",
+      "model": "glm-5.3",
+      "totalTurns": 4,
+      "successfulRunTurns": 2,
+      "clarification": "好的，可以帮您办理出库申请。先确认一下办理方式：\n\n**请问您是：**\n1. **新建**一份出库申请，还是\n2. **复用历史申请**信息（告诉我历史申请ID，我帮您查询后带出取货人、部门、用途和明细）？\n\n**如选择新建，请提供以下信息：**\n\n| 字段 | 说明 |\n|---|---|\n| 取货人 | 必填 |\n| 领用部门 | 必填 |\n| 领用用途 | 必填（不能为空） |\n| 申请明细 | 每条含：产品名称、规格、申请数量（单位为升，需大于0，最多2位小数） |\n\n提供信息后，我会为您准备好申请单并生成可提交的表单。"
+    },
+    "realAcceptance": {
+      "at": "2026-09-21T08:35:39.998Z",
+      "sourceId": "999d9794b5404b5da7b75251164539ff",
+      "queryId": "3a6673dd7ae84c218a0fbe66132a22f2",
+      "marker": "P2REUSE3a6673dd7ae8",
+      "modelTurns": 2,
+      "checks": [
+        "published history API filters headers and details by the actual applicant; another user record is absent",
+        "real model clarifies creating versus submitting an application without choosing a form",
+        "history fields map to current schema; explicit purpose/quantity win; server fields are rejected; invalid quantity blocks submit and correction preserves other inputs",
+        "published browser restores and submits once; native business API creates new IDs/draft state; replay returns same receipt; approved source unchanged",
+        "revoked history capability cannot continue using earlier conversation data"
+      ],
+      "errors": [],
+      "apiCreated": true,
+      "roleCode": "Rpw57xz326",
+      "granted": true,
+      "sourceBefore": {
+        "records": [
+          {
+            "requestId": "999d9794b5404b5da7b75251164539ff",
+            "requestNo": "f8b47109cf8d4a8faba976307c27a2b3",
+            "applicantId": "Uuxbgvbt",
+            "collector": "P2SELECT0e529be323ff",
+            "department": "P2同名选择测试",
+            "purpose": "P2SELECT0e529be323ff",
+            "reviewState": "approved",
+            "requestedAt": "2026-09-21 15:15:13.489"
+          }
+        ],
+        "lines": [
+          {
+            "lineId": "fca7a83935d144928664311a7c61b1c2",
+            "requestId": "999d9794b5404b5da7b75251164539ff",
+            "productName": "柴油",
+            "specification": "0号",
+            "quantity": 1.25,
+            "unit": "升"
+          }
+        ]
+      },
+      "sessionId": "94297dc3268a4fc4bad0431feadc7064",
+      "prepared": {
+        "formId": "c42e717d2b564e349d178f842d2d2cf1",
+        "values": {
+          "collector": "P2SELECT0e529be323ff",
+          "department": "P2同名选择测试",
+          "lines": [
+            {
+              "productName": "柴油",
+              "quantity": 3.5,
+              "specification": "0号"
+            }
+          ],
+          "purpose": "P2REUSE3a6673dd7ae8"
+        }
+      },
+      "submitAttempted": true,
+      "receipt": {
+        "status": "received",
+        "result": {
+          "code": 0,
+          "data": {
+            "purpose": "P2REUSE3a6673dd7ae8",
+            "requestedAt": "2026-09-21 16:36:45.835",
+            "requestId": "c8ad891665db4649899a76545e2356f7",
+            "p2_request_lines": [
+              {
+                "lineId": "5e332834202f44f393cd7660e62c520d",
+                "specification": "0号",
+                "unit": "升",
+                "quantity": 3.5,
+                "productName": "柴油",
+                "requestId": "c8ad891665db4649899a76545e2356f7"
+              }
+            ],
+            "requestNo": "360e7508647941e4baaa004aa5e7739d",
+            "applicantId": "Uuxbgvbt",
+            "department": "P2同名选择测试",
+            "reviewState": "draft",
+            "collector": "P2SELECT0e529be323ff"
+          },
+          "message": "OK"
+        }
+      },
+      "saved": {
+        "purpose": "P2REUSE3a6673dd7ae8",
+        "requestedAt": "2026-09-21 16:36:45.835",
+        "requestId": "c8ad891665db4649899a76545e2356f7",
+        "p2_request_lines": [
+          {
+            "lineId": "5e332834202f44f393cd7660e62c520d",
+            "specification": "0号",
+            "unit": "升",
+            "quantity": 3.5,
+            "productName": "柴油",
+            "requestId": "c8ad891665db4649899a76545e2356f7"
+          }
+        ],
+        "requestNo": "360e7508647941e4baaa004aa5e7739d",
+        "applicantId": "Uuxbgvbt",
+        "department": "P2同名选择测试",
+        "reviewState": "draft",
+        "collector": "P2SELECT0e529be323ff"
+      },
+      "createdReadback": {
+        "records": [
+          {
+            "requestId": "c8ad891665db4649899a76545e2356f7",
+            "requestNo": "360e7508647941e4baaa004aa5e7739d",
+            "applicantId": "Uuxbgvbt",
+            "collector": "P2SELECT0e529be323ff",
+            "department": "P2同名选择测试",
+            "purpose": "P2REUSE3a6673dd7ae8",
+            "reviewState": "draft",
+            "requestedAt": "2026-09-21 16:36:45.835"
+          }
+        ],
+        "lines": [
+          {
+            "lineId": "5e332834202f44f393cd7660e62c520d",
+            "requestId": "c8ad891665db4649899a76545e2356f7",
+            "productName": "柴油",
+            "specification": "0号",
+            "quantity": 3.5,
+            "unit": "升"
+          }
+        ]
+      },
+      "sourceAfter": {
+        "records": [
+          {
+            "requestId": "999d9794b5404b5da7b75251164539ff",
+            "requestNo": "f8b47109cf8d4a8faba976307c27a2b3",
+            "applicantId": "Uuxbgvbt",
+            "collector": "P2SELECT0e529be323ff",
+            "department": "P2同名选择测试",
+            "purpose": "P2SELECT0e529be323ff",
+            "reviewState": "approved",
+            "requestedAt": "2026-09-21 15:15:13.489"
+          }
+        ],
+        "lines": [
+          {
+            "lineId": "fca7a83935d144928664311a7c61b1c2",
+            "requestId": "999d9794b5404b5da7b75251164539ff",
+            "productName": "柴油",
+            "specification": "0号",
+            "quantity": 1.25,
+            "unit": "升"
+          }
+        ]
+      },
+      "grantsRevoked": true,
+      "sessionDeleted": true,
+      "recycled": true
+    },
+    "failedAttempts": [
+      {
+        "at": "2026-09-21T08:32:07.020Z",
+        "sourceId": "999d9794b5404b5da7b75251164539ff",
+        "queryId": "05b776a510404815859b5b0a5ad5fa56",
+        "marker": "P2REUSE05b776a51040",
+        "modelTurns": 0,
+        "checks": [],
+        "errors": [
+          "Expected values to be strictly equal:\n+ actual - expected\n\n+ undefined\n- 'approved'\n"
+        ],
+        "apiCreated": true,
+        "roleCode": "Rpw57xz326",
+        "granted": true,
+        "grantsRevoked": true,
+        "recycled": true
+      },
+      {
+        "at": "2026-09-21T08:33:08.485Z",
+        "sourceId": "999d9794b5404b5da7b75251164539ff",
+        "queryId": "807648d693de43a7a4ddaef153b08b47",
+        "marker": "P2REUSE807648d693de",
+        "modelTurns": 0,
+        "checks": [],
+        "errors": [
+          "Expected values to be strictly equal:\n+ actual - expected\n\n+ undefined\n- 'approved'\n"
+        ],
+        "apiCreated": true,
+        "roleCode": "Rpw57xz326",
+        "granted": true,
+        "sourceBefore": {
+          "records": [
+            {
+              "requestid": "999d9794b5404b5da7b75251164539ff",
+              "requestno": "f8b47109cf8d4a8faba976307c27a2b3",
+              "applicantid": "Uuxbgvbt",
+              "collector": "P2SELECT0e529be323ff",
+              "department": "P2同名选择测试",
+              "purpose": "P2SELECT0e529be323ff",
+              "reviewstate": "approved",
+              "requestedat": "2026-09-21 15:15:13.489"
+            }
+          ],
+          "lines": [
+            {
+              "lineid": "fca7a83935d144928664311a7c61b1c2",
+              "requestid": "999d9794b5404b5da7b75251164539ff",
+              "productname": "柴油",
+              "specification": "0号",
+              "quantity": 1.25,
+              "unit": "升"
+            }
+          ]
+        },
+        "grantsRevoked": true,
+        "recycled": true
+      },
+      {
+        "at": "2026-09-21T08:33:36.337Z",
+        "sourceId": "999d9794b5404b5da7b75251164539ff",
+        "queryId": "64040bae56f64a3b97fb4e121c19f140",
+        "marker": "P2REUSE64040bae56f6",
+        "modelTurns": 2,
+        "checks": [
+          "published history API filters headers and details by the actual applicant; another user record is absent",
+          "real model clarifies creating versus submitting an application without choosing a form"
+        ],
+        "errors": [
+          "Expected values to be strictly equal:\n\n200 !== 400\n",
+          "session cleanup: /api/agent/runtime/sessions/b58f69eded044831bad2d01afef882a1: {\"error\":\"Cancel the pending form before deleting this conversation.\"}\n\n409 !== 200\n"
+        ],
+        "apiCreated": true,
+        "roleCode": "Rpw57xz326",
+        "granted": true,
+        "sourceBefore": {
+          "records": [
+            {
+              "requestId": "999d9794b5404b5da7b75251164539ff",
+              "requestNo": "f8b47109cf8d4a8faba976307c27a2b3",
+              "applicantId": "Uuxbgvbt",
+              "collector": "P2SELECT0e529be323ff",
+              "department": "P2同名选择测试",
+              "purpose": "P2SELECT0e529be323ff",
+              "reviewState": "approved",
+              "requestedAt": "2026-09-21 15:15:13.489"
+            }
+          ],
+          "lines": [
+            {
+              "lineId": "fca7a83935d144928664311a7c61b1c2",
+              "requestId": "999d9794b5404b5da7b75251164539ff",
+              "productName": "柴油",
+              "specification": "0号",
+              "quantity": 1.25,
+              "unit": "升"
+            }
+          ]
+        },
+        "prepared": {
+          "formId": "1f8f94cd925845828adf7dedf1068306",
+          "values": {
+            "collector": "P2SELECT0e529be323ff",
+            "department": "P2同名选择测试",
+            "lines": [
+              {
+                "productName": "柴油",
+                "quantity": 3.5,
+                "specification": "0号"
+              }
+            ],
+            "purpose": "P2REUSE64040bae56f6"
+          }
+        },
+        "grantsRevoked": true,
+        "recycled": true,
+        "sessionDeleted": true,
+        "cleanupRecovery": "Cancelled the unsubmitted invalid draft and deleted session after correcting harness cleanup."
+      }
+    ],
+    "harnessCorrections": [
+      "Use native snake_case SQL column names for platform camelCase mapping; no runtime alias behavior changed.",
+      "Drafts intentionally retain invalid in-progress numeric values; assert submit rejection then correct, rather than rejecting draft saves.",
+      "Cancel pending draft before deleting session; the one failed cleanup was recovered without business dispatch."
+    ],
+    "retained": {
+      "requestId": "c8ad891665db4649899a76545e2356f7",
+      "marker": "P2REUSE3a6673dd7ae8",
+      "state": "draft",
+      "reason": "Marked native business creation retained as audit evidence; no approval or inventory movement."
+    },
+    "cleanup": "All four temporary history APIs and their grants recycled/revoked; both model sessions deleted. Original approved source and its lines unchanged.",
+    "limits": "This verifies one explicit authorized source and current input/permission revalidation. Ambiguous last-record selection, changing stock/price/attachment conditions and complex page fallback remain separate scenarios. A temporary published business history API was used; runtime never used developer DB APIs."
+  },
+  "complexPageFallbackAcceptance": {
+    "scenario": "P2-A12 real GLM navigation to existing business page for 21 lines, followed by one native save",
+    "regression": {
+      "nodeTests": 187,
+      "nodeFailures": 0,
+      "webApiTypeCheck": "passed",
+      "pageStaticValidation": "passed"
+    },
+    "realAcceptance": {
+      "at": "2026-09-21T08:59:54.502Z",
+      "marker": "P2COMPLEX239566ee9a",
+      "pageId": "3cf50e9ebc43",
+      "apiId": "56efbc810574",
+      "modelCalls": 2,
+      "previousAttempt": {
+        "at": "2026-09-21T08:52:28.993Z",
+        "marker": "P2COMPLEX239566ee9a",
+        "pageId": "3cf50e9ebc43",
+        "apiId": "56efbc810574",
+        "modelCalls": 1,
+        "checks": [
+          "real GLM routes a 21-line request to the existing published page without a truncated card or invented page parameters",
+          "published assistant navigation survives reload; actual existing business page accepts all 21 editable rows"
+        ],
+        "errors": [
+          "page.waitForResponse: Timeout 30000ms exceeded while waiting for event \"response\""
+        ],
+        "sessionId": "aaac52dc0b06447c818de2aeb7953cb0",
+        "navigation": {
+          "source": "page",
+          "id": "3cf50e9ebc43",
+          "applicationId": "TestOnt01",
+          "pageId": "3cf50e9ebc43",
+          "title": "出库申请录入（用途验收）",
+          "description": "",
+          "definitionDigest": "c0345f48de4a1236b9ff1d51c8f03ba4bb04fa621ff882beaaa82ed3fb343306",
+          "inputSchema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": false
+          },
+          "parameterValues": {},
+          "params": {},
+          "navigationId": "1abd9ebfa496467cbf21c4453c2d588c",
+          "parameterRevision": "5c8f9e7fac624ce4b4341aff9dd5cd57"
+        },
+        "assistantText": "已为您准备好办理入口：**出库申请录入（用途验收）**。\n\n请点击上方卡片打开录入页面，然后在页面中录入：\n\n- 部门：P2复杂明细测试\n- 取货人：P2COMPLEX239566ee9a\n- 领用用途：P2COMPLEX239566ee9a\n- 明细：21条产品明细（请逐条填写产品名称、规格、申请数量，数量单位为升，需大于0且最多2位小数）\n\n录入完成后由您在页面上自行保存。请注意：导航仅提供办理入口，页面打开和业务保存需由您在页面上完成。",
+        "saveAttempted": true,
+        "sessionDeleted": true
+      },
+      "checks": [
+        "real GLM routes a 21-line request to the existing published page without a truncated card or invented page parameters",
+        "published assistant navigation survives reload; actual existing business page accepts all 21 editable rows",
+        "one native page save creates one real marked draft with 21 distinct persisted line IDs; authorized query confirms the header"
+      ],
+      "errors": [],
+      "resumeVerifiedAbsent": true,
+      "sessionId": "4053f74f1a71443186279e91fd32ace2",
+      "navigation": {
+        "source": "page",
+        "id": "3cf50e9ebc43",
+        "applicationId": "TestOnt01",
+        "pageId": "3cf50e9ebc43",
+        "title": "出库申请录入（用途验收）",
+        "description": "",
+        "definitionDigest": "0ec89d5c4bc828a72760e9de97431a7d44e882230b626584f75388e9b02751b2",
+        "inputSchema": {
+          "type": "object",
+          "properties": {},
+          "required": [],
+          "additionalProperties": false
+        },
+        "parameterValues": {},
+        "params": {},
+        "navigationId": "bb3e57dd327d47118e73a5562a246310",
+        "parameterRevision": "6c51ee80ec52499682c9d3d660085c87"
+      },
+      "assistantText": "已为你准备好办理入口，请点击下方卡片进入「出库申请录入（用途验收）」页面：\n\n- 页面入口已生成（待你点击打开），本次操作尚未提交任何业务。\n- 你可在页面中按需录入全部内容后自行保存。\n\n录入时请注意该申请的必填项：\n1. 取货人：P2COMPLEX239566ee9a\n2. 领用部门：P2复杂明细测试\n3. 领用用途：P2COMPLEX239566ee9a（必填，不能为空或空白）\n4. 申请明细：逐条录入产品名称、规格和数量（数量须大于 0，最多 2 位小数，单位固定为“升”）\n\n请点击上面的入口卡片进入页面，完成 21 条明细的完整录入并保存即可。",
+      "saveAttempted": true,
+      "receipt": {
+        "code": 0,
+        "data": {
+          "purpose": "P2COMPLEX239566ee9a",
+          "requestedAt": "2026-09-21 17:00:33.765",
+          "requestId": "ef262f8447f74abd9320d0811c1b50a3",
+          "p2_request_lines": [
+            {
+              "lineId": "919f5ad7d522403da2942658e4d5c6fc",
+              "specification": "规格1",
+              "unit": "升",
+              "quantity": 1,
+              "productName": "P2测试产品1",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "72a909d9b42f46cdac6ea437d27de48d",
+              "specification": "规格2",
+              "unit": "升",
+              "quantity": 2,
+              "productName": "P2测试产品2",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "0412e160f2f347dbadf986e0b0ce9ff3",
+              "specification": "规格3",
+              "unit": "升",
+              "quantity": 3,
+              "productName": "P2测试产品3",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "5d1e3580b36c483f8da42697300bf7e0",
+              "specification": "规格4",
+              "unit": "升",
+              "quantity": 4,
+              "productName": "P2测试产品4",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "febc1820c9c847afa9a542f44565b336",
+              "specification": "规格5",
+              "unit": "升",
+              "quantity": 5,
+              "productName": "P2测试产品5",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "ea11099a3bf94d31bf6c8c5ccf5383c3",
+              "specification": "规格6",
+              "unit": "升",
+              "quantity": 6,
+              "productName": "P2测试产品6",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "ab244ee7cc454b8781d5873152708962",
+              "specification": "规格7",
+              "unit": "升",
+              "quantity": 7,
+              "productName": "P2测试产品7",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "94a0308d698549d196543cc1aed5cdfd",
+              "specification": "规格8",
+              "unit": "升",
+              "quantity": 8,
+              "productName": "P2测试产品8",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "aa83879197694318bd561ded86bc3ab2",
+              "specification": "规格9",
+              "unit": "升",
+              "quantity": 9,
+              "productName": "P2测试产品9",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "571965085a794118b02169174782b09f",
+              "specification": "规格10",
+              "unit": "升",
+              "quantity": 10,
+              "productName": "P2测试产品10",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "8abe09fa1a32436bae9176c41d1545f0",
+              "specification": "规格11",
+              "unit": "升",
+              "quantity": 11,
+              "productName": "P2测试产品11",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "e85e1e2d54dd4926901d20d12cea89e9",
+              "specification": "规格12",
+              "unit": "升",
+              "quantity": 12,
+              "productName": "P2测试产品12",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "964bfd63658843889ac5d028f4cca5f6",
+              "specification": "规格13",
+              "unit": "升",
+              "quantity": 13,
+              "productName": "P2测试产品13",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "e523e871dea642558e1f478fc79ec689",
+              "specification": "规格14",
+              "unit": "升",
+              "quantity": 14,
+              "productName": "P2测试产品14",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "44fb4c8c7b164356af99057963ac64d2",
+              "specification": "规格15",
+              "unit": "升",
+              "quantity": 15,
+              "productName": "P2测试产品15",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "c82659ce41f2421390846083274ba5eb",
+              "specification": "规格16",
+              "unit": "升",
+              "quantity": 16,
+              "productName": "P2测试产品16",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "4b0b2de88de343be9df333eced353f5d",
+              "specification": "规格17",
+              "unit": "升",
+              "quantity": 17,
+              "productName": "P2测试产品17",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "f37920e31b1d48889724d87ec9f813c3",
+              "specification": "规格18",
+              "unit": "升",
+              "quantity": 18,
+              "productName": "P2测试产品18",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "e6f0353906c14b5ab003c48bfc9c9e83",
+              "specification": "规格19",
+              "unit": "升",
+              "quantity": 19,
+              "productName": "P2测试产品19",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "1791b0c78ec6438993b784059a4e23e6",
+              "specification": "规格20",
+              "unit": "升",
+              "quantity": 20,
+              "productName": "P2测试产品20",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            },
+            {
+              "lineId": "49e3e29cfba1469789823a0b2feeabb1",
+              "specification": "规格21",
+              "unit": "升",
+              "quantity": 21,
+              "productName": "P2测试产品21",
+              "requestId": "ef262f8447f74abd9320d0811c1b50a3"
+            }
+          ],
+          "requestNo": "c5e0759619554668accca9e34f5f0926",
+          "applicantId": "Uuxbgvbt",
+          "department": "P2复杂明细测试",
+          "reviewState": "draft",
+          "collector": "P2COMPLEX239566ee9a"
+        },
+        "message": "OK"
+      },
+      "businessWrites": 1,
+      "sessionDeleted": true
+    },
+    "pageRepair": {
+      "at": "2026-09-21T08:58:52.460Z",
+      "pageId": "3cf50e9ebc43",
+      "changes": [
+        {
+          "nodeId": "lines-table",
+          "field": "operation.width",
+          "before": 80,
+          "after": 96
+        },
+        {
+          "nodeId": "cell-product-name",
+          "before": "{{ 'rowValues.' + record.rowKey + '.productName' }}",
+          "after": [
+            "rowValues",
+            "{{ record.rowKey }}",
+            "productName"
+          ]
+        },
+        {
+          "nodeId": "cell-specification",
+          "before": "{{ 'rowValues.' + record.rowKey + '.specification' }}",
+          "after": [
+            "rowValues",
+            "{{ record.rowKey }}",
+            "specification"
+          ]
+        },
+        {
+          "nodeId": "cell-quantity",
+          "before": "{{ 'rowValues.' + record.rowKey + '.quantity' }}",
+          "after": [
+            "rowValues",
+            "{{ record.rowKey }}",
+            "quantity"
+          ]
+        }
+      ],
+      "beforeStatus": {
+        "contentRevision": "56",
+        "draftDigest": "c0345f48de4a1236b9ff1d51c8f03ba4bb04fa621ff882beaaa82ed3fb343306",
+        "fileType": "page",
+        "hasPublishedVersion": true,
+        "pageId": "3cf50e9ebc43",
+        "pageName": "出库申请录入（用途验收）",
+        "publishTime": "2026-09-17 18:48:58",
+        "publishedDigest": "c0345f48de4a1236b9ff1d51c8f03ba4bb04fa621ff882beaaa82ed3fb343306",
+        "status": "published"
+      },
+      "afterStatus": {
+        "contentRevision": "320",
+        "draftDigest": "0ec89d5c4bc828a72760e9de97431a7d44e882230b626584f75388e9b02751b2",
+        "fileType": "page",
+        "hasPublishedVersion": true,
+        "pageId": "3cf50e9ebc43",
+        "pageName": "出库申请录入（用途验收）",
+        "publishTime": "2026-09-21 16:58:52",
+        "publishedDigest": "0ec89d5c4bc828a72760e9de97431a7d44e882230b626584f75388e9b02751b2",
+        "status": "published"
+      },
+      "validation": "page skill validator passed; native draft/published readback matches; dataStructure unchanged"
+    },
+    "startupFailure": {
+      "at": "2026-09-21T08:52:13.202Z",
+      "marker": "P2COMPLEX8e6aa07bd5",
+      "pageId": "3cf50e9ebc43",
+      "apiId": "56efbc810574",
+      "modelCalls": 0,
+      "checks": [],
+      "errors": [
+        "Unexpected end of JSON input"
+      ]
+    },
+    "diagnosticOnly": "An intercepted browser diagnostic proved client validation stopped dispatch; this is not counted as real acceptance. The final successful browser run used no interception or simulated responses.",
+    "retained": {
+      "requestId": "ef262f8447f74abd9320d0811c1b50a3",
+      "marker": "P2COMPLEX239566ee9a",
+      "state": "draft",
+      "lines": 21,
+      "reason": "Native test creation retained for audit; no approval or inventory movement."
+    },
+    "cleanup": "Model sessions deleted. Existing business page repair remains published. No new menu or role grants.",
+    "limits": "A05 real conditional fields and business attachment binding remain open. The page declares no input parameters: navigation used {}, and values were entered on the business page. Native receipt verifies 21 line IDs and values; authorized list query verifies the single header. This does not close all P2 scenarios."
   }
 }

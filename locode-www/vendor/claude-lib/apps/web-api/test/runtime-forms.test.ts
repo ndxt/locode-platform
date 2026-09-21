@@ -88,6 +88,52 @@ function fixture() {
     },
   };
 }
+test('reused historical data cannot copy server fields or bypass current nested validation', async () => {
+  const f = fixture();
+  const inputSchema = {
+    type: 'object',
+    properties: {
+      collector: { type: 'string' },
+      purpose: { type: 'string', minLength: 1 },
+      lines: { type: 'array', minItems: 1, items: { type: 'object', properties: {
+        productName: { type: 'string' }, quantity: { type: 'number', exclusiveMinimum: 0 },
+      }, required: ['productName', 'quantity'] } },
+    },
+    required: ['collector', 'purpose', 'lines'],
+  };
+  f.options.describeFormTool = async () => ({ title: '新增申请', inputSchema });
+  const dispatches: unknown[] = [];
+  f.options.executeForm = async ({ draft }) => {
+    dispatches.push(structuredClone(draft.values));
+    return { code: 0, data: { requestId: 'new', reviewState: 'draft' } };
+  };
+  const router = createRuntimeAgentRouter(f.options);
+  const session = await (await router.request('/sessions', request('POST', { applicationId: 'app' }))).json();
+  const path = `/sessions/${session.sessionId}/form`;
+  const values = { collector: '历史领用人', purpose: '本次明确用途', lines: [{ productName: '柴油', quantity: 3.5 }] };
+  const first = (await (await router.request(path, request('POST', { reference: ref, values }))).json()).form;
+  for (const invalid of [
+    { ...values, requestId: 'old', applicantId: 'other', reviewState: 'approved' },
+    { ...values, lines: [{ ...values.lines[0], lineId: 'old-line' }] },
+  ]) {
+    assert.equal((await router.request(path, request('PUT', { revision: first.revision, values: invalid }))).status, 400);
+    const persisted = (await (await router.request(path)).json()).form;
+    assert.deepEqual(persisted.values, values);
+    assert.equal(persisted.revision, first.revision);
+  }
+  assert.deepEqual(dispatches, []);
+  const invalidValues = { ...values, lines: [{ ...values.lines[0], quantity: -1 }] };
+  const editing = (await (await router.request(path, request('PUT', { revision: first.revision, values: invalidValues }))).json()).form;
+  assert.equal((await router.request(path + '/submit', request('POST', { revision: editing.revision }))).status, 400);
+  assert.deepEqual(dispatches, []);
+  assert.deepEqual((await (await router.request(path)).json()).form.values, invalidValues);
+  const corrected = (await (await router.request(path, request('PUT', { revision: editing.revision, values }))).json()).form;
+  const result = await (await router.request(path + '/submit', request('POST', { revision: corrected.revision }))).json();
+  assert.equal(result.form.execution.result.data.requestId, 'new');
+  assert.deepEqual(dispatches, [values]);
+  assert.equal((await router.request(path, request('GET', undefined, 'B'))).status, 404);
+});
+
 test('one form survives a new router, has CAS revision, and never executes business', async () => {
   const f = fixture();
   const router = createRuntimeAgentRouter(f.options);

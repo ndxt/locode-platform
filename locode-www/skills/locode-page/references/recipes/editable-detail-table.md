@@ -10,6 +10,11 @@ Form.Item name path. Do not use the display index: deleting/reordering rows must
 surviving fields. Set preserve:false and do not bind the child input's value separately.
 Keep Form initialValues fixed; do not rebuild it from row metadata after each change.
 
+Use an actual array NamePath such as `["rowValues", "{{ record.rowKey }}", "quantity"]`.
+The string `"{{ 'rowValues.' + record.rowKey + '.quantity' }}"` produces a literal dotted
+field key, not a nested object. It will not populate `values.rowValues[rowKey].quantity`.
+Check the collected payload, not only that every cell visibly contains a value.
+
 The following fragments form one recipe. Replace itemId/quantity and validation rules with
 actual model/API fields. The example quantity rule is illustrative, not a business default.
 
