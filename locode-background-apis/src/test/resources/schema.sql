@@ -1462,7 +1462,7 @@ CREATE TABLE `F_ONTOLOGY_DEFINE` (
                                 `PUBLISHED_BY` varchar(32) DEFAULT NULL COMMENT '发布人',
                                 `PUBLISH_TIME` datetime DEFAULT NULL COMMENT '发布时间',
                                 PRIMARY KEY (`ONTOLOGY_ID`, `VERSION`),
-                                KEY `ind_app_module` (`APPLICATION_ID`, `MODULE_ID`),
+                                KEY `ind_ontology_app_module` (`APPLICATION_ID`, `MODULE_ID`),
                                 KEY `ind_top_unit` (`TOP_UNIT`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
