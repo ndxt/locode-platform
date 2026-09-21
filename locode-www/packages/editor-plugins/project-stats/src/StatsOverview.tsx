@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect, useRef } from 'react';
-import { Alert, Button, Card, Segmented, Skeleton, Spin, Statistic } from 'antd';
+import { Alert, Button, Card, Segmented, Skeleton, Statistic } from 'antd';
 import {
   Activity,
   ChartNoAxesCombined,
@@ -50,9 +50,11 @@ const artifactTypes = { api: 'api', page: 'page', flow: 'flow', file: undefined 
 function ArtifactCard({
   type,
   children,
+  loading = false,
 }: {
   type: keyof typeof artifactTypes;
-  children: React.ReactNode;
+  children?: React.ReactNode;
+  loading?: boolean;
 }) {
   const Icon = type === 'file' ? File : getFileIcon(artifactTypes[type]);
   const color = type === 'file' ? '#eab308' : getFileColor(artifactTypes[type]);
@@ -62,7 +64,17 @@ function ArtifactCard({
       style={{ '--artifact-color': color } as React.CSSProperties}
       hoverable
     >
-      <div className="project-stats__kpi-content">{children}</div>
+      <div className="project-stats__kpi-content" aria-busy={loading}>
+        {loading ? (
+          <Skeleton
+            active
+            title={{ width: '35%' }}
+            paragraph={{ rows: 2, width: ['55%', '40%'] }}
+          />
+        ) : (
+          children
+        )}
+      </div>
       <Icon
         className="project-stats__kpi-watermark"
         size={80}
@@ -77,12 +89,35 @@ function ArtifactTitle({ children }: { children: React.ReactNode }) {
   return <span className="project-stats__kpi-title">{children}</span>;
 }
 
-function ChartTitle({ icon: Icon, children }: { icon: LucideIcon; children: React.ReactNode }) {
+function ChartTitle({
+  icon: Icon,
+  children,
+  description,
+}: {
+  icon: LucideIcon;
+  children: React.ReactNode;
+  description: string;
+}) {
   return (
-    <span className="project-stats__chart-title">
+    <div className="project-stats__chart-heading">
       <Icon size={16} aria-hidden="true" />
-      <span>{children}</span>
-    </span>
+      <div className="project-stats__chart-heading-text">
+        <div className="project-stats__chart-title">{children}</div>
+        <div className="project-stats__chart-note">{description}</div>
+      </div>
+    </div>
+  );
+}
+
+function ChartSkeleton() {
+  return (
+    <div className="project-stats__chart-skeleton" role="status" aria-label="图表加载中">
+      <Skeleton
+        active
+        title={false}
+        paragraph={{ rows: 5, width: ['92%', '76%', '86%', '64%', '80%'] }}
+      />
+    </div>
   );
 }
 
@@ -188,9 +223,14 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
 
       <section className="project-stats__kpi-row">
         {snapshot.loading.basics && !summary ? (
-          <Card className="project-stats__kpi-skeleton">
-            <Skeleton active paragraph={{ rows: 1 }} />
-          </Card>
+          <>
+            {(['api', 'page', 'flow', 'file'] as const).map((type) => (
+              <ArtifactCard key={type} type={type} loading />
+            ))}
+            <Card className="project-stats__kpi-card project-stats__kpi-card--wide">
+              <Skeleton active paragraph={{ rows: 1 }} />
+            </Card>
+          </>
         ) : snapshot.errors.basics ? (
           <Card className="project-stats__kpi-error">
             <Alert
@@ -202,7 +242,7 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
           </Card>
         ) : (
           <>
-            <ArtifactCard type="api">
+            <ArtifactCard type="api" loading={snapshot.loading.basics}>
               <Statistic
                 title={
                   <ArtifactTitle>
@@ -213,7 +253,7 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
                 suffix="个"
               />
             </ArtifactCard>
-            <ArtifactCard type="page">
+            <ArtifactCard type="page" loading={snapshot.loading.basics}>
               <Statistic
                 title={
                   <ArtifactTitle>
@@ -224,7 +264,7 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
                 suffix="个"
               />
             </ArtifactCard>
-            <ArtifactCard type="flow">
+            <ArtifactCard type="flow" loading={snapshot.loading.basics}>
               <Statistic
                 title={
                   <ArtifactTitle>
@@ -238,7 +278,7 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
                 模块 {formatCount(summary?.moduleCount)} 个
               </div>
             </ArtifactCard>
-            <ArtifactCard type="file">
+            <ArtifactCard type="file" loading={snapshot.loading.basics}>
               <Statistic
                 title={<ArtifactTitle>文件</ArtifactTitle>}
                 value={formatCount(snapshot.files?.fileCount)}
@@ -304,38 +344,41 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
         ) : (
           <div className="project-stats__grid project-stats__grid--runtime">
             <Card
-              title={<ChartTitle icon={TrendingUp}>调用趋势</ChartTitle>}
+              title={
+                <ChartTitle
+                  icon={TrendingUp}
+                  description="纵轴为成功 / 失败数据处理条数，非调用次数"
+                >
+                  调用趋势
+                </ChartTitle>
+              }
               className="project-stats__chart-card"
             >
-              <div className="project-stats__chart-note">
-                纵轴为成功 / 失败数据处理条数，非调用次数
-              </div>
               {snapshot.loading.runtime ? (
-                <Spin className="project-stats__chart-spin" />
+                <ChartSkeleton />
               ) : snapshot.trend.length === 0 ? (
                 <div className="project-stats__empty-hint">所选时间范围内暂无调用</div>
               ) : (
-                <Suspense fallback={<Spin className="project-stats__chart-spin" />}>
+                <Suspense fallback={<ChartSkeleton />}>
                   <LazyApiTrendChart trend={snapshot.trend} />
                 </Suspense>
               )}
             </Card>
             <Card
               title={
-                <ChartTitle icon={Activity}>{`接口活跃/失败调用排行（${topRangeLabel}）`}</ChartTitle>
+                <ChartTitle
+                  icon={Activity}
+                  description="调用次数与失败调用次数分别取前 5 名；调用次数包含失败，缺少条形表示未入该榜，并非 0 次。"
+                >{`接口活跃/失败调用排行（${topRangeLabel}）`}</ChartTitle>
               }
               className="project-stats__chart-card"
             >
-              <div className="project-stats__chart-note">
-                调用次数与失败调用次数分别取前 5 名；调用次数包含失败，缺少条形表示未入该榜，并非 0
-                次。
-              </div>
               {snapshot.loading.runtime ? (
-                <Spin className="project-stats__chart-spin" />
+                <ChartSkeleton />
               ) : snapshot.topActive.length === 0 && snapshot.topFailed.length === 0 ? (
                 <div className="project-stats__empty-hint">所选时间范围内暂无调用数据</div>
               ) : (
-                <Suspense fallback={<Spin className="project-stats__chart-spin" />}>
+                <Suspense fallback={<ChartSkeleton />}>
                   <LazyTopApiBarChart active={snapshot.topActive} failed={snapshot.topFailed} />
                 </Suspense>
               )}
@@ -383,22 +426,34 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
           <div className="project-stats__grid project-stats__grid--issues">
             <Card
               title={
-                <ChartTitle icon={ChartNoAxesCombined}>新建/关闭趋势（近 30 天）</ChartTitle>
+                <ChartTitle
+                  icon={ChartNoAxesCombined}
+                  description="按日展示近 30 天新建与关闭的任务数，观察任务新增与完成情况。"
+                >
+                  新建/关闭趋势（近 30 天）
+                </ChartTitle>
               }
               className="project-stats__chart-card"
             >
-              <Suspense fallback={<Spin className="project-stats__chart-spin" />}>
+              <Suspense fallback={<ChartSkeleton />}>
                 <LazyIssueTrendChart stats={issues} />
               </Suspense>
             </Card>
             <Card
-              title={<ChartTitle icon={ChartPie}>类型/优先级分布</ChartTitle>}
+              title={
+                <ChartTitle
+                  icon={ChartPie}
+                  description="按类型与优先级分别统计任务数量；同一任务参与两个维度统计，数量不叠加。"
+                >
+                  类型/优先级分布
+                </ChartTitle>
+              }
               className="project-stats__chart-card"
             >
               {issues.byType.length === 0 && issues.byPriority.length === 0 ? (
                 <div className="project-stats__empty-hint">暂无任务</div>
               ) : (
-                <Suspense fallback={<Spin className="project-stats__chart-spin" />}>
+                <Suspense fallback={<ChartSkeleton />}>
                   <LazyIssueDistributionChart
                     groups={[
                       { type: '类型', data: issues.byType, nameMap: ISSUE_TYPE_NAMES },
