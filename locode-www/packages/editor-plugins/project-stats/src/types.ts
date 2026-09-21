@@ -71,7 +71,7 @@ export interface ApiTrendPoint {
   errorPieces: number;
 }
 
-/** GET /dde/log/stats/top-active|top-failed。 */
+/** GET /dde/log/stats/top-active|top-failed；callSum 为日志数，失败榜仅计 errorPieces > 0 的日志。 */
 export interface TopApiItem {
   optApiId: string;
   callSum: number;

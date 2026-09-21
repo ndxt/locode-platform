@@ -2,16 +2,14 @@ import React, { Suspense, useEffect, useRef } from 'react';
 import { Alert, Button, Card, Segmented, Skeleton, Spin, Statistic } from 'antd';
 import {
   Activity,
-  ChartColumn,
   ChartNoAxesCombined,
   ChartPie,
-  ClipboardList,
   File,
-  Flag,
+  FolderCode,
   LayoutDashboard,
   RefreshCw,
+  Server,
   TrendingUp,
-  TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
 import { getFileColor, getFileIcon } from '@shenbi/editor-plugin-files';
@@ -155,6 +153,12 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
 
   const summary = snapshot.summary;
   const issues = snapshot.issues;
+  // Top 接口的后端窗口与趋势不同：day 为滚动 24 小时，month 为前一月同日零点至今。
+  const topRangeLabel = {
+    day: '近 24 小时',
+    week: '7 天前零点至今',
+    month: '上月同日零点至今',
+  }[snapshot.statType];
 
   return (
     <main className="project-stats">
@@ -268,7 +272,28 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
       </section>
 
       <section className="project-stats__section">
-        <h2 className="project-stats__section-title">API 运行</h2>
+        <div className="project-stats__section-heading">
+          <h2 className="project-stats__section-title">
+            <Server size={20} aria-hidden="true" />
+            API 运行
+          </h2>
+          <dl className="project-stats__runtime-summary" aria-label="调用汇总">
+            {[
+              { label: '今日', value: summary?.todaySum, tone: 'today' },
+              { label: '昨日', value: summary?.yesterdaySum, tone: 'yesterday' },
+              { label: '近 7 天', value: summary?.weekSum, tone: 'week' },
+              { label: '近 30 天', value: summary?.monthSum, tone: 'month' },
+            ].map(({ label, value, tone }) => (
+              <div key={tone} className={`project-stats__runtime-metric is-${tone}`}>
+                <dt>{label}</dt>
+                <dd>
+                  <strong>{formatCount(value)}</strong>
+                  <span>次</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
         {snapshot.errors.runtime ? (
           <Alert
             type="warning"
@@ -280,7 +305,7 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
           <div className="project-stats__grid project-stats__grid--runtime">
             <Card
               title={<ChartTitle icon={TrendingUp}>调用趋势</ChartTitle>}
-              className="project-stats__chart-card project-stats__chart-card--wide"
+              className="project-stats__chart-card"
             >
               <div className="project-stats__chart-note">
                 纵轴为成功 / 失败数据处理条数，非调用次数
@@ -296,49 +321,22 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
               )}
             </Card>
             <Card
-              title={<ChartTitle icon={ChartColumn}>调用汇总</ChartTitle>}
+              title={
+                <ChartTitle icon={Activity}>{`接口活跃/失败调用排行（${topRangeLabel}）`}</ChartTitle>
+              }
               className="project-stats__chart-card"
             >
-              <div className="project-stats__summary-grid">
-                <Statistic title="今日" value={formatCount(summary?.todaySum ?? 0)} />
-                <Statistic title="昨日" value={formatCount(summary?.yesterdaySum ?? 0)} />
-                <Statistic title="近 7 天" value={formatCount(summary?.weekSum ?? 0)} />
-                <Statistic title="近 30 天" value={formatCount(summary?.monthSum ?? 0)} />
+              <div className="project-stats__chart-note">
+                调用次数与失败调用次数分别取前 5 名；调用次数包含失败，缺少条形表示未入该榜，并非 0
+                次。
               </div>
-            </Card>
-            <Card
-              title={
-                <ChartTitle
-                  icon={Activity}
-                >{`Top 活跃接口（${API_STAT_TYPE_OPTIONS.find((o) => o.value === snapshot.statType)?.label}）`}</ChartTitle>
-              }
-              className="project-stats__chart-card"
-            >
               {snapshot.loading.runtime ? (
                 <Spin className="project-stats__chart-spin" />
-              ) : snapshot.topActive.length === 0 ? (
-                <div className="project-stats__empty-hint">暂无调用数据</div>
+              ) : snapshot.topActive.length === 0 && snapshot.topFailed.length === 0 ? (
+                <div className="project-stats__empty-hint">所选时间范围内暂无调用数据</div>
               ) : (
                 <Suspense fallback={<Spin className="project-stats__chart-spin" />}>
-                  <LazyTopApiBarChart items={snapshot.topActive} />
-                </Suspense>
-              )}
-            </Card>
-            <Card
-              title={
-                <ChartTitle
-                  icon={TriangleAlert}
-                >{`Top 失败接口（${API_STAT_TYPE_OPTIONS.find((o) => o.value === snapshot.statType)?.label}）`}</ChartTitle>
-              }
-              className="project-stats__chart-card"
-            >
-              {snapshot.loading.runtime ? (
-                <Spin className="project-stats__chart-spin" />
-              ) : snapshot.topFailed.length === 0 ? (
-                <div className="project-stats__empty-hint">所选时间范围内暂无失败</div>
-              ) : (
-                <Suspense fallback={<Spin className="project-stats__chart-spin" />}>
-                  <LazyTopApiBarChart items={snapshot.topFailed} failed />
+                  <LazyTopApiBarChart active={snapshot.topActive} failed={snapshot.topFailed} />
                 </Suspense>
               )}
             </Card>
@@ -347,7 +345,29 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
       </section>
 
       <section className="project-stats__section">
-        <h2 className="project-stats__section-title">开发任务</h2>
+        <div className="project-stats__section-heading">
+          <h2 className="project-stats__section-title">
+            <FolderCode size={20} aria-hidden="true" />
+            开发任务
+          </h2>
+          <dl className="project-stats__runtime-summary" aria-label="任务状态">
+            {[
+              { label: '全部', value: issues?.totals.totalCount, tone: 'today' },
+              { label: '开放', value: issues?.totals.openCount, tone: 'week' },
+              { label: '已关闭', value: issues?.totals.closedCount, tone: 'yesterday' },
+              { label: '未分配', value: issues?.totals.unassignedCount, tone: 'unassigned' },
+              { label: '我的', value: issues?.totals.mineCount, tone: 'month' },
+            ].map(({ label, value, tone }) => (
+              <div key={tone} className={`project-stats__runtime-metric is-${tone}`}>
+                <dt>{label}</dt>
+                <dd>
+                  <strong>{formatCount(snapshot.errors.issues ? undefined : value)}</strong>
+                  <span>条</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
         {snapshot.errors.issues ? (
           <Alert
             type="warning"
@@ -362,54 +382,28 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
         ) : (
           <div className="project-stats__grid project-stats__grid--issues">
             <Card
-              title={<ChartTitle icon={ClipboardList}>任务状态</ChartTitle>}
-              className="project-stats__chart-card project-stats__chart-card--wide"
-            >
-              <div className="project-stats__task-status-list">
-                <Statistic title="全部" value={formatCount(issues.totals.totalCount)} />
-                <Statistic
-                  title="开放"
-                  value={formatCount(issues.totals.openCount)}
-                  valueStyle={{ color: '#1f7a4d' }}
-                />
-                <Statistic title="已关闭" value={formatCount(issues.totals.closedCount)} />
-                <Statistic title="未分配" value={formatCount(issues.totals.unassignedCount)} />
-                <Statistic title="我的" value={formatCount(issues.totals.mineCount)} />
-              </div>
-            </Card>
-            <Card
               title={
-                <ChartTitle icon={ChartNoAxesCombined}>新建 / 关闭趋势（近 30 天）</ChartTitle>
+                <ChartTitle icon={ChartNoAxesCombined}>新建/关闭趋势（近 30 天）</ChartTitle>
               }
-              className="project-stats__chart-card project-stats__chart-card--wide"
+              className="project-stats__chart-card"
             >
               <Suspense fallback={<Spin className="project-stats__chart-spin" />}>
                 <LazyIssueTrendChart stats={issues} />
               </Suspense>
             </Card>
             <Card
-              title={<ChartTitle icon={ChartPie}>类型分布</ChartTitle>}
+              title={<ChartTitle icon={ChartPie}>类型/优先级分布</ChartTitle>}
               className="project-stats__chart-card"
             >
-              {issues.byType.length === 0 ? (
-                <div className="project-stats__empty-hint">暂无任务</div>
-              ) : (
-                <Suspense fallback={<Spin className="project-stats__chart-spin" />}>
-                  <LazyIssueDistributionChart data={issues.byType} nameMap={ISSUE_TYPE_NAMES} />
-                </Suspense>
-              )}
-            </Card>
-            <Card
-              title={<ChartTitle icon={Flag}>优先级分布</ChartTitle>}
-              className="project-stats__chart-card"
-            >
-              {issues.byPriority.length === 0 ? (
+              {issues.byType.length === 0 && issues.byPriority.length === 0 ? (
                 <div className="project-stats__empty-hint">暂无任务</div>
               ) : (
                 <Suspense fallback={<Spin className="project-stats__chart-spin" />}>
                   <LazyIssueDistributionChart
-                    data={issues.byPriority}
-                    nameMap={ISSUE_PRIORITY_NAMES}
+                    groups={[
+                      { type: '类型', data: issues.byType, nameMap: ISSUE_TYPE_NAMES },
+                      { type: '优先级', data: issues.byPriority, nameMap: ISSUE_PRIORITY_NAMES },
+                    ]}
                   />
                 </Suspense>
               )}
