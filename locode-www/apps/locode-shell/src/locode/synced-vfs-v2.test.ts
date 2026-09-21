@@ -23,83 +23,86 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     vi.unstubAllGlobals();
   });
 
-  it('backfills old metadata caches once from the directory snapshot without reading API bodies', async () => {
-    const projectId = 'api-metadata-upgrade';
-    const node = {
-      id: 'local-api',
-      remoteId: 'remote-api',
-      type: 'file',
-      fileType: 'api',
-      name: '接口',
-      parentId: null,
-      createdAt: 1,
-      updatedAt: 1,
-      nodeRevision: '1',
-      contentRevision: '1',
-    };
-    let enriched = false;
-    const request = vi.fn(async (path: string) => {
-      if (path.endsWith('/snapshot'))
-        return {
-          applicationId: projectId,
-          mode: 'v2',
-          revision: '1',
-          minRetainedRevision: '1',
-          workspaceSync: {
-            protocolVersion: 2,
+  it.each([0, 1])(
+    'backfills metadata version %i after backend upgrade without reading API bodies',
+    async (oldVersion) => {
+      const projectId = `api-metadata-upgrade-${oldVersion}`;
+      const node = {
+        id: 'local-api',
+        remoteId: 'remote-api',
+        type: 'file',
+        fileType: 'api',
+        name: '接口',
+        parentId: null,
+        createdAt: 1,
+        updatedAt: 1,
+        nodeRevision: '1',
+        contentRevision: '1',
+      };
+      let enriched = false;
+      const request = vi.fn(async (path: string) => {
+        if (path.endsWith('/snapshot'))
+          return {
+            applicationId: projectId,
             mode: 'v2',
             revision: '1',
             minRetainedRevision: '1',
-          },
-          fileTree: {
-            version: 1,
-            applicationId: projectId,
-            nodes: [{ ...node, ...(enriched ? { apiTaskType: 'G' } : {}) }],
-          },
-        };
-      if (path.includes('/changes'))
-        return { mode: 'v2', revision: '1', changes: [], resetRequired: false };
-      throw new Error(`Unexpected body request: ${path}`);
-    });
-    const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
-    const read = vi.spyOn(baseVfs, 'readFile');
-    const create = () =>
-      new LocodeSyncedVfsAdapter({
-        applicationId: projectId,
-        baseVfs,
-        client: { request } as unknown as LocodeApiClient,
-        scopeKey: projectId,
+            workspaceSync: {
+              protocolVersion: 2,
+              mode: 'v2',
+              revision: '1',
+              minRetainedRevision: '1',
+            },
+            fileTree: {
+              version: 1,
+              applicationId: projectId,
+              nodes: [{ ...node, ...(enriched ? { apiTaskType: 'G' } : {}) }],
+            },
+          };
+        if (path.includes('/changes'))
+          return { mode: 'v2', revision: '1', changes: [], resetRequired: false };
+        throw new Error(`Unexpected body request: ${path}`);
       });
-    const legacy = create();
-    await legacy.initialize(projectId);
-    await legacy.getSyncSummary(projectId);
-    await baseVfs.putWorkspaceMeta(projectId, {
-      key: 'workspace-sync:api-metadata-version',
-      value: 0,
-      updatedAt: 1,
-    });
-    legacy.dispose();
-    enriched = true;
-    request.mockClear();
-    const upgraded = create();
-    await upgraded.initialize(projectId);
-    await upgraded.getSyncSummary(projectId);
-    expect(
-      (await upgraded.listTree(projectId)).find((item) => item.id === node.id)?.apiTaskType,
-    ).toBe('G');
-    expect(request.mock.calls.filter(([path]) => path.endsWith('/snapshot'))).toHaveLength(1);
-    expect(read).not.toHaveBeenCalled();
-    upgraded.dispose();
-    request.mockClear();
-    const restarted = create();
-    await restarted.initialize(projectId);
-    await restarted.getSyncSummary(projectId);
-    expect(request.mock.calls.some(([path]) => path.endsWith('/snapshot'))).toBe(false);
-    expect(
-      (await restarted.listTree(projectId)).find((item) => item.id === node.id)?.apiTaskType,
-    ).toBe('G');
-    restarted.dispose();
-  });
+      const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
+      const read = vi.spyOn(baseVfs, 'readFile');
+      const create = () =>
+        new LocodeSyncedVfsAdapter({
+          applicationId: projectId,
+          baseVfs,
+          client: { request } as unknown as LocodeApiClient,
+          scopeKey: projectId,
+        });
+      const legacy = create();
+      await legacy.initialize(projectId);
+      await legacy.getSyncSummary(projectId);
+      await baseVfs.putWorkspaceMeta(projectId, {
+        key: 'workspace-sync:api-metadata-version',
+        value: oldVersion,
+        updatedAt: 1,
+      });
+      legacy.dispose();
+      enriched = true;
+      request.mockClear();
+      const upgraded = create();
+      await upgraded.initialize(projectId);
+      await upgraded.getSyncSummary(projectId);
+      expect(
+        (await upgraded.listTree(projectId)).find((item) => item.id === node.id)?.apiTaskType,
+      ).toBe('G');
+      expect(request.mock.calls.filter(([path]) => path.endsWith('/snapshot'))).toHaveLength(1);
+      expect(read).not.toHaveBeenCalled();
+      upgraded.dispose();
+      request.mockClear();
+      const restarted = create();
+      await restarted.initialize(projectId);
+      await restarted.getSyncSummary(projectId);
+      expect(request.mock.calls.some(([path]) => path.endsWith('/snapshot'))).toBe(false);
+      expect(
+        (await restarted.listTree(projectId)).find((item) => item.id === node.id)?.apiTaskType,
+      ).toBe('G');
+      restarted.dispose();
+    },
+  );
 
   it.each([false, true])(
     'handles missing API types in deltas (content changed: %s)',

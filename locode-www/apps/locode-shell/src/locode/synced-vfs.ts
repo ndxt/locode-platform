@@ -266,6 +266,9 @@ function workspaceRevisionConflict(
   return error;
 }
 const RECYCLE_PAGE_SIZE = 500;
+// Version 1 could complete against a backend deployed before API types were added to snapshots.
+// Refresh those metadata-only caches once after deploying the enriched snapshot endpoint.
+const WORKSPACE_API_METADATA_VERSION = 2;
 const SHARED_FILE_TREE_HYDRATE_TTL_MS = 1000;
 const AGENT_RUNTIME_ROOT_PATH = '/.agent-runtime';
 const SYNCED_VFS_DEBUG_STORAGE_KEY = 'locode.debug.syncedVfs';
@@ -1484,7 +1487,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (
       storedMode === 'v2' &&
       cacheVersion === 3 &&
-      apiMetadataVersion === 1 &&
+      apiMetadataVersion === WORKSPACE_API_METADATA_VERSION &&
       storedRevision !== undefined &&
       (await this.bootstrapWorkspaceSyncFromChanges(projectId, outbox))
     ) {
@@ -1755,7 +1758,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       }),
       persistence.putWorkspaceMeta(projectId, {
         key: 'workspace-sync:api-metadata-version',
-        value: 1,
+        value: WORKSPACE_API_METADATA_VERSION,
         updatedAt: Date.now(),
       }),
     ]);
@@ -2136,7 +2139,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         (await persistence.getWorkspaceMeta<number>(
           projectId,
           'workspace-sync:api-metadata-version',
-        )) !== 1 ||
+        )) !== WORKSPACE_API_METADATA_VERSION ||
         changes.resetRequired ||
         changes.changes.some(
           (change) =>
