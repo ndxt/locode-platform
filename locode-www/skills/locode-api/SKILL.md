@@ -30,6 +30,8 @@ document ids in model text.
    `db_list_resources` and `db_read_context` before selecting table ids,
    fields, or metadata nodes.
 3. Read `references/api-gateway-schema.md`.
+   Its runtime discovery metadata section applies to every create/edit task: update the API
+   input/output contract in `extProps` together with the graph, not only Swagger.
 4. Read `references/value-expressions.md` before writing typed values, templates, variables, or
    context references.
 5. For business data shaping, derived/default fields, payload assembly, or next-code generation,
@@ -82,6 +84,9 @@ When generating or refreshing Swagger for an existing Gateway API:
 6. Call `swagger_save_api_document` only after reviewing the inferred context. The
    tool writes only `OptApiDraft.extProps.swagger`, preserves `extProps.params` and all custom
    fields, and must never write `extProps.openapi`.
+   This does not populate the MCP contract. Reconcile `extProps.params`, `requestBody`, `responses`
+   and evidence-based `x-agent.execution.effect` separately in the API document; preserve custom
+   fields. Swagger success alone does not prove business-assistant readiness.
 7. Do not execute save, delete, approval, stock, or other side-effectful APIs to guess response
    fields. Unsupported scripts, dynamic SQL, and remote calls remain explicit warnings.
 

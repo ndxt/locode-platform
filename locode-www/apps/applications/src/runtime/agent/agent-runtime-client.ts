@@ -1,9 +1,24 @@
 import type { ApiCandidate, NavigationCandidate } from './capability-store';
+import type { AgentFormObject, AgentParameterOptions } from '@shenbi/schema';
 import { getAccessToken } from '../../../../locode-shell/src/locode/client';
 
 export interface AgentRuntimeClientOptions {
   fetcher?: typeof fetch;
   basePath?: string;
+}
+
+export interface AgentRuntimeForm {
+  parameterOptions?: AgentParameterOptions;
+  formId: string;
+  revision: string;
+  optApiId: string;
+  definitionDigest: string;
+  title: string;
+  inputSchema: unknown;
+  values: AgentFormObject;
+  expiresAt: string;
+  executionEnabled: boolean;
+  execution?: { status: 'submitting' | 'received' | 'unknown'; result?: unknown };
 }
 
 export class AgentRuntimeRequestError extends Error {
@@ -42,6 +57,7 @@ export interface CreateAgentRuntimeSessionInput {
 }
 
 export interface AgentRuntimeSession {
+  formReference?: { formId: string; revision: string };
   capabilityMode?: 'dynamic';
   sessionId: string;
   profileId?: string;
@@ -63,15 +79,22 @@ export interface AttachLocodeFileInput {
 }
 
 export interface AgentNavigationTarget extends NavigationCandidate {
+  navigationId?: string;
+  parameterRevision?: string;
+  parameterOptions?: AgentParameterOptions;
   applicationId: string;
   pageId: string;
   title: string;
   description?: string;
   params: Record<string, string>;
+  inputSchema?: Record<string, unknown>;
+  parameterValues?: AgentFormObject;
+  parameterIssue?: string;
   definitionDigest: string;
 }
 
 export interface StreamAgentRuntimeMessageInput {
+  formCandidates?: ApiCandidate[];
   navigationCandidates?: NavigationCandidate[];
   candidates?: ApiCandidate[];
   message: string;
@@ -94,6 +117,7 @@ export interface AgentRuntimeToolSuccess {
 }
 
 export type AgentRuntimeStreamEvent =
+  | { type: 'form_ready'; formId: string }
   | { type: 'navigation'; navigation: AgentNavigationTarget }
   | { type: 'source'; source: AgentRuntimeSource }
   | { type: 'message_delta'; text: string }
@@ -116,12 +140,21 @@ export interface AgentRuntimeConversation {
 }
 
 export interface AgentRuntimeClient {
+  submitForm(sessionId: string, revision: string): Promise<{ form: AgentRuntimeForm }>;
+  getForm(sessionId: string): Promise<{ form: AgentRuntimeForm | null }>;
+  saveForm(
+    sessionId: string,
+    revision: string,
+    values: AgentFormObject,
+  ): Promise<{ form: AgentRuntimeForm }>;
+  cancelForm(sessionId: string, revision: string): Promise<{ form: null }>;
   deleteSession(sessionId: string): Promise<void>;
   listSessions(
     applicationId: string,
     profileId: string,
   ): Promise<{ sessions: AgentRuntimeSession[] }>;
   getConversation(sessionId: string): Promise<AgentRuntimeConversation>;
+  saveNavigation(sessionId: string, target: AgentNavigationTarget): Promise<AgentNavigationTarget>;
   resolveNavigation(
     sessionId: string,
     target: AgentNavigationTarget,
@@ -151,6 +184,40 @@ export function createAgentRuntimeClient(
   const basePath = options.basePath ?? resolveAgentRuntimeBasePath();
 
   return {
+    async submitForm(sessionId, revision) {
+      return readJsonResponse(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}/form/submit`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ revision }),
+        }),
+      );
+    },
+    async getForm(sessionId) {
+      return readJsonResponse(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}/form`, {
+          cache: 'no-store',
+        }),
+      );
+    },
+    async saveForm(sessionId, revision, values) {
+      return readJsonResponse(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}/form`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ revision, values }),
+        }),
+      );
+    },
+    async cancelForm(sessionId, revision) {
+      return readJsonResponse(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}/form`, {
+          method: 'DELETE',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ revision }),
+        }),
+      );
+    },
     async deleteSession(sessionId) {
       await readJsonResponse(
         await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}`, {
@@ -171,6 +238,21 @@ export function createAgentRuntimeClient(
         }),
       );
     },
+    async saveNavigation(sessionId, target) {
+      return readJsonResponse<AgentNavigationTarget>(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}/navigation`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            reference: { source: target.source, id: target.id },
+            definitionDigest: target.definitionDigest,
+            navigationId: target.navigationId,
+            parameterRevision: target.parameterRevision,
+            params: target.parameterValues,
+          }),
+        }),
+      );
+    },
     async resolveNavigation(sessionId, target) {
       const response = await fetcher(
         `${basePath}/sessions/${encodeURIComponent(sessionId)}/navigation`,
@@ -180,6 +262,9 @@ export function createAgentRuntimeClient(
           body: JSON.stringify({
             reference: { source: target.source, id: target.id },
             definitionDigest: target.definitionDigest,
+            navigationId: target.navigationId,
+            parameterRevision: target.parameterRevision,
+            params: target.parameterValues,
           }),
         },
       );
@@ -311,6 +396,12 @@ function parseAgentRuntimeSseFrame(frame: string): AgentRuntimeStreamEvent | und
     .map((line) => line.slice('data:'.length).trimStart())
     .join('\n');
   const data = dataText ? parseJsonRecord(dataText) : {};
+  if (
+    eventName === 'form_ready' &&
+    typeof data.formId === 'string' &&
+    /^[a-f0-9]{32}$/.test(data.formId)
+  )
+    return { type: 'form_ready', formId: data.formId };
 
   if (eventName === 'tool_result' && data.success === true) {
     const result = data.result as { navigation?: AgentNavigationTarget } | undefined;

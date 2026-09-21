@@ -46,6 +46,23 @@ class ImAgentConversationManagerImplTest {
             "messages", JSONArray.of(JSONObject.of("id", "m", "role", "user", "content", content)));
     }
 
+    @Test void finiteFormDraftSurvivesAndCannotStoreExecutionClaims() {
+        try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject snapshot = state("collecting");
+            JSONObject form = JSONObject.of("formId", "a".repeat(32), "revision", "b".repeat(32),
+                "optApiId", "api", "definitionDigest", "c".repeat(64), "createdAt", "2026-09-20T00:00:00Z",
+                "expiresAt", "2026-09-21T00:00:00Z", "values", JSONObject.of("purpose", "保养"));
+            snapshot.getJSONObject("session").put("formDraft", form);
+            form.put("selections", JSONArray.of(JSONObject.of("field", "projectId", "source",
+                JSONObject.of("optApiId", "query", "definitionDigest", "d".repeat(64), "values", new JSONObject()),
+                "options", JSONArray.of(JSONObject.of("value", "P1", "label", "项目 [P1]")))));
+            JSONObject saved = manager.save("session", "app", null, snapshot, "A");
+            Assertions.assertEquals(form, manager.get("session", "A").getJSONObject("state").getJSONObject("session").getJSONObject("formDraft"));
+            form.put("confirmed", true);
+            Assertions.assertThrows(ObjectException.class, () -> manager.save("session", "app", saved.getString("revision"), snapshot, "A"));
+        }
+    }
+
     @Test void longMessagesRoundTripWithServerIdentityAndOldImColumnLimits() {
         try (MockedStatic<SecurityMetadata> security = Mockito.mockStatic(SecurityMetadata.class)) {
             String content = "申请😀".repeat(1200);

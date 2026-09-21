@@ -1,0 +1,317 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { Alert, Button, Input, InputNumber, Select, Space } from 'antd';
+import {
+  compileAgentForm,
+  validateAgentFormValues,
+  type AgentParameterOptions,
+  type AgentFormField,
+  type AgentFormObject,
+  type AgentFormValue,
+} from '@shenbi/schema';
+
+export interface AgentActionFormProps {
+  /** The host must reload the authorized API or published page contract before acting. */
+  inputSchema: unknown;
+  purpose?: 'api' | 'page';
+  parameterOptions?: AgentParameterOptions | undefined;
+  values: AgentFormObject;
+  disabled?: boolean;
+  onChange: (values: AgentFormObject) => void;
+  onOpenBusinessPage?: () => void;
+}
+
+const issueLabels: Record<string, string> = {
+  required: '请填写此项',
+  'null-not-allowed': '不能填写空值',
+  enum: '请选择允许的值',
+  object: '请填写对象字段',
+  'unknown-field': '存在契约未声明的字段',
+  array: '请填写明细列表',
+  'array-length': '明细条数超出当前表单范围',
+  string: '请输入文本',
+  'string-length': '文本长度不符合要求',
+  'non-blank': '不能只填写空白字符',
+  date: '请输入有效日期',
+  'date-time': '请输入含时区的有效日期时间',
+  boolean: '请选择是或否',
+  number: '请输入有效数字',
+  'number-range': '数值超出允许范围',
+  'multiple-of': '数值精度不符合要求',
+  'value-too-complex': '表单数据过多，请使用业务页面',
+};
+
+/** Trusted controls only. There is deliberately no business execution or network client here.
+ * The form consumes projected API/page parameter schema, never arbitrary model-generated PageSchema/JSX/actions.
+ */
+export function AgentActionForm({
+  inputSchema,
+  purpose = 'api',
+  parameterOptions,
+  values,
+  disabled = false,
+  onChange,
+  onOpenBusinessPage,
+}: AgentActionFormProps) {
+  const compiled = useMemo(() => compileAgentForm(inputSchema), [inputSchema]);
+  // Keep a field visible while typing; do not make a completed input disappear mid-edit.
+  const [initialIssues] = useState(() =>
+    compiled.supported ? validateAgentFormValues(compiled.form, values, 'submit') : [],
+  );
+  const [editing, setEditing] = useState<string[]>([]);
+  const [optional, setOptional] = useState(false);
+  if (!compiled.supported)
+    return (
+      <Space orientation="vertical">
+        <Alert type="info" title="此业务的输入较复杂，请在业务页面办理。" />
+        {onOpenBusinessPage && <Button onClick={onOpenBusinessPage}>打开业务页面</Button>}
+      </Space>
+    );
+  const { form } = compiled;
+  const issues = validateAgentFormValues(form, values, 'submit');
+  const change = (path: Array<string | number>, value: AgentFormValue | undefined) => {
+    if (disabled) return;
+    // Field paths come only from the compiled schema and controlled array indexes.
+    const copy = structuredClone(values);
+    let target: Record<string | number, unknown> = copy;
+    for (let index = 0; index < path.length - 1; index++) {
+      const key = path[index]!;
+      if (!target[key] || typeof target[key] !== 'object')
+        target[key] = typeof path[index + 1] === 'number' ? [] : {};
+      target = target[key] as Record<string | number, unknown>;
+    }
+    const key = path[path.length - 1]!;
+    if (value === undefined) delete target[key];
+    else target[key] = value;
+    onChange(copy);
+  };
+  const renderField = (
+    field: AgentFormField,
+    value: AgentFormValue | undefined,
+    path: Array<string | number>,
+  ): ReactNode => {
+    const key = JSON.stringify(path);
+    const label = `${field.label}${field.required ? ' *' : ''}`;
+    const fieldErrors = issues.filter((i) => JSON.stringify(i.path) === key);
+    const props = {
+      disabled,
+      'aria-label': path.map(String).join('.'),
+      'aria-invalid': fieldErrors.length > 0,
+    };
+    let control: ReactNode;
+    if (field.kind === 'object') {
+      const data = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+      control = (
+        <fieldset disabled={disabled}>
+          {field.fields!.map((f) => renderField(f, data[f.name], [...path, f.name]))}
+        </fieldset>
+      );
+    } else if (field.kind === 'array') {
+      const rows = Array.isArray(value) ? value : [];
+      control = (
+        <Space orientation="vertical" style={{ width: '100%' }}>
+          {rows.slice(0, field.maxItems).map((row, i) => (
+            <div key={i}>
+              {renderField({ ...field.item!, label: `${field.label} ${i + 1}` }, row, [...path, i])}
+              <Button
+                disabled={disabled}
+                onClick={() =>
+                  change(
+                    path,
+                    rows.filter((_, index) => index !== i),
+                  )
+                }
+              >
+                删除第 {i + 1} 条
+              </Button>
+            </div>
+          ))}
+          <Button
+            disabled={disabled || rows.length >= field.maxItems!}
+            onClick={() =>
+              change(path, [
+                ...rows,
+                field.item!.kind === 'object'
+                  ? {}
+                  : field.item!.kind === 'boolean'
+                    ? false
+                    : field.item!.kind === 'string'
+                      ? ''
+                      : null,
+              ])
+            }
+          >
+            新增{field.label}
+          </Button>
+          <span>当前表单最多 {field.maxItems} 条；更多明细请使用业务页面。</span>
+        </Space>
+      );
+    } else if (field.choices) {
+      // Index-valued options preserve null/boolean/number identity without coercion.
+      const selected = field.choices.findIndex((v) => v === value);
+      control = (
+        <Select
+          {...props}
+          style={{ minWidth: 180 }}
+          allowClear
+          value={selected < 0 ? undefined : selected}
+          options={field.choices.map((v, i) => ({
+            value: i,
+            label:
+              (path.length === 1
+                ? parameterOptions?.[field.name]?.find((option) => option.value === v)?.label
+                : undefined) ?? (v === null ? '空值' : String(v)),
+          }))}
+          onChange={(i: number | undefined) =>
+            change(path, i === undefined ? undefined : field.choices![i])
+          }
+        />
+      );
+    } else if (field.kind === 'boolean') {
+      control = (
+        <Select
+          {...props}
+          style={{ minWidth: 180 }}
+          placeholder="请选择"
+          value={typeof value === 'boolean' ? String(value) : undefined}
+          options={[
+            { value: 'true', label: '是' },
+            { value: 'false', label: '否' },
+          ]}
+          onChange={(selected) => change(path, selected === 'true')}
+        />
+      );
+    } else if (field.kind === 'integer' || field.kind === 'number') {
+      control = (
+        <InputNumber
+          {...props}
+          value={typeof value === 'number' ? value : null}
+          step={field.multipleOf ?? 1}
+          onChange={(v) => change(path, typeof v === 'number' ? v : undefined)}
+        />
+      );
+    } else {
+      control = (
+        <Input
+          {...props}
+          type={field.format === 'date' ? 'date' : 'text'}
+          value={typeof value === 'string' ? value : ''}
+          placeholder={field.format === 'date-time' ? '2026-09-20T08:00:00+08:00' : undefined}
+          onChange={(e) => change(path, e.target.value)}
+        />
+      );
+    }
+    return (
+      <div key={key} style={{ marginBottom: 12 }}>
+        <div>{label}</div>
+        {control}
+        {field.description && (
+          <div style={{ color: 'var(--ant-color-text-secondary)' }}>{field.description}</div>
+        )}
+        {fieldErrors.map((e, i) => (
+          <div key={i} role="alert">
+            {issueLabels[e.code] ?? '输入不符合要求'}
+          </div>
+        ))}
+        {!field.required && value !== undefined && (
+          <Button size="small" disabled={disabled} onClick={() => change(path, undefined)}>
+            清除此项
+          </Button>
+        )}
+        {field.nullable && value !== null && (
+          <Button size="small" disabled={disabled} onClick={() => change(path, null)}>
+            设为空值
+          </Button>
+        )}
+        {value === null && <span>当前值：空值</span>}
+      </div>
+    );
+  };
+  const needsInput = (field: AgentFormField) =>
+    initialIssues.some((issue) => issue.path[0] === field.name) ||
+    editing.includes(field.name) ||
+    issues.some((issue) => issue.path[0] === field.name);
+  const known = form.fields.filter(
+    (field) => values[field.name] !== undefined && !needsInput(field),
+  );
+  const summary = (field: AgentFormField, value: AgentFormValue | undefined): ReactNode => {
+    if (field.kind === 'array' && Array.isArray(value))
+      return (
+        <ol style={{ paddingInlineStart: 20 }}>
+          {value.map((row, i) => (
+            <li key={i}>{summary(field.item!, row)}</li>
+          ))}
+        </ol>
+      );
+    if (field.kind === 'object' && value && typeof value === 'object' && !Array.isArray(value))
+      return (
+        <dl>
+          {field
+            .fields!.filter((child) => value[child.name] !== undefined)
+            .map((child) => (
+              <div key={child.name}>
+                <dt>{child.label}</dt>
+                <dd>{summary(child, value[child.name])}</dd>
+              </div>
+            ))}
+        </dl>
+      );
+    return value === null
+      ? '空值'
+      : typeof value === 'boolean'
+        ? value
+          ? '是'
+          : '否'
+        : String(value ?? '');
+  };
+  const missing = form.fields.filter(needsInput);
+  const extra = form.fields.filter(
+    (field) => !needsInput(field) && values[field.name] === undefined,
+  );
+  return (
+    <section aria-label={purpose === 'page' ? '页面参数补充' : '接口参数补充'}>
+      {known.length > 0 && (
+        <dl aria-label="已知信息">
+          {known.map((field) => (
+            <div key={field.name}>
+              <dt>{field.label}</dt>
+              <dd style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                {parameterOptions?.[field.name]?.find(
+                  (option) => option.value === values[field.name],
+                )?.label ?? summary(field, values[field.name])}
+                {!disabled && (
+                  <Button
+                    size="small"
+                    onClick={() => setEditing((current) => [...current, field.name])}
+                  >
+                    修改{field.label}
+                  </Button>
+                )}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {missing.map((field) => renderField(field, values[field.name], [field.name]))}
+      {!missing.length && !disabled && (
+        <span>
+          {purpose === 'page' ? '所需信息已齐全，可以打开页面。' : '所需信息已齐全，可以提交。'}
+        </span>
+      )}
+      {extra.length > 0 && !disabled && (
+        <>
+          <Button onClick={() => setOptional((value) => !value)}>
+            {optional ? '收起可选信息' : '补充可选信息'}
+          </Button>
+          {optional && extra.map((field) => renderField(field, values[field.name], [field.name]))}
+        </>
+      )}
+      {issues
+        .filter((issue) => issue.code === 'unknown-field' || issue.path.length === 0)
+        .map((issue, i) => (
+          <div key={i} role="alert">
+            {issueLabels[issue.code] ?? '输入不符合要求'}
+          </div>
+        ))}
+    </section>
+  );
+}

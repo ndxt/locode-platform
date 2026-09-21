@@ -2,6 +2,11 @@
 
 Use this checklist before finalizing Gateway API JSON.
 
+- Purpose and canonical `extProps.params/requestBody/responses` match the graph; Swagger alone is
+  insufficient. Read/write effect is based on actual effects, not HTTP method.
+- Read/edit/save preserves the full extProps and custom members. Debug params never overwrite its
+  descriptor array; unresolved schemas are reported without invented fields.
+
 - API has stable 12-character lowercase hex `id` and user-facing `name`.
 - `type` is exactly `api-gateway`.
 - Gateway node choices were made from `references/nodes/index.md`.

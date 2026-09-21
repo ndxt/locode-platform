@@ -2287,6 +2287,9 @@ importers:
       '@shenbi/locode-mcp-activity':
         specifier: workspace:*
         version: link:../../../../packages/locode-mcp-activity
+      '@shenbi/schema':
+        specifier: workspace:*
+        version: link:../../../../packages/schema
       hono:
         specifier: ^4.12.18
         version: 4.12.27

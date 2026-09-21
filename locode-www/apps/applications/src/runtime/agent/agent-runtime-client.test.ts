@@ -7,6 +7,38 @@ import {
 } from './agent-runtime-client';
 
 describe('agent runtime client', () => {
+  it('saves page parameters with their issued identity and revision without sending schema or choices', async () => {
+    const target = {
+      source: 'page' as const,
+      id: 'detail',
+      pageId: 'detail',
+      applicationId: 'app',
+      title: 'Project',
+      definitionDigest: 'a'.repeat(64),
+      navigationId: 'issued',
+      parameterRevision: 'r1',
+      params: {},
+      parameterValues: { projectId: 'P2' },
+      parameterOptions: { projectId: [{ value: 'P2', label: 'Project [P2]' }] },
+    };
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () => jsonResponse({ ...target, parameterRevision: 'r2' }));
+    const client = createAgentRuntimeClient({ fetcher });
+    const saved = await client.saveNavigation('s1', target);
+    expect(saved.parameterRevision).toBe('r2');
+    expect(fetcher.mock.calls[0]![1]?.method).toBe('PUT');
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({
+      reference: { source: 'page', id: 'detail' },
+      definitionDigest: target.definitionDigest,
+      navigationId: 'issued',
+      parameterRevision: 'r1',
+      params: { projectId: 'P2' },
+    });
+    await client.resolveNavigation('s1', saved);
+    expect(fetcher.mock.calls[1]![1]?.method).toBe('POST');
+    expect(JSON.parse(String(fetcher.mock.calls[1]![1]?.body)).parameterRevision).toBe('r2');
+  });
   it('parses navigation and revalidates only its reference and digest before opening', async () => {
     const navigation = {
       source: 'menu' as const,

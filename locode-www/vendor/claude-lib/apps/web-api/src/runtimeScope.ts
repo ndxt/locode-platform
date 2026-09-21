@@ -52,6 +52,7 @@ export async function assertLocodeToolScope(
     headers: Headers;
     policyDigest?: string | undefined;
     definitionDigest?: string | undefined;
+    purpose?: 'execute-read' | 'prepare-form';
   },
   options: { baseUrl: string; fetch: typeof fetch },
 ): Promise<AuthorizedRuntimeTool> {
@@ -109,14 +110,17 @@ export async function assertLocodeToolScope(
         'API definition changed or is missing; refresh capabilities and retry.',
       );
     }
-    // P0 does not yet provide write confirmation, idempotency or reliable write receipts.
+    // All authorized effects may enter preparation. Only explicit reads bypass user confirmation.
+    if (input.purpose === 'prepare-form') {
+      return payload.data;
+    }
     if (
       payload.data._meta.execution?.effect !== 'read' ||
       payload.data.annotations?.readOnlyHint !== true
     ) {
       throw new RuntimePolicyError(
         403,
-        'Assistant writes or unclassified effects are not enabled in read-only mode.',
+        'This operation requires user submission from the parameter card.',
       );
     }
     return payload.data;

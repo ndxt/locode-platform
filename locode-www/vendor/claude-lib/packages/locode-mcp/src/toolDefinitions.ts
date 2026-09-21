@@ -310,7 +310,8 @@ const LOCODE_BASE_TOOLS: Array<{
   },
   {
     name: LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME,
-    description: 'List independent design candidates in one module. Requires developer access. Returns IDs, review status, revision and content hash only; no candidate is automatically accepted or selected for generation. Follow nextOffset; pages are not a snapshot.',
+    description:
+      'List independent design candidates in one module. Requires developer access. Returns IDs, review status, revision and content hash only; no candidate is automatically accepted or selected for generation. Follow nextOffset; pages are not a snapshot.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -323,7 +324,8 @@ const LOCODE_BASE_TOOLS: Array<{
   },
   {
     name: LOCODE_ONTOLOGY_TRANSITION_DRAFT_TOOL_NAME,
-    description: 'Generate a conditional DDE state-write fragment from the current approved design and explicitly selected accepted candidates. Developer access required. Binding must come from verified table metadata; storedKeyExpression must reference a previously loaded record. Returns review evidence and blockers. Does not save, publish, execute, approve, authorize an actor, or bind a workflow task; runnable is always false.',
+    description:
+      'Generate a conditional DDE state-write fragment from the current approved design and explicitly selected accepted candidates. Developer access required. Binding must come from verified table metadata; storedKeyExpression must reference a previously loaded record. Returns review evidence and blockers. Does not save, publish, execute, approve, authorize an actor, or bind a workflow task; runnable is always false.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -337,11 +339,16 @@ const LOCODE_BASE_TOOLS: Array<{
             tableId: { type: 'string', minLength: 1 },
             tableName: { type: 'string', pattern: '^[a-zA-Z_][a-zA-Z0-9_]*$' },
           },
-          required: ['serviceId', 'tableId', 'tableName'], additionalProperties: false,
+          required: ['serviceId', 'tableId', 'tableName'],
+          additionalProperties: false,
         },
         storedKeyExpression: { type: 'string', minLength: 1, maxLength: 1024 },
-        candidateIds: { type: 'array', maxItems: 20, uniqueItems: true,
-          items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' } },
+        candidateIds: {
+          type: 'array',
+          maxItems: 20,
+          uniqueItems: true,
+          items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' },
+        },
       },
       required: ['moduleId', 'lifecycleId', 'transitionId', 'binding', 'storedKeyExpression'],
       additionalProperties: false,
@@ -349,52 +356,118 @@ const LOCODE_BASE_TOOLS: Array<{
   },
   {
     name: LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME,
-    description: 'Generate a bounded owner-only SQL query fragment from the approved object model. Action and lifecycle candidates do not affect queries; omit candidateIds. Requires explicit output fields, owner/time properties and storage binding. Uses session identity and validatedQuery time bounds, never request parameter passthrough. First page only. Does not read business data, save, publish or execute. Enclosing API still needs field permissions, session/time validation and database verification.',
-    inputSchema: {
-      type: 'object', properties: {
-        moduleId: { type: 'string', minLength: 1 },
-        options: { type: 'object', properties: {
-          objectId: { type: 'string', minLength: 1 }, ownerProperty: { type: 'string', minLength: 1 },
-          timeProperty: { type: 'string', minLength: 1 }, pageSize: { type: 'integer', minimum: 1, maximum: 200 },
-          api: { type: 'object', description: 'Optional complete GET draft with session and strict calendar-date guards. fromDate/toDate use backend timezone, inclusive/exclusive.', properties: {
-            apiId: { type: 'string', pattern: '^[A-Za-z0-9_-]+$' }, routeUrl: { type: 'string', pattern: '^/' },
-            timeContract: { const: 'server-local-calendar-date' },
-          }, required: ['apiId', 'routeUrl', 'timeContract'], additionalProperties: false },
-          properties: { type: 'array', minItems: 1, maxItems: 100, uniqueItems: true, items: { type: 'string', minLength: 1 } },
-          binding: { type: 'object', properties: {
-            serviceId: { type: 'string', minLength: 1 }, tableId: { type: 'string', minLength: 1 },
-            tableName: { type: 'string', pattern: '^[A-Za-z_][A-Za-z0-9_]*$' },
-          }, required: ['serviceId', 'tableId', 'tableName'], additionalProperties: false },
-        }, required: ['objectId', 'ownerProperty', 'timeProperty', 'pageSize', 'properties', 'binding'], additionalProperties: false },
-      }, required: ['moduleId', 'options'], additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME,
-    description: 'Generate a complete approval/writeback DDE draft for a reviewed single-reviewer terminal workflow. Loads approved design and explicit accepted candidates, checks revisions again, binds persisted record to workflow, uses session identity, rejects self-review and reconciles completed decisions on retry. Only supports state effects. Workflow binding and reviewer must be explicitly reviewed. Does not save, publish or execute; runtime permissions and cross-resource recovery require real acceptance.',
+    description:
+      'Generate a bounded owner-only SQL query fragment from the approved object model. Action and lifecycle candidates do not affect queries; omit candidateIds. Requires explicit output fields, owner/time properties and storage binding. Uses session identity and validatedQuery time bounds, never request parameter passthrough. First page only. Does not read business data, save, publish or execute. Enclosing API still needs field permissions, session/time validation and database verification.',
     inputSchema: {
       type: 'object',
       properties: {
         moduleId: { type: 'string', minLength: 1 },
-        candidateIds: { type: 'array', maxItems: 20, uniqueItems: true,
-          items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' } },
         options: {
           type: 'object',
           properties: {
-            apiId: { type: 'string', minLength: 1 }, routeUrl: { type: 'string', pattern: '^/' },
-            lifecycleId: { type: 'string', minLength: 1 }, transitionId: { type: 'string', minLength: 1 },
-            applicantProperty: { type: 'string', minLength: 1 }, reviewerUserCode: { type: 'string', minLength: 1 },
-            flowCode: { type: 'string', minLength: 1 }, nodeCode: { type: 'string', minLength: 1 },
-            approvalResult: { type: 'string', enum: ['agree', 'reject'] },
-            binding: { type: 'object', properties: {
-              serviceId: { type: 'string', minLength: 1 }, tableId: { type: 'string', minLength: 1 },
-              tableName: { type: 'string', pattern: '^[a-zA-Z_][a-zA-Z0-9_]*$' },
-            }, required: ['serviceId', 'tableId', 'tableName'], additionalProperties: false },
+            objectId: { type: 'string', minLength: 1 },
+            ownerProperty: { type: 'string', minLength: 1 },
+            timeProperty: { type: 'string', minLength: 1 },
+            pageSize: { type: 'integer', minimum: 1, maximum: 200 },
+            api: {
+              type: 'object',
+              description:
+                'Optional complete GET draft with session and strict calendar-date guards. fromDate/toDate use backend timezone, inclusive/exclusive.',
+              properties: {
+                apiId: { type: 'string', pattern: '^[A-Za-z0-9_-]+$' },
+                routeUrl: { type: 'string', pattern: '^/' },
+                timeContract: { const: 'server-local-calendar-date' },
+              },
+              required: ['apiId', 'routeUrl', 'timeContract'],
+              additionalProperties: false,
+            },
+            properties: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 100,
+              uniqueItems: true,
+              items: { type: 'string', minLength: 1 },
+            },
+            binding: {
+              type: 'object',
+              properties: {
+                serviceId: { type: 'string', minLength: 1 },
+                tableId: { type: 'string', minLength: 1 },
+                tableName: { type: 'string', pattern: '^[A-Za-z_][A-Za-z0-9_]*$' },
+              },
+              required: ['serviceId', 'tableId', 'tableName'],
+              additionalProperties: false,
+            },
           },
-          required: ['apiId', 'routeUrl', 'lifecycleId', 'transitionId', 'applicantProperty',
-            'reviewerUserCode', 'flowCode', 'nodeCode', 'approvalResult', 'binding'], additionalProperties: false,
+          required: [
+            'objectId',
+            'ownerProperty',
+            'timeProperty',
+            'pageSize',
+            'properties',
+            'binding',
+          ],
+          additionalProperties: false,
         },
-      }, required: ['moduleId', 'options'], additionalProperties: false,
+      },
+      required: ['moduleId', 'options'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_ONTOLOGY_APPROVAL_DRAFT_TOOL_NAME,
+    description:
+      'Generate a complete approval/writeback DDE draft for a reviewed single-reviewer terminal workflow. Loads approved design and explicit accepted candidates, checks revisions again, binds persisted record to workflow, uses session identity, rejects self-review and reconciles completed decisions on retry. Only supports state effects. Workflow binding and reviewer must be explicitly reviewed. Does not save, publish or execute; runtime permissions and cross-resource recovery require real acceptance.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        moduleId: { type: 'string', minLength: 1 },
+        candidateIds: {
+          type: 'array',
+          maxItems: 20,
+          uniqueItems: true,
+          items: { type: 'string', pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$' },
+        },
+        options: {
+          type: 'object',
+          properties: {
+            apiId: { type: 'string', minLength: 1 },
+            routeUrl: { type: 'string', pattern: '^/' },
+            lifecycleId: { type: 'string', minLength: 1 },
+            transitionId: { type: 'string', minLength: 1 },
+            applicantProperty: { type: 'string', minLength: 1 },
+            reviewerUserCode: { type: 'string', minLength: 1 },
+            flowCode: { type: 'string', minLength: 1 },
+            nodeCode: { type: 'string', minLength: 1 },
+            approvalResult: { type: 'string', enum: ['agree', 'reject'] },
+            binding: {
+              type: 'object',
+              properties: {
+                serviceId: { type: 'string', minLength: 1 },
+                tableId: { type: 'string', minLength: 1 },
+                tableName: { type: 'string', pattern: '^[a-zA-Z_][a-zA-Z0-9_]*$' },
+              },
+              required: ['serviceId', 'tableId', 'tableName'],
+              additionalProperties: false,
+            },
+          },
+          required: [
+            'apiId',
+            'routeUrl',
+            'lifecycleId',
+            'transitionId',
+            'applicantProperty',
+            'reviewerUserCode',
+            'flowCode',
+            'nodeCode',
+            'approvalResult',
+            'binding',
+          ],
+          additionalProperties: false,
+        },
+      },
+      required: ['moduleId', 'options'],
+      additionalProperties: false,
     },
   },
   {
@@ -1203,7 +1276,8 @@ const LOCODE_BASE_TOOLS: Array<{
         mode: {
           type: 'string',
           enum: ['published', 'draft'],
-          description: 'Default published. Use draft after committing an unpublished API; draft supports GET, POST, PUT and DELETE.',
+          description:
+            'Default published. Use draft after committing an unpublished API; draft supports GET, POST, PUT and DELETE.',
         },
         query: { type: 'object' },
         body: {},
@@ -1480,14 +1554,28 @@ function artifactBatchInputSchema(): ToolInputSchema {
           properties: {
             fileType: {
               type: 'string',
-              enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'ontology', 'document'],
+              enum: [
+                'page',
+                'mobile',
+                'api',
+                'flow',
+                'react-page',
+                'md',
+                'db',
+                'ontology',
+                'document',
+              ],
             },
             fileId: { type: 'string' },
             name: { type: 'string' },
             moduleId: { type: 'string' },
             docType: { type: 'string' },
             path: { type: 'string' },
-            content: { type: 'object' },
+            content: {
+              type: 'object',
+              description:
+                'Structured artifact content. For react-page, supply page metadata here, including params (default values) and paramsSchema (map of parameter names to ContextValueSchema); source contains TSX. Omitted metadata is preserved on update.',
+            },
             source: { type: 'string' },
             codePageUseCase: {
               type: 'string',

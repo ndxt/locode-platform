@@ -80,6 +80,9 @@ export interface PageDebugDef {
 export interface PageSchema {
   id?: string;
   name?: string;
+  /** Business purpose; descriptive data, never executable instructions. */
+  description?: string;
+  aliases?: string[];
   surface?: PageSurface;
   viewport?: PageViewportDef;
   state?: Record<string, StateFieldDef>;

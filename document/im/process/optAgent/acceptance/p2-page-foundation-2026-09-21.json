@@ -78,5 +78,278 @@
   ],
   "manualAuthorizationChanges": 0,
   "applicationPublications": 0,
-  "businessDataChanges": 0
+  "businessDataChanges": 0,
+  "objectSelectionAndNavigationRecovery": {
+    "scope": "P2.0 B03 and P2.1 A02/A10 foundation; A02/A11 and full P2 exit still incomplete",
+    "regression": {
+      "java": {
+        "passed": 6,
+        "classes": [
+          "ImAgentConversationManagerImplTest",
+          "ImAgentConversationJdbcTest"
+        ],
+        "skipTests": false
+      },
+      "node": {
+        "passed": 74,
+        "files": [
+          "runtime-selections.test.ts",
+          "runtime-forms.test.ts",
+          "runtime-page-navigation.test.ts",
+          "runtime-navigation.test.ts",
+          "runtime-dynamic-capabilities.test.ts",
+          "runtime-conversation.test.ts",
+          "runtime-policy.test.ts",
+          "runtime-scope.test.ts",
+          "server-runtime-agent.test.ts"
+        ]
+      },
+      "frontend": {
+        "passed": 53,
+        "files": [
+          "AgentActionForm.test.tsx",
+          "AgentNavigationCard.test.tsx",
+          "AgentFormPanel.test.tsx",
+          "AgentBubble.test.tsx",
+          "agent-runtime-client.test.ts",
+          "capability-store.test.ts",
+          "use-capability-store.test.tsx",
+          "runtime-router.test.ts"
+        ]
+      },
+      "typeChecks": [
+        "applications",
+        "web-api"
+      ],
+      "concurrentSave": "Reproduced same-revision second save accepted; fixed with active-session guard plus existing persistent CAS. Regression now rejects overlap and retains the first values."
+    },
+    "limits": {
+      "selectionFields": 3,
+      "choicesPerField": 20,
+      "fieldShape": "top-level scalar string/number IDs",
+      "resultHandles": "current request only",
+      "recheck": "current query permission, definition digest and stable ID membership before open/submit"
+    },
+    "build": {
+      "coreReactorInstall": true,
+      "backendPackage": true,
+      "packageTestsSkipped": true,
+      "servicesUpdated": true,
+      "appHome": "D:\\projects\\RunData\\locodeHome"
+    },
+    "modelCalls": 0,
+    "businessWrites": 0,
+    "publishedArtifactsChanged": false,
+    "rolesChanged": false,
+    "remaining": [
+      "Real-model object lookup and selection acceptance",
+      "Cross-turn ordinal references",
+      "Nested object selection",
+      "Complex page parameter serialization and host injection",
+      "Mobile/React generation and runtime round trips",
+      "Max/Mini generation acceptance",
+      "Other execution-plan P2 scenarios"
+    ],
+    "integration": {
+      "at": "2026-09-21T02:26:03.429Z",
+      "modelCalls": 0,
+      "businessWrites": 0,
+      "checks": [
+        "anonymous discovery rejected",
+        "scoped paginated summaries contain no page source",
+        "public definition remains anonymous; authenticated details include publication digest",
+        "real Node session revalidates the page against Java metadata",
+        "real page parameter revision saved through Node and reread from Java conversation storage",
+        "published browser discovers menu navigation and page opening independently",
+        "browser choice preserves stable ID and known values, autosaves, restores after reload and routes once",
+        "temporary conversation deleted"
+      ],
+      "errors": [],
+      "publishedPages": 14,
+      "browserSelection": {
+        "mode": "mock conversation/query choices; real published AgentBubble and host router",
+        "selectedId": "P2",
+        "savedCount": 1,
+        "openedCount": 1,
+        "restoredAfterReload": true
+      }
+    },
+    "logs": [
+      "locode-platform-core/target/p2-selection-java-test.log",
+      "locode-platform-core/target/p2-selection-node-test.log",
+      "locode-platform-core/target/p2-selection-frontend-test.log",
+      "locode-platform-core/target/p2-page-navigation-smoke.json"
+    ]
+  },
+  "executionGuardRemoval": {
+    "date": "2026-09-21",
+    "decision": "User approved removing assistant-only execution header, digest matching and definition cloning; ordinary DDE authorization, publication checks and versioned cache remain authoritative.",
+    "retained": [
+      "MCP definitionDigest for discovery/cache and pre-call contract checks",
+      "Current-user authorization",
+      "Existing session CAS dispatch receipt",
+      "Original asynchronous DDE behavior"
+    ],
+    "java": {
+      "passed": 14,
+      "classes": [
+        "RecycledApiExecutionTest",
+        "VersionedCacheTest",
+        "ApiDefinitionDigestTest"
+      ],
+      "skipTests": false
+    },
+    "node": {
+      "passed": 57,
+      "files": [
+        "server-runtime-agent.test.ts",
+        "runtime-dynamic-capabilities.test.ts",
+        "runtime-forms.test.ts",
+        "runtime-policy.test.ts",
+        "runtime-scope.test.ts",
+        "runtime-selections.test.ts"
+      ]
+    },
+    "typeChecks": [
+      "web-api"
+    ],
+    "build": {
+      "coreReactorInstall": true,
+      "backendPackage": true,
+      "oldClassAbsentFromCoreAndPackagedBackend": true,
+      "servicesUpdated": true
+    },
+    "integration": {
+      "at": "2026-09-21T02:51:43.656Z",
+      "modelCalls": 0,
+      "businessWrites": 0,
+      "checks": [
+        "Node parameter submission executes authorized empty-period read through ordinary DDE",
+        "session dispatch receipt still prevents repeat submission",
+        "obsolete execution header is ignored by Java; published read remains callable",
+        "temporary conversation deleted"
+      ]
+    },
+    "pending": "Asynchronous task acceptance/final-result tracking remains a separate P2 adaptation task."
+  },
+  "pageParameterContinuation": {
+    "date": "2026-09-21",
+    "status": "targeted-regression-and-real-published-host-acceptance-passed; P2 not complete",
+    "changes": [
+      "React MCP metadata creation/read/source-only update/diff/copy preservation",
+      "IDE source save reads existing metadata before rebuilding the React draft",
+      "React host locode.params merges defaults and typed route values",
+      "Native paramsSchema field maps accepted; legacy object wrappers remain compatible",
+      "Concrete objects/arrays/nullable serialize to JSON and decode in React/JSON/mobile cached hosts",
+      "Unresolved refs/open objects/unions remain diagnosed",
+      "Persisted object choices expose original positions only after read-permission revalidation; no cross-turn result handles",
+      "Real generated required-string empty defaults are treated as missing fields, not invalid navigation; falsy typed defaults preserved"
+    ],
+    "regression": {
+      "java": {
+        "passed": 7,
+        "test": "PagePublicationTest",
+        "skipTests": false,
+        "jdk": 17
+      },
+      "mcp": {
+        "passed": 231,
+        "skipped": 1,
+        "failed": 0
+      },
+      "reactRuntime": {
+        "passed": 48
+      },
+      "applicationsHost": {
+        "passed": 45
+      },
+      "ide": {
+        "passed": 29
+      },
+      "schema": {
+        "passed": 11
+      },
+      "navigationCard": {
+        "passed": 8
+      },
+      "node": {
+        "passed": 62,
+        "updatedSelectionSubsetPassed": 33,
+        "emptyDefaultRegressionPassed": 5
+      }
+    },
+    "typeChecks": [
+      "schema build",
+      "locode-mcp",
+      "locode-shell",
+      "applications",
+      "react-page",
+      "web-api"
+    ],
+    "skillsCheck": "11 skills passed",
+    "serviceNotes": "No pull, sync or branch switch in this continuation. Existing rebuilt Java artifact started with user LOCODE_APP_HOME, no app.home CLI override; local Node and applications dev servers started. No backend production source changed in this continuation.",
+    "modelAuthorization": "User explicitly removed glm-5.3 test/validation call limits on 2026-09-21; business/publication/role scope unchanged.",
+    "temporaryPublicationAuthorization": "User explicitly approved the two prepared parameter-only React/mobile pages and recycling them after acceptance.",
+    "testHarnessCorrections": [
+      "Pinned JAVA_HOME to JDK17 after inherited Maven JDK8 caused test compilation failure; rerun executed tests with skipTests=false.",
+      "Register browser response observer before clicking a choice; cancel pending form before deleting its temporary session."
+    ],
+    "remaining": [
+      "Real business submissions and business-state changes not covered by read-only object selection",
+      "Page-selection cross-turn references, attachment/conditional fields, history reuse, batch, multistep, asynchronous outcome and IM scenarios remain in the execution plan"
+    ],
+    "testProjectAuthorization": "User explicitly allows automatic creation/publication/authorization of any pages/APIs in TestOnt01, and creating tables/adding test data in business/test databases. No repeated approval required within this scope."
+  },
+  "realObjectSelection": {
+    "at": "2026-09-21T06:10:21.997Z",
+    "modelCalls": 2,
+    "businessWrites": 0,
+    "checks": [
+      "authorized real query returns multiple distinguishable business records",
+      "glm-5.3 derives card choices from real authorized query results, without selecting or submitting",
+      "published AgentBubble selects a real stable ID, persists through Java and restores after reload without mock data",
+      "a second glm-5.3 turn resolves third in persisted card order, updates the same form and restores without querying again or submitting",
+      "temporary conversation and pending form deleted"
+    ],
+    "errors": [],
+    "queryRows": 14,
+    "sessionId": "80cc06685214408982877b0aae04c6d3",
+    "selectedId": "cf647bc40d0c965ea4f19a0cd0c42a03",
+    "crossTurnSelectedId": "330dc190b9d21323b3554ac639d1c75f",
+    "dataNote": "Existing seeded synthetic business records queried through real authorized APIs; synthetic reviewState is not proof of actual approval.",
+    "modelCallsThisContinuation": 4
+  },
+  "pageHostAcceptance": {
+    "at": "2026-09-21T06:12:37.738Z",
+    "modelCalls": 0,
+    "businessWrites": 0,
+    "published": [
+      "a136dfb9df3c4956b321a78767415a6b",
+      "a1023f7214d349f18d040a31b0b091d8"
+    ],
+    "recycled": [
+      "a136dfb9df3c4956b321a78767415a6b",
+      "a1023f7214d349f18d040a31b0b091d8"
+    ],
+    "checks": [
+      "react-page: MCP save/read and formal publication preserve native metadata",
+      "mobile: MCP save/read and formal publication preserve native metadata",
+      "react-page: real Node navigation and published browser host restore typed nested values after reload",
+      "mobile: real Node navigation and published browser host restore typed nested values after reload"
+    ],
+    "errors": []
+  },
+  "realBusinessErrorCorrection": {
+    "at": "2026-09-21T06:23:08.315Z",
+    "modelCalls": 0,
+    "businessWrites": 0,
+    "checks": [
+      "real DDE rejects reversed dates; parameter values remain available",
+      "changing only the invalid start date preserves end date and reviewState; real read succeeds",
+      "repeat submission returns the recorded response",
+      "temporary session cleaned"
+    ],
+    "errors": [],
+    "errorCode": 701
+  }
 }

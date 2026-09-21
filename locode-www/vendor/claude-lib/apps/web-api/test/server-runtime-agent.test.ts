@@ -9,6 +9,8 @@ import {
 } from '@local/claude-code-agent-runtime/core';
 import type { ModelAdapter } from '@local/claude-code-agent-runtime/node';
 import {
+  prepareRuntimeAgentTools,
+  executeRuntimeForm,
   executeLocodeGatewayTool,
   extractRuntimeAttachmentText,
   listLocodeGatewayApis,
@@ -18,6 +20,85 @@ import {
   streamRuntimeAgentModelWithAdapter,
 } from '../src/server.ts';
 import type { RuntimeAgentGatewayTool, RuntimeAgentStreamInput } from '../src/runtimeAgent.ts';
+
+test('actual tool preparation binds query results to API and page choices without executing a write', async () => {
+  const config = { schemaVersion: 2, enabled: true, limits: { maxToolCallsPerTurn: 8 } };
+  const digest = 'a'.repeat(64);
+  const schema = { type: 'object', properties: { projectId: { type: 'string' } }, required: ['projectId'], additionalProperties: false };
+  const rows = [{ id: 'P1', name: 'Same' }, { id: 'P2', name: 'Same' }];
+  const preparedForms: unknown[] = [];
+  const executions: string[] = [];
+  const input = {
+    session: { applicationId: 'app', topUnit: 'tenant', userId: 'A' }, policy: parseRuntimePolicy(config),
+    tools: [{ id: 'lookup', gatewayFileId: 'lookup', definitionDigest: digest, label: 'Lookup', description: '' }],
+    formCandidates: [{ id: 'apply', gatewayFileId: 'apply', definitionDigest: digest }],
+    navigationCandidates: [{ source: 'page', id: 'details' }],
+    prepareForm: async (...args: unknown[]) => { preparedForms.push(args); return { formId: 'prepared' }; },
+  } as unknown as RuntimeAgentStreamInput;
+  const options = { locodeApiBaseUrl: 'https://locode.invalid', fetcher: (async (url: RequestInfo | URL) => {
+    const path = new URL(String(url)).pathname;
+    if (path.startsWith('/dde/run/')) { executions.push(path); return Response.json({ code: 0, data: { rows } }); }
+    if (path.startsWith('/page/meta/entries/')) return Response.json({ code: 0, data: { pageId: 'details', applicationId: 'app', topUnit: 'tenant', title: 'Details', definitionDigest: digest,
+      paramsSchema: { kind: 'object', properties: { projectId: { kind: 'string', required: true } } } } });
+    if (path.startsWith('/app/info/')) return Response.json({ code: 0, data: { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent: config } } });
+    if (path === '/dde/meta/mcp-tools') return Response.json({ code: 0, data: { tools: [{}] } });
+    const id = path.split('/').at(-1);
+    return Response.json({ code: 0, data: { inputSchema: id === 'apply' ? schema : { type: 'object', properties: {} }, title: id,
+      annotations: { readOnlyHint: id === 'lookup' }, _meta: { applicationId: 'app', optApiId: id, definitionDigest: digest, httpMethod: 'GET', execution: { effect: id === 'lookup' ? 'read' : 'write' } } } });
+  }) as typeof fetch };
+  const prepared = await prepareRuntimeAgentTools(input, options);
+  const run = (id: string, values: unknown) => prepared.execute({ tool: prepared.tools.find(tool => tool.id === id)!, input: values, session: input.session });
+  const query = await run('lookup', {}) as { result: unknown; selectionResultId: string };
+  assert.deepEqual(query.result, { rows });
+  assert.match(query.selectionResultId, /^[a-f0-9]{32}$/);
+  const selections = [{ field: 'projectId', resultId: query.selectionResultId, itemsPath: ['rows'], valueField: 'id', labelFields: ['name'] }];
+  await run('form_apply', { values: {}, selections });
+  assert.deepEqual((preparedForms[0] as any[])[2][0].options, [{ value: 'P1', label: 'Same [P1]' }, { value: 'P2', label: 'Same [P2]' }]);
+  const page = await run('navigation_page_details', { values: {}, selections }) as any;
+  assert.match(page.navigation.navigationId, /^[a-f0-9]{32}$/);
+  assert.deepEqual(page.navigation.inputSchema.properties.projectId.enum, ['P1', 'P2']);
+  assert.equal((await run('navigation_page_details', { values: { projectId: 'fake' }, selections }) as any).success, false);
+  const nextTurn = await prepareRuntimeAgentTools(input, options);
+  const borrowed = await nextTurn.execute({ tool: nextTurn.tools.find(tool => tool.id === 'form_apply')!, session: input.session, input: { values: {}, selections } }) as any;
+  assert.equal(borrowed.success, false);
+  input.session.formDraft = {
+    formId: 'f'.repeat(32), revision: 'e'.repeat(32), optApiId: 'apply', definitionDigest: digest,
+    createdAt: '2026-09-21T00:00:00Z', expiresAt: '2026-09-22T00:00:00Z', values: {},
+    selections: (preparedForms[0] as any[])[2],
+  };
+  // The persisted card order stays authoritative even if a later query returns another order.
+  rows.reverse();
+  const continued = await prepareRuntimeAgentTools(input, options);
+  const formTool = continued.tools.find(tool => tool.id === 'form_apply')!;
+  assert.ok(formTool.description.includes('"position":2,"value":"P2"'));
+  assert.ok(!formTool.description.includes(query.selectionResultId));
+  await continued.execute({ tool: formTool, session: input.session, input: { values: { projectId: 'P2' } } });
+  assert.deepEqual((preparedForms.at(-1) as any[])[1], { projectId: 'P2' });
+  const revoked = await prepareRuntimeAgentTools(input, { ...options, fetcher: (async (url: RequestInfo | URL) => {
+    if (new URL(String(url)).pathname.endsWith('/mcp-tools/lookup')) return Response.json({ code: 403 });
+    return options.fetcher(url);
+  }) as typeof fetch });
+  assert.equal(revoked.tools.some(tool => tool.id === 'form_apply'), false);
+  assert.deepEqual(executions, ['/dde/run/lookup']);
+});
+
+test('parameter submission calls the existing DDE route with exact values and never a page/action endpoint', async () => {
+  const calls: string[] = [];
+  const result = await executeRuntimeForm({
+    headers: new Headers({ 'x-auth-token': 'test-credential' }),
+    tool: { _meta: { httpMethod: 'POST' } },
+    draft: { formId: 'a'.repeat(32), revision: 'b'.repeat(32), optApiId: 'leave_apply',
+      definitionDigest: 'c'.repeat(64), createdAt: '2026-09-20', expiresAt: '2026-09-21',
+      values: { days: 1, type: 'business-defined-code' } },
+  }, { locodeApiBaseUrl: 'https://locode.invalid/apis', fetcher: async (url, init) => {
+    calls.push(String(url));
+    assert.equal(new Headers(init?.headers).get('X-Locode-Assistant-Definition'), null);
+    assert.deepEqual(JSON.parse(String(init?.body)), { days: 1, type: 'business-defined-code' });
+    return Response.json({ code: 701, message: 'Invalid category' });
+  } });
+  assert.deepEqual(calls, ['https://locode.invalid/apis/dde/run/leave_apply']);
+  assert.deepEqual(result, { code: 701, message: 'Invalid category' });
+});
 
 test('Gateway business errors in HTTP 200 responses never become successful tool results', async () => {
   const optAgent = { schemaVersion: 1, enabled: true, allowedApiIds: ['read'], apiDefinitionDigests: { read: 'a'.repeat(64) } };

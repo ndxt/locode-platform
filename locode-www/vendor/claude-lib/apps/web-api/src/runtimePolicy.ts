@@ -40,7 +40,8 @@ export function parseRuntimePolicy(value: unknown): RuntimeAssistantPolicy {
     (value.schemaVersion === 2 &&
       (value.allowedApiIds !== undefined ||
         value.apiDefinitionDigests !== undefined ||
-        value.executionMode !== 'read-only')) ||
+        (value.executionMode !== undefined &&
+          !['read-only', 'authorized'].includes(value.executionMode as string)))) ||
     (value.attachments !== undefined && typeof value.attachments !== 'boolean') ||
     Object.keys(value).some(
       (key) =>

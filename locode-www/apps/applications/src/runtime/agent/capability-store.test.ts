@@ -17,6 +17,135 @@ const page = (tools: unknown[], nextCursor?: string) =>
   Response.json({ code: 0, data: { tools, nextCursor } });
 
 describe('application capability memory cache', () => {
+  it('discovers pages and menus independently and keeps scoped pages after menu removal', async () => {
+    let menuVisible = true;
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+      const path = String(url);
+      const data = path.includes('/modules/')
+        ? menuVisible
+          ? [
+              {
+                moduleId: 'menu1',
+                moduleType: 'O',
+                isInToolbar: true,
+                pageCode: 'p1',
+                moduleName: '项目',
+              },
+            ]
+          : []
+        : path.includes('/page/meta/')
+          ? {
+              applicationId: 'app',
+              topUnit: 'tenant',
+              entries: [
+                {
+                  pageId: 'p1',
+                  applicationId: 'app',
+                  topUnit: 'tenant',
+                  title: '项目',
+                  aliases: ['工程资料'],
+                  definitionDigest: 'a'.repeat(64),
+                },
+              ],
+              hasMore: false,
+            }
+          : { objList: [] };
+      return Response.json({ code: 0, data });
+    });
+    const store = new CapabilityStore(scope, fetcher);
+    expect(await store.navigationCandidates('工程资料')).toEqual(
+      expect.arrayContaining([
+        { source: 'page', id: 'p1' },
+        { source: 'menu', id: 'menu1' },
+      ]),
+    );
+    menuVisible = false;
+    store.invalidate();
+    expect(await store.navigationCandidates('工程资料')).toEqual([{ source: 'page', id: 'p1' }]);
+  });
+
+  it('continues past empty projected pages and refuses an incomplete or foreign catalog', async () => {
+    let foreign = false;
+    let fail = false;
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+      const path = String(url);
+      if (path.includes('/modules/')) return Response.json({ code: 0, data: [] });
+      if (path.includes('/userTasks')) return Response.json({ code: 0, data: { objList: [] } });
+      const next = new URL(path, 'https://local.invalid').searchParams.get('pageNo') === '2';
+      if (next && fail) return new Response('', { status: 503 });
+      return Response.json({
+        code: 0,
+        data: {
+          applicationId: foreign ? 'other' : 'app',
+          topUnit: 'tenant',
+          entries: next
+            ? [
+                {
+                  pageId: 'p',
+                  title: '项目',
+                  applicationId: 'app',
+                  topUnit: 'tenant',
+                  definitionDigest: 'a'.repeat(64),
+                },
+              ]
+            : [],
+          hasMore: !next,
+          nextPage: next ? null : 2,
+        },
+      });
+    });
+    const store = new CapabilityStore(scope, fetcher);
+    expect(await store.navigationCandidates('项目')).toEqual([{ source: 'page', id: 'p' }]);
+    fail = true;
+    store.invalidate();
+    await expect(store.navigationCandidates('项目')).rejects.toThrow('暂不可用');
+    fail = false;
+    foreign = true;
+    store.invalidate();
+    await expect(store.navigationCandidates('项目')).rejects.toThrow('响应不完整');
+  });
+
+  it('searches large page catalogs by keyword without caching the truncated full list', async () => {
+    let fullReads = 0;
+    let searchReads = 0;
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+      const path = String(url);
+      if (path.includes('/modules/')) return Response.json({ code: 0, data: [] });
+      if (path.includes('/userTasks')) return Response.json({ code: 0, data: { objList: [] } });
+      const query = new URL(path, 'https://local.invalid').searchParams;
+      const searching = query.has('keyword');
+      if (searching) searchReads++;
+      else fullReads++;
+      return Response.json({
+        code: 0,
+        data: {
+          applicationId: 'app',
+          topUnit: 'tenant',
+          entries: searching
+            ? [
+                {
+                  pageId: 'matched',
+                  applicationId: 'app',
+                  topUnit: 'tenant',
+                  title: 'Project',
+                  definitionDigest: 'a'.repeat(64),
+                },
+              ]
+            : [],
+          hasMore: !searching,
+          nextPage: searching ? null : Number(query.get('pageNo')) + 1,
+        },
+      });
+    });
+    const store = new CapabilityStore(scope, fetcher);
+    expect(await store.navigationCandidates('Project')).toEqual([
+      { source: 'page', id: 'matched' },
+    ]);
+    expect(fullReads).toBe(20);
+    await store.navigationCandidates('Project');
+    expect(fullReads).toBe(20);
+    expect(searchReads).toBe(1);
+  });
   it('retrieves purpose and alternate names from authorized menu descriptions without merging equal titles', async () => {
     const menus = Array.from({ length: 8 }, (_, index) => ({
       moduleId: `menu-${index}`,
@@ -26,14 +155,16 @@ describe('application capability memory cache', () => {
       pageCode: `page-${index}`,
       moduleDesc: index >= 6 ? '领油、申请领用油料' : '归档查阅',
     }));
-    const fetcher = vi
-      .fn<typeof fetch>()
-      .mockImplementation(async (url) =>
-        Response.json({
-          code: 0,
-          data: String(url).includes('/modules/') ? menus : { objList: [] },
-        }),
-      );
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) =>
+      Response.json({
+        code: 0,
+        data: String(url).includes('/modules/')
+          ? menus
+          : String(url).includes('/page/meta/')
+            ? { applicationId: 'app', topUnit: 'tenant', entries: [], hasMore: false }
+            : { objList: [] },
+      }),
+    );
     const store = new CapabilityStore(scope, fetcher);
     const candidates = await store.navigationCandidates('申请领用油料');
     expect(candidates.slice(0, 2)).toEqual([

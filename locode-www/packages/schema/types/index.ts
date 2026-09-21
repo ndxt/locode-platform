@@ -4,12 +4,14 @@ export * from './context-type-registry';
 export * from './metadata-column-behavior';
 export * from './action';
 export * from './action-contract';
+export * from './agent-form';
 export * from './node';
 export * from './page';
 export * from './page-root';
 export * from './datasource';
 export * from './contract';
 export * from './contract-visibility';
+export * from './page-parameters';
 export * from './create-schema-node';
 export * from '../contracts';
 

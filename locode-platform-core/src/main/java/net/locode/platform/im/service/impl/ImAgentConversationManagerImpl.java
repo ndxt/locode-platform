@@ -96,7 +96,29 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
         if (!Set.of("session", "messages").containsAll(state.keySet()) ||
             !Set.of("id", "profileId", "applicationId", "topUnit", "userId", "title", "createdAt", "updatedAt",
                 "messageCount", "attachments", "capabilityMode", "policyDigest", "modelProvider", "model",
-                "knowledgeBaseId", "knowledgeFileIds", "turnLeaseUntil").containsAll(session.keySet())) throw error(400, "im.agent.invalid");
+                "knowledgeBaseId", "knowledgeFileIds", "turnLeaseUntil", "formDraft").containsAll(session.keySet())) throw error(400, "im.agent.invalid");
+        if (session.containsKey("formDraft")) {
+            if (!(session.get("formDraft") instanceof JSONObject form)
+                || !Set.of("formId", "revision", "optApiId", "definitionDigest", "createdAt", "expiresAt", "values", "execution", "selections").containsAll(form.keySet())
+                || !(form.get("values") instanceof JSONObject)
+                || !String.valueOf(form.get("formId")).matches("[a-f0-9]{32}")
+                || !String.valueOf(form.get("revision")).matches("[a-f0-9]{32}")
+                || !String.valueOf(form.get("optApiId")).matches("[a-zA-Z0-9_-]{1,128}")
+                || !String.valueOf(form.get("definitionDigest")).matches("[a-f0-9]{64}")
+                || !(form.get("createdAt") instanceof String)
+                || !(form.get("expiresAt") instanceof String)) throw error(400, "im.agent.invalid");
+            if (form.getJSONObject("values").toJSONString().length() > 32000) throw error(413, "im.agent.limit");
+            if (form.containsKey("execution")) {
+                if (!(form.get("execution") instanceof JSONObject execution)
+                    || !Set.of("status", "result").containsAll(execution.keySet())
+                    || !Set.of("submitting", "received", "unknown").contains(execution.getString("status"))) throw error(400, "im.agent.invalid");
+                if (execution.toJSONString().length() > 18000) throw error(413, "im.agent.limit");
+            }
+            if (form.containsKey("selections") && (!(form.get("selections") instanceof JSONArray selections)
+                || selections.size() > 3 || selections.toJSONString().length() > 32000))
+                throw error(400, "im.agent.invalid");
+            // Conversation progress is never an authorization grant; DDE checks the actual caller.
+        }
         for (Object item : messages) {
             if (!(item instanceof JSONObject message) || !Set.of("user", "assistant").contains(message.getString("role"))
                 || !(message.get("content") instanceof String)

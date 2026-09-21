@@ -1,0 +1,204 @@
+import { randomUUID } from 'node:crypto';
+import { compileAgentForm, validateAgentFormValues, type AgentFormObject } from '@shenbi/schema';
+import { RuntimePolicyError } from './runtimePolicy.js';
+
+export interface RuntimeSelectionSource {
+  optApiId: string;
+  definitionDigest: string;
+  values: AgentFormObject;
+}
+export interface RuntimeParameterSelection {
+  field: string;
+  source: RuntimeSelectionSource;
+  itemsPath: string[];
+  valueField: string;
+  labelFields: string[];
+  options: Array<{ value: string | number; label: string }>;
+}
+const record = (value: unknown): value is Record<string, any> =>
+  !!value && typeof value === 'object' && !Array.isArray(value);
+const safeKey = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value) &&
+  !['constructor', 'prototype'].includes(value);
+const invalid = (message: string): never => {
+  throw new RuntimePolicyError(409, message);
+};
+
+/** Tool input contains paths into a real query result, never model-written options or labels. */
+export const selectionRequestSchema = {
+  type: 'array',
+  maxItems: 3,
+  items: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      field: { type: 'string' },
+      resultId: { type: 'string' },
+      itemsPath: { type: 'array', items: { type: 'string' }, maxItems: 6 },
+      valueField: { type: 'string' },
+      labelFields: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 3 },
+    },
+    required: ['field', 'resultId', 'itemsPath', 'valueField', 'labelFields'],
+  },
+};
+
+/** Request-local only. A handle cannot be borrowed from another user, application or turn. */
+export class RuntimeSelectionResults {
+  private results = new Map<string, { source: RuntimeSelectionSource; data: unknown }>();
+
+  capture(source: RuntimeSelectionSource, data: unknown): string | undefined {
+    if (
+      this.results.size >= 6 ||
+      JSON.stringify(data)?.length > 128_000 ||
+      JSON.stringify(source.values).length > 16_000
+    )
+      return undefined;
+    const id = randomUUID().replaceAll('-', '');
+    this.results.set(id, structuredClone({ source, data }));
+    return id;
+  }
+
+  bind(requests: unknown, inputSchema: unknown): RuntimeParameterSelection[] {
+    if (requests === undefined) return [];
+    if (!Array.isArray(requests) || requests.length > 3)
+      return invalid('Invalid object selection request.');
+    const fields = new Set<string>();
+    return requests.map((request) => {
+      if (
+        !record(request) ||
+        Object.keys(request).some(
+          (key) => !['field', 'resultId', 'itemsPath', 'valueField', 'labelFields'].includes(key),
+        ) ||
+        !safeKey(request.field) ||
+        fields.has(request.field) ||
+        typeof request.resultId !== 'string'
+      )
+        return invalid('Invalid object selection request.');
+      fields.add(request.field);
+      const result = this.results.get(request.resultId);
+      if (!result)
+        return invalid('Object choices must come from a successful authorized query in this turn.');
+      const selection: RuntimeParameterSelection = {
+        field: request.field,
+        source: structuredClone(result.source),
+        itemsPath: request.itemsPath,
+        valueField: request.valueField,
+        labelFields: request.labelFields,
+        options: [],
+      };
+      selection.options = selectionOptions(selection, result.data, inputSchema);
+      return selection;
+    });
+  }
+}
+
+export function selectionOptions(
+  selection: RuntimeParameterSelection,
+  data: unknown,
+  inputSchema: unknown,
+): RuntimeParameterSelection['options'] {
+  const { field, itemsPath, valueField, labelFields } = selection;
+  if (
+    !safeKey(field) ||
+    !safeKey(valueField) ||
+    !Array.isArray(itemsPath) ||
+    itemsPath.length > 6 ||
+    !itemsPath.every(safeKey) ||
+    !Array.isArray(labelFields) ||
+    labelFields.length < 1 ||
+    labelFields.length > 3 ||
+    !labelFields.every(safeKey)
+  )
+    return invalid('Invalid object field mapping.');
+  const compiled = compileAgentForm(inputSchema);
+  const target = compiled.supported
+    ? compiled.form.fields.find((item) => item.name === field)
+    : undefined;
+  if (!target || !['string', 'number', 'integer'].includes(target.kind))
+    return invalid('Object selection requires a declared scalar parameter.');
+  let rows = data;
+  for (const key of itemsPath) {
+    if (!record(rows) || !Object.hasOwn(rows, key))
+      return invalid('Query result path is unavailable.');
+    rows = rows[key];
+  }
+  if (!Array.isArray(rows)) return invalid('Object query did not return a list.');
+  if (rows.length > 20)
+    return invalid('Too many matching objects; narrow the query before choosing.');
+  const found = new Map<string | number, string>();
+  for (const row of rows) {
+    if (!record(row) || !Object.hasOwn(row, valueField))
+      return invalid('Object ID is missing in the query result.');
+    const value = row[valueField];
+    if (
+      !(typeof value === 'string' && value.trim() && value.length <= 256) &&
+      !(typeof value === 'number' && Number.isFinite(value))
+    )
+      return invalid('Object ID must be text or a finite number.');
+    if (
+      compiled.supported &&
+      validateAgentFormValues({ ...compiled.form, fields: [target] }, { [field]: value }, 'submit')
+        .length
+    )
+      return invalid('Query object ID does not satisfy the target parameter contract.');
+    const labels = labelFields.map((key) => {
+      if (!Object.hasOwn(row, key) || !['string', 'number', 'boolean'].includes(typeof row[key]))
+        return invalid('Object label is missing in the query result.');
+      return String(row[key]).slice(0, 120);
+    });
+    const label = `${labels.join(' / ')} [${value}]`;
+    if (found.has(value) && found.get(value) !== label)
+      return invalid('Conflicting rows have the same object ID.');
+    found.set(value, label);
+  }
+  if (!found.size) return invalid('No matching object was returned; refine the query.');
+  return [...found].map(([value, label]) => ({ value, label }));
+}
+
+/** Derived enum constrains the controls; the original target schema remains authoritative. */
+export function selectionInputSchema(
+  inputSchema: unknown,
+  selections: RuntimeParameterSelection[] = [],
+): Record<string, unknown> {
+  if (!record(inputSchema)) return invalid('Parameter schema is unavailable.');
+  const schema = structuredClone(inputSchema);
+  for (const selection of selections) {
+    const field = schema.properties?.[selection.field];
+    if (!record(field) || !selection.options.length)
+      return invalid('Object selection contract changed.');
+    field.enum = selection.options.map((option) => option.value);
+  }
+  return schema;
+}
+
+export function checkSelectionValues(
+  selections: RuntimeParameterSelection[] = [],
+  values: AgentFormObject,
+): void {
+  for (const selection of selections) {
+    const value = values[selection.field];
+    if (value !== undefined && !selection.options.some((option) => option.value === value))
+      invalid('Selected object is not among the authorized query results.');
+  }
+}
+
+/** Re-run only a verified read. Disappeared IDs cannot silently retarget a row by its position. */
+export async function revalidateSelections(
+  selections: RuntimeParameterSelection[] = [],
+  values: AgentFormObject,
+  inputSchema: unknown,
+  read: (source: RuntimeSelectionSource) => Promise<unknown>,
+): Promise<void> {
+  checkSelectionValues(selections, values);
+  const results = new Map<string, unknown>();
+  for (const selection of selections) {
+    const value = values[selection.field];
+    if (value === undefined) continue;
+    const key = JSON.stringify(selection.source);
+    if (!results.has(key)) results.set(key, await read(selection.source));
+    const current = selectionOptions(selection, results.get(key), inputSchema);
+    if (!current.some((option) => option.value === value))
+      invalid('Selected object changed or is no longer visible; query again.');
+  }
+}

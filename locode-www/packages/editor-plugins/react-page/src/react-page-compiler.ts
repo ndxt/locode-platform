@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import * as ts from 'typescript';
 
 export interface ReactPageLocodeContext {
+  params?: Record<string, unknown> | undefined;
   pageId?: string | undefined;
   appId?: string | undefined;
   apiPrefix?: string | undefined;
