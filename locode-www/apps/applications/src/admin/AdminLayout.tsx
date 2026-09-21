@@ -386,7 +386,7 @@ function ResizableAdminSider({
       width={width}
     >
       <SiderBrand title={title} collapsed={collapsed} logoFileId={logoFileId} />
-      {children}
+      <div className="admin-sider-scroll">{children}</div>
       {!collapsed ? (
         <div
           aria-label="调整菜单宽度"

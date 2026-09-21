@@ -4,10 +4,13 @@
   background: #f5f7fb;
   --applications-primary-color: #2563eb;
   --applications-menu-background: #0f172a;
+  --applications-header-height: 48px;
 }
 
 .admin-header {
-  height: 64px;
+  height: var(--applications-header-height);
+  line-height: var(--applications-header-height);
+  flex: 0 0 var(--applications-header-height);
   padding: 0 20px;
   display: flex;
   align-items: center;
@@ -47,8 +50,8 @@
 .admin-top-menu {
   flex: 1 1 auto;
   min-width: 0;
-  height: 64px;
-  line-height: 64px;
+  height: var(--applications-header-height);
+  line-height: var(--applications-header-height);
   background: transparent !important;
   border-bottom: none !important;
 }
@@ -86,8 +89,9 @@
 .admin-sider {
   position: relative;
   flex: 0 0 auto !important;
-  overflow-y: auto;
-  overflow-x: hidden;
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
   background: var(--applications-menu-background);
   border-right: none;
   transition: width 0.2s;
@@ -95,6 +99,22 @@
 
 .admin-layout-menu-light .admin-sider {
   border-right: 1px solid #f0f0f0;
+}
+
+.admin-sider > .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.admin-sider-scroll {
+  flex: 1 1 0%;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .admin-layout-menu-light .admin-sider-title {
@@ -166,7 +186,8 @@
 }
 
 .admin-sider-brand {
-  height: 64px;
+  height: var(--applications-header-height);
+  flex: 0 0 var(--applications-header-height);
   padding: 0 24px 0 18px;
   display: flex;
   align-items: center;
@@ -241,7 +262,7 @@
 
 .admin-content {
   padding: 24px;
-  height: calc(100vh - 64px);
+  height: calc(100vh - var(--applications-header-height));
   min-height: 0;
   overflow: auto;
   background: #f5f7fb;
