@@ -1,5 +1,41 @@
 # CHANGELOG
 
+## cloud-v0.1.39 - 2026-09-21
+
+- Version: 0.1.39
+- Previous tag: cloud-v0.1.38
+- Source commit: 2473bbbd3d5a7fae4e0a072466f22137b6ba7739
+
+### Notes
+
+- 文件打开立即切换标签并显示加载与重试，保留原文件修改和撤销历史，处理快速切换、关闭重开及数据库资源解析。
+- 文件和目录通过右键或 F2 重命名，双击继续遵守原打开设置。
+- 接口方法角标直接使用目录元数据，为旧工作区补齐缓存并正确合并方法变化。
+
+### Changes
+
+- 2473bbbd3 chore: 合并主分支最新更新
+- 345dac3ae fix(editor): 优化文件切换反馈并补齐接口类型角标
+- 9271cdbd2 fix(mcp): allow document summary reads for context_get
+- 2a8501b96 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- ef632cd4a feat(resources): refine toolbar and add viewport-aware context menus
+- c6d7920dc Merge remote-tracking branch 'origin/master'
+- 6cb0b6155 Merge remote-tracking branch 'origin/master'
+- c6382d096 docs(opt-agent): 调整 P2 至 P5 计划并记录测试数据准备
+- c0f912b2c feat(editor): add close tabs to the right action
+- 558703510 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 710c43841 feat(project-stats): refine dashboard layout and themed card icons
+- f553d1554 merge(opt-agent): 合入 P1 全部实现并完成阶段收尾
+- 957ac6290 feat(opt-agent): 完成 P1 动态能力、业务导航与会话持久化
+- 41194d929 Merge remote-tracking branch 'origin/master' into HEAD
+- 78c9f0c13 docs: merge P1 assistant documentation into master
+- bca9e27c0 docs(opt-agent): record P1 design and pilot acceptance
+- 84d3268b7 fix(ui): unify file icon colors and sizes across explorer and tabs
+- ee4dd83a8 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 203b8f8b0 fix(ui): adapt workflow colors and enable admin theme switching
+- c9c04f7bf feat(login): 应用登录页按租户获取企业登录目录
+
+
 ## cloud-v0.1.38 - 2026-09-18
 
 - Version: 0.1.38
