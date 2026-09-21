@@ -15,8 +15,8 @@
 | GET /dde/meta/mcp-tools | P0 已有用户授权、应用/租户、发布过滤及有界分页；summary 用于候选检索 |
 | GET /dde/meta/mcp-tools/{optApiId} | P0 已有与列表一致的授权、输入/输出 Schema、effect 和 definitionDigest |
 | GET /dde/meta/mcp-tools/applications | 查询用户有权的应用范围；不是自动授权跨应用调用 |
-| /sys/auth/modules/{applicationId}、/flow/task/userTasks | 菜单用于组织/推荐，任务提供本人真实实例上下文；不再限制普通页面候选。P1 的旧筛选将在 P2.0 替换 |
-| /page/meta/entries（建议，待实现） | 登录后分页发现当前应用有效发布页面及参数契约，不按菜单授权过滤，不读取开发草稿 |
+| /sys/auth/modules/{applicationId}、/flow/task/userTasks | 菜单导航按原授权独立保留；任务按本人活动任务及实例绑定独立重验，不与发布页面打开混用 |
+| /page/meta/entries（基础已实现） | 登录后分页发现当前应用有效发布页面及参数契约，不按菜单授权过滤，不读取开发草稿 |
 | /page/info/definition/{pageId} | 保留匿名读取，支持公开业务页面；原入口不变；助手发现按当前应用有效发布范围，页面读取不授予业务 API 权限 |
 | /page/onetime | 原一次性页面功能保持登录/creator 校验，accept 只改标记；P2 补参卡片不调用此入口，不生成 pageId |
 

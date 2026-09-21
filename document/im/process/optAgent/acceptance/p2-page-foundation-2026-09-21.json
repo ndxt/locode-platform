@@ -1,0 +1,82 @@
+{
+  "date": "2026-09-21",
+  "scope": "P2.0 page catalog and scalar navigation foundation; not full P2 exit",
+  "rules": {
+    "assistantEntry": "existing authorization unchanged",
+    "menu": "existing authorized menu navigation retained",
+    "page": "independent published-page metadata and parameters in the current application",
+    "task": "own active task and actual instance binding retained",
+    "api": "existing business authorization unchanged"
+  },
+  "regression": {
+    "java": {
+      "passed": 13,
+      "classes": [
+        "PageMetaManagerTest",
+        "PagePublicationTest",
+        "PageRecycleReadTest"
+      ],
+      "skipTests": false
+    },
+    "node": {
+      "passed": 59,
+      "files": [
+        "runtime-page-navigation.test.ts",
+        "runtime-navigation.test.ts",
+        "runtime-scope.test.ts",
+        "runtime-forms.test.ts",
+        "runtime-policy.test.ts",
+        "server-runtime-agent.test.ts"
+      ]
+    },
+    "frontend": {
+      "passed": 44,
+      "files": [
+        "capability-store.test.ts",
+        "AgentNavigationCard.test.tsx",
+        "agent-runtime-client.test.ts",
+        "AgentActionForm.test.tsx",
+        "AgentFormPanel.test.tsx",
+        "AgentBubble.test.tsx",
+        "runtime-router.test.ts"
+      ]
+    },
+    "typeChecks": [
+      "applications",
+      "web-api"
+    ]
+  },
+  "build": {
+    "coreReactorInstall": true,
+    "backendPackage": true,
+    "frontendFrozenInstall": true,
+    "packagingSkippedTests": true,
+    "separateRegressionRequired": true
+  },
+  "liveSmoke": {
+    "at": "2026-09-21T01:29:53.833Z",
+    "modelCalls": 0,
+    "businessWrites": 0,
+    "checks": [
+      "anonymous discovery rejected",
+      "scoped paginated summaries contain no page source",
+      "public definition remains anonymous; authenticated details include publication digest",
+      "real Node session revalidates the page against Java metadata",
+      "published browser discovers menu navigation and page opening independently",
+      "temporary conversation deleted"
+    ],
+    "errors": [],
+    "publishedPages": 14
+  },
+  "pending": [
+    "Object selection using authorized query results",
+    "Nested/array/nullable/typeRef page parameter handling and route serialization",
+    "Page input refresh restoration",
+    "JSON/mobile/React generation-publication-navigation end-to-end",
+    "Max/Mini actual generation comparison",
+    "Remaining P2/P3 scenarios in execution-plan.md"
+  ],
+  "manualAuthorizationChanges": 0,
+  "applicationPublications": 0,
+  "businessDataChanges": 0
+}
