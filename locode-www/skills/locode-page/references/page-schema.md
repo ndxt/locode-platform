@@ -106,6 +106,8 @@ Use node-level `if` for conditional rendering or `show` to hide a mounted node. 
 ## Expressions
 
 - Template expressions use `{{ ... }}`.
+- The whole string must be an expression. Write `{{ "编号：" + params.recordId }}`;
+  `编号：{{ params.recordId }}` is literal text and will not substitute the parameter.
 - Read page state with `state.<key>`.
 - Read incoming params with `params.<key>`.
 - Read method params with `params.<name>`.

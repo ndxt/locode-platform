@@ -3,6 +3,40 @@ import { validatePageStaticDocument } from './static-validation';
 import type { PageSchema } from '../../types';
 
 describe('generated page contract mistakes', () => {
+  it('warns about literal inline interpolation while allowing full expressions and source examples', () => {
+    const result = validatePageStaticDocument(
+      {
+        id: 'parameters',
+        name: 'Parameters',
+        body: {
+          id: 'text',
+          component: 'Typography.Paragraph',
+          children: '编号：{{ params.recordId }}',
+          props: { title: '视图：{{ params.view }}', style: { color: 'red' } },
+        },
+      },
+      { checks: ['schema'] },
+    );
+    expect(result.ok).toBe(true);
+    expect(result.issues.map((issue) => [issue.ruleId, issue.target, issue.severity])).toEqual([
+      ['inline-expression-not-evaluated', 'body.children', 'warning'],
+      ['inline-expression-not-evaluated', 'body.props.title', 'warning'],
+    ]);
+    const corrected = validatePageStaticDocument(
+      {
+        id: 'parameters',
+        name: 'Parameters',
+        body: {
+          id: 'text',
+          component: 'Typography.Paragraph',
+          children: '{{ "编号：" + params.recordId }}',
+          props: { title: '{{ params.view }}' },
+        },
+      },
+      { checks: ['schema'] },
+    );
+    expect(corrected.issues).toEqual([]);
+  });
   it('rejects ignored node text and invented actions in callbacks', () => {
     const result = validatePageStaticDocument({
       id: 'query-page',

@@ -351,5 +351,300 @@
     ],
     "errors": [],
     "errorCode": 701
+  },
+  "generatorAcceptance": {
+    "at": "2026-09-21",
+    "engines": [
+      "claude (Max)",
+      "pi (Mini)"
+    ],
+    "provider": "zhipu",
+    "model": "glm-5.3",
+    "scope": "Real browser runtime hosts with synced VFS and official backend; generated JSON pages and API graphs, not TSX generation in the built-in host.",
+    "checks": [
+      "Both engines generated and locally modified two actual drafts, executed validate/diff, and reread saved content",
+      "Manual page parameter default/description and custom API extProps survived model edits",
+      "Formal page metadata retained native params and paramsSchema; actual applications browser displayed the routed value after reload",
+      "Published API authorization enabled dynamic discovery and actual DDE returned the expected echo",
+      "Both engines fixtures revoked and recycled; revoked APIs disappeared from authorized metadata"
+    ],
+    "publications": [
+      {
+        "engine": "claude",
+        "runId": "P2Gen58b6e851d8",
+        "at": "2026-09-21T06:54:24.351Z",
+        "checks": [
+          "published generated page receives parameter and restores after reload",
+          "published generated API discovered and returns real DDE echo",
+          "revoked test grants disappear from authorized tool discovery"
+        ],
+        "grants": [
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "d8a5a0e913b3478591fe01b2e69438d9"
+          }
+        ],
+        "published": [
+          "400de60120c24fd7a0713579e8ba14a2",
+          "d8a5a0e913b3478591fe01b2e69438d9"
+        ],
+        "recycled": [
+          "400de60120c24fd7a0713579e8ba14a2",
+          "d8a5a0e913b3478591fe01b2e69438d9"
+        ],
+        "errors": [],
+        "apiMetadata": {
+          "name": "app_mod_getechorecordid_d8a5a0e913b3",
+          "title": "P2Gen58b6e851d8",
+          "description": "P2只读回显局部修改验收v2\n- 用途：P2Gen58b6e851d8\n- 归属：库存管理系统 / 通用模块\n- 调用：HTTP GET /dde/run/d8a5a0e913b3478591fe01b2e69438d9\n- 路径别名：/dde/gateway/p2-gen/echo-record-id\n- 入参：1 个\n- 返回：见 outputSchema",
+          "annotations": {
+            "title": "P2Gen58b6e851d8",
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+          },
+          "_meta": {
+            "optApiId": "d8a5a0e913b3478591fe01b2e69438d9",
+            "applicationId": "TestOnt01",
+            "applicationName": "库存管理系统",
+            "moduleId": "TestOnt01_common",
+            "moduleName": "通用模块",
+            "taskType": "G",
+            "httpMethod": "GET",
+            "gatewayUrl": "/dde/gateway/p2-gen/echo-record-id",
+            "runUrl": "/dde/run/d8a5a0e913b3478591fe01b2e69438d9",
+            "definitionDigest": "6f07a24742df04ed4cb4007103a76811e49e7b9a48d97a27c8ebd987e9a28aa4",
+            "inputBindings": {
+              "recordId": {
+                "in": "query",
+                "name": "recordId"
+              }
+            },
+            "contractWarnings": [],
+            "execution": {
+              "effect": "read"
+            }
+          },
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "recordId": {
+                "type": "string",
+                "description": "记录ID；原样回显的必填参数"
+              }
+            },
+            "required": [
+              "recordId"
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "recordId": {
+                "type": "string",
+                "description": "原样返回的记录ID"
+              }
+            },
+            "required": [
+              "recordId"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      {
+        "engine": "pi",
+        "runId": "P2Gencc65506cd1",
+        "at": "2026-09-21T06:54:17.234Z",
+        "checks": [
+          "published generated API discovered and returns real DDE echo",
+          "published generated page receives parameter and restores after reload",
+          "revoked test grants disappear from authorized tool discovery"
+        ],
+        "grants": [
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "3bf871fbf4034056a51648ae47f4d167"
+          }
+        ],
+        "published": [
+          "3bf871fbf4034056a51648ae47f4d167",
+          "5a97bca5c4c747bbad9dfcef895fcf66"
+        ],
+        "recycled": [
+          "3bf871fbf4034056a51648ae47f4d167",
+          "5a97bca5c4c747bbad9dfcef895fcf66"
+        ],
+        "errors": [],
+        "apiMetadata": {
+          "name": "app_mod_getechorecordid_3bf871fbf403",
+          "title": "P2Gencc65506cd1",
+          "description": "P2只读回显局部修改验收v2\n- 用途：P2Gencc65506cd1\n- 归属：库存管理系统 / 通用模块\n- 调用：HTTP GET /dde/run/3bf871fbf4034056a51648ae47f4d167\n- 路径别名：/dde/gateway/p2-gen-cc65506cd1/echo-record-id\n- 入参：1 个\n- 返回：见 outputSchema",
+          "annotations": {
+            "title": "P2Gencc65506cd1",
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+          },
+          "_meta": {
+            "optApiId": "3bf871fbf4034056a51648ae47f4d167",
+            "applicationId": "TestOnt01",
+            "applicationName": "库存管理系统",
+            "moduleId": "TestOnt01_common",
+            "moduleName": "通用模块",
+            "taskType": "G",
+            "httpMethod": "GET",
+            "gatewayUrl": "/dde/gateway/p2-gen-cc65506cd1/echo-record-id",
+            "runUrl": "/dde/run/3bf871fbf4034056a51648ae47f4d167",
+            "definitionDigest": "20cbd8de148ff74b440a60d84ec1f292092314f9272535fc5ca54a12e7b68a8e",
+            "inputBindings": {
+              "recordId": {
+                "in": "query",
+                "name": "recordId"
+              }
+            },
+            "contractWarnings": [],
+            "execution": {
+              "effect": "read"
+            }
+          },
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "recordId": {
+                "type": "string",
+                "description": "记录ID；必填，接口原样回显该值，不做任何数据查询"
+              }
+            },
+            "required": [
+              "recordId"
+            ]
+          },
+          "outputSchema": {
+            "type": "object",
+            "properties": {
+              "recordId": {
+                "type": "string",
+                "description": "原样返回的记录ID"
+              }
+            },
+            "required": [
+              "recordId"
+            ],
+            "additionalProperties": false
+          }
+        }
+      }
+    ],
+    "recoveredFailures": [
+      "Initial Max generation hit harness timeout (previous continuation); next continuation encountered model-provider network error; resumed the saved drafts and ultimately completed successfully",
+      "Max first generated an invalid define-data input edge; actual validator caught it and model changed to a valid script execution chain",
+      "Generated inline parameter interpolation rendered literally; model corrected the expression after actual browser failure"
+    ],
+    "regression": {
+      "schemaSuitePassed": 3477,
+      "nodeTargetedPassed": 49,
+      "pageStaticTestsPassed": 27,
+      "schemaBuild": "passed",
+      "skillPackagesChecked": 11,
+      "ddeOperatorManifest": "passed"
+    },
+    "diagnosticChange": "Warn about inline {{...}} in node text/direct props when the whole value is not an expression; allow intentionally literal source examples. Document correct concatenation syntax.",
+    "testMaintenance": "Enum consistency assertions now read ContractEnumOption.value; generated manifest line endings normalized without semantic changes.",
+    "cleanupRecheck": {
+      "pageCode": 404,
+      "apiCode": 403,
+      "allFourFixturesVerified": true
+    },
+    "hostUiDiagnostic": "Max continuation emitted removeChild console errors in the mounted IDE during VFS writes. Tool execution and saved artifacts passed, but this is not evidence of a clean full IDE interaction flow; published runtime pages were verified separately."
+  },
+  "realBusinessWriteAcceptance": {
+    "at": "2026-09-21T06:58:24.627Z",
+    "marker": "P2WRITEc7e39445eece",
+    "modelTurns": 0,
+    "checks": [
+      "real browser asks only for purpose and preserves both nested lines",
+      "one browser submit creates one real request; replay returns the same receipt",
+      "real workflow submit returns an instance; a new submission of pending business state is rejected and keeps inputs",
+      "review through assistant completes the real workflow; business state, operator and node history agree"
+    ],
+    "errors": [],
+    "sessions": [
+      {
+        "id": "c9531e8fb19847228a3bef674be09310",
+        "userCode": "Urlk7ejo"
+      },
+      {
+        "id": "ae7382d5cfb744329986f65963d8983d",
+        "userCode": "Uscubjwi"
+      }
+    ],
+    "createDispatched": true,
+    "saved": {
+      "purpose": "P2WRITEc7e39445eece",
+      "requestedAt": "2026-09-21 14:58:33.860",
+      "requestId": "3011e9af0fc6433bae546def5dfe7330",
+      "p2_request_lines": [
+        {
+          "lineId": "9b242353190b4b88af8d53bcb9d2b5ef",
+          "specification": "0号",
+          "unit": "升",
+          "quantity": 1.25,
+          "productName": "柴油",
+          "requestId": "3011e9af0fc6433bae546def5dfe7330"
+        },
+        {
+          "lineId": "7ba3c5b8774e4faca474c62b8b55808f",
+          "specification": "92号",
+          "unit": "升",
+          "quantity": 0.5,
+          "productName": "汽油",
+          "requestId": "3011e9af0fc6433bae546def5dfe7330"
+        }
+      ],
+      "requestNo": "b7663732b4a44ef3b2a6424663a972e7",
+      "applicantId": "Urlk7ejo",
+      "department": "P2真实验收",
+      "reviewState": "draft",
+      "collector": "P2WRITEc7e39445eece"
+    },
+    "previousErrors": [
+      "{\"status\":\"received\",\"result\":{\"code\":701,\"message\":\"申请不存在、非本人草稿或领用用途空白，不可提交\"}}\n\n701 !== 0\n"
+    ],
+    "resumedAt": "2026-09-21T07:03:03.670Z",
+    "submitted": {
+      "requestId": "3011e9af0fc6433bae546def5dfe7330",
+      "flowInstId": "0748e54f2ec142f6a8a26ba33027984b",
+      "flowCode": "de59e0c34e0e",
+      "reviewState": "pending"
+    },
+    "nodeInstId": "ccf1ca7d4c78450ab122a6ca5a71b5ac",
+    "reviewed": {
+      "objectKey": "3011e9af0fc6433bae546def5dfe7330",
+      "flowInstId": "0748e54f2ec142f6a8a26ba33027984b",
+      "nodeInstId": "ccf1ca7d4c78450ab122a6ca5a71b5ac",
+      "state": "approved",
+      "approvalResult": "agree"
+    },
+    "finalState": "approved",
+    "retained": "One marked completed test request and workflow history retained as acceptance evidence; no inventory movement claimed",
+    "limits": [
+      "No real model in this write run; real model parameter collection/object selection is separately evidenced",
+      "Only one newly marked request with two lines was created; completed request and workflow history retained",
+      "Query-derived object selection and state validation have separate evidence, not yet one combined full scenario",
+      "Batch, automated multi-step intent and notification, async outcomes and IM acceptance remain open"
+    ],
+    "recoveredHarnessIssue": "First browser attempt used a selector scoped inside the parameter controls, excluding the sibling submit button. Read-only query proved zero created records before retry."
+  },
+  "testFixtureGuardRepair": {
+    "at": "2026-09-21T07:03:03.468Z",
+    "id": "f047ddfb0e9b",
+    "before": "isnotempty(loadRequest.applicantId) && loadRequest.applicantId == __session_user.userCode && loadRequest.applicantId != 'Uscubjwi' && loadRequest.reviewState == 'draft' && regexmatch('[\\s\\S]*\\S[\\s\\S]*', loadRequest.purpose)",
+    "after": "isnotempty(loadRequest.applicantId) && loadRequest.applicantId == __session_user.userCode && loadRequest.applicantId != 'Uscubjwi' && loadRequest.reviewState == 'draft' && regexmatch('[\\\\s\\\\S]*\\\\S[\\\\s\\\\S]*', loadRequest.purpose)",
+    "published": true,
+    "scope": "Only TestOnt01 published submission fixture; draft and published digests matched before editing; owner, draft-state and non-self-review guards unchanged.",
+    "javaExpressionTestsPassed": 6
   }
 }
