@@ -1,4 +1,5 @@
 import { resolveFileIdentity, requireRuntimeFileId } from '@shenbi/editor-core';
+import { waitForFileOpenPaint } from './utils/wait-for-file-open-paint';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import * as antd from 'antd';
 import { validatePageStaticDocument, type PageSchema } from '@shenbi/schema';
@@ -34,6 +35,7 @@ import {
   createEditor,
   getSchemaNodeByTreeId,
   isFileTabState,
+  isFileTabUnavailable,
   isPageSchemaFileType,
   isWorkbenchTabState,
   type VirtualFileSystemAdapter,
@@ -1082,6 +1084,7 @@ function PreviewShellAppContent({
         vfs,
         tabManager,
         projectId: workspaceProjectId,
+        beforeFileLoad: waitForFileOpenPaint,
       }),
   });
   // App-level command channel for the workspace host: locode.* host commands
@@ -1128,7 +1131,11 @@ function PreviewShellAppContent({
     [activeEditorTab, appMode],
   );
   const pageDocumentProvider = useMemo(() => {
-    if (!activeDocumentTab || !isPageSchemaFileType(activeDocumentTab.fileType)) {
+    if (
+      !activeDocumentTab ||
+      isFileTabUnavailable(activeDocumentTab) ||
+      !isPageSchemaFileType(activeDocumentTab.fileType)
+    ) {
       return undefined;
     }
     return new PageDocumentProvider({
@@ -1157,7 +1164,7 @@ function PreviewShellAppContent({
     };
   }, [pageDocumentProvider]);
   const activeDocument = useMemo(() => {
-    if (appMode !== 'shell' || !activeDocumentTab) {
+    if (appMode !== 'shell' || !activeDocumentTab || isFileTabUnavailable(activeDocumentTab)) {
       return undefined;
     }
 
@@ -1291,6 +1298,7 @@ function PreviewShellAppContent({
       if (workspaceState.notifyGenerationLock()) throw new Error('页面生成中，请完成后再发布');
       const tab = tabManager.getTab(fileId);
       if (!tab || !isFileTabState(tab)) throw new Error('待保存页面已关闭，请重新打开后重试');
+      if (isFileTabUnavailable(tab)) throw new Error('文件内容尚未加载完成，请加载成功后发布。');
       if (tabManager.getActiveTabId() === fileId && !isPageSchemaFileType(tab.fileType)) {
         await activeRendererDispatchRef.current?.save();
       }
@@ -1485,6 +1493,19 @@ function PreviewShellAppContent({
     workspacePersistence,
     sessions: fileEditor.sessions!,
     shouldRestoreShellTab: usesEmbeddedProject ? shouldRestoreProjectShellTab : undefined,
+    openPendingFile: (node) =>
+      workspaceState.handleOpenFileFromTree(
+        node.id,
+        {
+          fileId: node.id,
+          fileName: node.name,
+          filePath: node.path,
+          fileType: node.fileType,
+          docType: node.docType,
+          remoteId: node.remoteId,
+        },
+        { activate: false },
+      ),
   });
 
   const openedInitialFileRef = useRef(false);

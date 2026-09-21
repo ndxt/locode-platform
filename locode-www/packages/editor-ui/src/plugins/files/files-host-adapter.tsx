@@ -12,6 +12,7 @@ import {
   type FileReferenceRequestTarget,
 } from '@shenbi/editor-plugin-files';
 import { AlertTriangle, Braces, Cloud, LoaderCircle } from 'lucide-react';
+import { isFileTabState, isFileTabUnavailable } from '@shenbi/editor-core';
 import { useDialog } from '../../hooks/use-dialog';
 import type { WorkspaceHostState } from '../../hooks/useWorkspaceHost';
 
@@ -103,9 +104,10 @@ export function createWorkspaceFilesHostAdapter(
     extraFileNodeMeta?: FileExplorerProps['renderNodeMeta'];
   },
 ): FilesHostAdapter {
-  const activeFileId = workspace.tabSnapshot.tabs.find(
+  const activeFileTab = workspace.tabSnapshot.tabs.find(
     (tab) => tab.fileId === workspace.tabSnapshot.activeTabId && tab.kind === 'file',
-  )?.fileId;
+  );
+  const activeFileId = activeFileTab?.fileId;
   return {
     explorerProps: {
       tree: workspace.fsTree,
@@ -114,7 +116,9 @@ export function createWorkspaceFilesHostAdapter(
         : workspace.vfsInitialized
           ? 'ready'
           : 'loading',
-      activeFileId,
+      activeFileId: isFileTabState(activeFileTab)
+        ? (activeFileTab.openedFromFileId ?? activeFileId)
+        : activeFileId,
       dirtyFileIds: workspace.dirtyFileIds,
       savingFileIds: workspace.savingFileIds,
       renderNodeMeta: options?.extraFileNodeMeta
@@ -129,7 +133,9 @@ export function createWorkspaceFilesHostAdapter(
         ? { problemCountByFileId: options.problemCountByFileId }
         : {}),
       statusText: workspace.fileExplorerStatusText,
-      canSaveActiveFile: Boolean(activeFileId && workspace.dirtyFileIds.has(activeFileId)),
+      canSaveActiveFile:
+        !isFileTabUnavailable(activeFileTab) &&
+        Boolean(activeFileId && workspace.dirtyFileIds.has(activeFileId)),
       onSaveActiveFile: workspace.handleSaveGuarded,
       initialExpandedIds: workspace.fileExplorerExpandedIds,
       initialFocusedId: workspace.fileExplorerFocusedId,

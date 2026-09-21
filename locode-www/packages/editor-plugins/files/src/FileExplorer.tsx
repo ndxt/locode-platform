@@ -68,6 +68,8 @@ export type FileExplorerTreeLoadState = 'loading' | 'ready' | 'error';
  */
 export interface FileExplorerOpenNodeInfo {
   fileId: string;
+  fileName?: string | undefined;
+  filePath?: string | undefined;
   fileType?: FileType | undefined;
   docType?: string | undefined;
   remoteId?: string | undefined;
@@ -75,12 +77,16 @@ export interface FileExplorerOpenNodeInfo {
 
 function toOpenNodeInfo(node: {
   id: string;
+  name: string;
+  path: string;
   fileType?: FileType | undefined;
   docType?: string | undefined;
 }): FileExplorerOpenNodeInfo {
   const remoteId = (node as { remoteId?: unknown }).remoteId;
   return {
     fileId: node.id,
+    fileName: node.name,
+    filePath: node.path,
     ...(node.fileType ? { fileType: node.fileType } : {}),
     ...(node.docType ? { docType: node.docType } : {}),
     ...(typeof remoteId === 'string' && remoteId ? { remoteId } : {}),
@@ -1435,7 +1441,6 @@ function TreeNodeItem({
       onOpenFile(node.id, toOpenNodeInfo(node));
       return;
     }
-    if (!readOnly && !isRenaming && !isRecycleNode(node)) onStartRename(node.id);
   };
 
   const commitOrCancel = () => {

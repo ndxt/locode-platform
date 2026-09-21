@@ -5,7 +5,7 @@ import { Button } from 'antd';
 import { useExecutionStore } from '../store/executionStore';
 import { usePageDebugStore } from '../store/pageDebugStore';
 
-import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Trash2, Loader2, RotateCw, CircleAlert } from 'lucide-react';
 import {
   type CanvasRendererContribution,
   type CanvasRendererMatchContext,
@@ -31,6 +31,7 @@ import {
 } from '@shenbi/editor-plugin-api';
 import {
   isFileTabState,
+  isFileTabUnavailable,
   isPageSchemaFileType,
   isWorkbenchTabState,
   type FileContent,
@@ -1307,6 +1308,7 @@ export function AppShell({
     () => (isFileTabState(activeEditorTab) ? activeEditorTab : undefined),
     [activeEditorTab],
   );
+  const fileUnavailable = isFileTabUnavailable(activeFileTab);
   React.useEffect(() => {
     if (activeFileTab) {
       lastActiveFileTabIdRef.current = activeFileTab.fileId;
@@ -1321,10 +1323,11 @@ export function AppShell({
   );
   const resolvedPageDebugActive = pageDebugActive ?? internalPageDebugActive;
   const resolvedPageDebugRunEpoch = pageDebugRunEpoch ?? internalPageDebugRunEpoch;
-  const isPageSurfaceActive = isPageSchemaFileType(activeFileTab?.fileType);
-  const isRuntimePreviewableActive = isRuntimePreviewableFileType(activeFileTab?.fileType);
+  const isPageSurfaceActive = !fileUnavailable && isPageSchemaFileType(activeFileTab?.fileType);
+  const isRuntimePreviewableActive =
+    !fileUnavailable && isRuntimePreviewableFileType(activeFileTab?.fileType);
   const pageDebugLockActive = isPageSurfaceActive && resolvedPageDebugActive;
-  const effectiveCanvasReadOnly = canvasReadOnly || pageDebugLockActive;
+  const effectiveCanvasReadOnly = canvasReadOnly || pageDebugLockActive || fileUnavailable;
   const canOpenComponentQuickInsert = Boolean(
     isPageSurfaceActive &&
     !effectiveCanvasReadOnly &&
@@ -1573,7 +1576,7 @@ export function AppShell({
     showInspector,
   ]);
   const activeDiagnosticFile = React.useMemo<EditorDiagnosticFileContext | undefined>(() => {
-    if (!activeFileTab?.fileId) {
+    if (!activeFileTab?.fileId || fileUnavailable) {
       return undefined;
     }
     return {
@@ -1587,6 +1590,7 @@ export function AppShell({
     activeFileTab?.fileName,
     activeFileTab?.filePath,
     activeFileTab?.fileType,
+    fileUnavailable,
   ]);
   const inspectorActiveFile = React.useMemo<InspectorTabRenderContext['file']>(() => {
     if (activeDiagnosticFile) {
@@ -1601,6 +1605,7 @@ export function AppShell({
     return undefined;
   }, [activeDiagnosticFile, isTabWorkspace, schemaName]);
   const canvasRendererMatchContext = React.useMemo<CanvasRendererMatchContext | null>(() => {
+    if (fileUnavailable) return null;
     if (activeFileTab?.fileType) {
       const matchContent = isPageSchemaFileType(activeFileTab.fileType)
         ? undefined
@@ -1626,6 +1631,7 @@ export function AppShell({
     return null;
   }, [
     activeFileTab,
+    fileUnavailable,
     activeFileTab?.fileId,
     activeFileTab?.fileName,
     activeFileTab?.filePath,
@@ -1662,12 +1668,13 @@ export function AppShell({
     ? (problemCountByFileId[activeFileTab.fileId] ?? 0)
     : 0;
   const activeCanvasRenderer = React.useMemo(() => {
-    if (isTabWorkspace && !activeEditorTab) {
+    if (fileUnavailable || (isTabWorkspace && !activeEditorTab)) {
       return undefined;
     }
     return resolveCanvasRenderer(pluginContributes.canvasRenderers, canvasRendererMatchContext);
   }, [
     activeEditorTab,
+    fileUnavailable,
     activeFileTab,
     canvasRendererMatchContext,
     isTabWorkspace,
@@ -1865,9 +1872,10 @@ export function AppShell({
   ]);
   const canToggleFileContextPanel = Boolean(activeEditorTab) && fileContextTabs.length > 0;
   const canUseDesignerPanels = isDesignerWorkbenchMode;
-  const effectiveCanToggleFileContextPanel = canUseDesignerPanels && canToggleFileContextPanel;
+  const effectiveCanToggleFileContextPanel =
+    canUseDesignerPanels && canToggleFileContextPanel && !fileUnavailable;
   const effectiveShowFileContextPanel = effectiveCanToggleFileContextPanel && showFileContextPanel;
-  const effectiveShowInspector = canUseDesignerPanels && showInspector;
+  const effectiveShowInspector = canUseDesignerPanels && showInspector && !fileUnavailable;
   const effectiveShowConsole = canUseDesignerPanels && showConsole;
   const isAdminWorkbenchMode = activeWorkbenchModeId === 'admin';
   const registeredAuxiliaryPanels = React.useMemo(
@@ -4051,7 +4059,7 @@ export function AppShell({
     let disposed = false;
     void (async () => {
       for (const tab of tabs) {
-        if (!isFileTabState(tab)) {
+        if (!isFileTabState(tab) || isFileTabUnavailable(tab)) {
           continue;
         }
         const file: EditorDiagnosticFileContext = {
@@ -4182,6 +4190,7 @@ export function AppShell({
   }, [activeTabId]);
 
   const handleGlobalRun = useCallback(() => {
+    if (fileUnavailable) return;
     if (activeFileTab?.fileType === 'api') {
       requestOpenTestPanel();
       if (!showConsole) {
@@ -4205,6 +4214,7 @@ export function AppShell({
   }, [
     activeFileTab?.fileType,
     activeFileTab?.fileId,
+    fileUnavailable,
     clearPageDebugTrace,
     requestOpenTestPanel,
     resolvedPageDebugActive,
@@ -4659,7 +4669,9 @@ export function AppShell({
               onExportImage={handleExportActiveCanvasImage}
               canExportImage={canExportActiveCanvasImage && Boolean(canvasRuntime?.exportImage)}
               canOpenRuntimePage={Boolean(
-                isRuntimePreviewableFileType(activeFileTab?.fileType) && onOpenRuntimePage,
+                !fileUnavailable &&
+                isRuntimePreviewableFileType(activeFileTab?.fileType) &&
+                onOpenRuntimePage,
               )}
               showRuntimePageButton={
                 showRuntimePageButton && isRuntimePreviewableFileType(activeFileTab?.fileType)
@@ -4751,7 +4763,42 @@ export function AppShell({
             ) : null}
             {/* Editor/Canvas Area Container */}
             <div className="flex-1 min-h-0 min-w-[320px] flex flex-col overflow-hidden relative bg-bg-canvas">
-              {!hasOpenEditorTab && isTabWorkspace ? (
+              {fileUnavailable && activeFileTab ? (
+                <div
+                  className="flex flex-1 min-h-0 flex-col items-center justify-center gap-3 p-6 text-text-secondary"
+                  role="status"
+                  aria-live="polite"
+                  aria-busy={activeFileTab.loadState === 'loading'}
+                  data-testid="file-load-state"
+                >
+                  {activeFileTab.loadState === 'loading' ? (
+                    <Loader2 size={22} className="animate-spin text-primary" />
+                  ) : (
+                    <CircleAlert size={22} />
+                  )}
+                  <span className="max-w-full truncate text-sm">{activeFileTab.fileName}</span>
+                  <span className="max-w-full break-words text-xs">
+                    {activeFileTab.loadState === 'loading'
+                      ? '正在加载文件…'
+                      : activeFileTab.loadError || '文件加载失败'}
+                  </span>
+                  {activeFileTab.loadState === 'error' ? (
+                    <Button
+                      size="small"
+                      icon={<RotateCw size={14} />}
+                      onClick={() => {
+                        void Promise.resolve(
+                          resolvedPluginContext.commands?.execute('tab.open', {
+                            fileId: activeFileTab.fileId,
+                          }),
+                        ).catch(() => undefined);
+                      }}
+                    >
+                      重试
+                    </Button>
+                  ) : null}
+                </div>
+              ) : !hasOpenEditorTab && isTabWorkspace ? (
                 <EmptyWorkspaceState />
               ) : activeWorkbenchView ? (
                 <div className="flex-1 min-h-0 overflow-hidden">

@@ -564,6 +564,40 @@ describe('AppShell', () => {
     await i18n.changeLanguage('zh-CN');
   });
 
+  it.each([createPageTab, createApiTab, createDbTab, createReactPageTab])(
+    'shows a loading target instead of mounting its document, then offers retry on failure',
+    async (createTab) => {
+      const tab = createTab();
+      const execute = vi.fn(async () => undefined);
+      const { rerender } = render(
+        <AppShell
+          workspaceId={`file-loading-${tab.fileType}`}
+          tabs={[{ ...tab, loadState: 'loading' }]}
+          activeTabId={tab.fileId}
+          pluginContext={{ commands: { execute } } as never}
+        >
+          <div>Previous file canvas</div>
+        </AppShell>,
+      );
+      const loading = await screen.findByTestId('file-load-state');
+      expect(loading).toHaveAttribute('aria-busy', 'true');
+      expect(within(loading).getByText(tab.fileName)).toBeInTheDocument();
+      expect(screen.queryByText('Previous file canvas')).not.toBeInTheDocument();
+      expect(screen.queryByText('No editor available for this file type')).not.toBeInTheDocument();
+      rerender(
+        <AppShell
+          workspaceId={`file-loading-${tab.fileType}`}
+          tabs={[{ ...tab, loadState: 'error', loadError: '网络不可用' }]}
+          activeTabId={tab.fileId}
+          pluginContext={{ commands: { execute } } as never}
+        />,
+      );
+      expect(await screen.findByText('网络不可用')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '重试' }));
+      expect(execute).toHaveBeenCalledWith('tab.open', { fileId: tab.fileId });
+    },
+  );
+
   it('内部 reveal 命令会在主页与 Dialog 范围间切换并选中 schema 节点', async () => {
     const onCanvasSelectNode = vi.fn();
     const onBreadcrumbSelect = vi.fn();

@@ -6,6 +6,7 @@ import {
   hasSchemaContent,
   importPageApiProjectZip,
   isPageSchemaFileType,
+  isFileTabUnavailable,
   previewImportPageApiProjectZip,
   type DeleteNodesResult,
   type EditorEventMap,
@@ -330,6 +331,8 @@ export interface WorkspaceHostMessages {
  */
 export interface WorkspaceTreeNodeOpenInfo {
   fileId: string;
+  fileName?: string | undefined;
+  filePath?: string | undefined;
   fileType?: string | undefined;
   docType?: string | undefined;
   remoteId?: string | undefined;
@@ -479,7 +482,11 @@ export interface WorkspaceHostState {
   handleMoveTab: (fromIndex: number, toIndex: number) => void;
   handlePinTab: (fileId: string) => void;
   handleRevealNodeInExplorer: (nodeId: string) => void;
-  handleOpenFileFromTree: (fileId: string, node?: WorkspaceTreeNodeOpenInfo) => void;
+  handleOpenFileFromTree: (
+    fileId: string,
+    node?: WorkspaceTreeNodeOpenInfo,
+    options?: { activate?: boolean },
+  ) => Promise<unknown>;
   handleCreateFile: (
     parentId: string | null,
     name: string,
@@ -1142,9 +1149,12 @@ export function useWorkspaceHost({
       shellSnapshot.currentFileId === activeShellTab.fileId
     );
   }, [activeDocument, activeShellTab, appMode, shellSnapshot.currentFileId]);
-  const shellGenerationLock = appMode === 'shell' && Boolean(activeShellTab?.isGenerating);
-  const shellGenerationReason =
-    activeShellTab?.readOnlyReason ?? messages.generationLockReasonFallback;
+  const shellGenerationLock =
+    appMode === 'shell' &&
+    (Boolean(activeShellTab?.isGenerating) || isFileTabUnavailable(activeShellTab));
+  const shellGenerationReason = isFileTabUnavailable(activeShellTab)
+    ? '文件内容尚未加载完成，请加载成功后操作。'
+    : (activeShellTab?.readOnlyReason ?? messages.generationLockReasonFallback);
 
   useEffect(() => {
     if (
@@ -1462,7 +1472,13 @@ export function useWorkspaceHost({
       },
     };
   }, [
-    activeProjectId, fileEditor.commands, fsTree, refreshFsTree, setFsTreeSnapshot, vfs, vfsInitialized,
+    activeProjectId,
+    fileEditor.commands,
+    fsTree,
+    refreshFsTree,
+    setFsTreeSnapshot,
+    vfs,
+    vfsInitialized,
   ]);
 
   const handleActivateTab = useCallback(
@@ -1603,31 +1619,43 @@ export function useWorkspaceHost({
   );
 
   const handleOpenFileFromTree = useCallback(
-    (fileId: string, node?: WorkspaceTreeNodeOpenInfo) => {
+    (fileId: string, node?: WorkspaceTreeNodeOpenInfo, options?: { activate?: boolean }) => {
       const isTableDesignNode =
         node?.fileType === 'db' && (node.docType === undefined || node.docType === 'tableDesign');
-      if (isTableDesignNode && hasHostCommand('locode.database.openTableDesignNode')) {
-        // Route db nodes to the resource-bound ER canvas instead of opening the
-        // raw synced tableDesign JSON (which renders as an empty canvas).
-        void resolveDbDocumentId(fileId, node?.remoteId)
-          .then((docId) => {
-            if (!docId) {
-              throw new Error('missing tableDesign docId');
-            }
-            return executeHostCommand('locode.database.openTableDesignNode', {
-              docId,
-              fileId,
-              openTab: true,
-            });
-          })
-          .catch(() => {
-            void fileEditor.commands.execute('tab.open', { fileId });
-          });
-        return;
-      }
-      void fileEditor.commands.execute('tab.open', { fileId });
+      return fileEditor.commands
+        .execute('tab.open', {
+          fileId,
+          ...(options?.activate !== undefined ? { activate: options.activate } : {}),
+          ...(node?.fileName ? { fileName: node.fileName } : {}),
+          ...(node?.filePath ? { filePath: node.filePath } : {}),
+          ...(node?.fileType ? { fileType: node.fileType } : {}),
+          ...(isTableDesignNode && hasHostCommand('locode.database.openTableDesignNode')
+            ? {
+                // Resolve without activating: core owns the loading tab and last-click ordering.
+                resolveFile: async () => {
+                  const docId = await resolveDbDocumentId(fileId, node?.remoteId);
+                  const result = await executeHostCommand('locode.database.openTableDesignNode', {
+                    docId,
+                    fileId,
+                    openTab: false,
+                  });
+                  if (!isRecord(result) || typeof result.fileId !== 'string') {
+                    throw new Error('设计文档内容为空或格式不受支持，无法打开。');
+                  }
+                  return {
+                    fileId: result.fileId,
+                    ...(isRecord(result.document) ? { content: result.document } : {}),
+                  };
+                },
+              }
+            : {}),
+        })
+        .catch((error: unknown) => {
+          // A reserved tab presents its own retryable error state.
+          if (!tabManager.getTab(fileId)) notificationsRef.current.error(getErrorMessage(error));
+        });
     },
-    [fileEditor.commands, hasHostCommand, executeHostCommand, resolveDbDocumentId],
+    [fileEditor.commands, hasHostCommand, executeHostCommand, resolveDbDocumentId, tabManager],
   );
 
   const handleCreateFile = useCallback(

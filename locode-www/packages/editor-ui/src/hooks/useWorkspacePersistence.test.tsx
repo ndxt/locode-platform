@@ -22,6 +22,99 @@ const createSessionsMock = () => {
 };
 
 describe('useWorkspacePersistence', () => {
+  it('刷新时通过后台打开路径重新加载未完成标签，不保存或恢复占位正文', async () => {
+    const tab = {
+      kind: 'file' as const,
+      fileId: 'design',
+      fileName: '设计文档',
+      filePath: '/design.db.json',
+      fileType: 'db' as const,
+      isDirty: false,
+      loadState: 'loading' as const,
+    };
+    const node = {
+      id: 'design',
+      type: 'file' as const,
+      name: '设计文档',
+      path: '/design.db.json',
+      fileType: 'db' as const,
+      parentId: null,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const stored = {
+      tabs: { tabs: [{ ...tab, loadState: undefined }], activeTabId: 'design' },
+      pendingFileIds: ['design'],
+      expandedIds: [],
+    };
+    const sessions = createSessionsMock();
+    const restoreSnapshot = vi.fn();
+    const openPendingFile = vi.fn(async () => undefined);
+    const readFile = vi.fn();
+    const setJSON = vi
+      .fn<(_namespace: string, _key: string, _value: unknown) => Promise<void>>()
+      .mockResolvedValue(undefined);
+    const options = {
+      appMode: 'shell' as const,
+      activeProjectId: 'p',
+      activeScenario: 'a',
+      setActiveScenario: vi.fn(),
+      renderMode: 'direct',
+      setRenderMode: vi.fn(),
+      scenarioValues: ['a'],
+      renderModeValues: ['direct'],
+      fileEditor: { commands: { execute: vi.fn(async () => undefined) } },
+      fileExplorerExpandedIds: [],
+      setFileExplorerExpandedIds: vi.fn(),
+      setFileExplorerFocusedId: vi.fn(),
+      tabManager: { restoreSnapshot },
+      tabSnapshot: { tabs: [tab], activeTabId: 'design' },
+      vfs: { listTree: vi.fn(async () => [node]), readFile },
+      vfsInitialized: true,
+      vfsInitializationFailed: false,
+      workspacePersistence: {
+        getJSON: vi.fn(async <T,>(_ns: string, key: string) =>
+          key === 'tabs' ? (stored as T) : null,
+        ),
+        setJSON,
+      },
+      persistenceKeys: {
+        namespace: 'test',
+        activeScenarioKey: 'scenario',
+        renderModeKey: 'mode',
+        shellSessionKey: 'tabs',
+      },
+      createEmptySchema: () => ({ id: 'empty', body: [] }),
+      sessions,
+      openPendingFile,
+    };
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: {},
+    });
+    renderHook(() => useWorkspacePersistence(options));
+    await waitFor(() => expect(openPendingFile).toHaveBeenCalledWith(node));
+    expect(restoreSnapshot).toHaveBeenCalledWith({
+      tabs: [expect.objectContaining({ fileId: 'design', loadState: 'loading' })],
+      activeTabId: 'design',
+    });
+    expect(readFile).not.toHaveBeenCalled();
+    expect(sessions.ensureSession).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(setJSON).toHaveBeenCalledWith(
+        'test',
+        'tabs',
+        expect.objectContaining({ pendingFileIds: ['design'] }),
+      ),
+    );
+    const saved = setJSON.mock.calls.find((call) => call[1] === 'tabs')?.[2] as typeof stored & {
+      dirtyContents?: unknown;
+    };
+    expect(saved.tabs.tabs[0]?.loadState).toBeUndefined();
+    expect(saved.dirtyContents).toBeUndefined();
+  });
+
   it('会恢复场景和 render mode，并继续持久化后续变更', async () => {
     const setJSON = vi.fn(async () => undefined);
     const workspacePersistence = {

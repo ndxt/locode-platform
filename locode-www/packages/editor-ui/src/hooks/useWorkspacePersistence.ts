@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
   DocumentSessionManager,
+  FSNodeMetadata,
   TabManagerSnapshot,
   VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
-import { isPageSchemaFileType, type FileContent } from '@shenbi/editor-core';
+import { isFileTabUnavailable, isPageSchemaFileType, type FileContent } from '@shenbi/editor-core';
 import type { PageSchema } from '@shenbi/schema';
 
 export interface WorkspacePersistenceService {
@@ -16,6 +17,8 @@ export interface PersistedWorkspaceShellSession {
   tabs: TabManagerSnapshot;
   /** Dirty tab contents for crash recovery. Keyed by fileId. */
   dirtyContents?: Record<string, FileContent> | undefined;
+  /** Descriptors awaiting a fresh open; no placeholder content is persisted. */
+  pendingFileIds?: string[] | undefined;
   expandedIds: string[];
   focusedId?: string | undefined;
 }
@@ -62,6 +65,8 @@ export interface UseWorkspacePersistenceOptions<
   shellSessionPersistenceEnabled?: boolean | undefined;
   /** Filters persisted tabs during shell-session hydration without restricting runtime tab opens. */
   shouldRestoreShellTab?: ((tab: TabManagerSnapshot['tabs'][number]) => boolean) | undefined;
+  /** Reopen pending descriptors through the host's resource resolver without taking focus. */
+  openPendingFile?: ((node: FSNodeMetadata) => Promise<unknown>) | undefined;
 }
 
 export function useWorkspacePersistence<TScenario extends string, TRenderMode extends string>({
@@ -89,6 +94,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
   sessions,
   shellSessionPersistenceEnabled = true,
   shouldRestoreShellTab,
+  openPendingFile,
 }: UseWorkspacePersistenceOptions<TScenario, TRenderMode>) {
   const [scenarioPersistenceHydrated, setScenarioPersistenceHydrated] = useState(false);
   const [renderModeHydrated, setRenderModeHydrated] = useState(false);
@@ -96,6 +102,8 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
   const setFileExplorerExpandedIdsRef = useRef(setFileExplorerExpandedIds);
   const setFileExplorerFocusedIdRef = useRef(setFileExplorerFocusedId);
   const shouldRestoreShellTabRef = useRef(shouldRestoreShellTab);
+  const openPendingFileRef = useRef(openPendingFile);
+  openPendingFileRef.current = openPendingFile;
   setFileExplorerExpandedIdsRef.current = setFileExplorerExpandedIds;
   setFileExplorerFocusedIdRef.current = setFileExplorerFocusedId;
   shouldRestoreShellTabRef.current = shouldRestoreShellTab;
@@ -242,6 +250,8 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
 
         const nodeMap = new Map(nodes.map((node) => [node.id, node]));
         const restoredTabs: TabManagerSnapshot['tabs'] = [];
+        const pendingFileIds = new Set(storedSession.pendingFileIds ?? []);
+        const pendingNodes: FSNodeMetadata[] = [];
 
         for (const persistedTab of storedSession.tabs.tabs) {
           if (shouldRestoreTab?.(persistedTab) === false) {
@@ -264,6 +274,23 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
             continue;
           }
 
+          if (pendingFileIds.has(persistedTab.fileId) || isFileTabUnavailable(persistedTab)) {
+            restoredTabs.push({
+              ...persistedTab,
+              kind: 'file',
+              fileName: liveNode.name,
+              filePath: liveNode.path,
+              isDirty: false,
+              isGenerating: false,
+              loadState: 'loading',
+              loadError: undefined,
+              readOnlyReason: undefined,
+              generationUpdatedAt: undefined,
+            });
+            pendingNodes.push(liveNode);
+            continue;
+          }
+
           let schema: FileContent | undefined =
             storedSession.dirtyContents?.[persistedTab.fileId] ??
             (persistedTab as unknown as { schema?: FileContent }).schema;
@@ -277,6 +304,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
           }
 
           // Seed DocumentSessionManager with the loaded content
+          if (cancelled) return;
           sessions.ensureSession({
             fileId: persistedTab.fileId,
             fileType: persistedTab.fileType,
@@ -292,6 +320,8 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
             fileType: (liveNode.fileType ?? persistedTab.fileType) as typeof persistedTab.fileType,
             isDirty: persistedTab.fileType === 'api' ? false : persistedTab.isDirty,
             isGenerating: false,
+            loadState: 'ready',
+            loadError: undefined,
             readOnlyReason: undefined,
             generationUpdatedAt: undefined,
           });
@@ -303,6 +333,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
             ? storedSession.tabs.activeTabId
             : restoredTabs[0]?.fileId;
 
+        if (cancelled) return;
         tabManager.restoreSnapshot({
           tabs: restoredTabs,
           activeTabId,
@@ -355,6 +386,14 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
                 isDirty: false,
               },
         });
+        if (cancelled) return;
+        for (const node of pendingNodes) {
+          const opening = openPendingFileRef.current
+            ? openPendingFileRef.current(node)
+            : fileEditor.commands.execute('tab.open', { fileId: node.id, activate: false });
+          // Each tab owns its loading/error feedback; another failure must not block it.
+          void opening.catch(() => undefined);
+        }
       })
       .catch(() => undefined)
       .finally(() => {
@@ -407,6 +446,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
               tabs: tabSnapshot.tabs.map((tab) => ({
                 ...tab,
                 isGenerating: false,
+                ...(tab.kind === 'file' ? { loadState: undefined, loadError: undefined } : {}),
                 readOnlyReason: undefined,
                 generationUpdatedAt: undefined,
               })),
@@ -423,6 +463,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
               },
               undefined,
             ),
+            pendingFileIds: tabSnapshot.tabs.filter(isFileTabUnavailable).map((tab) => tab.fileId),
             expandedIds: fileExplorerExpandedIds,
             ...(fileExplorerFocusedId ? { focusedId: fileExplorerFocusedId } : {}),
           },

@@ -995,6 +995,26 @@ describe('FileExplorer', () => {
     expectSelected('file-1');
   });
 
+  it('双击文件和目录不改名，右键重命名和 F2 继续可用', async () => {
+    const { onRenameNode } = renderExplorer({
+      tree: multiSelectTree,
+      initialExpandedIds: ['dir-1'],
+    });
+    fireEvent.doubleClick(await screen.findByText('home'));
+    fireEvent.doubleClick(getNodeRow('dir-1'));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    fireEvent.contextMenu(getNodeRow('file-1'));
+    fireEvent.click(await screen.findByText('重命名'));
+    const input = await screen.findByRole('textbox');
+    fireEvent.change(input, { target: { value: 'renamed' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(onRenameNode).toHaveBeenCalledWith('file-1', 'renamed');
+    const tree = getNodeRow('file-1').closest('[tabindex="0"]')!;
+    fireEvent.click(getNodeRow('file-1'));
+    fireEvent.keyDown(tree, { key: 'F2' });
+    expect(await screen.findByRole('textbox')).toBeInTheDocument();
+  });
+
   it('doubleClick 打开模式下双击文件才打开', async () => {
     const { onOpenFile } = renderExplorer({
       tree: multiSelectTree,

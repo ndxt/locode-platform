@@ -169,7 +169,7 @@ export function ResourcePublicationToolbar({
                   : '查看正式版'
             }
             className={publicationIconButtonClass}
-            disabled={unknown || !target?.status?.hasPublishedVersion}
+            disabled={busy || unknown || !target?.status?.hasPublishedVersion}
             onClick={onViewPublished}
           >
             <ExternalLink size={15} aria-hidden="true" />

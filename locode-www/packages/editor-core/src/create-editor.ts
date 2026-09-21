@@ -22,6 +22,7 @@ import type {
 import {
   createWorkbenchTabId,
   isFileTabState,
+  isFileTabUnavailable,
   isWorkbenchTabState,
   TabManager,
   type TabState,
@@ -49,6 +50,8 @@ export interface CreateEditorOptions {
   vfs?: VirtualFileSystemAdapter;
   tabManager?: TabManager;
   projectId?: string;
+  /** UI hosts may yield a paint before hydrating a newly opened file. */
+  beforeFileLoad?: (() => Promise<void>) | undefined;
 }
 
 export interface EditorInstance {
@@ -1709,8 +1712,19 @@ function registerTabCommands(
   sessions: DocumentSessionManager,
   vfs?: VirtualFileSystemAdapter,
   projectId?: string,
-): void {
+  beforeFileLoad?: () => Promise<void>,
+): () => void {
+  let disposed = false;
+  let activationVersion = 0;
+  const loads = new Map<
+    string,
+    { promise: Promise<unknown>; version: number; activate: boolean; preview: boolean }
+  >();
+  const resolvers = new Map<string, () => Promise<{ fileId: string; content?: FileContent }>>();
   const releaseClosedFile = (fileId: string): void => {
+    loads.delete(fileId);
+    resolvers.delete(fileId);
+    tabManager.clearHistorySnapshot(fileId);
     sessions.removeSession(fileId);
     eventBus.emit('tab:closed', { fileId });
   };
@@ -1749,6 +1763,22 @@ function registerTabCommands(
   };
 
   const restoreEditorForTab = async (tab: TabState): Promise<void> => {
+    if (isFileTabUnavailable(tab)) {
+      const previousFileId = state.getCurrentFileId();
+      const snapshot: EditorStateSnapshot = {
+        schema: createEmptySchema(),
+        currentFileId: tab.fileId,
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      };
+      state.restoreSnapshot(snapshot);
+      history.clear(snapshot);
+      if (previousFileId !== tab.fileId)
+        eventBus.emit('file:currentChanged', { fileId: tab.fileId });
+      eventBus.emit('schema:changed', { schema: snapshot.schema });
+      return;
+    }
     if (isWorkbenchTabState(tab)) {
       await restoreEmptyEditor();
       return;
@@ -1807,7 +1837,11 @@ function registerTabCommands(
   };
 
   const syncEditorStateToTab = (tab: TabState, currentState: EditorState): void => {
-    if (!isFileTabState(tab)) {
+    if (
+      !isFileTabState(tab) ||
+      isFileTabUnavailable(tab) ||
+      currentState.getCurrentFileId() !== tab.fileId
+    ) {
       return;
     }
     const snapshot = currentState.getSnapshot();
@@ -1858,6 +1892,7 @@ function registerTabCommands(
     async execute(currentState, args) {
       const { viewId, label, activate, preview, instanceId, params } =
         extractWorkbenchOpenArgs(args);
+      if (activate) activationVersion += 1;
       const tabId = createWorkbenchTabId(viewId, instanceId);
       const existingTab = tabManager.getTab(tabId);
 
@@ -1903,71 +1938,163 @@ function registerTabCommands(
     label: 'Open Tab',
     recordHistory: false,
     async execute(currentState, args) {
-      const { fileId, activate, preview, replacePreviewFileId } = extractTabOpenArgs(args);
-      const existingTab = tabManager.getTab(fileId);
-
-      if (existingTab) {
-        if (preview === false) {
-          tabManager.pinTab(fileId);
-        }
-        if (activate) {
-          const currentTab = tabManager.getActiveTab();
-          if (currentTab && currentTab.fileId !== fileId) {
-            syncEditorStateToTab(currentTab, currentState);
-          }
-          await restoreEditorForTab(existingTab);
-          tabManager.activateTab(fileId);
-          eventBus.emit('tab:activated', { fileId });
-        }
-        return;
-      }
-
-      if (!vfs || !projectId) {
-        throw new Error('VFS not configured, cannot open tab');
-      }
-      const content = await vfs.readFile(projectId, fileId);
-
-      const node = await vfs.getNode(projectId, fileId);
-      if (!node) {
-        throw new Error(`File node not found: ${fileId}`);
-      }
-      const fileType = node.fileType ?? 'page';
-      validateFileContent(fileType, content);
-      const session = sessions.ensureSession({
-        fileId,
-        fileType,
-        content,
-      });
-
-      if (activate) {
+      const {
+        fileId: requestedId,
+        activate,
+        preview,
+        replacePreviewFileId,
+      } = extractTabOpenArgs(args);
+      const version = activate ? ++activationVersion : activationVersion;
+      const existingTab =
+        tabManager.getTab(requestedId) ??
+        tabManager
+          .getTabs()
+          .find((tab) => isFileTabState(tab) && tab.openedFromFileId === requestedId);
+      const fileId = existingTab?.fileId ?? requestedId;
+      const activateTarget = async (tab: TabState) => {
         const currentTab = tabManager.getActiveTab();
-        if (currentTab) {
+        if (currentTab && currentTab.fileId !== tab.fileId)
           syncEditorStateToTab(currentTab, currentState);
+        // Publish the target identity before restoring its document.
+        tabManager.activateTab(tab.fileId);
+        await restoreEditorForTab(tab);
+        eventBus.emit('tab:activated', { fileId: tab.fileId });
+      };
+      if (existingTab) {
+        if (!preview) tabManager.pinTab(fileId);
+        if (activate) await activateTarget(existingTab);
+        if (
+          isWorkbenchTabState(existingTab) ||
+          (!isFileTabUnavailable(existingTab) && sessions.getSession(fileId))
+        )
+          return;
+      }
+      const pendingLoad = loads.get(fileId);
+      if (pendingLoad) {
+        if (activate) {
+          pendingLoad.version = version;
+          pendingLoad.activate = true;
         }
+        if (!preview) pendingLoad.preview = false;
+        return pendingLoad.promise;
       }
+      if (!vfs || !projectId) throw new Error('VFS not configured, cannot open tab');
 
-      const openResult = tabManager.openTab(
-        fileId,
-        {
-          filePath: node.path,
-          fileType,
-          fileName: node.name,
-          isDirty: session.dirty,
-        },
-        {
-          activate,
-          preview: session.dirty ? false : preview,
-          ...(replacePreviewFileId ? { replacePreviewFileId } : {}),
-        },
-      );
-      if (openResult.replacedFileId) {
-        releaseClosedFile(openResult.replacedFileId);
+      const input = isRecord(args) ? args : {};
+      if (typeof input.resolveFile === 'function') {
+        resolvers.set(
+          fileId,
+          input.resolveFile as () => Promise<{ fileId: string; content?: FileContent }>,
+        );
       }
-      eventBus.emit('tab:opened', { fileId });
-      if (activate) {
-        await restoreEditorForTab(tabManager.getTab(fileId)!);
-        eventBus.emit('tab:activated', { fileId });
-      }
+      const load = { promise: Promise.resolve<unknown>(undefined), version, activate, preview };
+      loads.set(fileId, load);
+      const alive = () => !disposed && loads.get(fileId) === load;
+      load.promise = (async () => {
+        try {
+          const node = existingTab
+            ? {
+                name: existingTab.fileName,
+                path: isFileTabState(existingTab) ? existingTab.filePath : fileId,
+                fileType: isFileTabState(existingTab) ? existingTab.fileType : ('page' as FileType),
+              }
+            : typeof input.fileName === 'string' &&
+                typeof input.filePath === 'string' &&
+                typeof input.fileType === 'string'
+              ? { name: input.fileName, path: input.filePath, fileType: input.fileType as FileType }
+              : await vfs.getNode(projectId, fileId);
+          if (!alive() || (!existingTab && load.activate && load.version !== activationVersion))
+            return;
+          const shouldActivate = load.activate && load.version === activationVersion;
+          if (!node) throw new Error(`File node not found: ${fileId}`);
+          if (shouldActivate && !existingTab) {
+            const currentTab = tabManager.getActiveTab();
+            if (currentTab) syncEditorStateToTab(currentTab, currentState);
+          }
+          const result = tabManager.openTab(
+            fileId,
+            {
+              fileName: node.name,
+              filePath: node.path,
+              fileType: node.fileType ?? 'page',
+              isDirty: false,
+              loadState: 'loading',
+            },
+            {
+              activate: shouldActivate,
+              preview: load.preview,
+              ...(replacePreviewFileId ? { replacePreviewFileId } : {}),
+            },
+          );
+          if (result.replacedFileId) releaseClosedFile(result.replacedFileId);
+          tabManager.updateTab(fileId, { loadState: 'loading', loadError: undefined });
+          if (result.opened) eventBus.emit('tab:opened', { fileId });
+          if (tabManager.getActiveTabId() === fileId)
+            await restoreEditorForTab(tabManager.getTab(fileId)!);
+          if (shouldActivate && result.opened) eventBus.emit('tab:activated', { fileId });
+          await beforeFileLoad?.();
+          if (!alive()) return;
+          const resolved: { fileId: string; content?: FileContent } = await (resolvers.get(
+            fileId,
+          )?.() ?? Promise.resolve({ fileId }));
+          const targetId = resolved.fileId;
+          if (!alive()) return;
+          const existingSession = sessions.getSession(targetId);
+          const content =
+            existingSession?.workingContent ??
+            resolved.content ??
+            (await vfs.readFile(projectId, targetId));
+          if (!alive()) return;
+          const targetNode = await vfs.getNode(projectId, targetId);
+          if (!alive()) return;
+          if (!targetNode) throw new Error(`File node not found: ${targetId}`);
+          const fileType = targetNode.fileType ?? 'page';
+          validateFileContent(fileType, content);
+          const session =
+            existingSession ?? sessions.ensureSession({ fileId: targetId, fileType, content });
+          const readyTab = {
+            ...tabManager.getTab(fileId)!,
+            kind: 'file' as const,
+            fileId: targetId,
+            fileName: targetNode.name,
+            filePath: targetNode.path,
+            fileType,
+            isDirty: session.dirty,
+            loadState: 'ready' as const,
+            loadError: undefined,
+          };
+          if (targetId !== fileId) {
+            // A resolved resource supersedes any older direct load for that resource.
+            loads.delete(targetId);
+            tabManager.resolveLoadingTab(fileId, { ...readyTab, openedFromFileId: fileId });
+            releaseClosedFile(fileId);
+            eventBus.emit('tab:opened', { fileId: targetId });
+          } else {
+            tabManager.updateTab(fileId, {
+              fileName: readyTab.fileName,
+              filePath: readyTab.filePath,
+              fileType,
+              isDirty: session.dirty,
+              loadState: 'ready',
+              loadError: undefined,
+            });
+          }
+          // An earlier request can complete in the background, but never reactivate itself.
+          if (tabManager.getActiveTabId() === targetId) {
+            await restoreEditorForTab(tabManager.getTab(targetId)!);
+          }
+        } catch (error) {
+          if (!alive()) return;
+          tabManager.updateTab(fileId, {
+            loadState: 'error',
+            loadError: error instanceof Error ? error.message : String(error),
+          });
+          throw error;
+        } finally {
+          if (loads.get(fileId) === load) loads.delete(fileId);
+        }
+      })();
+      return load.promise;
     },
   });
 
@@ -1988,8 +2115,11 @@ function registerTabCommands(
         readOnlyReason,
         generationUpdatedAt,
       } = extractStreamingDocumentOpenArgs(args);
+      if (activate) activationVersion += 1;
       const existingTab = tabManager.getTab(fileId);
       const existingSession = sessions.getSession(fileId);
+
+      loads.delete(fileId);
 
       if (existingSession) {
         sessions.updateWorkingContent(fileId, content, false);
@@ -2018,6 +2148,8 @@ function registerTabCommands(
           isGenerating,
           readOnlyReason,
           generationUpdatedAt,
+          loadState: 'ready',
+          loadError: undefined,
         });
         if (activate) {
           await restoreEditorForTab(tabManager.getTab(fileId)!);
@@ -2103,6 +2235,7 @@ function registerTabCommands(
       }
       const fileId = args.fileId;
       const wasActive = tabManager.getActiveTabId() === fileId;
+      if (wasActive) activationVersion += 1;
 
       tabManager.closeTab(fileId);
       releaseClosedFile(fileId);
@@ -2130,14 +2263,15 @@ function registerTabCommands(
       const fileId = args.fileId;
       const tab = tabManager.getTab(fileId);
       if (!tab) return;
+      activationVersion += 1;
 
       const currentTab = tabManager.getActiveTab();
       if (currentTab && currentTab.fileId !== fileId) {
         syncEditorStateToTab(currentTab, currentState);
       }
 
-      await restoreEditorForTab(tab);
       tabManager.activateTab(fileId);
+      await restoreEditorForTab(tab);
       eventBus.emit('tab:activated', { fileId });
     },
   });
@@ -2149,7 +2283,7 @@ function registerTabCommands(
     async execute(_currentState, args) {
       const incomingFileId = extractFileIdFromArgs(args);
       const existingTab = tabManager.getTab(incomingFileId);
-      if (!existingTab) {
+      if (!existingTab || isFileTabUnavailable(existingTab)) {
         return { synced: false };
       }
       if (isWorkbenchTabState(existingTab)) {
@@ -2314,6 +2448,7 @@ function registerTabCommands(
     label: 'Close Other Tabs',
     recordHistory: false,
     async execute(currentState, args) {
+      activationVersion += 1;
       if (!isRecord(args) || typeof args.fileId !== 'string') {
         throw new Error('tab.closeOthers expects args: { fileId }');
       }
@@ -2349,6 +2484,7 @@ function registerTabCommands(
     label: 'Close All Tabs',
     recordHistory: false,
     async execute(currentState) {
+      activationVersion += 1;
       void currentState;
       const closedIds = tabManager.getTabs().map((t) => t.fileId);
       tabManager.closeAllTabs();
@@ -2364,6 +2500,7 @@ function registerTabCommands(
     label: 'Close Saved Tabs',
     recordHistory: false,
     async execute(currentState) {
+      activationVersion += 1;
       const currentActiveTab = tabManager.getActiveTab();
       if (currentActiveTab) {
         syncEditorStateToTab(currentActiveTab, currentState);
@@ -2400,7 +2537,7 @@ function registerTabCommands(
     source: NonNullable<EditorEventMap['file:saved']['source']>,
   ): Promise<{ saved: boolean; fileId?: string }> => {
     const tab = tabManager.getTab(fileId);
-    if (!tab || !isFileTabState(tab)) {
+    if (!tab || !isFileTabState(tab) || isFileTabUnavailable(tab)) {
       return { saved: false };
     }
 
@@ -2464,6 +2601,11 @@ function registerTabCommands(
       return saveFileTab(currentState, fileId, source);
     },
   });
+  return () => {
+    disposed = true;
+    loads.clear();
+    resolvers.clear();
+  };
 }
 
 export function createEditor(options: CreateEditorOptions = {}): EditorInstance {
@@ -2488,8 +2630,9 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
   }
 
   const tabManager = options.tabManager;
+  let disposeTabCommands: (() => void) | undefined;
   if (tabManager) {
-    registerTabCommands(
+    disposeTabCommands = registerTabCommands(
       state,
       history,
       commands,
@@ -2498,6 +2641,7 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
       sessions,
       options.vfs,
       options.projectId,
+      options.beforeFileLoad,
     );
   }
 
@@ -2518,7 +2662,7 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
         if (!activeTab) {
           return;
         }
-        if (!isFileTabState(activeTab)) {
+        if (!isFileTabState(activeTab) || isFileTabUnavailable(activeTab)) {
           return;
         }
         const activeSession = sessions.getSession(activeTabId);
@@ -2565,6 +2709,7 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
     tabManager,
     sessions,
     destroy() {
+      disposeTabCommands?.();
       unsubscribeState?.();
       eventBus.clear();
     },

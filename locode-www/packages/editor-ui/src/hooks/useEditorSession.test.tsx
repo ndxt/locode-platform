@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { StrictMode } from 'react';
 import type { PageSchema } from '@shenbi/schema';
 import type { EditorStateSnapshot } from '@shenbi/editor-core';
 import { useEditorSession, type EditorSessionEditor } from './useEditorSession';
@@ -90,12 +91,14 @@ describe('useEditorSession', () => {
   it('shell 模式下 updateActiveSchema 会走 schema.replace', async () => {
     const fake = createFakeEditor(createSchema('initial'));
     const updateScenarioSchema = vi.fn();
-    const { result } = renderHook(() => useEditorSession({
-      mode: 'shell',
-      initialShellSchema: createSchema('initial'),
-      updateScenarioSchema,
-      createEditorInstance: () => fake.editor,
-    }));
+    const { result } = renderHook(() =>
+      useEditorSession({
+        mode: 'shell',
+        initialShellSchema: createSchema('initial'),
+        updateScenarioSchema,
+        createEditorInstance: () => fake.editor,
+      }),
+    );
 
     act(() => {
       result.current.updateActiveSchema(() => createSchema('next'));
@@ -141,12 +144,14 @@ describe('useEditorSession', () => {
   it('scenarios 模式下 updateActiveSchema 会走场景更新回调', () => {
     const fake = createFakeEditor(createSchema('initial'));
     const updateScenarioSchema = vi.fn();
-    const { result } = renderHook(() => useEditorSession({
-      mode: 'scenarios',
-      initialShellSchema: createSchema('initial'),
-      updateScenarioSchema,
-      createEditorInstance: () => fake.editor,
-    }));
+    const { result } = renderHook(() =>
+      useEditorSession({
+        mode: 'scenarios',
+        initialShellSchema: createSchema('initial'),
+        updateScenarioSchema,
+        createEditorInstance: () => fake.editor,
+      }),
+    );
 
     act(() => {
       result.current.updateActiveSchema(() => createSchema('scenario-next'));
@@ -158,12 +163,14 @@ describe('useEditorSession', () => {
 
   it('setShellSelectedNodeId 会同步到 shellSnapshot', async () => {
     const fake = createFakeEditor(createSchema('initial'));
-    const { result } = renderHook(() => useEditorSession({
-      mode: 'shell',
-      initialShellSchema: createSchema('initial'),
-      updateScenarioSchema: vi.fn(),
-      createEditorInstance: () => fake.editor,
-    }));
+    const { result } = renderHook(() =>
+      useEditorSession({
+        mode: 'shell',
+        initialShellSchema: createSchema('initial'),
+        updateScenarioSchema: vi.fn(),
+        createEditorInstance: () => fake.editor,
+      }),
+    );
 
     act(() => {
       result.current.setShellSelectedNodeId('tree-card');
@@ -174,16 +181,23 @@ describe('useEditorSession', () => {
     });
   });
 
-  it('卸载时会调用 editor.destroy', () => {
+  it('StrictMode 重挂载不会销毁 editor，真实卸载时才销毁', async () => {
     const fake = createFakeEditor(createSchema('initial'));
-    const view = renderHook(() => useEditorSession({
-      mode: 'shell',
-      initialShellSchema: createSchema('initial'),
-      updateScenarioSchema: vi.fn(),
-      createEditorInstance: () => fake.editor,
-    }));
+    const view = renderHook(
+      () =>
+        useEditorSession({
+          mode: 'shell',
+          initialShellSchema: createSchema('initial'),
+          updateScenarioSchema: vi.fn(),
+          createEditorInstance: () => fake.editor,
+        }),
+      { wrapper: StrictMode },
+    );
+
+    await act(async () => {});
+    expect(fake.destroy).not.toHaveBeenCalled();
 
     view.unmount();
-    expect(fake.destroy).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(fake.destroy).toHaveBeenCalledTimes(1));
   });
 });

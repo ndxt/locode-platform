@@ -94,6 +94,7 @@ function TabItem({
   isDirty = false,
   isPreview = false,
   isSaving = false,
+  isLoading = false,
   problemCount = 0,
   hasRemoteConflict = false,
   dragging = false,
@@ -117,6 +118,7 @@ function TabItem({
   isDirty?: boolean;
   isPreview?: boolean;
   isSaving?: boolean;
+  isLoading?: boolean;
   problemCount?: number;
   hasRemoteConflict?: boolean;
   dragging?: boolean;
@@ -174,7 +176,11 @@ function TabItem({
             className={`inline-flex shrink-0 ${iconColor ? '' : active ? 'text-primary' : 'text-text-secondary'}`}
             style={{ color: iconColor }}
           >
-            <Icon size={16} />
+            {isLoading ? (
+              <Loader2 size={16} className="animate-spin" aria-label="正在加载" />
+            ) : (
+              <Icon size={16} />
+            )}
           </span>
           <span className={`text-[12px] truncate flex-1 ${isDirty || isPreview ? 'italic' : ''}`}>
             {label}
@@ -383,6 +389,7 @@ export function EditorTabs({
                 isDirty={tab.isDirty}
                 isPreview={tab.isPreview === true}
                 isSaving={savingFileIds?.has(tab.fileId) ?? false}
+                isLoading={isFileTabState(tab) && tab.loadState === 'loading'}
                 problemCount={problemCountByFileId?.[tab.fileId] ?? 0}
                 hasRemoteConflict={remoteConflictFileIds?.has(tab.fileId) ?? false}
                 dragging={dragIndex === index}

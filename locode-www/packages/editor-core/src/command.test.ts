@@ -23,6 +23,30 @@ function createFixture() {
 }
 
 describe('CommandManager', () => {
+  it('records undo for edits while a non-history file load is pending', async () => {
+    const { commands, history } = createFixture();
+    let finish!: () => void;
+    commands.register({
+      id: 'file.load',
+      label: 'Load',
+      recordHistory: false,
+      execute: () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    });
+    commands.register({
+      id: 'edit',
+      label: 'Edit',
+      execute: (state) => state.setSchema(createSchema('edited')),
+    });
+    const pending = commands.execute('file.load');
+    await commands.execute('edit');
+    expect(history.getSize()).toBe(1);
+    finish();
+    await pending;
+    expect(history.undo()?.schema.name).toBe('initial');
+  });
   it('registers and executes command', async () => {
     const { state, commands } = createFixture();
     commands.register({
@@ -89,7 +113,7 @@ describe('CommandManager', () => {
     commands.register({
       id: 'file.openSchema',
       label: 'Open',
-      async execute(_currentState) {
+      async execute() {
         await commands.execute('schema.replace', createSchema('opened'));
       },
     });

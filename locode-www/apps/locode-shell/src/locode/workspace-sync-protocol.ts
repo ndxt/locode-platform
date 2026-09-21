@@ -9,6 +9,7 @@ export interface WorkspaceSyncManifestNode extends Record<string, unknown> {
   name: string;
   parentId: string | null;
   fileType?: FileType | undefined;
+  apiTaskType?: string | undefined;
   remoteId?: string | undefined;
   nodeRevision?: string | undefined;
   contentRevision?: string | undefined;

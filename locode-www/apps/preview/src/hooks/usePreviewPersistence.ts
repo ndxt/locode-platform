@@ -42,6 +42,9 @@ export interface UsePreviewPersistenceOptions {
   shouldRestoreShellTab?:
     | ((tab: import('@shenbi/editor-core').TabManagerSnapshot['tabs'][number]) => boolean)
     | undefined;
+  openPendingFile?:
+    | ((node: import('@shenbi/editor-core').FSNodeMetadata) => Promise<unknown>)
+    | undefined;
 }
 
 export function usePreviewPersistence(options: UsePreviewPersistenceOptions) {

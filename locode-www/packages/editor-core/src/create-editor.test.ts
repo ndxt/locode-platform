@@ -208,6 +208,292 @@ function createMemoryVFS(
 }
 
 describe('createEditor', () => {
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<T>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    return { promise, resolve, reject };
+  }
+
+  it.each(['page', 'mobile', 'api', 'flow', 'react-page', 'db', 'md', 'document'] as const)(
+    'activates %s before reading content without creating a saveable placeholder',
+    async (fileType) => {
+      const vfs = createMemoryVFS();
+      const content =
+        fileType === 'md'
+          ? '# document'
+          : fileType === 'react-page'
+            ? 'export default () => null;'
+            : createSchema('new content');
+      const node = await vfs.createFile('p', null, 'target', fileType, content);
+      const read = deferred<FileContent>();
+      const readFile = vi.spyOn(vfs, 'readFile').mockReturnValue(read.promise);
+      const write = vi.spyOn(vfs, 'writeFile');
+      const tabs = new TabManager();
+      const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+      const args = { fileId: node.id, fileName: node.name, filePath: node.path, fileType };
+      const opening = editor.commands.execute('tab.open', args);
+      expect(tabs.getActiveTab()).toMatchObject({ fileId: node.id, loadState: 'loading' });
+      expect(editor.sessions.getSession(node.id)).toBeUndefined();
+      await expect(editor.commands.execute('tab.save')).resolves.toEqual({ saved: false });
+      expect(write).not.toHaveBeenCalled();
+      const same = editor.commands.execute('tab.open', args);
+      await vi.waitFor(() => expect(readFile).toHaveBeenCalledTimes(1));
+      read.resolve(content);
+      await Promise.all([opening, same]);
+      expect(tabs.getActiveTab()).toMatchObject({ fileId: node.id, loadState: 'ready' });
+      expect(editor.sessions.getSession(node.id)?.workingContent).toEqual(content);
+      await editor.commands.execute('tab.open', args);
+      expect(readFile).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('keeps the last selection when earlier pinned files finish in reverse order', async () => {
+    const vfs = createMemoryVFS();
+    const a = await vfs.createFile('p', null, 'a', 'page', createSchema('a'));
+    const b = await vfs.createFile('p', null, 'b', 'page', createSchema('b'));
+    const readA = deferred<FileContent>();
+    const readB = deferred<FileContent>();
+    vi.spyOn(vfs, 'readFile').mockImplementation((_p, id) =>
+      id === a.id ? readA.promise : readB.promise,
+    );
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    const open = (node: typeof a) =>
+      editor.commands.execute('tab.open', {
+        fileId: node.id,
+        fileName: node.name,
+        filePath: node.path,
+        fileType: 'page',
+        preview: false,
+      });
+    const openingA = open(a);
+    const openingB = open(b);
+    readB.resolve(createSchema('b'));
+    await openingB;
+    readA.resolve(createSchema('a'));
+    await openingA;
+    expect(tabs.getActiveTabId()).toBe(b.id);
+    expect(editor.state.getSchema().name).toBe('b');
+    expect(tabs.getTab(a.id)).toMatchObject({ loadState: 'ready' });
+  });
+
+  it.each(['close', 'replace', 'destroy'] as const)(
+    'ignores a completed load after %s',
+    async (action) => {
+      const vfs = createMemoryVFS();
+      const pending = deferred<FileContent>();
+      vi.spyOn(vfs, 'readFile').mockReturnValue(pending.promise);
+      const tabs = new TabManager();
+      const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+      const opening = editor.commands.execute('tab.open', {
+        fileId: 'demo',
+        fileName: 'demo',
+        filePath: '/demo.page.json',
+        fileType: 'page',
+      });
+      await vi.waitFor(() => expect(vfs.readFile).toHaveBeenCalled());
+      if (action === 'destroy') editor.destroy();
+      else if (action === 'close') await editor.commands.execute('tab.close', { fileId: 'demo' });
+      else {
+        await editor.commands.execute('tab.openStreamingDocument', {
+          fileId: 'stream',
+          fileName: 'stream',
+          filePath: '/stream.md',
+          fileType: 'md',
+          content: '# stream',
+        });
+      }
+      pending.resolve(createSchema('late'));
+      await opening;
+      expect(editor.sessions.getSession('demo')).toBeUndefined();
+      expect(editor.state.getSchema().name).not.toBe('late');
+    },
+  );
+
+  it('retains a retryable error and starts a fresh load after retry', async () => {
+    const vfs = createMemoryVFS();
+    vi.spyOn(vfs, 'readFile').mockRejectedValueOnce(new Error('网络不可用'));
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    await expect(editor.commands.execute('tab.open', { fileId: 'demo' })).rejects.toThrow(
+      '网络不可用',
+    );
+    expect(tabs.getActiveTab()).toMatchObject({
+      fileId: 'demo',
+      loadState: 'error',
+      loadError: '网络不可用',
+    });
+    expect(editor.sessions.getSession('demo')).toBeUndefined();
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    expect(tabs.getActiveTab()).toMatchObject({ loadState: 'ready', loadError: undefined });
+  });
+
+  it('merges repeated legacy opens while metadata is still loading', async () => {
+    const vfs = createMemoryVFS();
+    const node = await vfs.getNode('p', 'demo');
+    const metadata = deferred<typeof node>();
+    vi.spyOn(vfs, 'getNode').mockReturnValueOnce(metadata.promise);
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    const first = editor.commands.execute('tab.open', { fileId: 'demo' });
+    const second = editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
+    metadata.resolve(node);
+    await Promise.all([first, second]);
+    expect(tabs.getActiveTab()).toMatchObject({
+      fileId: 'demo',
+      loadState: 'ready',
+      isPreview: false,
+    });
+  });
+
+  it('does not activate the first background file in an empty workspace', async () => {
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs: createMemoryVFS(), projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo', activate: false });
+    expect(tabs.getTab('demo')).toMatchObject({ loadState: 'ready' });
+    expect(tabs.getActiveTabId()).toBeUndefined();
+    expect(editor.state.getCurrentFileId()).toBeUndefined();
+  });
+
+  it('a retry immediately followed by another selection does not reclaim focus', async () => {
+    const vfs = createMemoryVFS();
+    const read = vi.spyOn(vfs, 'readFile').mockRejectedValueOnce(new Error('offline'));
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    await expect(editor.commands.execute('tab.open', { fileId: 'demo' })).rejects.toThrow(
+      'offline',
+    );
+    read.mockRestore();
+    const retry = editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
+    await editor.commands.execute('workbench.openView', { viewId: 'issues', label: 'Issues' });
+    await retry;
+    expect(tabs.getActiveTab()).toMatchObject({ kind: 'workbench', viewId: 'issues' });
+  });
+
+  it('uses a streamed document immediately and ignores the older in-flight read', async () => {
+    const vfs = createMemoryVFS();
+    const pending = deferred<FileContent>();
+    vi.spyOn(vfs, 'readFile').mockReturnValue(pending.promise);
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    const opening = editor.commands.execute('tab.open', { fileId: 'demo' });
+    await vi.waitFor(() => expect(vfs.readFile).toHaveBeenCalled());
+    await editor.commands.execute('tab.openStreamingDocument', {
+      fileId: 'demo',
+      fileName: 'demo',
+      filePath: '/demo.page.json',
+      fileType: 'page',
+      content: createSchema('streamed'),
+    });
+    expect(tabs.getActiveTab()).toMatchObject({ loadState: 'ready' });
+    expect(editor.state.getSchema().name).toBe('streamed');
+    pending.resolve(createSchema('stale'));
+    await opening;
+    expect(editor.state.getSchema().name).toBe('streamed');
+  });
+
+  it('resolving a tree node completes an already loading resource and preserves its newer content', async () => {
+    const vfs = createMemoryVFS();
+    const target = await vfs.createFile('p', null, 'resource', 'db', { tables: [] });
+    const pending = deferred<FileContent>();
+    vi.spyOn(vfs, 'readFile').mockReturnValue(pending.promise);
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    const directOpen = editor.commands.execute('tab.open', { fileId: target.id, preview: false });
+    await vi.waitFor(() => expect(vfs.readFile).toHaveBeenCalled());
+    await editor.commands.execute('tab.open', {
+      fileId: 'tree',
+      fileName: '设计',
+      filePath: '/design.db.json',
+      fileType: 'db',
+      resolveFile: async () => ({ fileId: target.id, content: { tables: [{ name: 'orders' }] } }),
+    });
+    expect(tabs.getActiveTab()).toMatchObject({ fileId: target.id, loadState: 'ready' });
+    pending.resolve({ tables: [] });
+    await directOpen;
+    expect(editor.sessions.getSession(target.id)?.workingContent).toEqual({
+      tables: [{ name: 'orders' }],
+    });
+  });
+
+  it('does not apply the old response when a loading file is closed and reopened', async () => {
+    const vfs = createMemoryVFS();
+    const old = deferred<FileContent>();
+    vi.spyOn(vfs, 'readFile')
+      .mockReturnValueOnce(old.promise)
+      .mockResolvedValueOnce(createSchema('fresh'));
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    const opening = editor.commands.execute('tab.open', { fileId: 'demo' });
+    await vi.waitFor(() => expect(vfs.readFile).toHaveBeenCalledTimes(1));
+    await editor.commands.execute('tab.close', { fileId: 'demo' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    old.resolve(createSchema('stale'));
+    await opening;
+    expect(editor.state.getSchema().name).toBe('fresh');
+    expect(editor.sessions.getSession('demo')?.workingContent).toMatchObject({ name: 'fresh' });
+  });
+
+  it('preserves dirty content and undo while another file is still loading', async () => {
+    const vfs = createMemoryVFS();
+    const other = await vfs.createFile('p', null, 'other', 'page', createSchema('other'));
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
+    await editor.commands.execute('schema.replace', { schema: createSchema('edit 1') });
+    const pending = deferred<FileContent>();
+    vi.spyOn(vfs, 'readFile').mockReturnValue(pending.promise);
+    const opening = editor.commands.execute('tab.open', { fileId: other.id, preview: false });
+    await vi.waitFor(() => expect(tabs.getActiveTabId()).toBe(other.id));
+    expect(tabs.getTab('demo')?.isDirty).toBe(true);
+    expect(editor.sessions.getSession('demo')?.workingContent).toMatchObject({ name: 'edit 1' });
+    await editor.commands.execute('tab.activate', { fileId: 'demo' });
+    await editor.commands.execute('schema.replace', { schema: createSchema('edit 2') });
+    await editor.commands.execute('editor.undo');
+    expect(editor.state.getSchema().name).toBe('edit 1');
+    pending.resolve(createSchema('other'));
+    await opening;
+    expect(tabs.getActiveTabId()).toBe('demo');
+    expect(editor.state.getSchema().name).toBe('edit 1');
+    expect(tabs.getTab('demo')?.isDirty).toBe(true);
+  });
+
+  it('resolves a resource-bound tree node without reactivating it after another selection', async () => {
+    const vfs = createMemoryVFS();
+    const target = await vfs.createFile('p', null, 'resource', 'db', { tables: [] });
+    const resolved = deferred<{ fileId: string; content: FileContent }>();
+    const resolveFile = vi.fn(() => resolved.promise);
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    const opening = editor.commands.execute('tab.open', {
+      fileId: 'tree-node',
+      fileName: '设计文档',
+      filePath: '/design.db.json',
+      fileType: 'db',
+      resolveFile,
+      preview: false,
+    });
+    await vi.waitFor(() => expect(resolveFile).toHaveBeenCalledTimes(1));
+    await editor.commands.execute('tab.open', { fileId: 'demo', preview: false });
+    resolved.resolve({ fileId: target.id, content: { tables: [{ name: 'orders' }] } });
+    await opening;
+    expect(tabs.getActiveTabId()).toBe('demo');
+    expect(tabs.getTab('tree-node')).toBeUndefined();
+    expect(tabs.getTab(target.id)).toMatchObject({
+      openedFromFileId: 'tree-node',
+      loadState: 'ready',
+    });
+    expect(editor.sessions.getSession(target.id)?.workingContent).toEqual({
+      tables: [{ name: 'orders' }],
+    });
+    await editor.commands.execute('tab.open', { fileId: 'tree-node' });
+    expect(resolveFile).toHaveBeenCalledTimes(1);
+    expect(tabs.getActiveTabId()).toBe(target.id);
+  });
   it('preserves edits made while a tab save is awaiting persistence', async () => {
     const vfs = createMemoryVFS(createSchema('original'));
     const tabManager = new TabManager();

@@ -14,12 +14,14 @@ export interface EditorCommand {
 }
 
 function snapshotsEqual(a: EditorStateSnapshot, b: EditorStateSnapshot): boolean {
-  return a.schema === b.schema
-    && a.selectedNodeId === b.selectedNodeId
-    && a.currentFileId === b.currentFileId
-    && a.isDirty === b.isDirty
-    && a.canUndo === b.canUndo
-    && a.canRedo === b.canRedo;
+  return (
+    a.schema === b.schema &&
+    a.selectedNodeId === b.selectedNodeId &&
+    a.currentFileId === b.currentFileId &&
+    a.isDirty === b.isDirty &&
+    a.canUndo === b.canUndo &&
+    a.canRedo === b.canRedo
+  );
 }
 
 export class CommandManager {
@@ -55,15 +57,21 @@ export class CommandManager {
     }
 
     const isRootExecution = this.executionDepth === 0;
-    const beforeSnapshot = isRootExecution ? this.state.getSnapshot() : undefined;
-    this.executionDepth += 1;
+    // Background reads/navigation must not turn unrelated edits made while
+    // awaiting I/O into nested commands (and silently discard their undo steps).
+    const tracksExecution = command.recordHistory !== false || this.history.isLocked();
+    const beforeSnapshot =
+      isRootExecution && tracksExecution ? this.state.getSnapshot() : undefined;
+    if (tracksExecution) this.executionDepth += 1;
     try {
       const result = await command.execute(this.state, args);
 
       if (isRootExecution) {
         const afterSnapshot = this.state.getSnapshot();
-        const stateChanged = Boolean(beforeSnapshot && !snapshotsEqual(beforeSnapshot, afterSnapshot));
-        if (this.history.isLocked()) {
+        const stateChanged = Boolean(
+          beforeSnapshot && !snapshotsEqual(beforeSnapshot, afterSnapshot),
+        );
+        if (tracksExecution && this.history.isLocked()) {
           if (stateChanged) {
             this.history.push(afterSnapshot);
           }
@@ -82,7 +90,7 @@ export class CommandManager {
       }
       throw error;
     } finally {
-      this.executionDepth -= 1;
+      if (tracksExecution) this.executionDepth -= 1;
     }
   }
 

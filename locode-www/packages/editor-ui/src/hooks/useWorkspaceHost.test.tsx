@@ -2492,16 +2492,22 @@ describe('useWorkspaceHost', () => {
       useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
       const registry = [...BASE_REGISTRY, ...registryIds];
       const dispatchable = [...registry, ...appCommandIds];
-      const defaultExecute = async (commandId: string): Promise<unknown> => {
+      const defaultExecute = async (commandId: string, _payload?: unknown): Promise<unknown> => {
         if (!dispatchable.includes(commandId)) {
           throw new Error(`Command not found: ${commandId}`);
         }
         if (commandId === 'fs.createFile') {
           return { id: 'new-file' };
         }
+        if (commandId === 'locode.database.openTableDesignNode')
+          return { fileId: 'db-1', document: { tables: [] } };
         return undefined;
       };
-      const executeMock = vi.fn(execute ?? defaultExecute);
+      const executeMock = vi.fn(async (commandId: string, payload?: unknown): Promise<unknown> => {
+        const args = payload as { resolveFile?: () => Promise<unknown> } | undefined;
+        if (commandId === 'tab.open' && args?.resolveFile) return args.resolveFile();
+        return (execute ?? defaultExecute)(commandId, payload);
+      });
       const notifications = {
         warning: vi.fn(),
         error: vi.fn(),
@@ -2539,7 +2545,7 @@ describe('useWorkspaceHost', () => {
     it('routes db node open through the app-level host command channel when provided', async () => {
       // Real-world wiring: locode.* commands live in the app dispatcher, so the
       // editor-core registry has() must NOT see them; hostCommands carries them.
-      const hostExecute = vi.fn(async (): Promise<unknown> => undefined);
+      const hostExecute = vi.fn(async (): Promise<unknown> => ({ fileId: 'db-1' }));
       const { result, executeMock } = renderDbHost({
         hostCommands: {
           execute: hostExecute,
@@ -2555,10 +2561,13 @@ describe('useWorkspaceHost', () => {
         expect(hostExecute).toHaveBeenCalledWith('locode.database.openTableDesignNode', {
           docId: 'db-1',
           fileId: 'db-1',
-          openTab: true,
+          openTab: false,
         });
       });
-      expect(executeMock).not.toHaveBeenCalledWith('tab.open', { fileId: 'db-1' });
+      expect(executeMock).toHaveBeenCalledWith(
+        'tab.open',
+        expect.objectContaining({ fileId: 'db-1', resolveFile: expect.any(Function) }),
+      );
     });
 
     it('intercepts db node open via locode.database.openTableDesignNode', async () => {
@@ -2574,10 +2583,13 @@ describe('useWorkspaceHost', () => {
         expect(executeMock).toHaveBeenCalledWith('locode.database.openTableDesignNode', {
           docId: 'db-1',
           fileId: 'db-1',
-          openTab: true,
+          openTab: false,
         });
       });
-      expect(executeMock).not.toHaveBeenCalledWith('tab.open', expect.anything());
+      expect(executeMock).toHaveBeenCalledWith(
+        'tab.open',
+        expect.objectContaining({ fileId: 'db-1', resolveFile: expect.any(Function) }),
+      );
     });
 
     it('prefers the node remoteId as the tableDesign docId', async () => {
@@ -2598,10 +2610,13 @@ describe('useWorkspaceHost', () => {
         expect(executeMock).toHaveBeenCalledWith('locode.database.openTableDesignNode', {
           docId: 'doc-9',
           fileId: 'db-1',
-          openTab: true,
+          openTab: false,
         });
       });
-      expect(executeMock).not.toHaveBeenCalledWith('tab.open', expect.anything());
+      expect(executeMock).toHaveBeenCalledWith(
+        'tab.open',
+        expect.objectContaining({ fileId: 'db-1', resolveFile: expect.any(Function) }),
+      );
     });
 
     it('resolves docId via vfs.getFileSyncState when the node carries no remoteId', async () => {
@@ -2620,10 +2635,13 @@ describe('useWorkspaceHost', () => {
         expect(executeMock).toHaveBeenCalledWith('locode.database.openTableDesignNode', {
           docId: 'doc-remote-1',
           fileId: 'db-1',
-          openTab: true,
+          openTab: false,
         });
       });
-      expect(executeMock).not.toHaveBeenCalledWith('tab.open', expect.anything());
+      expect(executeMock).toHaveBeenCalledWith(
+        'tab.open',
+        expect.objectContaining({ fileId: 'db-1', resolveFile: expect.any(Function) }),
+      );
     });
 
     it('falls back to tab.open for db nodes when the command is unavailable', async () => {
@@ -2634,7 +2652,10 @@ describe('useWorkspaceHost', () => {
       });
 
       await waitFor(() => {
-        expect(executeMock).toHaveBeenCalledWith('tab.open', { fileId: 'db-1' });
+        expect(executeMock).toHaveBeenCalledWith(
+          'tab.open',
+          expect.objectContaining({ fileId: 'db-1', fileType: 'db' }),
+        );
       });
       expect(executeMock).not.toHaveBeenCalledWith(
         'locode.database.openTableDesignNode',
@@ -2642,8 +2663,8 @@ describe('useWorkspaceHost', () => {
       );
     });
 
-    it('falls back to tab.open when the openTableDesignNode command fails', async () => {
-      const { result, executeMock } = renderDbHost({
+    it('surfaces a failed database resolver instead of opening its raw JSON', async () => {
+      const { result, executeMock, notifications } = renderDbHost({
         registryIds: ['locode.database.openTableDesignNode'],
         execute: async (commandId: string) => {
           if (commandId === 'locode.database.openTableDesignNode') {
@@ -2658,8 +2679,13 @@ describe('useWorkspaceHost', () => {
       });
 
       await waitFor(() => {
-        expect(executeMock).toHaveBeenCalledWith('tab.open', { fileId: 'db-1' });
+        expect(executeMock).toHaveBeenCalledWith(
+          'tab.open',
+          expect.objectContaining({ fileId: 'db-1', fileType: 'db' }),
+        );
       });
+      expect(notifications.error).toHaveBeenCalledWith('boom');
+      expect(executeMock.mock.calls.filter(([id]) => id === 'tab.open')).toHaveLength(1);
     });
 
     it('routes non-tableDesign db docTypes to the generic tab.open', async () => {
@@ -2676,7 +2702,10 @@ describe('useWorkspaceHost', () => {
       });
 
       await waitFor(() => {
-        expect(executeMock).toHaveBeenCalledWith('tab.open', { fileId: 'db-1' });
+        expect(executeMock).toHaveBeenCalledWith(
+          'tab.open',
+          expect.objectContaining({ fileId: 'db-1', fileType: 'db' }),
+        );
       });
       expect(executeMock).not.toHaveBeenCalledWith(
         'locode.database.openTableDesignNode',
@@ -2694,7 +2723,10 @@ describe('useWorkspaceHost', () => {
       });
 
       await waitFor(() => {
-        expect(executeMock).toHaveBeenCalledWith('tab.open', { fileId: 'page-1' });
+        expect(executeMock).toHaveBeenCalledWith('tab.open', {
+          fileId: 'page-1',
+          fileType: 'page',
+        });
       });
     });
 

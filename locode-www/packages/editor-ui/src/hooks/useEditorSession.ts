@@ -91,12 +91,17 @@ export function useEditorSession(options: UseEditorSessionOptions): UseEditorSes
     return unsubscribe;
   }, [editor]);
 
-  useEffect(
-    () => () => {
-      editor.destroy();
-    },
-    [editor],
-  );
+  const editorLifecycleRef = useRef(0);
+  useEffect(() => {
+    const lifecycle = ++editorLifecycleRef.current;
+    return () => {
+      // StrictMode immediately remounts effects using the same editor. Dispose only
+      // after that remount opportunity, so pending opens are cancelled on real exit.
+      queueMicrotask(() => {
+        if (editorLifecycleRef.current === lifecycle) editor.destroy();
+      });
+    };
+  }, [editor]);
 
   const setShellSelectedNodeId = useCallback(
     (nextNodeId: string | undefined) => {

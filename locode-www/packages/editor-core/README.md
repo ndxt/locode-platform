@@ -113,3 +113,7 @@ IndexedDB v3 为 Outbox 和冲突提供不含正文的元数据镜像，以及�
 资源入口测试必须包含 `nodeId !== remoteId`，并覆盖同值兼容、跨工作区和迟到响应。
 
 文件树的 `FSNodeMetadata.apiTaskType` / `FSTreeNode.apiTaskType` 保存接口触发类型（G/P/U/D/T/M/S）。IndexedDB 在写入、缓存和升级时从接口正文提取该字段；列表读取只取元数据，不扫描正文。远端工作区快照提供同名字段。
+
+`tab.open` 先创建带 `loadState: loading` 的标签，再读取和校验正文；成功后创建文档会话并切换为 `ready`，失败保留 `error` 标签，重新执行同一命令可重试。可选 `fileName`、`filePath`、`fileType` 使用现成目录元数据提前显示标签；`resolveFile` 可异步返回 `{ fileId, content? }`，用于资源绑定文件解析，不得自行激活标签。解析后的 `openedFromFileId` 仅记录来源树节点，保存仍使用实际文件 ID。关闭、替换和销毁会使旧请求失效，异步完成只更新仍存活的标签，不抢占当前选择。
+
+宿主可通过 `CreateEditorOptions.beforeFileLoad` 在初始化新文档前让加载状态完成绘制。加载/失败标签没有可保存文档；`tab.save`、`tab.saveFile` 和 `tab.syncState` 会跳过它们。非历史异步命令不占用历史命令嵌套层级，后台读取期间的用户编辑仍记录撤销步骤。

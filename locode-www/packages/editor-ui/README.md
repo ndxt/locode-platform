@@ -117,6 +117,10 @@ JSON 文档编辑原语通过 `@shenbi/editor-ui/json-document-editor` 导出，
 
 ## 文档会话、字段抽屉与 Inspector 空间
 
+文件打开状态由 `editor-core` 标签管理，`AppShell` 在正文就绪前只展示文件名和加载/重试界面，并暂停目标文件操作、隐藏属性面板。`useWorkspaceHost.handleOpenFileFromTree` 传递目录名称、路径和类型，数据库资源解析通过 `resolveFile` 返回实际文件，不自行抢占标签焦点。
+
+`useWorkspacePersistence` 只持久化待加载文件的描述符及 `pendingFileIds`，不保存占位正文；恢复时通过可选 `openPendingFile` 使用宿主原有路径后台打开。此回调由 preview 组合，普通文件可直接使用 `tab.open`，不新增插件服务。
+
 `@shenbi/editor-ui/json-document-editor` 同时导出 `useJsonDocumentSession`。hook 管理解析、有效/无效 JSON 工作文本、宿主保存、历史快照和 `beginEdit/commitEdit` 批次；不持有独立模型存储。宿主保存、撤销/重做及卸载前提交批次。原 `JsonDocumentEditor` 使用该 hook，原有 form/JSON 入口及默认编辑行为兼容。
 
 `@shenbi/editor-ui/editor-drawer` 导出无业务逻辑的 `EditorDrawer` 和高度兼容函数。ER 与本体论共用标题、标签、关闭、指针/键盘调高框架；领域行编辑、远端数据、保存仍由插件负责。所有样式限定在抽屉类名下。

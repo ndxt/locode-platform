@@ -15,6 +15,11 @@ export interface FileTabState extends BaseTabState {
   kind: 'file';
   filePath: string;
   fileType: FileType;
+  /** Transient UI state; a loading tab has no document session yet. */
+  loadState?: 'loading' | 'ready' | 'error' | undefined;
+  loadError?: string | undefined;
+  /** Tree node that resolved to this file (for resource-bound editors). */
+  openedFromFileId?: string | undefined;
   selectedNodeId?: string | undefined;
   isPreview?: boolean | undefined;
 }
@@ -64,6 +69,10 @@ export function isFileTabState(tab: TabState | undefined): tab is FileTabState {
 
 export function isWorkbenchTabState(tab: TabState | undefined): tab is WorkbenchTabState {
   return tab?.kind === 'workbench';
+}
+
+export function isFileTabUnavailable(tab: TabState | undefined): boolean {
+  return isFileTabState(tab) && (tab.loadState === 'loading' || tab.loadState === 'error');
 }
 
 export class TabManager {
@@ -137,7 +146,7 @@ export class TabManager {
       this.tabs.set(fileId, nextTab);
       this.tabOrder.push(fileId);
     }
-    if (activate || !this.activeTabId) {
+    if (activate) {
       this.activeTabId = fileId;
     }
     this.notify();
@@ -242,6 +251,25 @@ export class TabManager {
     if (!this.tabs.has(fileId)) return;
     if (this.activeTabId === fileId) return;
     this.activeTabId = fileId;
+    this.notify();
+  }
+
+  /** Resolve a loading tree-node tab to its resource file in one notification. */
+  resolveLoadingTab(fileId: string, target: FileTabState): void {
+    const source = this.tabs.get(fileId);
+    if (!isFileTabState(source) || source.loadState !== 'loading') return;
+    const existing = this.tabs.get(target.fileId);
+    this.tabs.delete(fileId);
+    this.tabs.set(
+      target.fileId,
+      isFileTabState(existing) && !isFileTabUnavailable(existing)
+        ? { ...existing, openedFromFileId: fileId }
+        : target,
+    );
+    this.tabOrder = existing
+      ? this.tabOrder.filter((id) => id !== fileId)
+      : this.tabOrder.map((id) => (id === fileId ? target.fileId : id));
+    if (this.activeTabId === fileId) this.activeTabId = target.fileId;
     this.notify();
   }
 

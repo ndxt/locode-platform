@@ -1469,10 +1469,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
   private async bootstrapWorkspaceSync(projectId: string): Promise<void> {
     const persistence = this.syncPersistence!;
-    const [storedMode, storedRevision, cacheVersion] = await Promise.all([
+    const [storedMode, storedRevision, cacheVersion, apiMetadataVersion] = await Promise.all([
       persistence.getWorkspaceMeta<'v2'>(projectId, 'workspace-sync:mode'),
       persistence.getWorkspaceMeta<string>(projectId, 'workspace-sync:revision'),
       persistence.getWorkspaceMeta<number>(projectId, 'workspace-sync:cache-version'),
+      persistence.getWorkspaceMeta<number>(projectId, 'workspace-sync:api-metadata-version'),
     ]);
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
     await this.recoverPreparingWorkspaceOperations(projectId, outbox);
@@ -1483,6 +1484,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (
       storedMode === 'v2' &&
       cacheVersion === 3 &&
+      apiMetadataVersion === 1 &&
       storedRevision !== undefined &&
       (await this.bootstrapWorkspaceSyncFromChanges(projectId, outbox))
     ) {
@@ -1749,6 +1751,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       persistence.putWorkspaceMeta(projectId, {
         key: 'workspace-sync:cache-version',
         value: 3,
+        updatedAt: Date.now(),
+      }),
+      persistence.putWorkspaceMeta(projectId, {
+        key: 'workspace-sync:api-metadata-version',
+        value: 1,
         updatedAt: Date.now(),
       }),
     ]);
@@ -2126,6 +2133,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       outbox.configure(sinceRevision, Date.now());
       const changes = await this.workspaceSyncClient.getChanges(sinceRevision, signal);
       const requiresSnapshot =
+        (await persistence.getWorkspaceMeta<number>(
+          projectId,
+          'workspace-sync:api-metadata-version',
+        )) !== 1 ||
         changes.resetRequired ||
         changes.changes.some(
           (change) =>
@@ -2215,7 +2226,20 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         deletedIds.add(fileId);
       }
       for (const node of change.nodes ?? []) {
-        rawNodeById.set(node.id, node);
+        const previous = rawNodeById.get(node.id);
+        const missingApiType =
+          node.fileType === 'api' && !firstString(node, ['apiTaskType', 'taskType']);
+        if (missingApiType && (!previous || previous.contentRevision !== node.contentRevision)) {
+          // The caller coalesces this delta into one metadata snapshot. Never read
+          // API bodies to decorate the tree, or reuse a method from another revision.
+          return false;
+        }
+        rawNodeById.set(
+          node.id,
+          missingApiType && previous?.apiTaskType
+            ? { ...node, apiTaskType: previous.apiTaskType }
+            : node,
+        );
         deletedIds.delete(node.id);
         changedIds.add(node.id);
       }
