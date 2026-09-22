@@ -1,0 +1,194 @@
+.application-im-launcher {
+  position: fixed;
+  right: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  z-index: 1001;
+}
+.application-im-launcher .ant-btn {
+  width: 56px;
+  height: 56px;
+  font-size: 24px;
+  box-shadow: 0 5px 20px rgb(0 0 0 / 18%);
+}
+.application-im-modal .ant-modal-wrap {
+  pointer-events: none;
+}
+.application-im-modal .ant-modal {
+  position: absolute;
+  top: auto;
+  right: 24px;
+  bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  max-width: calc(100vw - 48px);
+  margin: 0;
+  padding-bottom: 0;
+  pointer-events: auto;
+}
+.application-im-window .ant-modal-container,
+.application-im-window .ant-modal-content {
+  padding: 0;
+  overflow: hidden;
+  background: var(--im-bg);
+}
+.application-im-window .ant-modal-header {
+  padding: 14px 52px 14px 16px;
+  margin: 0;
+  border-bottom: 1px solid var(--im-border);
+}
+.application-im-heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.application-im-connection {
+  color: var(--im-muted);
+  font-size: 12px;
+  font-weight: normal;
+}
+.application-im-back.ant-btn {
+  display: none;
+}
+.application-im-body {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  height: min(600px, calc(100dvh - 180px));
+  min-height: 220px;
+  color: var(--im-text);
+  --members-bg: var(--im-bg);
+  --members-muted-bg: var(--im-hover);
+  --members-border: var(--im-border);
+  --members-text: var(--im-text);
+  --members-text-secondary: var(--im-muted);
+}
+.application-im-directory {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 280px;
+  min-width: 0;
+  padding: 12px 8px 0;
+}
+.application-im-search {
+  display: flex;
+  gap: 4px;
+  margin: 10px 0;
+}
+.application-im-search > .ant-input-affix-wrapper {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+}
+.application-im-rows {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  flex: 1;
+  padding-bottom: 12px;
+}
+.application-im-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 10px;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.application-im-row:hover {
+  background: var(--im-hover);
+}
+.application-im-row--selected {
+  background: var(--im-selected);
+}
+.application-im-row-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.application-im-row-text strong {
+  font-weight: 500;
+}
+.application-im-row-text > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.application-im-row-text > span {
+  color: var(--im-muted);
+  font-size: 12px;
+}
+.application-im-conversation {
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  align-items: stretch;
+}
+.application-im-conversation > .ant-empty {
+  margin: auto;
+  padding: 24px;
+}
+.application-im-conversation .chat-panel {
+  min-height: 0;
+}
+@media (max-width: 720px) {
+  .application-im-launcher[data-open='true'] {
+    display: none;
+  }
+  .application-im-modal .ant-modal {
+    top: var(--im-viewport-top);
+    left: 0;
+    right: 0;
+    bottom: auto;
+    width: 100% !important;
+    max-width: 100%;
+    height: var(--im-viewport-height);
+  }
+  .application-im-window .ant-modal-container,
+  .application-im-window .ant-modal-content {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    border-radius: 0;
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .application-im-window .ant-modal-body {
+    min-height: 0;
+    flex: 1;
+    display: flex;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .application-im-window .ant-modal-close {
+    top: calc(12px + env(safe-area-inset-top, 0px));
+  }
+  .application-im-body {
+    flex: 1;
+    height: 100%;
+    min-height: 0;
+  }
+  .application-im-directory {
+    flex: 1;
+  }
+  .application-im-conversation {
+    display: none;
+  }
+  .application-im-window--conversation .application-im-conversation {
+    display: flex;
+  }
+  .application-im-window--conversation .application-im-directory {
+    display: none;
+  }
+  .application-im-back.ant-btn {
+    display: inline-flex;
+  }
+  .application-im-heading {
+    gap: 8px;
+  }
+  .application-im-conversation .chat-panel {
+    border-left: 0;
+  }
+}

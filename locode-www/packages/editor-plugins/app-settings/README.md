@@ -14,3 +14,10 @@ Locode 应用设置工作台插件。
 - 这是业务插件，不属于 `@shenbi/editor-ui` 宿主层
 - 宿主只负责渲染 workbench view 与 activity item
 - Locode shell / preview 负责提供后端命令绑定
+
+## 应用内即时通讯
+
+基本信息的“启用即时通讯”保存为 `appSetUp.im.enabled`，缺省关闭。
+后端整字段替换 `appSetUp` / `gitConfig`，保存必须保留表单不负责的字段，
+包括应用入口 `pageCode`、其他扩展配置及 `im` 下的未知字段。
+运行端刷新应用配置后生效；它不是运行端本地保存的外观偏好。

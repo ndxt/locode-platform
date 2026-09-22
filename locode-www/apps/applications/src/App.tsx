@@ -1,3 +1,4 @@
+import { readApplicationImConfig } from '@shenbi/im/config';
 import {
   Suspense,
   lazy,
@@ -704,6 +705,15 @@ export function App() {
     loadState.application?.appName ?? applicationPreload.application?.appName;
   const runtimeShellLogoFileId =
     loadState.application?.logoFileId ?? applicationPreload.application?.logoFileId;
+  const imApplication =
+    !directPageRoute &&
+    !documentsRoute &&
+    applicationPreload.applicationId === routeContext.applicationId &&
+    !applicationPreload.loading &&
+    runtimeShellApplicationId === routeContext.applicationId
+      ? applicationPreload.application
+      : undefined;
+  const imEnabled = readApplicationImConfig(imApplication?.appSetUp).enabled;
   const runtimeShellPageId = loadState.pageId ?? routeContext.pageId;
   const [currentMenuName, setCurrentMenuName] = useState<string>();
   const handleCurrentMenuNameChange = useCallback((menuName: string | undefined) => {
@@ -1573,6 +1583,8 @@ export function App() {
 
       return (
         <ApplicationRuntimeLayout
+          imEnabled={imEnabled}
+          topUnit={imApplication?.topUnit}
           applicationId={runtimeShellApplicationId}
           applicationName={runtimeShellApplicationName}
           logoFileId={runtimeShellLogoFileId}
@@ -1595,6 +1607,8 @@ export function App() {
 
         return (
           <ApplicationRuntimeLayout
+            imEnabled={imEnabled}
+            topUnit={imApplication?.topUnit}
             applicationId={runtimeShellApplicationId}
             applicationName={runtimeShellApplicationName}
             logoFileId={runtimeShellLogoFileId}
@@ -1615,6 +1629,8 @@ export function App() {
 
       return (
         <ApplicationRuntimeLayout
+          imEnabled={imEnabled}
+          topUnit={imApplication?.topUnit}
           applicationId={runtimeShellApplicationId}
           applicationName={runtimeShellApplicationName}
           logoFileId={runtimeShellLogoFileId}
@@ -1639,6 +1655,8 @@ export function App() {
 
     return (
       <ApplicationRuntimeLayout
+        imEnabled={imEnabled}
+        topUnit={imApplication?.topUnit}
         applicationId={runtimeShellApplicationId}
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
@@ -1664,6 +1682,8 @@ export function App() {
 
     return (
       <ApplicationRuntimeLayout
+        imEnabled={imEnabled}
+        topUnit={imApplication?.topUnit}
         applicationId={runtimeShellApplicationId}
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
@@ -1687,6 +1707,8 @@ export function App() {
 
     return (
       <ApplicationRuntimeLayout
+        imEnabled={imEnabled}
+        topUnit={imApplication?.topUnit}
         applicationId={runtimeShellApplicationId}
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
@@ -1707,6 +1729,8 @@ export function App() {
 
   return (
     <ApplicationRuntimeLayout
+      imEnabled={imEnabled}
+      topUnit={imApplication?.topUnit}
       applicationId={runtimeShellApplicationId}
       applicationName={runtimeShellApplicationName}
       logoFileId={runtimeShellLogoFileId}

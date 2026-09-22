@@ -27,13 +27,15 @@ const mocks = vi.hoisted(() => ({
   runtimeFetch: vi.fn(),
   gatewayExecutor: vi.fn(),
   gatewayDownloader: vi.fn(),
+  imMount: vi.fn(),
+  imUnmount: vi.fn(),
   authStatus: 'authenticated' as 'checking' | 'authenticated' | 'unauthenticated',
   authLdapDirectories: [] as Array<{ directoryId: string; directoryName: string }>,
   useLocodeAuth: vi.fn((_context: unknown, options?: { enabled?: boolean }) => ({
     state: {
       status: options?.enabled === false ? 'checking' : mocks.authStatus,
       ...(mocks.authStatus === 'authenticated'
-        ? { user: { displayName: 'User', loginName: 'user', raw: {} } }
+        ? { user: { displayName: 'User', loginName: 'user', userCode: 'user', raw: {} } }
         : {}),
     },
     login: vi.fn(),
@@ -43,6 +45,25 @@ const mocks = vi.hoisted(() => ({
     ldapDirectories: mocks.authLdapDirectories,
   })),
 }));
+
+vi.mock('./im/ApplicationIm', async () => {
+  const React = await import('react');
+  return {
+    default: (props: { applicationId: string; topUnit: string }) => {
+      React.useEffect(() => {
+        mocks.imMount();
+        return () => mocks.imUnmount();
+      }, []);
+      return (
+        <div
+          data-testid="application-im"
+          data-application={props.applicationId}
+          data-tenant={props.topUnit}
+        />
+      );
+    },
+  };
+});
 
 vi.mock('../../locode-shell/src/locode/auth', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../locode-shell/src/locode/auth')>();
@@ -2066,4 +2087,118 @@ describe('applications App', () => {
       expect(screen.queryByText('网站施工中')).not.toBeInTheDocument();
     },
   );
+  it.each([undefined, 'mobile'])(
+    'mounts optional IM once across page navigation (%s), and removes it on logout',
+    async (surface) => {
+      window.history.replaceState(null, '', '/app/app-1/page/page-1');
+      mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+        applicationId: 'app-1',
+        topUnit: 'tenant',
+        appSetUp: { im: { enabled: true } },
+        raw: {},
+      });
+      mocks.loadLocodeRuntimePageDetail.mockImplementation(async (pageId: string) => ({
+        pageId,
+        applicationId: 'app-1',
+        topUnit: 'tenant',
+        surface,
+        schema: { version: '1.0.0', name: pageId, dataSource: {}, methods: {}, nodes: [] },
+        raw: {},
+      }));
+      const view = renderApp();
+      expect(await screen.findByTestId('application-im')).toHaveAttribute('data-tenant', 'tenant');
+      expect(mocks.imMount).toHaveBeenCalledTimes(1);
+      await act(async () => {
+        window.history.pushState(null, '', '/app/app-1/page/page-2');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      await waitFor(() =>
+        expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith(
+          'page-2',
+          undefined,
+          expect.anything(),
+        ),
+      );
+      expect(mocks.imMount).toHaveBeenCalledTimes(1);
+      expect(mocks.imUnmount).not.toHaveBeenCalled();
+      mocks.authStatus = 'unauthenticated';
+      view.rerender(
+        <BrowserRouter>
+          <App />
+        </BrowserRouter>,
+      );
+      await waitFor(() => expect(screen.queryByTestId('application-im')).not.toBeInTheDocument());
+      expect(mocks.imUnmount).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([undefined, { im: { enabled: false } }, { im: { enabled: 'true' } }])(
+    'leaves IM disabled for absent or invalid configuration: %s',
+    async (appSetUp) => {
+      window.history.replaceState(null, '', '/app/app-1/page/page-1');
+      mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+        applicationId: 'app-1',
+        topUnit: 'tenant',
+        appSetUp,
+        raw: {},
+      });
+      mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+        pageId: 'page-1',
+        applicationId: 'app-1',
+        schema: { version: '1.0.0', name: '测试页面', dataSource: {}, methods: {}, nodes: [] },
+        raw: {},
+      });
+      renderApp();
+      await screen.findByTestId('runtime-page');
+      expect(screen.queryByTestId('application-im')).not.toBeInTheDocument();
+      expect(mocks.imMount).not.toHaveBeenCalled();
+    },
+  );
+
+  it('does not add IM to standalone pages even when their owning application enables it', async () => {
+    window.history.replaceState(null, '', '/page/page-1');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-1',
+      topUnit: 'tenant',
+      appSetUp: { im: { enabled: true } },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-1',
+      applicationId: 'app-1',
+      schema: { version: '1.0.0', name: '独立页面', dataSource: {}, methods: {}, nodes: [] },
+      raw: {},
+    });
+    renderApp();
+    await screen.findByTestId('runtime-page');
+    expect(screen.queryByTestId('application-im')).not.toBeInTheDocument();
+    expect(mocks.imMount).not.toHaveBeenCalled();
+  });
+
+  it('removes the previous app IM while switching to an app where IM is disabled', async () => {
+    window.history.replaceState(null, '', '/app/app-1/page/page-1');
+    mocks.loadLocodeRuntimeApplication.mockImplementation(async (applicationId: string) => ({
+      applicationId,
+      topUnit: 'tenant',
+      appSetUp: { im: { enabled: applicationId === 'app-1' } },
+      raw: {},
+    }));
+    mocks.loadLocodeRuntimePageDetail.mockImplementation(async (pageId: string) => ({
+      pageId,
+      applicationId: pageId === 'page-1' ? 'app-1' : 'app-2',
+      topUnit: 'tenant',
+      schema: { version: '1.0.0', name: pageId, dataSource: {}, methods: {}, nodes: [] },
+      raw: {},
+    }));
+    renderApp();
+    await screen.findByTestId('application-im');
+    await act(async () => {
+      window.history.pushState(null, '', '/app/app-2/page/page-2');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await waitFor(() => expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-2'));
+    await waitFor(() => expect(screen.queryByTestId('application-im')).not.toBeInTheDocument());
+    expect(mocks.imMount).toHaveBeenCalledTimes(1);
+    expect(mocks.imUnmount).toHaveBeenCalledTimes(1);
+  });
 });

@@ -63,6 +63,20 @@ const choose = (files: File[]) =>
   fireEvent.change(screen.getByLabelText('选择聊天附件'), { target: { files } });
 
 describe('AgentChatView presentation and attachment controls', () => {
+  it('honors the host right-bottom launcher reservation without moving other corners', () => {
+    const view = render(<Harness displayMode="floating" position="right-bottom" defaultOpen />);
+    expect(screen.getByRole('button', { name: '打开 AI 助手' }).style.bottom).toContain(
+      '--locode-floating-right-bottom-offset',
+    );
+    expect((panel() as HTMLElement).style.bottom).toContain(
+      '--locode-floating-right-bottom-offset',
+    );
+    view.rerender(<Harness displayMode="floating" position="left-bottom" defaultOpen />);
+    expect(screen.getByRole('button', { name: '打开 AI 助手' }).style.bottom).not.toContain(
+      '--locode-floating-right-bottom-offset',
+    );
+  });
+
   it('uses a compact entry, adds files, and removes the last attachment strip', async () => {
     render(<Harness />);
     expect(screen.getByRole('button', { name: '上传文件' })).toBeInTheDocument();

@@ -285,9 +285,11 @@ export function AgentChatView({
       />
     </Tooltip>
   );
+  const bottomOffset =
+    position === 'right-bottom' ? 'var(--locode-floating-right-bottom-offset, 0px)' : '0px';
   const edge = {
     [position.startsWith('left') ? 'left' : 'right']: 24,
-    [position.endsWith('top') ? 'top' : 'bottom']: 92,
+    [position.endsWith('top') ? 'top' : 'bottom']: `calc(92px + ${bottomOffset})`,
   };
 
   return (
@@ -612,7 +614,7 @@ export function AgentChatView({
                       width: 56,
                       height: 56,
                       [position.startsWith('left') ? 'left' : 'right']: 24,
-                      [position.endsWith('top') ? 'top' : 'bottom']: 24,
+                      [position.endsWith('top') ? 'top' : 'bottom']: `calc(24px + ${bottomOffset})`,
                     }
               }
             />

@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -57,6 +59,8 @@ import {
   isRuntimeDraftPreviewSearch,
 } from '../runtime/runtime-router';
 import './admin.css';
+
+const ApplicationIm = lazy(() => import('../im/ApplicationIm'));
 
 const { Header, Sider, Content } = Layout;
 const SIDER_WIDTH_STORAGE_KEY = 'locode:applications:sider-width';
@@ -170,6 +174,8 @@ interface AdminHeaderProps {
 }
 
 interface ApplicationRuntimeLayoutProps {
+  imEnabled?: boolean | undefined;
+  topUnit?: string | undefined;
   user: LocodeSessionUser;
   onLogout: () => Promise<void>;
   applicationId?: string | undefined;
@@ -633,7 +639,10 @@ export function ApplicationRuntimeLayout({
   onCurrentMenuNameChange,
   onIssueFeedback,
   children,
+  imEnabled = false,
+  topUnit,
 }: ApplicationRuntimeLayoutProps) {
+  const showIm = Boolean(imEnabled && applicationId && topUnit && user.userCode);
   const [collapsed, setCollapsed] = useState(false);
   const [siderWidth, handleResizeStart, handleResizeKeyDown] = useResizableSiderWidth();
   const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
@@ -719,7 +728,17 @@ export function ApplicationRuntimeLayout({
 
   return (
     <ConfigProvider locale={zhCN} theme={themeConfig}>
-      <Layout className={layoutClassName} style={layoutStyle}>
+      <Layout
+        className={layoutClassName}
+        style={
+          {
+            ...layoutStyle,
+            '--locode-floating-right-bottom-offset': showIm
+              ? 'calc(68px + env(safe-area-inset-bottom, 0px))'
+              : '0px',
+          } as CSSProperties
+        }
+      >
         {!isTopNavigation ? (
           <ResizableAdminSider
             collapsed={collapsed}
@@ -773,6 +792,16 @@ export function ApplicationRuntimeLayout({
             <div className="application-runtime-card">{children}</div>
           </Content>
         </Layout>
+        {showIm ? (
+          <Suspense fallback={null}>
+            <ApplicationIm
+              key={`${user.userCode}:${topUnit}`}
+              applicationId={applicationId!}
+              topUnit={topUnit!}
+              currentUserCode={user.userCode!}
+            />
+          </Suspense>
+        ) : null}
         <ApplicationSettingsDrawer settings={settings} onChange={setSettings} />
       </Layout>
     </ConfigProvider>

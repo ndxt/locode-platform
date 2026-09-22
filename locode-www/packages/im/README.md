@@ -1,0 +1,20 @@
+# @shenbi/im
+
+Shared human messaging client for the editor and application runtime. This package owns
+the IM API adapter, STOMP connection, message/read state, chat panel and attachment UI.
+It has no editor plugin dependency. Hosts supply authenticated requests, the WebSocket
+endpoint, current user/tenant identity, contacts and groups.
+
+`ConnectionProvider` lives outside page content and stays mounted when a chat closes.
+`mergeMessages` hydrates history without generating unread counts or notifications.
+Incoming socket messages are deduplicated before updating unread state. A mounted panel
+only marks its conversation read while it is visible and the browser document is visible.
+Hosts must unmount or change `resetKey` when the login identity or tenant changes.
+
+Application settings use `appSetUp.im.enabled`; only boolean `true` enables IM. Applications
+share the account's existing conversations and unread totals. Tenant filtering applies to
+the contact/group directory, not to the backend inbox. No per-application message scope
+or schema migration is introduced.
+
+The editor plugin retains its commands and project developer management. Runtime hosts
+should pass `allowGroupManagement={false}` and `autoSelectProjectGroup={false}` to `Panel`.

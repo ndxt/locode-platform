@@ -1,4 +1,6 @@
 import React from 'react';
+import { readApplicationImConfig } from '@shenbi/im/config';
+import { mergeSettingsConfiguration, type SettingsConfiguration } from './settings-configuration';
 import {
   App,
   Avatar,
@@ -42,6 +44,7 @@ const { TextArea } = Input;
 const { Dragger } = Upload;
 
 type SettingsFormValues = {
+  imEnabled: boolean;
   applicationId: string;
   logoFileId: string;
   appName: string;
@@ -60,6 +63,7 @@ type SettingsFormValues = {
 };
 
 type SettingsViewState = SettingsFormValues & {
+  configuration?: SettingsConfiguration;
   topUnit: string;
   logoPreviewUrl: string;
 };
@@ -91,6 +95,7 @@ const PROJECT_MEMBER_COMMAND_IDS = {
 } as const;
 
 const DEFAULT_FORM_VALUES: SettingsFormValues = {
+  imEnabled: false,
   applicationId: '',
   logoFileId: '',
   appName: '',
@@ -292,6 +297,8 @@ function normalizeSettingsState(
       pickString(record, 'applicationDesc') || pickString(baseData, 'applicationDesc'),
     topUnit: pickString(record, 'topUnit') || pickString(baseData, 'topUnit') || fallbackTopUnit,
     logoPreviewUrl: pickString(record, 'logoPreviewUrl') || buildLogoPreviewUrl(logoFileId),
+    imEnabled: readApplicationImConfig(baseData).enabled,
+    configuration: { appSetUp: baseData, gitConfig: parseObjectField(record.gitConfig) },
     logLevel: normalizeLogLevel(setup.logLevel),
     loginPage: pickString(setup, 'loginPage'),
     powerLimit: parseBoolean(setup.powerLimit),
@@ -306,7 +313,11 @@ function normalizeSettingsState(
   };
 }
 
-function buildSavePayload(values: SettingsFormValues, topUnit: string): Record<string, unknown> {
+function buildSavePayload(
+  values: SettingsFormValues,
+  topUnit: string,
+  original?: SettingsConfiguration,
+): Record<string, unknown> {
   const baseData = {
     applicationId: values.applicationId,
     logoFileId: values.logoFileId,
@@ -316,20 +327,24 @@ function buildSavePayload(values: SettingsFormValues, topUnit: string): Record<s
   };
   return {
     ...baseData,
-    appSetUp: baseData,
-    gitConfig: {
-      logLevel: values.logLevel,
-      loginPage: values.loginPage,
-      powerLimit: values.powerLimit,
-      heartbeat: values.heartbeat,
-      i18n: values.i18n,
-      useCss: values.useCss,
-      cssCode: values.cssCode,
-      useJs: values.useJs,
-      jsCode: values.jsCode,
-      useRoute: values.useRoute,
-      routeCode: values.routeCode,
-    },
+    ...mergeSettingsConfiguration(
+      original,
+      baseData,
+      {
+        logLevel: values.logLevel,
+        loginPage: values.loginPage,
+        powerLimit: values.powerLimit,
+        heartbeat: values.heartbeat,
+        i18n: values.i18n,
+        useCss: values.useCss,
+        cssCode: values.cssCode,
+        useJs: values.useJs,
+        jsCode: values.jsCode,
+        useRoute: values.useRoute,
+        routeCode: values.routeCode,
+      },
+      values.imEnabled,
+    ),
   };
 }
 
@@ -718,7 +733,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       setSaving(true);
       await executeHostCommand(
         APP_SETTINGS_APPLICATION_COMMAND_IDS.set,
-        buildSavePayload(nextValues, topUnit),
+        buildSavePayload(nextValues, topUnit, settingsState?.configuration),
       );
       invalidateCachedSettingsDetail(nextValues.applicationId);
       notifySuccess('保存成功');
@@ -738,6 +753,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     notifyError,
     notifySuccess,
     notifyWarning,
+    settingsState?.configuration,
     topUnit,
   ]);
 
@@ -1064,6 +1080,14 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                 extra="需要刷新页面生效"
               >
                 <Switch />
+              </Form.Item>
+              <Form.Item
+                label="启用即时通讯"
+                name="imEnabled"
+                valuePropName="checked"
+                extra="登录用户可在应用内聊天并接收消息提醒，保存后刷新应用生效"
+              >
+                <Switch aria-label="启用即时通讯" />
               </Form.Item>
             </div>
           </section>
