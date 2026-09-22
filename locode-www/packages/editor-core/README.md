@@ -93,6 +93,16 @@ IndexedDB v3 为 Outbox 和冲突提供不含正文的元数据镜像，以及�
 合并现有请求。返回时元数据应已写入本地 VFS，并通过 `subscribeWorkspace` 通知变更。
 文件正文继续按需加载。调用方不能将仅刷新本地 `listTree` 视为远端同步完成。
 
+`requestRemotePull(projectId, { fresh: true, fullSnapshot: true })` 明确要求完整目录快照，
+用于补登记后修复旧缓存缺失；普通同步继续使用增量。完整快照也不能覆盖本地未保存内容、
+待同步操作或冲突。
+
+VFS 可选提供 `inspectRemoteFileRecovery` / `recoverRemoteFiles`，由后端适配器检查并补齐
+后台对象的共享目录引用。`fs.recoverRemoteFiles` 接收预览修订、目标目录、对象身份与指纹、
+幂等键；可选 `projectId` 用于拒绝切换工作区后的旧操作。命令不保存正文、不刷新发布状态、
+不写离线同步队列，也不记录编辑撤销历史。远端完成但本地拉取失败通过结果中的 `refreshError`
+单独表示，不能当作远端登记失败重新创建。
+
 ### 保存期间继续编辑
 
 `tab.save` / `tab.saveFile` 写入开始时记录文档会话 revision。写入成功只确认该版本；

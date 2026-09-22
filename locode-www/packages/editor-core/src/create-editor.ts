@@ -16,6 +16,7 @@ import type {
   DeleteNodesResult,
   RecycleFileTarget,
   RecycleFileType,
+  RemoteFileRecoveryRequest,
   SharedFileTreeSyncMode,
   VirtualFileSystemAdapter,
 } from './adapters/virtual-fs';
@@ -117,6 +118,48 @@ function readSharedFileTreeSyncMode(args: unknown): SharedFileTreeSyncMode {
     throw new Error('fs.syncSharedFileTree expects mode: merge | pullManifest | pushLocal');
   }
   return args.mode;
+}
+
+function readRemoteFileRecoveryRequest(
+  args: unknown,
+  projectId: string,
+): RemoteFileRecoveryRequest {
+  const nonEmptyString = (value: unknown): value is string =>
+    typeof value === 'string' && value.trim().length > 0;
+  if (
+    !isRecord(args) ||
+    !nonEmptyString(args.previewRevision) ||
+    !nonEmptyString(args.idempotencyKey) ||
+    (args.parentId !== null && !nonEmptyString(args.parentId)) ||
+    !Array.isArray(args.targets) ||
+    args.targets.length === 0
+  ) {
+    throw new Error(
+      'fs.recoverRemoteFiles expects previewRevision, idempotencyKey, parentId and targets',
+    );
+  }
+  if (args.projectId !== undefined && args.projectId !== projectId) {
+    throw new Error('File recovery workspace has changed; inspect the current workspace again');
+  }
+  const identities = new Set<string>();
+  const targets = args.targets.map((target) => {
+    if (
+      !isRecord(target) ||
+      !nonEmptyString(target.identity) ||
+      !nonEmptyString(target.fingerprint) ||
+      identities.has(target.identity)
+    ) {
+      throw new Error('fs.recoverRemoteFiles expects unique targets with identity and fingerprint');
+    }
+    identities.add(target.identity);
+    return { identity: target.identity, fingerprint: target.fingerprint };
+  });
+  return {
+    previewRevision: args.previewRevision,
+    idempotencyKey: args.idempotencyKey,
+    parentId: args.parentId,
+    targets,
+  };
 }
 
 function isSchemaNode(value: unknown): boolean {
@@ -1607,6 +1650,21 @@ function registerVFSCommands(
       }
       const mode = readSharedFileTreeSyncMode(args);
       const result = await vfs.syncSharedFileTree(projectId, mode);
+      eventBus.emit('fs:treeChanged', undefined);
+      return result;
+    },
+  });
+
+  commands.register({
+    id: 'fs.recoverRemoteFiles',
+    label: 'Recover Remote Files',
+    recordHistory: false,
+    async execute(_currentState, args) {
+      if (!vfs.recoverRemoteFiles) {
+        throw new Error('VFS remote file recovery is not supported');
+      }
+      const request = readRemoteFileRecoveryRequest(args, projectId);
+      const result = await vfs.recoverRemoteFiles(projectId, request);
       eventBus.emit('fs:treeChanged', undefined);
       return result;
     },

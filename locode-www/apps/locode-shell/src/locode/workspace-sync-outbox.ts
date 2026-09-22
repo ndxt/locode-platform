@@ -21,6 +21,8 @@ const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000] as const;
 const fallbackOutboxLocks = new Map<string, Promise<void>>();
 
 export interface WorkspaceOutboxCallbacks {
+  /** A local identity conflict may block sending without rewriting the durable operation. */
+  canSend?: (record: WorkspaceOutboxRecord) => Promise<boolean> | boolean;
   onCommitted?: (
     record: WorkspaceOutboxRecord,
     response: WorkspaceSyncCommitResponse,
@@ -120,13 +122,13 @@ export class WorkspaceSyncOutbox {
     }
   }
 
-  configure(revision: string, pulledAt = Date.now(), paused = false): void {
+  configure(revision: string, pulledAt = Date.now(), paused = false, schedule = true): void {
     if (compareRevision(revision, this.revision) >= 0) {
       this.revision = revision;
     }
     this.paused = paused;
     this.lastPulledAt = pulledAt;
-    if (!paused) this.schedule(0);
+    if (!paused && schedule) this.schedule(0);
   }
 
   getRevision(): string {
@@ -226,10 +228,12 @@ export class WorkspaceSyncOutbox {
   }
 
   private async flushReadyRecords(): Promise<void> {
+    if (this.disposed || this.paused) return;
     const storedRevision = await this.persistence.getWorkspaceMeta<string>(
       this.projectId,
       'workspace-sync:revision',
     );
+    if (this.disposed || this.paused) return;
     if (storedRevision && compareRevision(storedRevision, this.revision) > 0) {
       this.revision = storedRevision;
     }
@@ -244,12 +248,14 @@ export class WorkspaceSyncOutbox {
       // local transaction must be resolved before a newer mutation may reach the server.
       if (['preparing', 'failed', 'conflict'].includes(record.state)) return;
       if (!['pending', 'retry', 'sending'].includes(record.state)) continue;
+      if (this.callbacks.canSend && !(await this.callbacks.canSend(record))) return;
       if (record.nextAttemptAt > Date.now()) {
         this.schedule(record.nextAttemptAt - Date.now());
         return;
       }
       if (!(await this.sendRecord(record))) break;
     }
+    if (this.disposed || this.paused) return;
     const remaining = await readOutboxMetadata(this.persistence, this.projectId);
     const next = remaining.sort(
       (left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id),

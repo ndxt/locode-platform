@@ -117,6 +117,51 @@ export interface WorkspaceSyncContentsResponse {
   items: WorkspaceSyncContentResult[];
 }
 
+export interface WorkspaceReconciliationItem {
+  identity: string;
+  fileType: FileType;
+  remoteId: string;
+  name: string;
+  proposedName: string;
+  parentId: string | null;
+  nodeId?: string | undefined;
+  status: 'missing' | 'registered' | 'blocked';
+  reason?: string | undefined;
+  fingerprint: string;
+}
+
+export interface WorkspaceReconciliationPreview {
+  applicationId: string;
+  applicationName?: string | undefined;
+  tenantId?: string | undefined;
+  revision: string;
+  parentId: string | null;
+  directories: Array<{ id: string; name: string; path: string }>;
+  items: WorkspaceReconciliationItem[];
+}
+
+export interface WorkspaceReconciliationCommand {
+  operationId: string;
+  clientId: string;
+  baseRevision: string;
+  parentId: string | null;
+  items: Array<{ identity: string; fingerprint: string }>;
+}
+
+export interface WorkspaceReconciliationResult {
+  applicationId: string;
+  operationId: string;
+  revision: string;
+  idempotentReplay?: boolean | undefined;
+  items: Array<{
+    identity: string;
+    fileType: FileType;
+    remoteId: string;
+    nodeId: string;
+    status: 'recovered' | 'existing';
+  }>;
+}
+
 export function fsNodeToWorkspaceManifestNode(
   node: FSNodeMetadata,
   remote: {
@@ -154,6 +199,31 @@ export class LocodeWorkspaceSyncClient {
     private readonly applicationId: string,
     private readonly client: LocodeApiClient,
   ) {}
+
+  inspectReconciliation(
+    parentId: string | null,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceReconciliationPreview> {
+    return this.client.request(
+      `/app/workspace/${encodeURIComponent(this.applicationId)}/reconciliation`,
+      {
+        query: parentId === null ? {} : { parentId },
+        signal,
+        timeoutMs: 60_000,
+        cache: 'no-store',
+      },
+    );
+  }
+
+  reconcile(
+    command: WorkspaceReconciliationCommand,
+    signal?: AbortSignal,
+  ): Promise<WorkspaceReconciliationResult> {
+    return this.client.request(
+      `/app/workspace/${encodeURIComponent(this.applicationId)}/reconciliation`,
+      { method: 'POST', body: command, signal, timeoutMs: 60_000 },
+    );
+  }
 
   getSnapshot(signal?: AbortSignal): Promise<WorkspaceSyncSnapshotResponse> {
     return this.client.request(

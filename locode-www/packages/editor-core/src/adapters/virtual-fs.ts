@@ -91,6 +91,54 @@ export interface SharedFileTreeInspectionResult {
   manifestUpdatedAt?: string | undefined;
 }
 
+export interface RemoteFileRecoveryTarget {
+  /** Opaque backend identity; never derive it from a display name. */
+  identity: string;
+  fingerprint: string;
+}
+
+export interface RemoteFileRecoveryItem extends RemoteFileRecoveryTarget {
+  fileType: FileType;
+  remoteId: string;
+  name: string;
+  proposedName: string;
+  parentId: string | null;
+  nodeId?: string | undefined;
+  status: 'missing' | 'local-missing' | 'registered' | 'blocked';
+  reason?: string | undefined;
+}
+
+export interface RemoteFileRecoveryPreview {
+  applicationId: string;
+  applicationName?: string | undefined;
+  tenantId?: string | undefined;
+  revision: string;
+  parentId: string | null;
+  directories: Array<{ id: string; name: string; path: string }>;
+  items: RemoteFileRecoveryItem[];
+}
+
+export interface RemoteFileRecoveryRequest {
+  previewRevision: string;
+  parentId: string | null;
+  targets: RemoteFileRecoveryTarget[];
+  /** Reuse for an uncertain result; recovery must not enter the offline outbox. */
+  idempotencyKey: string;
+}
+
+export interface RemoteFileRecoveryResult {
+  revision: string;
+  items: Array<{
+    identity: string;
+    status: 'recovered' | 'existing' | 'failed' | 'unknown' | 'skipped';
+    nodeId?: string | undefined;
+    message?: string | undefined;
+  }>;
+  changedFileIds: string[];
+  /** Remote registration succeeded, but local metadata still needs refreshing. */
+  refreshError?: string | undefined;
+}
+
 export type RecycleFileType = Extract<
   FileType,
   'page' | 'api' | 'flow' | 'md' | 'db' | 'ontology' | 'document'
@@ -172,6 +220,15 @@ export interface VirtualFileSystemAdapter {
     mode: SharedFileTreeSyncMode,
   ): Promise<SharedFileTreeSyncResult>;
   inspectSharedFileTree?(projectId: string): Promise<SharedFileTreeInspectionResult>;
+  inspectRemoteFileRecovery?(
+    projectId: string,
+    options?: { parentId?: string | null; signal?: AbortSignal },
+  ): Promise<RemoteFileRecoveryPreview>;
+  recoverRemoteFiles?(
+    projectId: string,
+    request: RemoteFileRecoveryRequest,
+    options?: { signal?: AbortSignal },
+  ): Promise<RemoteFileRecoveryResult>;
 
   // Query
   getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined>;
@@ -195,10 +252,10 @@ export interface VirtualFileSystemAdapter {
   getSyncSummary?(projectId: string): Promise<WorkspaceSyncSummary>;
   getSyncDetails?(projectId: string): Promise<WorkspaceSyncDetails>;
   flushPendingChanges?(projectId: string): Promise<WorkspaceSyncSummary>;
-  /** fresh waits for any older pull, then observes changes after this call. */
+  /** fresh waits for older pulls; fullSnapshot also repairs missing local directory metadata. */
   requestRemotePull?(
     projectId: string,
-    options?: { fresh?: boolean },
+    options?: { fresh?: boolean; fullSnapshot?: boolean },
   ): Promise<WorkspaceSyncSummary>;
   retrySyncOperation?(projectId: string, operationId: string): Promise<void>;
   discardSyncOperation?(projectId: string, operationId: string): Promise<void>;

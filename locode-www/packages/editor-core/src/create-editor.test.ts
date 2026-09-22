@@ -1055,6 +1055,95 @@ describe('createEditor', () => {
     ).rejects.toThrow('VFS shared file tree sync is not supported');
   });
 
+  it('recovers directory references without saving the active working copy or its undo history', async () => {
+    const vfs = createMemoryVFS(createSchemaWithCard('draft'));
+    const result = { revision: '8', items: [], changedFileIds: ['remote-node'] };
+    const recoverRemoteFiles = vi.fn(async () => result);
+    const writeFile = vi.spyOn(vfs, 'writeFile');
+    Object.assign(vfs, { recoverRemoteFiles });
+    const editor = createEditor({ vfs, tabManager: new TabManager(), projectId: 'project-1' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('node.patchProps', {
+      treeId: 'body.0',
+      patch: { title: 'unsaved' },
+    });
+    const snapshot = editor.state.getSnapshot();
+    const history = editor.history.getCurrent();
+    const treeChanged = vi.fn();
+    editor.eventBus.on('fs:treeChanged', treeChanged);
+    const request = {
+      previewRevision: '7',
+      parentId: null,
+      targets: [{ identity: 'document:doc-1', fingerprint: 'fingerprint-1' }],
+      idempotencyKey: 'recover-1',
+    };
+
+    await expect(
+      editor.commands.execute('fs.recoverRemoteFiles', {
+        ...request,
+        projectId: 'project-1',
+        content: 'must not be forwarded',
+      }),
+    ).resolves.toBe(result);
+
+    expect(recoverRemoteFiles).toHaveBeenCalledWith('project-1', request);
+    expect(writeFile).not.toHaveBeenCalled();
+    expect(editor.state.getSnapshot()).toEqual(snapshot);
+    expect(editor.history.getCurrent()).toBe(history);
+    expect(editor.history.canUndo()).toBe(true);
+    expect(treeChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects stale-workspace and malformed recovery requests before making remote changes', async () => {
+    const vfs = createMemoryVFS();
+    const recoverRemoteFiles = vi.fn();
+    Object.assign(vfs, { recoverRemoteFiles });
+    const editor = createEditor({ vfs, tabManager: new TabManager(), projectId: 'project-1' });
+    const request = {
+      previewRevision: '7',
+      parentId: null,
+      idempotencyKey: 'recover-1',
+      targets: [{ identity: 'document:doc-1', fingerprint: 'fingerprint-1' }],
+    };
+    for (const invalid of [
+      { ...request, projectId: 'other-project' },
+      { ...request, previewRevision: '' },
+      { ...request, idempotencyKey: ' ' },
+      { ...request, parentId: {} },
+      { ...request, targets: [] },
+      { ...request, targets: [{ identity: 'doc' }] },
+      { ...request, targets: [...request.targets, ...request.targets] },
+    ]) {
+      await expect(editor.commands.execute('fs.recoverRemoteFiles', invalid)).rejects.toThrow();
+    }
+    expect(recoverRemoteFiles).not.toHaveBeenCalled();
+  });
+
+  it('reports unsupported recovery and preserves remote errors without announcing a tree change', async () => {
+    const vfs = createMemoryVFS();
+    const editor = createEditor({ vfs, tabManager: new TabManager(), projectId: 'project-1' });
+    const request = {
+      previewRevision: '7',
+      parentId: null,
+      idempotencyKey: 'recover-1',
+      targets: [{ identity: 'document:doc-1', fingerprint: 'fingerprint-1' }],
+    };
+    await expect(editor.commands.execute('fs.recoverRemoteFiles', request)).rejects.toThrow(
+      'not supported',
+    );
+    Object.assign(vfs, {
+      recoverRemoteFiles: vi.fn(async () => {
+        throw new Error('Revision changed');
+      }),
+    });
+    const treeChanged = vi.fn();
+    editor.eventBus.on('fs:treeChanged', treeChanged);
+    await expect(editor.commands.execute('fs.recoverRemoteFiles', request)).rejects.toThrow(
+      'Revision changed',
+    );
+    expect(treeChanged).not.toHaveBeenCalled();
+  });
+
   it('workbench.openView reuses the same singleton non-file tab when no instanceId is provided', async () => {
     const initial = createSchema('page-active');
     const vfs = createMemoryVFS(initial);
