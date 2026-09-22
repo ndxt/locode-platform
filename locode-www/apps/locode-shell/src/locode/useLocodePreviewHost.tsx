@@ -241,10 +241,6 @@ function readRealtimeWorkspaceChange(
   const fileTreeRevision =
     typeof message.fileTreeRevision === 'string' ? message.fileTreeRevision.trim() : '';
   const changeId = typeof message.changeId === 'string' ? message.changeId.trim() : '';
-  const reason =
-    message.reason === 'application-map-updated'
-      ? 'application-map-updated'
-      : 'file-tree-manifest-updated';
   if (
     !applicationId ||
     applicationId !== expectedApplicationId ||
@@ -258,21 +254,6 @@ function readRealtimeWorkspaceChange(
     typeof message.detectedAt === 'number' && Number.isFinite(message.detectedAt)
       ? message.detectedAt
       : Date.now();
-  if (reason === 'application-map-updated') {
-    const applicationMapRevision = message.applicationMapRevision;
-    if (typeof applicationMapRevision !== 'number' || !Number.isInteger(applicationMapRevision)) {
-      return undefined;
-    }
-    return {
-      applicationId,
-      statusScope,
-      source: 'locode-mcp-realtime',
-      changeId,
-      reason,
-      applicationMapRevision,
-      detectedAt,
-    };
-  }
   if (!fileTreeUpdatedAt || !fileTreeRevision) return undefined;
   return {
     applicationId,

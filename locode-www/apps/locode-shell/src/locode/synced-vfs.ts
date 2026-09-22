@@ -803,7 +803,7 @@ function normalizeSharedFileTreeManifest(
         const docType = firstString(item, ['docType']) ?? documentTypeForFile(fileType);
         if (
           isDocumentFileType(fileType) &&
-          (!docType || ['workspace', 'applicationMap', 'testStats'].includes(docType))
+          (!docType || ['workspace', 'testStats'].includes(docType))
         ) {
           throw new Error(`Invalid ordinary document type for workspace node ${id}`);
         }

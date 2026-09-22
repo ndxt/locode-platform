@@ -1449,18 +1449,6 @@ function PreviewShellAppContent({
     ) {
       return;
     }
-    if (externalWorkspaceChange.reason === 'application-map-updated') {
-      window.dispatchEvent(
-        new CustomEvent('application-map-updated', {
-          detail: {
-            applicationId: externalWorkspaceChange.applicationId,
-            revision: externalWorkspaceChange.applicationMapRevision,
-            changeId: externalWorkspaceChange.changeId,
-          },
-        }),
-      );
-      return;
-    }
     void synchronizeExternalWorkspace({ requireRemote: false }).catch(() => {
       workspaceState.refreshFsTree();
     });

@@ -50,7 +50,6 @@ export interface UsePreviewPersistenceOptions {
 export function usePreviewPersistence(options: UsePreviewPersistenceOptions) {
   const shouldRestoreShellTab = useCallback(
     (tab: import('@shenbi/editor-core').TabManagerSnapshot['tabs'][number]) =>
-      !(tab.kind === 'workbench' && tab.viewId === 'application-map.workspace') &&
       options.shouldRestoreShellTab?.(tab) !== false,
     [options.shouldRestoreShellTab],
   );

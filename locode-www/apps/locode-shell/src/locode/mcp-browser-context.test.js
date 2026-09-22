@@ -11,7 +11,6 @@ it('loads embedded Agent context without Node globals and includes ontology skil
   vi.spyOn(service, 'getApplicationInfo').mockResolvedValue({ applicationId: 'app1' });
   vi.spyOn(service, 'listModules').mockResolvedValue([]);
   vi.spyOn(service, 'listArtifacts').mockResolvedValue([]);
-  vi.spyOn(service, 'getApplicationMapSummary').mockRejectedValue(new Error('Map unavailable'));
   vi.stubGlobal('process', undefined);
   let context;
   try {
@@ -22,5 +21,4 @@ it('loads embedded Agent context without Node globals and includes ontology skil
   expect(context.application.applicationId).toBe('app1');
   expect(context.skills).toContain('locode-ontology');
   expect(context.skillBundle?.clientKind).toBeUndefined();
-  expect(context.applicationMap?.available).toBe(false);
 });

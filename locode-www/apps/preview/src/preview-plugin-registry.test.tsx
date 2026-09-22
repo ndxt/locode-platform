@@ -250,7 +250,6 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.database-er',
       'shenbi.plugin.admin',
       'shenbi.plugin.app-settings',
-      'shenbi.plugin.application-map',
       'shenbi.plugin.ontology-studio',
       'shenbi.plugin.dictionary',
       'shenbi.plugin.permission',
@@ -275,7 +274,6 @@ describe('preview-plugin-registry', () => {
       'database-er',
       'admin',
       'app-settings',
-      'shenbi.plugin.application-map',
       'shenbi.plugin.ontology-studio',
       'dictionary',
       'permission',
@@ -351,7 +349,7 @@ describe('preview-plugin-registry', () => {
     ]);
   });
 
-  it('保留 MCP 桥接并把测试中心嵌入 Issues，不暴露网站地图和活动列表', () => {
+  it('保留 MCP 桥接并把测试中心嵌入 Issues，不暴露活动列表', () => {
     const context = createContext('shell');
     context.locode = { applicationId: 'app-1' };
     context.mcpActivityController = {
@@ -361,7 +359,7 @@ describe('preview-plugin-registry', () => {
     expect(getEnabledPreviewPluginIds(context)).toContain('shenbi.plugin.mcp-activity');
     const manifests = resolvePreviewPlugins(context);
     const activity = manifests.flatMap((manifest) => manifest.contributes?.activityBarItems ?? []);
-    expect(activity.find((item) => item.id === 'sitemap')?.hidden).toBe(true);
+    expect(activity.find((item) => item.id === 'sitemap')).toBeUndefined();
     expect(activity.find((item) => item.id === 'debug')?.hidden).toBe(true);
     expect(activity.find((item) => item.id === 'issues.activity')?.relatedViewIds).toContain(
       'test-center',
