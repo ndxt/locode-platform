@@ -1,6 +1,7 @@
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Sources, type BubbleItemType } from '@ant-design/x';
 import XMarkdown from '@ant-design/x-markdown';
+import { useTranslation } from '@shenbi/i18n';
 import {
   AgentChatView,
   type AgentChatOptions,
@@ -46,6 +47,7 @@ interface ChatMessage {
   content: string;
   loading?: boolean;
   streaming?: boolean;
+  progress?: 'working' | 'responding' | undefined;
   sources?: AgentRuntimeSource[];
   navigation?: AgentNavigationTarget[];
 }
@@ -69,6 +71,7 @@ export function AgentBubble({
   disabled = false,
   ...viewProps
 }: AgentBubbleProps) {
+  const { t } = useTranslation('agentChat');
   const { fetcher, basePath, applicationId, capabilityStore, navigate } = useAgentRuntimeContext();
   const fileUploadContext = useContext(FileUploadRuntimeContext);
   const client = useMemo(
@@ -305,6 +308,7 @@ export function AgentBubble({
       if (generation !== scopeGeneration.current) return;
       const userMessage = createMessage('user', message);
       const assistantMessage = createMessage('assistant', '', true);
+      assistantMessage.progress = 'working';
       setInput('');
       if (draft) draft.input = '';
       setRequesting(true);
@@ -386,7 +390,15 @@ export function AgentBubble({
         const text = errorToMessage(error);
         setMessages((items) =>
           items.map((item) =>
-            item.id === assistantMessage.id ? { ...item, content: text, loading: false } : item,
+            item.id === assistantMessage.id
+              ? {
+                  ...item,
+                  content: item.content ? `${item.content}\n\n回复中断：${text}` : text,
+                  loading: false,
+                  streaming: false,
+                  progress: undefined,
+                }
+              : item,
           ),
         );
       } finally {
@@ -453,14 +465,18 @@ export function AgentBubble({
   const messageItems = messages.map(
     (message): BubbleItemType & { createdAt?: number | undefined } => ({
       key: message.id,
-      createdAt: message.createdAt,
+      createdAt:
+        message.role === 'assistant' && !message.content.trim() ? undefined : message.createdAt,
       role: message.role === 'user' ? 'user' : 'ai',
       content:
         message.role === 'user' ? (
           message.content
         ) : (
           <XMarkdown
-            content={message.content}
+            content={message.content.replace(
+              /\n?\[Response interrupted; no business completion is implied\.\]$/,
+              () => `\n\n${t('businessAssistant.responseInterrupted')}`,
+            )}
             streaming={{
               hasNextChunk: Boolean(message.streaming),
               tail: Boolean(message.streaming),
@@ -470,10 +486,17 @@ export function AgentBubble({
             escapeRawHtml
           />
         ),
-      loading: Boolean(message.loading && !message.content),
+      // Waiting text and tool cards live in the footer; do not draw an empty content bubble.
+      ...(message.role === 'assistant' && !message.content.trim()
+        ? { styles: { content: { display: 'none' } } }
+        : {}),
+      loading: false,
       streaming: Boolean(message.streaming),
       footer: (
         <>
+          {message.progress && (
+            <div role="status">{t(`businessAssistant.${message.progress}`)}</div>
+          )}
           {message.navigation?.map((target, index) => (
             <AgentNavigationCard
               key={`${navigationScopeKey}:${navigationSessionId}:${target.source}:${target.navigationId ?? target.id}:${target.definitionDigest}:${target.parameterRevision ?? ''}`}
@@ -651,6 +674,13 @@ function applyStreamEvent(
       if (item.id !== messageId) {
         return item;
       }
+      if (event.type === 'progress') {
+        return {
+          ...item,
+          loading: false,
+          progress: event.phase,
+        };
+      }
       if (event.type === 'message_delta') {
         if (!event.text) {
           return item;
@@ -660,6 +690,7 @@ function applyStreamEvent(
           content: `${item.content}${event.text}`,
           loading: false,
           streaming: true,
+          progress: undefined,
         };
       }
       if (event.type === 'navigation')
@@ -672,10 +703,16 @@ function applyStreamEvent(
         return { ...item, sources: [...(item.sources ?? []), event.source] };
       }
       if (event.type === 'message_done') {
-        return { ...item, loading: false, streaming: false };
+        return { ...item, loading: false, streaming: false, progress: undefined };
       }
       if (event.type === 'error') {
-        return { ...item, content: event.error, loading: false, streaming: false };
+        return {
+          ...item,
+          content: item.content ? `${item.content}\n\n回复中断：${event.error}` : event.error,
+          loading: false,
+          streaming: false,
+          progress: undefined,
+        };
       }
       if (event.type === 'tool_confirmation') {
         return {
@@ -683,6 +720,7 @@ function applyStreamEvent(
           content: item.content ? `${item.content}\n\n${event.message}` : event.message,
           loading: false,
           streaming: false,
+          progress: undefined,
         };
       }
       return item;

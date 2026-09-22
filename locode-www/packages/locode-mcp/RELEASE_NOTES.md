@@ -7,6 +7,7 @@
 - 技能集合配套从 11 个缩减为 10 个（移除 `locode-application-map`）。
 - 基线校验（validateArtifactsAgainstApplicationMap / validateMenusAgainstApplicationMap）与生成后回写绑定逻辑整体移除；菜单/工件的 validate 与 commit 行为其余不变。
 - 保留 1.x 其余工具别名、认证与 localFiles 环境变量语义。
+- 租户发现和 doctor 改用 `/sys/auth/userTenants`；升级客户端前需部署配套后端，旧 `/sys/user/listTenant` 不再使用。
 
 ---
 
