@@ -21,6 +21,8 @@ import { useAgentRuntimeContext } from './agent-runtime-context';
 import { getConversationDraft } from './conversation-draft';
 import { buildFileDownloadUrl, buildFilePreviewUrl, uploadLocodeFile } from '../file-upload-api';
 import { FileUploadRuntimeContext } from '../file-upload-context';
+import { AgentNavigationCard } from './AgentNavigationCard';
+import { AgentFormPanel, type AgentFormPanelHandle } from './AgentFormPanel';
 
 export interface AgentBubbleProps extends AgentChatOptions {
   agentProfileId?: string;
@@ -93,6 +95,8 @@ export function AgentBubble({
     welcomeMessage ? [{ id: 'welcome', role: 'assistant', content: welcomeMessage }] : [],
   );
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
+  const [formReference, setFormReference] = useState<AgentRuntimeSession['formReference']>();
+  const formPanelRef = useRef<AgentFormPanelHandle>(null);
 
   const scopeGeneration = useRef(0);
   useLayoutEffect(() => {
@@ -105,6 +109,7 @@ export function AgentBubble({
       welcomeMessage ? [{ id: 'welcome', role: 'assistant', content: welcomeMessage }] : [],
     );
     setAttachments([]);
+    setFormReference(undefined);
     setConversations([]);
     restoreConversationRef.current = undefined;
     setInput(draft?.input ?? '');
@@ -124,6 +129,7 @@ export function AgentBubble({
         if (generation !== scopeGeneration.current) return;
         sessionIdRef.current = saved.session.sessionId;
         sessionModeRef.current = saved.session.capabilityMode;
+        setFormReference(saved.session.formReference);
         if (draft) draft.sessionId = saved.session.sessionId;
         setMessages(
           saved.messages.map((item) => ({ ...item, createdAt: Date.parse(item.createdAt) })),
@@ -295,6 +301,8 @@ export function AgentBubble({
         return;
       }
       const generation = scopeGeneration.current;
+      if (formPanelRef.current && !(await formPanelRef.current.flush())) return;
+      if (generation !== scopeGeneration.current) return;
       const userMessage = createMessage('user', message);
       const assistantMessage = createMessage('assistant', '', true);
       setInput('');
@@ -320,6 +328,10 @@ export function AgentBubble({
           sessionModeRef.current === 'dynamic'
             ? await capabilityStore!.navigationCandidates(message)
             : undefined;
+        const formCandidates =
+          sessionModeRef.current === 'dynamic'
+            ? await capabilityStore!.candidates(message, 'all')
+            : undefined;
         if (generation !== scopeGeneration.current) return;
         const attachmentIds = attachments
           .filter((attachment) => allowUpload && attachment.status === 'done')
@@ -327,14 +339,26 @@ export function AgentBubble({
 
         for await (const event of client.streamMessage(activeSessionId, {
           message,
-          ...(candidates ? { candidates: candidates.slice(0, 5) } : {}),
-          ...(navigationCandidates ? { navigationCandidates } : {}),
+          ...(candidates ? { candidates: candidates.slice(0, 4) } : {}),
+          ...(navigationCandidates
+            ? { navigationCandidates: navigationCandidates.slice(0, 3) }
+            : {}),
+          ...(formCandidates ? { formCandidates: formCandidates.slice(0, 3) } : {}),
           ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
         })) {
           if (generation !== scopeGeneration.current) break;
+          if (event.type === 'form_ready') {
+            const saved = await client.getConversation(activeSessionId);
+            if (generation !== scopeGeneration.current) break;
+            setFormReference(saved.session.formReference);
+            setMessages((items) => [
+              ...saved.messages.map((item) => ({ ...item, createdAt: Date.parse(item.createdAt) })),
+              ...(saved.busy ? items.filter((item) => item.id === assistantMessage.id) : []),
+            ]);
+          }
           if (event.type === 'error') {
             capabilityStore?.invalidate();
-            if (event.status === 409 || event.status === 413) {
+            if (!formReference && (event.status === 409 || event.status === 413)) {
               sessionIdRef.current = undefined;
               sessionModeRef.current = undefined;
               if (draft) delete draft.sessionId;
@@ -355,7 +379,7 @@ export function AgentBubble({
       } catch (error) {
         if (generation !== scopeGeneration.current) return;
         capabilityStore?.invalidate();
-        if (error instanceof AgentRuntimeRequestError && error.status === 409) {
+        if (!formReference && error instanceof AgentRuntimeRequestError && error.status === 409) {
           sessionIdRef.current = undefined;
           sessionModeRef.current = undefined;
         }
@@ -381,10 +405,12 @@ export function AgentBubble({
       draft,
       capabilityStore,
       applicationId,
+      formReference,
     ],
   );
 
   const resetConversation = () => {
+    setFormReference(undefined);
     sessionIdRef.current = undefined;
     sessionModeRef.current = undefined;
     if (draft) {
@@ -400,6 +426,13 @@ export function AgentBubble({
   const deleteConversation = async () => {
     const id = sessionIdRef.current;
     if (!id || requesting || restoring) return;
+    if (formReference) {
+      setMessages((items) => [
+        ...items,
+        createMessage('assistant', '请先取消当前办理草稿，再删除会话。'),
+      ]);
+      return;
+    }
     const generation = scopeGeneration.current;
     setRestoring(true);
     try {
@@ -414,6 +447,9 @@ export function AgentBubble({
       if (generation === scopeGeneration.current) setRestoring(false);
     }
   };
+  const navigationSessionId = sessionIdRef.current;
+  const navigationGeneration = scopeGeneration.current;
+  const navigationScopeKey = JSON.stringify(capabilityStore?.scope);
   const messageItems = messages.map(
     (message): BubbleItemType & { createdAt?: number | undefined } => ({
       key: message.id,
@@ -439,14 +475,43 @@ export function AgentBubble({
       footer: (
         <>
           {message.navigation?.map((target, index) => (
-            <button
-              key={`${target.source}:${target.id}`}
-              type="button"
-              onClick={async () => {
+            <AgentNavigationCard
+              key={`${navigationScopeKey}:${navigationSessionId}:${target.source}:${target.navigationId ?? target.id}:${target.definitionDigest}:${target.parameterRevision ?? ''}`}
+              target={target}
+              scope={capabilityStore}
+              sessionId={navigationSessionId}
+              busy={requesting || restoring}
+              onSave={
+                target.navigationId
+                  ? async (prepared) => {
+                      if (
+                        !navigationSessionId ||
+                        navigationSessionId !== sessionIdRef.current ||
+                        navigationGeneration !== scopeGeneration.current
+                      )
+                        throw new Error('登录、应用或会话已变化');
+                      const saved = await client.saveNavigation(navigationSessionId, prepared);
+                      if (
+                        navigationSessionId !== sessionIdRef.current ||
+                        navigationGeneration !== scopeGeneration.current
+                      )
+                        throw new Error('登录、应用或会话已变化');
+                      return saved;
+                    }
+                  : undefined
+              }
+              option={
+                message.navigation!.filter((item) => item.title === target.title).length > 1
+                  ? index + 1
+                  : undefined
+              }
+              onOpen={async (prepared) => {
                 const generation = scopeGeneration.current;
                 try {
+                  if (formPanelRef.current && !(await formPanelRef.current.flush())) return;
+                  if (generation !== scopeGeneration.current) return;
                   const sessionId = await ensureSession();
-                  const verified = await client.resolveNavigation(sessionId, target);
+                  const verified = await client.resolveNavigation(sessionId, prepared);
                   if (generation !== scopeGeneration.current) return;
                   if (!navigate) throw new Error('当前宿主不支持页面导航');
                   navigate(verified);
@@ -459,14 +524,7 @@ export function AgentBubble({
                   ]);
                 }
               }}
-            >
-              打开：{target.title}
-              {message.navigation!.filter((item) => item.title === target.title).length > 1
-                ? `（选项 ${index + 1}）`
-                : ''}
-              {target.description ? ` — ${target.description}` : ''}
-              （进入页面后办理）
-            </button>
+            />
           ))}
           {showSources && !!message.sources?.length && (
             <Sources
@@ -483,6 +541,26 @@ export function AgentBubble({
       ),
     }),
   );
+  if (formReference && sessionIdRef.current && capabilityStore)
+    messageItems.push({
+      key: `form-${sessionIdRef.current}-${formReference.formId}`,
+      role: 'ai',
+      content: (
+        <AgentFormPanel
+          key={`${sessionIdRef.current}-${formReference.formId}-${formReference.revision}`}
+          client={client}
+          scope={capabilityStore}
+          sessionId={sessionIdRef.current}
+          fallbackRevision={formReference.revision}
+          busy={requesting || restoring}
+          panelRef={formPanelRef}
+          onCancelled={() => {
+            setFormReference(undefined);
+            if (sessionIdRef.current) void restoreConversationRef.current?.(sessionIdRef.current);
+          }}
+        />
+      ),
+    });
   return (
     <AgentChatView
       {...viewProps}
@@ -493,15 +571,21 @@ export function AgentBubble({
               label: session.title || '业务会话',
             })),
             activeConversationId: sessionIdRef.current,
-            onConversationSelect: (id: string) => {
+            onConversationSelect: async (id: string) => {
+              const generation = scopeGeneration.current;
               if (requesting || restoring) return;
+              if (formPanelRef.current && !(await formPanelRef.current.flush())) return;
+              if (generation !== scopeGeneration.current) return;
               setAttachments([]);
               setInput('');
               if (draft) draft.input = '';
               void restoreConversationRef.current?.(id);
             },
-            onNewConversation: () => {
-              if (!requesting && !restoring) resetConversation();
+            onNewConversation: async () => {
+              const generation = scopeGeneration.current;
+              if (formPanelRef.current && !(await formPanelRef.current.flush())) return;
+              if (generation === scopeGeneration.current && !requesting && !restoring)
+                resetConversation();
             },
             onDeleteConversation: deleteConversation,
           }

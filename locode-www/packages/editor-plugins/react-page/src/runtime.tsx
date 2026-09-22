@@ -48,6 +48,7 @@ export interface ReactPageRuntimeState {
 }
 
 export interface UseReactPageRuntimeOptions {
+  params?: Record<string, unknown> | undefined;
   fileName?: string | undefined;
   entryFileName?: string | undefined;
   modules?: Record<string, string> | undefined;
@@ -380,6 +381,7 @@ export function useReactPageRuntime(
   options: UseReactPageRuntimeOptions = {},
 ): ReactPageRuntimeState {
   const {
+    params,
     fileName,
     entryFileName,
     modules,
@@ -486,6 +488,7 @@ export function useReactPageRuntime(
 
   const locode = useMemo(
     (): ReactPageLocodeContext => ({
+      params: params ?? {},
       ...(pageId ? { pageId } : {}),
       ...(appId ? { appId } : {}),
       apiPrefix,
@@ -507,6 +510,7 @@ export function useReactPageRuntime(
       pageId,
       request,
       runtimeExternals,
+      params,
     ],
   );
 
@@ -648,6 +652,7 @@ function ReactPageRuntimeContent({
 }
 
 function ReactPageRuntimeViewWithHook({
+  params,
   source,
   modules,
   entryFileName,
@@ -662,6 +667,7 @@ function ReactPageRuntimeViewWithHook({
   className,
 }: ReactPageRuntimeViewProps) {
   const state = useReactPageRuntime(source, {
+    params,
     fileName,
     entryFileName,
     modules,

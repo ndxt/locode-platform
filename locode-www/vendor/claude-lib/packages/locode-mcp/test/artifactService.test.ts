@@ -3551,7 +3551,9 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
         data: {
           pageId: 'react-page-1',
           pageName: '报销单',
+          dataStructure: { params: { recordId: 'default-record' } },
           pageDefinition: {
+            paramsSchema: { recordId: { kind: 'string', required: true } },
             body: { id: 'root', component: 'Container', children: [] },
             config: { type: 'react-page', version: 1, source: reactPageSource },
           },
@@ -3587,6 +3589,10 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
       path: '报销/报销单.page.tsx',
       source: reactPageSource,
       codePageUseCase: 'explicit-user-confirmed',
+      content: {
+        params: { recordId: 'default-record' },
+        paramsSchema: { recordId: { kind: 'string', required: true } },
+      },
     },
   ]);
   assert.equal(stage.ok, true);
@@ -3609,6 +3615,8 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
   const config = pageDefinition?.config as { type?: string; source?: string } | undefined;
   assert.equal(config?.type, 'react-page');
   assert.equal(config?.source, reactPageSource);
+  assert.deepEqual(pageDefinition?.paramsSchema, { recordId: { kind: 'string', required: true } });
+  assert.deepEqual((pageWrite.body as any).dataStructure.params, { recordId: 'default-record' });
 
   const fileTree = { nodes: operations.map((op: any) => op.node) };
   assert.equal(
@@ -3631,6 +3639,34 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
 
   const read = await service.readFile({ fileId: 'react-page-1', fileType: 'react-page' });
   assert.equal(read.source, reactPageSource);
+  assert.deepEqual(read.content?.params, { recordId: 'default-record' });
+  const update = await service.stageArtifacts([
+    {
+      fileType: 'react-page',
+      fileId: 'react-page-1',
+      name: '报销单',
+      source: `${reactPageSource}\n`,
+      codePageUseCase: 'explicit-user-confirmed',
+    },
+  ]);
+  assert.equal(update.ok, true);
+  await service.commitStage(update.stageId!);
+  const lastWrite = requests.filter((request) => request.pathname.endsWith('/commit')).at(-1)!
+    .body as any;
+  const updatedDraft = lastWrite.operations.find((op: any) => op.fileType === 'react-page').draft;
+  assert.deepEqual(updatedDraft.dataStructure.params, read.content?.params);
+  assert.deepEqual(updatedDraft.pageDefinition.paramsSchema, read.content?.paramsSchema);
+  const metadataDiff = await service.diffArtifacts({
+    artifacts: [
+      {
+        fileType: 'react-page',
+        fileId: 'react-page-1',
+        source: reactPageSource,
+        content: { params: { recordId: 'changed' } },
+      },
+    ],
+  });
+  assert.equal(metadataDiff[0]?.changed, true);
   const diff = await service.diffArtifacts({
     artifacts: [
       {

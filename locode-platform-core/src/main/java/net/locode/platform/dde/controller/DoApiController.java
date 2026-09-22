@@ -357,14 +357,13 @@ public abstract class DoApiController extends BaseController {
         } else {
             judgePower(optApiInfo.getTopUnit(), optApiInfo, userDetails, request);
         }
-        IOptApiInfo executionApi = net.locode.platform.dde.utils.AssistantExecutionGuard.prepare(optApiInfo, runType, request);
         DataOptContext dataOptContext = makeDataOptContext(userDetails,
-                executionApi, runType, taskType, urlParams, request);
-        if(executionApi.isAsyncRun() && applicationTaskExecutor != null){
+                optApiInfo, runType, taskType, urlParams, request);
+        if(optApiInfo.isAsyncRun() && applicationTaskExecutor != null){
             // 异步执行，立即返回响应
             applicationTaskExecutor.execute(() -> {
                 try {
-                    runOptApi.callOptApi(executionApi, dataOptContext);
+                    runOptApi.callOptApi(optApiInfo, dataOptContext);
                     logger.info("异步执行API完成{}({})", optApiInfo.getOptName(), optApiInfo.getOptApiId());
                 } catch (Exception e) {
                     logger.error("异步执行API失败{}({}):{}", optApiInfo.getOptName(), optApiInfo.getOptApiId(),
@@ -379,7 +378,7 @@ public abstract class DoApiController extends BaseController {
             return;
         }
         // 调用DDE数据执行引擎
-        DataOptResult result = runOptApi.callOptApi(executionApi, dataOptContext);
+        DataOptResult result = runOptApi.callOptApi(optApiInfo, dataOptContext);
         // 返回
         if (result.getResultType() == DataOptResult.RETURN_FILE_STREAM) {
             InputStream in = result.getReturnFileStream();

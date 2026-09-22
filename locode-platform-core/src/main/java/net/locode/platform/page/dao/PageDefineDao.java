@@ -1,6 +1,7 @@
 package net.locode.platform.page.dao;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
@@ -9,6 +10,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.JpaMetadata;
+import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.page.po.PageDefine;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -18,6 +20,29 @@ import java.util.List;
 
 @Repository("pageDefineDao")
 public class PageDefineDao extends BaseDaoImpl<PageDefine, String> {
+
+    /** Formal definitions only. Bound the database read before decoding page JSON. */
+    public JSONArray listRuntimeEntries(String applicationId, String keyword, PageDesc page) {
+        String where = " FROM f_page_define WHERE APPLICATION_ID = ? AND IS_DELETED = 'F'";
+        java.util.ArrayList<Object> args = new java.util.ArrayList<>();
+        args.add(applicationId);
+        if (StringUtils.isNotBlank(keyword)) {
+            // JSON is only a coarse search index here; the manager checks projected metadata.
+            where += " AND (LOWER(PAGE_NAME) LIKE ? ESCAPE '!' OR LOWER(MODEL_COMMENT) LIKE ? ESCAPE '!'"
+                + " OR LOWER(PAGE_DEFINITION) LIKE ? ESCAPE '!' OR LOWER(APP_PAGE_DEFINITION) LIKE ? ESCAPE '!')";
+            String term = "%" + keyword.toLowerCase(java.util.Locale.ROOT)
+                .replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+            for (int i = 0; i < 4; i++) args.add(term);
+        }
+        return DatabaseOptUtils.listObjectsBySqlAsJson(this, "SELECT *" + where + " ORDER BY PAGE_ID",
+            "SELECT COUNT(*)" + where, args.toArray(), page);
+    }
+
+    public JSONObject getRuntimeEntry(String applicationId, String pageId) {
+        return DatabaseOptUtils.getObjectBySqlAsJson(this,
+            "SELECT * FROM f_page_define WHERE APPLICATION_ID = ? AND PAGE_ID = ? AND IS_DELETED = 'F'",
+            new Object[]{applicationId, pageId});
+    }
 
     public List<PageDefine> listPageWithDefByApplicationId(String applicationId) {
         Pair<String, TableField[]> querySql =  GeneralJsonObjectDao.buildSelectSqlWithFields(

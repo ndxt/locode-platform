@@ -24,6 +24,81 @@ afterEach(() => {
 });
 
 describe('AgentBubble runtime component', () => {
+  it('drops a pending page-parameter autosave when the account changes', async () => {
+    const makeScope = (userCode: string) =>
+      new CapabilityStore(
+        { userCode, topUnit: 'tenant', applicationId: 'app', loginEpoch: userCode },
+        vi.fn(),
+      );
+    const scopeA = makeScope('A'),
+      scopeB = makeScope('B');
+    const target = {
+      source: 'page',
+      id: 'detail',
+      pageId: 'detail',
+      applicationId: 'app',
+      title: 'Project',
+      navigationId: 'n',
+      parameterRevision: 'r',
+      definitionDigest: 'a'.repeat(64),
+      params: {},
+      parameterValues: {},
+      inputSchema: {
+        type: 'object',
+        properties: { projectId: { type: 'string' } },
+        required: ['projectId'],
+        additionalProperties: false,
+      },
+    };
+    const createFetch = (user: string) =>
+      vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+        if (init?.method === 'PUT')
+          throw new Error('Old input must not be sent during identity change');
+        if (String(url).includes('/sessions?'))
+          return jsonResponse({ sessions: [{ sessionId: `session-${user}` }] });
+        return jsonResponse({
+          session: { sessionId: `session-${user}`, capabilityMode: 'dynamic' },
+          busy: false,
+          messages: [
+            {
+              id: 'm',
+              role: 'assistant',
+              content: `Account ${user}`,
+              createdAt: '',
+              navigation: [target],
+            },
+          ],
+        });
+      });
+    const fetchA = createFetch('A'),
+      fetchB = createFetch('B');
+    const view = (scope: CapabilityStore, fetcher: typeof fetch) => (
+      <AgentRuntimeContext.Provider
+        value={{ fetcher, capabilityStore: scope, applicationId: 'app' }}
+      >
+        <AgentBubble
+          agentProfileId="default"
+          displayMode="inline"
+          allowUpload={false}
+          width={800}
+        />
+      </AgentRuntimeContext.Provider>
+    );
+    const { rerender } = render(view(scopeA, fetchA));
+    fireEvent.change(await screen.findByLabelText('projectId'), {
+      target: { value: 'A-private-project' },
+    });
+    rerender(view(scopeB, fetchB));
+    await screen.findByText('Account B');
+    expect(screen.getByLabelText('projectId')).toHaveValue('');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 550));
+    });
+    expect(
+      [...fetchA.mock.calls, ...fetchB.mock.calls].filter(([, init]) => init?.method === 'PUT'),
+    ).toHaveLength(0);
+    expect(screen.queryByText('A-private-project')).not.toBeInTheDocument();
+  });
   it('lets the user distinguish equal-title entries and revalidates only the selected identity', async () => {
     const targets = ['create', 'list'].map((id, index) => ({
       source: 'menu',
@@ -135,6 +210,11 @@ describe('AgentBubble runtime component', () => {
       if (String(url).includes('/sys/auth/modules/')) return jsonResponse({ code: 0, data: [] });
       if (String(url).includes('/flow/task/userTasks'))
         return jsonResponse({ code: 0, data: { objList: [] } });
+      if (String(url).includes('/page/meta/entries'))
+        return jsonResponse({
+          code: 0,
+          data: { applicationId: 'demo-app', topUnit: 'tenant', entries: [], hasMore: false },
+        });
       return jsonResponse({
         code: 0,
         data: {
@@ -180,7 +260,7 @@ describe('AgentBubble runtime component', () => {
     fireEvent.change(input, { target: { value: '查我的申请' } });
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
     expect(await screen.findByText('动态查询完成')).toBeInTheDocument();
-    expect(catalogFetch).toHaveBeenCalledTimes(3);
+    expect(catalogFetch).toHaveBeenCalledTimes(4);
   });
 
   it('passes editor DOM markers to a stable wrapper without creating a session eagerly', async () => {

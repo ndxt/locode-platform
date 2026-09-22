@@ -92,6 +92,7 @@ public class NotificationOperation implements BizOperation { //notify
                 .extParams(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "extraParams", null));
 
         SystemNotice notify = createSystemNotify(sender,  message);
+        notify.setSendType(sendType);
         int successed = 0, errorCount = 0;
         StringBuilder errorMsg = new StringBuilder();
         if ("system".equals(userType)) {
@@ -128,7 +129,8 @@ public class NotificationOperation implements BizOperation { //notify
             notify.setNoticeStatus(SystemNotice.NOTICE_STATUS_UNSENT);
             systemNoticeManager.saveSystemNotice(notify);
         }
-        return BizOptUtil.createResponseData(successed, errorCount, errorCount + successed,
+        return BizOptUtil.createResponseData(successed, errorCount,
+                errorCount == 0 ? ResponseData.RESULT_OK : ResponseData.ERROR_PROCESS_FAILED,
                 errorMsg.toString());
     }
 

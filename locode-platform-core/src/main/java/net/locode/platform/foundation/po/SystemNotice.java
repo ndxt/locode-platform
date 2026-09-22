@@ -76,7 +76,7 @@ public class SystemNotice {
     @Schema(title = "接口方法", description = "接口方法")
     private String optMethod;
 
-    @Column(name = "rel_opt_tag")
+    @Column(name = "opt_tag")
     @Schema(title = "关联业务主键", description = "复合主键用json")
     private String relOptTag;
 

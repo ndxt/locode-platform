@@ -25,6 +25,10 @@ document ids in model text.
 ## Progressive Workflow
 
 1. Read `references/page-schema.md` for top-level structure.
+   Generate business `description`, requirement-backed `aliases` where useful, and the actual
+   external `paramsSchema` as part of the page, so it can be opened from menus or an assistant.
+   Detail record keys are required; create/edit shared pages keep them optional for creation.
+   Do not invent a second extProps schema or infer entry permission from menu visibility.
 2. Read `references/page-patterns.md` for page role selection.
 3. Read `references/recipes/index.md`, then only the matching recipe files.
 4. Read `references/components/index.md`, then only contracts for components actually used.

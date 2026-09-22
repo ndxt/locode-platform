@@ -50,9 +50,12 @@ describe('prop-structure consistency', () => {
 
             if (prop.type === 'enum' && prop.default !== undefined) {
               it('enum default should be in enum list', () => {
+                const values = prop.enum!.map((option) =>
+                  typeof option === 'object' ? option.value : option,
+                );
                 expect(
-                  prop.enum!.includes(prop.default),
-                  `Default "${String(prop.default)}" not in enum [${prop.enum!.join(', ')}]`,
+                  values.includes(prop.default),
+                  `Default "${String(prop.default)}" not in enum [${values.join(', ')}]`,
                 ).toBe(true);
               });
             }

@@ -4943,16 +4943,28 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       };
     } else if (node.fileType === REACT_PAGE_FILE_TYPE) {
       const project = await this.collectReactPageProjectFiles(projectId, node, content);
+      // Source files carry TSX, not the page's calling contract. Read the current
+      // draft instead of replacing its metadata and data structure with empties.
+      const hasRemoteDraft =
+        existingLink?.remoteExists !== false &&
+        (existingLink?.remoteExists === true ||
+          existingLink?.syncStatus === 'synced' ||
+          node.remoteNodeRevision);
+      const previous = hasRemoteDraft
+        ? await this.client.request<Record<string, unknown>>(`/page/info/draft/${remoteId}`)
+        : {};
+      const preserved = splitPageSchemaForDraft(mergeLocodePageDraftToSchema(previous));
       draft = {
         pageId: remoteId,
         pageName: getNodeName(node, project.source),
         applicationId: this.options.applicationId,
         ...(topUnit ? { topUnit } : {}),
         pageDefinition: buildReactPageDraftPageDefinition(project.source, {
+          pageDefinition: preserved.pageDefinition,
           entry: project.entry,
           modules: project.modules,
         }),
-        dataStructure: {},
+        dataStructure: preserved.dataStructure,
         ...(userCode ? { lastUpdator: userCode } : {}),
         lastUpdateTime: now,
       } satisfies PageDraftPayload;

@@ -3,6 +3,7 @@ import { getActionContract } from '../action-contracts';
 import { getContractPropEntries, type ContractProp } from '../../types/contract';
 import type { ActionChain } from '../../types/action';
 import type { SchemaNode } from '../../types/node';
+import { isExpressionString } from '../../types/expression';
 
 export type PageStaticCheckCategory =
   | 'schema'
@@ -213,6 +214,28 @@ function validateSchema(
 
   const idToPath = new Map<string, string>();
   for (const { node, path } of nodes) {
+    const textValues = [
+      ['children', node.children],
+      ...Object.entries(node.props ?? {}).map(([key, value]) => [`props.${key}`, value]),
+    ];
+    for (const [key, value] of textValues) {
+      if (
+        typeof value === 'string' &&
+        /\{\{[\s\S]*?\}\}/.test(value) &&
+        !isExpressionString(value)
+      ) {
+        addIssue(issues, {
+          ruleId: 'inline-expression-not-evaluated',
+          category: 'schema',
+          severity: 'warning',
+          message:
+            '文本中嵌入的 {{ ... }} 不会求值；动态文本须整体写为表达式，例如 {{ "编号：" + params.recordId }}。若要展示表达式源码可保留原文。',
+          target: `${path}.${key}`,
+          nodeId: node.id,
+          actual: value,
+        });
+      }
+    }
     if (Object.prototype.hasOwnProperty.call(node, 'text')) {
       addIssue(issues, {
         ruleId: 'node-text-unsupported',

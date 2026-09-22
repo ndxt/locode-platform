@@ -280,6 +280,9 @@ assert(
   'save submit must include hidden required updateTime default',
 );
 assert(detailPage.params.userCode === '', 'detail params must use userCode');
+assert(detailPage.paramsSchema.userCode.required === true, 'detail navigation requires its real record key');
+assert(detailPage.description.includes('查看详情'), 'detail purpose is available outside menu navigation');
+assert(formPage.paramsSchema.userCode.required !== true, 'combined create/edit must still allow creation without a record key');
 assert(detailText.includes('params.userCode'), 'detail fetch/watch must use userCode');
 assert(
   listText.includes('"dataIndex":"statusDesc"'),

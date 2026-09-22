@@ -1560,7 +1560,7 @@ function generateDetailPage(spec) {
     viewport: contentAutoViewport(),
     params: { [spec.primaryKey]: '' },
     paramsSchema: {
-      [spec.primaryKey]: { kind: 'string', description: `详情记录${spec.primaryKey}` },
+      [spec.primaryKey]: { kind: 'string', description: `详情记录${spec.primaryKey}`, required: true },
     },
     state: {
       loading: { type: 'boolean', default: false },
@@ -1638,9 +1638,17 @@ function generateDetailPage(spec) {
 
 export function generatePageTemplate(inputSpec) {
   const spec = normalizeSpec(inputSpec);
-  if (spec.pageKind === 'list') return generateListPage(spec);
-  if (spec.pageKind === 'form') return generateFormPage(spec);
-  return generateDetailPage(spec);
+  const page = spec.pageKind === 'list'
+    ? generateListPage(spec)
+    : spec.pageKind === 'form' ? generateFormPage(spec) : generateDetailPage(spec);
+  const purpose = { list: '查询与管理', form: '新增或编辑', detail: '查看详情' }[spec.pageKind];
+  page.description = typeof spec.description === 'string' && spec.description.trim()
+    ? spec.description.trim() : `${spec.entityName}：${purpose}`;
+  if (Array.isArray(spec.aliases)) {
+    page.aliases = [...new Set(spec.aliases.filter((item) => typeof item === 'string' && item.trim())
+      .map((item) => item.trim()))];
+  }
+  return page;
 }
 
 function main() {

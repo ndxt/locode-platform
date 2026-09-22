@@ -35,6 +35,9 @@ describe('Locode page writer agent', () => {
       expect(pageSchema.required).not.toContain(name);
     }
     expect(pageSchema.properties.watchers).toMatchObject({ type: 'array' });
+    expect(pageSchema.properties.description).toMatchObject({ type: 'string' });
+    expect(pageSchema.properties.aliases).toMatchObject({ type: 'array', items: { type: 'string' } });
+    expect(pageSchema.required).not.toContain('aliases');
   });
 
   it('registers an object-submission page writer without arbitrary research or external writes', async () => {

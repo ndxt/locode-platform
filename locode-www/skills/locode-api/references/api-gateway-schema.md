@@ -10,11 +10,79 @@ An API document is a JSON object:
 - `name`: user-facing API name.
 - `type`: must be `api-gateway`.
 - `meta`: API runtime metadata; `meta.taskType` decides which backend context roots exist.
-- `params`: optional request parameter descriptions.
+- `params`: optional request defaults/debug values; not a replacement for the MCP input contract.
+- `extProps`: full runtime metadata, including the canonical input/output contract below.
 - `nodes`: ordered Gateway nodes.
 - `edges`: connections between node handles.
 
 ## Runtime Meta
+
+### Runtime discovery metadata
+
+Generate these fields from the actual graph, resolved table metadata and confirmed requirements.
+On edits, update affected members and retain all unrelated extProps members: saving a non-null
+JSON column replaces the entire column.
+
+- `meta.optDesc`: business purpose, applicable situations, known synonyms and limitations.
+- `extProps.params`: query/path/cookie descriptor array with `paramName`, `paramIn`, `type`,
+  `description`, `required` and supported JSON Schema constraints. Auth headers are platform-owned,
+  never business parameters. Do not overwrite descriptors with top-level debug `params`.
+- `extProps.requestBody`: `{ required, schema }` for an object body. MCP exposes this as
+  `inputSchema.properties.body`; do not add another body wrapper inside the schema or duplicate
+  body fields in the query descriptor array.
+- `extProps.responses`: descriptors with `statusCode` and `schema` for actual business payloads
+  returned by `end`, without an invented extra transport envelope. Preserve pagination, record
+  IDs, enums, units and relevant error/partial-result semantics.
+- `extProps['x-agent'].execution.effect`: `read` only for verified reads including callees/remote
+  work; `write` for save, approval, workflow transition, notification or other effects. If
+  unresolved, omit and report uncertainty. HTTP method/name cannot prove effect or idempotency.
+- `extProps.swagger`: documentation from the existing Swagger workflow. MCP reads the canonical
+  fields above, not this nested Swagger document.
+
+Example extProps body contract (replace fields with the actual application contract):
+
+```json
+{
+  "requestBody": {
+    "required": true,
+    "schema": {
+      "type": "object",
+      "properties": { "projectId": { "type": "string", "description": "目标项目 ID" } },
+      "required": ["projectId"],
+      "additionalProperties": false
+    }
+  },
+  "responses": [{ "statusCode": "200", "schema": { "type": "object", "properties": { "projectId": { "type": "string" } } } }],
+  "x-agent": { "execution": { "effect": "write" } }
+}
+```
+
+Read back the saved draft and compare complete extProps. Publishing and role authorization follow
+the existing lifecycle; do not auto-publish for this check. After legitimate publication, verify
+`/dde/meta/mcp-tools/{optApiId}` with the intended business user. Missing metadata is an explicit
+unresolved item, never a reason to invent fields. Business assistants operate through DDE APIs,
+not raw SQL or workflow definitions. Optional ontology evidence never grants execution permission.
+
+### Business assistant parameter cards
+
+Declare business attachment references as `type: "string", format: "locode-file-id"` when the API
+expects an existing platform file ID. The card uploads through the platform file service and submits
+that ID; a chat attachment is not a business binding. Raw file/multipart APIs still use their native
+page flow. Do not replace the backend's file ownership or business validation with this format.
+
+Conditional required fields can use JSON Schema `if/then/else`: `if.properties` may contain only
+`const`/`enum` comparisons on declared scalar fields, `if.required` must name those same fields,
+and each branch may only add `required` names already declared in that object. The original API
+must enforce the same business condition. Other conditional logic remains unsupported by the card
+and uses a suitable published business page rather than silently dropping validation.
+
+Object selectors are derived from actual authorized read results. Their field names may identify
+declared scalar IDs or scalar-ID arrays through object paths such as `body.productId`; array-index
+paths are unsupported. Keep the original request-body schema and binding metadata; do not flatten
+the body merely to fit a selector. Changing prices, stock and workflow state remain subject to
+normal backend validation even when the selected object ID is still visible.
+
+### Execution configuration
 
 - `meta.moduleId` selects the actual business permission module. Preserve it when editing; when
   a target module is specified, resolve and use its real id. A workspace folder does not select

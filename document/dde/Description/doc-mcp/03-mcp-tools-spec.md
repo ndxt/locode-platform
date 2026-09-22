@@ -69,7 +69,9 @@
 }
 ```
 
-summary 保留 `name / title / description / annotations`，另含轻量 `_meta`：`optApiId/topUnit/applicationId/moduleId/definitionDigest/execution.effect`。它不包含 inputSchema/outputSchema、inputBindings 或执行 URL；完整契约按需读取 full。effect 只采用资源明确声明的 read/write，其余为 unknown，不按 GET 推定只读。不从工具名短后缀或 description 反解析 ID，不伪造权限版本。此响应扩展不改变现有授权规则。
+summary 保留 `name / title / description / annotations`，另含轻量 `_meta`：`optApiId/topUnit/applicationId/moduleId/definitionDigest/execution.effect/asyncRun`。它不包含 inputSchema/outputSchema、inputBindings 或执行 URL；完整契约按需读取 full。effect 只采用资源明确声明的 read/write，其余为 unknown，不按 GET 推定只读。不从工具名短后缀或 description 反解析 ID，不伪造权限版本。此响应扩展不改变现有授权规则。
+
+`_meta.asyncRun` 在 summary/full 中均为布尔值，来自正式 API 的原生 `async_run` 字段，不从 `extProps` 推断或覆盖。元数据查询在计算摘要后仍保留该字段供工具构建器投影。助手参数提交把调用前读取到的异步标记随既有会话执行记录保存；异步返回 code=0 只显示“已受理，业务结果待核实”，保留后台原始响应。标记不增加执行限制或版本锁，不承诺调用前后重发布时的原子一致性。普通 DDE 异步响应目前没有统一任务 ID，实际完成情况须使用对应业务已有状态查询/页面，不能推断完成或生成虚构任务标识。
 
 ---
 
@@ -428,13 +430,14 @@ slug 的语义部分可能因应用/模块/路径改名而变化。为保证 `na
 | --- | --- |
 | 已有 | McpToolBuilder、ToolNameResolver、ApiMetaController、ApiMetaDataServiceImpl；不再次整体重写 |
 | P0 已验 | 授权目录/详情、发布过滤、有界分页、输入输出契约、effect、definitionDigest |
-| P1 待补 | summary 的稳定资源 ID/归属/定义摘要、个性化 HTTP 缓存契约，配合浏览器目录与 Node 按需详情；不改变后台权限规则 |
+| P1 已实现 | summary 的资源 ID/归属/摘要、个性化 HTTP 缓存、浏览器目录与 Node 按需重验；实际验收见执行计划 |
+| P2 生成链路 | 2026-09-21 补 ShenBi 技能及 MCP 草稿转换的 extProps 保留；完整生成发布联调待验。extProps.swagger 不代替 params/requestBody/responses |
 | 按需扩展 | 外部 MCP tools/call 传输、可靠版本驱动的 diff；不是应用助手 P1 的前置条件 |
 
 阶段任务及验收统一维护在[执行计划](../../../im/process/optAgent/execution-plan.md)，避免在此保留第二套过期的重写清单。
 
-### 助手执行版本绑定（P1）
+### 元数据摘要与统一执行规则（P2）
 
-助手通过 `/dde/run` 执行只读工具时携带 `X-Locode-Assistant-Definition: <definitionDigest>`。该可选头不是授权凭证：原有权限校验照常执行。Java 对接口定义建立私有副本，比较摘要并要求 `extProps.x-agent.execution.effect=read`、同步及正式运行；校验后执行该副本。摘要变化或不满足条件时，在业务执行前拒绝。不携带该头的既有调用不改变行为。
+助手使用当前用户凭据调用普通 `/dde/run` 接口，执行请求不携带助手专属定义校验头。2026-09-21 按用户确认移除 Java 的助手执行摘要匹配、定义复制及同步接口限定；执行统一依赖现有权限判断、发布状态和 `OptApiInfoCache` 本次读取的正式定义。`definitionDigest` 继续用于能力缓存及助手调用前的契约重验，不构成从助手读取元数据到后台执行之间的版本锁定。明确只读可直接查询，其他有权接口由用户通过参数卡片提交，effect 不替代原业务授权。异步请求沿用原后台受理语义，最终结果跟踪单独适配，不能把“已受理”当作业务完成。
 
-摘要算法版本为 2，统一 JDBC T/F 与 Java Boolean，以及缓存周期缺省值的序列化表示；旧摘要必须通过授权 MCP 入口刷新，不手工维护。此机制绑定当前 API 的契约与执行定义，不承诺锁定子 API、数据源、表结构或配置等传递依赖。
+摘要算法版本为 2，统一 JDBC T/F 与 Java Boolean，以及缓存周期缺省值的序列化表示；旧摘要必须通过授权 MCP 入口刷新，不手工维护。摘要描述当前 API 的契约与执行定义，不提供执行版本锁定，也不承诺锁定子 API、数据源、表结构或配置等传递依赖。

@@ -10,6 +10,12 @@ ActionChain, state, params, methods, watchers, lifecycle, dialogs, and expressio
 `locode-page`, but component choices come from `packages/schema/contracts/mobile` and runtime
 components are Ant Design Mobile.
 
+Keep the same page entry contract as JSON desktop pages: business `description`, optional
+requirement-backed `aliases`, and `paramsSchema` using ContextValueSchema `kind/description/required`.
+Preserve these on PC-to-mobile conversion. Detail keys are required; shared create/edit keys remain
+optional. Do not create a mobile-only extProps parameter contract or treat menu visibility as API
+permission.
+
 ## Environment Rule
 
 - Web/browser-only/IndexedDB or virtual `/workspace`: never run local validators; inspect available

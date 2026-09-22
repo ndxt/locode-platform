@@ -70,12 +70,8 @@ try {
     const detail = await request('A', `/dde/meta/mcp-tools/${api.optApiId}?applicationId=${app}&topUnit=${inventory.scope.topUnit}`);
     check(`${api.key}: authoritative read contract`, ok(detail) && detail.json.data?._meta?.execution?.effect === 'read');
     const params = new URLSearchParams({ fromDate: '2099-01-01', toDate: '2099-01-02', reviewState: 'all', ...(api.key === 'dimension' ? { dimension: 'product' } : {}) });
-    const run = await request('A', `/dde/run/${api.optApiId}?${params}`, 'GET', undefined, base,
-      { 'X-Locode-Assistant-Definition': detail.json.data._meta.definitionDigest });
-    check(`${api.key}: execute same read definition with empty period`, ok(run) && run.json.data?.rows?.length === 0);
-    const stale = await request('A', `/dde/run/${api.optApiId}?${params}`, 'GET', undefined, base,
-      { 'X-Locode-Assistant-Definition': '0'.repeat(64) });
-    check(`${api.key}: reject stale definition before execution`, !ok(stale));
+    const run = await request('A', `/dde/run/${api.optApiId}?${params}`, 'GET', undefined, base);
+    check(`${api.key}: execute published read API with empty period`, ok(run) && run.json.data?.rows?.length === 0);
   }
   const old = await request('D', `/tool-sets?applicationId=${app}`, 'GET', undefined, runtime);
   check('Removed tool-set maintenance route', old.http === 404, old.http);
