@@ -121,6 +121,7 @@ export interface AgentRuntimeToolSuccess {
 }
 
 export type AgentRuntimeStreamEvent =
+  | { type: 'progress'; phase: 'working' | 'responding' }
   | { type: 'form_ready'; formId: string }
   | { type: 'navigation'; navigation: AgentNavigationTarget }
   | { type: 'source'; source: AgentRuntimeSource }
@@ -400,6 +401,8 @@ function parseAgentRuntimeSseFrame(frame: string): AgentRuntimeStreamEvent | und
     .map((line) => line.slice('data:'.length).trimStart())
     .join('\n');
   const data = dataText ? parseJsonRecord(dataText) : {};
+  if (eventName === 'progress' && (data.phase === 'working' || data.phase === 'responding'))
+    return { type: 'progress', phase: data.phase };
   if (
     eventName === 'form_ready' &&
     typeof data.formId === 'string' &&

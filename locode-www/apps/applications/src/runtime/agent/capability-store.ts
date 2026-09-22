@@ -23,6 +23,41 @@ interface NavigationEntry extends NavigationCandidate {
   description: string;
 }
 
+/** Rank authorized metadata by both business words and the requested operation, never by IDs. */
+function capabilityScore(question: string, entry: { title: string; description: string }): number {
+  const text = question.toLocaleLowerCase();
+  const title = entry.title.toLocaleLowerCase();
+  const description = entry.description.toLocaleLowerCase();
+  const terms = [...new Set(text.match(/[a-z0-9_]+|[\u3400-\u9fff]/g) ?? [])].filter(
+    (term) => !['我', '你', '您', '的', '了', '帮', '和', '要', '想', '台', '个'].includes(term),
+  );
+  let score = terms.reduce(
+    (sum, term) => sum + (title.includes(term) ? 3 : description.includes(term) ? 1 : 0),
+    0,
+  );
+  if (!score) return 0;
+  // "申请" in a title is a noun; only an explicit request to apply implies creation.
+  const intent = /审批|审核|批准|驳回|通过/.test(text)
+    ? 'review'
+    : /查询|查一下|查一查|查查|查看|查我的|查出|统计|列表/.test(text)
+      ? 'read'
+      : /新建|新增|创建|录入|保存|(?:想|要|需要|希望|准备|打算)\s*(?:申请|申领|领用)|^(?:请帮我|帮我|请为我|为我|请)?\s*(?:申请|申领|领用)/.test(
+            text,
+          )
+        ? 'create'
+        : undefined;
+  const matches =
+    intent === 'create'
+      ? /新建|新增|创建|录入|保存/.test(title)
+      : intent === 'review'
+        ? /审批|审核|批准|驳回|通过/.test(title)
+        : intent === 'read'
+          ? /查询|详情|列表|统计|分布/.test(title)
+          : false;
+  if (matches) score += 24;
+  return score;
+}
+
 async function readCapabilityResponse(response: Response, label: string): Promise<any> {
   if (response.status === 401 || response.status === 403)
     throw new Error(`${label}访问被拒绝，请检查当前登录账号和应用权限`);
@@ -104,20 +139,8 @@ export class CapabilityStore {
       this.navigationSearchOnlyUntil = this.now() + 60_000;
       entries = await this.searchNavigation(question);
     }
-    const terms = question.toLocaleLowerCase().match(/[a-z0-9_]+|[\u3400-\u9fff]/g) ?? [];
-    const score = (entry: NavigationEntry) =>
-      terms.reduce(
-        (total, term) =>
-          total +
-          (entry.title.toLocaleLowerCase().includes(term)
-            ? 3
-            : entry.description.toLocaleLowerCase().includes(term)
-              ? 1
-              : 0),
-        0,
-      );
     return [...entries]
-      .sort((a, b) => score(b) - score(a))
+      .sort((a, b) => capabilityScore(question, b) - capabilityScore(question, a))
       .slice(0, 5)
       .map(({ source, id }) => ({ source, id }));
   }
@@ -289,7 +312,6 @@ export class CapabilityStore {
       this.searchOnlyUntil = this.now() + 60_000;
       entries = await this.search(question);
     }
-    const terms = question.toLocaleLowerCase().match(/[a-z0-9_]+|[\u3400-\u9fff]/g) ?? [];
     return entries
       .filter(
         (entry) =>
@@ -298,16 +320,7 @@ export class CapabilityStore {
       )
       .map((entry) => ({
         entry,
-        score: terms.reduce(
-          (sum, term) =>
-            sum +
-            (entry.title.toLocaleLowerCase().includes(term)
-              ? 3
-              : entry.description.toLocaleLowerCase().includes(term)
-                ? 1
-                : 0),
-          0,
-        ),
+        score: capabilityScore(question, entry),
       }))
       .sort((a, b) => b.score - a.score || a.entry.optApiId.localeCompare(b.entry.optApiId))
       .slice(0, 10)

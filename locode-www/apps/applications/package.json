@@ -20,6 +20,7 @@
     "@shenbi/editor-plugin-react-page": "workspace:*",
     "@shenbi/editor-plugin-documents": "workspace:*",
     "@shenbi/engine": "workspace:*",
+    "@shenbi/i18n": "workspace:*",
     "@shenbi/locode-runtime-components": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "antd": "^6.3.0",

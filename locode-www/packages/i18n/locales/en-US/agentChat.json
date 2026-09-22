@@ -1,4 +1,9 @@
 {
+  "businessAssistant": {
+    "responseInterrupted": "The reply was interrupted. Check the receipt or business record to confirm the outcome.",
+    "working": "Processing your request…",
+    "responding": "Preparing the reply…"
+  },
   "header": {
     "newSession": "New session",
     "clearSessionHistory": "Clear current session history",
