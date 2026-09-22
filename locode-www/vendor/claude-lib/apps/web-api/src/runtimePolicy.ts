@@ -94,7 +94,7 @@ export function parseRuntimePolicy(value: unknown): RuntimeAssistantPolicy {
     limits: {
       maxSessionsPerUser: limit('maxSessionsPerUser', 10, 50),
       maxMessageChars: limit('maxMessageChars', 8000, 32000),
-      maxToolCallsPerTurn: limit('maxToolCallsPerTurn', 4, 16),
+      maxToolCallsPerTurn: limit('maxToolCallsPerTurn', 12, 16),
     },
   };
   return { ...config, digest: createHash('sha256').update(JSON.stringify(config)).digest('hex') };

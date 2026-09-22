@@ -12,6 +12,7 @@ export * from './datasource';
 export * from './contract';
 export * from './contract-visibility';
 export * from './page-parameters';
+export * from './agent-analysis';
 export * from './create-schema-node';
 export * from '../contracts';
 

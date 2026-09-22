@@ -22,6 +22,8 @@ const json = (body: unknown): RequestInit => ({
 });
 
 test('policy defaults closed, validates hard ceilings and hashes normalized configuration', () => {
+  assert.equal(parseRuntimePolicy({ ...config, limits: {} }).limits.maxToolCallsPerTurn, 12);
+  assert.equal(parseRuntimePolicy(config).limits.maxToolCallsPerTurn, 1);
   assert.throws(() => requireRuntimePolicy(parseRuntimePolicy(undefined)), /disabled/);
   assert.throws(
     () => parseRuntimePolicy({ ...config, limits: { maxToolCallsPerTurn: 17 } }),

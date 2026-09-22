@@ -35,17 +35,30 @@ function capabilityScore(question: string, entry: { title: string; description: 
     (sum, term) => sum + (title.includes(term) ? 3 : description.includes(term) ? 1 : 0),
     0,
   );
+  // Whole words keep a specific requested capability ahead of incidental character overlap.
+  const words = new Set(
+    [...new Intl.Segmenter('zh', { granularity: 'word' }).segment(text)]
+      .filter((part) => part.isWordLike && part.segment.length >= 2)
+      .map((part) => part.segment),
+  );
+  for (const word of words) if (title.includes(word)) score += 6;
   if (!score) return 0;
   // "申请" in a title is a noun; only an explicit request to apply implies creation.
-  const intent = /审批|审核|批准|驳回|通过/.test(text)
-    ? 'review'
-    : /查询|查一下|查一查|查查|查看|查我的|查出|统计|列表/.test(text)
+  // Prefer the request clause over incidental operation words in later parameter values.
+  // Within a query clause, approval status is a filter, not an approval command.
+  const classify = (clause: string) =>
+    /查询|查一下|查一查|查查|查看|查我的|查出|统计|列表/.test(clause)
       ? 'read'
-      : /新建|新增|创建|录入|保存|(?:想|要|需要|希望|准备|打算)\s*(?:申请|申领|领用)|^(?:请帮我|帮我|请为我|为我|请)?\s*(?:申请|申领|领用)/.test(
-            text,
-          )
-        ? 'create'
-        : undefined;
+      : /审批|审核|批准|驳回|通过/.test(clause)
+        ? 'review'
+        : /新建|新增|创建|录入|保存|(?:想|要|需要|希望|准备|打算)\s*(?:申请|申领|领用)|^(?:请帮我|帮我|请为我|为我|请)?\s*(?:申请|申领|领用)/.test(
+              clause,
+            )
+          ? 'create'
+          : undefined;
+  const intentText = text.replace(/(?:审批|审核)状态/g, '状态');
+  const intent =
+    classify(intentText.split(/[，。；;\n]/, 1)[0] ?? intentText) ?? classify(intentText);
   const matches =
     intent === 'create'
       ? /新建|新增|创建|录入|保存/.test(title)
