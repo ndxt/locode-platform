@@ -1706,7 +1706,13 @@ async function resolveResourceForDraft(
     ) {
       serviceId = content.locodeResource.serviceId.trim();
     } else {
-      serviceId = parseLocodeDatabaseModuleTableDesignContent(content)?.resourceId.trim();
+      // Tree labels may use the resource's friendly name instead of the
+      // internal __context path. The typed payload still identifies the file.
+      serviceId = (
+        parseAiContextContent(content) ??
+        parseAiTableContextContent(content) ??
+        parseLocodeDatabaseModuleTableDesignContent(content)
+      )?.resourceId.trim();
     }
     if (!serviceId) return undefined;
 

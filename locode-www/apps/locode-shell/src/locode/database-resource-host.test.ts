@@ -3918,7 +3918,7 @@ describe('database resource host helpers', () => {
     expect(filesystem.createFile).not.toHaveBeenCalled();
   });
 
-  it.each(['unified', 'canvas'] as const)(
+  it.each(['unified', 'canvas', 'ai-context', 'ai-table-context'] as const)(
     'scans a shared %s database document without rebinding or replacing its working copy',
     async (format) => {
       const persistence = createMemoryPersistence();
@@ -3938,15 +3938,25 @@ describe('database resource host helpers', () => {
                 createSchemaBundle(resource),
               ),
             }
-          : {
-              id: fileId,
-              name: '本地旧名称',
-              nodes: [],
-              edges: [],
-              groups: [],
-              viewport: { x: 123, y: 456, zoom: 1.5 },
-              locodeResource: { applicationId, ...resource, serviceName: '本地旧名称' },
-            };
+          : format === 'ai-context' || format === 'ai-table-context'
+            ? {
+                type: `database-er-${format}`,
+                version: 1,
+                resourceId: resource.serviceId,
+                resourceName: '本地旧名称',
+                ...(format === 'ai-context'
+                  ? { tables: [] }
+                  : { tableKey: 'BLANK_CERT', tableName: 'BLANK_CERT', columns: [] }),
+              }
+            : {
+                id: fileId,
+                name: '本地旧名称',
+                nodes: [],
+                edges: [],
+                groups: [],
+                viewport: { x: 123, y: 456, zoom: 1.5 },
+                locodeResource: { applicationId, ...resource, serviceName: '本地旧名称' },
+              };
       const original = structuredClone(content);
       filesystem.files.set(fileId, { name: '共享目录设计', content });
       const scannedBundle = createSchemaBundle(resource);
@@ -4039,6 +4049,44 @@ describe('database resource host helpers', () => {
     ).rejects.toThrow('资源访问被拒绝');
     expect(api.scanSchemaBundle).not.toHaveBeenCalled();
     expect(filesystem.writeFile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['ai-context', 'unbound'],
+    ['ai-context', 'invalid-version'],
+    ['ai-table-context', 'unbound'],
+    ['ai-table-context', 'invalid-version'],
+  ] as const)('rejects friendly-name %s files with %s', async (format, scenario) => {
+    const filesystem = createMemoryFilesystem();
+    const persistence = createMemoryPersistence();
+    const resource = { serviceId: `svc-friendly-${format}-${scenario}`, serviceName: '资源' };
+    filesystem.files.set('friendly-context', {
+      name: '商务厅行政审批库',
+      content: {
+        type: `database-er-${format}`,
+        version: scenario === 'invalid-version' ? 2 : 1,
+        resourceId: resource.serviceId,
+        resourceName: '商务厅行政审批库',
+        ...(format === 'ai-context'
+          ? { tables: [] }
+          : { tableKey: 'BLANK_CERT', tableName: 'BLANK_CERT', columns: [] }),
+      },
+    });
+    const api = createApi({
+      listResources: vi.fn(async () => (scenario === 'unbound' ? [] : [resource])),
+    });
+
+    await expect(
+      enqueueLocodeDatabaseDiffScan(
+        { applicationId: 'friendly-context-app', filesystem, persistence },
+        api,
+        { fileId: 'friendly-context', force: true },
+      ),
+    ).resolves.toBeUndefined();
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(filesystem.writeFile).not.toHaveBeenCalled();
+    expect(filesystem.createFile).not.toHaveBeenCalled();
+    expect(persistence.setJSON).not.toHaveBeenCalled();
   });
 
   it('does not keep legacy __db_resource__ raw path fallback', async () => {
