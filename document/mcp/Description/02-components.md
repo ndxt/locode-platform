@@ -42,7 +42,7 @@
 
 | 文件 | 行数 | 职责 |
 |---|---|---|
-| `src/artifactService.ts` | **7638** | 核心枢纽：公共门面 + 暂存引擎 + artifact 写入/发布 + 共享文件树 VFS 引擎 + 心跳/状态上报 + 应用地图基线校验（`validateArtifactsAgainstApplicationMap`） |
+| `src/artifactService.ts` | **6690** | 核心枢纽：公共门面 + 暂存引擎 + artifact 写入/发布 + 共享文件树 VFS 引擎 + 心跳/状态上报（2026-09-22 应用地图基线校验随功能整体移除） |
 | `src/menuService.ts` | 775 | 菜单 CRUD/校验/暂存/提交（提交已重写为 delete→create→update 平铺循环，走通用 `/app/module` 端点，不再是 2026-06 分析的深度级联） |
 | `src/databaseService.ts` | 2702 | DB 资源列举、ER 上下文读取、表数据读取/写入（insert/update/delete rows、seed mock） |
 | `src/flowRuntimeService.ts` | — | 工作流实例/图/日志查询 |
@@ -52,7 +52,7 @@
 
 **2026-06 后新增的关键模块**（`src/` 现共 38 个 ts 文件）：`multiApplicationRuntime.ts`（516，多应用运行时默认路径）、`activity.ts`（501，activity 事件系统：去重/outbox/指数退避）、`stageRepository.ts`/`fileStageRepository.ts`（stage 磁盘持久化，menu/file_operation stage 自称 "durable stage"）、`toolInputValidation.ts`（224）、`gatewaySwaggerInference.ts`（1125）、`localArtifactFiles.ts`（209，localFiles 大文件模式）、`skillAssets.ts`（103）、`outputSanitizer.ts`、`sha256.ts`、`browser.ts`、`partialWrite.ts`、`reactPageSource.ts`、ontology 系列（草稿/选择/对账 8 个模块）。
 
-### A.5 完整工具清单（70 个，2026-09-16 时点）
+### A.5 完整工具清单（61 个，2026-09-22 时点）
 
 按领域分组列出**对外短 wire name**（`<domain>_<tool>`；内部常量与旧客户端仍可用 `mcp__locode_<domain>__<tool>` 全名，双轨解析。仅 5 个工具——`db__update_metadata_columns` 与 dictionary 四个——保留全名作为对外名称）。权威来源 `toolDefinitions.ts` 的 `LOCODE_*_TOOL_NAME` 常量（注意部分常量为多行声明，统计须全量匹配）。
 
@@ -76,8 +76,6 @@
 
 **本体 ontology (11)**：`ontology_schema`、`ontology_full`、`ontology_query_draft`、`ontology_approval_draft`、`ontology_transition_draft`、`ontology_candidates`、`ontology_neighborhood`、`ontology_scope`、`ontology_summary`、`ontology_drift`、`ontology_validate`
 
-**应用地图 application_map (9)**：`application_map_get`、`application_map_plan_begin` / `plan_get` / `plan_stage` / `plan_apply_patch` / `plan_control`、`application_map_stage`、`application_map_validate`、`application_map_commit`
-
 **测试 test (7)**：`test_read_api_test_context`、`test_read_page_test_context`、`test_save_api_test_cases`、`test_save_page_test_cases`、`test_run_saved_test_cases`、`test_validate_api_static`、`test_validate_page_static`
 
 **Swagger 文档 (2)**：`swagger_read_api_context`、`swagger_save_api_document`
@@ -98,7 +96,7 @@
 
 ### A.7 测试
 
-`test/` 目录 41 个文件（2026-09-16 时点）：`artifactService.test.ts` 约 60 个用例（注入 `fetchImpl`，覆盖 DB/搜索/diff/gateway-run/flow/菜单 CRUD/文件树/心跳保留/状态 POST/发布失败保留 stage 等）；另有 `multiApplicationRuntime`、`ontology`、`applicationMap`、`artifactInputGuard`、`gatewayTransactionPolicy`、`localArtifactFiles` 等专项测试文件。
+`test/` 目录（2026-09-22 时点，应用地图专项测试已随功能移除）：`artifactService.test.ts`（注入 `fetchImpl`，覆盖 DB/搜索/diff/gateway-run/flow/菜单 CRUD/文件树/心跳保留/状态 POST/发布失败保留 stage 等）；另有 `multiApplicationRuntime`、`ontology`、`artifactInputGuard`、`gatewayTransactionPolicy`、`localArtifactFiles` 等专项测试文件。
 
 ---
 
@@ -119,7 +117,7 @@
 | `permissions.ts` | — | 工具名→权限作用域映射（delete/write/tool） |
 | `agentApi.ts` / `plugin.tsx` / `index.ts` | — | 路径解析 / 编辑器插件清单 / barrel 导出 |
 
-另有约 16 个 2026-06 后新增的桥接/宿主文件（`LocodeAgentPanel.tsx`、`MobileAgentPairingControl.tsx`、`applicationMapPlanBridge.ts`、`runtimeIdentity.ts`、`permissionEvents.ts`、`workspaceAttachmentPruning.ts`、`workspaceRefresh.ts`、`composeBridge.ts`、`dictionaryWriteRefresh.ts`、`locodePageModelBasis.ts`、`locodePageWriterAgent.ts`、`pageWorkflowMigration.ts`、`agentDebugCommands.ts`、`mobileRemoteTypes.ts`、`pendingResourceOpen.ts`、`subagentRunView.ts`），`src/` 现共 29 个文件。
+另有约 15 个 2026-06 后新增的桥接/宿主文件（`LocodeAgentPanel.tsx`、`MobileAgentPairingControl.tsx`、`runtimeIdentity.ts`、`permissionEvents.ts`、`workspaceAttachmentPruning.ts`、`workspaceRefresh.ts`、`composeBridge.ts`、`dictionaryWriteRefresh.ts`、`locodePageModelBasis.ts`、`locodePageWriterAgent.ts`、`pageWorkflowMigration.ts`、`agentDebugCommands.ts`、`mobileRemoteTypes.ts`、`pendingResourceOpen.ts`、`subagentRunView.ts`），`src/` 现共 28 个文件（`applicationMapPlanBridge.ts` 已随应用地图功能移除）。
 
 ### B.1 locode-bridge 暴露的本地工具（16 个）
 

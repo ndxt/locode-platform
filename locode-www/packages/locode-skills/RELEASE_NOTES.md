@@ -1,3 +1,14 @@
+# @locode2/skills 2.0.0
+
+本版与 `@locode2/mcp@2.0.0` 配套发布。
+
+- 移除 `locode-application-map` 技能：应用地图功能已从平台整体删除（前端 UI、后端 API、MCP 工具链同步移除）。
+- 技能集合从 11 个缩减为 10 个，是破坏性变更，故升级主版本。
+- `locode` 主技能的生成工作流改写为直接依据 modules/pages 需求上下文，不再依赖地图基线与 `applicationMapNodeId` 传参。
+- 其余技能内容与 Workspace V2 原子草稿提交语义保持不变。
+
+---
+
 # @locode2/skills 1.3.0
 
 本版与 `@locode2/mcp@1.7.0` 配套发布。

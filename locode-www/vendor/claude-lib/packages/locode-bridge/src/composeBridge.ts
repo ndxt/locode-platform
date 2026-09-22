@@ -1,16 +1,8 @@
 export interface LocodeAgentComposeRequest {
   prompt: string;
   taskId?: string | undefined;
-  taskKind?: 'application-map-plan' | 'application-map-realize' | undefined;
-  mode?: 'document' | 'continue' | 'page' | 'api' | 'all' | undefined;
+  mode?: 'page' | 'api' | 'all' | undefined;
   applicationId?: string | undefined;
-  applicationMapRevision?: number | undefined;
-  proposalRevision?: number | undefined;
-  selectedNodeIds?: string[] | undefined;
-  selectedFeatureIds?: string[] | undefined;
-  selectedMenuItemIds?: string[] | undefined;
-  implementationResourceIds?: string[] | undefined;
-  requirementsSummary?: string | undefined;
   context?: Record<string, unknown> | undefined;
   /** Compose requests are always user-confirmed; auto submission is intentionally unsupported. */
   autoSubmit?: false | undefined;

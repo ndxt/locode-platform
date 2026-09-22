@@ -212,9 +212,9 @@ to `requirement`; updating an existing file without `docType` preserves its stor
 when context inventory is unavailable. Copy and rename retain the text and document type. JSON
 documents continue to use `content`; this does not add Markdown support to `localFiles`.
 
-Artifact, file, menu and application-map commits invalidate application context, including completed
+Artifact, file and menu commits invalidate application context, including completed
 stage replays and uncertain responses. Concurrent context loads from an older generation cannot
-restore stale inventory. A replay returns the saved receipt without new writes or menu-map binding.
+restore stale inventory. A replay returns the saved receipt without new writes.
 Retries retain their original prepared request and backend idempotency identifiers.
 
 Validation and staging report `LOCODE_LEGACY_INTERNAL_MODULE` for the current application's retired

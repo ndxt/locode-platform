@@ -99,7 +99,6 @@ export interface McpStatusInput {
 export interface McpWorkspaceChangeInput {
   fileTreeUpdatedAt?: string;
   fileTreeRevision?: string;
-  applicationMapRevision?: number;
   changeId?: string;
   reason?: string;
 }
@@ -146,14 +145,7 @@ export interface McpFileTreeWorkspaceChangeUpdate extends McpWorkspaceChangeUpda
   reason: 'file-tree-manifest-updated';
 }
 
-export interface McpApplicationMapWorkspaceChangeUpdate extends McpWorkspaceChangeUpdateBase {
-  applicationMapRevision: number;
-  reason: 'application-map-updated';
-}
-
-export type McpWorkspaceChangeUpdate =
-  | McpFileTreeWorkspaceChangeUpdate
-  | McpApplicationMapWorkspaceChangeUpdate;
+export type McpWorkspaceChangeUpdate = McpFileTreeWorkspaceChangeUpdate;
 
 type McpStatusMessage =
   | McpStatusSnapshot
@@ -565,26 +557,6 @@ function readWorkspaceChange(
   if (!input) return undefined;
   const changeId = normalizeString(input.changeId);
   if (!changeId) return undefined;
-  if (input.reason === 'application-map-updated') {
-    const applicationMapRevision = input.applicationMapRevision;
-    if (
-      typeof applicationMapRevision !== 'number' ||
-      !Number.isSafeInteger(applicationMapRevision) ||
-      applicationMapRevision < 0
-    ) {
-      return undefined;
-    }
-    return {
-      type: 'workspace-change',
-      applicationId,
-      statusScope,
-      source,
-      applicationMapRevision,
-      changeId,
-      reason: 'application-map-updated',
-      detectedAt: Date.now(),
-    };
-  }
   const fileTreeUpdatedAt = normalizeString(input.fileTreeUpdatedAt);
   const fileTreeRevision = normalizeString(input.fileTreeRevision);
   if (!fileTreeUpdatedAt || !fileTreeRevision) return undefined;

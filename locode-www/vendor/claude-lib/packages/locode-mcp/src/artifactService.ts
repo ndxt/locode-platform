@@ -16,27 +16,6 @@ import {
   type SchemaNode,
 } from '@shenbi/schema';
 import type { McpActivityEventV1 } from '@shenbi/locode-mcp-activity';
-import {
-  APPLICATION_MAP_SCHEMA_VERSION,
-  cloneApplicationMapValue,
-  applyApplicationMapPlanPatch,
-  beginApplicationMapPlan,
-  controlApplicationMapPlan,
-  diffApplicationMapGraphsVersioned,
-  failApplicationMapPlanActiveNode,
-  isApplicationMapDiffEmpty,
-  normalizeApplicationMapState,
-  markApplicationMapPlanStaged,
-  normalizeApplicationMapPlanSession,
-  rebaseApplicationMapPlan,
-  validateApplicationMapGraph,
-  validateApplicationMapState,
-  type ApplicationMapGraph,
-  type ApplicationMapState,
-  type ApplicationMapMenuNode,
-  type ApplicationMapPlanSession,
-  type ApplicationMapSourceBinding,
-} from '@shenbi/application-map';
 import { inspectInstallation, listSkills, loadManifest } from '@locode2/skills';
 import {
   LocodeBackendClient,
@@ -90,21 +69,6 @@ import {
 } from './reactPageSource.js';
 import type {
   LocodeApplicationInfo,
-  LocodeApplicationMapCommitResult,
-  LocodeApplicationMapGetInput,
-  LocodeApplicationMapGetResult,
-  LocodeApplicationMapStageInput,
-  LocodeApplicationMapStageResult,
-  LocodeApplicationMapSummary,
-  LocodeApplicationMapValidateInput,
-  LocodeApplicationMapValidationResult,
-  LocodeApplicationMapPlanBeginInput,
-  LocodeApplicationMapPlanControlInput,
-  LocodeApplicationMapPlanGetInput,
-  LocodeApplicationMapPlanPatchInput,
-  LocodeApplicationMapPlanResult,
-  LocodeApplicationMapPlanStageInput,
-  LocodeApplicationMapPlanStageResult,
   LocodeArtifactInput,
   LocodeArtifactRef,
   LocodeArtifactType,
@@ -225,16 +189,6 @@ interface StagedArtifact {
   operation: 'create' | 'update';
 }
 
-interface StagedApplicationMapProposal {
-  expectedRevision: number;
-  schemaVersion: 1 | 2;
-  draft: ApplicationMapGraph;
-}
-
-interface StagedMenuOperationsForBinding {
-  operations: LocodeMenuOperation[];
-}
-
 interface StagedFileOperationBatch {
   operations: LocodeFileOperation[];
   preview: LocodeFileOperationPreview[];
@@ -327,9 +281,6 @@ export interface LocodeArtifactServiceOptions extends LocodeBackendClientOptions
   mcpStatusScope?: string;
   mcpStatusToken?: string;
   stageRepository?: StageRepository;
-  onApplicationMapPlanUpdate?:
-    | ((session: ApplicationMapPlanSession) => void | Promise<void>)
-    | undefined;
 }
 
 type LocodeApplicationContext = {
@@ -338,7 +289,6 @@ type LocodeApplicationContext = {
   artifacts: LocodeArtifactRef[];
   defaultModuleIds: { api?: string };
   skills: string[];
-  applicationMap: LocodeApplicationMapSummary;
   skillBundle: {
     bundleVersion: string;
     skills: Array<{ name: string; digest: string }>;
@@ -669,24 +619,9 @@ export class LocodeArtifactService {
   }
 
   private async loadApplicationContext(): Promise<LocodeApplicationContext> {
-    const [application, modules, applicationMap] = await Promise.all([
+    const [application, modules] = await Promise.all([
       this.getApplicationInfo(),
       this.listModules(),
-      this.getApplicationMapSummary().catch(
-        (error): LocodeApplicationMapSummary => ({
-          available: false,
-          schemaVersion: 2,
-          revision: 0,
-          nodeCount: 0,
-          featureCount: 0,
-          menuItemCount: 0,
-          implementationResourceCount: 0,
-          edgeCount: 0,
-          driftCount: 0,
-          diagnosticCount: 0,
-          issue: error instanceof Error ? error.message : String(error),
-        }),
-      ),
     ]);
     const artifacts = await this.listArtifacts(modules, application);
     const manifest = loadManifest();
@@ -705,7 +640,6 @@ export class LocodeArtifactService {
       skills: [
         'locode',
         'locode-api',
-        'locode-application-map',
         'locode-db',
         'locode-flow',
         'locode-menu',
@@ -715,7 +649,6 @@ export class LocodeArtifactService {
         'locode-page-theme',
         'locode-react-page',
       ],
-      applicationMap,
       skillBundle: {
         bundleVersion: manifest.bundleVersion,
         skills: listSkills().map((skill) => ({ name: skill.name, digest: skill.digest })),
@@ -725,417 +658,6 @@ export class LocodeArtifactService {
           : {}),
       },
     };
-  }
-
-  async getApplicationMap(
-    input: LocodeApplicationMapGetInput = {},
-  ): Promise<LocodeApplicationMapGetResult> {
-    const state = await this.readApplicationMapState();
-    const nodeIds = (input.nodeIds ?? []).map((id) => id.trim()).filter(Boolean);
-    const featureIds = (input.featureIds ?? []).map((id) => id.trim()).filter(Boolean);
-    const menuItemIds = (input.menuItemIds ?? []).map((id) => id.trim()).filter(Boolean);
-    const depth = Math.max(0, Math.min(8, Math.trunc(input.depth ?? 1)));
-    const focused = nodeIds.length > 0 || featureIds.length > 0 || menuItemIds.length > 0;
-    const draft = selectApplicationMapGraph(state.draft, {
-      nodeIds,
-      featureIds,
-      menuItemIds,
-      depth,
-      includeImplementationResources:
-        input.includeImplementationResources === true || input.includeApiNodes === true,
-    });
-    return {
-      summary: summarizeApplicationMapState(state),
-      draft,
-      projection: { kind: focused ? 'focused' : 'full', stageable: !focused },
-      ...(input.includeBaseline && state.baseline
-        ? { baseline: cloneApplicationMapValue(state.baseline) }
-        : {}),
-      ...(nodeIds.length > 0 ? { selectedNodeIds: nodeIds } : {}),
-      ...(menuItemIds.length > 0 ? { selectedMenuItemIds: menuItemIds } : {}),
-    };
-  }
-
-  private applicationMapPlanRecordId(): string {
-    return `locode-application-map-plan:${this.applicationId}`;
-  }
-
-  private async notifyApplicationMapPlanUpdate(session: ApplicationMapPlanSession): Promise<void> {
-    try {
-      await this.options.onApplicationMapPlanUpdate?.(cloneApplicationMapValue(session));
-    } catch {
-      // UI progress notification is best-effort and must not invalidate a durable checkpoint.
-    }
-  }
-
-  private async readApplicationMapPlanRecord(planId?: string) {
-    const record = await this.stageRepository.get<ApplicationMapPlanSession>(
-      this.applicationMapPlanRecordId(),
-    );
-    if (
-      !record ||
-      record.kind !== 'application-map-plan' ||
-      record.applicationId !== this.applicationId ||
-      record.authContextHash !== this.stageAuthContextHash ||
-      (planId && record.payload.planId !== planId)
-    ) {
-      return undefined;
-    }
-    record.payload = normalizeApplicationMapPlanSession(record.payload);
-    return record;
-  }
-
-  private async clearCommittedApplicationMapPlan(
-    stageId: string,
-    committedDraft?: ApplicationMapGraph,
-  ): Promise<void> {
-    const plan = await this.readApplicationMapPlanRecord();
-    const matchesLegacyStage =
-      plan?.payload.status === 'staged' &&
-      !plan.payload.stageId &&
-      committedDraft &&
-      isApplicationMapDiffEmpty(
-        diffApplicationMapGraphsVersioned(plan.payload.proposal, committedDraft),
-      );
-    if (
-      plan?.payload.status === 'staged' &&
-      (plan.payload.stageId === stageId || matchesLegacyStage)
-    ) {
-      await this.stageRepository.delete(plan.id);
-    }
-  }
-
-  async beginApplicationMapPlan(
-    input: LocodeApplicationMapPlanBeginInput,
-  ): Promise<LocodeApplicationMapPlanResult> {
-    await this.stageRepository.cleanup();
-    const currentRecord = await this.readApplicationMapPlanRecord();
-    if (
-      currentRecord &&
-      !['discarded', 'staged'].includes(currentRecord.payload.status) &&
-      Date.parse(currentRecord.expiresAt) > Date.now()
-    ) {
-      throw new Error(`Application ${this.applicationId} already has an active plan`);
-    }
-    const state = await this.readApplicationMapState();
-    if (state.schemaVersion !== APPLICATION_MAP_SCHEMA_VERSION) {
-      throw new Error('Progressive application-map planning requires schemaVersion 2');
-    }
-    if (input.initialProposal) {
-      const validation = validateApplicationMapGraph(input.initialProposal);
-      if (!validation.ok) {
-        throw new Error(
-          `Invalid initial plan proposal: ${validation.issues.map((issue) => issue.message).join('; ')}`,
-        );
-      }
-    }
-    const session = beginApplicationMapPlan({
-      planId: createId('locode-application-map-plan'),
-      state,
-      mode: input.mode,
-      scope: input.scope,
-      requirementsSummary: input.requirementsSummary,
-      initialProposal: input.initialProposal,
-    });
-    const record = createStageRecord({
-      id: this.applicationMapPlanRecordId(),
-      kind: 'application-map-plan',
-      applicationId: this.applicationId,
-      authContextHash: this.stageAuthContextHash,
-      payload: session,
-      stepIds: [],
-    });
-    await this.stageRepository.put(record);
-    await this.notifyApplicationMapPlanUpdate(session);
-    return { session };
-  }
-
-  async getApplicationMapPlan(
-    input: LocodeApplicationMapPlanGetInput = {},
-  ): Promise<LocodeApplicationMapPlanResult> {
-    await this.stageRepository.cleanup();
-    const record = await this.readApplicationMapPlanRecord(input.planId?.trim());
-    return record ? { session: cloneApplicationMapValue(record.payload) } : {};
-  }
-
-  async applyApplicationMapPlanPatch(
-    input: LocodeApplicationMapPlanPatchInput,
-  ): Promise<LocodeApplicationMapPlanResult> {
-    return await this.stageRepository.withLease(this.applicationMapPlanRecordId(), async () => {
-      const record = await this.readApplicationMapPlanRecord(input.planId.trim());
-      if (!record) throw new Error(`Unknown or expired application map plan: ${input.planId}`);
-      const current = await this.readApplicationMapState();
-      if (current.schemaVersion !== APPLICATION_MAP_SCHEMA_VERSION) {
-        throw new Error('Progressive application-map planning requires schemaVersion 2');
-      }
-      let session = rebaseApplicationMapPlan(record.payload, current);
-      if (session.status !== 'conflicted') {
-        session = applyApplicationMapPlanPatch(session, input.patch);
-      }
-      record.payload = session;
-      record.updatedAt = session.updatedAt;
-      record.expiresAt = session.expiresAt;
-      await this.stageRepository.update(record);
-      await this.notifyApplicationMapPlanUpdate(session);
-      return { session };
-    });
-  }
-
-  async controlApplicationMapPlan(
-    input: LocodeApplicationMapPlanControlInput,
-  ): Promise<LocodeApplicationMapPlanResult> {
-    return await this.stageRepository.withLease(this.applicationMapPlanRecordId(), async () => {
-      const record = await this.readApplicationMapPlanRecord(input.planId.trim());
-      if (!record) throw new Error(`Unknown or expired application map plan: ${input.planId}`);
-      const session = controlApplicationMapPlan(record.payload, input.action);
-      record.payload = session;
-      record.updatedAt = session.updatedAt;
-      record.expiresAt = session.expiresAt;
-      if (input.action === 'discard') record.state = 'cancelled';
-      await this.stageRepository.update(record);
-      if (input.action === 'discard' && session.stageId) {
-        await this.stageRepository.delete(session.stageId);
-      }
-      await this.notifyApplicationMapPlanUpdate(session);
-      return { session };
-    });
-  }
-
-  async failApplicationMapPlanActiveNode(input: {
-    planId: string;
-    error: string;
-  }): Promise<LocodeApplicationMapPlanResult> {
-    return await this.stageRepository.withLease(this.applicationMapPlanRecordId(), async () => {
-      const record = await this.readApplicationMapPlanRecord(input.planId.trim());
-      if (!record) throw new Error(`Unknown or expired application map plan: ${input.planId}`);
-      const session = failApplicationMapPlanActiveNode(record.payload, input.error);
-      record.payload = session;
-      record.updatedAt = session.updatedAt;
-      record.expiresAt = session.expiresAt;
-      await this.stageRepository.update(record);
-      await this.notifyApplicationMapPlanUpdate(session);
-      return { session };
-    });
-  }
-
-  async stageApplicationMapPlan(
-    input: LocodeApplicationMapPlanStageInput,
-  ): Promise<LocodeApplicationMapPlanStageResult> {
-    return await this.stageRepository.withLease(this.applicationMapPlanRecordId(), async () => {
-      const record = await this.readApplicationMapPlanRecord(input.planId.trim());
-      if (!record) throw new Error(`Unknown or expired application map plan: ${input.planId}`);
-      const current = await this.readApplicationMapState();
-      if (current.schemaVersion !== APPLICATION_MAP_SCHEMA_VERSION) {
-        throw new Error('Progressive application-map planning requires schemaVersion 2');
-      }
-      let session = rebaseApplicationMapPlan(record.payload, current);
-      if (session.status === 'conflicted') {
-        record.payload = session;
-        record.updatedAt = session.updatedAt;
-        record.expiresAt = session.expiresAt;
-        await this.stageRepository.update(record);
-        await this.notifyApplicationMapPlanUpdate(session);
-        return { session };
-      }
-      if (session.status === 'paused') {
-        throw new Error('Resume the application map plan before staging it');
-      }
-      if (session.mode === 'document' && session.nodeOrder.length === 0) {
-        throw new Error(
-          'Cannot stage an empty document plan; begin again with an initialProposal containing at least one page surface',
-        );
-      }
-      const incompleteNodeIds = Object.entries(session.nodeStates)
-        .filter(([, progress]) => progress.status !== 'completed')
-        .map(([nodeId]) => nodeId);
-      if (incompleteNodeIds.length > 0) {
-        throw new Error(
-          `Application map plan still has incomplete pages: ${incompleteNodeIds.join(', ')}`,
-        );
-      }
-      const stage = await this.stageApplicationMapProposal({
-        expectedRevision: current.revision,
-        schemaVersion: 2,
-        draft: session.proposal,
-      });
-      if (stage.ok && stage.stageId) {
-        session = markApplicationMapPlanStaged(session, stage.stageId);
-        record.state = 'completed';
-      }
-      record.payload = session;
-      record.updatedAt = session.updatedAt;
-      record.expiresAt = session.expiresAt;
-      await this.stageRepository.update(record);
-      await this.notifyApplicationMapPlanUpdate(session);
-      return { session, stage };
-    });
-  }
-
-  async validateApplicationMapProposal(
-    input: LocodeApplicationMapValidateInput,
-  ): Promise<LocodeApplicationMapValidationResult> {
-    const current = await this.readApplicationMapState();
-    const structural = validateApplicationMapGraph(input.draft);
-    const issues = [...structural.issues];
-    if (input.schemaVersion !== current.schemaVersion) {
-      issues.push({
-        severity: 'error',
-        code: 'MAP_SCHEMA_VERSION_MISMATCH',
-        message: `提案 schemaVersion=${input.schemaVersion}，当前地图为 v${current.schemaVersion}，禁止混版暂存。`,
-        target: 'schemaVersion',
-      });
-    }
-    if (input.draft.applicationId !== this.applicationId) {
-      issues.push({
-        severity: 'error',
-        code: 'MAP_APPLICATION_MISMATCH',
-        message: `地图 applicationId 必须为 ${this.applicationId}`,
-        target: 'applicationId',
-      });
-    }
-    if (
-      input.expectedRevision !== undefined &&
-      (!Number.isInteger(input.expectedRevision) || input.expectedRevision !== current.revision)
-    ) {
-      issues.push({
-        severity: 'error',
-        code: 'MAP_REVISION_STALE',
-        message: `地图版本已从 ${input.expectedRevision} 变为 ${current.revision}，请重新读取后暂存。`,
-        target: 'expectedRevision',
-      });
-    }
-    const sameVersion = input.schemaVersion === current.schemaVersion;
-    const draftDiff = sameVersion
-      ? diffApplicationMapGraphsVersioned(current.draft, input.draft)
-      : emptyApplicationMapDiff();
-    const baselineDiff =
-      sameVersion && current.baseline
-        ? diffApplicationMapGraphsVersioned(current.baseline.graph, input.draft)
-        : undefined;
-    if (baselineDiff && !isApplicationMapDiffEmpty(baselineDiff)) {
-      issues.push({
-        severity: 'warning',
-        code: 'MAP_BASELINE_DEVIATION',
-        message: '提案与已确认基线存在差异；这是软约束，可在确认业务偏离原因后继续。',
-        target: 'draft',
-      });
-    }
-    return {
-      ok: !issues.some((issue) => issue.severity === 'error'),
-      currentRevision: current.revision,
-      issues,
-      draftDiff,
-      ...(baselineDiff ? { baselineDiff } : {}),
-    };
-  }
-
-  async stageApplicationMapProposal(
-    input: LocodeApplicationMapStageInput,
-  ): Promise<LocodeApplicationMapStageResult> {
-    const validation = await this.validateApplicationMapProposal(input);
-    if (!validation.ok) return validation;
-    const stageId = createId('locode-application-map-stage');
-    const record = createStageRecord({
-      id: stageId,
-      kind: 'application-map',
-      applicationId: this.applicationId,
-      authContextHash: this.stageAuthContextHash,
-      payload: {
-        expectedRevision: input.expectedRevision,
-        schemaVersion: input.schemaVersion,
-        draft: cloneApplicationMapValue(input.draft),
-      } satisfies StagedApplicationMapProposal,
-      stepIds: ['application-map-draft'],
-    });
-    await this.stageRepository.put(record);
-    return { ...validation, stageId, expiresAt: record.expiresAt };
-  }
-
-  async commitApplicationMapStage(stageId: string): Promise<LocodeApplicationMapCommitResult> {
-    return await this.stageRepository
-      .withLease(stageId, async () => {
-        const stage = await this.stageRepository.get<
-          StagedApplicationMapProposal,
-          LocodeApplicationMapCommitResult
-        >(stageId);
-        if (
-          !stage ||
-          stage.kind !== 'application-map' ||
-          stage.applicationId !== this.applicationId ||
-          stage.authContextHash !== this.stageAuthContextHash
-        ) {
-          throw new Error(`Unknown or expired Locode application map stage: ${stageId}`);
-        }
-        if (stage.state === 'completed' && stage.result) {
-          await this.clearCommittedApplicationMapPlan(stageId, stage.payload.draft);
-          return { ...stage.result, replayed: true };
-        }
-        stage.state = 'running';
-        stage.error = undefined;
-        stage.updatedAt = new Date().toISOString();
-        await this.stageRepository.update(stage);
-        try {
-          const current = await this.readApplicationMapState();
-          if (current.revision !== stage.payload.expectedRevision) {
-            throw new Error(
-              `APPLICATION_MAP_STAGE_STALE: revision ${stage.payload.expectedRevision} -> ${current.revision}`,
-            );
-          }
-          if (current.schemaVersion !== stage.payload.schemaVersion) {
-            throw new Error(
-              `APPLICATION_MAP_STAGE_SCHEMA_STALE: v${stage.payload.schemaVersion} -> v${current.schemaVersion}`,
-            );
-          }
-          const next = await this.client.request<ApplicationMapState>(
-            `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
-            {
-              method: 'PUT',
-              body: {
-                expectedRevision: stage.payload.expectedRevision,
-                schemaVersion: stage.payload.schemaVersion,
-                draft: stage.payload.draft,
-              },
-            },
-          );
-          const stateValidation = validateApplicationMapState(next);
-          if (!stateValidation.ok) {
-            throw new Error(
-              `Backend returned an invalid application map: ${stateValidation.issues
-                .map((issue) => issue.message)
-                .join('; ')}`,
-            );
-          }
-          const result: LocodeApplicationMapCommitResult = {
-            stageId,
-            status: 'completed',
-            replayed: false,
-            expiresAt: stage.expiresAt,
-            state: next,
-            diff: diffApplicationMapGraphsVersioned(current.draft, next.draft),
-          };
-          stage.steps[0] = {
-            id: 'application-map-draft',
-            state: 'completed',
-            result: { revision: next.revision },
-            completedAt: new Date().toISOString(),
-          };
-          stage.state = 'completed';
-          stage.result = result;
-          stage.updatedAt = new Date().toISOString();
-          await this.stageRepository.update(stage);
-          await this.clearCommittedApplicationMapPlan(stageId, stage.payload.draft);
-          this.invalidateApplicationContext();
-          await this.writeMcpApplicationMapChange(next.revision);
-          return result;
-        } catch (error) {
-          stage.state = 'failed';
-          stage.error = error instanceof Error ? error.message : String(error);
-          stage.updatedAt = new Date().toISOString();
-          await this.stageRepository.update(stage);
-          throw error;
-        }
-      })
-      .finally(() => this.invalidateApplicationContext());
   }
 
   async readFile(input: {
@@ -1371,12 +893,6 @@ export class LocodeArtifactService {
     if (!issues.some((issue) => issue.severity === 'error')) {
       issues.push(...validateGatewayArtifactReferences(artifacts, referencedArtifacts));
     }
-    if (
-      !issues.some((issue) => issue.severity === 'error') &&
-      this.applicationId !== '__validation__'
-    ) {
-      issues.push(...(await this.validateArtifactsAgainstApplicationMap(artifacts)));
-    }
     const validation: LocodeArtifactValidationResult = {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
@@ -1429,9 +945,6 @@ export class LocodeArtifactService {
           ...referencedArtifacts,
         ]),
       );
-    }
-    if (!issues.some((issue) => issue.severity === 'error')) {
-      issues.push(...(await this.validateArtifactsAgainstApplicationMap(artifacts)));
     }
     const validation: LocodeArtifactValidationResult = {
       ok: !issues.some((issue) => issue.severity === 'error'),
@@ -1625,29 +1138,6 @@ export class LocodeArtifactService {
             updatedAt: new Date().toISOString(),
           };
           await this.writeMcpWorkspaceChange(workspaceCheckpoint);
-          const applicationMapWarnings: string[] = [];
-          for (const { artifact } of syncedArtifacts) {
-            const nodeId = normalizeString(artifact.input.applicationMapNodeId);
-            const resourceId = normalizeString(artifact.input.applicationMapResourceId);
-            if (!nodeId && !resourceId) continue;
-            const binding: ApplicationMapSourceBinding = {
-              type: 'file',
-              refId: artifact.fileId,
-              sourceKey: `file:${artifact.fileId}`,
-              fileId: artifact.fileId,
-              ...(artifact.path ? { path: artifact.path } : {}),
-            };
-            const warning =
-              resourceId && artifact.input.fileType === 'api'
-                ? await this.bindGeneratedImplementationResourceToApplicationMap(
-                    resourceId,
-                    binding,
-                  )
-                : nodeId
-                  ? await this.bindGeneratedResourceToApplicationMap(nodeId, binding)
-                  : 'API 工件指定了 applicationMapResourceId，但工件类型不是 api。';
-            if (warning) applicationMapWarnings.push(warning);
-          }
           const result: LocodeCommitResult = {
             stageId,
             committed,
@@ -1655,7 +1145,6 @@ export class LocodeArtifactService {
             replayed: false,
             expiresAt: stage.expiresAt,
             ...(workspaceCheckpoint ? { revision: workspaceCheckpoint.revision } : {}),
-            ...(applicationMapWarnings.length > 0 ? { warnings: applicationMapWarnings } : {}),
           };
           stage.state = 'completed';
           stage.result = result;
@@ -1680,43 +1169,17 @@ export class LocodeArtifactService {
   async validateMenuOperations(
     operations: LocodeMenuOperation[],
   ): Promise<LocodeMenuValidationResult> {
-    const result = await this.menuService.validateOperations(operations);
-    if (result.ok) {
-      result.issues.push(...(await this.validateMenusAgainstApplicationMap(operations)));
-    }
-    return result;
+    return await this.menuService.validateOperations(operations);
   }
 
   async stageMenuOperations(operations: LocodeMenuOperation[]): Promise<LocodeMenuStageResult> {
-    const result = await this.menuService.stageOperations(operations);
-    if (result.ok) {
-      result.issues.push(...(await this.validateMenusAgainstApplicationMap(operations)));
-    }
-    return result;
+    return await this.menuService.stageOperations(operations);
   }
 
   async commitMenuStage(stageId: string): Promise<LocodeMenuCommitResult> {
-    const staged = await this.stageRepository.get<StagedMenuOperationsForBinding>(stageId);
-    const result = await this.menuService
+    return await this.menuService
       .commitStage(stageId)
       .finally(() => this.invalidateApplicationContext());
-    if (result.replayed) return result;
-    const warnings: string[] = [];
-    for (const operation of staged?.payload.operations ?? []) {
-      const menuItemId =
-        normalizeString(operation.applicationMapMenuItemId) ??
-        normalizeString(operation.applicationMapNodeId);
-      const moduleId = normalizeString(operation.moduleId);
-      if (!menuItemId || !moduleId || !['create', 'update', 'move'].includes(operation.action))
-        continue;
-      const warning = await this.bindGeneratedMenuItemToApplicationMap(menuItemId, {
-        type: 'menu',
-        refId: moduleId,
-        sourceKey: `menu:${moduleId}`,
-      });
-      if (warning) warnings.push(warning);
-    }
-    return warnings.length > 0 ? { ...result, warnings } : result;
   }
 
   async listFileTree(): Promise<LocodeFileTreeResult> {
@@ -2852,269 +2315,6 @@ export class LocodeArtifactService {
     return activity;
   }
 
-  private async validateArtifactsAgainstApplicationMap(
-    artifacts: LocodeArtifactInput[],
-  ): Promise<LocodeArtifactValidationIssue[]> {
-    const state = await this.tryReadApplicationMapState();
-    if (!state?.baseline) return [];
-    const baseline = state.baseline;
-    const nodes = new Map(baseline.graph.nodes.map((node) => [node.id, node]));
-    const issues: LocodeArtifactValidationIssue[] = [];
-    artifacts.forEach((artifact, artifactIndex) => {
-      if (artifact.fileType === 'api') {
-        const resourceId = normalizeString(artifact.applicationMapResourceId);
-        const reason = normalizeString(artifact.deviationReason);
-        if (!resourceId) {
-          issues.push({
-            artifactIndex,
-            severity: 'warning',
-            code: 'APPLICATION_MAP_RESOURCE_UNSPECIFIED',
-            target: 'applicationMapResourceId',
-            message: `已确认应用地图基线 v${state.baseline!.version}，但该 API 未指定 applicationMapResourceId。${reason ? ` 偏离原因：${reason}` : ''}`,
-          });
-          return;
-        }
-        const resource = state.baseline!.graph.implementationResources.find(
-          (item) => item.id === resourceId,
-        );
-        if (!resource) {
-          issues.push({
-            artifactIndex,
-            severity: 'warning',
-            code: 'APPLICATION_MAP_RESOURCE_NOT_IN_BASELINE',
-            target: 'applicationMapResourceId',
-            message: `实现资源 ${resourceId} 不在当前基线中。${reason ? ` 偏离原因：${reason}` : ''}`,
-          });
-        }
-        return;
-      }
-      const expectedKind = ['page', 'mobile', 'react-page'].includes(artifact.fileType)
-        ? 'surface'
-        : undefined;
-      if (!expectedKind) return;
-      const nodeId = normalizeString(artifact.applicationMapNodeId);
-      const reason = normalizeString(artifact.deviationReason);
-      if (!nodeId) {
-        issues.push({
-          artifactIndex,
-          severity: 'warning',
-          code: 'APPLICATION_MAP_NODE_UNSPECIFIED',
-          target: 'applicationMapNodeId',
-          message: `已确认基线 v${state.baseline!.version}，但该 ${artifact.fileType} 未指定规划节点。可继续生成，并说明偏离原因。${reason ? ` 原因：${reason}` : ''}`,
-        });
-        return;
-      }
-      const node = nodes.get(nodeId);
-      if (!node) {
-        issues.push({
-          artifactIndex,
-          severity: 'warning',
-          code: 'APPLICATION_MAP_NODE_NOT_IN_BASELINE',
-          target: 'applicationMapNodeId',
-          message: `规划节点 ${nodeId} 不在当前基线中。可继续生成，并说明偏离原因。${reason ? ` 原因：${reason}` : ''}`,
-        });
-        return;
-      }
-      if (
-        node.kind !== expectedKind ||
-        (expectedKind === 'surface' && 'surfaceKind' in node && node.surfaceKind !== 'page')
-      ) {
-        issues.push({
-          artifactIndex,
-          severity: 'warning',
-          code: 'APPLICATION_MAP_NODE_KIND_MISMATCH',
-          target: 'applicationMapNodeId',
-          message: `规划节点 ${node.title} 类型为 ${node.kind}，与 ${artifact.fileType} 不一致。${reason ? ` 偏离原因：${reason}` : ''}`,
-        });
-      }
-      const fileId = normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact);
-      if (node.binding?.refId && fileId && node.binding.refId !== fileId) {
-        issues.push({
-          artifactIndex,
-          severity: 'warning',
-          code: 'APPLICATION_MAP_BINDING_CONFLICT',
-          target: 'applicationMapNodeId',
-          message: `规划节点 ${node.title} 已绑定 ${node.binding.refId}，本次资源为 ${fileId}；提交后不会覆盖现有绑定。`,
-        });
-      }
-    });
-    return issues;
-  }
-
-  private async validateMenusAgainstApplicationMap(
-    operations: LocodeMenuOperation[],
-  ): Promise<import('./types.js').LocodeMenuOperationIssue[]> {
-    const state = await this.tryReadApplicationMapState();
-    if (!state?.baseline) return [];
-    const baseline = state.baseline;
-    return operations.flatMap((operation, operationIndex) => {
-      if (!['create', 'update', 'move'].includes(operation.action)) return [];
-      const legacyNodeId = normalizeString(operation.applicationMapNodeId);
-      const menuItemId = normalizeString(operation.applicationMapMenuItemId) ?? legacyNodeId;
-      const reason = normalizeString(operation.deviationReason);
-      if (!menuItemId) {
-        return [
-          {
-            operationIndex,
-            severity: 'warning' as const,
-            message: `已确认应用地图基线 v${baseline.version}，但菜单操作未指定 applicationMapMenuItemId。${reason ? ` 偏离原因：${reason}` : ''}`,
-          },
-        ];
-      }
-      const menu = baseline.graph.nodes.find(
-        (node): node is ApplicationMapMenuNode =>
-          node.kind === 'menu' &&
-          'items' in node &&
-          node.items.some((item) => item.id === menuItemId),
-      );
-      if (!menu) {
-        return [
-          {
-            operationIndex,
-            severity: 'warning' as const,
-            message: `规划菜单项 ${menuItemId} 不在当前基线中。${reason ? ` 偏离原因：${reason}` : ''}`,
-          },
-        ];
-      }
-      return [];
-    });
-  }
-
-  private async bindGeneratedMenuItemToApplicationMap(
-    menuItemId: string,
-    binding: ApplicationMapSourceBinding,
-  ): Promise<string | undefined> {
-    try {
-      const state = await this.readApplicationMapState();
-      const draft = cloneApplicationMapValue(state.draft);
-      const menu = draft.nodes.find(
-        (node) => node.kind === 'menu' && node.items.some((item) => item.id === menuItemId),
-      );
-      if (!menu || menu.kind !== 'menu') {
-        return `地图规划菜单项 ${menuItemId} 已不存在，菜单已生成但未自动绑定。`;
-      }
-      const itemIndex = menu.items.findIndex((item) => item.id === menuItemId);
-      const item = menu.items[itemIndex]!;
-      if (item.binding?.refId === binding.refId) return undefined;
-      if (item.binding?.refId && item.binding.refId !== binding.refId) {
-        return `地图菜单项 ${item.title} 已绑定 ${item.binding.refId}，菜单 ${binding.refId} 已生成但绑定待人工处理。`;
-      }
-      menu.items[itemIndex] = { ...item, binding, syncStatus: 'unreviewed' };
-      const next = await this.client
-        .request<ApplicationMapState>(
-          `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
-          {
-            method: 'PUT',
-            body: { expectedRevision: state.revision, schemaVersion: 2, draft },
-          },
-        )
-        .finally(() => this.invalidateApplicationContext());
-      await this.writeMcpApplicationMapChange(next.revision);
-      return undefined;
-    } catch (error) {
-      return `菜单已生成，但应用地图菜单项自动绑定失败：${error instanceof Error ? error.message : String(error)}`;
-    }
-  }
-
-  private async bindGeneratedResourceToApplicationMap(
-    nodeId: string,
-    binding: ApplicationMapSourceBinding,
-  ): Promise<string | undefined> {
-    try {
-      const state = await this.readApplicationMapState();
-      const nodeIndex = state.draft.nodes.findIndex((node) => node.id === nodeId);
-      if (nodeIndex < 0) return `地图规划节点 ${nodeId} 已不存在，资源已生成但未自动绑定。`;
-      const currentNode = state.draft.nodes[nodeIndex]!;
-      if (currentNode.binding?.refId === binding.refId) return undefined;
-      if (currentNode.binding?.refId && currentNode.binding.refId !== binding.refId) {
-        return `地图节点 ${currentNode.title} 已绑定 ${currentNode.binding.refId}，资源 ${binding.refId} 已生成但绑定待人工处理。`;
-      }
-      const draft = cloneApplicationMapValue(state.draft);
-      Object.assign(draft.nodes[nodeIndex]!, { binding, syncStatus: 'unreviewed' });
-      const next = await this.client
-        .request<ApplicationMapState>(
-          `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
-          {
-            method: 'PUT',
-            body: { expectedRevision: state.revision, schemaVersion: state.schemaVersion, draft },
-          },
-        )
-        .finally(() => this.invalidateApplicationContext());
-      await this.writeMcpApplicationMapChange(next.revision);
-      return undefined;
-    } catch (error) {
-      return `资源已生成，但应用地图自动绑定失败：${error instanceof Error ? error.message : String(error)}`;
-    }
-  }
-
-  private async bindGeneratedImplementationResourceToApplicationMap(
-    resourceId: string,
-    binding: ApplicationMapSourceBinding,
-  ): Promise<string | undefined> {
-    try {
-      const state = await this.readApplicationMapState();
-      const resourceIndex = state.draft.implementationResources.findIndex(
-        (resource) => resource.id === resourceId,
-      );
-      if (resourceIndex < 0) return `地图实现资源 ${resourceId} 已不存在，API 已生成但未自动绑定。`;
-      const resource = state.draft.implementationResources[resourceIndex]!;
-      if (resource.binding?.refId === binding.refId) return undefined;
-      if (
-        resource.binding?.refId &&
-        resource.binding.refId !== resource.id &&
-        resource.binding.refId !== binding.refId
-      ) {
-        return `地图实现资源 ${resource.title} 已绑定 ${resource.binding.refId}，API ${binding.refId} 已生成但绑定待人工处理。`;
-      }
-      const draft = cloneApplicationMapValue(state.draft);
-      draft.implementationResources[resourceIndex] = {
-        ...draft.implementationResources[resourceIndex]!,
-        binding,
-        syncStatus: 'unreviewed',
-      };
-      const next = await this.client
-        .request<ApplicationMapState>(
-          `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
-          {
-            method: 'PUT',
-            body: { expectedRevision: state.revision, schemaVersion: 2, draft },
-          },
-        )
-        .finally(() => this.invalidateApplicationContext());
-      await this.writeMcpApplicationMapChange(next.revision);
-      return undefined;
-    } catch (error) {
-      return `API 已生成，但应用地图实现资源自动绑定失败：${error instanceof Error ? error.message : String(error)}`;
-    }
-  }
-
-  private async readApplicationMapState(): Promise<ApplicationMapState> {
-    const state = await this.client.request<ApplicationMapState>(
-      `/app/module/applicationMap/${encodeURIComponent(this.applicationId)}`,
-    );
-    const validation = validateApplicationMapState(state);
-    if (!validation.ok) {
-      throw new Error(
-        `Invalid application map state: ${validation.issues.map((issue) => issue.message).join('; ')}`,
-      );
-    }
-    return normalizeApplicationMapState(state);
-  }
-
-  private async tryReadApplicationMapState(): Promise<ApplicationMapState | undefined> {
-    try {
-      return await this.readApplicationMapState();
-    } catch {
-      // Baseline constraints are intentionally soft and must stay compatible with
-      // Locode servers that have not deployed the application-map endpoint yet.
-      return undefined;
-    }
-  }
-
-  private async getApplicationMapSummary(): Promise<LocodeApplicationMapSummary> {
-    return summarizeApplicationMapState(await this.readApplicationMapState());
-  }
-
   private async getApplicationInfo(): Promise<LocodeApplicationInfo> {
     const payload = await this.client.request<unknown>(`/app/info/${this.applicationId}`);
     const raw = isRecord(payload) ? payload : {};
@@ -3155,7 +2355,7 @@ export class LocodeArtifactService {
         .then((payload) => extractList(payload).filter(isRecord)),
     ]);
     const documentRefs = documents
-      .filter((row) => !['workspace', 'applicationMap', 'testStats'].includes(String(row.docType)))
+      .filter((row) => !['workspace', 'testStats'].includes(String(row.docType)))
       .map((row): LocodeArtifactRef | null => {
         const fileId = firstString(row, ['docId']);
         if (!fileId) return null;
@@ -3846,34 +3046,6 @@ export class LocodeArtifactService {
       ...(this.mcpStatusToken ? { Authorization: `Bearer ${this.mcpStatusToken}` } : {}),
     };
   }
-
-  private async writeMcpApplicationMapChange(applicationMapRevision: number): Promise<void> {
-    if (!this.mcpStatusUrl || !this.mcpStatusScope) return;
-    const now = new Date().toISOString();
-    try {
-      await this.fetchImpl(this.mcpStatusUrl, {
-        method: 'POST',
-        headers: this.mcpStatusHeaders(),
-        body: JSON.stringify({
-          applicationId: this.applicationId,
-          statusScope: this.mcpStatusScope,
-          clientId: this.mcpClientId,
-          clientName: this.mcpClientName,
-          source: 'stdio',
-          connected: true,
-          active: false,
-          lastSeenAt: now,
-          workspaceChange: {
-            applicationMapRevision,
-            changeId: createId('application-map-change'),
-            reason: 'application-map-updated',
-          },
-        }),
-      });
-    } catch {
-      // Realtime notification is best effort; the map commit has already succeeded.
-    }
-  }
 }
 
 function isUnindexedDraftCreateCollision(method: string, error: unknown): boolean {
@@ -3908,171 +3080,6 @@ function collectArtifactReferenceTargets(
     });
   }
   return [...targets.values()];
-}
-
-function summarizeApplicationMapState(state: ApplicationMapState): LocodeApplicationMapSummary {
-  const features = state.draft.nodes.flatMap((node) =>
-    node.kind === 'surface' ? node.features : [],
-  );
-  const menuItems = state.draft.nodes.flatMap((node) => (node.kind === 'menu' ? node.items : []));
-  return {
-    available: true,
-    schemaVersion: state.schemaVersion,
-    revision: state.revision,
-    ...(state.baseline ? { baselineVersion: state.baseline.version } : {}),
-    nodeCount: state.draft.nodes.length,
-    featureCount: features.length,
-    menuItemCount: menuItems.length,
-    implementationResourceCount: state.draft.implementationResources.length,
-    edgeCount: state.draft.edges.length,
-    driftCount:
-      state.draft.nodes.filter((node) =>
-        ['drift', 'missing', 'unreviewed'].includes(node.syncStatus),
-      ).length +
-      features.filter((feature) => ['drift', 'missing', 'unreviewed'].includes(feature.syncStatus))
-        .length +
-      menuItems.filter((item) => ['drift', 'missing', 'unreviewed'].includes(item.syncStatus))
-        .length +
-      state.draft.implementationResources.filter((resource) =>
-        ['drift', 'missing', 'unreviewed'].includes(resource.syncStatus),
-      ).length,
-    diagnosticCount: state.draft.diagnostics.length,
-  };
-}
-
-function selectApplicationMapGraph(
-  source: ApplicationMapGraph,
-  input: {
-    nodeIds: string[];
-    featureIds: string[];
-    menuItemIds: string[];
-    depth: number;
-    includeImplementationResources: boolean;
-  },
-): ApplicationMapGraph {
-  const graph = cloneApplicationMapValue(source);
-  const focused =
-    input.nodeIds.length > 0 || input.featureIds.length > 0 || input.menuItemIds.length > 0;
-  const requestedNodeIds = [...input.nodeIds];
-  if (input.featureIds.length > 0) {
-    const featureIds = new Set(input.featureIds);
-    for (const node of graph.nodes) {
-      if (node.kind === 'surface' && node.features.some((feature) => featureIds.has(feature.id))) {
-        requestedNodeIds.push(node.id);
-      }
-    }
-  }
-  if (input.menuItemIds.length > 0) {
-    const menuItemIds = new Set(input.menuItemIds);
-    for (const node of graph.nodes) {
-      if (node.kind === 'menu' && node.items.some((item) => menuItemIds.has(item.id))) {
-        requestedNodeIds.push(node.id);
-      }
-    }
-  }
-  let selectedIds: Set<string>;
-  if (requestedNodeIds.length === 0) {
-    selectedIds = new Set(graph.nodes.map((node) => node.id));
-  } else {
-    selectedIds = new Set(requestedNodeIds);
-    let frontier = new Set(requestedNodeIds);
-    for (let level = 0; level < input.depth; level += 1) {
-      const next = new Set<string>();
-      for (const edge of graph.edges) {
-        if (frontier.has(edge.source) && !selectedIds.has(edge.target)) next.add(edge.target);
-        if (frontier.has(edge.target) && !selectedIds.has(edge.source)) next.add(edge.source);
-      }
-      for (const id of next) selectedIds.add(id);
-      frontier = next;
-      if (frontier.size === 0) break;
-    }
-  }
-  graph.nodes = graph.nodes.filter((node) => selectedIds.has(node.id)) as typeof graph.nodes;
-  const visibleIds = new Set(graph.nodes.map((node) => node.id));
-  graph.edges = graph.edges.filter(
-    (edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target),
-  );
-  const featureFilter = new Set(input.featureIds);
-  if (featureFilter.size > 0) {
-    for (const node of graph.nodes) {
-      if (node.kind === 'surface') {
-        node.features = node.features.filter((feature) => featureFilter.has(feature.id));
-      }
-    }
-  }
-  const menuItemFilter = new Set(input.menuItemIds);
-  if (menuItemFilter.size > 0) {
-    for (const node of graph.nodes) {
-      if (node.kind === 'menu') {
-        const selected = new Set(menuItemFilter);
-        for (const item of node.items) {
-          if (!selected.has(item.id)) continue;
-          let parentId = item.parentItemId;
-          while (parentId && !selected.has(parentId)) {
-            selected.add(parentId);
-            parentId = node.items.find((candidate) => candidate.id === parentId)?.parentItemId;
-          }
-        }
-        node.items = node.items.filter((item) => selected.has(item.id));
-      }
-    }
-    graph.edges = graph.edges.filter(
-      (edge) => !edge.sourceMenuItemId || menuItemFilter.has(edge.sourceMenuItemId),
-    );
-  }
-  const referencedResourceIds = new Set(
-    graph.nodes.flatMap((node) =>
-      node.kind === 'surface'
-        ? node.features.flatMap((feature) => [
-            ...(feature.implementationResourceIds ?? []),
-            ...(feature.observed?.evidence ?? [])
-              .filter((item) => item.role === 'api' && item.refId)
-              .map((item) => item.refId!),
-          ])
-        : [],
-    ),
-  );
-  graph.implementationResources = focused
-    ? graph.implementationResources.filter((resource) => referencedResourceIds.has(resource.id))
-    : graph.implementationResources;
-  if (featureFilter.size > 0) {
-    graph.edges = graph.edges.filter(
-      (edge) => !edge.sourceFeatureId || featureFilter.has(edge.sourceFeatureId),
-    );
-  }
-  graph.diagnostics = graph.diagnostics.filter(
-    (diagnostic) =>
-      (!diagnostic.nodeId || visibleIds.has(diagnostic.nodeId)) &&
-      (!diagnostic.featureId ||
-        input.featureIds.length === 0 ||
-        input.featureIds.includes(diagnostic.featureId)) &&
-      (!diagnostic.menuItemId ||
-        input.menuItemIds.length === 0 ||
-        input.menuItemIds.includes(diagnostic.menuItemId)) &&
-      (!diagnostic.resourceId ||
-        graph.implementationResources.some((item) => item.id === diagnostic.resourceId)),
-  );
-  return graph;
-}
-
-function emptyApplicationMapDiff(): import('@shenbi/application-map').ApplicationMapGraphDiff {
-  return {
-    addedNodeIds: [],
-    removedNodeIds: [],
-    changedNodeIds: [],
-    addedFeatureIds: [],
-    removedFeatureIds: [],
-    changedFeatureIds: [],
-    addedMenuItemIds: [],
-    removedMenuItemIds: [],
-    changedMenuItemIds: [],
-    addedEdgeIds: [],
-    removedEdgeIds: [],
-    changedEdgeIds: [],
-    addedResourceIds: [],
-    removedResourceIds: [],
-    changedResourceIds: [],
-  };
 }
 
 function validateGatewayArtifactReferences(
@@ -6389,7 +5396,7 @@ function validateArtifactInput(
     const docType = artifact.docType ?? defaultDocumentType(artifact.fileType);
     if (
       !docType ||
-      ['workspace', 'applicationMap', 'testStats'].includes(docType) ||
+      ['workspace', 'testStats'].includes(docType) ||
       (artifact.fileType === 'md' && docType !== 'requirement' && docType !== 'plan') ||
       (artifact.fileType === 'db' && docType !== 'tableDesign') ||
       (artifact.fileType === 'ontology' && docType !== 'ontology') ||
@@ -6867,7 +5874,7 @@ function normalizeSharedFileTreeNode(value: unknown): SharedFileTreeNode[] {
   const docType = firstString(value, ['docType']) ?? defaultDocumentType(fileType);
   if (
     isDocumentArtifact(fileType) &&
-    (!docType || ['workspace', 'applicationMap', 'testStats'].includes(docType))
+    (!docType || ['workspace', 'testStats'].includes(docType))
   ) {
     throw new Error('Invalid workspace document type');
   }

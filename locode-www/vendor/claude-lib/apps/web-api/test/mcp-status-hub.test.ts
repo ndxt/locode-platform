@@ -70,28 +70,6 @@ test('McpStatusHub isolates workspace checkpoints by application and status scop
   assert.equal(hub.snapshot('app-2', 'scope-a').workspaceChange, undefined);
 });
 
-test('McpStatusHub stores application map workspace changes', () => {
-  const hub = new McpStatusHub();
-  hub.update({
-    applicationId: 'app-map',
-    statusScope: 'scope-map',
-    clientId: 'codex',
-    source: 'stdio',
-    workspaceChange: {
-      applicationMapRevision: 7,
-      changeId: 'application-map-change-1',
-      reason: 'application-map-updated',
-    },
-  });
-
-  const workspaceChange = hub.snapshot('app-map', 'scope-map').workspaceChange;
-  assert.ok(workspaceChange?.reason === 'application-map-updated');
-  assert.equal(workspaceChange.applicationMapRevision, 7);
-  assert.equal(workspaceChange.changeId, 'application-map-change-1');
-  assert.equal(workspaceChange.source, 'stdio');
-  assert.equal(Number.isFinite(workspaceChange.detectedAt), true);
-});
-
 test('McpStatusHub allows multiple clients in one scope without leaking to other scopes', () => {
   const hub = new McpStatusHub();
   const now = '2026-06-17T10:00:00.000Z';

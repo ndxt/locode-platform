@@ -10,19 +10,6 @@ export const LOCODE_ONTOLOGY_FULL_TOOL_NAME = 'mcp__locode_ontology__full';
 export const LOCODE_ONTOLOGY_NEIGHBORHOOD_TOOL_NAME = 'mcp__locode_ontology__neighborhood';
 export const LOCODE_ONTOLOGY_VALIDATE_TOOL_NAME = 'mcp__locode_ontology__validate';
 export const LOCODE_ONTOLOGY_DRIFT_TOOL_NAME = 'mcp__locode_ontology__drift';
-export const LOCODE_APPLICATION_MAP_GET_TOOL_NAME = 'mcp__locode_application_map__get';
-export const LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME = 'mcp__locode_application_map__validate';
-export const LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME = 'mcp__locode_application_map__stage';
-export const LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME = 'mcp__locode_application_map__commit';
-export const LOCODE_APPLICATION_MAP_PLAN_BEGIN_TOOL_NAME =
-  'mcp__locode_application_map__plan_begin';
-export const LOCODE_APPLICATION_MAP_PLAN_GET_TOOL_NAME = 'mcp__locode_application_map__plan_get';
-export const LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME =
-  'mcp__locode_application_map__plan_apply_patch';
-export const LOCODE_APPLICATION_MAP_PLAN_CONTROL_TOOL_NAME =
-  'mcp__locode_application_map__plan_control';
-export const LOCODE_APPLICATION_MAP_PLAN_STAGE_TOOL_NAME =
-  'mcp__locode_application_map__plan_stage';
 export const LOCODE_APPLICATION_LIST_TOOL_NAME = 'mcp__locode_application__list';
 export const LOCODE_SKILL_LIST_TOOL_NAME = 'mcp__locode_skill__list';
 export const LOCODE_SKILL_READ_TOOL_NAME = 'mcp__locode_skill__read';
@@ -85,149 +72,6 @@ type ToolInputSchema = {
   additionalProperties?: boolean;
   [key: string]: unknown;
 };
-
-const applicationMapPlanPointSchema = {
-  type: 'object',
-  properties: {
-    x: { type: 'number' },
-    y: { type: 'number' },
-  },
-  required: ['x', 'y'],
-  additionalProperties: false,
-} as const;
-
-const applicationMapPlanFeatureSchema = {
-  type: 'object',
-  description:
-    'One complete user intent. Describe trigger, optional API call, data/state change, component feedback, and relevant failure behavior in descriptionMarkdown.',
-  properties: {
-    id: { type: 'string', description: 'Stable feature id.' },
-    title: { type: 'string' },
-    descriptionMarkdown: { type: 'string' },
-    implementationResourceIds: {
-      type: 'array',
-      items: { type: 'string' },
-      description:
-        'IDs of implementationResources supplied by this patch or already present in the proposal.',
-    },
-  },
-  required: ['id', 'title', 'descriptionMarkdown'],
-  additionalProperties: false,
-} as const;
-
-const applicationMapPlanMenuItemSchema = {
-  type: 'object',
-  description: 'One editable menu item in ordered flat-tree form.',
-  properties: {
-    id: { type: 'string', description: 'Stable menu item id.' },
-    parentItemId: { type: 'string', description: 'Parent item id; omit for a root item.' },
-    title: { type: 'string' },
-    descriptionMarkdown: { type: 'string' },
-  },
-  required: ['id', 'title', 'descriptionMarkdown'],
-  additionalProperties: false,
-} as const;
-
-const applicationMapPlanSurfacePatchSchema = {
-  type: 'object',
-  description:
-    'The current activeNodeId only. Use kind=menu for a menu tree; omit kind or use kind=surface for a page/modal/drawer. Never send binding, observed, or syncStatus.',
-  properties: {
-    id: { type: 'string', description: 'Must exactly equal the session activeNodeId.' },
-    kind: { type: 'string', enum: ['surface', 'menu'] },
-    title: { type: 'string' },
-    descriptionMarkdown: { type: 'string' },
-    surfaceKind: { type: 'string', enum: ['page', 'modal', 'drawer'] },
-    pageType: { type: 'string', description: 'For example list, form, detail, or dashboard.' },
-    position: applicationMapPlanPointSchema,
-    features: {
-      type: 'array',
-      items: applicationMapPlanFeatureSchema,
-      description: 'Complete ordered feature list for this surface.',
-    },
-    items: {
-      type: 'array',
-      items: applicationMapPlanMenuItemSchema,
-      description:
-        'Complete ordered menu-item list for a menu tree. Use parentItemId for hierarchy.',
-    },
-  },
-  required: ['id'],
-  additionalProperties: false,
-} as const;
-
-const applicationMapPlanEdgeSchema = {
-  type: 'object',
-  properties: {
-    id: { type: 'string' },
-    source: { type: 'string' },
-    target: { type: 'string' },
-    relation: {
-      type: 'string',
-      enum: ['contains', 'routes', 'opens', 'navigates', 'custom'],
-    },
-    sourceFeatureId: { type: 'string' },
-    sourceMenuItemId: { type: 'string' },
-    label: { type: 'string' },
-  },
-  required: ['id', 'source', 'target', 'relation'],
-  additionalProperties: false,
-} as const;
-
-const applicationMapPlanResourceSchema = {
-  type: 'object',
-  properties: {
-    id: { type: 'string' },
-    title: { type: 'string' },
-    descriptionMarkdown: { type: 'string' },
-    contract: {
-      type: 'object',
-      properties: {
-        method: { type: 'string' },
-        path: { type: 'string' },
-        requestSummary: { type: 'string' },
-        responseSummary: { type: 'string' },
-      },
-      additionalProperties: false,
-    },
-  },
-  required: ['id', 'title'],
-  additionalProperties: false,
-} as const;
-
-const applicationMapPlanPatchSchema = {
-  type: 'object',
-  description:
-    'One serial surface-or-menu checkpoint. Menu route edges use sourceMenuItemId; surface transitions use sourceFeatureId.',
-  properties: {
-    patchId: {
-      type: 'string',
-      description: 'Globally unique idempotency key for this exact patch content.',
-    },
-    expectedProposalRevision: {
-      type: 'integer',
-      minimum: 0,
-      description:
-        'Exact proposalRevision returned by plan_begin, plan_get, or the previous patch.',
-    },
-    node: applicationMapPlanSurfacePatchSchema,
-    edges: {
-      type: 'array',
-      items: applicationMapPlanEdgeSchema,
-      description: 'Only transitions incident to node.id.',
-    },
-    implementationResources: {
-      type: 'array',
-      items: applicationMapPlanResourceSchema,
-      description:
-        'Planned APIs referenced by a feature implementationResourceIds in this same node patch.',
-    },
-    nodeStatus: { type: 'string', enum: ['completed', 'failed'] },
-    error: { type: 'string' },
-  },
-  required: ['patchId', 'expectedProposalRevision', 'node'],
-  additionalProperties: false,
-} as const;
 
 const LOCODE_BASE_TOOLS: Array<{
   name: string;
@@ -499,124 +343,6 @@ const LOCODE_BASE_TOOLS: Array<{
         moduleId: { type: 'string' },
       },
       required: ['applicationId', 'moduleId'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
-    description:
-      'Read a versioned application map or a bounded context-only neighborhood. Full reads include every implementation resource and are stageable; focused projections include referenced resources but are explicitly marked non-stageable.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        nodeIds: { type: 'array', items: { type: 'string' } },
-        featureIds: { type: 'array', items: { type: 'string' } },
-        menuItemIds: { type: 'array', items: { type: 'string' } },
-        depth: { type: 'number', minimum: 0, maximum: 8, default: 1 },
-        includeImplementationResources: { type: 'boolean', default: false },
-        /** Deprecated compatibility alias. */
-        includeApiNodes: { type: 'boolean', default: false },
-        includeBaseline: { type: 'boolean', default: false },
-      },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_APPLICATION_MAP_VALIDATE_TOOL_NAME,
-    description:
-      'Validate an application map proposal and return structural diagnostics plus draft/baseline differences. Baseline deviations are warnings, not hard blockers.',
-    inputSchema: applicationMapDraftInputSchema(false),
-  },
-  {
-    name: LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME,
-    description:
-      'Stage an application map proposal without writing it. Returns a structured diff and diagnostics; commit only after explicit user confirmation.',
-    inputSchema: applicationMapDraftInputSchema(true),
-  },
-  {
-    name: LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME,
-    description:
-      'Commit a previously staged application map proposal to the draft with optimistic revision protection. This tool cannot confirm a baseline.',
-    inputSchema: {
-      type: 'object',
-      properties: { stageId: { type: 'string' } },
-      required: ['stageId'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_APPLICATION_MAP_PLAN_BEGIN_TOOL_NAME,
-    description:
-      'Begin one current-device progressive application-map plan from requirements or a selected branch. For mode=document on an empty map, initialProposal is required and must contain at least one surface page in a lightweight application/entry/menu/page/relationship skeleton. Page details and APIs must be added later. This creates a recoverable 24-hour proposal without changing the formal map revision.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        mode: { type: 'string', enum: ['document', 'continue'] },
-        scope: {
-          type: 'object',
-          properties: {
-            rootNodeIds: { type: 'array', items: { type: 'string' } },
-            featureIds: { type: 'array', items: { type: 'string' } },
-            menuItemIds: { type: 'array', items: { type: 'string' } },
-          },
-          additionalProperties: false,
-        },
-        requirementsSummary: { type: 'string' },
-        initialProposal: {
-          type: 'object',
-          description:
-            'Complete schemaVersion 2 draft graph used only as a lightweight skeleton. Preserve graph metadata from application_map_get. New surfaces use kind=surface with page/modal/drawer, empty description and features; new menu trees use kind=menu with empty description and items. New records use syncStatus=planned and a position. Do not fabricate binding/observed or planned API resources yet.',
-          additionalProperties: true,
-        },
-      },
-      required: ['mode'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_APPLICATION_MAP_PLAN_GET_TOOL_NAME,
-    description: 'Read the current recoverable application-map plan and per-page progress.',
-    inputSchema: {
-      type: 'object',
-      properties: { planId: { type: 'string' } },
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
-    description:
-      'Apply one complete page checkpoint for exactly the session activeNodeId. patch requires patchId, expectedProposalRevision, and node.id; put ordered user-intent features under node.features, referenced planned APIs under implementationResources, and page transitions under edges. A successful checkpoint advances the stable queue automatically. Never send binding or observed scanner evidence.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        planId: { type: 'string' },
-        patch: applicationMapPlanPatchSchema,
-      },
-      required: ['planId', 'patch'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_APPLICATION_MAP_PLAN_CONTROL_TOOL_NAME,
-    description: 'Pause, resume, or discard a progressive application-map plan checkpoint.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        planId: { type: 'string' },
-        action: { type: 'string', enum: ['pause', 'resume', 'discard'] },
-      },
-      required: ['planId', 'action'],
-      additionalProperties: false,
-    },
-  },
-  {
-    name: LOCODE_APPLICATION_MAP_PLAN_STAGE_TOOL_NAME,
-    description:
-      'Materialize and validate the complete plan as a normal application-map stage. It does not commit or confirm the baseline.',
-    inputSchema: {
-      type: 'object',
-      properties: { planId: { type: 'string' } },
-      required: ['planId'],
       additionalProperties: false,
     },
   },
@@ -1433,21 +1159,6 @@ function dictionaryEntriesSchema(requireValue: boolean): Record<string, unknown>
   };
 }
 
-function applicationMapDraftInputSchema(requireRevision: boolean): ToolInputSchema {
-  return {
-    type: 'object',
-    properties: {
-      expectedRevision: { type: 'number', minimum: 0 },
-      schemaVersion: { type: 'integer', enum: [1, 2] },
-      draft: { type: 'object', additionalProperties: true },
-    },
-    required: requireRevision
-      ? ['expectedRevision', 'schemaVersion', 'draft']
-      : ['schemaVersion', 'draft'],
-    additionalProperties: false,
-  };
-}
-
 function draftColumnsSchema(): Record<string, unknown> {
   return {
     type: 'array',
@@ -1493,8 +1204,6 @@ function artifactBatchInputSchema(): ToolInputSchema {
               type: 'string',
               enum: ['explicit-user-confirmed', 'json-impractical'],
             },
-            applicationMapNodeId: { type: 'string' },
-            applicationMapResourceId: { type: 'string' },
             deviationReason: { type: 'string' },
           },
           required: ['fileType'],
@@ -1618,8 +1327,6 @@ function menuBatchInputSchema(): ToolInputSchema {
               type: 'array',
               items: { type: 'string' },
             },
-            applicationMapNodeId: { type: 'string' },
-            applicationMapMenuItemId: { type: 'string' },
             deviationReason: { type: 'string' },
           },
           required: ['action'],

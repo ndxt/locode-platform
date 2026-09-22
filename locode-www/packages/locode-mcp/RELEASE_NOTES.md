@@ -1,3 +1,15 @@
+# @locode2/mcp 2.0.0
+
+本版精确依赖 `@locode2/skills@2.0.0`，两者配套发布。
+
+- 移除应用地图（application map）工具链：9 个 `mcp__locode_application_map__*` 工具（get/validate/stage/commit 及 5 个 plan 工具）全部删除。
+- **对外契约破坏**：`context_get` 返回不再包含 `applicationMap` 摘要字段；artifact/menu 操作不再接受 `applicationMapNodeId`/`applicationMapResourceId`/`applicationMapMenuItemId` 传参（存量数据中这些条件透传字段自然丢弃，无迁移需求）。
+- 技能集合配套从 11 个缩减为 10 个（移除 `locode-application-map`）。
+- 基线校验（validateArtifactsAgainstApplicationMap / validateMenusAgainstApplicationMap）与生成后回写绑定逻辑整体移除；菜单/工件的 validate 与 commit 行为其余不变。
+- 保留 1.x 其余工具别名、认证与 localFiles 环境变量语义。
+
+---
+
 # @locode2/mcp 1.7.0
 
 本版精确依赖 `@locode2/skills@1.3.0`，两者配套发布。

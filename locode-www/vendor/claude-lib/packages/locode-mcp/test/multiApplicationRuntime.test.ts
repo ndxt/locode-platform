@@ -243,7 +243,7 @@ test('multi-application environment factory accepts bearer mode and rejects inva
 
 test('stage ownership rejects a commit routed to another application', async () => {
   const runtime = createTwoApplicationRuntime();
-  for (const name of ['locode', 'locode-application-map', 'locode-page', 'locode-page-theme']) {
+  for (const name of ['locode', 'locode-page', 'locode-page-theme']) {
     await runtime.executeTool(LOCODE_SKILL_READ_TOOL_NAME, { name });
   }
   const staged = (await runtime.executeTool(LOCODE_ARTIFACT_STAGE_TOOL_NAME, {

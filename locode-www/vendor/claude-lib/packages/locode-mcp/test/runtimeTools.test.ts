@@ -93,37 +93,6 @@ test('all tool enum schemas declare an explicit type for strict providers', () =
   assert.deepEqual(invalidPaths, []);
 });
 
-test('application-map planning exposes the complete surface and menu-tree patch contract to models', () => {
-  const tool = LOCODE_INTERNAL_TOOLS.find(
-    (candidate) => candidate.name === LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
-  );
-  assert.ok(tool);
-  const patch = tool.inputSchema.properties?.patch as {
-    required?: string[];
-    additionalProperties?: boolean;
-    properties?: Record<string, unknown>;
-  };
-  assert.deepEqual(patch.required, ['patchId', 'expectedProposalRevision', 'node']);
-  assert.equal(patch.additionalProperties, false);
-  assert.ok(patch.properties?.node);
-  assert.ok(patch.properties?.edges);
-  assert.ok(patch.properties?.implementationResources);
-
-  const node = patch.properties?.node as {
-    properties?: Record<string, unknown>;
-  };
-  const edges = patch.properties?.edges as {
-    items?: { properties?: Record<string, unknown> };
-  };
-  assert.ok(node.properties?.kind);
-  assert.ok(node.properties?.surfaceKind);
-  assert.ok(node.properties?.features);
-  assert.ok(node.properties?.items);
-  assert.ok(edges.items?.properties?.sourceFeatureId);
-  assert.ok(edges.items?.properties?.sourceMenuItemId);
-  assert.equal(edges.items?.properties?.presentation, undefined);
-});
-
 test('browser-safe id generation preserves the SHA-256 wire result', async () => {
   const result = (await executeLocodeArtifactTool({} as never, LOCODE_ID_GENERATE_TOOL_NAME, {
     value: 'abc',
@@ -182,7 +151,6 @@ test('artifact validation requires the matching Locode Skills before staging', a
   assert.equal(blocked.issues?.[0]?.code, 'LOCODE_SKILL_REQUIRED');
   assert.deepEqual(blocked.issues?.[0]?.requiredSkills, [
     'locode',
-    'locode-application-map',
     'locode-page',
     'locode-page-theme',
   ]);
@@ -192,7 +160,7 @@ test('artifact validation requires the matching Locode Skills before staging', a
   );
   assert.match(blocked.issues?.[0]?.message ?? '', /@locode2\/skills@1\.0\.4/);
 
-  for (const name of ['locode', 'locode-application-map', 'locode-page', 'locode-page-theme']) {
+  for (const name of ['locode', 'locode-page', 'locode-page-theme']) {
     provider.readSkills.add(name);
   }
   const allowed = (await executeLocodeArtifactTool(

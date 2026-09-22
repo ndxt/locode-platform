@@ -145,13 +145,13 @@ test('installed release candidates preserve the Workspace V2 contract over real 
   );
   const skillList = await callTool(rpc, tools.skillList, {});
   assert.equal(skillList.bundleVersion, expectedSkills.version);
-  assert.equal(skillList.skills.length, 11);
+  assert.equal(skillList.skills.length, 10);
   for (const skill of skillList.skills) await callTool(rpc, tools.skillRead, { name: skill.name });
-  for (const name of ['locode-application-map', 'locode-ontology']) {
+  for (const name of ['locode', 'locode-ontology']) {
     assert.ok(skillList.skills.some((skill) => skill.name === name));
   }
   const resources = await rpc.request('resources/list', {});
-  for (const name of ['locode-application-map', 'locode-ontology']) {
+  for (const name of ['locode', 'locode-ontology']) {
     const resource = resources.resources.find((entry) => entry.uri.includes(name));
     assert.ok(resource, `Missing skill resource ${name}`);
     const read = await rpc.request('resources/read', { uri: resource.uri });
@@ -375,10 +375,6 @@ function createBackend() {
     if (path === '/app/info') return send({ list: [application], pageDesc: { totalRows: 1 } });
     if (path === `/app/info/${applicationId}`) return send(application);
     if (path === `/app/module/list/${applicationId}`) return send([...modules.values()]);
-    if (path === `/app/module/applicationMap/${applicationId}`) {
-      response.statusCode = 404;
-      return response.end(JSON.stringify({ code: 404, message: 'No application-map baseline' }));
-    }
     if (path === `/app/workspace/${applicationId}/snapshot`) {
       return send({ mode: 'v2', revision: String(revision), fileTree });
     }

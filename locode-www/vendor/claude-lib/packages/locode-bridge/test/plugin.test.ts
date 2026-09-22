@@ -14,7 +14,8 @@ test('AI Agents auxiliary panel opts into the host floating-window capability', 
   );
   assert.equal(panel?.floatable, true);
   const commandIds = plugin.contributes?.commands?.map((command) => command.id) ?? [];
-  assert.equal(commandIds.includes('locode.applicationMapPlan.control'), true);
-  assert.equal(commandIds.includes('locode.applicationMapPlan.prepareCommit'), true);
-  assert.equal(commandIds.includes('locode.applicationMapPlan.commit'), true);
+  assert.equal(commandIds.includes('locode.aiAgents.compose'), true);
+  const applicationMapCommandCount = commandIds.filter((id) => id.includes('applicationMapPlan'))
+    .length;
+  assert.equal(applicationMapCommandCount, 0);
 });

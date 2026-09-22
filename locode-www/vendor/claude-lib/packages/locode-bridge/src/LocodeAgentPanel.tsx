@@ -92,14 +92,6 @@ import {
   LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
-  LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
-  LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
-  LOCODE_APPLICATION_MAP_PLAN_BEGIN_TOOL_NAME,
-  LOCODE_APPLICATION_MAP_PLAN_CONTROL_TOOL_NAME,
-  LOCODE_APPLICATION_MAP_PLAN_GET_TOOL_NAME,
-  LOCODE_APPLICATION_MAP_PLAN_STAGE_TOOL_NAME,
-  LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME,
-  LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME,
   LOCODE_ID_GENERATE_TOOL_NAME,
   LocodeArtifactService,
 } from '@local/claude-code-agent-locode-mcp/browser';
@@ -145,13 +137,6 @@ import {
 import type { CreateLocodeAgentPluginOptions } from './plugin.js';
 import { subscribeLocodeAgentCompose, type LocodeAgentComposeRequest } from './composeBridge.js';
 import { IndexedDbStageRepository } from './indexedDbStageRepository.js';
-import {
-  controlActiveApplicationMapPlan,
-  settleActiveApplicationMapPlanRun,
-  setActiveApplicationMapPlanRunInterrupt,
-  setActiveApplicationMapPlanRunResume,
-  setActiveApplicationMapPlanService,
-} from './applicationMapPlanBridge.js';
 import {
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
   LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
@@ -252,28 +237,6 @@ const LOCODE_ARTIFACT_TOOL_PROMPT_HINT =
   `use ${LOCODE_GATEWAY_RUN_TOOL_NAME} for confirmed Gateway runtime validation, and ` +
   `${LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME}/${LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME}/` +
   `${LOCODE_FLOW_LIST_LOGS_TOOL_NAME} for workflow diagnosis`;
-const LOCODE_APPLICATION_MAP_TOOL_PROMPT_HINT =
-  `applicationMapTools: inspect the confirmed baseline with ${LOCODE_APPLICATION_MAP_GET_TOOL_NAME} ` +
-  `before generating menus/pages/APIs; use ${LOCODE_APPLICATION_MAP_STAGE_TOOL_NAME} for review ` +
-  `and only ${LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME} after explicit confirmation. Map commit ` +
-  'updates the draft only and never confirms a baseline';
-const APPLICATION_MAP_PLAN_EXECUTION_POLICY = {
-  preloadSkills: ['locode-application-map'],
-  allowedTools: [
-    'ListAttachments',
-    'ReadAttachment',
-    'SearchAttachments',
-    'ReadSkillResource',
-    LOCODE_CONTEXT_GET_TOOL_NAME,
-    LOCODE_APPLICATION_MAP_GET_TOOL_NAME,
-    LOCODE_ID_GENERATE_TOOL_NAME,
-    LOCODE_APPLICATION_MAP_PLAN_BEGIN_TOOL_NAME,
-    LOCODE_APPLICATION_MAP_PLAN_GET_TOOL_NAME,
-    LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
-    LOCODE_APPLICATION_MAP_PLAN_CONTROL_TOOL_NAME,
-    LOCODE_APPLICATION_MAP_PLAN_STAGE_TOOL_NAME,
-  ],
-} as const;
 const LOCODE_TEST_GENERATION_PROMPT_HINT =
   'testCaseGeneration: for API tests cover static structure, normal request, request parameter ' +
   'placement, list/detail response shape, negative parameter validation, and write lifecycle with ' +
@@ -527,24 +490,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         composeTaskRef.current = request;
         setComposeTask(request);
         setPrompt(request.prompt);
-        if (request.taskKind) {
-          appendLocalSystemMessageToState(
-            setTimelineItems,
-            request.taskKind === 'application-map-plan' ? '网站地图规划任务' : '节点实现任务',
-            [
-              request.mode ? `模式：${request.mode}` : undefined,
-              request.applicationMapRevision !== undefined
-                ? `地图 revision：${request.applicationMapRevision}`
-                : undefined,
-              request.selectedNodeIds?.length
-                ? `节点：${request.selectedNodeIds.join('、')}`
-                : undefined,
-              '任务已放入输入框，确认或补充要求后发送。',
-            ]
-              .filter(Boolean)
-              .join('\n'),
-          );
-        }
       }),
     [],
   );
@@ -555,34 +500,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const terminalPermissionRunIdsRef = useRef<Set<string>>(new Set());
   const subagentRunsRef = useRef<AgentSubagentRunView[]>([]);
   const [running, setRunning] = useState(false);
-  useEffect(() => {
-    setActiveApplicationMapPlanRunResume(async (session) => {
-      if (running || !hostRef.current) return;
-      const previous = lastStructuredTaskRef.current;
-      const resumedTask: LocodeAgentComposeRequest = {
-        ...(previous?.taskKind === 'application-map-plan' ? previous : { prompt: '' }),
-        prompt: [
-          `继续已有网站地图方案 ${session.planId}，禁止重新 plan_begin。`,
-          `先 plan_get 并从 activeNodeId=${session.activeNodeId ?? '无'}、proposalRevision=${session.proposalRevision} 继续。`,
-          '严格逐节点 apply_patch；全部节点完成后执行 plan_stage。',
-        ].join('\n'),
-        taskKind: 'application-map-plan',
-        mode: session.mode,
-        applicationId: session.applicationId,
-        applicationMapRevision: session.baseRevision,
-        proposalRevision: session.proposalRevision,
-        selectedNodeIds: session.activeNodeId ? [session.activeNodeId] : [],
-        context: { ...(previous?.context ?? {}), planId: session.planId, resume: true },
-      };
-      composeTaskRef.current = resumedTask;
-      lastStructuredTaskRef.current = resumedTask;
-      await submitToRuntime('继续当前网站地图逐节点规划', {
-        autoTitle: false,
-        attachments: [],
-      });
-    });
-    return () => setActiveApplicationMapPlanRunResume(undefined);
-  }, [running]);
   const [runStartedAt, setRunStartedAt] = useState<number>();
   const [runElapsedOffsetMs, setRunElapsedOffsetMs] = useState(0);
   const [sessions, setSessions] = useState<ChatSessionSummary[]>([]);
@@ -1073,20 +990,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
                     : undefined,
                 credentials: 'include',
                 stageRepository,
-                onApplicationMapPlanUpdate: async (session) => {
-                  await pluginContextRef.current.commands?.execute?.(
-                    'applicationMap.planSessionUpdated',
-                    session,
-                  );
-                },
-              });
-              setActiveApplicationMapPlanService(service);
-              void service.getApplicationMapPlan().then((result) => {
-                if (!result.session) return;
-                return pluginContextRef.current.commands?.execute?.(
-                  'applicationMap.planSessionUpdated',
-                  result.session,
-                );
               });
               return service;
             })()
@@ -2393,11 +2296,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
 
   async function retryLastError() {
     if (running || !hostRef.current) return;
-    if (lastStructuredTaskRef.current?.taskKind === 'application-map-plan') {
-      const resumed = await controlActiveApplicationMapPlan('resume').catch(() => undefined);
-      if (resumed?.accepted) return;
-      composeTaskRef.current = lastStructuredTaskRef.current;
-    }
     await submitToRuntime('继续', { autoTitle: false, attachments: [] });
   }
 
@@ -2498,11 +2396,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     });
     if (options.autoTitle) void maybeGenerateSessionTitle(nextHost, text, modelSelection);
     const runtimeChatMode = appliedRuntimeConfig?.chatMode ?? chatMode;
-    const isApplicationMapPlanTask = structuredTask?.taskKind === 'application-map-plan';
-    let applicationMapPlanRunError: string | undefined;
-    if (isApplicationMapPlanTask) {
-      setActiveApplicationMapPlanRunInterrupt((reason) => nextHost.session.interrupt(reason));
-    }
     try {
       const designPlanFilePath =
         runtimeChatMode === 'design' ? await ensureDesignPlanFilePath(nextHost, text) : undefined;
@@ -2529,12 +2422,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         pageWorkflowMigrationCount: migration.count,
         ...(structuredTask ? { structuredTask } : {}),
       };
-      const executionPolicy = isApplicationMapPlanTask
-        ? {
-            preloadSkills: [...APPLICATION_MAP_PLAN_EXECUTION_POLICY.preloadSkills],
-            allowedTools: [...APPLICATION_MAP_PLAN_EXECUTION_POLICY.allowedTools],
-          }
-        : undefined;
       const input =
         inputAttachments.length > 0
           ? {
@@ -2543,21 +2430,15 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
               attachments: inputAttachments,
               metadata: inputMetadata,
               trace,
-              ...(executionPolicy ? { executionPolicy } : {}),
             }
           : {
               text: inputText,
               createdAt: messageCreatedAt,
               metadata: inputMetadata,
               trace,
-              ...(executionPolicy ? { executionPolicy } : {}),
             };
       for await (const event of nextHost.session.send(input)) {
         addRuntimeEvent(event);
-        if (event.type === 'runtime_error') applicationMapPlanRunError = event.message;
-        if (event.type === 'result' && event.isError) {
-          applicationMapPlanRunError = event.errors?.[0] ?? event.text;
-        }
         if (isDesignExitPlanModeResult(runtimeChatMode, event)) {
           break;
         }
@@ -2588,20 +2469,12 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         }
       }
     } catch (error) {
-      applicationMapPlanRunError = errorToMessage(error);
       if (stopRequestedRef.current) {
         appendLocalSystemMessageToState(setTimelineItems, 'Run stopped', 'Interrupted by user.');
       } else {
         addRuntimeError('Run failed', error);
       }
     } finally {
-      if (isApplicationMapPlanTask) {
-        await settleActiveApplicationMapPlanRun({
-          ...(applicationMapPlanRunError ? { error: applicationMapPlanRunError } : {}),
-          manualPause: stopRequestedRef.current,
-        }).catch(() => undefined);
-        setActiveApplicationMapPlanRunInterrupt(undefined);
-      }
       setRunning(false);
       clearRunTimer();
       stopRequestedRef.current = false;
@@ -3005,11 +2878,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     const nextHost = hostRef.current;
     if (!nextHost || !running) return;
     stopRequestedRef.current = true;
-    void controlActiveApplicationMapPlan('pause')
-      .then((result) => {
-        if (!result.accepted) nextHost.session.interrupt('Stopped by user.');
-      })
-      .catch(() => nextHost.session.interrupt('Stopped by user.'));
+    nextHost.session.interrupt('Stopped by user.');
   }
 
   async function createNewSession() {
@@ -3242,11 +3111,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
             ? commandSuggestions.find((item) => !item.disabled)?.command
             : undefined,
           statusItems: [
-            composeTask?.taskKind === 'application-map-plan'
-              ? '网站地图规划待确认'
-              : composeTask?.taskKind === 'application-map-realize'
-                ? '节点实现待确认'
-                : '',
             descriptorForAgentEngine(activeEngineId).label,
             options.getProjectName?.() ?? projectId,
             `${workspaceFiles.length} files`,
@@ -3752,7 +3616,6 @@ export function buildLocodePrompt(
         : MENU_SYNC_TOOL_PROMPT_HINT
       : undefined,
     !leanPiContext && locode?.applicationId ? LOCODE_ARTIFACT_TOOL_PROMPT_HINT : undefined,
-    !leanPiContext && locode?.applicationId ? LOCODE_APPLICATION_MAP_TOOL_PROMPT_HINT : undefined,
     !leanPiContext && locode?.applicationId ? LOCODE_TEST_GENERATION_PROMPT_HINT : undefined,
     !leanPiContext && locode?.applicationId && pluginContext.commands?.execute
       ? LOCODE_TEST_RUN_PROMPT_HINT

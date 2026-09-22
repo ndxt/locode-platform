@@ -10,10 +10,10 @@ import { isSkillsBundleReady } from '../src/bundle-health.js';
 test('bundle health verifies the registered skill set, entries and actual file digests', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'locode-bundle-health-'));
   t.after(() => rm(root, { recursive: true, force: true }));
-  const names = ['locode', 'locode-application-map', 'locode-ontology'];
+  const names = ['locode', 'locode-ontology'];
   const manifest: ReturnType<typeof loadManifest> = {
     schemaVersion: 1,
-    bundleVersion: '1.3.0',
+    bundleVersion: '2.0.0',
     skills: [],
   };
   for (const name of names) {
@@ -36,21 +36,21 @@ test('bundle health verifies the registered skill set, entries and actual file d
       readFileSync(join(root, name, entry), 'utf8'),
     computeDirectoryDigest,
   };
-  assert.equal(await isSkillsBundleReady('1.3.0', source), true);
-  assert.equal(await isSkillsBundleReady('1.2.1', source), false);
+  assert.equal(await isSkillsBundleReady('2.0.0', source), true);
+  assert.equal(await isSkillsBundleReady('1.3.0', source), false);
   assert.equal(await isSkillsBundleReady(undefined, source), false);
 
   const originalSkills = [...manifest.skills];
-  for (const missing of ['locode-application-map', 'locode-ontology']) {
+  for (const missing of ['locode-ontology']) {
     manifest.skills = originalSkills.filter((skill) => skill.name !== missing);
-    assert.equal(await isSkillsBundleReady('1.3.0', source), false);
+    assert.equal(await isSkillsBundleReady('2.0.0', source), false);
   }
-  manifest.skills = [originalSkills[0]!, originalSkills[0]!, originalSkills[2]!];
-  assert.equal(await isSkillsBundleReady('1.3.0', source), false);
+  manifest.skills = [originalSkills[0]!, originalSkills[0]!, originalSkills[1]!];
+  assert.equal(await isSkillsBundleReady('2.0.0', source), false);
   manifest.skills = originalSkills;
 
   await rm(join(root, 'locode-ontology', 'SKILL.md'));
-  assert.equal(await isSkillsBundleReady('1.3.0', source), false);
+  assert.equal(await isSkillsBundleReady('2.0.0', source), false);
   await writeFile(join(root, 'locode-ontology', 'SKILL.md'), '# changed after packaging\n');
-  assert.equal(await isSkillsBundleReady('1.3.0', source), false);
+  assert.equal(await isSkillsBundleReady('2.0.0', source), false);
 });

@@ -37,14 +37,11 @@ apply to the selected model-dependent work, not to unrelated existing capabiliti
 ## Fast Path
 
 1. Read `references/minimal-dsl.md`.
-2. In live MCP mode, inspect `context_get.applicationMap`. When a baseline exists, use
-   `locode-application-map` and call `application_map_get` before generating menus, pages, mobile
-   pages, React Pages, or APIs.
-3. Decide business capability folders before writing files. Use business folders, not root
+2. Decide business capability folders before writing files. Use business folders, not root
    technical folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/`.
-4. Generate every DB/page/API/flow/menu document id and DB table node id with
+3. Generate every DB/page/API/flow/menu document id and DB table node id with
    `id_generate` in one batch by passing `count`.
-5. Use specialized skills only for artifacts actually being written:
+4. Use specialized skills only for artifacts actually being written:
    - DB metadata: `locode-db`.
    - Page JSON: `locode-page`; visible backend/admin pages also use `locode-page-theme`.
    - React Page TSX: `locode-react-page`, only when the user explicitly asks for React/TSX/code
@@ -52,16 +49,16 @@ apply to the selected model-dependent work, not to unrelated existing capabiliti
    - Gateway API JSON: `locode-api`.
    - Menu definitions/backend sync: `locode-menu`.
    - Page ActionChains or approval flow files: `locode-flow`.
-6. For standard backend list/form/detail CRUD pages, create compact page template specs and use
+5. For standard backend list/form/detail CRUD pages, create compact page template specs and use
    `locode-page/scripts/generate-page-template.mjs` as the local default. In Shenbi Web mode,
    use the existing `mcp__locode_page__delegate` / `locode-page-writer` when available, carrying
    optional reviewed `modelBasis` and field mappings in its work order. Follow `locode-page`;
    the parent coordinates existing artifact validation/diff/stage/commit, not a separate model pipeline.
-7. For standard CRUD APIs, use `locode-api/references/recipes/crud-api-set.md` and the smallest
+6. For standard CRUD APIs, use `locode-api/references/recipes/crud-api-set.md` and the smallest
    metadata query/update recipes needed by the operation.
-8. Read examples only as final comparison anchors or for special patterns not covered by the
+7. Read examples only as final comparison anchors or for special patterns not covered by the
    template/recipe path.
-9. At final review only, read `references/checklist.md` and `references/validation-rules.md`, then
+8. At final review only, read `references/checklist.md` and `references/validation-rules.md`, then
    validate according to the environment.
 
 For an existing metadata table whose fields need generation/reference behavior, route in this
@@ -80,15 +77,12 @@ progressive delivery and authorization rules.
 1. Call `context_get` before generating page/API/flow files so application, module,
    current drafts, default module ids, and available Locode skills are grounded in live backend
    state.
-2. If `context_get.applicationMap.baselineVersion` is present, use `locode-application-map` and
-   call `application_map_get` for the relevant graph or neighborhood. Treat baseline differences
-   as soft warnings and provide an explicit `deviationReason` for intentional differences.
-3. Preallocate stable ids for the complete confirmed scope before the first write. Keep the id map
+2. Preallocate stable ids for the complete confirmed scope before the first write. Keep the id map
    unchanged while files are delivered one at a time.
-4. Use this skill and the specialized `locode-page`, `locode-api`, and `locode-flow` skills to
+3. Use this skill and the specialized `locode-page`, `locode-api`, and `locode-flow` skills to
    generate JSON. Use `locode-react-page` only for explicit or justified TSX code pages. The MCP
    server supplies context and draft IO; it does not replace skill-guided generation.
-5. For each capability, commit its new business folder independently, then deliver APIs, form and
+4. For each capability, commit its new business folder independently, then deliver APIs, form and
    detail pages, the list page, and finally its menu entry. Deliver every file through its own
    `artifact_validate` -> `artifact_diff` -> `artifact_stage` -> `artifact_commit` cycle; advance
    only after its completed commit, revision, file-tree node, and remote `file_read` are verified.
@@ -177,9 +171,6 @@ progressive delivery and authorization rules.
 - External stdio `localFiles` mode is only a transport for files the agent has already generated
   under the explicitly configured root. Validate and diff the same one-file path before staging it;
   a stage snapshots the bytes, so later local edits require a new validate/diff/stage cycle.
-- When a confirmed application-map baseline exists, pass `applicationMapNodeId` for resources that
-  realize a planned node and pass `deviationReason` for intentional differences. Do not treat a
-  baseline warning as a hard failure or silently overwrite a conflicting node binding.
 
 ## Validation
 
