@@ -26,7 +26,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     response.setHeader('Content-Type', 'application/json');
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
     let data = {};
-    if (url.pathname.endsWith('/sys/user/listTenant')) {
+    if (url.pathname.endsWith('/sys/auth/userTenants')) {
       data = [{ topUnit: 'tenant-built', tenantName: 'Built test tenant' }];
     } else if (url.pathname.endsWith('/app/info')) {
       data = {

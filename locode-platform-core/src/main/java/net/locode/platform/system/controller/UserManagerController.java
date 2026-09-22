@@ -26,7 +26,6 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
-import net.locode.platform.system.service.TenantManager;
 import net.locode.platform.system.service.UserInfoManager;
 import net.locode.platform.system.utils.UserInfoUtil;
 import org.apache.commons.lang3.Strings;
@@ -47,9 +46,6 @@ import java.util.Map;
 @Controller
 @RequestMapping("/sys/user")
 public class UserManagerController extends BaseController {
-
-    @Autowired
-    private TenantManager tenantManager;
 
     @Autowired
     protected UserInfoManager userInfoManager;
@@ -191,14 +187,5 @@ public class UserManagerController extends BaseController {
     @RecordOperationLog(content = "移出租户用户：{userCode}", module = "user", method = "removeFromTenant", topUnit = "topUnit")
     public void removeUserFromTenant( @PathVariable String topUnit, @PathVariable String userCode) {
         userInfoManager.deleteUser(topUnit, userCode, true);
-    }
-
-    @Operation(summary = "查询用户所有租户; 用于切换租户和判断是否可以创建租户 creator 或者 ownUser 只要有一个是自己就不能创建租户")
-    @GetMapping(value = "/listTenant")
-    @WrapUpResponseBody
-    @CertificateFilter
-    public JSONArray listUserTenant(HttpServletRequest request) {
-        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        return tenantManager.listUserTenants(userInfo.getUserCode());
     }
 }

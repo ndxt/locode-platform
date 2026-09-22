@@ -149,7 +149,7 @@ describe('locode application tenant metadata', () => {
           topUnit: 'tenant-1',
         };
       }
-      if (path === '/sys/user/listTenant') {
+      if (path === '/sys/auth/userTenants') {
         return [
           {
             topUnit: 'tenant-1',
@@ -240,7 +240,7 @@ describe('locode application tenant metadata', () => {
 
   it('reuses tenant list metadata when hydrating application detail tenantName', async () => {
     const request = vi.fn(async (path: string) => {
-      if (path === '/sys/user/listTenant') {
+      if (path === '/sys/auth/userTenants') {
         return [
           {
             topUnit: 'tenant-1',

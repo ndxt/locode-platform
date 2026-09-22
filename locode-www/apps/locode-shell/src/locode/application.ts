@@ -496,7 +496,7 @@ export async function saveLocodePersonalAppSet(
 export async function listLocodeUserTenants(
   client: LocodeApiClient,
 ): Promise<LocodeTenantOption[]> {
-  const payload = await client.request<unknown>('/sys/user/listTenant');
+  const payload = await client.request<unknown>('/sys/auth/userTenants');
   const tenants = extractList<unknown>(payload)
     .map((item) => normalizeTenantOption(item))
     .filter((item): item is LocodeTenantOption => Boolean(item));

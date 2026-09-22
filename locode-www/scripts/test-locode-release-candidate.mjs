@@ -371,7 +371,7 @@ function createBackend() {
     requests.push({ method, path, body, headers: request.headers });
     response.setHeader('Content-Type', 'application/json');
     const send = (data) => response.end(JSON.stringify({ code: 0, data }));
-    if (path === '/sys/user/listTenant') return send([{ topUnit, tenantName: 'Candidate tenant' }]);
+    if (path === '/sys/auth/userTenants') return send([{ topUnit, tenantName: 'Candidate tenant' }]);
     if (path === '/app/info') return send({ list: [application], pageDesc: { totalRows: 1 } });
     if (path === `/app/info/${applicationId}`) return send(application);
     if (path === `/app/module/list/${applicationId}`) return send([...modules.values()]);

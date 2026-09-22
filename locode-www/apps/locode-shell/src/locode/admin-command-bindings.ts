@@ -2303,7 +2303,7 @@ export function createLocodeAdminCommandBindings({
       const query = { ...p };
       delete query.mode;
       if (mode === 'O') {
-        return locodeDatabaseApiClient.request('/sys/user/listTenant');
+        return locodeDatabaseApiClient.request('/sys/auth/userTenants');
       }
       return locodeDatabaseApiClient.request('/sys/person/applyList', {
         query,

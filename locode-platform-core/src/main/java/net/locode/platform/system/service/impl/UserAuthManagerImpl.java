@@ -1,5 +1,6 @@
 package net.locode.platform.system.service.impl;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
@@ -23,6 +24,7 @@ import net.locode.platform.system.auth.PasswordAuthenticationMethod;
 import net.locode.platform.system.dao.LoginInfoDao;
 import net.locode.platform.system.dao.UserBindInfoDao;
 import net.locode.platform.system.dao.UserInfoDao;
+import net.locode.platform.system.dao.UserRoleDao;
 import net.locode.platform.system.dto.LoginContext;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.LoginInfo;
@@ -59,6 +61,9 @@ public class UserAuthManagerImpl implements UserAuthManager {
 
     @Autowired
     private ModuleInfoDao moduleInfoDao;
+
+    @Autowired
+    private UserRoleDao userRoleDao;
 
     @Autowired
     protected PasswordEncoder passwordEncoder;
@@ -190,6 +195,11 @@ public class UserAuthManagerImpl implements UserAuthManager {
             return null;
         }
         return rolePowerDao.listApiIdsByRoleCodesAndAppId(userRoles, applicationId);
+    }
+
+    @Override
+    public JSONArray listUserApplications(String topUnit, String userCode) {
+        return userRoleDao.listUserApplications(topUnit, userCode);
     }
 
     @Override

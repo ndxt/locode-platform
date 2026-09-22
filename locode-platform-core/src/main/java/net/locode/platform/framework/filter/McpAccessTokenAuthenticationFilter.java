@@ -107,7 +107,7 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
 
     private boolean isAllowed(String path, String method) {
         if ("GET".equals(method)
-                && ("/sys/auth/currentUser".equals(path) || "/sys/user/listTenant".equals(path))) {
+                && ("/sys/auth/currentUser".equals(path) || "/sys/auth/userTenants".equals(path))) {
             return true;
         }
         if (startsWithPath(path, "/app/info")) {

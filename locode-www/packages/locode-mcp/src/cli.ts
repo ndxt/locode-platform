@@ -132,7 +132,7 @@ async function doctor(argv: string[]): Promise<void> {
   try {
     await client.request('/sys/auth/currentUser');
     process.stdout.write('ok  current user authenticated\n');
-    await client.request('/sys/user/listTenant');
+    await client.request('/sys/auth/userTenants');
     process.stdout.write('ok  tenant access verified\n');
   } catch (error) {
     process.exitCode = 1;

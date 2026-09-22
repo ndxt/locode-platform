@@ -316,7 +316,7 @@ export class LocodeMultiApplicationRuntime {
   }
 
   private async discoverApplications(): Promise<LocodeApplicationListResult> {
-    const tenantPayload = await this.client.request<unknown>('/sys/user/listTenant');
+    const tenantPayload = await this.client.request<unknown>('/sys/auth/userTenants');
     const tenants: Array<{ topUnit: string; tenantName?: string }> = [];
     for (const tenantValue of extractList<unknown>(tenantPayload)) {
       if (!isRecord(tenantValue)) continue;

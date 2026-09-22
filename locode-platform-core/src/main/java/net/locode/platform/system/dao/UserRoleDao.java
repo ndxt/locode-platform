@@ -31,6 +31,24 @@ public class UserRoleDao extends BaseDaoImpl<UserRole, JSONObject> {
         return DatabaseOptUtils.listObjectsBySqlAsJson(this, sql, new Object[]{userCode, topUnit});
     }
 
+    /**
+     * 查询用户在指定租户下、通过 ROLE_TYPE='S' 的应用角色归属的应用列表（仅有效状态应用）
+     * @param topUnit 租户代码
+     * @param userCode 用户代码
+     * @return 应用列表 JSONArray
+     */
+    @Transactional
+    public JSONArray listUserApplications(String topUnit, String userCode) {
+        String sql = "select distinct c.APPLICATION_ID, c.APP_NAME, c.APP_TYPE, c.LOGO_FILE_ID" +
+                " from f_user_role a" +
+                " join f_role_info b on a.role_code = b.role_code" +
+                " join f_application_info c on b.application_id = c.APPLICATION_ID" +
+                " where a.user_code = ? and a.top_unit = ? and b.role_type = 'S'" +
+                " and c.APP_STATUS = 'T'" +
+                " order by c.APP_NAME, c.APPLICATION_ID";
+        return DatabaseOptUtils.listObjectsBySqlAsJson(this, sql, new Object[]{userCode, topUnit});
+    }
+
     @Transactional
     public List<UserRole> listRoleUsers(String roleCode) {
         return super.listObjectsByProperties(CollectionsOpt.createHashMap("roleCode",roleCode));

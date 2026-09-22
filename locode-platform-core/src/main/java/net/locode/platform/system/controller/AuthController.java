@@ -38,6 +38,7 @@ import net.locode.platform.system.dto.VerifyCodeDto;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.CodeVerifyManager;
+import net.locode.platform.system.service.TenantManager;
 import net.locode.platform.system.service.UserAuthManager;
 import net.locode.platform.system.utils.LoginUtil;
 import net.locode.platform.system.utils.UserInfoUtil;
@@ -66,6 +67,9 @@ public class AuthController extends BaseController {
 
     @Autowired
     protected CodeVerifyManager codeVerifyManager;
+
+    @Autowired
+    protected TenantManager tenantManager;
     /**
      * 获取验证码
      *
@@ -241,6 +245,27 @@ public class AuthController extends BaseController {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.evictUserPowerInfo(userInfo.getUserCode());
         return SecurityMetadata.getUserPowerInfo(topUnit, userInfo.getUserCode());
+    }
+
+    @Operation(summary = "查询用户所有租户; 用于切换租户和判断是否可以创建租户 creator 或者 ownUser 只要有一个是自己就不能创建租户")
+    @GetMapping(value = "/userTenants")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public JSONArray listUserTenants(HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        return tenantManager.listUserTenants(userInfo.getUserCode());
+    }
+
+    @Operation(summary = "查询用户在指定租户下归属的应用列表",
+            description = "根据用户 ROLE_TYPE='S' 的应用角色归属，获得当前租户下的应用列表（仅有效状态应用）")
+    @GetMapping(value = "/userApplications")
+    @WrapUpResponseBody
+    @CertificateFilter(topUnit = "topUnit")
+    public JSONArray listUserApplications(
+            @Parameter(description = "租户代码", required = true) @RequestParam String topUnit,
+            HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        return userAuthManager.listUserApplications(topUnit, userInfo.getUserCode());
     }
 
     @Operation(

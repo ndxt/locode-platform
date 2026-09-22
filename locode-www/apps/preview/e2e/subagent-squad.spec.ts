@@ -142,7 +142,7 @@ async function installLocodeApiMocks(page: Page, applicationId: string): Promise
       await json(route, { topUnit: TOP_UNIT });
       return;
     }
-    if (path === '/sys/user/listTenant') {
+    if (path === '/sys/auth/userTenants') {
       await json(route, [{ topUnit: TOP_UNIT, tenantName: 'E2E Tenant' }]);
       return;
     }
