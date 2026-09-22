@@ -1,6 +1,6 @@
 # Locode MCP 2.0.0 / Skills 2.0.0 发布检查清单
 
-发布状态由 `release.json` 记录，最终安装包摘要和验证结果见 `VALIDATION.md`。
+发布状态由 `release.json` 记录，最终安装包摘要和验证结果见 `VALIDATION-2.0.0.md`。
 仅在两个 2.0.0 包通过官方 registry 下载后的隔离验收、配套后端可用后，
 才将状态切换为 `published` 并部署前端连接向导。
 
