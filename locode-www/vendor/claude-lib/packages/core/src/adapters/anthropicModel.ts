@@ -3,6 +3,7 @@ import type { RuntimeContentBlock, RuntimeMessage } from '../protocol/events.js'
 import type { RuntimeToolSchema } from '../protocol/tools.js';
 import { isRawToolInput } from '../tools/toolInputAdmission.js';
 import { debug, normalizeError, type ModelDebugOptions } from './modelDebug.js';
+import { createModelRequestHeaders } from './modelHeaders.js';
 import {
   MODEL_STREAM_INCOMPLETE_CODE,
   MODEL_MALFORMED_TOOL_CALL_CODE,
@@ -105,6 +106,7 @@ export function createAnthropicCompatibleModelAdapter(
   options: AnthropicCompatibleModelAdapterOptions,
 ): ModelAdapter {
   let requestCounter = 0;
+  const resolveRequestHeaders = createModelRequestHeaders(options);
 
   return {
     async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
@@ -165,7 +167,7 @@ export function createAnthropicCompatibleModelAdapter(
         });
         debug(options, 'input', { requestId, url, body });
         const response = await fetchAnthropicResponse({
-          options,
+          options: { ...options, headers: resolveRequestHeaders(request) },
           url,
           body,
           signal: controller.signal,

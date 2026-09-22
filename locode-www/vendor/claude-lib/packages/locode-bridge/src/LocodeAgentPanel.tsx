@@ -1888,6 +1888,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         prompt: userPrompt,
         provider: selection.provider,
         model: selection.model,
+        sessionId,
       });
       if (!title) return;
       const latest = await nextHost.db.sessions.get(sessionId);
@@ -3724,6 +3725,7 @@ async function requestGeneratedSessionTitle(input: {
   prompt: string;
   provider?: string;
   model?: string;
+  sessionId?: string;
 }): Promise<string> {
   const response = await fetch(SESSION_TITLE_ENDPOINT, {
     method: 'POST',

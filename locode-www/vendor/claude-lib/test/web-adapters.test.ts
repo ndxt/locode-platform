@@ -23,6 +23,8 @@ import {
   ScriptedBrowserModel,
 } from './browserHarness.js';
 import { importSkillZipFiles } from '../apps/web/src/app/skillImports.js';
+import { createWebFetchTool } from '../packages/core/src/tools/web/createWebFetchTool.js';
+import type { ToolExecutionContext } from '../packages/core/src/tools/types.js';
 
 describe('web indexeddb adapters', () => {
   it('loads access and default write scopes from browser Agent frontmatter', async () => {
@@ -575,6 +577,97 @@ describe('web indexeddb adapters', () => {
       fetchMock.mockRestore();
       await db.delete();
     }
+  });
+
+  it('passes the invoking session from WebFetch tools to the browser summary proxy', async () => {
+    const db = testDb('webfetch-session');
+    const summaryRequests: unknown[] = [];
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/fetch')) {
+        return Response.json({
+          type: 'content',
+          url: 'https://example.com',
+          finalUrl: 'https://example.com',
+          status: 200,
+          statusText: 'OK',
+          contentType: 'text/markdown',
+          bytes: 7,
+          markdown: 'Content',
+          fromCache: false,
+        });
+      }
+      summaryRequests.push(JSON.parse(String(init?.body)));
+      return Response.json({ text: 'Summary' });
+    });
+    const workspace = createIndexedDbWorkspaceAdapter({ db });
+    const runtime = await createClaudeCodeAgentRuntime({
+      webFetch: { enabled: true },
+      adapters: {
+        workspace,
+        model: new ScriptedBrowserModel((request) =>
+          browserStreamEvents(
+            request.messages.some((message) => message.role === 'tool')
+              ? [
+                  { type: 'text_delta', text: 'done' },
+                  { type: 'message_stop', stopReason: 'stop' },
+                ]
+              : [
+                  {
+                    type: 'tool_use_delta',
+                    index: 0,
+                    toolUseId: 'fetch_page',
+                    name: 'WebFetch',
+                    inputDelta: JSON.stringify({ url: 'https://example.com', prompt: 'Summarize' }),
+                  },
+                  { type: 'message_stop', stopReason: 'tool_calls' },
+                ],
+          ),
+        ),
+      },
+      services: { createWebFetchService: createProxyWebFetchServiceFactory() },
+    });
+    try {
+      for (const sessionId of ['webfetch_session_a', 'webfetch_session_b']) {
+        const session = await runtime.createSession({ cwd: workspace.cwd(), sessionId });
+        const events = await collectBrowserEvents(session.send('Summarize this page'));
+        expect(events.at(-1)).toMatchObject({ type: 'result', isError: false });
+      }
+      expect(summaryRequests).toEqual([
+        { prompt: 'Summarize', markdown: 'Content', sessionId: 'webfetch_session_a' },
+        { prompt: 'Summarize', markdown: 'Content', sessionId: 'webfetch_session_b' },
+      ]);
+    } finally {
+      await runtime.dispose();
+      fetchMock.mockRestore();
+      await db.delete();
+    }
+  });
+
+  it('uses a child trace session for WebFetch when tool services belong to the parent', async () => {
+    const applyPrompt = vi.fn().mockResolvedValue('Summary');
+    const context = {
+      trace: { sessionId: 'child_session' },
+      services: {
+        sessionId: 'parent_session',
+        abortSignal: new AbortController().signal,
+        webFetch: { enabled: true },
+        webFetchClient: {
+          fetch: async () => ({ type: 'content', markdown: 'Content' }),
+          applyPrompt,
+        },
+      },
+    } as unknown as ToolExecutionContext;
+    const result = await createWebFetchTool()
+      .execute({ url: 'https://example.com', prompt: 'Summarize' }, context)
+      .next();
+    expect(result.done).toBe(true);
+    expect(result.value).not.toHaveProperty('isError', true);
+    expect(applyPrompt).toHaveBeenCalledWith(
+      'Summarize',
+      'Content',
+      context.services.abortSignal,
+      'child_session',
+    );
   });
 
   it('registers the browser tool surface through public runtime APIs', async () => {

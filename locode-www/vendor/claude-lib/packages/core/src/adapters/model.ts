@@ -2,6 +2,7 @@ import type { ModelAdapter, ModelRequest, ModelStreamEvent, WebSearchSource } fr
 import { resolveModelProviderProfile } from './modelProfiles/registry.js';
 import type { ModelProviderProfile } from './modelProfiles/types.js';
 import { debug, normalizeError } from './modelDebug.js';
+import { createModelRequestHeaders } from './modelHeaders.js';
 import {
   MODEL_PROVIDER_FAILED_CODE,
   MODEL_PROVIDER_INCOMPLETE_CODE,
@@ -92,6 +93,7 @@ export function createOpenAICompatibleModelAdapter(
   options: OpenAICompatibleModelAdapterOptions,
 ): ModelAdapter {
   let requestCounter = 0;
+  const resolveRequestHeaders = createModelRequestHeaders(options);
 
   return {
     async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
@@ -156,9 +158,10 @@ export function createOpenAICompatibleModelAdapter(
         | undefined;
       let admissionSucceeded = false;
       try {
+        const requestOptions = { ...options, headers: resolveRequestHeaders(request) };
         if (webSearch?.mode === 'responses_web_search') {
           yield* streamResponsesModel({
-            options,
+            options: requestOptions,
             request,
             requestId,
             profile,
@@ -177,7 +180,7 @@ export function createOpenAICompatibleModelAdapter(
         }
 
         const response = await fetchModelResponse({
-          options,
+          options: requestOptions,
           request: { ...request, trace: traceContext },
           requestId,
           url,
