@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## cloud-v0.1.44 - 2026-09-22
+
+- Version: 0.1.44
+- Previous tag: cloud-v0.1.43
+- Source commit: 76d1c3cb1b5063733b95b9c618563c08da59ba6c
+
+### Notes
+
+- 修复文件找回后空本地副本冲突无法处理的问题。
+- 增加清理空副本提示，事务核对正文、同步任务和冲突；保留旧版本的发送保护，不删除文件正文。
+
+### Changes
+
+- 76d1c3cb1 fix(同步): 安全清理无正文的历史本地副本提示
+
 ## cloud-v0.1.43 - 2026-09-22
 
 - Version: 0.1.43
