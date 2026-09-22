@@ -237,6 +237,14 @@ metadata 层当前用途：
 
 ### 4.4 数据预览
 
+打开表数据面板时先调用只读 `locode.database.resolveTableDataSource({resourceId, tableName})`：强制刷新该资源的完整元数据表目录（`pageSize=-1`），按唯一的规范化表名找到真实 ID，然后仅获取目标表和字段。它返回 `MetadataTableSnapshot | null`，不会读物理结构、草稿、保存设计文档或执行同步；无匹配返回 null，重复身份、网络和权限错误抛出。此步骤避免把旧设计文档/内存 bundle 中缺失的 ID 当成服务端未同步。
+
+数据面板通过 `locode.database.readTableData/createTableData/updateTableData/deleteTableData` 调用 host，UI 不直接访问后端。读请求兼容原 `tableId` 参数；携带 `resourceId`、`tableName` 时，host 校验应用绑定资源及当前单表元数据。写请求必须携带这三项身份信息，并重新读取正式元数据，校验字段与完整主键；无主键的表可以查询和新增，禁止修改、删除。仅物理表、缺失或不匹配的元数据不会自动同步或作为草稿表 ID 写入数据。
+
+CRUD 复用 `GET /res/data/{tableId}/list`、`POST/PUT/DELETE /res/data/{tableId}`。字段采用元数据 `propertyName`：新增 JSON 可省略默认/生成字段，更新只传变更字段与原主键，删除只传完整主键查询参数，不使用批量或级联接口。`undefined` 省略、`null` 写入 NULL、空字符串保持原值；大整数和精确小数输入保持文本，不安全的数字主键拒绝写入。查询条件支持字段等值、`字段_lk` 的 SQL LIKE 模式（`%`/`_` 为通配符）及 `字段_nv/字段_nn` 的 NULL 判断，分页最多 500 条。
+
+后端按资源权限鉴权并执行元数据校验与字段生成规则。当前 PUT/DELETE 不返回受影响行数，也未提供此入口的版本检查；前端不会声称具备并发冲突检测，网络异常时不自动重放写请求。若服务端已将大整数序列化为不安全的 JSON number，前端无法还原精度，相关主键操作会被阻止。
+
 | 请求                                             | 触发阶段                                 | 用途           | 前提                   |
 | ------------------------------------------------ | ---------------------------------------- | -------------- | ---------------------- |
 | `GET /res/data/{tableId}/list?pageNo=&pageSize=` | 选中蓝色/橙色表且存在元数据 `tableId` 时 | 读取表数据预览 | 必须有元数据 `tableId` |

@@ -1,6 +1,6 @@
 import { EditorDrawer, resolveEditorDrawerHeight } from '@shenbi/editor-ui/editor-drawer';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Button, Empty } from 'antd';
+import { Alert, Button } from 'antd';
 import {
   CircleAlert,
   CircleCheck,
@@ -46,6 +46,7 @@ import type {
   TableNode,
 } from '../types';
 import { MetadataColumnConfigDialog } from './MetadataColumnConfigDialog';
+import { TableDataPanel, type TableDataPanelProps } from '../components/TableDataPanel';
 import 'react-data-grid/lib/styles.css';
 import '../styles/er.css';
 
@@ -63,6 +64,18 @@ export interface TableManagerProps {
   tableDataLoading?: boolean | undefined;
   tableDataError?: string | undefined;
   hasRemoteTableDataSource?: boolean | undefined;
+  tableDataUnavailableReason?: string | undefined;
+  tableDataActions?:
+    | Pick<
+        TableDataPanelProps,
+        | 'onQueryChange'
+        | 'onCreate'
+        | 'onUpdate'
+        | 'onDelete'
+        | 'readOnly'
+        | 'mutationDisabledReason'
+      >
+    | undefined;
   showMetadataSyncAction?: boolean | undefined;
   isSyncingMetadata?: boolean | undefined;
   initialHeight?: number | undefined;
@@ -702,6 +715,9 @@ export function TableManager({
   tableDataLoading,
   tableDataError,
   hasRemoteTableDataSource,
+  tableDataUnavailableReason,
+  tableDataActions,
+  onRefreshTableData,
   showMetadataSyncAction,
   isSyncingMetadata,
   initialHeight,
@@ -718,13 +734,14 @@ export function TableManager({
   canPublishTable = false,
   isPublishingTable = false,
   publishDisabledReason,
-  onTableDataPageChange,
   onTableDataTabActiveChange,
   onSyncMetadata,
   metadataColumns,
   onConfigureMetadataColumn,
 }: TableManagerProps) {
   const [activeTab, setActiveTab] = useState('structure');
+  const dataTabVisited = useRef(false);
+  if (activeTab === 'data') dataTabVisited.current = true;
   const [sqlQuery, setSqlQuery] = useState(
     `SELECT * FROM ${displayNode.data.tableName} LIMIT 100;`,
   );
@@ -737,10 +754,8 @@ export function TableManager({
   const [isSavingColumns, setIsSavingColumns] = useState(false);
   const [dataSelectedRows, setDataSelectedRows] = useState<Set<number>>(() => new Set());
   const [metadataConfigColumn, setMetadataConfigColumn] = useState<ColumnDef | null>(null);
-  const remoteLoadRequestRef = useRef<number | null>(null);
   const structureGridRef = useRef<DataGridHandle | null>(null);
   const structureGridShellRef = useRef<HTMLDivElement | null>(null);
-  const dataGridShellRef = useRef<HTMLDivElement | null>(null);
   const dataSelectionAnchorRef = useRef<number | null>(null);
 
   const displayColumns = displayNode.data.columns;
@@ -759,7 +774,11 @@ export function TableManager({
   const effectiveReadOnly = Boolean(readOnly) || isMetadataReadonlyCompareKind(compareKind);
   const canEditStructure = hasPersistentSource && !effectiveReadOnly;
   const useRemoteTableData = tableDataMode === 'remote';
-  const canShowRemoteDataTab = useRemoteTableData ? Boolean(hasRemoteTableDataSource) : true;
+  const canShowRemoteDataTab = useRemoteTableData || !singlePaneMode;
+  const [dataEditState, setDataEditState] = useState<TableManagerEditState>({
+    dirty: false,
+    saving: false,
+  });
   const hasDataColumnLayoutChanges = false;
   const sourceStructureRows = useMemo(
     () =>
@@ -785,8 +804,11 @@ export function TableManager({
     [draftRows],
   );
   useEffect(() => {
-    onEditStateChange?.({ dirty: hasStructureChanges, saving: isSavingColumns });
-  }, [draftRows, hasStructureChanges, isSavingColumns, onEditStateChange]);
+    onEditStateChange?.({
+      dirty: hasStructureChanges || dataEditState.dirty,
+      saving: isSavingColumns || dataEditState.saving,
+    });
+  }, [draftRows, hasStructureChanges, isSavingColumns, dataEditState, onEditStateChange]);
   useEffect(() => () => onEditStateChange?.({ dirty: false, saving: false }), [onEditStateChange]);
   const selectedRowHasChanges = Boolean(
     selectedStructureRow && selectedStructureRow.__editStatus !== 'clean',
@@ -830,8 +852,8 @@ export function TableManager({
   }, [activeTab, canShowRemoteDataTab]);
 
   useEffect(() => {
-    onTableDataTabActiveChange?.(activeTab === 'data' && canShowRemoteDataTab);
-  }, [activeTab, canShowRemoteDataTab, onTableDataTabActiveChange]);
+    onTableDataTabActiveChange?.(activeTab === 'data');
+  }, [activeTab, onTableDataTabActiveChange]);
 
   useEffect(() => {
     // Canvas layout and selection recreate display rows without changing their content.
@@ -1091,22 +1113,6 @@ export function TableManager({
     { id: 1, name: 'Alice', role: 'Admin' },
     { id: 2, name: 'Bob', role: 'Editor' },
   ];
-  const remoteDataRows = useMemo<TableDataRow[]>(
-    () =>
-      (tableDataResult?.rows ?? []).map((row, index) => ({
-        __rowKey: `${displayNode.data.tableName}-${index}`,
-        ...row,
-      })),
-    [displayNode.data.tableName, tableDataResult?.rows],
-  );
-
-  useEffect(() => {
-    setDataSelectedRows((current) => {
-      const next = new Set([...current].filter((rowIndex) => rowIndex < remoteDataRows.length));
-      return next.size === current.size ? current : next;
-    });
-  }, [remoteDataRows.length]);
-
   const ddlColumns = useMemo(
     () =>
       draftRows.length > 0
@@ -1114,63 +1120,6 @@ export function TableManager({
         : (documentNode?.data.columns ?? displayColumns),
     [displayColumns, documentNode?.data.columns, draftRows],
   );
-  const remotePageNo = tableDataResult?.pageNo ?? 1;
-  const remotePageSize = tableDataResult?.pageSize ?? 20;
-  const remoteTotal = tableDataResult?.total;
-  const remoteHasMore =
-    useRemoteTableData &&
-    Boolean(onTableDataPageChange) &&
-    (typeof remoteTotal === 'number'
-      ? remoteDataRows.length < remoteTotal
-      : remoteDataRows.length >= remotePageSize);
-
-  useEffect(() => {
-    if (!tableDataLoading) {
-      remoteLoadRequestRef.current = null;
-    }
-  }, [remotePageNo, tableDataLoading, tableDataError]);
-
-  const loadNextRemotePage = useCallback(() => {
-    if (!useRemoteTableData || tableDataLoading || !remoteHasMore || !onTableDataPageChange) {
-      return;
-    }
-
-    const nextPageNo = remotePageNo + 1;
-    if (remoteLoadRequestRef.current === nextPageNo) {
-      return;
-    }
-    remoteLoadRequestRef.current = nextPageNo;
-    onTableDataPageChange(nextPageNo, remotePageSize);
-  }, [
-    onTableDataPageChange,
-    remoteHasMore,
-    remotePageNo,
-    remotePageSize,
-    tableDataLoading,
-    useRemoteTableData,
-  ]);
-
-  useEffect(() => {
-    if (!useRemoteTableData || tableDataLoading || !remoteHasMore) {
-      return;
-    }
-
-    const gridElement = dataGridShellRef.current?.querySelector('[role="grid"]');
-    if (!(gridElement instanceof HTMLElement)) {
-      return;
-    }
-
-    if (gridElement.scrollHeight <= gridElement.clientHeight + 2) {
-      loadNextRemotePage();
-    }
-  }, [
-    loadNextRemotePage,
-    remoteDataRows.length,
-    remoteHasMore,
-    tableDataLoading,
-    useRemoteTableData,
-  ]);
-
   const generateDDL = () => {
     let ddl = `CREATE TABLE ${displayNode.data.tableName} (\n`;
     ddlColumns.forEach((column, index) => {
@@ -1512,77 +1461,42 @@ export function TableManager({
   };
 
   const dataGridColumns = useMemo<readonly Column<TableDataRow>[]>(
-    () =>
-      useRemoteTableData
-        ? [
-            {
-              key: '__rowIndex',
-              name: '',
-              width: 42,
-              minWidth: 42,
-              frozen: true,
-              resizable: false,
-              headerCellClass: 'er-table-drawer__rdg-index-header',
-              cellClass:
-                'er-table-drawer__rdg-index-cell er-table-drawer__rdg-index-cell--selectable',
-              renderHeaderCell: () => renderColumnLayoutControl(hasDataColumnLayoutChanges),
-              renderCell: ({ rowIdx }) => rowIdx + 1,
-            },
-            ...Array.from(
-              new Set(
-                remoteDataRows.flatMap((row) =>
-                  Object.keys(row).filter((key) => key !== '__rowKey'),
-                ),
-              ),
-            ).map(
-              (columnKey): Column<TableDataRow> => ({
-                key: columnKey,
-                name: columnKey,
-                width: Math.max(180, Math.min(360, columnKey.length * 18 + 120)),
-                minWidth: 160,
-                resizable: true,
-                renderCell: ({ row }) =>
-                  renderReadonlyCell(formatTableDataCellValue(row[columnKey])),
-              }),
-            ),
-          ]
-        : [
-            {
-              key: '__rowIndex',
-              name: '',
-              width: 42,
-              minWidth: 42,
-              frozen: true,
-              resizable: false,
-              headerCellClass: 'er-table-drawer__rdg-index-header',
-              cellClass:
-                'er-table-drawer__rdg-index-cell er-table-drawer__rdg-index-cell--selectable',
-              renderHeaderCell: () => renderColumnLayoutControl(hasDataColumnLayoutChanges),
-              renderCell: ({ rowIdx }) => rowIdx + 1,
-            },
-            {
-              key: 'id',
-              name: 'ID',
-              width: 120,
-              resizable: true,
-              renderCell: ({ row }) => renderReadonlyCell(formatTableDataCellValue(row.id)),
-            },
-            {
-              key: 'name',
-              name: '名称',
-              width: 180,
-              resizable: true,
-              renderCell: ({ row }) => renderReadonlyCell(formatTableDataCellValue(row.name)),
-            },
-            {
-              key: 'role',
-              name: '角色',
-              width: 160,
-              resizable: true,
-              renderCell: ({ row }) => renderReadonlyCell(formatTableDataCellValue(row.role)),
-            },
-          ],
-    [hasDataColumnLayoutChanges, remoteDataRows, useRemoteTableData],
+    () => [
+      {
+        key: '__rowIndex',
+        name: '',
+        width: 42,
+        minWidth: 42,
+        frozen: true,
+        resizable: false,
+        headerCellClass: 'er-table-drawer__rdg-index-header',
+        cellClass: 'er-table-drawer__rdg-index-cell er-table-drawer__rdg-index-cell--selectable',
+        renderHeaderCell: () => renderColumnLayoutControl(hasDataColumnLayoutChanges),
+        renderCell: ({ rowIdx }) => rowIdx + 1,
+      },
+      {
+        key: 'id',
+        name: 'ID',
+        width: 120,
+        resizable: true,
+        renderCell: ({ row }) => renderReadonlyCell(formatTableDataCellValue(row.id)),
+      },
+      {
+        key: 'name',
+        name: '名称',
+        width: 180,
+        resizable: true,
+        renderCell: ({ row }) => renderReadonlyCell(formatTableDataCellValue(row.name)),
+      },
+      {
+        key: 'role',
+        name: '角色',
+        width: 160,
+        resizable: true,
+        renderCell: ({ row }) => renderReadonlyCell(formatTableDataCellValue(row.role)),
+      },
+    ],
+    [hasDataColumnLayoutChanges],
   );
 
   const handleEditableCellClick = (
@@ -1752,26 +1666,8 @@ export function TableManager({
     </div>
   );
 
-  const handleRemoteGridScroll = useCallback(
-    (event: React.UIEvent<HTMLDivElement>) => {
-      if (!useRemoteTableData || tableDataLoading || !remoteHasMore) {
-        return;
-      }
-
-      const element = event.currentTarget;
-      const remaining = element.scrollHeight - element.scrollTop - element.clientHeight;
-      if (remaining <= 80) {
-        loadNextRemotePage();
-      }
-    },
-    [loadNextRemotePage, remoteHasMore, tableDataLoading, useRemoteTableData],
-  );
-
   const renderDataGrid = (rows: TableDataRow[], rowKey: (row: TableDataRow) => React.Key) => (
-    <div
-      className="er-table-drawer__grid-shell er-table-drawer__grid-shell--data"
-      ref={useRemoteTableData ? dataGridShellRef : null}
-    >
+    <div className="er-table-drawer__grid-shell er-table-drawer__grid-shell--data">
       {tableDataLoading ? <div className="er-table-drawer__grid-loading">加载中...</div> : null}
       <DataGrid
         className="er-table-drawer__rdg rdg-light er-table-drawer__table--plain"
@@ -1787,7 +1683,6 @@ export function TableManager({
             handleDataIndexCellClick(args.rowIdx, rows.length, event);
           }
         }}
-        onScroll={handleRemoteGridScroll}
         rowClass={(_, rowIdx) =>
           dataSelectedRows.has(rowIdx)
             ? 'er-table-drawer__row er-table-drawer__row--selected'
@@ -1802,48 +1697,41 @@ export function TableManager({
   );
 
   const dataPanel = useRemoteTableData ? (
-    <div
-      className="er-table-drawer__panel er-table-drawer__panel--data"
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        minHeight: 0,
-      }}
-    >
-      {tableDataError ? (
-        <Alert type="error" showIcon message="读取表数据失败" description={tableDataError} />
-      ) : null}
-
-      <div
-        className="er-table-drawer__panel er-table-drawer__panel--grid"
-        style={{
-          flex: 1,
-          minHeight: 0,
-          overflow: 'hidden',
-        }}
-      >
-        {remoteDataRows.length === 0 && !tableDataLoading && !tableDataError ? (
-          <div
-            style={{
-              height: '100%',
-              minHeight: '180px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Empty description="暂无数据" />
-          </div>
-        ) : (
-          renderDataGrid(
-            remoteDataRows,
-            (row) => row.__rowKey ?? String(remoteDataRows.indexOf(row)),
-          )
-        )}
+    hasRemoteTableDataSource ? (
+      <TableDataPanel
+        tableKey={displayNode.id}
+        tableName={displayNode.data.tableName}
+        columns={metadataColumns ?? displayColumns}
+        result={tableDataResult}
+        loading={tableDataLoading}
+        error={tableDataError}
+        onRefresh={onRefreshTableData}
+        onEditStateChange={setDataEditState}
+        {...tableDataActions}
+      />
+    ) : (
+      <div style={{ padding: 16 }}>
+        <Alert
+          type="info"
+          showIcon
+          message="表数据暂不可读取"
+          description={
+            tableDataUnavailableReason ??
+            '当前表尚未登记有效元数据，请先检查或同步元数据。这不代表表内没有数据。'
+          }
+        />
+        {canSyncMetadataAction ? (
+          <Button style={{ marginTop: 12 }} onClick={onSyncMetadata} icon={<Download size={14} />}>
+            检查并同步元数据
+          </Button>
+        ) : null}
+        {onRefreshTableData ? (
+          <Button style={{ margin: 12 }} onClick={onRefreshTableData}>
+            重新检查
+          </Button>
+        ) : null}
       </div>
-      {tableDataFooter}
-    </div>
+    )
   ) : (
     <div
       className="er-table-drawer__panel er-table-drawer__panel--data"
@@ -1998,7 +1886,7 @@ export function TableManager({
           </div>
         }
         tabs={
-          singlePaneMode
+          singlePaneMode && !useRemoteTableData
             ? undefined
             : [
                 {
@@ -2023,22 +1911,38 @@ export function TableManager({
                       },
                     ]
                   : []),
-                {
-                  id: 'ddl',
-                  label: (
-                    <>
-                      <FileCode2 size={14} />
-                      DDL
-                    </>
-                  ),
-                },
+                ...(!singlePaneMode
+                  ? [
+                      {
+                        id: 'ddl',
+                        label: (
+                          <>
+                            <FileCode2 size={14} />
+                            DDL
+                          </>
+                        ),
+                      },
+                    ]
+                  : []),
               ]
         }
         tabsLabel="表详情"
         activeTab={activeTab}
         onTabChange={setActiveTab}
       >
-        {singlePaneMode ? structurePanel : activePanel}
+        {dataTabVisited.current && useRemoteTableData ? (
+          <div
+            hidden={activeTab !== 'data'}
+            style={{ height: '100%', display: activeTab === 'data' ? 'block' : 'none' }}
+          >
+            {dataPanel}
+          </div>
+        ) : null}
+        {activeTab !== 'data' || !useRemoteTableData
+          ? singlePaneMode && !useRemoteTableData
+            ? structurePanel
+            : activePanel
+          : null}
       </EditorDrawer>
       <MetadataColumnConfigDialog
         open={Boolean(metadataConfigColumn)}

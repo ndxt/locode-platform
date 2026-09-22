@@ -24,6 +24,10 @@ import {
   type DatabaseResourceTableDesignPersistInput,
   type DatabaseTableDataReadInput,
   type DatabaseTableDataReadResult,
+  type DatabaseTableDataCreateInput,
+  type DatabaseTableDataUpdateInput,
+  type DatabaseTableDataDeleteInput,
+  type DatabaseTableDataSourceInput,
   type DatabaseTablePublishInput,
   type DatabaseMetadataSyncInput,
   type DatabaseSingleTableMetadataSyncInput,
@@ -3008,7 +3012,7 @@ export async function persistLocodeDatabaseSchemaProjectionPositions(
 }
 
 export async function readLocodeDatabaseTableData(
-  _context: LocodeDatabaseCommandContext,
+  context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
   input: DatabaseTableDataReadInput,
 ): Promise<DatabaseTableDataReadResult> {
@@ -3017,11 +3021,200 @@ export async function readLocodeDatabaseTableData(
     throw new Error('缺少元数据表ID');
   }
 
+  if (input.resourceId !== undefined || input.tableName !== undefined) {
+    const table = await requireTableDataMetadata(context, api, {
+      tableId,
+      resourceId: input.resourceId ?? '',
+      tableName: input.tableName ?? '',
+    });
+    const fields = new Set(table.columns.map((column) => column.propertyName || column.name));
+    for (const key of Object.keys(input.filters ?? {})) {
+      if (!fields.has(key) && !fields.has(key.replace(/_(lk|nv|nn)$/, ''))) {
+        throw new Error(`查询字段不在当前表元数据中：${key}`);
+      }
+    }
+  }
+
   return api.readTableData({
     tableId,
     ...(typeof input.pageNo === 'number' ? { pageNo: input.pageNo } : {}),
     ...(typeof input.pageSize === 'number' ? { pageSize: input.pageSize } : {}),
+    ...(input.filters ? { filters: input.filters } : {}),
   });
+}
+
+export async function resolveLocodeDatabaseTableDataSource(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseTableDataSourceInput,
+): Promise<MetadataTableSnapshot | null> {
+  const applicationId = requireApplicationId(context);
+  const resourceId = input.resourceId?.trim();
+  const tableName = input.tableName?.trim();
+  if (!resourceId || !tableName) throw new Error('缺少数据库资源或表名');
+  const resources = await api.listResources({ applicationId });
+  const resource = resources.find((item) => item.serviceId === resourceId);
+  if (!resource) throw new Error('数据库资源不属于当前应用');
+  // Resolve from the server directory rather than a persisted/cached ER bundle.
+  const tables = await api.listMetadataTableOptions(resource, { forceRefresh: true });
+  const matches = tables.filter(
+    (table) => table.tableName.trim().toUpperCase() === tableName.toUpperCase(),
+  );
+  if (matches.length === 0) return null;
+  if (matches.length > 1) throw new Error('数据库中有多个同名元数据表，无法确定数据来源');
+  const match = matches[0]!;
+  if (!api.readTableDataMetadata) throw new Error('当前环境不支持读取表数据元信息');
+  const table = await api.readTableDataMetadata({ resourceId, tableId: match.tableId });
+  if (
+    !table ||
+    table.id !== match.tableId ||
+    table.tableName.trim().toUpperCase() !== tableName.toUpperCase()
+  ) {
+    throw new Error('元数据表在读取期间发生变化，请刷新后重试');
+  }
+  return table;
+}
+
+async function requireTableDataMetadata(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: { resourceId: string; tableId: string; tableName: string },
+): Promise<MetadataTableSnapshot> {
+  const applicationId = requireApplicationId(context);
+  if (!input.resourceId?.trim() || !input.tableId?.trim() || !input.tableName?.trim()) {
+    throw new Error('缺少数据库资源、表名或元数据表ID');
+  }
+  const resources = await api.listResources({ applicationId });
+  const resource = resources.find((item) => item.serviceId === input.resourceId.trim());
+  if (!resource) throw new Error('数据库资源不属于当前应用');
+  const table = api.readTableDataMetadata
+    ? await api.readTableDataMetadata({
+        resourceId: resource.serviceId,
+        tableId: input.tableId.trim(),
+      })
+    : (await api.readSingleTableSchema(resource, { tableName: input.tableName.trim() })).metadata;
+  if (
+    !table ||
+    table.id !== input.tableId.trim() ||
+    table.tableName.trim().toUpperCase() !== input.tableName.trim().toUpperCase()
+  ) {
+    throw new Error('元数据表与当前资源不匹配，请刷新表结构');
+  }
+  return table;
+}
+
+function validateTableDataValues(
+  table: MetadataTableSnapshot,
+  values: Record<string, unknown>,
+): Record<string, unknown> {
+  if (!values || typeof values !== 'object' || Array.isArray(values)) {
+    throw new Error('数据内容必须是字段对象');
+  }
+  const columns = new Map(
+    table.columns.map((column) => [column.propertyName || column.name, column]),
+  );
+  const normalized: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(values)) {
+    if (value === undefined) continue;
+    const column = columns.get(field);
+    if (!column) throw new Error(`字段不在当前表元数据中：${field}`);
+    if (value === null) {
+      if (column.notNull) throw new Error(`字段不允许为 NULL：${field}`);
+    } else if (
+      typeof value !== 'string' &&
+      typeof value !== 'boolean' &&
+      !(typeof value === 'number' && Number.isFinite(value))
+    ) {
+      throw new Error(`字段值格式不受支持：${field}`);
+    }
+    if (typeof value === 'number' && Number.isInteger(value) && !Number.isSafeInteger(value)) {
+      throw new Error(`大整数必须使用文本：${field}`);
+    }
+    normalized[field] = value;
+  }
+  return normalized;
+}
+
+function assertWritableTableData(table: MetadataTableSnapshot): void {
+  if (
+    ['R', 'S'].includes(table.accessType?.toUpperCase() ?? '') ||
+    (table.tableType && !['T', 'TABLE'].includes(table.tableType.toUpperCase()))
+  ) {
+    throw new Error('当前元数据表为系统表、只读表或视图，不支持写入数据');
+  }
+}
+
+function validateTableDataPrimaryKey(
+  table: MetadataTableSnapshot,
+  primaryKey: DatabaseTableDataDeleteInput['primaryKey'],
+): void {
+  const fields = table.columns
+    .filter((column) => column.isPrimaryKey)
+    .map((column) => column.propertyName || column.name);
+  if (fields.length === 0) throw new Error('当前表没有主键，不支持修改或删除数据');
+  if (
+    !primaryKey ||
+    typeof primaryKey !== 'object' ||
+    Array.isArray(primaryKey) ||
+    Object.keys(primaryKey).length !== fields.length ||
+    fields.some(
+      (field) =>
+        !Object.hasOwn(primaryKey, field) ||
+        primaryKey[field] === '' ||
+        !['string', 'number', 'boolean'].includes(typeof primaryKey[field]) ||
+        (typeof primaryKey[field] === 'number' && !Number.isSafeInteger(primaryKey[field])),
+    )
+  ) {
+    throw new Error('必须提供当前表全部主键，且主键值有效；大整数主键请使用文本');
+  }
+}
+
+export async function createLocodeDatabaseTableData(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseTableDataCreateInput,
+): Promise<Record<string, unknown>> {
+  if (!api.createTableData) throw new Error('当前环境不支持新增表数据');
+  const table = await requireTableDataMetadata(context, api, input);
+  assertWritableTableData(table);
+  const values = validateTableDataValues(table, input.values);
+  return api.createTableData({ ...input, values });
+}
+
+export async function updateLocodeDatabaseTableData(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseTableDataUpdateInput,
+): Promise<void> {
+  if (!api.updateTableData) throw new Error('当前环境不支持修改表数据');
+  const table = await requireTableDataMetadata(context, api, input);
+  assertWritableTableData(table);
+  validateTableDataPrimaryKey(table, input.primaryKey);
+  const values = validateTableDataValues(table, input.values);
+  for (const column of table.columns.filter((item) => item.isPrimaryKey)) {
+    const field = column.propertyName || column.name;
+    if (
+      Object.hasOwn(values, field) ||
+      (column.autoCreateCondition === 'A' &&
+        ['C', 'U', 'S', 'W', 'F', 'O'].includes(column.autoCreateRule ?? ''))
+    ) {
+      throw new Error('不允许修改主键或使用始终自动生成的主键更新数据');
+    }
+  }
+  if (Object.keys(values).length === 0) throw new Error('没有需要更新的字段');
+  await api.updateTableData({ ...input, values });
+}
+
+export async function deleteLocodeDatabaseTableData(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseTableDataDeleteInput,
+): Promise<void> {
+  if (!api.deleteTableData) throw new Error('当前环境不支持删除表数据');
+  const table = await requireTableDataMetadata(context, api, input);
+  assertWritableTableData(table);
+  validateTableDataPrimaryKey(table, input.primaryKey);
+  await api.deleteTableData(input);
 }
 
 export async function syncLocodeDatabaseSingleTableMetadata(

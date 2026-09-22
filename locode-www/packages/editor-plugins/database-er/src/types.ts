@@ -260,6 +260,8 @@ export interface DraftTableSnapshot {
 export interface MetadataTableSnapshot {
   id: string;
   tableName: string;
+  accessType?: string;
+  tableType?: string;
   tableLabelName?: string;
   tableComment?: string;
   groupId?: string;
@@ -554,8 +556,37 @@ export interface DatabaseResourceTableDesignPersistInput extends DatabaseSchemaB
 
 export interface DatabaseTableDataReadInput {
   tableId: string;
+  resourceId?: string;
+  tableName?: string;
   pageNo?: number;
   pageSize?: number;
+  /** Metadata property names; optional _lk (SQL LIKE), _nv / _nn (NULL checks). */
+  filters?: Record<string, unknown>;
+}
+
+export interface DatabaseTableDataSourceInput {
+  resourceId: string;
+  tableName: string;
+}
+
+export type DatabaseTableDataKey = Record<string, string | number | boolean>;
+
+export interface DatabaseTableDataCreateInput {
+  resourceId: string;
+  tableName: string;
+  tableId: string;
+  values: Record<string, unknown>;
+}
+
+export interface DatabaseTableDataUpdateInput extends DatabaseTableDataCreateInput {
+  primaryKey: DatabaseTableDataKey;
+}
+
+export interface DatabaseTableDataDeleteInput {
+  resourceId: string;
+  tableName: string;
+  tableId: string;
+  primaryKey: DatabaseTableDataKey;
 }
 
 export interface DatabaseTableDataReadResult {

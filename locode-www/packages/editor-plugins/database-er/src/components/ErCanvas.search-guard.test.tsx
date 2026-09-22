@@ -2545,3 +2545,77 @@ describe('ER canvas search guard', () => {
     expect(Number.parseFloat(secondDrawer.style.height)).toBe(initialHeight + 100);
   });
 });
+
+describe('ER table data source integration', () => {
+  it('resolves live metadata for a cached blue table before reading data, without syncing schema', async () => {
+    const doc = createLocodeResourceDocument();
+    seedLocodeResourceStore(doc);
+    const cached = useDatabaseErStore.getState().compareResultsByFileId['db-search-guard-file']!;
+    cached.tables = cached.tables.filter((table) => table.tableName !== 'APPLY_USERINFO');
+    cached.metadataSnapshot.tables = cached.metadataSnapshot.tables.filter(
+      (table) => table.tableName !== 'APPLY_USERINFO',
+    );
+    const data = createDeferred<{
+      rows: Record<string, unknown>[];
+      pageNo: number;
+      pageSize: number;
+      total: number;
+    }>();
+    const metadata = {
+      id: 'actual-published-id',
+      tableName: 'apply_userinfo',
+      position: { x: 0, y: 0 },
+      columns: [
+        {
+          name: 'USERID',
+          propertyName: 'userId',
+          label: '用户编号',
+          type: 'VARCHAR',
+          isPrimaryKey: true,
+        },
+      ],
+    };
+    const commands = {
+      execute: vi.fn((command: string) => {
+        if (command === 'locode.database.resolveTableDataSource') return Promise.resolve(metadata);
+        if (command === 'locode.database.readTableData') return data.promise;
+        return undefined;
+      }),
+    };
+    const { container } = renderCanvas({ document: doc, commands });
+    initializeReactFlow();
+    await waitFor(() => expect((reactFlowMockState.props?.nodes as unknown[])?.length).toBe(3));
+    const node = (reactFlowMockState.props?.nodes as Array<{ id: string }>).find(
+      (item) => item.id === 'table-users',
+    );
+    await act(async () => {
+      (reactFlowMockState.props?.onNodeClick as (event: unknown, node: unknown) => void)(
+        { target: container.querySelector('.er-canvas') },
+        node,
+      );
+    });
+    fireEvent.click(screen.getByRole('tab', { name: '表数据' }));
+    await waitFor(() =>
+      expect(commands.execute).toHaveBeenCalledWith(
+        'locode.database.readTableData',
+        expect.objectContaining({
+          tableId: 'actual-published-id',
+          tableName: 'apply_userinfo',
+          resourceId: 'resource-1',
+          pageNo: 1,
+        }),
+      ),
+    );
+    expect(screen.queryByText('暂无数据')).not.toBeInTheDocument();
+    await act(async () =>
+      data.resolve({ rows: [{ userId: 'u1' }], pageNo: 1, pageSize: 20, total: 1 }),
+    );
+    expect(screen.getByRole('columnheader', { name: /用户编号/ })).toBeInTheDocument();
+    expect(screen.getByText('u1')).toBeInTheDocument();
+    expect(
+      commands.execute.mock.calls
+        .map(([command]) => command)
+        .some((command) => /sync|publish|persist/i.test(command)),
+    ).toBe(false);
+  });
+});
