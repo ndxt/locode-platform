@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## cloud-v0.1.49 - 2026-09-22
+
+- Version: 0.1.49
+- Previous tag: cloud-v0.1.48
+- Source commit: ebdee5b6657cfd56714c1d8059a540d55bacb1f1
+
+### Notes
+
+- 修复隐藏数据库上下文不能按本地文件 ID 读取导致资源绑定误清理、同步预览无结果的问题；保留隐藏状态及恢复副本隔离规则。
+
+### Changes
+
+- ebdee5b66 fix(数据库): 保留隐藏上下文的本地文件身份
+
 ## cloud-v0.1.48 - 2026-09-22
 
 - Version: 0.1.48
