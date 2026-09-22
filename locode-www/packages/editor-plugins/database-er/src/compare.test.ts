@@ -7,6 +7,7 @@ import {
   computePhysicalDrift,
   createMockRemoteSnapshot,
 } from './compare';
+import { canPublishTable, canSyncMetadata } from './compare-kind';
 import {
   ALL_DATABASE_GROUP_ID,
   createBlankDatabaseDocument,
@@ -216,6 +217,104 @@ describe('database compare helpers', () => {
     expect(aiLogNode).toBeUndefined();
     expect(compareResult.physicalDrift.physicalOnlyCount).toBe(1);
     expect(compareResult.pushPreview.some((line) => line.includes('AI_LOG'))).toBe(false);
+  });
+
+  it('marks existing physical-only canvas nodes as unsynced without adding comparison or metadata identities', () => {
+    const syncedNode = createCompareFixtureDocument().nodes[0]!;
+    const physicalOnlyNode = {
+      id: 'canvas-apply-userinfo',
+      type: 'table' as const,
+      position: { x: 220, y: 160 },
+      data: {
+        tableName: 'Apply_UserInfo',
+        columns: [{ name: 'ID', type: 'INT', isPrimaryKey: true, notNull: true }],
+      },
+    };
+    const document = {
+      ...createBlankDatabaseDocument('physical-canvas'),
+      nodes: [syncedNode, physicalOnlyNode],
+    };
+    const metadataSnapshot = {
+      id: 'metadata',
+      name: 'metadata',
+      tables: [{ id: 'metadata-synced', position: syncedNode.position, ...syncedNode.data }],
+    };
+    const draftSnapshot = {
+      id: 'draft',
+      name: 'draft',
+      tables: [{ id: 'draft-synced', position: syncedNode.position, ...syncedNode.data }],
+    };
+    const physicalSnapshot = {
+      id: 'physical',
+      name: 'physical',
+      tables: document.nodes.map((node) => ({
+        id: `physical-${node.id}`,
+        position: node.position,
+        ...node.data,
+        tableName: node.data.tableName.toUpperCase(),
+      })),
+    };
+    const compareResult = compareDatabaseSchemas(document, metadataSnapshot, {
+      draftSnapshot,
+      physicalDrift: computePhysicalDrift(metadataSnapshot, physicalSnapshot),
+    });
+    const originalDocument = structuredClone(document);
+    const originalComparison = structuredClone(compareResult);
+    const displayNodes = buildDisplayNodes(document, compareResult);
+    const physicalOnlyDisplay = displayNodes.find((node) => node.id === physicalOnlyNode.id)!;
+
+    expect(displayNodes).toHaveLength(2);
+    expect(physicalOnlyDisplay.position).toEqual(physicalOnlyNode.position);
+    expect(physicalOnlyDisplay.data).toMatchObject({
+      tableName: 'Apply_UserInfo',
+      schemaStatus: 'physical_only',
+      displayStatus: 'out_of_sync',
+      compareKind: 'physical_only',
+      statusOrigin: 'physical',
+      physicalDriftStatus: 'physical_only',
+      columns: [
+        {
+          name: 'ID',
+          schemaStatus: 'physical_only',
+          displayStatus: 'out_of_sync',
+          compareKind: 'physical_only',
+        },
+      ],
+    });
+    expect(physicalOnlyDisplay.data.isRemoteProjection).toBeUndefined();
+    expect(physicalOnlyDisplay.data.columns[0]?.isProjected).toBeUndefined();
+    expect(physicalOnlyDisplay.data).not.toHaveProperty('tableId');
+    expect(
+      canSyncMetadata(
+        physicalOnlyDisplay.data.compareKind,
+        physicalOnlyDisplay.data.physicalDriftStatus,
+      ),
+    ).toBe(true);
+    expect(canPublishTable(physicalOnlyDisplay.data.compareKind, 'N')).toBe(false);
+    expect(displayNodes.find((node) => node.id === syncedNode.id)?.data).toMatchObject({
+      schemaStatus: 'synced',
+      displayStatus: 'synced',
+      compareKind: 'synced',
+      statusOrigin: 'both',
+    });
+    expect(compareResult.tables.map((table) => table.tableName)).toEqual(['SYNCED_TABLE']);
+    expect(compareResult).toEqual(originalComparison);
+    expect(document).toEqual(originalDocument);
+  });
+
+  it('preserves local canvas display when no completed comparison exists', () => {
+    const document = createCompareFixtureDocument();
+    const displayNodes = buildDisplayNodes(document, undefined);
+
+    expect(displayNodes.map((node) => node.id)).toEqual(document.nodes.map((node) => node.id));
+    for (const node of displayNodes) {
+      expect(node.data).toMatchObject({
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        compareKind: 'synced',
+      });
+      expect(node.data.physicalDriftStatus).toBeUndefined();
+    }
   });
 
   it('keeps physical column drift out of main table status and publish preview', () => {
