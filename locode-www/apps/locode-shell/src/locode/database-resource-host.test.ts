@@ -3953,6 +3953,7 @@ describe('database resource host helpers', () => {
       const api = createApi({
         listResources: vi.fn(async () => [resource]),
         scanSchemaBundle: vi.fn(async () => scannedBundle),
+        writeResourceTableDesign: vi.fn(async () => undefined),
       });
       const context = { applicationId, filesystem, persistence };
 
@@ -3966,6 +3967,9 @@ describe('database resource host helpers', () => {
       );
       await expect(readCachedLocodeDatabaseSchemaBundle(context, api, { fileId })).resolves.toEqual(
         scannedBundle,
+      );
+      expect(api.writeResourceTableDesign).toHaveBeenCalledWith(
+        expect.objectContaining({ applicationId, resource, schemaBundle: scannedBundle }),
       );
       expect(filesystem.files.get(fileId)?.content).toEqual(original);
       expect(vi.mocked(filesystem.writeFile).mock.calls.some(([id]) => id === fileId)).toBe(false);
