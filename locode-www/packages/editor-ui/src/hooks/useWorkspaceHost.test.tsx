@@ -1751,6 +1751,143 @@ describe('useWorkspaceHost', () => {
     expect(vfs.readFile).toHaveBeenCalledTimes(1);
   });
 
+  it.each([false, true])(
+    '清理空alias提示前拦截仍打开的旧标签（dirty=%s），不保存或关闭会话',
+    async (isDirty) => {
+      Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
+      const workspaceFileState = createWorkspaceFileState();
+      useFileWorkspaceMock.mockReturnValue(workspaceFileState);
+      const details = {
+        summary: { pending: 0, syncing: 0, failed: 0, conflicts: 1, online: true },
+        operations: [],
+        files: [],
+        conflicts: [
+          {
+            id: 'metadata-alias:old-copy',
+            fileId: 'old-copy',
+            projectId: 'project-1',
+            operationId: '',
+            reason: '空旧副本',
+            createdAt: 1,
+            localContentMissing: true,
+          },
+        ],
+      };
+      const vfs = {
+        ...createVfs(),
+        getSyncDetails: vi.fn(async () => details),
+        resolveConflict: vi.fn(async () => undefined),
+      };
+      const tabManager = new TabManager();
+      tabManager.openTab(
+        'old-copy',
+        { filePath: '/old-copy.md', fileType: 'md', fileName: '旧副本', isDirty },
+        { preview: false },
+      );
+      const history = { current: '未保存内容', undoStack: ['原始内容'], redoStack: [] };
+      tabManager.saveHistorySnapshot('old-copy', history);
+      const execute = vi.fn();
+      const notifications = { warning: vi.fn(), error: vi.fn(), success: vi.fn() };
+      const { result } = renderWorkspaceHost({
+        appMode: 'shell',
+        activeProjectId: 'project-1',
+        activeScenarioSnapshot: createSnapshot('scenario'),
+        consumePendingMigration: () => null,
+        fileEditor: { commands: { execute }, eventBus: { on: vi.fn(() => () => undefined) } },
+        shellSnapshot: {
+          schema: createSchema('shell'),
+          currentFileId: undefined,
+          isDirty: false,
+          canUndo: false,
+          canRedo: false,
+        },
+        tabManager,
+        vfs: vfs as never,
+        createEmptySchema: () => createSchema('empty'),
+        messages: createMessages(),
+        notifications,
+      });
+      await waitFor(() => expect(result.current.vfsInitialized).toBe(true));
+      await expect(
+        result.current.handleResolveWorkspaceConflict('metadata-alias:old-copy', 'accept-remote'),
+      ).rejects.toThrow('请先关闭对应标签页');
+      expect(vfs.resolveConflict).not.toHaveBeenCalled();
+      expect(vfs.writeFile).not.toHaveBeenCalled();
+      expect(workspaceFileState.handleSave).not.toHaveBeenCalled();
+      expect(execute).not.toHaveBeenCalledWith('tab.close', expect.anything());
+      expect(tabManager.getTab('old-copy')).toBeDefined();
+      expect(tabManager.getHistorySnapshot('old-copy')).toBe(history);
+      expect(notifications.error).toHaveBeenCalledWith(
+        expect.stringContaining('请先关闭对应标签页'),
+      );
+      act(() => tabManager.closeTab('old-copy'));
+      await act(async () => {
+        await result.current.handleResolveWorkspaceConflict(
+          'metadata-alias:old-copy',
+          'accept-remote',
+        );
+      });
+      expect(vfs.resolveConflict).toHaveBeenCalledExactlyOnceWith(
+        'project-1',
+        'metadata-alias:old-copy',
+        'accept-remote',
+      );
+    },
+  );
+
+  it('清理前重查空alias状态，正文已出现时拒绝归档提示', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const details = {
+      summary: { pending: 0, syncing: 0, failed: 0, conflicts: 1, online: true },
+      operations: [],
+      files: [],
+      conflicts: [
+        {
+          id: 'metadata-alias:old-copy',
+          fileId: 'old-copy',
+          projectId: 'project-1',
+          operationId: '',
+          reason: '副本',
+          createdAt: 1,
+          localContentMissing: false,
+        },
+      ],
+    };
+    const vfs = {
+      ...createVfs(),
+      getSyncDetails: vi.fn(async () => details),
+      resolveConflict: vi.fn(async () => undefined),
+    };
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn() },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: undefined,
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs: vfs as never,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: { warning: vi.fn(), error: vi.fn(), success: vi.fn() },
+    });
+    await waitFor(() => expect(result.current.vfsInitialized).toBe(true));
+    await expect(
+      result.current.handleResolveWorkspaceConflict('metadata-alias:old-copy', 'accept-remote'),
+    ).rejects.toThrow('本地副本状态已变化');
+    expect(vfs.resolveConflict).not.toHaveBeenCalled();
+  });
+
   it('does not expose shared file tree sync when the VFS does not support it', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,

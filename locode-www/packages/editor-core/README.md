@@ -82,6 +82,9 @@ IndexedDB v3 为 Outbox 和冲突提供不含正文的元数据镜像，以及�
 保存/删除在同一事务维护镜像；旧数据每批最多 100 条迁移，并与断点原子提交。
 新增派生 store 追加到作用域迁移顺序末尾。数据库文件 `displayName` 与正文同事务更新，文件树无需读取设计正文。
 
+`archiveEmptyMetadataAlias` 在同一 IndexedDB 事务中复核旧别名正文缺失、身份与版本一致、没有关联同步任务或其他冲突，再写入永久归档标记并保留 `recovery` 状态；不删除节点、正文或队列。
+原始 `metadata-alias` 冲突继续作为旧客户端的写回拦截记录；新版适配器依据归档标记隐藏提示，若旧标签页随后写入本地内容或任务，仍需保留并重新提示。
+
 ## 局部 schema 修改与引用共享
 
 `patchSchemaNodeProps/Children/Events/EventMeta/Style/Logic/Columns` 沿 `treeId` 复制变化路径；未修改子树保持引用，内容相同返回原 schema。路径覆盖 body、dialogs、children、slots、props 内嵌节点及 columns 的 render/editRender。调用方应将 schema 视为不可变数据，撤销快照可共享未变化分支。节点添加、删除和移动继续使用原有算法。

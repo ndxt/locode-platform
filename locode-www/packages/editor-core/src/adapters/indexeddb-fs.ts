@@ -1,8 +1,10 @@
 import type {
   VersionedFileContent,
+  WorkspaceArchivedAliasMarker,
   WorkspaceConflictRecord,
   WorkspaceFileSyncState,
   WorkspaceMetaRecord,
+  WorkspaceMetadataAliasArchiveRequest,
   WorkspaceOutboxRecord,
   WorkspaceRemoteMetadataApplyOptions,
   WorkspaceRemoteMetadataApplyResult,
@@ -15,6 +17,7 @@ import type {
 import {
   conflictMetadata,
   outboxMetadata,
+  workspaceArchivedAliasKey,
   type WorkspaceConflictMetadata,
   type WorkspaceOutboxMetadata,
 } from '../workspace-sync';
@@ -2113,6 +2116,164 @@ export class IndexedDBFileSystemAdapter
       (transaction) => getByKey(transaction.objectStore(WORKSPACE_META_STORE), key),
     );
     return record?.value as T | undefined;
+  }
+
+  async archiveEmptyMetadataAlias(
+    projectId: string,
+    request: WorkspaceMetadataAliasArchiveRequest,
+  ): Promise<void> {
+    const { fileId, conflictId, remoteFileId, remoteId, fileType } = request;
+    function rejectArchive(message: string): never {
+      throw Object.assign(new Error(message), { code: 'WORKSPACE_ALIAS_ARCHIVE_CONFLICT' });
+    }
+    if (
+      !fileId ||
+      !remoteFileId ||
+      fileId === remoteFileId ||
+      !remoteId ||
+      conflictId !== `metadata-alias:${remoteFileId}:${fileId}`
+    )
+      rejectArchive('本地副本身份不一致，请刷新后重试');
+    const db = await this.getDB(projectId);
+    const transaction = db.transaction(
+      [
+        'fs_nodes',
+        'fs_content',
+        SYNC_STATE_STORE,
+        OUTBOX_STORE,
+        CONFLICT_STORE,
+        WORKSPACE_META_STORE,
+      ],
+      'readwrite',
+    );
+    const completed = waitForTransaction(transaction, 'IndexedDB alias archive failed');
+    // Observe aborts immediately while the read/check phase is still pending.
+    void completed.catch(() => undefined);
+    try {
+      const nodes = transaction.objectStore('fs_nodes');
+      const states = transaction.objectStore(SYNC_STATE_STORE);
+      const meta = transaction.objectStore(WORKSPACE_META_STORE);
+      const [alias, canonical, state, canonicalState, contentKey, conflicts, queued, previous] =
+        await Promise.all([
+          getByKey<FSNodeMetadata>(nodes, fileId),
+          getByKey<FSNodeMetadata>(nodes, remoteFileId),
+          getByKey<WorkspaceFileSyncState>(states, fileId),
+          getByKey<WorkspaceFileSyncState>(states, remoteFileId),
+          new Promise<IDBValidKey | undefined>((resolve, reject) => {
+            const read = transaction.objectStore('fs_content').getKey(fileId);
+            read.onsuccess = () => resolve(read.result);
+            read.onerror = () => reject(read.error);
+          }),
+          getAll<WorkspaceConflictRecord>(transaction.objectStore(CONFLICT_STORE)),
+          new Promise<boolean>((resolve, reject) => {
+            const cursor = transaction.objectStore(OUTBOX_STORE).openCursor();
+            cursor.onerror = () => reject(cursor.error);
+            cursor.onsuccess = () => {
+              const current = cursor.result;
+              if (!current) return resolve(false);
+              const record = current.value as WorkspaceOutboxRecord;
+              const operations = isPlainRecord(record.payload)
+                ? record.payload.operations
+                : undefined;
+              if (
+                record.aggregateIds?.includes(fileId) ||
+                Object.hasOwn(record.localRevisions ?? {}, fileId) ||
+                (Array.isArray(operations) &&
+                  operations.some(
+                    (operation: unknown) =>
+                      isPlainRecord(operation) &&
+                      (operation.nodeId === fileId ||
+                        (isPlainRecord(operation.node) && operation.node.id === fileId)),
+                  ))
+              )
+                return resolve(true);
+              current.continue();
+            };
+          }),
+          getByKey<WorkspaceMetaRecord>(meta, workspaceArchivedAliasKey(fileId)),
+        ]);
+      const conflict = conflicts.find((item) => item.id === conflictId);
+      if (
+        alias?.type !== 'file' ||
+        canonical?.type !== 'file' ||
+        alias.fileType !== fileType ||
+        canonical.fileType !== fileType ||
+        !state ||
+        state.fileType !== fileType ||
+        state.remoteId !== remoteId ||
+        canonicalState?.fileType !== fileType ||
+        canonicalState.remoteId !== remoteId ||
+        !conflict ||
+        conflict.fileId !== fileId ||
+        conflict.remoteFileId !== remoteFileId ||
+        conflict.projectId !== projectId
+      )
+        rejectArchive('本地副本或后台文件身份已变化，请刷新后重试');
+      if (
+        (request.expectedLocalRevision !== undefined &&
+          state.localRevision !== request.expectedLocalRevision) ||
+        (request.expectedCanonicalNodeRevision !== undefined &&
+          canonicalState.remoteNodeRevision !== request.expectedCanonicalNodeRevision)
+      )
+        rejectArchive('本地副本版本已变化，请刷新后重试');
+      if (contentKey !== undefined || conflict.local !== undefined)
+        rejectArchive('本地副本仍有正文，请先查看并处理本地修改');
+      if (queued) rejectArchive('本地副本仍有同步任务，请先处理同步任务');
+      if (
+        conflicts.some(
+          (item) =>
+            item.id !== conflictId && (item.fileId === fileId || item.remoteFileId === fileId),
+        )
+      )
+        rejectArchive('本地副本仍有其他冲突，请先处理相关冲突');
+      if (!['conflict', 'recovery'].includes(state.status))
+        rejectArchive('本地副本同步状态已变化，请刷新后重试');
+      const previousMarker = previous?.value;
+      if (
+        previous &&
+        (!isPlainRecord(previousMarker) ||
+          previousMarker.conflictId !== conflictId ||
+          previousMarker.fileId !== fileId ||
+          previousMarker.remoteFileId !== remoteFileId ||
+          previousMarker.remoteId !== remoteId ||
+          previousMarker.fileType !== fileType)
+      )
+        rejectArchive('本地副本已存在不同的归档记录，请刷新后重试');
+      const archivedAt =
+        isPlainRecord(previousMarker) && typeof previousMarker.archivedAt === 'number'
+          ? previousMarker.archivedAt
+          : Date.now();
+      const marker: WorkspaceArchivedAliasMarker = {
+        conflictId,
+        fileId,
+        remoteFileId,
+        remoteId,
+        fileType,
+        archivedAt,
+      };
+      await Promise.all([
+        putRecord(meta, {
+          key: workspaceArchivedAliasKey(fileId),
+          value: marker,
+          updatedAt: archivedAt,
+        }),
+        putRecord(states, {
+          ...state,
+          status: 'recovery',
+          updatedAt: archivedAt,
+        } satisfies WorkspaceFileSyncState),
+      ]);
+      // Keep the conflict and its metadata mirror: old clients still consult this write guard.
+      await completed;
+    } catch (error) {
+      try {
+        transaction.abort();
+      } catch {
+        /* The transaction may already have aborted. */
+      }
+      await completed.catch(() => undefined);
+      throw error;
+    }
   }
 
   async putWorkspaceMeta(projectId: string, record: WorkspaceMetaRecord): Promise<void> {

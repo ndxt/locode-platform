@@ -8,6 +8,7 @@ import {
   readConflictRecord,
   readOutboxMetadata,
   readOutboxRecord,
+  workspaceArchivedAliasKey,
   type CopyNodeOptions,
   type CopyNodeResult,
   type CreateDirectoryOptions,
@@ -28,6 +29,7 @@ import {
   type VersionedFileContent,
   type VirtualFileSystemAdapter,
   type WorkspaceAtomicWriteOptions,
+  type WorkspaceArchivedAliasMarker,
   type WorkspaceChangeNotification,
   type WorkspaceConflictRecord,
   type WorkspaceFileSyncState,
@@ -1572,11 +1574,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       {
         canSend: async (record) => {
           const conflicts = await readConflictMetadata(this.syncPersistence, projectId);
-          return !conflicts.some(
-            (conflict) =>
-              conflict.id.startsWith('metadata-alias:') &&
-              record.aggregateIds.includes(conflict.fileId),
+          if (
+            conflicts.some(
+              (conflict) =>
+                conflict.id.startsWith('metadata-alias:') &&
+                record.aggregateIds.includes(conflict.fileId),
+            )
+          )
+            return false;
+          const archived = await Promise.all(
+            record.aggregateIds.map((fileId) => this.getArchivedMetadataAlias(projectId, fileId)),
           );
+          return archived.every((marker) => !marker);
         },
         onCommitted: async (record, response) => {
           await this.handleWorkspaceCommit(projectId, record, response);
@@ -2065,10 +2074,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const persistence = this.syncPersistence;
     await this.ensureWorkspaceSyncReady(projectId);
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
-    const [outboxSummary, conflicts] = await Promise.all([
+    const [outboxSummary, rawConflicts] = await Promise.all([
       outbox.getSummary(),
       readConflictMetadata(persistence, projectId),
     ]);
+    const conflicts = await this.decorateWorkspaceConflicts(projectId, rawConflicts);
     const summary = { ...outboxSummary, conflicts: conflicts.length };
     const bootstrapError = this.workspaceSyncBootstrapErrorByProject.get(projectId);
     return bootstrapError && !summary.lastError
@@ -2706,6 +2716,103 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       await this.syncPersistence.listWorkspaceConflicts(projectId),
     );
   }
+  private async getArchivedMetadataAlias(
+    projectId: string,
+    fileId: string,
+  ): Promise<WorkspaceArchivedAliasMarker | undefined> {
+    return this.syncPersistence.getWorkspaceMeta<WorkspaceArchivedAliasMarker>(
+      projectId,
+      workspaceArchivedAliasKey(fileId),
+    );
+  }
+  private async assertMetadataAliasWritable(projectId: string, fileId: string): Promise<void> {
+    if (await this.getArchivedMetadataAlias(projectId, fileId)) {
+      throw new Error('此旧文件标识已归档，请从文件树重新打开后台文件；当前修改尚未保存。');
+    }
+  }
+  private async assertMetadataAliasRemoteReadable(
+    projectId: string,
+    fileId: string,
+  ): Promise<void> {
+    const conflicts = await readConflictMetadata(this.syncPersistence, projectId);
+    if (
+      (await this.getArchivedMetadataAlias(projectId, fileId)) ||
+      conflicts.some(
+        (conflict) => conflict.fileId === fileId && conflict.id.startsWith('metadata-alias:'),
+      )
+    ) {
+      throw createLocalContentMissingError(fileId);
+    }
+  }
+  private async archiveEmptyMetadataAlias(
+    projectId: string,
+    conflict: WorkspaceConflictRecord,
+  ): Promise<void> {
+    await this.withFileWriteLock(projectId, conflict.fileId, async () => {
+      if (!this.syncPersistence.archiveEmptyMetadataAlias) {
+        throw new Error('当前缓存不支持安全清理旧文件提示，请刷新编辑器后重试。');
+      }
+      const snapshot = await this.workspaceSyncClient.getSnapshot();
+      if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
+      const manifest = normalizeSharedFileTreeManifest(
+        snapshot.fileTree,
+        this.options.applicationId,
+        this.options.getUserCode?.(),
+      );
+      const [localNode, link] = await Promise.all([
+        this.baseVfs.getNode(projectId, conflict.fileId),
+        this.loadDraftLink(projectId, conflict.fileId),
+      ]);
+      const canonical = manifest.nodes.find((node) => node.id === conflict.remoteFileId);
+      if (
+        snapshot.mode !== 'v2' ||
+        !localNode ||
+        localNode.type !== 'file' ||
+        !link ||
+        canonical?.type !== 'file' ||
+        canonical.id === conflict.fileId ||
+        canonical.fileType !== localNode.fileType ||
+        canonical.fileType !== link.fileType ||
+        canonical.remoteId !== link.remoteId ||
+        manifest.nodes.filter(
+          (node) =>
+            node.type === 'file' &&
+            node.fileType === canonical.fileType &&
+            node.remoteId === canonical.remoteId,
+        ).length !== 1 ||
+        hasSharedTombstone(manifest, { id: canonical.id, remoteId: canonical.remoteId }) ||
+        hasSharedTombstone(manifest, { id: conflict.fileId, remoteId: link.remoteId })
+      ) {
+        throw new Error('后台文件身份已变化或不再有效，请刷新目录后重试，旧副本未清理。');
+      }
+      // Refresh canonical metadata first; the raw alias guard is retained even after
+      // archival so an older browser tab cannot send a late save through its outbox.
+      await this.applyWorkspaceSyncSnapshot(projectId, snapshot);
+      const state = await this.syncPersistence.getFileSyncState(projectId, conflict.fileId);
+      const canonicalState = await this.syncPersistence.getFileSyncState(projectId, canonical.id);
+      await this.syncPersistence.archiveEmptyMetadataAlias(projectId, {
+        conflictId: conflict.id,
+        fileId: conflict.fileId,
+        remoteFileId: canonical.id,
+        remoteId: canonical.remoteId,
+        fileType: canonical.fileType,
+        ...(state ? { expectedLocalRevision: state.localRevision } : {}),
+        ...(canonicalState?.remoteNodeRevision
+          ? { expectedCanonicalNodeRevision: canonicalState.remoteNodeRevision }
+          : {}),
+      });
+      // The independent atomic marker remains authoritative if updating this legacy
+      // lookup fails or an old tab subsequently rewrites the draft link.
+      await this.saveDraftLink({
+        ...link,
+        visibility: 'recovery',
+        orphanReason: 'metadata_alias_archived',
+        updatedAt: new Date().toISOString(),
+      });
+      this.broadcastWorkspaceChange(projectId, 'local');
+      this.notifyWorkspace(projectId);
+    });
+  }
   async resolveConflict(
     projectId: string,
     conflictId: string,
@@ -2715,6 +2822,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const conflict = await readConflictRecord(this.syncPersistence, projectId, conflictId);
     if (!conflict) return;
     if (conflict.id.startsWith('metadata-alias:')) {
+      if (resolution === 'accept-remote') {
+        await this.archiveEmptyMetadataAlias(projectId, conflict);
+        return;
+      }
       throw new Error(
         '此文件是同一后台资源的本地副本，已保留全部修改。请先查看本地副本并手动合并；不能直接覆盖后台文件。',
       );
@@ -3360,6 +3471,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     },
   ): Promise<FileContent> {
     if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
+    await this.assertMetadataAliasRemoteReadable(projectId, fileId);
     await this.ensureWorkspaceSyncReady(projectId);
     if (this.workspaceSyncInitializedProjects.has(projectId) === false) {
       throw options.localError ?? new Error(`工作区未启用 V2 远端内容加载: ${fileId}`);
@@ -3461,18 +3573,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     try {
       return await this.baseVfs.readFile(projectId, fileId);
     } catch (localError) {
-      const conflicts = await readConflictMetadata(this.syncPersistence, projectId);
-      if (
-        conflicts.some(
-          (conflict) => conflict.fileId === fileId && conflict.id.startsWith('metadata-alias:'),
-        )
-      ) {
-        throw createLocalContentMissingError(fileId);
-      }
+      await this.assertMetadataAliasRemoteReadable(projectId, fileId);
       return await this.loadRemoteWorkspaceFile(projectId, fileId, { localError });
     }
   }
   async readRemoteFile(projectId: string, fileId: string): Promise<FileContent> {
+    await this.assertMetadataAliasRemoteReadable(projectId, fileId);
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (node?.type !== 'file' || !isSharedFileType(node.fileType)) {
       throw new Error(`文件不支持远端快照读取: ${fileId}`);
@@ -3498,6 +3604,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     return loaded.content;
   }
   async acceptRemoteFile(projectId: string, fileId: string): Promise<FileContent> {
+    await this.assertMetadataAliasRemoteReadable(projectId, fileId);
     await this.ensureWorkspaceSyncReady(projectId);
     if (this.workspaceSyncInitializedProjects.has(projectId)) {
       return await this.loadRemoteWorkspaceFile(projectId, fileId, { force: true });
@@ -3541,6 +3648,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       try {
         return await this.baseVfs.readFileVersioned(projectId, fileId);
       } catch (localError) {
+        await this.assertMetadataAliasRemoteReadable(projectId, fileId);
         await this.loadRemoteWorkspaceFile(projectId, fileId, { localError });
         return await this.baseVfs.readFileVersioned(projectId, fileId);
       }
@@ -3559,6 +3667,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     options?: WorkspaceAtomicWriteOptions,
   ): Promise<VersionedFileContent> {
     return await this.withFileWriteLock(projectId, fileId, async () => {
+      await this.assertMetadataAliasWritable(projectId, fileId);
       const before = await this.readFileVersioned(projectId, fileId);
       if (
         options?.expectedLocalRevision !== undefined &&
@@ -3594,6 +3703,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
     if (!this.workspaceSyncInitializedProjects.has(projectId))
       await this.ensureWorkspaceSyncReady(projectId);
+    await this.assertMetadataAliasWritable(projectId, fileId);
     const shouldTrackLocalRevision =
       node?.type === 'file' &&
       !isLocalOnlyNode(node) &&
@@ -4014,6 +4124,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
   }
   async rename(projectId: string, nodeId: string, newName: string): Promise<FSNodeMetadata> {
+    await this.assertMetadataAliasWritable(projectId, nodeId);
     if (!this.workspaceSyncInitializedProjects.has(projectId))
       await this.ensureWorkspaceSyncReady(projectId);
     const renamedNode = await this.baseVfs.rename(projectId, nodeId, newName, { trackSync: true });
@@ -4077,6 +4188,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     newParentId: string | null,
     afterNodeId?: string | null,
   ): Promise<FSNodeMetadata> {
+    await this.assertMetadataAliasWritable(projectId, nodeId);
     if (!this.workspaceSyncInitializedProjects.has(projectId))
       await this.ensureWorkspaceSyncReady(projectId);
     const node = await this.baseVfs.move(projectId, nodeId, newParentId, afterNodeId, {
@@ -4132,6 +4244,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     targetParentId: string | null,
     options?: CopyNodeOptions,
   ): Promise<CopyNodeResult> {
+    await this.assertMetadataAliasWritable(projectId, nodeId);
     if (!this.baseVfs.copy) {
       throw new Error('VFS copy is not supported');
     }
@@ -4685,11 +4798,70 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (conflicts.length === 0) return conflicts;
     const snapshot = await this.syncPersistence.getWorkspaceSnapshot(projectId);
     const nodeById = new Map(snapshot.nodes.map((node) => [node.id, node]));
-    return conflicts.map((conflict) => {
+    const outbox = await readOutboxMetadata(this.syncPersistence, projectId);
+    const archivedByFileId = new Map(
+      await Promise.all(
+        conflicts
+          .filter((item) => item.id.startsWith('metadata-alias:'))
+          .map(
+            async (item) =>
+              [item.fileId, await this.getArchivedMetadataAlias(projectId, item.fileId)] as const,
+          ),
+      ),
+    );
+    const archivedGuards = new Map(
+      await Promise.all(
+        conflicts
+          .filter(
+            (item) =>
+              archivedByFileId.has(item.fileId) &&
+              archivedByFileId.get(item.fileId) &&
+              nodeById.get(item.fileId)?.contentCached === false,
+          )
+          .map(
+            async (item) =>
+              [
+                item.id,
+                await readConflictRecord(this.syncPersistence, projectId, item.id),
+              ] as const,
+          ),
+      ),
+    );
+    return conflicts.flatMap((conflict): WorkspaceConflictRecord[] => {
       const node = nodeById.get(conflict.fileId);
-      return node?.type === 'file' && node.contentCached === false
-        ? { ...conflict, localContentMissing: true }
-        : conflict;
+      const localContentMissing = node?.type === 'file' && node.contentCached === false;
+      const isAlias = conflict.id.startsWith('metadata-alias:');
+      const archived = archivedByFileId.get(conflict.fileId);
+      const archivedGuard = archivedGuards.get(conflict.id);
+      // Keep the raw guard for old browser versions. Only suppress an acknowledged,
+      // still-empty copy; a late save from an old tab must become visible again.
+      if (
+        isAlias &&
+        archived?.conflictId === conflict.id &&
+        localContentMissing &&
+        archivedGuard &&
+        archivedGuard.local === undefined &&
+        !outbox.some(
+          (record) =>
+            record.aggregateIds.includes(conflict.fileId) ||
+            Object.prototype.hasOwnProperty.call(record.localRevisions, conflict.fileId),
+        ) &&
+        !conflicts.some(
+          (other) =>
+            other.id !== conflict.id &&
+            (other.fileId === conflict.fileId || other.remoteFileId === conflict.fileId),
+        )
+      )
+        return [];
+      return [
+        {
+          ...conflict,
+          ...(localContentMissing ? { localContentMissing: true } : {}),
+          ...(isAlias && localContentMissing
+            ? { reason: `“${node.name}”的旧本地记录没有正文，可核对后台文件后清理提示` }
+            : {}),
+        },
+      ];
     });
   }
   private async quarantineManifestExternalLocalFiles(
@@ -4716,6 +4888,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       if (node.type !== 'file' || !isSharedFileType(node.fileType)) continue;
       const link = linkByFileId.get(node.id);
       if (!link) continue;
+      if (await this.getArchivedMetadataAlias(projectId, node.id)) {
+        if (link.visibility !== 'recovery' || link.orphanReason !== 'metadata_alias_archived') {
+          changedLinks.push({
+            ...link,
+            visibility: 'recovery',
+            orphanReason: 'metadata_alias_archived',
+          });
+        }
+        continue;
+      }
       // Other recovery reasons are deliberately not part of directory reconciliation.
       if (link.visibility === 'recovery' && link.orphanReason !== 'manifest_external') continue;
       const tombstoned = hasSharedTombstone(manifest, {
@@ -4762,14 +4944,21 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           localRevision: state?.localRevision ?? 0,
           updatedAt: Date.now(),
         });
+        const aliasConflictId = `metadata-alias:${canonical.id}:${node.id}`;
+        const previousConflict = await readConflictRecord(
+          this.syncPersistence,
+          projectId,
+          aliasConflictId,
+        );
         await this.syncPersistence.putWorkspaceConflict(projectId, {
-          id: `metadata-alias:${canonical.id}:${node.id}`,
+          ...previousConflict,
+          id: aliasConflictId,
           projectId,
           fileId: node.id,
           remoteFileId: canonical.id,
           operationId: `reconciliation:${canonical.id}`,
           reason: `“${node.name}”存在同一后台资源的本地副本，修改和同步任务已保留；请查看本地副本后手动合并`,
-          createdAt: Date.now(),
+          createdAt: previousConflict?.createdAt ?? Date.now(),
         });
         changedLinks.push({
           ...link,
@@ -5030,6 +5219,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
   /** Validate saved page content and parse React sources without executing user code. */
   async validateResourcePublication(projectId: string, fileId: string): Promise<void> {
+    await this.assertMetadataAliasWritable(projectId, fileId);
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (
       !node ||
@@ -5107,6 +5297,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
 
   /** Read-only ownership lookup; publication saves source modules through the normal tab lifecycle. */
   async getResourcePublicationFileIds(projectId: string, fileId: string): Promise<string[]> {
+    await this.assertMetadataAliasWritable(projectId, fileId);
     const node = await this.baseVfs.getNode(projectId, fileId);
     if (
       !node ||
@@ -5450,6 +5641,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     localRevisions: Record<string, number>,
   ): Promise<void> {
     if (operations.length === 0) return;
+    await Promise.all(
+      [...new Set([...Object.keys(localRevisions), ...operations.map((item) => item.nodeId)])].map(
+        (fileId) => this.assertMetadataAliasWritable(projectId, fileId),
+      ),
+    );
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
     const clientId = await this.getWorkspaceSyncClientId(projectId);
     const aggregateIds = [...new Set(Object.keys(localRevisions))];

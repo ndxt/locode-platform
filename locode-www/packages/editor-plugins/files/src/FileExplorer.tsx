@@ -978,18 +978,43 @@ function SharedFileTreeSyncDropdown({
                   ? `；${t('sync.localContentMissing', '本地内容已丢失，无法保留本地版本；请接受远端恢复')}`
                   : ''}
               </div>
+              {conflict.id.startsWith('metadata-alias:') && conflict.localContentMissing ? (
+                <div style={{ marginTop: 3, fontSize: 11, color: 'var(--color-text-secondary)' }}>
+                  {t(
+                    'reconciliation.emptyLocalCopy',
+                    '本地旧副本已无正文。清理会核对后台文件并移除提示，不修改正文。',
+                  )}
+                </div>
+              ) : null}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
                 {conflict.id.startsWith('metadata-alias:') ? (
-                  <button
-                    type="button"
-                    disabled={!onViewLocalConflict || conflict.localContentMissing}
-                    onClick={() => {
-                      onViewLocalConflict?.(conflict.id);
-                      onClose();
-                    }}
-                  >
-                    {t('reconciliation.localCopy', '查看本地副本')}
-                  </button>
+                  conflict.localContentMissing ? (
+                    <button
+                      type="button"
+                      disabled={!onResolveWorkspaceConflict || Boolean(syncActionId)}
+                      title={t('reconciliation.clearEmptyLocalCopy', '清理空副本提示')}
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                      onClick={() =>
+                        void runSyncAction(`empty-alias:${conflict.id}`, () =>
+                          onResolveWorkspaceConflict!(conflict.id, 'accept-remote'),
+                        )
+                      }
+                    >
+                      <Check size={13} aria-hidden="true" />
+                      <span>{t('reconciliation.clearEmptyLocalCopy', '清理空副本提示')}</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!onViewLocalConflict || conflict.localContentMissing}
+                      onClick={() => {
+                        onViewLocalConflict?.(conflict.id);
+                        onClose();
+                      }}
+                    >
+                      {t('reconciliation.localCopy', '查看本地副本')}
+                    </button>
+                  )
                 ) : (
                   <>
                     <button
