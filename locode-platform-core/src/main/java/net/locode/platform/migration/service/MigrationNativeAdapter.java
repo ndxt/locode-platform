@@ -366,7 +366,7 @@ public class MigrationNativeAdapter {
         require(identity != null);
         JSONObject existing = read(type).get(identity); boolean create = existing == null;
         if (existing != null) { require(!existing.getBooleanValue("_protected") && !existing.getBooleanValue("_builtin")); }
-        JSONObject row = existing == null ? new JSONObject() : JSONObject.from(existing); row.putAll(patch); require(keyProblem(type, identity, row) == null); row.remove("_builtin"); row.remove("_protected");
+        JSONObject row = existing == null ? new JSONObject() : new JSONObject(existing); row.putAll(patch); require(keyProblem(type, identity, row) == null); row.remove("_builtin"); row.remove("_protected");
         row.put("topUnit", MigrationPolicy.TENANT); row.put("applicationId", MigrationPolicy.APPLICATION); row.put("creator", actor); row.put("lastUpdator", actor); row.put("createTime", new Date()); row.put("lastUpdateTime", new Date());
         String model; Class<?> entity; List<String> changed = new ArrayList<>(patch.keySet());
         switch (type) {
@@ -418,7 +418,7 @@ public class MigrationNativeAdapter {
         }
         platformSql.write(model, entity, row, create, changed);
         if (type == MigrationObjectType.USER && create) {
-            JSONObject relation = JSONObject.from(initial); relation.put("userCode", identity);
+            JSONObject relation = new JSONObject(initial); relation.put("userCode", identity);
             applySql(MigrationObjectType.USER_UNIT, com.centit.support.algorithm.UuidOpt.getUuidAsString22(), relation, actor, null, true);
         }
         if (type == MigrationObjectType.DICTIONARY || type == MigrationObjectType.POSITION) { refresh("DataDictionary", JSON.parseArray(identity).getString(0), null); }

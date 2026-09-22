@@ -254,3 +254,29 @@ export function treeRows(rows: Row[], mode = "source") {
   });
   return roots;
 }
+
+/** Suggest a pair for explicit confirmation; never persist or merge merely by name. */
+export function suggestUnitRoots(overview: Row, requestedSource?: string) {
+  const units: Row[] = overview.sourceUnits?.rows || [];
+  const codes = new Set(units.map((u) => u.unitcode));
+  const roots = units.filter(
+    (u) =>
+      !u.parentunit || u.parentunit === u.unitcode || !codes.has(u.parentunit),
+  );
+  const saved = overview.configuration?.data?.roots || {};
+  const source =
+    requestedSource ||
+    (roots.length === 1
+      ? roots[0].unitcode
+      : Object.keys(saved).length === 1
+        ? Object.keys(saved)[0]
+        : undefined);
+  const original = units.find((u) => u.unitcode === source);
+  const matches = Object.entries(overview.targetUnits || {}).filter(
+    ([, u]: [string, any]) => original && u.unitName === original.unitname,
+  );
+  return {
+    source,
+    target: saved[source] || (matches.length === 1 ? matches[0][0] : undefined),
+  };
+}

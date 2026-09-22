@@ -63,7 +63,7 @@ public class MigrationRunControl {
         body.put("controlVersion", version + 1); return body;
     }
     private boolean cas(String runId, JSONObject body, long version) {
-        JSONObject stored = JSONObject.from(body); stored.remove("controlVersion");
+        JSONObject stored = new JSONObject(body); stored.remove("controlVersion");
         String state = body.getBooleanValue("finished") ? "STOP".equals(body.getString("desired")) ? "CANCELLED" : "SUCCESS" : "RUNNING";
         return jdbc.update("update F_DDE_JOB_RUN set PROGRESS_JSON=?,PROGRESS_VERSION=PROGRESS_VERSION+1,LAST_UPDATE_TIME=?,JOB_STATE=? where RUN_ID=? and TOP_UNIT=? and APPLICATION_ID=? and PROGRESS_VERSION=?",
                 stored.toJSONString(), new Date(), state, id(runId), MigrationPolicy.TENANT, MigrationPolicy.APPLICATION, version) == 1;

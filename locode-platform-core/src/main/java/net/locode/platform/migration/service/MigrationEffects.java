@@ -43,7 +43,7 @@ public final class MigrationEffects {
             JSONObject d = row.getJSONObject("data"), extra = object(d, "extra"), source = object(d, "source"), target = object(d, "target");
             String type = d.getString("objectType"), sourceKey = d.getString("sourceKey"), targetKey = d.getString("targetKey");
             String action = action(row, inactive); d.put("action", action);
-            JSONObject expected = d.get("target") == null ? new JSONObject() : JSONObject.from(target);
+            JSONObject expected = d.get("target") == null ? new JSONObject() : copy(target);
             if (Set.of("CREATE", "UPDATE").contains(action) || d.getBooleanValue("createdWithUser") && !"SKIP".equals(action)) { expected.putAll(object(d, "patch")); }
             d.put("expectedAfter", expected.isEmpty() && d.get("target") == null && !"CREATE".equals(action) ? null : expected);
             d.put("label", name(source.isEmpty() ? target : source, sourceKey == null ? targetKey : sourceKey));
@@ -102,8 +102,11 @@ public final class MigrationEffects {
         }
         return rows;
     }
+    private static JSONObject copy(JSONObject value) {
+        return JSON.parseObject(JSON.toJSONString(value, com.alibaba.fastjson2.JSONWriter.Feature.WriteMapNullValue));
+    }
     public static JSONObject display(JSONObject values, Map<String, String> names) {
-        JSONObject result = JSONObject.from(values); result.keySet().removeIf(k -> k.startsWith("_"));
+        JSONObject result = copy(values); result.keySet().removeIf(k -> k.startsWith("_"));
         for (String[] field : List.of(new String[]{"parentUnit", "UNIT"}, new String[]{"unitCode", "UNIT"}, new String[]{"userCode", "USER"}, new String[]{"roleCode", "ROLE"})) {
             if (result.getString(field[0]) != null) { result.put(field[0], names.getOrDefault(field[1] + ":" + result.getString(field[0]), result.getString(field[0]))); }
         }

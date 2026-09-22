@@ -44,6 +44,7 @@ class MigrationScopeEffectsTest {
         preserve.getJSONObject("data").put("target",JSONObject.of("dataValue","target edit"));
         JSONObject conflict=row("conflict",MigrationNativeAdapter.key("C","d"),"CONFLICT");
         var rows=MigrationEffects.decorate(List.of(add,update,preserve,conflict),false);
+        assertEquals("old", update.getJSONObject("data").getJSONObject("target").getString("dataValue"), "expected patches must not alter the actual target snapshot");
         assertEquals("keep",update.getJSONObject("data").getJSONObject("expectedAfter").getString("extra"));
         assertEquals("target edit",preserve.getJSONObject("data").getJSONObject("expectedAfter").getString("dataValue"));
         assertNull(conflict.getJSONObject("data").get("expectedAfter"));
@@ -62,6 +63,34 @@ class MigrationScopeEffectsTest {
         assertTrue(relation.getJSONObject("data").getBooleanValue("createdWithUser"));
         assertEquals(1, MigrationEffects.summary(List.of(relation), false).getIntValue("expectedTarget"));
         assertEquals(0, MigrationEffects.summary(List.of(relation), false).getJSONObject("actions").getIntValue("CREATE"));
+    }
+
+    @Test void displayNamesNeverReplaceExecutionCodesOrNativeProtectionFlags() {
+        JSONObject root = row("root", "old-root", "EQUAL");
+        root.getJSONObject("data").putAll(JSONObject.of("objectType", "UNIT", "targetKey", "root", "source", JSONObject.of("unitName", "厅机关"), "target", JSONObject.of("unitName", "目标厅机关")));
+        JSONObject child = row("child", "old-child", "UPDATE");
+        JSONObject source = JSONObject.of("unitName", "新处室", "parentUnit", "root", "unitType", "A");
+        JSONObject target = JSONObject.of("unitName", "原处室", "parentUnit", "root", "unitType", "A", "_protected", true);
+        child.getJSONObject("data").putAll(JSONObject.of("objectType", "UNIT", "targetKey", "child", "source", source, "target", target, "patch", JSONObject.of("unitName", "新处室")));
+        JSONObject relation = row("relation", "old-relation", "NEW");
+        relation.getJSONObject("data").putAll(JSONObject.of("objectType", "USER_UNIT", "source", JSONObject.of("userCode", "target-user", "unitCode", "root"), "patch", JSONObject.of("userCode", "target-user", "unitCode", "root"), "extra", JSONObject.of("usercode", "old-user", "unitcode", "old-root")));
+        JSONObject user = row("user", "old-user", "EQUAL");
+        user.getJSONObject("data").putAll(JSONObject.of("objectType", "USER", "targetKey", "target-user", "source", JSONObject.of("userName", "测试人员"), "target", JSONObject.of("userName", "测试人员")));
+        List<JSONObject> rows = List.of(root, child, user, relation);
+        for (int i = 0; i < 2; i++) {
+            MigrationEffects.decorate(rows, false);
+            assertEquals("root", source.getString("parentUnit"));
+            assertEquals("root", target.getString("parentUnit"));
+            assertEquals("原处室", target.getString("unitName"));
+            assertTrue(target.getBooleanValue("_protected"));
+            assertEquals("root", child.getJSONObject("data").getJSONObject("expectedAfter").getString("parentUnit"));
+            assertEquals("目标厅机关", child.getJSONObject("data").getJSONObject("sourceDisplay").getString("parentUnit"));
+            assertEquals("target-user", relation.getJSONObject("data").getJSONObject("source").getString("userCode"));
+            assertEquals("root", relation.getJSONObject("data").getJSONObject("expectedAfter").getString("unitCode"));
+            assertEquals("测试人员", relation.getJSONObject("data").getJSONObject("sourceDisplay").getString("userCode"));
+            assertFalse(user.getJSONObject("data").getJSONObject("source").containsKey("initialRelations"));
+            assertFalse(user.getJSONObject("data").getJSONObject("target").containsKey("initialRelations"));
+        }
     }
 
 }

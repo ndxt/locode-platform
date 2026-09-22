@@ -96,6 +96,33 @@ class MigrationManagerTest {
     }
     private JSONObject request(JSONObject comparison) { return JSONObject.of("comparisonId", comparison.getString("id"), "comparisonVersion", comparison.getLongValue("version"), "idempotencyKey", UUID.randomUUID().toString(), "objectType", "ROLE"); }
     private JSONObject sync(JSONObject request) throws Exception { return await(MigrationStoreDao.Kind.RUN, execute("synchronize", request).getString("runId")); }
+    @Test void explicitRootBindingPreservesNativeAttributesAndUnblocksChildren() throws Exception {
+        extraSource.put(LegacyMigrationReader.Table.UNIT, List.of(
+                JSONObject.of("unitcode", "old-root", "parentunit", "0", "unitname", "旧厅机关", "unitshortname", "旧简称", "depno", "1", "isvalid", "T"),
+                JSONObject.of("unitcode", "child", "parentunit", "old-root", "unitname", "下级机构", "isvalid", "T")));
+        JSONObject before = compare();
+        Assertions.assertEquals("CONFLICT", store.list(MigrationStoreDao.Kind.COMPARISON_ITEM, before.getString("id")).stream()
+                .filter(r -> "old-root".equals(r.getJSONObject("data").getString("sourceKey"))).findFirst().orElseThrow().getString("state"));
+        JSONObject config = store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
+        String mapId = MigrationProjection.mappingKey(MigrationObjectType.UNIT, "old-root");
+        new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())).executeWithoutResult(status -> {
+            JSONObject mapping = store.read(MigrationStoreDao.Kind.MAPPING, mapId);
+            JSONObject data = mapping.getJSONObject("data"); data.put("sourceBaseline", JSONObject.of("unitName", "上次源名")); data.put("targetBaseline", JSONObject.of("unitName", "厅机关"));
+            store.update(MigrationStoreDao.Kind.MAPPING, mapping, "SYNCED", data);
+        });
+        execute("configure", JSONObject.of("roots", JSONObject.of("old-root", "root"), "version", config.get("version"), "preserveRootAttributes", true));
+        Assertions.assertEquals("上次源名", store.read(MigrationStoreDao.Kind.MAPPING, mapId).getJSONObject("data").getJSONObject("sourceBaseline").getString("unitName"));
+        JSONObject comparison = compare();
+        List<JSONObject> units = store.list(MigrationStoreDao.Kind.COMPARISON_ITEM, comparison.getString("id")).stream()
+                .filter(r -> "UNIT".equals(r.getJSONObject("data").getString("objectType"))).toList();
+        JSONObject root = units.stream().filter(r -> "old-root".equals(r.getJSONObject("data").getString("sourceKey"))).findFirst().orElseThrow();
+        Assertions.assertEquals("TARGET_PRESERVED", root.getString("state"));
+        Assertions.assertTrue(root.getJSONObject("data").getJSONObject("patch").isEmpty());
+        JSONObject child = units.stream().filter(r -> "child".equals(r.getJSONObject("data").getString("sourceKey"))).findFirst().orElseThrow();
+        Assertions.assertEquals("NEW", child.getString("state")); Assertions.assertEquals("root", child.getJSONObject("data").getJSONObject("source").getString("parentUnit"));
+        JSONObject preview = execute("preview", JSONObject.of("comparisonId", comparison.get("id"), "comparisonVersion", comparison.get("version"), "scope", JSONObject.of("kind", "STAGE", "stageId", 2)));
+        Assertions.assertEquals(2, preview.getIntValue("executable")); Assertions.assertEquals(0, writes.get());
+    }
     @Test void firstSyncThenRepeatIsZeroNativeWrites() throws Exception {
         JSONObject request = request(compare()); JSONObject first = sync(request);
         Assertions.assertEquals("COMPLETED", first.getString("state")); Assertions.assertEquals(1, writes.get(), () -> store.list(MigrationStoreDao.Kind.RUN, null).toString() + store.list(MigrationStoreDao.Kind.RUN_ITEM, null).toString());

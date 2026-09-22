@@ -21,6 +21,9 @@ export default function ObjectWorkspace({
   showProgress,
   api,
   preview,
+  previewBusy,
+  rootConfiguration,
+  configureRoot,
   showDetail,
   showRules,
   refreshKey,
@@ -84,6 +87,14 @@ export default function ObjectWorkspace({
   const [reloadKey, setReloadKey] = React.useState(0);
   const epoch = React.useRef(0);
   const ready = comparison?.state === "READY";
+  const rootLinks: Row = rootConfiguration?.configuration?.data?.roots || {};
+  const rootsConfigured = Object.keys(rootLinks).length > 0;
+  const rootNames = Object.entries(rootLinks)
+    .map(
+      ([old, target]) =>
+        `${(rootConfiguration?.sourceUnits?.rows || []).find((u: Row) => u.unitcode === old)?.unitname || old} → ${rootConfiguration?.targetUnits?.[String(target)]?.unitName || target}`,
+    )
+    .join("；");
   const scope = Object.keys(filter).length
     ? { kind: "FILTER", stageId: stage, filter }
     : { kind: "STAGE", stageId: stage };
@@ -428,6 +439,24 @@ export default function ObjectWorkspace({
             {mode !== "source" &&
               d.source?.parentUnit !== value?.parentUnit &&
               d.action === "UPDATE" && <Text type="warning">父级变化</Text>}
+            {mode === "source" &&
+              !(workspace?.units || []).some(
+                (u: Row) =>
+                  u.data.sourceKey === d.sourceParentKey &&
+                  u.data.sourceKey !== d.sourceKey,
+              ) && (
+                <Button
+                  size="small"
+                  type="link"
+                  disabled={running}
+                  onClick={(e: any) => {
+                    e.stopPropagation();
+                    configureRoot(d.sourceKey);
+                  }}
+                >
+                  关联目标机构
+                </Button>
+              )}
             <Button
               size="small"
               type="link"
@@ -743,16 +772,35 @@ export default function ObjectWorkspace({
                 {stage === 2 ? (
                   <>
                     <Alert
+                      type={rootsConfigured ? "success" : "warning"}
+                      showIcon
+                      title={
+                        rootsConfigured
+                          ? `已关联根机构：${rootNames}`
+                          : "尚未关联根机构，机构暂不能迁移"
+                      }
+                      description="先确认旧根机构对应的目标机构，再迁入下级机构。保存关联后自动重新预检。"
+                      action={
+                        <Button
+                          disabled={running}
+                          onClick={() => configureRoot()}
+                        >
+                          {rootsConfigured ? "查看 / 调整关联" : "关联根机构"}
+                        </Button>
+                      }
+                      style={{ marginBottom: 12 }}
+                    />
+                    <Alert
                       type="info"
                       showIcon
-                      title="点击来源机构选择整个分支；勾选节点用于少量试迁，必要前置会自动加入确认范围。"
+                      title="勾选上级会联动全部下级，可取消部分节点；点击名称仅切换分支范围。必要前置会自动加入迁移预览。"
                     />
                     <Grid gutter={16} style={{ marginTop: 14 }}>
                       <Col span={12}>
                         <Text strong>旧系统机构树</Text>
                         <Tree
+                          key={`source:${comparison.id}:${workspace?.units?.length || 0}`}
                           checkable
-                          checkStrictly
                           selectable
                           checkedKeys={selected}
                           onCheck={(keys: any) =>
@@ -778,6 +826,8 @@ export default function ObjectWorkspace({
                           onChange={setTargetMode}
                         />
                         <Tree
+                          key={`target:${comparison.id}:${targetMode}:${workspace?.units?.length || 0}`}
+                          selectable={false}
                           treeData={nodesFor(targetMode)}
                           defaultExpandAll
                         />
@@ -874,14 +924,21 @@ export default function ObjectWorkspace({
                 <Text strong>当前范围：{rangeName}</Text>
                 <div>
                   <Text type="secondary" style={{ fontSize: 12 }}>
+                    {stage === 2 && !rootsConfigured ? "请先关联根机构 · " : ""}
                     已选 {selected.length} 条 · 确认页会列出自动加入的前置对象
                   </Text>
                 </div>
               </div>
               <Space wrap>
+                {stage === 2 && !rootsConfigured && (
+                  <Button onClick={() => configureRoot()}>关联根机构</Button>
+                )}
                 <Button
+                  loading={previewBusy}
                   icon={<CheckSquare size={15} />}
-                  disabled={!selected.length || running || loading}
+                  disabled={
+                    !selected.length || running || loading || previewBusy
+                  }
                   onClick={() =>
                     preview(
                       { kind: "ITEMS", itemIds: selected },
@@ -896,6 +953,7 @@ export default function ObjectWorkspace({
                     !Object.keys(filter).length ||
                     running ||
                     loading ||
+                    previewBusy ||
                     !rows.length
                   }
                   onClick={() => preview(scope, rangeName)}
@@ -910,7 +968,13 @@ export default function ObjectWorkspace({
                 <Button
                   type="primary"
                   icon={<Play size={15} />}
-                  disabled={running || loading || !workspace?.summary?.source}
+                  loading={previewBusy}
+                  disabled={
+                    running ||
+                    loading ||
+                    previewBusy ||
+                    !workspace?.summary?.source
+                  }
                   onClick={() =>
                     preview(
                       { kind: "STAGE", stageId: stage },

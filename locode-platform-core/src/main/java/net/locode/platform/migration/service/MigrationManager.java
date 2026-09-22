@@ -119,7 +119,7 @@ public class MigrationManager {
     }
 
     private static JSONObject withoutActiveRun(JSONObject config) {
-        JSONObject result = JSONObject.from(config); result.remove("activeRun"); return result;
+        JSONObject result = snapshotCopy(config); result.remove("activeRun"); return result;
     }
 
     private JSONObject detail(String itemId) {
@@ -169,10 +169,25 @@ public class MigrationManager {
             for (String root : roots.keySet()) {
                 String id = MigrationProjection.mappingKey(MigrationObjectType.UNIT, root);
                 JSONObject mapping = store.read(MigrationStoreDao.Kind.MAPPING, id);
-                JSONObject binding = JSONObject.of("objectType", "UNIT", "sourceKey", root, "targetKey", roots.getString(root), "operator", actor);
+                boolean changedTarget = mapping != null && !Objects.equals(mapping.getJSONObject("data").getString("targetKey"), roots.getString(root));
+                JSONObject binding = mapping == null || changedTarget
+                        ? JSONObject.of("objectType", "UNIT", "sourceKey", root, "targetKey", roots.getString(root), "operator", actor)
+                        : snapshotCopy(mapping.getJSONObject("data"));
+                if (request.getBooleanValue("preserveRootAttributes")) {
+                    // Explicit anchor binding must not overwrite the native tenant/root profile.
+                    JSONObject policy = binding.getJSONObject("fieldPolicy");
+                    if (policy == null) { policy = new JSONObject(); }
+                    JSONObject decisions = binding.getJSONObject("fields");
+                    if (decisions == null) { decisions = new JSONObject(); }
+                    for (String field : List.of("parentUnit", "unitName", "unitShortName", "unitDesc", "unitType", "unitOrder", "unitStatus", "depNo")) {
+                        policy.put(field, "TARGET"); decisions.put(field, "TARGET");
+                    }
+                    binding.put("fieldPolicy", policy); binding.put("fields", decisions);
+                    binding.put("rootAttributesPreserved", true); binding.put("operator", actor);
+                }
                 if (mapping == null) { store.insert(MigrationStoreDao.Kind.MAPPING, id, null, id, "BOUND", binding); }
-                else if (!Objects.equals(mapping.getJSONObject("data").getString("targetKey"), roots.getString(root))) {
-                    store.update(MigrationStoreDao.Kind.MAPPING, mapping, "BOUND", binding);
+                else if (changedTarget || !MigrationDiff.same(mapping.getJSONObject("data"), binding)) {
+                    store.update(MigrationStoreDao.Kind.MAPPING, mapping, changedTarget ? "BOUND" : mapping.getString("state"), binding);
                 }
             }
             return store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
@@ -208,7 +223,7 @@ public class MigrationManager {
                 }
                 JSONObject batch = requiredRecord(MigrationStoreDao.Kind.COMPARISON, comparisonId);
                 JSONObject data = batch.getJSONObject("data"); data.put("counts", counts); data.put("completedAt", new Date()); data.put("scriptDigest", scriptDigest);
-                data.put("schemaVersion", 5); data.put("configurationFingerprint", MigrationFingerprint.of(config));
+                data.put("schemaVersion", 6); data.put("configurationFingerprint", MigrationFingerprint.of(config));
                 store.update(MigrationStoreDao.Kind.COMPARISON, batch, "READY", data);
                 return null;
             });
@@ -551,7 +566,7 @@ public class MigrationManager {
     private JSONObject preview(JSONObject request) {
         JSONObject comparison = requiredRecord(MigrationStoreDao.Kind.COMPARISON, required(request, "comparisonId"));
         requireVersion(comparison, request, "comparisonVersion");
-        if (!"READY".equals(comparison.getString("state")) || comparison.getJSONObject("data").getIntValue("schemaVersion") < 5) { throw MigrationPolicy.error("stale"); }
+        if (!"READY".equals(comparison.getString("state")) || comparison.getJSONObject("data").getIntValue("schemaVersion") < 6) { throw MigrationPolicy.error("stale"); }
         if (!Objects.equals(comparison.getJSONObject("data").getString("scriptDigest"), source.scriptDigest())) { throw MigrationPolicy.error("script_changed"); }
         JSONObject configRow = store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
         JSONObject config = configRow == null ? JSONObject.of("roots", new JSONObject()) : withoutActiveRun(configRow.getJSONObject("data"));
@@ -916,8 +931,8 @@ public class MigrationManager {
         JSONObject after = target.read(type).get(targetKey);
         mapData.remove("planned"); mapData.put("runId", runId);
         mapData.put("objectType", type.name()); mapData.put("sourceKey", old.getString("sourceKey")); mapData.put("targetKey", targetKey);
-        JSONObject nextSourceBaseline = JSONObject.from(fresh.getJSONObject("source"));
-        JSONObject nextTargetBaseline = after == null ? new JSONObject() : JSONObject.from(after);
+        JSONObject nextSourceBaseline = snapshotCopy(fresh.getJSONObject("source"));
+        JSONObject nextTargetBaseline = after == null ? new JSONObject() : snapshotCopy(after);
         JSONObject fieldDiffs = fresh.getJSONObject("fields");
         if (fieldDiffs != null) {
             for (String field : fieldDiffs.keySet()) {
@@ -953,7 +968,7 @@ public class MigrationManager {
         outcome.put("after", after); outcome.put("targetKey", targetKey);
         outcome.put("action", switch(fresh.getString("status")) { case "NEW" -> "CREATE"; case "UPDATE" -> "UPDATE"; case "TARGET_PRESERVED" -> "PRESERVE"; default -> "UNCHANGED"; });
         if (after == null) { throw MigrationPolicy.error("target_changed"); }
-        JSONObject afterDisplay = JSONObject.from(after); afterDisplay.keySet().removeIf(k -> k.startsWith("_"));
+        JSONObject afterDisplay = snapshotCopy(after); afterDisplay.keySet().removeIf(k -> k.startsWith("_"));
         for (String field : List.of("parentUnit", "unitCode", "userCode", "roleCode", "userStation", "userRank", "unitType")) {
             if (old.getJSONObject("expectedAfter") != null && old.getJSONObject("expectedDisplay") != null && MigrationDiff.same(after.get(field), old.getJSONObject("expectedAfter").get(field)) && after.containsKey(field)) {
                 afterDisplay.put(field, old.getJSONObject("expectedDisplay").get(field));

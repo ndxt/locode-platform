@@ -12,6 +12,7 @@ import {
   text,
   valuesEqual,
   ValueLines,
+  suggestUnitRoots,
 } from "./基础数据迁移工作台.modules/shared";
 import ObjectWorkspace from "./基础数据迁移工作台.modules/object-workspace";
 import TaskProgress, {
@@ -71,6 +72,8 @@ export default function MigrationWorkbench({
   const [initialRole, setInitialRole] = useState<string>(),
     [resultFacets, setResultFacets] = useState<Row[]>([]);
   const [setup, setSetup] = useState(false),
+    [setupError, setSetupError] = useState(""),
+    [preserveRoot, setPreserveRoot] = useState(true),
     [sourceRoot, setSourceRoot] = useState<string>(),
     [targetRoot, setTargetRoot] = useState<string>(),
     [initialRule, setInitialRule] = useState(false);
@@ -221,52 +224,110 @@ export default function MigrationWorkbench({
       await refresh();
     });
   }
+  function openSetup(source?: string) {
+    const suggested = suggestUnitRoots(overview, source);
+    setSourceRoot(suggested.source);
+    setTargetRoot(suggested.target);
+    setSetupError("");
+    setPreserveRoot(true);
+    setSetup(true);
+  }
   async function saveSetup() {
+    setSetupError("");
     await action("保存配置", async () => {
-      const roots = { ...(overview.configuration?.data?.roots || {}) };
-      if (sourceRoot && targetRoot) roots[sourceRoot] = targetRoot;
-      if (!Object.keys(roots).length) throw new Error("请选择根机构对应关系");
-      await api("configure", {
-        roots,
-        initialRelationRule: initialRule,
-        ...(overview.configuration
-          ? { version: overview.configuration.version }
-          : {}),
-      });
-      setSetup(false);
-      setNotice("配置已保存，请重新预检。");
-      await compare();
+      try {
+        if (!preserveRoot) throw new Error("请确认保留目标根机构资料");
+        const roots = { ...(overview.configuration?.data?.roots || {}) };
+        if (Boolean(sourceRoot) !== Boolean(targetRoot))
+          throw new Error("请同时选择旧根机构和目标机构");
+        if (sourceRoot && targetRoot) roots[sourceRoot] = targetRoot;
+        if (!Object.keys(roots).length) throw new Error("请选择根机构对应关系");
+        const configuration = await api("configure", {
+          roots,
+          initialRelationRule: initialRule,
+          preserveRootAttributes: true,
+          ...(overview.configuration
+            ? { version: overview.configuration.version }
+            : {}),
+        });
+        setOverview((old) => ({ ...old, configuration }));
+        await api("compare");
+        setSetup(false);
+        setNotice(
+          "根机构关联已保存，正在重新预检。完成后请再次预览迁移范围；尚未启动迁移。",
+        );
+        await refresh();
+      } catch (e: any) {
+        setSetupError(e.message || "保存关联失败，请重试");
+      }
     });
   }
   async function previewScope(scope: Row, label: string) {
+    if (busy) return;
+    const request = { ...scopeMeta(), scope };
+    const idempotencyKey = crypto.randomUUID();
+    const needsRoot =
+      !configured &&
+      [2, 3, 5, 6].includes(
+        scope.stageId || (scope.kind === "ITEMS" ? stage : 0),
+      );
+    const pending = {
+      request,
+      label,
+      idempotencyKey,
+      loading: !needsRoot,
+      configurationRequired: needsRoot,
+    };
+    setPreview(pending);
+    if (needsRoot) return;
     await action("预览", async () => {
-      const request = { ...scopeMeta(), scope };
-      const value = await api("previewScope", request);
-      setPreview({
-        ...value,
-        request,
-        label,
-        idempotencyKey: crypto.randomUUID(),
-      });
+      try {
+        const value = await api("previewScope", request);
+        setPreview((current) =>
+          current?.idempotencyKey === idempotencyKey
+            ? { ...pending, ...value, loading: false }
+            : current,
+        );
+      } catch (e: any) {
+        setPreview((current) =>
+          current?.idempotencyKey === idempotencyKey
+            ? {
+                ...pending,
+                loading: false,
+                error: e.message || "无法读取迁移范围，请重试",
+              }
+            : current,
+        );
+      }
     });
   }
   async function start() {
-    if (!preview) return;
+    if (!preview || preview.loading || preview.error || !preview.executable)
+      return;
     await action("启动迁移", async () => {
-      const started = await api(preview.retry ? "retry" : "synchronize", {
-        ...preview.request,
-        planDigest: preview.planDigest,
-        idempotencyKey: preview.idempotencyKey,
-      });
-      setPreview(null);
-      setTask({
-        id: started.runId,
-        state: "QUEUED",
-        data: { total: preview.total, completed: 0 },
-      });
-      setProgressOpen(true);
-      setNotice("");
-      await pollRun(started.runId);
+      setPreview((value) => (value ? { ...value, startError: "" } : value));
+      try {
+        const started = await api(preview.retry ? "retry" : "synchronize", {
+          ...preview.request,
+          planDigest: preview.planDigest,
+          idempotencyKey: preview.idempotencyKey,
+        });
+        setPreview(null);
+        setTask({
+          id: started.runId,
+          state: "QUEUED",
+          data: { total: preview.total, completed: 0 },
+        });
+        setProgressOpen(true);
+        setNotice("");
+        await pollRun(started.runId);
+      } catch (e: any) {
+        setPreview((value) =>
+          value
+            ? { ...value, startError: e.message || "启动未完成，请重试" }
+            : value,
+        );
+      }
     });
   }
   async function retry(previousRunId: string) {
@@ -387,7 +448,7 @@ export default function MigrationWorkbench({
             <Button
               icon={<Settings2 size={15} />}
               disabled={running}
-              onClick={() => setSetup(true)}
+              onClick={() => openSetup()}
             >
               迁移配置
             </Button>
@@ -465,7 +526,7 @@ export default function MigrationWorkbench({
             type="info"
             title="机构、用户和关系迁移需要先确认根机构；字典与独立角色可先迁移。"
             action={
-              <Button size="small" onClick={() => setSetup(true)}>
+              <Button size="small" onClick={() => openSetup()}>
                 配置根机构
               </Button>
             }
@@ -745,6 +806,9 @@ export default function MigrationWorkbench({
                 running={running}
                 api={api}
                 preview={previewScope}
+                previewBusy={busy === "预览"}
+                rootConfiguration={overview}
+                configureRoot={openSetup}
                 showDetail={setDetail}
                 showRules={(groups: Row[]) =>
                   void action("读取问题组", async () => {
@@ -1033,31 +1097,57 @@ export default function MigrationWorkbench({
         )}
       </Space>
       <Modal
-        title="迁移准备"
+        title="关联根机构与迁移准备"
         open={setup}
         onCancel={() => setSetup(false)}
         onOk={saveSetup}
+        okText="保存关联并重新预检"
+        okButtonProps={{
+          disabled:
+            !preserveRoot ||
+            Boolean(sourceRoot) !== Boolean(targetRoot) ||
+            (!configured && (!sourceRoot || !targetRoot)),
+        }}
         confirmLoading={!!busy}
       >
         <Space orientation="vertical" style={{ width: "100%" }}>
-          <Paragraph>
-            根机构对应关系作用于机构与人员关系迁移。字典和角色无需先配置根机构。
-          </Paragraph>
+          <Alert
+            showIcon
+            type="info"
+            title="确认旧根机构对应哪个已有目标机构"
+            description="保存后，旧根机构使用目标已有编码，下级机构按层级迁入。预选项仅供确认，保存关联不会启动迁移。"
+          />
+          {setupError && (
+            <Alert
+              showIcon
+              type="error"
+              title="关联未完成"
+              description={setupError}
+            />
+          )}
+          <Text strong>旧系统根机构</Text>
           <Select
             style={{ width: "100%" }}
             showSearch
             optionFilterProp="label"
             placeholder="旧机构根节点"
             value={sourceRoot}
-            onChange={setSourceRoot}
+            onChange={(value: string) => {
+              setSourceRoot(value);
+              setTargetRoot(suggestUnitRoots(overview, value).target);
+              setSetupError("");
+            }}
             options={(overview.sourceUnits?.rows || []).map((u: Row) => ({
               value: u.unitcode,
               label: `${u.unitname}（${u.unitcode}）`,
             }))}
           />
+          <Text strong>关联到当前租户的目标机构</Text>
           <Select
+            showSearch
+            optionFilterProp="label"
             style={{ width: "100%" }}
-            placeholder="目标机构"
+            placeholder="请选择已有目标机构"
             value={targetRoot}
             onChange={setTargetRoot}
             options={Object.entries(overview.targetUnits || {}).map(
@@ -1070,10 +1160,21 @@ export default function MigrationWorkbench({
           {Object.entries(overview.configuration?.data?.roots || {}).map(
             ([old, value]) => (
               <Tag key={old}>
-                {old} → {String(value)}
+                {(overview.sourceUnits?.rows || []).find(
+                  (u: Row) => u.unitcode === old,
+                )?.unitname || old}{" "}
+                →{" "}
+                {overview.targetUnits?.[String(value)]?.unitName ||
+                  String(value)}
               </Tag>
             ),
           )}
+          <Checkbox
+            checked={preserveRoot}
+            onChange={(e) => setPreserveRoot(e.target.checked)}
+          >
+            保留目标根机构的名称、简称、状态等资料，仅建立对应关系
+          </Checkbox>
           <Checkbox
             checked={initialRule}
             onChange={(e) => setInitialRule(e.target.checked)}
@@ -1092,111 +1193,199 @@ export default function MigrationWorkbench({
         onOk={start}
         okText="确认并开始迁移"
         confirmLoading={!!busy}
-        okButtonProps={{ disabled: !preview?.executable }}
+        okButtonProps={{
+          disabled:
+            !!preview?.loading ||
+            !!preview?.error ||
+            !!preview?.configurationRequired ||
+            !preview?.executable,
+        }}
         width={850}
       >
-        <Alert
-          showIcon
-          type="info"
-          title={`直接选择 ${preview?.directCount || 0} 条，自动加入必要前置 ${preview?.dependencyCount || 0} 条`}
-          description="范围包含全部匹配记录，与当前分页无关。异常和受阻依赖将跳过，正常部分按顺序执行。"
-        />
-        <Grid gutter={[12, 12]} style={{ marginTop: 16 }}>
-          {Object.entries(ACTIONS)
-            .filter(([k]) => k !== "FAILED")
-            .map(([key, label]) => (
-              <Col span={key === "SKIP" ? 8 : 4} key={key}>
-                <Statistic
-                  title={label}
-                  value={preview?.actions?.[key] || 0}
-                  styles={{ content: { fontSize: 24 } }}
-                />
-              </Col>
-            ))}
-        </Grid>
-        <Table
-          size="small"
-          rowKey="stageId"
-          pagination={false}
-          dataSource={preview?.stages || []}
-          columns={[
-            { title: "执行阶段", render: (_, r: Row) => STAGES[r.stageId] },
-            { title: "新增", render: (_, r: Row) => r.summary.actions.CREATE },
-            { title: "更新", render: (_, r: Row) => r.summary.actions.UPDATE },
-            {
-              title: "保留 / 不变",
-              render: (_, r: Row) =>
-                r.summary.actions.PRESERVE + r.summary.actions.UNCHANGED,
-            },
-            {
-              title: "暂不迁移",
-              render: (_, r: Row) => r.summary.actions.SKIP,
-            },
-          ]}
-        />
-        {!!preview?.catalogs?.length && (
-          <Space wrap style={{ marginTop: 12 }}>
-            {CATEGORIES.filter((c) => c.value !== "ALL").map((category) => {
-              const catalogs = preview.catalogs.filter(
-                (c: Row) => c.category === category.value,
-              );
-              return (
-                <Tag key={category.value}>
-                  {category.label}：{catalogs.length} 个目录 /{" "}
-                  {catalogs.reduce(
-                    (n: number, c: Row) => n + (c.summary.sourceItems || 0),
-                    0,
-                  )}{" "}
-                  条来源明细
-                </Tag>
-              );
-            })}
-          </Space>
-        )}
-        {!!preview?.catalogs?.length && (
-          <Collapse
-            style={{ marginTop: 12 }}
-            items={[
-              {
-                key: "catalogs",
-                label: `涉及 ${preview.catalogs.length} 个字典目录（含原生岗位职务目录）`,
-                children: (
-                  <Table
-                    size="small"
-                    rowKey="key"
-                    dataSource={preview.catalogs}
-                    pagination={{ pageSize: 8 }}
-                    columns={[
-                      { title: "目录", dataIndex: "name" },
-                      {
-                        title: "来源明细",
-                        render: (_, r: Row) => r.summary.sourceItems,
-                      },
-                      {
-                        title: "新增",
-                        render: (_, r: Row) => r.summary.actions.CREATE,
-                      },
-                      {
-                        title: "更新",
-                        render: (_, r: Row) => r.summary.actions.UPDATE,
-                      },
-                      {
-                        title: "暂不迁移",
-                        render: (_, r: Row) => r.summary.actions.SKIP,
-                      },
-                    ]}
-                  />
-                ),
-              },
-            ]}
-          />
-        )}
-        {!preview?.executable && (
+        {preview?.startError && (
           <Alert
-            style={{ marginTop: 12 }}
-            type="warning"
-            title="当前范围暂无可执行记录，请处理问题或调整范围。"
+            showIcon
+            type="error"
+            title="迁移任务尚未启动"
+            description={preview.startError}
+            style={{ marginBottom: 12 }}
           />
+        )}
+        {preview?.configurationRequired ? (
+          <Alert
+            showIcon
+            type="warning"
+            title="请先关联根机构，当前范围尚不能迁移"
+            description="旧系统根机构需要对应到当前租户的一个已有机构，下级机构才能按层级迁入。关联后会自动重新预检。"
+            action={
+              <Button
+                type="primary"
+                onClick={() => {
+                  setPreview(null);
+                  openSetup();
+                }}
+              >
+                关联根机构
+              </Button>
+            }
+          />
+        ) : preview?.loading ? (
+          <Space style={{ padding: 24 }}>
+            <Spin />
+            <Text>正在计算迁移范围与前置依赖，请稍候…</Text>
+          </Space>
+        ) : preview?.error ? (
+          <Alert
+            showIcon
+            type="error"
+            title="迁移预览未完成"
+            description={preview.error}
+            action={
+              <Button
+                disabled={!!busy}
+                onClick={() =>
+                  previewScope(preview.request.scope, preview.label)
+                }
+              >
+                重新预览
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            <Alert
+              showIcon
+              type="info"
+              title={`直接选择 ${preview?.directCount || 0} 条，自动加入必要前置 ${preview?.dependencyCount || 0} 条`}
+              description="范围包含全部匹配记录，与当前分页无关。异常和受阻依赖将跳过，正常部分按顺序执行。"
+            />
+            <Grid gutter={[12, 12]} style={{ marginTop: 16 }}>
+              {Object.entries(ACTIONS)
+                .filter(([k]) => k !== "FAILED")
+                .map(([key, label]) => (
+                  <Col span={key === "SKIP" ? 8 : 4} key={key}>
+                    <Statistic
+                      title={label}
+                      value={preview?.actions?.[key] || 0}
+                      styles={{ content: { fontSize: 24 } }}
+                    />
+                  </Col>
+                ))}
+            </Grid>
+            <Table
+              size="small"
+              rowKey="stageId"
+              pagination={false}
+              dataSource={preview?.stages || []}
+              columns={[
+                { title: "执行阶段", render: (_, r: Row) => STAGES[r.stageId] },
+                {
+                  title: "新增",
+                  render: (_, r: Row) => r.summary.actions.CREATE,
+                },
+                {
+                  title: "更新",
+                  render: (_, r: Row) => r.summary.actions.UPDATE,
+                },
+                {
+                  title: "保留 / 不变",
+                  render: (_, r: Row) =>
+                    r.summary.actions.PRESERVE + r.summary.actions.UNCHANGED,
+                },
+                {
+                  title: "暂不迁移",
+                  render: (_, r: Row) => r.summary.actions.SKIP,
+                },
+              ]}
+            />
+            {!!preview?.catalogs?.length && (
+              <Space wrap style={{ marginTop: 12 }}>
+                {CATEGORIES.filter((c) => c.value !== "ALL").map((category) => {
+                  const catalogs = preview.catalogs.filter(
+                    (c: Row) => c.category === category.value,
+                  );
+                  return (
+                    <Tag key={category.value}>
+                      {category.label}：{catalogs.length} 个目录 /{" "}
+                      {catalogs.reduce(
+                        (n: number, c: Row) => n + (c.summary.sourceItems || 0),
+                        0,
+                      )}{" "}
+                      条来源明细
+                    </Tag>
+                  );
+                })}
+              </Space>
+            )}
+            {!!preview?.catalogs?.length && (
+              <Collapse
+                style={{ marginTop: 12 }}
+                items={[
+                  {
+                    key: "catalogs",
+                    label: `涉及 ${preview.catalogs.length} 个字典目录（含原生岗位职务目录）`,
+                    children: (
+                      <Table
+                        size="small"
+                        rowKey="key"
+                        dataSource={preview.catalogs}
+                        pagination={{ pageSize: 8 }}
+                        columns={[
+                          { title: "目录", dataIndex: "name" },
+                          {
+                            title: "来源明细",
+                            render: (_, r: Row) => r.summary.sourceItems,
+                          },
+                          {
+                            title: "新增",
+                            render: (_, r: Row) => r.summary.actions.CREATE,
+                          },
+                          {
+                            title: "更新",
+                            render: (_, r: Row) => r.summary.actions.UPDATE,
+                          },
+                          {
+                            title: "暂不迁移",
+                            render: (_, r: Row) => r.summary.actions.SKIP,
+                          },
+                        ]}
+                      />
+                    ),
+                  },
+                ]}
+              />
+            )}
+            {!preview?.executable && (
+              <Alert
+                style={{ marginTop: 12 }}
+                type="warning"
+                title="当前范围暂无可执行记录，请处理问题或调整范围。"
+                description={
+                  !configured &&
+                  preview?.stages?.some((s: Row) =>
+                    [2, 3, 5, 6].includes(s.stageId),
+                  )
+                    ? "机构、用户和关系需要先关联根机构。"
+                    : "请查看待处理原因，处理后重新预检。"
+                }
+                action={
+                  !configured &&
+                  preview?.stages?.some((s: Row) =>
+                    [2, 3, 5, 6].includes(s.stageId),
+                  ) ? (
+                    <Button
+                      onClick={() => {
+                        setPreview(null);
+                        openSetup();
+                      }}
+                    >
+                      关联根机构
+                    </Button>
+                  ) : undefined
+                }
+              />
+            )}
+          </>
         )}
       </Modal>
       <RulesDialog
