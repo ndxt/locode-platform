@@ -1,4 +1,9 @@
-import { IndexedDBFileSystemAdapter } from '@shenbi/editor-core';
+import {
+  IndexedDBFileSystemAdapter,
+  resolveFileIdentity,
+  workspaceArchivedAliasKey,
+} from '@shenbi/editor-core';
+import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocodeApiError, type LocodeApiClient, type LocodeRequestOptions } from './client';
@@ -354,7 +359,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     },
   );
 
-  it('keeps hidden database AI snapshots readable without creating sync operations', async () => {
+  it('keeps hidden database AI snapshots readable through host identity resolution without sync operations', async () => {
     const projectId = 'local-ai-context';
     const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
     await baseVfs.initialize(projectId);
@@ -418,6 +423,26 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       await adapter.getSyncSummary(projectId);
       expect(await baseVfs.listOutboxRecords(projectId)).toEqual([]);
       expect(await adapter.readFile(projectId, legacyId)).toEqual({ tables: ['legacy'] });
+      const pull = vi.spyOn(adapter, 'requestRemotePull');
+      for (const kind of ['node', 'legacy'] as const) {
+        const identity = await resolveFileIdentity(adapter, projectId, {
+          kind,
+          id: legacyId,
+          fileType: 'db',
+        });
+        expect(identity).toEqual({ nodeId: legacyId, fileType: 'db' });
+        expect(await adapter.readFile(projectId, identity.nodeId)).toEqual({ tables: ['legacy'] });
+      }
+      expect(pull).not.toHaveBeenCalled();
+      await expect(
+        adapter.resolveFileIdentity(projectId, { kind: 'node', id: legacyId, fileType: 'page' }),
+      ).rejects.toThrow('资源引用类型不匹配');
+      for (const reference of [
+        { kind: 'node' as const, id: legacyId, requireRemote: true },
+        { kind: 'resource' as const, id: legacyId },
+      ]) {
+        await expect(adapter.resolveFileIdentity(projectId, reference)).rejects.toThrow('尚未同步');
+      }
       for (const suffix of ['__context', '__table__orders']) {
         const id = `__db_resource__test${suffix}`;
         const node = await adapter.createFile(projectId, null, id, 'db', { tables: [] }, { id });
@@ -435,6 +460,180 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       await adapter.flushPendingChanges(projectId);
       expect(commits).toEqual([]);
       expect(await adapter.listTree(projectId)).toEqual([]);
+
+      // Use the same identity-before-read bridge as useWorkspaceHost. Direct
+      // adapter.readFile alone misses the regression that removed valid bindings.
+      const {
+        openLocodeDatabaseResourceDraft,
+        enqueueLocodeDatabaseDiffScan,
+        readCachedLocodeDatabaseSchemaBundle,
+      } = await import('./database-resource-host');
+      const { listLocodeDatabaseDraftBindings } = await import('./database-draft-bindings');
+      const {
+        createDatabaseSchemaBundle,
+        createEmptyDraftDatabaseSnapshot,
+        createEmptyMetadataDatabaseSnapshot,
+      } = await import('@shenbi/editor-plugin-database-er');
+      const resource = { serviceId: 'hidden-host-resource', serviceName: 'Hidden DB' };
+      const physical = {
+        id: resource.serviceId,
+        name: resource.serviceName,
+        tables: [
+          { id: 'physical-orders', tableName: 'ORDERS', columns: [], position: { x: 0, y: 0 } },
+        ],
+      };
+      const scannedBundle = createDatabaseSchemaBundle({
+        physical,
+        draft: createEmptyDraftDatabaseSnapshot(physical),
+        metadata: createEmptyMetadataDatabaseSnapshot(physical),
+      });
+      const saved = new Map<string, unknown>();
+      const persistence: PluginPersistenceService = {
+        getJSON: async <T>(namespace: string, key: string) =>
+          saved.get(`${namespace}:${key}`) as T | undefined,
+        setJSON: async (namespace, key, value) => {
+          saved.set(`${namespace}:${key}`, value);
+        },
+        remove: async (namespace, key) => {
+          saved.delete(`${namespace}:${key}`);
+        },
+      };
+      const filesystem: PluginFileSystemService = {
+        createFile: async (name, _type, content, _parentId, options) =>
+          (
+            await adapter.createFile(
+              projectId,
+              null,
+              name,
+              'db',
+              content,
+              options?.id ? { id: options.id } : undefined,
+            )
+          ).id,
+        readFile: async (id) => {
+          const identity = await resolveFileIdentity(adapter, projectId, { kind: 'legacy', id });
+          return (await adapter.readFile(projectId, identity.nodeId)) as Record<string, unknown>;
+        },
+        writeFile: async (id, content) => {
+          await adapter.writeFile(projectId, id, content);
+        },
+        deleteFile: vi.fn(async (id) => {
+          await adapter.deleteFile(projectId, id);
+        }),
+        queryFileOptions: () => [],
+      };
+      const api = {
+        listResources: vi.fn(async () => [resource]),
+        readPhysicalSchema: vi.fn(async () => physical),
+        scanSchemaBundle: vi.fn(async () => scannedBundle),
+        writeResourceTableDesign: vi.fn(async () => undefined),
+      } as unknown as import('./database-resources').LocodeDatabaseResourceApi;
+      const context = { applicationId: projectId, filesystem, persistence };
+      const opened = await openLocodeDatabaseResourceDraft(context, api, {
+        resource,
+        openTab: false,
+      });
+      expect(opened?.fileId).toBeTruthy();
+      const initialBindings = await listLocodeDatabaseDraftBindings(persistence, projectId);
+      await expect(
+        enqueueLocodeDatabaseDiffScan(context, api, { fileId: opened!.fileId, force: true }),
+      ).resolves.toMatchObject({ status: 'success' });
+      expect(filesystem.deleteFile).not.toHaveBeenCalled();
+      const bindings = await listLocodeDatabaseDraftBindings(persistence, projectId);
+      expect(bindings[0]?.fileId).toBe(initialBindings[0]?.fileId);
+      await expect(
+        readCachedLocodeDatabaseSchemaBundle(context, api, { fileId: opened!.fileId }),
+      ).resolves.toEqual(scannedBundle);
+      await expect(filesystem.readFile(opened!.fileId)).resolves.toMatchObject({
+        tables: [expect.objectContaining({ tableName: 'ORDERS' })],
+      });
+      expect(await adapter.listTree(projectId)).toEqual([]);
+      expect(commits).toEqual([]);
+
+      // An old remote ID on a metadata-only internal cache must never hydrate
+      // another document when the local cache body has been lost.
+      const missingId = '__db_resource__missing__context';
+      await baseVfs.applyRemoteMetadataSnapshot(
+        projectId,
+        [
+          {
+            node: {
+              id: missingId,
+              type: 'file',
+              fileType: 'db',
+              name: missingId,
+              path: `/${missingId}`,
+              parentId: null,
+              createdAt: 1,
+              updatedAt: 1,
+            },
+            state: {
+              fileId: missingId,
+              fileType: 'db',
+              remoteId: 'stale-remote-document',
+              status: 'metadata-only',
+              localRevision: 0,
+              updatedAt: 1,
+            },
+          },
+        ],
+        [],
+        { mode: 'merge' },
+      );
+      await expect(
+        adapter.resolveFileIdentity(projectId, { kind: 'node', id: missingId }),
+      ).resolves.toEqual({ nodeId: missingId, fileType: 'db' });
+      const requestCount = vi.mocked(client.request).mock.calls.length;
+      await expect(adapter.readFile(projectId, missingId)).rejects.toThrow();
+      await expect(adapter.readFileVersioned(projectId, missingId)).rejects.toThrow();
+      await expect(adapter.readRemoteFile(projectId, missingId)).rejects.toThrow('不支持远端快照');
+      expect(
+        vi
+          .mocked(client.request)
+          .mock.calls.slice(requestCount)
+          .some(([path]) => path.endsWith('/contents')),
+      ).toBe(false);
+
+      // Local-only naming does not bypass recovery or alias quarantine.
+      for (const guard of ['recovery', 'alias', 'archived'] as const) {
+        const id = `__db_resource__guard-${guard}__context`;
+        await baseVfs.createFile(projectId, null, id, 'db', { tables: [] }, { id });
+        if (guard === 'recovery') {
+          await saveLocodeDraftLink(
+            {
+              projectId,
+              fileId: id,
+              fileType: 'db',
+              remoteId: 'remote-guard',
+              syncStatus: 'synced',
+              visibility: 'recovery',
+              orphanReason: 'manifest_external',
+            },
+            projectId,
+          );
+        } else if (guard === 'alias') {
+          await baseVfs.putWorkspaceConflict(projectId, {
+            id: `metadata-alias:canonical:${id}`,
+            projectId,
+            fileId: id,
+            remoteFileId: 'canonical',
+            operationId: 'snapshot:1',
+            reason: 'alias',
+            createdAt: 1,
+          });
+        } else {
+          await baseVfs.putWorkspaceMeta(projectId, {
+            key: workspaceArchivedAliasKey(id),
+            value: { fileId: id, conflictId: `metadata-alias:canonical:${id}` },
+            updatedAt: 1,
+          });
+        }
+        pull.mockClear();
+        await expect(
+          adapter.resolveFileIdentity(projectId, { kind: 'legacy', id }),
+        ).rejects.toThrow();
+        expect(pull).not.toHaveBeenCalled();
+      }
     } finally {
       adapter.dispose();
     }
