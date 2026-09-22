@@ -1,4 +1,19 @@
 {
+  "analysis": {
+    "context": "Scope and metric definitions",
+    "title": "Query analysis",
+    "snapshot": "Queried at",
+    "source": "Data source and API description",
+    "conditions": "Query conditions",
+    "metadata": "Scope, units and metric definitions are retained from the response. Undeclared metadata remains unknown; completeness is not inferred.",
+    "truncated": "The API returned {{count}} rows. Only the first 200 are displayed; narrow the query.",
+    "empty": "This query returned no data. No zero values or business state are inferred.",
+    "loading": "Loading chart…",
+    "chartFallback": "The chart is unavailable. The table below contains the same result.",
+    "denied": "Access to this source has been revoked. Analysis data is hidden.",
+    "changed": "The API definition changed. Run the query again.",
+    "unavailable": "Source access cannot currently be verified. Analysis data is hidden; retry later."
+  },
   "businessAssistant": {
     "responseInterrupted": "The reply was interrupted. Check the receipt or business record to confirm the outcome.",
     "working": "Processing your request…",

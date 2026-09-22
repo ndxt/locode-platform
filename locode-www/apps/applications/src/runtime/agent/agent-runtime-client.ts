@@ -1,5 +1,5 @@
 import type { ApiCandidate, NavigationCandidate } from './capability-store';
-import type { AgentFormObject, AgentParameterOptions } from '@shenbi/schema';
+import type { AgentFormObject, AgentParameterOptions, AgentAnalysisView } from '@shenbi/schema';
 import { getAccessToken } from '../../../../locode-shell/src/locode/client';
 
 export interface AgentRuntimeClientOptions {
@@ -121,6 +121,7 @@ export interface AgentRuntimeToolSuccess {
 }
 
 export type AgentRuntimeStreamEvent =
+  | { type: 'analysis'; analysis: AgentAnalysisView }
   | { type: 'progress'; phase: 'working' | 'responding' }
   | { type: 'form_ready'; formId: string }
   | { type: 'navigation'; navigation: AgentNavigationTarget }
@@ -141,6 +142,7 @@ export interface AgentRuntimeConversation {
     content: string;
     createdAt: string;
     navigation?: AgentNavigationTarget[];
+    analyses?: AgentAnalysisView[];
   }>;
 }
 
@@ -401,6 +403,9 @@ function parseAgentRuntimeSseFrame(frame: string): AgentRuntimeStreamEvent | und
     .map((line) => line.slice('data:'.length).trimStart())
     .join('\n');
   const data = dataText ? parseJsonRecord(dataText) : {};
+  if (eventName === 'analysis' && typeof data.id === 'string' && data.source && data.chart &&
+    Array.isArray(data.rows) && Array.isArray(data.columns) && Array.isArray(data.context))
+    return { type: 'analysis', analysis: data as unknown as AgentAnalysisView };
   if (eventName === 'progress' && (data.phase === 'working' || data.phase === 'responding'))
     return { type: 'progress', phase: data.phase };
   if (

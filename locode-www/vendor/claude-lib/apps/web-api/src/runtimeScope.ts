@@ -23,6 +23,7 @@ export interface AuthorizedRuntimeTool {
   title?: string;
   description?: string;
   inputSchema?: Record<string, unknown>;
+  outputSchema?: Record<string, any>;
   annotations?: { readOnlyHint?: unknown };
   _meta?: {
     applicationId?: unknown;

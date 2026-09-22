@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { RuntimeAnalysisResults, analysisRequestSchema } from './runtimeAnalysis.js';
 import { RuntimeSelectionResults, selectionRequestSchema, selectionInputSchema, checkSelectionValues, type RuntimeSelectionSource } from './runtimeSelections.js';
 import { resolveRuntimeNavigation } from './runtimeNavigation.js';
 import { createLocodeConversationStore } from './runtimeConversation.js';
@@ -2062,6 +2063,7 @@ export async function resolveAuthorizedRuntimeTools(
         label: contract.title || tool.label,
         description: contract.description || tool.description,
         inputSchema: contract.inputSchema ?? { type: 'object', properties: {}, additionalProperties: false },
+        outputSchema: contract.outputSchema,
         method: contract._meta?.httpMethod || 'POST',
         readOnly: true,
         confirmationRequired: false,
@@ -2091,6 +2093,7 @@ export async function prepareRuntimeAgentTools(input: RuntimeAgentStreamInput,
   const admitTool = createRuntimeToolGate(requireRuntimePolicy(input.policy));
   const tools = await resolveAuthorizedRuntimeTools(input, options);
   const selectionResults = new RuntimeSelectionResults();
+  const analysisResults = new RuntimeAnalysisResults();
   const formLimitations: NonNullable<RuntimeAgentStreamInput['formLimitations']> = [];
   const navigationOptions = { baseUrl: normalizeLocodeApiBaseUrl(options.locodeApiBaseUrl ?? resolveLocodeApiBaseUrlFromEnv()), fetch: options.fetcher ?? fetch };
   const scope = { applicationId: input.session.applicationId || '', topUnit: input.session.topUnit || '' };
@@ -2136,9 +2139,19 @@ export async function prepareRuntimeAgentTools(input: RuntimeAgentStreamInput,
       throw error;
     }
   }
+  if (input.policy?.schemaVersion === 2 && tools.some(tool => !tool.formReference && !tool.navigation))
+    tools.push({ id: 'present_analysis', gatewayFileId: 'present_analysis', label: '展示查询分析',
+      description: 'Present a table/chart from a successful authorized query in this turn. First query, then reference its selectionResultId and declared category/measure fields. Never supply data, SQL, URLs, formatter scripts or invented metadata. Rows and surrounding metadata are extracted by the server. Missing output contracts require improving the API or using a business page. This only changes presentation, never a pending business form.',
+      inputSchema: analysisRequestSchema, analysis: true, readOnly: true, confirmationRequired: false });
   const execute: RuntimeAgentToolExecutor = async (toolInput) => {
     admitTool(toolInput.tool.gatewayFileId);
     try {
+    if (toolInput.tool.analysis) {
+      const source = analysisResults.source(toolInput.input);
+      await assertLocodeToolScope({ scope, toolId: source.optApiId, definitionDigest: source.definitionDigest,
+        policyDigest: input.policy!.digest, headers: input.requestHeaders ?? new Headers() }, navigationOptions);
+      return { analysis: analysisResults.present(toolInput.input), message: 'Analysis card prepared from actual query values. Metadata may be incomplete; do not invent units or assert full coverage. This is a snapshot at queriedAt, not a live business status.' };
+    }
     if (toolInput.tool.formReference) {
       const values = (toolInput.input as { values?: unknown } | undefined)?.values;
       const selections = selectionResults.bind((toolInput.input as { selections?: unknown })?.selections, toolInput.tool.parameterSchema);
@@ -2168,10 +2181,13 @@ export async function prepareRuntimeAgentTools(input: RuntimeAgentStreamInput,
     }, options);
     const source: RuntimeSelectionSource = { optApiId: toolInput.tool.gatewayFileId,
       definitionDigest: toolInput.tool.definitionDigest!, values: (toolInput.input ?? {}) as RuntimeSelectionSource['values'] };
-    return { result, selectionResultId: selectionResults.capture(source, result) };
+    const selectionResultId = selectionResults.capture(source, result);
+    if (selectionResultId) analysisResults.capture(selectionResultId, source, { title: toolInput.tool.label,
+      description: toolInput.tool.description, outputSchema: toolInput.tool.outputSchema }, result);
+    return { result, selectionResultId };
     } catch (error) {
       // Let the model narrow a query or ask for clarification without pretending a choice succeeded.
-      if ((toolInput.tool.navigation || toolInput.tool.formReference) && error instanceof RuntimePolicyError && error.status === 409)
+      if ((toolInput.tool.analysis || toolInput.tool.navigation || toolInput.tool.formReference) && error instanceof RuntimePolicyError && error.status === 409)
         return { success: false, message: error.message };
       throw error;
     }

@@ -1,0 +1,79 @@
+{
+  "stage": "P3",
+  "date": "2026-09-22",
+  "status": "in_progress",
+  "branch": "codex/opt-agent",
+  "masterBaseline": "2683279d6",
+  "scope": "A01-A07; optional ontology deferred",
+  "implemented": [
+    "Authorized query results are captured server-side with per-turn handles; the model supplies only chart kind, row path and declared field mappings.",
+    "Table, column, bar and line share actual query rows. No SQL, arbitrary data source, formatter script, generated data or numeric string coercion is accepted.",
+    "Published output schemas supply columns and scalar result context. Query conditions, timestamp, API source, unit/scope/meaning/truncation returned by the API are retained without business-specific mappings.",
+    "Analysis cards stream to the application assistant and persist in its existing Java-backed private conversation. Restoration reauthorizes the source and hides card data on denied/changed/unavailable sources.",
+    "Limits: four cards per turn, 200 displayed rows, 12 scalar columns, 24 scalar context entries, 100000 JSON characters per card, existing 262144-character conversation limit retained. Larger displays explicitly report truncation."
+  ],
+  "automated": {
+    "java": { "suite": "ImAgentConversationManagerImplTest", "passed": 7, "skipped": 0, "note": "Executed with -DskipTests=false; initial default-skipped invocation is not test evidence." },
+    "nodeWebApi": { "passed": 193, "failed": 0, "skipped": 0 },
+    "applications": { "passed": 191, "failed": 0, "finalCardRerunPassed": 2 },
+    "typeChecks": ["schema build", "web-api", "applications", "im"],
+    "negativeCoverage": ["invented data and executable mappings", "foreign turn result handles", "empty results", "invalid numeric measure", "missing output contract", "display truncation", "permission revocation", "private conversation owner isolation", "unsafe chart persistence configuration"],
+    "corrections": ["Initial new component tests lacked jsdom matchMedia/ResizeObserver; fixed test environment and reran successfully."]
+  },
+  "realModelAndApi": {
+    "provider": "zhipu",
+    "model": "glm-5.3",
+    "calls": 1,
+    "fixtureOnly": { "applicationId": "TestOnt01", "user": "UserD", "apiId": "6f039c5175c0f1682d54cb", "sessionId": "97f0d1f9c65a4a23a1592395d8b73e75" },
+    "request": "查询2026-07-01（含）到2026-08-01（不含），所有审批状态，我本人按部门的申请量，用柱状图展示并列出数据。",
+    "candidateSelection": "Actual CapabilityStore dynamic catalog and the same 4 read / 3 form / 3 navigation candidate limits as AgentBubble",
+    "httpStatus": 200,
+    "elapsedMs": 27713,
+    "events": ["analysis", "message_done"],
+    "chartKind": "column",
+    "rows": [
+      { "dimensionValue": "后勤保障部", "value": 36756.44 },
+      { "dimensionValue": "生产一部", "value": 32892.64 },
+      { "dimensionValue": "设备维护部", "value": 25376.74 }
+    ],
+    "nativeApiComparison": "All rows exactly matched a fresh native API query with the persisted source query conditions.",
+    "retainedContext": ["totalGroups", "truncated", "unit", "metric", "dimension", "fromDate", "toDate", "reviewState", "scope", "timeZone", "dateBasis", "maxRows", "meaning"],
+    "freshNodeRestore": { "cards": 1, "snapshotMatches": true, "busy": false },
+    "businessWrites": 0,
+    "testSessionCleaned": true,
+    "cleanupVerification": "Own diagnostic session DELETE returned 200; subsequent GET returned 404. Temporary browser rendering files removed; original user conversation unchanged."
+  },
+  "browser": {
+    "method": "Real persisted analysis snapshot mounted in the actual AgentAnalysisCard under the local applications Vite host; no mocked chart or fabricated business rows.",
+    "verified": ["three actual column bars", "matching table values", "expandable source/query/context details", "real chart dependency loading"],
+    "correction": "Existing Vite process retained a stale optimized dependency URL after installation. Restarted frontend services with forced dependency optimization; actual chart then rendered.",
+    "limitation": "This is component visual verification using a real snapshot, not published-page login-to-chat end-to-end acceptance."
+  },
+  "runtime": {
+    "coreInstall": "passed",
+    "backendPackage": "passed",
+    "frontendFrozenInstall": "passed",
+    "appHome": "User-level LOCODE_APP_HOME default; no framework.app.home override",
+    "ports": [8080, 3100, 5173, 8890, 5180],
+    "authenticatedCurrentUserAndCaptchaProxies": [8080, 5173, 8890, 5180],
+    "note": "Packaging skipped tests and is recorded separately from actual test results."
+  },
+  "remaining": [
+    "A01: real missing-condition parameter-card to statistical-query combination",
+    "A02: published assistant host complete browser acceptance, other chart kinds, native truncation and incomplete metadata cases",
+    "A03: cross-turn presentation reuse versus query-condition changes and comparisons",
+    "A04: authorized drilldown and real empty/error/revocation cases",
+    "A05: pending business parameters and statistical query separation",
+    "A06-A07: real business status, multistep/partial-failure progress and notification evidence"
+  ],
+  "localEvidence": [
+    "locode-platform-core/target/p3-real-analysis-report.json",
+    "locode-platform-core/target/p3-real-analysis.sse",
+    "locode-platform-core/target/p3-real-conversation.json",
+    "locode-platform-core/target/p3-restart-restore.json",
+    "locode-platform-core/target/p3-service-checks.json",
+    "locode-platform-core/target/p3-full-node-tests.log",
+    "locode-platform-core/target/p3-frontend-tests-final.log",
+    "locode-platform-core/target/p3-conversation-java-tests.log"
+  ]
+}
