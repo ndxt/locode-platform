@@ -1,32 +1,75 @@
-import { Bar, Column, Line } from '@ant-design/charts';
+import { Bar, Line } from '@ant-design/charts';
 import type { ApiTrendPoint, IssueStats, TopApiItem } from './types';
 import { formatTrendBucket } from './stats-format';
 import { buildTopApiData } from './top-api-data';
 
-/** 主色（成功/量级）与告警色（失败）——失败是状态语义，不复用为普通系列色。 */
+/** 普通量级与状态系列的颜色。 */
 const PRIMARY_COLOR = '#2f7bf6';
 const DANGER_COLOR = '#ef4444';
+const GREEN_COLOR = '#31b77a';
+const ORANGE_COLOR = '#f59e0b';
 
-/** API 调用趋势：柱状，成功/失败两系列（口径：数据处理条数）。 */
+const TREND_COLORS: Record<string, string> = {
+  成功: GREEN_COLOR,
+  失败: DANGER_COLOR,
+  新建: GREEN_COLOR,
+  关闭: ORANGE_COLOR,
+};
+
+function trendColor(datum: { type: string } | Array<{ type: string }>) {
+  // 面积/折线的样式回调收到整个系列数组，点图回调收到单个数据点。
+  const point = Array.isArray(datum) ? datum[0] : datum;
+  return (point && TREND_COLORS[point.type]) ?? PRIMARY_COLOR;
+}
+
+const trendArea = {
+  shapeField: 'smooth',
+  style: {
+    fill: (datum: { type: string } | Array<{ type: string }>) =>
+      // AntV 以水平向右为 0°，90° 才是自上而下。
+      `linear-gradient(90deg, ${trendColor(datum)}40 0%, ${trendColor(datum)}00 100%)`,
+    fillOpacity: 1,
+  },
+};
+
+const trendPoint = {
+  size: 3,
+  shapeField: 'circle',
+  style: {
+    fill: '#fff',
+    stroke: trendColor,
+    lineWidth: 1.5,
+  },
+};
+
+/** 折线保留时间趋势，显式数据点兼容只有一个时间桶的情况。 */
 export function ApiTrendChart({ trend }: { trend: ApiTrendPoint[] }) {
   const data = trend.flatMap((point) => [
     { time: formatTrendBucket(point.runBeginTime), type: '成功', value: point.successPieces ?? 0 },
     { time: formatTrendBucket(point.runBeginTime), type: '失败', value: point.errorPieces ?? 0 },
   ]);
   return (
-    <Column
+    <Line
       data={data}
       xField="time"
       yField="value"
       colorField="type"
-      scale={{ color: { range: [PRIMARY_COLOR, DANGER_COLOR] } }}
+      scale={{
+        color: { domain: ['成功', '失败'], range: [GREEN_COLOR, DANGER_COLOR] },
+        y: { domainMin: 0 },
+      }}
+      shapeField="smooth"
+      area={trendArea}
+      point={trendPoint}
+      style={{ lineWidth: 2 }}
+      legend={{ color: { position: 'top' } }}
       height={260}
       axis={{ x: { labelAutoRotate: false } }}
     />
   );
 }
 
-/** 两个独立 Top 榜合并为分组条形图，以接口 ID 对齐，以系列区分口径。 */
+/** 同一接口的调用与失败次数分组并排，以细圆角条形对比。 */
 export function TopApiBarChart({ active, failed }: { active: TopApiItem[]; failed: TopApiItem[] }) {
   const data = buildTopApiData(active, failed);
   const names = new Map(data.map((item) => [item.apiId, item.name]));
@@ -36,12 +79,20 @@ export function TopApiBarChart({ active, failed }: { active: TopApiItem[]; faile
       xField="apiId"
       yField="value"
       colorField="type"
-      group
+      group={{ padding: 0.08 }}
+      style={{ maxWidth: 22, radius: 5, fillOpacity: 0.85 }}
       scale={{
         color: { domain: ['调用次数', '失败调用次数'], range: [PRIMARY_COLOR, DANGER_COLOR] },
+        x: {
+          domain: [...names.keys()],
+          paddingInner: names.size === 1 ? 0.75 : 0.35,
+          paddingOuter: names.size === 1 ? 0.375 : 0.2,
+        },
+        y: { domainMin: 0, nice: true },
       }}
       legend={{ color: { position: 'top' } }}
-      label={{ text: 'value', position: 'right' }}
+      label={{ text: 'value', position: 'right', dx: 8 }}
+      paddingRight={36}
       tooltip={{
         title: 'name',
         items: [
@@ -51,14 +102,14 @@ export function TopApiBarChart({ active, failed }: { active: TopApiItem[]; faile
           { field: 'rank', name: '榜内排名' },
         ],
       }}
-      height={Math.max(240, names.size * 52 + 60)}
+      height={Math.max(260, names.size * 64 + 80)}
       axis={{
         x: {
           labelAutoRotate: false,
           title: false,
           labelFormatter: (id: string) => names.get(id) ?? id,
         },
-        y: { title: '次数' },
+        y: { title: '次数', grid: true },
       }}
     />
   );
@@ -76,7 +127,14 @@ export function IssueTrendChart({ stats }: { stats: IssueStats }) {
       xField="date"
       yField="value"
       colorField="type"
-      scale={{ color: { range: [PRIMARY_COLOR, '#31b77a'] } }}
+      shapeField="smooth"
+      area={trendArea}
+      point={trendPoint}
+      style={{ lineWidth: 2 }}
+      scale={{
+        color: { domain: ['新建', '关闭'], range: [GREEN_COLOR, ORANGE_COLOR] },
+        y: { domainMin: 0 },
+      }}
       height={240}
       axis={{ x: { labelAutoRotate: false } }}
     />

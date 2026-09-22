@@ -290,12 +290,18 @@ export function ResourcePublicationPanel({
   const finished = completed.filter((result) =>
     ['success', 'skipped', 'failed'].includes(result.phase),
   ).length;
-  const visible = targets.filter(
-    (target) =>
-      (kind === 'all' ||
-        (kind === 'api' ? target.fileType === 'api' : target.fileType !== 'api')) &&
-      target.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-  );
+  const visible = targets
+    .filter(
+      (target) =>
+        (kind === 'all' ||
+          (kind === 'api' ? target.fileType === 'api' : target.fileType !== 'api')) &&
+        target.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
+    )
+    .sort(
+      (a, b) =>
+        Number(needsResourcePublication(b, dirtyIds)) -
+        Number(needsResourcePublication(a, dirtyIds)),
+    );
   const visibleSelectable = visible.filter(
     (target) => target.status && target.status.status !== 'unknown',
   );
