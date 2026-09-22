@@ -1,5 +1,38 @@
 # CHANGELOG
 
+## cloud-v0.1.41 - 2026-09-22
+
+- Version: 0.1.41
+- Previous tag: cloud-v0.1.40
+- Source commit: 70a435cfd8a061de801edcfe71b05e2f32f8b0cf
+
+### Notes
+
+- MCP 与 Skills 2.0.0 完成 npm 官方安装包验收，开放连接向导的令牌创建与配置复制；配套后端已更新租户发现接口。
+
+### Changes
+
+- 70a435cfd chore(mcp): 发布 2.0.0 并开放客户端配置
+- 8d63b2493 fix(mcp): 对齐 2.0 发布文档与安装包回归校验
+- 41426b834 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 912076d35 fix(publication): 待发布资源优先排序
+- ab1eeff11 refactor(system): 用户租户/应用接口重构
+- be29d0f19 feat(project-stats): 优化趋势渐变配色、分组排行与指标对齐
+- dfdc31ebe refactor(system): 移除应用地图后端 API 与存量数据清理
+- e468229f0 refactor(frontend): 移除应用地图前端包与两应用集成
+- 6d4d52968 refactor(agent): 移除应用地图 AI 工具链与配套技能
+- cb173af4f fix: keep dropdown scrollbars visible and consistently thin
+- 2c90f6818 fix(project-stats): 复用统计实例避免重复请求并调整标题图标
+- 25c22bf61 docs(system): 应用地图功能清除方案
+- 21d1de08f docs(page): f_page_define.TOP_UNIT 存量回填脚本
+- 708778d3d feat(dde): 异步 API 返回执行ID并支持按 runId 查询日志
+- c8f24cc5a feat(project-stats): 优化卡片说明布局与骨架加载
+- 1f2efe2d0 feat(project-stats): 合并统计图表并优化概览布局
+- e86acae75 fix(applications): reduce runtime header height to 40px
+- b05625d8b fix(applications): compact header and scroll sidebar menus independently
+- 7fe9bbf04 feat(files): add page API and flow dependency queries
+
+
 ## cloud-v0.1.40 - 2026-09-21
 
 - Version: 0.1.40
