@@ -162,6 +162,7 @@ export interface LocodeArtifactInput {
   fileType: LocodeArtifactType;
   content?: Record<string, unknown>;
   source?: string;
+  modules?: Record<string, string>;
   codePageUseCase?: LocodeReactPageCodeUseCase;
   fileId?: string;
   name?: string;

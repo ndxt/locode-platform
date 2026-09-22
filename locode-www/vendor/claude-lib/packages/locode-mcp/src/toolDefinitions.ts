@@ -1489,6 +1489,7 @@ function artifactBatchInputSchema(): ToolInputSchema {
             path: { type: 'string' },
             content: { type: 'object' },
             source: { type: 'string' },
+            modules: { type: 'object', additionalProperties: { type: 'string' } },
             codePageUseCase: {
               type: 'string',
               enum: ['explicit-user-confirmed', 'json-impractical'],

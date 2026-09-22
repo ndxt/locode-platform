@@ -3829,6 +3829,7 @@ test('LocodeArtifactService submits unindexed api drafts through workspace upser
 });
 
 test('LocodeArtifactService stages and saves explicitly confirmed react-page drafts', async () => {
+  const projectModules = { './detail.tsx': 'export const Detail = () => null;' };
   const workspaceBackend = workspaceFixture();
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
   const fetchImpl: typeof fetch = async (url, init) => {
@@ -3864,7 +3865,7 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
           pageName: '报销单',
           pageDefinition: {
             body: { id: 'root', component: 'Container', children: [] },
-            config: { type: 'react-page', version: 1, source: reactPageSource },
+            config: { type: 'react-page', version: 1, source: reactPageSource, modules: projectModules },
           },
         },
       });
@@ -3897,6 +3898,7 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
       name: '报销单',
       path: '报销/报销单.page.tsx',
       source: reactPageSource,
+      modules: projectModules,
       codePageUseCase: 'explicit-user-confirmed',
     },
   ]);
@@ -3917,9 +3919,10 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
   assert.equal(pageWrite?.method, 'POST');
   const pageDefinition = (pageWrite?.body as { pageDefinition?: Record<string, unknown> })
     .pageDefinition;
-  const config = pageDefinition?.config as { type?: string; source?: string } | undefined;
+  const config = pageDefinition?.config as { type?: string; source?: string; modules?: Record<string, string> } | undefined;
   assert.equal(config?.type, 'react-page');
   assert.equal(config?.source, reactPageSource);
+  assert.deepEqual(config?.modules, projectModules);
 
   const fileTree = { nodes: operations.map((op: any) => op.node) };
   assert.equal(
@@ -3942,13 +3945,15 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
 
   const read = await service.readFile({ fileId: 'react-page-1', fileType: 'react-page' });
   assert.equal(read.source, reactPageSource);
+  assert.deepEqual(read.modules, projectModules);
   const diff = await service.diffArtifacts({
     artifacts: [
       {
         fileType: 'react-page',
         fileId: 'react-page-1',
         name: '报销单',
-        source: `${reactPageSource}\n`,
+        source: reactPageSource,
+        modules: { './detail.tsx': 'export const Detail = () => 42;' },
         codePageUseCase: 'explicit-user-confirmed',
       },
     ],

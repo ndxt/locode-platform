@@ -189,4 +189,62 @@ class MigrationManagerTest {
         Assertions.assertEquals(0, writes.get());
     }
 
+    @Test void scopedPreviewDigestBindsSelectionAndRecordsActualSnapshots() throws Exception {
+        JSONObject request = request(compare()); request.put("scope", JSONObject.of("kind", "STAGE", "stageId", 4));
+        JSONObject preview = execute("preview", request);
+        Assertions.assertEquals(1, preview.getIntValue("directCount"));
+        Assertions.assertEquals(1, preview.getJSONObject("actions").getIntValue("CREATE"));
+        request.put("planDigest", preview.get("planDigest"));
+        JSONObject changed = JSONObject.parseObject(request.toJSONString()); changed.put("scope", JSONObject.of("kind", "ALL"));
+        Assertions.assertThrows(RuntimeException.class, () -> execute("synchronize", changed));
+        Assertions.assertEquals(0, writes.get());
+        JSONObject run = sync(request);
+        JSONObject result = execute("effects", JSONObject.of("runId", run.get("id"), "scope", JSONObject.of("kind", "ALL"))).getJSONArray("objList").getJSONObject(0);
+        Assertions.assertEquals("CREATE", result.getJSONObject("data").getString("action"));
+        Assertions.assertEquals("审批员", result.getJSONObject("data").getJSONObject("after").getString("roleName"));
+        jdbc.update("update test_native_role set name='后续编辑'");
+        JSONObject historical = execute("effects", JSONObject.of("runId", run.get("id"), "scope", JSONObject.of("kind", "ALL"))).getJSONArray("objList").getJSONObject(0);
+        Assertions.assertEquals("审批员", historical.getJSONObject("data").getJSONObject("after").getString("roleName"));
+    }
+    @Test void rootlessRoleScopeCanExecuteAndRootsCanBeConfiguredLater() throws Exception {
+        new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())).executeWithoutResult(status -> {
+            JSONObject config = store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
+            store.update(MigrationStoreDao.Kind.CONFIGURATION, config, "READY", JSONObject.of("roots", new JSONObject()));
+        });
+        JSONObject request = request(compare()); request.put("scope", JSONObject.of("kind", "STAGE", "stageId", 4));
+        request.put("planDigest", execute("preview", request).get("planDigest"));
+        Assertions.assertEquals("COMPLETED", sync(request).getString("state"));
+        JSONObject config = store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
+        execute("configure", JSONObject.of("roots", JSONObject.of("old-root", "root"), "version", config.get("version")));
+        Assertions.assertEquals(1, writes.get());
+    }
+    @Test void multipleProblemGroupsPreviewAndSaveOnceAndRejectStaleReceipt() {
+        new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())).executeWithoutResult(status -> {
+            store.insert(MigrationStoreDao.Kind.COMPARISON, "groups-batch", null, "groups-batch", "READY", new JSONObject());
+            for (String catalog : List.of("C1", "C2")) {
+                String key=MigrationNativeAdapter.key(catalog);
+                store.insert(MigrationStoreDao.Kind.COMPARISON_ITEM, key, "groups-batch", key, "CONFLICT", JSONObject.of("objectType", "DICTIONARY", "sourceKey", key, "problem", "PRIMARY_KEY_OCCUPIED", "comparisonId", "groups-batch", "source", JSONObject.of("catalogName", catalog), "sourceFingerprint", "test-source-"+catalog, "extra", JSONObject.of("catalogcode", catalog)));
+            }
+        });
+        JSONObject comparison=store.read(MigrationStoreDao.Kind.COMPARISON, "groups-batch");
+        var groups=execute("groups",JSONObject.of("comparisonId","groups-batch")).getJSONArray("groups");
+        List<JSONObject> decisions=groups.toJavaList(JSONObject.class).stream().map(g->JSONObject.of("groupId",g.get("groupId"),"decision","IGNORE")).toList();
+        JSONObject request=JSONObject.of("comparisonId","groups-batch","comparisonVersion",comparison.get("version"),"decisions",decisions);
+        JSONObject preview=execute("rulesPreview",request); Assertions.assertEquals(2,preview.getIntValue("count"));
+        request.put("receipt","wrong"); Assertions.assertThrows(RuntimeException.class,()->execute("rulesSave",request));
+        Assertions.assertEquals("READY",store.read(MigrationStoreDao.Kind.COMPARISON,"groups-batch").getString("state"));
+        request.put("receipt",preview.get("receipt")); Assertions.assertEquals(2,execute("rulesSave",request).getIntValue("changed"));
+        Assertions.assertEquals("STALE",store.read(MigrationStoreDao.Kind.COMPARISON,"groups-batch").getString("state"));
+    }
+
+    @Test void targetOnlyObjectsRemainPreservedInPreviewAndResults() throws Exception {
+        jdbc.update("insert into test_native_role values('extra', '目标额外角色', '保留')");
+        JSONObject request=request(compare());request.put("scope",JSONObject.of("kind","STAGE","stageId",4));
+        JSONObject preview=execute("preview",request);assertPreservedCount(preview.getJSONObject("actions"));
+        request.put("planDigest",preview.get("planDigest")); JSONObject run=sync(request);
+        assertPreservedCount(run.getJSONObject("data").getJSONObject("actions"));
+        Assertions.assertEquals(2,jdbc.queryForObject("select count(*) from test_native_role",Integer.class));
+    }
+    private void assertPreservedCount(JSONObject counts) { Assertions.assertEquals(1,counts.getIntValue("PRESERVE")); }
+
 }

@@ -1056,6 +1056,7 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
       fileType: artifact.fileType,
       ...(isRecord(artifact.content) ? { content: artifact.content } : {}),
       ...(typeof artifact.source === 'string' ? { source: artifact.source } : {}),
+      ...(isRecord(artifact.modules) ? { modules: artifact.modules as Record<string, string> } : {}),
       ...(isReactPageUseCase(artifact.codePageUseCase)
         ? { codePageUseCase: artifact.codePageUseCase }
         : {}),

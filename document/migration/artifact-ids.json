@@ -28,7 +28,12 @@
     "groups": "557706457ceca165780c01acaa8e3ec6",
     "groupPreview": "5ce6126b66bc3988642f7bdd1cad00ea",
     "groupDecide": "ad2b36c114ab176111f97c8ad0b3b663",
-    "report": "87c72f5520e2f255466e9ea7ae7001f4"
+    "report": "87c72f5520e2f255466e9ea7ae7001f4",
+    "workspace": "3fe393cf126749ddb1cc00c0c6b729dd",
+    "effects": "1d2c1cff41754d5691549701801cf505",
+    "previewScope": "c3da3da753df4496a9ac4f788601ce3d",
+    "rulesPreview": "443a3c75599041bb9d8510bc55481efd",
+    "rulesSave": "91e75a67fb9a419d882e35747c22f272"
   },
   "sqlStages": {
     "01字典岗位职务迁移SQL": "4e90c31f79445e918542a66ff2570c5a",
