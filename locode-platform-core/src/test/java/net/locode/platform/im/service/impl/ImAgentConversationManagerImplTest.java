@@ -46,6 +46,27 @@ class ImAgentConversationManagerImplTest {
             "messages", JSONArray.of(JSONObject.of("id", "m", "role", "user", "content", content)));
     }
 
+    @Test void boundedAnalysisSurvivesAndRejectsExecutableChartConfiguration() {
+        try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject snapshot = state("analysis");
+            JSONObject message = snapshot.getJSONArray("messages").getJSONObject(0);
+            message.put("role", "assistant");
+            JSONObject analysis = JSONObject.of("id", "a".repeat(32),
+                "chart", JSONObject.of("kind", "column", "category", "group", "value", "amount"),
+                "source", JSONObject.of("optApiId", "stats"), "rows", JSONArray.of(JSONObject.of("group", "A", "amount", 3)),
+                "columns", new JSONArray(), "context", new JSONArray(), "returnedRows", 1, "displayTruncated", false);
+            message.put("analyses", JSONArray.of(analysis));
+            JSONObject saved = manager.save("session", "app", null, snapshot, "A");
+            Assertions.assertEquals(analysis, manager.get("session", "A").getJSONObject("state")
+                .getJSONArray("messages").getJSONObject(0).getJSONArray("analyses").getJSONObject(0));
+            analysis.getJSONObject("chart").put("formatter", "run()");
+            Assertions.assertThrows(ObjectException.class, () -> manager.save("session", "app", saved.getString("revision"), snapshot, "A"));
+            analysis.getJSONObject("chart").remove("formatter");
+            for (int i = 0; i < 200; i++) analysis.getJSONArray("rows").add(new JSONObject());
+            Assertions.assertThrows(ObjectException.class, () -> manager.save("session", "app", saved.getString("revision"), snapshot, "A"));
+        }
+    }
+
     @Test void asyncReceiptModePersistsButMustBeBoolean() {
         try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject snapshot = state("accepted");

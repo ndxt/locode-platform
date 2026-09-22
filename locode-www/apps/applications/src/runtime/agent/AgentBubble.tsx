@@ -2,6 +2,8 @@ import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } f
 import { Sources, type BubbleItemType } from '@ant-design/x';
 import XMarkdown from '@ant-design/x-markdown';
 import { useTranslation } from '@shenbi/i18n';
+import type { AgentAnalysisView } from '@shenbi/schema';
+import { AgentAnalysisCard } from './AgentAnalysisCard';
 import {
   AgentChatView,
   type AgentChatOptions,
@@ -41,6 +43,7 @@ export interface AgentBubbleToolSuccessEvent extends AgentRuntimeToolSuccess {
 }
 
 interface ChatMessage {
+  analyses?: AgentAnalysisView[];
   createdAt?: number;
   id: string;
   role: 'user' | 'assistant' | 'system';
@@ -497,6 +500,7 @@ export function AgentBubble({
           {message.progress && (
             <div role="status">{t(`businessAssistant.${message.progress}`)}</div>
           )}
+          {message.analyses?.map(view => <AgentAnalysisCard key={view.id} view={view} />)}
           {message.navigation?.map((target, index) => (
             <AgentNavigationCard
               key={`${navigationScopeKey}:${navigationSessionId}:${target.source}:${target.navigationId ?? target.id}:${target.definitionDigest}:${target.parameterRevision ?? ''}`}
@@ -680,6 +684,9 @@ function applyStreamEvent(
           loading: false,
           progress: event.phase,
         };
+      }
+      if (event.type === 'analysis') {
+        return { ...item, analyses: [...(item.analyses ?? []), event.analysis], loading: false };
       }
       if (event.type === 'message_delta') {
         if (!event.text) {

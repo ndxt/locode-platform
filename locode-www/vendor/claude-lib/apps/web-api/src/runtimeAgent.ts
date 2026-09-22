@@ -8,7 +8,7 @@ import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import type { SessionStateAdapter } from '@local/claude-code-agent-runtime';
 import type { RuntimeConversationState } from './runtimeConversation.js';
-import { compileAgentForm, validateAgentFormValues } from '@shenbi/schema';
+import { compileAgentForm, validateAgentFormValues, type AgentAnalysisView } from '@shenbi/schema';
 import {
   checkFormValues,
   mergeFormValues,
@@ -54,6 +54,9 @@ export interface RuntimeAgentKnowledgeBase {
 }
 
 export interface RuntimeAgentGatewayTool {
+  analysis?: boolean;
+  rechart?: boolean;
+  outputSchema?: Record<string, any> | undefined;
   parameterSchema?: Record<string, unknown>;
   formReference?: { optApiId: string; definitionDigest: string };
   navigation?: NavigationTarget;
@@ -150,6 +153,7 @@ export interface RuntimeAgentAttachment {
 }
 
 export interface RuntimeAgentMessage {
+  analyses?: AgentAnalysisView[];
   navigation?: NavigationTarget[];
   capabilityReferences?: {
     forms?: Array<{ optApiId: string; definitionDigest: string }>;
@@ -997,12 +1001,38 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       });
     });
 
-  router.get('/sessions/:sessionId', (context) => {
+  router.get('/sessions/:sessionId', async (context) => {
     const session = getOwnedSession(store, context);
     if (!session) return context.json({ error: 'Session not found.' }, 404);
+    const messages = structuredClone(store.messages.get(session.id) ?? []);
+    const checked = new Map<string, AgentAnalysisView['availability']>();
+    for (const message of messages) for (const analysis of message.analyses ?? []) {
+      const key = `${analysis.source.optApiId}:${analysis.source.definitionDigest}`;
+      if (!checked.has(key)) {
+        try {
+          if (!options.describeFormTool) throw new RuntimeScopeError(503);
+          const tool = await options.describeFormTool({ scope: { applicationId: session.applicationId!, topUnit: session.topUnit! },
+            toolId: analysis.source.optApiId, definitionDigest: analysis.source.definitionDigest,
+            policyDigest: session.policyDigest!, headers: context.req.raw.headers });
+          if (tool._meta?.execution?.effect !== 'read' || tool.annotations?.readOnlyHint !== true)
+            throw new RuntimeScopeError(403);
+          checked.set(key, undefined);
+        } catch (error) {
+          checked.set(key, error instanceof RuntimeScopeError && error.status === 403 ? 'denied'
+            : error instanceof RuntimePolicyError && error.status === 409 ? 'changed' : 'unavailable');
+        }
+      }
+      const availability = checked.get(key);
+      if (availability) {
+        analysis.availability = availability;
+        analysis.rows = [];
+        analysis.context = [];
+        analysis.source.query = {};
+      }
+    }
     return context.json({
       session: toPublicSession(session),
-      messages: store.messages.get(session.id) ?? [],
+      messages,
       busy: !!session.turnLeaseUntil && Date.parse(session.turnLeaseUntil) > Date.now(),
       interrupted: !!session.turnLeaseUntil && Date.parse(session.turnLeaseUntil) <= Date.now(),
     });
@@ -1316,6 +1346,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       async start(controller) {
         let assistantText = '';
         const navigation: NavigationTarget[] = [];
+        const analyses: AgentAnalysisView[] = [];
         let completed = false;
         const timeout = setTimeout(() => abortController.abort('turn timed out'), ASSISTANT_TURN_TIMEOUT_MS);
         let phase: 'working' | 'responding' = 'working';
@@ -1438,6 +1469,11 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
               const target = (chunk.result as { navigation?: NavigationTarget } | undefined)
                 ?.navigation;
               if (target) navigation.push(target);
+              const analysis = chunk.success && (chunk.result as { analysis?: AgentAnalysisView } | undefined)?.analysis;
+              if (analysis) {
+                analyses.push(analysis);
+                controller.enqueue(encoder.encode(formatSse('analysis', analysis)));
+              }
               controller.enqueue(
                 encoder.encode(formatSse('tool_result', toToolResultEvent(chunk))),
               );
@@ -1452,6 +1488,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
           }
           if (abortController.signal.aborted) return;
           const assistantMessage: RuntimeAgentMessage = {
+            ...(analyses.length ? { analyses } : {}),
             navigation,
             capabilityReferences: userMessage.capabilityReferences,
             id: idFactory('message'),
@@ -1496,6 +1533,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
                 id: idFactory('message'),
                 role: 'assistant',
                 content: interruptedContent,
+                ...(analyses.length ? { analyses } : {}),
                 createdAt: now(),
                 navigation,
                 capabilityReferences: userMessage.capabilityReferences,
@@ -1738,7 +1776,9 @@ export function buildRuntimeAgentSystemPrompt(
     'When the request does not identify a unique authorized business operation, ask one focused clarification among the relevant API operations, pages or tasks before preparing a call or selecting a target. For example, creating a new application and submitting an existing application are different operations. Identical titles do not imply identical targets. If no available target matches, explain that no matching authorized entry was found and ask for clarification; do not claim the resource does not exist or guess a hidden page.',
     'Menu navigation, published-page opening, and personal-task handling are independent capabilities. Use menus for authorized business entrances, published pages for business-object details or lists with declared parameters, and tasks only for the verified personal instance. Preserve this distinction when choosing a tool.',
     'Navigation prepares a clickable entry. Navigation cards are rendered below the reply text: tell the user to click the card below (点击下方卡片), never above. Do not claim the page is already open or the business operation is completed.',
-    'Parameter tools prepare or update the current API call; they never execute business. Reuse known values and update the SAME card for corrections. Ask only for missing or ambiguous facts, never repeat already answered questions. The user submits once on the card; do not ask for a second confirmation or a separate save. All-complete input needs only an editable summary and submit button. Never invent IDs, enum values, conditional rules or notification capabilities. A different operation cannot overwrite a pending call. A model statement is never a business receipt. A read tool result does not update a parameter card: after requerying changed business conditions, actually call the parameter tool with the corrected values before claiming the card was updated. Only a successful parameter-tool result in this turn supports a prepared/updated claim; otherwise explicitly state the card is unchanged.',
+    'For statistical analysis, first execute an authorized query with explicit required dates, scope and dimension; never generate SQL. When available, call present_analysis with its result handle to show real rows as a chart and table. Only say a chart or analysis card was generated after present_analysis or rechart_analysis successfully returns that card; a query result or a Markdown table is not proof that a card exists. If presentation fails or is not called, describe the actual outcome instead of claiming the card is below. Even when rows are empty, prepare the requested analysis card: it preserves source and conditions and shows an empty state without fabricated zeroes or bars. For a presentation-only request, use rechart_analysis on the matching authorized snapshot instead of rerunning the query; preserve its original timestamp, scope and values. A new date, filter, dimension, comparison period or live status question requires a fresh authorized query; rechart_analysis cannot change any of those. Do not invent rows, units, completeness, comparisons or business progress. Missing metadata remains unknown. A chart is a historical query snapshot. Keep query conditions separate from pending business parameters.',
+    'For live business progress, query authorized APIs for the identified objects and distinguish submission receipts, current workflow state, per-item outcomes and notification records. A successful batch envelope does not prove every item succeeded; never retry successful or unknown items automatically. Claim a notification was arranged only with an actual arrangement receipt or current record, and name only the channel and delivery/read state that the API proves. A stored unread flag means the system still marks the message unread; it does not prove the person has never seen it. Do not infer external delivery or human actions from a saved record, a workflow completion or a historical response.',
+    'Parameter tools prepare or update the current API call; they never execute business. Reuse known values and update the SAME card for corrections. Ask only for missing or ambiguous facts, never repeat already answered questions. The parameter tool describes the current persisted card values, including edits made directly in the UI after earlier messages. Treat those current values as authoritative when describing what is filled or missing; never repeat a stale missing-field claim from conversation history. A filled card is still unsubmitted unless a real submission receipt proves otherwise. The user submits once on the card; do not ask for a second confirmation or a separate save. All-complete input needs only an editable summary and submit button. Never invent IDs, enum values, conditional rules or notification capabilities. A different operation cannot overwrite a pending call. A model statement is never a business receipt. A read tool result does not update a parameter card: after requerying changed business conditions, actually call the parameter tool with the corrected values before claiming the card was updated. Only a successful parameter-tool result in this turn supports a prepared/updated claim; otherwise explicitly state the card is unchanged.',
     'Determine current capabilities from this turn\'s authorized tools, not from an earlier assistant claim that it could only query. For an explicit creation or save request, prefer a matching parameter tool over unrelated list or approval navigation. Preserve known line items, but never silently reinterpret incompatible measurement units or invent a conversion; leave the conflicting value unresolved and explain the contract mismatch on the same card.',
     "When an authorized operation exceeds the parameter card limits or requires unsupported conditional fields, files or complex structures, explain the limitation in business terms and use a relevant available published page or authorized entry. Do not drop constraints, truncate records, split a single business request into separate writes, invent a page URL, or claim no business capability exists merely because its parameter card is unavailable. Preserve known values only through the page's declared input contract. A string with format locode-file-id is a business file upload control: leave an unknown ID missing so the user can upload it on the same card; never invent IDs or fill it from a chat attachment without explicit business binding. Chat attachments are context, not proof that a business file field has been uploaded or bound. If no suitable page is available, explain what is missing instead of claiming the operation is complete.",
     'For requests such as reuse last time, query currently authorized history and identify the source record first; if several sources match, clarify or offer real choices. Map only reusable business values into the current published input schema. Preserve explicit values from this conversation over historical defaults. Never copy a source record wholesale: server-generated identifiers, ownership, workflow state, audit fields and child-row IDs are not new-call inputs unless explicitly required by the target contract and intent. Historical values do not prove current eligibility: requery declared changing conditions and let the normal API validate business rules on submission. If no authorized history query exists, ask for the missing values or use an available business page; do not infer private history from another user or an old receipt.',

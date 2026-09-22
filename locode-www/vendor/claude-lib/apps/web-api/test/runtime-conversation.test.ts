@@ -72,6 +72,37 @@ const post = (body: unknown) => ({
   body: JSON.stringify(body),
 });
 
+test('analysis streams and survives restart but revoked snapshots are redacted without changing stored history', async () => {
+  const { options, saved } = fixture();
+  const analysis = {
+    id: 'a'.repeat(32), chart: { kind: 'column', category: 'group', value: 'amount' },
+    source: { optApiId: 'stats', definitionDigest: 'b'.repeat(64), title: 'Stats', description: '',
+      queriedAt: new Date().toISOString(), query: { department: 'private' } },
+    columns: [{ field: 'group', label: 'Group', description: '' }, { field: 'amount', label: 'Amount', description: '' }],
+    rows: [{ group: 'private', amount: 3 }], context: [{ field: 'unit', label: 'unit', value: 'hours' }],
+    returnedRows: 1, displayTruncated: false,
+  };
+  options.streamModel = async function* () {
+    yield { type: 'tool_result', toolId: 'present_analysis', success: true, result: { analysis }, readOnly: true };
+    yield 'See the analysis card.';
+  };
+  options.describeFormTool = async () => ({ annotations: { readOnlyHint: true }, _meta: { execution: { effect: 'read' } } });
+  const router = createRuntimeAgentRouter(options);
+  const session = await (await router.request('/sessions', post({ applicationId: 'app' }))).json();
+  const stream = await (await router.request(`/sessions/${session.sessionId}/messages/stream`, post({ message: 'show chart' }))).text();
+  assert.match(stream, /event: analysis/);
+  assert.match(stream, /event: message_done/);
+  const restored = await (await createRuntimeAgentRouter(options).request(`/sessions/${session.sessionId}`)).json();
+  assert.deepEqual(restored.messages[1].analyses[0].rows, analysis.rows);
+  options.describeFormTool = async () => { throw new RuntimeScopeError(403); };
+  const revoked = await (await createRuntimeAgentRouter(options).request(`/sessions/${session.sessionId}`)).json();
+  assert.equal(revoked.messages[1].analyses[0].availability, 'denied');
+  assert.deepEqual(revoked.messages[1].analyses[0].rows, []);
+  assert.deepEqual(revoked.messages[1].analyses[0].source.query, {});
+  assert.deepEqual(saved.get(session.sessionId)!.state.messages[1].analyses![0].rows, analysis.rows);
+  assert.equal((await createRuntimeAgentRouter(options).request(`/sessions/${session.sessionId}`, { headers: { 'test-user': 'B' } })).status, 404);
+});
+
 test('conversation messages survive a new router and remain owned by the same user', async () => {
   const { options, saved } = fixture();
   const first = createRuntimeAgentRouter(options);

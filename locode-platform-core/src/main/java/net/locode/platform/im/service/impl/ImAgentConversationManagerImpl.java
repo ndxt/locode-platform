@@ -123,8 +123,26 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
         for (Object item : messages) {
             if (!(item instanceof JSONObject message) || !Set.of("user", "assistant").contains(message.getString("role"))
                 || !(message.get("content") instanceof String)
-                || !Set.of("id", "role", "content", "createdAt", "navigation", "capabilityReferences").containsAll(message.keySet()))
+                || !Set.of("id", "role", "content", "createdAt", "navigation", "capabilityReferences", "analyses").containsAll(message.keySet()))
                 throw error(400, "im.agent.invalid");
+            if (message.containsKey("analyses")) {
+                if (!"assistant".equals(message.getString("role"))
+                    || !(message.get("analyses") instanceof JSONArray analyses) || analyses.size() > 4)
+                    throw error(400, "im.agent.invalid");
+                for (Object result : analyses) {
+                    if (!(result instanceof JSONObject analysis)
+                        || !Set.of("id", "chart", "source", "columns", "rows", "context", "returnedRows", "displayTruncated").containsAll(analysis.keySet())
+                        || !(analysis.get("chart") instanceof JSONObject chart)
+                        || !Set.of("kind", "category", "value").equals(chart.keySet())
+                        || !Set.of("table", "column", "bar", "line").contains(chart.getString("kind"))
+                        || !(analysis.get("source") instanceof JSONObject)
+                        || !(analysis.get("rows") instanceof JSONArray rows) || rows.size() > 200
+                        || !(analysis.get("columns") instanceof JSONArray columns) || columns.size() > 12
+                        || !(analysis.get("context") instanceof JSONArray context) || context.size() > 24)
+                        throw error(400, "im.agent.invalid");
+                    if (analysis.toJSONString().length() > 100000) throw error(413, "im.agent.limit");
+                }
+            }
         }
         // Identity is always assigned by Java, never restored from a client snapshot.
         session.put("userId", owner); session.put("applicationId", applicationId); session.put("topUnit", app.getTopUnit());

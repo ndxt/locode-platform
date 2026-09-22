@@ -17,6 +17,47 @@ const page = (tools: unknown[], nextCursor?: string) =>
   Response.json({ code: 0, data: { tools, nextCursor } });
 
 describe('application capability memory cache', () => {
+  it('retains distinct requested statistics when a leading clause only preserves approval filters', async () => {
+    const entries = [
+      {
+        ...tool('review-detail'),
+        title: '申请审批办理详情',
+        description: '申请状态和产品数据说明',
+      },
+      { ...tool('states'), title: '申请单状态分布统计' },
+      { ...tool('dimension'), title: '部门或产品申请量统计' },
+      { ...tool('daily'), title: '每日申请量统计' },
+      { ...tool('generic-a'), title: '部门统计', description: '日期单位口径状态真实数据' },
+      { ...tool('generic-b'), title: '部门统计边界', description: '日期单位口径状态真实数据' },
+      { ...tool('list'), title: '我的申请查询' },
+    ];
+    const store = new CapabilityStore(
+      scope,
+      vi.fn<typeof fetch>().mockResolvedValue(page(entries)),
+    );
+    const question =
+      '保持7月的日期与全部审批状态，把统计维度改成产品并画条形图；另外查询同一期间的每日申请量并画折线图。请分别查询真实数据，说明单位和口径。';
+    const candidates = (await store.candidates(question)).slice(0, 4).map((item) => item.optApiId);
+    expect(candidates).toContain('dimension');
+    expect(candidates).toContain('daily');
+    expect(candidates[0]).not.toBe('review-detail');
+  });
+  it('keeps statistical queries ahead of writes when approval is a query condition', async () => {
+    const store = new CapabilityStore(
+      scope,
+      vi.fn<typeof fetch>().mockResolvedValue(
+        page([
+          { ...tool('approve', 'write'), title: '申请审批通过' },
+          { ...tool('reject', 'write'), title: '申请审批驳回' },
+          { ...tool('stats'), title: '部门申请量统计', description: '按日期及审批状态统计' },
+        ]),
+      ),
+    );
+    expect((await store.candidates('统计我按部门的申请量，所有审批状态', 'all'))[0]?.optApiId).toBe(
+      'stats',
+    );
+    expect((await store.candidates('审批通过这条申请', 'all'))[0]?.optApiId).toBe('approve');
+  });
   it('keeps creation APIs and entry pages ahead of lists and approval for a new request', async () => {
     const apis = [
       {
@@ -74,6 +115,14 @@ describe('application capability memory cache', () => {
     expect((await store.candidates('我要申请差旅报销，请帮我办理', 'all'))[0]?.optApiId).toBe(
       'expense-save',
     );
+    expect(
+      (
+        await store.candidates(
+          '销售部门想申请5升汽油出库，取货人查询验收员，请准备保存草稿卡片',
+          'all',
+        )
+      )[0]?.optApiId,
+    ).toBe('z-save');
     // Ranking never makes a write API executable as a read tool.
     expect((await store.candidates(question)).map((t) => t.optApiId)).not.toContain('z-save');
   });
