@@ -120,7 +120,7 @@ function RecoverySession({
     if (busyRef.current || !preview || !onRecoverRemoteFiles) return;
     const request = retry ?? {
       previewRevision: preview.revision,
-      parentId: preview.parentId,
+      parentId: preview.parentId ?? null,
       targets: preview.items
         .filter((item) => canRecover(item) && selected.has(item.identity))
         .map(({ identity, fingerprint }) => ({ identity, fingerprint })),

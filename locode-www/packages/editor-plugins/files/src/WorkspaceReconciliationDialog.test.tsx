@@ -75,6 +75,26 @@ function deferred<T>() {
 }
 
 describe('WorkspaceReconciliationDialog', () => {
+  it('后台省略根目录 parentId 时仍提交显式 null', async () => {
+    const { parentId: _omittedRoot, ...wirePreview } = preview;
+    const recover = vi.fn().mockResolvedValue(complete);
+    render(
+      <WorkspaceReconciliationDialog
+        open
+        workspaceId="app-a"
+        onInspectRemoteFiles={vi.fn().mockResolvedValue(wirePreview)}
+        onRecoverRemoteFiles={recover}
+        onClose={vi.fn()}
+      />,
+    );
+    await screen.findByText('审批库 (2)');
+    fireEvent.click(screen.getByRole('button', { name: '找回选中文件（2）' }));
+    await waitFor(() =>
+      expect(recover).toHaveBeenCalledWith(
+        expect.objectContaining({ parentId: null, previewRevision: '7' }),
+      ),
+    );
+  });
   it('只在打开时检查，默认勾选漏登和本地缺失项目，并保留检查原因和拟定名称', async () => {
     const inspect = vi.fn().mockResolvedValue(preview);
     const recover = vi.fn().mockResolvedValue(complete);

@@ -1,4 +1,5 @@
 import type { FileContent, FileType, FSNodeMetadata } from '@shenbi/editor-core';
+import { DEFAULT_LOCALE, i18n } from '@shenbi/i18n';
 import { LocodeApiClient } from './client';
 
 export type WorkspaceSyncMode = 'v2';
@@ -200,19 +201,27 @@ export class LocodeWorkspaceSyncClient {
     private readonly client: LocodeApiClient,
   ) {}
 
-  inspectReconciliation(
+  async inspectReconciliation(
     parentId: string | null,
     signal?: AbortSignal,
   ): Promise<WorkspaceReconciliationPreview> {
-    return this.client.request(
+    const preview = await this.client.request<WorkspaceReconciliationPreview>(
       `/app/workspace/${encodeURIComponent(this.applicationId)}/reconciliation`,
       {
         query: parentId === null ? {} : { parentId },
         signal,
         timeoutMs: 60_000,
         cache: 'no-store',
+        headers: { 'Accept-Language': i18n.resolvedLanguage ?? i18n.language ?? DEFAULT_LOCALE },
       },
     );
+    // FastJSON omits null properties. Keep the domain contract explicit so a
+    // root-directory preview can be passed to the strict recovery command.
+    return {
+      ...preview,
+      parentId: preview.parentId ?? parentId,
+      items: preview.items.map((item) => ({ ...item, parentId: item.parentId ?? null })),
+    };
   }
 
   reconcile(
@@ -221,7 +230,13 @@ export class LocodeWorkspaceSyncClient {
   ): Promise<WorkspaceReconciliationResult> {
     return this.client.request(
       `/app/workspace/${encodeURIComponent(this.applicationId)}/reconciliation`,
-      { method: 'POST', body: command, signal, timeoutMs: 60_000 },
+      {
+        method: 'POST',
+        body: command,
+        signal,
+        timeoutMs: 60_000,
+        headers: { 'Accept-Language': i18n.resolvedLanguage ?? i18n.language ?? DEFAULT_LOCALE },
+      },
     );
   }
 
