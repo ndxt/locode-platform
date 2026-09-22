@@ -37,6 +37,25 @@ public final class MigrationPlanner {
             }
         }
         records = MigrationProjection.project(source, planned, config);
+        Map<String, List<JSONObject>> identities = new HashMap<>();
+        for (JSONObject record : records) {
+            MigrationObjectType type = MigrationObjectType.valueOf(record.getString("objectType"));
+            if (type != MigrationObjectType.DICTIONARY && type != MigrationObjectType.POSITION || "READ_FAILED".equals(record.getString("problem"))) { continue; }
+            String identity = identity(type, record.getString("sourceKey"), planned);
+            JSONObject binding = planned.get(MigrationProjection.mappingKey(type, record.getString("sourceKey")));
+            if (binding != null && "IGNORE".equals(binding.getJSONObject("data").getString("disposition"))) { continue; }
+            if (binding != null) { identity = binding.getJSONObject("data").getString("targetKey"); }
+            String token = nativeTarget.dictionaryIdentityToken(identity);
+            identities.computeIfAbsent(Objects.toString(token, identity), ignored -> new ArrayList<>()).add(record);
+        }
+        Set<String> collisions = new HashSet<>();
+        for (List<JSONObject> group : identities.values()) {
+            if (group.stream().map(r -> r.getString("sourceKey")).distinct().count() < 2) { continue; }
+            for (JSONObject row : group) {
+                String id = MigrationProjection.mappingKey(MigrationObjectType.valueOf(row.getString("objectType")), row.getString("sourceKey"));
+                if (!confirmed.containsKey(id)) { collisions.add(id); }
+            }
+        }
         for (JSONObject record : records) {
             MigrationObjectType type = MigrationObjectType.valueOf(record.getString("objectType"));
             JSONObject map = planned.get(MigrationProjection.mappingKey(type, record.getString("sourceKey")));
@@ -62,11 +81,12 @@ public final class MigrationPlanner {
                 if (nativeTarget.isForeignLogin(record.getJSONObject("source").getString("loginName"))) { record.put("problem", "CROSS_TENANT_LOGIN"); }
             }
             record.put("plannedTargetKey", identity);
+            if (collisions.contains(MigrationProjection.mappingKey(type, record.getString("sourceKey")))) { record.put("problem", "PRIMARY_KEY_EQUIVALENT"); }
         }
         return new Plan(records, planned);
     }
     private static String keyProblem(MigrationNativeAdapter target, MigrationObjectType type, String identity, JSONObject source, Map<String, String> cache) {
-        String key = type + ":" + ((type == MigrationObjectType.DICTIONARY || type == MigrationObjectType.POSITION) ? JSON.parseArray(identity).getString(0) : identity);
+        String key = type + ":" + identity;
         if (type == MigrationObjectType.USER) { key += ":" + source.getString("loginName"); }
         if (!cache.containsKey(key)) { cache.put(key, target.keyProblem(type, identity, source)); }
         return cache.get(key);

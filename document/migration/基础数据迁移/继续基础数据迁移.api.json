@@ -1,0 +1,79 @@
+{
+  "id": "a4332a67a6f2ff2fd6bda5",
+  "name": "继续基础数据迁移",
+  "type": "api-gateway",
+  "meta": {
+    "moduleId": "P5r46zx8_common",
+    "taskType": "P",
+    "routeUrl": "/basic-data-migration/resume",
+    "requestBodyType": "obj",
+    "exitWhenError": true,
+    "transactionErrorPolicy": "rollbackOnError"
+  },
+  "params": {},
+  "nodes": [
+    {
+      "id": "start",
+      "position": {
+        "x": 80,
+        "y": 120
+      },
+      "config": {
+        "httpMethod": "POST",
+        "path": "/basic-data-migration/resume"
+      },
+      "kind": "start",
+      "label": "start"
+    },
+    {
+      "id": "migration",
+      "position": {
+        "x": 380,
+        "y": 120
+      },
+      "config": {
+        "action": "resume",
+        "input": {
+          "__type__": "variable",
+          "value": "__request_body"
+        },
+        "logLevel": "error",
+        "exceptionAsError": true
+      },
+      "kind": "basic-data-migration",
+      "label": "resume"
+    },
+    {
+      "id": "end",
+      "position": {
+        "x": 680,
+        "y": 120
+      },
+      "config": {
+        "resultType": "data",
+        "returnData": {
+          "__type__": "variable",
+          "value": "migration"
+        }
+      },
+      "kind": "end",
+      "label": "end"
+    }
+  ],
+  "edges": [
+    {
+      "id": "start_migration",
+      "source": "start",
+      "target": "migration",
+      "sourceHandle": "request",
+      "targetHandle": "params"
+    },
+    {
+      "id": "migration_end",
+      "source": "migration",
+      "target": "end",
+      "sourceHandle": "result",
+      "targetHandle": "result"
+    }
+  ]
+}

@@ -14,6 +14,9 @@ import {
   ValueLines,
 } from "./基础数据迁移工作台.modules/shared";
 import ObjectWorkspace from "./基础数据迁移工作台.modules/object-workspace";
+import TaskProgress, {
+  ACTIVE_RUN_STATES,
+} from "./基础数据迁移工作台.modules/task-progress";
 import RulesDialog from "./基础数据迁移工作台.modules/rules-dialog";
 
 export default function MigrationWorkbench({
@@ -83,15 +86,20 @@ export default function MigrationWorkbench({
     [resultStage, setResultStage] = useState<number>(),
     [resultCatalog, setResultCatalog] = useState<string>(),
     [resultGroup, setResultGroup] = useState<string>();
+  const [task, setTask] = useState<Row | null>(null),
+    [progressOpen, setProgressOpen] = useState(false),
+    [progressError, setProgressError] = useState("");
+  const runPoll = useRef(false),
+    terminalRefresh = useRef("");
   const alive = useRef(true),
     inFlight = useRef(false),
     current = useRef<Row>({});
-  current.current = overview;
+  current.current = { ...overview, latestRun: task || overview.latestRun };
   const comparison = overview.latestComparison,
-    run = overview.latestRun,
+    run = task || overview.latestRun,
     configured =
       Object.keys(overview.configuration?.data?.roots || {}).length > 0;
-  const running = ["QUEUED", "RUNNING"].includes(run?.state),
+  const running = ACTIVE_RUN_STATES.includes(run?.state),
     comparing = comparison?.state === "RUNNING",
     ready = comparison?.state === "READY";
   const scopeMeta = () => ({
@@ -114,7 +122,7 @@ export default function MigrationWorkbench({
       ? response.data
       : response;
   }
-  async function action(label: string, fn: () => Promise<void>) {
+  async function action(label: string, fn: () => Promise<unknown>) {
     setBusy(label);
     setError("");
     try {
@@ -126,18 +134,26 @@ export default function MigrationWorkbench({
     }
   }
   async function refresh() {
-    if (inFlight.current) return;
+    if (inFlight.current) return false;
     inFlight.current = true;
     try {
       const data = await api("overview", {}, "GET");
       if (alive.current) {
         setOverview(data);
         setInitialRule(Boolean(data.configuration?.data?.initialRelationRule));
-        setRefreshKey((n) => n + 1);
+        setTask(data.latestRun || null);
+        if (
+          data.latestComparison?.id !== current.current.latestComparison?.id ||
+          data.latestComparison?.version !==
+            current.current.latestComparison?.version
+        )
+          setRefreshKey((n) => n + 1);
         setError("");
       }
+      return true;
     } catch (e: any) {
       if (alive.current) setError(e.message);
+      return false;
     } finally {
       inFlight.current = false;
       if (alive.current) setLoading(false);
@@ -148,17 +164,56 @@ export default function MigrationWorkbench({
     void refresh();
     const timer = setInterval(() => {
       const v = current.current;
+      const activeRun = v.latestRun;
       if (
-        v.latestComparison?.state === "RUNNING" ||
-        ["QUEUED", "RUNNING"].includes(v.latestRun?.state)
+        activeRun &&
+        (ACTIVE_RUN_STATES.includes(activeRun.state) ||
+          activeRun.data?.refreshComparisonState === "RUNNING" ||
+          terminalRefresh.current !==
+            `${activeRun.id}:${activeRun.state}:${activeRun.data?.refreshComparisonState || ""}`)
       )
-        void refresh();
-    }, 3500);
+        void pollRun(activeRun.id);
+      if (v.latestComparison?.state === "RUNNING") void refresh();
+    }, 2500);
     return () => {
       alive.current = false;
       clearInterval(timer);
     };
   }, []);
+  async function pollRun(id: string) {
+    if (runPoll.current) return;
+    runPoll.current = true;
+    try {
+      const value = await api("run", { runId: id }, "GET");
+      if (!alive.current) return;
+      setTask(value);
+      setProgressError("");
+      const key = `${id}:${value.state}:${value.data?.refreshComparisonState || ""}`;
+      if (
+        !ACTIVE_RUN_STATES.includes(value.state) &&
+        terminalRefresh.current !== key
+      ) {
+        if (await refresh()) terminalRefresh.current = key;
+      }
+    } catch (e: any) {
+      if (alive.current) setProgressError(e.message || "网络异常");
+    } finally {
+      runPoll.current = false;
+    }
+  }
+  async function controlRun(command: "pause" | "resume" | "stop") {
+    if (!run) return;
+    await action(STATES[command] || "控制任务", async () => {
+      const value = await api(command, {
+        runId: run.id,
+        controlVersion: run.data.controlVersion,
+        commandId: crypto.randomUUID(),
+      });
+      setTask(value);
+      setProgressError("");
+    });
+    await pollRun(run.id);
+  }
   async function compare() {
     await action("预检", async () => {
       await api("compare");
@@ -198,14 +253,20 @@ export default function MigrationWorkbench({
   async function start() {
     if (!preview) return;
     await action("启动迁移", async () => {
-      await api(preview.retry ? "retry" : "synchronize", {
+      const started = await api(preview.retry ? "retry" : "synchronize", {
         ...preview.request,
         planDigest: preview.planDigest,
         idempotencyKey: preview.idempotencyKey,
       });
       setPreview(null);
-      setNotice("迁移已在后台启动，关闭页面不影响任务。");
-      await refresh();
+      setTask({
+        id: started.runId,
+        state: "QUEUED",
+        data: { total: preview.total, completed: 0 },
+      });
+      setProgressOpen(true);
+      setNotice("");
+      await pollRun(started.runId);
     });
   }
   async function retry(previousRunId: string) {
@@ -355,6 +416,40 @@ export default function MigrationWorkbench({
             onClose={() => setError("")}
           />
         )}
+        {run && (
+          <TaskProgress
+            React={React}
+            antd={antd}
+            run={run}
+            open={progressOpen}
+            setOpen={setProgressOpen}
+            busy={busy}
+            error={progressError}
+            controlError={error}
+            control={controlRun}
+            results={() => {
+              setProgressOpen(false);
+              setTab("history");
+              void readResults(
+                run,
+                1,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+              );
+            }}
+            report={() => exportReport(run.id)}
+          />
+        )}
+        {comparison && (
+          <Text type="secondary">
+            预检快照：
+            {text(comparison.data?.completedAt || comparison.createdAt)} ·{" "}
+            {STATES[comparison.state] || comparison.state}
+            。待处理是预检问题数量，执行结果见任务卡。
+          </Text>
+        )}
         {notice && (
           <Alert
             showIcon
@@ -381,7 +476,7 @@ export default function MigrationWorkbench({
             <Alert
               showIcon
               type="warning"
-              title="规则或配置已变化，请重新预检"
+              title="当前预检快照已过期，请重新预检查看剩余差异"
               action={<Button onClick={compare}>重新预检</Button>}
             />
           )}
@@ -609,6 +704,7 @@ export default function MigrationWorkbench({
               </Spin>
             ) : (
               <ObjectWorkspace
+                showProgress={() => setProgressOpen(true)}
                 React={React}
                 antd={antd}
                 icons={icons}
@@ -902,59 +998,6 @@ export default function MigrationWorkbench({
                 },
               ]}
             />
-          </Card>
-        )}
-        {run && (
-          <Card
-            variant="borderless"
-            title={`最近任务 · ${STATES[run.state] || run.state}`}
-            extra={
-              <Button
-                onClick={() =>
-                  readResults(
-                    run,
-                    1,
-                    undefined,
-                    undefined,
-                    undefined,
-                    undefined,
-                  )
-                }
-              >
-                查看实际前后效果
-              </Button>
-            }
-          >
-            <Progress
-              percent={
-                run.data.total
-                  ? Math.floor(
-                      ((run.data.completed || 0) * 100) / run.data.total,
-                    )
-                  : 0
-              }
-              status={
-                running
-                  ? "active"
-                  : run.state === "FAILED"
-                    ? "exception"
-                    : undefined
-              }
-            />
-            <Space wrap>
-              {Object.entries(run.data.actions || {}).map(([key, value]) => (
-                <Tag key={key} color={COLORS[key]}>
-                  {ACTIONS[key]} {Number(value)}
-                </Tag>
-              ))}
-            </Space>
-            {running && (
-              <Text type="secondary">
-                {" "}
-                当前阶段：{STAGES[run.data.stage] || "准备"}
-                。关闭页面后继续执行。
-              </Text>
-            )}
           </Card>
         )}
       </Space>

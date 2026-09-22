@@ -18,6 +18,9 @@ export const basicDataMigrationProps: ContractProps = [
         enumOption('synchronize', '启动同步任务'),
         enumOption('runs', '同步记录'),
         enumOption('run', '任务进度'),
+        enumOption('pause', '安全暂停任务'),
+        enumOption('resume', '校验后继续任务'),
+        enumOption('stop', '停止并保留已提交数据'),
         enumOption('results', '逐项结果'),
         enumOption('retry', '重新比对后重试'),
         enumOption('workspace', '对象与目录汇总'),
@@ -43,7 +46,7 @@ export const basicDataMigrationContract: GatewayNodeContract = {
   category: 'gateway-system',
   icon: 'Database',
   color: '#1677ff',
-  description: '按对象、目录及筛选范围预览和异步迁移，自动补齐前置；scope + planDigest 绑定预检，展示预测与实际快照，仅目标租户管理员可用',
+  description: '按对象、目录及筛选范围预览和异步迁移，自动补齐前置；scope + planDigest 绑定预检，展示预测与实际快照；pause/resume/stop 使用 runId + controlVersion + commandId；仅目标租户管理员可用',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: basicDataMigrationProps,
   ports: {

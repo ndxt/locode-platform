@@ -133,8 +133,9 @@ public class MigrationStoreDao {
         JSONObject value = copy(progress); value.put("executorType", "tenant-migration"); value.put("recordId", runId); value.put("stage", step); value.put("state", state);
         if (jobs.getJobRun(id) == null) { jobs.createJobRun(id, net.locode.platform.migration.service.MigrationSqlRegistry.STAGES.get(step - 1), MigrationPolicy.TENANT, MigrationPolicy.APPLICATION, new Date(), "MANUAL", parent, 0, null, "tenant-migration:" + id, value); }
         else { jobs.updateProgress(id, value); }
-        if ("RUNNING".equals(state)) { jobs.markRunning(id); }
-        else if ("COMPLETED".equals(state)) { jobs.markSuccess(id); }
+        if (Set.of("RUNNING", "PAUSED").contains(state)) { jobs.markRunning(id); }
+        else if (Set.of("COMPLETED", "COMPLETED_WITH_ISSUES").contains(state)) { jobs.markSuccess(id); }
+        else if ("STOPPED".equals(state)) { jobs.markCancelled(id); }
         else { jobs.markFailed(id, state); }
     }
     public JSONObject lockConfiguration() {
@@ -152,8 +153,8 @@ public class MigrationStoreDao {
         else { jobs.updateProgress(id, progress); }
         switch (row.getString("state")) {
             case "RUNNING" -> jobs.markRunning(id);
-            case "READY", "COMPLETED" -> jobs.markSuccess(id);
-            case "STALE" -> jobs.markCancelled(id);
+            case "READY", "COMPLETED", "COMPLETED_WITH_ISSUES" -> jobs.markSuccess(id);
+            case "STALE", "STOPPED" -> jobs.markCancelled(id);
             case "FAILED", "INTERRUPTED", "PARTIAL" -> jobs.markFailed(id, Objects.toString(row.getJSONObject("data").get("errorCode"), row.getString("state")));
             default -> { }
         }

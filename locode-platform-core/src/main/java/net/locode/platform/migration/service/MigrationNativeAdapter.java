@@ -45,6 +45,26 @@ public class MigrationNativeAdapter {
 
     public static String key(String... values) { return JSON.toJSONString(values); }
 
+    private final Map<String, String[]> collations = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Uses the target column's actual collation, including its padding and accent rules. */
+    public String dictionaryIdentityToken(String identity) {
+        String[] parts = JSON.parseObject(identity, String[].class);
+        List<String> weights = new ArrayList<>();
+        for (int i = 0; i < parts.length; i++) {
+            String table = i == 0 ? "F_DATA_CATALOG" : "F_DATA_DICTIONARY", column = i == 0 ? "CATALOG_CODE" : "DATA_CODE";
+            String[] rules = collations.computeIfAbsent(table + "." + column, ignored -> {
+                var rows = jdbc.queryForList("select c.CHARACTER_SET_NAME,c.COLLATION_NAME,k.PAD_ATTRIBUTE from information_schema.COLUMNS c join information_schema.COLLATIONS k on k.COLLATION_NAME=c.COLLATION_NAME where c.TABLE_SCHEMA=database() and c.TABLE_NAME=? and c.COLUMN_NAME=?", table, column);
+                if (rows.size() != 1) { throw MigrationPolicy.error("identity_collation"); }
+                String charset = Objects.toString(rows.get(0).get("CHARACTER_SET_NAME"), ""), collation = Objects.toString(rows.get(0).get("COLLATION_NAME"), "");
+                if (!charset.matches("[A-Za-z0-9_]+") || !collation.matches("[A-Za-z0-9_]+")) { throw MigrationPolicy.error("identity_collation"); }
+                return new String[]{charset, collation, Objects.toString(rows.get(0).get("PAD_ATTRIBUTE"), "")};
+            });
+            String parameter = "PAD SPACE".equals(rules[2]) ? "rtrim(?)" : "?";
+            weights.add(jdbc.queryForObject("select hex(weight_string(convert(" + parameter + " using " + rules[0] + ") collate " + rules[1] + "))", String.class, parts[i]));
+        }
+        return JSON.toJSONString(weights);
+    }
+
     public Map<MigrationObjectType, Map<String, JSONObject>> read() {
         return read(EnumSet.allOf(MigrationObjectType.class));
     }
@@ -147,6 +167,12 @@ public class MigrationNativeAdapter {
         } else if (type == MigrationObjectType.DICTIONARY || type == MigrationObjectType.POSITION) {
             String catalogCode = JSON.parseArray(identity).getString(0); DataCatalog catalog = dictionaries.getDataCatalog(catalogCode);
             if (catalog != null && !MigrationPolicy.TENANT.equals(catalog.getTopUnit())) { return "PRIMARY_KEY_OCCUPIED"; }
+            if (catalog != null && !catalogCode.equals(catalog.getCatalogCode())) { return "PRIMARY_KEY_EQUIVALENT"; }
+            var keys = JSON.parseArray(identity);
+            if (catalog != null && keys.size() == 2) {
+                var items = dictionaries.listDataDictionaries(Map.of("catalogCode", catalogCode, "dataCode", keys.getString(1)));
+                if (items.stream().anyMatch(item -> !keys.getString(1).equals(item.getDataCode()))) { return "PRIMARY_KEY_EQUIVALENT"; }
+            }
         }
         return null;
     }

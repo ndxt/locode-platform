@@ -38,7 +38,11 @@ export default function RulesDialog({
     if (["DICTIONARY_PARENT_MISSING", "DICTIONARY_CYCLE"].includes(g.reason))
       list.unshift({ value: "ROOT_PARENT", label: "确认此父编码为目录根占位" });
     if (
-      ["PRIMARY_KEY_OCCUPIED", "INVALID_PRIMARY_KEY"].includes(g.reason) &&
+      [
+        "PRIMARY_KEY_OCCUPIED",
+        "INVALID_PRIMARY_KEY",
+        "PRIMARY_KEY_EQUIVALENT",
+      ].includes(g.reason) &&
       g.objectType !== "POSITION"
     )
       list.unshift({ value: "NEW_ID", label: "生成新编码并转换关系" });

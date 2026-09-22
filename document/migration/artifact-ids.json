@@ -33,7 +33,10 @@
     "effects": "1d2c1cff41754d5691549701801cf505",
     "previewScope": "c3da3da753df4496a9ac4f788601ce3d",
     "rulesPreview": "443a3c75599041bb9d8510bc55481efd",
-    "rulesSave": "91e75a67fb9a419d882e35747c22f272"
+    "rulesSave": "91e75a67fb9a419d882e35747c22f272",
+    "pause": "31484a67c6b47d3ceaf9d3",
+    "resume": "a4332a67a6f2ff2fd6bda5",
+    "stop": "e203fc6ce1f6d487bd5c48"
   },
   "sqlStages": {
     "01字典岗位职务迁移SQL": "4e90c31f79445e918542a66ff2570c5a",

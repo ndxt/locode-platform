@@ -18,6 +18,7 @@ export default function ObjectWorkspace({
   comparison,
   includeInactive,
   running,
+  showProgress,
   api,
   preview,
   showDetail,
@@ -854,59 +855,70 @@ export default function ObjectWorkspace({
             flexWrap: "wrap",
           }}
         >
-          <div>
-            <Text strong>当前范围：{rangeName}</Text>
-            <div>
-              <Text type="secondary" style={{ fontSize: 12 }}>
-                已选 {selected.length} 条 · 确认页会列出自动加入的前置对象
-              </Text>
-            </div>
-          </div>
-          <Space wrap>
-            <Button
-              icon={<CheckSquare size={15} />}
-              disabled={!selected.length || running || loading}
-              onClick={() =>
-                preview(
-                  { kind: "ITEMS", itemIds: selected },
-                  `所选 ${selected.length} 条`,
-                )
-              }
-            >
-              迁移所选
-            </Button>
-            <Button
-              disabled={
-                !Object.keys(filter).length ||
-                running ||
-                loading ||
-                !rows.length
-              }
-              onClick={() => preview(scope, rangeName)}
-            >
-              迁移
-              {collection
-                ? "当前" + (stage === 1 ? "目录" : "分组")
-                : stage === 2
-                  ? "当前分支"
-                  : "筛选结果"}
-            </Button>
-            <Button
-              type="primary"
-              icon={<Play size={15} />}
-              disabled={running || loading || !workspace?.summary?.source}
-              onClick={() =>
-                preview(
-                  { kind: "STAGE", stageId: stage },
-                  stage === 1
-                    ? "全部字典（含岗位、职务、机构类别）"
-                    : `全部${STAGES[stage]}`,
-                )
-              }
-            >
-              {stage === 1 ? "一键迁移全部字典" : "一键迁移本类全部"}
-            </Button>
-          </Space>
+          {running ? (
+            <Space wrap>
+              <Text strong>任务进行中或已暂停，进度及实际结果见任务卡</Text>
+              <Button type="primary" onClick={showProgress}>
+                查看进度 / 控制任务
+              </Button>
+            </Space>
+          ) : (
+            <>
+              <div>
+                <Text strong>当前范围：{rangeName}</Text>
+                <div>
+                  <Text type="secondary" style={{ fontSize: 12 }}>
+                    已选 {selected.length} 条 · 确认页会列出自动加入的前置对象
+                  </Text>
+                </div>
+              </div>
+              <Space wrap>
+                <Button
+                  icon={<CheckSquare size={15} />}
+                  disabled={!selected.length || running || loading}
+                  onClick={() =>
+                    preview(
+                      { kind: "ITEMS", itemIds: selected },
+                      `所选 ${selected.length} 条`,
+                    )
+                  }
+                >
+                  迁移所选
+                </Button>
+                <Button
+                  disabled={
+                    !Object.keys(filter).length ||
+                    running ||
+                    loading ||
+                    !rows.length
+                  }
+                  onClick={() => preview(scope, rangeName)}
+                >
+                  迁移
+                  {collection
+                    ? "当前" + (stage === 1 ? "目录" : "分组")
+                    : stage === 2
+                      ? "当前分支"
+                      : "筛选结果"}
+                </Button>
+                <Button
+                  type="primary"
+                  icon={<Play size={15} />}
+                  disabled={running || loading || !workspace?.summary?.source}
+                  onClick={() =>
+                    preview(
+                      { kind: "STAGE", stageId: stage },
+                      stage === 1
+                        ? "全部字典（含岗位、职务、机构类别）"
+                        : `全部${STAGES[stage]}`,
+                    )
+                  }
+                >
+                  {stage === 1 ? "一键迁移全部字典" : "一键迁移本类全部"}
+                </Button>
+              </Space>
+            </>
+          )}
         </div>
       </Space>
     </div>
