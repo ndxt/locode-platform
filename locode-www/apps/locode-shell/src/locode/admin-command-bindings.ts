@@ -32,6 +32,10 @@ import type {
   DatabaseSchemaProjectionPositionPersistInput,
   DatabaseSingleTableMetadataSyncInput,
   DatabaseTableDataReadInput,
+  DatabaseTableDataCreateInput,
+  DatabaseTableDataUpdateInput,
+  DatabaseTableDataDeleteInput,
+  DatabaseTableDataSourceInput,
   DatabaseTablePublishInput,
 } from '@shenbi/editor-plugin-database-er';
 import {
@@ -88,6 +92,10 @@ import {
   previewLocodeDatabaseDraftTablePublishSql,
   publishLocodeDatabaseDraftTable,
   readLocodeDatabaseTableData,
+  createLocodeDatabaseTableData,
+  updateLocodeDatabaseTableData,
+  deleteLocodeDatabaseTableData,
+  resolveLocodeDatabaseTableDataSource,
   readCachedLocodeDatabaseSchemaBundle,
   saveLocodeDatabaseDraftTableColumns,
   saveLocodeDatabaseMetadataRelation,
@@ -2155,7 +2163,9 @@ export function createLocodeAdminCommandBindings({
         .then((result) => {
           const record = isPlainRecord(result) ? result : {};
           if (typeof record.userCode === 'string' && record.userCode) {
-            window.dispatchEvent(new CustomEvent(LOCODE_USER_PROFILE_UPDATED_EVENT, { detail: record }));
+            window.dispatchEvent(
+              new CustomEvent(LOCODE_USER_PROFILE_UPDATED_EVENT, { detail: record }),
+            );
           }
 
           const avatarImage =
@@ -2638,6 +2648,30 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
               (payload ?? {}) as DatabaseTableDataReadInput,
+            ),
+          'locode.database.resolveTableDataSource': (payload: unknown) =>
+            resolveLocodeDatabaseTableDataSource(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseTableDataSourceInput,
+            ),
+          'locode.database.createTableData': (payload: unknown) =>
+            createLocodeDatabaseTableData(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseTableDataCreateInput,
+            ),
+          'locode.database.updateTableData': (payload: unknown) =>
+            updateLocodeDatabaseTableData(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseTableDataUpdateInput,
+            ),
+          'locode.database.deleteTableData': (payload: unknown) =>
+            deleteLocodeDatabaseTableData(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              (payload ?? {}) as DatabaseTableDataDeleteInput,
             ),
           'locode.database.syncTables': (payload: unknown) =>
             syncLocodeDatabaseMetadataTables(

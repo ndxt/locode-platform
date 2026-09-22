@@ -9,6 +9,9 @@ import {
   type DatabaseResourceUpdateInput,
   type DatabaseTableDataReadInput,
   type DatabaseTableDataReadResult,
+  type DatabaseTableDataCreateInput,
+  type DatabaseTableDataUpdateInput,
+  type DatabaseTableDataDeleteInput,
   type ColumnDef,
   normalizeDatabaseResourceSummary,
   type BackendDatabaseType,
@@ -924,10 +927,14 @@ function normalizeMetadataTableDetail(
   const y = pickNumber(detail, ['y', 'posY', 'pos_y']);
   const tableLabelName = pickString(detail, ['tableLabelName']) ?? fallback.tableLabelName;
   const tableComment = pickString(detail, ['tableComment', 'tableSummary', 'comment']);
+  const accessType = pickString(detail, ['accessType']);
+  const tableType = pickString(detail, ['tableType']);
 
   return {
     id: tableId,
     tableName,
+    ...(accessType ? { accessType } : {}),
+    ...(tableType ? { tableType } : {}),
     ...(tableLabelName ? { tableLabelName } : {}),
     ...(tableComment ? { tableComment } : {}),
     position: x !== undefined && y !== undefined ? { x, y } : buildPhysicalTablePosition(index),
@@ -1371,6 +1378,7 @@ export interface LocodeDatabaseResourceApi {
   listResources: (input: { applicationId: string }) => Promise<DatabaseResourceSummary[]>;
   listMetadataTableOptions: (
     resource: DatabaseResourceSummary,
+    options?: { forceRefresh?: boolean },
   ) => Promise<LocodeDatabaseMetadataTableOption[]>;
   readMetadataTableSchema?: (
     resource: DatabaseResourceSummary,
@@ -1401,6 +1409,13 @@ export interface LocodeDatabaseResourceApi {
   deleteTableDesignDocument?: (input: { docId: string }) => Promise<void>;
   deleteResource: (input: { resourceId: string }) => Promise<void>;
   readTableData: (input: DatabaseTableDataReadInput) => Promise<DatabaseTableDataReadResult>;
+  readTableDataMetadata?: (input: {
+    resourceId: string;
+    tableId: string;
+  }) => Promise<MetadataTableSnapshot>;
+  createTableData?: (input: DatabaseTableDataCreateInput) => Promise<Record<string, unknown>>;
+  updateTableData?: (input: DatabaseTableDataUpdateInput) => Promise<void>;
+  deleteTableData?: (input: DatabaseTableDataDeleteInput) => Promise<void>;
   calculateExpression: (input: LocodeExpressionCalculateInput) => Promise<string | undefined>;
   syncTables: (input: SyncLocodeDatabaseMetadataInput) => Promise<LocodeDatabaseMetadataSyncResult>;
   createDraftTable?: (
@@ -2621,7 +2636,7 @@ export async function listLocodeDatabaseMetadataTableOptions(
     const payload = await client.request<unknown>(`/res/meta/tables/${resourceId}`, {
       query: {
         pageNo: 1,
-        pageSize: 500,
+        pageSize: -1,
       },
     });
     const tables = extractList<unknown>(payload)
@@ -2985,9 +3000,10 @@ export async function readLocodeDatabaseTableData(
   }
 
   const pageNo = normalizePositiveInteger(input.pageNo, 1);
-  const pageSize = normalizePositiveInteger(input.pageSize, 20);
-  const payload = await client.request<unknown>(`/res/data/${tableId}/list`, {
+  const pageSize = Math.min(normalizePositiveInteger(input.pageSize, 20), 500);
+  const payload = await client.request<unknown>(`/res/data/${encodeURIComponent(tableId)}/list`, {
     query: {
+      ...normalizeDatabaseTableDataFilters(input.filters),
       pageNo,
       pageSize,
     },
@@ -3005,6 +3021,123 @@ export async function readLocodeDatabaseTableData(
     pageSize: (pageDesc && pickNumber(pageDesc, ['pageSize'])) ?? pageSize,
     ...(total !== undefined ? { total } : {}),
   };
+}
+
+export async function readLocodeDatabaseTableDataMetadata(
+  client: LocodeApiClient,
+  input: { resourceId: string; tableId: string },
+): Promise<MetadataTableSnapshot> {
+  const tableId = input.tableId.trim();
+  const [detail, columns] = await Promise.all([
+    client.request<unknown>(`/res/meta/table/${encodeURIComponent(tableId)}`),
+    client.request<unknown>(`/res/meta/columns/${encodeURIComponent(tableId)}`, {
+      query: { pageNo: 1, pageSize: -1 },
+    }),
+  ]);
+  if (
+    !isRecord(detail) ||
+    pickString(detail, ['serviceId']) !== input.resourceId ||
+    pickString(detail, ['tableId', 'id']) !== tableId
+  ) {
+    throw new Error('元数据表与当前数据库资源不匹配');
+  }
+  const tableName = pickString(detail, ['tableName']);
+  if (!tableName) throw new Error('元数据表缺少表名');
+  const table = normalizeMetadataTableDetail(detail, columns, 0, { tableId, tableName });
+  if (!table) throw new Error('无法读取表元数据');
+  return table;
+}
+
+export function normalizeDatabaseTableDataFilters(
+  filters: Record<string, unknown> | undefined,
+): Record<string, string | number | boolean> {
+  const result: Record<string, string | number | boolean> = {};
+  if (filters === undefined) return result;
+  if (!isRecord(filters)) throw new Error('查询条件必须是字段对象');
+  for (const [key, value] of Object.entries(filters)) {
+    if (value === undefined) continue;
+    if (
+      !/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key) ||
+      /^(pageNo|pageSize|fields|orderBy|orderField|order|sort|sortField)$/i.test(key)
+    ) {
+      throw new Error('查询条件包含无效字段');
+    }
+    if (value === null) {
+      result[`${key}_nv`] = true;
+    } else if (
+      typeof value === 'string' ||
+      typeof value === 'boolean' ||
+      (typeof value === 'number' && Number.isFinite(value))
+    ) {
+      result[key] = value;
+    } else {
+      throw new Error('查询条件仅支持文本、数字、布尔值或 NULL');
+    }
+  }
+  return result;
+}
+
+function tableDataEndpoint(tableId: string): string {
+  if (typeof tableId !== 'string' || !tableId.trim()) throw new Error('缺少元数据表ID');
+  return `/res/data/${encodeURIComponent(tableId.trim())}`;
+}
+
+function tableDataValues(values: Record<string, unknown>): Record<string, unknown> {
+  if (!isRecord(values)) throw new Error('数据内容必须是字段对象');
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined));
+}
+
+function tableDataPrimaryKey(values: unknown): Record<string, string | number | boolean> {
+  if (!isRecord(values) || Object.keys(values).length === 0) throw new Error('缺少完整主键');
+  for (const value of Object.values(values)) {
+    if (
+      (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') ||
+      value === '' ||
+      (typeof value === 'number' && !Number.isSafeInteger(value))
+    ) {
+      throw new Error('主键值无效；大整数主键必须使用文本');
+    }
+  }
+  return values as Record<string, string | number | boolean>;
+}
+
+export async function createLocodeDatabaseTableData(
+  client: LocodeApiClient,
+  input: DatabaseTableDataCreateInput,
+): Promise<Record<string, unknown>> {
+  const result = await client.request<unknown>(tableDataEndpoint(input.tableId), {
+    method: 'POST',
+    body: tableDataValues(input.values),
+  });
+  return isRecord(result) ? result : {};
+}
+
+export async function updateLocodeDatabaseTableData(
+  client: LocodeApiClient,
+  input: DatabaseTableDataUpdateInput,
+): Promise<void> {
+  const primaryKey = tableDataPrimaryKey(input.primaryKey);
+  const values = tableDataValues(input.values);
+  for (const key of Object.keys(primaryKey)) {
+    if (Object.hasOwn(values, key) && values[key] !== primaryKey[key])
+      throw new Error('不允许修改主键');
+    delete values[key];
+  }
+  if (Object.keys(values).length === 0) throw new Error('没有需要更新的字段');
+  await client.request(tableDataEndpoint(input.tableId), {
+    method: 'PUT',
+    body: { ...values, ...primaryKey },
+  });
+}
+
+export async function deleteLocodeDatabaseTableData(
+  client: LocodeApiClient,
+  input: DatabaseTableDataDeleteInput,
+): Promise<void> {
+  await client.request(tableDataEndpoint(input.tableId), {
+    method: 'DELETE',
+    query: tableDataPrimaryKey(input.primaryKey),
+  });
 }
 
 export async function calculateLocodeExpression(
@@ -3957,8 +4090,8 @@ export function createLocodeDatabaseResourceApi(
   return {
     listFieldTypeLabels: (input) => listLocodeFieldTypeLabels(client, input),
     listResources: (input) => listLocodeDatabaseResources(client, input),
-    listMetadataTableOptions: (resource) =>
-      listLocodeDatabaseMetadataTableOptions(client, resource),
+    listMetadataTableOptions: (resource, options) =>
+      listLocodeDatabaseMetadataTableOptions(client, resource, options),
     readMetadataTableSchema: (resource, input) =>
       readLocodeDatabaseMetadataTableSchema(client, resource, input),
     getResourceDetail: (input) => getLocodeDatabaseResourceDetail(client, input),
@@ -3974,6 +4107,10 @@ export function createLocodeDatabaseResourceApi(
     deleteTableDesignDocument: (input) => deleteLocodeTableDesignDocument(client, input.docId),
     deleteResource: (input) => deleteLocodeDatabaseResource(client, input),
     readTableData: (input) => readLocodeDatabaseTableData(client, input),
+    readTableDataMetadata: (input) => readLocodeDatabaseTableDataMetadata(client, input),
+    createTableData: (input) => createLocodeDatabaseTableData(client, input),
+    updateTableData: (input) => updateLocodeDatabaseTableData(client, input),
+    deleteTableData: (input) => deleteLocodeDatabaseTableData(client, input),
     calculateExpression: (input) => calculateLocodeExpression(client, input),
     syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
     createDraftTable: (input) => createLocodeDatabaseDraftTable(client, input),

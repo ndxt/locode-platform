@@ -1,6 +1,32 @@
 import { isMockDatabaseDocument } from '../mock-data';
 import type { DatabaseCompareResult, DatabaseERDocument } from '../types';
 
+/** Let loading feedback reach a painted frame before preparing a large ER graph. */
+export function waitForErCanvasPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    let frame: number | undefined;
+    const finish = () => {
+      clearTimeout(timeout);
+      if (frame !== undefined) cancelAnimationFrame(frame);
+      resolve();
+    };
+    // Hidden documents can suspend animation frames; do not suspend data loading.
+    const timeout = setTimeout(finish, 50);
+    if (typeof requestAnimationFrame === 'function') {
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(finish);
+      });
+    }
+  });
+}
+
+export interface ErCanvasResourceLoadState {
+  fileId: string;
+  token: number;
+  status: 'loading' | 'ready' | 'error';
+  message?: string;
+}
+
 function isDatabaseAiContextContent(
   value: unknown,
 ): value is { type: 'database-er-ai-context' | 'database-er-ai-table-context' } {
