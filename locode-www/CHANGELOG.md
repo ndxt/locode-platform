@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## cloud-v0.1.52 - 2026-09-22
+
+- Version: 0.1.52
+- Previous tag: cloud-v0.1.51
+- Source commit: 2c74f077f365a8cbcd38e509672f10ab5784700a
+
+### Notes
+
+- 修复上下文重复计数和无效压缩，支持 Go 模型百万上下文并展示实际输入用量
+
+### Changes
+
+- 2c74f077f fix(智能体): 修正上下文计数与压缩并适配百万上下文
+
 ## cloud-v0.1.51 - 2026-09-22
 
 - Version: 0.1.51
