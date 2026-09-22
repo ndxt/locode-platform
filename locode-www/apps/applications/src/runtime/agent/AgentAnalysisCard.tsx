@@ -77,6 +77,9 @@ export function AgentAnalysisCard({ view }: { view: AgentAnalysisView }) {
             </dl>
             <p>{t('analysis.metadata')}</p>
           </details>
+          {view.context.some((item) => item.field === 'truncated' && item.value === true) && (
+            <Alert type="warning" title={t('analysis.sourceTruncated')} />
+          )}
           {view.displayTruncated && (
             <Alert type="warning" title={t('analysis.truncated', { count: view.returnedRows })} />
           )}

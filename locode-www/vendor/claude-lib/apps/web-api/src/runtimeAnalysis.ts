@@ -19,6 +19,48 @@ const invalid = (message: string): never => {
   throw new RuntimePolicyError(409, message);
 };
 
+/** Published column mappings remain discoverable even when the real result has no rows. */
+export function describeAnalysisTables(outputSchema: Record<string, any> | undefined) {
+  const tables: Array<{
+    itemsPath: string[];
+    columns: Array<{ field: string; type: string; label: string }>;
+  }> = [];
+  const root =
+    record(outputSchema?.properties?.code) && record(outputSchema?.properties?.data)
+      ? outputSchema.properties.data
+      : outputSchema;
+  const visit = (schema: Record<string, any> | undefined, path: string[]) => {
+    if (!record(schema) || path.length > 6 || tables.length >= 4) return;
+    if (schema.type === 'array' && record(schema.items?.properties)) {
+      const columns = Object.entries(schema.items.properties)
+        .filter(
+          ([field, definition]) =>
+            key(field) &&
+            record(definition) &&
+            ['string', 'number', 'integer', 'boolean'].includes(definition.type),
+        )
+        .map(([field, definition]) => ({
+          field,
+          type: (definition as Record<string, any>).type as string,
+          label: String((definition as Record<string, any>).title ?? field).slice(0, 256),
+        }));
+      if (
+        columns.length >= 2 &&
+        columns.length <= 12 &&
+        columns.filter((c) => ['string', 'number', 'integer'].includes(c.type)).length >= 2 &&
+        columns.some((c) => ['number', 'integer'].includes(c.type))
+      )
+        tables.push({ itemsPath: path, columns });
+      return;
+    }
+    if (record(schema.properties))
+      for (const [field, child] of Object.entries(schema.properties))
+        if (key(field) && record(child)) visit(child, [...path, field]);
+  };
+  visit(root, []);
+  return tables;
+}
+
 export const analysisRequestSchema = {
   type: 'object',
   additionalProperties: false,

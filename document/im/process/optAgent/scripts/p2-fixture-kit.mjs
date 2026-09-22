@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 export const root = new URL('../../../../../', import.meta.url);
 export const origin = 'http://127.0.0.1:8890';
-export const { token } = JSON.parse(await readFile(new URL('locode-platform-core/target/p2-0922-auth.json', root)));
+export const { token } = JSON.parse(await readFile(new URL(process.env.LOCODE_ACCEPTANCE_AUTH_FILE || 'locode-platform-core/target/p2-0922-auth.json', root)));
 export const headers = { 'content-type': 'application/json', 'x-auth-token': token };
 export async function request(path, method = 'GET', body) {
   const response = await fetch(origin + path, { method, headers, signal: AbortSignal.timeout(240000),

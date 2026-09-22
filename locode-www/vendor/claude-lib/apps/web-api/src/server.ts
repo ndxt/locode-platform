@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { RuntimeAnalysisResults, analysisRequestSchema, rechartRequestSchema } from './runtimeAnalysis.js';
+import { RuntimeAnalysisResults, analysisRequestSchema, rechartRequestSchema, describeAnalysisTables } from './runtimeAnalysis.js';
 import { RuntimeSelectionResults, selectionRequestSchema, selectionInputSchema, checkSelectionValues, type RuntimeSelectionSource } from './runtimeSelections.js';
 import { resolveRuntimeNavigation } from './runtimeNavigation.js';
 import { createLocodeConversationStore } from './runtimeConversation.js';
@@ -2153,7 +2153,7 @@ export async function prepareRuntimeAgentTools(input: RuntimeAgentStreamInput,
   }
   if (input.policy?.schemaVersion === 2 && tools.some(tool => !tool.formReference && !tool.navigation && !tool.rechart))
     tools.push({ id: 'present_analysis', gatewayFileId: 'present_analysis', label: '展示查询分析',
-      description: 'Present a table/chart from a successful authorized query in this turn. First query, then reference its selectionResultId and declared category/measure fields. Never supply data, SQL, URLs, formatter scripts or invented metadata. Rows and surrounding metadata are extracted by the server. Missing output contracts require improving the API or using a business page. This only changes presentation, never a pending business form.',
+      description: 'Present a table/chart from a successful authorized query in this turn, including an empty array: the card preserves provenance and displays an empty state rather than invented zeroes. First query, then reference its selectionResultId and analysisTables published field mappings; category/value fields remain available even without any rows. Never supply data, SQL, URLs, formatter scripts or invented metadata. Rows and surrounding metadata are extracted by the server. Missing output contracts require improving the API or using a business page. This only changes presentation, never a pending business form.',
       inputSchema: analysisRequestSchema, analysis: true, readOnly: true, confirmationRequired: false });
   const execute: RuntimeAgentToolExecutor = async (toolInput) => {
     admitTool(toolInput.tool.gatewayFileId);
@@ -2202,7 +2202,8 @@ export async function prepareRuntimeAgentTools(input: RuntimeAgentStreamInput,
     const selectionResultId = selectionResults.capture(source, result);
     if (selectionResultId) analysisResults.capture(selectionResultId, source, { title: toolInput.tool.label,
       description: toolInput.tool.description, outputSchema: toolInput.tool.outputSchema }, result);
-    return { result, selectionResultId };
+    return { result, selectionResultId,
+      ...(selectionResultId ? { analysisTables: describeAnalysisTables(toolInput.tool.outputSchema) } : {}) };
     } catch (error) {
       // Let the model narrow a query or ask for clarification without pretending a choice succeeded.
       if ((toolInput.tool.analysis || toolInput.tool.rechart || toolInput.tool.navigation || toolInput.tool.formReference) && error instanceof RuntimePolicyError && error.status === 409)

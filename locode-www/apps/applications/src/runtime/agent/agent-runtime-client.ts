@@ -420,7 +420,7 @@ function parseAgentRuntimeSseFrame(frame: string): AgentRuntimeStreamEvent | und
     const nav = result?.navigation;
     if (
       nav &&
-      ['menu', 'task'].includes(nav.source) &&
+      ['menu', 'task', 'page'].includes(nav.source) &&
       typeof nav.id === 'string' &&
       typeof nav.pageId === 'string' &&
       typeof nav.applicationId === 'string' &&

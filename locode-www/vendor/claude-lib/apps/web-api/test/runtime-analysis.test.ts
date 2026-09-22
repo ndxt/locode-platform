@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { RuntimeAnalysisResults } from '../src/runtimeAnalysis.ts';
+import { RuntimeAnalysisResults, describeAnalysisTables } from '../src/runtimeAnalysis.ts';
 import { prepareRuntimeAgentTools } from '../src/server.ts';
 import { parseRuntimePolicy } from '../src/runtimePolicy.ts';
 import { RuntimeScopeError } from '../src/runtimeScope.ts';
@@ -66,6 +66,16 @@ test('analysis uses real values, preserves declared context, and cannot invent d
 });
 
 test('empty data stays empty, malformed numeric measures fail, and large displays explicitly truncate', () => {
+  assert.deepEqual(describeAnalysisTables(contract.outputSchema), [
+    {
+      itemsPath: ['rows'],
+      columns: [
+        { field: 'group', type: 'string', label: 'Group' },
+        { field: 'amount', type: 'number', label: 'Amount' },
+      ],
+    },
+  ]);
+  assert.deepEqual(describeAnalysisTables(undefined), []);
   const results = new RuntimeAnalysisResults();
   results.capture('real', source, contract, { rows: [], unit: 'hours' });
   assert.deepEqual(results.present(request).rows, []);
@@ -148,7 +158,11 @@ test('actual query tools supply analysis handles and recheck revocation without 
       input: values,
       session: input.session,
     });
-  const query = (await run('stats', {})) as { selectionResultId: string };
+  const query = (await run('stats', {})) as {
+    selectionResultId: string;
+    analysisTables: unknown[];
+  };
+  assert.deepEqual(query.analysisTables, describeAnalysisTables(contract.outputSchema));
   const result = (await run('present_analysis', {
     ...request,
     resultId: query.selectionResultId,

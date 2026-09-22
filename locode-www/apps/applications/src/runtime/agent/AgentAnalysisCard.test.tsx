@@ -62,6 +62,22 @@ const view: AgentAnalysisView = {
 };
 
 describe('analysis cards', () => {
+  it('warns about source truncation independently of the display limit', () => {
+    const warning =
+      '接口已截断查询结果，图表和表格仅包含部分数据，不能作为全部结果，请缩小查询范围。';
+    const { rerender } = render(<AgentAnalysisCard view={view} />);
+    expect(screen.getByText(warning)).toBeVisible();
+    expect(screen.queryByText(/当前仅展示前 200 行/)).not.toBeInTheDocument();
+    rerender(<AgentAnalysisCard view={{ ...view, displayTruncated: true, returnedRows: 201 }} />);
+    expect(screen.getByText(warning)).toBeVisible();
+    expect(screen.getByText(/接口返回 201 行/)).toBeVisible();
+    for (const context of [[], [{ field: 'truncated', label: '截断', value: false }]]) {
+      rerender(<AgentAnalysisCard view={{ ...view, context }} />);
+      expect(screen.queryByText(warning)).not.toBeInTheDocument();
+    }
+    rerender(<AgentAnalysisCard view={{ ...view, availability: 'denied' }} />);
+    expect(screen.queryByText(warning)).not.toBeInTheDocument();
+  });
   it('renders actual values as text and retains source, conditions and metadata', () => {
     const { container } = render(<AgentAnalysisCard view={view} />);
     expect(screen.getByText('7.5')).toBeInTheDocument();
