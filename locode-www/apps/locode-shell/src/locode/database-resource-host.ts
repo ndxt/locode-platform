@@ -59,6 +59,7 @@ import {
 import {
   createLocodeDatabaseAiContextContent,
   createLocodeDatabaseAiTableContextContents,
+  parseLocodeDatabaseModuleTableDesignContent,
   type LocodeDatabaseAiContextContent,
   type LocodeDatabaseAiTableContextContent,
   type LocodeDatabaseModuleTableDesignGraph,
@@ -1686,7 +1687,33 @@ async function resolveResourceForDraft(
     return tableContext ? buildResourceSummaryFromAiContext(tableContext) : undefined;
   }
   if (!isDatabaseAiContextFileOption(matchedOption)) {
-    return undefined;
+    // Shared tableDesign nodes keep their real document IDs and do not have
+    // the private AI-context binding used by the original resource tabs.
+    const content = await filesystem.readFile(input.fileId);
+    if (!isRecord(content)) return undefined;
+
+    let serviceId: string | undefined;
+    if (
+      (content.type === undefined || content.type === 'database-er') &&
+      typeof content.id === 'string' &&
+      typeof content.name === 'string' &&
+      Array.isArray(content.nodes) &&
+      Array.isArray(content.edges) &&
+      Array.isArray(content.groups) &&
+      isRecord(content.locodeResource) &&
+      content.locodeResource.applicationId === applicationId &&
+      typeof content.locodeResource.serviceId === 'string'
+    ) {
+      serviceId = content.locodeResource.serviceId.trim();
+    } else {
+      serviceId = parseLocodeDatabaseModuleTableDesignContent(content)?.resourceId.trim();
+    }
+    if (!serviceId) return undefined;
+
+    // A document reference is only a lookup hint. Resolve the authoritative
+    // resource within this application without rebinding or rewriting the file.
+    const resources = await api.listResources({ applicationId });
+    return resources.find((resource) => resource.serviceId === serviceId);
   }
   const aiContext = await filesystem
     .readFile(input.fileId)
