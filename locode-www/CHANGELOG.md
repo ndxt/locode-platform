@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## cloud-v0.1.51 - 2026-09-22
+
+- Version: 0.1.51
+- Previous tag: cloud-v0.1.50
+- Source commit: 1fca87be255f7e2aae9a60fe5ee5adaf7ac93256
+
+### Notes
+
+- 修复 Go 模型会话请求头，为 deepseek-v4.1-flash 与 mimo-v2.6-flash 启用图片输入，并修正生产 Go 服务地址
+
+### Changes
+
+- 1fca87be2 fix(智能体): 补齐 OpenCode Go 模型请求的会话标识
+- 35f48b578 refactor(即时通讯): 删除废弃的独立 IM 门户
+- cfc0d5b79 Merge remote-tracking branch 'origin/master'
+- c5020a0f6 refactor(im): 移除旧独立 IM 的业务助手接入
+- 935d386b8 chore(发布): 同步远端更新与 cloud-v0.1.50 发布记录
+- 6341a3225 工作流文档最佳实践迁移
+- 054a27b84 merge: 合入业务助手 P3 阶段成果
+- 0cecdd1fa feat(agent): 完成 P3 统计分析与业务进度验收
+- 00d9d906b feat(agent): 支持统计补参与连续分析快照复用
+- 7b47652e7 feat(agent): 增加真实统计分析卡片与会话恢复
+
 ## cloud-v0.1.50 - 2026-09-22
 
 - Version: 0.1.50
