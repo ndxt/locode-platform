@@ -59,6 +59,11 @@ public class MigrationManager {
             case "run" -> requiredRecord(MigrationStoreDao.Kind.RUN, required(request, "runId"));
             case "results" -> list(MigrationStoreDao.Kind.RUN_ITEM, required(request, "runId"), request);
             case "retry" -> retry(request, actor);
+            case "groups" -> groups(request);
+            case "groupPreview" -> groupDecision(request, actor, false);
+            case "groupDecide" -> groupDecision(request, actor, true);
+            case "report" -> report(request);
+            case "script-definition" -> throw MigrationPolicy.error("forbidden");
             default -> throw MigrationPolicy.error("unsupported");
         };
     }
@@ -83,13 +88,25 @@ public class MigrationManager {
         if (!comparisons.isEmpty()) {
             String latestId = comparisons.get(comparisons.size() - 1).getString("id");
             Map<String, Map<String, Integer>> totals = new LinkedHashMap<>();
+            Map<String, Map<String, Integer>> activeTotals = new LinkedHashMap<>();
             for (JSONObject item : store.list(MigrationStoreDao.Kind.COMPARISON_ITEM, latestId)) {
                 String type = item.getJSONObject("data").getString("objectType");
                 totals.computeIfAbsent(type, ignored -> new LinkedHashMap<>()).merge(item.getString("state"), 1, Integer::sum);
+                String activeState = !item.getJSONObject("data").getBooleanValue("active") && Set.of("NEW", "UPDATE", "EQUAL", "TARGET_PRESERVED").contains(item.getString("state")) ? "HISTORICAL" : item.getString("state");
+                activeTotals.computeIfAbsent(type, ignored -> new LinkedHashMap<>()).merge(activeState, 1, Integer::sum);
             }
             result.put("objectCounts", totals);
+            result.put("activeObjectCounts", activeTotals);
         }
+        result.put("stages", MigrationWorkbench.stages(result.getJSONObject("objectCounts")));
+        result.put("activeStages", MigrationWorkbench.stages(result.getJSONObject("activeObjectCounts")));
+        try { var definition = source.definition(); if (definition != null) { result.put("scripts", definition.stages()); result.put("scriptDigest", definition.digest()); } }
+        catch (Exception unavailable) { result.put("scriptStatus", "UNAVAILABLE"); }
         return result;
+    }
+
+    private static JSONObject withoutActiveRun(JSONObject config) {
+        JSONObject result = JSONObject.from(config); result.remove("activeRun"); return result;
     }
 
     private JSONObject detail(String itemId) {
@@ -114,7 +131,9 @@ public class MigrationManager {
         for (String root : roots.keySet()) { if (!units.containsKey(roots.getString(root))) { throw MigrationPolicy.error("scope_or_dependency"); } }
         return transaction(() -> {
             JSONObject existing = store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
-            JSONObject data = JSONObject.of("roots", roots, "operator", actor);
+            JSONObject data = existing == null ? new JSONObject() : existing.getJSONObject("data");
+            data.put("roots", roots); data.put("operator", actor);
+            if (request.containsKey("initialRelationRule")) { data.put("initialRelationRule", request.getBooleanValue("initialRelationRule")); }
             if (existing == null) {
                 store.insert(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION, null, MigrationPolicy.APPLICATION, "READY", data);
             } else {
@@ -158,30 +177,24 @@ public class MigrationManager {
             JSONObject config = configuration == null ? JSONObject.of("roots", new JSONObject()) : configuration.getJSONObject("data");
             Map<String, JSONObject> mappings = mappings();
             var sourceSnapshot = source.read(); var targets = target.read();
-            List<JSONObject> records = MigrationProjection.project(sourceSnapshot, mappings, config);
+            MigrationPlanner.Plan plan = MigrationPlanner.plan(sourceSnapshot, mappings, config, targets, target);
+            List<JSONObject> records = plan.records();
+            Map<String, JSONObject> plannedMappings = plan.mappings();
+            String scriptDigest = source.scriptDigest();
+            MigrationWorkbench.annotateDependencies(records, plannedMappings, targets);
             Map<MigrationObjectType, Set<String>> seen = new EnumMap<>(MigrationObjectType.class);
             for (MigrationObjectType type : MigrationObjectType.values()) { seen.put(type, new HashSet<>()); }
             Map<String, Integer> counts = new LinkedHashMap<>();
             transaction(() -> {
                 for (JSONObject record : records) {
                     MigrationObjectType type = MigrationObjectType.valueOf(record.getString("objectType"));
-                    JSONObject diff = MigrationComparison.compare(record, targets.get(type), mappings);
-                    if (type == MigrationObjectType.USER) {
-                        List<JSONObject> initialRelations = records.stream().filter(r -> "USER_UNIT".equals(r.getString("objectType"))
-                                && Objects.equals(r.getJSONObject("extra").getString("usercode"), record.getString("sourceKey"))).toList();
-                        diff.put("initialRelations", initialRelations);
-                        if (diff.getString("targetKey") == null && "NEW".equals(diff.getString("status"))) {
-                            JSONObject userMapping = mappings.get(MigrationProjection.mappingKey(type, record.getString("sourceKey")));
-                            if (userMapping == null || userMapping.getJSONObject("data").getString("initialRelationKey") == null) {
-                                diff.put("status", "DEPENDENCY"); diff.put("problem", "INITIAL_UNIT_CONFIRMATION");
-                            }
-                            String login = record.getJSONObject("source").getString("loginName");
-                            if (login != null && target.isForeignLogin(login)) { diff.put("status", "CONFLICT"); diff.put("problem", "CROSS_TENANT_LOGIN"); }
-                        }
-                    }
+                    JSONObject diff = MigrationComparison.compare(record, targets.get(type), plannedMappings);
+                    diff.put("initialRelationKey", record.get("initialRelationKey"));
+                    diff.put("scriptDigest", scriptDigest);
+                    diff.put("plannedMapping", plannedMappings.get(MigrationProjection.mappingKey(type, record.getString("sourceKey"))));
                     String targetKey = diff.getString("targetKey"); if (targetKey != null) { seen.get(type).add(targetKey); }
                     String itemId = MigrationFingerprint.of(List.of(comparisonId, type, diff.getString("sourceKey")));
-                    diff.put("comparisonId", comparisonId); diff.put("configurationFingerprint", MigrationFingerprint.of(config.get("roots")));
+                    diff.put("comparisonId", comparisonId); diff.put("configurationFingerprint", MigrationFingerprint.of(config));
                     store.insert(MigrationStoreDao.Kind.COMPARISON_ITEM, itemId, comparisonId, itemId, diff.getString("status"), diff);
                     counts.merge(type + ":" + diff.getString("status"), 1, Integer::sum);
                 }
@@ -207,7 +220,8 @@ public class MigrationManager {
                     }
                 }
                 JSONObject batch = requiredRecord(MigrationStoreDao.Kind.COMPARISON, comparisonId);
-                JSONObject data = batch.getJSONObject("data"); data.put("counts", counts); data.put("completedAt", new Date());
+                JSONObject data = batch.getJSONObject("data"); data.put("counts", counts); data.put("completedAt", new Date()); data.put("scriptDigest", scriptDigest);
+                data.put("schemaVersion", 2);
                 store.update(MigrationStoreDao.Kind.COMPARISON, batch, "READY", data);
                 return null;
             });
@@ -215,7 +229,10 @@ public class MigrationManager {
     }
 
     private JSONObject decide(JSONObject request, String actor) {
-        return transaction(() -> {
+        return transaction(() -> decideInside(request, actor));
+    }
+
+    private JSONObject decideInside(JSONObject request, String actor) {
             JSONObject configuration = store.lockConfiguration(); ensureIdle(configuration);
             JSONObject item = requiredRecord(MigrationStoreDao.Kind.COMPARISON_ITEM, required(request, "itemId"));
             requireVersion(item, request, "version");
@@ -270,13 +287,104 @@ public class MigrationManager {
             JSONObject comparison = requiredRecord(MigrationStoreDao.Kind.COMPARISON, diff.getString("comparisonId"));
             store.update(MigrationStoreDao.Kind.COMPARISON, comparison, "RECOMPARE_REQUIRED", comparison.getJSONObject("data"));
             return JSONObject.of("requiresComparison", true);
+
+    }
+
+    private JSONObject groups(JSONObject request) {
+        JSONObject comparison = requiredRecord(MigrationStoreDao.Kind.COMPARISON, required(request, "comparisonId"));
+        return JSONObject.of("comparisonId", comparison.get("id"), "comparisonVersion", comparison.get("version"), "groups", MigrationWorkbench.groups(store.list(MigrationStoreDao.Kind.COMPARISON_ITEM, comparison.getString("id"))));
+    }
+    private JSONObject groupDecision(JSONObject request, String actor, boolean save) {
+        return transaction(() -> {
+            JSONObject configuration = save ? store.lockConfiguration() : store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
+            if (configuration != null) { ensureIdle(configuration); }
+            JSONObject comparison = requiredRecord(MigrationStoreDao.Kind.COMPARISON, required(request, "comparisonId"));
+            requireVersion(comparison, request, "comparisonVersion");
+            if (!"READY".equals(comparison.getString("state"))) { throw MigrationPolicy.error("stale"); }
+            List<JSONObject> items = store.list(MigrationStoreDao.Kind.COMPARISON_ITEM, comparison.getString("id")).stream()
+                    .filter(row -> required(request, "groupId").equals(MigrationWorkbench.groupId(row)))
+                    .filter(row -> Set.of("CONFLICT", "MATCH_REQUIRED", "DEPENDENCY").contains(row.getString("state"))).toList();
+            if (items.isEmpty()) { throw MigrationPolicy.error("not_found"); }
+            String action = required(request, "decision");
+            if (!Set.of("IGNORE", "BIND_UNIQUE", "SOURCE", "TARGET", "NEW_ID", "STATUS_T", "STATUS_F", "ROOT_PARENT").contains(action)) { throw MigrationPolicy.error("unsupported"); }
+            String receipt = MigrationFingerprint.of(List.of(comparison.getString("id"), comparison.getLongValue("version"), items.stream().map(i -> i.getString("id")).sorted().toList(), action));
+            if (!save) { return JSONObject.of("count", items.size(), "decision", action, "receipt", receipt, "samples", items.stream().limit(5).map(i -> i.getJSONObject("data")).toList()); }
+            if (!receipt.equals(request.getString("receipt"))) { throw MigrationPolicy.error("stale"); }
+            if (!Objects.equals(comparison.getJSONObject("data").getString("scriptDigest"), source.scriptDigest())) { throw MigrationPolicy.error("script_changed"); }
+            if (action.startsWith("STATUS_") || "ROOT_PARENT".equals(action)) {
+                JSONObject configRow = store.lockConfiguration(); JSONObject configData = configRow.getJSONObject("data");
+                JSONObject rules = configData.getJSONObject("dictionaryRules"); if (rules == null) { rules = new JSONObject(); configData.put("dictionaryRules", rules); }
+                for (JSONObject item : items) {
+                    JSONObject data = item.getJSONObject("data"), extra = data.getJSONObject("extra");
+                    String reason = data.getString("problem");
+                    if (action.startsWith("STATUS_") && !"DICTIONARY_STATUS_SEMANTICS".equals(reason)
+                            || "ROOT_PARENT".equals(action) && !Set.of("DICTIONARY_PARENT_MISSING", "DICTIONARY_CYCLE").contains(reason)) { throw MigrationPolicy.error("unsupported"); }
+                    String kind = action.startsWith("STATUS_") ? "status" : "root";
+                    rules.put(MigrationProjection.ruleKey(extra.getString("catalogcode"), kind, MigrationWorkbench.ruleValue(data)), JSONObject.of("catalog", extra.get("catalogcode"), "rawValue", MigrationWorkbench.ruleValue(data), "value", action.startsWith("STATUS_") ? action.substring(7) : "ROOT", "operator", actor, "comparisonId", comparison.getString("id")));
+                }
+                store.update(MigrationStoreDao.Kind.CONFIGURATION, configRow, "READY", configData);
+            }
+            for (JSONObject item : items) {
+                if ("ROOT_PARENT".equals(action)) { continue; }
+                JSONObject data = item.getJSONObject("data");
+                JSONObject decision = JSONObject.of("itemId", item.get("id"), "version", item.get("version"), "disposition", "RESOLVE");
+                if ("IGNORE".equals(action)) { decision.put("disposition", "IGNORE"); }
+                else if ("BIND_UNIQUE".equals(action)) {
+                    if (data.getJSONArray("candidates") == null || data.getJSONArray("candidates").size() != 1) { throw MigrationPolicy.error("scope_or_dependency"); }
+                    decision.put("disposition", "BIND"); decision.put("targetKey", data.getJSONArray("candidates").getString(0));
+                } else if (action.startsWith("STATUS_")) {
+                    if (!"DICTIONARY_STATUS_SEMANTICS".equals(data.getString("problem"))) { throw MigrationPolicy.error("unsupported"); }
+                    decision.put("semantics", JSONObject.of("dataStatus", action.substring(7)));
+                } else if ("NEW_ID".equals(action)) {
+                    if (!Set.of("PRIMARY_KEY_OCCUPIED", "INVALID_PRIMARY_KEY").contains(Objects.toString(data.getString("problem"), ""))) { throw MigrationPolicy.error("unsupported"); }
+                    MigrationObjectType type = MigrationObjectType.valueOf(data.getString("objectType"));
+                    if (!Set.of(MigrationObjectType.USER, MigrationObjectType.UNIT, MigrationObjectType.ROLE, MigrationObjectType.DICTIONARY).contains(type)) { throw MigrationPolicy.error("unsupported"); }
+                    String mapId = MigrationProjection.mappingKey(type, data.getString("sourceKey"));
+                    JSONObject existing = store.read(MigrationStoreDao.Kind.MAPPING, mapId);
+                    if (existing != null && existing.getJSONObject("data").get("sourceBaseline") != null) { throw MigrationPolicy.error("root_in_use"); }
+                    String nextKey = UuidOpt.getUuidAsString22();
+                    if (type == MigrationObjectType.DICTIONARY) {
+                        String[] parts = com.alibaba.fastjson2.JSON.parseObject(data.getString("sourceKey"), String[].class);
+                        String catalogKey = MigrationNativeAdapter.key(parts[0]);
+                        String catalogMapId = MigrationProjection.mappingKey(type, catalogKey);
+                        JSONObject catalogMap = store.read(MigrationStoreDao.Kind.MAPPING, catalogMapId);
+                        if (catalogMap != null && catalogMap.getJSONObject("data").get("sourceBaseline") != null) { throw MigrationPolicy.error("root_in_use"); }
+                        String catalog = catalogMap == null ? nextKey : com.alibaba.fastjson2.JSON.parseArray(catalogMap.getJSONObject("data").getString("targetKey")).getString(0);
+                        if (catalogMap == null && parts.length == 2) {
+                            store.insert(MigrationStoreDao.Kind.MAPPING, catalogMapId, null, catalogMapId, "PLANNED", JSONObject.of("objectType", type.name(), "sourceKey", catalogKey, "targetKey", MigrationNativeAdapter.key(catalog), "planned", true, "operator", actor));
+                        }
+                        nextKey = parts.length == 1 ? MigrationNativeAdapter.key(catalog) : MigrationNativeAdapter.key(catalog, parts[1]);
+                    }
+                    JSONObject mapping = JSONObject.of("objectType", type.name(), "sourceKey", data.get("sourceKey"), "targetKey", nextKey, "planned", true, "operator", actor);
+                    if (existing == null) { store.insert(MigrationStoreDao.Kind.MAPPING, mapId, null, mapId, "PLANNED", mapping); }
+                    else { store.update(MigrationStoreDao.Kind.MAPPING, existing, "PLANNED", mapping); }
+                    continue;
+                } else {
+                    if (data.get("target") == null) { throw MigrationPolicy.error("unsupported"); }
+                    JSONObject fields = new JSONObject();
+                    for (String field : data.getJSONObject("source").keySet()) { fields.put(field, action); }
+                    decision.put("fields", fields);
+                    if (data.getJSONObject("plannedMapping") != null && data.getJSONObject("plannedMapping").getLongValue("version") == 0) {
+                        decision.put("disposition", "BIND"); decision.put("targetKey", data.get("targetKey"));
+                    }
+                }
+                decideInside(decision, actor);
+            }
+            JSONObject latest = requiredRecord(MigrationStoreDao.Kind.COMPARISON, comparison.getString("id"));
+            store.update(MigrationStoreDao.Kind.COMPARISON, latest, "STALE", latest.getJSONObject("data"));
+            return JSONObject.of("changed", items.size(), "requiresComparison", true);
         });
+    }
+    private JSONObject report(JSONObject request) {
+        JSONObject run = requiredRecord(MigrationStoreDao.Kind.RUN, required(request, "runId"));
+        return JSONObject.of("run", run, "results", store.list(MigrationStoreDao.Kind.RUN_ITEM, run.getString("id")), "exportedAt", new Date());
     }
 
     private JSONObject preview(JSONObject request) {
         JSONObject comparison = requiredRecord(MigrationStoreDao.Kind.COMPARISON, required(request, "comparisonId"));
         requireVersion(comparison, request, "comparisonVersion");
         if (!"READY".equals(comparison.getString("state"))) { throw MigrationPolicy.error("stale"); }
+        if (!Objects.equals(comparison.getJSONObject("data").getString("scriptDigest"), source.scriptDigest())) { throw MigrationPolicy.error("script_changed"); }
         List<JSONObject> items = selected(request);
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (JSONObject item : items) { counts.merge(item.getString("state"), 1, Integer::sum); }
@@ -319,31 +427,26 @@ public class MigrationManager {
             for (JSONObject item : items) { depths.put(item.getString("id"), dependencyDepth(item.getJSONObject("data"), items)); }
             items.sort(Comparator.comparingInt((JSONObject i) -> MigrationObjectType.valueOf(i.getJSONObject("data").getString("objectType")).ordinal())
                     .thenComparingInt(i -> depths.get(i.getString("id"))));
-            for (JSONObject item : items) {
+            for (int offset = 0; offset < items.size();) {
                 if (Thread.currentThread().isInterrupted()) { throw new InterruptedException(); }
-                String resultId = MigrationFingerprint.of(List.of(runId, item.getString("id")));
-                try {
-                    // Source reads happen outside the target transaction; target/mapping are checked inside it.
-                    var currentSource = executable(item, request.getBooleanValue("includeInactive")) ? source.readFor(item.getJSONObject("data")) : Map.<LegacyMigrationReader.Table, JSONObject>of();
-                    transaction(() -> { executeItem(runId, resultId, item, currentSource, actor, request.getBooleanValue("includeInactive")); return null; });
-                } catch (Exception failure) {
+                int step = stageNumber(items.get(offset)); int end = offset;
+                while (end < items.size() && end < offset + 200 && stageNumber(items.get(end)) == step) { end++; }
+                List<JSONObject> chunk = new ArrayList<>(items.subList(offset, end));
+                transaction(() -> { updateProgress(runId, items.size(), step); store.stageJob(runId, step, "RUNNING", JSONObject.of("owner", owner, "heartbeatAt", System.currentTimeMillis())); return null; });
+                var definition = source.definition();
+                try (AutoCloseable scope = source.pin(definition)) {
+                    var snapshot = source.read();
+                    if (snapshot.values().stream().anyMatch(table -> !"READY".equals(table.getString("status")))) { throw new org.springframework.dao.DataAccessResourceFailureException(MigrationPolicy.error("source_changed").getMessage()); }
+                    executeChunk(runId, chunk, snapshot, actor, request.getBooleanValue("includeInactive"), items.size(), step);
+                }
+                if (end == items.size() || stageNumber(items.get(end)) != step) {
                     transaction(() -> {
-                        if (store.read(MigrationStoreDao.Kind.RUN_ITEM, resultId) == null) {
-                            store.insert(MigrationStoreDao.Kind.RUN_ITEM, resultId, runId, resultId, "FAILED",
-                                    JSONObject.of("itemId", item.getString("id"), "objectType", item.getJSONObject("data").getString("objectType"), "sourceKey", item.getJSONObject("data").get("sourceKey"), "errorCode", "ITEM_RECOMPARE_REQUIRED", "failureType", failure.getClass().getSimpleName(), "failureReason", failure instanceof com.centit.support.common.ObjectException ? failure.getMessage() : "NATIVE_WRITE_FAILED"));
-                        }
-                        return null;
+                        List<JSONObject> results = store.list(MigrationStoreDao.Kind.RUN_ITEM, runId);
+                        boolean failed = results.stream().anyMatch(result -> "FAILED".equals(result.getString("state")) && stageNumber(result) == step);
+                        store.stageJob(runId, step, failed ? "PARTIAL" : "COMPLETED", JSONObject.of("heartbeatAt", System.currentTimeMillis())); return null;
                     });
                 }
-                transaction(() -> {
-                    store.lockConfiguration();
-                    JSONObject progress = requiredRecord(MigrationStoreDao.Kind.RUN, runId); JSONObject progressData = progress.getJSONObject("data");
-                    var results = store.list(MigrationStoreDao.Kind.RUN_ITEM, runId);
-                    Map<String, Integer> counts = new LinkedHashMap<>();
-                    for (JSONObject result : results) { counts.merge(result.getString("state"), 1, Integer::sum); }
-                    progressData.put("completed", results.size()); progressData.put("total", items.size()); progressData.put("counts", counts);
-                    store.update(MigrationStoreDao.Kind.RUN, progress, "RUNNING", progressData); return null;
-                });
+                offset = end;
             }
             transaction(() -> {
                 JSONObject completed = requiredRecord(MigrationStoreDao.Kind.RUN, runId); JSONObject data = completed.getJSONObject("data");
@@ -353,6 +456,48 @@ public class MigrationManager {
                 release(runId); return null;
             });
         } catch (Exception failure) { failBatch(MigrationStoreDao.Kind.RUN, runId, "RUN_INTERRUPTED", failure); transaction(() -> { release(runId); return null; }); }
+    }
+
+    private static int stageNumber(JSONObject item) {
+        return switch (MigrationObjectType.valueOf(item.getJSONObject("data").getString("objectType"))) {
+            case DICTIONARY, POSITION -> 1; case UNIT -> 2; case USER -> 3; case ROLE -> 4; case USER_UNIT -> 5; case USER_ROLE -> 6;
+        };
+    }
+    private void executeChunk(String runId, List<JSONObject> items, Map<LegacyMigrationReader.Table, JSONObject> snapshot,
+                              String actor, boolean includeInactive, int total, int step) {
+        try {
+            transaction(() -> {
+                for (JSONObject item : items) {
+                    String resultId = MigrationFingerprint.of(List.of(runId, item.getString("id")));
+                    executeItem(runId, resultId, item, snapshot, actor, includeInactive);
+                }
+                updateProgress(runId, total, step); return null;
+            });
+        } catch (RuntimeException failure) {
+            if (failure instanceof org.springframework.dao.TransientDataAccessException
+                    || failure instanceof org.springframework.dao.DataAccessResourceFailureException
+                    || failure instanceof org.springframework.transaction.TransactionException) { throw failure; }
+            if (items.size() > 1) {
+                int mid = items.size() / 2;
+                executeChunk(runId, items.subList(0, mid), snapshot, actor, includeInactive, total, step);
+                executeChunk(runId, items.subList(mid, items.size()), snapshot, actor, includeInactive, total, step);
+                return;
+            }
+            transaction(() -> {
+                JSONObject item = items.get(0); String resultId = MigrationFingerprint.of(List.of(runId, item.getString("id")));
+                if (store.read(MigrationStoreDao.Kind.RUN_ITEM, resultId) == null) {
+                    store.insert(MigrationStoreDao.Kind.RUN_ITEM, resultId, runId, resultId, "FAILED", JSONObject.of("itemId", item.getString("id"), "objectType", item.getJSONObject("data").getString("objectType"), "sourceKey", item.getJSONObject("data").get("sourceKey"), "errorCode", "ITEM_RECOMPARE_REQUIRED", "failureType", failure.getClass().getSimpleName(), "failureReason", failure instanceof com.centit.support.common.ObjectException ? failure.getMessage() : "NATIVE_WRITE_FAILED"));
+                }
+                updateProgress(runId, total, step); return null;
+            });
+        }
+    }
+    private void updateProgress(String runId, int total, int step) {
+        store.lockConfiguration(); JSONObject progress = requiredRecord(MigrationStoreDao.Kind.RUN, runId); JSONObject data = progress.getJSONObject("data");
+        var results = store.list(MigrationStoreDao.Kind.RUN_ITEM, runId); Map<String, Integer> counts = new LinkedHashMap<>();
+        for (JSONObject result : results) { counts.merge(result.getString("state"), 1, Integer::sum); }
+        data.put("completed", results.size()); data.put("total", total); data.put("counts", counts); data.put("stage", step); data.put("heartbeatAt", System.currentTimeMillis());
+        store.update(MigrationStoreDao.Kind.RUN, progress, "RUNNING", data);
     }
 
     private void executeItem(String runId, String resultId, JSONObject item,
@@ -367,8 +512,22 @@ public class MigrationManager {
         if (!executable(item, includeInactive)) {
             outcome.put("reason", item.getString("state")); store.insert(MigrationStoreDao.Kind.RUN_ITEM, resultId, runId, resultId, "SKIPPED", outcome); return;
         }
+        var completedMappings = mappings();
+        if (old.getJSONArray("dependencies") != null) {
+            for (String dependency : old.getJSONArray("dependencies").toJavaList(String.class)) {
+                JSONObject linked = completedMappings.get(dependency);
+                if (linked == null || linked.getJSONObject("data").getBooleanValue("planned")) {
+                    outcome.put("reason", "DEPENDENCY_NOT_COMPLETED"); outcome.put("dependency", dependency);
+                    store.insert(MigrationStoreDao.Kind.RUN_ITEM, resultId, runId, resultId, "SKIPPED", outcome); return;
+                }
+            }
+        }
         target.lock(type, old.getString("targetKey"), old.getJSONObject("source"));
-        var mappings = mappings();
+        var mappings = completedMappings;
+        JSONObject plannedMapping = old.getJSONObject("plannedMapping");
+        String ownMappingId = MigrationProjection.mappingKey(type, old.getString("sourceKey"));
+        if (!mappings.containsKey(ownMappingId) && plannedMapping != null) { mappings.put(ownMappingId, plannedMapping); }
+        if (!Objects.equals(old.getString("scriptDigest"), source.scriptDigest())) { throw MigrationPolicy.error("script_changed"); }
         JSONObject projected = MigrationProjection.project(currentSource, mappings, configuration.getJSONObject("data")).stream()
                 .filter(p -> type.name().equals(p.getString("objectType")) && Objects.equals(p.getString("sourceKey"), old.getString("sourceKey")))
                 .findFirst().orElseThrow(() -> MigrationPolicy.error("stale"));
@@ -381,14 +540,14 @@ public class MigrationManager {
             }
         }
         if (mappedInThisRun && !Set.of("EQUAL", "TARGET_PRESERVED").contains(fresh.getString("status"))) { throw MigrationPolicy.error("stale"); }
-        if (!Objects.equals(old.get("configurationFingerprint"), MigrationFingerprint.of(configuration.getJSONObject("data").get("roots")))) { throw MigrationPolicy.error("stale"); }
+        if (!Objects.equals(old.get("configurationFingerprint"), MigrationFingerprint.of(withoutActiveRun(configuration.getJSONObject("data"))))) { throw MigrationPolicy.error("stale"); }
         if (!Set.of("NEW", "UPDATE", "EQUAL", "TARGET_PRESERVED").contains(fresh.getString("status"))) { throw MigrationPolicy.error("stale"); }
         String targetKey = fresh.getString("targetKey");
         String mappingId = MigrationProjection.mappingKey(type, old.getString("sourceKey"));
         JSONObject mapping = mappings.get(mappingId);
         JSONObject mapData = mapping == null ? new JSONObject() : mapping.getJSONObject("data");
         JSONObject initial = null;
-        if (type == MigrationObjectType.USER && targetKey == null) {
+        if (type == MigrationObjectType.USER && (targetKey == null || mapData.getBooleanValue("planned"))) {
             String initialKey = mapData.getString("initialRelationKey");
             JSONObject relation = MigrationProjection.project(currentSource, mappings, configuration.getJSONObject("data")).stream()
                     .filter(p -> "USER_UNIT".equals(p.getString("objectType")) && Objects.equals(initialKey, p.getString("sourceKey"))
@@ -421,7 +580,7 @@ public class MigrationManager {
             target.associateCatalog(com.alibaba.fastjson2.JSON.parseArray(targetKey).getString(0), actor);
         }
         JSONObject after = target.read(type).get(targetKey);
-        mapData.put("runId", runId);
+        mapData.remove("planned"); mapData.put("runId", runId);
         mapData.put("objectType", type.name()); mapData.put("sourceKey", old.getString("sourceKey")); mapData.put("targetKey", targetKey);
         JSONObject nextSourceBaseline = JSONObject.from(fresh.getJSONObject("source"));
         JSONObject nextTargetBaseline = after == null ? new JSONObject() : JSONObject.from(after);
@@ -437,7 +596,7 @@ public class MigrationManager {
         }
         mapData.put("sourceBaseline", nextSourceBaseline); mapData.put("targetBaseline", nextTargetBaseline); mapData.put("extra", projected.get("extra"));
         mapData.remove("fields"); mapData.remove("decisionFingerprint");
-        if (mapping == null) { store.insert(MigrationStoreDao.Kind.MAPPING, mappingId, null, mappingId, "SYNCED", mapData); }
+        if (mapping == null || mapping.getLongValue("version") == 0) { store.insert(MigrationStoreDao.Kind.MAPPING, mappingId, null, mappingId, "SYNCED", mapData); }
         else { store.update(MigrationStoreDao.Kind.MAPPING, mapping, "SYNCED", mapData); }
         if (initial != null) {
             String initialKey = mapData.getString("initialRelationKey");
@@ -511,11 +670,13 @@ public class MigrationManager {
                 .map(item -> item.getString("id")).toList();
         if (retryItems.isEmpty()) { throw MigrationPolicy.error("not_found"); }
         JSONObject retryRequest = JSONObject.parseObject(request.toJSONString()); retryRequest.put("itemIds", retryItems);
+        retryRequest.remove("previewOnly");
+        if (request.getBooleanValue("previewOnly")) { return preview(retryRequest); }
         return beginRun(retryRequest, actor);
     }
 
     private static boolean executable(JSONObject item, boolean includeInactive) {
-        return Set.of("NEW", "UPDATE", "EQUAL", "TARGET_PRESERVED", "DEPENDENCY").contains(item.getString("state"))
+        return Set.of("NEW", "UPDATE", "EQUAL", "TARGET_PRESERVED").contains(item.getString("state"))
                 && (item.getJSONObject("data").getBooleanValue("active") || includeInactive);
     }
 
@@ -534,6 +695,7 @@ public class MigrationManager {
         String status = request.getString("status"); String type = request.getString("objectType"); String query = request.getString("query");
         List<JSONObject> rows = store.list(kind, parent).stream().filter(r -> status == null || status.equals(r.getString("state")))
                 .filter(r -> type == null || type.equals(r.getJSONObject("data").getString("objectType")))
+                .filter(r -> request.getString("groupId") == null || request.getString("groupId").equals(MigrationWorkbench.groupId(r)))
                 .filter(r -> query == null || r.getJSONObject("data").toJSONString().contains(query)).toList();
         int from = (int) Math.min((long) (page - 1) * size, rows.size()); int to = Math.min(from + size, rows.size());
         return JSONObject.of("objList", rows.subList(from, to), "pageDesc", JSONObject.of("pageNo", page, "pageSize", size, "totalRows", rows.size()));
@@ -567,7 +729,9 @@ public class MigrationManager {
             JSONObject run = requiredRecord(MigrationStoreDao.Kind.RUN, id); JSONObject data = run.getJSONObject("data");
             if (!owner.equals(data.getString("owner")) && System.currentTimeMillis() - data.getLongValue("heartbeatAt") > 90000) {
                 data.put("errorCode", "PROCESS_INTERRUPTED_RECOMPARE_REQUIRED");
-                store.update(MigrationStoreDao.Kind.RUN, run, "INTERRUPTED", data); release(id);
+                store.update(MigrationStoreDao.Kind.RUN, run, "INTERRUPTED", data);
+                if (data.getIntValue("stage") > 0) { store.stageJob(id, data.getIntValue("stage"), "INTERRUPTED", JSONObject.of("errorCode", "PROCESS_INTERRUPTED_RECOMPARE_REQUIRED")); }
+                release(id);
             }
             return null;
         });
@@ -584,7 +748,9 @@ public class MigrationManager {
         transaction(() -> { JSONObject batch = requiredRecord(kind, id); JSONObject data = batch.getJSONObject("data");
             data.put("errorCode", reason); data.put("failureType", failure.getClass().getName());
             data.put("failureLocation", Arrays.stream(failure.getStackTrace()).limit(8).map(Object::toString).toList());
-            store.update(kind, batch, "FAILED", data); return null; });
+            store.update(kind, batch, "FAILED", data);
+            if (kind == MigrationStoreDao.Kind.RUN && data.getIntValue("stage") > 0) { store.stageJob(id, data.getIntValue("stage"), "FAILED", JSONObject.of("errorCode", reason)); }
+            return null; });
     }
     private JSONObject requiredRecord(MigrationStoreDao.Kind kind, String id) {
         JSONObject result = store.read(kind, id); if (result == null) { throw MigrationPolicy.error("not_found"); } return result;

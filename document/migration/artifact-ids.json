@@ -24,6 +24,18 @@
     "runs": "3f453e6c0a7e894497d4dd61d313bd3d",
     "run": "39bef387244676636143f37cbda01bdb",
     "results": "d77862c80e3384c772d6d56e3963a0b9",
-    "retry": "0f4176b61e88b1c23b73422125ada4bd"
+    "retry": "0f4176b61e88b1c23b73422125ada4bd",
+    "groups": "557706457ceca165780c01acaa8e3ec6",
+    "groupPreview": "5ce6126b66bc3988642f7bdd1cad00ea",
+    "groupDecide": "ad2b36c114ab176111f97c8ad0b3b663",
+    "report": "87c72f5520e2f255466e9ea7ae7001f4"
+  },
+  "sqlStages": {
+    "01字典岗位职务迁移SQL": "4e90c31f79445e918542a66ff2570c5a",
+    "02机构树迁移SQL": "4a63069d60d1b5f385482e33bda0d1d9",
+    "03用户及初始关系迁移SQL": "cf918e4128eace6853fb4fd115e1153c",
+    "04应用角色迁移SQL": "748ae2e78b9be05af7defe1241054b43",
+    "05机构岗位关系迁移SQL": "c0083455b38901e2f5548a792ee9eb4a",
+    "06角色成员迁移SQL": "03f287fcd162c2a9af118c1878b8048d"
   }
 }

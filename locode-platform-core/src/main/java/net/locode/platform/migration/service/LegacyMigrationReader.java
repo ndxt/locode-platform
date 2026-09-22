@@ -21,61 +21,22 @@ import java.util.Map;
 /** No caller supplied identifiers or SQL. Password columns are never selected. */
 @Component
 public class LegacyMigrationReader {
-    public enum Table {
-        UNIT("F_UNITINFO", "unitcode,parentunit,unittype,isvalid,unitname,unitshortname,unitdesc,depno,unitorder,area"),
-        USER("F_USERINFO", "usercode,isvalid,loginname,username,userdesc,regemail,usertype,userkind,userorder,officephone,contactphone,unitname,orgcode,areacode"),
-        ROLE("F_ROLEINFO", "rolecode,rolename,isvalid,roledesc"),
-        CATALOG("F_DATACATALOG", "catalogcode,catalogname,catalogstyle,catalogtype,catalogdesc,fielddesc,dictionarytype,isupload"),
-        DICTIONARY("F_DATADICTIONARY", "catalogcode,datacode,extracode,extracode2,datatag,datavalue,datastyle,datadesc"),
-        USER_UNIT("F_USERUNIT", "unitcode,usercode,userstation,userrank,rankmemo,isprimary"),
-        USER_ROLE("F_USERROLE", "usercode,rolecode,obtaindate,secededate,changedesc");
-
-        private final String table;
-        private final String columns;
-        Table(String table, String columns) { this.table = table; this.columns = columns; }
-        public String sql() { return "select " + columns + " from " + table; }
-    }
-
+    public enum Table { UNIT, USER, ROLE, CATALOG, DICTIONARY, USER_UNIT, USER_ROLE }
+    private final MigrationSqlRegistry scripts;
+    public MigrationSqlRegistry.Definition definition() { return scripts.load(); }
+    public AutoCloseable pin(MigrationSqlRegistry.Definition definition) { return scripts.pin(definition); }
+    public String scriptDigest() { return definition().digest(); }
     private final MetaDataCache metadata;
     private final ApplicationResourcesManager resources;
 
-    public LegacyMigrationReader(MetaDataCache metadata, ApplicationResourcesManager resources) {
-        this.metadata = metadata; this.resources = resources;
+    public LegacyMigrationReader(MetaDataCache metadata, ApplicationResourcesManager resources, MigrationSqlRegistry scripts) {
+        this.metadata = metadata; this.resources = resources; this.scripts = scripts;
     }
 
-    private record Query(String predicate, List<Object> values) { }
-
-    /** Fixed predicates only. Re-read the current row and the source dependencies used to validate it. */
-    public Map<Table, JSONObject> readFor(JSONObject record) {
-        Map<Table, Query> queries = new LinkedHashMap<>();
-        JSONObject extra = record.getJSONObject("extra");
-        MigrationObjectType type = MigrationObjectType.valueOf(record.getString("objectType"));
-        switch (type) {
-            case UNIT -> queries.put(Table.UNIT, new Query("", List.of()));
-            case USER -> {
-                queries.put(Table.USER, new Query(" where usercode=? or loginname=?", java.util.Arrays.asList(extra.get("usercode"), extra.get("loginname"))));
-                queries.put(Table.USER_UNIT, new Query(" where usercode=?", java.util.Arrays.asList(extra.get("usercode"))));
-            }
-            case ROLE -> queries.put(Table.ROLE, new Query(" where rolecode=?", java.util.Arrays.asList(extra.get("rolecode"))));
-            case USER_UNIT -> queries.put(Table.USER_UNIT, new Query(" where usercode=?", java.util.Arrays.asList(extra.get("usercode"))));
-            case USER_ROLE -> queries.put(Table.USER_ROLE, new Query(" where usercode=? and rolecode=?", java.util.Arrays.asList(extra.get("usercode"), extra.get("rolecode"))));
-            case DICTIONARY, POSITION -> {
-                queries.put(Table.CATALOG, new Query(" where catalogcode=?", java.util.Arrays.asList(extra.get("catalogcode"))));
-                if (extra.containsKey("datacode")) {
-                    queries.put(Table.DICTIONARY, new Query(" where catalogcode=?", java.util.Arrays.asList(extra.get("catalogcode"))));
-                }
-            }
-        }
-        return read(queries);
-    }
-
+    /** A fresh complete source snapshot is shared by each execution batch. */
+    public Map<Table, JSONObject> readFor(JSONObject record) { return read(); }
     public Map<Table, JSONObject> read() {
-        Map<Table, Query> queries = new LinkedHashMap<>();
-        for (Table table : Table.values()) { queries.put(table, new Query("", List.of())); }
-        return read(queries);
-    }
-
-    private Map<Table, JSONObject> read(Map<Table, Query> queries) {
+        MigrationSqlRegistry.Definition definition = definition();
         Map<Table, JSONObject> result = new LinkedHashMap<>();
         DataService service = metadata.getDataService(MigrationPolicy.SOURCE);
         if (service == null || !DataService.TYPE_DATABASE.equals(service.getServiceType())
@@ -88,10 +49,7 @@ public class LegacyMigrationReader {
         try (Connection connection = AbstractDBConnectPools.getDbcpConnect(service)) {
             for (Table table : Table.values()) {
                 JSONObject snapshot = new JSONObject();
-                Query query = queries.get(table);
-                if (query == null) { result.put(table, JSONObject.of("status", "READY", "rows", List.of())); continue; }
-                try (PreparedStatement statement = connection.prepareStatement(table.sql() + query.predicate())) {
-                    for (int i = 0; i < query.values().size(); i++) { statement.setObject(i + 1, query.values().get(i)); }
+                try (PreparedStatement statement = connection.prepareStatement(MigrationSqlRegistry.query(definition, "source_" + table.name()))) {
                     statement.setQueryTimeout(60);
                     statement.setFetchSize(500);
                     List<JSONObject> rows = new ArrayList<>();
@@ -110,6 +68,8 @@ public class LegacyMigrationReader {
                         }
                     }
                     snapshot.put("rows", rows);
+                    snapshot.put("projection", definition.projections().get(table.name()));
+                    snapshot.put("scriptDigest", definition.digest());
                     snapshot.put("status", "READY");
                 } catch (Exception failure) {
                     snapshot.put("status", "READ_FAILED");

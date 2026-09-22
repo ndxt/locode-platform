@@ -5,6 +5,7 @@ import net.locode.platform.migration.service.MigrationDiff;
 import net.locode.platform.migration.service.MigrationFingerprint;
 import net.locode.platform.migration.service.MigrationPolicy;
 import net.locode.platform.migration.service.LegacyMigrationReader;
+import net.locode.platform.migration.service.MigrationSqlRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.util.Date;
@@ -75,11 +76,8 @@ class MigrationDiffTest {
         Assertions.assertNull(MigrationPolicy.hierarchyProblem("root", units, Set.of("root")));
     }
     @Test void legacyQueriesAreReadOnlyAndExcludeSecrets() {
-        for (LegacyMigrationReader.Table table : LegacyMigrationReader.Table.values()) {
-            String sql = table.sql().toLowerCase();
-            Assertions.assertTrue(sql.startsWith("select "));
-            Assertions.assertFalse(sql.contains("*"));
-            Assertions.assertFalse(sql.matches(".*(userpin|userpwd|password|token).*"));
-        }
+        Assertions.assertThrows(RuntimeException.class, () -> MigrationSqlRegistry.validateSelect("select user_pin from F_USER_INFO"));
+        Assertions.assertThrows(RuntimeException.class, () -> MigrationSqlRegistry.validateSelect("select x from t; delete from t"));
+        Assertions.assertDoesNotThrow(() -> MigrationSqlRegistry.validateSelect("select usercode,loginname from F_USERINFO"));
     }
 }

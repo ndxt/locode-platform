@@ -182,6 +182,7 @@ export function buildGatewayExtProps(
   }
   return {
     ...(extProps ?? {}),
+    ...(isRecord(document.extProps) ? document.extProps : {}),
     ...(transactionErrorPolicy !== undefined ? { transactionErrorPolicy } : {}),
     type: document.type,
     name: document.name,

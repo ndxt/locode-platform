@@ -1,91 +1,48 @@
 [
   {
-    "action": "create",
-    "moduleId": "P5r46zx8-bdm",
-    "moduleName": "基础数据迁移",
-    "parentId": null,
-    "visible": true,
-    "orderInd": 900
-  },
-  {
-    "action": "create",
+    "action": "update",
     "moduleId": "P5r46zx8-bdm-overview",
-    "moduleName": "迁移总览",
-    "parentId": "P5r46zx8-bdm",
-    "pageCode": "8c8467f6e3c5686f5d7a02cb084cd92f",
     "visible": true,
-    "orderInd": 10
+    "moduleName": "迁移工作台"
   },
   {
-    "action": "create",
+    "action": "update",
     "moduleId": "P5r46zx8-bdm-units",
-    "moduleName": "机构迁移",
-    "parentId": "P5r46zx8-bdm",
-    "pageCode": "eda34aab995ca99346402d93b06e6ace",
-    "visible": true,
-    "orderInd": 20
+    "visible": false
   },
   {
-    "action": "create",
+    "action": "update",
     "moduleId": "P5r46zx8-bdm-users",
-    "moduleName": "用户迁移",
-    "parentId": "P5r46zx8-bdm",
-    "pageCode": "b898d68616cd627002deacb06fb50fd1",
-    "visible": true,
-    "orderInd": 30
+    "visible": false
   },
   {
-    "action": "create",
+    "action": "update",
     "moduleId": "P5r46zx8-bdm-roles",
-    "moduleName": "角色迁移",
-    "parentId": "P5r46zx8-bdm",
-    "pageCode": "e520b1f3f49f24553e876b0f49d4aa88",
-    "visible": true,
-    "orderInd": 40
+    "visible": false
   },
   {
-    "action": "create",
+    "action": "update",
     "moduleId": "P5r46zx8-bdm-dictionaries",
-    "moduleName": "数据字典迁移",
-    "parentId": "P5r46zx8-bdm",
-    "pageCode": "b07fc43501062fa103844efd6dca907b",
-    "visible": true,
-    "orderInd": 50
+    "visible": false
   },
   {
-    "action": "create",
+    "action": "update",
     "moduleId": "P5r46zx8-bdm-positions",
-    "moduleName": "岗位与职务迁移",
-    "parentId": "P5r46zx8-bdm",
-    "pageCode": "40068426585f9b8bb4fa2a6be3de85ac",
-    "visible": true,
-    "orderInd": 60
+    "visible": false
   },
   {
-    "action": "create",
+    "action": "update",
     "moduleId": "P5r46zx8-bdm-user-units",
-    "moduleName": "用户机构关系迁移",
-    "parentId": "P5r46zx8-bdm",
-    "pageCode": "55e8406ffd66148e399264e69d1f8070",
-    "visible": true,
-    "orderInd": 70
+    "visible": false
   },
   {
-    "action": "create",
+    "action": "update",
     "moduleId": "P5r46zx8-bdm-user-roles",
-    "moduleName": "用户角色关系迁移",
-    "parentId": "P5r46zx8-bdm",
-    "pageCode": "9724ca2c9a6be30c027b49b05cf626d9",
-    "visible": true,
-    "orderInd": 80
+    "visible": false
   },
   {
-    "action": "create",
+    "action": "update",
     "moduleId": "P5r46zx8-bdm-runs",
-    "moduleName": "同步记录",
-    "parentId": "P5r46zx8-bdm",
-    "pageCode": "5ac128471bfc6582e30d0ca35d56ec46",
-    "visible": true,
-    "orderInd": 90
+    "visible": false
   }
 ]

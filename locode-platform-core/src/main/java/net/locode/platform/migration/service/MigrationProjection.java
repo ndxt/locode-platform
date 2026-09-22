@@ -9,7 +9,7 @@ import java.util.*;
 public final class MigrationProjection {
     private MigrationProjection() { }
     public static String mappingKey(MigrationObjectType type, String key) {
-        return MigrationFingerprint.of(List.of(MigrationPolicy.APPLICATION, MigrationPolicy.SOURCE, type.name(), key));
+        return MigrationFingerprint.of(List.of(MigrationPolicy.TENANT, MigrationPolicy.SOURCE, (type == MigrationObjectType.ROLE || type == MigrationObjectType.USER_ROLE) ? MigrationPolicy.APPLICATION : "TENANT", type.name(), key));
     }
     public static String mapped(Map<String, JSONObject> mappings, MigrationObjectType type, String key) {
         if (key == null) { return null; }
@@ -94,7 +94,12 @@ public final class MigrationProjection {
                             if (decision != null && MigrationFingerprint.of(row).equals(decision.getString("semanticSourceFingerprint"))
                                     && decision.getJSONObject("semantics") != null) {
                                 fields.put("dataStatus", decision.getJSONObject("semantics").getString("dataStatus"));
-                            } else { problem = "DICTIONARY_STATUS_SEMANTICS"; }
+                            } else {
+                                JSONObject rules = config.getJSONObject("dictionaryRules");
+                                JSONObject rule = rules == null ? null : rules.getJSONObject(ruleKey(row.getString("catalogcode"), "status", status));
+                                if (rule != null) { fields.put("dataStatus", rule.getString("value")); }
+                                else { problem = "DICTIONARY_STATUS_SEMANTICS"; }
+                            }
                         }
                         else { fields.put("dataStatus", status); }
                         if (mapped(mappings, type, MigrationNativeAdapter.key(row.getString("catalogcode"))) == null
@@ -125,7 +130,7 @@ public final class MigrationProjection {
                     if (dictionaryCatalog == null) { problem = "DEPENDENCY"; }
                     else if ("T".equals(dictionaryCatalog.getString("catalogtype"))) {
                         treeDictionary = true;
-                        String parent = row.getString("extracode");
+                        String parent = parentCode(row, config);
                         fields.put("parentCode", null);
                         if (parent != null && !parent.isBlank()) {
                             Map<String, JSONObject> members = new HashMap<>();
@@ -135,13 +140,17 @@ public final class MigrationProjection {
                                 if (!visited.add(ancestor)) { problem = "DICTIONARY_CYCLE"; break; }
                                 JSONObject member = members.get(ancestor);
                                 if (member == null) { problem = "DICTIONARY_PARENT_MISSING"; break; }
-                                ancestor = member.getString("extracode");
+                                ancestor = parentCode(member, config);
                             }
                             String mappedParent = mapped(mappings, type, MigrationNativeAdapter.key(row.getString("catalogcode"), parent));
                             if (mappedParent == null && problem == null) { problem = "DEPENDENCY"; }
                             if (mappedParent != null) { fields.put("parentCode", com.alibaba.fastjson2.JSON.parseArray(mappedParent).getString(1)); }
                         }
                     }
+                }
+                JSONObject projection = read.getJSONObject("projection");
+                if (projection != null) {
+                    for (String field : projection.keySet()) { fields.put(field, row.get(projection.getString(field))); }
                 }
                 for (String numeric : List.of("unitOrder", "userOrder")) {
                     if (fields.get(numeric) instanceof Number number) { fields.put(numeric, number.longValue()); }
@@ -166,6 +175,13 @@ public final class MigrationProjection {
                     .map(MigrationFingerprint::of).sorted().toList()));
         }
         return new ArrayList<>(unique.values());
+    }
+    public static String ruleKey(String catalog, String kind, Object raw) {
+        return MigrationFingerprint.of(Arrays.asList(catalog, kind, raw));
+    }
+    private static String parentCode(JSONObject row, JSONObject config) {
+        String raw = row.getString("extracode"); JSONObject rules = config.getJSONObject("dictionaryRules");
+        return rules != null && rules.containsKey(ruleKey(row.getString("catalogcode"), "root", raw)) ? null : raw;
     }
     public static JSONObject relation(JSONObject row, Map<String, JSONObject> mappings) {
         JSONObject result = new JSONObject();
@@ -192,7 +208,7 @@ public final class MigrationProjection {
     private static JSONObject record(MigrationObjectType type, String key, JSONObject fields, JSONObject row) {
         JSONObject record = new JSONObject(); record.put("objectType", type.name()); record.put("sourceKey", key);
         record.put("source", fields); record.put("extra", row); record.put("sourceFingerprint", MigrationFingerprint.of(row));
-        record.put("active", !"F".equals(row.getString("isvalid")) && !"F".equals(row.getString("datatag")));
+        record.put("active", !"F".equals(row.getString("isvalid")) && !"F".equals(row.getString("datatag")) && !"F".equals(fields.getString("dataStatus")));
         return record;
     }
     private static JSONObject rename(JSONObject row, String... fields) {

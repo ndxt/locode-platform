@@ -30,9 +30,8 @@ class MigrationManagerTest {
     @BeforeEach void prepare() {
         JdbcDataSource ds = new JdbcDataSource();
         ds.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
-        new ResourceDatabasePopulator(new FileSystemResource("../document/platform/sql/migration/20260922-basic-data-migration.sql")).execute(ds);
         jdbc = new JdbcTemplate(ds); jdbc.execute("create table test_native_role (id varchar(20) primary key, name varchar(50), description varchar(100))");
-        store = new MigrationStoreDao(ds); writes = new AtomicInteger();
+        store = MigrationTestStorage.create(ds); writes = new AtomicInteger();
         legacy = new AtomicReference<>(JSONObject.of("rolecode", "old-role", "rolename", "审批员", "roledesc", "源说明", "isvalid", "T"));
         LegacyMigrationReader source = Mockito.mock(LegacyMigrationReader.class);
         Mockito.when(source.read()).thenAnswer(call -> {
@@ -58,7 +57,7 @@ class MigrationManagerTest {
         Mockito.when(target.apply(Mockito.eq(MigrationObjectType.ROLE), Mockito.nullable(String.class), Mockito.any(), Mockito.anyString(), Mockito.nullable(JSONObject.class)))
                 .thenAnswer(call -> {
                     writes.incrementAndGet(); String id = call.getArgument(1); JSONObject patch = call.getArgument(2);
-                    if (id == null) { id = "new-role"; jdbc.update("insert into test_native_role values(?,?,?)", id, patch.getString("roleName"), patch.getString("roleDesc")); }
+                    if (id == null || jdbc.queryForObject("select count(*) from test_native_role where id=?", Integer.class, id) == 0) { if (id == null) id = "old-role"; jdbc.update("insert into test_native_role values(?,?,?)", id, patch.getString("roleName"), patch.getString("roleDesc")); }
                     else { if (patch.containsKey("roleName")) jdbc.update("update test_native_role set name=? where id=?", patch.getString("roleName"), id);
                         if (patch.containsKey("roleDesc")) jdbc.update("update test_native_role set description=? where id=?", patch.getString("roleDesc"), id); }
                     if (failWrite) { throw new IllegalStateException("simulated native failure"); }
@@ -86,7 +85,7 @@ class MigrationManagerTest {
     private JSONObject sync(JSONObject request) throws Exception { return await(MigrationStoreDao.Kind.RUN, execute("synchronize", request).getString("runId")); }
     @Test void firstSyncThenRepeatIsZeroNativeWrites() throws Exception {
         JSONObject request = request(compare()); JSONObject first = sync(request);
-        Assertions.assertEquals("COMPLETED", first.getString("state")); Assertions.assertEquals(1, writes.get());
+        Assertions.assertEquals("COMPLETED", first.getString("state")); Assertions.assertEquals(1, writes.get(), () -> store.list(MigrationStoreDao.Kind.RUN, null).toString() + store.list(MigrationStoreDao.Kind.RUN_ITEM, null).toString());
         Assertions.assertEquals(first.getString("id"), execute("synchronize", request).getString("runId"));
         sync(request(compare())); Assertions.assertEquals(1, writes.get());
         Assertions.assertEquals(1, jdbc.queryForObject("select count(*) from test_native_role", Integer.class));
@@ -141,11 +140,13 @@ class MigrationManagerTest {
     @Test void expiredProcessLeaseRequiresExplicitRetryAndFreshComparison() throws Exception {
         JSONObject comparison = compare(); JSONObject request = request(comparison);
         String runId = "interrupted-run";
+        new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())).executeWithoutResult(status -> {
         store.insert(MigrationStoreDao.Kind.RUN, runId, null, runId, "RUNNING", JSONObject.of("owner", "previous-process", "heartbeatAt", 1,
                 "operator", "admin", "request", request));
         JSONObject config = store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
         config.getJSONObject("data").put("activeRun", runId);
         store.update(MigrationStoreDao.Kind.CONFIGURATION, config, "RUNNING", config.getJSONObject("data"));
+        });
         execute("overview", new JSONObject());
         Assertions.assertEquals("INTERRUPTED", store.read(MigrationStoreDao.Kind.RUN, runId).getString("state"));
         Assertions.assertEquals(0, writes.get());
@@ -153,9 +154,39 @@ class MigrationManagerTest {
         JSONObject staleRetry = retry;
         Assertions.assertThrows(RuntimeException.class, () -> execute("retry", staleRetry));
         JSONObject newComparison = compare(); retry = request(newComparison); retry.put("previousRunId", runId);
+        retry.put("previewOnly", true);
+        Assertions.assertEquals(1, execute("retry", retry).getIntValue("executable"));
+        Assertions.assertEquals(0, writes.get());
+        Assertions.assertEquals(1, store.list(MigrationStoreDao.Kind.RUN, null).size());
+        retry.remove("previewOnly");
         String newRun = execute("retry", retry).getString("runId");
         Assertions.assertEquals("COMPLETED", await(MigrationStoreDao.Kind.RUN, newRun).getString("state"));
         Assertions.assertEquals(1, writes.get());
+    }
+
+    @Test void dictionaryCollisionGroupSharesNewCatalogAndPreservesItemCodes() {
+        var transaction = new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource()));
+        transaction.executeWithoutResult(status -> {
+            store.insert(MigrationStoreDao.Kind.COMPARISON, "collision", null, "collision", "READY", new JSONObject());
+            for (String key : List.of(MigrationNativeAdapter.key("OLD"), MigrationNativeAdapter.key("OLD", "001"), MigrationNativeAdapter.key("OLD", "002"))) {
+                JSONObject data = JSONObject.of("objectType", "DICTIONARY", "sourceKey", key, "problem", "PRIMARY_KEY_OCCUPIED", "extra", JSONObject.of("catalogcode", "OLD"));
+                store.insert(MigrationStoreDao.Kind.COMPARISON_ITEM, key, "collision", key, "CONFLICT", data);
+            }
+        });
+        JSONObject comparison = store.read(MigrationStoreDao.Kind.COMPARISON, "collision");
+        JSONObject group = execute("groups", JSONObject.of("comparisonId", "collision")).getJSONArray("groups").getJSONObject(0);
+        JSONObject request = JSONObject.of("comparisonId", "collision", "comparisonVersion", comparison.get("version"), "groupId", group.get("groupId"), "decision", "NEW_ID");
+        JSONObject preview = execute("groupPreview", request);
+        Assertions.assertEquals(3, preview.getIntValue("count"));
+        request.put("receipt", preview.get("receipt")); execute("groupDecide", request);
+        String catalogTarget = store.read(MigrationStoreDao.Kind.MAPPING, MigrationProjection.mappingKey(MigrationObjectType.DICTIONARY, MigrationNativeAdapter.key("OLD"))).getJSONObject("data").getString("targetKey");
+        String catalog = com.alibaba.fastjson2.JSON.parseArray(catalogTarget).getString(0);
+        Assertions.assertNotEquals("OLD", catalog);
+        for (String code : List.of("001", "002")) {
+            JSONObject mapping = store.read(MigrationStoreDao.Kind.MAPPING, MigrationProjection.mappingKey(MigrationObjectType.DICTIONARY, MigrationNativeAdapter.key("OLD", code)));
+            Assertions.assertEquals(MigrationNativeAdapter.key(catalog, code), mapping.getJSONObject("data").getString("targetKey"));
+        }
+        Assertions.assertEquals(0, writes.get());
     }
 
 }

@@ -24,6 +24,9 @@ import java.util.*;
 /** Native target boundary. No legacy permission, credential, or administrator fields are writable. */
 @Component
 public class MigrationNativeAdapter {
+    @org.springframework.beans.factory.annotation.Autowired private MigrationPlatformSql platformSql;
+    @org.springframework.beans.factory.annotation.Autowired private TenantManager tenantManager;
+    @org.springframework.beans.factory.annotation.Autowired private net.locode.platform.config.ApplicationProperties properties;
     private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final UserInfoManager users;
     private final OrganizeManager organizations;
@@ -51,6 +54,7 @@ public class MigrationNativeAdapter {
     }
 
     private Map<MigrationObjectType, Map<String, JSONObject>> read(Set<MigrationObjectType> requested) {
+        if (platformSql != null) { return readSql(requested); }
         Map<MigrationObjectType, Map<String, JSONObject>> result = new EnumMap<>(MigrationObjectType.class);
         for (MigrationObjectType type : MigrationObjectType.values()) { result.put(type, new LinkedHashMap<>()); }
         for (UnitInfo unit : requested.contains(MigrationObjectType.UNIT) ? organizations.listUnitInfosByParams(MigrationPolicy.TENANT, new HashMap<>()) : List.<UnitInfo>of()) {
@@ -121,12 +125,35 @@ public class MigrationNativeAdapter {
     }
 
     public boolean isForeignLogin(String loginName) {
+        if (loginName == null || loginName.isBlank()) { return false; }
         return users.listUsersByProperties(Map.of("loginName", loginName)).stream()
                 .anyMatch(user -> !userUnits.isInTenant(MigrationPolicy.TENANT, user.getUserCode()));
     }
 
+    public String keyProblem(MigrationObjectType type, String identity, JSONObject fields) {
+        if (identity == null) { return null; }
+        if (Set.of(MigrationObjectType.USER, MigrationObjectType.UNIT, MigrationObjectType.ROLE).contains(type) && (identity.length() > 32 || identity.isBlank())) { return "INVALID_PRIMARY_KEY"; }
+        if (type == MigrationObjectType.USER) {
+            UserInfo user = users.getUserByCode(identity);
+            if (user == null) { return null; }
+            if (!userUnits.isInTenant(MigrationPolicy.TENANT, identity)) { return "PRIMARY_KEY_OCCUPIED"; }
+            if (!Objects.equals(user.getLoginName(), fields.getString("loginName"))) { return "PRIMARY_IDENTITY_MISMATCH"; }
+        } else if (type == MigrationObjectType.UNIT) {
+            UnitInfo unit = organizations.getUnitByCode(identity);
+            if (unit != null && !MigrationPolicy.TENANT.equals(unit.getTopUnit())) { return "PRIMARY_KEY_OCCUPIED"; }
+        } else if (type == MigrationObjectType.ROLE) {
+            RoleInfo role = roles.getRoleByCode(identity);
+            if (role != null && (!MigrationPolicy.TENANT.equals(role.getTopUnit()) || !MigrationPolicy.APPLICATION.equals(role.getApplicationId()) || !"S".equals(role.getRoleType()))) { return "PRIMARY_KEY_OCCUPIED"; }
+        } else if (type == MigrationObjectType.DICTIONARY || type == MigrationObjectType.POSITION) {
+            String catalogCode = JSON.parseArray(identity).getString(0); DataCatalog catalog = dictionaries.getDataCatalog(catalogCode);
+            if (catalog != null && !MigrationPolicy.TENANT.equals(catalog.getTopUnit())) { return "PRIMARY_KEY_OCCUPIED"; }
+        }
+        return null;
+    }
+
     public String apply(MigrationObjectType type, String targetKey, JSONObject patch, String actor,
                         JSONObject initialRelation) {
+        if (platformSql != null) { return applySql(type, targetKey, patch, actor, initialRelation); }
         switch (type) {
             case UNIT -> {
                 UnitInfo unit = targetKey == null ? new UnitInfo() : organizations.getUnitByCode(targetKey);
@@ -248,6 +275,112 @@ public class MigrationNativeAdapter {
         }
     }
 
+    private Map<MigrationObjectType, Map<String, JSONObject>> readSql(Set<MigrationObjectType> requested) {
+        Map<MigrationObjectType, Map<String, JSONObject>> all = new EnumMap<>(MigrationObjectType.class);
+        for (MigrationObjectType type : MigrationObjectType.values()) { all.put(type, new LinkedHashMap<>()); }
+        for (MigrationObjectType type : requested) {
+            if (type == MigrationObjectType.DICTIONARY || type == MigrationObjectType.POSITION) { continue; }
+            for (JSONObject row : platformSql.query(type.name())) {
+                String identity = switch (type) {
+                    case UNIT -> row.getString("unitCode"); case USER -> row.getString("userCode"); case ROLE -> row.getString("roleCode");
+                    case USER_UNIT -> row.getString("userUnitId"); case USER_ROLE -> key(row.getString("userCode"), row.getString("roleCode"));
+                    default -> throw MigrationPolicy.error("unsupported");
+                };
+                for (String extra : List.of("unitPath", "unitCode", "userUnitId")) {
+                    if (type != MigrationObjectType.USER_UNIT || !"unitCode".equals(extra)) { row.remove(extra); }
+                }
+                if (type == MigrationObjectType.USER) {
+                    row.remove("userCode"); UserInfo user = users.getUserByCode(identity);
+                    row.put("_protected", user == null || !"M".equals(user.getUserType()) || userUnits.listUserTenantCodes(identity).size() != 1 || SecurityMetadata.isTenantAdmin(MigrationPolicy.TENANT, identity));
+                }
+                if (type == MigrationObjectType.ROLE) { row.remove("roleCode"); }
+                all.get(type).put(identity, row);
+            }
+        }
+        if (requested.contains(MigrationObjectType.DICTIONARY) || requested.contains(MigrationObjectType.POSITION)) {
+            for (JSONObject row : platformSql.query("CATALOG")) {
+                String code = row.getString("catalogCode"); MigrationObjectType type = specialCatalog(code) ? MigrationObjectType.POSITION : MigrationObjectType.DICTIONARY;
+                if (!requested.contains(type)) { continue; }
+                row.remove("catalogCode"); row.put("_builtin", !"D".equals(row.remove("catalogStyle"))); all.get(type).put(key(code), row);
+            }
+            for (JSONObject row : platformSql.query("DICTIONARY")) {
+                String code = row.getString("catalogCode"), item = row.getString("dataCode"); MigrationObjectType type = specialCatalog(code) ? MigrationObjectType.POSITION : MigrationObjectType.DICTIONARY;
+                if (!requested.contains(type)) { continue; }
+                String style = row.getString("dataStyle"); row.remove("catalogCode"); row.remove("dataCode"); row.remove("dataStyle");
+                row.put("_builtin", "F".equals(style) || "S".equals(style)); all.get(type).put(key(code, item), row);
+            }
+        }
+        return all;
+    }
+    private String applySql(MigrationObjectType type, String identity, JSONObject patch, String actor, JSONObject initial) {
+        return applySql(type, identity, patch, actor, initial, false);
+    }
+    private String applySql(MigrationObjectType type, String identity, JSONObject patch, String actor, JSONObject initial, boolean initialMembership) {
+        require(identity != null);
+        JSONObject existing = read(type).get(identity); boolean create = existing == null;
+        if (existing != null) { require(!existing.getBooleanValue("_protected") && !existing.getBooleanValue("_builtin")); }
+        JSONObject row = existing == null ? new JSONObject() : JSONObject.from(existing); row.putAll(patch); require(keyProblem(type, identity, row) == null); row.remove("_builtin"); row.remove("_protected");
+        row.put("topUnit", MigrationPolicy.TENANT); row.put("applicationId", MigrationPolicy.APPLICATION); row.put("creator", actor); row.put("lastUpdator", actor); row.put("createTime", new Date()); row.put("lastUpdateTime", new Date());
+        String model; Class<?> entity; List<String> changed = new ArrayList<>(patch.keySet());
+        switch (type) {
+            case UNIT -> {
+                model = "UNIT"; entity = UnitInfo.class; row.put("unitCode", identity);
+                if (create) { tenantManager.assertCanCreateResource(MigrationPolicy.TENANT, "D"); }
+                if (create || patch.containsKey("parentUnit")) {
+                    UnitInfo parent = organizations.getUnitByCode(row.getString("parentUnit"));
+                    require(parent != null && MigrationPolicy.TENANT.equals(parent.getTopUnit()) && !identity.equals(parent.getUnitCode()));
+                    UnitInfo old = organizations.getUnitByCode(identity);
+                    require(old == null || old.getUnitPath() == null || !parent.getUnitPath().startsWith(old.getUnitPath() + "/"));
+                    String path = parent.getUnitPath() + "/" + identity; row.put("unitPath", path); if (!create) { changed.add("unitPath"); }
+                    if (!create && old.getUnitPath() != null && !old.getUnitPath().equals(path)) {
+                        for (UnitInfo child : organizations.listUnitInfosByParams(MigrationPolicy.TENANT, new HashMap<>())) {
+                            if (child.getUnitPath() != null && child.getUnitPath().startsWith(old.getUnitPath() + "/")) {
+                                JSONObject update = JSONObject.of("unitCode", child.getUnitCode(), "topUnit", MigrationPolicy.TENANT, "unitPath", path + child.getUnitPath().substring(old.getUnitPath().length()));
+                                platformSql.write("UNIT", UnitInfo.class, update, false, List.of("unitPath"));
+                            }
+                        }
+                    }
+                }
+            }
+            case USER -> {
+                model = "USER"; entity = UserInfo.class; row.put("userCode", identity);
+                require(users.listUsersByProperties(Map.of("loginName", row.getString("loginName"))).stream().allMatch(u -> identity.equals(u.getUserCode())));
+                if (create) {
+                    require(initial != null); tenantManager.assertCanCreateResource(MigrationPolicy.TENANT, "U");
+                    row.put("userType", "M"); row.put("userPin", "用户根据email或者phone找回密码"); row.put("userWord", MigrationPolicy.TENANT + ":" + row.getString("loginName"));
+                    row.put("pwdExpiredTime", com.centit.support.algorithm.DatetimeOpt.addDays(new Date(), properties.getApp().getPswValidityPeriod()));
+                }
+            }
+            case ROLE -> { model = "ROLE"; entity = RoleInfo.class; row.put("roleCode", identity); row.put("roleType", "S"); }
+            case USER_UNIT -> {
+                model = "USER_UNIT"; entity = UserUnit.class; row.put("userUnitId", identity);
+                UserUnit relation = new UserUnit(); assign(relation, rowWith(row, relationFields()), relationFields()); relation.setUserUnitId(identity); validateRelation(relation, initialMembership);
+                require(organizations.listUserUnits(MigrationPolicy.TENANT, relation.getUserCode()).stream().noneMatch(r -> !identity.equals(r.getUserUnitId()) && Objects.equals(r.getUnitCode(), relation.getUnitCode()) && Objects.equals(r.getUserStation(), relation.getUserStation()) && Objects.equals(r.getUserRank(), relation.getUserRank())));
+            }
+            case USER_ROLE -> {
+                model = "USER_ROLE"; entity = UserRole.class; String[] keys = JSON.parseObject(identity, String[].class); row.put("userCode", keys[0]); row.put("roleCode", keys[1]);
+                RoleInfo role = roles.getRoleByCode(keys[1]); require(role != null && "S".equals(role.getRoleType()) && MigrationPolicy.APPLICATION.equals(role.getApplicationId()) && MigrationPolicy.TENANT.equals(role.getTopUnit()));
+                require(userUnits.isInTenant(MigrationPolicy.TENANT, keys[0]));
+            }
+            default -> {
+                String[] keys = JSON.parseObject(identity, String[].class); row.put("catalogCode", keys[0]);
+                if (keys.length == 1) { model = "CATALOG"; entity = DataCatalog.class; row.put("catalogStyle", "D"); }
+                else { model = "DICTIONARY"; entity = DataDictionary.class; row.put("dataCode", keys[1]); row.put("dataStyle", "U");
+                    DataCatalog catalog = dictionaries.getDataCatalog(keys[0]); require(catalog != null && MigrationPolicy.TENANT.equals(catalog.getTopUnit())); }
+            }
+        }
+        platformSql.write(model, entity, row, create, changed);
+        if (type == MigrationObjectType.USER && create) {
+            JSONObject relation = JSONObject.from(initial); relation.put("userCode", identity);
+            applySql(MigrationObjectType.USER_UNIT, com.centit.support.algorithm.UuidOpt.getUuidAsString22(), relation, actor, null, true);
+        }
+        if (type == MigrationObjectType.DICTIONARY || type == MigrationObjectType.POSITION) { refresh("DataDictionary", JSON.parseArray(identity).getString(0), null); }
+        else { refresh(switch (type) { case UNIT -> "UnitInfo"; case USER -> "UserInfo"; case ROLE, USER_ROLE -> "RoleUser"; default -> "UserUnit"; }, MigrationPolicy.TENANT, row.getString("userCode")); }
+        if (type == MigrationObjectType.USER) { refresh("UserUnit", MigrationPolicy.TENANT, identity); }
+        return identity;
+    }
+    private static JSONObject rowWith(JSONObject row, String[] fields) { JSONObject result = new JSONObject(); for (String field : fields) { result.put(field, row.get(field)); } return result; }
+
     public void associateCatalog(String catalogCode, String actor) {
         DataCatalog catalog = dictionaries.getDataCatalog(catalogCode);
         require(catalog != null && MigrationPolicy.TENANT.equals(catalog.getTopUnit()));
@@ -259,10 +392,12 @@ public class MigrationNativeAdapter {
         resources.configureApplicationResources(resource, users.getUserByCode(actor));
     }
 
-    private void validateRelation(UserUnit relation) {
+    private void validateRelation(UserUnit relation) { validateRelation(relation, false); }
+    private void validateRelation(UserUnit relation, boolean initialMembership) {
         UnitInfo unit = organizations.getUnitByCode(relation.getUnitCode());
         require(unit != null && MigrationPolicy.TENANT.equals(unit.getTopUnit()));
-        require(userUnits.isInTenant(MigrationPolicy.TENANT, relation.getUserCode()));
+        if (initialMembership) { require(users.getUserByCode(relation.getUserCode()) != null && userUnits.listUserTenantCodes(relation.getUserCode()).isEmpty()); }
+        else { require(userUnits.isInTenant(MigrationPolicy.TENANT, relation.getUserCode())); }
         require(!dictionaries.listDataDictionaries(Map.of("catalogCode", MigrationPolicy.TENANT + "-ST", "dataCode", relation.getUserStation())).isEmpty());
         require(!dictionaries.listDataDictionaries(Map.of("catalogCode", MigrationPolicy.TENANT + "-RT", "dataCode", relation.getUserRank())).isEmpty());
         if ("T".equals(relation.getRelType())) {

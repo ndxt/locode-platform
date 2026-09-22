@@ -37,6 +37,7 @@ public class JobRunPoller {
                 return;
             }
             for (JobRun run : pending) {
+                if (run != null && run.getProgressJson() != null && "tenant-migration".equals(com.alibaba.fastjson2.JSON.parseObject(run.getProgressJson()).getString("executorType"))) { continue; }
                 if (run == null || run.getOptApiId() == null) {
                     continue;
                 }

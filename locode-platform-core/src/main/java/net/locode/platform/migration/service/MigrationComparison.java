@@ -31,11 +31,11 @@ public final class MigrationComparison {
         else if ("READ_FAILED".equals(problem)) { result.put("status", "READ_FAILED"); }
         else if (problem != null) {
             result.put("status", switch (problem) {
-                case "DEPENDENCY", "NO_INITIAL_UNIT", "MISSING_PARENT", "ROOT_MAPPING_REQUIRED" -> "DEPENDENCY";
+                case "DEPENDENCY", "NO_INITIAL_UNIT", "MISSING_PARENT", "ROOT_MAPPING_REQUIRED", "INITIAL_UNIT_CONFIRMATION" -> "DEPENDENCY";
                 case "HISTORICAL" -> "HISTORICAL";
                 default -> "CONFLICT";
             });
-        } else if (targetKey != null && target == null) {
+        } else if (targetKey != null && target == null && !data.getBooleanValue("planned")) {
             result.put("status", "CONFLICT"); result.put("problem", "MAPPED_TARGET_MISSING");
         } else if (target != null) {
             JSONObject decisions = new JSONObject();
@@ -57,6 +57,8 @@ public final class MigrationComparison {
                     result.put("status", "CONFLICT"); result.put("problem", "STATUS_CHANGE_REVIEW");
                 }
             }
+        } else if (data.getBooleanValue("planned")) {
+            result.put("status", "NEW"); result.put("patch", source);
         } else if (!candidates.isEmpty() && !"CREATE".equals(data.getString("disposition"))) {
             boolean dictionaryMeaningConflict = (type == MigrationObjectType.DICTIONARY || type == MigrationObjectType.POSITION)
                     && com.alibaba.fastjson2.JSON.parseArray(key).size() == 2

@@ -212,7 +212,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
             if (net.locode.platform.migration.service.MigrationPolicy.TENANT.equals(application.getTopUnit())
                     && SecurityMetadata.isTenantAdmin(application.getTopUnit(), userCode)) {
                 for (ModuleInfo module : ancestors.values()) {
-                    if (net.locode.platform.migration.service.MigrationPolicy.MENU_IDS.contains(module.getModuleId())) { modules.add(module); }
+                    if (java.util.Set.of("P5r46zx8-bdm", "P5r46zx8-bdm-overview").contains(module.getModuleId())) { modules.add(module); }
                 }
             }
         }

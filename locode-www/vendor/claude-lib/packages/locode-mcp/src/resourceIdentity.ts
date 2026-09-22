@@ -12,7 +12,8 @@ export function resolveWorkspaceArtifactId(
         !node.remoteId ||
         (fileType &&
           node.fileType !== fileType &&
-          !(fileType === 'page' && ['mobile', 'react-page'].includes(node.fileType ?? ''))),
+          !(['page', 'mobile', 'react-page'].includes(fileType) &&
+            ['page', 'mobile', 'react-page'].includes(node.fileType ?? ''))),
     )
   ) {
     throw new Error('Resource reference type does not match the workspace artifact.');

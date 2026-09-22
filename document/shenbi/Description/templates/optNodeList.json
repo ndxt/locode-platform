@@ -389,6 +389,6 @@
   },
   "basicDataMigration": {
     "returnData": true,
-    "describe": "基础数据迁移。固定旧商务审批来源，复用原生用户、机构、角色和字典。action: overview/configure/compare/differences/detail/decide/preview/synchronize/runs/run/results/retry；input 为请求对象，禁止传入租户、应用、数据源或 SQL。仅目标租户管理员。比较返回 comparisonId，同步需要 comparisonVersion 与 idempotencyKey，返回 runId。默认只读，写操作必须显式选择。"
+    "describe": "当前租户基础数据迁移工作台。action: overview/configure/compare/differences/detail/decide/preview/synchronize/runs/run/results/retry/groups/groupPreview/groupDecide/report。input 禁止传入租户、应用、数据源或 SQL；后台再次核验租户管理员。先预检，按主键规划字典→机构→用户及初始关系→角色→其他机构岗位→角色成员。组决议需 comparisonVersion、groupId、receipt，执行需 comparisonVersion 和 idempotencyKey。迁移 SQL 在已发布 Gateway 定义中编辑并固定摘要；script-definition 入口拒绝直接执行。复用私有文件与 F_DDE_JOB_RUN，不建迁移表。"
   }
 }
