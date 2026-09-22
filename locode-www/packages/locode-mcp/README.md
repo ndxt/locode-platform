@@ -12,7 +12,7 @@ tests run the packed CLI directly. The frontend release status is not part of th
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@1.7.0 serve
+npx --yes @locode2/mcp@2.0.0 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -41,13 +41,15 @@ or written.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@1.7.0 doctor
+npx --yes @locode2/mcp@2.0.0 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
 403 failures separately. Pass `--application-id <id>` (or set
 `LOCODE_APPLICATION_ID`) to also verify Workspace snapshot access, mode, and
 revision before replacing an existing client configuration.
+This release requires the backend tenant endpoint `/sys/auth/userTenants`;
+deploy the matching backend before upgrading clients from 1.x.
 
 Workspace V2 projects use the versioned snapshot and atomic commit endpoints.
 File structure batches support `mkdir`, `rmdir`, `rename`, `move`, and `copy` in order;
@@ -81,19 +83,19 @@ from the home directory or a system temporary directory.
 Use doctor to check an explicitly configured root before restarting the MCP client:
 
 ```bash
-LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@1.7.0 doctor --offline
+LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@2.0.0 doctor --offline
 ```
 
 ## Portable skills
 
-The 11 Locode Skills are published independently as `@locode2/skills@1.3.0`.
+The 10 Locode Skills are published independently as `@locode2/skills@2.0.0`.
 The MCP server exposes the same bundle as MCP resources, prompts, and the
 `skill_list` / `skill_read` fallback tools. Install native skills before starting
 an external agent:
 
 ```bash
-npx --yes @locode2/skills@1.3.0 install --client codex --migrate-known-legacy
-npx --yes @locode2/skills@1.3.0 doctor --client codex --strict
+npx --yes @locode2/skills@2.0.0 install --client codex --migrate-known-legacy
+npx --yes @locode2/skills@2.0.0 doctor --client codex --strict
 ```
 
 Codex and OpenCode use `~/.agents/skills`; Claude Code uses
@@ -108,8 +110,8 @@ available and delegate to `@locode2/skills`.
 
 `tools/list` exposes short wire names such as `context_get`,
 `artifact_stage`, and `artifact_commit`. Legacy `mcp__locode_*` calls remain
-accepted during the 1.x line for migration and are scheduled for removal in
-2.0.
+accepted in 2.0, except for the removed application-map tools. Application-map
+tools, the associated Skill, and map fields in generation requests are no longer supported.
 
 The metadata/dictionary tools intentionally retain their exact public names in `tools/list`:
 
@@ -150,7 +152,6 @@ apply the new behavior.
 - `skills status|update|remove --client <name>`: compatibility proxy to the independent Skills package.
 - `version`: print the package version.
 
-
 ### Resource identities
 
 Workspace node IDs identify editor files; artifact IDs identify backend pages, APIs and flows.
@@ -159,4 +160,4 @@ metadata before reads, staging or Gateway execution. Paths continue to resolve t
 Ambiguous or incompatible references are rejected. Execution uses the resolved artifact once; failures
 do not retry a different identity or switch between draft and published definitions.
 `X-Locode-Application-Id` and `X-Locode-Reference-Kind` are reserved transport headers, never business
-query/body fields. Deploy the server compatibility changes before installing this candidate.
+query/body fields. Deploy the server compatibility changes before upgrading clients.

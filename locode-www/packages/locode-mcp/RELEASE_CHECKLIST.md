@@ -1,16 +1,16 @@
-# Locode MCP 1.7.0 / Skills 1.3.0 发布检查清单
+# Locode MCP 2.0.0 / Skills 2.0.0 发布检查清单
 
-当前状态（2026-09-16）：MCP 1.7.0 / Skills 1.3.0 已发布到 npm `latest` / `next`，
-并通过官方 registry 下载后的隔离验收；前端 `release.json` 已切换为 `published`。
-最终安装包摘要和验证结果见 `VALIDATION.md`。连接向导的线上生效需要另行部署前端。
+发布状态由 `release.json` 记录，最终安装包摘要和验证结果见 `VALIDATION.md`。
+仅在两个 2.0.0 包通过官方 registry 下载后的隔离验收、配套后端可用后，
+才将状态切换为 `published` 并部署前端连接向导。
 
 以下保留完整发布流程。新的 `npm publish` 与 dist-tag 变更需要用户明确授权；
 不得把旧 1.6.1 重新标记为包含本次重构。
 
 ## 候选准备
 
-- MCP package/plugin 版本统一为 1.7.0，精确依赖 `workspace:1.3.0`；Skills 为 1.3.0。
-  不修改 vendor 私有包的 0.1.0。pack 后依赖必须为精确 `1.3.0`，不得含 `workspace:`。
+- MCP package/plugin 与 Skills 版本统一为 2.0.0，精确依赖 `workspace:2.0.0`。
+  不修改 vendor 私有包的 0.1.0。pack 后依赖必须为精确 `2.0.0`，不得含 `workspace:`。
 - `release.json` 默认 `candidate`，绑定这一对精确版本。前端不请求 registry；候选或
   版本不匹配时拒绝所有配置生成，禁用令牌创建并复制、Session 和高级手工配置复制，
   保留历史令牌查看与撤销。不推荐旧 npm 包连接新后端。
@@ -20,13 +20,14 @@
   目录节点，不自动 publish；菜单不创建隐藏权限 API，不级联回收业务页面/API；
   `gateway_run mode: "draft"` 与 published 独立，草稿实测不代替运行权限验收。
 - 旧 pending Stage 应重新读取、复核并暂存；保留已完成 Stage 的重放结果和阶段 1 成果。
+- 先部署支持 `/sys/auth/userTenants` 的后端；已移除应用地图工具及技能，其他旧别名仍可用。
 
 ## 自动化验证
 
 - 运行 shared MCP、Bridge、公开 MCP/Skills 的针对性测试、类型检查，以及 Preview
-  配置向导测试；包括当前 11 个 Skills，保留特殊 legacy 工具名，不依靠固定工具数量验收。
+  配置向导测试；包括当前 10 个 Skills，保留特殊 legacy 工具名，不依靠固定工具数量验收。
 - doctor 以公共 manifest/名称集合/入口文件/目录摘要验证包完整性。覆盖正常、缺失
-  map/ontology、重复名称、错误版本、缺失入口、内容被改；真实 CLI `doctor --offline`
+  技能/ontology、重复名称、错误版本、缺失入口、内容被改；真实 CLI `doctor --offline`
   对正确候选必须退出 0，原生安装只在指定 `--client` 时检查。
 - 候选门禁测试覆盖三个客户端、Session、高级手工复制、直接生成函数，以及版本不匹配；
   不能创建 PAT、写剪贴板或输出 npx 安装片段。published 状态保留完整原有配置回归。
@@ -41,8 +42,8 @@
 --no-fund <skills.tgz> <mcp.tgz>`）。不得 link 工作区，不使用 NODE_PATH，不改 tarball
 package.json 来绕过依赖。使用安装后的真实 CLI：
 
-- `--version` 与 stdio initialize 返回 1.7.0；dummy auth `doctor --offline` 退出 0。
-- skill_list/read 和资源读取能取得全部 11 个技能，包含 map/ontology；原生安装回归使用
+- `--version` 与 stdio initialize 返回 2.0.0；dummy auth `doctor --offline` 退出 0。
+- skill_list/read 和资源读取能取得全部 10 个技能，包含 ontology、无 application-map；原生安装回归使用
   隔离 home，不写真实用户目录。检查 gateway_run schema 包含 draft/published。
 - 同一大于 64 KiB 的 API 分别走 inline 和 localFiles 的 Validate、Diff、Stage、Commit；
   两路内容哈希一致，Stage 后修改本地文件不改变提交快照。
@@ -61,6 +62,6 @@ package.json 来绕过依赖。使用安装后的真实 CLI：
    配置向导；现有客户端仍须更新其固定包版本、安装配套 Skills 并重启 MCP。
 5. 最后按用户选择提升两个 `latest`，回读标签；记录可安装 tarball 完整性与验收结果。
 
-原标签基线（2026-09-15 官方 registry）：MCP latest=1.6.0、next=1.6.1；Skills
-latest/next=1.2.1。回退标签只改变安装推荐，不能恢复新后端与旧 MCP 的业务契约兼容；
+升级前标签基线（2026-09-22 官方 registry）：MCP latest/next=1.7.0；Skills
+latest/next=1.3.0。回退标签只改变安装推荐，不能恢复新后端与旧 MCP 的业务契约兼容；
 若发布需撤回，先重新关闭前端配置门禁，再决定客户端和服务端的配套回退策略。

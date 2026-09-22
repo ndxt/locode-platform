@@ -37,7 +37,6 @@ const repositoryRoot = resolve(locodeWwwRoot, '..');
 test('manifest exposes all registered Locode skills', async () => {
   const manifest = loadManifest();
   const packageMetadata = JSON.parse(await readFile(join(packageRoot, 'package.json'), 'utf8'));
-  assert.equal(manifest.bundleVersion, '1.3.0');
   assert.equal(manifest.bundleVersion, packageMetadata.version);
   assert.deepEqual(
     manifest.skills.map((skill) => skill.name),
@@ -53,6 +52,10 @@ test('manifest exposes all registered Locode skills', async () => {
   }
   assert.match(readSkillFile('locode'), /^---\nname: locode\n/);
   assert.ok(manifest.skills.some((skill) => skill.name === 'locode-ontology'));
+  assert.equal(
+    manifest.skills.some((skill) => skill.name === 'locode-application-map'),
+    false,
+  );
   assert.deepEqual(manifest.routing.ontology, ['locode', 'locode-ontology']);
   for (const route of ['api', 'db', 'page', 'flow']) {
     assert.ok(!manifest.routing[route].includes('locode-ontology'), 'ontology remains optional');
