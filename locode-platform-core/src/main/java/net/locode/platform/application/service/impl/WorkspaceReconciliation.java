@@ -108,12 +108,13 @@ final class WorkspaceReconciliation {
             List<JSONObject> existing = byRemote.getOrDefault(remoteId, List.of());
             String status = existing.isEmpty() ? "missing" : "registered";
             if (artifact.getBooleanValue("publishedOnly")) reason = "draft";
-            if (Boolean.TRUE.equals(artifact.get("deleted")) || "T".equals(artifact.getString("deleted"))) reason = "deleted";
-            if (recycled.contains(remoteId) || existing.stream().anyMatch(node -> recycled.contains(node.getString("id")))) reason = "recycled";
             if (StringUtils.isBlank(remoteId) || remoteCounts.get(remoteId) > 1 || existing.size() > 1) reason = "identity";
             if (existing.size() == 1 && !compatible(fileType, artifact.getString("docType"), existing.get(0))) reason = "identity";
             String nodeId = existing.isEmpty() ? remoteId : existing.get(0).getString("id");
             if (existing.isEmpty() && (byId.containsKey(nodeId) || recycled.contains(nodeId))) reason = "identity";
+            // Deletion is the actionable reason even when an old body or directory reference is also invalid.
+            if (Boolean.TRUE.equals(artifact.get("deleted")) || "T".equals(artifact.getString("deleted"))) reason = "deleted";
+            if (recycled.contains(remoteId) || existing.stream().anyMatch(node -> recycled.contains(node.getString("id")))) reason = "recycled";
             if (reason != null) status = "blocked";
             if ("missing".equals(status)) {
                 String base = proposed;

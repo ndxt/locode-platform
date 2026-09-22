@@ -157,9 +157,50 @@ class WorkspaceReconciliationTest {
         artifact("document", "same-id", "plan", "one");
         setManifest(JSONArray.of(node("local-a", "same-id", "first", "md", "plan"), node("local-b", "same-id", "second", "md", "plan")), new JSONArray());
         assertEquals("blocked", preview().getJSONArray("items").getJSONObject(0).getString("status"));
+        assertEquals(WorkspaceReconciliation.message("identity"), preview().getJSONArray("items").getJSONObject(0).getString("reason"));
         setManifest(new JSONArray(), new JSONArray());
         artifact("page", "same-id", null, "{}");
         assertTrue(preview().getJSONArray("items").stream().allMatch(value -> "blocked".equals(((JSONObject)value).getString("status"))));
+        assertTrue(preview().getJSONArray("items").stream().allMatch(value -> WorkspaceReconciliation.message("identity").equals(((JSONObject)value).getString("reason"))));
+    }
+
+    @Test
+    void remoteIdTombstoneKeepsRecycleReasonDespiteInvalidContentAndImplicitIdentityConflict() {
+        artifact("document", "doc", "tableDesign", "bad-json");
+        JSONObject tombstone = node("old-alias", "doc", "same", "db", "tableDesign");
+        tombstone.put("deletedAt", "2026-01-01T00:00:00Z");
+        setManifest(new JSONArray(), JSONArray.of(tombstone));
+        assertBlockedWithReasonAndNoWrite("recycled");
+    }
+
+    @Test
+    void nodeIdTombstoneKeepsRecycleReasonDespiteInvalidContentAndIncompatibleReference() {
+        artifact("document", "doc", "tableDesign", "bad-json");
+        JSONObject existing = node("alias", "doc", "same", "md", "plan");
+        JSONObject tombstone = node("alias", "different-remote", "old", "md", "plan");
+        tombstone.put("deletedAt", "2026-01-01T00:00:00Z");
+        setManifest(JSONArray.of(existing), JSONArray.of(tombstone));
+        assertBlockedWithReasonAndNoWrite("recycled");
+    }
+
+    @Test
+    void deletedArtifactKeepsDeletedReasonDespiteInvalidContentAndConflictingReferences() {
+        artifact("document", "doc", "tableDesign", "bad-json").put("deleted", "T");
+        setManifest(JSONArray.of(node("alias-a", "doc", "one", "md", "plan"),
+            node("alias-b", "doc", "two", "md", "plan")), new JSONArray());
+        assertBlockedWithReasonAndNoWrite("deleted");
+    }
+
+    private void assertBlockedWithReasonAndNoWrite(String reason) {
+        String before = workspace.getDocContent();
+        JSONObject item = preview().getJSONArray("items").getJSONObject(0);
+        assertEquals("blocked", item.getString("status"));
+        assertEquals(WorkspaceReconciliation.message(reason), item.getString("reason"));
+        JSONObject command = JSONObject.of("operationId", "blocked-op", "clientId", "client", "baseRevision", "0",
+            "items", JSONArray.of(JSONObject.of("identity", item.get("identity"), "fingerprint", item.get("fingerprint"))));
+        assertEquals(409, assertThrows(ObjectException.class, () -> manager.reconcile("app", command, user)).getExceptionCode());
+        assertEquals(before, workspace.getDocContent());
+        verify(documents, never()).updateLockedDocument(any(), any(), any(), any());
     }
 
     @Test
