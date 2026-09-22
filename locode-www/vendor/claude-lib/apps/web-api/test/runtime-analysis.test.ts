@@ -155,7 +155,53 @@ test('actual query tools supply analysis handles and recheck revocation without 
   })) as any;
   assert.deepEqual(result.analysis.rows, [{ group: 'A', amount: 3 }]);
   assert.equal(executions, 1);
+  const next = await prepareRuntimeAgentTools(
+    {
+      ...input,
+      tools: [],
+      messages: [
+        {
+          id: 'previous',
+          role: 'assistant',
+          content: 'Snapshot',
+          createdAt: new Date().toISOString(),
+          analyses: [result.analysis],
+        },
+      ],
+    },
+    options,
+  );
+  const rechart = (values: unknown) =>
+    next.execute({
+      tool: next.tools.find((t) => t.rechart)!,
+      input: values,
+      session: input.session,
+    });
+  const changed = (await rechart({ analysisId: result.analysis.id, kind: 'bar' })) as any;
+  assert.equal(changed.analysis.chart.kind, 'bar');
+  assert.deepEqual(changed.analysis.source, result.analysis.source);
+  assert.deepEqual(changed.analysis.rows, result.analysis.rows);
+  assert.equal(result.analysis.chart.kind, 'column');
+  assert.equal(executions, 1);
+  assert.equal(
+    (
+      (await rechart({
+        analysisId: result.analysis.id,
+        kind: 'line',
+        query: { period: 'other' },
+      })) as any
+    ).success,
+    false,
+  );
+  assert.equal(
+    ((await rechart({ analysisId: 'foreign-conversation', kind: 'line' })) as any).success,
+    false,
+  );
   revoked = true;
+  await assert.rejects(
+    rechart({ analysisId: result.analysis.id, kind: 'line' }),
+    RuntimeScopeError,
+  );
   await assert.rejects(
     run('present_analysis', { ...request, resultId: query.selectionResultId }),
     RuntimeScopeError,

@@ -58,10 +58,44 @@
     "authenticatedCurrentUserAndCaptchaProxies": [8080, 5173, 8890, 5180],
     "note": "Packaging skipped tests and is recorded separately from actual test results."
   },
+  "continuousAnalysis20260922": {
+    "previousBatchCommit": "7b47652e7",
+    "model": "zhipu/glm-5.3",
+    "modelTurns": 6,
+    "attempts": [
+      "First missing-date request produced text clarification but no card: approval words inside statistical filters wrongly boosted write-operation candidates. This failed attempt is retained, not counted as a passing card test.",
+      "After generic query-intent ranking correction, the same real question selected the statistical parameter tool; dimension=department and reviewState=all were retained, while fromDate/toDate remained absent.",
+      "Filled 2026-07-01/2026-08-01 through the existing form API and submitted once; actual read execution returned code 0 and received status.",
+      "Real column-chart turn called the authorized statistics API and present_analysis.",
+      "Presentation-only bar-chart turn called only rechart_analysis; source conditions, timestamp and rows exactly matched the prior column snapshot.",
+      "Changing the period to August called the statistics API and present_analysis again; new query dates and timestamp were verified and values matched a fresh native API result.",
+      "July/August comparison freshly queried both periods and produced two table cards; every row matched each native result. Disjoint department groups were not filled with zero."
+    ],
+    "snapshotReuse": {
+      "scope": "Last four analysis snapshots from the current private conversation, authorized before exposure and rechecked before presentation",
+      "acceptedChanges": ["chart kind"],
+      "rejectedChanges": ["query conditions", "invented rows", "foreign snapshot IDs"],
+      "preserved": ["query timestamp", "API source", "conditions", "rows", "columns", "context", "truncation"],
+      "permissionRevocation": "Covered by actual tool-builder test with no additional gateway execution; no real role grants changed in this batch."
+    },
+    "validation": { "nodeTestsPassed": 193, "applicationsTestsPassed": 192, "typeChecks": ["web-api", "applications"] },
+    "businessWrites": 0,
+    "cleanup": "Both diagnostic sessions deleted and verified 404. The second required clearing its retained completed query card before deletion; clearing a card does not undo or reexecute the query.",
+    "boundary": "Real model + private Java/Node session + native API verification. Published-host browser interactions remain a separate pending acceptance.",
+    "localEvidence": [
+      "locode-platform-core/target/p3-conditions-attempt1.sse",
+      "locode-platform-core/target/p3-conditions-form.json",
+      "locode-platform-core/target/p3-continuous-report.json",
+      "locode-platform-core/target/p3-comparison-report.json",
+      "locode-platform-core/target/p3-continuous-cleanup.json",
+      "locode-platform-core/target/p3-continuous-node-tests.log",
+      "locode-platform-core/target/p3-continuous-frontend-tests.log"
+    ]
+  },
   "remaining": [
-    "A01: real missing-condition parameter-card to statistical-query combination",
+    "A01: published-host browser verification of missing-condition cards and query submission",
     "A02: published assistant host complete browser acceptance, other chart kinds, native truncation and incomplete metadata cases",
-    "A03: cross-turn presentation reuse versus query-condition changes and comparisons",
+    "A03: published-host continuous interaction and dimension-change combinations; real API/model period changes, reuse and comparisons are verified above",
     "A04: authorized drilldown and real empty/error/revocation cases",
     "A05: pending business parameters and statistical query separation",
     "A06-A07: real business status, multistep/partial-failure progress and notification evidence"

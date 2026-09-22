@@ -37,10 +37,11 @@ function capabilityScore(question: string, entry: { title: string; description: 
   );
   if (!score) return 0;
   // "申请" in a title is a noun; only an explicit request to apply implies creation.
-  const intent = /审批|审核|批准|驳回|通过/.test(text)
-    ? 'review'
-    : /查询|查一下|查一查|查查|查看|查我的|查出|统计|列表/.test(text)
-      ? 'read'
+  // A status/filter mention must not override an explicit query request.
+  const intent = /查询|查一下|查一查|查查|查看|查我的|查出|统计|列表/.test(text)
+    ? 'read'
+    : /审批|审核|批准|驳回|通过/.test(text)
+      ? 'review'
       : /新建|新增|创建|录入|保存|(?:想|要|需要|希望|准备|打算)\s*(?:申请|申领|领用)|^(?:请帮我|帮我|请为我|为我|请)?\s*(?:申请|申领|领用)/.test(
             text,
           )

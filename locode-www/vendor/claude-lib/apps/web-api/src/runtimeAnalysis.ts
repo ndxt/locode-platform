@@ -44,9 +44,67 @@ export const analysisRequestSchema = {
   required: ['resultId', 'itemsPath', 'kind', 'category', 'value'],
 };
 
-/** Per-turn result handles, shared in identity with object selection, never model-authored data. */
+export const rechartRequestSchema = {
+  type: 'object',
+  additionalProperties: false,
+  properties: {
+    analysisId: {
+      type: 'string',
+      description: 'Exact ID of an authorized analysis snapshot listed in this tool.',
+    },
+    kind: { type: 'string', enum: ['table', 'column', 'bar', 'line'] },
+  },
+  required: ['analysisId', 'kind'],
+};
+
+/** Query handles and reauthorized private snapshots; neither accepts model-authored data. */
 export class RuntimeAnalysisResults {
   private presentations = 0;
+  private snapshots = new Map<string, AgentAnalysisView>();
+
+  /** Called only after the source is reauthorized for this session's current identity. */
+  remember(view: AgentAnalysisView): void {
+    if (view.availability || this.snapshots.size >= 4) return;
+    this.snapshots.set(view.id, structuredClone(view));
+  }
+
+  availableSnapshots() {
+    return [...this.snapshots.values()].map((view) => ({
+      analysisId: view.id,
+      title: view.source.title,
+      query: view.source.query,
+      queriedAt: view.source.queriedAt,
+      chart: view.chart,
+      displayTruncated: view.displayTruncated,
+    }));
+  }
+
+  snapshotSource(request: unknown): AgentAnalysisView['source'] {
+    if (
+      !record(request) ||
+      Object.keys(request).some((k) => !['analysisId', 'kind'].includes(k)) ||
+      typeof request.analysisId !== 'string' ||
+      !['table', 'column', 'bar', 'line'].includes(request.kind)
+    )
+      return invalid(
+        'Only an existing analysis ID and chart kind can be changed. Query conditions require a new query.',
+      );
+    const snapshot = this.snapshots.get(request.analysisId);
+    if (!snapshot) return invalid('Analysis snapshot is not available in this conversation.');
+    return snapshot.source;
+  }
+
+  rechart(request: unknown): AgentAnalysisView {
+    this.snapshotSource(request);
+    if (this.presentations >= 4)
+      return invalid('At most four analysis cards can be shown in one reply.');
+    const input = request as { analysisId: string; kind: AgentAnalysisView['chart']['kind'] };
+    const view = structuredClone(this.snapshots.get(input.analysisId)!);
+    view.id = randomUUID().replaceAll('-', '');
+    view.chart.kind = input.kind;
+    this.presentations++;
+    return view;
+  }
   private results = new Map<
     string,
     {

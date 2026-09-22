@@ -17,6 +17,22 @@ const page = (tools: unknown[], nextCursor?: string) =>
   Response.json({ code: 0, data: { tools, nextCursor } });
 
 describe('application capability memory cache', () => {
+  it('keeps statistical queries ahead of writes when approval is a query condition', async () => {
+    const store = new CapabilityStore(
+      scope,
+      vi.fn<typeof fetch>().mockResolvedValue(
+        page([
+          { ...tool('approve', 'write'), title: '申请审批通过' },
+          { ...tool('reject', 'write'), title: '申请审批驳回' },
+          { ...tool('stats'), title: '部门申请量统计', description: '按日期及审批状态统计' },
+        ]),
+      ),
+    );
+    expect((await store.candidates('统计我按部门的申请量，所有审批状态', 'all'))[0]?.optApiId).toBe(
+      'stats',
+    );
+    expect((await store.candidates('审批通过这条申请', 'all'))[0]?.optApiId).toBe('approve');
+  });
   it('keeps creation APIs and entry pages ahead of lists and approval for a new request', async () => {
     const apis = [
       {
