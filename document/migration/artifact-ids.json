@@ -1,0 +1,29 @@
+{
+  "pages": {
+    "overview": "8c8467f6e3c5686f5d7a02cb084cd92f",
+    "units": "eda34aab995ca99346402d93b06e6ace",
+    "users": "b898d68616cd627002deacb06fb50fd1",
+    "roles": "e520b1f3f49f24553e876b0f49d4aa88",
+    "dictionaries": "b07fc43501062fa103844efd6dca907b",
+    "positions": "40068426585f9b8bb4fa2a6be3de85ac",
+    "userUnits": "55e8406ffd66148e399264e69d1f8070",
+    "userRoles": "9724ca2c9a6be30c027b49b05cf626d9",
+    "runs": "5ac128471bfc6582e30d0ca35d56ec46",
+    "differenceDetail": "9caefbe6b6ede4f1cb51bc242845e378",
+    "runDetail": "c674b08b728ef7a4e763b7c8ed0a144c"
+  },
+  "apis": {
+    "overview": "a18840f46c2cad686e74d03d05edefbb",
+    "configure": "e4426926928e79e6f6cac65e1639f5d9",
+    "compare": "6e163e7e03a702957ba230a762fa3642",
+    "differences": "99eccff39b808fc0751c0875a8e45638",
+    "detail": "61f5090c2bd5fbf3cfaae9d63c4ac4a9",
+    "decide": "fcd43b2d166d54d811cdef2932ff978f",
+    "preview": "41bd89c8d4b6b2592086bdc7d77acfcf",
+    "synchronize": "0fe30eab14d738501b0f7508c3cd6ffc",
+    "runs": "3f453e6c0a7e894497d4dd61d313bd3d",
+    "run": "39bef387244676636143f37cbda01bdb",
+    "results": "d77862c80e3384c772d6d56e3963a0b9",
+    "retry": "0f4176b61e88b1c23b73422125ada4bd"
+  }
+}

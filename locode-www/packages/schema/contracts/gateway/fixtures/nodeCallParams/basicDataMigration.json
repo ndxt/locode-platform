@@ -1,0 +1,10 @@
+{
+  "basicDataMigration": "基础数据迁移；仅服务端目标租户管理员可访问",
+  "callParams": {
+    "action": "overview",
+    "input": {
+      "__type__": "variable",
+      "value": "__request_params"
+    }
+  }
+}

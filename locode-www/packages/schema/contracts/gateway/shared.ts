@@ -122,6 +122,7 @@ export type GatewayComponentType =
   | 'Gateway.UserRoleM'
   | 'Gateway.UserUnitM'
   | 'Gateway.UserRoleQ'
+  | 'Gateway.BasicDataMigration'
   | 'Gateway.UserUnitQ'
   | 'Gateway.Dictionary'
   | 'Gateway.Notice'

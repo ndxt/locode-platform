@@ -386,5 +386,9 @@
   "jobRunControl": {
     "returnData": true,
     "describe": "可靠控制当前租户 JobRun：action=cancel 取消 PENDING/RUNNING，或 action=rerun 重跑终态实例；活动实例重跑会拒绝，pause/resume 当前不支持"
+  },
+  "basicDataMigration": {
+    "returnData": true,
+    "describe": "基础数据迁移。固定旧商务审批来源，复用原生用户、机构、角色和字典。action: overview/configure/compare/differences/detail/decide/preview/synchronize/runs/run/results/retry；input 为请求对象，禁止传入租户、应用、数据源或 SQL。仅目标租户管理员。比较返回 comparisonId，同步需要 comparisonVersion 与 idempotencyKey，返回 runId。默认只读，写操作必须显式选择。"
   }
 }

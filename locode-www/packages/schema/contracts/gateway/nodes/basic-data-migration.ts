@@ -1,0 +1,44 @@
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import { enumOption, enumProp, propEntry, typedValueProp } from '../props';
+
+export const basicDataMigrationProps: ContractProps = [
+  propEntry(
+    'action',
+    enumProp(
+      '迁移操作',
+      [
+        enumOption('overview', '迁移总览'),
+        enumOption('configure', '配置根机构对应关系'),
+        enumOption('compare', '发起只读比对'),
+        enumOption('differences', '读取差异列表'),
+        enumOption('detail', '读取逐字段详情'),
+        enumOption('decide', '保存匹配与冲突决议'),
+        enumOption('preview', '预览同步范围'),
+        enumOption('synchronize', '启动同步任务'),
+        enumOption('runs', '同步记录'),
+        enumOption('run', '任务进度'),
+        enumOption('results', '逐项结果'),
+        enumOption('retry', '重新比对后重试'),
+      ],
+      { default: 'overview', required: true },
+    ),
+  ),
+  propEntry('input', typedValueProp('迁移请求对象；应用、租户与来源由服务端确定')),
+];
+
+export const basicDataMigrationContract: GatewayNodeContract = {
+  componentType: 'Gateway.BasicDataMigration',
+  nodeType: 'basic-data-migration',
+  displayNameKey: '基础数据迁移',
+  category: 'gateway-system',
+  icon: 'Database',
+  color: '#1677ff',
+  description: '旧商务审批基础数据比对、映射和异步增量同步，仅目标租户管理员可用',
+  version: COMPONENT_CONTRACT_V1_VERSION,
+  props: basicDataMigrationProps,
+  ports: {
+    inputs: [{ id: 'params', label: '请求参数', dataType: 'object' }],
+    outputs: [{ id: 'result', label: '迁移结果', dataType: 'object' }],
+  },
+};

@@ -9,6 +9,9 @@ import java.util.Map;
 
 public interface DictionaryManager {
 
+    /** Incremental import: upsert only the supplied item; never delete omitted siblings. */
+    void upsertDataDictionary(DataDictionary dictionary);
+
     /**
      * 查询数据字典类别列表
      * @param searchColumn 查询条件

@@ -23,6 +23,23 @@ import java.util.Map;
 @Transactional
 public class DictionaryManagerImpl implements DictionaryManager {
 
+    @Override
+    public void upsertDataDictionary(DataDictionary dictionary) {
+        dictionary.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        if (dataDictionaryDao.getDataDictionary(dictionary.getCatalogCode(), dictionary.getDataCode()) == null) {
+            dataDictionaryDao.saveNewObject(dictionary);
+        } else {
+            dataDictionaryDao.updateDictionary(dictionary);
+        }
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+            new org.springframework.transaction.support.TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    CodeRepositoryCache.evictCache("DataDictionary", dictionary.getCatalogCode());
+                }
+            });
+    }
+
     @Autowired
     private DataCatalogDao dataCatalogDao;
 
