@@ -4,6 +4,7 @@
 `8d63b2493efb8842b1b3646670df8c4e41e448f9`。
 
 两个包已发布到官方 npm registry，已从全新目录和空 npm 缓存安装精确版本并复验。
+两个包的 `latest` 与 `next` 标签均已更新为 `2.0.0` 并核对。
 前端 `release.json` 切换为 `published`，仍要求 MCP、Skills 和发布记录的版本完全匹配。
 没有移除候选版或版本不匹配时禁止创建令牌、复制配置的保护。
 
@@ -55,8 +56,34 @@ KubeSphere `default/platform-prev/locode-backgound-apis` 完成滚动更新，1/
 线上 OpenAPI 已包含 `/sys/auth/userTenants` 与 `/sys/auth/userApplications`，
 不再包含旧 `/sys/user/listTenant`。
 
-发布过程中远端新增的业务助手 P2 代码不在这两个不可变 npm 包中。本次前端也应从
+发布过程中远端新增的业务助手 P2 代码不在这两个不可变 npm 包中。本次前端从
 上述验收快照构建，发布记录合并回主分支不意味着将后续业务变更一起部署。
+后续 MCP 与 Skills 源码变更需要使用新版本发布，不能覆盖已发布的 `2.0.0` 安装包。
+
+## 前端上线与浏览器验收
+
+`pnpm publish:cloud` 已完成，发布标签为 `cloud-v0.1.41`，对应提交
+`ca34ce5c52336d0198c83c7c6b57cb8ba134df92`。构建与上传在独立工作区执行，
+保留已验收的版本边界；主分支保留同期合入的其他开发变更。
+
+2026-09-22 已核对线上编辑器、应用运行端的 HTML 入口及 12 个 JS/CSS 资源，
+SHA-256 均与本地发布构建一致。Agent 健康检查返回 HTTP 200、`ok: true`。
+
+| 入口资源                                           | SHA-256                                                            |
+| -------------------------------------------------- | ------------------------------------------------------------------ |
+| `/locode/shenbi/assets/main-CWn8aBUx.js`           | `94cb7a381951a81bd65abed964b34225b2ea4626b1e2c42584db6d10f6bea2da` |
+| `/locode/v2/applications/assets/index-DlK9oqS4.js` | `220abdc3f637f995f34ba5ddf3d2e05dfa9723d635e1a6bd66a627f31403fb5e` |
+
+使用已登录 Chrome 打开线上配置向导，普通刷新后确认：
+
+- 当前安装版本为 MCP `2.0.0`、Skills `2.0.0`，没有候选版阻止提示。
+- Codex、Claude Code、OpenCode 的“创建令牌并复制配置”按钮均可用。
+- 浏览器首次打开命中了旧 HTML 缓存，刷新后加载本次 `main-CWn8aBUx.js`。
+  已打开的旧页面需要刷新才能切换新版。
+
+浏览器验收只检查版本与按钮可用性，没有为测试创建真实 PAT 或写入业务数据。
+完整资源摘要和界面检查记录分别保存在 `frontend-verification.json`、
+`browser-verification.json` 中。
 
 本地 tarball 与摘要保存在 `release/locode-mcp-2.0.0-20260922/`，各项验收日志保存在
 `.cloud-release/mcp-2.0.0-20260922/`（均 Git-ignored）。未覆盖真实用户的客户端配置或 Skills。
