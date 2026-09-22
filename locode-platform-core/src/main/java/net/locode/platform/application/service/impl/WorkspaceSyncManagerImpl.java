@@ -23,6 +23,7 @@ import net.locode.platform.page.service.PageDefineManager;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.service.FlowDefine;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
+@Slf4j
 @Service
 @Transactional
 public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
@@ -1297,6 +1299,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     }
 
     private void validateManifest(JSONObject manifest) {
+        repairOrphanParents(manifest);
         JSONArray nodes = array(manifest.get("nodes"));
         Set<String> ids = new HashSet<>();
         Set<String> paths = new HashSet<>();
@@ -1422,6 +1425,38 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
 
     private String canonicalPathSegment(String type, String fileType, String name) {
         return WorkspaceFilePaths.segment(type, fileType, name);
+    }
+
+    /**
+     * 容错修复：父目录节点缺失（如客户端删除目录未级联子节点）的节点挂回根目录，
+     * 只记 warning 不阻断提交；修复后同名冲突等校验照常在 validateManifest 中生效。
+     * 方法幂等，validateManifest 的多次调用只会修复一次。
+     */
+    private void repairOrphanParents(JSONObject manifest) {
+        // array()/object() 都返回深拷贝，修改后必须放回 manifest 才生效。
+        JSONArray nodes = array(manifest.get("nodes"));
+        Set<String> ids = new HashSet<>();
+        for (Object value : nodes) {
+            if (value instanceof JSONObject node && StringUtils.isNotBlank(node.getString("id"))) {
+                ids.add(node.getString("id"));
+            }
+        }
+        boolean repaired = false;
+        for (Object value : nodes) {
+            if (!(value instanceof JSONObject node)) {
+                continue;
+            }
+            String parentId = node.getString("parentId");
+            if (StringUtils.isNotBlank(parentId) && !ids.contains(parentId)) {
+                node.remove("parentId");
+                repaired = true;
+                log.warn("workspace manifest 节点 {} 的父目录 {} 不存在，已挂回根目录",
+                        node.getString("id"), parentId);
+            }
+        }
+        if (repaired) {
+            manifest.put("nodes", nodes);
+        }
     }
 
     private void trimArray(JSONArray values, int maxCount, int maxBytes) {
