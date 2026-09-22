@@ -254,7 +254,7 @@ const DEFAULT_CHAT_MODE: LocodeChatMode = 'assistant';
 const DEFAULT_THINKING_EFFORT = 'medium';
 const AGENT_PREFERENCES_NAMESPACE = 'ai-agents';
 const AGENT_RUNTIME_PREFERENCES_KEY = 'runtime-preferences';
-const LOCODE_AGENT_MAX_INPUT_TOKENS = 200_000;
+const DEFAULT_LOCODE_AGENT_MAX_INPUT_TOKENS = 200_000;
 const DEFAULT_AUTO_COMPACT_BUFFER_TOKENS = 13_000;
 const DOCUMENT_STREAM_FLUSH_INTERVAL_MS = 800;
 const DOCUMENT_STREAM_MAX_STALE_MS = 2400;
@@ -637,8 +637,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }, [options]);
 
   const latestContextUsage = useMemo(
-    () => getLatestContextUsage(timelineItems, rawEvents),
-    [rawEvents, timelineItems],
+    () => getLatestContextUsage(timelineItems, rawEvents, host?.session.id),
+    [host?.session.id, rawEvents, timelineItems],
   );
   const atMatch = useMemo(() => findAtMention(prompt, prompt.length), [prompt]);
   const commandMatch = useMemo(() => findCommandMatch(prompt, prompt.length), [prompt]);
@@ -890,13 +890,23 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     setSubagentThread(undefined);
     setRunning(false);
     clearRunTimer();
-    const configurationKey = runtimeHostConfigurationKey(projectId, appliedRuntimeConfig);
+    const context = runtimeContextOptions(modelOptions, appliedRuntimeConfig.modelSelection);
+    const apiFormat = modelOptions.providers.find(
+      (provider) => provider.provider === appliedRuntimeConfig.modelSelection.provider,
+    )?.apiFormat;
+    const configurationKey = runtimeHostConfigurationKey(
+      projectId,
+      appliedRuntimeConfig,
+      context,
+      apiFormat,
+    );
     const createHost = () =>
       createLocodeRuntimeHost({
         engineId: appliedRuntimeConfig.engineId,
         projectId,
         workspace,
         provider: appliedRuntimeConfig.modelSelection.provider,
+        apiFormat,
         model: appliedRuntimeConfig.modelSelection.model,
         sessionId: sessionTarget.sessionId,
         resume:
@@ -911,7 +921,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           appliedRuntimeConfig.thinkingEnabled,
           appliedRuntimeConfig.thinkingEffort,
         ),
-        context: runtimeContextOptions(modelOptions, appliedRuntimeConfig.modelSelection),
+        context,
         locodeContext,
         applicationName: locodeContext?.applicationName ?? projectName,
         creditMultiplier: selectedModelContext?.creditMultiplier ?? 1,
@@ -2331,7 +2341,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
       setAttachments([]);
     }
     const messageCreatedAt = Date.now();
-    setTimelineItems((current) => appendUserTimelineItem(current, text, inputAttachments, messageCreatedAt));
+    setTimelineItems((current) =>
+      appendUserTimelineItem(current, text, inputAttachments, messageCreatedAt),
+    );
     setRunning(true);
     startRunTimer();
     stopRequestedRef.current = false;
@@ -3004,18 +3016,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }, [host, prompt, running]);
   const remoteCanSend = Boolean(host && !running);
 
-  const contextUsage = latestContextUsage
-    ? {
-        status: latestContextUsage.status,
-        messageCount: latestContextUsage.messageCount,
-        inputTokensEstimate: latestContextUsage.inputTokensEstimate,
-        maxInputTokens: latestContextUsage.maxInputTokens,
-        warnAt: latestContextUsage.warnAt,
-        compactAt: latestContextUsage.compactAt,
-        blockAt: latestContextUsage.blockAt,
-        mode: latestContextUsage.mode,
-      }
-    : undefined;
+  const contextUsage = latestContextUsage;
   const currentSessionTitle = host ? titleFromSessionId(host.session.id, sessions) : '';
   const locodeContext = options.getLocodeContext?.();
   const mobilePendingPermission = pendingPermissions[0];
@@ -3524,7 +3525,12 @@ function appliedRuntimeConfigEquals(
   );
 }
 
-function runtimeHostConfigurationKey(projectId: string, config: AppliedRuntimeConfig): string {
+export function runtimeHostConfigurationKey(
+  projectId: string,
+  config: AppliedRuntimeConfig,
+  context?: ReturnType<typeof runtimeContextOptions>,
+  apiFormat?: 'openai' | 'anthropic',
+): string {
   return JSON.stringify({
     clientBuildId: LOCODE_RUNTIME_IDENTITY_SEED.clientBuildId,
     runtimeModuleGeneration: LOCODE_RUNTIME_IDENTITY_SEED.runtimeModuleGeneration,
@@ -3539,6 +3545,8 @@ function runtimeHostConfigurationKey(projectId: string, config: AppliedRuntimeCo
     subagentAvailableModels: config.subagentAvailableModels,
     thinkingEnabled: config.thinkingEnabled,
     thinkingEffort: config.thinkingEffort,
+    context,
+    apiFormat,
   });
 }
 
@@ -3561,20 +3569,40 @@ function resolveThinkingOptions(enabled: boolean, effort: ThinkingEffort): Think
 
 export function runtimeContextOptions(options: ModelOptions, selection: ModelSelection) {
   const context = modelContextForSelection(options, selection);
-  const modelMaxInputTokens = context?.contextWindowTokens
-    ? Math.max(1, context.contextWindowTokens - (context.outputReserveTokens ?? 0))
-    : LOCODE_AGENT_MAX_INPUT_TOKENS;
-  const maxInputTokens = Math.min(modelMaxInputTokens, LOCODE_AGENT_MAX_INPUT_TOKENS);
+  const windowTokens = positiveContextInteger(context?.contextWindowTokens);
+  const outputReserveTokens = nonNegativeContextInteger(context?.outputReserveTokens) ?? 20_000;
+  const maxInputTokens = windowTokens
+    ? Math.max(1, windowTokens - outputReserveTokens)
+    : DEFAULT_LOCODE_AGENT_MAX_INPUT_TOKENS;
+  const compactBufferTokens =
+    nonNegativeContextInteger(context?.autoCompactBufferTokens) ??
+    DEFAULT_AUTO_COMPACT_BUFFER_TOKENS;
+  const compactAt = Math.max(
+    1,
+    Math.min(Math.floor(maxInputTokens * 0.8), maxInputTokens - compactBufferTokens),
+  );
   return {
     maxInputTokens,
-    warnAt: Math.floor(maxInputTokens * 0.75),
-    compactAt: Math.max(
-      1,
-      maxInputTokens - (context?.autoCompactBufferTokens ?? DEFAULT_AUTO_COMPACT_BUFFER_TOKENS),
-    ),
+    warnAt: Math.max(1, Math.min(Math.floor(maxInputTokens * 0.7), compactAt)),
+    compactAt,
+    blockAt: Math.max(compactAt, Math.floor(maxInputTokens * 0.98)),
     mode: 'compact' as const,
-    compact: { summaryMode: 'model-first' as const },
+    compact: {
+      summaryMode: 'model-first' as const,
+      targetInputTokens: Math.max(1, Math.min(Math.floor(maxInputTokens * 0.6), compactAt - 1)),
+    },
   };
+}
+
+function positiveContextInteger(value: number | undefined): number | undefined {
+  const integer = nonNegativeContextInteger(value);
+  return integer !== undefined && integer > 0 ? integer : undefined;
+}
+
+function nonNegativeContextInteger(value: number | undefined): number | undefined {
+  return value !== undefined && Number.isFinite(value) && value >= 0
+    ? Math.floor(value)
+    : undefined;
 }
 
 export function buildLocodePrompt(

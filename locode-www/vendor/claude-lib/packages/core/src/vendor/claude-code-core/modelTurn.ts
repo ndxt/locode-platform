@@ -26,6 +26,7 @@ import {
 import { ToolCallAccumulator, type AssembledToolCall } from '../../adapters/toolCallAccumulator.js';
 import { emitAgentTrace, toAgentTraceError, type AgentTraceContext } from '../../protocol/trace.js';
 import { assertNeverModelEvent, createMessageId } from './queryHelpers.js';
+import type { CompactMeasurement } from './transcript.js';
 
 type WebSearchAccumulator = {
   id: string;
@@ -70,7 +71,10 @@ export async function* runModelTurn(input: {
   agentPrompt?: string;
   options?: RunModelTurnOptions;
   trace?: AgentTraceContext;
-  compactMessages(options: CompactSessionOptions): Promise<AgentStreamEvent>;
+  compactMessages(
+    options: CompactSessionOptions,
+    measurement?: CompactMeasurement,
+  ): Promise<AgentStreamEvent>;
   persistTranscript(): Promise<void>;
 }): AsyncGenerator<AgentStreamEvent, TurnResult> {
   const { container, tools, messages, agentId, parentToolUseId, agentPrompt } = input;
@@ -105,19 +109,38 @@ export async function* runModelTurn(input: {
     description: tool.description,
     inputSchema: tool.inputSchema,
   }));
-  let contextUsage = await analyzeContextUsage({
-    adapter: container.adapters.model,
-    context: container.context,
-    request: {
-      sessionId: container.sessionId,
-      model: container.model,
-      system,
-      messages,
-      tools: modelTools,
-      agentId,
-    },
-  });
+  const analyze = (candidateMessages: RuntimeMessage[], compacted?: boolean) =>
+    analyzeContextUsage({
+      adapter: container.adapters.model,
+      context: container.context,
+      compacted,
+      request: {
+        sessionId: container.sessionId,
+        model: container.model,
+        system,
+        messages: candidateMessages,
+        tools: modelTools,
+        agentId,
+        modelRequestId: input.trace?.modelRequestId,
+      },
+    });
+  const measurement: CompactMeasurement = {
+    measureInputTokens: async (candidateMessages) =>
+      (await analyze(candidateMessages)).inputTokensEstimate,
+  };
+  const compactOptions: CompactSessionOptions = {
+    reason: 'auto',
+    ...container.context?.compact,
+    targetInputTokens:
+      container.context?.compact?.targetInputTokens ??
+      (container.context?.maxInputTokens === undefined
+        ? undefined
+        : Math.floor(container.context.maxInputTokens * 0.6)),
+  };
+  let contextUsage = await analyze(messages);
+  let compactionAttempted = false;
   if (shouldAutoCompact(contextUsage)) {
+    compactionAttempted = true;
     if (input.trace) {
       emitAgentTrace(container.adapters.trace, {
         source: 'core.runtime',
@@ -128,10 +151,7 @@ export async function* runModelTurn(input: {
         data: { reason: 'auto', messageCount: messages.length },
       });
     }
-    const compactEvent = await input.compactMessages({
-      reason: 'auto',
-      ...container.context?.compact,
-    });
+    const compactEvent = await input.compactMessages(compactOptions, measurement);
     yield compactEvent;
     await input.persistTranscript();
     if (input.trace) {
@@ -147,19 +167,7 @@ export async function* runModelTurn(input: {
         },
       });
     }
-    contextUsage = await analyzeContextUsage({
-      adapter: container.adapters.model,
-      context: container.context,
-      request: {
-        sessionId: container.sessionId,
-        model: container.model,
-        system,
-        messages,
-        tools: modelTools,
-        agentId,
-      },
-      compacted: true,
-    });
+    contextUsage = await analyze(messages, compactEventCompacted(compactEvent));
   }
   yield contextUsage;
   if (input.trace) {
@@ -182,7 +190,7 @@ export async function* runModelTurn(input: {
       },
     });
   }
-  if (shouldBlockContext(contextUsage)) {
+  if (shouldBlockContext({ ...contextUsage, compacted: compactionAttempted })) {
     throw new Error(
       `Context budget exceeded: estimated ${contextUsage.inputTokensEstimate} input tokens, blockAt=${contextUsage.blockAt}.`,
     );
@@ -349,6 +357,16 @@ export async function* runModelTurn(input: {
           usage = event.usage;
           if (event.reasoning !== undefined) reasoning = event.reasoning;
           diagnostics = event.diagnostics;
+          const providerInputTokens = readProviderInputTokens(event.usage);
+          if (providerInputTokens !== undefined) {
+            contextUsage = {
+              ...contextUsage,
+              providerInputTokens,
+              measuredAt: Date.now(),
+              modelRequestId: input.trace?.modelRequestId ?? event.diagnostics?.requestId,
+            };
+            yield contextUsage;
+          }
           continue;
         }
         if (event.type === 'error') {
@@ -460,26 +478,11 @@ export async function* runModelTurn(input: {
         throw error;
       }
       promptTooLongRetried = true;
-      const compactEvent = await input.compactMessages({
-        reason: 'auto',
-        ...container.context?.compact,
-      });
+      const compactEvent = await input.compactMessages(compactOptions, measurement);
       yield compactEvent;
       await input.persistTranscript();
       if (!compactEventCompacted(compactEvent)) throw error;
-      contextUsage = await analyzeContextUsage({
-        adapter: container.adapters.model,
-        context: container.context,
-        request: {
-          sessionId: container.sessionId,
-          model: container.model,
-          system,
-          messages,
-          tools: modelTools,
-          agentId,
-        },
-        compacted: true,
-      });
+      contextUsage = await analyze(messages, true);
       yield contextUsage;
       if (shouldBlockContext(contextUsage)) {
         throw new Error(
@@ -503,6 +506,26 @@ export async function* runModelTurn(input: {
       : parseToolCalls(toolAccumulators, stopReason),
     webSearches: webSearchResults(webSearchAccumulators),
   };
+}
+
+function readProviderInputTokens(usage: unknown): number | undefined {
+  if (!usage || typeof usage !== 'object') return undefined;
+  const value = usage as Record<string, unknown>;
+  const tokenCount = (candidate: unknown) =>
+    typeof candidate === 'number' && Number.isFinite(candidate) && candidate >= 0
+      ? candidate
+      : undefined;
+  // OpenAI prompt_tokens already includes cached input. Anthropic reports
+  // fresh input and cache read/write tokens separately; never include output.
+  const promptTokens = tokenCount(value.prompt_tokens);
+  if (promptTokens !== undefined) return promptTokens;
+  const inputTokens = tokenCount(value.input_tokens);
+  if (inputTokens === undefined) return undefined;
+  return (
+    inputTokens +
+    (tokenCount(value.cache_read_input_tokens) ?? 0) +
+    (tokenCount(value.cache_creation_input_tokens) ?? 0)
+  );
 }
 
 function compactEventCompacted(event: AgentStreamEvent): boolean {

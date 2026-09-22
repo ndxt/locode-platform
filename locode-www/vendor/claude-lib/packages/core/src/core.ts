@@ -1,6 +1,7 @@
 export { createClaudeCodeAgentRuntime } from './runtime/createRuntime.js';
 export { createAnthropicCompatibleModelAdapter } from './adapters/anthropicModel.js';
 export { createModelAdapter } from './adapters/modelFactory.js';
+export { projectModelContext } from './adapters/contextProjection.js';
 export { createOpenAICompatibleModelAdapter } from './adapters/model.js';
 export { resolveModelProviderProfile } from './adapters/modelProfiles/registry.js';
 export { createManualPermissionAdapter } from './adapters/permissions.js';
@@ -218,6 +219,7 @@ export type {
   ModelRequest,
   ModelStreamEvent,
   ModelAdapter,
+  ModelContextProjection,
   RuntimeAdapters,
   ThinkingRuntimeOptions,
   PermissionAdapter,

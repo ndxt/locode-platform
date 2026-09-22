@@ -2,12 +2,16 @@ import { type CSSProperties } from 'react';
 import { useTranslation } from '@shenbi/i18n';
 import type { ChatContextUsage } from './chatPanelTypes.js';
 import { statusText, type AgentChatTranslator } from './i18n.js';
+import {
+  contextBreakdownRows,
+  contextMeasurementLabel,
+  contextUsagePercent,
+  validMeasurementTime,
+} from './contextUsage.js';
 
 export function ContextUsageRing({ usage }: { usage?: ChatContextUsage }) {
   const { t } = useTranslation('agentChat');
-  const percent = usage?.maxInputTokens
-    ? Math.max(0, Math.min(100, (usage.inputTokensEstimate / usage.maxInputTokens) * 100))
-    : undefined;
+  const percent = contextUsagePercent(usage);
   const status = usage?.status ?? 'unknown';
   const title = formatContextRingTitle(usage, percent, t);
   return (
@@ -31,6 +35,7 @@ function formatContextRingTitle(
 ): string {
   if (!usage) return t('timeline.contextNotMeasured');
   const pieces = [
+    contextMeasurementLabel(usage, t),
     percent === undefined
       ? t('timeline.contextUsage', { inputTokens: usage.inputTokensEstimate.toLocaleString() })
       : t('timeline.contextUsageWithMax', {
@@ -40,6 +45,20 @@ function formatContextRingTitle(
         }),
     t('timeline.contextStatus', { status: statusText(usage.status, t) }),
   ];
+  const measuredAt = validMeasurementTime(usage.measuredAt);
+  if (measuredAt !== undefined) {
+    pieces.push(t('timeline.contextUpdatedAt', { time: new Date(measuredAt).toLocaleString() }));
+  }
+  pieces.push(
+    ...contextBreakdownRows(usage, t).map(
+      ({ label, tokens }) => `${label}: ${tokens.toLocaleString()}`,
+    ),
+  );
+  if (usage.providerInputTokens !== undefined) {
+    pieces.push(
+      `${t('timeline.contextProviderInput')}: ${usage.providerInputTokens.toLocaleString()}`,
+    );
+  }
   if (usage.compactAt !== undefined) {
     pieces.push(t('timeline.autoCompactAt', { tokens: usage.compactAt.toLocaleString() }));
     pieces.push(

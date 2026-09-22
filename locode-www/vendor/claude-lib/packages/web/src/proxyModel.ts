@@ -9,6 +9,7 @@ import {
   emitAgentTrace,
   flushAgentTrace,
   protocolOutcomeForStopReason,
+  projectModelContext,
   toolCallDiagnosticHash,
   toAgentTraceError,
   type AgentTraceContext,
@@ -52,6 +53,7 @@ export interface ProxyModelAdapterOptions {
   endpoint?: string;
   provider?: string;
   model?: string;
+  apiFormat?: 'openai' | 'anthropic';
   headers?: Record<string, string>;
   usageLog?: ProxyModelUsageLogOptions;
   trace?: AgentTraceSinkLike;
@@ -63,6 +65,15 @@ export interface ProxyModelAdapterOptions {
 export function createProxyModelAdapter(options: ProxyModelAdapterOptions = {}): ModelAdapter {
   const endpoint = options.endpoint ?? '/api/model/stream';
   return {
+    contextProjection: (request) =>
+      projectModelContext(
+        {
+          provider: options.provider,
+          model: options.model ?? request.model ?? '',
+          apiFormat: options.apiFormat,
+        },
+        request,
+      ),
     async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
       const traceSink = options.trace ?? options.traceRecorder;
       const trace = resolveRequestTrace(request, options);

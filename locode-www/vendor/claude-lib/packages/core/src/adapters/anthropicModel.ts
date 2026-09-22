@@ -109,6 +109,14 @@ export function createAnthropicCompatibleModelAdapter(
   const resolveRequestHeaders = createModelRequestHeaders(options);
 
   return {
+    contextProjection(request) {
+      const body = buildAnthropicRequestBody(options, request, request.model ?? options.model);
+      return {
+        system: body.system,
+        messages: body.messages as unknown[],
+        tools: (body.tools as unknown[] | undefined) ?? [],
+      };
+    },
     async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
       const requestId =
         request.trace?.modelRequestId ?? `model_${Date.now().toString(36)}_${requestCounter++}`;

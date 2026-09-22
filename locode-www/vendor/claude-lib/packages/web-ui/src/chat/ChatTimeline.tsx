@@ -4,6 +4,9 @@ import { useTranslation } from '@shenbi/i18n';
 import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser';
 import { TimelineItemView } from './TimelineItemView.js';
 import { RunningIndicator } from './TimelineStatusCards.js';
+import { ContextUsageSummary } from './ContextUsageSummary.js';
+import { isContextSnapshot, selectLatestContextUsage } from './contextUsage.js';
+import type { ChatContextUsage } from './chatPanelTypes.js';
 import { ToolGroupCard } from './ToolCards.js';
 import {
   buildTimelineAutoFollowSignature,
@@ -22,6 +25,8 @@ export function ChatTimeline({
   running,
   runStartedAt,
   runElapsedOffsetMs = 0,
+  contextUsage,
+  currentSessionId,
   pendingPermissions,
   canRetryLastError,
   onResolvePermission,
@@ -32,6 +37,8 @@ export function ChatTimeline({
   running: boolean;
   runStartedAt?: number;
   runElapsedOffsetMs?: number;
+  contextUsage?: ChatContextUsage;
+  currentSessionId?: string;
   pendingPermissions: PermissionRequestEvent[];
   canRetryLastError?: boolean;
   onResolvePermission(
@@ -43,7 +50,22 @@ export function ChatTimeline({
   onOpenFile(path: string): void;
 }) {
   const { t } = useTranslation('agentChat');
-  const renderItems = useMemo(() => items.filter((item) => !isEmptyTimelineItem(item)), [items]);
+  const liveContext = useMemo(
+    () =>
+      contextUsage && (!currentSessionId || contextUsage.sessionId === currentSessionId)
+        ? contextUsage
+        : selectLatestContextUsage(items, [], currentSessionId),
+    [contextUsage, currentSessionId, items],
+  );
+  const renderItems = useMemo(
+    () =>
+      items.filter(
+        (item) =>
+          !isEmptyTimelineItem(item) &&
+          (item.type !== 'context' || !!item.agentId || isContextSnapshot(item)),
+      ),
+    [items],
+  );
   const blocks = useMemo(() => buildTimelineBlocks(renderItems), [renderItems]);
   const working = running && pendingPermissions.length === 0;
   const activeThinkingItemId = useMemo(() => {
@@ -80,6 +102,11 @@ export function ChatTimeline({
 
   return (
     <div className="chat-timeline-shell">
+      {liveContext && (
+        <div className="chat-current-context">
+          <ContextUsageSummary usage={liveContext} />
+        </div>
+      )}
       <div
         className="chat-timeline"
         ref={scrollRef}

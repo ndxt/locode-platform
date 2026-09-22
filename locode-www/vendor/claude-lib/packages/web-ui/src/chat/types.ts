@@ -162,8 +162,26 @@ export interface TaskTimelineItem extends BaseTimelineItem {
   outputFile?: string;
 }
 
-export interface ContextTimelineItem extends BaseTimelineItem {
+export interface ContextUsageDetails {
+  sessionId?: string;
+  breakdown?: {
+    systemTokens: number;
+    toolSchemaTokens: number;
+    messageTokens: number;
+    toolResultTokens: number;
+    reasoningTokens: number;
+    imageTokens: number;
+  };
+  estimateSource?: 'local' | 'adapter';
+  providerInputTokens?: number;
+  measuredAt?: number;
+  modelRequestId?: string;
+}
+
+export interface ContextTimelineItem extends BaseTimelineItem, ContextUsageDetails {
   type: 'context';
+  /** A /context readout is historical and must never replace the live measurement. */
+  snapshot?: boolean;
   status: Extract<AgentStreamEvent, { type: 'context_usage' }>['status'];
   messageCount: number;
   inputTokensEstimate: number;

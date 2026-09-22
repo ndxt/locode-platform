@@ -99,6 +99,20 @@ export interface ContextUsageEvent {
   bodyChars: number;
   toolResultChars: number;
   inputTokensEstimate: number;
+  /** Mutually exclusive estimates whose sum is inputTokensEstimate. */
+  breakdown?: {
+    systemTokens: number;
+    toolSchemaTokens: number;
+    messageTokens: number;
+    toolResultTokens: number;
+    reasoningTokens: number;
+    imageTokens: number;
+  };
+  estimateSource?: 'local' | 'adapter';
+  /** Observed input usage for modelRequestId; never added to the local estimate. */
+  providerInputTokens?: number;
+  measuredAt?: number;
+  modelRequestId?: string;
   maxInputTokens?: number;
   warnAt?: number;
   compactAt?: number;

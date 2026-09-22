@@ -595,9 +595,9 @@ describe('ClaudeCodeAgentRuntime', () => {
         },
       });
       const session = await runtime.createSession({ cwd: workspace.cwd });
-      await collect(session.send('one'));
-      await collect(session.send('two'));
-      await collect(session.send('three'));
+      await collect(session.send('first requirement '.repeat(300)));
+      await collect(session.send('second requirement '.repeat(300)));
+      await collect(session.send('current requirement '.repeat(300)));
 
       const event = await session.compact({ keepLastMessages: 2 });
       expect(event).toMatchObject({ type: 'compact_boundary' });
@@ -624,7 +624,8 @@ describe('ClaudeCodeAgentRuntime', () => {
           { type: 'message_stop', stopReason: 'stop' },
         ]),
       );
-      model.countTokens = async (request) => (request.text.includes('compact_summary') ? 100 : 950);
+      model.countTokens = async (request) =>
+        request.text.includes('[Conversation compacted:') ? 100 : 950;
       const storage = createMemoryStorageAdapter();
       await storage.writeTranscript?.(
         'auto_compact_session',
@@ -700,9 +701,9 @@ describe('ClaudeCodeAgentRuntime', () => {
         },
       });
       const session = await runtime.createSession({ cwd: workspace.cwd });
-      await collect(session.send('one'));
-      await collect(session.send('two'));
-      await collect(session.send('three'));
+      await collect(session.send('first requirement '.repeat(300)));
+      await collect(session.send('second requirement '.repeat(300)));
+      await collect(session.send('current requirement '.repeat(300)));
 
       await session.compact({ keepLastMessages: 2 });
       const messages = await session.getMessages();
@@ -738,9 +739,9 @@ describe('ClaudeCodeAgentRuntime', () => {
         },
       });
       const session = await runtime.createSession({ cwd: workspace.cwd });
-      await collect(session.send('one'));
-      await collect(session.send('two'));
-      await collect(session.send('three'));
+      await collect(session.send('first requirement '.repeat(300)));
+      await collect(session.send('second requirement '.repeat(300)));
+      await collect(session.send('current requirement '.repeat(300)));
 
       await session.compact({ keepLastMessages: 2 });
       const messages = await session.getMessages();

@@ -122,6 +122,15 @@ export type ModelStreamEvent =
 export interface ModelAdapter {
   stream(request: ModelRequest): AsyncIterable<ModelStreamEvent>;
   countTokens?(request: { text: string; model?: string }): Promise<number>;
+  /** The provider-visible payload, before transport and runtime-only metadata are added. */
+  contextProjection?(request: ModelRequest): ModelContextProjection;
+}
+
+export interface ModelContextProjection {
+  system: unknown;
+  messages: unknown[];
+  tools: unknown[];
+  reasoningFields?: string[];
 }
 
 export interface FileStat {
@@ -303,7 +312,9 @@ export interface StorageAdapter {
 
 /** A request-scoped adapter for atomically persisted conversation state. */
 export interface SessionStateAdapter<TState> {
-  list(applicationId: string): Promise<Array<{ sessionId: string; title: string; revision: string; profileId?: string }>>;
+  list(
+    applicationId: string,
+  ): Promise<Array<{ sessionId: string; title: string; revision: string; profileId?: string }>>;
   load(sessionId: string): Promise<{ state: TState; revision: string }>;
   save(sessionId: string, applicationId: string, state: TState, revision?: string): Promise<string>;
   delete(sessionId: string, revision: string): Promise<void>;

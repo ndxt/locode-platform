@@ -6,7 +6,6 @@ import {
   ChevronDown,
   FolderPlus,
   GitCompare,
-  Layers,
   ListChecks,
   Loader2,
   Sparkles,
@@ -15,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { DiffPreview } from './DiffPreview.js';
+import { ContextUsageSummary } from './ContextUsageSummary.js';
 import { formatUnknown } from './format.js';
 import { compactText } from './toolDisplay.js';
 import {
@@ -29,7 +29,6 @@ import {
   statusClass,
 } from './timelineRenderUtils.js';
 import type { TimelineItem } from './types.js';
-import { statusText } from './i18n.js';
 
 export const FileChangeCard = memo(function FileChangeCard({
   item,
@@ -165,24 +164,11 @@ export const ContextUsageBar = memo(function ContextUsageBar({
 }: {
   item: Extract<TimelineItem, { type: 'context' }>;
 }) {
-  const { t } = useTranslation('agentChat');
-  const percent = item.maxInputTokens
-    ? Math.min(100, Math.round((item.inputTokensEstimate / item.maxInputTokens) * 100))
-    : undefined;
   return (
-    <article className={`context-usage ${item.status}`}>
-      <Layers size={15} />
-      <span className="card-main">
-        <span>{t('timeline.context', { status: statusText(item.status, t) })}</span>
-      </span>
-      <strong>{t('timeline.tokens', { value: item.inputTokensEstimate.toLocaleString() })}</strong>
-      <CardChevron />
-      {percent !== undefined && (
-        <div className="context-meter">
-          <span style={{ width: `${percent}%` }} />
-        </div>
-      )}
-    </article>
+    <ContextUsageSummary
+      usage={{ ...item, measuredAt: item.measuredAt ?? item.updatedAt }}
+      snapshot
+    />
   );
 });
 
@@ -334,12 +320,58 @@ export const CompactCard = memo(function CompactCard({
   item: Extract<TimelineItem, { type: 'compact' }>;
 }) {
   const { t } = useTranslation('agentChat');
+  const metadata =
+    item.metadata && typeof item.metadata === 'object' && !Array.isArray(item.metadata)
+      ? (item.metadata as Record<string, unknown>)
+      : {};
+  const outcome =
+    metadata.outcome === 'compacted' ||
+    metadata.outcome === 'skipped' ||
+    metadata.outcome === 'failed'
+      ? metadata.outcome
+      : metadata.compacted === true
+        ? 'compacted'
+        : metadata.compacted === false
+          ? 'skipped'
+          : 'unknown';
+  const titleKey = {
+    compacted: 'timeline.contextCompacted',
+    skipped: 'timeline.contextCompactSkipped',
+    failed: 'timeline.contextCompactFailed',
+    unknown: 'timeline.contextCompactUnknown',
+  }[outcome];
+  const statusReason =
+    typeof metadata.statusReason === 'string' ? metadata.statusReason : undefined;
   return (
-    <details className="timeline-card system-card">
+    <details className={`timeline-card system-card compact-${outcome}`}>
       <summary>
         <ChevronDown size={15} />
-        {t('timeline.contextCompacted')}
+        <span className="card-main">
+          <span>{t(titleKey)}</span>
+          {typeof metadata.inputTokensBefore === 'number' &&
+            typeof metadata.inputTokensAfter === 'number' && (
+              <small>
+                {t('timeline.contextCompactChange', {
+                  before: metadata.inputTokensBefore.toLocaleString(),
+                  after: metadata.inputTokensAfter.toLocaleString(),
+                })}
+              </small>
+            )}
+          {statusReason && (
+            <small>
+              {t(`timeline.contextCompactReasons.${statusReason}`, { defaultValue: statusReason })}
+            </small>
+          )}
+        </span>
+        <TimelineTime createdAt={item.createdAt} />
       </summary>
+      {typeof metadata.targetInputTokens === 'number' && (
+        <div className="card-note">
+          {t('timeline.contextCompactTarget', {
+            tokens: metadata.targetInputTokens.toLocaleString(),
+          })}
+        </div>
+      )}
       <pre>{formatUnknown(item.metadata)}</pre>
     </details>
   );

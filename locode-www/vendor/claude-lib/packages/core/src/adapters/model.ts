@@ -3,6 +3,7 @@ import { resolveModelProviderProfile } from './modelProfiles/registry.js';
 import type { ModelProviderProfile } from './modelProfiles/types.js';
 import { debug, normalizeError } from './modelDebug.js';
 import { createModelRequestHeaders } from './modelHeaders.js';
+import { projectModelContext } from './contextProjection.js';
 import {
   MODEL_PROVIDER_FAILED_CODE,
   MODEL_PROVIDER_INCOMPLETE_CODE,
@@ -96,6 +97,7 @@ export function createOpenAICompatibleModelAdapter(
   const resolveRequestHeaders = createModelRequestHeaders(options);
 
   return {
+    contextProjection: (request) => projectModelContext(options, request),
     async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
       const requestId =
         request.trace?.modelRequestId ?? `model_${Date.now().toString(36)}_${requestCounter++}`;

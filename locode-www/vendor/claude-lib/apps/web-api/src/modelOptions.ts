@@ -25,6 +25,7 @@ export interface ModelPricingMetadata extends Partial<ModelPricingRate> {
 
 export interface ModelProviderOption {
   provider: string;
+  apiFormat?: 'openai' | 'anthropic';
   models: string[];
   defaultModel: string;
   contextWindowTokens?: number;
@@ -90,6 +91,7 @@ function resolveProviderOption(
   const pricingConfig = parsePricingConfig(env.MODEL_PRICING_JSON);
   return {
     provider,
+    apiFormat: apiFormat === 'anthropic' ? 'anthropic' : 'openai',
     models,
     defaultModel: models[0],
     ...providerContext,
