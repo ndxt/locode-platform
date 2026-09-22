@@ -69,9 +69,10 @@ Frontend note: the actively maintained frontend work is in the `locode-www` pnpm
 (`apps/*`, `packages/*`, `packages/editor-plugins/*`). The legacy Vue packages
 (`packages/base/`, `packages/base_vue/`) and the old `apps/admin` have been removed.
 
-The standalone `locode-www/apps/im` app (port 5180) is deprecated. Do not start it
-as part of the project's services. Its business-assistant integration has been removed;
-the supported IM lives in `apps/applications` and the shared `packages/im` package.
+The standalone `locode-www/apps/im` app and its port 5180 entry have been removed.
+Do not recreate or start this legacy service. Supported IM lives in `apps/applications`
+and the editor's IM plugin, using the shared `packages/im` package. Backend IM APIs
+and stored conversations remain in use.
 
 ## Project Layout
 
@@ -83,7 +84,7 @@ locode-platform/
 ├── locode-timed-task-agent/    # Standalone scheduled-task Spring Boot app
 ├── locode-file-backup/         # File backup module
 ├── locode-www/                 # Frontend monorepo (pnpm workspaces)
-│   ├── apps/                   # applications, documents, im, locode-shell, mobile-agent, preview
+│   ├── apps/                   # applications, documents, locode-shell, mobile-agent, preview
 │   └── packages/               # schema, engine, editor-core, editor-ui, editor-plugins, i18n, ...
 └── document/                   # Docs by domain; each has Description/ + process/ (+ platform/sql/)
 ```

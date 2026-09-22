@@ -1,6 +1,6 @@
 # IM 业务能力发现边界
 
-> 2026-09-22 状态更新：旧 `apps/im`（5180）已废弃，其智能助手接入代码和专用验收脚本已删除。本文的 IM 助手入口方案仅供历史参考，不代表 applications 中的新 IM 已接入业务助手；后续若需接入须另行确认。应用内 AgentBubble 和后台会话存储继续保留。
+> 2026-09-22 状态更新：旧 `apps/im`（5180）整个门户源码、专属测试及此前的智能助手接入和专用验收脚本均已删除。本文的 IM 助手入口方案仅供历史参考，不代表 applications 中的新 IM 已接入业务助手；后续若需接入须另行确认。应用内 AgentBubble 和后台会话存储继续保留。
 
 > 2026-09-21 修订。本文是 [IM 接入设计](./im-bot-design.md)的补充；用户动态目录与浏览器缓存统一遵循[总体设计](./application-business-assistant.md)。旧 ImMetaController/ImUserToolDao、im/bot 工具类及 F_PLATFORM_CAPABILITY 方案不作为当前实施要求。
 
