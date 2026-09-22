@@ -5,6 +5,12 @@ external agents. The agent chooses and assembles artifacts using the `locode`, `
 `locode-api`, and `locode-flow` skills, then uses these tools for context, validation, staging, and
 confirmed atomic workspace draft commits. Publishing is a separate explicit operation.
 
+API read/edit/save carries the complete `extProps` through `gatewayDraft.ts`, including MCP
+input/output schemas and effect. Descriptor arrays are not overwritten by debug defaults;
+Swagger refresh remains documentation-only. Page input contracts reuse `params/paramsSchema`,
+with optional `description/aliases` for discovery, preserved by the existing page split/merge.
+No additional page database column or business-assistant registry is required.
+
 Ontology tools support design and artifact generation. The independent `action_preview` placeholder
 has been removed; execution and parameter validation belong to the existing DDE/workflow paths.
 `query_draft` no longer accepts the unused `candidateIds` argument (including an empty array).
@@ -14,7 +20,13 @@ JSON page generation remains the default. `react-page` TSX drafts are only for r
 user explicitly confirms code-based page creation, or where the requested interface is impractical
 to express as JSON. In artifact inputs, `react-page` must use `source` plus
 `codePageUseCase: "explicit-user-confirmed" | "json-impractical"`; page/API/flow artifacts still
-use JSON `content`.
+  use JSON `content`.
+
+React artifacts may additionally provide `content` for page metadata, including `params`,
+the native `paramsSchema` field map, `description` and `aliases`. Source-only updates preserve
+existing metadata and data structure; `read` returns both source and merged content, and metadata
+changes participate in `diff`. Published hosts provide resolved defaults and route inputs through
+`locode.params`. No second parameter database field is introduced.
 
 ## Environment
 

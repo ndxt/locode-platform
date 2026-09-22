@@ -1179,7 +1179,7 @@ CREATE TABLE `f_system_notice` (
                                    `notice_ID` varchar(32) NOT NULL COMMENT '通知ID',
                                    `USER_CODE` varchar(32) NOT NULL COMMENT '接收用户代码',
                                    `EXTRA_PARAMS` varchar(500) DEFAULT NULL COMMENT '扩展属性',
-                                   `SEND_TYPE` varchar(2) DEFAULT NULL COMMENT '发送类别',
+                                   `SEND_TYPE` varchar(32) DEFAULT NULL COMMENT '发送类别',
                                    `NOTICE_STATUS` varchar(1) DEFAULT NULL COMMENT '发送状态',
                                    `NOTICE_TIME` datetime NOT NULL COMMENT '送达时间（阅读时间）',
                                    `CONTENT_TYPE` varchar(16) DEFAULT NULL COMMENT '消息内容类别',

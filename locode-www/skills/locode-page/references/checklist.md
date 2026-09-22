@@ -16,6 +16,9 @@ Use this checklist before finalizing page JSON.
 - Page field keys from DB metadata use column `propertyName`; raw physical names such as `USER_NAME` or `user_name` do not appear in `Form.Item.props.name`, `Table` `dataIndex` / `rowKey`, detail expressions, or `callGateway` payload fields.
 - State fields have useful defaults.
 - Page input defaults live in `params`; page input types and descriptions live in `paramsSchema`.
+- Page purpose is in `description`, optional aliases come from actual requirements, and external
+  input names/types/requiredness match page/API usage. Detail keys are required; create/edit keys
+  remain optional. No duplicate extProps contract or actual business IDs in defaults.
 - Methods use action chains and avoid duplicated inline logic.
 - Component ActionChains are stored only in `events`. Nested callbacks use dotted event keys such as `rowSelection.onChange`; do not put ActionChain arrays under `props.onXxx` or `props.rowSelection.onChange`.
 - ActionChains do not use unsupported `{ "type": "return" }`; use `condition` branches or `throw` for failure paths.

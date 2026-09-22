@@ -7,6 +7,9 @@ describe('splitPageSchemaForDraft', () => {
     const schema: PageSchema = {
       id: 'page-1',
       name: 'Page 1',
+      description: '查看项目及其任务',
+      aliases: ['项目总览'],
+      paramsSchema: { id: { kind: 'string', required: true, description: '项目 ID' } },
       state: {
         loading: { default: false },
       },
@@ -41,6 +44,9 @@ describe('splitPageSchemaForDraft', () => {
     const result = splitPageSchemaForDraft(schema);
 
     expect(result.pageDefinition).toEqual({
+      description: schema.description,
+      aliases: schema.aliases,
+      paramsSchema: schema.paramsSchema,
       computed: schema.computed,
       body: [],
       dialogs: [],

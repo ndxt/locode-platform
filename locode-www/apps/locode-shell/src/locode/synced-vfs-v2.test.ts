@@ -887,6 +887,12 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       let committed: WorkspaceSyncCommitCommand | undefined;
       const client = {
         request: vi.fn(async (path: string, options?: LocodeRequestOptions) => {
+          if (path === '/page/info/draft/draft-write') {
+            return {
+              pageDefinition: { paramsSchema: { recordId: { kind: 'string', required: true } } },
+              dataStructure: { params: { recordId: 'default-record' } },
+            };
+          }
           if (path === `/app/module/list/${applicationId}`) {
             return [
               { moduleId: `${applicationId}_files`, applicationId, moduleName: '文件' },
@@ -987,6 +993,10 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         vi.mocked(client.request).mock.calls.filter(([path]) => path.endsWith('/commit')),
       ).toHaveLength(commitCount);
       if (fileType === 'react-page') {
+        expect(committed?.operations[0]?.draft).toMatchObject({
+          pageDefinition: { paramsSchema: { recordId: { kind: 'string', required: true } } },
+          dataStructure: { params: { recordId: 'default-record' } },
+        });
         await expect(
           adapter.validateResourcePublication(projectId, remoteNode.id),
         ).resolves.toBeUndefined();

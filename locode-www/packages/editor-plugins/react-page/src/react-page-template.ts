@@ -6,6 +6,7 @@ export function createReactPageTemplate(name = 'React Page PoC'): string {
   locode: {
     pageId?: string;
     appId?: string;
+    params?: Record<string, unknown>;
     apiPrefix?: string;
     config?: Record<string, unknown>;
     externals?: Record<string, unknown>;

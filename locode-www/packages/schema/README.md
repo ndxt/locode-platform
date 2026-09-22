@@ -21,6 +21,9 @@
   - `ComponentContract`
   - `builtinContracts`
   - `getBuiltinContract(...)`
+- 定义助手有限表单契约（`types/agent-form.ts`）：从 API inputSchema 编译 `AgentFormSpec`，未知规则回退业务页面；草稿与正式提交分开校验。此模块只处理字段和数据，不解释字符串表达式、不执行网络调用，也不承担授权或用户确认。
+- `AgentParameterOptions` 为实际查询结果派生的 ID/标签，供 API 和页面补参共用；原参数 Schema 不变，查询来源核验与使用时重验由运行服务完成，前端标签不授予业务权限。支持顶层单个 ID 或字符串/数值 ID 数组，数组选项约束应用到 items，提交前逐个重验且不得重复对象。
+- 有限表单支持标量数组的 `uniqueItems`，保留原 minItems/maxItems 并遵守最多 20 项的表单范围；对象数组的 uniqueItems 语义尚不支持，仍明确回退业务页面，不忽略该约束。
 
 ## 对外入口
 
@@ -29,6 +32,11 @@
 - 包导出：`@shenbi/schema`
 
 ## 当前冻结的契约
+
+页面入口元数据复用 `PageSchema.description/aliases/params/paramsSchema`。参数类型沿用
+`ContextValueSchema`（`kind/description/required` 等），不新增页面 `extProps` 或重复输入契约。
+`paramsSchema` 是参数名到类型的映射。`pageParameterJsonSchema` 仅转换具体类型，支持闭合对象、数组和 nullable；未解析 typeRef、开放对象及联合类型保留诊断，不猜类型。导航中的非字符串值使用 JSON 编码，宿主通过 `decodePageParameterValues` 按声明解码；普通字符串不改写，nullable 字符串也使用 JSON 编码以区分文本 `"null"` 与空值。宿主解码不替代 API 参数校验和权限检查。
+`description` 与 `aliases` 是可选的业务描述，不影响页面渲染或 API 权限。
 
 以下内容视为跨包稳定基线：
 
@@ -105,6 +113,14 @@ propEntry(
 - Method 旧字段 `params` 继续保留，仍可作为参数顺序来源。
 - Gateway 接口参数默认值仍保留在 `GatewayDocumentSchema.params`。
 - Gateway 节点 schema 只读推导，不作为用户直接编辑的节点字段。
+
+## 业务助手参数契约
+
+`types/agent-form.ts` 将正式 API 参数转换为有限的数据表单，不接受组件、表达式或事件。
+`locode-file-id` 表示平台文件 ID；上传与业务权限由宿主和后台处理。条件必填只支持已声明标量字段的
+`const`/`enum` 判断及 `then/else.required`，其他结构明确降级业务页。查询选项与原始 Schema 分离，
+`AgentParameterOptions` 以 `body.productId` 这样的对象字段路径为键，不支持数组下标路径。
+选择值必须满足原契约，真实候选与提交前重查由服务端负责。
 
 ## 不负责什么
 

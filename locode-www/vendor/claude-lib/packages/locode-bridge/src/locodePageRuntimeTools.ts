@@ -542,6 +542,8 @@ function createPageSubmitTool(state: PageWorkflowState): RuntimeTool {
           properties: {
             id: { type: 'string', minLength: 1 },
             name: { type: 'string', minLength: 1 },
+            description: { type: 'string', description: 'Business purpose and when to open the page.' },
+            aliases: { type: 'array', items: { type: 'string' } },
             moduleId: { type: 'string', minLength: 1 },
             type: { const: 'page' },
             body: { anyOf: [{ type: 'object' }, { type: 'array', items: { type: 'object' } }] },

@@ -694,6 +694,10 @@ export class LocodeArtifactService {
       return {
         ref,
         source: source ?? '',
+        content: mergeLocodePageDraftToSchema(isRecord(draft) ? draft : {}) as unknown as Record<
+          string,
+          unknown
+        >,
       };
     }
     if (ref.fileType === 'page' || ref.fileType === 'mobile') {
@@ -1459,7 +1463,12 @@ export class LocodeArtifactService {
           });
           const changes =
             artifact.fileType === REACT_PAGE_FILE_TYPE
-              ? diffJson(current.source ?? '', artifact.source ?? '')
+              ? [
+                  ...diffJson(current.source ?? '', artifact.source ?? ''),
+                  ...(artifact.content
+                    ? diffJson(current.content, { ...current.content, ...artifact.content })
+                    : []),
+                ]
               : diffJson(current.content, artifact.content);
           return {
             ...base,
@@ -2503,13 +2512,28 @@ export class LocodeArtifactService {
         createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       };
+      let effectiveArtifact = artifact;
+      if (artifact.input.fileType === REACT_PAGE_FILE_TYPE && existing) {
+        const previous = await this.readArtifactDraft('/page/info/draft/', artifact.fileId);
+        if (!isRecord(previous)) throw new Error('React page draft metadata is unavailable.');
+        effectiveArtifact = {
+          ...artifact,
+          input: {
+            ...artifact.input,
+            content: {
+              ...mergeLocodePageDraftToSchema(previous),
+              ...artifact.input.content,
+            },
+          },
+        };
+      }
       operations.push({
         kind: 'upsert',
         nodeId: node.id,
         remoteId: node.remoteId,
         fileType: node.fileType,
         node,
-        draft: this.buildArtifactDraft(artifact, application),
+        draft: this.buildArtifactDraft(effectiveArtifact, application),
         publish: false,
       });
       nodes = [...nodes.filter((item) => item.id !== node.id), node];
@@ -2552,12 +2576,18 @@ export class LocodeArtifactService {
       };
     }
     if (artifact.input.fileType === REACT_PAGE_FILE_TYPE) {
+      const { pageDefinition, dataStructure } = splitPageSchemaForDraft(
+        (artifact.input.content ?? {}) as unknown as PageSchema,
+      );
       return {
         ...common,
         pageId: artifact.fileId,
         pageName: artifact.name,
-        pageDefinition: buildReactPageDraftPageDefinition(artifact.input.source ?? ''),
-        dataStructure: {},
+        pageDefinition: buildReactPageDraftPageDefinition(
+          artifact.input.source ?? '',
+          pageDefinition,
+        ),
+        dataStructure,
       };
     }
     if (artifact.input.fileType === 'page' || artifact.input.fileType === 'mobile') {
@@ -6675,6 +6705,7 @@ function normalizeCopiedFileOperationInput(
   if (fileType === REACT_PAGE_FILE_TYPE) {
     return {
       source: read.source ?? '',
+      content: structuredClone(read.content ?? {}),
       codePageUseCase: 'explicit-user-confirmed',
     };
   }

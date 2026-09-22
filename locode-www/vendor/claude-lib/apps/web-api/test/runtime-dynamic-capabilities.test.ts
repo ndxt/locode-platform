@@ -85,7 +85,7 @@ test('new capability reloads authoritative schema and rejects revoked, changed o
     fetcher: async (url: RequestInfo | URL, init?: RequestInit) => {
       const path = String(url);
       if (path.includes('/dde/run/')) {
-        assert.equal(new Headers(init?.headers).get('X-Locode-Assistant-Definition'), digest);
+        assert.equal(new Headers(init?.headers).get('X-Locode-Assistant-Definition'), null);
         executions++;
         return Response.json({ code: 0, data: [] });
       }
@@ -150,7 +150,7 @@ test('new capability reloads authoritative schema and rejects revoked, changed o
   currentDigest = digest;
   effect = 'write';
   assert.deepEqual(await resolveAuthorizedRuntimeTools(input, options), []);
-  await assert.rejects(executeLocodeGatewayTool(execution, options), /not enabled/);
+  await assert.rejects(executeLocodeGatewayTool(execution, options), { status: 403 });
   effect = 'read';
   revoked = true;
   await assert.rejects(revalidateRuntimeHistory(history, options), { status: 409 });

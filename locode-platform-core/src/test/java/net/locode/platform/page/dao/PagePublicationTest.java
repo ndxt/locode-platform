@@ -79,6 +79,20 @@ class PagePublicationTest {
     }
 
     @Test
+    void publicationPreservesReactAndMobileParameterContractsAndDefaults() {
+        for (String surface : List.of("react-page", "mobile")) {
+            JSONObject definition = JSON.parseObject("{\"body\":[],\"paramsSchema\":{\"filter\":{\"kind\":\"object\",\"properties\":{\"ids\":{\"kind\":\"array\",\"items\":{\"kind\":\"string\"}}}}}}");
+            if ("mobile".equals(surface)) definition.put("surface", "mobile");
+            else definition.put("config", JSON.parseObject("{\"type\":\"react-page\",\"source\":\"export default function Page() { return null; }\"}"));
+            draft.setPageDefinition(definition.toJSONString());
+            draft.setDataStructure("{\"params\":{\"filter\":{\"ids\":[\"sample\"]}},\"state\":{\"preserved\":true}}");
+            PageDefine published = manager.publishPageDraft("p1", "publisher", PagePublicationDigest.digest(draft));
+            Assertions.assertEquals(definition, JSON.parseObject(published.getPageDefinition()));
+            Assertions.assertEquals(JSON.parseObject(draft.getDataStructure()), JSON.parseObject(published.getDataStructure()));
+        }
+    }
+
+    @Test
     void checksTheDraftAgainInsideTheWorkspaceLock() {
         String expected = PagePublicationDigest.digest(draft);
         Mockito.doAnswer(invocation -> {

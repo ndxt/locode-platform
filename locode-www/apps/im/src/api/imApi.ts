@@ -15,17 +15,20 @@ function headers(extra?: Record<string, string>): Record<string, string> {
 }
 
 async function get<T>(path: string, params?: Record<string, string | number>): Promise<T> {
+  const token = getToken();
   const url = new URL(BASE + path, window.location.origin);
   if (params) {
     Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, String(v)));
   }
   const res = await fetch(url.toString(), { credentials: 'include', headers: headers() });
   const json = (await res.json()) as { code: number; data: T; message?: string };
+  if (getToken() !== token) throw new Error('登录身份已变化');
   if (json.code !== 0) throw new Error(json.message ?? '请求失败');
   return json.data;
 }
 
 async function post<T>(path: string, body: unknown): Promise<T> {
+  const token = getToken();
   const res = await fetch(BASE + path, {
     method: 'POST',
     credentials: 'include',
@@ -33,6 +36,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   const json = (await res.json()) as { code: number; data: T; message?: string };
+  if (getToken() !== token) throw new Error('登录身份已变化');
   if (json.code !== 0) throw new Error(json.message ?? '请求失败');
   return json.data;
 }

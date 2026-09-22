@@ -105,7 +105,7 @@ public class ApiMetaDataServiceImpl implements ApiMetaDataService {
                 if (!row.containsKey("optApiId")) continue;
                 row.put("definitionDigest", ApiDefinitionDigest.compute(row));
                 for (String field : List.of("dataOptDescJson", "schemaProps", "exitWhenError",
-                    "bufferFreshPeriod", "bufferFreshPeriodType", "asyncRun", "requestBodyType",
+                    "bufferFreshPeriod", "bufferFreshPeriodType", "requestBodyType",
                     "fallBackLevel", "fakeData")) row.remove(field);
             }
             return rows == null ? new JSONArray() : rows;

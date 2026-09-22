@@ -6,6 +6,7 @@ import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
 import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
+import net.locode.platform.dde.utils.McpToolBuilder;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assertions;
@@ -72,6 +73,19 @@ class ApiMetaDataServiceImplTest {
 
     private JSONObject page(String user, String cursor, int limit) {
         return service.listUserApis("tenant", user, "app", "module", null, null, null, cursor, limit);
+    }
+
+    @Test
+    void nativeAsyncModeSurvivesCatalogProjectionAndChangesTheDigest() {
+        JSONObject sync = service.getUserApiById("tenant", "applicant", "app", "a01");
+        jdbc.update("update f_opt_api_info set async_run='T' where opt_api_id='a01'");
+        JSONObject async = service.getUserApiById("tenant", "applicant", "app", "a01");
+        Assertions.assertNotEquals(sync.getString("definitionDigest"), async.getString("definitionDigest"));
+        Assertions.assertTrue(McpToolBuilder.buildFull(async).getJSONObject("_meta").getBooleanValue("asyncRun"));
+        JSONObject summaryRow = page("applicant", null, 50).getJSONArray("apis").getJSONObject(0);
+        Assertions.assertTrue(McpToolBuilder.buildSummary(summaryRow).getJSONObject("_meta").getBooleanValue("asyncRun"));
+        Assertions.assertFalse(async.containsKey("dataOptDescJson"));
+        Assertions.assertFalse(async.containsKey("schemaProps"));
     }
 
     @Test

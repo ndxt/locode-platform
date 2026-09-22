@@ -143,6 +143,7 @@ vi.mock('./runtime/RuntimePageView', async () => {
 vi.mock('@shenbi/editor-plugin-react-page/runtime', () => ({
   ReactPageRuntimeView: (props: {
     source: string;
+    params?: Record<string, unknown> | undefined;
     modules?: Record<string, string> | undefined;
     entryFileName?: string | undefined;
     pageId?: string | undefined;
@@ -154,6 +155,7 @@ vi.mock('@shenbi/editor-plugin-react-page/runtime', () => ({
       data-entry-file-name={props.entryFileName ?? ''}
       data-has-fetcher={props.fetcher ? 'true' : 'false'}
       data-modules={JSON.stringify(props.modules ?? {})}
+      data-params={JSON.stringify(props.params ?? {})}
       data-page-id={props.pageId ?? ''}
       data-testid="react-page-runtime"
     >
@@ -541,7 +543,11 @@ describe('applications App', () => {
   });
 
   it('loads and renders a published react-page definition through the TSX runtime view', async () => {
-    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/react-page-1');
+    window.history.replaceState(
+      null,
+      '',
+      '/applications/#/app/app-from-page/page/react-page-1?recordId=selected-record&enabled=false&filter=%7B%22ids%22%3A%5B0%2C2%5D%7D',
+    );
     mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
       pageId: 'react-page-1',
       pageName: '代码大屏',
@@ -551,6 +557,14 @@ describe('applications App', () => {
       schema: {
         id: 'react-page-1',
         name: '代码大屏',
+        params: { recordId: 'default-record', mode: 'detail' },
+        paramsSchema: {
+          enabled: { kind: 'boolean' },
+          filter: {
+            kind: 'object',
+            properties: { ids: { kind: 'array', items: { kind: 'number' } } },
+          },
+        },
         body: [],
         config: {
           type: 'react-page',
@@ -570,6 +584,12 @@ describe('applications App', () => {
 
     const runtime = await screen.findByTestId('react-page-runtime');
     expect(runtime).toHaveTextContent('代码运行');
+    expect(JSON.parse(runtime.getAttribute('data-params')!)).toMatchObject({
+      recordId: 'selected-record',
+      mode: 'detail',
+      enabled: false,
+      filter: { ids: [0, 2] },
+    });
     expect(runtime).toHaveAttribute('data-page-id', 'react-page-1');
     expect(runtime).toHaveAttribute('data-app-id', 'app-from-page');
     expect(runtime).toHaveAttribute('data-has-fetcher', 'true');
@@ -1439,7 +1459,11 @@ describe('applications App', () => {
   });
 
   it('adds a forward slide transition for mobile route page pushes', async () => {
-    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
+    window.history.replaceState(
+      null,
+      '',
+      '/applications/#/app/app-from-page/page/page-1?filter=%7B%22ids%22%3A%5B0%5D%7D',
+    );
     mocks.loadLocodeRuntimePageDetail.mockImplementation(async (pageId: string) => ({
       pageId,
       pageName: pageId === 'page-2' ? '第二个移动页面' : '移动列表页',
@@ -1449,6 +1473,12 @@ describe('applications App', () => {
       schema: {
         id: pageId,
         name: pageId === 'page-2' ? '第二个移动页面' : '移动列表页',
+        paramsSchema: {
+          filter: {
+            kind: 'object',
+            properties: { ids: { kind: 'array', items: { kind: 'number' } } },
+          },
+        },
         surface: 'mobile',
         body: [],
       },
@@ -1465,6 +1495,9 @@ describe('applications App', () => {
 
     await screen.findByTestId('runtime-page');
     expect(getActiveRuntimePage()).toHaveTextContent('移动列表页');
+    expect(JSON.parse(getActiveRuntimePage().getAttribute('data-params')!)).toEqual({
+      filter: { ids: [0] },
+    });
     expect(getActiveRuntimeMain()).not.toHaveAttribute('data-runtime-mobile-transition');
 
     fireEvent.click(await screen.findByText('第二页'));

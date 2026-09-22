@@ -9,6 +9,27 @@ import org.junit.jupiter.api.Test;
 
 class McpToolBuilderTest {
     @Test
+    void asyncModeComesFromNativeDefinitionInBothCatalogAndDetails() {
+        JSONObject row = JSONObject.of("optApiId", "async-api", "taskType", "P", "asyncRun", true,
+            "extProps", JSONObject.of("asyncRun", false, "x-agent", JSONObject.of("execution", JSONObject.of("effect", "write"))));
+        Assertions.assertTrue(McpToolBuilder.buildSummary(row).getJSONObject("_meta").getBooleanValue("asyncRun"));
+        Assertions.assertTrue(McpToolBuilder.buildFull(row).getJSONObject("_meta").getBooleanValue("asyncRun"));
+        for (Object value : new Object[]{true, "T", "true", 1}) {
+            row.put("asyncRun", value);
+            Assertions.assertTrue(McpToolBuilder.buildFull(row).getJSONObject("_meta").getBooleanValue("asyncRun"), String.valueOf(value));
+        }
+        for (Object value : new Object[]{false, "F", "false", 0, null}) {
+            row.put("asyncRun", value);
+            Assertions.assertFalse(McpToolBuilder.buildSummary(row).getJSONObject("_meta").getBooleanValue("asyncRun"), String.valueOf(value));
+        }
+        row.put("asyncRun", false);
+        row.getJSONObject("extProps").put("asyncRun", true);
+        Assertions.assertFalse(McpToolBuilder.buildFull(row).getJSONObject("_meta").getBooleanValue("asyncRun"));
+        row.remove("asyncRun");
+        Assertions.assertFalse(McpToolBuilder.buildSummary(row).getJSONObject("_meta").getBooleanValue("asyncRun"));
+    }
+
+    @Test
     void summaryIdentifiesTheAuthorizedResourceWithoutExposingFullContract() {
         JSONObject row = JSONObject.of("optApiId", "api-full-stable-id", "applicationId", "app",
             "topUnit", "tenant", "moduleId", "module", "taskType", "P", "definitionDigest", "digest",

@@ -8,6 +8,7 @@ export interface LocodeGatewayDocument {
   nodes: unknown[];
   edges: unknown[];
   params?: unknown;
+  extProps?: Record<string, unknown>;
   viewport?: unknown;
   meta?: Record<string, unknown>;
   [key: string]: unknown;
@@ -61,6 +62,7 @@ export function backendDraftToGatewayDocument(
       id: firstString(raw, ['optApiId']) ?? firstString(storedDocument, ['id']) ?? fallback.id,
       name: firstString(raw, ['optName']) ?? firstString(storedDocument, ['name']) ?? fallback.name,
       type: 'api-gateway',
+      ...(isRecord(extProps) ? { extProps: structuredClone(extProps) } : {}),
       meta: {
         ...(isRecord(storedDocument.meta) ? storedDocument.meta : {}),
         ...transactionMeta,
@@ -88,6 +90,7 @@ export function backendDraftToGatewayDocument(
     id: firstString(fullDocument, ['id']) ?? fallback.id,
     name: firstString(fullDocument, ['name']) ?? firstString(raw, ['optName']) ?? fallback.name,
     type: 'api-gateway',
+    ...(isRecord(extProps) ? { extProps: structuredClone(extProps) } : {}),
     nodes: normalizeArray(fullDocument.nodes) ?? normalizeArray(flowRecord.nodes) ?? [],
     edges: normalizeArray(fullDocument.edges) ?? normalizeArray(flowRecord.edges) ?? [],
     ...(fullDocument.params !== undefined || flowRecord.params !== undefined
@@ -180,12 +183,17 @@ export function buildGatewayExtProps(
   ) {
     throw new Error('transactionErrorPolicy must be rollbackOnError or commitPartial.');
   }
+  // JSON columns are replaced as a whole. Carry the full published contract through
+  // the same read/edit/save path used by the visual Gateway editor.
+  const extensions = { ...(extProps ?? {}), ...(document.extProps ?? {}) };
   return {
-    ...(extProps ?? {}),
+    ...extensions,
     ...(transactionErrorPolicy !== undefined ? { transactionErrorPolicy } : {}),
     type: document.type,
     name: document.name,
-    ...(document.params !== undefined ? { params: document.params } : {}),
+    ...(!Array.isArray(extensions.params) && document.params !== undefined
+      ? { params: document.params }
+      : {}),
   };
 }
 
