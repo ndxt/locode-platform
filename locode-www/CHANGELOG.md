@@ -1,5 +1,61 @@
 # CHANGELOG
 
+## cloud-v0.1.50 - 2026-09-22
+
+- Version: 0.1.50
+- Previous tag: cloud-v0.1.49
+- Source commit: a45cf672231a57d406aee415dfadba12fa84b6be
+
+### Notes
+
+- 应用设置新增即时通讯开关，默认关闭并保留已有配置。
+- 应用运行端支持桌面聊天浮窗、移动端全屏、租户通讯录、群聊、附件与站内消息提醒。
+- 共享账号会话与未读状态，完善重复消息去重、可见性已读、重连校准、账号切换清理以及 AI 入口避让。
+
+### Changes
+
+- a45cf6722 docs(数据库): 记录表数据发布与大库代理修复验收
+- 21de8f360 feat(即时通讯): 支持应用内聊天与消息提醒
+- 48c3a31cf chore(发布): 合并数据库缓存修复与 cloud-v0.1.49 记录
+- 873999d65 fix(数据库): 保留隐藏上下文的本地文件身份
+- e649efef7 chore(发布): 合并数据库上下文修复与 cloud-v0.1.48 记录
+- 315151745 fix(数据库): 按正文识别中文名称资源上下文
+- 055a4bdc1 chore(发布): 合并数据库状态修复与 cloud-v0.1.47 记录
+- 0c77dc230 test(数据库): 验证共享文件扫描快照持久化边界
+- 214512340 fix(数据库): 支持共享目录设计文件解析资源绑定
+- 9d9868935 fix(数据库): 避免未登记物理表误显示为已同步
+- 62b1fd858 chore(发布): 合并数据库数据编辑与 cloud-v0.1.45 记录
+- 1496c38b8 feat(数据库): 修复表数据入口并支持类型化数据编辑
+- f9d4af173 docs(验收): 记录空副本提示清理上线结果
+- 8fa534de3 chore(发布): 合并空副本提示修复与 cloud-v0.1.44 记录
+- f47af30f3 fix(同步): 安全清理无正文的历史本地副本提示
+- baf2c9c4f docs(验收): 记录后台文件找回发布与生产补回结果
+- 06f500c11 chore(发布): 合并文件找回验收修正与 cloud-v0.1.43 记录
+- 6c67c42d2 fix(文件): 兼容找回接口省略根目录字段并同步提示语言
+- f29eb0e4d fix(工作区): 优先提示已删除对象的回收站状态
+- 97e605a79 chore(发布): 合并文件找回功能与 cloud-v0.1.42 发布记录
+- eb1a997ac chore(合并): 同步远端更新并保留文件找回功能
+- ea46e9896 feat(文件): 增加后台文件找回面板并保护本地副本
+- 391031a7d feat(工作区): 支持后台文件安全核对与目录补登记
+- 2683279d6 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 7035c4175 fix(workspace): manifest 孤儿节点容错修复，不再阻断 commit
+- ad59ec543 fix(agent): 完善业务补参与流式回复体验
+- 1bd6fa96d docs(mcp): 记录 2.0 云端上线与浏览器验收结果
+- 47d7c5fbb merge: 合并 MCP 2.0 云端正式发布记录
+- 823f49e8f docs(mcp): 标记 2.0 正式发布并保留早期候选记录
+- 5e5222ebf merge: 合并业务助手更新并保留 MCP 2.0 发布记录
+- 88716fa72 Merge remote-tracking branch 'origin/master'
+- a8aff2c29 merge: 合并P2业务助手开发与验收
+- 4ef322ad7 docs(mcp): 记录 2.0.0 候选本地验收结果与发布步骤
+- 5722db067 docs(assistant): 暂缓运行期本体接入并明确后续评估条件
+- d506b4f7d feat(assistant): 完成P2办理验收与IM应用切换
+- 0ebd33c09 feat(assistant): 完成P2历史复用与复杂参数页面降级验收
+- 268662908 feat(assistant): 完成P2批量办理与异步受理阶段验收
+- 0dddee3aa fix(assistant): 补齐生成诊断和 P2 双引擎及真实写入验收
+- 28c7bd2a9 feat(assistant): 完善 P2 页面参数、对象选择与真实链路验收
+- a50640778 docs: 明确菜单导航与页面打开独立能力并记录P2基础验证
+- a2e8e2de7 docs: 重订业务助手双入口设计与P2研发计划
+
 ## cloud-v0.1.49 - 2026-09-22
 
 - Version: 0.1.49
