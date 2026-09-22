@@ -641,7 +641,7 @@ public class MigrationManager {
                 if (checkpoint(runId)) { return; }
                 int step = stageNumber(items.get(offset)); int end = offset;
                 while (end < items.size() && end < offset + 200 && stageNumber(items.get(end)) == step) { end++; }
-                List<JSONObject> chunk = new ArrayList<>(items.subList(offset, end).stream().filter(i -> store.read(MigrationStoreDao.Kind.RUN_ITEM, MigrationFingerprint.of(List.of(runId, i.getString("id")))) == null).toList());
+                List<JSONObject> chunk = new ArrayList<>(items.subList(offset, end).stream().filter(i -> store.read(MigrationStoreDao.Kind.RUN_ITEM, MigrationFingerprint.of(List.of(runId, i.getString("id"))), runId) == null).toList());
                 if (chunk.isEmpty()) { offset = end; continue; }
                 transaction(() -> { updateProgress(runId, items.size(), step); store.stageJob(runId, step, "RUNNING", JSONObject.of("owner", owner, "heartbeatAt", System.currentTimeMillis())); return null; });
                 var definition = source.definition();
@@ -748,7 +748,7 @@ public class MigrationManager {
         }
         for (JSONObject row : rows) {
             if (!selected.contains(row.getString("id")) || !executable(row, request.getBooleanValue("includeInactive"))
-                    || store.read(MigrationStoreDao.Kind.RUN_ITEM, MigrationFingerprint.of(List.of(run.getString("id"), row.getString("id")))) != null) { continue; }
+                    || store.read(MigrationStoreDao.Kind.RUN_ITEM, MigrationFingerprint.of(List.of(run.getString("id"), row.getString("id"))), run.getString("id")) != null) { continue; }
             JSONObject old = row.getJSONObject("data"); MigrationObjectType type = MigrationObjectType.valueOf(old.getString("objectType"));
             String key = MigrationProjection.mappingKey(type, old.getString("sourceKey")); JSONObject current = projected.get(key);
             if (current == null) { throw MigrationPolicy.error("resume_changed"); }
@@ -821,7 +821,7 @@ public class MigrationManager {
             }
             transaction(() -> {
                 JSONObject item = items.get(0); String resultId = MigrationFingerprint.of(List.of(runId, item.getString("id")));
-                if (store.read(MigrationStoreDao.Kind.RUN_ITEM, resultId) == null) {
+                if (store.read(MigrationStoreDao.Kind.RUN_ITEM, resultId, runId) == null) {
                     store.insert(MigrationStoreDao.Kind.RUN_ITEM, resultId, runId, resultId, "FAILED", JSONObject.of("itemId", item.getString("id"), "objectType", item.getJSONObject("data").getString("objectType"), "sourceKey", item.getJSONObject("data").get("sourceKey"), "action", "FAILED", "label", item.getJSONObject("data").get("label"), "catalogKey", item.getJSONObject("data").get("catalogKey"), "category", item.getJSONObject("data").get("category"), "entityKind", item.getJSONObject("data").get("entityKind"), "unitKey", item.getJSONObject("data").get("unitKey"), "userKey", item.getJSONObject("data").get("userKey"), "roleKey", item.getJSONObject("data").get("roleKey"), "before", item.getJSONObject("data").get("target"), "beforeDisplay", item.getJSONObject("data").get("targetDisplay"), "errorCode", failure instanceof org.springframework.dao.DuplicateKeyException ? "PRIMARY_KEY_EQUIVALENT" : failure instanceof com.centit.support.common.ObjectException ? "ITEM_RECOMPARE_REQUIRED" : "NATIVE_WRITE_FAILED", "failureType", failure.getClass().getSimpleName(), "failureReason", failure instanceof com.centit.support.common.ObjectException ? failure.getMessage() : "NATIVE_WRITE_FAILED"));
                 }
                 updateProgress(runId, total, step); return null;
@@ -845,7 +845,7 @@ public class MigrationManager {
         authorize(MigrationPolicy.TENANT, MigrationPolicy.APPLICATION, actor);
         JSONObject configuration = store.lockConfiguration();
         if (!runId.equals(configuration.getJSONObject("data").getString("activeRun"))) { throw MigrationPolicy.error("stale"); }
-        if (store.read(MigrationStoreDao.Kind.RUN_ITEM, resultId) != null) { return; }
+        if (store.read(MigrationStoreDao.Kind.RUN_ITEM, resultId, runId) != null) { return; }
         // Transaction rollback cannot undo mutations to Java objects retained by the split/retry loop.
         JSONObject old = snapshotCopy(item.getJSONObject("data"));
         MigrationObjectType type = MigrationObjectType.valueOf(old.getString("objectType"));

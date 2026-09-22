@@ -75,4 +75,27 @@ class MigrationStoreTest {
         Assertions.assertEquals(1, recreated.read(MigrationStoreDao.Kind.MAPPING, "old").getJSONObject("data").getIntValue("value"));
     }
 
+    @Test void batchReadsAndWritesDoNotLoadUnrelatedHistoricalPartitions() throws Exception {
+        for (int i = 0; i < 12; i++) {
+            final String batch = "batch-" + i;
+            tx.executeWithoutResult(status -> store.insert(MigrationStoreDao.Kind.COMPARISON_ITEM, batch + "-item", batch, batch + "-item", "NEW", JSONObject.of("value", batch)));
+        }
+        org.mockito.Mockito.clearInvocations(fixture.files());
+        Assertions.assertEquals(1, store.list(MigrationStoreDao.Kind.COMPARISON_ITEM, "batch-11").size());
+        org.mockito.Mockito.verify(fixture.files(), org.mockito.Mockito.times(2)).loadFileStream(org.mockito.Mockito.any()); // head + requested batch
+        org.mockito.Mockito.clearInvocations(fixture.files());
+        Assertions.assertNull(store.read(MigrationStoreDao.Kind.COMPARISON_ITEM, "absent", "batch-11"));
+        org.mockito.Mockito.verify(fixture.files(), org.mockito.Mockito.times(2)).loadFileStream(org.mockito.Mockito.any());
+        org.mockito.Mockito.clearInvocations(fixture.files());
+        tx.executeWithoutResult(status -> store.insert(MigrationStoreDao.Kind.COMPARISON_ITEM, "new-item", "new-batch", "new-item", "NEW", new JSONObject()));
+        org.mockito.Mockito.verify(fixture.files(), org.mockito.Mockito.times(1)).loadFileStream(org.mockito.Mockito.any()); // only head, never old batches
+        org.mockito.Mockito.clearInvocations(fixture.files());
+        tx.executeWithoutResult(status -> {
+            JSONObject item = store.read(MigrationStoreDao.Kind.COMPARISON_ITEM, "batch-11-item", "batch-11");
+            store.update(MigrationStoreDao.Kind.COMPARISON_ITEM, item, "EQUAL", item.getJSONObject("data"));
+        });
+        org.mockito.Mockito.verify(fixture.files(), org.mockito.Mockito.times(2)).loadFileStream(org.mockito.Mockito.any());
+        Assertions.assertEquals(13, store.list(MigrationStoreDao.Kind.COMPARISON_ITEM, null).size(), "explicit history queries remain available");
+    }
+
 }

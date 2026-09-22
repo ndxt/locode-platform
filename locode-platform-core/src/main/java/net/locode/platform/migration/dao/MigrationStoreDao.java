@@ -77,14 +77,20 @@ public class MigrationStoreDao {
                 || kind == Kind.MAPPING && (name.contains(":ROLE") || name.contains(":USER_ROLE")) && !name.startsWith(kind + ":" + MigrationPolicy.APPLICATION + ":"));
         return names;
     }
+    private static boolean batchItem(Kind kind) { return kind == Kind.COMPARISON_ITEM || kind == Kind.RUN_ITEM; }
+    public JSONObject read(Kind kind, String id, String parent) {
+        if (!batchItem(kind) || parent == null) { return read(kind, id); }
+        return copy(session(false).partition(partition(kind, parent, null)).getJSONObject(id));
+    }
     public JSONObject read(Kind kind, String id) {
         Session s = session(false);
-        for (String name : names(s, kind)) { JSONObject value = s.partition(name).getJSONObject(id); if (value != null) { return copy(value); } }
+        List<String> partitions = new ArrayList<>(names(s, kind)); Collections.reverse(partitions);
+        for (String name : partitions) { JSONObject value = s.partition(name).getJSONObject(id); if (value != null) { return copy(value); } }
         return null;
     }
     public List<JSONObject> list(Kind kind, String parent) {
         Session s = session(false); List<JSONObject> rows = new ArrayList<>();
-        for (String name : names(s, kind)) {
+        for (String name : batchItem(kind) && parent != null ? Set.of(partition(kind, parent, null)) : names(s, kind)) {
             for (Object object : s.partition(name).values()) {
                 JSONObject row = (JSONObject) object;
                 if (parent == null || parent.equals(row.getString("parentId"))) { rows.add(copy(row)); }
@@ -95,12 +101,13 @@ public class MigrationStoreDao {
     }
     public void insert(Kind kind, String id, String parent, String key, String state, JSONObject data) {
         Session s = session(true); String name = partition(kind, parent, data); JSONObject p = s.partition(name);
-        if (read(kind, id) != null || p.values().stream().map(r -> (JSONObject) r).anyMatch(r -> Objects.equals(key, r.getString("recordKey")))) { throw MigrationPolicy.error("stale"); }
+        // Batch item identities are namespaced by comparison/run; do not read unrelated history.
+        if ((batchItem(kind) ? p.containsKey(id) : read(kind, id) != null) || p.values().stream().map(r -> (JSONObject) r).anyMatch(r -> Objects.equals(key, r.getString("recordKey")))) { throw MigrationPolicy.error("stale"); }
         JSONObject row = JSONObject.of("id", id, "version", 1L, "state", state, "data", copy(data), "parentId", parent, "recordKey", key, "createdAt", System.currentTimeMillis());
         p.put(id, row); s.dirty.add(name); mirrorJob(kind, row, true);
     }
     public void update(Kind kind, JSONObject envelope, String state, JSONObject data) {
-        Session s = session(true); JSONObject current = read(kind, envelope.getString("id"));
+        Session s = session(true); JSONObject current = read(kind, envelope.getString("id"), envelope.getString("parentId"));
         if (current == null || current.getLongValue("version") != envelope.getLongValue("version")) { throw MigrationPolicy.error("stale"); }
         String name = partition(kind, current.getString("parentId"), current.getJSONObject("data"));
         current.put("version", current.getLongValue("version") + 1); current.put("state", state); current.put("data", copy(data));
@@ -124,7 +131,7 @@ public class MigrationStoreDao {
     }
     public void importRecord(Kind kind, JSONObject record) {
         Session s = session(true);
-        if (read(kind, record.getString("id")) != null) { throw MigrationPolicy.error("stale"); }
+        if (read(kind, record.getString("id"), record.getString("parentId")) != null) { throw MigrationPolicy.error("stale"); }
         String name = partition(kind, record.getString("parentId"), record.getJSONObject("data"));
         s.partition(name).put(record.getString("id"), copy(record)); s.dirty.add(name); mirrorJob(kind, record, true);
     }
