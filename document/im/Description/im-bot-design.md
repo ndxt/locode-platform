@@ -1,5 +1,7 @@
 # IM 智能助手接入设计
 
+> 2026-09-22 状态更新：旧 `apps/im`（5180）已废弃，其智能助手接入代码和专用验收脚本已删除。本文的 IM 助手入口方案仅供历史参考，不代表 applications 中的新 IM 已接入业务助手；后续若需接入须另行确认。应用内 AgentBubble 和后台会话存储继续保留。
+
 > 2026-09-21 修订。应用业务助手的长期规则统一见[总体设计](./application-business-assistant.md)及[交互与执行设计](./application-business-assistant-interactions.md)。本文只规定 IM 宿主的差异；旧 v3 浏览器 Agent 循环及独立工具目录方案已废止，历史从 Git 查询。
 
 ## 1. 定位与现状

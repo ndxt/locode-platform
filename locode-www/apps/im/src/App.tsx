@@ -2,14 +2,10 @@ import { useEffect, useState } from 'react';
 import { useImStore } from './store/imStore';
 import MobileApp from './mobile/MobileApp';
 import PcApp from './pc/PcApp';
-import { Button } from 'antd';
-import PrivateAssistant from './assistant/PrivateAssistant';
-import { imAssistantConfig } from './assistant/assistant-config';
 
 export default function App() {
   const { setAuth, authToken } = useImStore();
   const [isMobile, setIsMobile] = useState(false);
-  const [assistantOpen, setAssistantOpen] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -75,16 +71,8 @@ export default function App() {
   }, [setAuth]);
 
   return (
-    <div className="h-full flex flex-col">
-      <div className="p-2 border-b border-gray-200 flex gap-2">
-        <Button onClick={() => setAssistantOpen(false)}>消息</Button>
-        {imAssistantConfig.enabled && (
-          <Button onClick={() => setAssistantOpen(true)}>个人业务助手</Button>
-        )}
-      </div>
-      <div className="flex-1 min-h-0" key={authToken}>
-        {assistantOpen ? <PrivateAssistant /> : isMobile ? <MobileApp /> : <PcApp />}
-      </div>
+    <div className="h-full" key={authToken}>
+      {isMobile ? <MobileApp /> : <PcApp />}
     </div>
   );
 }

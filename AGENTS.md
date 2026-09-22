@@ -69,6 +69,10 @@ Frontend note: the actively maintained frontend work is in the `locode-www` pnpm
 (`apps/*`, `packages/*`, `packages/editor-plugins/*`). The legacy Vue packages
 (`packages/base/`, `packages/base_vue/`) and the old `apps/admin` have been removed.
 
+The standalone `locode-www/apps/im` app (port 5180) is deprecated. Do not start it
+as part of the project's services. Its business-assistant integration has been removed;
+the supported IM lives in `apps/applications` and the shared `packages/im` package.
+
 ## Project Layout
 
 ```
