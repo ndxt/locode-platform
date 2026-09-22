@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## cloud-v0.1.42 - 2026-09-22
+
+- Version: 0.1.42
+- Previous tag: cloud-v0.1.41
+- Source commit: 4f9992690a46969349348dda20187d26e7f3f505
+
+### Notes
+
+- 新增找回后台文件：预览核对页面、接口、流程及文档，安全补齐共享目录；补回后完整刷新目录，保留未保存内容、冲突和待同步副本。后端增量接口配套发布，不自动发布业务文件、不恢复回收站记录。
+
+### Changes
+
+- 4f9992690 feat(文件): 增加后台文件找回面板并保护本地副本
+- 504853c05 feat(工作区): 支持后台文件安全核对与目录补登记
+
 ## cloud-v0.1.41 - 2026-09-22
 
 - Version: 0.1.41
@@ -31,7 +46,6 @@
 - e86acae75 fix(applications): reduce runtime header height to 40px
 - b05625d8b fix(applications): compact header and scroll sidebar menus independently
 - 7fe9bbf04 feat(files): add page API and flow dependency queries
-
 
 ## cloud-v0.1.40 - 2026-09-21
 
@@ -84,7 +98,6 @@
 - 203b8f8b0 fix(ui): adapt workflow colors and enable admin theme switching
 - c9c04f7bf feat(login): 应用登录页按租户获取企业登录目录
 
-
 ## cloud-v0.1.38 - 2026-09-18
 
 - Version: 0.1.38
@@ -102,7 +115,6 @@
 - ba11bf04e fix(agent-pi): 修复超大工具参数 malformed 后恢复必然失败的问题
 - d9f681e2b feat(files): 为接口文件添加紧凑类型角标
 
-
 ## cloud-v0.1.37 - 2026-09-18
 
 - Version: 0.1.37
@@ -119,7 +131,6 @@
 - e9e2d633f feat(stat): 新增 IDE 项目统计页面（插件形式）
 - 9f076d807 fix(dde): 修复 API 调用统计 ES 链路三层故障
 - b35a8d996 fix(preview): 过滤 dev 代理噪音日志并将 web-api 未就绪统一回 503
-
 
 ## cloud-v0.1.36 - 2026-09-18
 
@@ -171,7 +182,6 @@
 - 1fd0f3bf7 feat(files): 文件树右键菜单新增「定位引用」
 - 88908913f feat(editor-ui): 头部新增搜索文件功能（Ctrl+Shift+F / Ctrl+P）
 
-
 ## cloud-v0.1.33 - 2026-09-17
 
 - Version: 0.1.33
@@ -189,7 +199,6 @@
 - bc43a2ffd merge: 同步远端 Agent 设计文档与云端发布记录
 - 98fd625b3 merge(opt-agent): 合入 P0 准备交接与动态能力设计
 - d14aa81ba docs(opt-agent): 收敛动态能力设计并完成 P0 准备交接
-
 
 ## cloud-v0.1.32 - 2026-09-17
 
