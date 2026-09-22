@@ -112,6 +112,8 @@ export const filesLocaleResources = {
       unconfirmedCount: '待确认 {{count}}',
       skipped: '未执行',
       localCopy: '查看本地副本',
+      emptyLocalCopy: '本地旧副本已无正文。清理会核对后台文件并移除提示，不修改正文。',
+      clearEmptyLocalCopy: '清理空副本提示',
       localCopyTitle: '本地冲突副本（只读）',
       closeLocalCopy: '关闭本地副本',
       localCopyHint: '此副本已保留。请先查看或下载，再与共享文件核对；不会自动覆盖任何版本。',
@@ -255,6 +257,9 @@ export const filesLocaleResources = {
       unconfirmedCount: '{{count}} unconfirmed',
       skipped: 'Not executed',
       localCopy: 'View local copy',
+      emptyLocalCopy:
+        'This old local copy has no content. Cleanup verifies the backend file and clears this notice without changing content.',
+      clearEmptyLocalCopy: 'Clear empty-copy notice',
       localCopyTitle: 'Local conflicting copy (read-only)',
       closeLocalCopy: 'Close local copy',
       localCopyHint:

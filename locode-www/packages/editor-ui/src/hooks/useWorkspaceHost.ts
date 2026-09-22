@@ -2018,6 +2018,23 @@ export function useWorkspaceHost({
     async (conflictId: string, resolution: 'keep-local' | 'accept-remote'): Promise<void> => {
       if (!vfs.resolveConflict) throw new Error('VFS conflict resolution is not supported');
       try {
+        if (conflictId.startsWith('metadata-alias:')) {
+          const scope = recoveryScopeRef.current;
+          if (scope.projectId !== activeProjectId || scope.vfs !== vfs) {
+            throw new Error('工作区已切换，请刷新同步状态。');
+          }
+          if (!vfs.getSyncDetails) throw new Error('无法核对本地副本，请刷新同步状态。');
+          const details = await vfs.getSyncDetails(activeProjectId);
+          if (recoveryScopeRef.current !== scope) throw new Error('工作区已切换，请刷新同步状态。');
+          const conflict = details.conflicts.find((item) => item.id === conflictId);
+          if (!conflict || resolution !== 'accept-remote' || !conflict.localContentMissing) {
+            throw new Error('本地副本状态已变化，请刷新同步状态后查看，不能清理提示。');
+          }
+          if (tabManager.getTab(conflict.fileId) || dirtyFileIds.has(conflict.fileId)) {
+            throw new Error('该旧副本仍在编辑器中打开，请先关闭对应标签页，再清理空副本提示。');
+          }
+          // Empty-alias cleanup archives metadata only. Never save or close an editing session.
+        }
         await vfs.resolveConflict(activeProjectId, conflictId, resolution);
         refreshFsTree();
         await handleRefreshWorkspaceSync();
@@ -2026,7 +2043,7 @@ export function useWorkspaceHost({
         throw error;
       }
     },
-    [activeProjectId, handleRefreshWorkspaceSync, refreshFsTree, vfs],
+    [activeProjectId, dirtyFileIds, handleRefreshWorkspaceSync, refreshFsTree, tabManager, vfs],
   );
 
   // tabSnapshot is read via ref so handleImportJSONFile doesn't cascade

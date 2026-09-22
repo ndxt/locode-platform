@@ -1,5 +1,6 @@
 import {
   IndexedDBFileSystemAdapter,
+  workspaceArchivedAliasKey,
   type FileType,
   type RemoteFileRecoveryRequest,
 } from '@shenbi/editor-core';
@@ -149,6 +150,63 @@ function command(items: WorkspaceReconciliationItem[]): RemoteFileRecoveryReques
     targets: items.map(({ identity, fingerprint }) => ({ identity, fingerprint })),
     idempotencyKey: crypto.randomUUID(),
   };
+}
+
+async function emptyAliasFixture() {
+  const f = fixture();
+  await f.start();
+  await f.baseVfs.applyRemoteMetadataSnapshot(f.projectId, [
+    {
+      node: {
+        id: 'old-local',
+        name: '计划',
+        type: 'file',
+        fileType: 'md',
+        parentId: null,
+        path: '/计划.md',
+        createdAt: 1,
+        updatedAt: 1,
+      },
+      state: {
+        fileId: 'old-local',
+        fileType: 'md',
+        remoteId: 'remote',
+        status: 'clean',
+        localRevision: 0,
+        remoteNodeRevision: '1',
+        updatedAt: 1,
+      },
+    },
+  ]);
+  await saveLocodeDraftLink(
+    {
+      projectId: f.projectId,
+      fileId: 'old-local',
+      fileType: 'md',
+      remoteId: 'remote',
+      syncStatus: 'synced',
+      visibility: 'recovery',
+      orphanReason: 'manifest_external',
+    },
+    f.projectId,
+  );
+  const canonical: WorkspaceSyncManifestNode = {
+    id: 'canonical',
+    remoteId: 'remote',
+    type: 'file',
+    fileType: 'md',
+    name: '计划',
+    parentId: null,
+    createdAt: 1,
+    updatedAt: 1,
+    nodeRevision: '3',
+  };
+  f.setNodes([canonical]);
+  await f.adapter.requestRemotePull(f.projectId, { fresh: true, fullSnapshot: true });
+  const conflict = (await f.adapter.listConflicts(f.projectId))[0]!;
+  expect(conflict).toMatchObject({ fileId: 'old-local', localContentMissing: true });
+  f.request.mockClear();
+  return { ...f, canonical, conflict };
 }
 
 describe('workspace directory reconciliation', () => {
@@ -503,7 +561,7 @@ describe('workspace directory reconciliation', () => {
     expect(conflict.remoteFileId).toBe('canonical');
     await expect(
       f.adapter.resolveConflict(f.projectId, conflict.id, 'accept-remote'),
-    ).rejects.toThrow('不能直接覆盖');
+    ).rejects.toThrow();
     expect(await f.baseVfs.readFile(f.projectId, 'old-local')).toEqual(body);
     expect(f.request.mock.calls.some(([path]) => path.endsWith('/commit'))).toBe(false);
     await f.baseVfs.deleteFile(f.projectId, 'old-local');
@@ -513,6 +571,195 @@ describe('workspace directory reconciliation', () => {
     );
     expect(f.request).not.toHaveBeenCalled();
     f.adapter.dispose();
+  });
+
+  it('archives only an empty alias prompt, keeps the old-version guard and survives full refreshes', async () => {
+    const f = await emptyAliasFixture();
+    expect(f.conflict.reason).toContain('计划');
+    expect(f.conflict.reason).toContain('没有正文');
+    await f.adapter.resolveConflict(f.projectId, f.conflict.id, 'accept-remote');
+    await f.adapter.resolveConflict(f.projectId, f.conflict.id, 'accept-remote');
+    expect(
+      await f.baseVfs.getWorkspaceMeta(f.projectId, workspaceArchivedAliasKey('old-local')),
+    ).toMatchObject({ conflictId: f.conflict.id, remoteFileId: 'canonical' });
+    expect(await f.baseVfs.getNode(f.projectId, 'old-local')).toBeDefined();
+    expect(await f.baseVfs.listWorkspaceConflicts(f.projectId)).toHaveLength(1);
+    expect(await f.baseVfs.listOutboxRecords(f.projectId)).toEqual([]);
+    for (let count = 0; count < 2; count += 1) {
+      await f.adapter.requestRemotePull(f.projectId, { fresh: true, fullSnapshot: true });
+      expect((await f.adapter.getSyncDetails(f.projectId)).conflicts).toEqual([]);
+      expect((await f.adapter.getSyncSummary(f.projectId)).conflicts).toBe(0);
+      expect((await f.adapter.listTree(f.projectId)).map((node) => node.id)).toEqual(['canonical']);
+    }
+    expect(
+      f.request.mock.calls.every(
+        ([path, options]) => path.endsWith('/snapshot') && options?.method !== 'POST',
+      ),
+    ).toBe(true);
+  });
+
+  it.each(['body', 'pending', 'other-conflict', 'conflict-local'] as const)(
+    'refuses alias archival with %s without removing local data',
+    async (scenario) => {
+      const f = await emptyAliasFixture();
+      if (scenario === 'body') await f.baseVfs.writeFile(f.projectId, 'old-local', '本地修改');
+      if (scenario === 'pending')
+        await f.baseVfs.putOutboxRecord(f.projectId, {
+          id: 'pending',
+          projectId: f.projectId,
+          transactionId: 'tx',
+          aggregateIds: ['old-local'],
+          state: 'pending',
+          payload: { unchanged: true },
+          localRevisions: { 'old-local': 1 },
+          attempts: 0,
+          nextAttemptAt: 0,
+          createdAt: 1,
+          updatedAt: 1,
+        });
+      if (scenario === 'other-conflict')
+        await f.baseVfs.putWorkspaceConflict(f.projectId, {
+          id: 'other-conflict',
+          projectId: f.projectId,
+          fileId: 'old-local',
+          operationId: 'other',
+          reason: '另一个尚待处理的冲突',
+          createdAt: 1,
+        });
+      if (scenario === 'conflict-local')
+        await f.baseVfs.putWorkspaceConflict(f.projectId, {
+          ...f.conflict,
+          local: { content: '冲突记录中的唯一副本' },
+        });
+      await expect(
+        f.adapter.resolveConflict(f.projectId, f.conflict.id, 'accept-remote'),
+      ).rejects.toThrow();
+      expect(
+        await f.baseVfs.getWorkspaceMeta(f.projectId, workspaceArchivedAliasKey('old-local')),
+      ).toBeUndefined();
+      expect(
+        (await f.adapter.listConflicts(f.projectId)).some((item) => item.id === f.conflict.id),
+      ).toBe(true);
+      if (scenario === 'body')
+        expect(await f.baseVfs.readFile(f.projectId, 'old-local')).toBe('本地修改');
+      if (scenario === 'pending')
+        expect(await f.baseVfs.listOutboxRecords(f.projectId)).toHaveLength(1);
+      if (scenario === 'conflict-local')
+        expect((await f.baseVfs.listWorkspaceConflicts(f.projectId))[0]?.local).toEqual({
+          content: '冲突记录中的唯一副本',
+        });
+    },
+  );
+
+  it.each(['missing', 'changed-identity', 'tombstone', 'duplicate-identity'] as const)(
+    'requires a valid current canonical identity before archival: %s',
+    async (scenario) => {
+      const f = await emptyAliasFixture();
+      if (scenario === 'missing') f.setNodes([]);
+      if (scenario === 'changed-identity') f.setNodes([{ ...f.canonical, remoteId: 'other' }]);
+      if (scenario === 'duplicate-identity')
+        f.setNodes([f.canonical, { ...f.canonical, id: 'other' }]);
+      if (scenario === 'tombstone')
+        f.setTombstones([{ ...f.canonical, deletedAt: new Date().toISOString() }]);
+      await expect(
+        f.adapter.resolveConflict(f.projectId, f.conflict.id, 'accept-remote'),
+      ).rejects.toThrow(/后台文件身份|duplicate remote id/);
+      expect(
+        await f.baseVfs.getWorkspaceMeta(f.projectId, workspaceArchivedAliasKey('old-local')),
+      ).toBeUndefined();
+    },
+  );
+
+  it('blocks archived IDs before reads fall back remotely or writes persist and keeps publication guarded', async () => {
+    const f = await emptyAliasFixture();
+    await f.adapter.resolveConflict(f.projectId, f.conflict.id, 'accept-remote');
+    f.request.mockClear();
+    for (const read of [
+      () => f.adapter.readFile(f.projectId, 'old-local'),
+      () => f.adapter.readFileVersioned(f.projectId, 'old-local'),
+      () => f.adapter.readRemoteFile(f.projectId, 'old-local'),
+      () => f.adapter.acceptRemoteFile(f.projectId, 'old-local'),
+    ])
+      await expect(read()).rejects.toThrow('本地文件内容已丢失');
+    for (const write of [
+      () => f.adapter.writeFile(f.projectId, 'old-local', '不能写入'),
+      () => f.adapter.writeFileAtomic(f.projectId, 'old-local', '不能写入'),
+      () => f.adapter.rename(f.projectId, 'old-local', '不应改名'),
+      () => f.adapter.move(f.projectId, 'old-local', null),
+      () => f.adapter.getResourcePublicationFileIds(f.projectId, 'old-local'),
+      () => f.adapter.validateResourcePublication(f.projectId, 'old-local'),
+    ])
+      await expect(write()).rejects.toThrow('旧文件标识已归档');
+    await expect(f.baseVfs.readFile(f.projectId, 'old-local')).rejects.toThrow();
+    expect(await f.baseVfs.listOutboxRecords(f.projectId)).toEqual([]);
+    expect(f.request).not.toHaveBeenCalled();
+  });
+
+  it('shows a late old-tab save again and retains the raw guard against automatic sending', async () => {
+    const f = await emptyAliasFixture();
+    await f.adapter.resolveConflict(f.projectId, f.conflict.id, 'accept-remote');
+    await f.baseVfs.writeFile(f.projectId, 'old-local', '旧标签页晚到修改');
+    const pending = {
+      id: 'late',
+      projectId: f.projectId,
+      transactionId: 'tx',
+      aggregateIds: ['old-local'],
+      state: 'pending' as const,
+      payload: { unchanged: true },
+      localRevisions: { 'old-local': 1 },
+      attempts: 0,
+      nextAttemptAt: 0,
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    await f.baseVfs.putOutboxRecord(f.projectId, pending);
+    f.request.mockClear();
+    await f.adapter.flushPendingChanges(f.projectId);
+    expect(await f.baseVfs.listOutboxRecords(f.projectId)).toEqual([pending]);
+    expect((await f.adapter.getSyncDetails(f.projectId)).conflicts).toHaveLength(1);
+    expect((await f.adapter.getSyncSummary(f.projectId)).conflicts).toBe(1);
+    expect(await f.adapter.readFile(f.projectId, 'old-local')).toBe('旧标签页晚到修改');
+    expect(f.request.mock.calls.some(([path]) => path.endsWith('/commit'))).toBe(false);
+  });
+
+  it('does not hide a late local copy stored only in the retained raw conflict', async () => {
+    const f = await emptyAliasFixture();
+    await f.adapter.resolveConflict(f.projectId, f.conflict.id, 'accept-remote');
+    await f.baseVfs.putWorkspaceConflict(f.projectId, {
+      ...f.conflict,
+      local: { content: '旧客户端写入的冲突副本' },
+    });
+    expect((await f.adapter.getSyncDetails(f.projectId)).conflicts).toHaveLength(1);
+    expect((await f.adapter.getSyncSummary(f.projectId)).conflicts).toBe(1);
+    await expect(
+      f.adapter.resolveConflict(f.projectId, f.conflict.id, 'accept-remote'),
+    ).rejects.toThrow('仍有正文');
+  });
+
+  it('rejects a save queued while alias archival is checking the server before local persistence', async () => {
+    const f = await emptyAliasFixture();
+    const originalRequest = f.request.getMockImplementation()!;
+    let releaseSnapshot!: () => void;
+    let snapshotRequested = false;
+    const gate = new Promise<void>((resolve) => {
+      releaseSnapshot = resolve;
+    });
+    f.request.mockImplementation(async (path, options) => {
+      if (path.endsWith('/snapshot')) {
+        snapshotRequested = true;
+        await gate;
+      }
+      return originalRequest(path, options);
+    });
+    const archive = f.adapter.resolveConflict(f.projectId, f.conflict.id, 'accept-remote');
+    await vi.waitFor(() => expect(snapshotRequested).toBe(true));
+    const save = f.adapter.writeFile(f.projectId, 'old-local', '尚未保存的编辑');
+    const rejection = expect(save).rejects.toThrow('旧文件标识已归档');
+    releaseSnapshot();
+    await archive;
+    await rejection;
+    await expect(f.baseVfs.readFile(f.projectId, 'old-local')).rejects.toThrow();
+    expect(await f.baseVfs.listOutboxRecords(f.projectId)).toEqual([]);
   });
 
   it.each(['other-recovery-reason', 'tombstone'])(

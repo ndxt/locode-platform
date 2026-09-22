@@ -140,5 +140,7 @@ Inspector 请求可携带 `minCanvasWidth`。`useInspectorSpacePolicy` 计算当
 `createWorkspaceFilesHostAdapter` 的 `extraFileNodeMeta` 与现有云图标等元信息组合，不替换同步提示。
 
 后台文件找回由 Files 面板负责交互，`useWorkspaceHost` 仅将 VFS 检查与 `fs.recoverRemoteFiles` 目录命令桥接为显式回调，并传递工作区标识。提交不保存打开标签、不清空正文同步队列；切换工作区后旧请求结果不能刷新当前目录。`metadata-alias:` 冲突的只读副本通过单独回调读取，先核对冲突存在和本地正文未丢失，不走 `tab.open`，不新增通用插件服务。
+
+清理空 `metadata-alias:` 提示复用冲突回调的 `accept-remote` 分支，仅归档提示，不接受或覆盖正文。宿主先重读同步详情，要求副本仍无正文且旧标签已关闭，没有未保存会话；不自动保存、关闭或丢弃任何会话。VFS 保留最终的事务核对、原始防护记录及迟到写入保护。
 Locode 页面发布在 `apps/locode-shell` 接入后端，在 `apps/preview` 编排与呈现；
 这些插槽不持有发布状态或增加通用插件服务。

@@ -756,6 +756,58 @@ describe('FileExplorer', () => {
     expect(onRead).toHaveBeenCalledExactlyOnceWith('metadata-alias:local');
   });
 
+  it('空alias副本提供清理提示操作，不使用覆盖正文确认并阻止重复点击', async () => {
+    let finish!: () => void;
+    const onResolve = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const confirmDelete = vi.fn(async () => true);
+    const refresh = vi.fn(async () => undefined);
+    renderExplorer({
+      recoveryWorkspaceId: 'app',
+      onSyncSharedFileTree: vi.fn(),
+      onRefreshWorkspaceSync: refresh,
+      onReadLocalConflictFile: vi.fn(),
+      onResolveWorkspaceConflict: onResolve,
+      confirmDelete,
+      workspaceSyncDetails: {
+        summary: { pending: 0, syncing: 0, failed: 0, conflicts: 1, online: true },
+        operations: [],
+        files: [],
+        conflicts: [
+          {
+            id: 'metadata-alias:old-empty',
+            projectId: 'app',
+            fileId: 'old-empty',
+            operationId: '',
+            reason: '旧目录记录 PLAN 没有本地正文',
+            createdAt: 1,
+            localContentMissing: true,
+          },
+        ],
+      } as never,
+    });
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    const cleanup = await screen.findByRole('button', { name: '清理空副本提示' });
+    expect(cleanup).toBeEnabled();
+    expect(
+      screen.getByText('本地旧副本已无正文。清理会核对后台文件并移除提示，不修改正文。'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '查看本地副本' })).not.toBeInTheDocument();
+    expect(screen.getByText('旧目录记录 PLAN 没有本地正文')).toBeInTheDocument();
+    fireEvent.click(cleanup);
+    fireEvent.click(cleanup);
+    expect(onResolve).toHaveBeenCalledExactlyOnceWith('metadata-alias:old-empty', 'accept-remote');
+    expect(cleanup).toBeDisabled();
+    expect(confirmDelete).not.toHaveBeenCalled();
+    await act(async () => finish());
+    await waitFor(() => expect(cleanup).toBeEnabled());
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
   it('disables manifest sync action while sync is running', async () => {
     let finishSync!: () => void;
     const onSyncSharedFileTree = vi.fn(
