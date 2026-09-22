@@ -4,6 +4,7 @@ import {
   type RemoteFileRecoveryRequest,
 } from '@shenbi/editor-core';
 import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
+import { i18n } from '@shenbi/i18n';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocodeApiError, type LocodeApiClient, type LocodeRequestOptions } from './client';
 import {
@@ -195,6 +196,62 @@ describe('workspace directory reconciliation', () => {
       `/app/workspace/${f.projectId}/reconciliation`,
     ]);
     f.adapter.dispose();
+  });
+
+  it('uses the current shared UI language for each inspection and recovery request', async () => {
+    const f = fixture();
+    await f.start();
+    const previousLanguage = i18n.language;
+    try {
+      for (const [index, language] of ['en-US', 'zh-CN'].entries()) {
+        await i18n.changeLanguage(language);
+        const item = candidate(index);
+        f.setCandidates([item]);
+        const preview = await f.adapter.inspectRemoteFileRecovery(f.projectId);
+        expect(f.request.mock.calls.at(-1)?.[1]?.headers).toMatchObject({
+          'Accept-Language': language,
+        });
+        const result = await f.adapter.recoverRemoteFiles(f.projectId, {
+          ...command([item]),
+          previewRevision: preview.revision,
+        });
+        expect(result.items[0]?.status).toBe('recovered');
+        expect(
+          f.request.mock.calls.filter(([, options]) => options?.method === 'POST').at(-1)?.[1]
+            ?.headers,
+        ).toMatchObject({ 'Accept-Language': language });
+      }
+    } finally {
+      await i18n.changeLanguage(previousLanguage);
+    }
+  });
+
+  it('normalizes omitted FastJSON root parentId fields before creating a recovery command', async () => {
+    const f = fixture();
+    await f.start();
+    const item = candidate(1, 'db');
+    f.setCandidates([item]);
+    const { parentId: _omittedRoot, ...wireItem } = item;
+    expect(_omittedRoot).toBeNull();
+    f.request.mockImplementationOnce(async () => ({
+      applicationId: f.projectId,
+      revision: '0',
+      directories: [],
+      items: [wireItem],
+    }));
+    const preview = await f.adapter.inspectRemoteFileRecovery(f.projectId);
+    expect(preview.parentId).toBeNull();
+    expect(preview.items[0]?.parentId).toBeNull();
+    const result = await f.adapter.recoverRemoteFiles(f.projectId, {
+      previewRevision: preview.revision,
+      parentId: preview.parentId,
+      targets: preview.items.map(({ identity, fingerprint }) => ({ identity, fingerprint })),
+      idempotencyKey: crypto.randomUUID(),
+    });
+    expect(result.items[0]?.status).toBe('recovered');
+    expect(
+      f.request.mock.calls.find(([, options]) => options?.method === 'POST')?.[1]?.body,
+    ).toMatchObject({ parentId: null });
   });
 
   it('recovers all supported types in sequential batches of 100 and then loads one full metadata snapshot', async () => {
