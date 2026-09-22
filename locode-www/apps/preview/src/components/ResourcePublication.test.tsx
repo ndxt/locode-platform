@@ -229,6 +229,18 @@ describe('page publication controls', () => {
     expect(screen.getByRole('checkbox', { name: '选择 已发布' })).not.toBeChecked();
     expect(screen.getByRole('checkbox', { name: '选择 未保存' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: '选择 查询失败' })).toBeDisabled();
+    expect(
+      screen
+        .getAllByRole('checkbox', { name: /^选择 / })
+        .map((checkbox) => checkbox.getAttribute('aria-label')),
+    ).toEqual(['选择 新页面', '选择 后台更新', '选择 未保存', '选择 已发布', '选择 查询失败']);
+    expect(pages.map((page) => page.resourceId)).toEqual([
+      '新页面',
+      '已发布',
+      '后台更新',
+      '未保存',
+      '查询失败',
+    ]);
     fireEvent.click(screen.getByRole('button', { name: '发布所选（3）' }));
     expect(
       publish.mock.calls[0]?.[0].map((page: ResourcePublicationTarget) => page.resourceId),
