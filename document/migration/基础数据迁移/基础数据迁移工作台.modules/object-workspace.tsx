@@ -506,6 +506,12 @@ export default function ObjectWorkspace({
                       value={Number(value || 0)}
                       styles={{ content: { fontSize: 23 } }}
                     />
+                    {stage === 1 && label === "待处理" && (
+                      <Text type="secondary">
+                        目录 {summary.catalogIssues || 0} · 明细{" "}
+                        {summary.itemIssues || 0}
+                      </Text>
+                    )}
                   </Card>
                 </Col>
               ))}
@@ -650,7 +656,7 @@ export default function ObjectWorkspace({
                     disabled={!workspace?.groups?.length || running}
                     onClick={() => showRules(workspace.groups)}
                   >
-                    处理当前范围问题 {workspace?.groups?.length || 0} 组
+                    批量处理建议 {workspace?.groups?.length || 0} 组
                   </Button>
                 }
                 styles={{ body: { padding: 14 } }}

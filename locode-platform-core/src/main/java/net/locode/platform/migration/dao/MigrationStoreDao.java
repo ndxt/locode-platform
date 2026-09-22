@@ -48,13 +48,15 @@ public class MigrationStoreDao {
             if (write) { throw MigrationPolicy.error("transaction_required"); }
             return new Session();
         }
+        boolean readOnly = TransactionSynchronizationManager.isCurrentTransactionReadOnly();
+        if (write && readOnly) { throw MigrationPolicy.error("transaction_required"); }
         Session current = (Session) TransactionSynchronizationManager.getResource(this);
         if (current != null) { return current; }
         // Lock before taking the snapshot: a waiting writer must never operate on a stale head.
-        files.lockTenant();
+        if (!readOnly) { files.lockTenant(); }
         Session created = new Session(); TransactionSynchronizationManager.bindResource(this, created);
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override public void beforeCommit(boolean readOnly) { created.flush(); }
+            @Override public void beforeCommit(boolean readOnly) { if (!readOnly) { created.flush(); } }
             @Override public void suspend() { TransactionSynchronizationManager.unbindResource(MigrationStoreDao.this); }
             @Override public void resume() { TransactionSynchronizationManager.bindResource(MigrationStoreDao.this, created); }
             @Override public void afterCompletion(int status) { TransactionSynchronizationManager.unbindResourceIfPossible(MigrationStoreDao.this); }

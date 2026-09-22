@@ -8,7 +8,8 @@
     "routeUrl": "/basic-data-migration/rules-save",
     "requestBodyType": "obj",
     "exitWhenError": true,
-    "transactionErrorPolicy": "rollbackOnError"
+    "transactionErrorPolicy": "rollbackOnError",
+    "logLevel": 1
   },
   "params": {},
   "nodes": [
@@ -28,7 +29,7 @@
     {
       "id": "guard",
       "kind": "basic-data-migration",
-      "label": "rulesSave",
+      "label": "校验凭据保存规则并重新预检",
       "position": {
         "x": 350,
         "y": 100

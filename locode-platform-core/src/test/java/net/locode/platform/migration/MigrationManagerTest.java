@@ -23,6 +23,8 @@ class MigrationManagerTest {
     private AtomicReference<JSONObject> legacy;
     private AtomicInteger writes;
     private boolean failWrite;
+    private volatile boolean requireReadOnly;
+    private final Map<LegacyMigrationReader.Table, List<JSONObject>> extraSource = new EnumMap<>(LegacyMigrationReader.Table.class);
     private String failRole;
     private volatile boolean blockWrite;
     private final java.util.concurrent.CountDownLatch writing = new java.util.concurrent.CountDownLatch(1);
@@ -44,13 +46,17 @@ class MigrationManagerTest {
             Map<LegacyMigrationReader.Table, JSONObject> result = new EnumMap<>(LegacyMigrationReader.Table.class);
             for (var table : LegacyMigrationReader.Table.values()) {
                 List<JSONObject> roles = new ArrayList<>(); roles.add(legacy.get()); roles.addAll(extraRoles);
-                result.put(table, JSONObject.of("status", "READY", "rows", table == LegacyMigrationReader.Table.ROLE ? roles : List.of()));
+                result.put(table, JSONObject.of("status", "READY", "rows", table == LegacyMigrationReader.Table.ROLE ? roles : extraSource.getOrDefault(table, List.of())));
             }
             return result;
         });
         Mockito.when(source.readFor(Mockito.any())).thenAnswer(call -> source.read());
         MigrationNativeAdapter target = Mockito.mock(MigrationNativeAdapter.class);
         Mockito.when(target.read()).thenAnswer(call -> {
+            if (requireReadOnly) {
+                Assertions.assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive());
+                Assertions.assertTrue(org.springframework.transaction.support.TransactionSynchronizationManager.isCurrentTransactionReadOnly());
+            }
             Map<MigrationObjectType, Map<String, JSONObject>> result = new EnumMap<>(MigrationObjectType.class);
             for (var type : MigrationObjectType.values()) { result.put(type, new HashMap<>()); }
             result.get(MigrationObjectType.UNIT).put("root", JSONObject.of("unitName", "厅机关"));
@@ -225,23 +231,44 @@ class MigrationManagerTest {
         execute("configure", JSONObject.of("roots", JSONObject.of("old-root", "root"), "version", config.get("version")));
         Assertions.assertEquals(1, writes.get());
     }
-    @Test void multipleProblemGroupsPreviewAndSaveOnceAndRejectStaleReceipt() {
-        new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())).executeWithoutResult(status -> {
-            store.insert(MigrationStoreDao.Kind.COMPARISON, "groups-batch", null, "groups-batch", "READY", new JSONObject());
-            for (String catalog : List.of("C1", "C2")) {
-                String key=MigrationNativeAdapter.key(catalog);
-                store.insert(MigrationStoreDao.Kind.COMPARISON_ITEM, key, "groups-batch", key, "CONFLICT", JSONObject.of("objectType", "DICTIONARY", "sourceKey", key, "problem", "PRIMARY_KEY_OCCUPIED", "comparisonId", "groups-batch", "source", JSONObject.of("catalogName", catalog), "sourceFingerprint", "test-source-"+catalog, "extra", JSONObject.of("catalogcode", catalog)));
-            }
-        });
-        JSONObject comparison=store.read(MigrationStoreDao.Kind.COMPARISON, "groups-batch");
-        var groups=execute("groups",JSONObject.of("comparisonId","groups-batch")).getJSONArray("groups");
-        List<JSONObject> decisions=groups.toJavaList(JSONObject.class).stream().map(g->JSONObject.of("groupId",g.get("groupId"),"decision","IGNORE")).toList();
-        JSONObject request=JSONObject.of("comparisonId","groups-batch","comparisonVersion",comparison.get("version"),"decisions",decisions);
+    @Test void multipleProblemGroupsPreviewAndSaveOnceAndRejectStaleReceipt() throws Exception {
+        extraSource.put(LegacyMigrationReader.Table.CATALOG, List.of(
+                JSONObject.of("catalogcode","C1","catalogname","C1","catalogtype","L"), JSONObject.of("catalogcode","C2","catalogname","C2","catalogtype","L")));
+        extraSource.put(LegacyMigrationReader.Table.DICTIONARY, List.of(
+                JSONObject.of("catalogcode","C1","datacode","x","datavalue","x","datatag",null), JSONObject.of("catalogcode","C2","datacode","y","datavalue","y","datatag",null)));
+        JSONObject comparison=compare(); String id=comparison.getString("id");
+        var groups=execute("groups",JSONObject.of("comparisonId",id)).getJSONArray("groups");
+        List<JSONObject> decisions=groups.toJavaList(JSONObject.class).stream().map(g->JSONObject.of("groupId",g.get("groupId"),"decision","STATUS_T")).toList();
+        JSONObject request=JSONObject.of("comparisonId",id,"comparisonVersion",comparison.get("version"),"decisions",decisions);
+        String configBefore=MigrationFingerprint.of(store.read(MigrationStoreDao.Kind.CONFIGURATION,MigrationPolicy.APPLICATION));
+        requireReadOnly=true;
         JSONObject preview=execute("rulesPreview",request); Assertions.assertEquals(2,preview.getIntValue("count"));
+        requireReadOnly=false;
+        Assertions.assertEquals(configBefore,MigrationFingerprint.of(store.read(MigrationStoreDao.Kind.CONFIGURATION,MigrationPolicy.APPLICATION)));
+        Assertions.assertEquals(0,writes.get());
         request.put("receipt","wrong"); Assertions.assertThrows(RuntimeException.class,()->execute("rulesSave",request));
-        Assertions.assertEquals("READY",store.read(MigrationStoreDao.Kind.COMPARISON,"groups-batch").getString("state"));
-        request.put("receipt",preview.get("receipt")); Assertions.assertEquals(2,execute("rulesSave",request).getIntValue("changed"));
-        Assertions.assertEquals("STALE",store.read(MigrationStoreDao.Kind.COMPARISON,"groups-batch").getString("state"));
+        Assertions.assertEquals("READY",store.read(MigrationStoreDao.Kind.COMPARISON,id).getString("state"));
+        request.put("receipt",preview.get("receipt")); JSONObject saved=execute("rulesSave",request); Assertions.assertEquals(2,saved.getIntValue("changed"));
+        Assertions.assertEquals("STALE",store.read(MigrationStoreDao.Kind.COMPARISON,id).getString("state"));
+        JSONObject refreshed=await(MigrationStoreDao.Kind.COMPARISON,saved.getString("comparisonId"));
+        JSONObject workspace=execute("workspace",JSONObject.of("comparisonId",refreshed.get("id"),"stageId",1));
+        Assertions.assertEquals(preview.getJSONObject("after"),workspace.getJSONObject("summary"));
+        Assertions.assertEquals(0,writes.get());
+    }
+
+    @Test void ruleReceiptRejectsSourceAndTargetChangesWithoutSaving() throws Exception {
+        JSONObject comparison=compare();
+        JSONObject request=JSONObject.of("comparisonId",comparison.get("id"),"comparisonVersion",comparison.get("version"),"presets",List.of("EMPTY_STATUS_T"));
+        JSONObject preview=execute("rulesPreview",request); request.put("receipt",preview.get("receipt"));
+        String before=MigrationFingerprint.of(store.read(MigrationStoreDao.Kind.CONFIGURATION,MigrationPolicy.APPLICATION));
+        jdbc.update("insert into test_native_role values('target-extra','new','new')");
+        Assertions.assertThrows(RuntimeException.class,()->execute("rulesSave",request));
+        Assertions.assertEquals(before,MigrationFingerprint.of(store.read(MigrationStoreDao.Kind.CONFIGURATION,MigrationPolicy.APPLICATION)));
+        preview=execute("rulesPreview",request); request.put("receipt",preview.get("receipt"));
+        legacy.get().put("roledesc","source changed");
+        Assertions.assertThrows(RuntimeException.class,()->execute("rulesSave",request));
+        Assertions.assertEquals(before,MigrationFingerprint.of(store.read(MigrationStoreDao.Kind.CONFIGURATION,MigrationPolicy.APPLICATION)));
+        Assertions.assertEquals(0,writes.get());
     }
 
     @Test void targetOnlyObjectsRemainPreservedInPreviewAndResults() throws Exception {

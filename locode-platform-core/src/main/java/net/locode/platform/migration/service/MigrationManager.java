@@ -23,6 +23,7 @@ public class MigrationManager {
     private final MigrationAccess access;
     private final MigrationRunControl controls;
     private final TransactionTemplate tx;
+    private final TransactionTemplate readTx;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "basic-data-migration"); thread.setDaemon(true); return thread;
     });
@@ -37,6 +38,9 @@ public class MigrationManager {
         this.controls = controls;
         tx = new TransactionTemplate(transactions);
         tx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        readTx = new TransactionTemplate(transactions);
+        readTx.setPropagationBehavior(org.springframework.transaction.TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        readTx.setReadOnly(true);
         heartbeat.scheduleWithFixedDelay(this::renewLease, 15, 15, TimeUnit.SECONDS);
     }
 
@@ -103,6 +107,7 @@ public class MigrationManager {
                 String activeState = !item.getJSONObject("data").getBooleanValue("active") && Set.of("NEW", "UPDATE", "EQUAL", "TARGET_PRESERVED").contains(item.getString("state")) ? "HISTORICAL" : item.getString("state");
                 activeTotals.computeIfAbsent(type, ignored -> new LinkedHashMap<>()).merge(activeState, 1, Integer::sum);
             }
+            result.put("dictionarySummary", MigrationEffects.summary(comparisonRows(latestId, false).stream().filter(r -> MigrationScope.stage(r) == 1).toList(), false));
             result.put("objectCounts", totals);
             result.put("activeObjectCounts", activeTotals);
         }
@@ -192,51 +197,18 @@ public class MigrationManager {
             JSONObject config = configuration == null ? JSONObject.of("roots", new JSONObject()) : configuration.getJSONObject("data");
             Map<String, JSONObject> mappings = mappings();
             var sourceSnapshot = source.read(); var targets = target.read();
-            MigrationPlanner.Plan plan = MigrationPlanner.plan(sourceSnapshot, mappings, config, targets, target);
-            List<JSONObject> records = plan.records();
-            Map<String, JSONObject> plannedMappings = plan.mappings();
             String scriptDigest = source.scriptDigest();
-            MigrationWorkbench.annotateDependencies(records, plannedMappings, targets);
-            Map<MigrationObjectType, Set<String>> seen = new EnumMap<>(MigrationObjectType.class);
-            for (MigrationObjectType type : MigrationObjectType.values()) { seen.put(type, new HashSet<>()); }
+            List<JSONObject> evaluated = MigrationEvaluation.evaluate(comparisonId, scriptDigest, sourceSnapshot, mappings, config, targets, target);
             Map<String, Integer> counts = new LinkedHashMap<>();
             transaction(() -> {
-                for (JSONObject record : records) {
-                    MigrationObjectType type = MigrationObjectType.valueOf(record.getString("objectType"));
-                    JSONObject diff = MigrationComparison.compare(record, targets.get(type), plannedMappings);
-                    diff.put("initialRelationKey", record.get("initialRelationKey"));
-                    diff.put("scriptDigest", scriptDigest);
-                    diff.put("plannedMapping", plannedMappings.get(MigrationProjection.mappingKey(type, record.getString("sourceKey"))));
-                    String targetKey = diff.getString("targetKey"); if (targetKey != null) { seen.get(type).add(targetKey); }
-                    String itemId = MigrationFingerprint.of(List.of(comparisonId, type, diff.getString("sourceKey")));
-                    diff.put("comparisonId", comparisonId); diff.put("configurationFingerprint", MigrationFingerprint.of(config));
-                    store.insert(MigrationStoreDao.Kind.COMPARISON_ITEM, itemId, comparisonId, itemId, diff.getString("status"), diff);
-                    counts.merge(type + ":" + diff.getString("status"), 1, Integer::sum);
-                }
-                for (MigrationObjectType type : MigrationObjectType.values()) {
-                    for (var entry : targets.get(type).entrySet()) {
-                        if (seen.get(type).contains(entry.getKey())) { continue; }
-                        String id = MigrationFingerprint.of(List.of(comparisonId, type, "TARGET", entry.getKey()));
-                        JSONObject data = JSONObject.of("comparisonId", comparisonId, "objectType", type.name(), "targetKey", entry.getKey(),
-                                "target", entry.getValue(), "status", "TARGET_ONLY");
-                        store.insert(MigrationStoreDao.Kind.COMPARISON_ITEM, id, comparisonId, id, "TARGET_ONLY", data);
-                    }
-                }
-                // A disappeared source row is recorded explicitly; never synthesize an executable delete.
-                for (JSONObject mapping : mappings.values()) {
-                    JSONObject data = mapping.getJSONObject("data"); String type = data.getString("objectType"); String key = data.getString("sourceKey");
-                    boolean missing = records.stream().noneMatch(r -> type.equals(r.getString("objectType")) && key.equals(r.getString("sourceKey")));
-                    boolean unreadable = records.stream().anyMatch(r -> type.equals(r.getString("objectType")) && "READ_FAILED".equals(r.getString("problem")));
-                    if (missing && !unreadable) {
-                        String id = MigrationFingerprint.of(List.of(comparisonId, type, "REMOVED", key));
-                        JSONObject removed = JSONObject.of("comparisonId", comparisonId, "objectType", type, "sourceKey", key,
-                                "targetKey", data.getString("targetKey"), "status", "HISTORICAL", "problem", "SOURCE_REMOVED");
-                        store.insert(MigrationStoreDao.Kind.COMPARISON_ITEM, id, comparisonId, id, "HISTORICAL", removed);
-                    }
+                for (JSONObject row : evaluated) {
+                    String id = row.getString("id"); JSONObject diff = row.getJSONObject("data");
+                    store.insert(MigrationStoreDao.Kind.COMPARISON_ITEM, id, comparisonId, id, row.getString("state"), diff);
+                    counts.merge(diff.getString("objectType") + ":" + row.getString("state"), 1, Integer::sum);
                 }
                 JSONObject batch = requiredRecord(MigrationStoreDao.Kind.COMPARISON, comparisonId);
                 JSONObject data = batch.getJSONObject("data"); data.put("counts", counts); data.put("completedAt", new Date()); data.put("scriptDigest", scriptDigest);
-                data.put("schemaVersion", 4); data.put("configurationFingerprint", MigrationFingerprint.of(config));
+                data.put("schemaVersion", 5); data.put("configurationFingerprint", MigrationFingerprint.of(config));
                 store.update(MigrationStoreDao.Kind.COMPARISON, batch, "READY", data);
                 return null;
             });
@@ -309,7 +281,45 @@ public class MigrationManager {
 
     private JSONObject groups(JSONObject request) {
         JSONObject comparison = requiredRecord(MigrationStoreDao.Kind.COMPARISON, required(request, "comparisonId"));
-        return JSONObject.of("comparisonId", comparison.get("id"), "comparisonVersion", comparison.get("version"), "groups", MigrationWorkbench.groups(store.list(MigrationStoreDao.Kind.COMPARISON_ITEM, comparison.getString("id"))));
+        var rows = comparisonRows(comparison.getString("id"), request.getBooleanValue("includeInactive"));
+        var groups = MigrationWorkbench.groups(rows);
+        Map<String, JSONObject> byId = new HashMap<>(); Map<String, String> dependencyNames = new HashMap<>();
+        rows.forEach(row -> { byId.put(row.getString("id"), row); JSONObject d = row.getJSONObject("data");
+            if (d.getString("sourceKey") != null) { dependencyNames.put(MigrationProjection.mappingKey(MigrationObjectType.valueOf(d.getString("objectType")), d.getString("sourceKey")), Objects.toString(d.get("label"), d.getString("sourceKey"))); }
+        });
+        var targets = target.read();
+        for (JSONObject group : groups) {
+            List<JSONObject> members = rows.stream().filter(r -> group.getString("groupId").equals(MigrationWorkbench.groupId(r)) && MigrationEvaluation.issue(r)).toList();
+            group.put("summary", MigrationEffects.summary(members, false));
+            Set<String> blockers = new LinkedHashSet<>();
+            for (JSONObject row : members) {
+                JSONObject d = row.getJSONObject("data");
+                if (d.getJSONArray("dependencies") != null) { d.getJSONArray("dependencies").toJavaList(String.class).forEach(key -> blockers.add(dependencyNames.getOrDefault(key, key))); }
+            }
+            group.put("blockers", blockers);
+            List<JSONObject> candidates = new ArrayList<>();
+            for (JSONObject member : members) {
+                JSONObject d = member.getJSONObject("data"); var type = MigrationObjectType.valueOf(d.getString("objectType"));
+                if (!"CATALOG".equals(d.getString("entityKind")) || d.getJSONArray("candidates") == null) { continue; }
+                for (String key : d.getJSONArray("candidates").toJavaList(String.class)) {
+                    JSONObject t = targets.get(type).get(key); if (t == null) { continue; }
+                    String catalog = MigrationEffects.parts(key)[0];
+                    List<JSONObject> children = rows.stream().filter(r -> Objects.equals(r.getJSONObject("data").getString("catalogKey"), d.getString("catalogKey")) && "ITEM".equals(r.getJSONObject("data").getString("entityKind")) && r.getJSONObject("data").get("source") != null).toList();
+                    long conflicts = children.stream().filter(r -> {
+                        JSONObject child = r.getJSONObject("data"); String[] parts = MigrationEffects.parts(child.getString("sourceKey"));
+                        JSONObject current = targets.get(type).get(MigrationNativeAdapter.key(catalog, parts[1]));
+                        return current != null && !MigrationDiff.same(child.getJSONObject("source").get("dataValue"), current.get("dataValue"));
+                    }).count();
+                    candidates.add(JSONObject.of("sourceKey", d.get("sourceKey"), "targetKey", key, "name", t.get("catalogName"), "catalogType", t.get("catalogType"),
+                            "compatible", Objects.equals(d.getJSONObject("source").get("catalogType"), t.get("catalogType")), "meaningConflicts", conflicts));
+                }
+            }
+            group.put("candidateDetails", candidates);
+        }
+        JSONObject configuration = store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
+        return JSONObject.of("comparisonId", comparison.get("id"), "comparisonVersion", comparison.get("version"), "groups", groups,
+                "dictionaryConfiguration", configuration == null ? new JSONObject() : configuration.getJSONObject("data"),
+                "dictionarySummary", MigrationEffects.summary(rows.stream().filter(r -> MigrationScope.stage(r) == 1).toList(), false));
     }
     private JSONObject groupDecision(JSONObject request, String actor, boolean save) {
         return transaction(() -> groupDecisionInside(request, actor, save, true));
@@ -403,26 +413,82 @@ public class MigrationManager {
             return JSONObject.of("changed", items.size(), "requiresComparison", true);
     }
     private JSONObject batchRules(JSONObject request, String actor, boolean save) {
-        return transaction(() -> {
-            var decisions = request.getJSONArray("decisions");
-            if (decisions == null || decisions.isEmpty() || decisions.size() > 500) { throw MigrationPolicy.error("invalid_request"); }
-            Set<String> groups = new HashSet<>(); List<JSONObject> requests = new ArrayList<>(), previews = new ArrayList<>();
-            for (Object value : decisions) {
-                JSONObject decision = (JSONObject) value;
-                if (!groups.add(required(decision, "groupId"))) { throw MigrationPolicy.error("invalid_request"); }
-                JSONObject groupRequest = JSONObject.of("comparisonId", request.get("comparisonId"), "comparisonVersion", request.get("comparisonVersion"), "groupId", decision.get("groupId"), "decision", decision.get("decision"));
-                JSONObject preview = groupDecisionInside(groupRequest, actor, false, false);
-                groupRequest.put("receipt", preview.get("receipt")); requests.add(groupRequest); previews.add(preview);
-            }
-            String receipt = MigrationFingerprint.of(requests);
-            int count = previews.stream().mapToInt(p -> p.getIntValue("count")).sum();
-            if (!save) { return JSONObject.of("count", count, "groups", previews, "receipt", receipt); }
-            if (!receipt.equals(request.getString("receipt"))) { throw MigrationPolicy.error("stale"); }
-            for (JSONObject groupRequest : requests) { groupDecisionInside(groupRequest, actor, true, false); }
+        // Preview takes no write locks and never persists provisional identities or configuration.
+        Supplier<JSONObject> operation = () -> {
+            JSONObject configuration = store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
+            if (configuration != null) { ensureIdle(configuration); }
             JSONObject comparison = requiredRecord(MigrationStoreDao.Kind.COMPARISON, required(request, "comparisonId"));
-            store.update(MigrationStoreDao.Kind.COMPARISON, comparison, "STALE", comparison.getJSONObject("data"));
-            return JSONObject.of("changed", count, "groups", requests.size(), "requiresComparison", true);
-        });
+            requireVersion(comparison, request, "comparisonVersion");
+            if (!"READY".equals(comparison.getString("state"))) { throw MigrationPolicy.error("stale"); }
+            JSONObject config = configuration == null ? JSONObject.of("roots", new JSONObject()) : configuration.getJSONObject("data");
+            var originalMaps = mappings();
+            var definition = source.definition();
+            try (AutoCloseable pinned = source.pin(definition)) {
+                var snapshot = source.read(); var targets = target.read(); String digest = source.scriptDigest();
+                if (snapshot.values().stream().anyMatch(t -> !"READY".equals(t.getString("status")))) { throw MigrationPolicy.error("source_changed"); }
+                if (!Objects.equals(comparison.getJSONObject("data").getString("scriptDigest"), digest)) { throw MigrationPolicy.error("script_changed"); }
+                var originalRows = comparisonRows(comparison.getString("id"), request.getBooleanValue("includeInactive"));
+                var freshRows = MigrationEvaluation.evaluate(comparison.getString("id"), digest, snapshot, originalMaps, config, targets, target);
+                Map<String, JSONObject> freshById = new HashMap<>(); freshRows.forEach(r -> freshById.put(r.getString("id"), r));
+                // Reject a changed source/target/mapping instead of applying a decision to an old sample.
+                for (JSONObject old : originalRows) {
+                    JSONObject od = old.getJSONObject("data"), fresh = freshById.get(old.getString("id"));
+                    if (od.getString("sourceKey") == null || "SOURCE_REMOVED".equals(od.getString("problem"))) { continue; }
+                    if (fresh == null) { throw MigrationPolicy.error("source_changed"); }
+                    JSONObject fd = fresh.getJSONObject("data");
+                    for (String field : List.of("sourceFingerprint", "targetFingerprint", "mappingVersion")) {
+                        if (!MigrationDiff.same(od.get(field), fd.get(field))) { throw MigrationPolicy.error("stale"); }
+                    }
+                }
+                var applied = MigrationRuleSimulation.apply(request, originalRows, config, originalMaps, targets, actor);
+                var after = MigrationEvaluation.evaluate(comparison.getString("id"), digest, snapshot, applied.mappings(), applied.config(), targets, target);
+                JSONObject requestBody = snapshotCopy(request); requestBody.remove("receipt");
+                String receipt = MigrationFingerprint.of(Arrays.asList(requestBody, configuration, originalMaps, snapshot, targets, digest,
+                        applied.config(), applied.mappings()));
+                JSONObject summary = ruleEffects(originalRows, after, applied, request.getBooleanValue("includeInactive"));
+                summary.put("receipt", receipt);
+                if (!save) { return summary; }
+                if (!Objects.equals(receipt, request.getString("receipt"))) { throw MigrationPolicy.error("stale"); }
+                JSONObject locked = ensureConfiguration(); ensureIdle(locked);
+                if (configuration != null && locked.getLongValue("version") != configuration.getLongValue("version")) { throw MigrationPolicy.error("stale"); }
+                store.update(MigrationStoreDao.Kind.CONFIGURATION, locked, "READY", applied.config());
+                for (String id : applied.touched()) {
+                    JSONObject existing = originalMaps.get(id), data = applied.mappings().get(id).getJSONObject("data");
+                    if (existing == null) { store.insert(MigrationStoreDao.Kind.MAPPING, id, null, id, "CONFIRMED", data); }
+                    else { store.update(MigrationStoreDao.Kind.MAPPING, existing, "CONFIRMED", data); }
+                }
+                store.update(MigrationStoreDao.Kind.COMPARISON, comparison, "STALE", comparison.getJSONObject("data"));
+                summary.put("changed", applied.direct().size()); summary.put("requiresComparison", true);
+                return summary;
+            } catch (RuntimeException failure) { throw failure; }
+            catch (Exception failure) { throw MigrationPolicy.error("source_changed"); }
+        };
+        // Join native manager reads in one read-only transaction instead of opening one per item.
+        JSONObject result = save ? transaction(operation) : readTx.execute(status -> operation.get());
+        if (save) { result.putAll(beginComparison(actor)); }
+        return result;
+    }
+    private JSONObject ruleEffects(List<JSONObject> before, List<JSONObject> after, MigrationRuleSimulation.Result applied, boolean inactive) {
+        List<JSONObject> beforeDict = before.stream().filter(r -> MigrationScope.stage(r) == 1).toList();
+        List<JSONObject> afterDict = after.stream().filter(r -> MigrationScope.stage(r) == 1).toList();
+        Set<String> beforeIssues = new HashSet<>(), afterIssues = new HashSet<>();
+        beforeDict.stream().filter(MigrationEvaluation::issue).forEach(r -> beforeIssues.add(r.getString("id")));
+        afterDict.stream().filter(MigrationEvaluation::issue).forEach(r -> afterIssues.add(r.getString("id")));
+        long direct = beforeIssues.stream().filter(id -> !afterIssues.contains(id) && applied.direct().contains(id)).count();
+        long linked = beforeIssues.stream().filter(id -> !afterIssues.contains(id) && !applied.direct().contains(id)).count();
+        long newIssues = afterIssues.stream().filter(id -> !beforeIssues.contains(id)).count();
+        Map<String, JSONObject> prior = new HashMap<>(); beforeDict.forEach(r -> prior.put(r.getString("id"), r));
+        long changedReason = afterDict.stream().filter(MigrationEvaluation::issue).filter(r -> {
+            JSONObject old = prior.get(r.getString("id")); return old != null && MigrationEvaluation.issue(old)
+                    && !Objects.equals(old.getJSONObject("data").getOrDefault("problem", old.getString("state")), r.getJSONObject("data").getOrDefault("problem", r.getString("state")));
+        }).count();
+        List<JSONObject> affected = before.stream().filter(r -> applied.direct().contains(r.getString("id"))).toList();
+        List<JSONObject> remaining = MigrationWorkbench.groups(afterDict);
+        // Samples in the rule UI contain dictionary metadata only, not unrestricted configuration values.
+        remaining.forEach(g -> g.remove("samples"));
+        return JSONObject.of("count", applied.direct().size(), "groups", applied.groups(), "before", MigrationEffects.summary(beforeDict, inactive),
+                "after", MigrationEffects.summary(afterDict, inactive), "affected", MigrationEffects.summary(affected, inactive),
+                "directResolved", direct, "dependencyResolved", linked, "newIssues", newIssues, "changedReason", changedReason, "remainingGroups", remaining);
     }
     private JSONObject report(JSONObject request) {
         JSONObject run = requiredRecord(MigrationStoreDao.Kind.RUN, required(request, "runId"));
@@ -485,7 +551,7 @@ public class MigrationManager {
     private JSONObject preview(JSONObject request) {
         JSONObject comparison = requiredRecord(MigrationStoreDao.Kind.COMPARISON, required(request, "comparisonId"));
         requireVersion(comparison, request, "comparisonVersion");
-        if (!"READY".equals(comparison.getString("state")) || comparison.getJSONObject("data").getIntValue("schemaVersion") < 4) { throw MigrationPolicy.error("stale"); }
+        if (!"READY".equals(comparison.getString("state")) || comparison.getJSONObject("data").getIntValue("schemaVersion") < 5) { throw MigrationPolicy.error("stale"); }
         if (!Objects.equals(comparison.getJSONObject("data").getString("scriptDigest"), source.scriptDigest())) { throw MigrationPolicy.error("script_changed"); }
         JSONObject configRow = store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
         JSONObject config = configRow == null ? JSONObject.of("roots", new JSONObject()) : withoutActiveRun(configRow.getJSONObject("data"));

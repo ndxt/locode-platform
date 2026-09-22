@@ -118,15 +118,18 @@ public final class MigrationEffects {
     }
     public static JSONObject summary(List<JSONObject> rows, boolean inactive) {
         JSONObject counts = new JSONObject(); ACTIONS.forEach(a -> counts.put(a, 0));
-        int sourceCount = 0, catalogs = 0, items = 0, issues = 0, withUser = 0; Set<String> targets = new HashSet<>();
+        int sourceCount = 0, catalogs = 0, items = 0, issues = 0, catalogIssues = 0, itemIssues = 0, dependencyIssues = 0, withUser = 0; Set<String> targets = new HashSet<>();
         for (JSONObject row : rows) {
             JSONObject d = row.getJSONObject("data"); String action = action(row, inactive); counts.put(action, counts.getIntValue(action) + 1);
             if (d.get("source") != null && d.getString("sourceKey") != null && !d.getString("sourceKey").startsWith("READ:")) { sourceCount++; if ("CATALOG".equals(d.getString("entityKind"))) { catalogs++; } else if ("ITEM".equals(d.getString("entityKind"))) { items++; } }
             if (d.getBooleanValue("createdWithUser") && !"SKIP".equals(action)) { withUser++; }
             if (d.get("target") != null) { targets.add(d.getString("objectType") + ":" + d.getString("targetKey")); }
-            if (Set.of("CONFLICT", "DEPENDENCY", "MATCH_REQUIRED", "READ_FAILED").contains(row.getString("state")) || d.getString("scopeBlockReason") != null) { issues++; }
+            if (Set.of("CONFLICT", "DEPENDENCY", "MATCH_REQUIRED", "READ_FAILED").contains(row.getString("state")) || d.getString("scopeBlockReason") != null) {
+                issues++; if ("CATALOG".equals(d.getString("entityKind"))) { catalogIssues++; } else if ("ITEM".equals(d.getString("entityKind"))) { itemIssues++; }
+                if ("DEPENDENCY".equals(row.getString("state"))) { dependencyIssues++; }
+            }
         }
-        return JSONObject.of("source", sourceCount, "sourceCatalogs", catalogs, "sourceItems", items, "target", targets.size(), "expectedTarget", targets.size() + counts.getIntValue("CREATE") + withUser, "createdWithUser", withUser, "actions", counts, "issues", issues, "total", rows.size());
+        return JSONObject.of("source", sourceCount, "sourceCatalogs", catalogs, "sourceItems", items, "target", targets.size(), "expectedTarget", targets.size() + counts.getIntValue("CREATE") + withUser, "createdWithUser", withUser, "actions", counts, "issues", issues, "catalogIssues", catalogIssues, "itemIssues", itemIssues, "dependencyIssues", dependencyIssues, "total", rows.size());
     }
     public static List<JSONObject> collections(List<JSONObject> all, int stage, boolean inactive) {
         Map<String, List<JSONObject>> groups = new LinkedHashMap<>();

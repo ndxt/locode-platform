@@ -45,6 +45,24 @@ public class MigrationNativeAdapter {
 
     public static String key(String... values) { return JSON.toJSONString(values); }
 
+    /** Evaluation-only cache; never retained for a later request or used during native writes. */
+    private static final class PlanningReads {
+        final Map<String, DataCatalog> catalogs = new HashMap<>();
+        final Map<String, String> weights = new HashMap<>();
+    }
+    public interface PlanningScope extends AutoCloseable { @Override void close(); }
+    private final ThreadLocal<PlanningReads> planningReads = new ThreadLocal<>();
+    public PlanningScope planningScope() {
+        PlanningReads previous = planningReads.get(); planningReads.set(new PlanningReads());
+        return () -> { if (previous == null) { planningReads.remove(); } else { planningReads.set(previous); } };
+    }
+    private DataCatalog planningCatalog(String code) {
+        PlanningReads reads = planningReads.get();
+        if (reads == null) { return dictionaries.getDataCatalog(code); }
+        if (!reads.catalogs.containsKey(code)) { reads.catalogs.put(code, dictionaries.getDataCatalog(code)); }
+        return reads.catalogs.get(code);
+    }
+
     private final Map<String, String[]> collations = new java.util.concurrent.ConcurrentHashMap<>();
     /** Uses the target column's actual collation, including its padding and accent rules. */
     public String dictionaryIdentityToken(String identity) {
@@ -60,7 +78,10 @@ public class MigrationNativeAdapter {
                 return new String[]{charset, collation, Objects.toString(rows.get(0).get("PAD_ATTRIBUTE"), "")};
             });
             String parameter = "PAD SPACE".equals(rules[2]) ? "rtrim(?)" : "?";
-            weights.add(jdbc.queryForObject("select hex(weight_string(convert(" + parameter + " using " + rules[0] + ") collate " + rules[1] + "))", String.class, parts[i]));
+            String value = parts[i], cacheKey = key(table, column, value);
+            PlanningReads reads = planningReads.get();
+            java.util.function.Supplier<String> query = () -> jdbc.queryForObject("select hex(weight_string(convert(" + parameter + " using " + rules[0] + ") collate " + rules[1] + "))", String.class, value);
+            weights.add(reads == null ? query.get() : reads.weights.computeIfAbsent(cacheKey, ignored -> query.get()));
         }
         return JSON.toJSONString(weights);
     }
@@ -165,7 +186,7 @@ public class MigrationNativeAdapter {
             RoleInfo role = roles.getRoleByCode(identity);
             if (role != null && (!MigrationPolicy.TENANT.equals(role.getTopUnit()) || !MigrationPolicy.APPLICATION.equals(role.getApplicationId()) || !"S".equals(role.getRoleType()))) { return "PRIMARY_KEY_OCCUPIED"; }
         } else if (type == MigrationObjectType.DICTIONARY || type == MigrationObjectType.POSITION) {
-            String catalogCode = JSON.parseArray(identity).getString(0); DataCatalog catalog = dictionaries.getDataCatalog(catalogCode);
+            String catalogCode = JSON.parseArray(identity).getString(0); DataCatalog catalog = planningCatalog(catalogCode);
             if (catalog != null && !MigrationPolicy.TENANT.equals(catalog.getTopUnit())) { return "PRIMARY_KEY_OCCUPIED"; }
             if (catalog != null && !catalogCode.equals(catalog.getCatalogCode())) { return "PRIMARY_KEY_EQUIVALENT"; }
             var keys = JSON.parseArray(identity);
@@ -408,7 +429,7 @@ public class MigrationNativeAdapter {
     private static JSONObject rowWith(JSONObject row, String[] fields) { JSONObject result = new JSONObject(); for (String field : fields) { result.put(field, row.get(field)); } return result; }
 
     public void associateCatalog(String catalogCode, String actor) {
-        DataCatalog catalog = dictionaries.getDataCatalog(catalogCode);
+        DataCatalog catalog = planningCatalog(catalogCode);
         require(catalog != null && MigrationPolicy.TENANT.equals(catalog.getTopUnit()));
         if (resources.listApplicationResources(MigrationPolicy.APPLICATION, "2", null).stream()
                 .anyMatch(resource -> catalogCode.equals(resource.getResourceId()))) { return; }

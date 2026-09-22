@@ -32,6 +32,21 @@ class MigrationIdentityControlTest {
         Assertions.assertEquals(0, plan.records().stream().filter(r -> "PRIMARY_KEY_EQUIVALENT".equals(r.getString("problem"))).count());
     }
 
+    @Test void planningCatalogCacheEndsBeforeLaterChecksIncludingMissingCatalogs() {
+        var dictionaries = Mockito.mock(net.locode.platform.resource.service.DictionaryManager.class);
+        JdbcDataSource ds = new JdbcDataSource(); ds.setURL("jdbc:h2:mem:" + UUID.randomUUID());
+        var adapter = new MigrationNativeAdapter(null, null, null, dictionaries, null, null, ds);
+        try (var scope = adapter.planningScope()) {
+            Assertions.assertNull(adapter.keyProblem(MigrationObjectType.DICTIONARY, MigrationNativeAdapter.key("C", "one"), new JSONObject()));
+            Assertions.assertNull(adapter.keyProblem(MigrationObjectType.DICTIONARY, MigrationNativeAdapter.key("C", "two"), new JSONObject()));
+            Mockito.verify(dictionaries, Mockito.times(1)).getDataCatalog("C");
+        }
+        var foreign = new net.locode.platform.resource.po.DataCatalog(); foreign.setCatalogCode("C"); foreign.setTopUnit("other-tenant");
+        Mockito.when(dictionaries.getDataCatalog("C")).thenReturn(foreign);
+        Assertions.assertEquals("PRIMARY_KEY_OCCUPIED", adapter.keyProblem(MigrationObjectType.DICTIONARY, MigrationNativeAdapter.key("C", "one"), new JSONObject()));
+        Mockito.verify(dictionaries, Mockito.times(2)).getDataCatalog("C");
+    }
+
     @Test void controlCommandsPersistAcrossInstancesAndRejectStaleConcurrentAndTerminalCommands() {
         JdbcDataSource ds = new JdbcDataSource(); ds.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
         MigrationTestStorage.create(ds);

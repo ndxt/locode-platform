@@ -8,7 +8,8 @@
     "routeUrl": "/basic-data-migration/rules-preview",
     "requestBodyType": "obj",
     "exitWhenError": true,
-    "transactionErrorPolicy": "rollbackOnError"
+    "transactionErrorPolicy": "rollbackOnError",
+    "logLevel": 1
   },
   "params": {},
   "nodes": [
@@ -28,7 +29,7 @@
     {
       "id": "guard",
       "kind": "basic-data-migration",
-      "label": "rulesPreview",
+      "label": "只读模拟规则与依赖效果",
       "position": {
         "x": 350,
         "y": 100

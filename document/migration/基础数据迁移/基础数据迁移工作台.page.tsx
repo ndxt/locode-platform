@@ -627,6 +627,37 @@ export default function MigrationWorkbench({
                               ].reduce((n, k) => n + (s.counts[k] || 0), 0)}
                             </Tag>
                           </Space>
+                          {s.step === 1 && overview.dictionarySummary && (
+                            <Paragraph
+                              style={{ marginTop: 10, marginBottom: 0 }}
+                            >
+                              目录待处理{" "}
+                              {overview.dictionarySummary.catalogIssues} 条 ·
+                              明细待处理 {overview.dictionarySummary.itemIssues}{" "}
+                              条
+                              <Button
+                                type="link"
+                                disabled={!ready || running}
+                                onClick={() =>
+                                  action("读取建议", async () => {
+                                    const value = await api(
+                                      "groups",
+                                      scopeMeta(),
+                                    );
+                                    setRuleGroups(
+                                      (value.groups || []).filter((g: Row) =>
+                                        ["DICTIONARY", "POSITION"].includes(
+                                          g.objectType,
+                                        ),
+                                      ),
+                                    );
+                                  })
+                                }
+                              >
+                                批量处理建议
+                              </Button>
+                            </Paragraph>
+                          )}
                           <div
                             style={{
                               marginTop: 16,
@@ -1177,7 +1208,8 @@ export default function MigrationWorkbench({
         scope={scopeMeta()}
         api={api}
         reload={async () => {
-          await compare();
+          setNotice("规则已保存，后台正在统一重新预检；尚未迁移正式数据。");
+          await refresh();
         }}
       />
       <Drawer

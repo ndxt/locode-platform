@@ -88,7 +88,7 @@ public final class MigrationProjection {
                         key = MigrationNativeAdapter.key(row.getString("catalogcode"), row.getString("datacode"));
                         fields = rename(row, "datavalue", "dataValue", "datadesc", "dataDesc", "extracode", "extraCode");
                         String status = row.getString("datatag");
-                        if (!Set.of("T", "F").contains(Objects.toString(status, ""))) {
+                        {
                             JSONObject mapping = mappings.get(mappingKey(type, key));
                             JSONObject decision = mapping == null ? null : mapping.getJSONObject("data");
                             if (decision != null && MigrationFingerprint.of(row).equals(decision.getString("semanticSourceFingerprint"))
@@ -98,10 +98,12 @@ public final class MigrationProjection {
                                 JSONObject rules = config.getJSONObject("dictionaryRules");
                                 JSONObject rule = rules == null ? null : rules.getJSONObject(ruleKey(row.getString("catalogcode"), "status", status));
                                 if (rule != null) { fields.put("dataStatus", rule.getString("value")); }
+                                else if ("T".equals(status)) { fields.put("dataStatus", "T"); }
+                                else if ("D".equals(status)) { fields.put("dataStatus", "F"); }
+                                else if ((status == null || status.isBlank()) && "T".equals(config.getString("dictionaryEmptyStatus"))) { fields.put("dataStatus", "T"); }
                                 else { problem = "DICTIONARY_STATUS_SEMANTICS"; }
                             }
                         }
-                        else { fields.put("dataStatus", status); }
                         if (mapped(mappings, type, MigrationNativeAdapter.key(row.getString("catalogcode"))) == null
                                 && catalog(row.getString("catalogcode")) == null && problem == null) { problem = "DEPENDENCY"; }
                     }
@@ -170,7 +172,12 @@ public final class MigrationProjection {
             com.alibaba.fastjson2.JSONArray duplicates = previous.getJSONArray("duplicateSourceRows");
             if (duplicates == null) { duplicates = new com.alibaba.fastjson2.JSONArray(); duplicates.add(previous.getJSONObject("extra")); previous.put("duplicateSourceRows", duplicates); }
             duplicates.add(record.getJSONObject("extra"));
-            previous.put("problem", "DUPLICATE_SOURCE_KEY");
+            boolean identical = Set.of("DICTIONARY", "POSITION").contains(record.getString("objectType"))
+                    && duplicates.stream().map(MigrationFingerprint::of).distinct().count() == 1;
+            previous.put("duplicateCount", duplicates.size());
+            previous.put("duplicateDigests", duplicates.stream().map(MigrationFingerprint::of).sorted().toList());
+            if (!identical || !config.getBooleanValue("dictionaryDedupeIdentical")) { previous.put("problem", "DUPLICATE_SOURCE_KEY"); }
+            else { previous.put("deduplicated", true); }
             previous.put("sourceFingerprint", MigrationFingerprint.of(duplicates.stream()
                     .map(MigrationFingerprint::of).sorted().toList()));
         }
@@ -181,6 +188,9 @@ public final class MigrationProjection {
     }
     private static String parentCode(JSONObject row, JSONObject config) {
         String raw = row.getString("extracode"); JSONObject rules = config.getJSONObject("dictionaryRules");
+        JSONObject exact = config.getJSONObject("dictionaryParentRules");
+        String key = ruleKey(row.getString("catalogcode"), row.getString("datacode"), raw);
+        if (exact != null && exact.containsKey(key)) { return exact.getJSONObject(key).getString("parentCode"); }
         return rules != null && rules.containsKey(ruleKey(row.getString("catalogcode"), "root", raw)) ? null : raw;
     }
     public static JSONObject relation(JSONObject row, Map<String, JSONObject> mappings) {
@@ -208,7 +218,7 @@ public final class MigrationProjection {
     private static JSONObject record(MigrationObjectType type, String key, JSONObject fields, JSONObject row) {
         JSONObject record = new JSONObject(); record.put("objectType", type.name()); record.put("sourceKey", key);
         record.put("source", fields); record.put("extra", row); record.put("sourceFingerprint", MigrationFingerprint.of(row));
-        record.put("active", !"F".equals(row.getString("isvalid")) && !"F".equals(row.getString("datatag")) && !"F".equals(fields.getString("dataStatus")));
+        record.put("active", !"F".equals(row.getString("isvalid")) && !"F".equals(fields.getString("dataStatus")));
         return record;
     }
     private static JSONObject rename(JSONObject row, String... fields) {

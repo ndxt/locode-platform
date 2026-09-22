@@ -23,6 +23,18 @@ class MigrationStoreTest {
         source.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
         fixture = MigrationTestStorage.fixture(source); store = fixture.store(); tx = new TransactionTemplate(new DataSourceTransactionManager(source));
     }
+    @Test void readOnlySnapshotNeverTakesTenantWriteLockOrAllowsPersistence() {
+        var repository = org.mockito.Mockito.mock(net.locode.platform.migration.dao.MigrationFileRepository.class);
+        var reader = new MigrationStoreDao(repository, fixture.jobs());
+        var readTx = new TransactionTemplate(new DataSourceTransactionManager(source)); readTx.setReadOnly(true);
+        readTx.executeWithoutResult(status -> {
+            Assertions.assertNull(reader.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION));
+            Assertions.assertTrue(reader.list(MigrationStoreDao.Kind.MAPPING, null).isEmpty());
+            Assertions.assertThrows(RuntimeException.class, () -> reader.insert(MigrationStoreDao.Kind.MAPPING, "new", null, "new", "BOUND", new JSONObject()));
+        });
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).lockTenant();
+        org.mockito.Mockito.verify(repository, org.mockito.Mockito.never()).write(org.mockito.Mockito.any());
+    }
     @Test void mappingKeysAreUniqueAndWritesRollBackTogether() {
         Assertions.assertThrows(RuntimeException.class, () -> tx.execute(status -> {
             tx.executeWithoutResult(inner -> store.insert(MigrationStoreDao.Kind.MAPPING, "one", null, "same", "BOUND", JSONObject.of("value", 1)));

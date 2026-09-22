@@ -46,7 +46,7 @@ export const basicDataMigrationContract: GatewayNodeContract = {
   category: 'gateway-system',
   icon: 'Database',
   color: '#1677ff',
-  description: '按对象、目录及筛选范围预览和异步迁移，自动补齐前置；scope + planDigest 绑定预检，展示预测与实际快照；pause/resume/stop 使用 runId + controlVersion + commandId；仅目标租户管理员可用',
+  description: '按对象、目录及筛选范围预览和异步迁移，自动补齐前置；scope + planDigest 绑定预检，展示预测与实际快照；rulesPreview/rulesSave 支持 presets + decisions，返回目录/明细模拟统计及数据版本绑定 receipt，保存后统一预检；pause/resume/stop 使用 runId + controlVersion + commandId；仅目标租户管理员可用',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: basicDataMigrationProps,
   ports: {

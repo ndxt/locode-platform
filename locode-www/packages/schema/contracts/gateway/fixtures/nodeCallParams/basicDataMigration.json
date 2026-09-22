@@ -1,5 +1,5 @@
 {
-  "basicDataMigration": "基础数据迁移；仅服务端目标租户管理员可访问；pause/resume/stop：runId + controlVersion + commandId，批次安全边界生效",
+  "basicDataMigration": "基础数据迁移；仅服务端目标租户管理员可访问；pause/resume/stop：runId + controlVersion + commandId，批次安全边界生效；rulesPreview/rulesSave：presets + decisions + comparisonVersion，真实模拟结果与 receipt；保存后自动预检、不执行迁移",
   "callParams": {
     "action": "overview",
     "input": {
