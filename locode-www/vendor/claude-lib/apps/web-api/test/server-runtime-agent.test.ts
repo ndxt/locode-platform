@@ -47,21 +47,34 @@ test('actual tool preparation binds query results to API and page choices withou
       annotations: { readOnlyHint: id === 'lookup' }, _meta: { applicationId: 'app', optApiId: id, definitionDigest: digest, httpMethod: 'GET', execution: { effect: id === 'lookup' ? 'read' : 'write' } } } });
   }) as typeof fetch };
   const prepared = await prepareRuntimeAgentTools(input, options);
-  const run = (id: string, values: unknown) => prepared.execute({ tool: prepared.tools.find(tool => tool.id === id)!, input: values, session: input.session });
-  const query = await run('lookup', {}) as { result: unknown; selectionResultId: string };
+  const run = (id: string, values: unknown) =>
+    prepared.execute({
+      tool: prepared.tools.find((tool) => tool.id === id)!,
+      input: values,
+      session: input.session,
+    });
+  const query = (await run('lookup', {})) as { result: unknown; selectionResultId: string };
   assert.deepEqual(query.result, { rows });
   assert.match(query.selectionResultId, /^[a-f0-9]{32}$/);
   const selections = [{ field: 'projectId', resultId: query.selectionResultId, itemsPath: ['rows'], valueField: 'id', labelFields: ['name'] }];
-  const preparedCard = await run('form_apply', { values: {}, selections }) as any;
+  const preparedCard = (await run('form_apply', { values: {}, selections })) as any;
   assert.deepEqual(preparedCard.selectionBindings, [{ field: 'projectId', choiceCount: 2 }]);
   assert.deepEqual((preparedForms[0] as any[])[2][0].options, [{ value: 'P1', label: 'Same [P1]' }, { value: 'P2', label: 'Same [P2]' }]);
-  assert.deepEqual((await run('form_apply', { values: {} }) as any).selectionBindings, []);
-  const page = await run('navigation_page_details', { values: {}, selections }) as any;
+  assert.deepEqual(((await run('form_apply', { values: {} })) as any).selectionBindings, []);
+  const page = (await run('navigation_page_details', { values: {}, selections })) as any;
   assert.match(page.navigation.navigationId, /^[a-f0-9]{32}$/);
   assert.deepEqual(page.navigation.inputSchema.properties.projectId.enum, ['P1', 'P2']);
-  assert.equal((await run('navigation_page_details', { values: { projectId: 'fake' }, selections }) as any).success, false);
+  assert.equal(
+    ((await run('navigation_page_details', { values: { projectId: 'fake' }, selections })) as any)
+      .success,
+    false,
+  );
   const nextTurn = await prepareRuntimeAgentTools(input, options);
-  const borrowed = await nextTurn.execute({ tool: nextTurn.tools.find(tool => tool.id === 'form_apply')!, session: input.session, input: { values: {}, selections } }) as any;
+  const borrowed = (await nextTurn.execute({
+    tool: nextTurn.tools.find((tool) => tool.id === 'form_apply')!,
+    session: input.session,
+    input: { values: {}, selections },
+  })) as any;
   assert.equal(borrowed.success, false);
   input.session.formDraft = {
     formId: 'f'.repeat(32), revision: 'e'.repeat(32), optApiId: 'apply', definitionDigest: digest,
@@ -71,7 +84,7 @@ test('actual tool preparation binds query results to API and page choices withou
   // The persisted card order stays authoritative even if a later query returns another order.
   rows.reverse();
   const continued = await prepareRuntimeAgentTools(input, options);
-  const formTool = continued.tools.find(tool => tool.id === 'form_apply')!;
+  const formTool = continued.tools.find((tool) => tool.id === 'form_apply')!;
   assert.ok(formTool.description.includes('"position":2,"value":"P2"'));
   assert.ok(!formTool.description.includes(query.selectionResultId));
   await continued.execute({ tool: formTool, session: input.session, input: { values: { projectId: 'P2' } } });
@@ -80,7 +93,10 @@ test('actual tool preparation binds query results to API and page choices withou
     if (new URL(String(url)).pathname.endsWith('/mcp-tools/lookup')) return Response.json({ code: 403 });
     return options.fetcher(url);
   }) as typeof fetch });
-  assert.equal(revoked.tools.some(tool => tool.id === 'form_apply'), false);
+  assert.equal(
+    revoked.tools.some((tool) => tool.id === 'form_apply'),
+    false,
+  );
   assert.deepEqual(executions, ['/dde/run/lookup']);
 });
 
@@ -1804,6 +1820,63 @@ test('rejected parameter preparation is visible and never emits a success event'
       ({ success: false, message: 'Query result path is unavailable.' })));
   assert.match(JSON.stringify(chunks), /参数卡片未更新.*Query result path is unavailable/);
   assert.ok(chunks.every(chunk => typeof chunk === 'string'));
+});
+
+test('submission uses official whole-body and query bindings without sending the MCP envelope as business data', async () => {
+  const draft = {
+    formId: 'a'.repeat(32),
+    revision: 'b'.repeat(32),
+    optApiId: 'upload',
+    definitionDigest: 'c'.repeat(64),
+    createdAt: '2026-09-22',
+    expiresAt: '2026-09-23',
+    values: {
+      body: { category: 'expense', proof: 'real-file', note: 'keep' },
+      filter: 'current-user',
+    },
+  };
+  let dispatched = 0;
+  const options = {
+    locodeApiBaseUrl: 'https://locode.invalid/apis',
+    fetcher: async (url: RequestInfo | URL, init?: RequestInit) => {
+      dispatched++;
+      assert.equal(String(url), 'https://locode.invalid/apis/dde/run/upload?scope=current-user');
+      assert.deepEqual(JSON.parse(String(init?.body)), draft.values.body);
+      return Response.json({ code: 0, data: { saved: true } });
+    },
+  };
+  const tool = {
+    _meta: {
+      httpMethod: 'POST',
+      inputBindings: {
+        body: { in: 'body', wholeBody: true },
+        filter: { in: 'query', name: 'scope' },
+      },
+    },
+  };
+  await executeRuntimeForm({ headers: new Headers(), tool, draft }, options);
+  await assert.rejects(
+    executeRuntimeForm(
+      { headers: new Headers(), tool: { _meta: { ...tool._meta, httpMethod: 'GET' } }, draft },
+      options,
+    ),
+  );
+  await assert.rejects(
+    executeRuntimeForm(
+      {
+        headers: new Headers(),
+        tool: {
+          _meta: {
+            ...tool._meta,
+            inputBindings: { ...tool._meta.inputBindings, filter: { in: 'body' } },
+          },
+        },
+        draft,
+      },
+      options,
+    ),
+  );
+  assert.equal(dispatched, 1);
 });
 
 function runtimeAgentTestInput(tools: RuntimeAgentGatewayTool[]): RuntimeAgentStreamInput {

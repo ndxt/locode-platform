@@ -6,7 +6,7 @@ export type AgentFormValue = string | number | boolean | null | AgentFormObject 
 export interface AgentFormObject {
   [key: string]: AgentFormValue;
 }
-/** Labels and stable IDs from a verified query, separate from the original parameter schema. */
+/** Labels and stable IDs from a verified query, keyed by dotted object-field paths (no array indices). */
 export type AgentParameterOptions = Record<
   string,
   Array<{ value: string | number; label: string }>
@@ -19,7 +19,8 @@ export interface AgentFormField {
   kind: 'string' | 'number' | 'integer' | 'boolean' | 'object' | 'array';
   nullable: boolean;
   choices?: Array<string | number | boolean | null>;
-  format?: 'date' | 'date-time';
+  format?: 'date' | 'date-time' | 'locode-file-id';
+  condition?: AgentFormCondition;
   minLength?: number;
   maxLength?: number;
   nonBlank?: boolean;
@@ -37,7 +38,30 @@ export interface AgentFormField {
 export interface AgentFormSpec {
   version: 1;
   fields: AgentFormField[];
+  condition?: AgentFormCondition;
   limits: { maxArrayItems: number; maxStringLength: number };
+}
+export interface AgentFormCondition {
+  matches: Record<string, Array<string | number | boolean | null>>;
+  thenRequired: string[];
+  elseRequired: string[];
+}
+
+/** Only deterministic, declared equality conditions can change required fields. */
+export function resolveAgentFormFields(
+  fields: AgentFormField[],
+  condition: AgentFormCondition | undefined,
+  values: unknown,
+): AgentFormField[] {
+  if (!condition) return fields;
+  const data = values && typeof values === 'object' ? (values as Record<string, unknown>) : {};
+  const matches = Object.entries(condition.matches).every(
+    ([key, choices]) => Object.hasOwn(data, key) && choices.some((choice) => choice === data[key]),
+  );
+  const required = matches ? condition.thenRequired : condition.elseRequired;
+  return fields.map((field) =>
+    required.includes(field.name) ? { ...field, required: true } : field,
+  );
 }
 export type AgentFormCompilation =
   | { supported: true; form: AgentFormSpec }
@@ -60,7 +84,7 @@ const annotations = [
 ];
 const common = new Set(['type', 'enum', 'const', ...annotations]);
 const keywords: Record<AgentFormField['kind'], Set<string>> = {
-  object: new Set(['properties', 'required', 'additionalProperties']),
+  object: new Set(['properties', 'required', 'additionalProperties', 'if', 'then', 'else']),
   array: new Set(['items', 'minItems', 'maxItems', 'uniqueItems']),
   string: new Set(['minLength', 'maxLength', 'format', 'pattern']),
   number: new Set(['minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf']),
@@ -181,6 +205,66 @@ export function compileAgentForm(inputSchema: unknown): AgentFormCompilation {
           fail('unsafe-field-name', `${path}.${key}`);
         return read(child, key, req.includes(key), depth + 1, `${path}.${key}`);
       });
+      if (value.if !== undefined || value.then !== undefined || value.else !== undefined) {
+        const condition = value.if;
+        if (
+          !object(condition) ||
+          Object.keys(condition).some((k) => !['properties', 'required'].includes(k)) ||
+          !object(condition.properties) ||
+          !Array.isArray(condition.required) ||
+          !Object.keys(condition.properties).length ||
+          condition.required.length !== Object.keys(condition.properties).length ||
+          new Set(condition.required).size !== condition.required.length ||
+          !condition.required.every(
+            (k) => typeof k === 'string' && Object.hasOwn(condition.properties as object, k),
+          )
+        )
+          fail('unsupported-condition', path);
+        const matches: AgentFormCondition['matches'] = {};
+        for (const [key, predicate] of Object.entries(
+          (condition as Record<string, any>).properties,
+        )) {
+          const target = field.fields.find((f) => f.name === key);
+          if (
+            !target ||
+            target.kind === 'object' ||
+            target.kind === 'array' ||
+            !object(predicate) ||
+            Object.keys(predicate).length !== 1
+          )
+            fail('unsupported-condition', path);
+          const choices =
+            object(predicate) && Object.hasOwn(predicate, 'const')
+              ? [predicate.const]
+              : (predicate as Record<string, unknown>).enum;
+          if (
+            !Array.isArray(choices) ||
+            !choices.length ||
+            choices.length > 20 ||
+            !choices.every(primitive)
+          )
+            fail('unsupported-condition', path);
+          matches[key] = choices as AgentFormCondition['matches'][string];
+        }
+        const branch = (schema: unknown): string[] => {
+          if (schema === undefined) return [];
+          if (
+            !object(schema) ||
+            Object.keys(schema).some((k) => k !== 'required') ||
+            !Array.isArray(schema.required) ||
+            !schema.required.every(
+              (k) => typeof k === 'string' && field.fields!.some((f) => f.name === k),
+            )
+          )
+            return fail('unsupported-condition-branch', path);
+          return schema.required as string[];
+        };
+        field.condition = {
+          matches,
+          thenRequired: branch(value.then),
+          elseRequired: branch(value.else),
+        };
+      }
     } else if (kind === 'array') {
       bound('minItems', true);
       bound('maxItems', true);
@@ -208,7 +292,11 @@ export function compileAgentForm(inputSchema: unknown): AgentFormCompilation {
           fail('unsupported-pattern', path);
       }
       if (value.format !== undefined) {
-        if (value.format !== 'date' && value.format !== 'date-time')
+        if (
+          value.format !== 'date' &&
+          value.format !== 'date-time' &&
+          value.format !== 'locode-file-id'
+        )
           fail('unsupported-format', path);
         field.format = value.format;
       }
@@ -233,6 +321,7 @@ export function compileAgentForm(inputSchema: unknown): AgentFormCompilation {
       form: {
         version: 1,
         fields: root.fields!,
+        ...(root.condition ? { condition: root.condition } : {}),
         limits: { maxArrayItems: 20, maxStringLength: 4000 },
       },
     };
@@ -277,7 +366,7 @@ export function validateAgentFormValues(
       const names = new Set(field.fields!.map((f) => f.name));
       for (const name of Object.keys(v))
         if (!names.has(name) || unsafeKeys.has(name)) issue([...path, name], 'unknown-field');
-      for (const f of field.fields!)
+      for (const f of resolveAgentFormFields(field.fields!, field.condition, v))
         visit(f, Object.hasOwn(v, f.name) ? v[f.name] : undefined, [...path, f.name]);
     } else if (field.kind === 'array') {
       if (!Array.isArray(v)) {
@@ -301,6 +390,12 @@ export function validateAgentFormValues(
       if (mode === 'submit' && field.format === 'date' && !validDate(v)) issue(path, 'date');
       if (mode === 'submit' && field.format === 'date-time' && !validTimestamp(v))
         issue(path, 'date-time');
+      if (
+        mode === 'submit' &&
+        field.format === 'locode-file-id' &&
+        !/^[A-Za-z0-9_-]{1,128}$/.test(v)
+      )
+        issue(path, 'file-id');
     } else if (field.kind === 'boolean') {
       if (typeof v !== 'boolean') issue(path, 'boolean');
     } else {
@@ -329,7 +424,15 @@ export function validateAgentFormValues(
     }
   };
   visit(
-    { name: '$', label: '$', kind: 'object', required: true, nullable: false, fields: form.fields },
+    {
+      name: '$',
+      label: '$',
+      kind: 'object',
+      required: true,
+      nullable: false,
+      fields: form.fields,
+      ...(form.condition ? { condition: form.condition } : {}),
+    },
     values,
     [],
   );

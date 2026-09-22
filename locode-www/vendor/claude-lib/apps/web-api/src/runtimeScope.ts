@@ -31,6 +31,7 @@ export interface AuthorizedRuntimeTool {
     httpMethod?: string;
     execution?: { effect?: unknown };
     asyncRun?: boolean;
+    inputBindings?: Record<string, { in: string; name?: string; wholeBody?: boolean }>;
   };
 }
 

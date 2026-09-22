@@ -14,7 +14,7 @@ interface ChatPanelProps {
   receiver: string;
   conversationType: 'C' | 'G';
   targetName?: string;
-  onBack?: () => void;  // 移动端用，PC 端不传
+  onBack?: () => void; // 移动端用，PC 端不传
 }
 
 export default function ChatPanel({
@@ -102,6 +102,7 @@ export default function ChatPanel({
     clientRef.current = client;
 
     client.onMessage((msg: ImMessage) => {
+      if (useImStore.getState().authToken !== authToken) return;
       if (msg.msgType === 'C' || msg.msgType === 'G') {
         receiveMessage(msg);
         if (msg.sender === receiver) {
@@ -111,6 +112,7 @@ export default function ChatPanel({
     });
 
     client.onOnline((msg: ImMessage) => {
+      if (useImStore.getState().authToken !== authToken) return;
       const { updateOnlineStatus } = useImStore.getState();
       if (msg.sender) updateOnlineStatus(msg.sender, msg.msgType === 'O');
     });
@@ -201,9 +203,7 @@ export default function ChatPanel({
     <div className="flex flex-col h-full bg-gray-50">
       {/* 头部 */}
       <div className="px-4 py-3 bg-white border-b border-gray-200 flex items-center gap-3">
-        {onBack && (
-          <ArrowLeftOutlined className="text-gray-500 cursor-pointer" onClick={onBack} />
-        )}
+        {onBack && <ArrowLeftOutlined className="text-gray-500 cursor-pointer" onClick={onBack} />}
         <div className="flex items-center gap-2 flex-1">
           <span className="font-medium text-gray-800">{targetName || receiver}</span>
           {conversationType === 'C' && isOnline && (

@@ -13,6 +13,38 @@ class ResizeObserverStub {
 globalThis.ResizeObserver ??= ResizeObserverStub as typeof ResizeObserver;
 afterEach(cleanup);
 
+it('changes conditional missing fields without losing known values and renders a real upload control', () => {
+  const inputSchema = {
+    type: 'object',
+    properties: {
+      category: { type: 'string', enum: ['ordinary', 'expense'] },
+      proof: { type: 'string', format: 'locode-file-id', title: '凭证' },
+      note: { type: 'string' },
+    },
+    required: ['category'],
+    if: { properties: { category: { const: 'expense' } }, required: ['category'] },
+    then: { required: ['proof'] },
+  };
+  const { rerender } = render(
+    <AgentActionForm
+      inputSchema={inputSchema}
+      values={{ category: 'ordinary', note: '保留用途' }}
+      onChange={vi.fn()}
+    />,
+  );
+  expect(screen.queryByText('上传凭证')).not.toBeInTheDocument();
+  rerender(
+    <AgentActionForm
+      inputSchema={inputSchema}
+      values={{ category: 'expense', note: '保留用途' }}
+      onChange={vi.fn()}
+    />,
+  );
+  expect(screen.getByText('上传凭证')).toBeInTheDocument();
+  expect(screen.getByText('保留用途')).toBeInTheDocument();
+  expect(document.querySelector('input[type="file"]')).toBeTruthy();
+});
+
 it('shows query labels for duplicate names while keeping real object IDs as parameter values', () => {
   const changes = vi.fn();
   function Host() {
@@ -211,4 +243,37 @@ it('selects a batch with real labels and stable numeric IDs, showing the selecte
   expect(screen.getByText('共 2 项')).toBeInTheDocument();
   expect(screen.getByText('同名 / 一部 [0]')).toBeInTheDocument();
   expect(screen.getByText('同名 / 二部 [2]')).toBeInTheDocument();
+});
+
+it('uses query labels for nested body IDs and preserves sibling parameters', () => {
+  const change = vi.fn();
+  render(
+    <AgentActionForm
+      inputSchema={{
+        type: 'object',
+        properties: {
+          body: {
+            type: 'object',
+            properties: {
+              productId: { type: 'string', enum: ['P1', 'P2'] },
+              note: { type: 'string' },
+            },
+            required: ['productId'],
+          },
+        },
+        required: ['body'],
+      }}
+      parameterOptions={{
+        'body.productId': [
+          { value: 'P1', label: 'Product / North [P1]' },
+          { value: 'P2', label: 'Product / South [P2]' },
+        ],
+      }}
+      values={{ body: { note: 'Keep this note' } }}
+      onChange={change}
+    />,
+  );
+  fireEvent.mouseDown(screen.getByLabelText('body.productId'));
+  fireEvent.click(screen.getByText('Product / South [P2]'));
+  expect(change).toHaveBeenLastCalledWith({ body: { note: 'Keep this note', productId: 'P2' } });
 });

@@ -1,5 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { compileAgentForm, validateAgentFormValues, type AgentFormObject } from '@shenbi/schema';
+import {
+  compileAgentForm,
+  validateAgentFormValues,
+  type AgentFormField,
+  type AgentFormObject,
+} from '@shenbi/schema';
 import { RuntimePolicyError } from './runtimePolicy.js';
 
 export interface RuntimeSelectionSource {
@@ -21,6 +26,17 @@ const safeKey = (value: unknown): value is string =>
   typeof value === 'string' &&
   /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value) &&
   !['constructor', 'prototype'].includes(value);
+const safeFieldPath = (value: unknown): value is string =>
+  typeof value === 'string' && value.split('.').length <= 6 && value.split('.').every(safeKey);
+const selectionValue = (values: AgentFormObject, field: string): unknown => {
+  if (!safeFieldPath(field)) return invalid('Invalid object field mapping.');
+  let value: unknown = values;
+  for (const key of field.split('.')) {
+    if (!record(value) || !Object.hasOwn(value, key)) return undefined;
+    value = value[key];
+  }
+  return value;
+};
 const invalid = (message: string): never => {
   throw new RuntimePolicyError(409, message);
 };
@@ -35,7 +51,11 @@ export const selectionRequestSchema = {
     type: 'object',
     additionalProperties: false,
     properties: {
-      field: { type: 'string' },
+      field: {
+        type: 'string',
+        description:
+          'Declared scalar ID or scalar-array field, including dotted object paths such as body.productId. Array indices are unsupported.',
+      },
       resultId: {
         type: 'string',
         description: 'Exact selectionResultId returned by a successful query in this turn.',
@@ -81,7 +101,7 @@ export class RuntimeSelectionResults {
         Object.keys(request).some(
           (key) => !['field', 'resultId', 'itemsPath', 'valueField', 'labelFields'].includes(key),
         ) ||
-        !safeKey(request.field) ||
+        !safeFieldPath(request.field) ||
         fields.has(request.field) ||
         typeof request.resultId !== 'string'
       )
@@ -111,7 +131,7 @@ export function selectionOptions(
 ): RuntimeParameterSelection['options'] {
   const { field, itemsPath, valueField, labelFields } = selection;
   if (
-    !safeKey(field) ||
+    !safeFieldPath(field) ||
     !safeKey(valueField) ||
     !Array.isArray(itemsPath) ||
     itemsPath.length > 6 ||
@@ -123,9 +143,12 @@ export function selectionOptions(
   )
     return invalid('Invalid object field mapping.');
   const compiled = compileAgentForm(inputSchema);
-  const target = compiled.supported
-    ? compiled.form.fields.find((item) => item.name === field)
-    : undefined;
+  let fields = compiled.supported ? compiled.form.fields : undefined;
+  let target: AgentFormField | undefined;
+  for (const key of field.split('.')) {
+    target = fields?.find((item) => item.name === key);
+    fields = target?.kind === 'object' ? target.fields : undefined;
+  }
   const item = target?.kind === 'array' ? target.item : target;
   if (!target || !item || !['string', 'number', 'integer'].includes(item.kind))
     return invalid('Object selection requires a declared scalar or scalar-array parameter.');
@@ -151,7 +174,7 @@ export function selectionOptions(
     if (
       compiled.supported &&
       validateAgentFormValues(
-        { ...compiled.form, fields: [{ ...item, name: field }] },
+        { version: 1, limits: compiled.form.limits, fields: [{ ...item, name: field }] },
         { [field]: value },
         'submit',
       ).length
@@ -179,7 +202,12 @@ export function selectionInputSchema(
   if (!record(inputSchema)) return invalid('Parameter schema is unavailable.');
   const schema = structuredClone(inputSchema);
   for (const selection of selections) {
-    const field = schema.properties?.[selection.field];
+    if (!safeFieldPath(selection.field)) return invalid('Invalid object field mapping.');
+    let field: unknown = schema;
+    for (const key of selection.field.split('.')) {
+      const properties = record(field) ? field.properties : undefined;
+      field = record(properties) && Object.hasOwn(properties, key) ? properties[key] : undefined;
+    }
     if (!record(field) || !selection.options.length)
       return invalid('Object selection contract changed.');
     const target = (
@@ -199,7 +227,7 @@ export function checkSelectionValues(
   values: AgentFormObject,
 ): void {
   for (const selection of selections) {
-    const value = values[selection.field];
+    const value = selectionValue(values, selection.field);
     if (value === undefined) continue;
     const selected = Array.isArray(value) ? value : [value];
     if (new Set(selected).size !== selected.length) invalid('Choose each object only once.');
@@ -218,7 +246,7 @@ export async function revalidateSelections(
   checkSelectionValues(selections, values);
   const results = new Map<string, unknown>();
   for (const selection of selections) {
-    const value = values[selection.field];
+    const value = selectionValue(values, selection.field);
     if (value === undefined) continue;
     const key = JSON.stringify(selection.source);
     if (!results.has(key)) results.set(key, await read(selection.source));

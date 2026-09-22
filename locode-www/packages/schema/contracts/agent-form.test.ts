@@ -24,6 +24,58 @@ const schema = {
 const result = compileAgentForm(schema);
 if (!result.supported) throw Error('Fixture must compile');
 const form = result.form;
+it('enforces declared conditional requirements at submit while preserving incomplete edits', () => {
+  const compiled = compileAgentForm({
+    type: 'object',
+    properties: {
+      category: { type: 'string', enum: ['ordinary', 'expense'] },
+      proof: { type: 'string', format: 'locode-file-id' },
+      note: { type: 'string' },
+    },
+    required: ['category'],
+    if: { properties: { category: { const: 'expense' } }, required: ['category'] },
+    then: { required: ['proof'] },
+    else: { required: ['note'] },
+  });
+  if (!compiled.supported) throw Error(compiled.reason);
+  expect(validateAgentFormValues(compiled.form, { category: 'expense' }, 'draft')).toEqual([]);
+  expect(validateAgentFormValues(compiled.form, { category: 'expense' })).toEqual([
+    { path: ['proof'], code: 'required' },
+  ]);
+  expect(validateAgentFormValues(compiled.form, { category: 'ordinary', note: 'kept' })).toEqual(
+    [],
+  );
+  expect(
+    validateAgentFormValues(compiled.form, {
+      category: 'expense',
+      proof: '../private',
+      note: 'kept',
+    }),
+  ).toEqual([{ path: ['proof'], code: 'file-id' }]);
+  expect(
+    validateAgentFormValues(compiled.form, {
+      category: 'expense',
+      proof: 'real_file-id',
+      note: 'kept',
+    }),
+  ).toEqual([]);
+  expect(
+    compileAgentForm({
+      type: 'object',
+      properties: {},
+      if: { properties: { x: { const: 1 } } },
+      then: { required: ['x'] },
+    }).supported,
+  ).toBe(false);
+  expect(
+    compileAgentForm({
+      type: 'object',
+      properties: { x: { type: 'string' } },
+      if: { properties: { x: { const: 'a' } }, required: ['x'] },
+      then: { properties: { x: { minLength: 2 } } },
+    }).supported,
+  ).toBe(false);
+});
 const valid = {
   purpose: '设备维护',
   when: '2024-02-29',

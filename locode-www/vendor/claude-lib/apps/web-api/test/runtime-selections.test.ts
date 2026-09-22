@@ -458,3 +458,52 @@ test('batch object choices constrain each scalar ID, preserve order and revalida
   );
   assert.throws(() => bind({ rows: [{ ...rows[0], id: 1 }] }, contract));
 });
+
+test('nested object selections constrain actual body IDs and revalidate without losing siblings', async () => {
+  for (const multiple of [false, true]) {
+    const contract = {
+      type: 'object',
+      properties: {
+        body: {
+          ...schema,
+          properties: {
+            ...schema.properties,
+            projectId: multiple ? { type: 'array', items: { type: 'string' } } : { type: 'string' },
+          },
+        },
+      },
+      required: ['body'],
+      additionalProperties: false,
+    };
+    const results = new RuntimeSelectionResults();
+    const resultId = results.capture(source, { rows })!;
+    const selections = results.bind([{ ...mapping, field: 'body.projectId', resultId }], contract);
+    const derived = selectionInputSchema(contract, selections) as any;
+    const field = derived.properties.body.properties.projectId;
+    assert.deepEqual((multiple ? field.items : field).enum, ['P1', 'P2']);
+    if (multiple) assert.equal(field.uniqueItems, true);
+    const values = { body: { note: 'Keep', projectId: multiple ? ['P2', 'P1'] : 'P2' } };
+    await revalidateSelections(selections, values, contract, async () => ({ rows }));
+    await assert.rejects(
+      revalidateSelections(selections, values, contract, async () => ({ rows: [rows[0]] })),
+      { status: 409 },
+    );
+    for (const bad of multiple ? [['P1', 'P1'], ['invented']] : ['invented']) {
+      await assert.rejects(
+        revalidateSelections(selections, { body: { projectId: bad } }, contract, async () => {
+          throw Error('must not read');
+        }),
+        { status: 409 },
+      );
+    }
+    for (const field of [
+      'body.constructor',
+      'body.__proto__',
+      'body.unknown',
+      'body.projectId.0',
+      'body..projectId',
+    ])
+      assert.throws(() => results.bind([{ ...mapping, field, resultId }], contract));
+    assert.equal(values.body.note, 'Keep');
+  }
+});

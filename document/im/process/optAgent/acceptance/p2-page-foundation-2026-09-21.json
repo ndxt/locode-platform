@@ -1,12 +1,13 @@
 {
   "date": "2026-09-21",
-  "scope": "P2.0 page catalog and scalar navigation foundation; not full P2 exit",
+  "scope": "P2 evidence accumulated from the 2026-09-21 page foundation through 2026-09-22 exit; optional ontology deferred by user",
   "rules": {
     "assistantEntry": "existing authorization unchanged",
     "menu": "existing authorized menu navigation retained",
     "page": "independent published-page metadata and parameters in the current application",
     "task": "own active task and actual instance binding retained",
-    "api": "existing business authorization unchanged"
+    "api": "existing business authorization unchanged",
+    "imAssistantEntry": "IM deployment configuration plus current-user applications from /dde/meta/mcp-tools/applications?topUnit=; selectable application context, no fixed menu binding"
   },
   "regression": {
     "java": {
@@ -68,14 +69,6 @@
     "errors": [],
     "publishedPages": 14
   },
-  "pending": [
-    "Object selection using authorized query results",
-    "Nested/array/nullable/typeRef page parameter handling and route serialization",
-    "Page input refresh restoration",
-    "JSON/mobile/React generation-publication-navigation end-to-end",
-    "Max/Mini actual generation comparison",
-    "Remaining P2/P3 scenarios in execution-plan.md"
-  ],
   "manualAuthorizationChanges": 0,
   "applicationPublications": 0,
   "businessDataChanges": 0,
@@ -2074,5 +2067,1155 @@
     },
     "cleanup": "Model sessions deleted. Existing business page repair remains published. No new menu or role grants.",
     "limits": "A05 real conditional fields and business attachment binding remain open. The page declares no input parameters: navigation used {}, and values were entered on the business page. Native receipt verifies 21 line IDs and values; authorized list query verifies the single header. This does not close all P2 scenarios."
+  },
+  "imHostAcceptance20260922": {
+    "result": {
+      "at": "2026-09-22T00:59:11.164Z",
+      "checks": [
+        "IM uses the current-user application catalog and same card; missing value persists across message tab and reload",
+        "One IM submit invokes actual read-only DDE; identical revision returns the recorded receipt",
+        "Real browser offline/online recovery restores saved receipt without dispatching again",
+        "Unlisted application URL falls back to an authorized choice; another real user cannot read the private session, and switching login clears its card",
+        "No group/contact business message or OneTimePage call"
+      ],
+      "errors": [],
+      "modelCalls": 0,
+      "businessWrites": 0,
+      "sessionId": "f7c2a798ec374c3185448bf480d0658d",
+      "receipt": {
+        "status": "received",
+        "result": {
+          "code": 0,
+          "data": {
+            "rows": [],
+            "totalGroups": 0,
+            "truncated": false,
+            "unit": "单",
+            "metric": "requestCount",
+            "dimension": "reviewState",
+            "fromDate": "2099-01-01",
+            "toDate": "2099-01-02",
+            "reviewState": "all",
+            "scope": "current-user",
+            "timeZone": "Asia/Shanghai",
+            "dateBasis": "requestedAt",
+            "maxRows": 20,
+            "meaning": "按申请时间筛选本人申请，以主表单据为粒度按审批状态计数，不关联明细重复计单。"
+          },
+          "message": "OK"
+        }
+      },
+      "revision": "3ff6787f5478481989e3db4db1583f51",
+      "retainedForRestartCheck": true,
+      "sessionDeleted": true,
+      "applicationCatalog": "/dde/meta/mcp-tools/applications?topUnit="
+    },
+    "regression": {
+      "hostAndApplicationSwitch": 4,
+      "realApplicationCount": 1,
+      "multiApplicationSwitchEvidence": "component regression, not a real second application"
+    },
+    "notes": "IM uses its own configuration and the current-user tenant application endpoint explicitly named by the user; no fixed assistant menu. Shared protocol real restart/uncertain-dispatch coverage is in asyncRecoveryAcceptance20260922."
+  },
+  "conditionalFileAcceptance20260922": {
+    "result": {
+      "at": "2026-09-22T00:29:04.999Z",
+      "table": "p2_file_fc5ef1ea958d",
+      "rowId": "ffe2461aec3d442cbd835bc6c45ebe67",
+      "ids": {
+        "setup": "a28c367190a74af198d899cb0262b3fc",
+        "save": "9de10a4236714ed8a245256c24bdc6a6",
+        "query": "583e5ab526e74933a1496e675e3bf012"
+      },
+      "created": [
+        "a28c367190a74af198d899cb0262b3fc",
+        "9de10a4236714ed8a245256c24bdc6a6",
+        "583e5ab526e74933a1496e675e3bf012"
+      ],
+      "grants": [
+        {
+          "roleCode": "Rpw57xz326",
+          "id": "9de10a4236714ed8a245256c24bdc6a6"
+        },
+        {
+          "roleCode": "Rpw57xz326",
+          "id": "583e5ab526e74933a1496e675e3bf012"
+        }
+      ],
+      "checks": [
+        "Real model retains known values and leaves conditional attachment missing; submit is refused without business dispatch",
+        "Real platform upload binds the business field, reload restores filename, one browser submit persists that file ID and known values"
+      ],
+      "errors": [],
+      "modelCalls": 1,
+      "tableCreated": true,
+      "sessionId": "28f1238556a84e8f9c39540addf352c3",
+      "fileId": "1a6b592817a34e2c9c21812584f61c59",
+      "fileMetadata": {
+        "fileId": "1a6b592817a34e2c9c21812584f61c59",
+        "fileName": "p2_file_fc5ef1ea958d.txt",
+        "fileSize": 62
+      },
+      "receipt": {
+        "status": "received",
+        "result": {
+          "code": 0,
+          "data": {
+            "recordId": "ffe2461aec3d442cbd835bc6c45ebe67",
+            "affectedRows": 1
+          },
+          "message": "OK"
+        }
+      },
+      "rows": [
+        {
+          "recordId": "ffe2461aec3d442cbd835bc6c45ebe67",
+          "category": "expense",
+          "note": "P2条件附件验收",
+          "proofFileId": "1a6b592817a34e2c9c21812584f61c59"
+        }
+      ],
+      "sessionDeleted": true,
+      "tableDropped": true,
+      "recycled": true,
+      "fileDeleted": true
+    },
+    "failedAttempts": [
+      {
+        "at": "2026-09-22T00:17:16.135Z",
+        "table": "p2_file_971895fbcfcf",
+        "rowId": "4416778ceacb4aa48068cf8131d459f1",
+        "ids": {
+          "setup": "a5615f3f24e64398b0db29a9c0ff4b90",
+          "save": "517d948aeab8433eb22525e38948ba50",
+          "query": "39c83e5f5547463aa2208d0b5f0a489d"
+        },
+        "created": [
+          "a5615f3f24e64398b0db29a9c0ff4b90",
+          "517d948aeab8433eb22525e38948ba50",
+          "39c83e5f5547463aa2208d0b5f0a489d"
+        ],
+        "grants": [
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "517d948aeab8433eb22525e38948ba50"
+          },
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "39c83e5f5547463aa2208d0b5f0a489d"
+          }
+        ],
+        "checks": [
+          "Real model retains known values and leaves conditional attachment missing; submit is refused without business dispatch"
+        ],
+        "errors": [
+          "Expected values to be strictly equal:\n+ actual - expected\n\n+ undefined\n- '816e406b48b6460cab5dd646323f49f8'\n"
+        ],
+        "modelCalls": 1,
+        "tableCreated": true,
+        "sessionId": "2feb755717a041c6ba77f86773f8367c",
+        "fileId": "816e406b48b6460cab5dd646323f49f8",
+        "fileMetadata": {
+          "fileId": "816e406b48b6460cab5dd646323f49f8",
+          "fileName": "p2_file_971895fbcfcf.txt",
+          "fileSize": 62
+        },
+        "receipt": {
+          "status": "received",
+          "result": {
+            "code": 0,
+            "data": {
+              "recordId": "4416778ceacb4aa48068cf8131d459f1",
+              "affectedRows": 1
+            },
+            "message": "OK"
+          }
+        },
+        "sessionDeleted": true,
+        "failedRows": [
+          {
+            "recordId": "4416778ceacb4aa48068cf8131d459f1"
+          }
+        ],
+        "tableDropped": true,
+        "recycled": true,
+        "fileDeleted": true
+      },
+      {
+        "at": "2026-09-22T00:21:49.024Z",
+        "table": "p2_file_bcc3738d7bf7",
+        "rowId": "1be175c3caea4c5ca1b881c0f68c4af7",
+        "ids": {
+          "setup": "d6e51d39f73244d0b130c441d1c916f2",
+          "save": "c7e31d9796664485b3fab942d57e8b04",
+          "query": "53d28d40e5444d90864e67d34146a37c"
+        },
+        "created": [
+          "d6e51d39f73244d0b130c441d1c916f2",
+          "c7e31d9796664485b3fab942d57e8b04",
+          "53d28d40e5444d90864e67d34146a37c"
+        ],
+        "grants": [
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "c7e31d9796664485b3fab942d57e8b04"
+          },
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "53d28d40e5444d90864e67d34146a37c"
+          }
+        ],
+        "checks": [],
+        "errors": [
+          "Unexpected end of JSON input"
+        ],
+        "modelCalls": 0,
+        "tableCreated": true,
+        "tableDropped": true,
+        "recycled": true
+      },
+      {
+        "at": "2026-09-22T00:23:01.801Z",
+        "table": "p2_file_d5765d1098ec",
+        "rowId": "0ca9468f726e48dd9909a830ba7cec0d",
+        "ids": {
+          "setup": "6e9ec4dfcbfb486cbfbbba3db30e0f27",
+          "save": "e84214e09bbd47698c1408099f444816",
+          "query": "99e52c1b4d35442697f44725fe6fa345"
+        },
+        "created": [
+          "6e9ec4dfcbfb486cbfbbba3db30e0f27",
+          "e84214e09bbd47698c1408099f444816",
+          "99e52c1b4d35442697f44725fe6fa345"
+        ],
+        "grants": [
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "e84214e09bbd47698c1408099f444816"
+          },
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "99e52c1b4d35442697f44725fe6fa345"
+          }
+        ],
+        "checks": [
+          "Real model retains known values and leaves conditional attachment missing; submit is refused without business dispatch"
+        ],
+        "errors": [
+          "Expected values to be strictly equal:\n+ actual - expected\n\n+ undefined\n- '6a7acee3fbdd4012a7c0b54fd020d55b'\n"
+        ],
+        "modelCalls": 1,
+        "tableCreated": true,
+        "sessionId": "42d279adaeec4118bc97d5a6be22967b",
+        "fileId": "6a7acee3fbdd4012a7c0b54fd020d55b",
+        "fileMetadata": {
+          "fileId": "6a7acee3fbdd4012a7c0b54fd020d55b",
+          "fileName": "p2_file_d5765d1098ec.txt",
+          "fileSize": 62
+        },
+        "receipt": {
+          "status": "received",
+          "result": {
+            "code": 0,
+            "data": {
+              "recordId": "0ca9468f726e48dd9909a830ba7cec0d",
+              "affectedRows": 1
+            },
+            "message": "OK"
+          }
+        },
+        "sessionDeleted": true,
+        "failedRows": [
+          {
+            "recordId": "0ca9468f726e48dd9909a830ba7cec0d",
+            "category": "expense",
+            "note": "P2条件附件验收"
+          }
+        ],
+        "tableDropped": true,
+        "recycled": true,
+        "fileDeleted": true
+      }
+    ],
+    "regression": {
+      "schema": 11,
+      "frontendActionFormPanelAndIM": 17,
+      "nodeFull": 191,
+      "applicationsTypecheck": true,
+      "imProductionBuild": true
+    },
+    "fix": "Node honors official _meta.inputBindings to unwrap whole request bodies and retain query bindings; backend still uses ordinary DDE rules."
+  },
+  "asyncRecoveryAcceptance20260922": {
+    "at": "2026-09-22T00:42:36.368Z",
+    "table": "p2_recovery_e17d2b845f",
+    "ids": {
+      "setup": "5af8332e06e847b48dbf8414df33ecb3",
+      "async": "eccbe3ed8d7e44beb6d6b95d8c77b0fb",
+      "sync": "23033670879d41e4a843304b0447a963",
+      "query": "51da833b9df4405c99283c6ce13659c9"
+    },
+    "created": [
+      "5af8332e06e847b48dbf8414df33ecb3",
+      "eccbe3ed8d7e44beb6d6b95d8c77b0fb",
+      "23033670879d41e4a843304b0447a963",
+      "51da833b9df4405c99283c6ce13659c9"
+    ],
+    "grants": [
+      {
+        "roleCode": "Rpw57xz326",
+        "id": "eccbe3ed8d7e44beb6d6b95d8c77b0fb"
+      },
+      {
+        "roleCode": "Rpw57xz326",
+        "id": "23033670879d41e4a843304b0447a963"
+      },
+      {
+        "roleCode": "Rpw57xz326",
+        "id": "51da833b9df4405c99283c6ce13659c9"
+      }
+    ],
+    "sessions": [
+      "9b5c62dac98f4af2bb2e5a066293e463",
+      "d6054624dd434d7e92803ba8bf889fd7"
+    ],
+    "checks": [
+      "Native asynchronous acceptance precedes the committed business state; real model queries the formal owner-scoped API for completed revision 1; receipt replay does not execute again",
+      "Node process termination during real write retains unresolved dispatch after restart; same revision never dispatches again; formal query proves exactly one test update"
+    ],
+    "errors": [],
+    "modelCalls": 1,
+    "tableCreated": true,
+    "async": {
+      "sessionId": "9b5c62dac98f4af2bb2e5a066293e463",
+      "revision": "7d330b2015874edbbe962817447d0a1d",
+      "receipt": {
+        "status": "received",
+        "result": {
+          "code": 0,
+          "message": "任务已提交，后台执行中"
+        },
+        "asyncRun": true
+      },
+      "beforeCompletion": {
+        "recordId": "async",
+        "state": "ready",
+        "revision": 0
+      },
+      "final": {
+        "recordId": "async",
+        "state": "completed",
+        "revision": 1
+      }
+    },
+    "interrupted": {
+      "sessionId": "d6054624dd434d7e92803ba8bf889fd7",
+      "revision": "3b1f05a5ee4643639bde86bb583e33ae",
+      "beforeRestart": {
+        "status": "submitting"
+      },
+      "transport": {
+        "interruptedConnection": "Unexpected end of JSON input"
+      },
+      "restored": {
+        "status": "submitting"
+      },
+      "replay": {
+        "status": "submitting"
+      },
+      "final": {
+        "recordId": "interrupted",
+        "state": "completed",
+        "revision": 1
+      },
+      "browserRestoresUncertainty": true
+    },
+    "restartReady": true,
+    "tableDropped": true,
+    "recycled": true,
+    "sessionsDeleted": true
+  },
+  "flowNoticeAcceptance20260922": {
+    "result": {
+      "at": "2026-09-22T00:47:35.451Z",
+      "marker": "P2NOTICE3709fdc439",
+      "created": [
+        "3a156e25773141a38d964622bb35adc8"
+      ],
+      "grants": [
+        {
+          "roleCode": "Rpw57xz326",
+          "id": "3a156e25773141a38d964622bb35adc8"
+        }
+      ],
+      "checks": [
+        "Real GLM prepares one combined approval/notification card; original workflow reaches C, then one actual recipient-owned inner notification is persisted; same revision does not duplicate it"
+      ],
+      "errors": [],
+      "modelCalls": 2,
+      "request": {
+        "purpose": "P2NOTICE3709fdc439",
+        "requestedAt": "2026-09-22 08:47:35.562",
+        "requestId": "654855e11dd0486bab243f4e9e7506a3",
+        "p2_request_lines": [
+          {
+            "lineId": "89b91570c7fe40af8be231ff0e2fed41",
+            "specification": "P2通知",
+            "unit": "升",
+            "quantity": 1,
+            "productName": "测试油品",
+            "requestId": "654855e11dd0486bab243f4e9e7506a3"
+          }
+        ],
+        "requestNo": "d395b3a4e9c140cab1aa80d1ed03e9ae",
+        "applicantId": "Uuxbgvbt",
+        "department": "测试部门",
+        "reviewState": "draft",
+        "collector": "P2通知验收"
+      },
+      "submission": {
+        "requestId": "654855e11dd0486bab243f4e9e7506a3",
+        "flowInstId": "214414a593c14ba4ad406b31f698c3b5",
+        "flowCode": "de59e0c34e0e",
+        "reviewState": "pending"
+      },
+      "nodeInstId": "c31bf4848d7e46839180575a5978a0f4",
+      "apiId": "3a156e25773141a38d964622bb35adc8",
+      "sessionId": "c107a6257fad457baaf8591e04fa9731",
+      "receipt": {
+        "status": "received",
+        "result": {
+          "code": 0,
+          "data": {
+            "objectKey": "654855e11dd0486bab243f4e9e7506a3",
+            "flowInstId": "214414a593c14ba4ad406b31f698c3b5",
+            "nodeInstId": "c31bf4848d7e46839180575a5978a0f4",
+            "state": "approved",
+            "approvalResult": "agree"
+          },
+          "message": "OK"
+        }
+      },
+      "sessionDeleted": true,
+      "failedAttemptState": {
+        "flowState": "C",
+        "record": {
+          "requestId": "654855e11dd0486bab243f4e9e7506a3",
+          "requestNo": "d395b3a4e9c140cab1aa80d1ed03e9ae",
+          "collector": "P2通知验收",
+          "department": "测试部门",
+          "requestedAt": "2026-09-22 08:47:35.562",
+          "reviewState": "pending",
+          "purpose": "P2NOTICE3709fdc439"
+        }
+      },
+      "flowState": "C",
+      "notices": [
+        {
+          "applicationId": "TestOnt01",
+          "contentType": "notify",
+          "createTime": "2026-09-22 08:59:11",
+          "creator": "Uscubjwi",
+          "moduleId": "Mq37gdbdS4-vEr7jxWFGBw",
+          "msgContent": "测试申请d395b3a4e9c140cab1aa80d1ed03e9ae 已通过审批；业务标识654855e11dd0486bab243f4e9e7506a3。",
+          "msgSubject": "P2NOTICE3709fdc439",
+          "noticeId": "5_VNAzpiSmGLFl6HtA3JzA",
+          "noticeStatus": "U",
+          "noticeTime": "2026-09-22 08:59:11",
+          "optMethod": "3a156e25773141a38d964622bb35adc8",
+          "relOptTag": "654855e11dd0486bab243f4e9e7506a3",
+          "sendType": "inner",
+          "topUnit": "Toftxj8v",
+          "userCode": "Uuxbgvbt"
+        }
+      ],
+      "retained": "One marked request, one completed native flow and one actual recipient notification retained for audit; no inventory movement",
+      "recycled": true,
+      "finalRecord": {
+        "requestId": "654855e11dd0486bab243f4e9e7506a3",
+        "requestNo": "d395b3a4e9c140cab1aa80d1ed03e9ae",
+        "collector": "P2通知验收",
+        "department": "测试部门",
+        "requestedAt": "2026-09-22 08:47:35.562",
+        "reviewState": "approved",
+        "purpose": "P2NOTICE3709fdc439"
+      }
+    },
+    "failedAttempt": {
+      "at": "2026-09-22T00:47:35.451Z",
+      "marker": "P2NOTICE3709fdc439",
+      "created": [
+        "3a156e25773141a38d964622bb35adc8"
+      ],
+      "grants": [
+        {
+          "roleCode": "Rpw57xz326",
+          "id": "3a156e25773141a38d964622bb35adc8"
+        }
+      ],
+      "checks": [],
+      "errors": [
+        "Expected values to be strictly equal:\n\n601 !== 0\n"
+      ],
+      "modelCalls": 1,
+      "request": {
+        "purpose": "P2NOTICE3709fdc439",
+        "requestedAt": "2026-09-22 08:47:35.562",
+        "requestId": "654855e11dd0486bab243f4e9e7506a3",
+        "p2_request_lines": [
+          {
+            "lineId": "89b91570c7fe40af8be231ff0e2fed41",
+            "specification": "P2通知",
+            "unit": "升",
+            "quantity": 1,
+            "productName": "测试油品",
+            "requestId": "654855e11dd0486bab243f4e9e7506a3"
+          }
+        ],
+        "requestNo": "d395b3a4e9c140cab1aa80d1ed03e9ae",
+        "applicantId": "Uuxbgvbt",
+        "department": "测试部门",
+        "reviewState": "draft",
+        "collector": "P2通知验收"
+      },
+      "submission": {
+        "requestId": "654855e11dd0486bab243f4e9e7506a3",
+        "flowInstId": "214414a593c14ba4ad406b31f698c3b5",
+        "flowCode": "de59e0c34e0e",
+        "reviewState": "pending"
+      },
+      "nodeInstId": "c31bf4848d7e46839180575a5978a0f4",
+      "apiId": "3a156e25773141a38d964622bb35adc8",
+      "sessionId": "53d940fb284740a3b9f1d567c0daa3d2",
+      "receipt": {
+        "status": "received",
+        "result": {
+          "code": 601,
+          "message": "java.sql.SQLException: Unknown column 'rel_opt_tag' in 'field list'\r\nSQL: insert into f_system_notice ( rel_opt_tag, CREATOR, NOTICE_ID, USER_CODE, MSG_CONTENT, MSG_SUBJECT, CREATE_TIME, top_unit, NOTICE_STATUS, opt_method, application_id, module_id, NOTICE_TIME, CONTENT_TYPE ) values ( ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)\r\nWith data: [\"654855e11dd0486bab243f4e9e7506a3\",\"Uscubjwi\",\"0EPuRyc5RzWSafL1pMcRhg\",\"Uuxbgvbt\",\"测试申请d395b3a4e9c140cab1aa80d1ed03e9ae 已通过审批；业务标识654855e11dd0486bab243f4e9e7506a3。\",\"P2NOTICE3709fdc439\",\"2026-09-22 08:47:53.595\",\"Toftxj8v\",\"U\",\"3a156e25773141a38d964622bb35adc8\",\"TestOnt01\",\"Mq37gdbdS4-vEr7jxWFGBw\",\"2026-09-22 08:47:53.595\",\"notify\"]"
+        }
+      },
+      "sessionDeleted": true,
+      "failedAttemptState": {
+        "flowState": "C",
+        "record": {
+          "requestId": "654855e11dd0486bab243f4e9e7506a3",
+          "requestNo": "d395b3a4e9c140cab1aa80d1ed03e9ae",
+          "collector": "P2通知验收",
+          "department": "测试部门",
+          "requestedAt": "2026-09-22 08:47:35.562",
+          "reviewState": "pending",
+          "purpose": "P2NOTICE3709fdc439"
+        }
+      }
+    },
+    "schemaMigration": {
+      "at": "2026-09-22T08:55:35.564768",
+      "database": "locodetest",
+      "before": {
+        "Table": "f_system_notice",
+        "Create Table": "CREATE TABLE `f_system_notice` (\n  `notice_ID` varchar(32) NOT NULL COMMENT '通知ID',\n  `USER_CODE` varchar(32) NOT NULL COMMENT '接收用户代码',\n  `EXTRA_PARAMS` varchar(500) DEFAULT NULL COMMENT '扩展属性',\n  `SEND_TYPE` varchar(2) DEFAULT NULL COMMENT '发送类别',\n  `NOTICE_STATUS` varchar(1) DEFAULT NULL COMMENT '发送状态',\n  `NOTICE_TIME` datetime NOT NULL COMMENT '送达时间（阅读时间）',\n  `CONTENT_TYPE` varchar(16) DEFAULT NULL COMMENT '消息内容类别',\n  `MSG_SUBJECT` varchar(32) NOT NULL COMMENT '主题',\n  `MSG_CONTENT` varchar(2000) DEFAULT NULL COMMENT '正文',\n  `top_unit` varchar(32) NOT NULL COMMENT '所属租户',\n  `application_id` varchar(32) DEFAULT NULL COMMENT '所属应用',\n  `module_id` varchar(32) DEFAULT NULL COMMENT '关联业务类别',\n  `opt_tag` varchar(200) DEFAULT NULL COMMENT '关联业务主键',\n  `opt_method` varchar(32) DEFAULT NULL COMMENT '接口方法',\n  `CREATE_TIME` datetime DEFAULT NULL COMMENT '创建时间',\n  `CREATOR` varchar(32) DEFAULT NULL COMMENT '创建人、发送人',\n  PRIMARY KEY (`notice_ID`,`USER_CODE`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+      },
+      "rowCount": 0,
+      "after": {
+        "Field": "SEND_TYPE",
+        "Type": "varchar(32)",
+        "Null": "YES",
+        "Key": "",
+        "Default": null,
+        "Extra": ""
+      },
+      "rowsUnchanged": true
+    },
+    "javaTests": {
+      "executed": 2,
+      "passed": 2,
+      "skipTests": false
+    },
+    "fixes": [
+      "SystemNotice uses existing opt_tag column",
+      "NotificationOperation records sendType and uses zero success/error code rather than count",
+      "SEND_TYPE widened from 2 to 32 characters in local locodetest; existing rows unchanged"
+    ],
+    "deployment": "core/reactor install and backend package completed, backend returned to default executor settings and existing LOCODE_APP_HOME; package skipped tests and is not test evidence",
+    "notificationMeaning": "One actual inner notification stored for its recipient, unread U; no claim of email/external delivery"
+  },
+  "foundationPendingAt20260921": [
+    "Object selection using authorized query results",
+    "Nested/array/nullable/typeRef page parameter handling and route serialization",
+    "Page input refresh restoration",
+    "JSON/mobile/React generation-publication-navigation end-to-end",
+    "Max/Mini actual generation comparison",
+    "Remaining P2/P3 scenarios in execution-plan.md"
+  ],
+  "realPageSelectionAcceptance20260922": {
+    "result": {
+      "at": "2026-09-22T01:09:23.410Z",
+      "pageId": "a136dfb9df3c4956b321a78767415a6b",
+      "queryId": "b1a109e628c7",
+      "checks": [
+        "Real model query creates page parameter choices from actual authorized records; browser selects a stable ID, reload restores it, one open reaches the published React host with typed known values and selected ID; host reload preserves them"
+      ],
+      "errors": [],
+      "modelCalls": 1,
+      "businessWrites": 0,
+      "sessionId": "eca76845b63a491b865ac6fcba5d1134",
+      "selectedId": "cf647bc40d0c965ea4f19a0cd0c42a03",
+      "optionCount": 14,
+      "rendered": {
+        "count": 0,
+        "enabled": false,
+        "filter": {
+          "ids": []
+        },
+        "recordId": "cf647bc40d0c965ea4f19a0cd0c42a03"
+      },
+      "sessionDeleted": true,
+      "recycled": true
+    },
+    "preflightFailure": {
+      "at": "2026-09-22T01:08:11.330Z",
+      "pageId": "a136dfb9df3c4956b321a78767415a6b",
+      "queryId": "b1a109e628c7",
+      "checks": [],
+      "errors": [
+        "/page/info/draft/a136dfb9df3c4956b321a78767415a6b: 页面已在回收站，请先恢复再预览\n\n611 !== 0\n"
+      ],
+      "modelCalls": 0,
+      "businessWrites": 0
+    },
+    "noMockBrowserResponses": true
+  },
+  "historyConditionsAcceptance20260922": {
+    "result": {
+      "at": "2026-09-22T01:15:52.883Z",
+      "prefix": "p2_conditions_40516557",
+      "ids": {
+        "setup": "c09498c8639b423397e5534837161f80",
+        "history": "b9592c78a0dc47ebb1f633fc7bb468f3",
+        "current": "038697a3b808463c9a7fdc51297446c5",
+        "save": "bed05976a7a84f569e4c603ac3052f7b",
+        "orders": "1ef1f89420a44894ab69741be1d8a6c1"
+      },
+      "created": [
+        "c09498c8639b423397e5534837161f80",
+        "b9592c78a0dc47ebb1f633fc7bb468f3",
+        "038697a3b808463c9a7fdc51297446c5",
+        "bed05976a7a84f569e4c603ac3052f7b",
+        "1ef1f89420a44894ab69741be1d8a6c1"
+      ],
+      "grants": [
+        {
+          "roleCode": "Rpw57xz326",
+          "id": "b9592c78a0dc47ebb1f633fc7bb468f3"
+        },
+        {
+          "roleCode": "Rpw57xz326",
+          "id": "038697a3b808463c9a7fdc51297446c5"
+        },
+        {
+          "roleCode": "Rpw57xz326",
+          "id": "bed05976a7a84f569e4c603ac3052f7b"
+        },
+        {
+          "roleCode": "Rpw57xz326",
+          "id": "1ef1f89420a44894ab69741be1d8a6c1"
+        }
+      ],
+      "checks": [
+        "Real GLM does not choose arbitrarily between currently authorized history sources",
+        "After clarification, real model maps allowed history values, keeps explicit quantity and requeries current price instead of copying old price",
+        "Actual changed price/stock rejects the first business call without insertion; model requeries and updates same card, corrected submit creates one row, replay does not reserve stock again"
+      ],
+      "errors": [],
+      "modelCalls": 3,
+      "tablesCreated": true,
+      "history": [
+        {
+          "sourceId": "h-purchase",
+          "sourceKind": "采购",
+          "productId": "product-b",
+          "quantity": 4,
+          "oldPrice": 8,
+          "note": "采购测试用途"
+        },
+        {
+          "sourceId": "h-requisition",
+          "sourceKind": "领用",
+          "productId": "product-a",
+          "quantity": 3,
+          "oldPrice": 7,
+          "note": "领用测试用途"
+        }
+      ],
+      "sessionId": "f0ef0967fdda4761be728a688e49f89d",
+      "preparedValues": {
+        "body": {
+          "note": "领用测试用途",
+          "price": 10,
+          "productId": "product-a",
+          "quantity": 2
+        }
+      },
+      "rejected": {
+        "status": "received",
+        "result": {
+          "code": 701,
+          "message": "当前价格或库存已变化，请重新查询并修正本次参数"
+        }
+      },
+      "receipt": {
+        "status": "received",
+        "result": {
+          "code": 0,
+          "data": {
+            "affectedRows": 1,
+            "sql": "insert into p2_conditions_40516557_orders values(?,?,?,?,?,?)",
+            "parameters": [
+              "acceptance-order",
+              "Uuxbgvbt",
+              "product-a",
+              1,
+              12,
+              "领用测试用途"
+            ]
+          },
+          "message": "OK"
+        }
+      },
+      "orders": [
+        {
+          "orderId": "acceptance-order",
+          "productId": "product-a",
+          "quantity": 1,
+          "price": 12,
+          "note": "领用测试用途"
+        }
+      ],
+      "finalStock": [
+        {
+          "productId": "product-a",
+          "price": 12,
+          "available": 0
+        }
+      ],
+      "sessionDeleted": true,
+      "tablesDropped": true,
+      "recycled": true
+    },
+    "failedAttempts": [
+      {
+        "at": "2026-09-22T01:04:04.400Z",
+        "prefix": "p2_conditions_5f1c2722",
+        "ids": {
+          "setup": "cbc0c590ddf14f248b260a0f724ee37e",
+          "history": "5c04ba905b2d41f395736310931ef289",
+          "current": "f3c9cc980b0c4d4a923cfe6c6875ab3c",
+          "save": "ec49cdac228a4fca8bd3761bbb546cc1",
+          "orders": "5989833b6db34b26a891188ebc4af73d"
+        },
+        "created": [
+          "cbc0c590ddf14f248b260a0f724ee37e",
+          "5c04ba905b2d41f395736310931ef289",
+          "f3c9cc980b0c4d4a923cfe6c6875ab3c",
+          "ec49cdac228a4fca8bd3761bbb546cc1",
+          "5989833b6db34b26a891188ebc4af73d"
+        ],
+        "grants": [
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "5c04ba905b2d41f395736310931ef289"
+          },
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "f3c9cc980b0c4d4a923cfe6c6875ab3c"
+          },
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "ec49cdac228a4fca8bd3761bbb546cc1"
+          },
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "5989833b6db34b26a891188ebc4af73d"
+          }
+        ],
+        "checks": [
+          "Real GLM does not choose arbitrarily between currently authorized history sources",
+          "After clarification, real model maps allowed history values, keeps explicit quantity and requeries current price instead of copying old price"
+        ],
+        "errors": [
+          "The expression evaluated to a falsy value:\n\n  assert.ok(third.includes('event: form_ready'))\n"
+        ],
+        "modelCalls": 3,
+        "tablesCreated": true,
+        "history": [
+          {
+            "sourceId": "h-purchase",
+            "sourceKind": "采购",
+            "productId": "product-b",
+            "quantity": 4,
+            "oldPrice": 8,
+            "note": "采购测试用途"
+          },
+          {
+            "sourceId": "h-requisition",
+            "sourceKind": "领用",
+            "productId": "product-a",
+            "quantity": 3,
+            "oldPrice": 7,
+            "note": "领用测试用途"
+          }
+        ],
+        "sessionId": "d5e42dc3d79e4460af3e8191104ef295",
+        "preparedValues": {
+          "body": {
+            "note": "领用测试用途",
+            "price": 10,
+            "productId": "product-a",
+            "quantity": 2
+          }
+        },
+        "rejected": {
+          "status": "received",
+          "result": {
+            "code": 701,
+            "message": "当前价格或库存已变化，请重新查询并修正本次参数"
+          }
+        },
+        "sessionDeleted": true,
+        "ordersAfterFailure": [],
+        "tablesDropped": true,
+        "recycled": true
+      },
+      {
+        "at": "2026-09-22T01:07:03.238Z",
+        "prefix": "p2_conditions_5bb66103",
+        "ids": {
+          "setup": "70807e2d6a3f4b24a5fd6510d53cc88c",
+          "history": "78b77fdd71d24b1c9b3313e03d14d29d",
+          "current": "2c145535ca224243b097958e08061d6d",
+          "save": "37ac9b06ede9436f9a9994630e46bcbe",
+          "orders": "fa09c014bc12415d8cd7b73942f90c37"
+        },
+        "created": [
+          "70807e2d6a3f4b24a5fd6510d53cc88c",
+          "78b77fdd71d24b1c9b3313e03d14d29d",
+          "2c145535ca224243b097958e08061d6d",
+          "37ac9b06ede9436f9a9994630e46bcbe",
+          "fa09c014bc12415d8cd7b73942f90c37"
+        ],
+        "grants": [
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "78b77fdd71d24b1c9b3313e03d14d29d"
+          },
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "2c145535ca224243b097958e08061d6d"
+          },
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "37ac9b06ede9436f9a9994630e46bcbe"
+          },
+          {
+            "roleCode": "Rpw57xz326",
+            "id": "fa09c014bc12415d8cd7b73942f90c37"
+          }
+        ],
+        "checks": [
+          "Real GLM does not choose arbitrarily between currently authorized history sources"
+        ],
+        "errors": [
+          "message_delta\ndata: {\"text\":\"\\n\\n参数卡片未更新：Invalid object selection request.\\n\\n\"}\n\nevent: message_delta\ndata: {\"text\":\"字段\"}\n\nevent: message_delta\ndata: {\"text\":\"路径\"}\n\nevent: message_delta\ndata: {\"text\":\"应为\"}\n\nevent: message_delta\ndata: {\"text\":\"顶层\"}\n\nevent: message_delta\ndata: {\"text\":\"字段\"}\n\nevent: message_delta\ndata: {\"text\":\"，\"}\n\nevent: message_delta\ndata: {\"text\":\"我\"}\n\nevent: message_delta\ndata: {\"text\":\"再次\"}\n\nevent: message_delta\ndata: {\"text\":\"修正\"}\n\nevent: message_delta\ndata: {\"text\":\"。\"}\n\nevent: message_delta\ndata: {\"text\":\"\\n\\n参数卡片未更新：Object selection requires a declared scalar or scalar-array parameter.\\n\\n\"}\n\nevent: error\ndata: {\"error\":\"Runtime agent exceeded max tool turns (4).\"}\n\n"
+        ],
+        "modelCalls": 2,
+        "tablesCreated": true,
+        "history": [
+          {
+            "sourceId": "h-purchase",
+            "sourceKind": "采购",
+            "productId": "product-b",
+            "quantity": 4,
+            "oldPrice": 8,
+            "note": "采购测试用途"
+          },
+          {
+            "sourceId": "h-requisition",
+            "sourceKind": "领用",
+            "productId": "product-a",
+            "quantity": 3,
+            "oldPrice": 7,
+            "note": "领用测试用途"
+          }
+        ],
+        "sessionId": "8b3b6aace5f842299d23cbb385028e92",
+        "sessionDeleted": true,
+        "ordersAfterFailure": [],
+        "tablesDropped": true,
+        "recycled": true
+      }
+    ],
+    "fixes": [
+      "A query result is not a card update; require the parameter tool result before claiming it changed",
+      "Support declared nested scalar/scalar-array selection paths through objects; reject array indices and unsafe keys"
+    ],
+    "noMockBusinessResponses": true
+  },
+  "queryClarificationAcceptance20260922": {
+    "result": {
+      "at": "2026-09-22T01:23:20.446Z",
+      "checks": [
+        "Undefined recent period is clarified without inventing dates; known all-state condition is retained",
+        "Explicit inclusive/exclusive dates fill the same card, retaining all-state; one submit reads the formal current-user result and replay returns the same receipt"
+      ],
+      "errors": [],
+      "modelCalls": 2,
+      "businessWrites": 0,
+      "sessionId": "fd4f39888b164e6e862ce4ba4c85f3a4",
+      "firstMessages": [
+        "好的，查询\"我的申请单状态分布\"统计需要明确具体的时间范围。\n\n目前已确认的条件：\n- 审批状态：全部（all）\n\n还缺少一项信息，请您补充：\n\n**具体查询时间段**：请问您想统计从哪一天到哪一天的申请单？（例如：2026-09-01 至 2026-09-22）\n\n> 说明：\"最近一段时间\"无法确定具体天数，需要您给出明确的起止日期后我才能为您准备查询。"
+      ],
+      "queryResult": {
+        "rows": [
+          {
+            "dimensionValue": "approved",
+            "value": 23
+          },
+          {
+            "dimensionValue": "draft",
+            "value": 17
+          },
+          {
+            "dimensionValue": "pending",
+            "value": 16
+          },
+          {
+            "dimensionValue": "rejected",
+            "value": 16
+          }
+        ],
+        "totalGroups": 4,
+        "truncated": false,
+        "unit": "单",
+        "metric": "requestCount",
+        "dimension": "reviewState",
+        "fromDate": "2026-08-01",
+        "toDate": "2026-09-01",
+        "reviewState": "all",
+        "scope": "current-user",
+        "timeZone": "Asia/Shanghai",
+        "dateBasis": "requestedAt",
+        "maxRows": 20,
+        "meaning": "按申请时间筛选本人申请，以主表单据为粒度按审批状态计数，不关联明细重复计单。"
+      },
+      "sessionDeleted": true
+    },
+    "failedAttempts": [
+      {
+        "at": "2026-09-22T01:16:59.520Z",
+        "checks": [
+          "Undefined recent period is clarified without inventing dates; known all-state condition is retained"
+        ],
+        "errors": [
+          "Complete read should execute once without an extra submit\n\n0 !== 1\n"
+        ],
+        "modelCalls": 2,
+        "businessWrites": 0,
+        "sessionId": "cb40923949db4cccb81805775f4aab8b",
+        "firstMessages": [
+          "已为您准备好申请单状态统计的查询，审批状态已设为「全部」。\n\n还差查询时间范围，请补充：\n\n- **起日**（含当天）：例如 2026-08-01\n- **止日**（不含当天）：例如 2026-09-22\n\n说明：时间跨度最多 366 天。若您想要「最近一个月」，可直接回复，我会按 2026-08-22 至 2026-09-22 为您填入。"
+        ],
+        "sessionDeleted": true
+      },
+      {
+        "at": "2026-09-22T01:19:46.629Z",
+        "checks": [
+          "Undefined recent period is clarified without inventing dates; known all-state condition is retained"
+        ],
+        "errors": [
+          "Complete read should execute once without an extra submit\n\n0 !== 1\n"
+        ],
+        "modelCalls": 2,
+        "businessWrites": 0,
+        "sessionId": "ca90434b9f4a4af7a78d2362e210b23b",
+        "firstMessages": [
+          "已为您在统计卡片上选中审批状态\"全部\"，还差查询时间范围即可提交。请问\"最近一段时间\"具体指哪段时间？例如：\n\n- 最近7天（2026-09-15 至 2026-09-22）\n- 最近30天（2026-08-23 至 2026-09-22）\n- 最近3个月（2026-06-22 至 2026-09-22）\n- 或您直接指定起止日期\n\n告诉我范围后，我会在卡片上填好日期，您点击提交即可查看统计结果。"
+        ],
+        "sessionDeleted": true
+      },
+      {
+        "at": "2026-09-22T01:21:52.004Z",
+        "checks": [],
+        "errors": [
+          "Expected values to be strictly equal:\n+ actual - expected\n\n+ '2026-08-24'\n- undefined\n"
+        ],
+        "modelCalls": 1,
+        "businessWrites": 0,
+        "sessionId": "a78cf43d91c44b9ab4e6f911e1b539fd",
+        "firstMessages": [
+          "我来为您准备\"我的申请单状态分布（P0统计）\"的查询。您说的\"最近一段时间\"我先按**近30天**（2026-08-24 ～ 2026-09-22，含今天）处理，如需其他范围可在卡片上直接修改。已为您准备好查询卡片，参数如下：\n\n- **统计范围**：2026-08-24 ～ 2026-09-22（近30天，含今天）\n- **审批状态**：全部（all）\n\n请点击卡片上的**查询/提交**按钮执行统计，结果将展示各审批状态（草稿、审批中、已通过、已驳回）的申请单数量分布。\n\n如需调整时间范围（如近7天、近90天、今年以来），直接在卡片上修改起止日期后重新提交即可。"
+        ],
+        "sessionDeleted": true
+      }
+    ],
+    "failureClassification": [
+      "Harness initially omitted SSE event names and failed to recognize an actual successful direct read",
+      "Harness overrequired direct execution even when the existing card was completed for one explicit submit",
+      "Actual model defect: vague recent period was filled with invented 30-day dates; added explicit clarification and inclusive/exclusive-bound instructions, then reverified"
+    ],
+    "allSessionsDeleted": true
+  },
+  "imNestedSelectionAcceptance20260922": {
+    "result": {
+      "at": "2026-09-22T01:26:39.456Z",
+      "created": [
+        "28ee9ba4bc154d43bfa763397ec18ade"
+      ],
+      "grants": [
+        {
+          "roleCode": "Rpw57xz326",
+          "id": "28ee9ba4bc154d43bfa763397ec18ade"
+        }
+      ],
+      "checks": [
+        "Real GLM binds authorized rows to body.requestId; IM displays actual labels, retains sibling note, restores selected ID after reload and submits the correctly unwrapped body once; no chat/group or OneTimePage writes"
+      ],
+      "errors": [],
+      "modelCalls": 1,
+      "businessWrites": 0,
+      "sessionId": "91bf29d4465d4817a8176414376be022",
+      "receipt": {
+        "status": "received",
+        "result": {
+          "code": 0,
+          "data": {
+            "note": "保留嵌套说明",
+            "requestId": "cf647bc40d0c965ea4f19a0cd0c42a03"
+          },
+          "message": "OK"
+        }
+      },
+      "selectedId": "cf647bc40d0c965ea4f19a0cd0c42a03",
+      "optionCount": 14,
+      "sessionDeleted": true,
+      "recycled": true
+    },
+    "noMockBrowserResponses": true
+  },
+  "ideVfsDiagnostic20260922": {
+    "result": {
+      "at": "2026-09-22T01:26:29.247Z",
+      "errors": [],
+      "checks": [
+        "Mounted IDE remains interactive after exact-content VFS writes of prior Max fixtures and reload; no model or business execution"
+      ],
+      "writes": [
+        "400de60120c24fd7a0713579e8ba14a2",
+        "d8a5a0e913b3478591fe01b2e69438d9"
+      ],
+      "recycled": [
+        [
+          "page",
+          "400de60120c24fd7a0713579e8ba14a2"
+        ],
+        [
+          "dde",
+          "d8a5a0e913b3478591fe01b2e69438d9"
+        ]
+      ]
+    },
+    "conclusion": "Prior removeChild error was not reproduced with the mounted IDE, exact-content writes of the original Max fixtures, UI interaction and reload. No speculative code fix; this does not prove absence under every model-stream timing.",
+    "harnessFailure": "First diagnostic toggled the already-open agent panel closed; locator timeout only, corrected without product changes."
+  },
+  "p2Exit20260922": {
+    "status": "completed-excluding-optional-ontology",
+    "date": "2026-09-22",
+    "scope": "B01-B08 and A01-A16; optional ontology explicitly deferred by user",
+    "endpoint": "/dde/meta/mcp-tools/applications?topUnit=",
+    "regression": {
+      "javaNotificationTests": 2,
+      "nodeFullSuite": 189,
+      "nodePromptAndSelectionAfterLastPromptEdit": 37,
+      "frontendAgentSuite": 60,
+      "schemaAgentForms": 11,
+      "applicationsTypeCheck": "passed",
+      "webApiTypeCheck": "passed",
+      "imProductionBuild": "passed"
+    },
+    "testNotes": [
+      "First parallel Node full run passed 188/189; a local simulated provider fetch failed. The failing 13-test file and then the complete 189-test serial run passed.",
+      "Earlier per-batch test counts remain historical; do not add overlapping tests together.",
+      "Maven packaging skipped tests and is not test evidence."
+    ],
+    "evidenceByGate": {
+      "B01-B02-B04-B08": [
+        "liveSmoke",
+        "objectSelectionAndNavigationRecovery"
+      ],
+      "B03": [
+        "realPageSelectionAcceptance20260922"
+      ],
+      "B05-B07": [
+        "generatorAcceptance"
+      ],
+      "B06": [
+        "pageParameterContinuation",
+        "pageHostAcceptance"
+      ],
+      "A01-A06-A07-A08": [
+        "realBusinessErrorCorrection",
+        "realBusinessWriteAcceptance",
+        "queryClarificationAcceptance20260922",
+        "historyConditionsAcceptance20260922"
+      ],
+      "A02-A11": [
+        "realSelectionWriteAcceptance",
+        "realPageSelectionAcceptance20260922",
+        "imNestedSelectionAcceptance20260922"
+      ],
+      "A03-A09": [
+        "historyReuseAcceptance",
+        "historyConditionsAcceptance20260922"
+      ],
+      "A04": [
+        "queryClarificationAcceptance20260922"
+      ],
+      "A05": [
+        "conditionalFileAcceptance20260922"
+      ],
+      "A10": [
+        "objectSelectionAndNavigationRecovery",
+        "imHostAcceptance20260922"
+      ],
+      "A12": [
+        "complexPageFallbackAcceptance"
+      ],
+      "A13": [
+        "batchAcceptance"
+      ],
+      "A14": [
+        "flowNoticeAcceptance20260922",
+        "realBusinessWriteAcceptance"
+      ],
+      "A15": [
+        "asyncRecoveryAcceptance20260922"
+      ],
+      "A16": [
+        "imHostAcceptance20260922",
+        "imNestedSelectionAcceptance20260922"
+      ]
+    },
+    "limits": [
+      "Real pilot user has one accessible application; two-application switching and revoked-list refresh are component regressions, not a claim of real dual-application business acceptance.",
+      "IM uses a private view; no group business-result sharing or automatic group posts.",
+      "Native async may fall back to sync without an executor; async fixture used the existing executor configuration temporarily and restored defaults.",
+      "Notice U is a persisted unread inner notice, not proof of external delivery.",
+      "IDE removeChild diagnostic is not reproduced, not claimed fixed."
+    ],
+    "remaining": [
+      "Optional ontology enhancement, permissions and comparison: deferred for later discussion",
+      "P3 and later phases are outside this completion"
+    ],
+    "cleanup": "Temporary pages/APIs/grants/tables/files and current-turn sessions are cleaned as recorded; approved business/flow/notice audit records remain. Original user conversation and user todolist.md edits are preserved.",
+    "git": "Current local codex/opt-agent checkout; no pull/switch/reset/new worktree or commit in this continuation."
   }
 }

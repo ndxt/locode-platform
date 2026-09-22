@@ -63,6 +63,25 @@ the existing lifecycle; do not auto-publish for this check. After legitimate pub
 unresolved item, never a reason to invent fields. Business assistants operate through DDE APIs,
 not raw SQL or workflow definitions. Optional ontology evidence never grants execution permission.
 
+### Business assistant parameter cards
+
+Declare business attachment references as `type: "string", format: "locode-file-id"` when the API
+expects an existing platform file ID. The card uploads through the platform file service and submits
+that ID; a chat attachment is not a business binding. Raw file/multipart APIs still use their native
+page flow. Do not replace the backend's file ownership or business validation with this format.
+
+Conditional required fields can use JSON Schema `if/then/else`: `if.properties` may contain only
+`const`/`enum` comparisons on declared scalar fields, `if.required` must name those same fields,
+and each branch may only add `required` names already declared in that object. The original API
+must enforce the same business condition. Other conditional logic remains unsupported by the card
+and uses a suitable published business page rather than silently dropping validation.
+
+Object selectors are derived from actual authorized read results. Their field names may identify
+declared scalar IDs or scalar-ID arrays through object paths such as `body.productId`; array-index
+paths are unsupported. Keep the original request-body schema and binding metadata; do not flatten
+the body merely to fit a selector. Changing prices, stock and workflow state remain subject to
+normal backend validation even when the selected object ID is still visible.
+
 ### Execution configuration
 
 - `meta.moduleId` selects the actual business permission module. Preserve it when editing; when

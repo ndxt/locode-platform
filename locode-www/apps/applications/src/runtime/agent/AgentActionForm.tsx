@@ -2,12 +2,14 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Alert, Button, Input, InputNumber, Select, Space } from 'antd';
 import {
   compileAgentForm,
+  resolveAgentFormFields,
   validateAgentFormValues,
   type AgentParameterOptions,
   type AgentFormField,
   type AgentFormObject,
   type AgentFormValue,
 } from '@shenbi/schema';
+import { FileUpload } from '../FileUpload';
 
 export interface AgentActionFormProps {
   /** The host must reload the authorized API or published page contract before acting. */
@@ -34,6 +36,7 @@ const issueLabels: Record<string, string> = {
   'non-blank': '不能只填写空白字符',
   date: '请输入有效日期',
   'date-time': '请输入含时区的有效日期时间',
+  'file-id': '请上传业务附件',
   boolean: '请选择是或否',
   number: '请输入有效数字',
   'number-range': '数值超出允许范围',
@@ -41,7 +44,7 @@ const issueLabels: Record<string, string> = {
   'value-too-complex': '表单数据过多，请使用业务页面',
 };
 
-/** Trusted controls only. There is deliberately no business execution or network client here.
+/** Trusted controls only. File upload uses the existing platform component; no business execution here.
  * The form consumes projected API/page parameter schema, never arbitrary model-generated PageSchema/JSX/actions.
  */
 export function AgentActionForm({
@@ -68,6 +71,7 @@ export function AgentActionForm({
       </Space>
     );
   const { form } = compiled;
+  const fields = resolveAgentFormFields(form.fields, form.condition, values);
   const issues = validateAgentFormValues(form, values, 'submit');
   const change = (path: Array<string | number>, value: AgentFormValue | undefined) => {
     if (disabled) return;
@@ -103,8 +107,23 @@ export function AgentActionForm({
       const data = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
       control = (
         <fieldset disabled={disabled}>
-          {field.fields!.map((f) => renderField(f, data[f.name], [...path, f.name]))}
+          {resolveAgentFormFields(field.fields!, field.condition, data).map((f) =>
+            renderField(f, data[f.name], [...path, f.name]),
+          )}
         </fieldset>
+      );
+    } else if (field.format === 'locode-file-id') {
+      control = (
+        <FileUpload
+          disabled={disabled}
+          value={typeof value === 'string' ? value : undefined}
+          maxCount={1}
+          multiple={false}
+          buttonText={`上传${field.label}`}
+          onChange={(fileId) =>
+            change(path, typeof fileId === 'string' && fileId ? fileId : undefined)
+          }
+        />
       );
     } else if (field.kind === 'array' && field.item?.choices && field.uniqueItems) {
       const choices = field.item.choices;
@@ -122,8 +141,8 @@ export function AgentActionForm({
             options={choices.map((value, i) => ({
               value: i,
               label:
-                parameterOptions?.[field.name]?.find((option) => option.value === value)?.label ??
-                String(value),
+                parameterOptions?.[path.join('.')]?.find((option) => option.value === value)
+                  ?.label ?? String(value),
               disabled: selected.length >= field.maxItems! && !selected.includes(value),
             }))}
             onChange={(indices: number[]) =>
@@ -190,9 +209,8 @@ export function AgentActionForm({
           options={field.choices.map((v, i) => ({
             value: i,
             label:
-              (path.length === 1
-                ? parameterOptions?.[field.name]?.find((option) => option.value === v)?.label
-                : undefined) ?? (v === null ? '空值' : String(v)),
+              parameterOptions?.[path.join('.')]?.find((option) => option.value === v)?.label ??
+              (v === null ? '空值' : String(v)),
           }))}
           onChange={(i: number | undefined) =>
             change(path, i === undefined ? undefined : field.choices![i])
@@ -263,10 +281,10 @@ export function AgentActionForm({
     initialIssues.some((issue) => issue.path[0] === field.name) ||
     editing.includes(field.name) ||
     issues.some((issue) => issue.path[0] === field.name);
-  const known = form.fields.filter(
-    (field) => values[field.name] !== undefined && !needsInput(field),
-  );
+  const known = fields.filter((field) => values[field.name] !== undefined && !needsInput(field));
   const summary = (field: AgentFormField, value: AgentFormValue | undefined): ReactNode => {
+    if (field.format === 'locode-file-id' && typeof value === 'string')
+      return <FileUpload value={value} disabled maxCount={1} />;
     if (field.kind === 'array' && Array.isArray(value))
       return (
         <div>
@@ -302,10 +320,8 @@ export function AgentActionForm({
           : '否'
         : String(value ?? '');
   };
-  const missing = form.fields.filter(needsInput);
-  const extra = form.fields.filter(
-    (field) => !needsInput(field) && values[field.name] === undefined,
-  );
+  const missing = fields.filter(needsInput);
+  const extra = fields.filter((field) => !needsInput(field) && values[field.name] === undefined);
   return (
     <section aria-label={purpose === 'page' ? '页面参数补充' : '接口参数补充'}>
       {known.length > 0 && (

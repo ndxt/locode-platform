@@ -114,6 +114,14 @@ propEntry(
 - Gateway 接口参数默认值仍保留在 `GatewayDocumentSchema.params`。
 - Gateway 节点 schema 只读推导，不作为用户直接编辑的节点字段。
 
+## 业务助手参数契约
+
+`types/agent-form.ts` 将正式 API 参数转换为有限的数据表单，不接受组件、表达式或事件。
+`locode-file-id` 表示平台文件 ID；上传与业务权限由宿主和后台处理。条件必填只支持已声明标量字段的
+`const`/`enum` 判断及 `then/else.required`，其他结构明确降级业务页。查询选项与原始 Schema 分离，
+`AgentParameterOptions` 以 `body.productId` 这样的对象字段路径为键，不支持数组下标路径。
+选择值必须满足原契约，真实候选与提交前重查由服务端负责。
+
 ## 不负责什么
 
 - 不负责编译、运行时和渲染逻辑，这些属于 `@shenbi/engine`

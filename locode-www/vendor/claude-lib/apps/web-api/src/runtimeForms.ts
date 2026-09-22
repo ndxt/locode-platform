@@ -1,4 +1,8 @@
-import { checkSelectionValues, selectionInputSchema, type RuntimeParameterSelection } from './runtimeSelections.js';
+import {
+  checkSelectionValues,
+  selectionInputSchema,
+  type RuntimeParameterSelection,
+} from './runtimeSelections.js';
 import { randomUUID } from 'node:crypto';
 import { compileAgentForm, validateAgentFormValues, type AgentFormObject } from '@shenbi/schema';
 import { RuntimePolicyError } from './runtimePolicy.js';
@@ -14,7 +18,11 @@ export interface RuntimeFormDraft {
   expiresAt: string;
   values: AgentFormObject;
   selections?: RuntimeParameterSelection[];
-  execution?: { status: 'submitting' | 'received' | 'unknown'; result?: unknown; asyncRun?: boolean };
+  execution?: {
+    status: 'submitting' | 'received' | 'unknown';
+    result?: unknown;
+    asyncRun?: boolean;
+  };
 }
 
 /** A successful call receipt does not imply that asynchronous business work has completed. */
@@ -92,7 +100,9 @@ export function publicFormDraft(draft: RuntimeFormDraft, tool: AuthorizedRuntime
     ...draft,
     title: tool.title || '业务办理',
     inputSchema: selectionInputSchema(tool.inputSchema, draft.selections),
-    parameterOptions: Object.fromEntries((draft.selections ?? []).map(item => [item.field, item.options])),
+    parameterOptions: Object.fromEntries(
+      (draft.selections ?? []).map((item) => [item.field, item.options]),
+    ),
     executionEnabled: false as const,
   };
 }
@@ -120,6 +130,10 @@ export function mergeFormValues(base: AgentFormObject, patch: AgentFormObject): 
 export function partialFormSchema(schema: Record<string, unknown>): Record<string, unknown> {
   const result = { ...schema };
   delete result.required;
+  // Model tools collect incomplete values. The original contract remains authoritative at submit.
+  delete result.if;
+  delete result.then;
+  delete result.else;
   if (schema.properties && typeof schema.properties === 'object')
     result.properties = Object.fromEntries(
       Object.entries(schema.properties).map(([key, value]) => [
