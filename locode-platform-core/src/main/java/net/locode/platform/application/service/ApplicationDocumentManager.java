@@ -29,7 +29,7 @@ public interface ApplicationDocumentManager {
     ApplicationDocument getDocumentById(String docId);
 
     /**
-     * 读取文档内容并解析为 JSON 对象（tableDesign/workspace/applicationMap/testStats），
+     * 读取文档内容并解析为 JSON 对象（tableDesign/workspace/testStats），
      * 不存在或为空返回 null
      */
     JSONObject getDocumentJson(String applicationId, String moduleId, String docType, String docName);

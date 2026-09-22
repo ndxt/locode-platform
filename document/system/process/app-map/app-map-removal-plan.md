@@ -1,6 +1,6 @@
 # 应用地图（applicationMap）功能清除方案
 
-> 状态：待评审
+> 状态：已执行（2026-09-22，三个变更集一次性落地；决策点处置：①AI 工作流按 modules/pages 上下文直接生成；②issues-sidebar-e2e 改用 files fixture 作宿主保留；③两发行包升 2.0.0；④清理 SQL 见 `document/platform/sql/p12_remove_application_map_documents.sql`，由部署时执行；⑤历史过程文档全部保留未动。执行中发现并同步清理了方案未列的 4 处：`ModuleControllerApplicationMapTest`、`WorkspaceFilePaths` 保留名、`ApplicationVersionManagerImpl` 导入导出两处、发行验证脚本 `test-locode-release-candidate.mjs`）
 > 日期：2026-09-21
 > 基线：master `c6d7920dc`（行号以该版本为准，后续代码漂移需重新核对）
 > 背景：应用地图设计文档已从项目中删除，本方案盘点全仓剩余相关代码（后端 / 前端 / AI Agent）并制定分批清除计划。
