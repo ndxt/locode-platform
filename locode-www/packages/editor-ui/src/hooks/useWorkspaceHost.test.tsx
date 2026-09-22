@@ -1586,6 +1586,171 @@ describe('useWorkspaceHost', () => {
     );
   });
 
+  it('检查后台文件后通过目录命令补回，不保存工作副本或清空同步队列', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
+    const workspaceFileState = createWorkspaceFileState({ isDirty: true });
+    useFileWorkspaceMock.mockReturnValue(workspaceFileState);
+    const preview = {
+      applicationId: 'project-1',
+      revision: '7',
+      parentId: null,
+      directories: [],
+      items: [],
+    };
+    const recovered = {
+      revision: '8',
+      items: [{ identity: 'doc:1', status: 'recovered' }],
+      changedFileIds: ['doc1'],
+    };
+    const request = {
+      previewRevision: '7',
+      parentId: null,
+      targets: [{ identity: 'doc:1', fingerprint: 'f1' }],
+      idempotencyKey: 'request1',
+    };
+    const execute = vi.fn(async () => recovered);
+    const vfs = {
+      ...createVfs(),
+      inspectRemoteFileRecovery: vi.fn(async () => preview),
+      recoverRemoteFiles: vi.fn(),
+      flushPendingChanges: vi.fn(),
+    };
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeProjectName: '当前应用',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: { commands: { execute }, eventBus: { on: vi.fn(() => () => undefined) } },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: undefined,
+        isDirty: true,
+        canUndo: true,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: { warning: vi.fn(), error: vi.fn(), success: vi.fn() },
+    });
+    await waitFor(() => expect(result.current.vfsInitialized).toBe(true));
+    expect(result.current.fileRecoveryWorkspaceId).toBe('project-1');
+    expect(result.current.fileRecoveryApplicationName).toBe('当前应用');
+    await expect(result.current.handleInspectRemoteFiles(null)).resolves.toEqual(preview);
+    expect(vfs.inspectRemoteFileRecovery).toHaveBeenCalledWith('project-1', { parentId: null });
+    await act(async () => {
+      expect(await result.current.handleRecoverRemoteFiles(request)).toEqual(recovered);
+    });
+    expect(execute).toHaveBeenCalledWith('fs.recoverRemoteFiles', {
+      projectId: 'project-1',
+      ...request,
+    });
+    expect(workspaceFileState.handleSave).not.toHaveBeenCalled();
+    expect(vfs.writeFile).not.toHaveBeenCalled();
+    expect(vfs.flushPendingChanges).not.toHaveBeenCalled();
+  });
+
+  it('已切换应用时旧补回回调拒绝提交；不支持检查时明确失败', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const execute = vi.fn();
+    const vfs = { ...createVfs(), recoverRemoteFiles: vi.fn() };
+    const options = {
+      appMode: 'shell' as const,
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: { commands: { execute }, eventBus: { on: vi.fn(() => () => undefined) } },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: undefined,
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: { warning: vi.fn(), error: vi.fn(), success: vi.fn() },
+    };
+    const view = renderHook(
+      ({ projectId }) => useWorkspaceHost({ ...options, activeProjectId: projectId }),
+      { initialProps: { projectId: 'project-1' } },
+    );
+    await waitFor(() => expect(view.result.current.vfsInitialized).toBe(true));
+    await expect(view.result.current.handleInspectRemoteFiles(null)).rejects.toThrow(
+      '暂不支持找回后台文件',
+    );
+    const oldRecover = view.result.current.handleRecoverRemoteFiles;
+    view.rerender({ projectId: 'project-2' });
+    await expect(
+      oldRecover({
+        previewRevision: '1',
+        parentId: null,
+        targets: [{ identity: 'doc:1', fingerprint: 'f1' }],
+        idempotencyKey: 'r1',
+      }),
+    ).rejects.toThrow('工作区已切换');
+    expect(execute).not.toHaveBeenCalledWith('fs.recoverRemoteFiles', expect.anything());
+  });
+
+  it('本地alias副本只在用户查看时读取，缺失正文时不会请求文件', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const details = {
+      summary: { pending: 0, syncing: 0, failed: 0, conflicts: 1, online: true },
+      operations: [],
+      files: [],
+      conflicts: [
+        {
+          id: 'metadata-alias:local',
+          fileId: 'local',
+          projectId: 'project-1',
+          operationId: '',
+          reason: '别名冲突',
+          createdAt: 1,
+          localContentMissing: false,
+        },
+      ],
+    };
+    const vfs = { ...createVfs(), getSyncDetails: vi.fn(async () => details) };
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn() },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: undefined,
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs: vfs as never,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: { warning: vi.fn(), error: vi.fn(), success: vi.fn() },
+    });
+    await waitFor(() => expect(result.current.vfsInitialized).toBe(true));
+    expect(vfs.readFile).not.toHaveBeenCalled();
+    await expect(
+      result.current.handleReadLocalConflictFile('metadata-alias:local'),
+    ).resolves.toEqual(createSchema('read-file'));
+    expect(vfs.readFile).toHaveBeenCalledExactlyOnceWith('project-1', 'local');
+    details.conflicts[0]!.localContentMissing = true;
+    await expect(
+      result.current.handleReadLocalConflictFile('metadata-alias:local'),
+    ).rejects.toThrow('本地副本内容已丢失');
+    expect(vfs.readFile).toHaveBeenCalledTimes(1);
+  });
+
   it('does not expose shared file tree sync when the VFS does not support it', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,
@@ -2129,7 +2294,7 @@ describe('useWorkspaceHost', () => {
     });
   });
 
-  it('reloads clean changed tabs and closes clean tabs removed by workspace sync', async () => {
+  it('找回后的目录快照刷新干净标签，保留未保存标签及撤销历史', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,
       value: {},
@@ -2150,6 +2315,7 @@ describe('useWorkspaceHost', () => {
     };
     const vfs = {
       ...createVfs(),
+      recoverRemoteFiles: vi.fn(),
       getNode: vi.fn(async (_projectId: string, fileId: string) =>
         fileId === 'removed-page' ? undefined : { ...existingNode, id: fileId },
       ),
@@ -2185,9 +2351,23 @@ describe('useWorkspaceHost', () => {
         { preview: false },
       );
     }
-    const execute = vi.fn(async () => undefined);
+    const history = {
+      current: createSchema('未保存修改'),
+      undoStack: [createSchema('旧草稿')],
+      redoStack: [createSchema('重做内容')],
+    };
+    tabManager.saveHistorySnapshot('dirty-page', history);
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId !== 'fs.recoverRemoteFiles') return undefined;
+      workspaceListener?.({ changedFileIds: ['clean-page', 'dirty-page', 'removed-page'] });
+      return {
+        revision: '9',
+        items: [],
+        changedFileIds: ['clean-page', 'dirty-page', 'removed-page'],
+      };
+    });
 
-    renderWorkspaceHost({
+    const { result } = renderWorkspaceHost({
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
@@ -2215,9 +2395,12 @@ describe('useWorkspaceHost', () => {
     });
 
     await waitFor(() => expect(vfs.subscribeWorkspace).toHaveBeenCalled());
-    act(() => {
-      workspaceListener?.({
-        changedFileIds: ['clean-page', 'dirty-page', 'removed-page'],
+    await act(async () => {
+      await result.current.handleRecoverRemoteFiles({
+        previewRevision: '8',
+        parentId: null,
+        targets: [{ identity: 'page:new', fingerprint: 'f-new' }],
+        idempotencyKey: 'recover-full-snapshot',
       });
     });
 
@@ -2233,6 +2416,9 @@ describe('useWorkspaceHost', () => {
       expect.objectContaining({ fileId: 'dirty-page' }),
     );
     expect(vfs.getNode).not.toHaveBeenCalledWith('project-1', 'dirty-page');
+    expect(tabManager.getTab('dirty-page')?.isDirty).toBe(true);
+    expect(tabManager.getHistorySnapshot('dirty-page')).toBe(history);
+    expect(vfs.writeFile).not.toHaveBeenCalled();
   });
 
   it('reports invalid json during import without falling through to read errors', async () => {

@@ -349,6 +349,13 @@ describe('FileExplorer', () => {
         sharedFileTreeInspectionError={overrides.sharedFileTreeInspectionError}
         onInspectSharedFileTree={overrides.onInspectSharedFileTree}
         onSyncSharedFileTree={overrides.onSyncSharedFileTree}
+        recoveryWorkspaceId={overrides.recoveryWorkspaceId}
+        onInspectRemoteFiles={overrides.onInspectRemoteFiles}
+        onRecoverRemoteFiles={overrides.onRecoverRemoteFiles}
+        onReadLocalConflictFile={overrides.onReadLocalConflictFile}
+        workspaceSyncDetails={overrides.workspaceSyncDetails}
+        onRefreshWorkspaceSync={overrides.onRefreshWorkspaceSync}
+        onResolveWorkspaceConflict={overrides.onResolveWorkspaceConflict}
         confirmDelete={overrides.confirmDelete}
       />,
     );
@@ -693,6 +700,60 @@ describe('FileExplorer', () => {
       expect(screen.getByText('home')).toBeInTheDocument();
     });
     expect(screen.queryByRole('button', { name: '同步 Manifest' })).not.toBeInTheDocument();
+  });
+
+  it('从云齿轮打开找回面板，检查失败不影响现有同步菜单', async () => {
+    const inspect = vi.fn().mockRejectedValue(new Error('后台版本不支持'));
+    renderExplorer({
+      recoveryWorkspaceId: 'app',
+      onSyncSharedFileTree: vi.fn(),
+      onInspectRemoteFiles: inspect,
+    });
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(await screen.findByText('找回后台文件'));
+    expect(await screen.findByRole('dialog', { name: '找回后台文件' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('后台版本不支持'));
+    fireEvent.click(screen.getByRole('button', { name: '关闭找回后台文件' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    expect(await screen.findByText('合并同步')).toBeInTheDocument();
+  });
+
+  it('alias冲突仅允许查看只读副本，不能通过保留本地或接受远端覆盖版本', async () => {
+    const onRead = vi.fn().mockResolvedValue({ draft: '保留的修改' });
+    renderExplorer({
+      recoveryWorkspaceId: 'app',
+      onSyncSharedFileTree: vi.fn(),
+      onRefreshWorkspaceSync: vi.fn(async () => undefined),
+      onReadLocalConflictFile: onRead,
+      onResolveWorkspaceConflict: vi.fn(),
+      workspaceSyncDetails: {
+        summary: { pending: 0, syncing: 0, failed: 0, conflicts: 1, online: true },
+        operations: [],
+        files: [],
+        conflicts: [
+          {
+            id: 'metadata-alias:local',
+            projectId: 'app',
+            fileId: 'local',
+            operationId: '',
+            reason: '保留本地副本',
+            createdAt: 1,
+            localContentMissing: false,
+          },
+        ],
+      } as never,
+    });
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    expect(await screen.findByRole('button', { name: '查看本地副本' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: '保留本地' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '接受远端' })).not.toBeInTheDocument();
+    expect(onRead).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: '查看本地副本' }));
+    const content = await screen.findByRole('textbox', { name: '本地冲突副本（只读）' });
+    expect(content).toHaveAttribute('readonly');
+    expect(content).toHaveValue(JSON.stringify({ draft: '保留的修改' }, null, 2));
+    expect(onRead).toHaveBeenCalledExactlyOnceWith('metadata-alias:local');
   });
 
   it('disables manifest sync action while sync is running', async () => {

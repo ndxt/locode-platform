@@ -52,6 +52,11 @@ type WorkspaceFilesHostSource = Pick<
   | 'handleMoveNode'
   | 'handleCopyNode'
   | 'sharedFileTreeSyncSupported'
+  | 'fileRecoveryWorkspaceId'
+  | 'fileRecoveryApplicationName'
+  | 'handleInspectRemoteFiles'
+  | 'handleRecoverRemoteFiles'
+  | 'handleReadLocalConflictFile'
   | 'sharedFileTreeInspection'
   | 'sharedFileTreeInspectionLoading'
   | 'sharedFileTreeInspectionError'
@@ -188,6 +193,11 @@ export function createWorkspaceFilesHostAdapter(
             sharedFileTreeInspectionError: workspace.sharedFileTreeInspectionError,
             onInspectSharedFileTree: workspace.handleInspectSharedFileTree,
             onSyncSharedFileTree: workspace.handleSyncSharedFileTree,
+            recoveryWorkspaceId: workspace.fileRecoveryWorkspaceId,
+            recoveryApplicationName: workspace.fileRecoveryApplicationName,
+            onInspectRemoteFiles: workspace.handleInspectRemoteFiles,
+            onRecoverRemoteFiles: workspace.handleRecoverRemoteFiles,
+            onReadLocalConflictFile: workspace.handleReadLocalConflictFile,
             workspaceSyncDetails: workspace.workspaceSyncDetails,
             workspaceSyncLoading: workspace.workspaceSyncLoading,
             workspaceSyncError: workspace.workspaceSyncError,

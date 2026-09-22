@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom';
 import type {
   FSTreeNode,
   FileType,
+  FileContent,
   RecycleFileMetadata,
   RecycleFileTarget,
   SharedFileTreeInspectionResult,
@@ -57,6 +58,11 @@ import {
 } from './ReferencesDialog';
 import './i18n';
 import { ApiTaskTypeBadge } from './ApiTaskTypeBadge';
+import {
+  WorkspaceReconciliationDialog,
+  type WorkspaceReconciliationProps,
+} from './WorkspaceReconciliationDialog';
+import { LocalConflictFileDialog } from './LocalConflictFileDialog';
 
 export type FileExplorerOpenTrigger = 'singleClick' | 'doubleClick' | 'manual';
 export type FileExplorerTreeLoadState = 'loading' | 'ready' | 'error';
@@ -145,6 +151,11 @@ export interface FileExplorerProps {
   sharedFileTreeInspectionError?: string | undefined;
   onInspectSharedFileTree?: (() => Promise<SharedFileTreeInspectionResult | undefined>) | undefined;
   onSyncSharedFileTree?: ((mode: SharedFileTreeSyncMode) => void | Promise<void>) | undefined;
+  recoveryWorkspaceId?: string | undefined;
+  recoveryApplicationName?: string | undefined;
+  onInspectRemoteFiles?: WorkspaceReconciliationProps['onInspectRemoteFiles'];
+  onRecoverRemoteFiles?: WorkspaceReconciliationProps['onRecoverRemoteFiles'];
+  onReadLocalConflictFile?: ((conflictId: string) => Promise<FileContent>) | undefined;
   workspaceSyncDetails?: WorkspaceSyncDetails | undefined;
   workspaceSyncLoading?: boolean | undefined;
   workspaceSyncError?: string | undefined;
@@ -705,6 +716,8 @@ function SharedFileTreeSyncDropdown({
   onResolveWorkspaceConflict,
   confirmAction,
   onSelect,
+  onRecoverFiles,
+  onViewLocalConflict,
   onClose,
   onMouseEnter,
   onMouseLeave,
@@ -727,6 +740,8 @@ function SharedFileTreeSyncDropdown({
     | undefined;
   confirmAction?: ((message: string) => boolean | Promise<boolean>) | undefined;
   onSelect: (mode: SharedFileTreeSyncMode) => void;
+  onRecoverFiles: () => void;
+  onViewLocalConflict?: ((conflictId: string) => void) | undefined;
   onClose: () => void;
   onMouseEnter?: React.MouseEventHandler<HTMLDivElement> | undefined;
   onMouseLeave?: React.MouseEventHandler<HTMLDivElement> | undefined;
@@ -959,53 +974,71 @@ function SharedFileTreeSyncDropdown({
             >
               <div title={conflict.reason} style={{ fontSize: 11, color: 'var(--color-danger)' }}>
                 {conflict.reason}
-                {conflict.localContentMissing
+                {conflict.localContentMissing && !conflict.id.startsWith('metadata-alias:')
                   ? `；${t('sync.localContentMissing', '本地内容已丢失，无法保留本地版本；请接受远端恢复')}`
                   : ''}
               </div>
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
-                <button
-                  type="button"
-                  disabled={
-                    !onResolveWorkspaceConflict ||
-                    Boolean(syncActionId) ||
-                    conflict.localContentMissing === true
-                  }
-                  title={
-                    conflict.localContentMissing
-                      ? t(
-                          'sync.localContentMissing',
-                          '本地内容已丢失，无法保留本地版本；请接受远端恢复',
+                {conflict.id.startsWith('metadata-alias:') ? (
+                  <button
+                    type="button"
+                    disabled={!onViewLocalConflict || conflict.localContentMissing}
+                    onClick={() => {
+                      onViewLocalConflict?.(conflict.id);
+                      onClose();
+                    }}
+                  >
+                    {t('reconciliation.localCopy', '查看本地副本')}
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      type="button"
+                      disabled={
+                        !onResolveWorkspaceConflict ||
+                        Boolean(syncActionId) ||
+                        conflict.localContentMissing === true
+                      }
+                      title={
+                        conflict.localContentMissing
+                          ? t(
+                              'sync.localContentMissing',
+                              '本地内容已丢失，无法保留本地版本；请接受远端恢复',
+                            )
+                          : undefined
+                      }
+                      onClick={() =>
+                        void runSyncAction(`local:${conflict.id}`, () =>
+                          onResolveWorkspaceConflict!(conflict.id, 'keep-local'),
                         )
-                      : undefined
-                  }
-                  onClick={() =>
-                    void runSyncAction(`local:${conflict.id}`, () =>
-                      onResolveWorkspaceConflict!(conflict.id, 'keep-local'),
-                    )
-                  }
-                >
-                  {t('sync.keepLocal', '保留本地')}
-                </button>
-                <button
-                  type="button"
-                  disabled={!onResolveWorkspaceConflict || Boolean(syncActionId)}
-                  onClick={() =>
-                    void (async () => {
-                      const confirmed = await confirmAction?.(
-                        t('sync.confirmAcceptRemote', '接受远端版本？当前本地冲突内容将被替换。'),
-                      );
-                      if (confirmed === false) return;
-                      await runSyncAction(`remote:${conflict.id}`, () =>
-                        onResolveWorkspaceConflict!(conflict.id, 'accept-remote'),
-                      );
-                    })()
-                  }
-                >
-                  {conflict.localContentMissing
-                    ? t('sync.acceptRemoteAndRestore', '接受远端并恢复本地内容')
-                    : t('sync.acceptRemote', '接受远端')}
-                </button>
+                      }
+                    >
+                      {t('sync.keepLocal', '保留本地')}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!onResolveWorkspaceConflict || Boolean(syncActionId)}
+                      onClick={() =>
+                        void (async () => {
+                          const confirmed = await confirmAction?.(
+                            t(
+                              'sync.confirmAcceptRemote',
+                              '接受远端版本？当前本地冲突内容将被替换。',
+                            ),
+                          );
+                          if (confirmed === false) return;
+                          await runSyncAction(`remote:${conflict.id}`, () =>
+                            onResolveWorkspaceConflict!(conflict.id, 'accept-remote'),
+                          );
+                        })()
+                      }
+                    >
+                      {conflict.localContentMissing
+                        ? t('sync.acceptRemoteAndRestore', '接受远端并恢复本地内容')
+                        : t('sync.acceptRemote', '接受远端')}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           ))}
@@ -1106,6 +1139,16 @@ function SharedFileTreeSyncDropdown({
           <span>{item.label}</span>
         </MenuItemBtn>
       ))}
+      <MenuItemBtn
+        disabled={syncing}
+        onClick={() => {
+          onRecoverFiles();
+          onClose();
+        }}
+      >
+        <CloudDownload size={14} style={{ color: 'var(--color-text-secondary)' }} />
+        <span>{t('reconciliation.title', '找回后台文件')}</span>
+      </MenuItemBtn>
     </div>
   );
 }
@@ -2466,6 +2509,11 @@ export function FileExplorer({
   sharedFileTreeInspectionError,
   onInspectSharedFileTree,
   onSyncSharedFileTree,
+  recoveryWorkspaceId,
+  recoveryApplicationName,
+  onInspectRemoteFiles,
+  onRecoverRemoteFiles,
+  onReadLocalConflictFile,
   workspaceSyncDetails,
   workspaceSyncLoading,
   workspaceSyncError,
@@ -2520,6 +2568,15 @@ export function FileExplorer({
     left: number;
   } | null>(null);
   const [syncingSharedFileTree, setSyncingSharedFileTree] = useState(false);
+  const [recoveryDialogWorkspace, setRecoveryDialogWorkspace] = useState<string | null>(null);
+  const [localConflictDialog, setLocalConflictDialog] = useState<{
+    workspace: string;
+    conflictId: string;
+  }>();
+  useEffect(() => {
+    setRecoveryDialogWorkspace(null);
+    setLocalConflictDialog(undefined);
+  }, [recoveryWorkspaceId]);
   const syncDropdownCloseTimerRef = useRef<number | undefined>(undefined);
   const syncInspectionPromiseRef = useRef<Promise<
     SharedFileTreeInspectionResult | undefined
@@ -4185,6 +4242,13 @@ export function FileExplorer({
           onResolveWorkspaceConflict={onResolveWorkspaceConflict}
           confirmAction={confirmDelete}
           onSelect={(mode) => void handleSharedFileTreeSync(mode)}
+          onRecoverFiles={() => setRecoveryDialogWorkspace(recoveryWorkspaceId ?? '')}
+          onViewLocalConflict={
+            onReadLocalConflictFile
+              ? (conflictId) =>
+                  setLocalConflictDialog({ workspace: recoveryWorkspaceId ?? '', conflictId })
+              : undefined
+          }
           onClose={() => {
             clearTimeout(syncDropdownCloseTimerRef.current);
             setSyncDropdownOpen(null);
@@ -4203,6 +4267,31 @@ export function FileExplorer({
           }}
         />
       )}
+
+      {!readOnly &&
+        onSyncSharedFileTree &&
+        createPortal(
+          <WorkspaceReconciliationDialog
+            workspaceId={recoveryWorkspaceId}
+            applicationName={recoveryApplicationName}
+            open={recoveryDialogWorkspace === (recoveryWorkspaceId ?? '')}
+            onInspectRemoteFiles={onInspectRemoteFiles}
+            onRecoverRemoteFiles={onRecoverRemoteFiles}
+            onClose={() => setRecoveryDialogWorkspace(null)}
+          />,
+          document.body,
+        )}
+      {localConflictDialog &&
+        localConflictDialog.workspace === (recoveryWorkspaceId ?? '') &&
+        onReadLocalConflictFile &&
+        createPortal(
+          <LocalConflictFileDialog
+            conflictId={localConflictDialog.conflictId}
+            onRead={onReadLocalConflictFile}
+            onClose={() => setLocalConflictDialog(undefined)}
+          />,
+          document.body,
+        )}
 
       {/* ── Filter & Sort dropdown ── */}
       {filterDropdownOpen && (

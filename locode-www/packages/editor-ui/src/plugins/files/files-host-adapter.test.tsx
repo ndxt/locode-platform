@@ -89,6 +89,24 @@ describe('files-host-adapter', () => {
     expect(adapter.explorerProps.treeLoadState).toBe('error');
   });
 
+  it('显式桥接找回与冲突副本能力，并传递工作区标识隔离异步面板', () => {
+    const workspace = {
+      ...createWorkspace(),
+      sharedFileTreeSyncSupported: true,
+      fileRecoveryWorkspaceId: 'project-1',
+      fileRecoveryApplicationName: '审批系统',
+      handleInspectRemoteFiles: vi.fn(),
+      handleRecoverRemoteFiles: vi.fn(),
+      handleReadLocalConflictFile: vi.fn(),
+    };
+    const { explorerProps } = createWorkspaceFilesHostAdapter(workspace as never);
+    expect(explorerProps.recoveryWorkspaceId).toBe('project-1');
+    expect(explorerProps.recoveryApplicationName).toBe('审批系统');
+    expect(explorerProps.onInspectRemoteFiles).toBe(workspace.handleInspectRemoteFiles);
+    expect(explorerProps.onRecoverRemoteFiles).toBe(workspace.handleRecoverRemoteFiles);
+    expect(explorerProps.onReadLocalConflictFile).toBe(workspace.handleReadLocalConflictFile);
+  });
+
   it('uses the current application backend for model creation and discards creation on application switch', async () => {
     const workspace = createWorkspace();
     const plugin = createFilesHostPlugin({
