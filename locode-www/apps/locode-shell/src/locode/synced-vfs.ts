@@ -3486,6 +3486,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (
       !node ||
       node.type !== 'file' ||
+      isLocalOnlyNode(node) ||
       !isSharedFileType(node.fileType) ||
       !state?.remoteId ||
       !canReadRemote
@@ -3580,7 +3581,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   async readRemoteFile(projectId: string, fileId: string): Promise<FileContent> {
     await this.assertMetadataAliasRemoteReadable(projectId, fileId);
     const node = await this.baseVfs.getNode(projectId, fileId);
-    if (node?.type !== 'file' || !isSharedFileType(node.fileType)) {
+    if (node?.type !== 'file' || isLocalOnlyNode(node) || !isSharedFileType(node.fileType)) {
       throw new Error(`文件不支持远端快照读取: ${fileId}`);
     }
     const [link, state] = await Promise.all([
@@ -4319,6 +4320,24 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
   async resolveFileIdentity(projectId: string, reference: FileReference): Promise<FileIdentity> {
     if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
+    if (reference.kind !== 'resource' && !reference.requireRemote) {
+      const localNode = await this.baseVfs.getNode(projectId, reference.id);
+      if (
+        localNode?.type === 'file' &&
+        localNode.fileType === 'db' &&
+        isLocodeDatabaseSnapshotFileName(localNode.name)
+      ) {
+        // Internal DB snapshots are intentionally absent from listTree, but
+        // editor reads by their local ID must not treat them as deleted files.
+        await this.assertMetadataAliasRemoteReadable(projectId, localNode.id);
+        if (await this.isRecoveryFile(projectId, localNode)) {
+          throw new Error('资源尚未同步或不存在，请完成同步后重试');
+        }
+        if (this.disposed) throw new DOMException('Workspace adapter disposed', 'AbortError');
+        matchFileReference([localNode], reference);
+        return { nodeId: localNode.id, fileType: 'db' };
+      }
+    }
     const find = async () => matchFileReference(await this.listTree(projectId), reference);
     let node = await find();
     if (!node || (reference.requireRemote && !node.remoteId)) {

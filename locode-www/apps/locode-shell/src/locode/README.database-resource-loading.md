@@ -498,7 +498,7 @@ CRUD 复用 `GET /res/data/{tableId}/list`、`POST/PUT/DELETE /res/data/{tableId
 2. 如果颜色不对，先查：
    - `database-resources.ts` 的类型归一化
    - `compare.ts` 的 `SchemaStatus -> DisplaySchemaStatus` 映射
-3. 如果数据页签没出来，先看 `selectedCompareTable.metadataTableId` 有没有值
+3. 远端表始终提供数据页签；无法读取时检查 `resolveTableDataSource` 查询的当前资源元数据目录及真实表 ID，不以旧 `selectedCompareTable.metadataTableId` 决定入口是否存在
 4. 如果点“同步”后节点没刷新，先看：
    - `locode.database.syncTables`
    - `enqueueDiffScan(force=true)`
@@ -518,3 +518,7 @@ CRUD 复用 `GET /res/data/{tableId}/list`、`POST/PUT/DELETE /res/data/{tableId
 ### 隐藏 AI 上下文的存在性
 
 隐藏 DB 上下文属于本地缓存，文件选择器可以不列出它。资源列表及草稿重开应按绑定目标的实际可读性判断文件是否存在，不能因 `queryFileOptions('db')` 没有列出它而删除绑定。仅在资源确已解绑或绑定目标确实不可读时沿用原清理逻辑。`database-resource-host.test.ts` 覆盖隐藏于选择器后的列表刷新、重开和建表链路。
+
+宿主读取文件前会解析身份，因此 VFS 对内部 DB 上下文的本地节点 ID 读取也必须独立于可见文件树。
+此解析不提供远端或运行时身份，不解除恢复区、别名冲突或归档限制；内部缓存缺少正文时不能向远端业务文档回退。
+`synced-vfs-v2.test.ts` 使用真实 IndexedDB 适配器和宿主的身份解析桥，覆盖打开、扫描、缓存读取及绑定保留。
