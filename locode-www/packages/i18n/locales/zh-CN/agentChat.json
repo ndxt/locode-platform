@@ -1,4 +1,9 @@
 {
+  "businessAssistant": {
+    "responseInterrupted": "回复已中断，请查看申请回执或业务记录确认办理结果。",
+    "working": "正在处理请求，请稍候…",
+    "responding": "正在整理回复 …"
+  },
   "header": {
     "newSession": "新建会话",
     "clearSessionHistory": "清空当前会话历史",

@@ -202,3 +202,49 @@ test('failed final persistence cannot restore an unmarked successful reply', asy
   assert.match(restored.messages[1].content, /Response interrupted/);
   assert.equal(restored.busy, false);
 });
+
+test('long turns stream progress, hold their claim past three minutes and stop at five minutes', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'], now: Date.now() });
+  const { options, saved } = fixture();
+  let started!: () => void;
+  const ready = new Promise<void>((resolve) => { started = resolve; });
+  let signal!: AbortSignal;
+  options.streamModel = async function* (input) {
+    signal = input.signal;
+    const aborted = new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => resolve(), { once: true });
+    });
+    started();
+    yield 'partial answer';
+    await aborted;
+  };
+  const router = createRuntimeAgentRouter(options);
+  const session = await (await router.request('/sessions', post({ applicationId: 'app' }))).json();
+  const response = await router.request(`/sessions/${session.sessionId}/messages/stream`, post({ message: 'question' }));
+  const body = response.text();
+  await ready;
+  // Let the first partial model chunk reach the response before advancing time.
+  await Promise.resolve();
+  await Promise.resolve();
+  t.mock.timers.tick(180_000);
+  assert.equal(signal.aborted, false);
+  const second = createRuntimeAgentRouter(options);
+  assert.equal((await second.request(`/sessions/${session.sessionId}/messages/stream`, post({ message: 'overlap' }))).status, 409);
+  assert.equal((await (await second.request(`/sessions/${session.sessionId}`)).json()).busy, true);
+  t.mock.timers.tick(119_999);
+  assert.equal(signal.aborted, false);
+  t.mock.timers.tick(1);
+  const events = await body;
+  assert.equal(signal.aborted, true);
+  assert.match(events, /event: progress/);
+  assert.match(events, /event: message_delta/);
+  assert.match(events, /partial answer/);
+  assert.match(events, /Assistant turn timed out/);
+  assert.doesNotMatch(events, /event: message_done/);
+  const state = saved.get(session.sessionId)!.state;
+  assert.match(state.messages.at(-1)!.content, /partial answer[\s\S]*Response interrupted/);
+  assert.doesNotMatch(state.messages.at(-1)!.content, /working|responding/);
+  assert.equal(state.session.turnLeaseUntil, undefined);
+  // A completed/cancelled response must not retain a heartbeat against its closed stream.
+  t.mock.timers.tick(60_000);
+});

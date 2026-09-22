@@ -17,6 +17,67 @@ const page = (tools: unknown[], nextCursor?: string) =>
   Response.json({ code: 0, data: { tools, nextCursor } });
 
 describe('application capability memory cache', () => {
+  it('keeps creation APIs and entry pages ahead of lists and approval for a new request', async () => {
+    const apis = [
+      {
+        ...tool('a-detail'),
+        title: '出库申请审批办理详情',
+        description: '帮我办理出库申请前的详情',
+      },
+      { ...tool('b-query'), title: '我的出库申请查询' },
+      { ...tool('c-reject', 'write'), title: '出库申请审批驳回' },
+      { ...tool('d-approve', 'write'), title: '出库申请审批通过' },
+      { ...tool('z-save', 'write'), title: '出库申请保存草稿' },
+      { ...tool('expense-save', 'write'), title: '报销申请保存草稿' },
+    ];
+    const pages = [
+      { pageId: 'list', title: '我的出库申请' },
+      { pageId: 'approval', title: '出库申请审批办理' },
+      { pageId: 'entry', title: '出库申请录入' },
+    ].map((row) => ({
+      ...row,
+      applicationId: 'app',
+      topUnit: 'tenant',
+      definitionDigest: 'b'.repeat(64),
+    }));
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+      const path = String(url);
+      if (path.includes('/modules/')) return Response.json({ code: 0, data: [] });
+      if (path.includes('/page/meta/'))
+        return Response.json({
+          code: 0,
+          data: {
+            applicationId: 'app',
+            topUnit: 'tenant',
+            entries: pages,
+            hasMore: false,
+          },
+        });
+      if (path.includes('/userTasks')) return Response.json({ code: 0, data: { objList: [] } });
+      return page(apis);
+    });
+    const store = new CapabilityStore(scope, fetcher);
+    const question = '我要申请 5 台电视机 和 1 台电脑 出库，请帮我办理';
+    expect((await store.candidates(question, 'all'))[0]?.optApiId).toBe('z-save');
+    expect(
+      (await store.candidates('销售部门想申请 5 升汽油和 20 升柴油出库，请帮我办理', 'all'))[0]
+        ?.optApiId,
+    ).toBe('z-save');
+    expect((await store.navigationCandidates(question))[0]).toEqual({
+      source: 'page',
+      id: 'entry',
+    });
+    expect((await store.candidates('查一下我7月份的出库申请', 'all'))[0]?.optApiId).toBe('b-query');
+    expect(
+      (await store.candidates('审批通过这条出库申请', 'all')).slice(0, 3).map((t) => t.optApiId),
+    ).not.toContain('z-save');
+    expect((await store.candidates('我要申请差旅报销，请帮我办理', 'all'))[0]?.optApiId).toBe(
+      'expense-save',
+    );
+    // Ranking never makes a write API executable as a read tool.
+    expect((await store.candidates(question)).map((t) => t.optApiId)).not.toContain('z-save');
+  });
+
   it('discovers pages and menus independently and keeps scoped pages after menu removal', async () => {
     let menuVisible = true;
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) => {

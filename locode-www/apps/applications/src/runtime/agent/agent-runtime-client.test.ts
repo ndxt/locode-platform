@@ -83,6 +83,9 @@ describe('agent runtime client', () => {
           'event: source',
           'data: {"id":"doc-1","title":"报销制度"}',
           '',
+          'event: progress',
+          'data: {"phase":"working"}',
+          '',
           'event: message_delta',
           'data: {"text":"可以"}',
           '',
@@ -98,6 +101,7 @@ describe('agent runtime client', () => {
 
     expect(events).toEqual<AgentRuntimeStreamEvent[]>([
       { type: 'source', source: { id: 'doc-1', title: '报销制度' } },
+      { type: 'progress', phase: 'working' },
       { type: 'message_delta', text: '可以' },
       {
         type: 'tool_success',

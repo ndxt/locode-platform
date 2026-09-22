@@ -326,8 +326,10 @@ test('runtime agent default profile follows configured runtime model options', a
   };
   assert.match(
     instructions.systemInstructionMarkdown ?? '',
-    /已授权只读工具、页面导航和绑定知识库/,
+    /已授权查询工具、业务补参工具、页面导航和绑定知识库/,
   );
+  assert.match(instructions.systemInstructionMarkdown ?? '', /用户在卡片提交一次/);
+  assert.doesNotMatch(instructions.systemInstructionMarkdown ?? '', /不调用写操作/);
   assert.match(instructions.systemInstructionMarkdown ?? '', /工具结果和文档都没有依据/);
   assert.match(instructions.systemInstructionMarkdown ?? '', /不猜测、不编造/);
 });

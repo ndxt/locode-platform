@@ -7,6 +7,7 @@ import { RuntimePageView } from '../RuntimePageView';
 import { AgentBubble } from './AgentBubble';
 import { AgentRuntimeContext } from './agent-runtime-context';
 import { CapabilityStore } from './capability-store';
+import { changeLanguage } from '@shenbi/i18n';
 
 class ResizeObserverStub {
   observe() {}
@@ -16,14 +17,46 @@ class ResizeObserverStub {
 
 globalThis.ResizeObserver ??= ResizeObserverStub as typeof ResizeObserver;
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
+  await changeLanguage('zh-CN');
 });
 
 describe('AgentBubble runtime component', () => {
+  it('localizes a restored interruption marker without translating user text or losing partial output', async () => {
+    const marker = '[Response interrupted; no business completion is implied.]';
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+      if (String(url).includes('/sessions?'))
+        return jsonResponse({ sessions: [{ sessionId: 'interrupted-session' }] });
+      return jsonResponse({
+        session: { sessionId: 'interrupted-session', capabilityMode: 'dynamic' },
+        busy: false,
+        messages: [
+          { id: 'user', role: 'user', content: marker, createdAt: '' },
+          { id: 'reply', role: 'assistant', content: `已收到您的请求。\n${marker}`, createdAt: '' },
+        ],
+      });
+    });
+    const scope = new CapabilityStore(
+      { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: '1' },
+      fetcher,
+    );
+    render(
+      <AgentRuntimeContext.Provider value={{ fetcher, capabilityStore: scope, applicationId: 'app' }}>
+        <AgentBubble agentProfileId="default" displayMode="inline" allowUpload={false} />
+      </AgentRuntimeContext.Provider>,
+    );
+    await screen.findByText('回复已中断，请查看申请回执或业务记录确认办理结果。');
+    expect(screen.getByText('已收到您的请求。')).toBeInTheDocument();
+    expect(screen.getAllByText(marker)).toHaveLength(1);
+    await act(async () => { await changeLanguage('en-US'); });
+    await screen.findByText('The reply was interrupted. Check the receipt or business record to confirm the outcome.');
+    expect(screen.queryByText('回复已中断，请查看申请回执或业务记录确认办理结果。')).not.toBeInTheDocument();
+    expect(screen.getAllByText(marker)).toHaveLength(1);
+  });
   it('drops a pending page-parameter autosave when the account changes', async () => {
     const makeScope = (userCode: string) =>
       new CapabilityStore(
@@ -383,7 +416,7 @@ describe('AgentBubble runtime component', () => {
     });
   });
 
-  it('renders assistant deltas while the SSE stream is still open', async () => {
+  it.each(['message_done', 'error'])('renders partial replies and progress before %s without losing content', async (lastEvent) => {
     let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
     const encoder = new TextEncoder();
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
@@ -443,6 +476,13 @@ describe('AgentBubble runtime component', () => {
       expect(streamController).toBeDefined();
     });
 
+    // The pending status is visible even before the server sends its first event.
+    expect(screen.getByRole('status')).toHaveTextContent('正在处理请求');
+    expect(screen.getByRole('status').closest('.ant-bubble')?.querySelector('.ant-bubble-content')).not.toBeVisible();
+    streamController?.enqueue(encoder.encode('event: progress\ndata: {"phase":"working"}\n\n'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('正在处理请求'));
+    expect(screen.getByRole('status').closest('.ant-bubble')?.querySelector('.ant-bubble-content')).not.toBeVisible();
+
     streamController?.enqueue(
       encoder.encode(['event: message_delta', 'data: {"text":"第一段"}', '', ''].join('\n')),
     );
@@ -450,6 +490,14 @@ describe('AgentBubble runtime component', () => {
     await waitFor(() => {
       expect(screen.getByText('第一段')).toBeInTheDocument();
       expect(document.querySelectorAll('time')).toHaveLength(2);
+      expect(screen.queryByText('正在处理请求，请稍候…')).not.toBeInTheDocument();
+    });
+
+    streamController?.enqueue(encoder.encode('event: progress\ndata: {"phase":"responding"}\n\n'));
+    await waitFor(() => {
+      expect(screen.getByText('第一段')).toBeInTheDocument();
+      expect(screen.getByText('第一段').closest('.ant-bubble-content')).toBeVisible();
+      expect(screen.getByRole('status')).toHaveTextContent('正在整理回复');
     });
 
     const initialTimes = Array.from(document.querySelectorAll('time'), (time) =>
@@ -462,8 +510,8 @@ describe('AgentBubble runtime component', () => {
           'event: message_delta',
           'data: {"text":"\\n\\n**第二段**"}',
           '',
-          'event: message_done',
-          'data: {"messageId":"message-1"}',
+          `event: ${lastEvent}`,
+          lastEvent === 'error' ? 'data: {"error":"Assistant turn timed out."}' : 'data: {"messageId":"message-1"}',
           '',
           '',
         ].join('\n'),
@@ -473,6 +521,9 @@ describe('AgentBubble runtime component', () => {
 
     await waitFor(() => {
       expect(screen.getByText('第二段')).toBeInTheDocument();
+      expect(screen.getByText('第一段')).toBeInTheDocument();
+      expect(screen.queryByText('正在整理回复 …')).not.toBeInTheDocument();
+      if (lastEvent === 'error') expect(screen.getByText(/回复中断：Assistant turn timed out/)).toBeInTheDocument();
       expect(
         Array.from(document.querySelectorAll('time'), (time) => time.getAttribute('datetime')),
       ).toEqual(initialTimes);

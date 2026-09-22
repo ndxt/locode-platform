@@ -87,6 +87,9 @@ importers:
       '@shenbi/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@shenbi/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@shenbi/locode-runtime-components':
         specifier: workspace:*
         version: link:../../packages/locode-runtime-components
