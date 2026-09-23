@@ -1,5 +1,19 @@
 # CHANGELOG
 
+## cloud-v0.1.55 - 2026-09-23
+
+- Version: 0.1.55
+- Previous tag: cloud-v0.1.54
+- Source commit: d20a1966ca75192b1517a5d48519b831a5cea8cb
+
+### Notes
+
+- Agent Bubble 的 FAB 按钮支持独立鼠标拖动、视口边界限制与当前页面内位置保留，拖动松手不误触聊天开关。
+
+### Changes
+
+- d20a1966c feat(助手): 支持悬浮聊天按钮拖动并防止误点击
+
 ## cloud-v0.1.54 - 2026-09-23
 
 - Version: 0.1.54

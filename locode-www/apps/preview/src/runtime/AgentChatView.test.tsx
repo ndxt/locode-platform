@@ -84,18 +84,112 @@ function pointer(
 
 // jsdom has no layout: expose the configured anchor plus the rendered CSS translation.
 function measureFloatingPanel() {
-  const element = panel() as HTMLElement;
+  return measureFloatingElement(panel() as HTMLElement, header(), new DOMRect(600, 100, 400, 500));
+}
+function measureFloatingElement(element: HTMLElement, handle: HTMLElement, anchor: DOMRect) {
   vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => {
     const [x = 0, y = 0] = element.style.transform.match(/-?[\d.]+/g)?.map(Number) ?? [];
-    return new DOMRect(600 + x, 100 + y, 400, 500);
+    return new DOMRect(anchor.x + x, anchor.y + y, anchor.width, anchor.height);
   });
   const capture = vi.fn();
   const release = vi.fn();
-  header().setPointerCapture = capture;
-  header().hasPointerCapture = () => true;
-  header().releasePointerCapture = release;
+  handle.setPointerCapture = capture;
+  handle.hasPointerCapture = () => true;
+  handle.releasePointerCapture = release;
   return { element, capture, release };
 }
+
+function measureLauncher() {
+  const launcher = screen.getByRole('button', { name: '打开 AI 助手' });
+  return measureFloatingElement(launcher, launcher, new DOMRect(900, 650, 56, 56));
+}
+
+describe('AgentChatView floating launcher movement', () => {
+  it('allows small click movements but suppresses toggling after dragging the button or its icon', () => {
+    render(<Harness displayMode="floating" />);
+    const { element: launcher, capture } = measureLauncher();
+    pointer(launcher, 'pointerdown', 930, 678);
+    pointer(window, 'pointermove', 932, 679);
+    pointer(window, 'pointerup', 932, 679);
+    fireEvent.click(launcher, { detail: 1 });
+    expect(panel()).toBeInTheDocument();
+    expect(launcher.style.transform).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: '关闭 AI 助手' }));
+
+    pointer(launcher.querySelector('svg')!, 'pointerdown', 930, 678);
+    pointer(window, 'pointermove', 750, 528);
+    expect(launcher.style.cursor).toBe('grabbing');
+    pointer(window, 'pointerup', 750, 528);
+    fireEvent.click(launcher, { detail: 1 });
+    expect(panel()).toBeNull();
+    expect(launcher.style.transform).toBe('translate(-180px, -150px)');
+    expect(launcher.style.cursor).toBe('grab');
+    expect(capture).toHaveBeenCalledTimes(2);
+
+    pointer(launcher, 'pointerdown', 750, 528);
+    pointer(window, 'pointerup', 750, 528);
+    fireEvent.click(launcher, { detail: 1 });
+    expect(panel()).toBeInTheDocument();
+    pointer(launcher, 'pointerdown', 750, 528);
+    pointer(window, 'pointermove', 650, 478);
+    pointer(window, 'pointerup', 650, 478);
+    fireEvent.click(launcher, { detail: 1 });
+    expect(panel()).toBeInTheDocument();
+    expect((panel() as HTMLElement).style.transform).toBe('');
+    expect(launcher.style.transform).toBe('translate(-280px, -200px)');
+  });
+
+  it('clamps the launcher, remembers its position through toggles and resets at a new corner', () => {
+    const view = render(<Harness displayMode="floating" />);
+    const { element: launcher } = measureLauncher();
+    pointer(launcher, 'pointerdown', 930, 678);
+    pointer(window, 'pointermove', -1000, -1000);
+    expect(launcher.getBoundingClientRect().x).toBe(8);
+    expect(launcher.getBoundingClientRect().y).toBe(8);
+    pointer(window, 'pointermove', 3000, 3000);
+    expect(launcher.getBoundingClientRect().right).toBe(window.innerWidth - 8);
+    expect(launcher.getBoundingClientRect().bottom).toBe(window.innerHeight - 8);
+    pointer(window, 'pointercancel', 3000, 3000);
+    const moved = launcher.style.transform;
+    // Keyboard activation remains available after cancellation without a pointer click.
+    fireEvent.click(launcher, { detail: 0 });
+    expect(panel()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '关闭 AI 助手' }));
+    expect(launcher.style.transform).toBe(moved);
+    pointer(window, 'pointermove', 600, 400);
+    expect(launcher.style.transform).toBe(moved);
+    view.rerender(<Harness displayMode="floating" position="left-top" />);
+    expect(launcher.style.transform).toBe('');
+  });
+
+  it('cleans up launcher capture when unmounted and starts a fresh position on remount', () => {
+    const view = render(<Harness displayMode="floating" />);
+    const { element: launcher, release } = measureLauncher();
+    pointer(launcher, 'pointerdown', 930, 678);
+    pointer(window, 'pointermove', 750, 528);
+    const moved = launcher.style.transform;
+    view.unmount();
+    expect(release).toHaveBeenCalledOnce();
+    pointer(window, 'pointermove', 600, 400);
+    expect(launcher.style.transform).toBe(moved);
+    render(<Harness displayMode="floating" />);
+    expect(screen.getByRole('button', { name: '打开 AI 助手' }).style.transform).toBe('');
+  });
+
+  it.each([{ preview: true }, { pointerType: 'touch' }, { button: 2 }])(
+    'preserves design preview, touch and secondary button behavior (%j)',
+    (scenario) => {
+      const { pointerType = 'mouse', button = 0, ...props } = scenario;
+      render(<Harness displayMode="floating" {...props} />);
+      const { element: launcher, capture } = measureLauncher();
+      pointer(launcher, 'pointerdown', 930, 678, pointerType, button);
+      pointer(window, 'pointermove', 750, 528, pointerType, button);
+      pointer(window, 'pointerup', 750, 528, pointerType, button);
+      expect(capture).not.toHaveBeenCalled();
+      expect(launcher.style.transform).toBe('');
+    },
+  );
+});
 
 describe('AgentChatView floating window movement', () => {
   it('starts at the rendered position and supports consecutive captured mouse drags', () => {
