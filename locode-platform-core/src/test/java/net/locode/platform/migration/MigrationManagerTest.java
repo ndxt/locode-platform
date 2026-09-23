@@ -172,6 +172,18 @@ class MigrationManagerTest {
         Assertions.assertThrows(RuntimeException.class, () -> execute("configure", JSONObject.of("roots", new JSONObject(), "rootPlacements", JSONObject.of("old-root", JSONObject.of("mode", "ROOT")), "version", config.get("version"))));
         Assertions.assertEquals("root", store.read(MigrationStoreDao.Kind.MAPPING, mapId).getJSONObject("data").getString("targetKey"));
     }
+    @Test void controlInsertFailureRollsBackStartupAndSameRequestCanRetry() throws Exception {
+        JSONObject request = request(compare());
+        jdbc.execute("alter table F_DDE_JOB_RUN add constraint reject_control check (JOB_STATE <> 'RUNNING')");
+        Assertions.assertThrows(RuntimeException.class, () -> execute("synchronize", request));
+        Assertions.assertTrue(store.list(MigrationStoreDao.Kind.RUN, null).isEmpty());
+        Assertions.assertNull(store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION).getJSONObject("data").getString("activeRun"));
+        Assertions.assertEquals(0, jdbc.queryForObject("select count(*) from F_DDE_JOB_RUN", Integer.class));
+        Assertions.assertEquals(0, writes.get());
+        jdbc.execute("alter table F_DDE_JOB_RUN drop constraint reject_control");
+        Assertions.assertEquals("COMPLETED", sync(request).getString("state"));
+        Assertions.assertEquals(1, writes.get());
+    }
     @Test void firstSyncThenRepeatIsZeroNativeWrites() throws Exception {
         JSONObject request = request(compare()); JSONObject first = sync(request);
         Assertions.assertEquals("COMPLETED", first.getString("state")); Assertions.assertEquals(1, writes.get(), () -> store.list(MigrationStoreDao.Kind.RUN, null).toString() + store.list(MigrationStoreDao.Kind.RUN_ITEM, null).toString());
