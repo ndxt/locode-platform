@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## cloud-v0.1.56 - 2026-09-23
+
+- Version: 0.1.56
+- Previous tag: cloud-v0.1.55
+- Source commit: c1947bb823378685dafcb9fd97cc226fd8933f37
+
+### Notes
+
+- 应用内 IM 入口按钮与聊天窗口支持独立鼠标拖动，未读角标跟随移动，同一应用内保留位置，兼容手机全屏与键盘操作。
+
+### Changes
+
+- c1947bb82 fix(im): gate background connections behind disabled-by-default switch
+- 9037505ea merge: 同步 master 最新应用内聊天交互更新
+- e502b48f8 merge: 同步 master 的 MCP 状态上报超时修复
+- 695ebdb87 fix(助手): 修复 clear 命令未重置会话上下文
+- d4a4db26c feat(即时通讯): 支持应用内聊天按钮与窗口独立拖动
+- 591017caa fix(mcp): 为状态上报增加超时保护避免阻塞工具调用
+- ef965b048 merge: 同步 master 最新悬浮助手交互更新
+- 16b38246e merge: 同步最新 master 并保留业务助手增强
+- 2a28ba658 feat(业务助手): 增强动态能力发现与页面参数契约检查
+
+
 ## cloud-v0.1.55 - 2026-09-23
 
 - Version: 0.1.55
