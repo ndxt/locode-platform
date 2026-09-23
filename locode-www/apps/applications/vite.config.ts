@@ -61,13 +61,31 @@ export default defineConfig(({ command, mode }) => {
     command === 'build'
       ? normalizePathPrefix(process.env.VITE_LOCODE_API_PREFIX, '/locode2/api')
       : process.env.VITE_LOCODE_API_PREFIX?.trim() || '';
+  const locodeProxy = createLocodeApiProxy({
+    appName: 'applications',
+    appRoot: __dirname,
+    command,
+    mode,
+  });
 
   return {
     base: publicBase,
     define: {
       'import.meta.env.VITE_LOCODE_API_PREFIX': JSON.stringify(locodeApiPrefix),
     },
-    plugins: [react()],
+    plugins: [
+      react(),
+      {
+        name: 'applications-runtime-target',
+        configureServer(server) {
+          server.middlewares.use('/__locode_runtime', (_request, response) => {
+            response.setHeader('Content-Type', 'application/json');
+            response.setHeader('Cache-Control', 'no-store');
+            response.end(JSON.stringify({ target: locodeProxy.target }));
+          });
+        },
+      },
+    ],
     build: {
       rollupOptions: {
         plugins: visualizerPlugins,
@@ -91,12 +109,7 @@ export default defineConfig(({ command, mode }) => {
           ws: true,
           rewrite: (proxyPath) => proxyPath.replace(/^\/locode2\/agents/, '/api/agent'),
         },
-        '/apis/locode': createLocodeApiProxy({
-          appName: 'applications',
-          appRoot: __dirname,
-          command,
-          mode,
-        }),
+        '/apis/locode': locodeProxy,
       },
     },
     appType: 'spa',

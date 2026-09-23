@@ -6,7 +6,39 @@ import {
   DEFAULT_APPLICATIONS_PORT,
   isApplicationsRuntime,
   resolveApplicationsPort,
+  assertApplicationsRuntimeTarget,
 } from './applications-runtime-port-utils.mjs';
+
+test('runtime reuse rejects a different backend but accepts the same target', async () => {
+  const fetchImpl = async () =>
+    new Response(JSON.stringify({ target: 'https://cloud.example/api/' }));
+  await assertApplicationsRuntimeTarget(
+    'http://localhost:8890',
+    'https://cloud.example/api',
+    fetchImpl,
+  );
+  await assert.rejects(
+    assertApplicationsRuntimeTarget('http://localhost:8890', 'http://localhost:8080', fetchImpl),
+    /Stop the old applications dev server/,
+  );
+});
+
+test('runtime target check tolerates a starting or older runtime', async () => {
+  for (const fetchImpl of [
+    async () => {
+      throw new Error('ECONNREFUSED');
+    },
+    async () => new Response('Not Found', { status: 404 }),
+    async () => new Response('<html>old runtime</html>'),
+    async () => new Response('{}'),
+  ]) {
+    await assertApplicationsRuntimeTarget(
+      'http://localhost:8890',
+      'http://localhost:8080',
+      fetchImpl,
+    );
+  }
+});
 
 function listenHttpServer(handler) {
   return new Promise((resolve, reject) => {
