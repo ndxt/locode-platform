@@ -92,8 +92,8 @@ export function TopApiBarChart({ active, failed }: { active: TopApiItem[]; faile
         y: { domainMin: 0, nice: true },
       }}
       legend={{ color: { position: 'top' } }}
-      label={{ text: 'value', position: 'right', dx: 8 }}
-      paddingRight={36}
+      label={{ text: 'value', position: 'right', textAlign: 'left', dx: 12 }}
+      paddingRight={48}
       tooltip={{
         title: 'name',
         items: [

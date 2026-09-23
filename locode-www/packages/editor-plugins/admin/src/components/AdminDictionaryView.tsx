@@ -1027,6 +1027,7 @@ export function AdminDictionaryView({
               <Input
                 size="small"
                 value={catalogDraft.catalogCode}
+                readOnly={!catalog.isNew}
                 placeholder="请输入字典编码"
                 onClick={(event) => event.stopPropagation()}
                 onChange={(event) =>
