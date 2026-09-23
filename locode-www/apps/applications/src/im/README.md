@@ -15,5 +15,20 @@ window, <=720px uses a full-screen list/conversation view with visual-viewport a
 handling. Notifications are in-page only. The host reserves the lower right launcher slot
 so schema AI assistants move up by one slot.
 
+On desktop, the launcher (including its unread badge) and window move independently
+with the left mouse button. The window handle is its header, including empty padding;
+controls and chat content do not start a window drag. Launcher movement below 4px
+remains a click; a completed drag does not toggle the window, and keyboard activation
+still works. Both surfaces remain at least 8px inside the viewport and re-constrain
+after resizing. Only the moved window intercepts clicks, leaving its old location usable.
+
+Offsets stay in host memory across business-page navigation and close/reopen. Reload,
+remount, application/user/tenant changes reset them; this does not add connection
+resets. Entering the <=720px full-screen layout clears offsets and disables dragging,
+preserving the existing mobile list/back, safe-area and soft-keyboard behavior.
+The shared `@shenbi/locode-runtime-components/floating-drag` hook handles pointer
+capture, cancellation and bounds; Modal animation completes before measuring the
+lazy-mounted window. No page configuration, storage key or backend contract changes.
+
 The legacy standalone `apps/im` portal and its port 5180 entry have been removed.
 This host uses `@shenbi/im` and the existing backend IM APIs; stored conversations remain available.
