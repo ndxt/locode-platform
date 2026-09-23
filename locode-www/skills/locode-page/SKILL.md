@@ -81,6 +81,11 @@ retry limit. This does not require delegation for ordinary edits that did not re
   `calendar-cell-template.md`.
 - Runtime expressions or callback values: add `runtime-context.md`.
 - Params/state/method typing: add `context-schema.md`.
+- Page business assistant, AI chat, or `AgentBubble`: read
+  `references/components/other/agent-bubble.md` and `references/recipes/agent-bubble.md`.
+  New ordinary assistants explicitly use `agentProfileId: "default"`, the built-in runtime
+  profile. Do not block on searching for an Agent Profile file or asking the user for its ID.
+  Preserve an existing component's profile ID when editing.
 
 ## Hard Rules
 

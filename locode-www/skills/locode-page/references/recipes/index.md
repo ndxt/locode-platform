@@ -27,6 +27,8 @@ then assemble one complete PageSchema JSON file.
 
 ## Rich component fragments
 
+- `agent-bubble.md`: add an application business assistant using the built-in `default` Profile,
+  without creating or searching for a Profile file; floating and inline examples.
 - `calendar-cell-template.md`: full-size Calendar date-cell templates, runtime context, selection
   handling, and attendance month-view guidance.
 

@@ -257,7 +257,9 @@ export const agentBubbleContract: ComponentContract = {
   category: 'other',
   icon: 'BotMessageSquare',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  description: '面向应用最终用户的 AI 聊天气泡，连接后端 Agent Profile。',
+  description: '面向应用最终用户的 AI 聊天气泡，默认连接当前应用的内置 default Agent Profile。',
+  usageScenario:
+    '页面添加业务助手或知识问答时，显式设置 agentProfileId 为 default，无需查找或创建 Agent Profile 文件。编辑已有组件时保留原有 Profile 标识。',
   setterGroups: [
     { key: 'basic', label: '基础', category: 'data', icon: 'Bot', defaultOpen: true, order: 10 },
     { key: 'knowledge', label: '知识库', category: 'data', icon: 'BookOpen', order: 20 },
@@ -271,10 +273,12 @@ export const agentBubbleContract: ComponentContract = {
     agentProfileId: {
       type: 'string',
       required: true,
+      default: 'default',
       allowExpression: true,
       setter: 'text',
       setterGroup: 'basic',
-      description: '后端 Agent Profile 标识。Prompt、知识库、MCP 与工具权限均由后端 Profile 管理。',
+      description:
+        '后端 Agent Profile 标识。新建普通助手使用内置 default，后端按当前应用解析，不需要应用文件或用户提供 ID。已有组件保留原值；自定义 Profile 仅使用后端已配置的真实标识。业务能力与权限由运行时和后端控制。',
     },
     modelSelection: {
       type: 'string',
@@ -443,7 +447,7 @@ export const agentBubbleContract: ComponentContract = {
       default: true,
       allowExpression: true,
       setterGroup: 'sidebar',
-      description: '是否展示会话侧栏。目前仅展示当前会话，不加载历史会话。',
+      description: '是否展示会话侧栏；应用运行时按当前应用、用户与 Profile 加载已有会话。',
     },
     showHeader: {
       type: 'boolean',
