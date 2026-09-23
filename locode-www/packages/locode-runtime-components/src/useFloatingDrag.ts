@@ -27,12 +27,12 @@ function constrain(rect: DOMRect, x: number, y: number, ownerWindow: Window): Of
   };
 }
 
-/** Keep the configured corner/host offset as the anchor; remember only a local drag offset. */
+/** Keep the CSS anchor; remember a local offset until the host's reset key changes. */
 export function useFloatingDrag(
   panelRef: RefObject<HTMLElement | null>,
   enabled: boolean,
   visible: boolean,
-  position: string,
+  resetKey: string,
   { clickable = false }: { clickable?: boolean } = {},
 ) {
   const [offset, setOffset] = useState<Offset>(INITIAL_OFFSET);
@@ -53,12 +53,12 @@ export function useFloatingDrag(
     setMoving(false);
   }, []);
 
-  // Author configuration wins over a position chosen earlier in this component's lifetime.
+  // A new host identity or configured corner starts at the original CSS anchor.
   useLayoutEffect(() => {
     stopDragging();
     suppressClickRef.current = false;
     updateOffset(INITIAL_OFFSET);
-  }, [enabled, position, stopDragging, updateOffset]);
+  }, [enabled, resetKey, stopDragging, updateOffset]);
 
   useLayoutEffect(() => {
     if (!enabled || !visible) {
@@ -100,7 +100,7 @@ export function useFloatingDrag(
       ownerWindow.visualViewport?.removeEventListener('scroll', schedule);
       stopDragging();
     };
-  }, [enabled, visible, position, panelRef, stopDragging, updateOffset]);
+  }, [enabled, visible, resetKey, panelRef, stopDragging, updateOffset]);
 
   const onPointerDown = useCallback(
     (event: PointerEvent<HTMLElement>) => {

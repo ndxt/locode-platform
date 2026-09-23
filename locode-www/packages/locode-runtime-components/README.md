@@ -46,6 +46,16 @@ follows the same viewport limits and in-memory lifetime as the panel; opening or
 closing the panel does not move either element. Initial placement still honors the
 host's IM reservation. Inline/design-preview layout and touch interactions are unchanged.
 
+`@shenbi/locode-runtime-components/floating-drag` exports `useFloatingDrag` for other
+runtime floating surfaces. Pass the element ref, enabled/visible flags and a reset
+key (configured corner or host identity); `clickable: true` enables the 4px click
+threshold and click-capture guard for launcher buttons. Apply the returned transform
+to the measured element and pointer handlers to its handle. The measured bounds must
+include decorations such as unread badges. For animated, lazy-mounted surfaces,
+set visible only after mounting/opening animation completes. Hiding preserves the
+offset; disabling or changing the reset key clears it. The hook owns no persistence
+or network state.
+
 In inline mode, `fillContainer: true` fills the parent's available width and height,
 ignoring configured panel dimensions and the viewport height cap. Give the parent a
 definite height (including a height assigned by flex/grid). Messages scroll inside
