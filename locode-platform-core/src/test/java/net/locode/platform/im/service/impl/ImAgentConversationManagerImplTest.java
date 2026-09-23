@@ -46,6 +46,22 @@ class ImAgentConversationManagerImplTest {
             "messages", JSONArray.of(JSONObject.of("id", "m", "role", "user", "content", content)));
     }
 
+    @Test void paginationValidatesBoundsAndProjectsOnlyMetadata() {
+        try (MockedStatic<SecurityMetadata> security = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject row = JSONObject.of("msgId", "s1", "sendTime", new java.util.Date(1000),
+                "content", JSONObject.of("title", "title", "revision", "r").toJSONString());
+            Mockito.when(dao.listPage(Mockito.anyString(), Mockito.eq("A"), Mockito.eq(21), Mockito.eq(1000L), Mockito.eq("s2")))
+                .thenReturn(JSONArray.of(row));
+            JSONArray page = manager.listPage("app", "A", 21, 1000L, "s2");
+            Assertions.assertEquals(1000L, page.getJSONObject(0).getLongValue("cursorTime"));
+            security.verify(() -> SecurityMetadata.assertTenantUser("tenant", "A"));
+            Mockito.verify(dao, Mockito.never()).parts(Mockito.anyString(), Mockito.anyString());
+            Assertions.assertThrows(ObjectException.class, () -> manager.listPage("app", "A", 52, null, null));
+            Assertions.assertThrows(ObjectException.class, () -> manager.listPage("app", "A", 20, null, "s"));
+            Assertions.assertThrows(ObjectException.class, () -> manager.listPage("app", "A", 20, 1000L, "bad/id"));
+        }
+    }
+
     @Test void workSummaryIsBoundedAndListsWithoutReadingMessageParts() {
         try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject snapshot = state("private message");

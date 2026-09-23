@@ -72,6 +72,15 @@ export interface AgentRuntimeSession {
   title?: string;
 }
 
+export interface AgentSessionSummary {
+  sessionId: string;
+  title: string;
+  revision: string;
+  formRevision?: string;
+  canDelete: boolean;
+  reason?: 'busy' | 'unknown';
+}
+
 export interface AgentRuntimeAttachment {
   attachmentId: string;
   fileId?: string;
@@ -157,11 +166,16 @@ export interface AgentRuntimeClient {
     values: AgentFormObject,
   ): Promise<{ form: AgentRuntimeForm }>;
   cancelForm(sessionId: string, revision: string): Promise<{ form: null }>;
-  deleteSession(sessionId: string): Promise<void>;
+  getSessionSummary(sessionId: string): Promise<AgentSessionSummary>;
+  deleteSession(
+    sessionId: string,
+    cleanup?: { revision: string; discardFormRevision?: string },
+  ): Promise<void>;
   listSessions(
     applicationId: string,
     profileId: string,
-  ): Promise<{ sessions: AgentRuntimeSession[] }>;
+    cursor?: string,
+  ): Promise<{ sessions: AgentRuntimeSession[]; nextCursor?: string }>;
   getConversation(sessionId: string): Promise<AgentRuntimeConversation>;
   saveNavigation(sessionId: string, target: AgentNavigationTarget): Promise<AgentNavigationTarget>;
   resolveNavigation(
@@ -227,15 +241,26 @@ export function createAgentRuntimeClient(
         }),
       );
     },
-    async deleteSession(sessionId) {
-      await readJsonResponse(
-        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}`, {
-          method: 'DELETE',
+    async getSessionSummary(sessionId) {
+      return readJsonResponse(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}/summary`, {
+          cache: 'no-store',
         }),
       );
     },
-    async listSessions(applicationId, profileId) {
+    async deleteSession(sessionId, cleanup) {
+      await readJsonResponse(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}`, {
+          method: 'DELETE',
+          ...(cleanup
+            ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(cleanup) }
+            : {}),
+        }),
+      );
+    },
+    async listSessions(applicationId, profileId, cursor) {
       const query = new URLSearchParams({ applicationId, profileId });
+      if (cursor) query.set('cursor', cursor);
       return readJsonResponse(
         await fetcher(`${basePath}/sessions?${query}`, { cache: 'no-store' }),
       );
@@ -405,8 +430,15 @@ function parseAgentRuntimeSseFrame(frame: string): AgentRuntimeStreamEvent | und
     .map((line) => line.slice('data:'.length).trimStart())
     .join('\n');
   const data = dataText ? parseJsonRecord(dataText) : {};
-  if (eventName === 'analysis' && typeof data.id === 'string' && data.source && data.chart &&
-    Array.isArray(data.rows) && Array.isArray(data.columns) && Array.isArray(data.context))
+  if (
+    eventName === 'analysis' &&
+    typeof data.id === 'string' &&
+    data.source &&
+    data.chart &&
+    Array.isArray(data.rows) &&
+    Array.isArray(data.columns) &&
+    Array.isArray(data.context)
+  )
     return { type: 'analysis', analysis: data as unknown as AgentAnalysisView };
   if (eventName === 'progress' && (data.phase === 'working' || data.phase === 'responding'))
     return { type: 'progress', phase: data.phase };

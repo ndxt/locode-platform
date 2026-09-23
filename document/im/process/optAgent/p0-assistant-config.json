@@ -10,7 +10,6 @@
   ],
   "attachments": false,
   "limits": {
-    "maxSessionsPerUser": 5,
     "maxMessageChars": 4000,
     "maxToolCallsPerTurn": 4
   },

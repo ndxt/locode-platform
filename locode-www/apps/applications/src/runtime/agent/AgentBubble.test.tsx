@@ -8,6 +8,7 @@ import { AgentBubble } from './AgentBubble';
 import { AgentRuntimeContext } from './agent-runtime-context';
 import { CapabilityStore } from './capability-store';
 import { changeLanguage } from '@shenbi/i18n';
+import { getConversationDraft } from './conversation-draft';
 
 class ResizeObserverStub {
   observe() {}
@@ -26,6 +27,131 @@ afterEach(async () => {
 });
 
 describe('AgentBubble runtime component', () => {
+  it('loads older metadata only on demand and keeps current messages and input', async () => {
+    let olderReads = 0;
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.includes('/sessions?')) {
+        if (url.includes('cursor=older')) { olderReads++; return jsonResponse({ sessions: [{ sessionId: 'older', title: '较早事项' }] }); }
+        return jsonResponse({ sessions: [{ sessionId: 'recent', title: '最近事项' }], nextCursor: 'older' });
+      }
+      expect(url).toContain('/sessions/recent');
+      return jsonResponse({ session: { sessionId: 'recent', title: '最近事项', capabilityMode: 'dynamic' }, busy: false,
+        messages: [{ id: 'm', role: 'assistant', content: '保留当前回复', createdAt: '' }] });
+    });
+    const scope = new CapabilityStore({ userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'pages' }, fetcher);
+    render(<AgentRuntimeContext.Provider value={{ fetcher, applicationId: 'app', capabilityStore: scope }}>
+      <AgentBubble agentProfileId="default" displayMode="inline" width={900} conversationListCollapsible={false} allowUpload={false} />
+    </AgentRuntimeContext.Provider>);
+    await screen.findByText('保留当前回复');
+    expect(olderReads).toBe(0);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '未发送的问题' } });
+    fireEvent.click(screen.getByRole('button', { name: '加载更多会话' }));
+    await screen.findByText('较早事项');
+    expect(olderReads).toBe(1);
+    expect(screen.getByRole('textbox')).toHaveValue('未发送的问题');
+    expect(screen.getByText('保留当前回复')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '加载更多会话' })).not.toBeInTheDocument();
+    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/sessions/older'))).toBe(false);
+  });
+
+  it('keeps a failed initial restore attached to its saved item and retries without creating or submitting', async () => {
+    let fail = true;
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.includes('/sessions?'))
+        return jsonResponse({
+          sessions: [
+            { sessionId: 'newer', title: '另一事项' },
+            { sessionId: 'saved', title: '原事项' },
+          ],
+        });
+      expect(url).toContain('/sessions/saved');
+      if (fail)
+        return Response.json({ error: 'Identity verification unavailable' }, { status: 503 });
+      return jsonResponse({
+        session: { sessionId: 'saved', capabilityMode: 'dynamic' },
+        busy: false,
+        messages: [{ id: 'old', role: 'assistant', content: '原事项内容', createdAt: '' }],
+      });
+    });
+    const scope = new CapabilityStore(
+      { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'retry-initial' },
+      fetcher,
+    );
+    const draft = getConversationDraft(
+      scope,
+      JSON.stringify(['default', undefined, undefined, undefined]),
+    )!;
+    draft.sessionId = 'saved';
+    draft.input = '原事项未发送内容';
+    const view = render(
+      <AgentRuntimeContext.Provider
+        value={{ fetcher, applicationId: 'app', capabilityStore: scope }}
+      >
+        <AgentBubble agentProfileId="default" displayMode="inline" showConversationList={false} />
+      </AgentRuntimeContext.Provider>,
+    );
+    await screen.findByText('无法打开“原事项”');
+    expect(screen.getByRole('textbox')).toBeDisabled();
+    expect(screen.getByRole('button', { name: '上传文件' })).toBeDisabled();
+    expect(draft.sessionId).toBe('saved');
+    expect(screen.getByRole('textbox')).toHaveValue('原事项未发送内容');
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
+    await screen.findByText('原事项内容');
+    expect(screen.getByRole('textbox')).toBeEnabled();
+    expect(screen.getByRole('textbox')).toHaveValue('原事项未发送内容');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(fetcher.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(
+      true,
+    );
+    view.unmount();
+  });
+
+  it('requires an explicit new conversation after a policy mismatch and preserves the original item', async () => {
+    const fetcher = vi.fn<typeof fetch>(async (input) =>
+      String(input).includes('/sessions?')
+        ? jsonResponse({ sessions: [{ sessionId: 'old-policy', title: '历史事项' }] })
+        : Response.json(
+            { error: 'Assistant configuration changed; create a new session.' },
+            { status: 409 },
+          ),
+    );
+    const scope = new CapabilityStore(
+      { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'policy-recovery' },
+      fetcher,
+    );
+    render(
+      <AgentRuntimeContext.Provider
+        value={{ fetcher, applicationId: 'app', capabilityStore: scope }}
+      >
+        <AgentBubble
+          agentProfileId="default"
+          displayMode="inline"
+          showConversationList={false}
+          allowUpload={false}
+        />
+      </AgentRuntimeContext.Provider>,
+    );
+    await screen.findByText('助手配置已变化，请新建会话；原会话和办理记录仍保留。');
+    expect(screen.getByRole('textbox')).toBeDisabled();
+    await act(async () => {
+      await changeLanguage('en-US');
+    });
+    expect(
+      screen.getByText(
+        'Assistant settings changed. Start a new conversation; the original conversation and records are retained.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }));
+    expect(screen.getByRole('textbox')).toBeEnabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(fetcher.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(
+      true,
+    );
+  });
+
   it('keeps independent unfinished forms and unsent questions when switching, and preserves the active form after a failed switch', async () => {
     const forms: Record<string, any> = Object.fromEntries(
       ['a', 'b'].map((id) => [
@@ -120,7 +246,7 @@ describe('AgentBubble runtime component', () => {
     expect(screen.getByText('参数已齐 · 待提交')).toBeInTheDocument();
     denyB = true;
     fireEvent.click(screen.getByText('事项 B', { exact: true }));
-    await screen.findByText('会话恢复失败：unavailable');
+    await screen.findByText('无法打开“事项 B”');
     expect(screen.getByText('事项 a 参数')).toBeInTheDocument();
     expect(composer()).toHaveValue('A 未发送');
     denyList = true;

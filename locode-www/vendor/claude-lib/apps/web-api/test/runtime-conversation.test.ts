@@ -72,6 +72,80 @@ const post = (body: unknown) => ({
   body: JSON.stringify(body),
 });
 
+test('old-policy cleanup summary is owned and bounded while normal restore stays blocked', async () => {
+  const { options, saved } = fixture();
+  const router = createRuntimeAgentRouter(options);
+  const created = await (await router.request('/sessions', post({ applicationId: 'app' }))).json();
+  const id = created.sessionId;
+  const state = saved.get(id)!;
+  state.state.session.policyDigest = 'old';
+  state.state.messages.push({ id: 'm', role: 'user', content: 'private-history', createdAt: '' });
+  state.state.session.formDraft = { formId: 'a'.repeat(32), revision: 'b'.repeat(32), optApiId: 'save',
+    definitionDigest: 'c'.repeat(64), values: { private: 'form-value' }, createdAt: '', expiresAt: '' };
+  assert.equal((await router.request(`/sessions/${id}`)).status, 409);
+  const response = await router.request(`/sessions/${id}/summary`);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { sessionId: id, title: state.state.session.title,
+    revision: state.revision, formRevision: 'b'.repeat(32), canDelete: true });
+  assert.equal((await router.request(`/sessions/${id}/summary`, { headers: { 'test-user': 'B' } })).status, 404);
+  assert.equal((await router.request(`/sessions/${id}/summary?applicationId=other`)).status, 404);
+  options.authorizeScope = async () => { throw new RuntimeScopeError(403); };
+  assert.equal((await router.request(`/sessions/${id}/summary`)).status, 403);
+  assert.equal(saved.size, 1);
+});
+
+test('explicit versioned cleanup remains optional and never dispatches a pending draft', async () => {
+  const { options, saved } = fixture();
+  options.authorizeScope = async () => ({ applicationId: 'app', topUnit: 'tenant',
+    policy: parseRuntimePolicy({ schemaVersion: 2, enabled: true, limits: {} }) });
+  options.streamModel = async function* () { throw Error('Must not call model'); };
+  options.executeForm = async () => { throw Error('Must not execute business'); };
+  const router = createRuntimeAgentRouter(options);
+  const id = (await (await router.request('/sessions', post({ applicationId: 'app' }))).json()).sessionId;
+  const persisted = saved.get(id)!;
+  persisted.state.session.policyDigest = 'old';
+  persisted.state.session.formDraft = { formId: 'a'.repeat(32), revision: 'b'.repeat(32), optApiId: 'save',
+    definitionDigest: 'c'.repeat(64), values: {}, createdAt: '', expiresAt: '' };
+  assert.equal((await router.request('/sessions', post({ applicationId: 'app' }))).status, 200);
+  const remove = (body: unknown) => router.request(`/sessions/${id}`, { ...post(body), method: 'DELETE' });
+  assert.equal((await remove({})).status, 409);
+  assert.equal((await remove({ revision: 'stale', discardFormRevision: 'b'.repeat(32) })).status, 409);
+  assert.equal((await remove({ revision: persisted.revision, discardFormRevision: 'stale' })).status, 409);
+  assert.equal(saved.size, 2);
+  const summary = await (await router.request(`/sessions/${id}/summary`)).json();
+  assert.equal((await remove({ revision: summary.revision, discardFormRevision: summary.formRevision })).status, 200);
+  assert.equal(saved.size, 1);
+  assert.equal((await router.request('/sessions', post({ applicationId: 'app' }))).status, 200);
+});
+
+test('cleanup retains in-flight and unknown outcomes, and honors final storage CAS', async () => {
+  const { options, saved } = fixture();
+  const router = createRuntimeAgentRouter(options);
+  const id = (await (await router.request('/sessions', post({ applicationId: 'app' }))).json()).sessionId;
+  const persisted = saved.get(id)!;
+  persisted.state.session.formDraft = { formId: 'a'.repeat(32), revision: 'b'.repeat(32), optApiId: 'save',
+    definitionDigest: 'c'.repeat(64), values: {}, createdAt: '', expiresAt: '' };
+  const form = persisted.state.session.formDraft;
+  const remove = () => router.request(`/sessions/${id}`, { ...post({ revision: persisted.revision,
+    discardFormRevision: form.revision }), method: 'DELETE' });
+  for (const execution of [{ status: 'unknown' as const }, { status: 'submitting' as const }, { status: 'received' as const }]) {
+    form.execution = execution;
+    assert.equal((await (await router.request(`/sessions/${id}/summary`)).json()).reason, 'unknown');
+    assert.equal((await remove()).status, 409);
+  }
+  form.execution = { status: 'received', result: { code: 0 }, asyncRun: true };
+  persisted.state.session.turnLeaseUntil = '2099-01-01';
+  assert.equal((await (await router.request(`/sessions/${id}/summary`)).json()).reason, 'busy');
+  assert.equal((await remove()).status, 409);
+  delete persisted.state.session.turnLeaseUntil;
+  assert.equal((await (await router.request(`/sessions/${id}/summary`)).json()).canDelete, true);
+  const original = options.conversationStore!;
+  options.conversationStore = (headers) => ({ ...original(headers), delete: async () => { throw new RuntimePolicyError(409, 'changed'); } });
+  assert.equal((await createRuntimeAgentRouter(options).request(`/sessions/${id}`, { ...post({ revision: persisted.revision,
+    discardFormRevision: form.revision }), method: 'DELETE' })).status, 409);
+  assert.equal(saved.size, 1);
+});
+
 test('analysis streams and survives restart but revoked snapshots are redacted without changing stored history', async () => {
   const { options, saved } = fixture();
   const analysis = {
@@ -296,4 +370,40 @@ test('work list projects metadata without loading messages, and does not report 
   const body = await response.json();
   assert.equal(body.sessions[0].workStatus, 'accepted');
   assert.equal(loads, 0);
+});
+
+
+test('history pages are bounded, stable at equal times, profile-filtered without reading content, and independent of creation', async () => {
+  const { options } = fixture();
+  const records = Array.from({length: 125}, (_, index) => ({ sessionId: String(125-index).padStart(3, '0'), title: 'History', revision: 'r', cursorTime: 1000, profileId: index < 20 ? 'other' : 'default' }));
+  const requests: unknown[] = [];
+  options.conversationStore = () => ({
+    list: async (_app, page) => {
+      assert.ok(page);
+      requests.push(page);
+      return records.filter(row => page.beforeTime === undefined || row.cursorTime < page.beforeTime || (row.cursorTime === page.beforeTime && row.sessionId < page.beforeId!)).slice(0, page.limit);
+    },
+    load: async () => { throw Error('List must not read history'); },
+    save: async () => 'saved', delete: async () => {},
+  });
+  const router = createRuntimeAgentRouter(options);
+  assert.equal((await router.request('/sessions', post({ applicationId: 'app' }))).status, 200);
+  assert.equal(requests.length, 0, 'creation must not count stored history');
+  const first = await (await router.request('/sessions?applicationId=app&profileId=default')).json();
+  assert.deepEqual(first.sessions, []);
+  assert.ok(first.nextCursor, 'empty profile page must still expose older results');
+  assert.deepEqual(requests[0], { limit: 21 });
+  let cursor: string | undefined = first.nextCursor;
+  const seen: string[] = [];
+  while(cursor) {
+    const response = await router.request('/sessions?applicationId=app&profileId=default&cursor=' + cursor);
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.ok(body.sessions.length <= 20);
+    seen.push(...body.sessions.map((row: {sessionId: string}) => row.sessionId));
+    cursor = body.nextCursor;
+  }
+  assert.equal(seen.length, 105); assert.equal(new Set(seen).size, 105);
+  for(const query of ['limit=0', 'limit=51', 'limit=NaN', 'cursor=bad'])
+    assert.equal((await router.request('/sessions?applicationId=app&'+query)).status, 400);
 });

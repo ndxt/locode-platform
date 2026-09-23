@@ -6,7 +6,7 @@ export interface RuntimeAssistantPolicy {
   allowedApiIds: string[];
   apiDefinitionDigests: Record<string, string>;
   attachments: boolean;
-  limits: { maxSessionsPerUser: number; maxMessageChars: number; maxToolCallsPerTurn: number };
+  limits: { maxMessageChars: number; maxToolCallsPerTurn: number };
   digest: string;
 }
 
@@ -61,7 +61,7 @@ export function parseRuntimePolicy(value: unknown): RuntimeAssistantPolicy {
   if (
     !record(limits) ||
     Object.keys(limits).some(
-      (key) => !['maxSessionsPerUser', 'maxMessageChars', 'maxToolCallsPerTurn'].includes(key),
+      (key) => !['maxMessageChars', 'maxToolCallsPerTurn'].includes(key),
     )
   )
     return invalid();
@@ -92,7 +92,6 @@ export function parseRuntimePolicy(value: unknown): RuntimeAssistantPolicy {
     ) as Record<string, string>,
     attachments: value.attachments === true,
     limits: {
-      maxSessionsPerUser: limit('maxSessionsPerUser', 10, 50),
       maxMessageChars: limit('maxMessageChars', 8000, 32000),
       maxToolCallsPerTurn: limit('maxToolCallsPerTurn', 12, 16),
     },

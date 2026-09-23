@@ -16,6 +16,23 @@
     "unavailable": "Source access cannot currently be verified. Analysis data is hidden; retry later."
   },
   "businessAssistant": {
+    "cleanup": {
+      "title": "Manage conversations",
+      "explanation": "Manage only your own conversations in this application. Cleanup deletes the conversation, messages and parameter cards. It never reverses or repeats a business operation.",
+      "empty": "No conversations to manage.",
+      "loadFailed": "Cleanup information is unavailable. Refresh and try again.",
+      "changed": "The conversation changed or is running. Reload and confirm again; nothing was deleted by this request.",
+      "deleteFailed": "Deletion could not be confirmed. Refresh the list to check; it will not be retried automatically.",
+      "busy": "This item is running. Manage it after it finishes.",
+      "unknown": "The outcome is unconfirmed. Check the business record and handle the original card first; retain this conversation for reference.",
+      "hasForm": "This conversation includes a parameter card or received receipt, which will also be deleted.",
+      "noForm": "This conversation and its messages will be deleted.",
+      "confirmTitle": "Delete this conversation?",
+      "confirmDescription": "Messages and parameter cards cannot be recovered. Existing business operations will not be reversed.",
+      "delete": "Delete conversation records",
+      "confirmDelete": "Confirm deletion",
+      "keep": "Keep"
+    },
     "form": {
       "restoreFailed": "Parameters or the receipt could not be loaded. Retry, or check permissions and the API version if this persists. Reloading does not submit the operation.",
       "retryRestore": "Reload parameters or receipt"
@@ -40,13 +57,21 @@
       "configuration_changed": "Configuration changed · new conversation required"
     },
     "workbench": {
+      "restoreFailed": "Cannot open “{{title}}”",
+      "savedConversation": "saved conversation",
+      "configurationChanged": "Assistant settings changed. Start a new conversation; the original conversation and records are retained.",
+      "activePreserved": "The current item and input are unchanged. Reloading does not submit any business operation.",
+      "chooseRecovery": "Reload the original conversation or explicitly start a new one. Nothing will be resumed or submitted automatically.",
+      "startNew": "New conversation",
       "title": "Work items",
       "filter": "Filter work items",
       "all": "All conversations",
       "pending": "Needs attention",
       "receipts": "Call receipts",
       "refresh": "Refresh items",
-      "refreshFailed": "Refresh failed. This list may be outdated; please retry."
+      "refreshFailed": "Refresh failed. This list may be outdated; please retry.",
+      "loadMore": "Load more conversations",
+      "loadedOnly": "Filter loaded conversations"
     }
   },
   "header": {

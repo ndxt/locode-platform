@@ -195,5 +195,246 @@
     },
     "source": "https://docs.spring.io/spring-session/reference/3.5/configuration/redis.html#configuring-redis-session-mapper",
     "limitations": "Human CAPTCHA login not automated; Redis latency root cause remains open."
+  },
+  "recoveryIncrement20260923": {
+    "status": "functional_checks_passed_stability_followup_open",
+    "checkpointCommits": [
+      "a04c8239",
+      "8dd0bdf44"
+    ],
+    "changes": [
+      "Retain failed initial restore target; explicit reload/new choice, no implicit creation or dispatch.",
+      "Recovery alert outside conversation messages; active form and unsent input preserved after failed switch.",
+      "Narrow drawer closes only after accepted switch; failure feedback stays visible in drawer."
+    ],
+    "automated": {
+      "applications": 207,
+      "sharedViewTargeted": 11,
+      "applicationsTypecheck": "passed",
+      "previewBroaderRun": {
+        "passed": 280,
+        "failed": 1,
+        "failure": "AdminApplicationView.local-database.test.tsx:222 right-pane CSS class assertion in unmodified module"
+      },
+      "finalAgentBubbleTargeted": 16,
+      "sharedComponentsTypecheck": "passed"
+    },
+    "browser": {
+      "pageId": "aed1b4360a7b4fe5b80babff8ec341b3",
+      "width": 390,
+      "modelCalls": 2,
+      "businessWrites": 0,
+      "checks": [
+        "Original hidden-sidebar page shows translated configuration-change recovery; sending disabled.",
+        "B unsent text survived A and failed old-policy selection before returning to B.",
+        "Accepted switches close narrow drawer; rejected switch leaves visible recovery notice."
+      ],
+      "cleaned": true,
+      "originalPageAndSessionsUnchanged": true
+    },
+    "readonlyHealth": {
+      "startedAt": "2026-09-23T00:24:29.016Z",
+      "finishedAt": "2026-09-23T00:25:04.724Z",
+      "summary": {
+        "identity": {
+          "count": 20,
+          "failures": 0,
+          "maxMs": 118,
+          "p95Ms": 100
+        },
+        "work-list": {
+          "count": 20,
+          "failures": 0,
+          "maxMs": 684,
+          "p95Ms": 413
+        }
+      },
+      "limitation": "A short low-rate sample is not a capacity test and cannot close an intermittent Redis/JDBC incident."
+    },
+    "remaining": [
+      "P5-S01 intermittent Redis/JDBC stability root cause",
+      "Session limit and explicit cleanup of old-policy items",
+      "Full mobile application layout / production capacity not accepted"
+    ],
+    "evidence": [
+      "locode-platform-core/target/p5-recovery-browser.json",
+      "locode-platform-core/target/p5-readonly-health.json",
+      "locode-platform-core/target/p5-recovery-ui-tests.log",
+      "locode-platform-core/target/p5-recovery-view-targeted.log"
+    ]
+  },
+  "cleanupIncrement20260923": {
+    "status": "existing_quota_cleanup_passed_session_lifecycle_design_open",
+    "changes": [
+      "Owned current-application session manager across profiles; bounded cleanup summary supports old-policy records without opening history.",
+      "Explicit confirmation with session/form revisions and existing Java CAS; active and unconfirmed execution records cannot be cleaned.",
+      "Quota rejection preserves unsent input; deletion never automatically creates a session, resubmits a message, or dispatches business operations."
+    ],
+    "automated": {
+      "nodeAll": 202,
+      "frontendTargeted": 32,
+      "applicationsAll": 212,
+      "nodeTypecheck": "passed",
+      "applicationsTypecheck": "passed",
+      "countsOverlap": true
+    },
+    "realService": {
+      "configuredQuota": 5,
+      "defaultQuota": 10,
+      "settingsChanged": false,
+      "originalSessionCount": 2,
+      "preparedReadonlyForm": true,
+      "formSubmitted": false,
+      "policyChangeFixture": "Only self-created stored conversation digest changed to exercise old-policy behavior; not a real application policy change.",
+      "checks": [
+        "Existing application quota rejects the next creation; application settings unchanged.",
+        "Old policy blocks history, but owned cleanup summary exposes no values/history.",
+        "Stale revision and mismatched application cannot delete/read the fixture."
+      ],
+      "quotaSlotRestored": true,
+      "modelCalls": 0,
+      "businessApiExecutions": 0,
+      "businessWrites": 0
+    },
+    "browser": {
+      "pageId": "5ae3d26534194aec9de3cdbe541f73bf",
+      "controlWidth": 390,
+      "checks": [
+        "Configuration-change recovery visible.",
+        "New question rejected at session quota; original text remains in composer.",
+        "Select named disposable old-policy draft, explicitly confirm deletion; modal closes and text remains.",
+        "Exactly one quota slot restored; no automatic message resend."
+      ],
+      "cleaned": true,
+      "originalPageAndSessionsUnchanged": true
+    },
+    "failedPreparation": {
+      "reason": "Initial fixture assumed default 10 while existing TestOnt01 quota was 5; corrected script to read actual configuration.",
+      "cleanup": "All three sessions owned by failed setup removed; originals and application settings unchanged.",
+      "countedAsPass": false
+    },
+    "deployment": {
+      "agentRestarted": true,
+      "javaRestarted": false,
+      "frontendRestarted": false,
+      "gitSyncOrBranchSwitch": false,
+      "javaOrDependencyChanges": false
+    },
+    "remaining": [
+      "P5-S01 intermittent Redis/JDBC stability root cause.",
+      "Current quota counts all stored history, not active work. No end/archive state exists; closing UI retains and counts sessions. Lifecycle design remains open after user question.",
+      "Full mobile app layout, real multi-application parallel work and production capacity not accepted."
+    ],
+    "evidence": [
+      "locode-platform-core/target/p5-session-cleanup.json",
+      "locode-platform-core/target/p5-cleanup-node-all.log",
+      "locode-platform-core/target/p5-cleanup-ui-tests.log",
+      "locode-platform-core/target/p5-cleanup-applications-all.log",
+      "locode-platform-core/target/p5-cleanup-node-typecheck.log",
+      "locode-platform-core/target/p5-cleanup-ui-typecheck.log"
+    ]
+  },
+  "historyPagination20260923": {
+    "status": "passed",
+    "supersedes": "cleanupIncrement20260923 historical-count quota and lifecycle recommendation; explicit deletion remains optional",
+    "changes": [
+      "Removed session-count guard, configuration field, validation, compatibility fingerprint code and quota-specific UI state/messages.",
+      "Removed obsolete setting from TestOnt01; unrelated settings unchanged.",
+      "Metadata loaded 20 at a time via update-time/session-ID keyset; full content on selection. Both sidebar and explicit deletion manager support loading more.",
+      "IM historical retention/archival recorded as separate performance backlog; no automatic cleanup or archival implemented."
+    ],
+    "automatic": {
+      "javaTests": 11,
+      "nodeTests": 203,
+      "frontendTargetedTests": 33,
+      "nodeTypecheck": "passed",
+      "applicationsTypecheck": "passed",
+      "coreAndRuntimeBrowserBoundaries": "passed"
+    },
+    "regressionCoverage": [
+      "125 same-time records cross page boundaries without duplication; owner/application/message-part isolation.",
+      "Insert newer row/delete seen row does not shift older cursor pages.",
+      "Creation does not list/count historical records; 55 successive sessions permitted.",
+      "Profile-filtered empty page retains continuation.",
+      "Page failure retains previous rows and can retry; loading more preserves current messages and composer."
+    ],
+    "realService": {
+      "createdConversations": 22,
+      "firstPage": 20,
+      "secondPage": 4,
+      "uniqueRecords": 24,
+      "originalsUnchanged": true,
+      "modelCalls": 0,
+      "businessApiExecutions": 0,
+      "businessWrites": 0
+    },
+    "browser": {
+      "pageId": "adfa1ae93d26489a84bb946201017b7b",
+      "checks": [
+        "Initial page displays 20 fixture titles and load-more action.",
+        "Load more exposes second-page fixtures and original histories; composer text remains.",
+        "Open second-page fixture and return to first fixture; original unsent text restored.",
+        "Management dialog loads 20 then remaining 4 titles on explicit request."
+      ],
+      "temporaryPageAndSessionsCleaned": true,
+      "originalPageAndSessionsUnchanged": true
+    },
+    "failuresBeforePass": [
+      "Initial Maven used inherited JDK 8; switched to explicit JDK 17. Default skipped-test build was not counted as test evidence.",
+      "Actual H2 test found PageDesc(0, limit) disables paging; fixed to first page.",
+      "Frontend regression found stale loading state after restore supersedes refresh; fixed state reset and reran targeted suite.",
+      "Initial temporary browser navigation timed out; reused the already opened tab and verified loaded page."
+    ],
+    "deployment": {
+      "coreInstalled": true,
+      "backendPackaged": true,
+      "javaPid": 16864,
+      "agentPid": 20272,
+      "gitSyncOrBranchSwitch": false,
+      "dependenciesChanged": false,
+      "services": [
+        {
+          "endpoint": "http://localhost:8080/apis/sys/auth/currentUser",
+          "status": 200,
+          "code": 0
+        },
+        {
+          "endpoint": "http://localhost:8890/apis/locode/sys/auth/currentUser",
+          "status": 200,
+          "code": 0
+        },
+        {
+          "endpoint": "http://localhost:5173/apis/locode/sys/auth/currentUser",
+          "status": 200,
+          "code": 0
+        },
+        {
+          "endpoint": "http://localhost:3100/health",
+          "status": 200
+        },
+        {
+          "endpoint": "http://localhost:8890/api/agent/health",
+          "status": 200
+        },
+        {
+          "endpoint": "http://localhost:5173/api/agent/health",
+          "status": 200
+        }
+      ]
+    },
+    "boundaries": [
+      "No compatibility or migration of old policy digests; old-policy history may require a new conversation under the existing rule. Stored original histories untouched.",
+      "Loaded-page status/profile filters require loading further pages to see older matching items; refresh obtains recent updates.",
+      "P5-S01 intermittent environment latency remains open; this is not capacity or archival acceptance."
+    ],
+    "backlog": "document/im/process/todolist.md — IM historical message performance: f_im_message retention/archival",
+    "evidence": [
+      "locode-platform-core/target/p5-session-history.json",
+      "locode-platform-core/target/p5-session-setting-cleanup.json",
+      "locode-platform-core/target/p5-pagination-java-tests.log",
+      "locode-platform-core/target/p5-pagination-node-tests.log",
+      "locode-platform-core/target/p5-pagination-ui-tests.log",
+      "locode-platform-core/target/p5-pagination-service-checks.json"
+    ]
   }
 }

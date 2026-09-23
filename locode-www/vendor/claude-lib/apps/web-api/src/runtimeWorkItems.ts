@@ -1,4 +1,13 @@
 /** Summaries never authorize execution or represent a verified business completion. */
+export function cleanupBlockReason(form: { execution?: { status: string; result?: unknown } } | undefined,
+  busy: boolean): 'busy' | 'unknown' | undefined {
+  if (busy) return 'busy';
+  const execution = form?.execution;
+  if (execution && (execution.status !== 'received' ||
+      typeof (execution.result as { code?: unknown } | undefined)?.code !== 'number')) return 'unknown';
+  return undefined;
+}
+
 export function workItemStatus(value: unknown, policyDigest: string, now: string): string {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return 'history';
   const work = value as Record<string, any>;

@@ -57,12 +57,26 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
 
     @Override public JSONArray list(String applicationId, String owner) {
         ApplicationInfo app = scope(applicationId, owner);
+        return summaries(conversationDao.list(scopeKey(applicationId, app.getTopUnit(), owner), owner));
+    }
+
+    @Override public JSONArray listPage(String applicationId, String owner, int limit, Long beforeTime, String beforeId) {
+        if (limit < 1 || limit > 51 || (beforeTime == null) != (beforeId == null)
+            || (beforeTime != null && (beforeTime < 0 || !beforeId.matches("[a-zA-Z0-9_-]{1,32}"))))
+            throw error(400, "im.agent.invalid");
+        ApplicationInfo app = scope(applicationId, owner);
+        return summaries(conversationDao.listPage(scopeKey(applicationId, app.getTopUnit(), owner), owner,
+            limit, beforeTime, beforeId));
+    }
+
+    private JSONArray summaries(JSONArray rows) {
         JSONArray result = new JSONArray();
-        for (Object item : conversationDao.list(scopeKey(applicationId, app.getTopUnit(), owner), owner)) {
+        for (Object item : rows) {
             JSONObject row = (JSONObject) item;
             JSONObject meta = JSON.parseObject(row.getString("content"));
             result.add(JSONObject.of("sessionId", row.getString("msgId"), "revision", meta.getString("revision"),
-                "title", meta.getString("title"), "profileId", meta.getString("profileId"), "updatedAt", row.get("sendTime"), "work", meta.getJSONObject("work")));
+                "title", meta.getString("title"), "profileId", meta.getString("profileId"), "updatedAt", row.get("sendTime"),
+                "cursorTime", row.getDate("sendTime") == null ? null : row.getDate("sendTime").getTime(), "work", meta.getJSONObject("work")));
         }
         return result;
     }

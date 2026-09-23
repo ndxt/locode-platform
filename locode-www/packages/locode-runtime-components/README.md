@@ -45,3 +45,8 @@ Messages may include an optional epoch-millisecond `createdAt`. It renders above
 Conversation items may provide a plain-text `description` for a host-supplied status.
 The optional `conversationToolbar` slot lets a runtime host filter and refresh its
 work list without adding business state or networking to the presentation component.
+
+The optional `conversationNotice` slot displays host recovery feedback even when the
+sidebar is hidden. `inputDisabled` blocks composing and attachment uploads while keeping
+conversation navigation available. A narrow drawer closes after the host changes the
+active conversation, so failed selections leave the navigation accessible.

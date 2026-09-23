@@ -16,6 +16,23 @@
     "unavailable": "暂时无法核实来源权限，分析数据已隐藏，请稍后重试。"
   },
   "businessAssistant": {
+    "cleanup": {
+      "title": "管理会话",
+      "explanation": "仅管理当前应用下您自己的会话。清理会删除会话、消息和参数卡片，不会撤销或重新执行业务。",
+      "empty": "暂无可管理的会话。",
+      "loadFailed": "暂时无法读取清理信息，请刷新后重试。",
+      "changed": "会话已变化或正在执行，请重新读取后确认；本次未删除。",
+      "deleteFailed": "未能确认删除结果，请刷新列表核对，不会自动重试。",
+      "busy": "该事项正在处理，请结束后再管理。",
+      "unknown": "该事项的调用结果尚未确认，请先在业务页面核对并处理原卡片，保留会话供追查。",
+      "hasForm": "该会话包含参数卡片或已收到的回执，将一并删除。",
+      "noForm": "该会话及其中的消息将被删除。",
+      "confirmTitle": "确认清理此会话？",
+      "confirmDescription": "聊天记录和参数卡片无法恢复；已发生的业务不会撤销。",
+      "delete": "删除会话记录",
+      "confirmDelete": "确认删除",
+      "keep": "保留"
+    },
     "form": {
       "restoreFailed": "暂时无法读取参数或回执，请重试；若仍失败，请检查权限或接口版本。重新读取不会提交业务。",
       "retryRestore": "重新读取"
@@ -40,13 +57,21 @@
       "configuration_changed": "配置已变化 · 需新会话"
     },
     "workbench": {
+      "restoreFailed": "无法打开“{{title}}”",
+      "savedConversation": "已保存会话",
+      "configurationChanged": "助手配置已变化，请新建会话；原会话和办理记录仍保留。",
+      "activePreserved": "当前事项及输入保持不变。重新读取不会提交业务。",
+      "chooseRecovery": "请重新读取原会话，或明确新建会话；不会自动续办或提交。",
+      "startNew": "新会话",
       "title": "办理事项",
       "filter": "筛选办理事项",
       "all": "全部会话",
       "pending": "待继续处理",
       "receipts": "调用回执",
       "refresh": "刷新事项",
-      "refreshFailed": "刷新失败，当前列表可能已过时，请重试。"
+      "refreshFailed": "刷新失败，当前列表可能已过时，请重试。",
+      "loadMore": "加载更多会话",
+      "loadedOnly": "筛选当前已加载的会话"
     }
   },
   "header": {

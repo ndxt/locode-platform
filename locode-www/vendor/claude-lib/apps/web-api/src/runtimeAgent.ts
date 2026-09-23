@@ -1,4 +1,4 @@
-import { workItemStatus } from './runtimeWorkItems.js';
+import { cleanupBlockReason, workItemStatus } from './runtimeWorkItems.js';
 import { checkSelectionValues, revalidateSelections, type RuntimeParameterSelection, type RuntimeSelectionSource } from './runtimeSelections.js';
 import {
   parseNavigationReferences,
@@ -485,7 +485,10 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       if (session && session.topUnit !== scope.topUnit) throw new RuntimeScopeError(404);
       if (!manage) {
         const policy = requireRuntimePolicy(scope.policy);
-        if (session && context.req.method !== 'DELETE' && session.policyDigest !== policy.digest) {
+        // This projection exposes no history, form values or tool capability. Ownership and
+        // current application authorization above still apply to old-policy cleanup.
+        const cleanupSummary = context.req.method === 'GET' && /^\/sessions\/[^/]+\/summary$/.test(routePath);
+        if (session && context.req.method !== 'DELETE' && !cleanupSummary && session.policyDigest !== policy.digest) {
           throw new RuntimePolicyError(
             409,
             'Assistant configuration changed; create a new session.',
@@ -771,26 +774,46 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
 
   router.get('/sessions', async (context) => {
     const profileId = context.req.query('profileId')?.trim();
-    const applicationId = readRuntimeScope(context).applicationId?.trim();
-    const userId = readRuntimeUserId(context);
-    if (options.conversationStore) {
-      const persisted = await options
-        .conversationStore(context.req.raw.headers)
-        .list(applicationId || '');
-      return context.json({
-        sessions: persisted.filter((item) => !profileId || item.profileId === profileId).map((item) => ({
-          ...item,
-          workStatus: workItemStatus((item as { work?: unknown }).work, requireRuntimePolicy(readRuntimeScope(context).policy).digest, now()),
-        })),
-      });
+    const scope = readRuntimeScope(context);
+    const applicationId = scope.applicationId?.trim();
+    const size = Number(context.req.query('limit') ?? 20);
+    if (!Number.isInteger(size) || size < 1 || size > 50) throw new RuntimeScopeError(400);
+    let beforeTime: number | undefined;
+    let beforeId: string | undefined;
+    const cursor = context.req.query('cursor');
+    if (cursor) {
+      try {
+        if (cursor.length > 200) throw Error();
+        const value = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+        if (!Array.isArray(value) || value.length !== 2 || !Number.isSafeInteger(value[0]) ||
+            value[0] < 0 || value[0] > 8640000000000000 || typeof value[1] !== 'string' ||
+            !/^[a-zA-Z0-9_-]{1,32}$/.test(value[1])) throw Error();
+        [beforeTime, beforeId] = value;
+      } catch { throw new RuntimeScopeError(400); }
     }
-    const sessions = Array.from(store.sessions.values())
-      .filter((session) => session.userId === userId)
-      .filter((session) => session.topUnit === readRuntimeScope(context).topUnit)
-      .filter((session) => !profileId || session.profileId === profileId)
-      .filter((session) => !applicationId || session.applicationId === applicationId)
-      .map(toPublicSession);
-    return context.json({ sessions });
+    const page = { limit: size + 1, ...(beforeTime === undefined ? {} : { beforeTime, beforeId }) };
+    const persisted = options.conversationStore
+      ? await options.conversationStore(context.req.raw.headers).list(applicationId || '', page)
+      : Array.from(store.sessions.values())
+          .filter((session) => session.userId === readRuntimeUserId(context) && session.topUnit === scope.topUnit &&
+            (!applicationId || session.applicationId === applicationId))
+          .map((session) => ({ ...toPublicSession(session), cursorTime: Date.parse(session.updatedAt) }))
+          .sort((a, b) => b.cursorTime - a.cursorTime || (a.sessionId < b.sessionId ? 1 : a.sessionId > b.sessionId ? -1 : 0))
+          .filter((item) => beforeTime === undefined || item.cursorTime < beforeTime ||
+            (item.cursorTime === beforeTime && item.sessionId < beforeId!))
+          .slice(0, page.limit);
+    const items = persisted.slice(0, size);
+    const last = items.at(-1);
+    const nextCursor = persisted.length > size && last
+      ? Buffer.from(JSON.stringify([last.cursorTime, last.sessionId])).toString('base64url') : undefined;
+    return context.json({
+      // Filtering is page-local; even an empty profile page retains its continuation cursor.
+      sessions: items.filter((item) => !profileId || item.profileId === profileId).map((item) => ({
+        ...item,
+        workStatus: workItemStatus((item as { work?: unknown }).work, requireRuntimePolicy(scope.policy).digest, now()),
+      })),
+      ...(nextCursor ? { nextCursor } : {}),
+    });
   });
 
   const formTool = async (
@@ -1007,6 +1030,20 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       });
     });
 
+  router.get('/sessions/:sessionId/summary', (context) => {
+    const session = getOwnedSession(store, context);
+    if (!session) throw new RuntimeScopeError(404);
+    const revision = revisions.get(session);
+    if (!options.conversationStore || !revision) throw new RuntimeScopeError(503);
+    const busy = activeSessions.has(session.id) || !!(session.turnLeaseUntil && Date.parse(session.turnLeaseUntil) > Date.parse(now()));
+    const reason = cleanupBlockReason(session.formDraft, busy);
+    return context.json({
+      sessionId: session.id, title: session.title, revision,
+      ...(session.formDraft ? { formRevision: session.formDraft.revision } : {}),
+      canDelete: !reason, ...(reason ? { reason } : {}),
+    });
+  });
+
   router.get('/sessions/:sessionId', async (context) => {
     const session = getOwnedSession(store, context);
     if (!session) return context.json({ error: 'Session not found.' }, 404);
@@ -1073,16 +1110,6 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
     if ('error' in knowledgeSelection) {
       return context.json({ error: knowledgeSelection.error }, 400);
     }
-    const sessionCount = options.conversationStore
-      ? (await options.conversationStore(context.req.raw.headers).list(scope.applicationId)).length
-      : [...store.sessions.values()].filter(
-          (session) =>
-            session.userId === readRuntimeUserId(context) &&
-            session.applicationId === scope.applicationId &&
-            session.topUnit === scope.topUnit,
-        ).length;
-    if (sessionCount >= policy.limits.maxSessionsPerUser)
-      return context.json({ error: 'Assistant session limit reached.' }, 429);
     const timestamp = now();
     const session: RuntimeAgentSession = {
       ...(policy.schemaVersion === 2 ? { capabilityMode: 'dynamic' as const } : {}),
@@ -1115,7 +1142,14 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
   router.delete('/sessions/:sessionId', async (context) => {
     const session = getOwnedSession(store, context);
     if (!session) return context.json({ error: 'Agent session not found.' }, 404);
-    if (session.formDraft)
+    const body = await readJsonBody<{ revision?: unknown; discardFormRevision?: unknown }>(context);
+    if (body.revision !== undefined && (typeof body.revision !== 'string' || body.revision !== revisions.get(session)))
+      throw new RuntimePolicyError(409, 'Conversation changed; reload before deleting.');
+    const discardForm = typeof body.discardFormRevision === 'string' &&
+      typeof body.revision === 'string' && body.discardFormRevision === session.formDraft?.revision;
+    if (body.discardFormRevision !== undefined && !discardForm)
+      throw new RuntimePolicyError(409, 'Parameters changed; reload them.');
+    if (session.formDraft && !discardForm)
       return context.json(
         { error: 'Cancel the pending form before deleting this conversation.' },
         409,
@@ -1125,6 +1159,8 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
       (session.turnLeaseUntil && Date.parse(session.turnLeaseUntil) > Date.now())
     )
       return context.json({ error: 'Session turn is active.' }, 409);
+    if (discardForm && cleanupBlockReason(session.formDraft, false))
+      throw new RuntimePolicyError(409, 'Business result is unconfirmed; retain the conversation and verify the business record.');
     if (options.conversationStore)
       await options
         .conversationStore(context.req.raw.headers)

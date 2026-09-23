@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   AgentChatView,
@@ -63,6 +63,43 @@ const choose = (files: File[]) =>
   fireEvent.change(screen.getByLabelText('选择聊天附件'), { target: { files } });
 
 describe('AgentChatView presentation and attachment controls', () => {
+  it('keeps a narrow work drawer open on a failed selection and closes after an accepted switch', async () => {
+    const select = vi.fn();
+    const props = {
+      displayMode: 'inline' as const,
+      width: 390,
+      messages: [],
+      input: '',
+      attachments: [],
+      onInputChange: vi.fn(),
+      onSubmit: vi.fn(),
+      onAttachFiles: vi.fn(),
+      onRemoveAttachment: vi.fn(),
+      conversationItems: [
+        { key: 'a', label: '事项 A' },
+        { key: 'b', label: '事项 B' },
+      ],
+      onConversationSelect: select,
+    };
+    const view = render(<AgentChatView {...props} activeConversationId="a" />);
+    fireEvent.click(screen.getByRole('button', { name: '展开会话侧栏' }));
+    await screen.findByRole('dialog');
+    fireEvent.click(screen.getByText('事项 B'));
+    expect(select).toHaveBeenCalledWith('b');
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    view.rerender(
+      <AgentChatView
+        {...props}
+        activeConversationId="a"
+        conversationNotice={<span>读取失败</span>}
+      />,
+    );
+    expect(within(screen.getByRole('dialog')).getByText('读取失败')).toBeInTheDocument();
+    expect(screen.getAllByText('读取失败')).toHaveLength(1);
+    view.rerender(<AgentChatView {...props} activeConversationId="b" />);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('honors the host right-bottom launcher reservation without moving other corners', () => {
     const view = render(<Harness displayMode="floating" position="right-bottom" defaultOpen />);
     expect(screen.getByRole('button', { name: '打开 AI 助手' }).style.bottom).toContain(

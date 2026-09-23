@@ -103,6 +103,8 @@ export function acceptsAgentFile(file: File, accept: string): boolean {
 interface AgentChatViewProps extends AgentChatOptions {
   conversationItems?: Array<{ key: string; label: string; description?: string }>;
   conversationToolbar?: ReactNode;
+  conversationNotice?: ReactNode;
+  inputDisabled?: boolean;
   activeConversationId?: string | undefined;
   onConversationSelect?: ((id: string) => void) | undefined;
   onNewConversation?: (() => void) | undefined;
@@ -159,6 +161,8 @@ export function AgentChatView({
   preview = false,
   conversationItems,
   conversationToolbar,
+  conversationNotice,
+  inputDisabled = false,
   activeConversationId,
   onConversationSelect,
   onNewConversation,
@@ -188,7 +192,7 @@ export function AgentChatView({
   const minRows = normalizeAgentNumber(inputMinRows, 1, 1, 12);
   const maxRows = Math.max(minRows, normalizeAgentNumber(inputMaxRows, 4, 1, 12));
   const sidebarWidth = normalizeAgentNumber(conversationListWidth, 200, 120, 360);
-  const canUpload = allowUpload && !disabled;
+  const canUpload = allowUpload && !disabled && !inputDisabled;
   const sidebarVisible =
     showConversationList && !narrow && (!conversationListCollapsible || !collapsed);
   const visible = displayMode === 'inline' || open;
@@ -209,6 +213,10 @@ export function AgentChatView({
   useEffect(() => {
     setOpen(defaultOpen);
   }, [defaultOpen]);
+  useEffect(() => {
+    // Close only after the host accepted the switch; a failed switch stays visible.
+    setDrawerOpen(false);
+  }, [activeConversationId]);
   useEffect(() => {
     setDragging(false);
     setFileError('');
@@ -429,6 +437,11 @@ export function AgentChatView({
                 </aside>
               )}
               <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+                {conversationNotice && !(showConversationList && narrow && drawerOpen) && (
+                  <div style={{ padding: token.paddingSM, flexShrink: 0 }}>
+                    {conversationNotice}
+                  </div>
+                )}
                 <Bubble.List
                   autoScroll
                   items={messages.map(({ createdAt, ...message }) => ({
@@ -470,7 +483,7 @@ export function AgentChatView({
                     value={input}
                     onChange={onInputChange}
                     loading={requesting}
-                    disabled={disabled}
+                    disabled={disabled || inputDisabled}
                     submitType={submitType}
                     autoSize={{ minRows, maxRows }}
                     placeholder={
@@ -480,7 +493,7 @@ export function AgentChatView({
                         : '输入问题，Shift + Enter 换行')
                     }
                     onSubmit={(value) => {
-                      if (!disabled) onSubmit(value);
+                      if (!disabled && !inputDisabled) onSubmit(value);
                     }}
                     onPasteFile={(files) => {
                       if (allowPasteUpload && canUpload) void attach(Array.from(files));
@@ -590,6 +603,9 @@ export function AgentChatView({
               getContainer={false}
               rootStyle={{ position: 'absolute' }}
             >
+              {showConversationList && narrow && drawerOpen && conversationNotice && (
+                <div style={{ marginBottom: token.marginSM }}>{conversationNotice}</div>
+              )}
               {conversations}
             </Drawer>
             {dragging && canUpload && allowDragUpload && (

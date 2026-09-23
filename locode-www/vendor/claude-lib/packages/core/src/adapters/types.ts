@@ -303,7 +303,7 @@ export interface StorageAdapter {
 
 /** A request-scoped adapter for atomically persisted conversation state. */
 export interface SessionStateAdapter<TState> {
-  list(applicationId: string): Promise<Array<{ sessionId: string; title: string; revision: string; profileId?: string }>>;
+  list(applicationId: string, page?: { limit: number; beforeTime?: number; beforeId?: string }): Promise<Array<{ sessionId: string; title: string; revision: string; profileId?: string; cursorTime?: number }>>;
   load(sessionId: string): Promise<{ state: TState; revision: string }>;
   save(sessionId: string, applicationId: string, state: TState, revision?: string): Promise<string>;
   delete(sessionId: string, revision: string): Promise<void>;

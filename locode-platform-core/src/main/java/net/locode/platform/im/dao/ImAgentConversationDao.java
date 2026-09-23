@@ -10,6 +10,8 @@ import net.locode.platform.im.po.ImMessage;
 import org.springframework.stereotype.Repository;
 
 import java.util.Date;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Assistant records share IM persistence, but never enter chat delivery or unread counts. */
 @Repository("imAgentConversationDao")
@@ -24,13 +26,26 @@ public class ImAgentConversationDao extends BaseDaoImpl<ImMessage, String> {
     public JSONArray list(String scopeKey, String owner) {
         return listObjectsByFilterAsJson(
             " WHERE GROUP_ID = ? AND SENDER = ? AND RECEIVER = ? AND MSG_TYPE = 'A' AND CONTENT_TYPE = 'agent-session' ORDER BY SEND_TIME DESC",
-            new Object[]{scopeKey, owner, owner}, new PageDesc(0, 100));
+            new Object[]{scopeKey, owner, owner}, new PageDesc(1, 20));
     }
 
     public JSONArray parts(String id, String owner) {
         return listObjectsByFilterAsJson(
             " WHERE GROUP_ID = ? AND SENDER = ? AND RECEIVER = ? AND MSG_TYPE = 'A' AND CONTENT_TYPE = 'agent-part'",
             new Object[]{id, owner, owner}, null);
+    }
+
+    public JSONArray listPage(String scopeKey, String owner, int limit, Long beforeTime, String beforeId) {
+        String filter = " WHERE GROUP_ID = ? AND SENDER = ? AND RECEIVER = ? AND MSG_TYPE = 'A' AND CONTENT_TYPE = 'agent-session'";
+        List<Object> params = new ArrayList<>(List.of(scopeKey, owner, owner));
+        if (beforeTime != null) {
+            filter += " AND (SEND_TIME < ? OR (SEND_TIME = ? AND MSG_ID < ?))";
+            params.add(new Date(beforeTime));
+            params.add(new Date(beforeTime));
+            params.add(beforeId);
+        }
+        return listObjectsByFilterAsJson(filter + " ORDER BY SEND_TIME DESC, MSG_ID DESC",
+            params.toArray(), new PageDesc(1, limit));
     }
 
     public void insert(String id, String group, String owner, String type, String content, String extra) {

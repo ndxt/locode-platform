@@ -13,7 +13,7 @@ const config = {
   executionMode: 'read-only',
   enabled: true,
   attachments: false,
-  limits: { maxSessionsPerUser: 1, maxMessageChars: 8, maxToolCallsPerTurn: 1 },
+  limits: { maxMessageChars: 8, maxToolCallsPerTurn: 1 },
 };
 const json = (body: unknown): RequestInit => ({
   method: 'POST',
@@ -41,7 +41,7 @@ test('policy defaults closed, validates hard ceilings and hashes normalized conf
   assert.throws(() => admit('read-api'), /limit reached/);
 });
 
-test('sessions enforce size, attachment and session limits; changed policy invalidates old session', async () => {
+test('sessions enforce size and attachment limits without a historical count quota; changed policy invalidates old session', async () => {
   let policy = parseRuntimePolicy(config);
   let modelCalls = 0;
   const app = createRuntimeAgentRouter({
@@ -56,7 +56,8 @@ test('sessions enforce size, attachment and session limits; changed policy inval
   assert.equal(created.status, 200);
   const session = await created.json();
   assert.equal(session.policyDigest, policy.digest);
-  assert.equal((await app.request('/sessions', json({ applicationId: 'app' }))).status, 429);
+  for (let index = 0; index < 55; index++)
+    assert.equal((await app.request('/sessions', json({ applicationId: 'app' }))).status, 200);
   assert.equal(
     (
       await app.request(
