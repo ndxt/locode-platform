@@ -1,22 +1,3 @@
-import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
-
-export interface RuntimeIssueCapabilities {
-  userCode: string;
-  canCreate: boolean;
-  canComment: boolean;
-  canEditAny: boolean;
-  canAssign: boolean;
-  canManageLabels: boolean;
-  canChangeState: boolean;
-  canCreateBlank: boolean;
-}
-
-export interface IssueFeedbackTarget {
-  applicationId: string;
-  pageId: string;
-  pageName: string;
-}
-
 type ImportMetaWithEnv = ImportMeta & {
   env?: {
     DEV?: boolean;
@@ -24,21 +5,6 @@ type ImportMetaWithEnv = ImportMeta & {
     VITE_LOCODE_IDE_ORIGIN?: string;
   };
 };
-
-const client = new LocodeApiClient();
-
-export async function loadRuntimeIssueCapabilities(
-  applicationId: string,
-): Promise<RuntimeIssueCapabilities | undefined> {
-  try {
-    return await client.request<RuntimeIssueCapabilities>('/pm/issues/capabilities', {
-      query: { applicationId },
-      unauthorizedMode: 'throw',
-    });
-  } catch {
-    return undefined;
-  }
-}
 
 export function resolveTrustedIdeOrigin(sourceIdeOrigin?: string): string {
   const env = (import.meta as ImportMetaWithEnv).env;
@@ -59,18 +25,6 @@ export function resolveTrustedIdeOrigin(sourceIdeOrigin?: string): string {
 function resolveIdeBaseUrl(targetOrigin: string): URL {
   const configured = (import.meta as ImportMetaWithEnv).env?.VITE_LOCODE_IDE_URL?.trim();
   return new URL(configured || '/', targetOrigin);
-}
-
-export function buildIssueFeedbackUrl(target: IssueFeedbackTarget, targetOrigin: string): string {
-  const url = resolveIdeBaseUrl(targetOrigin);
-  url.searchParams.set('id', target.applicationId);
-  url.searchParams.set('issueAction', 'create');
-  url.searchParams.set('issueTemplateId', 'bug');
-  url.searchParams.set('issueResourceType', 'page');
-  url.searchParams.set('issueResourceId', target.pageId);
-  url.searchParams.set('issueResourceName', target.pageName);
-  url.searchParams.delete('token');
-  return url.toString();
 }
 
 export function buildIssueReturnUrl(
@@ -99,19 +53,6 @@ function isTrustedIdeSource(sourceIdeOrigin: string | undefined, targetOrigin: s
   } catch {
     return false;
   }
-}
-
-export function openIssueFeedback(target: IssueFeedbackTarget, sourceIdeOrigin?: string): void {
-  const targetOrigin = resolveTrustedIdeOrigin(sourceIdeOrigin);
-  if (
-    isTrustedIdeSource(sourceIdeOrigin, targetOrigin) &&
-    postToTrustedOpener(
-      { type: 'locode:create-issue', issueTemplateId: 'bug', ...target },
-      targetOrigin,
-    )
-  )
-    return;
-  window.open(buildIssueFeedbackUrl(target, targetOrigin), '_blank', 'noopener');
 }
 
 export function returnToIssue(

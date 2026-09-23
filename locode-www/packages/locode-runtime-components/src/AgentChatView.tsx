@@ -1,4 +1,5 @@
 import { MessageTimestamp } from './MessageTimestamp';
+import { useFloatingPanelDrag } from './useFloatingPanelDrag';
 import './agent-chat.css';
 import {
   useEffect,
@@ -197,6 +198,12 @@ export function AgentChatView({
     showConversationList && !narrow && (!conversationListCollapsible || !collapsed);
   const visible = displayMode === 'inline' || open;
   const fillsParent = displayMode === 'inline' && fillContainer;
+  const floatingDrag = useFloatingPanelDrag(
+    panelRef,
+    displayMode === 'floating' && !preview,
+    visible,
+    position,
+  );
 
   useEffect(() => {
     const panel = panelRef.current;
@@ -367,6 +374,7 @@ export function AgentChatView({
             style={{
               position: displayMode === 'floating' && !preview ? 'fixed' : 'relative',
               ...(displayMode === 'floating' && !preview ? { ...edge, zIndex: 1000 } : {}),
+              transform: floatingDrag.transform,
               width: fillsParent ? '100%' : panelWidth,
               maxWidth: displayMode === 'floating' && !preview ? 'calc(100vw - 48px)' : '100%',
               height: fillsParent ? '100%' : panelHeight,
@@ -394,7 +402,10 @@ export function AgentChatView({
           >
             {(showHeader || sidebarToggle || closeButton) && (
               <div
+                data-agent-bubble-header
+                onPointerDown={floatingDrag.onPointerDown}
                 style={{
+                  cursor: floatingDrag.cursor,
                   display: 'flex',
                   alignItems: 'center',
                   gap: token.marginXS,

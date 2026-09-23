@@ -14,10 +14,10 @@ import {
 import * as AntdIcons from '@ant-design/icons';
 import {
   AppstoreOutlined,
-  BugOutlined,
   DownOutlined,
   KeyOutlined,
   LogoutOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';
 import {
   Avatar,
@@ -167,7 +167,7 @@ interface AdminLayoutProps {
 interface AdminHeaderProps {
   user: LocodeSessionUser;
   onLogout: () => Promise<void>;
-  onIssueFeedback?: (() => void) | undefined;
+  onOpenAppearance?: (() => void) | undefined;
   title?: string | undefined;
   navigation?: ReactNode | undefined;
   primaryColor?: string | undefined;
@@ -183,7 +183,6 @@ interface ApplicationRuntimeLayoutProps {
   logoFileId?: string | undefined;
   currentPageId?: string | undefined;
   onCurrentMenuNameChange?: ((menuName: string | undefined) => void) | undefined;
-  onIssueFeedback?: (() => void) | undefined;
   children: ReactNode;
 }
 
@@ -424,6 +423,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
   const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
   const [menuLoading, setMenuLoading] = useState(true);
   const [settings, setSettings] = useApplicationLayoutSettings();
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const themeConfig = useMemo(() => createAdminTheme(settings), [settings]);
   const layoutClassName = useMemo(() => getAdminLayoutClassName(settings), [settings]);
   const layoutStyle = useMemo(() => getAdminLayoutStyle(settings), [settings]);
@@ -534,6 +534,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
             title={isTopNavigation ? '乐扣低代码平台' : undefined}
             user={user}
             onLogout={onLogout}
+            onOpenAppearance={() => setAppearanceOpen(true)}
           />
           <Content className="admin-content">
             <div className="admin-welcome">
@@ -546,7 +547,12 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
             </div>
           </Content>
         </Layout>
-        <ApplicationSettingsDrawer settings={settings} onChange={setSettings} />
+        <ApplicationSettingsDrawer
+          open={appearanceOpen}
+          onClose={() => setAppearanceOpen(false)}
+          settings={settings}
+          onChange={setSettings}
+        />
       </Layout>
     </ConfigProvider>
   );
@@ -555,7 +561,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
 export function AdminHeader({
   user,
   onLogout,
-  onIssueFeedback,
+  onOpenAppearance,
   title,
   navigation,
   primaryColor = '#2563eb',
@@ -583,13 +589,13 @@ export function AdminHeader({
       label: '修改密码',
       onClick: () => setChangePwdOpen(true),
     },
-    ...(onIssueFeedback
+    ...(onOpenAppearance
       ? [
           {
-            key: 'issue-feedback',
-            icon: <BugOutlined />,
-            label: '反馈 Issue',
-            onClick: onIssueFeedback,
+            key: 'appearance',
+            icon: <SettingOutlined />,
+            label: '主题设置',
+            onClick: onOpenAppearance,
           },
         ]
       : []),
@@ -637,7 +643,6 @@ export function ApplicationRuntimeLayout({
   logoFileId,
   currentPageId,
   onCurrentMenuNameChange,
-  onIssueFeedback,
   children,
   imEnabled = false,
   topUnit,
@@ -650,6 +655,7 @@ export function ApplicationRuntimeLayout({
   const [menuLoading, setMenuLoading] = useState(Boolean(applicationId));
   const [openKeys, setOpenKeys] = useState<string[]>([]);
   const [settings, setSettings] = useApplicationLayoutSettings();
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const themeConfig = useMemo(() => createAdminTheme(settings), [settings]);
   const layoutClassName = useMemo(() => getAdminLayoutClassName(settings), [settings]);
   const layoutStyle = useMemo(() => getAdminLayoutStyle(settings), [settings]);
@@ -786,7 +792,7 @@ export function ApplicationRuntimeLayout({
             title={isTopNavigation ? (applicationName ?? '乐扣低代码平台') : undefined}
             user={user}
             onLogout={onLogout}
-            onIssueFeedback={onIssueFeedback}
+            onOpenAppearance={() => setAppearanceOpen(true)}
           />
           <Content className="admin-content application-runtime-content">
             <div className="application-runtime-card">{children}</div>
@@ -802,7 +808,12 @@ export function ApplicationRuntimeLayout({
             />
           </Suspense>
         ) : null}
-        <ApplicationSettingsDrawer settings={settings} onChange={setSettings} />
+        <ApplicationSettingsDrawer
+          open={appearanceOpen}
+          onClose={() => setAppearanceOpen(false)}
+          settings={settings}
+          onChange={setSettings}
+        />
       </Layout>
     </ConfigProvider>
   );
