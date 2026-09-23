@@ -26,6 +26,7 @@ export * from './ui/gatewayDebugHistory';
 export * from './store/executionStore';
 export * from './store/backgroundTaskStore';
 export * from './store/diagnosticStore';
+export * from './diagnostics/diagnostic-presentation';
 export * from './store/pageDebugStore';
 export * from './store/runtimeLogStore';
 export * from './context-schema-editor';

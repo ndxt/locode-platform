@@ -267,7 +267,7 @@ describe('GatewayInspectorPropsTab', () => {
     expect(screen.queryByText('LOGIC JSON')).not.toBeInTheDocument();
   });
 
-  it('接口级真实诊断会落到具体字段，并显示必填星号与错误文案', () => {
+  it('接口静态诊断不显示字段错误，保留必填星号', () => {
     useDiagnosticStore.getState().replaceFileDiagnostics('api-1', {
       gateway: [
         {
@@ -307,7 +307,8 @@ describe('GatewayInspectorPropsTab', () => {
     );
 
     expect(screen.getByTitle('routeUrl')).toHaveTextContent('路由地址 *');
-    expect(screen.getByRole('textbox', { name: 'routeUrl' })).toHaveClass('border-red-400/70');
-    expect(screen.getByText('HTTP 接口必须配置路由地址')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'routeUrl' })).not.toHaveClass('border-red-400/70');
+    expect(screen.queryByText('HTTP 接口必须配置路由地址')).not.toBeInTheDocument();
+    expect(useDiagnosticStore.getState().getFileDiagnostics('api-1')).toHaveLength(1);
   });
 });

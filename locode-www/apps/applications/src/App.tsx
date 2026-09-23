@@ -1181,6 +1181,7 @@ export function App() {
   // Checking auth
   const isApplicationPreloadPending =
     Boolean(routeContext.applicationId) &&
+    !directPageRoute &&
     !documentsRoute &&
     (applicationPreload.applicationId !== routeContext.applicationId || applicationPreload.loading);
 

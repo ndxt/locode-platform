@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildCanonicalLocodeAdminUrl,
+  buildLocodeTenantWorkbenchUrl,
   LOCODE_ADMIN_WORKSPACE_ID,
   LOCODE_IDE_WORKSPACE_ID,
   parseLocodeShellContext,
@@ -87,5 +88,20 @@ describe('parseLocodeShellContext', () => {
     expect(
       buildCanonicalLocodeAdminUrl('/locode2/', '?id=P0dqwjri&moduleName=IDE', 'tenant-a'),
     ).toBeNull();
+  });
+
+  it('builds a tenant workbench entry independently of the active application and file', () => {
+    const current = new URL(
+      'https://cloud.centit.com/locode/shenbi/?id=app-1&fileId=page-1#editor',
+    );
+    const target = buildLocodeTenantWorkbenchUrl(current.pathname, ' tenant & 1 ');
+    expect(target).toBe('/locode/shenbi/?topUnit=tenant+%26+1');
+    expect(parseLocodeShellContext(new URL(target!, current).search)).toMatchObject({
+      bootstrapTopUnit: 'tenant & 1',
+    });
+    expect(resolveLocodeShellWorkspaceId(new URL(target!, current).search)).toBe(
+      LOCODE_ADMIN_WORKSPACE_ID,
+    );
+    expect(buildLocodeTenantWorkbenchUrl('/locode/shenbi/', ' ')).toBeNull();
   });
 });

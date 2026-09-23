@@ -855,6 +855,53 @@ describe('applications App', () => {
     expect(window.location.href).toBe('http://localhost:3000/applications/page/mobile-page');
   });
 
+  it('renders mobile draft previews from hash direct-page routes without the PC shell', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/locode/v2/applications/#/page/mobile-page?applicationId=app-from-page&unit=page-unit&token=token-1&__locodePreview=draft&recordId=record-1',
+    );
+    mocks.loadLocodeRuntimePageDraftDetail.mockResolvedValue({
+      pageId: 'mobile-page',
+      pageName: '移动草稿页',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      surface: 'mobile',
+      schema: {
+        id: 'mobile-page',
+        name: '移动草稿页',
+        surface: 'mobile',
+        body: [],
+      },
+      raw: {},
+    });
+
+    renderHashApp();
+
+    const page = await screen.findByTestId('runtime-page');
+    expect(page).toHaveTextContent('移动草稿页');
+    expect(page).toHaveAttribute('data-application-id', '');
+    expect(JSON.parse(page.getAttribute('data-params')!)).toEqual({ recordId: 'record-1' });
+    expect(screen.queryByText('User')).not.toBeInTheDocument();
+    expect(screen.queryByText('父级菜单')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('breadcrumb')).not.toBeInTheDocument();
+    expect(mocks.loadLocodeRuntimePageDraftDetail).toHaveBeenCalledWith('mobile-page', undefined, {
+      applicationId: 'app-from-page',
+    });
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
+    expect(mocks.loadLocodeRuntimeApplication).not.toHaveBeenCalled();
+    expect(setLocodeBootstrapAuth).toHaveBeenCalledWith({
+      accessToken: 'token-1',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+    });
+    await waitFor(() => expect(document.title).toBe('移动草稿页'));
+    expect(window.location.pathname).toBe('/locode/v2/applications/');
+    expect(window.location.hash).toBe(
+      '#/page/mobile-page?applicationId=app-from-page&__locodePreview=draft&recordId=record-1',
+    );
+  });
+
   it('provides a page file loader for nested Model components', async () => {
     window.history.replaceState(null, '', '/applications/?pageId=page-1');
     mocks.loadLocodeRuntimePageDetail.mockImplementation(async (pageId: string) => ({

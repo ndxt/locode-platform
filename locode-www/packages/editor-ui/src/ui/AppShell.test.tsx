@@ -1622,7 +1622,7 @@ describe('AppShell', () => {
     expect(screen.getByTestId('test-content')).toBeInTheDocument();
   });
 
-  it('诊断问题新增时不会自动展开 Console，手动按钮仍可打开', async () => {
+  it('页面诊断继续生成但不会显示，手动打开 Console 仍可调试', async () => {
     window.localStorage.clear();
     const diagnosticProvider = vi.fn(({ file }: DiagnosticProviderContext) => [
       {
@@ -1681,8 +1681,13 @@ describe('AppShell', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Toggle Console|切换控制台/ }));
 
-    expect(await screen.findByText(/^(Problems|问题)$/)).toBeInTheDocument();
-    expect(screen.getByText('Generated problem')).toBeInTheDocument();
+    expect(await screen.findByTestId('host-bottom-panel')).toBeInTheDocument();
+    expect(screen.queryByText(/^(Problems|问题)$/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Generated problem')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^(Debug|调试)$/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
   });
 
   it('opens the documents site from the title bar help button', () => {

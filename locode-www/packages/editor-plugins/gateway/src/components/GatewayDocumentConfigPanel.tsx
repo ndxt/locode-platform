@@ -2,7 +2,11 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Settings2 } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
 import type { EditorDiagnostic, PluginContext } from '@shenbi/editor-plugin-api';
-import { useDiagnosticStore } from '@shenbi/editor-ui';
+import {
+  getPresentedFileDiagnostics,
+  isDiagnosticPresentationEnabled,
+  useDiagnosticStore,
+} from '@shenbi/editor-ui';
 import {
   COMPONENT_CONTRACT_V1_VERSION,
   defineContractProps,
@@ -25,7 +29,10 @@ function normalizeMeta(meta?: GatewayDocumentMeta): GatewayDocumentMeta {
   return getGatewayDefaultMeta(meta);
 }
 
-function normalizePatchedMeta(meta: GatewayDocumentMeta, patch: Record<string, unknown>): GatewayDocumentMeta {
+function normalizePatchedMeta(
+  meta: GatewayDocumentMeta,
+  patch: Record<string, unknown>,
+): GatewayDocumentMeta {
   const nextMeta = {
     ...meta,
     ...patch,
@@ -84,14 +91,19 @@ const gatewayLogLevelOptions = [
   enumOption(7, 'Debug'),
 ];
 
-const gatewayRequestBodyTypeOptions = [
-  enumOption('obj', 'Object'),
-  enumOption('file', 'File'),
-];
+const gatewayRequestBodyTypeOptions = [enumOption('obj', 'Object'), enumOption('file', 'File')];
 
-function buildContract(meta: GatewayDocumentMeta, modules: ContractEnumOption[]): ComponentContract {
+function buildContract(
+  meta: GatewayDocumentMeta,
+  modules: ContractEnumOption[],
+): ComponentContract {
   const props: Record<string, ContractProp> = {
-    moduleId: { type: 'enum', enum: modules, default: meta.moduleId ?? '', description: '归属模块' },
+    moduleId: {
+      type: 'enum',
+      enum: modules,
+      default: meta.moduleId ?? '',
+      description: '归属模块',
+    },
     taskType: {
       type: 'enum',
       enum: gatewayTaskTypeOptions,
@@ -166,7 +178,12 @@ function buildContract(meta: GatewayDocumentMeta, modules: ContractEnumOption[])
     };
   }
 
-  if (meta.taskType === 'G' || meta.taskType === 'P' || meta.taskType === 'U' || meta.taskType === 'D') {
+  if (
+    meta.taskType === 'G' ||
+    meta.taskType === 'P' ||
+    meta.taskType === 'U' ||
+    meta.taskType === 'D'
+  ) {
     props.routeUrl = {
       type: 'string',
       default: meta.routeUrl,
@@ -196,7 +213,9 @@ export function GatewayDocumentConfigPanel({
   meta,
   onChange,
 }: GatewayDocumentConfigPanelProps) {
-  const [modules, setModules] = useState<ContractEnumOption[]>([enumOption('', '通用模块（默认）')]);
+  const [modules, setModules] = useState<ContractEnumOption[]>([
+    enumOption('', '通用模块（默认）'),
+  ]);
   const [commonModuleId, setCommonModuleId] = useState('');
   const [moduleError, setModuleError] = useState('');
   useEffect(() => {
@@ -205,25 +224,36 @@ export function GatewayDocumentConfigPanel({
     setModules([enumOption('', '通用模块（默认）')]);
     setCommonModuleId('');
     if (!backend?.request || !backend.applicationId) return;
-    void backend.request<unknown>(`/app/module/list/${encodeURIComponent(backend.applicationId)}`).then((payload) => {
-      const rows = Array.isArray(payload) ? payload : (payload as { data?: unknown })?.data;
-      if (!Array.isArray(rows)) throw new Error('模块清单格式错误');
-      if (active) {
-        const common = rows.find((row) => row.moduleType === 'C' || row.moduleId === `${backend.applicationId}_common`);
-        const options = rows.map((row) => enumOption(String(row.moduleId), String(row.moduleName)));
-        setCommonModuleId(common ? String(common.moduleId) : '');
-        setModules(common ? options : [enumOption('', '通用模块（默认）'), ...options]);
-        setModuleError('');
-      }
-    }).catch(() => { if (active) setModuleError('归属模块加载失败，请重新打开接口配置。'); });
-    return () => { active = false; };
+    void backend
+      .request<unknown>(`/app/module/list/${encodeURIComponent(backend.applicationId)}`)
+      .then((payload) => {
+        const rows = Array.isArray(payload) ? payload : (payload as { data?: unknown })?.data;
+        if (!Array.isArray(rows)) throw new Error('模块清单格式错误');
+        if (active) {
+          const common = rows.find(
+            (row) => row.moduleType === 'C' || row.moduleId === `${backend.applicationId}_common`,
+          );
+          const options = rows.map((row) =>
+            enumOption(String(row.moduleId), String(row.moduleName)),
+          );
+          setCommonModuleId(common ? String(common.moduleId) : '');
+          setModules(common ? options : [enumOption('', '通用模块（默认）'), ...options]);
+          setModuleError('');
+        }
+      })
+      .catch(() => {
+        if (active) setModuleError('归属模块加载失败，请重新打开接口配置。');
+      });
+    return () => {
+      active = false;
+    };
   }, [pluginContext]);
   const normalizedMeta = useMemo(() => normalizeMeta(meta), [meta]);
-  const diagnosticsVersion = useDiagnosticStore((state) => (
-    fileId ? (state.files[fileId]?.updatedAt ?? 0) : 0
-  ));
+  const diagnosticsVersion = useDiagnosticStore((state) =>
+    fileId ? (state.files[fileId]?.updatedAt ?? 0) : 0,
+  );
   const diagnostics = useMemo(
-    () => (fileId ? useDiagnosticStore.getState().getFileDiagnostics(fileId) : []),
+    () => (fileId ? getPresentedFileDiagnostics(fileId, 'api') : []),
     [diagnosticsVersion, fileId],
   );
   const fieldErrors = useMemo(() => buildMetaFieldErrors(diagnostics), [diagnostics]);
@@ -241,21 +271,24 @@ export function GatewayDocumentConfigPanel({
       // 复制失败：静默，用户可重试
     }
   }, [fileId]);
-  const selectedNode = useMemo<SchemaNode>(() => ({
-    id: 'gateway-api-meta',
-    component: 'Gateway.ApiMeta',
-    props: { ...normalizedMeta, moduleId: normalizedMeta.moduleId || commonModuleId } as unknown as SchemaNode['props'] & Record<string, unknown>,
-  }), [normalizedMeta, commonModuleId]);
+  const selectedNode = useMemo<SchemaNode>(
+    () => ({
+      id: 'gateway-api-meta',
+      component: 'Gateway.ApiMeta',
+      props: {
+        ...normalizedMeta,
+        moduleId: normalizedMeta.moduleId || commonModuleId,
+      } as unknown as SchemaNode['props'] & Record<string, unknown>,
+    }),
+    [normalizedMeta, commonModuleId],
+  );
 
   return (
     <div className="gateway-config-panel gateway-config-panel--inspector">
       {moduleError && <p role="alert">{moduleError}</p>}
       <div className="gateway-config-panel__header">
         <div className="gateway-config-panel__title-row">
-          <div
-            className="gateway-config-panel__icon"
-            style={{ backgroundColor: '#334155' }}
-          >
+          <div className="gateway-config-panel__icon" style={{ backgroundColor: '#334155' }}>
             <Settings2 size={14} color="#fff" />
           </div>
           <div className="gateway-config-panel__title">
@@ -285,6 +318,7 @@ export function GatewayDocumentConfigPanel({
           selectedNode={selectedNode}
           contract={contract}
           fieldErrors={fieldErrors}
+          showStaticDiagnostics={isDiagnosticPresentationEnabled('api')}
           onPatchProps={(patch) => onChange(normalizePatchedMeta(normalizedMeta, patch))}
           activeTab="props"
           showLogicSection={false}

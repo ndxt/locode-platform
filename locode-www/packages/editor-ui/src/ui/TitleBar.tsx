@@ -180,6 +180,7 @@ interface TitleBarProps {
   tenantName?: string | undefined;
   topUnit?: string | undefined;
   switcherVariant?: TitleBarSwitcherVariant | undefined;
+  onOpenTenantWorkbench?: (() => void) | undefined;
   tenantOptions?: TenantDropdownItem[] | undefined;
   selectedTopUnit?: string | undefined;
   onSelectTenant?: ((topUnit: string) => Promise<void> | void) | undefined;
@@ -264,6 +265,7 @@ export function TitleBar({
   tenantName,
   topUnit,
   switcherVariant = 'project',
+  onOpenTenantWorkbench,
   tenantOptions = [],
   selectedTopUnit,
   onSelectTenant,
@@ -736,13 +738,24 @@ export function TitleBar({
                   />
                 </div>
               ) : !isTenantSwitcher && tenantLabel ? (
-                <div
-                  className="max-w-[220px] px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default"
-                  title={tenantLabel}
-                >
-                  <Building2 size={14} className="opacity-70 stroke-[1.5] shrink-0" />
-                  <span className="leading-none mt-[1px] truncate">{tenantLabel}</span>
-                </div>
+                onOpenTenantWorkbench && topUnit?.trim() ? (
+                  <TooltipButton
+                    label="返回租户工作台"
+                    onClick={onOpenTenantWorkbench}
+                    className="max-w-[220px] px-2 py-1.5 rounded border-0 bg-transparent text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-bg-activity-bar hover:text-text-primary transition-colors cursor-pointer"
+                  >
+                    <Building2 size={14} className="opacity-70 stroke-[1.5] shrink-0" />
+                    <span className="leading-none mt-[1px] truncate">{tenantLabel}</span>
+                  </TooltipButton>
+                ) : (
+                  <div
+                    className="max-w-[220px] px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 cursor-default"
+                    title={tenantLabel}
+                  >
+                    <Building2 size={14} className="opacity-70 stroke-[1.5] shrink-0" />
+                    <span className="leading-none mt-[1px] truncate">{tenantLabel}</span>
+                  </div>
+                )
               ) : subtitle ? (
                 <div className="px-2 py-1.5 rounded text-[13px] font-medium text-text-secondary flex items-center gap-1.5 hover:bg-[rgba(255,255,255,0.08)] transition-colors cursor-default">
                   <GitBranch size={14} className="opacity-70 stroke-[1.5]" />

@@ -2,6 +2,7 @@ import { resolveFileIdentity, requireRuntimeFileId } from '@shenbi/editor-core';
 import { waitForFileOpenPaint } from './utils/wait-for-file-open-paint';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import * as antd from 'antd';
+import { Eye } from 'lucide-react';
 import { validatePageStaticDocument, type PageSchema } from '@shenbi/schema';
 import { useResourcePublication } from './hooks/useResourcePublication';
 import {
@@ -51,6 +52,7 @@ import {
 } from '@shenbi/formula-tools';
 import {
   AppShell,
+  TooltipButton,
   createWorkspacePersistenceService,
   LocodeCacheWorkspacePersistenceAdapter,
   isCommandBlockedDuringGeneration,
@@ -149,6 +151,7 @@ import {
 } from './component-contracts';
 import {
   buildCanonicalLocodeAdminUrl,
+  buildLocodeTenantWorkbenchUrl,
   LOCODE_ADMIN_WORKSPACE_ID,
   parseLocodeShellContext,
   resolveLocodeShellWorkspaceId,
@@ -184,6 +187,7 @@ import { LocodeFlowInstanceApi } from '../../locode-shell/src/locode/flow-instan
 import { createLocodeAdminCommandBindings } from '../../locode-shell/src/locode/admin-command-bindings';
 import {
   buildApplicationDocumentsEntryUrl,
+  buildApplicationRuntimeEntryUrl,
   buildApplicationSwaggerEntryUrl,
 } from '../../locode-shell/src/locode/application-runtime-url';
 import { useLocodeAuth, resolveLocodeUserAvatarUrl } from '../../locode-shell/src/locode/auth';
@@ -542,15 +546,11 @@ export function buildApplicationsRuntimePageUrl(
     !input.direct && input.applicationId
       ? `/app/${encodeURIComponent(input.applicationId)}/page/${encodeURIComponent(input.pageId)}`
       : `/page/${encodeURIComponent(input.pageId)}`;
-  const query = params.toString();
-  if (input.direct) {
-    if (input.applicationId) params.set('applicationId', input.applicationId);
-    url.pathname = `${url.pathname.replace(/\/+$/g, '')}${path}`;
-    url.search = params.size ? `?${params.toString()}` : '';
-    url.hash = '';
-  } else {
-    url.hash = query ? `${path}?${query}` : path;
+  if (input.direct && input.applicationId) {
+    params.set('applicationId', input.applicationId);
   }
+  const query = params.toString();
+  url.hash = query ? `${path}?${query}` : path;
   return url.toString();
 }
 
@@ -1005,6 +1005,26 @@ function PreviewShellAppContent({
   }, [recentProjects, tenantApplications]);
   const titleBarTenantName = tenantName ?? projectState.activeProjectConfig?.tenantName;
   const titleBarTopUnit = topUnit ?? projectState.activeProjectConfig?.topUnit;
+  const previewApplicationId = (
+    locodeDatabaseHost?.applicationId ?? projectState.activeProjectConfig?.applicationId
+  )?.trim();
+  const previewTopUnit = titleBarTopUnit ?? locodeDatabaseHost?.topUnit;
+  const handlePreviewApplication = useCallback(() => {
+    if (!previewApplicationId) return;
+    const runtimeUrl = buildApplicationRuntimeEntryUrl(previewApplicationId, {
+      draftPreview: true,
+      token: getAccessToken(),
+      unit: previewTopUnit,
+    });
+    const opened = window.open(runtimeUrl, '_blank');
+    if (!opened) {
+      void messageApi.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
+    }
+  }, [messageApi, previewApplicationId, previewTopUnit]);
+  const handleOpenTenantWorkbench = useCallback(() => {
+    const url = buildLocodeTenantWorkbenchUrl(window.location.pathname, titleBarTopUnit);
+    if (url) window.location.assign(url);
+  }, [titleBarTopUnit]);
   const resolvedHostTopUnit = locodeDatabaseHost?.topUnit;
   const locodeMcpTargetApplication = useMemo<LocodeMcpTargetApplicationInput>(
     () =>
@@ -3154,6 +3174,9 @@ function PreviewShellAppContent({
         }
         tenantName={titleBarTenantName}
         topUnit={titleBarTopUnit}
+        onOpenTenantWorkbench={
+          previewApplicationId && titleBarTopUnit?.trim() ? handleOpenTenantWorkbench : undefined
+        }
         userAvatarUrl={
           userAvatarUrl ?? (disableProjectChrome ? undefined : projectState.gitlabUser?.avatarUrl)
         }
@@ -3368,16 +3391,27 @@ function PreviewShellAppContent({
         )}
         onImportProject={workspaceState.handleImportProjectZip}
         applicationActions={
-          publicationEnabled ? (
-            <PublicationEntry
-              count={publicationCount}
-              unknown={Boolean(publication.error)}
-              onClick={() => {
-                publication.setOpen(true);
-                void publication.refresh();
-              }}
-            />
-          ) : undefined
+          <>
+            {previewApplicationId ? (
+              <TooltipButton
+                label="预览应用"
+                onClick={handlePreviewApplication}
+                className="inline-flex h-7 w-7 items-center justify-center rounded border-0 bg-transparent p-1.5 text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
+              >
+                <Eye size={16} aria-hidden="true" />
+              </TooltipButton>
+            ) : null}
+            {publicationEnabled ? (
+              <PublicationEntry
+                count={publicationCount}
+                unknown={Boolean(publication.error)}
+                onClick={() => {
+                  publication.setOpen(true);
+                  void publication.refresh();
+                }}
+              />
+            ) : null}
+          </>
         }
         showRuntimePageButton={!publicationEnabled}
         onExportProject={workspaceState.handleExportProjectZip}

@@ -64,6 +64,13 @@ export function resolveLocodeShellWorkspaceId(
   return LOCODE_ADMIN_WORKSPACE_ID;
 }
 
+/** Return from an application editor without carrying file or application routing state. */
+export function buildLocodeTenantWorkbenchUrl(pathname: string, topUnit?: string): string | null {
+  const normalizedTopUnit = normalizeQueryValue(topUnit ?? null);
+  if (!normalizedTopUnit) return null;
+  return `${pathname}?${new URLSearchParams({ topUnit: normalizedTopUnit })}`;
+}
+
 export function buildCanonicalLocodeAdminUrl(
   pathname: string,
   search: string,

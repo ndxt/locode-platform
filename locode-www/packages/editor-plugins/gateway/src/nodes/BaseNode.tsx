@@ -4,7 +4,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps, useUpdateNodeInternals } from '@xyflow/react';
-import { useDiagnosticStore } from '@shenbi/editor-ui';
+import { getPresentedFileProjection, useDiagnosticStore } from '@shenbi/editor-ui';
 import type { GatewayNodeData, GatewayNodeKind } from '../types';
 import { NODE_CONTRACTS, PORT_TYPE_COLORS, getNodeInputs, getNodeOutputs } from '../types';
 import { useGatewayCanvasCallbacks } from '../components/GatewayCanvasContext';
@@ -186,7 +186,7 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
   const inputHandlePosition = isVerticalLayout ? Position.Top : Position.Left;
   const outputHandlePosition = isVerticalLayout ? Position.Bottom : Position.Right;
   const diagnosticProjection = sidebarState.fileId
-    ? useDiagnosticStore.getState().getFileProjection(sidebarState.fileId)
+    ? getPresentedFileProjection(sidebarState.fileId, 'api')
     : undefined;
   const errorCount =
     id && diagnosticProjection ? (diagnosticProjection.nodeErrorCount[id] ?? 0) : 0;

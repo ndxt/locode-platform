@@ -8,7 +8,7 @@ import {
   useRef,
 } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PageSchema } from '@shenbi/schema';
 import type {
@@ -816,7 +816,7 @@ describe('buildApplicationsRuntimePageUrl', () => {
     expect(url).toContain('__locodePreview=draft');
   });
 
-  it('builds direct page urls for mobile runtime pages', () => {
+  it('builds hash direct-page urls for mobile runtime pages', () => {
     const url = buildApplicationsRuntimePageUrl({
       applicationId: 'app-1',
       pageId: 'mobile-page',
@@ -825,11 +825,47 @@ describe('buildApplicationsRuntimePageUrl', () => {
       direct: true,
     });
 
-    expect(url).toContain(`${window.location.origin}/applications/page/mobile-page?`);
-    expect(url).not.toContain('#/page/mobile-page');
+    expect(url).toContain(`${window.location.origin}/applications/#/page/mobile-page?`);
     expect(url).not.toContain('/app/app-1/page/mobile-page');
     expect(url).toContain('token=token-1');
     expect(url).toContain('unit=unit-1');
+    expect(url).toContain('applicationId=app-1');
+    expect(new URL(url).search).toBe('');
+  });
+
+  it('preserves mobile preview context inside the hash at the configured Cloud base', () => {
+    const url = new URL(
+      buildApplicationsRuntimePageUrl(
+        {
+          applicationId: 'app/1',
+          pageId: 'mobile page',
+          direct: true,
+          draftPreview: true,
+          token: 'token +/=',
+          unit: 'unit/1',
+          issueNo: 42,
+          issueTaskId: 'task-1',
+          ideOrigin: 'https://ide.example.com',
+          query: { recordId: 'record/1', enabled: false, __locodePreview: 'definition' },
+        },
+        { isLocalDev: false, applicationsPublicBase: '/locode/v2/applications/' },
+      ),
+    );
+
+    expect(url.pathname).toBe('/locode/v2/applications/');
+    expect(url.search).toBe('');
+    expect(url.hash.split('?')[0]).toBe('#/page/mobile%20page');
+    expect(Object.fromEntries(new URLSearchParams(url.hash.split('?')[1]))).toEqual({
+      applicationId: 'app/1',
+      token: 'token +/=',
+      unit: 'unit/1',
+      sourceIssueNo: '42',
+      sourceIssueTaskId: 'task-1',
+      sourceIdeOrigin: 'https://ide.example.com',
+      recordId: 'record/1',
+      enabled: 'false',
+      __locodePreview: 'draft',
+    });
   });
 
   it('uses configured Cloud applications base in production builds', () => {
@@ -1008,6 +1044,8 @@ describe('preview/App integration', () => {
   });
 
   afterEach(() => {
+    // Unmount while browser APIs still exist; pending effects may use them during cleanup.
+    cleanup();
     vi.unstubAllGlobals();
     clearShellModeFlag();
   });
@@ -1082,6 +1120,39 @@ describe('preview/App integration', () => {
       'noopener,noreferrer',
     );
     openSpy.mockRestore();
+  });
+
+  it('未打开文件时也能预览当前应用草稿，并提供租户工作台入口', async () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+    render(
+      <PreviewShellApp
+        projectId={TEST_PROJECT_ID}
+        urlProjectIdOverride={null}
+        disableProjectChrome
+        tenantName="当前租户"
+        topUnit="tenant-1"
+        locodeDatabaseHost={{ applicationId: 'backend-app', topUnit: 'previous-tenant' }}
+        vfsAdapter={createPreviewTestVfs()}
+      />,
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: '预览应用' }));
+    const [url, target] = openSpy.mock.calls.at(-1)!;
+    expect(target).toBe('_blank');
+    expect(String(url)).toContain('#/app/backend-app?');
+    expect(String(url)).toContain('__locodePreview=draft');
+    expect(String(url)).toContain('unit=tenant-1');
+    expect(String(url)).not.toContain('previous-tenant');
+    expect(String(url)).not.toContain('/page/');
+    expect(screen.getByRole('button', { name: '返回租户工作台' })).toHaveTextContent('当前租户');
+    expect(messageMock.warning).toHaveBeenCalledWith('浏览器阻止了新窗口，请允许弹出窗口后重试');
+    openSpy.mockRestore();
+  });
+
+  it('本地项目没有应用身份时不显示应用预览入口', async () => {
+    await renderAppAndWaitFirstPage();
+    expect(screen.queryByRole('button', { name: '预览应用' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '返回租户工作台' })).toBeNull();
   });
 
   it('打开文档时会带上当前租户 topUnit', async () => {

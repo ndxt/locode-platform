@@ -1455,6 +1455,58 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     await host.unmount();
   });
 
+  it.each<{
+    name: string;
+    context: LocodeShellContext;
+    expectedTopUnit: string;
+  }>([
+    {
+      name: 'honors the explicit workbench tenant over saved and login defaults',
+      context: { source: 'locode', bootstrapTopUnit: 'tenant-2' },
+      expectedTopUnit: 'tenant-2',
+    },
+    {
+      name: 'ignores an explicit workbench tenant outside the available tenant list',
+      context: { source: 'locode', bootstrapTopUnit: 'unavailable-tenant' },
+      expectedTopUnit: 'tenant-1',
+    },
+    {
+      name: 'keeps saved defaults for a workbench entry without an explicit tenant',
+      context: { source: 'locode' },
+      expectedTopUnit: 'tenant-1',
+    },
+    {
+      name: 'keeps saved defaults for an IDE entry with an application ID',
+      context: { source: 'locode', applicationId: 'app-1', bootstrapTopUnit: 'tenant-2' },
+      expectedTopUnit: 'tenant-1',
+    },
+    {
+      name: 'keeps saved defaults for an IDE entry with a project ID',
+      context: { source: 'locode', projectId: 'app-1', bootstrapTopUnit: 'tenant-2' },
+      expectedTopUnit: 'tenant-1',
+    },
+  ])('$name', async ({ context, expectedTopUnit }) => {
+    mocks.auth = createAuth('tenant-1');
+    window.localStorage.setItem('locode.lastSelectedTopUnit:user-1', 'tenant-1');
+    mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'tenant-1', raw: {} });
+    mocks.listLocodeUserTenants.mockResolvedValue([
+      { topUnit: 'tenant-1', tenantName: '偏好租户', raw: {} },
+      { topUnit: 'tenant-2', tenantName: '目标租户', raw: {} },
+    ]);
+
+    const host = await renderHost(context);
+
+    await waitForAssertion(() => {
+      expect(host.result.previewShellProps.selectedTopUnit).toBe(expectedTopUnit);
+      expect(mocks.listLocodeApplications).toHaveBeenCalledWith(expect.anything(), {
+        topUnit: expectedTopUnit,
+        involved: true,
+      });
+    });
+
+    await host.unmount();
+  });
+
   it('saves selected tenant and lazily loads that tenant application list', async () => {
     mocks.getLocodePersonalAppSet.mockResolvedValue({ topUnit: 'appset-unit', raw: {} });
     mocks.listLocodeUserTenants.mockResolvedValue([

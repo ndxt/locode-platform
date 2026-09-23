@@ -90,6 +90,8 @@ JSON renderer 跨文件历史通过 AppShell 的 `getRendererHistory` / `setRend
 
 Gateway 接口上下文不在 `editor-ui` 实现，属于 `packages/editor-plugins/gateway`；两侧通过 `ContextValueSchema` 保持同一套设计语言。
 
+页面（page/mobile/react-page）与 API 的静态诊断暂不展示。文件徽标、侧栏、节点、字段、Problems 面板及状态栏统一消费 `diagnostic-presentation` 展示投影；诊断 provider、原始 store 和校验结果保持不变。保存、解析、运行、加载及同步失败仍正常提示。
+
 ## 何时放进这个包
 
 - 是宿主通用能力：放这里
@@ -136,6 +138,7 @@ Inspector 请求可携带 `minCanvasWidth`。`useInspectorSpacePolicy` 计算当
 ## 应用操作与文件元信息扩展
 
 `AppShell.applicationActions` 在应用名称附近提供常驻展示插槽。
+`AppShell.onOpenTenantWorkbench` 由宿主提供返回当前租户工作台的回调，仅应用编辑器模式的租户名称使用；不扩展插件协议。
 `showRuntimePageButton` 可关闭默认运行入口，由宿主 `toolbarExtra` 提供领域操作。
 `createWorkspaceFilesHostAdapter` 的 `extraFileNodeMeta` 与现有云图标等元信息组合，不替换同步提示。
 
