@@ -3,11 +3,13 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type MouseEvent,
   type PointerEvent,
   type RefObject,
 } from 'react';
 
 const VIEWPORT_MARGIN = 8;
+const CLICK_DRAG_THRESHOLD = 4;
 const INTERACTIVE_TARGET =
   'button, a, input, textarea, select, [role="button"], [contenteditable="true"]';
 type Offset = { x: number; y: number };
@@ -26,16 +28,18 @@ function constrain(rect: DOMRect, x: number, y: number, ownerWindow: Window): Of
 }
 
 /** Keep the configured corner/host offset as the anchor; remember only a local drag offset. */
-export function useFloatingPanelDrag(
-  panelRef: RefObject<HTMLDivElement | null>,
+export function useFloatingDrag(
+  panelRef: RefObject<HTMLElement | null>,
   enabled: boolean,
   visible: boolean,
   position: string,
+  { clickable = false }: { clickable?: boolean } = {},
 ) {
   const [offset, setOffset] = useState<Offset>(INITIAL_OFFSET);
   const offsetRef = useRef(offset);
   const [moving, setMoving] = useState(false);
   const cleanupRef = useRef<(() => void) | null>(null);
+  const suppressClickRef = useRef(false);
 
   const updateOffset = useCallback((next: Offset) => {
     offsetRef.current = next;
@@ -52,6 +56,7 @@ export function useFloatingPanelDrag(
   // Author configuration wins over a position chosen earlier in this component's lifetime.
   useLayoutEffect(() => {
     stopDragging();
+    suppressClickRef.current = false;
     updateOffset(INITIAL_OFFSET);
   }, [enabled, position, stopDragging, updateOffset]);
 
@@ -98,14 +103,16 @@ export function useFloatingPanelDrag(
   }, [enabled, visible, position, panelRef, stopDragging, updateOffset]);
 
   const onPointerDown = useCallback(
-    (event: PointerEvent<HTMLDivElement>) => {
+    (event: PointerEvent<HTMLElement>) => {
       if (!enabled || event.button !== 0 || event.pointerType !== 'mouse') return;
       const target = event.target as Element;
-      if (target.closest?.(INTERACTIVE_TARGET)) return;
+      const control = target.closest?.(INTERACTIVE_TARGET);
+      if (control && (!clickable || control !== event.currentTarget)) return;
       const panel = panelRef.current;
       const ownerWindow = panel?.ownerDocument.defaultView;
       if (!panel || !ownerWindow) return;
       stopDragging();
+      suppressClickRef.current = false;
       const handle = event.currentTarget;
       const pointerId = event.pointerId;
       const rect = panel.getBoundingClientRect();
@@ -114,8 +121,16 @@ export function useFloatingPanelDrag(
       if (!rect.width || !rect.height || !scaleX || !scaleY) return;
       const start = { x: event.clientX, y: event.clientY };
       const initialOffset = offsetRef.current;
+      let dragged = !clickable;
       const move = (next: globalThis.PointerEvent) => {
         if (next.pointerId !== pointerId) return;
+        if (!dragged) {
+          if (Math.hypot(next.clientX - start.x, next.clientY - start.y) < CLICK_DRAG_THRESHOLD)
+            return;
+          dragged = true;
+          setMoving(true);
+        }
+        if (clickable) suppressClickRef.current = true;
         next.preventDefault();
         const point = constrain(
           rect,
@@ -149,15 +164,28 @@ export function useFloatingPanelDrag(
       } catch {
         // Window listeners also cover environments without pointer capture.
       }
-      event.preventDefault();
-      setMoving(true);
+      if (!clickable) {
+        event.preventDefault();
+        setMoving(true);
+      }
     },
-    [enabled, panelRef, stopDragging, updateOffset],
+    [enabled, clickable, panelRef, stopDragging, updateOffset],
   );
+
+  const onClickCapture = useCallback((event: MouseEvent<HTMLElement>) => {
+    // Pointer release produces a click even after a captured drag. Keyboard activation
+    // has detail=0 and must remain available, including after a cancelled drag.
+    if (suppressClickRef.current && event.detail > 0) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    suppressClickRef.current = false;
+  }, []);
 
   return {
     onPointerDown,
-    cursor: enabled ? (moving ? 'grabbing' : 'move') : undefined,
+    onClickCapture,
+    cursor: enabled ? (moving ? 'grabbing' : clickable ? 'grab' : 'move') : undefined,
     transform:
       enabled && (offset.x || offset.y) ? `translate(${offset.x}px, ${offset.y}px)` : undefined,
   };

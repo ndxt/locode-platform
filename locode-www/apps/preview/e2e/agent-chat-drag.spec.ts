@@ -20,6 +20,100 @@ test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 900 });
 });
 
+async function moveLauncher(page: Page, dx: number, dy: number) {
+  const launcher = page.getByRole('button', { name: '打开 AI 助手' });
+  const box = await bounds(launcher);
+  const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + dx, start.y + dy, { steps: 12 });
+  await expect(launcher).toHaveCSS('cursor', 'grabbing');
+  await page.mouse.up();
+  await expect(launcher).toHaveCSS('cursor', 'grab');
+}
+
+test('FAB drags independently without toggling chat, keeps its position and resets on reload', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/e2e/fixtures/agent-chat.html?mode=floating&width=420&closed&im');
+  const launcher = page.getByRole('button', { name: '打开 AI 助手' });
+  const panel = page.locator('[data-agent-bubble-panel]');
+  await expect(launcher).toBeVisible();
+  const initial = await bounds(launcher);
+  const im = await bounds(page.getByRole('button', { name: '即时通讯' }));
+  expect(initial.y + initial.height).toBeLessThan(im.y);
+  await moveLauncher(page, -500, -150);
+  const first = await bounds(launcher);
+  expect(Math.round(first.x)).toBe(Math.round(initial.x - 500));
+  expect(Math.round(first.y)).toBe(Math.round(initial.y - 150));
+  await expect(panel).toHaveCount(0);
+  await launcher.click();
+  await expect(panel).toBeVisible();
+  const panelPosition = await bounds(panel);
+  await moveLauncher(page, -90, -80);
+  await expect(panel).toBeVisible();
+  expect(await bounds(panel)).toEqual(panelPosition);
+  const moved = await bounds(launcher);
+  expect(Math.round(moved.x)).toBe(Math.round(initial.x - 590));
+  expect(Math.round(moved.y)).toBe(Math.round(initial.y - 230));
+  await movePanel(page, -100, -30);
+  expect(await bounds(launcher)).toEqual(moved);
+  await launcher.click();
+  await expect(panel).toHaveCount(0);
+  expect(await bounds(launcher)).toEqual(moved);
+  await launcher.focus();
+  await page.keyboard.press('Enter');
+  await expect(panel).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('draggable-fab-and-chat.png') });
+  await page.reload();
+  await expect(launcher).toBeVisible();
+  expect(await bounds(launcher)).toEqual(initial);
+});
+
+test('FAB treats small pointer movement as a click and keeps keyboard activation', async ({
+  page,
+}) => {
+  await page.goto('/e2e/fixtures/agent-chat.html?mode=floating&width=420&closed');
+  const launcher = page.getByRole('button', { name: '打开 AI 助手' });
+  await expect(launcher).toBeVisible();
+  const initial = await bounds(launcher);
+  await page.mouse.move(initial.x + 28, initial.y + 28);
+  await page.mouse.down();
+  await page.mouse.move(initial.x + 30, initial.y + 29);
+  await page.mouse.up();
+  await expect(page.locator('[data-agent-bubble-panel]')).toBeVisible();
+  expect(await bounds(launcher)).toEqual(initial);
+  await launcher.focus();
+  await page.keyboard.press('Space');
+  await expect(page.locator('[data-agent-bubble-panel]')).toHaveCount(0);
+});
+
+test('FAB stays within all viewport edges, including after the viewport shrinks', async ({
+  page,
+}) => {
+  await page.goto('/e2e/fixtures/agent-chat.html?mode=floating&width=420&closed');
+  const launcher = page.getByRole('button', { name: '打开 AI 助手' });
+  await expect(launcher).toBeVisible();
+  await moveLauncher(page, -1800, -1200);
+  const corner = await bounds(launcher);
+  expect(Math.round(corner.x)).toBe(8);
+  expect(Math.round(corner.y)).toBe(8);
+  await moveLauncher(page, 1800, 1200);
+  const opposite = await bounds(launcher);
+  expect(Math.round(opposite.x + opposite.width)).toBe(1192);
+  expect(Math.round(opposite.y + opposite.height)).toBe(892);
+  await page.setViewportSize({ width: 680, height: 600 });
+  await expect
+    .poll(async () => {
+      const box = await bounds(launcher);
+      return (
+        box.x >= 7.5 && box.y >= 7.5 && box.x + box.width <= 672.5 && box.y + box.height <= 592.5
+      );
+    })
+    .toBe(true);
+  await expect(page.locator('[data-agent-bubble-panel]')).toHaveCount(0);
+});
+
 test('floating chat moves continuously, retains its page position and resets on refresh', async ({
   page,
 }, testInfo) => {

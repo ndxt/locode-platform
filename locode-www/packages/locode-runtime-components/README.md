@@ -39,7 +39,12 @@ empty header area (also when the title is hidden). Header buttons remain clickab
 The panel stays at least 8px inside the viewport and is constrained again after a
 viewport or panel resize. Closing and reopening keeps the offset in component
 memory; remounting or changing the configured corner restores the default anchor.
-The launcher, inline/design-preview layout and touch interactions are unchanged.
+The floating launcher (FAB) can also be moved independently with the left mouse
+button. Movement below 4px is treated as a normal click; releasing after a drag
+does not open or close the chat. Keyboard activation remains available. Its position
+follows the same viewport limits and in-memory lifetime as the panel; opening or
+closing the panel does not move either element. Initial placement still honors the
+host's IM reservation. Inline/design-preview layout and touch interactions are unchanged.
 
 In inline mode, `fillContainer: true` fills the parent's available width and height,
 ignoring configured panel dimensions and the viewport height cap. Give the parent a

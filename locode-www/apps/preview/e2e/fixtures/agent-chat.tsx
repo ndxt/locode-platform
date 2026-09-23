@@ -40,7 +40,7 @@ function Fixture() {
           preview={params.has('preview')}
           showHeader={!params.has('hideTitle')}
           fillContainer={params.has('fill')}
-          defaultOpen
+          defaultOpen={!params.has('closed')}
           title="业务办理助手"
           conversationItems={[
             { key: 'inventory', label: '库存查询' },
