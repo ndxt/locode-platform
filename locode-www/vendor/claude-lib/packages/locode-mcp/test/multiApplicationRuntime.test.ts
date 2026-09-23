@@ -18,7 +18,7 @@ test('multi-application runtime discovers participating applications across tena
     authToken: 'token-1',
     fetchImpl: async (url) => {
       const parsed = new URL(String(url));
-      if (parsed.pathname.endsWith('/sys/user/listTenant')) {
+      if (parsed.pathname.endsWith('/sys/auth/userTenants')) {
         return jsonResponse([
           { topUnit: 'tenant-1', tenantName: '租户一' },
           { topUnit: 'tenant-2', tenantName: '租户二' },
@@ -100,7 +100,7 @@ test('multi-application runtime paginates and de-duplicates participating applic
     authToken: 'token-1',
     fetchImpl: async (url) => {
       const parsed = new URL(String(url));
-      if (parsed.pathname.endsWith('/sys/user/listTenant')) {
+      if (parsed.pathname.endsWith('/sys/auth/userTenants')) {
         return jsonResponse([{ topUnit: 'tenant-1', tenantName: '租户一' }]);
       }
       if (parsed.pathname.endsWith('/app/info')) {
@@ -167,7 +167,7 @@ test('a verified application remains usable when a later directory refresh fails
     applicationCacheTtlMs: 0,
     fetchImpl: async (url) => {
       const parsed = new URL(String(url));
-      if (parsed.pathname.endsWith('/sys/user/listTenant')) {
+      if (parsed.pathname.endsWith('/sys/auth/userTenants')) {
         return jsonResponse([{ topUnit: 'tenant-1', tenantName: '租户一' }]);
       }
       if (parsed.pathname.endsWith('/app/info') && parsed.searchParams.has('topUnit')) {
@@ -243,7 +243,7 @@ test('multi-application environment factory accepts bearer mode and rejects inva
 
 test('stage ownership rejects a commit routed to another application', async () => {
   const runtime = createTwoApplicationRuntime();
-  for (const name of ['locode', 'locode-application-map', 'locode-page', 'locode-page-theme']) {
+  for (const name of ['locode', 'locode-page', 'locode-page-theme']) {
     await runtime.executeTool(LOCODE_SKILL_READ_TOOL_NAME, { name });
   }
   const staged = (await runtime.executeTool(LOCODE_ARTIFACT_STAGE_TOOL_NAME, {
@@ -348,7 +348,7 @@ function createTwoApplicationRuntime(
           revision: '0',
           fileTree: { version: 1, applicationId: workspaceMatch[1], nodes: [], tombstones: [] },
         });
-      if (parsed.pathname.endsWith('/sys/user/listTenant')) {
+      if (parsed.pathname.endsWith('/sys/auth/userTenants')) {
         return jsonResponse([{ topUnit: 'tenant-1', tenantName: '租户一' }]);
       }
       if (parsed.pathname.endsWith('/app/info') && parsed.searchParams.has('topUnit')) {

@@ -160,7 +160,7 @@ describe('usePreviewPersistence', () => {
     });
   });
 
-  it.each([false, true])('过滤历史地图与 admin 标签，保留测试标签：%s', async (keepTestTab) => {
+  it.each([false, true])('按调用方过滤规则丢弃不识别的工作台标签，保留测试标签：%s', async (keepTestTab) => {
     const restoreSnapshot = vi.fn();
     const execute = vi.fn(async () => undefined);
     const testTab = {
@@ -249,7 +249,8 @@ describe('usePreviewPersistence', () => {
           getSession: vi.fn(),
         } as any,
         shouldRestoreShellTab: (tab) =>
-          tab.kind !== 'workbench' || !tab.viewId.startsWith('admin.'),
+          tab.kind !== 'workbench' ||
+          (!tab.viewId.startsWith('admin.') && tab.viewId !== 'application-map.workspace'),
       });
     });
 

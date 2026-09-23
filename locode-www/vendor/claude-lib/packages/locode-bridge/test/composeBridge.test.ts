@@ -4,10 +4,8 @@ import { publishLocodeAgentCompose, subscribeLocodeAgentCompose } from '../src/c
 
 test('compose requests wait for the AI panel and are delivered without auto-send', async () => {
   const request = {
-    prompt: '规划应用地图',
+    prompt: '生成用户列表页面',
     applicationId: 'app-1',
-    applicationMapRevision: 4,
-    selectedNodeIds: ['page-1'],
   };
 
   assert.deepEqual(publishLocodeAgentCompose(request), {
@@ -28,11 +26,11 @@ test('compose requests reach an already mounted panel immediately', () => {
   const received: string[] = [];
   const unsubscribe = subscribeLocodeAgentCompose((request) => received.push(request.prompt));
 
-  assert.deepEqual(publishLocodeAgentCompose({ prompt: '补全节点' }), {
+  assert.deepEqual(publishLocodeAgentCompose({ prompt: '继续生成详情页' }), {
     accepted: true,
     pending: false,
   });
   unsubscribe();
 
-  assert.deepEqual(received, ['补全节点']);
+  assert.deepEqual(received, ['继续生成详情页']);
 });

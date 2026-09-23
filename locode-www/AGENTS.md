@@ -5,6 +5,7 @@ Guidance for AI coding agents working in `locode-www`.
 ## Scope
 
 - This repo is now a pnpm monorepo centered on `apps/*`, `packages/*`, and `packages/editor-plugins/*`.
+- The legacy standalone `apps/im` app and port 5180 entry have been removed. Maintain IM in `apps/applications`, `packages/im`, and `packages/editor-plugins/im`.
 
 ## Workspace Basics
 

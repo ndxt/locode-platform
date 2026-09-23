@@ -6,6 +6,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.WorkspaceReconciliationDao;
 import net.locode.platform.application.dto.WorkspaceSyncCommitCommand;
 import net.locode.platform.application.dto.WorkspaceSyncOperation;
 import net.locode.platform.application.po.ApplicationDocument;
@@ -23,6 +24,7 @@ import net.locode.platform.page.service.PageDefineManager;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowInfo;
 import net.locode.platform.workflow.service.FlowDefine;
+import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -33,6 +35,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.*;
 
+@Slf4j
 @Service
 @Transactional
 public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
@@ -62,6 +65,123 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
 
     @Autowired
     private ArtifactModuleResolver artifactModuleResolver;
+
+    @Autowired
+    private WorkspaceReconciliationDao reconciliationDao;
+
+    @Override
+    @Transactional(readOnly = true)
+    public JSONObject previewReconciliation(String applicationId, String parentId) {
+        assertApplicationId(applicationId);
+        JSONObject workspace = object(applicationDocumentManager.getDocumentJson(
+            applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null));
+        JSONObject result = reconciliationPlan(applicationId, workspace, parentId);
+        ApplicationInfo application = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+        if (application != null) {
+            result.put("applicationName", application.getAppName());
+            result.put("tenantId", application.getTopUnit());
+        }
+        return result;
+    }
+
+    private JSONObject reconciliationPlan(String applicationId, JSONObject workspace, String parentId) {
+        JSONObject result = WorkspaceReconciliation.plan(applicationId,
+            normalizeManifest(workspace.get("fileTree"), applicationId), reconciliationDao.listArtifacts(applicationId), parentId);
+        result.put("revision", normalizeWorkspaceSync(workspace.get("workspaceSync")).getString("revision"));
+        return result;
+    }
+
+    @Override
+    public JSONObject reconcile(String applicationId, JSONObject request, UserInfo currentUser) {
+        if (request == null || StringUtils.isBlank(request.getString("operationId"))
+            || StringUtils.isBlank(request.getString("clientId")) || request.getJSONArray("items") == null
+            || request.getJSONArray("items").isEmpty() || request.getJSONArray("items").size() > 100) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, WorkspaceReconciliation.message("request"));
+        }
+        String operationId = request.getString("operationId");
+        validateIdentifier(operationId, "operationId");
+        validateIdentifier(request.getString("clientId"), "clientId");
+        parseRequiredRevision(request.getString("baseRevision"), "baseRevision");
+        String fingerprint = "reconciliation:" + WorkspaceReconciliation.digest(request);
+        LockedWorkspace locked = lockWorkspace(applicationId);
+        JSONObject sync = locked.workspaceSync();
+        JSONObject previous = findReceipt(sync, operationId);
+        if (previous != null) {
+            if (!fingerprint.equals(previous.getString("fingerprint"))) {
+                throw conflict("WORKSPACE_RECONCILIATION_CONFLICT", WorkspaceReconciliation.message("changed"), sync, false, new JSONArray());
+            }
+            JSONObject replay = deepCopy(previous.getJSONObject("result"));
+            replay.put("idempotentReplay", true);
+            return replay;
+        }
+        if (!Objects.equals(sync.getString("revision"), request.getString("baseRevision"))) {
+            throw conflict("WORKSPACE_RECONCILIATION_CONFLICT", WorkspaceReconciliation.message("changed"), sync, false, new JSONArray());
+        }
+        JSONObject plan;
+        try {
+            plan = reconciliationPlan(applicationId, locked.workspaceDoc(), request.getString("parentId"));
+        } catch (ObjectException error) {
+            throw conflict("WORKSPACE_RECONCILIATION_CONFLICT", WorkspaceReconciliation.message("changed"), sync, false, new JSONArray());
+        }
+        Map<String, JSONObject> candidates = new HashMap<>();
+        for (Object value : plan.getJSONArray("items")) {
+            JSONObject item = (JSONObject) value;
+            candidates.put(item.getString("identity"), item);
+        }
+        List<WorkspaceSyncOperation> operations = new ArrayList<>();
+        JSONArray results = new JSONArray();
+        Set<String> seen = new HashSet<>();
+        Date now = DatetimeOpt.currentUtilDate();
+        String nextRevision = String.valueOf(parseRevision(sync.getString("revision"), 0L) + 1);
+        for (Object value : request.getJSONArray("items")) {
+            JSONObject selected = object(value);
+            JSONObject item = candidates.get(selected.getString("identity"));
+            if (item == null || !seen.add(selected.getString("identity")) || "blocked".equals(item.getString("status"))
+                || !Objects.equals(item.getString("fingerprint"), selected.getString("fingerprint"))) {
+                throw conflict("WORKSPACE_RECONCILIATION_CONFLICT", WorkspaceReconciliation.message("changed"), sync, false, new JSONArray());
+            }
+            boolean existing = "registered".equals(item.getString("status"));
+            results.add(JSONObject.of("identity", item.getString("identity"), "fileType", item.getString("fileType"),
+                "remoteId", item.getString("remoteId"), "nodeId", item.getString("nodeId"), "status", existing ? "existing" : "recovered"));
+            if (existing) continue;
+            JSONObject node = JSONObject.of("id", item.getString("nodeId"), "remoteId", item.getString("remoteId"),
+                "type", "file", "fileType", item.getString("fileType"), "name", item.getString("proposedName"),
+                "parentId", plan.get("parentId"), "createdAt", now.getTime(), "updatedAt", now.getTime(),
+                "contentRevision", nextRevision);
+            if (item.containsKey("docType")) node.put("docType", item.get("docType"));
+            if (item.containsKey("apiTaskType")) node.put("apiTaskType", item.get("apiTaskType"));
+            WorkspaceSyncOperation operation = new WorkspaceSyncOperation();
+            operation.setKind("metadata");
+            operation.setNodeId(item.getString("nodeId"));
+            operation.setRemoteId(item.getString("remoteId"));
+            operation.setFileType(item.getString("fileType"));
+            operation.setNode(node);
+            operations.add(operation);
+        }
+        JSONObject updatedWorkspace = locked.workspaceDoc();
+        String revision = sync.getString("revision");
+        if (!operations.isEmpty()) {
+            WorkspaceSyncCommitCommand command = new WorkspaceSyncCommitCommand();
+            command.setOperationId(operationId);
+            command.setTransactionId(operationId);
+            command.setClientId(request.getString("clientId"));
+            command.setBaseRevision(revision);
+            command.setOperations(operations);
+            revision = commit(applicationId, command, currentUser).getString("revision");
+            updatedWorkspace = object(applicationDocumentManager.getDocumentJson(
+                applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null));
+            sync = normalizeWorkspaceSync(updatedWorkspace.get("workspaceSync"));
+            JSONArray receipts = array(sync.get("recentOperations"));
+            receipts.removeIf(value -> operationId.equals(object(value).getString("operationId")));
+            sync.put("recentOperations", receipts);
+        }
+        JSONObject result = JSONObject.of("applicationId", applicationId, "operationId", operationId,
+            "revision", revision, "items", results);
+        appendReceipt(sync, operationId, fingerprint, revision, now.getTime(), result);
+        updatedWorkspace.put("workspaceSync", sync);
+        applicationDocumentManager.updateLockedDocument(locked.document(), updatedWorkspace.toJSONString(), currentUser.getUserCode(), now);
+        return result;
+    }
 
     @Override
     public Object commitArtifact(String applicationId, WorkspaceSyncOperation operation, UserInfo currentUser) {
@@ -1301,6 +1421,7 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     }
 
     private void validateManifest(JSONObject manifest) {
+        repairOrphanParents(manifest);
         JSONArray nodes = array(manifest.get("nodes"));
         Set<String> ids = new HashSet<>();
         Set<String> paths = new HashSet<>();
@@ -1426,6 +1547,38 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
 
     private String canonicalPathSegment(String type, String fileType, String name) {
         return WorkspaceFilePaths.segment(type, fileType, name);
+    }
+
+    /**
+     * 容错修复：父目录节点缺失（如客户端删除目录未级联子节点）的节点挂回根目录，
+     * 只记 warning 不阻断提交；修复后同名冲突等校验照常在 validateManifest 中生效。
+     * 方法幂等，validateManifest 的多次调用只会修复一次。
+     */
+    private void repairOrphanParents(JSONObject manifest) {
+        // array()/object() 都返回深拷贝，修改后必须放回 manifest 才生效。
+        JSONArray nodes = array(manifest.get("nodes"));
+        Set<String> ids = new HashSet<>();
+        for (Object value : nodes) {
+            if (value instanceof JSONObject node && StringUtils.isNotBlank(node.getString("id"))) {
+                ids.add(node.getString("id"));
+            }
+        }
+        boolean repaired = false;
+        for (Object value : nodes) {
+            if (!(value instanceof JSONObject node)) {
+                continue;
+            }
+            String parentId = node.getString("parentId");
+            if (StringUtils.isNotBlank(parentId) && !ids.contains(parentId)) {
+                node.remove("parentId");
+                repaired = true;
+                log.warn("workspace manifest 节点 {} 的父目录 {} 不存在，已挂回根目录",
+                        node.getString("id"), parentId);
+            }
+        }
+        if (repaired) {
+            manifest.put("nodes", nodes);
+        }
     }
 
     private void trimArray(JSONArray values, int maxCount, int maxBytes) {

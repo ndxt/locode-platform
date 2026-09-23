@@ -9,5 +9,7 @@ test('published Gateway metadata retains editable migration contract alongside e
   assert.deepEqual(extProps.migration, migration);
   assert.equal(extProps.retained, true);
   const read = backendDraftToGatewayDocument({ optApiId: 'api', extProps, schemaProps: { gatewayEditorDocument: document } }, { id: 'api', name: 'stage' });
-  assert.deepEqual(read.extProps, document.extProps);
+  assert.deepEqual(read.extProps, extProps);
+  assert.deepEqual(read.extProps?.migration, migration);
+  assert.deepEqual(buildGatewayExtProps(read), extProps);
 });

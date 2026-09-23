@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   builtinContracts,
@@ -135,6 +136,24 @@ describe('contract-keys snapshot', () => {
     expect(unitPicker.events?.onChange?.params[0]?.type).toBe('string | string[]');
   });
 
+  it('AgentBubble skill reference matches the authored props and built-in profile default', () => {
+    const reference = readFileSync(
+      new URL(
+        '../../../skills/locode-page/references/components/other/agent-bubble.md',
+        import.meta.url,
+      ),
+      'utf8',
+    );
+    const propsSection = reference.split('## Props')[1].split('## Events')[0];
+    const documentedProps = [...propsSection.matchAll(/^- `([^`]+)`: /gm)].map((match) => match[1]);
+    expect(documentedProps.sort()).toEqual(
+      getContractPropEntries(builtinContractMap.AgentBubble)
+        .map(({ key }) => key)
+        .sort(),
+    );
+    expect(propsSection).toMatch(/`agentProfileId`: .*default=default/);
+  });
+
   it('AgentBubble contract exposes profile-only agent settings', () => {
     const agentBubble = builtinContractMap.AgentBubble;
     const props = contractPropsToRecord(agentBubble.props);
@@ -154,6 +173,7 @@ describe('contract-keys snapshot', () => {
     expect(props.agentProfileId).toMatchObject({
       type: 'string',
       required: true,
+      default: 'default',
       setterGroup: 'basic',
     });
     expect(props.modelSelection).toMatchObject({

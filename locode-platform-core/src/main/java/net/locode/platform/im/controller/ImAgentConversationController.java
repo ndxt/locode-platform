@@ -23,9 +23,12 @@ public class ImAgentConversationController extends BaseController {
 
     @Operation(summary = "列出当前用户应用会话")
     @GetMapping @WrapUpResponseBody @CertificateFilter
-    public JSONArray list(@RequestParam String applicationId, HttpServletRequest request, HttpServletResponse response) {
+    public JSONArray list(@RequestParam String applicationId,
+        @RequestParam(required = false) Integer limit, @RequestParam(required = false) Long beforeTime,
+        @RequestParam(required = false) String beforeId, HttpServletRequest request, HttpServletResponse response) {
         response.setHeader("Cache-Control", "private, no-store");
-        return conversationManager.list(applicationId, SessionDataUtils.assertGetSessionUserCode(request));
+        String owner = SessionDataUtils.assertGetSessionUserCode(request);
+        return conversationManager.listPage(applicationId, owner, limit == null ? 21 : limit, beforeTime, beforeId);
     }
 
     @Operation(summary = "读取本人会话")

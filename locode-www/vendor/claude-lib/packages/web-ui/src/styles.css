@@ -538,6 +538,17 @@ button:disabled {
   min-height: 0;
   position: relative;
   display: flex;
+  flex-direction: column;
+}
+
+.chat-current-context {
+  flex: 0 0 auto;
+  padding: 8px 12px 0;
+}
+
+.chat-current-context .context-details {
+  max-height: 180px;
+  overflow-y: auto;
 }
 
 .chat-timeline {
@@ -1444,10 +1455,6 @@ button:disabled {
 }
 
 .context-usage {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  gap: 6px;
-  align-items: center;
   padding: 10px 12px;
   border: 1px solid #d8d2c7;
   border-radius: 13px;
@@ -1455,6 +1462,62 @@ button:disabled {
   font-size: 11px;
   color: #66736d;
   box-shadow: 0 6px 18px rgba(23, 32, 27, 0.035);
+}
+
+.context-usage > summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+}
+
+.context-usage > summary::-webkit-details-marker {
+  display: none;
+}
+
+.context-token-count {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+}
+
+.context-updated-at {
+  grid-column: 1 / -1;
+  font-size: 10px;
+  color: #77827c;
+}
+
+.context-details {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #e5e9e6;
+  display: grid;
+  gap: 6px;
+}
+
+.context-breakdown {
+  margin: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.context-breakdown > div,
+.context-provider-usage {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.context-breakdown dd {
+  margin: 0;
+}
+
+.context-provider-usage {
+  padding-top: 6px;
+  border-top: 1px solid #e5e9e6;
 }
 
 .context-usage strong {

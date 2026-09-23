@@ -1,6 +1,7 @@
 import { OntologySessionStore } from '@shenbi/editor-plugin-ontology';
 import { GatewayHistoryStore } from '@shenbi/editor-plugin-gateway';
 import { createTestCenterInstance } from '@shenbi/editor-plugin-test-center';
+import { createProjectStatsPlugin } from '@shenbi/editor-plugin-project-stats';
 import { ISSUES_PRIMARY_PANEL_ID } from '@shenbi/editor-plugin-issues';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import {
@@ -116,6 +117,11 @@ export function usePreviewPlugins({
   const workspaceProxy = useMemo(() => createRefProxy(workspaceRef), []);
   const canvasProxy = useMemo(() => createRefProxy(canvasRef), []);
   const projectProxy = useMemo(() => createRefProxy(projectRef), []);
+  // 插件列表会随权限、工作区恢复等变化重建，统计 store 必须在同一项目会话内复用。
+  const projectStatsPlugin = useMemo(
+    () => createProjectStatsPlugin(),
+    [vfs, locode?.applicationId, locode?.topUnit, locode?.userCode],
+  );
   const testCenterInstance = useMemo(
     () =>
       createTestCenterInstance({
@@ -299,6 +305,7 @@ export function usePreviewPlugins({
   return useMemo(() => {
     const context = {
       appMode,
+      projectStatsPlugin,
       gatewayHistoryStore,
       ontologySessionStore,
       testCenterInstance,
@@ -333,6 +340,7 @@ export function usePreviewPlugins({
 
     return resolvePreviewPlugins(context as any);
   }, [
+    projectStatsPlugin,
     gatewayHistoryStore,
     ontologySessionStore,
     testCenterInstance,

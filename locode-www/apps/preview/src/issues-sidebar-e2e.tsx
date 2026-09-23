@@ -8,7 +8,6 @@ import type { TabState, FSTreeNode } from '@shenbi/editor-core';
 import type { PluginContext, EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import { createIssuesPlugin } from '@shenbi/editor-plugin-issues';
 import { createTestCenterInstance, type TestCaseDraft } from '@shenbi/editor-plugin-test-center';
-import { createApplicationMapPlugin } from '@shenbi/editor-plugin-application-map';
 import { FileExplorer } from '@shenbi/editor-plugin-files';
 import { ResourcePublicationBadge } from './components/ResourcePublication';
 import type { ResourcePublicationTarget } from '../../locode-shell/src/locode/resource-publication';
@@ -28,8 +27,8 @@ if (!localStorage.getItem(layoutKey))
   localStorage.setItem(
     layoutKey,
     JSON.stringify({
-      activePrimaryPanelId: 'application-map',
-      activityBarOrder: ['sitemap', 'debug', 'mcp-activity', 'issues.activity'],
+      activePrimaryPanelId: 'fixture.files',
+      activityBarOrder: ['files', 'debug', 'mcp-activity', 'issues.activity'],
       sidebarSize: 256,
     }),
   );
@@ -134,12 +133,7 @@ const files: EditorPluginManifest = {
     ],
   },
 };
-const plugins = [
-  createApplicationMapPlugin({ showWorkbench: false }),
-  instance.plugin,
-  issues,
-  files,
-];
+const plugins = [instance.plugin, issues, files];
 
 function Fixture() {
   const [tabs, setTabs] = useState<TabState[]>([initialTab]);

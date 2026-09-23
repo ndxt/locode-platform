@@ -85,6 +85,30 @@ public class WorkspaceSyncController extends BaseController {
         }
     }
 
+    @Operation(summary = "检查后台文件目录登记", description = "只读比较当前应用草稿与共享目录，不返回正文")
+    @GetMapping("/{applicationId}/reconciliation")
+    @WrapUpResponseBody
+    public JSONObject previewReconciliation(@PathVariable String applicationId,
+            @RequestParam(required = false) String parentId, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        return workspaceSyncManager.previewReconciliation(applicationId, parentId);
+    }
+
+    @Operation(summary = "补回选中的后台文件", description = "仅登记未删除且没有目录引用的草稿，不保存或发布正文")
+    @PostMapping("/{applicationId}/reconciliation")
+    @WrapUpResponseBody
+    public JSONObject reconcile(@PathVariable String applicationId, @RequestBody JSONObject command,
+            HttpServletRequest request, HttpServletResponse response) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        try {
+            return workspaceSyncManager.reconcile(applicationId, command, currentUser);
+        } catch (ObjectException e) {
+            return writeConflictIfPresent(e, response);
+        }
+    }
+
     /**
      * 工作区冲突（409）：冲突负载存放在 ObjectException 的 objectData 中，原样返回给前端
      */

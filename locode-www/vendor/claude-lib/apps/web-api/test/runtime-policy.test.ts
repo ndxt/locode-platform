@@ -13,7 +13,7 @@ const config = {
   executionMode: 'read-only',
   enabled: true,
   attachments: false,
-  limits: { maxSessionsPerUser: 1, maxMessageChars: 8, maxToolCallsPerTurn: 1 },
+  limits: { maxMessageChars: 8, maxToolCallsPerTurn: 1 },
 };
 const json = (body: unknown): RequestInit => ({
   method: 'POST',
@@ -22,16 +22,15 @@ const json = (body: unknown): RequestInit => ({
 });
 
 test('policy defaults closed, validates hard ceilings and hashes normalized configuration', () => {
+  assert.equal(parseRuntimePolicy({ ...config, limits: {} }).limits.maxToolCallsPerTurn, 12);
+  assert.equal(parseRuntimePolicy(config).limits.maxToolCallsPerTurn, 1);
   assert.throws(() => requireRuntimePolicy(parseRuntimePolicy(undefined)), /disabled/);
   assert.throws(
     () => parseRuntimePolicy({ ...config, limits: { maxToolCallsPerTurn: 17 } }),
     /Invalid/,
   );
   assert.throws(() => parseRuntimePolicy({ ...config, allowWrites: true }), /Invalid/);
-  assert.equal(
-    parseRuntimePolicy(config).digest,
-    parseRuntimePolicy({ ...config }).digest,
-  );
+  assert.equal(parseRuntimePolicy(config).digest, parseRuntimePolicy({ ...config }).digest);
   assert.notEqual(
     parseRuntimePolicy(config).digest,
     parseRuntimePolicy({ ...config, attachments: true }).digest,
@@ -42,7 +41,7 @@ test('policy defaults closed, validates hard ceilings and hashes normalized conf
   assert.throws(() => admit('read-api'), /limit reached/);
 });
 
-test('sessions enforce size, attachment and session limits; changed policy invalidates old session', async () => {
+test('sessions enforce size and attachment limits without a historical count quota; changed policy invalidates old session', async () => {
   let policy = parseRuntimePolicy(config);
   let modelCalls = 0;
   const app = createRuntimeAgentRouter({
@@ -57,7 +56,8 @@ test('sessions enforce size, attachment and session limits; changed policy inval
   assert.equal(created.status, 200);
   const session = await created.json();
   assert.equal(session.policyDigest, policy.digest);
-  assert.equal((await app.request('/sessions', json({ applicationId: 'app' }))).status, 429);
+  for (let index = 0; index < 55; index++)
+    assert.equal((await app.request('/sessions', json({ applicationId: 'app' }))).status, 200);
   assert.equal(
     (
       await app.request(
@@ -77,7 +77,10 @@ test('sessions enforce size, attachment and session limits; changed policy inval
     (
       await app.request(
         `/sessions/${session.sessionId}/messages/stream`,
-        json({ message: 'hello', candidates: [{ optApiId: 'read-api', definitionDigest: 'a'.repeat(64) }] }),
+        json({
+          message: 'hello',
+          candidates: [{ optApiId: 'read-api', definitionDigest: 'a'.repeat(64) }],
+        }),
       )
     ).status,
     409,
@@ -114,7 +117,13 @@ test('policy filters model tools and prevents overlapping turns and deletion of 
     await app.request('/sessions', json({ applicationId: 'app', toolSetId: 'tools' }))
   ).json();
   const path = `/sessions/${session.sessionId}`;
-  const active = await app.request(`${path}/messages/stream`, json({ message: 'hello', candidates: [{ optApiId: 'read-api', definitionDigest: 'a'.repeat(64) }] }));
+  const active = await app.request(
+    `${path}/messages/stream`,
+    json({
+      message: 'hello',
+      candidates: [{ optApiId: 'read-api', definitionDigest: 'a'.repeat(64) }],
+    }),
+  );
   assert.equal(
     (await app.request(`${path}/messages/stream`, json({ message: 'again' }))).status,
     409,
@@ -131,7 +140,7 @@ test('execution rechecks current policy and never admits writes based on HTTP me
   let readOnlyHint = true;
   let effect: string | undefined = 'read';
   let definitionDigest: string | undefined = 'a'.repeat(64);
-  const verify = () =>
+  const verify = (purpose?: 'execute-read' | 'prepare-form') =>
     assertLocodeToolScope(
       {
         scope: { applicationId: 'app', topUnit: 'tenant' },
@@ -139,6 +148,7 @@ test('execution rechecks current policy and never admits writes based on HTTP me
         toolId: 'read-api',
         definitionDigest: 'a'.repeat(64),
         headers: new Headers(),
+        purpose,
       },
       {
         baseUrl: 'https://locode.invalid',
@@ -168,10 +178,13 @@ test('execution rechecks current policy and never admits writes based on HTTP me
   await assert.rejects(verify(), /definition changed/);
   definitionDigest = 'a'.repeat(64);
   readOnlyHint = false;
-  await assert.rejects(verify(), /writes or unclassified effects/);
+  await assert.rejects(verify(), /requires user submission/);
+  effect = 'write';
+  await verify('prepare-form');
+  await assert.rejects(verify(), /requires user submission/);
   readOnlyHint = true;
   effect = undefined;
-  await assert.rejects(verify(), /unclassified effects/);
+  await assert.rejects(verify(), /requires user submission/);
   effect = 'read';
   current = {
     ...config,
@@ -201,7 +214,13 @@ test('cancelling a stream retains its session lock until the producer exits', as
   });
   const session = await (await app.request('/sessions', json({ applicationId: 'app' }))).json();
   const path = `/sessions/${session.sessionId}`;
-  const response = await app.request(`${path}/messages/stream`, json({ message: 'hello', candidates: [{ optApiId: 'read-api', definitionDigest: 'a'.repeat(64) }] }));
+  const response = await app.request(
+    `${path}/messages/stream`,
+    json({
+      message: 'hello',
+      candidates: [{ optApiId: 'read-api', definitionDigest: 'a'.repeat(64) }],
+    }),
+  );
   await response.body!.cancel();
   assert.equal((await app.request(path, { method: 'DELETE' })).status, 409);
   finish();

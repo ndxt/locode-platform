@@ -118,6 +118,34 @@ The model stream routes accept and echo these correlation headers:
 
 The trace API exposes `GET /api/agent-traces/config`, batched `POST /api/agent-traces/events`, `GET /api/agent-traces/:traceId/export`, `DELETE /api/agent-traces/:traceId`, and collection cleanup through `DELETE /api/agent-traces`. Collection cleanup only removes recognized trace JSONL/detail files beneath the configured trace root; it never accepts a client file path. Development enables the full API by default. Production always exposes same-origin config; ingestion/export/delete additionally require `AGENT_TRACE_API_ENABLED=1`. Cross-origin API callers must be local or explicitly allowlisted. Inspect local logs from the repository root with `pnpm agent:logs -- --latest` or `pnpm agent:logs -- --trace <traceId>`.
 
+## Runtime conversation cleanup
+
+`GET /api/agent/runtime/sessions/:sessionId/summary` returns only the owned
+conversation title, persisted revision, optional form revision, and cleanup eligibility.
+It still checks the current tenant/application authorization, but permits this bounded
+projection when the saved policy digest has changed. Normal conversation reads and
+execution remain subject to the existing policy check.
+
+Explicit cleanup uses `DELETE /api/agent/runtime/sessions/:sessionId` with
+`{ revision, discardFormRevision? }`. Discarding a form requires both observed
+revisions and the existing persistence CAS. Active turns and unconfirmed execution
+results reject cleanup; callers must reread after a conflict instead of retrying
+automatically. Deletion removes conversation records only and never undoes, cancels,
+or repeats a business operation. Legacy bodyless deletion of a conversation without
+a form remains supported. The application UI obtains confirmation for cleanup.
+
+There is no historical session-count quota or related configuration. Message-size,
+tool-call and concurrent-turn protections remain unchanged.
+
+`GET /api/agent/runtime/sessions` reads metadata only, 20 records by default (maximum
+50), and returns an optional `nextCursor`. Pass that value as `cursor` to fetch older
+records. Storage uses descending update time and session ID keyset pagination, scoped
+to the current tenant, application and owner; it does not load message parts. Profile
+and UI status filters apply to each loaded page, so an empty page may still have a
+continuation. Refresh to see newly created or updated records. Full conversation
+content is loaded only on selection. IM-wide historical retention/archival is a
+separate performance task, not an automatic deletion policy in this service.
+
 ## Start
 
 From the repository root:

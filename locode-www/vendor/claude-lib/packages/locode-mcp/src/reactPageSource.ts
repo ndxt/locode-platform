@@ -47,8 +47,13 @@ export function validateReactPageSource(source: string, requireDefault = true): 
   return [...issues];
 }
 
-export function buildReactPageDraftPageDefinition(source: string, modules?: Record<string, string>): Record<string, unknown> {
+export function buildReactPageDraftPageDefinition(
+  source: string,
+  modules?: Record<string, string>,
+  previous: Record<string, unknown> = {},
+): Record<string, unknown> {
   return {
+    ...previous,
     body: {
       id: 'root',
       component: 'Container',
@@ -58,8 +63,11 @@ export function buildReactPageDraftPageDefinition(source: string, modules?: Reco
       children: [],
     },
     config: {
+      ...(isRecord(previous.config) ? previous.config : {}),
       type: REACT_PAGE_FILE_TYPE,
-      version: REACT_PAGE_CONFIG_VERSION,
+      version: isRecord(previous.config)
+        ? (previous.config.version ?? REACT_PAGE_CONFIG_VERSION)
+        : REACT_PAGE_CONFIG_VERSION,
       source,
       ...(modules ? { modules } : {}),
     },

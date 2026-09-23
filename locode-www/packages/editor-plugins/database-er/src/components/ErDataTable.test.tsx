@@ -4,6 +4,27 @@ import { describe, expect, it, vi } from 'vitest';
 import { ErDataTable } from './ErDataTable';
 
 describe('ErDataTable', () => {
+  it('extracts readable resize labels from bilingual column titles', () => {
+    render(
+      <ErDataTable
+        columns={[
+          {
+            title: (
+              <span>
+                <span>姓名</span>
+                <code>NAME</code>
+              </span>
+            ),
+            key: 'name',
+            width: 180,
+          },
+        ]}
+        dataSource={[]}
+        pagination={false}
+      />,
+    );
+    expect(screen.getByRole('separator', { name: '调整列宽：姓名 NAME' })).toBeInTheDocument();
+  });
   it('renders resize handles for numeric-width columns', () => {
     render(
       <ErDataTable
@@ -41,8 +62,10 @@ describe('ErDataTable', () => {
     fireEvent.mouseUp(window);
 
     expect(onColumnWidthsChange).toHaveBeenCalled();
-    expect(onColumnWidthsChange).toHaveBeenLastCalledWith(expect.objectContaining({
-      name: 228,
-    }));
+    expect(onColumnWidthsChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        name: 228,
+      }),
+    );
   });
 });

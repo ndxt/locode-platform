@@ -12,14 +12,12 @@
     "type-check": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@chatui/core": "^3.8.0",
     "@shenbi/editor-plugin-api": "workspace:*",
     "@shenbi/editor-ui": "workspace:*",
-    "@stomp/stompjs": "^7.3.0",
     "antd": "^6.3.0",
     "lucide-react": "^0.575.0",
     "react-draggable": "^4.7.0",
-    "sockjs-client": "^1.6.1"
+    "@shenbi/im": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",
@@ -28,7 +26,6 @@
   "devDependencies": {
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "@types/sockjs-client": "^1.5.4",
     "typescript": "^5.7.3"
   }
 }

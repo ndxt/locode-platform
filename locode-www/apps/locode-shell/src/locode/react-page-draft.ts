@@ -8,6 +8,7 @@ export interface ReactPageProjectDraft {
 }
 
 export interface BuildReactPageDraftOptions {
+  pageDefinition?: Record<string, unknown> | undefined;
   entry?: string | undefined;
   modules?: Record<string, string> | undefined;
 }
@@ -17,7 +18,12 @@ export function buildReactPageDraftPageDefinition(
   options: BuildReactPageDraftOptions = {},
 ): Record<string, unknown> {
   const modules = normalizeReactPageModules(options.modules);
+  const previous = options.pageDefinition ?? {};
+  const config = isRecord(previous.config) ? { ...previous.config } : {};
+  delete config.modules;
+  delete config.entry;
   return {
+    ...previous,
     body: {
       id: 'root',
       component: 'Container',
@@ -27,6 +33,7 @@ export function buildReactPageDraftPageDefinition(
       children: [],
     },
     config: {
+      ...config,
       type: REACT_PAGE_FILE_TYPE,
       version: modules && Object.keys(modules).length > 0 ? REACT_PAGE_CONFIG_VERSION : 1,
       source,

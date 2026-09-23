@@ -19,6 +19,10 @@
   - `antdResolver(...)`
   - 自定义组件注册与解析
 
+Table 的动态 `columns` 和嵌套分组列的 `title` 支持已求值的 SchemaNode（例如 Tooltip 包裹文字）。渲染时通过 resolver 转为 ReactNode，不修改原始列数据；普通文本及 React 元素保持原样。
+
+运行时提供异步 `utils.exportTableExcel({ columns, rows, filename, sheetName?, rowKey?, totalRowKey? })`，按传入的表格快照生成并下载 `.xlsx`。列包含文本 `title`、`dataIndex`、像素 `width` 或嵌套 `children`；自动合并分组表头并冻结表头与首列，数值使用千分位格式，合计行橙色加粗。默认通过 `rowId === 'total'` 识别合计。ExcelJS 在导出时按需加载，调用方负责等待 Promise 并处理错误。
+
 ## 对外入口
 
 - 主入口：`src/index.ts`

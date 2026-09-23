@@ -10,7 +10,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
-import net.locode.platform.application.service.ApplicationMapManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -42,9 +41,6 @@ public class ModuleController extends BaseController {
 
     @Autowired
     private ApplicationManager applicationManager;
-
-    @Autowired
-    private ApplicationMapManager applicationMapManager;
 
     private ModuleInfo checkModuleAndPower(String moduleId, UserInfo currentUser, boolean needDeveloper) {
         ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
@@ -140,53 +136,6 @@ public class ModuleController extends BaseController {
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("修改模块：" + moduleInfo.getModuleName()));
         return ResponseData.makeSuccessResponse();
-    }
-
-    @Operation(summary = "获取应用网站地图", description = "读取应用文件模块中的应用地图草稿与最近确认基线")
-    @GetMapping("/applicationMap/{applicationId}")
-    @WrapUpResponseBody
-    public JSONObject getApplicationMap(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkApplicationReadPower(applicationId, currentUser);
-        return applicationMapManager.getApplicationMap(applicationId);
-    }
-
-    @Operation(summary = "保存应用网站地图", description = "使用乐观版本锁保存应用地图草稿")
-    @PutMapping("/applicationMap/{applicationId}")
-    @WrapUpResponseBody
-    public JSONObject updateApplicationMap(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            @RequestBody JSONObject requestJson,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        return applicationMapManager.updateApplicationMap(applicationId, requestJson, currentUser);
-    }
-
-    @Operation(summary = "确认应用网站地图基线", description = "将当前草稿复制为最近一次确认基线")
-    @PostMapping("/applicationMap/{applicationId}/baseline")
-    @WrapUpResponseBody
-    public JSONObject confirmApplicationMapBaseline(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            @RequestBody JSONObject requestJson,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
-        return applicationMapManager.confirmApplicationMapBaseline(applicationId, requestJson, currentUser);
-    }
-
-    /**
-     * 应用级读取权限：租户成员可读
-     */
-    private void checkApplicationReadPower(String applicationId, UserInfo currentUser) {
-        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
-        if (applicationInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    I18nSupport.getMessage("error.604.application_not_found"));
-        }
-        SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
     }
 
     /**

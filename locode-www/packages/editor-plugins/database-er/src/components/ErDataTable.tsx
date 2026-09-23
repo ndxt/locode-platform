@@ -3,7 +3,9 @@ import { Table } from 'antd';
 import type { TableProps } from 'antd';
 
 type ColumnWidthMap = Record<string, number>;
-type ErTableColumn<RecordType extends object> = NonNullable<TableProps<RecordType>['columns']>[number];
+type ErTableColumn<RecordType extends object> = NonNullable<
+  TableProps<RecordType>['columns']
+>[number];
 
 export interface ErDataTableProps<RecordType extends object> extends TableProps<RecordType> {
   resizableColumns?: boolean;
@@ -24,33 +26,34 @@ interface HeaderCellProps extends React.ThHTMLAttributes<HTMLTableCellElement> {
   resizeLabel?: string;
 }
 
-const ResizableHeaderCell = React.forwardRef<HTMLTableCellElement, HeaderCellProps>(function ResizableHeaderCell(
-  { children, className, isResizable, onResizeStart, resizeLabel, ...restProps },
-  ref,
-) {
-  return (
-    <th
-      ref={ref}
-      className={[
-        className,
-        isResizable ? 'er-data-table__header-cell--resizable' : '',
-      ].filter(Boolean).join(' ')}
-      {...restProps}
-    >
-      {children}
-      {isResizable ? (
-        <div
-          className="er-data-table__resize-handle"
-          role="separator"
-          aria-label={resizeLabel ?? '调整列宽'}
-          onMouseDown={onResizeStart}
-        >
-          <span className="er-data-table__resize-handle-line" />
-        </div>
-      ) : null}
-    </th>
-  );
-});
+const ResizableHeaderCell = React.forwardRef<HTMLTableCellElement, HeaderCellProps>(
+  function ResizableHeaderCell(
+    { children, className, isResizable, onResizeStart, resizeLabel, ...restProps },
+    ref,
+  ) {
+    return (
+      <th
+        ref={ref}
+        className={[className, isResizable ? 'er-data-table__header-cell--resizable' : '']
+          .filter(Boolean)
+          .join(' ')}
+        {...restProps}
+      >
+        {children}
+        {isResizable ? (
+          <div
+            className="er-data-table__resize-handle"
+            role="separator"
+            aria-label={resizeLabel ?? '调整列宽'}
+            onMouseDown={onResizeStart}
+          >
+            <span className="er-data-table__resize-handle-line" />
+          </div>
+        ) : null}
+      </th>
+    );
+  },
+);
 
 function resolveColumnKey<RecordType extends object>(
   column: ErTableColumn<RecordType>,
@@ -66,12 +69,18 @@ function resolveColumnKey<RecordType extends object>(
   }
 
   if ('dataIndex' in column && column.dataIndex !== undefined && column.dataIndex !== null) {
-    return Array.isArray(column.dataIndex)
-      ? column.dataIndex.join('.')
-      : String(column.dataIndex);
+    return Array.isArray(column.dataIndex) ? column.dataIndex.join('.') : String(column.dataIndex);
   }
 
   return parentKey ? `${parentKey}.${index}` : `col-${index}`;
+}
+
+function columnTitleText(title: unknown): string {
+  if (typeof title === 'string' || typeof title === 'number') return String(title);
+  if (Array.isArray(title)) return title.map(columnTitleText).filter(Boolean).join(' ');
+  if (React.isValidElement<{ children?: React.ReactNode }>(title))
+    return columnTitleText(title.props.children);
+  return '';
 }
 
 function collectColumnWidths<RecordType extends object>(
@@ -86,7 +95,11 @@ function collectColumnWidths<RecordType extends object>(
 
     const columnKey = resolveColumnKey(column, index, parentKey);
     if ('children' in column && Array.isArray(column.children) && column.children.length > 0) {
-      collectColumnWidths(column.children as readonly ErTableColumn<RecordType>[], columnKey, nextWidths);
+      collectColumnWidths(
+        column.children as readonly ErTableColumn<RecordType>[],
+        columnKey,
+        nextWidths,
+      );
       return;
     }
 
@@ -126,7 +139,10 @@ function mapColumnsWithResize<RecordType extends object>(
   columnWidths: ColumnWidthMap,
   minColumnWidth: number,
   parentKey: string,
-  onResizeStart: (columnKey: string, width: number) => (event: React.MouseEvent<HTMLDivElement>) => void,
+  onResizeStart: (
+    columnKey: string,
+    width: number,
+  ) => (event: React.MouseEvent<HTMLDivElement>) => void,
 ): NonNullable<TableProps<RecordType>['columns']> {
   return columns.map((column, index) => {
     if (typeof column !== 'object' || column === null) {
@@ -154,9 +170,8 @@ function mapColumnsWithResize<RecordType extends object>(
       ...(resolvedWidth !== undefined ? { width: resolvedWidth } : {}),
     };
 
-    const originalOnHeaderCell = typeof column.onHeaderCell === 'function'
-      ? column.onHeaderCell
-      : undefined;
+    const originalOnHeaderCell =
+      typeof column.onHeaderCell === 'function' ? column.onHeaderCell : undefined;
 
     return {
       ...nextColumn,
@@ -167,7 +182,7 @@ function mapColumnsWithResize<RecordType extends object>(
             ? {
                 isResizable: true,
                 onResizeStart: onResizeStart(columnKey, resolvedWidth),
-                resizeLabel: `调整列宽：${String(column.title ?? columnKey)}`,
+                resizeLabel: `调整列宽：${columnTitleText(column.title) || columnKey}`,
               }
             : {}),
         };
@@ -187,7 +202,9 @@ export function ErDataTable<RecordType extends object>({
   ...tableProps
 }: ErDataTableProps<RecordType>) {
   const resizeStateRef = useRef<ResizeState | null>(null);
-  const [columnWidths, setColumnWidths] = useState<ColumnWidthMap>(() => collectColumnWidths(columns ?? []));
+  const [columnWidths, setColumnWidths] = useState<ColumnWidthMap>(() =>
+    collectColumnWidths(columns ?? []),
+  );
 
   useEffect(() => {
     setColumnWidths((previousWidths) => syncColumnWidths(previousWidths, columns ?? []));
@@ -233,8 +250,8 @@ export function ErDataTable<RecordType extends object>({
     };
   }, [onColumnWidthsChange]);
 
-  const handleResizeStart = useMemo(() => (
-    (columnKey: string, width: number) => (event: React.MouseEvent<HTMLDivElement>) => {
+  const handleResizeStart = useMemo(
+    () => (columnKey: string, width: number) => (event: React.MouseEvent<HTMLDivElement>) => {
       event.preventDefault();
       event.stopPropagation();
       resizeStateRef.current = {
@@ -245,8 +262,9 @@ export function ErDataTable<RecordType extends object>({
       };
       document.body.style.cursor = 'col-resize';
       document.body.style.userSelect = 'none';
-    }
-  ), [minColumnWidth]);
+    },
+    [minColumnWidth],
+  );
 
   const mergedColumns = useMemo(() => {
     if (!columns || !resizableColumns) {

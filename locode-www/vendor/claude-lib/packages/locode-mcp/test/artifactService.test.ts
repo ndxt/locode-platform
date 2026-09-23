@@ -44,34 +44,6 @@ import {
 } from '../src/index.js';
 import { LocodeDatabaseService } from '../src/databaseService.js';
 
-function createApplicationMapGraphForTest(
-  nodes: Array<{ id: string; kind: 'menu' | 'page' | 'api'; title: string }>,
-) {
-  return {
-    id: 'app1_application_map',
-    applicationId: 'app1',
-    name: '测试应用 · 应用地图',
-    layoutDirection: 'horizontal' as const,
-    viewport: { x: 0, y: 0, zoom: 1 },
-    showApiNodes: false,
-    nodes: nodes.map((node, index) => ({
-      ...node,
-      position: { x: index * 280, y: 0 },
-      spec: {
-        summaryMarkdown: '',
-        implementationMarkdown: '',
-        fields: [],
-        acceptanceCriteria: [],
-      },
-      syncStatus: 'planned' as const,
-    })),
-    edges: [],
-    ignoredSourceKeys: [],
-    diagnostics: [],
-    unlinkedResources: [],
-  };
-}
-
 function applyWorkspaceOperations(manifest: any, operations: any[]) {
   for (const operation of operations) {
     if (operation.kind === 'replaceManifest') manifest = structuredClone(operation.manifest);
@@ -2300,13 +2272,6 @@ test('Locode menu list normalizes backend module tree', async () => {
 
 test('Locode menu create stages then commits module without placeholder API', async () => {
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
-  let applicationMapState = {
-    schemaVersion: 1 as const,
-    revision: 1,
-    draft: createApplicationMapGraphForTest([
-      { id: 'planned-menu', kind: 'menu', title: '新增菜单' },
-    ]),
-  };
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
     const method = init?.method ?? 'GET';
@@ -2335,21 +2300,6 @@ test('Locode menu create stages then commits module without placeholder API', as
     }
     if (parsed.pathname.endsWith('/dde/info/draft/module/new1')) {
       return jsonResponse({ code: 0, data: [] });
-    }
-    if (parsed.pathname.endsWith('/app/module/applicationMap/app1')) {
-      if (method === 'PUT') {
-        const input = body as {
-          expectedRevision: number;
-          draft: typeof applicationMapState.draft;
-        };
-        assert.equal(input.expectedRevision, applicationMapState.revision);
-        applicationMapState = {
-          ...applicationMapState,
-          revision: applicationMapState.revision + 1,
-          draft: input.draft,
-        };
-      }
-      return jsonResponse({ code: 0, data: applicationMapState });
     }
     return jsonResponse({ code: 0, data: body ?? {} });
   };
@@ -2390,119 +2340,6 @@ test('Locode menu create stages then commits module without placeholder API', as
     requests.some((request) => request.pathname.includes('/dde/')),
     false,
   );
-});
-
-test('Locode menu create binds the generated module to a planned v2 menu item', async () => {
-  let applicationMapState = {
-    schemaVersion: 2 as const,
-    revision: 3,
-    draft: {
-      id: 'app1_application_map',
-      applicationId: 'app1',
-      name: '测试应用 · 应用地图',
-      layoutDirection: 'horizontal' as const,
-      viewport: { x: 0, y: 0, zoom: 1 },
-      nodes: [
-        {
-          id: 'planned-menu-tree',
-          kind: 'menu' as const,
-          title: 'Web 菜单',
-          descriptionMarkdown: '',
-          position: { x: 0, y: 0 },
-          items: [
-            {
-              id: 'planned-menu-item',
-              title: '新增菜单',
-              descriptionMarkdown: '打开用户列表。',
-              origin: 'ai' as const,
-              syncStatus: 'planned' as const,
-            },
-          ],
-          syncStatus: 'planned' as const,
-        },
-      ],
-      edges: [],
-      implementationResources: [],
-      ignoredSourceKeys: [],
-      diagnostics: [],
-      unlinkedResources: [],
-    },
-  };
-  const fetchImpl: typeof fetch = async (url, init) => {
-    const parsed = new URL(String(url));
-    const method = init?.method ?? 'GET';
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({
-        code: 0,
-        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
-      });
-    }
-    if (parsed.pathname.endsWith('/app/module/list/app1')) {
-      return jsonResponse({
-        code: 0,
-        data: [
-          {
-            moduleId: 'root',
-            applicationId: 'app1',
-            moduleName: '根菜单',
-            preModuleId: 'app1',
-            orderInd: 1,
-          },
-        ],
-      });
-    }
-    if (parsed.pathname.endsWith('/dde/info/draft/module/new-v2')) {
-      return jsonResponse({ code: 0, data: [] });
-    }
-    if (parsed.pathname.endsWith('/app/module/applicationMap/app1')) {
-      if (method === 'PUT') {
-        const input = body as {
-          expectedRevision: number;
-          schemaVersion: number;
-          draft: typeof applicationMapState.draft;
-        };
-        assert.equal(input.expectedRevision, applicationMapState.revision);
-        assert.equal(input.schemaVersion, 2);
-        applicationMapState = {
-          schemaVersion: 2,
-          revision: applicationMapState.revision + 1,
-          draft: input.draft,
-        };
-      }
-      return jsonResponse({ code: 0, data: applicationMapState });
-    }
-    return jsonResponse({ code: 0, data: body ?? {} });
-  };
-  const service = new LocodeArtifactService({
-    applicationId: 'app1',
-    baseUrl: 'https://locode.example',
-    apiPrefix: '/apis/locode',
-    fetchImpl,
-  });
-
-  const stage = await service.stageMenuOperations([
-    {
-      action: 'create',
-      moduleId: 'new-v2',
-      moduleName: '新增菜单',
-      parentId: 'root',
-      pageCode: 'page1',
-      applicationMapMenuItemId: 'planned-menu-item',
-    },
-  ]);
-  assert.equal(stage.ok, true);
-  await service.commitMenuStage(stage.stageId!);
-
-  const menu = applicationMapState.draft.nodes[0];
-  assert.equal(menu?.kind, 'menu');
-  assert.deepEqual(menu?.kind === 'menu' ? menu.items[0]?.binding : undefined, {
-    type: 'menu',
-    refId: 'new-v2',
-    sourceKey: 'menu:new-v2',
-  });
-  assert.equal(menu?.kind === 'menu' ? menu.items[0]?.syncStatus : undefined, 'unreviewed');
-  assert.equal(applicationMapState.revision, 4);
 });
 
 test('Locode menu update commits module changes without changing APIs', async () => {
@@ -3467,14 +3304,6 @@ test('LocodeArtifactService ignores MCP heartbeat write failures', async () => {
 test('LocodeArtifactService validates, stages, and commits page/api/flow drafts', async () => {
   const workspaceBackend = workspaceFixture();
   const requests: Array<{ method: string; pathname: string; body?: unknown }> = [];
-  let applicationMapState = {
-    schemaVersion: 1 as const,
-    revision: 4,
-    draft: createApplicationMapGraphForTest([
-      { id: 'planned-page', kind: 'page', title: '用户页面' },
-      { id: 'planned-api', kind: 'api', title: '用户接口' },
-    ]),
-  };
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
     const method = init?.method ?? 'GET';
@@ -3507,21 +3336,6 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
     }
     if (parsed.pathname.includes('/publish/')) {
       return jsonResponse({ code: 0, data: { published: true } });
-    }
-    if (parsed.pathname.endsWith('/app/module/applicationMap/app1')) {
-      if (method === 'PUT') {
-        const input = body as {
-          expectedRevision: number;
-          draft: typeof applicationMapState.draft;
-        };
-        assert.equal(input.expectedRevision, applicationMapState.revision);
-        applicationMapState = {
-          ...applicationMapState,
-          revision: applicationMapState.revision + 1,
-          draft: input.draft,
-        };
-      }
-      return jsonResponse({ code: 0, data: applicationMapState });
     }
     return jsonResponse({ code: 0, data: [] });
   };
@@ -3645,133 +3459,8 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
     nodeType: 'A',
     iconPos: { x: 80, y: 120 },
   });
-  assert.equal(applicationMapState.revision, 4);
 });
 
-test('LocodeArtifactService binds a generated API to its planned v2 application-map resource', async () => {
-  const workspaceBackend = workspaceFixture();
-  let applicationMapState = {
-    schemaVersion: 2 as const,
-    revision: 9,
-    draft: {
-      id: 'app1_application_map',
-      applicationId: 'app1',
-      name: '测试应用 · 应用地图',
-      layoutDirection: 'horizontal' as const,
-      viewport: { x: 0, y: 0, zoom: 1 },
-      nodes: [
-        {
-          id: 'planned-page',
-          kind: 'surface' as const,
-          surfaceKind: 'page' as const,
-          pageType: 'form',
-          title: '用户表单',
-          descriptionMarkdown: '维护用户资料。',
-          position: { x: 0, y: 0 },
-          features: [
-            {
-              id: 'save-user',
-              title: '保存用户',
-              descriptionMarkdown: '校验表单并保存用户资料。',
-              implementationResourceIds: ['planned-api-resource'],
-              origin: 'ai' as const,
-              syncStatus: 'planned' as const,
-            },
-          ],
-          syncStatus: 'planned' as const,
-        },
-      ],
-      edges: [],
-      implementationResources: [
-        {
-          id: 'planned-api-resource',
-          kind: 'api' as const,
-          title: '保存用户接口',
-          descriptionMarkdown: '保存用户资料。',
-          origin: 'ai' as const,
-          contract: { method: 'POST', path: '/users' },
-          syncStatus: 'planned' as const,
-        },
-      ],
-      ignoredSourceKeys: [],
-      diagnostics: [],
-      unlinkedResources: [],
-    },
-  };
-  const fetchImpl: typeof fetch = async (url, init) => {
-    const parsed = new URL(String(url));
-    const method = init?.method ?? 'GET';
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    const workspaceResponse = workspaceBackend(parsed.pathname, body);
-    if (workspaceResponse) return workspaceResponse;
-    if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({
-        code: 0,
-        data: { applicationId: 'app1', appName: '测试应用', topUnit: 'UNIT1' },
-      });
-    }
-    if (parsed.pathname.endsWith('/app/module/list/app1')) {
-      return jsonResponse({
-        code: 0,
-        data: [
-          { moduleId: 'app1_files', applicationId: 'app1', moduleName: '内部文件模块（勿删）' },
-          { moduleId: 'app1_flow', applicationId: 'app1', moduleName: '内部流程模块（勿删）' },
-        ],
-      });
-    }
-    if (parsed.pathname.endsWith('/dde/info/draft')) {
-      return jsonResponse({ code: 0, data: body });
-    }
-    if (parsed.pathname.endsWith('/dde/info/publish/a0000002')) {
-      return jsonResponse({ code: 0, data: { published: true } });
-    }
-    if (parsed.pathname.endsWith('/app/module/applicationMap/app1')) {
-      if (method === 'PUT') {
-        const input = body as {
-          expectedRevision: number;
-          schemaVersion: number;
-          draft: typeof applicationMapState.draft;
-        };
-        assert.equal(input.expectedRevision, applicationMapState.revision);
-        assert.equal(input.schemaVersion, 2);
-        applicationMapState = {
-          schemaVersion: 2,
-          revision: applicationMapState.revision + 1,
-          draft: input.draft,
-        };
-      }
-      return jsonResponse({ code: 0, data: applicationMapState });
-    }
-    return jsonResponse({ code: 0, data: [] });
-  };
-  const service = new LocodeArtifactService({
-    applicationId: 'app1',
-    baseUrl: 'https://locode.example',
-    apiPrefix: '/apis/locode',
-    fetchImpl,
-  });
-
-  const stage = await service.stageArtifacts([
-    {
-      fileType: 'api',
-      content: apiDoc,
-      applicationMapNodeId: 'planned-page',
-      applicationMapResourceId: 'planned-api-resource',
-    },
-  ]);
-  assert.equal(stage.ok, true);
-  const commit = await service.commitStage(stage.stageId!);
-
-  assert.equal(commit.warnings, undefined);
-  assert.equal(applicationMapState.revision, 10);
-  assert.deepEqual(applicationMapState.draft.implementationResources[0]?.binding, {
-    type: 'file',
-    refId: 'a0000002',
-    sourceKey: 'file:a0000002',
-    fileId: 'a0000002',
-  });
-  assert.equal(applicationMapState.draft.implementationResources[0]?.syncStatus, 'unreviewed');
-});
 
 test('LocodeArtifactService submits unindexed flow drafts through workspace upsert', async () => {
   const workspaceBackend = workspaceFixture();
@@ -3863,7 +3552,9 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
         data: {
           pageId: 'react-page-1',
           pageName: '报销单',
+          dataStructure: { params: { recordId: 'default-record' } },
           pageDefinition: {
+            paramsSchema: { recordId: { kind: 'string', required: true } },
             body: { id: 'root', component: 'Container', children: [] },
             config: { type: 'react-page', version: 1, source: reactPageSource, modules: projectModules },
           },
@@ -3900,6 +3591,10 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
       source: reactPageSource,
       modules: projectModules,
       codePageUseCase: 'explicit-user-confirmed',
+      content: {
+        params: { recordId: 'default-record' },
+        paramsSchema: { recordId: { kind: 'string', required: true } },
+      },
     },
   ]);
   assert.equal(stage.ok, true);
@@ -3923,6 +3618,8 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
   assert.equal(config?.type, 'react-page');
   assert.equal(config?.source, reactPageSource);
   assert.deepEqual(config?.modules, projectModules);
+  assert.deepEqual(pageDefinition?.paramsSchema, { recordId: { kind: 'string', required: true } });
+  assert.deepEqual((pageWrite.body as any).dataStructure.params, { recordId: 'default-record' });
 
   const fileTree = { nodes: operations.map((op: any) => op.node) };
   assert.equal(
@@ -3946,6 +3643,39 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
   const read = await service.readFile({ fileId: 'react-page-1', fileType: 'react-page' });
   assert.equal(read.source, reactPageSource);
   assert.deepEqual(read.modules, projectModules);
+  assert.deepEqual(read.content?.params, { recordId: 'default-record' });
+  const update = await service.stageArtifacts([
+    {
+      fileType: 'react-page',
+      fileId: 'react-page-1',
+      name: '报销单',
+      source: `${reactPageSource}\n`,
+      codePageUseCase: 'explicit-user-confirmed',
+    },
+  ]);
+  assert.equal(update.ok, true);
+  await service.commitStage(update.stageId!);
+  const lastWrite = requests.filter((request) => request.pathname.endsWith('/commit')).at(-1)!
+    .body as any;
+  const updatedDraft = lastWrite.operations.find((op: any) => op.fileType === 'react-page').draft;
+  assert.deepEqual(updatedDraft.dataStructure.params, read.content?.params);
+  assert.deepEqual(updatedDraft.pageDefinition.paramsSchema, read.content?.paramsSchema);
+  assert.deepEqual(updatedDraft.pageDefinition.config.modules, projectModules);
+  const unchanged = await service.diffArtifacts({
+    artifacts: [{ fileType: 'react-page', fileId: 'react-page-1', source: reactPageSource }],
+  });
+  assert.equal(unchanged[0]?.changed, false);
+  const metadataDiff = await service.diffArtifacts({
+    artifacts: [
+      {
+        fileType: 'react-page',
+        fileId: 'react-page-1',
+        source: reactPageSource,
+        content: { params: { recordId: 'changed' } },
+      },
+    ],
+  });
+  assert.equal(metadataDiff[0]?.changed, true);
   const diff = await service.diffArtifacts({
     artifacts: [
       {

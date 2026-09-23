@@ -1,0 +1,44 @@
+{
+  "name": "@shenbi/im",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/core/api.ts",
+    "./connection": "./src/core/connection-provider.tsx",
+    "./message-utils": "./src/core/message-utils.ts",
+    "./stomp-client": "./src/core/stomp-client.ts",
+    "./panel": "./src/pc/Panel.tsx",
+    "./upload": "./src/pc/Upload.tsx",
+    "./config": "./src/config.ts",
+    "./style.css": "./src/style.css"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@chatui/core": "^3.8.0",
+    "@stomp/stompjs": "^7.3.0",
+    "antd": "^6.3.0",
+    "lucide-react": "^0.575.0",
+    "sockjs-client": "^1.6.1"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/sockjs-client": "^1.5.4",
+    "typescript": "^5.7.3",
+    "vitest": "^4.1.0",
+    "jsdom": "^26.0.0",
+    "@testing-library/react": "^16.3.2"
+  },
+  "private": true
+}

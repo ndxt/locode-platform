@@ -8,11 +8,17 @@ A page document is a JSON object. Common fields:
 
 - `id`: stable 12-character lowercase hex page id used by `Model.props.fileId`; for new files it must also be the real workspace/backend `fileId`.
 - `name`: user-facing page name.
+- `description`: concise business purpose and when to use this page; plain descriptive data.
+- `aliases`: optional string array of business synonyms supported by the requirements.
 - `viewport`: editor simulation viewport. Omit only for legacy compatibility; new standard pages must set it. List/table management pages use `{ "mode": "fixed", "width": 1200, "height": 800 }`. Form/detail content pages use `{ "mode": "content", "widthMode": "fill" }`; content mode height is always treated as `auto`.
 - `state`: page-local state fields with `type` and `default`.
 - `params`: runtime default values passed from parent pages, usually through `Model.props.params`.
 - `paramsSchema`: parameter type descriptions; for metadata-backed form/detail pages, use the real
   primary key param such as `params.userCode` instead of forcing every page to `params.id`.
+  Use `ContextValueSchema` (`kind`, `description`, `required`, `enum`, `properties`, `items`), not
+  JSON Schema `type`. Match actual page reads and API bindings. A detail page requires its key;
+  a combined create/edit page permits an absent key to create. No real records, tokens or invented
+  object IDs in defaults. Defaults do not substitute for the parameter contract.
 - `methods`: named action chains for query, submit, open dialog, and row actions.
 - `watchers`: reactive handlers, often used by detail pages to reload on their primary key param
   such as `params.userCode`. When present, it must be an array. Each watcher needs `watch` as a
@@ -23,6 +29,12 @@ A page document is a JSON object. Common fields:
 - `dialogs`: Modal/Drawer definitions for nested page composition. When present, this must be an array of SchemaNodes such as `[{ "id": "form-dialog", "component": "Modal", ... }]`, not an object dictionary.
 
 Component nodes use `component` for the registered component name. Do not use `_component`.
+
+The existing draft adapter stores `params` in `dataStructure` and preserves `paramsSchema`,
+`description` and `aliases` in `pageDefinition`; runtime merges page and structure. Do not move or
+duplicate these fields into a new page extProps. Published page entry is independent of menu
+visibility; every business API still enforces its own permissions. Opening a generated page should
+load data, not silently initiate an approval/save. Large business views remain normal pages.
 Every component node must include a stable page-local `id`, and every component `id` must be
 unique within the whole page document. This includes nodes nested under `Table.columns[].render`,
 `Table.columns[].editRender`, `dialogs`, `slots`, and prop-node content. Duplicate or missing ids
@@ -94,6 +106,8 @@ Use node-level `if` for conditional rendering or `show` to hide a mounted node. 
 ## Expressions
 
 - Template expressions use `{{ ... }}`.
+- The whole string must be an expression. Write `{{ "编号：" + params.recordId }}`;
+  `编号：{{ params.recordId }}` is literal text and will not substitute the parameter.
 - Read page state with `state.<key>`.
 - Read incoming params with `params.<key>`.
 - Read method params with `params.<name>`.

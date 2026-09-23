@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
+import com.centit.support.algorithm.BooleanBaseOpt;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
@@ -53,6 +54,7 @@ public final class McpToolBuilder {
         JSONObject agent = extProps == null ? null : extProps.getJSONObject("x-agent");
         JSONObject execution = agent == null ? null : agent.getJSONObject("execution");
         String effect = execution == null ? null : execution.getString("effect");
+        meta.put("asyncRun", BooleanBaseOpt.castObjectToBoolean(apiRow.get("asyncRun"), false));
         meta.put("execution", JSONObject.of("effect",
             "read".equals(effect) || "write".equals(effect) ? effect : "unknown"));
         return meta;
@@ -304,6 +306,7 @@ public final class McpToolBuilder {
         meta.put("moduleId", apiRow.getString("moduleId"));
         meta.put("moduleName", apiRow.getString("moduleName"));
         meta.put("taskType", apiRow.getString("taskType"));
+        meta.put("asyncRun", BooleanBaseOpt.castObjectToBoolean(apiRow.get("asyncRun"), false));
         meta.put("httpMethod", ApiDocAssembler.mapTaskTypeToHttp(apiRow.getString("taskType")));
         meta.put("gatewayUrl", ApiDocAssembler.buildGatewayUrl(apiRow.getString("routeUrl")));
         meta.put("runUrl", "/dde/run/" + apiRow.getString("optApiId"));

@@ -230,7 +230,7 @@ pnpm test             # 运行测试
 
 AI 能力分三条线（详见 [architecture.md](./architecture.md) §7 与 [05-Agent工具治理统一方案](./05-Agent工具治理统一方案.md)）:
 1. **独立 MCP Server (locode-mcp)**: 外部 CLI (Codex/Claude Code/OpenCode) 通过 stdio 连接，
-   61 个平台工具（2026-09-16 清点，含工件暂存提交、库表、本体、application-map、测试、字典等）
+   61 个平台工具（2026-09-22 清点，含工件暂存提交、库表、本体、测试、字典等；原 application-map 9 工具已随功能移除，清单见 [02-components.md](../../mcp/Description/02-components.md)）
 2. **应用内 Agent Runtime (locode-bridge + core)**: 浏览器内 LLM，本地 RuntimeTool
 3. **DDE 工具描述** (`/dde/meta/mcp-tools`): 把已发布 DDE API 动态生成为业务工具描述
 

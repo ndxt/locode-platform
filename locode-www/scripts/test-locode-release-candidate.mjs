@@ -130,6 +130,11 @@ test('installed release candidates preserve the Workspace V2 contract over real 
   const listed = await rpc.request('tools/list', {});
   const names = new Set(listed.tools.map((tool) => tool.name));
   for (const name of Object.values(tools)) assert.ok(names.has(name), `Missing tool ${name}`);
+  assert.equal(
+    [...names].some((name) => name.includes('application_map')),
+    false,
+    'Removed application-map tools must not be advertised',
+  );
   for (const name of [
     'mcp__locode_db__update_metadata_columns',
     'mcp__locode_dictionary__create',
@@ -145,13 +150,17 @@ test('installed release candidates preserve the Workspace V2 contract over real 
   );
   const skillList = await callTool(rpc, tools.skillList, {});
   assert.equal(skillList.bundleVersion, expectedSkills.version);
-  assert.equal(skillList.skills.length, 11);
+  assert.equal(skillList.skills.length, 10);
+  assert.equal(
+    skillList.skills.some((skill) => skill.name === 'locode-application-map'),
+    false,
+  );
   for (const skill of skillList.skills) await callTool(rpc, tools.skillRead, { name: skill.name });
-  for (const name of ['locode-application-map', 'locode-ontology']) {
+  for (const name of ['locode', 'locode-ontology']) {
     assert.ok(skillList.skills.some((skill) => skill.name === name));
   }
   const resources = await rpc.request('resources/list', {});
-  for (const name of ['locode-application-map', 'locode-ontology']) {
+  for (const name of ['locode', 'locode-ontology']) {
     const resource = resources.resources.find((entry) => entry.uri.includes(name));
     assert.ok(resource, `Missing skill resource ${name}`);
     const read = await rpc.request('resources/read', { uri: resource.uri });
@@ -371,14 +380,11 @@ function createBackend() {
     requests.push({ method, path, body, headers: request.headers });
     response.setHeader('Content-Type', 'application/json');
     const send = (data) => response.end(JSON.stringify({ code: 0, data }));
-    if (path === '/sys/user/listTenant') return send([{ topUnit, tenantName: 'Candidate tenant' }]);
+    if (path === '/sys/auth/userTenants')
+      return send([{ topUnit, tenantName: 'Candidate tenant' }]);
     if (path === '/app/info') return send({ list: [application], pageDesc: { totalRows: 1 } });
     if (path === `/app/info/${applicationId}`) return send(application);
     if (path === `/app/module/list/${applicationId}`) return send([...modules.values()]);
-    if (path === `/app/module/applicationMap/${applicationId}`) {
-      response.statusCode = 404;
-      return response.end(JSON.stringify({ code: 404, message: 'No application-map baseline' }));
-    }
     if (path === `/app/workspace/${applicationId}/snapshot`) {
       return send({ mode: 'v2', revision: String(revision), fileTree });
     }

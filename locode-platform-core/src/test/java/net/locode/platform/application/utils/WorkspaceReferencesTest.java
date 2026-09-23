@@ -26,7 +26,7 @@ class WorkspaceReferencesTest {
         Assertions.assertEquals("api", JSONObject.parseObject(source.getString("pageDefinition")).getJSONArray("body").getJSONObject(0).getString("optApiId"));
     }
     @Test
-    void rewritesApplicationMapBindingsAndPreservesLocalActionIdentity() {
+    void rewritesBindingsAndPreservesLocalActionIdentity() {
         JSONObject result = (JSONObject) WorkspaceReferences.rewrite(JSONObject.of("bindings", JSONArray.of(
             JSONObject.of("type", "file", "refId", "file"),
             JSONObject.of("type", "menu", "refId", "module")),

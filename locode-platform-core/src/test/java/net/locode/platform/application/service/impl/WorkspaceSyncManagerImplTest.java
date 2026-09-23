@@ -284,6 +284,24 @@ class WorkspaceSyncManagerImplTest {
     }
 
     @Test
+    void orphanedParentIsRepairedToRootInsteadOfBlockingCommit() {
+        WorkspaceSyncCommitCommand command = command("requirement");
+        JSONObject orphan = JSON.parseObject("{\"id\":\"orphan-doc\",\"type\":\"file\",\"fileType\":\"md\","
+            + "\"docType\":\"requirement\",\"name\":\"孤儿文档\",\"createdAt\":1,\"updatedAt\":1,"
+            + "\"remoteId\":\"ffffffffffffffffffffffffffffffff\",\"parentId\":\"ghost-folder\"}");
+        workspace.setDocContent(JSONObject.of("workspaceSync", JSONObject.of("mode", "v2", "revision", "0"),
+            "fileTree", JSONObject.of("nodes", List.of(orphan))).toJSONString());
+        JSONObject result = manager.commit("app", command, user);
+        Assertions.assertEquals("committed", result.getString("status"));
+        ArgumentCaptor<String> content = ArgumentCaptor.forClass(String.class);
+        Mockito.verify(documents).updateLockedDocument(Mockito.eq(workspace), content.capture(), Mockito.eq("author"), Mockito.any());
+        JSONObject repaired = JSON.parseObject(content.getValue()).getJSONObject("fileTree")
+            .getJSONArray("nodes").stream().map(JSONObject.class::cast)
+            .filter(node -> "orphan-doc".equals(node.getString("id"))).findFirst().orElseThrow();
+        Assertions.assertNull(repaired.getString("parentId"));
+    }
+
+    @Test
     void newEmptyWorkspaceAcceptsV2WithoutAnInternalModuleBootstrap() {
         workspace.setDocContent("{}");
         JSONObject result = manager.commit("app", command("requirement"), user);

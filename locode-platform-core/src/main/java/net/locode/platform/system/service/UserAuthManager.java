@@ -1,5 +1,6 @@
 package net.locode.platform.system.service;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.common.TreeNode;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ModuleInfo;
@@ -22,6 +23,14 @@ public interface UserAuthManager {
     boolean checkUserId(String userId);
 
     Set<String> listUserOptPowers(String userCode, String applicationId);
+
+    /**
+     * 查询用户在指定租户下、通过 ROLE_TYPE='S' 的应用角色归属的应用列表
+     * @param topUnit 租户代码
+     * @param userCode 用户代码
+     * @return 应用列表 JSONArray
+     */
+    JSONArray listUserApplications(String topUnit, String userCode);
 
     List<TreeNode<ModuleInfo>> listUserOptModules(String userCode, String applicationId);
 

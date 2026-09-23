@@ -13,6 +13,15 @@ import static org.junit.jupiter.api.Assertions.*;
 class ExpressionFunctionTest {
 
     @Test
+    void nonBlankGuardPreservesRegexEscapesThroughExpressionParsing() {
+        String pattern = "'[\\\\s\\\\S]*\\\\S[\\\\s\\\\S]*'";
+        assertEquals(true, expression("regexmatch(" + pattern + ", 'P2WRITEc7e39445eece')"));
+        assertEquals(true, expression("regexmatch(" + pattern + ", '设备维护领用')"));
+        assertEquals(false, expression("regexmatch(" + pattern + ", '   ')"));
+        assertEquals(false, expression("regexmatch(" + pattern + ", '')"));
+    }
+
+    @Test
     void valueAndConditionFunctionsEvaluateCorrectly() {
         assertEquals("B", expression("getat(1, \"A\", \"B\", \"C\")"));
         assertEquals("Alice", expression("attr(user, \"name\")"));

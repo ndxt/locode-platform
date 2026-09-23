@@ -7,6 +7,8 @@ import { RuntimePageView } from '../RuntimePageView';
 import { AgentBubble } from './AgentBubble';
 import { AgentRuntimeContext } from './agent-runtime-context';
 import { CapabilityStore } from './capability-store';
+import { changeLanguage } from '@shenbi/i18n';
+import { getConversationDraft } from './conversation-draft';
 
 class ResizeObserverStub {
   observe() {}
@@ -16,14 +18,359 @@ class ResizeObserverStub {
 
 globalThis.ResizeObserver ??= ResizeObserverStub as typeof ResizeObserver;
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
+  await changeLanguage('zh-CN');
 });
 
 describe('AgentBubble runtime component', () => {
+  it('loads older metadata only on demand and keeps current messages and input', async () => {
+    let olderReads = 0;
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.includes('/sessions?')) {
+        if (url.includes('cursor=older')) { olderReads++; return jsonResponse({ sessions: [{ sessionId: 'older', title: '较早事项' }] }); }
+        return jsonResponse({ sessions: [{ sessionId: 'recent', title: '最近事项' }], nextCursor: 'older' });
+      }
+      expect(url).toContain('/sessions/recent');
+      return jsonResponse({ session: { sessionId: 'recent', title: '最近事项', capabilityMode: 'dynamic' }, busy: false,
+        messages: [{ id: 'm', role: 'assistant', content: '保留当前回复', createdAt: '' }] });
+    });
+    const scope = new CapabilityStore({ userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'pages' }, fetcher);
+    render(<AgentRuntimeContext.Provider value={{ fetcher, applicationId: 'app', capabilityStore: scope }}>
+      <AgentBubble agentProfileId="default" displayMode="inline" width={900} conversationListCollapsible={false} allowUpload={false} />
+    </AgentRuntimeContext.Provider>);
+    await screen.findByText('保留当前回复');
+    expect(olderReads).toBe(0);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '未发送的问题' } });
+    fireEvent.click(screen.getByRole('button', { name: '加载更多会话' }));
+    await screen.findByText('较早事项');
+    expect(olderReads).toBe(1);
+    expect(screen.getByRole('textbox')).toHaveValue('未发送的问题');
+    expect(screen.getByText('保留当前回复')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '加载更多会话' })).not.toBeInTheDocument();
+    expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/sessions/older'))).toBe(false);
+  });
+
+  it('keeps a failed initial restore attached to its saved item and retries without creating or submitting', async () => {
+    let fail = true;
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input);
+      if (url.includes('/sessions?'))
+        return jsonResponse({
+          sessions: [
+            { sessionId: 'newer', title: '另一事项' },
+            { sessionId: 'saved', title: '原事项' },
+          ],
+        });
+      expect(url).toContain('/sessions/saved');
+      if (fail)
+        return Response.json({ error: 'Identity verification unavailable' }, { status: 503 });
+      return jsonResponse({
+        session: { sessionId: 'saved', capabilityMode: 'dynamic' },
+        busy: false,
+        messages: [{ id: 'old', role: 'assistant', content: '原事项内容', createdAt: '' }],
+      });
+    });
+    const scope = new CapabilityStore(
+      { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'retry-initial' },
+      fetcher,
+    );
+    const draft = getConversationDraft(
+      scope,
+      JSON.stringify(['default', undefined, undefined, undefined]),
+    )!;
+    draft.sessionId = 'saved';
+    draft.input = '原事项未发送内容';
+    const view = render(
+      <AgentRuntimeContext.Provider
+        value={{ fetcher, applicationId: 'app', capabilityStore: scope }}
+      >
+        <AgentBubble agentProfileId="default" displayMode="inline" showConversationList={false} />
+      </AgentRuntimeContext.Provider>,
+    );
+    await screen.findByText('无法打开“原事项”');
+    expect(screen.getByRole('textbox')).toBeDisabled();
+    expect(screen.getByRole('button', { name: '上传文件' })).toBeDisabled();
+    expect(draft.sessionId).toBe('saved');
+    expect(screen.getByRole('textbox')).toHaveValue('原事项未发送内容');
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
+    await screen.findByText('原事项内容');
+    expect(screen.getByRole('textbox')).toBeEnabled();
+    expect(screen.getByRole('textbox')).toHaveValue('原事项未发送内容');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(fetcher.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(
+      true,
+    );
+    view.unmount();
+  });
+
+  it('requires an explicit new conversation after a policy mismatch and preserves the original item', async () => {
+    const fetcher = vi.fn<typeof fetch>(async (input) =>
+      String(input).includes('/sessions?')
+        ? jsonResponse({ sessions: [{ sessionId: 'old-policy', title: '历史事项' }] })
+        : Response.json(
+            { error: 'Assistant configuration changed; create a new session.' },
+            { status: 409 },
+          ),
+    );
+    const scope = new CapabilityStore(
+      { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'policy-recovery' },
+      fetcher,
+    );
+    render(
+      <AgentRuntimeContext.Provider
+        value={{ fetcher, applicationId: 'app', capabilityStore: scope }}
+      >
+        <AgentBubble
+          agentProfileId="default"
+          displayMode="inline"
+          showConversationList={false}
+          allowUpload={false}
+        />
+      </AgentRuntimeContext.Provider>,
+    );
+    await screen.findByText('助手配置已变化，请新建会话；原会话和办理记录仍保留。');
+    expect(screen.getByRole('textbox')).toBeDisabled();
+    await act(async () => {
+      await changeLanguage('en-US');
+    });
+    expect(
+      screen.getByText(
+        'Assistant settings changed. Start a new conversation; the original conversation and records are retained.',
+      ),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'New conversation' }));
+    expect(screen.getByRole('textbox')).toBeEnabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(fetcher.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(
+      true,
+    );
+  });
+
+  it('keeps independent unfinished forms and unsent questions when switching, and preserves the active form after a failed switch', async () => {
+    const forms: Record<string, any> = Object.fromEntries(
+      ['a', 'b'].map((id) => [
+        id,
+        {
+          formId: id.repeat(32),
+          revision: id.repeat(32),
+          optApiId: 'save',
+          definitionDigest: 'c'.repeat(64),
+          title: `事项 ${id} 参数`,
+          inputSchema: {
+            type: 'object',
+            properties: { purpose: { type: 'string', title: '用途' } },
+            required: ['purpose'],
+          },
+          values: {},
+          executionEnabled: false,
+          expiresAt: '2099-01-01',
+        },
+      ]),
+    );
+    let denyB = false,
+      denyList = false,
+      saves = 0;
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (denyList && url.includes('/sessions?'))
+        return Response.json({ error: 'unavailable' }, { status: 503 });
+      if (url.includes('/sessions?'))
+        return jsonResponse({
+          sessions: [
+            { sessionId: 'a', title: '事项 A', workStatus: 'needs_input' },
+            { sessionId: 'b', title: '事项 B', workStatus: 'ready' },
+          ],
+        });
+      const id = url.includes('/sessions/a') ? 'a' : 'b';
+      if (denyB && id === 'b') return Response.json({ error: 'unavailable' }, { status: 503 });
+      if (url.endsWith('/form')) {
+        if (init?.method === 'PUT') {
+          const body = JSON.parse(String(init.body));
+          expect(body.revision).toBe(forms[id].revision);
+          forms[id] = { ...forms[id], values: body.values, revision: String(++saves).repeat(32) };
+        }
+        return jsonResponse({ form: forms[id] });
+      }
+      return jsonResponse({
+        session: {
+          sessionId: id,
+          capabilityMode: 'dynamic',
+          formReference: { formId: forms[id].formId, revision: forms[id].revision },
+        },
+        busy: false,
+        messages: [{ id: `m-${id}`, role: 'assistant', content: `当前是 ${id}`, createdAt: '' }],
+      });
+    });
+    const scope = new CapabilityStore(
+      { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'work-items' },
+      fetcher,
+    );
+    render(
+      <AgentRuntimeContext.Provider
+        value={{ fetcher, applicationId: 'app', capabilityStore: scope }}
+      >
+        <AgentBubble
+          agentProfileId="default"
+          displayMode="inline"
+          allowUpload={false}
+          width={900}
+        />
+      </AgentRuntimeContext.Provider>,
+    );
+    const composer = () => screen.getByPlaceholderText('输入问题，Shift + Enter 换行');
+    await screen.findByText('事项 a 参数');
+    fireEvent.change(screen.getByLabelText('purpose', { exact: true }), {
+      target: { value: 'A 保留' },
+    });
+    fireEvent.change(composer(), { target: { value: 'A 未发送' } });
+    fireEvent.click(screen.getByText('事项 B', { exact: true }));
+    await screen.findByText('事项 b 参数');
+    expect(forms.a.values).toEqual({ purpose: 'A 保留' });
+    expect(composer()).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('purpose', { exact: true }), {
+      target: { value: 'B 保留' },
+    });
+    fireEvent.change(composer(), { target: { value: 'B 未发送' } });
+    fireEvent.click(screen.getByText('事项 A', { exact: true }));
+    await screen.findByText('事项 a 参数');
+    expect(forms.b.values).toEqual({ purpose: 'B 保留' });
+    expect(composer()).toHaveValue('A 未发送');
+    expect(await screen.findByText('A 保留')).toBeInTheDocument();
+    expect(screen.getByText('待补充参数')).toBeInTheDocument();
+    expect(screen.getByText('参数已齐 · 待提交')).toBeInTheDocument();
+    denyB = true;
+    fireEvent.click(screen.getByText('事项 B', { exact: true }));
+    await screen.findByText('无法打开“事项 B”');
+    expect(screen.getByText('事项 a 参数')).toBeInTheDocument();
+    expect(composer()).toHaveValue('A 未发送');
+    denyList = true;
+    fireEvent.click(screen.getByRole('button', { name: '刷新事项' }));
+    expect(await screen.findByText('刷新失败，当前列表可能已过时，请重试。')).toBeInTheDocument();
+    expect(screen.getByText('事项 A', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('事项 a 参数')).toBeInTheDocument();
+    denyList = false;
+    fireEvent.click(screen.getByRole('button', { name: '刷新事项' }));
+    await waitFor(() => expect(screen.queryByText('刷新失败，当前列表可能已过时，请重试。')).not.toBeInTheDocument());
+    expect(composer()).toHaveValue('A 未发送');
+    expect(
+      fetcher.mock.calls.some(
+        ([url]) => String(url).includes('/submit') || String(url).includes('/messages/stream'),
+      ),
+    ).toBe(false);
+  });
+
+  it('localizes a restored interruption marker without translating user text or losing partial output', async () => {
+    const marker = '[Response interrupted; no business completion is implied.]';
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) => {
+      if (String(url).includes('/sessions?'))
+        return jsonResponse({ sessions: [{ sessionId: 'interrupted-session' }] });
+      return jsonResponse({
+        session: { sessionId: 'interrupted-session', capabilityMode: 'dynamic' },
+        busy: false,
+        messages: [
+          { id: 'user', role: 'user', content: marker, createdAt: '' },
+          { id: 'reply', role: 'assistant', content: `已收到您的请求。\n${marker}`, createdAt: '' },
+        ],
+      });
+    });
+    const scope = new CapabilityStore(
+      { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: '1' },
+      fetcher,
+    );
+    render(
+      <AgentRuntimeContext.Provider value={{ fetcher, capabilityStore: scope, applicationId: 'app' }}>
+        <AgentBubble agentProfileId="default" displayMode="inline" allowUpload={false} />
+      </AgentRuntimeContext.Provider>,
+    );
+    await screen.findByText('回复已中断，请查看申请回执或业务记录确认办理结果。');
+    expect(screen.getByText('已收到您的请求。')).toBeInTheDocument();
+    expect(screen.getAllByText(marker)).toHaveLength(1);
+    await act(async () => { await changeLanguage('en-US'); });
+    await screen.findByText('The reply was interrupted. Check the receipt or business record to confirm the outcome.');
+    expect(screen.queryByText('回复已中断，请查看申请回执或业务记录确认办理结果。')).not.toBeInTheDocument();
+    expect(screen.getAllByText(marker)).toHaveLength(1);
+  });
+  it('drops a pending page-parameter autosave when the account changes', async () => {
+    const makeScope = (userCode: string) =>
+      new CapabilityStore(
+        { userCode, topUnit: 'tenant', applicationId: 'app', loginEpoch: userCode },
+        vi.fn(),
+      );
+    const scopeA = makeScope('A'),
+      scopeB = makeScope('B');
+    const target = {
+      source: 'page',
+      id: 'detail',
+      pageId: 'detail',
+      applicationId: 'app',
+      title: 'Project',
+      navigationId: 'n',
+      parameterRevision: 'r',
+      definitionDigest: 'a'.repeat(64),
+      params: {},
+      parameterValues: {},
+      inputSchema: {
+        type: 'object',
+        properties: { projectId: { type: 'string' } },
+        required: ['projectId'],
+        additionalProperties: false,
+      },
+    };
+    const createFetch = (user: string) =>
+      vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+        if (init?.method === 'PUT')
+          throw new Error('Old input must not be sent during identity change');
+        if (String(url).includes('/sessions?'))
+          return jsonResponse({ sessions: [{ sessionId: `session-${user}` }] });
+        return jsonResponse({
+          session: { sessionId: `session-${user}`, capabilityMode: 'dynamic' },
+          busy: false,
+          messages: [
+            {
+              id: 'm',
+              role: 'assistant',
+              content: `Account ${user}`,
+              createdAt: '',
+              navigation: [target],
+            },
+          ],
+        });
+      });
+    const fetchA = createFetch('A'),
+      fetchB = createFetch('B');
+    const view = (scope: CapabilityStore, fetcher: typeof fetch) => (
+      <AgentRuntimeContext.Provider
+        value={{ fetcher, capabilityStore: scope, applicationId: 'app' }}
+      >
+        <AgentBubble
+          agentProfileId="default"
+          displayMode="inline"
+          allowUpload={false}
+          width={800}
+        />
+      </AgentRuntimeContext.Provider>
+    );
+    const { rerender } = render(view(scopeA, fetchA));
+    fireEvent.change(await screen.findByLabelText('projectId'), {
+      target: { value: 'A-private-project' },
+    });
+    rerender(view(scopeB, fetchB));
+    await screen.findByText('Account B');
+    expect(screen.getByLabelText('projectId')).toHaveValue('');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 550));
+    });
+    expect(
+      [...fetchA.mock.calls, ...fetchB.mock.calls].filter(([, init]) => init?.method === 'PUT'),
+    ).toHaveLength(0);
+    expect(screen.queryByText('A-private-project')).not.toBeInTheDocument();
+  });
   it('lets the user distinguish equal-title entries and revalidates only the selected identity', async () => {
     const targets = ['create', 'list'].map((id, index) => ({
       source: 'menu',
@@ -135,6 +482,11 @@ describe('AgentBubble runtime component', () => {
       if (String(url).includes('/sys/auth/modules/')) return jsonResponse({ code: 0, data: [] });
       if (String(url).includes('/flow/task/userTasks'))
         return jsonResponse({ code: 0, data: { objList: [] } });
+      if (String(url).includes('/page/meta/entries'))
+        return jsonResponse({
+          code: 0,
+          data: { applicationId: 'demo-app', topUnit: 'tenant', entries: [], hasMore: false },
+        });
       return jsonResponse({
         code: 0,
         data: {
@@ -180,7 +532,7 @@ describe('AgentBubble runtime component', () => {
     fireEvent.change(input, { target: { value: '查我的申请' } });
     fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
     expect(await screen.findByText('动态查询完成')).toBeInTheDocument();
-    expect(catalogFetch).toHaveBeenCalledTimes(3);
+    expect(catalogFetch).toHaveBeenCalledTimes(4);
   });
 
   it('passes editor DOM markers to a stable wrapper without creating a session eagerly', async () => {
@@ -303,7 +655,7 @@ describe('AgentBubble runtime component', () => {
     });
   });
 
-  it('renders assistant deltas while the SSE stream is still open', async () => {
+  it.each(['message_done', 'error'])('renders partial replies and progress before %s without losing content', async (lastEvent) => {
     let streamController: ReadableStreamDefaultController<Uint8Array> | undefined;
     const encoder = new TextEncoder();
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
@@ -363,6 +715,13 @@ describe('AgentBubble runtime component', () => {
       expect(streamController).toBeDefined();
     });
 
+    // The pending status is visible even before the server sends its first event.
+    expect(screen.getByRole('status')).toHaveTextContent('正在处理请求');
+    expect(screen.getByRole('status').closest('.ant-bubble')?.querySelector('.ant-bubble-content')).not.toBeVisible();
+    streamController?.enqueue(encoder.encode('event: progress\ndata: {"phase":"working"}\n\n'));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('正在处理请求'));
+    expect(screen.getByRole('status').closest('.ant-bubble')?.querySelector('.ant-bubble-content')).not.toBeVisible();
+
     streamController?.enqueue(
       encoder.encode(['event: message_delta', 'data: {"text":"第一段"}', '', ''].join('\n')),
     );
@@ -370,6 +729,14 @@ describe('AgentBubble runtime component', () => {
     await waitFor(() => {
       expect(screen.getByText('第一段')).toBeInTheDocument();
       expect(document.querySelectorAll('time')).toHaveLength(2);
+      expect(screen.queryByText('正在处理请求，请稍候…')).not.toBeInTheDocument();
+    });
+
+    streamController?.enqueue(encoder.encode('event: progress\ndata: {"phase":"responding"}\n\n'));
+    await waitFor(() => {
+      expect(screen.getByText('第一段')).toBeInTheDocument();
+      expect(screen.getByText('第一段').closest('.ant-bubble-content')).toBeVisible();
+      expect(screen.getByRole('status')).toHaveTextContent('正在整理回复');
     });
 
     const initialTimes = Array.from(document.querySelectorAll('time'), (time) =>
@@ -382,8 +749,8 @@ describe('AgentBubble runtime component', () => {
           'event: message_delta',
           'data: {"text":"\\n\\n**第二段**"}',
           '',
-          'event: message_done',
-          'data: {"messageId":"message-1"}',
+          `event: ${lastEvent}`,
+          lastEvent === 'error' ? 'data: {"error":"Assistant turn timed out."}' : 'data: {"messageId":"message-1"}',
           '',
           '',
         ].join('\n'),
@@ -393,6 +760,9 @@ describe('AgentBubble runtime component', () => {
 
     await waitFor(() => {
       expect(screen.getByText('第二段')).toBeInTheDocument();
+      expect(screen.getByText('第一段')).toBeInTheDocument();
+      expect(screen.queryByText('正在整理回复 …')).not.toBeInTheDocument();
+      if (lastEvent === 'error') expect(screen.getByText(/回复中断：Assistant turn timed out/)).toBeInTheDocument();
       expect(
         Array.from(document.querySelectorAll('time'), (time) => time.getAttribute('datetime')),
       ).toEqual(initialTimes);

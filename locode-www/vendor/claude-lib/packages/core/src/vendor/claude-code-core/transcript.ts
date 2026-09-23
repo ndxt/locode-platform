@@ -4,8 +4,13 @@ import type { CompactSessionOptions } from '../../runtime/types.js';
 import { createMessageId } from './queryHelpers.js';
 import type { AgentTraceContext } from '../../protocol/trace.js';
 import { isRawToolInput } from '../../tools/toolInputAdmission.js';
+import { analyzeContextUsage } from '../../runtime/contextBudget.js';
 
 const COMPACT_SUMMARY_INPUT_MAX_CHARS = 80_000;
+
+export interface CompactMeasurement {
+  measureInputTokens(messages: RuntimeMessage[]): Promise<number>;
+}
 
 export function cloneRuntimeMessages(messages: RuntimeMessage[]): RuntimeMessage[] {
   return messages.map((message) => ({
@@ -42,38 +47,84 @@ export async function compactMessages(input: {
   messages: RuntimeMessage[];
   options: CompactSessionOptions;
   trace?: AgentTraceContext;
+  measurement?: CompactMeasurement;
 }): Promise<AgentStreamEvent> {
   const keepLastMessages = Math.max(2, input.options.keepLastMessages ?? 12);
   const summaryMaxChars = Math.max(1000, input.options.summaryMaxChars ?? 8000);
-  if (input.messages.length <= keepLastMessages) {
-    return {
-      type: 'compact_boundary',
-      metadata: {
-        reason: input.options.reason ?? 'manual',
-        compacted: false,
-        messageCountBefore: input.messages.length,
-        messageCountAfter: input.messages.length,
-      },
-    };
-  }
-
   const before = input.messages.length;
-  const retained = input.messages.slice(-keepLastMessages);
-  const summarized = input.messages.slice(0, -keepLastMessages);
-  while (retained.length > 0 && retained[0]?.role === 'tool' && summarized.length > 0) {
-    retained.unshift(summarized.pop() as RuntimeMessage);
-  }
   const reason = input.options.reason ?? 'manual';
+  const measure =
+    input.measurement?.measureInputTokens ??
+    (async (messages: RuntimeMessage[]) =>
+      (
+        await analyzeContextUsage({
+          adapter: input.container.adapters.model,
+          request: {
+            sessionId: input.container.sessionId,
+            model: input.container.model,
+            system: '',
+            messages,
+            tools: [],
+          },
+        })
+      ).inputTokensEstimate);
+  const inputTokensBefore = await measure(input.messages);
+  const configuredTarget =
+    input.container.context?.maxInputTokens === undefined
+      ? undefined
+      : Math.floor(input.container.context.maxInputTokens * 0.6);
+  const targetInputTokens =
+    input.options.targetInputTokens ??
+    (configuredTarget !== undefined && inputTokensBefore > configuredTarget
+      ? configuredTarget
+      : undefined);
+  const boundary = (metadata: Record<string, unknown>): AgentStreamEvent => ({
+    type: 'compact_boundary',
+    metadata: {
+      reason,
+      compacted: false,
+      outcome: 'skipped',
+      messageCountBefore: before,
+      messageCountAfter: input.messages.length,
+      inputTokensBefore,
+      inputTokensAfter: inputTokensBefore,
+      targetInputTokens,
+      ...metadata,
+    },
+  });
   const agents = input.container.agents.map((agent) => agent.name);
   const skills = input.container.skills.filter((skill) => !skill.hidden).map((skill) => skill.name);
-  const localSummary = buildLocalCompactSummary({
-    messages: summarized,
-    reason,
-    summaryMaxChars,
-    agents,
-    skills,
-  });
-  const { summary, source } = await buildCompactSummary({
+  const groups = compactMessageGroups(input.messages);
+  const selected = new Set<RuntimeMessage>();
+  let summarized: RuntimeMessage[] = [];
+  let retained = [...input.messages];
+  let localSummary = '';
+  for (const group of groups) {
+    if (group.protected) continue;
+    // The message count preference is only a manual default. Budget recovery
+    // may summarize recent, completed groups even in a very short conversation.
+    if (targetInputTokens === undefined && group.end > before - keepLastMessages) break;
+    for (const message of group.messages) selected.add(message);
+    summarized = input.messages.filter((message) => selected.has(message));
+    retained = input.messages.filter((message) => !selected.has(message));
+    localSummary = buildLocalCompactSummary({
+      messages: summarized,
+      reason,
+      summaryMaxChars,
+      agents,
+      skills,
+    });
+    if (targetInputTokens !== undefined) {
+      const candidateTokens = await measure([
+        compactSummaryMessage(localSummary, reason, summarized.length, 'local'),
+        ...retained,
+      ]);
+      if (candidateTokens <= targetInputTokens) break;
+    }
+  }
+  if (summarized.length === 0) return boundary({ statusReason: 'no_eligible_history' });
+
+  let { summary, source, fallbackReason } = await buildCompactSummary({
     container: input.container,
     messages: summarized,
     reason,
@@ -84,29 +135,96 @@ export async function compactMessages(input: {
     skills,
     trace: input.trace,
   });
-  const summaryMessage: RuntimeMessage = {
+  let summaryMessage = compactSummaryMessage(summary, reason, summarized.length, source);
+  let inputTokensAfter = await measure([summaryMessage, ...retained]);
+  if (
+    source === 'model' &&
+    (inputTokensAfter >= inputTokensBefore ||
+      (targetInputTokens !== undefined && inputTokensAfter > targetInputTokens))
+  ) {
+    const localMessage = compactSummaryMessage(localSummary, reason, summarized.length, 'local');
+    const localTokens = await measure([localMessage, ...retained]);
+    if (localTokens < inputTokensAfter && localTokens < inputTokensBefore) {
+      summaryMessage = localMessage;
+      inputTokensAfter = localTokens;
+      source = 'local';
+      fallbackReason = 'summary_over_budget';
+    }
+  }
+  if (inputTokensAfter >= inputTokensBefore) {
+    return boundary({
+      outcome: fallbackReason ? 'failed' : 'skipped',
+      statusReason: fallbackReason ?? 'no_token_reduction',
+      summarySource: source,
+      summaryFallbackReason: fallbackReason,
+    });
+  }
+  input.messages.splice(0, input.messages.length, summaryMessage, ...retained);
+  return boundary({
+    compacted: true,
+    outcome: 'compacted',
+    inputTokensAfter,
+    summarizedMessages: summarized.length,
+    retainedMessages: retained.length,
+    summarySource: source,
+    summaryFallbackReason: fallbackReason,
+    ...(targetInputTokens !== undefined && inputTokensAfter > targetInputTokens
+      ? { statusReason: 'target_not_reached' }
+      : {}),
+  });
+}
+
+function compactSummaryMessage(
+  summary: string,
+  reason: 'auto' | 'manual',
+  count: number,
+  source: 'model' | 'local',
+): RuntimeMessage {
+  return {
     id: createMessageId('compact'),
     role: 'user',
     content: summary,
     metadata: {
       runtime: 'compact_summary',
       reason,
-      summarizedMessages: summarized.length,
+      summarizedMessages: count,
       summarySource: source,
     },
   };
-  input.messages.splice(0, input.messages.length, summaryMessage, ...retained);
-  return {
-    type: 'compact_boundary',
-    metadata: {
-      reason,
-      compacted: true,
-      messageCountBefore: before,
-      messageCountAfter: input.messages.length,
-      summarizedMessages: summarized.length,
-      retainedMessages: retained.length,
-    },
-  };
+}
+
+function compactMessageGroups(
+  messages: RuntimeMessage[],
+): Array<{ messages: RuntimeMessage[]; end: number; protected: boolean }> {
+  let currentUser = -1;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index]?.role === 'user' && !messages[index]?.metadata?.runtime) {
+      currentUser = index;
+      break;
+    }
+  }
+  const groups: Array<{ messages: RuntimeMessage[]; end: number; protected: boolean }> = [];
+  for (let start = 0; start < messages.length; ) {
+    const first = messages[start]!;
+    let end = start + 1;
+    let incomplete = first.role === 'tool';
+    if (first.role === 'assistant' && first.toolCalls?.length) {
+      const pending = new Set(first.toolCalls.map((call) => call.id));
+      while (end < messages.length && pending.size > 0) {
+        const next = messages[end++]!;
+        if (next.role === 'tool' && next.toolCallId) pending.delete(next.toolCallId);
+        for (const call of next.toolCalls ?? []) pending.add(call.id);
+      }
+      incomplete = pending.size > 0;
+    }
+    groups.push({
+      messages: messages.slice(start, end),
+      end,
+      protected: incomplete || (currentUser >= start && currentUser < end),
+    });
+    start = end;
+  }
+  return groups;
 }
 
 async function buildCompactSummary(input: {
@@ -119,16 +237,19 @@ async function buildCompactSummary(input: {
   agents: string[];
   skills: string[];
   trace?: AgentTraceContext;
-}): Promise<{ summary: string; source: 'model' | 'local' }> {
+}): Promise<{ summary: string; source: 'model' | 'local'; fallbackReason?: string }> {
+  let fallbackReason: string | undefined;
   if (input.mode !== 'local') {
     try {
       const modelSummary = await buildModelCompactSummary(input);
       if (modelSummary) return { summary: modelSummary, source: 'model' };
+      fallbackReason = 'empty_summary';
     } catch {
       // Compaction is a recovery path; fall back to deterministic local summary.
+      fallbackReason = 'summary_failed';
     }
   }
-  return { summary: input.localSummary, source: 'local' };
+  return { summary: input.localSummary, source: 'local', fallbackReason };
 }
 
 async function buildModelCompactSummary(input: {
@@ -141,6 +262,7 @@ async function buildModelCompactSummary(input: {
   trace?: AgentTraceContext;
 }): Promise<string | undefined> {
   let text = '';
+  let stopped = false;
   for await (const event of input.container.adapters.model.stream({
     model: input.container.model,
     system: [
@@ -181,8 +303,10 @@ async function buildModelCompactSummary(input: {
       : undefined,
   })) {
     if (event.type === 'text_delta') text += event.text;
+    if (event.type === 'message_stop') stopped = true;
     if (event.type === 'error') throw event.error;
   }
+  if (!stopped) throw new Error('Compaction summary stream did not finish.');
   const trimmed = text.trim();
   if (!trimmed) return undefined;
   return truncateSummary(

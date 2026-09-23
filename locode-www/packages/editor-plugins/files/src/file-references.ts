@@ -74,7 +74,6 @@ function text(value: unknown): string | undefined {
 /**
  * 解析静态引用值：字面量字符串（含 `{ value }` 常量包装）返回原文，
  * 动态表达式（`{{...}}` / JSExpression / JSFunction）返回 undefined。
- * 判定口径与 application-map scanner 的 staticReference 保持一致。
  */
 function staticReferenceText(value: unknown): string | undefined {
   if (typeof value === 'string') {

@@ -24,40 +24,36 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import java.util.List;
 
 class RecycledApiExecutionTest {
-    @org.junit.jupiter.api.Test
-    void assistantExecutionUsesTheCheckedSnapshotEvenIfPublicationChangesAfterValidation() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void publishedExecutionUsesTheCachedDefinitionAndExistingAuthorization(boolean allowed) {
         OptApiInfo published = new OptApiInfo();
         published.setOptApiId("api"); published.setApplicationId("app");
         published.setTaskType(ConstantValue.TASK_TYPE_GET);
-        published.setExtProps(com.alibaba.fastjson2.JSONObject.parseObject(
-            "{\"x-agent\":{\"execution\":{\"effect\":\"read\"}}}"));
-        published.setDataOptDescJson(com.alibaba.fastjson2.JSONObject.of("version", "checked"));
+        published.setDataOptDescJson(com.alibaba.fastjson2.JSONObject.of("version", "current"));
         DoApiController controller = new DoApiController() {
             @Override protected void judgePower(String unit, IOptApiInfo api, UserInfo user, HttpServletRequest request) {
                 Assertions.assertSame(published, api);
+                if (!allowed) throw new ObjectException(403, "forbidden");
             }
             @Override protected DataOptContext makeDataOptContext(UserInfo user, IOptApiInfo api, String runType,
                     String taskType, List<String> params, HttpServletRequest request) {
-                Assertions.assertNotSame(published, api);
-                published.getDataOptDescJson().put("version", "republished");
+                Assertions.assertSame(published, api);
                 return new DataOptContext(Locale.ROOT);
             }
         };
         controller.optApiInfoCache = Mockito.mock(OptApiInfoCache.class);
         controller.runOptApi = Mockito.mock(RunOptApi.class);
         Mockito.when(controller.optApiInfoCache.get("api")).thenReturn(published);
-        Mockito.when(controller.runOptApi.callOptApi(Mockito.any(), Mockito.any())).thenAnswer(invocation -> {
-            OptApiInfo executed = invocation.getArgument(0);
-            Assertions.assertEquals("checked", executed.getDataOptDescJson().getString("version"));
-            throw new IllegalStateException("execution reached");
-        });
+        Mockito.when(controller.runOptApi.callOptApi(Mockito.same(published), Mockito.any()))
+            .thenThrow(new IllegalStateException("execution reached"));
         MockHttpServletRequest request = new MockHttpServletRequest();
-        request.addHeader(net.locode.platform.dde.utils.AssistantExecutionGuard.DEFINITION_HEADER,
-            net.locode.platform.dde.utils.ApiDefinitionDigest.compute(
-                (com.alibaba.fastjson2.JSONObject) com.alibaba.fastjson2.JSON.toJSON(published)));
-        Assertions.assertThrows(IllegalStateException.class, () -> controller.returnObject("api",
+        // An older client's execution marker has no special meaning on the ordinary DDE path.
+        request.addHeader("X-Locode-Assistant-Definition", "obsolete-client-version");
+        Class<? extends RuntimeException> expected = allowed ? IllegalStateException.class : ObjectException.class;
+        Assertions.assertThrows(expected, () -> controller.returnObject("api",
             ConstantValue.RUN_TYPE_NORMAL, ConstantValue.TASK_TYPE_GET, List.of(), request, new MockHttpServletResponse()));
-        Mockito.verify(controller.runOptApi).callOptApi(Mockito.any(), Mockito.any());
+        Mockito.verify(controller.runOptApi, Mockito.times(allowed ? 1 : 0)).callOptApi(Mockito.same(published), Mockito.any());
     }
 
     @ParameterizedTest

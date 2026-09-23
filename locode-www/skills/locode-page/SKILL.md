@@ -25,6 +25,10 @@ document ids in model text.
 ## Progressive Workflow
 
 1. Read `references/page-schema.md` for top-level structure.
+   Generate business `description`, requirement-backed `aliases` where useful, and the actual
+   external `paramsSchema` as part of the page, so it can be opened from menus or an assistant.
+   Detail record keys are required; create/edit shared pages keep them optional for creation.
+   Do not invent a second extProps schema or infer entry permission from menu visibility.
 2. Read `references/page-patterns.md` for page role selection.
 3. Read `references/recipes/index.md`, then only the matching recipe files.
 4. Read `references/components/index.md`, then only contracts for components actually used.
@@ -77,6 +81,11 @@ retry limit. This does not require delegation for ordinary edits that did not re
   `calendar-cell-template.md`.
 - Runtime expressions or callback values: add `runtime-context.md`.
 - Params/state/method typing: add `context-schema.md`.
+- Page business assistant, AI chat, or `AgentBubble`: read
+  `references/components/other/agent-bubble.md` and `references/recipes/agent-bubble.md`.
+  New ordinary assistants explicitly use `agentProfileId: "default"`, the built-in runtime
+  profile. Do not block on searching for an Agent Profile file or asking the user for its ID.
+  Preserve an existing component's profile ID when editing.
 
 ## Hard Rules
 

@@ -34,6 +34,16 @@ afterEach(() => {
 });
 
 describe('ReactPageRuntimeView', () => {
+  it('injects typed page parameters and updates them when navigation changes', async () => {
+    const source = `export default function Page({ React, locode }) {
+      return <main>{JSON.stringify(locode.params)}</main>;
+    }`;
+    const params = { recordId: 'record-1', enabled: false, count: 0, filter: { ids: [1, 2] } };
+    const view = render(<ReactPageRuntimeView source={source} params={params} />);
+    expect(await screen.findByText(JSON.stringify(params))).toBeTruthy();
+    view.rerender(<ReactPageRuntimeView source={source} params={{ recordId: 'record-2' }} />);
+    expect(await screen.findByText('{"recordId":"record-2"}')).toBeTruthy();
+  });
   it('renders the default TSX template as a React component', async () => {
     render(
       <ReactPageRuntimeView

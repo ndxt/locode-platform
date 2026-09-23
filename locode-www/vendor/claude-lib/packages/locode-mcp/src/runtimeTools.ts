@@ -8,7 +8,6 @@ import {
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
-  LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME,
   LOCODE_INTERNAL_TOOLS,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
@@ -80,7 +79,6 @@ export function createLocodeArtifactRuntimeTools(
           definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
           definition.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME ||
           definition.name === LOCODE_MENU_COMMIT_TOOL_NAME ||
-          definition.name === LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME ||
           definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME ||
           definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME ||
           definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
@@ -102,9 +100,7 @@ export function createLocodeArtifactRuntimeTools(
                   ? '提交已暂存的文件复制、移动、改名或目录变更？'
                   : definition.name === LOCODE_MENU_COMMIT_TOOL_NAME
                     ? '提交已暂存的菜单变更？'
-                    : definition.name === LOCODE_APPLICATION_MAP_COMMIT_TOOL_NAME
-                      ? '提交已暂存的应用网站地图草稿？此操作不会确认基线。'
-                      : definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME
+                    : definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME
                         ? '执行 Locode Gateway API 进行运行时验证？'
                         : definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME
                           ? '执行已保存的 Locode 测试用例并写回 lastRun/统计？'

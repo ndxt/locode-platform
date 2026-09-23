@@ -75,6 +75,31 @@ function flushAsync() {
 }
 
 describe('project-stats store', () => {
+  it('deduplicates remounts while slower basics are pending after runtime finishes', async () => {
+    let finishSummary!: (value: unknown) => void;
+    const summary = new Promise((resolve) => {
+      finishSummary = resolve;
+    });
+    const request = vi.fn(async (path: string) =>
+      path === '/dde/log/stats/app-summary' ? summary : defaultRoutes()[path],
+    );
+    const context = createMockContext(request);
+    const store = createProjectStatsStore();
+    let finished = false;
+    const first = store.load(context).then(() => {
+      finished = true;
+    });
+    await flushAsync();
+    expect(store.getSnapshot().loading.runtime).toBe(false);
+    expect(finished).toBe(false);
+    const second = store.load(context);
+    expect(request).toHaveBeenCalledTimes(10);
+    finishSummary(SUMMARY);
+    await Promise.all([first, second]);
+    expect(store.getSnapshot().summary).toEqual(SUMMARY);
+    expect(request).toHaveBeenCalledTimes(10);
+  });
+
   it('loads all groups and aggregates test stats by target', async () => {
     const context = createRoutingContext(defaultRoutes());
     const store = createProjectStatsStore();

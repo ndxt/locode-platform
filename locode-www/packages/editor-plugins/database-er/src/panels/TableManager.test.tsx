@@ -268,11 +268,105 @@ describe('TableManager', () => {
 
     expect(screen.queryByText('数据预览')).not.toBeInTheDocument();
     expect(screen.queryByText('SQL查询')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '刷新' })).not.toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /user_code/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '刷新数据' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /USER_CODE/i })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: /user_name/ })).toBeInTheDocument();
     expect(screen.getByText('U0001')).toBeInTheDocument();
     expect(screen.getByText('张三')).toBeInTheDocument();
+  });
+
+  it('keeps the remote data filter and page when switching to structure or DDL and back', async () => {
+    const documentNode: TableNode = {
+      id: 'table-data-preserved',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [
+          { name: 'USER_CODE', propertyName: 'userCode', type: 'VARCHAR', isPrimaryKey: true },
+        ],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        ...documentNode.data,
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        compareKind: 'synced',
+        statusOrigin: 'both',
+        columns: documentNode.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+          compareKind: 'synced',
+        })),
+      },
+    };
+    const onQueryChange = vi.fn();
+    function DataHost() {
+      const [active, setActive] = React.useState(false);
+      const [query, setQuery] = React.useState({
+        pageNo: 1,
+        pageSize: 20,
+        filters: {} as Record<string, unknown>,
+      });
+      return (
+        <TableManager
+          documentNode={documentNode}
+          displayNode={displayNode}
+          metadataColumns={documentNode.data.columns}
+          tableDataMode="remote"
+          hasRemoteTableDataSource
+          tableDataResult={
+            active
+              ? {
+                  rows: [{ userCode: 'U0001' }],
+                  pageNo: query.pageNo,
+                  pageSize: query.pageSize,
+                  total: 65,
+                }
+              : null
+          }
+          tableDataActions={{
+            onQueryChange: (next) => {
+              onQueryChange(next);
+              setQuery(next);
+            },
+          }}
+          onTableDataTabActiveChange={setActive}
+          onClose={() => {}}
+          onUpdateColumns={() => {}}
+          onUpdateTableName={() => {}}
+        />
+      );
+    }
+    render(<DataHost />);
+    fireEvent.click(screen.getByRole('tab', { name: '表数据' }));
+    fireEvent.click(await screen.findByRole('button', { name: '筛选记录' }));
+    fireEvent.change(screen.getByLabelText('筛选字段'), { target: { value: 'userCode' } });
+    fireEvent.change(screen.getByLabelText('筛选条件'), { target: { value: 'like' } });
+    fireEvent.change(screen.getByLabelText('筛选值'), { target: { value: 'U00%' } });
+    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    fireEvent.click(screen.getByTitle('2'));
+    expect(onQueryChange).toHaveBeenLastCalledWith({
+      pageNo: 2,
+      pageSize: 20,
+      filters: { userCode_lk: 'U00%' },
+    });
+
+    for (const tab of ['表结构', 'DDL']) {
+      fireEvent.click(screen.getByRole('tab', { name: tab }));
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: '筛选记录' })).not.toBeInTheDocument(),
+      );
+      fireEvent.click(screen.getByRole('tab', { name: '表数据' }));
+      expect(await screen.findByLabelText('筛选字段')).toHaveValue('userCode');
+      expect(screen.getByLabelText('筛选条件')).toHaveValue('like');
+      expect(screen.getByLabelText('筛选值')).toHaveValue('U00%');
+      expect(screen.getByTitle('2')).toHaveClass('ant-pagination-item-active');
+    }
+    expect(onQueryChange).toHaveBeenCalledTimes(2);
   });
 
   it('splits mixed type text into type length and scale columns', () => {

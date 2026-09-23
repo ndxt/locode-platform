@@ -57,12 +57,26 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
 
     @Override public JSONArray list(String applicationId, String owner) {
         ApplicationInfo app = scope(applicationId, owner);
+        return summaries(conversationDao.list(scopeKey(applicationId, app.getTopUnit(), owner), owner));
+    }
+
+    @Override public JSONArray listPage(String applicationId, String owner, int limit, Long beforeTime, String beforeId) {
+        if (limit < 1 || limit > 51 || (beforeTime == null) != (beforeId == null)
+            || (beforeTime != null && (beforeTime < 0 || !beforeId.matches("[a-zA-Z0-9_-]{1,32}"))))
+            throw error(400, "im.agent.invalid");
+        ApplicationInfo app = scope(applicationId, owner);
+        return summaries(conversationDao.listPage(scopeKey(applicationId, app.getTopUnit(), owner), owner,
+            limit, beforeTime, beforeId));
+    }
+
+    private JSONArray summaries(JSONArray rows) {
         JSONArray result = new JSONArray();
-        for (Object item : conversationDao.list(scopeKey(applicationId, app.getTopUnit(), owner), owner)) {
+        for (Object item : rows) {
             JSONObject row = (JSONObject) item;
             JSONObject meta = JSON.parseObject(row.getString("content"));
             result.add(JSONObject.of("sessionId", row.getString("msgId"), "revision", meta.getString("revision"),
-                "title", meta.getString("title"), "profileId", meta.getString("profileId"), "updatedAt", row.get("sendTime")));
+                "title", meta.getString("title"), "profileId", meta.getString("profileId"), "updatedAt", row.get("sendTime"),
+                "cursorTime", row.getDate("sendTime") == null ? null : row.getDate("sendTime").getTime(), "work", meta.getJSONObject("work")));
         }
         return result;
     }
@@ -96,12 +110,55 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
         if (!Set.of("session", "messages").containsAll(state.keySet()) ||
             !Set.of("id", "profileId", "applicationId", "topUnit", "userId", "title", "createdAt", "updatedAt",
                 "messageCount", "attachments", "capabilityMode", "policyDigest", "modelProvider", "model",
-                "knowledgeBaseId", "knowledgeFileIds", "turnLeaseUntil").containsAll(session.keySet())) throw error(400, "im.agent.invalid");
+                "knowledgeBaseId", "knowledgeFileIds", "turnLeaseUntil", "formDraft").containsAll(session.keySet())) throw error(400, "im.agent.invalid");
+        if (session.containsKey("formDraft")) {
+            if (!(session.get("formDraft") instanceof JSONObject form)
+                || !Set.of("formId", "revision", "optApiId", "definitionDigest", "createdAt", "expiresAt", "values", "execution", "selections", "parameterStatus").containsAll(form.keySet())
+                || !(form.get("values") instanceof JSONObject)
+                || !String.valueOf(form.get("formId")).matches("[a-f0-9]{32}")
+                || !String.valueOf(form.get("revision")).matches("[a-f0-9]{32}")
+                || !String.valueOf(form.get("optApiId")).matches("[a-zA-Z0-9_-]{1,128}")
+                || !String.valueOf(form.get("definitionDigest")).matches("[a-f0-9]{64}")
+                || !(form.get("createdAt") instanceof String)
+                || !(form.get("expiresAt") instanceof String)) throw error(400, "im.agent.invalid");
+            if (form.containsKey("parameterStatus") && !Set.of("needs_input", "ready").contains(form.getString("parameterStatus")))
+                throw error(400, "im.agent.invalid");
+            if (form.getJSONObject("values").toJSONString().length() > 32000) throw error(413, "im.agent.limit");
+            if (form.containsKey("execution")) {
+                if (!(form.get("execution") instanceof JSONObject execution)
+                    || !Set.of("status", "result", "asyncRun").containsAll(execution.keySet())
+                    || (execution.containsKey("asyncRun") && !(execution.get("asyncRun") instanceof Boolean))
+                    || !Set.of("submitting", "received", "unknown").contains(execution.getString("status"))) throw error(400, "im.agent.invalid");
+                if (execution.toJSONString().length() > 18000) throw error(413, "im.agent.limit");
+            }
+            if (form.containsKey("selections") && (!(form.get("selections") instanceof JSONArray selections)
+                || selections.size() > 3 || selections.toJSONString().length() > 32000))
+                throw error(400, "im.agent.invalid");
+            // Conversation progress is never an authorization grant; DDE checks the actual caller.
+        }
         for (Object item : messages) {
             if (!(item instanceof JSONObject message) || !Set.of("user", "assistant").contains(message.getString("role"))
                 || !(message.get("content") instanceof String)
-                || !Set.of("id", "role", "content", "createdAt", "navigation", "capabilityReferences").containsAll(message.keySet()))
+                || !Set.of("id", "role", "content", "createdAt", "navigation", "capabilityReferences", "analyses").containsAll(message.keySet()))
                 throw error(400, "im.agent.invalid");
+            if (message.containsKey("analyses")) {
+                if (!"assistant".equals(message.getString("role"))
+                    || !(message.get("analyses") instanceof JSONArray analyses) || analyses.size() > 4)
+                    throw error(400, "im.agent.invalid");
+                for (Object result : analyses) {
+                    if (!(result instanceof JSONObject analysis)
+                        || !Set.of("id", "chart", "source", "columns", "rows", "context", "returnedRows", "displayTruncated").containsAll(analysis.keySet())
+                        || !(analysis.get("chart") instanceof JSONObject chart)
+                        || !Set.of("kind", "category", "value").equals(chart.keySet())
+                        || !Set.of("table", "column", "bar", "line").contains(chart.getString("kind"))
+                        || !(analysis.get("source") instanceof JSONObject)
+                        || !(analysis.get("rows") instanceof JSONArray rows) || rows.size() > 200
+                        || !(analysis.get("columns") instanceof JSONArray columns) || columns.size() > 12
+                        || !(analysis.get("context") instanceof JSONArray context) || context.size() > 24)
+                        throw error(400, "im.agent.invalid");
+                    if (analysis.toJSONString().length() > 100000) throw error(413, "im.agent.limit");
+                }
+            }
         }
         // Identity is always assigned by Java, never restored from a client snapshot.
         session.put("userId", owner); session.put("applicationId", applicationId); session.put("topUnit", app.getTopUnit());
@@ -121,7 +178,7 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
         String title = session.getString("title");
         JSONObject meta = JSONObject.of("revision", next, "applicationId", applicationId, "topUnit", app.getTopUnit(),
             "profileId", session.getString("profileId"), "title", title == null ? "" : title.substring(0,
-                title.offsetByCodePoints(0, Math.min(title.codePointCount(0, title.length()), 100))), "parts", chunks.size());
+                title.offsetByCodePoints(0, Math.min(title.codePointCount(0, title.length()), 100))), "parts", chunks.size(), "work", workSummary(session));
         if (meta.toJSONString().length() > 900) throw error(400, "im.agent.invalid");
         if (old == null) conversationDao.insert(id, scopeKey(applicationId, app.getTopUnit(), owner), owner, "agent-session", meta.toJSONString(), null);
         else if (conversationDao.replaceMetadata(id, owner, old.getString("content"), meta.toJSONString()) != 1)
@@ -129,6 +186,27 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
         conversationDao.clearParts(id, owner);
         for (int index = 0; index < chunks.size(); index++) conversationDao.insertPart(id, owner, next, index, chunks.get(index));
         return JSONObject.of("revision", next);
+    }
+
+    /** Bounded projection in the existing metadata row; no parameters, messages or receipt data. */
+    private JSONObject workSummary(JSONObject session) {
+        JSONObject work = new JSONObject();
+        if (session.getString("policyDigest") != null) work.put("policyDigest", session.getString("policyDigest"));
+        if (session.getString("turnLeaseUntil") != null) work.put("turnLeaseUntil", session.getString("turnLeaseUntil"));
+        JSONObject form = session.getJSONObject("formDraft");
+        if (form != null) {
+            JSONObject summary = JSONObject.of("expiresAt", form.getString("expiresAt"));
+            if (form.getString("parameterStatus") != null) summary.put("parameterStatus", form.getString("parameterStatus"));
+            JSONObject execution = form.getJSONObject("execution");
+            if (execution != null) {
+                summary.put("executionStatus", execution.getString("status"));
+                summary.put("asyncRun", execution.getBooleanValue("asyncRun"));
+                if (execution.get("result") instanceof JSONObject result && result.get("code") instanceof Number code)
+                    summary.put("resultCode", code);
+            }
+            work.put("form", summary);
+        }
+        return work;
     }
 
     static List<String> split(String text) {

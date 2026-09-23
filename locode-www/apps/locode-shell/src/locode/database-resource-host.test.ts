@@ -3918,6 +3918,177 @@ describe('database resource host helpers', () => {
     expect(filesystem.createFile).not.toHaveBeenCalled();
   });
 
+  it.each(['unified', 'canvas', 'ai-context', 'ai-table-context'] as const)(
+    'scans a shared %s database document without rebinding or replacing its working copy',
+    async (format) => {
+      const persistence = createMemoryPersistence();
+      const filesystem = createMemoryFilesystem();
+      const applicationId = `app-shared-${format}`;
+      const fileId = `shared-doc-${format}`;
+      const resource = {
+        serviceId: `svc-shared-${format}`,
+        serviceName: '后台资源名称',
+        dbtype: 'postgresql' as const,
+      };
+      const content: Record<string, unknown> =
+        format === 'unified'
+          ? {
+              ...createLocodeDatabaseModuleTableDesignContent(
+                { ...resource, serviceName: '本地旧名称' },
+                createSchemaBundle(resource),
+              ),
+            }
+          : format === 'ai-context' || format === 'ai-table-context'
+            ? {
+                type: `database-er-${format}`,
+                version: 1,
+                resourceId: resource.serviceId,
+                resourceName: '本地旧名称',
+                ...(format === 'ai-context'
+                  ? { tables: [] }
+                  : { tableKey: 'BLANK_CERT', tableName: 'BLANK_CERT', columns: [] }),
+              }
+            : {
+                id: fileId,
+                name: '本地旧名称',
+                nodes: [],
+                edges: [],
+                groups: [],
+                viewport: { x: 123, y: 456, zoom: 1.5 },
+                locodeResource: { applicationId, ...resource, serviceName: '本地旧名称' },
+              };
+      const original = structuredClone(content);
+      filesystem.files.set(fileId, { name: '共享目录设计', content });
+      const scannedBundle = createSchemaBundle(resource);
+      const api = createApi({
+        listResources: vi.fn(async () => [resource]),
+        scanSchemaBundle: vi.fn(async () => scannedBundle),
+        writeResourceTableDesign: vi.fn(async () => undefined),
+      });
+      const context = { applicationId, filesystem, persistence };
+
+      await expect(
+        enqueueLocodeDatabaseDiffScan(context, api, { fileId, force: true }),
+      ).resolves.toMatchObject({ status: 'success' });
+      expect(api.listResources).toHaveBeenCalledWith({ applicationId });
+      expect(api.scanSchemaBundle).toHaveBeenCalledWith(
+        resource,
+        expect.objectContaining({ refreshMetadata: true }),
+      );
+      await expect(readCachedLocodeDatabaseSchemaBundle(context, api, { fileId })).resolves.toEqual(
+        scannedBundle,
+      );
+      expect(api.writeResourceTableDesign).toHaveBeenCalledWith(
+        expect.objectContaining({ applicationId, resource, schemaBundle: scannedBundle }),
+      );
+      expect(filesystem.files.get(fileId)?.content).toEqual(original);
+      expect(vi.mocked(filesystem.writeFile).mock.calls.some(([id]) => id === fileId)).toBe(false);
+      expect(vi.mocked(filesystem.deleteFile).mock.calls.some(([id]) => id === fileId)).toBe(false);
+      const bindings = await listLocodeDatabaseDraftBindings(persistence, applicationId);
+      expect(bindings.every((binding) => binding.fileId !== fileId)).toBe(true);
+    },
+  );
+
+  it.each(['other-application', 'unbound-resource', 'invalid-document', 'not-db-file'] as const)(
+    'does not scan a shared database reference with %s',
+    async (scenario) => {
+      const persistence = createMemoryPersistence();
+      const filesystem = createMemoryFilesystem();
+      const resource = { serviceId: `svc-rejected-${scenario}`, serviceName: '绑定资源' };
+      const content = {
+        id: 'shared-rejected',
+        name: '共享设计',
+        nodes: [],
+        edges: [],
+        ...(scenario === 'invalid-document' ? {} : { groups: [] }),
+        locodeResource: {
+          applicationId: scenario === 'other-application' ? 'other-app' : 'current-app',
+          serviceId: resource.serviceId,
+        },
+      };
+      filesystem.files.set('shared-rejected', { name: '共享设计', content });
+      if (scenario === 'not-db-file') filesystem.queryFileOptions = vi.fn(() => []);
+      const api = createApi({
+        listResources: vi.fn(async () => (scenario === 'unbound-resource' ? [] : [resource])),
+      });
+
+      await expect(
+        enqueueLocodeDatabaseDiffScan(
+          { applicationId: 'current-app', filesystem, persistence },
+          api,
+          { fileId: 'shared-rejected', force: true },
+        ),
+      ).resolves.toBeUndefined();
+      expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+      expect(filesystem.writeFile).not.toHaveBeenCalled();
+      expect(filesystem.createFile).not.toHaveBeenCalled();
+      expect(persistence.setJSON).not.toHaveBeenCalled();
+    },
+  );
+
+  it('surfaces bound-resource permission failures instead of silently ignoring a shared design', async () => {
+    const filesystem = createMemoryFilesystem();
+    const resource = { serviceId: 'svc-shared-denied', serviceName: '共享设计' };
+    filesystem.files.set('shared-denied', {
+      name: '共享设计',
+      content: {
+        ...createLocodeDatabaseModuleTableDesignContent(resource, createSchemaBundle(resource)),
+      },
+    });
+    const api = createApi({
+      listResources: vi.fn(async () => {
+        throw new Error('资源访问被拒绝');
+      }),
+    });
+    await expect(
+      enqueueLocodeDatabaseDiffScan(
+        { applicationId: 'shared-denied-app', filesystem, persistence: createMemoryPersistence() },
+        api,
+        { fileId: 'shared-denied', force: true },
+      ),
+    ).rejects.toThrow('资源访问被拒绝');
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(filesystem.writeFile).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['ai-context', 'unbound'],
+    ['ai-context', 'invalid-version'],
+    ['ai-table-context', 'unbound'],
+    ['ai-table-context', 'invalid-version'],
+  ] as const)('rejects friendly-name %s files with %s', async (format, scenario) => {
+    const filesystem = createMemoryFilesystem();
+    const persistence = createMemoryPersistence();
+    const resource = { serviceId: `svc-friendly-${format}-${scenario}`, serviceName: '资源' };
+    filesystem.files.set('friendly-context', {
+      name: '商务厅行政审批库',
+      content: {
+        type: `database-er-${format}`,
+        version: scenario === 'invalid-version' ? 2 : 1,
+        resourceId: resource.serviceId,
+        resourceName: '商务厅行政审批库',
+        ...(format === 'ai-context'
+          ? { tables: [] }
+          : { tableKey: 'BLANK_CERT', tableName: 'BLANK_CERT', columns: [] }),
+      },
+    });
+    const api = createApi({
+      listResources: vi.fn(async () => (scenario === 'unbound' ? [] : [resource])),
+    });
+
+    await expect(
+      enqueueLocodeDatabaseDiffScan(
+        { applicationId: 'friendly-context-app', filesystem, persistence },
+        api,
+        { fileId: 'friendly-context', force: true },
+      ),
+    ).resolves.toBeUndefined();
+    expect(api.scanSchemaBundle).not.toHaveBeenCalled();
+    expect(filesystem.writeFile).not.toHaveBeenCalled();
+    expect(filesystem.createFile).not.toHaveBeenCalled();
+    expect(persistence.setJSON).not.toHaveBeenCalled();
+  });
+
   it('does not keep legacy __db_resource__ raw path fallback', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();

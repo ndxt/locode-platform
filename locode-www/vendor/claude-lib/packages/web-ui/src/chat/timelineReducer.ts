@@ -103,13 +103,16 @@ export function appendLocalContextTimelineItem(
   createdAt = Date.now(),
 ): TimelineItem[] {
   const item: ContextTimelineItem = {
+    ...usage,
     type: 'context',
+    snapshot: true,
     id: `local_context_${createdAt}_${randomId()}`,
     status: usage.status,
     messageCount: usage.messageCount,
     inputTokensEstimate: usage.inputTokensEstimate,
     maxInputTokens: usage.maxInputTokens,
     mode: usage.mode,
+    measuredAt: usage.measuredAt ?? createdAt,
     createdAt,
     updatedAt: createdAt,
   };
@@ -152,6 +155,7 @@ export function reduceTimelineEvent(
         items,
         `context_${event.agentId ?? 'main'}`,
         () => ({
+          ...event,
           type: 'context',
           id: `context_${event.agentId ?? 'main'}`,
           status: event.status,
@@ -165,11 +169,16 @@ export function reduceTimelineEvent(
           agentId: event.agentId,
           createdAt,
           updatedAt: createdAt,
+          measuredAt: event.measuredAt ?? createdAt,
         }),
         (item) =>
-          item.type === 'context'
+          item.type === 'context' &&
+          (item.sessionId !== event.sessionId ||
+            (event.measuredAt ?? createdAt) >= (item.measuredAt ?? item.updatedAt))
             ? {
                 ...item,
+                ...event,
+                type: 'context',
                 status: event.status,
                 messageCount: event.messageCount,
                 inputTokensEstimate: event.inputTokensEstimate,
@@ -177,8 +186,13 @@ export function reduceTimelineEvent(
                 warnAt: event.warnAt,
                 compactAt: event.compactAt,
                 blockAt: event.blockAt,
+                breakdown: event.breakdown,
+                estimateSource: event.estimateSource,
+                providerInputTokens: event.providerInputTokens,
+                modelRequestId: event.modelRequestId,
                 mode: event.mode,
                 updatedAt: createdAt,
+                measuredAt: event.measuredAt ?? createdAt,
               }
             : item,
       );

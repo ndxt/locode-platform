@@ -1,3 +1,4 @@
+import { readApplicationImConfig } from '@shenbi/im/config';
 import {
   Suspense,
   lazy,
@@ -17,7 +18,7 @@ import {
   type Location,
   type NavigateFunction,
 } from 'react-router-dom';
-import type { PageSchema } from '@shenbi/schema';
+import { decodePageParameterValues, type PageSchema } from '@shenbi/schema';
 import { DocumentsShell } from '@shenbi/editor-plugin-documents';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import {
@@ -696,12 +697,23 @@ export function App() {
       applicationPreload.application,
       loadState.application,
       loadState.pageDetail,
-    ), runtimeShellApplicationId, runtimeFetch,
+    ),
+    runtimeShellApplicationId,
+    runtimeFetch,
   );
   const runtimeShellApplicationName =
     loadState.application?.appName ?? applicationPreload.application?.appName;
   const runtimeShellLogoFileId =
     loadState.application?.logoFileId ?? applicationPreload.application?.logoFileId;
+  const imApplication =
+    !directPageRoute &&
+    !documentsRoute &&
+    applicationPreload.applicationId === routeContext.applicationId &&
+    !applicationPreload.loading &&
+    runtimeShellApplicationId === routeContext.applicationId
+      ? applicationPreload.application
+      : undefined;
+  const imEnabled = readApplicationImConfig(imApplication?.appSetUp).enabled;
   const runtimeShellPageId = loadState.pageId ?? routeContext.pageId;
   const [currentMenuName, setCurrentMenuName] = useState<string>();
   const handleCurrentMenuNameChange = useCallback((menuName: string | undefined) => {
@@ -1425,11 +1437,15 @@ export function App() {
               pageId={loadState.pageId ?? loadState.page?.id}
               appId={directPageRoute ? undefined : runtimeShellApplicationId}
               fetcher={runtimeFetch}
+              params={{
+                ...loadState.page?.params,
+                ...decodePageParameterValues(loadState.page?.paramsSchema, runtimeViewParams),
+              }}
             />
           </Suspense>
         ) : (
           <RuntimePageView
-          capabilityStore={capabilityStore}
+            capabilityStore={capabilityStore}
             key={loadedRuntimeRouteIdentity ?? routeIdentity}
             schema={loadState.page!}
             fetcher={runtimeFetch}
@@ -1440,7 +1456,7 @@ export function App() {
               : {})}
             topUnit={loadState.topUnit}
             fileLoader={fileLoader}
-            params={runtimeViewParams}
+            params={decodePageParameterValues(loadState.page?.paramsSchema, runtimeViewParams)}
             surface={loadState.pageDetail?.surface}
             onBackResult={(result) =>
               rememberMobileRouteBackResult(loadedRuntimeRouteIdentity, result)
@@ -1509,7 +1525,7 @@ export function App() {
             : {})}
           topUnit={entry.topUnit}
           fileLoader={fileLoader}
-          params={entry.pageParams ?? {}}
+          params={decodePageParameterValues(entry.page.paramsSchema, entry.pageParams ?? {})}
           surface={entry.pageDetail?.surface}
           active={active}
           routeResult={routeResult?.result}
@@ -1567,6 +1583,8 @@ export function App() {
 
       return (
         <ApplicationRuntimeLayout
+          imEnabled={imEnabled}
+          topUnit={imApplication?.topUnit}
           applicationId={runtimeShellApplicationId}
           applicationName={runtimeShellApplicationName}
           logoFileId={runtimeShellLogoFileId}
@@ -1589,6 +1607,8 @@ export function App() {
 
         return (
           <ApplicationRuntimeLayout
+            imEnabled={imEnabled}
+            topUnit={imApplication?.topUnit}
             applicationId={runtimeShellApplicationId}
             applicationName={runtimeShellApplicationName}
             logoFileId={runtimeShellLogoFileId}
@@ -1609,6 +1629,8 @@ export function App() {
 
       return (
         <ApplicationRuntimeLayout
+          imEnabled={imEnabled}
+          topUnit={imApplication?.topUnit}
           applicationId={runtimeShellApplicationId}
           applicationName={runtimeShellApplicationName}
           logoFileId={runtimeShellLogoFileId}
@@ -1633,6 +1655,8 @@ export function App() {
 
     return (
       <ApplicationRuntimeLayout
+        imEnabled={imEnabled}
+        topUnit={imApplication?.topUnit}
         applicationId={runtimeShellApplicationId}
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
@@ -1658,6 +1682,8 @@ export function App() {
 
     return (
       <ApplicationRuntimeLayout
+        imEnabled={imEnabled}
+        topUnit={imApplication?.topUnit}
         applicationId={runtimeShellApplicationId}
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
@@ -1681,6 +1707,8 @@ export function App() {
 
     return (
       <ApplicationRuntimeLayout
+        imEnabled={imEnabled}
+        topUnit={imApplication?.topUnit}
         applicationId={runtimeShellApplicationId}
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
@@ -1701,6 +1729,8 @@ export function App() {
 
   return (
     <ApplicationRuntimeLayout
+      imEnabled={imEnabled}
+      topUnit={imApplication?.topUnit}
       applicationId={runtimeShellApplicationId}
       applicationName={runtimeShellApplicationName}
       logoFileId={runtimeShellLogoFileId}

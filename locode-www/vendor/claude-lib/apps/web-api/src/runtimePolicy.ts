@@ -6,7 +6,7 @@ export interface RuntimeAssistantPolicy {
   allowedApiIds: string[];
   apiDefinitionDigests: Record<string, string>;
   attachments: boolean;
-  limits: { maxSessionsPerUser: number; maxMessageChars: number; maxToolCallsPerTurn: number };
+  limits: { maxMessageChars: number; maxToolCallsPerTurn: number };
   digest: string;
 }
 
@@ -40,7 +40,8 @@ export function parseRuntimePolicy(value: unknown): RuntimeAssistantPolicy {
     (value.schemaVersion === 2 &&
       (value.allowedApiIds !== undefined ||
         value.apiDefinitionDigests !== undefined ||
-        value.executionMode !== 'read-only')) ||
+        (value.executionMode !== undefined &&
+          !['read-only', 'authorized'].includes(value.executionMode as string)))) ||
     (value.attachments !== undefined && typeof value.attachments !== 'boolean') ||
     Object.keys(value).some(
       (key) =>
@@ -60,7 +61,7 @@ export function parseRuntimePolicy(value: unknown): RuntimeAssistantPolicy {
   if (
     !record(limits) ||
     Object.keys(limits).some(
-      (key) => !['maxSessionsPerUser', 'maxMessageChars', 'maxToolCallsPerTurn'].includes(key),
+      (key) => !['maxMessageChars', 'maxToolCallsPerTurn'].includes(key),
     )
   )
     return invalid();
@@ -91,9 +92,8 @@ export function parseRuntimePolicy(value: unknown): RuntimeAssistantPolicy {
     ) as Record<string, string>,
     attachments: value.attachments === true,
     limits: {
-      maxSessionsPerUser: limit('maxSessionsPerUser', 10, 50),
       maxMessageChars: limit('maxMessageChars', 8000, 32000),
-      maxToolCallsPerTurn: limit('maxToolCallsPerTurn', 4, 16),
+      maxToolCallsPerTurn: limit('maxToolCallsPerTurn', 12, 16),
     },
   };
   return { ...config, digest: createHash('sha256').update(JSON.stringify(config)).digest('hex') };

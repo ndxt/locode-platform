@@ -1,9 +1,28 @@
 import type { ApiCandidate, NavigationCandidate } from './capability-store';
+import type { AgentFormObject, AgentParameterOptions, AgentAnalysisView } from '@shenbi/schema';
 import { getAccessToken } from '../../../../locode-shell/src/locode/client';
 
 export interface AgentRuntimeClientOptions {
   fetcher?: typeof fetch;
   basePath?: string;
+}
+
+export interface AgentRuntimeForm {
+  parameterOptions?: AgentParameterOptions;
+  formId: string;
+  revision: string;
+  optApiId: string;
+  definitionDigest: string;
+  title: string;
+  inputSchema: unknown;
+  values: AgentFormObject;
+  expiresAt: string;
+  executionEnabled: boolean;
+  execution?: {
+    status: 'submitting' | 'received' | 'unknown';
+    result?: unknown;
+    asyncRun?: boolean;
+  };
 }
 
 export class AgentRuntimeRequestError extends Error {
@@ -42,12 +61,24 @@ export interface CreateAgentRuntimeSessionInput {
 }
 
 export interface AgentRuntimeSession {
+  workStatus?: string;
+  updatedAt?: string;
+  formReference?: { formId: string; revision: string };
   capabilityMode?: 'dynamic';
   sessionId: string;
   profileId?: string;
   knowledgeBaseId?: string;
   knowledgeFileIds?: string[];
   title?: string;
+}
+
+export interface AgentSessionSummary {
+  sessionId: string;
+  title: string;
+  revision: string;
+  formRevision?: string;
+  canDelete: boolean;
+  reason?: 'busy' | 'unknown';
 }
 
 export interface AgentRuntimeAttachment {
@@ -63,15 +94,22 @@ export interface AttachLocodeFileInput {
 }
 
 export interface AgentNavigationTarget extends NavigationCandidate {
+  navigationId?: string;
+  parameterRevision?: string;
+  parameterOptions?: AgentParameterOptions;
   applicationId: string;
   pageId: string;
   title: string;
   description?: string;
   params: Record<string, string>;
+  inputSchema?: Record<string, unknown>;
+  parameterValues?: AgentFormObject;
+  parameterIssue?: string;
   definitionDigest: string;
 }
 
 export interface StreamAgentRuntimeMessageInput {
+  formCandidates?: ApiCandidate[];
   navigationCandidates?: NavigationCandidate[];
   candidates?: ApiCandidate[];
   message: string;
@@ -94,6 +132,9 @@ export interface AgentRuntimeToolSuccess {
 }
 
 export type AgentRuntimeStreamEvent =
+  | { type: 'analysis'; analysis: AgentAnalysisView }
+  | { type: 'progress'; phase: 'working' | 'responding' }
+  | { type: 'form_ready'; formId: string }
   | { type: 'navigation'; navigation: AgentNavigationTarget }
   | { type: 'source'; source: AgentRuntimeSource }
   | { type: 'message_delta'; text: string }
@@ -112,16 +153,31 @@ export interface AgentRuntimeConversation {
     content: string;
     createdAt: string;
     navigation?: AgentNavigationTarget[];
+    analyses?: AgentAnalysisView[];
   }>;
 }
 
 export interface AgentRuntimeClient {
-  deleteSession(sessionId: string): Promise<void>;
+  submitForm(sessionId: string, revision: string): Promise<{ form: AgentRuntimeForm }>;
+  getForm(sessionId: string): Promise<{ form: AgentRuntimeForm | null }>;
+  saveForm(
+    sessionId: string,
+    revision: string,
+    values: AgentFormObject,
+  ): Promise<{ form: AgentRuntimeForm }>;
+  cancelForm(sessionId: string, revision: string): Promise<{ form: null }>;
+  getSessionSummary(sessionId: string): Promise<AgentSessionSummary>;
+  deleteSession(
+    sessionId: string,
+    cleanup?: { revision: string; discardFormRevision?: string },
+  ): Promise<void>;
   listSessions(
     applicationId: string,
     profileId: string,
-  ): Promise<{ sessions: AgentRuntimeSession[] }>;
+    cursor?: string,
+  ): Promise<{ sessions: AgentRuntimeSession[]; nextCursor?: string }>;
   getConversation(sessionId: string): Promise<AgentRuntimeConversation>;
+  saveNavigation(sessionId: string, target: AgentNavigationTarget): Promise<AgentNavigationTarget>;
   resolveNavigation(
     sessionId: string,
     target: AgentNavigationTarget,
@@ -151,15 +207,60 @@ export function createAgentRuntimeClient(
   const basePath = options.basePath ?? resolveAgentRuntimeBasePath();
 
   return {
-    async deleteSession(sessionId) {
-      await readJsonResponse(
-        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}`, {
-          method: 'DELETE',
+    async submitForm(sessionId, revision) {
+      return readJsonResponse(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}/form/submit`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ revision }),
         }),
       );
     },
-    async listSessions(applicationId, profileId) {
+    async getForm(sessionId) {
+      return readJsonResponse(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}/form`, {
+          cache: 'no-store',
+        }),
+      );
+    },
+    async saveForm(sessionId, revision, values) {
+      return readJsonResponse(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}/form`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ revision, values }),
+        }),
+      );
+    },
+    async cancelForm(sessionId, revision) {
+      return readJsonResponse(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}/form`, {
+          method: 'DELETE',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ revision }),
+        }),
+      );
+    },
+    async getSessionSummary(sessionId) {
+      return readJsonResponse(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}/summary`, {
+          cache: 'no-store',
+        }),
+      );
+    },
+    async deleteSession(sessionId, cleanup) {
+      await readJsonResponse(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}`, {
+          method: 'DELETE',
+          ...(cleanup
+            ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(cleanup) }
+            : {}),
+        }),
+      );
+    },
+    async listSessions(applicationId, profileId, cursor) {
       const query = new URLSearchParams({ applicationId, profileId });
+      if (cursor) query.set('cursor', cursor);
       return readJsonResponse(
         await fetcher(`${basePath}/sessions?${query}`, { cache: 'no-store' }),
       );
@@ -168,6 +269,21 @@ export function createAgentRuntimeClient(
       return readJsonResponse(
         await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}`, {
           cache: 'no-store',
+        }),
+      );
+    },
+    async saveNavigation(sessionId, target) {
+      return readJsonResponse<AgentNavigationTarget>(
+        await fetcher(`${basePath}/sessions/${encodeURIComponent(sessionId)}/navigation`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            reference: { source: target.source, id: target.id },
+            definitionDigest: target.definitionDigest,
+            navigationId: target.navigationId,
+            parameterRevision: target.parameterRevision,
+            params: target.parameterValues,
+          }),
         }),
       );
     },
@@ -180,6 +296,9 @@ export function createAgentRuntimeClient(
           body: JSON.stringify({
             reference: { source: target.source, id: target.id },
             definitionDigest: target.definitionDigest,
+            navigationId: target.navigationId,
+            parameterRevision: target.parameterRevision,
+            params: target.parameterValues,
           }),
         },
       );
@@ -311,13 +430,31 @@ function parseAgentRuntimeSseFrame(frame: string): AgentRuntimeStreamEvent | und
     .map((line) => line.slice('data:'.length).trimStart())
     .join('\n');
   const data = dataText ? parseJsonRecord(dataText) : {};
+  if (
+    eventName === 'analysis' &&
+    typeof data.id === 'string' &&
+    data.source &&
+    data.chart &&
+    Array.isArray(data.rows) &&
+    Array.isArray(data.columns) &&
+    Array.isArray(data.context)
+  )
+    return { type: 'analysis', analysis: data as unknown as AgentAnalysisView };
+  if (eventName === 'progress' && (data.phase === 'working' || data.phase === 'responding'))
+    return { type: 'progress', phase: data.phase };
+  if (
+    eventName === 'form_ready' &&
+    typeof data.formId === 'string' &&
+    /^[a-f0-9]{32}$/.test(data.formId)
+  )
+    return { type: 'form_ready', formId: data.formId };
 
   if (eventName === 'tool_result' && data.success === true) {
     const result = data.result as { navigation?: AgentNavigationTarget } | undefined;
     const nav = result?.navigation;
     if (
       nav &&
-      ['menu', 'task'].includes(nav.source) &&
+      ['menu', 'task', 'page'].includes(nav.source) &&
       typeof nav.id === 'string' &&
       typeof nav.pageId === 'string' &&
       typeof nav.applicationId === 'string' &&

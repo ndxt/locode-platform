@@ -1,3 +1,43 @@
+# MCP 2.0.0 / Skills 2.0.0 发布验证
+
+2026-09-22 已正式发布，两个包的 `latest` / `next` 均为 2.0.0。
+最终 npm 包摘要、官方 registry 全新安装复验和配套部署记录见
+[2.0.0 正式发布验证](./VALIDATION-2.0.0.md)。下方保留的是较早的本地候选验收，
+其 tarball 摘要不代表最终发布包。后续源码变更必须使用新版本号发布，不能重发 2.0.0。
+
+日期：2026-09-22。本版移除应用地图功能（9 个 `application_map_*` 工具、
+`context_get.applicationMap` 契约字段、`locode-application-map` 技能，技能集合 11→10），
+是破坏性变更故升主版本。
+
+## 早期本地候选验收（历史记录）
+
+候选 tarball（MCP 依赖为精确 `@locode2/skills: 2.0.0`，无 `workspace:` 协议；
+`release.json` 不入包；源 package.json 保持 workspace 协议不变）：
+
+| 文件                     |  字节数 | SHA-256                                                          |
+| ------------------------ | ------: | ---------------------------------------------------------------- |
+| locode2-skills-2.0.0.tgz |  491118 | c06abb476e1402e68c76330931aba617ea5e3d935602a2ee246111b8b535600a |
+| locode2-mcp-2.0.0.tgz    | 2014682 | eb4239c8c9edd51460fd258a3909871223283d4f3d8bcee0d1204ce987c282a9 |
+
+| 检查                                                                           | 结果                         |
+| ------------------------------------------------------------------------------ | ---------------------------- |
+| 仓库外隔离安装（两个 tarball 同时装入）                                        | 通过，无工作区链接           |
+| 安装后 CLI `--version`                                                         | 2.0.0                        |
+| `doctor --offline`                                                             | 退出 0                       |
+| `skills:check` 清单                                                            | 10 Skills，bundle 2.0.0      |
+| 安装后 64KB 大参数 stdio Validate/Diff/Stage                                   | 1/1                          |
+| 安装后完整 Workspace V2 契约 stdio 场景（`test-locode-release-candidate.mjs`） | 1/1                          |
+| 共享 MCP / Bridge / 公开包 / Skills 测试                                       | 220/220、12/12、13/13、13/13 |
+| 全仓 type-check（含插件边界）                                                  | 通过                         |
+
+## npm 发布（已完成）
+
+正式发布使用的同一份 tarball 已通过官方 registry 安装后的 doctor、完整 stdio、
+大参数回归与三客户端 Skills 安装校验。`release.json` 已切换为 `published`。
+完整过程与不可变包摘要以 `VALIDATION-2.0.0.md` 为准。
+
+---
+
 # MCP 1.7.0 / Skills 1.3.0 发布验证
 
 日期：2026-09-16。最终安装包对应源码提交：

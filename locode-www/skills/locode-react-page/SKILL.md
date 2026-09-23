@@ -9,11 +9,22 @@ Use this skill to generate Locode React Page TSX source. Default Locode page gen
 `locode-page` JSON; use this skill only for explicit TSX/code-page requests or after stating why
 JSON PageSchema is impractical for the requested UI.
 
+## Business assistant entry contract
+
+Record the page's purpose and external input names/types/requiredness from the actual host contract.
+Reuse existing page metadata and preserve it during edits; do not embed real record IDs or auth
+tokens in source. Page accessibility is independent of API data permission. Supply metadata in the
+artifact's `content`: `params` holds defaults and `paramsSchema` maps names to native
+ContextValueSchema (`kind`, `required`, nested `properties/items`). Keep TSX in `source`.
+The published runtime injects the resolved values as `locode.params`; read them there instead of
+hardcoding query strings or record IDs. MCP and IDE source edits preserve existing metadata.
+Ordinary React page generation remains available without ontology.
+
 ## Output Contract
 
 - File type: `react-page`.
 - File suffix: `.page.tsx`.
-- Output artifact content is TSX `source`, not JSON `content`; complex pages may also include a
+- Output TSX in `source`; optional JSON `content` carries page metadata. Complex pages may also include a
   React Page project `modules` map.
 - The source must export a default React component.
 - The component receives host dependencies as props; do not add real imports from `react`, `antd`,

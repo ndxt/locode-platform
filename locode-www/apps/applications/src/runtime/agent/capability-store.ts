@@ -15,12 +15,60 @@ export interface ApiCapability {
 
 export type ApiCandidate = Pick<ApiCapability, 'optApiId' | 'definitionDigest'>;
 export interface NavigationCandidate {
-  source: 'menu' | 'task';
+  source: 'page' | 'menu' | 'task';
   id: string;
 }
 interface NavigationEntry extends NavigationCandidate {
   title: string;
   description: string;
+}
+
+/** Rank authorized metadata by both business words and the requested operation, never by IDs. */
+function capabilityScore(question: string, entry: { title: string; description: string }): number {
+  const text = question.toLocaleLowerCase();
+  const title = entry.title.toLocaleLowerCase();
+  const description = entry.description.toLocaleLowerCase();
+  const terms = [...new Set(text.match(/[a-z0-9_]+|[\u3400-\u9fff]/g) ?? [])].filter(
+    (term) => !['我', '你', '您', '的', '了', '帮', '和', '要', '想', '台', '个'].includes(term),
+  );
+  let score = terms.reduce(
+    (sum, term) => sum + (title.includes(term) ? 3 : description.includes(term) ? 1 : 0),
+    0,
+  );
+  // Whole words keep a specific requested capability ahead of incidental character overlap.
+  const words = new Set(
+    [...new Intl.Segmenter('zh', { granularity: 'word' }).segment(text)]
+      .filter((part) => part.isWordLike && part.segment.length >= 2)
+      .map((part) => part.segment),
+  );
+  for (const word of words) if (title.includes(word)) score += 6;
+  if (!score) return 0;
+  // "申请" in a title is a noun; only an explicit request to apply implies creation.
+  // Prefer the request clause over incidental operation words in later parameter values.
+  // Within a query clause, approval status is a filter, not an approval command.
+  const classify = (clause: string) =>
+    /查询|查一下|查一查|查查|查看|查我的|查出|统计|列表/.test(clause)
+      ? 'read'
+      : /审批|审核|批准|驳回|通过/.test(clause)
+        ? 'review'
+        : /新建|新增|创建|录入|保存|(?:想|要|需要|希望|准备|打算)\s*(?:申请|申领|领用)|^(?:请帮我|帮我|请为我|为我|请)?\s*(?:申请|申领|领用)/.test(
+              clause,
+            )
+          ? 'create'
+          : undefined;
+  const intentText = text.replace(/(?:审批|审核)状态/g, '状态');
+  const intent =
+    classify(intentText.split(/[，。；;\n]/, 1)[0] ?? intentText) ?? classify(intentText);
+  const matches =
+    intent === 'create'
+      ? /新建|新增|创建|录入|保存/.test(title)
+      : intent === 'review'
+        ? /审批|审核|批准|驳回|通过/.test(title)
+        : intent === 'read'
+          ? /查询|详情|列表|统计|分布/.test(title)
+          : false;
+  if (matches) score += 24;
+  return score;
 }
 
 async function readCapabilityResponse(response: Response, label: string): Promise<any> {
@@ -51,6 +99,11 @@ export class CapabilityStore {
   private pending: Promise<ApiCapability[]> | undefined;
   private controller: AbortController | undefined;
   private navigation: { entries: NavigationEntry[]; expiresAt: number } | undefined;
+  private navigationSearchOnlyUntil = 0;
+  private navigationSearches = new Map<
+    string,
+    { expiresAt: number; pending: Promise<NavigationEntry[]> }
+  >();
   private navigationPending: Promise<NavigationEntry[]> | undefined;
 
   constructor(
@@ -68,45 +121,87 @@ export class CapabilityStore {
     this.expiresAt = 0;
     this.navigation = undefined;
     this.navigationPending = undefined;
+    this.navigationSearchOnlyUntil = 0;
+    this.navigationSearches.clear();
     this.searchOnlyUntil = 0;
     this.searches.clear();
   }
 
   async navigationCandidates(question: string): Promise<NavigationCandidate[]> {
-    if (!this.navigation || this.now() >= this.navigation.expiresAt) {
-      if (!this.navigationPending) {
-        const generation = this.generation;
-        this.navigationPending = this.readNavigation()
-          .then((entries) => {
-            if (generation !== this.generation) throw new Error('登录或应用状态已变化，请重试');
-            this.navigation = { entries, expiresAt: this.now() + 60_000 };
-            return entries;
-          })
-          .finally(() => {
-            if (generation === this.generation) this.navigationPending = undefined;
-          });
+    let entries: NavigationEntry[];
+    try {
+      if (this.now() < this.navigationSearchOnlyUntil) throw new RangeError();
+      if (!this.navigation || this.now() >= this.navigation.expiresAt) {
+        if (!this.navigationPending) {
+          const generation = this.generation;
+          this.navigationPending = this.readNavigation()
+            .then((entries) => {
+              if (generation !== this.generation) throw new Error('登录或应用状态已变化，请重试');
+              this.navigation = { entries, expiresAt: this.now() + 60_000 };
+              return entries;
+            })
+            .finally(() => {
+              if (generation === this.generation) this.navigationPending = undefined;
+            });
+        }
+        await this.navigationPending;
       }
-      await this.navigationPending;
+      entries = this.navigation?.entries ?? [];
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      this.navigationSearchOnlyUntil = this.now() + 60_000;
+      entries = await this.searchNavigation(question);
     }
-    const terms = question.toLocaleLowerCase().match(/[a-z0-9_]+|[\u3400-\u9fff]/g) ?? [];
-    const score = (entry: NavigationEntry) =>
-      terms.reduce(
-        (total, term) =>
-          total +
-          (entry.title.toLocaleLowerCase().includes(term)
-            ? 3
-            : entry.description.toLocaleLowerCase().includes(term)
-              ? 1
-              : 0),
-        0,
-      );
-    return [...(this.navigation?.entries ?? [])]
-      .sort((a, b) => score(b) - score(a))
+    return [...entries]
+      .sort((a, b) => capabilityScore(question, b) - capabilityScore(question, a))
       .slice(0, 5)
       .map(({ source, id }) => ({ source, id }));
   }
 
-  private async readNavigation(): Promise<NavigationEntry[]> {
+  private async searchNavigation(question: string): Promise<NavigationEntry[]> {
+    const terms = [
+      ...new Set(
+        [...new Intl.Segmenter('zh', { granularity: 'word' }).segment(question)]
+          .filter(
+            (part) =>
+              part.isWordLike &&
+              part.segment.length >= 2 &&
+              /\p{L}/u.test(part.segment) &&
+              !['打开', '进入', '帮我', '一下', '我要', '页面', '菜单'].includes(part.segment),
+          )
+          .map((part) => part.segment),
+      ),
+    ].slice(0, 6);
+    if (!terms.length) throw new Error('页面目录较大，请提供具体业务名称或关键词');
+    const generation = this.generation;
+    const entries = new Map<string, NavigationEntry>();
+    for (const term of terms) {
+      let cache = this.navigationSearches.get(term);
+      if (!cache || this.now() >= cache.expiresAt) {
+        if (this.navigationSearches.size >= 8)
+          this.navigationSearches.delete(this.navigationSearches.keys().next().value!);
+        const pending = this.readNavigation(term, 5);
+        cache = { pending, expiresAt: this.now() + 60_000 };
+        this.navigationSearches.set(term, cache);
+        void pending.catch(() => {
+          if (this.navigationSearches.get(term)?.pending === pending)
+            this.navigationSearches.delete(term);
+        });
+      }
+      let rows: NavigationEntry[];
+      try {
+        rows = await cache.pending;
+      } catch (error) {
+        if (error instanceof RangeError) throw new Error('页面关键词匹配过多，请缩小检索范围');
+        throw error;
+      }
+      if (generation !== this.generation) throw new Error('登录或应用状态已变化，请重试');
+      for (const row of rows) entries.set(`${row.source}:${row.id}`, row);
+    }
+    return [...entries.values()];
+  }
+
+  private async readNavigation(keyword?: string, maxPages = 20): Promise<NavigationEntry[]> {
     const read = async (path: string) => {
       const response = await this.fetcher(path, {
         cache: 'no-store',
@@ -116,7 +211,12 @@ export class CapabilityStore {
     };
     const entries: NavigationEntry[] = [];
     const seen = new Set<string>();
-    const add = (source: 'menu' | 'task', id: unknown, title: unknown, description?: unknown) => {
+    const add = (
+      source: 'page' | 'menu' | 'task',
+      id: unknown,
+      title: unknown,
+      description?: unknown,
+    ) => {
       if (
         typeof id !== 'string' ||
         !/^[A-Za-z0-9_-]{1,128}$/.test(id) ||
@@ -131,6 +231,7 @@ export class CapabilityStore {
         description: typeof description === 'string' ? description.slice(0, 2000) : '',
       });
     };
+    // Menu navigation and direct published-page opening are separate capabilities.
     const visit = (value: any, depth = 0): void => {
       if (!value || typeof value !== 'object' || depth > 30) return;
       if (
@@ -142,6 +243,49 @@ export class CapabilityStore {
       for (const child of Object.values(value)) visit(child, depth + 1);
     };
     visit(await read(`/sys/auth/modules/${encodeURIComponent(this.scope.applicationId)}`));
+    for (let pageNo = 1; pageNo <= maxPages; pageNo++) {
+      const query = new URLSearchParams({
+        applicationId: this.scope.applicationId,
+        pageNo: String(pageNo),
+        pageSize: '50',
+      });
+      if (keyword) query.set('keyword', keyword);
+      const data = await read(`/page/meta/entries?${query}`);
+      if (
+        data?.applicationId !== this.scope.applicationId ||
+        data?.topUnit !== this.scope.topUnit ||
+        !Array.isArray(data.entries) ||
+        typeof data.hasMore !== 'boolean'
+      )
+        throw new Error('页面目录响应不完整');
+      for (const page of data.entries) {
+        if (
+          page?.applicationId !== this.scope.applicationId ||
+          page?.topUnit !== this.scope.topUnit ||
+          typeof page.pageId !== 'string' ||
+          !/^[A-Za-z0-9_-]{1,128}$/.test(page.pageId) ||
+          seen.has(`page:${page.pageId}`) ||
+          !/^[a-f0-9]{64}$/.test(page.definitionDigest)
+        )
+          throw new Error('页面目录标识无效，请刷新后重试');
+        add(
+          'page',
+          page.pageId,
+          page.title,
+          [
+            page.description,
+            ...(Array.isArray(page.aliases)
+              ? page.aliases.filter((v: unknown) => typeof v === 'string')
+              : []),
+          ]
+            .filter(Boolean)
+            .join(' '),
+        );
+      }
+      if (!data.hasMore) break;
+      if (data.nextPage !== pageNo + 1) throw new Error('页面目录分页无效');
+      if (pageNo === maxPages) throw new RangeError('页面目录超过本次加载上限');
+    }
     for (let pageNo = 1; pageNo <= 20; pageNo++) {
       const query = new URLSearchParams({
         applicationId: this.scope.applicationId,
@@ -168,7 +312,10 @@ export class CapabilityStore {
     throw new Error('待办候选超过本次加载上限');
   }
 
-  async candidates(question: string): Promise<ApiCandidate[]> {
+  async candidates(
+    question: string,
+    effect: 'read' | 'write' | 'all' = 'read',
+  ): Promise<ApiCandidate[]> {
     let entries: ApiCapability[];
     try {
       if (this.now() < this.searchOnlyUntil) throw new RangeError('Search required');
@@ -178,21 +325,15 @@ export class CapabilityStore {
       this.searchOnlyUntil = this.now() + 60_000;
       entries = await this.search(question);
     }
-    const terms = question.toLocaleLowerCase().match(/[a-z0-9_]+|[\u3400-\u9fff]/g) ?? [];
     return entries
-      .filter((entry) => entry.effect === 'read')
+      .filter(
+        (entry) =>
+          effect === 'all' ||
+          (effect === 'read' ? entry.effect === 'read' : entry.effect !== 'read'),
+      )
       .map((entry) => ({
         entry,
-        score: terms.reduce(
-          (sum, term) =>
-            sum +
-            (entry.title.toLocaleLowerCase().includes(term)
-              ? 3
-              : entry.description.toLocaleLowerCase().includes(term)
-                ? 1
-                : 0),
-          0,
-        ),
+        score: capabilityScore(question, entry),
       }))
       .sort((a, b) => b.score - a.score || a.entry.optApiId.localeCompare(b.entry.optApiId))
       .slice(0, 10)

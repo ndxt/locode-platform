@@ -20,6 +20,7 @@
     "@shenbi/editor-plugin-react-page": "workspace:*",
     "@shenbi/editor-plugin-documents": "workspace:*",
     "@shenbi/engine": "workspace:*",
+    "@shenbi/i18n": "workspace:*",
     "@shenbi/locode-runtime-components": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "antd": "^6.3.0",
@@ -29,7 +30,8 @@
     "react-dom": "^19.0.0",
     "react-router-dom": "^7.13.2",
     "spark-md5": "^3.0.2",
-    "tslib": "^2.8.1"
+    "tslib": "^2.8.1",
+    "@shenbi/im": "workspace:*"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",

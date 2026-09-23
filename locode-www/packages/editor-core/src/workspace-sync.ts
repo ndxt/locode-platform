@@ -140,6 +140,31 @@ export interface WorkspaceMetaRecord {
   updatedAt: number;
 }
 
+export interface WorkspaceMetadataAliasArchiveRequest {
+  conflictId: string;
+  fileId: string;
+  remoteFileId: string;
+  remoteId: string;
+  fileType: FileType;
+  /** Compare against the alias's local sync revision. */
+  expectedLocalRevision?: number | undefined;
+  /** Compare against the canonical file's remote node revision. */
+  expectedCanonicalNodeRevision?: string | undefined;
+}
+
+export interface WorkspaceArchivedAliasMarker {
+  conflictId: string;
+  fileId: string;
+  remoteFileId: string;
+  remoteId: string;
+  fileType: FileType;
+  archivedAt: number;
+}
+
+export function workspaceArchivedAliasKey(fileId: string): string {
+  return `workspace-sync:archived-alias:${fileId}`;
+}
+
 export interface WorkspaceRemoteMetadataEntry {
   node: FSNodeMetadata;
   state: WorkspaceFileSyncState;
@@ -226,6 +251,14 @@ export interface WorkspaceSyncPersistenceCapability {
   listWorkspaceConflicts(projectId: string): Promise<WorkspaceConflictRecord[]>;
   putWorkspaceConflict(projectId: string, conflict: WorkspaceConflictRecord): Promise<void>;
   deleteWorkspaceConflict(projectId: string, conflictId: string): Promise<void>;
+  /**
+   * Atomically archive an empty local alias after checking body, identity, queued operations
+   * and other conflicts. Retains the raw conflict as a write guard for older clients.
+   */
+  archiveEmptyMetadataAlias?(
+    projectId: string,
+    request: WorkspaceMetadataAliasArchiveRequest,
+  ): Promise<void>;
   getWorkspaceMeta<T>(projectId: string, key: string): Promise<T | undefined>;
   putWorkspaceMeta(projectId: string, record: WorkspaceMetaRecord): Promise<void>;
   dispose?(): void;
@@ -245,10 +278,14 @@ export function hasWorkspaceSyncPersistence(
 
 export function outboxMetadata(record: WorkspaceOutboxRecord): WorkspaceOutboxMetadata {
   const { payload: _payload, ...metadata } = record;
+  void _payload;
   return metadata;
 }
 export function conflictMetadata(record: WorkspaceConflictRecord): WorkspaceConflictMetadata {
   const { base: _base, local: _local, remote: _remote, ...metadata } = record;
+  void _base;
+  void _local;
+  void _remote;
   return metadata;
 }
 export async function readOutboxMetadata(

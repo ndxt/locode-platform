@@ -13,6 +13,8 @@ import org.springframework.data.redis.connection.RedisPassword;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
 import org.springframework.data.redis.serializer.RedisSerializer;
+import org.springframework.session.config.SessionRepositoryCustomizer;
+import org.springframework.session.data.redis.RedisIndexedSessionRepository;
 import org.springframework.session.data.redis.config.annotation.web.http.EnableRedisIndexedHttpSession;
 
 /**
@@ -27,6 +29,12 @@ public class RedisSessionPersistenceConfig {
 
     @Autowired
     private ApplicationProperties applicationProperties;
+
+    @Bean
+    public SessionRepositoryCustomizer<RedisIndexedSessionRepository> safeRedisSessionMapper() {
+        return repository -> repository.setRedisSessionMapper(new SafeRedisSessionMapper(
+                repository.getSessionRedisOperations(), RedisIndexedSessionRepository.DEFAULT_NAMESPACE));
+    }
 
     @Bean
     public SmartHttpSessionResolver smartHttpSessionStrategy(){

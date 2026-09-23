@@ -7,36 +7,71 @@ import {
 } from './agent-runtime-client';
 
 describe('agent runtime client', () => {
-  it('parses navigation and revalidates only its reference and digest before opening', async () => {
-    const navigation = {
-      source: 'menu' as const,
-      id: 'menu1',
+  it('saves page parameters with their issued identity and revision without sending schema or choices', async () => {
+    const target = {
+      source: 'page' as const,
+      id: 'detail',
+      pageId: 'detail',
       applicationId: 'app',
-      pageId: 'page1',
-      title: '申请',
-      params: {},
+      title: 'Project',
       definitionDigest: 'a'.repeat(64),
+      navigationId: 'issued',
+      parameterRevision: 'r1',
+      params: {},
+      parameterValues: { projectId: 'P2' },
+      parameterOptions: { projectId: [{ value: 'P2', label: 'Project [P2]' }] },
     };
-    const events = Array.from(
-      parseAgentRuntimeSse(
-        `event: tool_result\ndata: ${JSON.stringify({ success: true, result: { navigation } })}\n\n`,
-      ),
-    );
-    expect(events).toEqual([{ type: 'navigation', navigation }]);
-    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(navigation));
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () => jsonResponse({ ...target, parameterRevision: 'r2' }));
     const client = createAgentRuntimeClient({ fetcher });
-    await expect(client.resolveNavigation('session1', navigation)).resolves.toEqual(navigation);
-    expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
-      reference: { source: 'menu', id: 'menu1' },
-      definitionDigest: navigation.definitionDigest,
+    const saved = await client.saveNavigation('s1', target);
+    expect(saved.parameterRevision).toBe('r2');
+    expect(fetcher.mock.calls[0]![1]?.method).toBe('PUT');
+    expect(JSON.parse(String(fetcher.mock.calls[0]![1]?.body))).toEqual({
+      reference: { source: 'page', id: 'detail' },
+      definitionDigest: target.definitionDigest,
+      navigationId: 'issued',
+      parameterRevision: 'r1',
+      params: { projectId: 'P2' },
     });
-    fetcher.mockResolvedValue(
-      new Response(JSON.stringify({ error: 'Application access denied.' }), { status: 403 }),
-    );
-    await expect(client.resolveNavigation('session1', navigation)).rejects.toMatchObject({
-      status: 403,
-    });
+    await client.resolveNavigation('s1', saved);
+    expect(fetcher.mock.calls[1]![1]?.method).toBe('POST');
+    expect(JSON.parse(String(fetcher.mock.calls[1]![1]?.body)).parameterRevision).toBe('r2');
   });
+  it.each(['menu', 'task', 'page'] as const)(
+    'streams %s navigation and revalidates its reference before opening',
+    async (source) => {
+      const navigation = {
+        source,
+        id: 'menu1',
+        applicationId: 'app',
+        pageId: 'page1',
+        title: '申请',
+        params: {},
+        definitionDigest: 'a'.repeat(64),
+      };
+      const events = Array.from(
+        parseAgentRuntimeSse(
+          `event: tool_result\ndata: ${JSON.stringify({ success: true, result: { navigation } })}\n\n`,
+        ),
+      );
+      expect(events).toEqual([{ type: 'navigation', navigation }]);
+      const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(navigation));
+      const client = createAgentRuntimeClient({ fetcher });
+      await expect(client.resolveNavigation('session1', navigation)).resolves.toEqual(navigation);
+      expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
+        reference: { source, id: 'menu1' },
+        definitionDigest: navigation.definitionDigest,
+      });
+      fetcher.mockResolvedValue(
+        new Response(JSON.stringify({ error: 'Application access denied.' }), { status: 403 }),
+      );
+      await expect(client.resolveNavigation('session1', navigation)).rejects.toMatchObject({
+        status: 403,
+      });
+    },
+  );
 
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -50,6 +85,9 @@ describe('agent runtime client', () => {
         [
           'event: source',
           'data: {"id":"doc-1","title":"报销制度"}',
+          '',
+          'event: progress',
+          'data: {"phase":"working"}',
           '',
           'event: message_delta',
           'data: {"text":"可以"}',
@@ -66,6 +104,7 @@ describe('agent runtime client', () => {
 
     expect(events).toEqual<AgentRuntimeStreamEvent[]>([
       { type: 'source', source: { id: 'doc-1', title: '报销制度' } },
+      { type: 'progress', phase: 'working' },
       { type: 'message_delta', text: '可以' },
       {
         type: 'tool_success',

@@ -34,6 +34,9 @@ const STATUS_KEYS: Record<string, string> = {
   allow: 'status.allow',
   neutral: 'status.neutral',
   ok: 'status.ok',
+  warning: 'status.warning',
+  compact: 'status.compact',
+  blocked: 'status.blocked',
   unknown: 'status.unknown',
 };
 

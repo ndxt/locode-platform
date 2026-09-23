@@ -26,7 +26,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     response.setHeader('Content-Type', 'application/json');
     const url = new URL(request.url ?? '/', 'http://127.0.0.1');
     let data = {};
-    if (url.pathname.endsWith('/sys/user/listTenant')) {
+    if (url.pathname.endsWith('/sys/auth/userTenants')) {
       data = [{ topUnit: 'tenant-built', tenantName: 'Built test tenant' }];
     } else if (url.pathname.endsWith('/app/info')) {
       data = {
@@ -92,7 +92,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     clientInfo: { name: 'built-stdio-test', version: '1.0.0' },
   });
   assert.equal(initialized.serverInfo?.name, 'locode');
-  assert.equal(initialized.serverInfo?.version, '1.7.0');
+  assert.equal(initialized.serverInfo?.version, '2.0.0');
   rpc.notify('notifications/initialized', {});
 
   const listedTools = await rpc.request('tools/list', {});
@@ -100,7 +100,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   assert.equal(listedToolNames.includes(toolNames.dictionaryCreate), true);
   assert.equal(listedToolNames.includes(toolNames.dictionaryUpdate), true);
 
-  for (const skill of ['locode', 'locode-application-map', 'locode-api']) {
+  for (const skill of ['locode', 'locode-api']) {
     const result = await callTool(rpc, toolNames.skillRead, { name: skill });
     assert.equal(result.isError, undefined, JSON.stringify(result));
   }

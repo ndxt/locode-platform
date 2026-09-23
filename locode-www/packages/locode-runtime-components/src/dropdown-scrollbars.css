@@ -1,0 +1,63 @@
+/* Popup portals live outside the page shell. Scope these rules to selection
+   popups so tables and other scroll containers keep their own behavior. */
+:is(.ant-select-dropdown, .ant-tree-select-dropdown)
+  :is(.rc-virtual-list-scrollbar-vertical, .ant-select-tree-list-scrollbar-vertical) {
+  /* Virtual List mounts this element only when its content overflows, but
+     hides it with inline display/visibility after the pointer becomes idle. */
+  display: block !important;
+  visibility: visible !important;
+  width: 8px !important;
+}
+
+:is(.ant-select-dropdown, .ant-tree-select-dropdown)
+  :is(.rc-virtual-list-scrollbar-vertical, .ant-select-tree-list-scrollbar-vertical)
+  > :is(.rc-virtual-list-scrollbar-thumb, .ant-select-tree-list-scrollbar-thumb) {
+  /* Match the native thumb: 4px of color inside an 8px drag target. */
+  width: 100% !important;
+  box-sizing: border-box;
+  border: 2px solid transparent;
+  border-radius: 4px !important;
+  background: #9ca3af padding-box !important;
+}
+
+:is(.ant-select-dropdown, .ant-tree-select-dropdown)
+  :is(.rc-virtual-list-scrollbar-vertical, .ant-select-tree-list-scrollbar-vertical)
+  > :is(.rc-virtual-list-scrollbar-thumb, .ant-select-tree-list-scrollbar-thumb):hover {
+  background-color: #6b7280 !important;
+}
+
+/* popupMatchSelectWidth=false disables virtualization. Style the native
+   scrollbar as well, without enabling virtual scrolling or changing width. */
+:is(.ant-select-dropdown, .ant-tree-select-dropdown)
+  :is(.rc-virtual-list-holder, .ant-select-tree-list-holder) {
+  scrollbar-width: thin;
+  scrollbar-color: #9ca3af transparent;
+}
+
+/* Explicit dimensions keep Chromium from using an auto-hiding overlay bar. */
+@supports selector(::-webkit-scrollbar) {
+  :is(.ant-select-dropdown, .ant-tree-select-dropdown)
+    :is(.rc-virtual-list-holder, .ant-select-tree-list-holder) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+
+  :is(.ant-select-dropdown, .ant-tree-select-dropdown)
+    :is(.rc-virtual-list-holder, .ant-select-tree-list-holder)::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  :is(.ant-select-dropdown, .ant-tree-select-dropdown)
+    :is(.rc-virtual-list-holder, .ant-select-tree-list-holder)::-webkit-scrollbar-thumb {
+    background: #9ca3af;
+    border: 2px solid transparent;
+    border-radius: 4px;
+    background-clip: padding-box;
+  }
+
+  :is(.ant-select-dropdown, .ant-tree-select-dropdown)
+    :is(.rc-virtual-list-holder, .ant-select-tree-list-holder)::-webkit-scrollbar-thumb:hover {
+    background-color: #6b7280;
+  }
+}

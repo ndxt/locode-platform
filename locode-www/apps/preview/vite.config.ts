@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createLocodeApiProxy } from '../locode-proxy.config';
+import { assertApplicationsRuntimeTarget } from '../../scripts/applications-runtime-port-utils.mjs';
 import { locodeSkillsManifestPlugin } from '../../packages/locode-skills/src/vite-plugin.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -110,7 +111,18 @@ export default defineConfig(({ command, mode }) => ({
       },
     }),
   },
-  plugins: [locodeSkillsManifestPlugin(), react(), tailwindcss()],
+  plugins: [
+    locodeSkillsManifestPlugin(),
+    react(),
+    tailwindcss(),
+    {
+      name: 'check-applications-runtime-target',
+      async configureServer() {
+        const proxy = createLocodeApiProxy({ appName: 'preview', appRoot: __dirname, mode });
+        await assertApplicationsRuntimeTarget(applicationsOrigin, proxy.target);
+      },
+    },
+  ],
   server: {
     port: previewPort,
     // Allow the dev server to be opened through the host machine's LAN IP.

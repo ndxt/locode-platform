@@ -11,7 +11,7 @@ import java.util.*;
 public final class WorkspaceFilePaths {
     private static final Set<String> RESERVED_ROOTS = Set.of(
         ".git", "application.json", "workspace.json", "modules.json", "artifact-index.json",
-        "services.json", "checkrules.json", "roleformulas.json", "applicationmap.json",
+        "services.json", "checkrules.json", "roleformulas.json",
         "flowcontexts.json", "teststats.json", "dictionaries", "tablestructs", "files", "回收站");
 
     private WorkspaceFilePaths() { }

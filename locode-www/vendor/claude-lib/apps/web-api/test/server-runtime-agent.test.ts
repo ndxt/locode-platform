@@ -9,6 +9,8 @@ import {
 } from '@local/claude-code-agent-runtime/core';
 import type { ModelAdapter } from '@local/claude-code-agent-runtime/node';
 import {
+  prepareRuntimeAgentTools,
+  executeRuntimeForm,
   executeLocodeGatewayTool,
   extractRuntimeAttachmentText,
   listLocodeGatewayApis,
@@ -18,6 +20,153 @@ import {
   streamRuntimeAgentModelWithAdapter,
 } from '../src/server.ts';
 import type { RuntimeAgentGatewayTool, RuntimeAgentStreamInput } from '../src/runtimeAgent.ts';
+
+test('actual tool preparation binds query results to API and page choices without executing a write', async () => {
+  const config = { schemaVersion: 2, enabled: true, limits: { maxToolCallsPerTurn: 8 } };
+  const digest = 'a'.repeat(64);
+  const schema = { type: 'object', properties: { projectId: { type: 'string' } }, required: ['projectId'], additionalProperties: false };
+  const rows = [{ id: 'P1', name: 'Same' }, { id: 'P2', name: 'Same' }];
+  const preparedForms: unknown[] = [];
+  const executions: string[] = [];
+  const input = {
+    session: { applicationId: 'app', topUnit: 'tenant', userId: 'A' }, policy: parseRuntimePolicy(config),
+    tools: [{ id: 'lookup', gatewayFileId: 'lookup', definitionDigest: digest, label: 'Lookup', description: '' }],
+    formCandidates: [{ id: 'apply', gatewayFileId: 'apply', definitionDigest: digest }],
+    navigationCandidates: [{ source: 'page', id: 'details' }],
+    prepareForm: async (...args: unknown[]) => { preparedForms.push(args); return { formId: 'prepared' }; },
+  } as unknown as RuntimeAgentStreamInput;
+  const options = { locodeApiBaseUrl: 'https://locode.invalid', fetcher: (async (url: RequestInfo | URL) => {
+    const path = new URL(String(url)).pathname;
+    if (path.startsWith('/dde/run/')) { executions.push(path); return Response.json({ code: 0, data: { rows } }); }
+    if (path.startsWith('/page/meta/entries/')) return Response.json({ code: 0, data: { pageId: 'details', applicationId: 'app', topUnit: 'tenant', title: 'Details', definitionDigest: digest,
+      paramsSchema: { kind: 'object', properties: { projectId: { kind: 'string', required: true } } } } });
+    if (path.startsWith('/app/info/')) return Response.json({ code: 0, data: { applicationId: 'app', topUnit: 'tenant', appSetUp: { optAgent: config } } });
+    if (path === '/dde/meta/mcp-tools') return Response.json({ code: 0, data: { tools: [{}] } });
+    const id = path.split('/').at(-1);
+    return Response.json({ code: 0, data: { inputSchema: id === 'apply' ? schema : { type: 'object', properties: {} }, title: id,
+      annotations: { readOnlyHint: id === 'lookup' }, _meta: { applicationId: 'app', optApiId: id, definitionDigest: digest, httpMethod: 'GET', execution: { effect: id === 'lookup' ? 'read' : 'write' } } } });
+  }) as typeof fetch };
+  const prepared = await prepareRuntimeAgentTools(input, options);
+  const run = (id: string, values: unknown) =>
+    prepared.execute({
+      tool: prepared.tools.find((tool) => tool.id === id)!,
+      input: values,
+      session: input.session,
+    });
+  const query = (await run('lookup', {})) as { result: unknown; selectionResultId: string };
+  assert.deepEqual(query.result, { rows });
+  assert.match(query.selectionResultId, /^[a-f0-9]{32}$/);
+  const selections = [{ field: 'projectId', resultId: query.selectionResultId, itemsPath: ['rows'], valueField: 'id', labelFields: ['name'] }];
+  const preparedCard = (await run('form_apply', { values: {}, selections })) as any;
+  assert.deepEqual(preparedCard.selectionBindings, [{ field: 'projectId', choiceCount: 2 }]);
+  assert.deepEqual((preparedForms[0] as any[])[2][0].options, [{ value: 'P1', label: 'Same [P1]' }, { value: 'P2', label: 'Same [P2]' }]);
+  assert.deepEqual(((await run('form_apply', { values: {} })) as any).selectionBindings, []);
+  const page = (await run('navigation_page_details', { values: {}, selections })) as any;
+  assert.match(page.navigation.navigationId, /^[a-f0-9]{32}$/);
+  assert.deepEqual(page.navigation.inputSchema.properties.projectId.enum, ['P1', 'P2']);
+  assert.equal(
+    ((await run('navigation_page_details', { values: { projectId: 'fake' }, selections })) as any)
+      .success,
+    false,
+  );
+  const nextTurn = await prepareRuntimeAgentTools(input, options);
+  const borrowed = (await nextTurn.execute({
+    tool: nextTurn.tools.find((tool) => tool.id === 'form_apply')!,
+    session: input.session,
+    input: { values: {}, selections },
+  })) as any;
+  assert.equal(borrowed.success, false);
+  input.session.formDraft = {
+    formId: 'f'.repeat(32), revision: 'e'.repeat(32), optApiId: 'apply', definitionDigest: digest,
+    createdAt: '2026-09-21T00:00:00Z', expiresAt: '2026-09-22T00:00:00Z', values: {},
+    selections: (preparedForms[0] as any[])[2],
+  };
+  // The persisted card order stays authoritative even if a later query returns another order.
+  rows.reverse();
+  const continued = await prepareRuntimeAgentTools(input, options);
+  const formTool = continued.tools.find((tool) => tool.id === 'form_apply')!;
+  assert.ok(formTool.description.includes('"position":2,"value":"P2"'));
+  assert.ok(!formTool.description.includes(query.selectionResultId));
+  await continued.execute({ tool: formTool, session: input.session, input: { values: { projectId: 'P2' } } });
+  assert.deepEqual((preparedForms.at(-1) as any[])[1], { projectId: 'P2' });
+  const revoked = await prepareRuntimeAgentTools(input, { ...options, fetcher: (async (url: RequestInfo | URL) => {
+    if (new URL(String(url)).pathname.endsWith('/mcp-tools/lookup')) return Response.json({ code: 403 });
+    return options.fetcher(url);
+  }) as typeof fetch });
+  assert.equal(
+    revoked.tools.some((tool) => tool.id === 'form_apply'),
+    false,
+  );
+  assert.deepEqual(executions, ['/dde/run/lookup']);
+});
+
+test('unsupported authorized forms retain diagnostics and navigate without exposing denied APIs or dispatching writes', async () => {
+  const digest = 'a'.repeat(64);
+  const config = { schemaVersion: 2, enabled: true };
+  const schemas = {
+    attachment: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } },
+    conditional: { type: 'object', properties: {}, if: { required: ['type'] }, then: { required: ['file'] } },
+    large: { type: 'object', properties: { rows: { type: 'array', minItems: 21, items: { type: 'string' } } } },
+  };
+  let preparations = 0;
+  const input = { ...runtimeAgentTestInput([]), policy: parseRuntimePolicy(config),
+    formCandidates: [...Object.keys(schemas), 'denied'].map(id => ({ id, gatewayFileId: id, definitionDigest: digest, label: id, description: '' })),
+    navigationCandidates: [{ source: 'page', id: 'existing' }],
+    prepareForm: async () => { preparations++; return { formId: 'unexpected' }; },
+  } as RuntimeAgentStreamInput;
+  input.session.topUnit = 'tenant';
+  const prepared = await prepareRuntimeAgentTools(input, { locodeApiBaseUrl: 'https://locode.invalid',
+    fetcher: async url => {
+      const path = new URL(String(url)).pathname;
+      assert.ok(!path.startsWith('/dde/run/'), 'Fallback must never dispatch a business API');
+      if (path.endsWith('/denied')) return Response.json({ code: 403 });
+      if (path.startsWith('/app/info/')) return Response.json({ code: 0, data: { applicationId: 'demo-app', topUnit: 'tenant', appSetUp: { optAgent: config } } });
+      if (path === '/dde/meta/mcp-tools') return Response.json({ code: 0, data: { tools: [{}] } });
+      if (path.startsWith('/page/meta/entries/')) return Response.json({ code: 0, data: {
+        pageId: 'existing', applicationId: 'demo-app', topUnit: 'tenant', title: 'Existing business page', definitionDigest: digest,
+        paramsSchema: { recordId: { kind: 'string', required: true } },
+      } });
+      const id = path.split('/').at(-1)!;
+      return Response.json({ code: 0, data: { title: id, inputSchema: schemas[id as keyof typeof schemas],
+        _meta: { applicationId: 'demo-app', topUnit: 'tenant', optApiId: id, definitionDigest: digest, execution: { effect: 'write' } } } });
+    } });
+  assert.equal(prepared.tools.filter(tool => tool.formReference).length, 0);
+  assert.deepEqual(prepared.formLimitations.map(item => item.title), Object.keys(schemas));
+  assert.ok(prepared.formLimitations.every(item => item.reason && item.path));
+  let turns = 0;
+  const adapter: ModelAdapter = { async *stream(request) {
+    assert.match(JSON.stringify(request.messages), /Authorized operations unavailable/);
+    assert.doesNotMatch(JSON.stringify(request.messages), /denied/);
+    if (turns++ === 0) {
+      yield { type: 'tool_use_delta', index: 0, toolUseId: 'nav', name: 'navigation_page_existing',
+        inputDelta: JSON.stringify({ values: { recordId: 'known-object' } }) };
+      yield { type: 'message_stop', stopReason: 'tool_calls' };
+    }
+  } };
+  const chunks = await collect(streamRuntimeAgentModelWithAdapter({ ...input, tools: prepared.tools,
+    formLimitations: prepared.formLimitations }, adapter, { provider: 'test-provider', model: 'test-model' }, prepared.execute));
+  assert.equal(preparations, 0);
+  assert.match(JSON.stringify(chunks), /known-object/);
+  assert.match(JSON.stringify(chunks), /Existing business page/);
+});
+
+test('parameter submission calls the existing DDE route with exact values and never a page/action endpoint', async () => {
+  const calls: string[] = [];
+  const result = await executeRuntimeForm({
+    headers: new Headers({ 'x-auth-token': 'test-credential' }),
+    tool: { _meta: { httpMethod: 'POST' } },
+    draft: { formId: 'a'.repeat(32), revision: 'b'.repeat(32), optApiId: 'leave_apply',
+      definitionDigest: 'c'.repeat(64), createdAt: '2026-09-20', expiresAt: '2026-09-21',
+      values: { days: 1, type: 'business-defined-code' } },
+  }, { locodeApiBaseUrl: 'https://locode.invalid/apis', fetcher: async (url, init) => {
+    calls.push(String(url));
+    assert.equal(new Headers(init?.headers).get('X-Locode-Assistant-Definition'), null);
+    assert.deepEqual(JSON.parse(String(init?.body)), { days: 1, type: 'business-defined-code' });
+    return Response.json({ code: 701, message: 'Invalid category' });
+  } });
+  assert.deepEqual(calls, ['https://locode.invalid/apis/dde/run/leave_apply']);
+  assert.deepEqual(result, { code: 701, message: 'Invalid category' });
+});
 
 test('Gateway business errors in HTTP 200 responses never become successful tool results', async () => {
   const optAgent = { schemaVersion: 1, enabled: true, allowedApiIds: ['read'], apiDefinitionDigests: { read: 'a'.repeat(64) } };
@@ -1613,6 +1762,122 @@ async function collect<T>(input: AsyncIterable<T>): Promise<T[]> {
   }
   return output;
 }
+
+test('tool budget accepts a persisted final form but preserves genuine exhaustion errors', async () => {
+  for (const mode of ['prepared', 'failed', 'read', 'missing-id', 'later-failure']) {
+    let calls = 0;
+    let executions = 0;
+    const tool = leaveApplyTool();
+    if (mode !== 'read')
+      tool.formReference = { optApiId: 'api-leave-apply', definitionDigest: 'digest' };
+    const adapter: ModelAdapter = {
+      async *stream() {
+        calls += 1;
+        yield {
+          type: 'tool_use_delta',
+          index: 0,
+          toolUseId: `call-${calls}`,
+          name: tool.id,
+          inputDelta: JSON.stringify({ leaveType: 'annual', days: 1 }),
+        };
+        yield { type: 'message_stop', stopReason: 'tool_calls' };
+      },
+    };
+    const output = collect(
+      streamRuntimeAgentModelWithAdapter(
+        runtimeAgentTestInput([tool]),
+        adapter,
+        { provider: 'test-provider', model: 'test-model' },
+        async () => {
+          executions += 1;
+          if (mode === 'failed' || (mode === 'later-failure' && executions === 4))
+            return { success: false };
+          return mode === 'missing-id' ? { success: true } : { formId: 'persisted-card' };
+        },
+      ),
+    );
+    if (mode === 'prepared') assert.match(JSON.stringify(await output), /参数卡片已更新/);
+    else await assert.rejects(output, /exceeded max tool turns/);
+    assert.equal(calls, 4);
+    assert.equal(executions, 4);
+  }
+});
+
+test('rejected parameter preparation is visible and never emits a success event', async () => {
+  const tool = leaveApplyTool();
+  tool.formReference = { optApiId: 'api-leave-apply', definitionDigest: 'digest' };
+  let calls = 0;
+  const adapter: ModelAdapter = {
+    async *stream() {
+      if (calls++ > 0) return;
+      yield { type: 'tool_use_delta', index: 0, toolUseId: 'rejected-form', name: tool.id,
+        inputDelta: JSON.stringify({ leaveType: 'annual', days: 1 }) };
+      yield { type: 'message_stop', stopReason: 'tool_calls' };
+    },
+  };
+  const chunks = await collect(streamRuntimeAgentModelWithAdapter(runtimeAgentTestInput([tool]),
+    adapter, { provider: 'test-provider', model: 'test-model' }, async () =>
+      ({ success: false, message: 'Query result path is unavailable.' })));
+  assert.match(JSON.stringify(chunks), /参数卡片未更新.*Query result path is unavailable/);
+  assert.ok(chunks.every(chunk => typeof chunk === 'string'));
+});
+
+test('submission uses official whole-body and query bindings without sending the MCP envelope as business data', async () => {
+  const draft = {
+    formId: 'a'.repeat(32),
+    revision: 'b'.repeat(32),
+    optApiId: 'upload',
+    definitionDigest: 'c'.repeat(64),
+    createdAt: '2026-09-22',
+    expiresAt: '2026-09-23',
+    values: {
+      body: { category: 'expense', proof: 'real-file', note: 'keep' },
+      filter: 'current-user',
+    },
+  };
+  let dispatched = 0;
+  const options = {
+    locodeApiBaseUrl: 'https://locode.invalid/apis',
+    fetcher: async (url: RequestInfo | URL, init?: RequestInit) => {
+      dispatched++;
+      assert.equal(String(url), 'https://locode.invalid/apis/dde/run/upload?scope=current-user');
+      assert.deepEqual(JSON.parse(String(init?.body)), draft.values.body);
+      return Response.json({ code: 0, data: { saved: true } });
+    },
+  };
+  const tool = {
+    _meta: {
+      httpMethod: 'POST',
+      inputBindings: {
+        body: { in: 'body', wholeBody: true },
+        filter: { in: 'query', name: 'scope' },
+      },
+    },
+  };
+  await executeRuntimeForm({ headers: new Headers(), tool, draft }, options);
+  await assert.rejects(
+    executeRuntimeForm(
+      { headers: new Headers(), tool: { _meta: { ...tool._meta, httpMethod: 'GET' } }, draft },
+      options,
+    ),
+  );
+  await assert.rejects(
+    executeRuntimeForm(
+      {
+        headers: new Headers(),
+        tool: {
+          _meta: {
+            ...tool._meta,
+            inputBindings: { ...tool._meta.inputBindings, filter: { in: 'body' } },
+          },
+        },
+        draft,
+      },
+      options,
+    ),
+  );
+  assert.equal(dispatched, 1);
+});
 
 function runtimeAgentTestInput(tools: RuntimeAgentGatewayTool[]): RuntimeAgentStreamInput {
   return {

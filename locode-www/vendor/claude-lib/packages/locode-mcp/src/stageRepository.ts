@@ -1,11 +1,6 @@
 import { sha256Hex } from './sha256.js';
 
-export type LocodeStageKind =
-  | 'artifact'
-  | 'menu'
-  | 'file-operation'
-  | 'application-map'
-  | 'application-map-plan';
+export type LocodeStageKind = 'artifact' | 'menu' | 'file-operation';
 export type LocodeStageState = 'pending' | 'running' | 'failed' | 'completed' | 'cancelled';
 
 export interface LocodeStageStep {

@@ -1,6 +1,11 @@
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Button, Select, Space } from 'antd';
 import { Sources, type BubbleItemType } from '@ant-design/x';
 import XMarkdown from '@ant-design/x-markdown';
+import { useTranslation } from '@shenbi/i18n';
+import type { AgentAnalysisView } from '@shenbi/schema';
+import { AgentAnalysisCard } from './AgentAnalysisCard';
+import { AgentConversationManager } from './AgentConversationManager';
 import {
   AgentChatView,
   type AgentChatOptions,
@@ -21,6 +26,8 @@ import { useAgentRuntimeContext } from './agent-runtime-context';
 import { getConversationDraft } from './conversation-draft';
 import { buildFileDownloadUrl, buildFilePreviewUrl, uploadLocodeFile } from '../file-upload-api';
 import { FileUploadRuntimeContext } from '../file-upload-context';
+import { AgentNavigationCard } from './AgentNavigationCard';
+import { AgentFormPanel, type AgentFormPanelHandle } from './AgentFormPanel';
 
 export interface AgentBubbleProps extends AgentChatOptions {
   agentProfileId?: string;
@@ -38,12 +45,14 @@ export interface AgentBubbleToolSuccessEvent extends AgentRuntimeToolSuccess {
 }
 
 interface ChatMessage {
+  analyses?: AgentAnalysisView[];
   createdAt?: number;
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   loading?: boolean;
   streaming?: boolean;
+  progress?: 'working' | 'responding' | undefined;
   sources?: AgentRuntimeSource[];
   navigation?: AgentNavigationTarget[];
 }
@@ -67,6 +76,7 @@ export function AgentBubble({
   disabled = false,
   ...viewProps
 }: AgentBubbleProps) {
+  const { t } = useTranslation('agentChat');
   const { fetcher, basePath, applicationId, capabilityStore, navigate } = useAgentRuntimeContext();
   const fileUploadContext = useContext(FileUploadRuntimeContext);
   const client = useMemo(
@@ -76,8 +86,19 @@ export function AgentBubble({
   const [input, setInput] = useState('');
   const [requesting, setRequesting] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [workFilter, setWorkFilter] = useState('all');
+  const [workListError, setWorkListError] = useState(false);
+  const [managerOpen, setManagerOpen] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string>();
+  const [listingMore, setListingMore] = useState(false);
+  const [restoreFailure, setRestoreFailure] = useState<{
+    sessionId?: string | undefined;
+    title?: string | undefined;
+    message: string;
+  }>();
+  const listSequence = useRef(0);
   const [conversations, setConversations] = useState<AgentRuntimeSession[]>([]);
-  const restoreConversationRef = useRef<((id: string) => Promise<void>) | undefined>(undefined);
+  const restoreConversationRef = useRef<((id?: string) => Promise<void>) | undefined>(undefined);
   const draftKey = JSON.stringify([
     agentProfileId,
     modelSelection,
@@ -93,11 +114,16 @@ export function AgentBubble({
     welcomeMessage ? [{ id: 'welcome', role: 'assistant', content: welcomeMessage }] : [],
   );
   const [attachments, setAttachments] = useState<UploadedAttachment[]>([]);
+  const [formReference, setFormReference] = useState<AgentRuntimeSession['formReference']>();
+  const formPanelRef = useRef<AgentFormPanelHandle>(null);
 
   const scopeGeneration = useRef(0);
+  const switchingRef = useRef(false);
+  const restoreSequence = useRef(0);
   useLayoutEffect(() => {
     scopeGeneration.current++;
     setRequesting(false);
+    switchingRef.current = false;
     sessionIdRef.current = undefined;
     sessionModeRef.current = undefined;
     sessionPromiseRef.current = undefined;
@@ -105,7 +131,15 @@ export function AgentBubble({
       welcomeMessage ? [{ id: 'welcome', role: 'assistant', content: welcomeMessage }] : [],
     );
     setAttachments([]);
+    setFormReference(undefined);
     setConversations([]);
+    setNextCursor(undefined);
+    setListingMore(false);
+    setWorkFilter('all');
+    setWorkListError(false);
+    setManagerOpen(false);
+    setRestoreFailure(undefined);
+    listSequence.current++;
     restoreConversationRef.current = undefined;
     setInput(draft?.input ?? '');
     if (!capabilityStore || !applicationId || !agentProfileId) return;
@@ -113,17 +147,51 @@ export function AgentBubble({
     let timer: ReturnType<typeof setTimeout> | undefined;
     setRestoring(true);
     const restore = async (id?: string) => {
-      if (generation === scopeGeneration.current) setRestoring(true);
+      let targetId = id ?? draft?.sessionId;
+      let targetTitle: string | undefined;
+      const sequence = ++restoreSequence.current;
+      if (timer) clearTimeout(timer);
+      const current = () =>
+        generation === scopeGeneration.current && sequence === restoreSequence.current;
+      if (current()) setRestoring(true);
       try {
+        const listing = ++listSequence.current;
+        setListingMore(false);
         const list = await client.listSessions(applicationId, agentProfileId);
-        if (generation !== scopeGeneration.current) return;
-        setConversations(list.sessions);
+        if (!current()) return;
+        if (listing === listSequence.current) {
+          setConversations(list.sessions);
+          setNextCursor(list.nextCursor);
+          setWorkListError(false);
+        }
         const sessionId = id ?? draft?.sessionId ?? list.sessions[0]?.sessionId;
-        if (generation !== scopeGeneration.current || !sessionId) return;
+        targetId = sessionId;
+        targetTitle = list.sessions.find((item) => item.sessionId === sessionId)?.title;
+        if (!current()) return;
+        if (!sessionId) {
+          setRestoreFailure(undefined);
+          return;
+        }
         const saved = await client.getConversation(sessionId);
-        if (generation !== scopeGeneration.current) return;
+        if (!current()) return;
+        setConversations((items) =>
+          items.some((item) => item.sessionId === saved.session.sessionId)
+            ? items
+            : [...items, saved.session],
+        );
+        const previousId = sessionIdRef.current;
+        setRestoreFailure(undefined);
         sessionIdRef.current = saved.session.sessionId;
+        if (previousId !== saved.session.sessionId) {
+          setAttachments([]);
+          const restoredInput =
+            draft?.inputs.get(saved.session.sessionId) ??
+            (draft?.sessionId === saved.session.sessionId ? draft.input : '');
+          setInput(restoredInput);
+          if (draft) draft.input = restoredInput;
+        }
         sessionModeRef.current = saved.session.capabilityMode;
+        setFormReference(saved.session.formReference);
         if (draft) draft.sessionId = saved.session.sessionId;
         setMessages(
           saved.messages.map((item) => ({ ...item, createdAt: Date.parse(item.createdAt) })),
@@ -136,17 +204,16 @@ export function AgentBubble({
         setRequesting(saved.busy);
         if (saved.busy) timer = setTimeout(() => void restore(sessionId), 1500);
       } catch (error) {
-        if (generation !== scopeGeneration.current) return;
-        if (draft) delete draft.sessionId;
-        sessionIdRef.current = undefined;
-        sessionModeRef.current = undefined;
+        if (!current()) return;
+        // Retain the saved pointer and the active conversation. A failed read is not a new item.
         setRequesting(false);
-        setMessages((items) => [
-          ...items,
-          createMessage('assistant', `会话恢复失败：${errorToMessage(error)}`),
-        ]);
+        setRestoreFailure({
+          sessionId: targetId,
+          title: targetTitle,
+          message: errorToMessage(error),
+        });
       } finally {
-        if (generation === scopeGeneration.current) setRestoring(false);
+        if (current()) setRestoring(false);
       }
     };
     restoreConversationRef.current = restore;
@@ -156,6 +223,39 @@ export function AgentBubble({
       if (timer) clearTimeout(timer);
     };
   }, [capabilityStore, applicationId, welcomeMessage, agentProfileId, client, draft]);
+
+  const refreshConversations = useCallback(
+    async (cursor?: string) => {
+      if (!applicationId || !agentProfileId || !capabilityStore) return;
+      const generation = scopeGeneration.current;
+      const listing = ++listSequence.current;
+      setListingMore(true);
+      try {
+        const list = await client.listSessions(applicationId, agentProfileId, cursor);
+        if (generation === scopeGeneration.current && listing === listSequence.current) {
+          setConversations((items) => {
+            const retained = cursor
+              ? items
+              : items.filter((item) => item.sessionId === sessionIdRef.current);
+            return [
+              ...new Map(
+                [...retained, ...list.sessions].map((item) => [item.sessionId, item]),
+              ).values(),
+            ];
+          });
+          setNextCursor(list.nextCursor);
+          setWorkListError(false);
+        }
+      } catch {
+        if (generation === scopeGeneration.current && listing === listSequence.current)
+          setWorkListError(true);
+      } finally {
+        if (generation === scopeGeneration.current && listing === listSequence.current)
+          setListingMore(false);
+      }
+    },
+    [applicationId, agentProfileId, capabilityStore, client],
+  );
 
   const ensureSession = useCallback(async () => {
     if (sessionIdRef.current) {
@@ -291,14 +391,28 @@ export function AgentBubble({
   const handleSubmit = useCallback(
     async (rawMessage: string) => {
       const message = rawMessage.trim();
-      if (!message || requesting || restoring || disabled) {
+      if (
+        !message ||
+        requesting ||
+        restoring ||
+        disabled ||
+        switchingRef.current ||
+        managerOpen ||
+        (restoreFailure && !sessionIdRef.current)
+      ) {
         return;
       }
       const generation = scopeGeneration.current;
+      if (formPanelRef.current && !(await formPanelRef.current.flush())) return;
+      if (generation !== scopeGeneration.current) return;
       const userMessage = createMessage('user', message);
       const assistantMessage = createMessage('assistant', '', true);
+      assistantMessage.progress = 'working';
       setInput('');
-      if (draft) draft.input = '';
+      if (draft) {
+        draft.input = '';
+        draft.inputs.delete(sessionIdRef.current ?? '');
+      }
       setRequesting(true);
       setMessages((items) => [...items, userMessage, assistantMessage]);
 
@@ -320,6 +434,10 @@ export function AgentBubble({
           sessionModeRef.current === 'dynamic'
             ? await capabilityStore!.navigationCandidates(message)
             : undefined;
+        const formCandidates =
+          sessionModeRef.current === 'dynamic'
+            ? await capabilityStore!.candidates(message, 'all')
+            : undefined;
         if (generation !== scopeGeneration.current) return;
         const attachmentIds = attachments
           .filter((attachment) => allowUpload && attachment.status === 'done')
@@ -327,14 +445,26 @@ export function AgentBubble({
 
         for await (const event of client.streamMessage(activeSessionId, {
           message,
-          ...(candidates ? { candidates: candidates.slice(0, 5) } : {}),
-          ...(navigationCandidates ? { navigationCandidates } : {}),
+          ...(candidates ? { candidates: candidates.slice(0, 4) } : {}),
+          ...(navigationCandidates
+            ? { navigationCandidates: navigationCandidates.slice(0, 3) }
+            : {}),
+          ...(formCandidates ? { formCandidates: formCandidates.slice(0, 3) } : {}),
           ...(attachmentIds.length > 0 ? { attachmentIds } : {}),
         })) {
           if (generation !== scopeGeneration.current) break;
+          if (event.type === 'form_ready') {
+            const saved = await client.getConversation(activeSessionId);
+            if (generation !== scopeGeneration.current) break;
+            setFormReference(saved.session.formReference);
+            setMessages((items) => [
+              ...saved.messages.map((item) => ({ ...item, createdAt: Date.parse(item.createdAt) })),
+              ...(saved.busy ? items.filter((item) => item.id === assistantMessage.id) : []),
+            ]);
+          }
           if (event.type === 'error') {
             capabilityStore?.invalidate();
-            if (event.status === 409 || event.status === 413) {
+            if (!formReference && (event.status === 409 || event.status === 413)) {
               sessionIdRef.current = undefined;
               sessionModeRef.current = undefined;
               if (draft) delete draft.sessionId;
@@ -355,18 +485,29 @@ export function AgentBubble({
       } catch (error) {
         if (generation !== scopeGeneration.current) return;
         capabilityStore?.invalidate();
-        if (error instanceof AgentRuntimeRequestError && error.status === 409) {
+        if (!formReference && error instanceof AgentRuntimeRequestError && error.status === 409) {
           sessionIdRef.current = undefined;
           sessionModeRef.current = undefined;
         }
         const text = errorToMessage(error);
         setMessages((items) =>
           items.map((item) =>
-            item.id === assistantMessage.id ? { ...item, content: text, loading: false } : item,
+            item.id === assistantMessage.id
+              ? {
+                  ...item,
+                  content: item.content ? `${item.content}\n\n回复中断：${text}` : text,
+                  loading: false,
+                  streaming: false,
+                  progress: undefined,
+                }
+              : item,
           ),
         );
       } finally {
-        if (generation === scopeGeneration.current) setRequesting(false);
+        if (generation === scopeGeneration.current) {
+          setRequesting(false);
+          void refreshConversations();
+        }
       }
     },
     [
@@ -381,10 +522,18 @@ export function AgentBubble({
       draft,
       capabilityStore,
       applicationId,
+      formReference,
+      refreshConversations,
+      restoreFailure,
+      managerOpen,
+      t,
     ],
   );
 
   const resetConversation = () => {
+    restoreSequence.current++;
+    setRestoreFailure(undefined);
+    setFormReference(undefined);
     sessionIdRef.current = undefined;
     sessionModeRef.current = undefined;
     if (draft) {
@@ -399,13 +548,21 @@ export function AgentBubble({
   };
   const deleteConversation = async () => {
     const id = sessionIdRef.current;
-    if (!id || requesting || restoring) return;
+    if (!id || requesting || restoring || switchingRef.current) return;
+    if (formReference) {
+      setMessages((items) => [
+        ...items,
+        createMessage('assistant', '请先取消当前办理草稿，再删除会话。'),
+      ]);
+      return;
+    }
     const generation = scopeGeneration.current;
     setRestoring(true);
     try {
       await client.deleteSession(id);
       if (generation !== scopeGeneration.current) return;
       setConversations((items) => items.filter((item) => item.sessionId !== id));
+      draft?.inputs.delete(id);
       resetConversation();
     } catch (error) {
       if (generation === scopeGeneration.current)
@@ -414,17 +571,65 @@ export function AgentBubble({
       if (generation === scopeGeneration.current) setRestoring(false);
     }
   };
+  const selectConversation = async (id?: string) => {
+    const generation = scopeGeneration.current;
+    if (
+      requesting ||
+      restoring ||
+      disabled ||
+      attachments.some((item) => item.status === 'uploading') ||
+      switchingRef.current
+    )
+      return;
+    switchingRef.current = true;
+    try {
+      if (formPanelRef.current && !(await formPanelRef.current.flush())) return;
+      if (generation !== scopeGeneration.current) return;
+      if (draft && sessionIdRef.current) draft.inputs.set(sessionIdRef.current, draft.input);
+      await restoreConversationRef.current?.(id);
+    } finally {
+      if (generation === scopeGeneration.current) switchingRef.current = false;
+    }
+  };
+  const newConversation = async () => {
+    const generation = scopeGeneration.current;
+    if (
+      requesting ||
+      restoring ||
+      disabled ||
+      attachments.some((item) => item.status === 'uploading') ||
+      switchingRef.current
+    )
+      return;
+    switchingRef.current = true;
+    try {
+      if (formPanelRef.current && !(await formPanelRef.current.flush())) return;
+      if (generation === scopeGeneration.current) {
+        if (draft) draft.inputs.set(sessionIdRef.current ?? draft.sessionId ?? '', draft.input);
+        resetConversation();
+      }
+    } finally {
+      if (generation === scopeGeneration.current) switchingRef.current = false;
+    }
+  };
+  const navigationSessionId = sessionIdRef.current;
+  const navigationGeneration = scopeGeneration.current;
+  const navigationScopeKey = JSON.stringify(capabilityStore?.scope);
   const messageItems = messages.map(
     (message): BubbleItemType & { createdAt?: number | undefined } => ({
       key: message.id,
-      createdAt: message.createdAt,
+      createdAt:
+        message.role === 'assistant' && !message.content.trim() ? undefined : message.createdAt,
       role: message.role === 'user' ? 'user' : 'ai',
       content:
         message.role === 'user' ? (
           message.content
         ) : (
           <XMarkdown
-            content={message.content}
+            content={message.content.replace(
+              /\n?\[Response interrupted; no business completion is implied\.\]$/,
+              () => `\n\n${t('businessAssistant.responseInterrupted')}`,
+            )}
             streaming={{
               hasNextChunk: Boolean(message.streaming),
               tail: Boolean(message.streaming),
@@ -434,19 +639,58 @@ export function AgentBubble({
             escapeRawHtml
           />
         ),
-      loading: Boolean(message.loading && !message.content),
+      // Waiting text and tool cards live in the footer; do not draw an empty content bubble.
+      ...(message.role === 'assistant' && !message.content.trim()
+        ? { styles: { content: { display: 'none' } } }
+        : {}),
+      loading: false,
       streaming: Boolean(message.streaming),
       footer: (
         <>
+          {message.progress && (
+            <div role="status">{t(`businessAssistant.${message.progress}`)}</div>
+          )}
+          {message.analyses?.map((view) => (
+            <AgentAnalysisCard key={view.id} view={view} />
+          ))}
           {message.navigation?.map((target, index) => (
-            <button
-              key={`${target.source}:${target.id}`}
-              type="button"
-              onClick={async () => {
+            <AgentNavigationCard
+              key={`${navigationScopeKey}:${navigationSessionId}:${target.source}:${target.navigationId ?? target.id}:${target.definitionDigest}:${target.parameterRevision ?? ''}`}
+              target={target}
+              scope={capabilityStore}
+              sessionId={navigationSessionId}
+              busy={requesting || restoring}
+              onSave={
+                target.navigationId
+                  ? async (prepared) => {
+                      if (
+                        !navigationSessionId ||
+                        navigationSessionId !== sessionIdRef.current ||
+                        navigationGeneration !== scopeGeneration.current
+                      )
+                        throw new Error('登录、应用或会话已变化');
+                      const saved = await client.saveNavigation(navigationSessionId, prepared);
+                      if (
+                        navigationSessionId !== sessionIdRef.current ||
+                        navigationGeneration !== scopeGeneration.current
+                      )
+                        throw new Error('登录、应用或会话已变化');
+                      return saved;
+                    }
+                  : undefined
+              }
+              option={
+                message.navigation!.filter((item) => item.title === target.title).length > 1
+                  ? index + 1
+                  : undefined
+              }
+              onOpen={async (prepared) => {
                 const generation = scopeGeneration.current;
                 try {
+                  if (formPanelRef.current && !(await formPanelRef.current.flush())) return;
+                  if (generation !== scopeGeneration.current) return;
                   const sessionId = await ensureSession();
-                  const verified = await client.resolveNavigation(sessionId, target);
+                  const verified = await client.resolveNavigation(sessionId, prepared);
                   if (generation !== scopeGeneration.current) return;
                   if (!navigate) throw new Error('当前宿主不支持页面导航');
                   navigate(verified);
@@ -459,14 +703,7 @@ export function AgentBubble({
                   ]);
                 }
               }}
-            >
-              打开：{target.title}
-              {message.navigation!.filter((item) => item.title === target.title).length > 1
-                ? `（选项 ${index + 1}）`
-                : ''}
-              {target.description ? ` — ${target.description}` : ''}
-              （进入页面后办理）
-            </button>
+            />
           ))}
           {showSources && !!message.sources?.length && (
             <Sources
@@ -483,43 +720,188 @@ export function AgentBubble({
       ),
     }),
   );
+  if (formReference && sessionIdRef.current && capabilityStore)
+    messageItems.push({
+      key: `form-${sessionIdRef.current}-${formReference.formId}`,
+      role: 'ai',
+      content: (
+        <AgentFormPanel
+          key={`${sessionIdRef.current}-${formReference.formId}-${formReference.revision}`}
+          client={client}
+          scope={capabilityStore}
+          sessionId={sessionIdRef.current}
+          fallbackRevision={formReference.revision}
+          busy={requesting || restoring}
+          panelRef={formPanelRef}
+          onChanged={refreshConversations}
+          onCancelled={() => {
+            setFormReference(undefined);
+            if (sessionIdRef.current) void restoreConversationRef.current?.(sessionIdRef.current);
+          }}
+        />
+      ),
+    });
   return (
-    <AgentChatView
-      {...viewProps}
-      {...(capabilityStore
-        ? {
-            conversationItems: conversations.map((session) => ({
-              key: session.sessionId,
-              label: session.title || '业务会话',
-            })),
-            activeConversationId: sessionIdRef.current,
-            onConversationSelect: (id: string) => {
-              if (requesting || restoring) return;
-              setAttachments([]);
-              setInput('');
-              if (draft) draft.input = '';
-              void restoreConversationRef.current?.(id);
-            },
-            onNewConversation: () => {
-              if (!requesting && !restoring) resetConversation();
-            },
-            onDeleteConversation: deleteConversation,
+    <>
+      <AgentChatView
+        {...viewProps}
+        {...(capabilityStore
+          ? {
+              conversationToolbar: (
+                <Space orientation="vertical" size={8} style={{ width: '100%', marginBottom: 12 }}>
+                  <strong>{t('businessAssistant.workbench.title')}</strong>
+                  {workListError && (
+                    <Alert type="warning" title={t('businessAssistant.workbench.refreshFailed')} />
+                  )}
+                  <small>{t('businessAssistant.workbench.loadedOnly')}</small>
+                  <Select
+                    aria-label={t('businessAssistant.workbench.filter')}
+                    value={workFilter}
+                    onChange={setWorkFilter}
+                    style={{ width: '100%' }}
+                    options={['all', 'pending', 'receipts'].map((value) => ({
+                      value,
+                      label: t(`businessAssistant.workbench.${value}`),
+                    }))}
+                  />
+                  <Button
+                    size="small"
+                    disabled={restoring || listingMore}
+                    onClick={() => void refreshConversations()}
+                  >
+                    {t('businessAssistant.workbench.refresh')}
+                  </Button>
+                  {nextCursor && (
+                    <Button
+                      size="small"
+                      disabled={restoring || listingMore}
+                      onClick={() => void refreshConversations(nextCursor)}
+                    >
+                      {t('businessAssistant.workbench.loadMore')}
+                    </Button>
+                  )}
+                  <Button
+                    size="small"
+                    disabled={disabled || restoring || requesting}
+                    onClick={() => setManagerOpen(true)}
+                  >
+                    {t('businessAssistant.cleanup.title')}
+                  </Button>
+                </Space>
+              ),
+              conversationItems: conversations
+                .filter((session) => {
+                  if (session.sessionId === sessionIdRef.current || workFilter === 'all')
+                    return true;
+                  const status = session.workStatus ?? 'history';
+                  return workFilter === 'receipts'
+                    ? ['receipt', 'accepted', 'rejected', 'unknown'].includes(status)
+                    : !['conversation', 'history', 'receipt'].includes(status);
+                })
+                .map((session) => ({
+                  key: session.sessionId,
+                  label: session.title || '业务会话',
+                  description: t(`businessAssistant.work.${session.workStatus || 'history'}`, {
+                    defaultValue: t('businessAssistant.work.history'),
+                  }),
+                })),
+              activeConversationId: sessionIdRef.current,
+              onConversationSelect: (id: string) => {
+                if (id !== sessionIdRef.current) void selectConversation(id);
+              },
+              onNewConversation: newConversation,
+              onDeleteConversation: deleteConversation,
+            }
+          : {})}
+        allowUpload={allowUpload}
+        disabled={disabled || restoring || managerOpen}
+        messages={messageItems}
+        input={input}
+        inputDisabled={!!restoreFailure && !sessionIdRef.current}
+        conversationNotice={
+          restoreFailure ? (
+            <>
+              {restoreFailure && (
+                <Alert
+                  type="warning"
+                  title={t('businessAssistant.workbench.restoreFailed', {
+                    title:
+                      restoreFailure.title || t('businessAssistant.workbench.savedConversation'),
+                  })}
+                  description={
+                    <Space orientation="vertical">
+                      <span>
+                        {restoreFailure.message ===
+                        'Assistant configuration changed; create a new session.'
+                          ? t('businessAssistant.workbench.configurationChanged')
+                          : restoreFailure.message}
+                      </span>
+                      <span>
+                        {t(
+                          sessionIdRef.current
+                            ? 'businessAssistant.workbench.activePreserved'
+                            : 'businessAssistant.workbench.chooseRecovery',
+                        )}
+                      </span>
+                      <Space wrap>
+                        <Button
+                          disabled={disabled || restoring || requesting}
+                          onClick={() => void selectConversation(restoreFailure.sessionId)}
+                        >
+                          {t('businessAssistant.form.retryRestore')}
+                        </Button>
+                        <Button
+                          disabled={disabled || restoring || requesting}
+                          onClick={() => void newConversation()}
+                        >
+                          {t('businessAssistant.workbench.startNew')}
+                        </Button>
+                        <Button
+                          disabled={disabled || restoring || requesting}
+                          onClick={() => setManagerOpen(true)}
+                        >
+                          {t('businessAssistant.cleanup.title')}
+                        </Button>
+                      </Space>
+                    </Space>
+                  }
+                />
+              )}
+            </>
+          ) : undefined
+        }
+        requesting={requesting}
+        attachments={attachments}
+        onInputChange={(value) => {
+          setInput(value);
+          if (draft) {
+            draft.input = value;
+            draft.inputs.set(sessionIdRef.current ?? '', value);
           }
-        : {})}
-      allowUpload={allowUpload}
-      disabled={disabled || restoring}
-      messages={messageItems}
-      input={input}
-      requesting={requesting}
-      attachments={attachments}
-      onInputChange={(value) => {
-        setInput(value);
-        if (draft) draft.input = value;
-      }}
-      onSubmit={handleSubmit}
-      onAttachFiles={handleFiles}
-      onRemoveAttachment={(id) => setAttachments((items) => items.filter((item) => item.id !== id))}
-    />
+        }}
+        onSubmit={handleSubmit}
+        onAttachFiles={handleFiles}
+        onRemoveAttachment={(id) =>
+          setAttachments((items) => items.filter((item) => item.id !== id))
+        }
+      />
+      {managerOpen && capabilityStore && applicationId && (
+        <AgentConversationManager
+          key={JSON.stringify(capabilityStore.scope)}
+          client={client}
+          applicationId={applicationId}
+          onClose={() => setManagerOpen(false)}
+          onDeleted={(id) => {
+            draft?.inputs.delete(id);
+            if (sessionIdRef.current === id || draft?.sessionId === id) resetConversation();
+            else if (restoreFailure?.sessionId === id) setRestoreFailure(undefined);
+            setConversations((items) => items.filter((item) => item.sessionId !== id));
+            setManagerOpen(false);
+            void refreshConversations();
+          }}
+        />
+      )}
+    </>
   );
 }
 
@@ -567,6 +949,16 @@ function applyStreamEvent(
       if (item.id !== messageId) {
         return item;
       }
+      if (event.type === 'progress') {
+        return {
+          ...item,
+          loading: false,
+          progress: event.phase,
+        };
+      }
+      if (event.type === 'analysis') {
+        return { ...item, analyses: [...(item.analyses ?? []), event.analysis], loading: false };
+      }
       if (event.type === 'message_delta') {
         if (!event.text) {
           return item;
@@ -576,6 +968,7 @@ function applyStreamEvent(
           content: `${item.content}${event.text}`,
           loading: false,
           streaming: true,
+          progress: undefined,
         };
       }
       if (event.type === 'navigation')
@@ -588,10 +981,16 @@ function applyStreamEvent(
         return { ...item, sources: [...(item.sources ?? []), event.source] };
       }
       if (event.type === 'message_done') {
-        return { ...item, loading: false, streaming: false };
+        return { ...item, loading: false, streaming: false, progress: undefined };
       }
       if (event.type === 'error') {
-        return { ...item, content: event.error, loading: false, streaming: false };
+        return {
+          ...item,
+          content: item.content ? `${item.content}\n\n回复中断：${event.error}` : event.error,
+          loading: false,
+          streaming: false,
+          progress: undefined,
+        };
       }
       if (event.type === 'tool_confirmation') {
         return {
@@ -599,6 +998,7 @@ function applyStreamEvent(
           content: item.content ? `${item.content}\n\n${event.message}` : event.message,
           loading: false,
           streaming: false,
+          progress: undefined,
         };
       }
       return item;

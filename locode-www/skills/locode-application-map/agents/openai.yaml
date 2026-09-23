@@ -1,4 +1,0 @@
-interface:
-  display_name: 'Locode Application Map'
-  short_description: 'Progressively plan and realize Locode website maps'
-  default_prompt: 'Use $locode-application-map to create or continue a recoverable, single-node application-map plan and stage it for review.'

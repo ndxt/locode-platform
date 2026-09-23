@@ -14,6 +14,46 @@ import type { RuntimeAttachment } from '@local/claude-code-agent-runtime/browser
 import type { WebAttachmentRecord } from '../packages/web/src/index.js';
 
 describe('web model options', () => {
+  it('preserves configured Go windows, image support and request formats through normalization', () => {
+    const options = normalizeModelOptions(
+      resolveModelOptions({
+        AI_PROVIDERS: 'go,anthropic-compatible',
+        AI_PROVIDER: 'go',
+        GO_MODELS: 'deepseek-v4.1-flash,mimo-v2.6-flash',
+        ANTHROPIC_COMPATIBLE_API_FORMAT: 'anthropic',
+        ANTHROPIC_COMPATIBLE_MODEL: 'claude-test',
+        MODEL_CONTEXT_CONFIG_JSON: JSON.stringify({
+          'go/deepseek-v4.1-flash': {
+            contextWindowTokens: 1_000_000,
+            outputReserveTokens: 20_000,
+            modalities: ['text', 'image'],
+          },
+          'go/mimo-v2.6-flash': {
+            contextWindowTokens: 1_048_576,
+            outputReserveTokens: 20_000,
+            modalities: ['text', 'image'],
+          },
+        }),
+      }),
+    );
+    expect(options.providers.find((provider) => provider.provider === 'go')?.apiFormat).toBe(
+      'openai',
+    );
+    expect(
+      options.providers.find((provider) => provider.provider === 'anthropic-compatible')?.apiFormat,
+    ).toBe('anthropic');
+    for (const [model, contextWindowTokens] of [
+      ['deepseek-v4.1-flash', 1_000_000],
+      ['mimo-v2.6-flash', 1_048_576],
+    ] as const) {
+      expect(modelContextForSelection(options, { provider: 'go', model })).toMatchObject({
+        contextWindowTokens,
+        outputReserveTokens: 20_000,
+        modalities: ['text', 'image'],
+      });
+    }
+  });
+
   it('builds provider and model options from env', () => {
     const options = resolveModelOptions({
       AI_PROVIDERS: 'centit,qwen',
@@ -204,11 +244,13 @@ describe('web model options', () => {
       contextWindowTokens: 64000,
       outputReserveTokens: 10000,
       autoCompactBufferTokens: 8000,
+      creditMultiplier: 1,
     });
     expect(provider.modelContexts?.['qwen-long']).toEqual({
       contextWindowTokens: 100000,
       outputReserveTokens: 10000,
       autoCompactBufferTokens: 13000,
+      creditMultiplier: 1,
     });
   });
 

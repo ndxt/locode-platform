@@ -136,7 +136,7 @@ Generated from `packages/schema/contracts/page`. Total components: 113.
 ## other
 
 - `Affix` -> `other/affix.md` - antd.Affix
-- `AgentBubble` -> `other/agent-bubble.md` - 面向应用最终用户的 AI 聊天气泡，连接后端 Agent Profile。
+- `AgentBubble` -> `other/agent-bubble.md` - 页面添加业务助手或知识问答时，显式设置 agentProfileId 为 default，无需查找或创建 Agent Profile 文件。编辑已有组件时保留原有 Profile 标识。
 - `App` -> `other/app.md` - antd.App
 - `BackTop` -> `other/back-top.md` - antd.BackTop
 - `ConfigProvider` -> `other/config-provider.md` - antd.ConfigProvider

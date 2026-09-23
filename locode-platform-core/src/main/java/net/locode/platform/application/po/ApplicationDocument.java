@@ -13,7 +13,7 @@ import java.io.Serializable;
 import java.util.Date;
 
 /**
- * 应用设计文档：需求描述、ER 设计、工作区状态、应用地图、测试统计等设计期大字段内容的独立存储。
+ * 应用设计文档：需求描述、ER 设计、工作区状态、测试统计等设计期大字段内容的独立存储。
  * 普通文档使用稳定 UUID；系统单例按应用和类型生成确定性主键。
  */
 @Data
@@ -33,8 +33,6 @@ public class ApplicationDocument implements Serializable {
     public static final String DOC_TYPE_TABLE_DESIGN = "tableDesign";
     /** 工作区同步状态（应用级，json格式，单例） */
     public static final String DOC_TYPE_WORKSPACE = "workspace";
-    /** 应用地图草稿与基线（应用级，单例） */
-    public static final String DOC_TYPE_APPLICATION_MAP = "applicationMap";
     /** 测试中心统计索引（应用级，，单例） */
     public static final String DOC_TYPE_TEST_STATS = "testStats";
     /** 业务本体草稿（模块级；默认文档存顶层定义，按组拆分的命名文档 DOC_NAME=groupId） */
@@ -54,7 +52,7 @@ public class ApplicationDocument implements Serializable {
     private String moduleId;
 
     @Column(name = "DOC_TYPE")
-    @Schema(title = "文档类型", description = "plan/requirement/tableDesign/workspace/applicationMap/testStats/ontology，后续扩展")
+    @Schema(title = "文档类型", description = "plan/requirement/tableDesign/workspace/testStats/ontology，后续扩展")
     private String docType;
 
     @Column(name = "DOC_NAME")
@@ -105,12 +103,11 @@ public class ApplicationDocument implements Serializable {
     }
 
     /**
-     * 是否为单例文档类型：workspace/applicationMap/testStats 只允许无名默认文档（DOC_NAME 恒为空）；
+     * 是否为单例文档类型：workspace/testStats 只允许无名默认文档（DOC_NAME 恒为空）；
      * plan/requirement/tableDesign 允许多份文档，按稳定 DOC_ID 区分。
      */
     public static boolean isSingletonDocType(String docType) {
         return DOC_TYPE_WORKSPACE.equals(docType)
-                || DOC_TYPE_APPLICATION_MAP.equals(docType)
                 || DOC_TYPE_TEST_STATS.equals(docType);
     }
 

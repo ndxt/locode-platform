@@ -1674,12 +1674,40 @@ export function buildDisplayNodes(
   const tableStateMap = new Map(
     compareResult.tables.map((table) => [normalizeLookupName(table.tableName), table]),
   );
+  const physicalOnlyTableNames = new Set(
+    compareResult.physicalDrift.tables
+      .filter((table) => table.status === 'physical_only')
+      .map((table) => normalizeLookupName(table.tableName)),
+  );
   const existingTableNames = new Set(
     document.nodes.map((node) => normalizeLookupName(node.data.tableName)),
   );
   const displayNodes = document.nodes.map((node) => {
     const tableState = tableStateMap.get(normalizeLookupName(node.data.tableName));
     if (!tableState) {
+      // Physical-only tables are absent from the draft/metadata comparison, but
+      // existing canvas nodes must still reflect the completed physical scan.
+      if (physicalOnlyTableNames.has(normalizeLookupName(node.data.tableName))) {
+        return {
+          ...node,
+          data: {
+            ...node.data,
+            schemaStatus: 'physical_only',
+            displayStatus: 'out_of_sync',
+            compareKind: 'physical_only',
+            statusOrigin: 'physical',
+            physicalDriftStatus: 'physical_only',
+            columns: node.data.columns.map((column) =>
+              toDisplayColumn(column, {
+                schemaStatus: 'physical_only',
+                displayStatus: 'out_of_sync',
+                compareKind: 'physical_only',
+                syncState: column.syncState,
+              }),
+            ),
+          },
+        } satisfies DisplayTableNode;
+      }
       return buildSyncedDisplayNode(node);
     }
 

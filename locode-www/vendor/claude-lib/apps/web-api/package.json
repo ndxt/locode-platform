@@ -7,6 +7,7 @@
     "@hono/node-server": "^2.0.2",
     "@local/claude-code-agent-runtime": "workspace:*",
     "@shenbi/locode-mcp-activity": "workspace:*",
+    "@shenbi/schema": "workspace:*",
     "hono": "^4.12.18",
     "turndown": "^7.2.4",
     "word-extractor": "^1.0.4",
@@ -14,10 +15,10 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit && node scripts/build.mjs",
-    "check": "pnpm --filter @local/claude-code-agent-core build && pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json --noEmit",
+    "check": "pnpm --filter @shenbi/schema build && pnpm --filter @local/claude-code-agent-core build && pnpm --filter @local/claude-code-agent-runtime build && tsc -p tsconfig.json --noEmit",
     "type-check": "pnpm run check",
-    "test": "node --import tsx --test test/agent-trace.test.ts test/agent-trace-routes.test.ts test/agent-trace-production-routes.test.ts test/agent-trace-metadata-routes.test.ts test/model-admission-scheduler.test.ts test/web-skill-registry.test.ts test/session-title.test.ts test/mobile-pairing.test.ts test/mcp-status-hub.test.ts test/runtime-agent.test.ts test/server-runtime-agent.test.ts test/runtime-dynamic-capabilities.test.ts test/runtime-navigation.test.ts test/runtime-conversation.test.ts test/runtime-scope.test.ts",
-    "dev": "pnpm --filter @local/claude-code-agent-core build && pnpm --filter @local/claude-code-agent-runtime build && pnpm exec tsx src/server.ts",
+    "test": "node --import tsx --test test/agent-trace.test.ts test/agent-trace-routes.test.ts test/agent-trace-production-routes.test.ts test/agent-trace-metadata-routes.test.ts test/model-admission-scheduler.test.ts test/web-skill-registry.test.ts test/session-title.test.ts test/mobile-pairing.test.ts test/mcp-status-hub.test.ts test/runtime-agent.test.ts test/runtime-analysis.test.ts test/server-runtime-agent.test.ts test/runtime-dynamic-capabilities.test.ts test/runtime-navigation.test.ts test/runtime-page-navigation.test.ts test/runtime-forms.test.ts test/runtime-selections.test.ts test/runtime-policy.test.ts test/runtime-conversation.test.ts test/runtime-scope.test.ts test/runtime-identity.test.ts test/runtime-work-items.test.ts",
+    "dev": "pnpm --filter @shenbi/schema build && pnpm --filter @local/claude-code-agent-core build && pnpm --filter @local/claude-code-agent-runtime build && pnpm exec tsx src/server.ts",
     "start": "node dist/server.cjs"
   },
   "devDependencies": {

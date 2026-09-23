@@ -17,7 +17,8 @@
     "@shenbi/i18n": "workspace:*",
     "@shenbi/monaco-tools": "workspace:*",
     "antd": "^6.3.0",
-    "lucide-react": "^0.575.0"
+    "lucide-react": "^0.575.0",
+    "@shenbi/im": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

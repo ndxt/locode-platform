@@ -1,5 +1,275 @@
 # CHANGELOG
 
+## cloud-v0.1.53 - 2026-09-23
+
+- Version: 0.1.53
+- Previous tag: cloud-v0.1.52
+- Source commit: 81571154141f4aa6084b59d4da4ac3c6405d77dd
+
+### Notes
+
+- 修复空白页面选中根容器后组件无法拖入画布的问题。
+- 区分新增组件和已有节点移动，恢复根容器及子容器落点。
+- 补充连续拖动回归及 iframe、普通画布缩放后的真实浏览器验证。
+
+### Changes
+
+- 815711541 fix(编辑器): 修复空白页面组件拖入画布失败
+- ec1594396 merge: 合并最新 master 并保留 P5 会话分页改动
+- c61dbc7f3 feat(业务助手): 完善 P5 会话恢复与分页并取消历史额度
+- e557b1c07 fix(preview): 检查运行服务与编辑器后端目标一致性
+- 65f58c936 fix(preview): 修复启动依赖构建与统计图表高度自适应
+- 48b898c94 fix(agent): 补齐 AgentBubble 默认 Profile 契约与技能指引
+- 8dd0bdf44 feat(业务助手): 完成 P5 多事项切换与恢复首批验收
+- a04c82398 fix(认证): 容错读取缺少必需字段的 Redis 会话
+
+## cloud-v0.1.52 - 2026-09-22
+
+- Version: 0.1.52
+- Previous tag: cloud-v0.1.51
+- Source commit: 2c74f077f365a8cbcd38e509672f10ab5784700a
+
+### Notes
+
+- 修复上下文重复计数和无效压缩，支持 Go 模型百万上下文并展示实际输入用量
+
+### Changes
+
+- 2c74f077f fix(智能体): 修正上下文计数与压缩并适配百万上下文
+
+## cloud-v0.1.51 - 2026-09-22
+
+- Version: 0.1.51
+- Previous tag: cloud-v0.1.50
+- Source commit: 1fca87be255f7e2aae9a60fe5ee5adaf7ac93256
+
+### Notes
+
+- 修复 Go 模型会话请求头，为 deepseek-v4.1-flash 与 mimo-v2.6-flash 启用图片输入，并修正生产 Go 服务地址
+
+### Changes
+
+- 1fca87be2 fix(智能体): 补齐 OpenCode Go 模型请求的会话标识
+- 35f48b578 refactor(即时通讯): 删除废弃的独立 IM 门户
+- cfc0d5b79 Merge remote-tracking branch 'origin/master'
+- c5020a0f6 refactor(im): 移除旧独立 IM 的业务助手接入
+- 935d386b8 chore(发布): 同步远端更新与 cloud-v0.1.50 发布记录
+- 6341a3225 工作流文档最佳实践迁移
+- 054a27b84 merge: 合入业务助手 P3 阶段成果
+- 0cecdd1fa feat(agent): 完成 P3 统计分析与业务进度验收
+- 00d9d906b feat(agent): 支持统计补参与连续分析快照复用
+- 7b47652e7 feat(agent): 增加真实统计分析卡片与会话恢复
+
+## cloud-v0.1.50 - 2026-09-22
+
+- Version: 0.1.50
+- Previous tag: cloud-v0.1.49
+- Source commit: a45cf672231a57d406aee415dfadba12fa84b6be
+
+### Notes
+
+- 应用设置新增即时通讯开关，默认关闭并保留已有配置。
+- 应用运行端支持桌面聊天浮窗、移动端全屏、租户通讯录、群聊、附件与站内消息提醒。
+- 共享账号会话与未读状态，完善重复消息去重、可见性已读、重连校准、账号切换清理以及 AI 入口避让。
+
+### Changes
+
+- a45cf6722 docs(数据库): 记录表数据发布与大库代理修复验收
+- 21de8f360 feat(即时通讯): 支持应用内聊天与消息提醒
+- 48c3a31cf chore(发布): 合并数据库缓存修复与 cloud-v0.1.49 记录
+- 873999d65 fix(数据库): 保留隐藏上下文的本地文件身份
+- e649efef7 chore(发布): 合并数据库上下文修复与 cloud-v0.1.48 记录
+- 315151745 fix(数据库): 按正文识别中文名称资源上下文
+- 055a4bdc1 chore(发布): 合并数据库状态修复与 cloud-v0.1.47 记录
+- 0c77dc230 test(数据库): 验证共享文件扫描快照持久化边界
+- 214512340 fix(数据库): 支持共享目录设计文件解析资源绑定
+- 9d9868935 fix(数据库): 避免未登记物理表误显示为已同步
+- 62b1fd858 chore(发布): 合并数据库数据编辑与 cloud-v0.1.45 记录
+- 1496c38b8 feat(数据库): 修复表数据入口并支持类型化数据编辑
+- f9d4af173 docs(验收): 记录空副本提示清理上线结果
+- 8fa534de3 chore(发布): 合并空副本提示修复与 cloud-v0.1.44 记录
+- f47af30f3 fix(同步): 安全清理无正文的历史本地副本提示
+- baf2c9c4f docs(验收): 记录后台文件找回发布与生产补回结果
+- 06f500c11 chore(发布): 合并文件找回验收修正与 cloud-v0.1.43 记录
+- 6c67c42d2 fix(文件): 兼容找回接口省略根目录字段并同步提示语言
+- f29eb0e4d fix(工作区): 优先提示已删除对象的回收站状态
+- 97e605a79 chore(发布): 合并文件找回功能与 cloud-v0.1.42 发布记录
+- eb1a997ac chore(合并): 同步远端更新并保留文件找回功能
+- ea46e9896 feat(文件): 增加后台文件找回面板并保护本地副本
+- 391031a7d feat(工作区): 支持后台文件安全核对与目录补登记
+- 2683279d6 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 7035c4175 fix(workspace): manifest 孤儿节点容错修复，不再阻断 commit
+- ad59ec543 fix(agent): 完善业务补参与流式回复体验
+- 1bd6fa96d docs(mcp): 记录 2.0 云端上线与浏览器验收结果
+- 47d7c5fbb merge: 合并 MCP 2.0 云端正式发布记录
+- 823f49e8f docs(mcp): 标记 2.0 正式发布并保留早期候选记录
+- 5e5222ebf merge: 合并业务助手更新并保留 MCP 2.0 发布记录
+- 88716fa72 Merge remote-tracking branch 'origin/master'
+- a8aff2c29 merge: 合并P2业务助手开发与验收
+- 4ef322ad7 docs(mcp): 记录 2.0.0 候选本地验收结果与发布步骤
+- 5722db067 docs(assistant): 暂缓运行期本体接入并明确后续评估条件
+- d506b4f7d feat(assistant): 完成P2办理验收与IM应用切换
+- 0ebd33c09 feat(assistant): 完成P2历史复用与复杂参数页面降级验收
+- 268662908 feat(assistant): 完成P2批量办理与异步受理阶段验收
+- 0dddee3aa fix(assistant): 补齐生成诊断和 P2 双引擎及真实写入验收
+- 28c7bd2a9 feat(assistant): 完善 P2 页面参数、对象选择与真实链路验收
+- a50640778 docs: 明确菜单导航与页面打开独立能力并记录P2基础验证
+- a2e8e2de7 docs: 重订业务助手双入口设计与P2研发计划
+
+## cloud-v0.1.49 - 2026-09-22
+
+- Version: 0.1.49
+- Previous tag: cloud-v0.1.48
+- Source commit: ebdee5b6657cfd56714c1d8059a540d55bacb1f1
+
+### Notes
+
+- 修复隐藏数据库上下文不能按本地文件 ID 读取导致资源绑定误清理、同步预览无结果的问题；保留隐藏状态及恢复副本隔离规则。
+
+### Changes
+
+- ebdee5b66 fix(数据库): 保留隐藏上下文的本地文件身份
+
+## cloud-v0.1.48 - 2026-09-22
+
+- Version: 0.1.48
+- Previous tag: cloud-v0.1.47
+- Source commit: 631b5a241cd98d538118b4e99c05d2a7db53dfa9
+
+### Notes
+
+- 修复中文文件名的历史数据库上下文无法进入同步预览；按有效文档类型解析资源 ID 并校验当前应用绑定。延续数据库首次加载提示、准确同步颜色、表数据增删改查及类型化编辑。
+
+### Changes
+
+- 631b5a241 fix(数据库): 按正文识别中文名称资源上下文
+
+## cloud-v0.1.47 - 2026-09-22
+
+- Version: 0.1.47
+- Previous tag: cloud-v0.1.46
+- Source commit: a663988f83d1dfa94e4a8643f3a4e22db06ec022
+
+### Notes
+
+- 修复共享目录数据库设计文件缺少旧本地绑定时无法打开同步检查的问题。
+- 按合法数据库设计正文解析资源引用，并重新校验当前应用资源归属。
+- 保留原共享文件ID和本地工作副本，沿用既有结构扫描缓存，不自动执行同步、发布或业务数据写入。
+
+### Changes
+
+- a663988f8 fix(数据库): 支持共享目录设计文件解析资源绑定
+
+## cloud-v0.1.46 - 2026-09-22
+
+- Version: 0.1.46
+- Previous tag: cloud-v0.1.45
+- Source commit: 40f29e5c4a8d910b232d84dac74d112fe28f1f9b
+
+### Notes
+
+- 补充修正数据库画布状态：只存在物理库、未登记元数据的表显示灰色未对齐，不再默认显示蓝色已同步。
+- 保留正常已同步表的蓝色与表数据操作，未对齐表提供已有单表元数据检查同步入口。
+- 不修改表结构、业务记录或后台元数据登记。
+
+### Changes
+
+- 40f29e5c4 fix(数据库): 避免未登记物理表误显示为已同步
+
+## cloud-v0.1.45 - 2026-09-22
+
+- Version: 0.1.45
+- Previous tag: cloud-v0.1.44
+- Source commit: 42ee18984041139e51d01ae6e149a931a171889c
+
+### Notes
+
+- 数据库设计打开时立即显示加载进度，失败可重试，旧请求不会覆盖新资源。
+- 修复蓝色已同步表受旧缓存影响而隐藏表数据入口的问题，按资源重新核对正式表ID。
+- 新增表数据查询、筛选、分页、记录新增编辑删除，支持复合主键、中文字段名及按字段类型编辑。
+- 数据写入复用现有后端接口，保护主键和只读字段，超时保留表单并要求刷新核对。
+
+### Changes
+
+- 42ee18984 feat(数据库): 修复表数据入口并支持类型化数据编辑
+
+## cloud-v0.1.44 - 2026-09-22
+
+- Version: 0.1.44
+- Previous tag: cloud-v0.1.43
+- Source commit: 76d1c3cb1b5063733b95b9c618563c08da59ba6c
+
+### Notes
+
+- 修复文件找回后空本地副本冲突无法处理的问题。
+- 增加清理空副本提示，事务核对正文、同步任务和冲突；保留旧版本的发送保护，不删除文件正文。
+
+### Changes
+
+- 76d1c3cb1 fix(同步): 安全清理无正文的历史本地副本提示
+
+## cloud-v0.1.43 - 2026-09-22
+
+- Version: 0.1.43
+- Previous tag: cloud-v0.1.42
+- Source commit: 591992a401d5aa6c4828af726cc1efbb3325e70a
+
+### Notes
+
+- 修复后台省略根目录空字段时找回请求无法提交的问题；找回原因跟随界面语言，配套后端优先提示回收站记录。保留严格校验、未保存内容和已有冲突。
+
+### Changes
+
+- 591992a40 fix(文件): 兼容找回接口省略根目录字段并同步提示语言
+- afb890117 fix(工作区): 优先提示已删除对象的回收站状态
+
+## cloud-v0.1.42 - 2026-09-22
+
+- Version: 0.1.42
+- Previous tag: cloud-v0.1.41
+- Source commit: 4f9992690a46969349348dda20187d26e7f3f505
+
+### Notes
+
+- 新增找回后台文件：预览核对页面、接口、流程及文档，安全补齐共享目录；补回后完整刷新目录，保留未保存内容、冲突和待同步副本。后端增量接口配套发布，不自动发布业务文件、不恢复回收站记录。
+
+### Changes
+
+- 4f9992690 feat(文件): 增加后台文件找回面板并保护本地副本
+- 504853c05 feat(工作区): 支持后台文件安全核对与目录补登记
+
+## cloud-v0.1.41 - 2026-09-22
+
+- Version: 0.1.41
+- Previous tag: cloud-v0.1.40
+- Source commit: 70a435cfd8a061de801edcfe71b05e2f32f8b0cf
+
+### Notes
+
+- MCP 与 Skills 2.0.0 完成 npm 官方安装包验收，开放连接向导的令牌创建与配置复制；配套后端已更新租户发现接口。
+
+### Changes
+
+- 70a435cfd chore(mcp): 发布 2.0.0 并开放客户端配置
+- 8d63b2493 fix(mcp): 对齐 2.0 发布文档与安装包回归校验
+- 41426b834 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 912076d35 fix(publication): 待发布资源优先排序
+- ab1eeff11 refactor(system): 用户租户/应用接口重构
+- be29d0f19 feat(project-stats): 优化趋势渐变配色、分组排行与指标对齐
+- dfdc31ebe refactor(system): 移除应用地图后端 API 与存量数据清理
+- e468229f0 refactor(frontend): 移除应用地图前端包与两应用集成
+- 6d4d52968 refactor(agent): 移除应用地图 AI 工具链与配套技能
+- cb173af4f fix: keep dropdown scrollbars visible and consistently thin
+- 2c90f6818 fix(project-stats): 复用统计实例避免重复请求并调整标题图标
+- 25c22bf61 docs(system): 应用地图功能清除方案
+- 21d1de08f docs(page): f_page_define.TOP_UNIT 存量回填脚本
+- 708778d3d feat(dde): 异步 API 返回执行ID并支持按 runId 查询日志
+- c8f24cc5a feat(project-stats): 优化卡片说明布局与骨架加载
+- 1f2efe2d0 feat(project-stats): 合并统计图表并优化概览布局
+- e86acae75 fix(applications): reduce runtime header height to 40px
+- b05625d8b fix(applications): compact header and scroll sidebar menus independently
+- 7fe9bbf04 feat(files): add page API and flow dependency queries
+
 ## cloud-v0.1.40 - 2026-09-21
 
 - Version: 0.1.40
@@ -51,7 +321,6 @@
 - 203b8f8b0 fix(ui): adapt workflow colors and enable admin theme switching
 - c9c04f7bf feat(login): 应用登录页按租户获取企业登录目录
 
-
 ## cloud-v0.1.38 - 2026-09-18
 
 - Version: 0.1.38
@@ -69,7 +338,6 @@
 - ba11bf04e fix(agent-pi): 修复超大工具参数 malformed 后恢复必然失败的问题
 - d9f681e2b feat(files): 为接口文件添加紧凑类型角标
 
-
 ## cloud-v0.1.37 - 2026-09-18
 
 - Version: 0.1.37
@@ -86,7 +354,6 @@
 - e9e2d633f feat(stat): 新增 IDE 项目统计页面（插件形式）
 - 9f076d807 fix(dde): 修复 API 调用统计 ES 链路三层故障
 - b35a8d996 fix(preview): 过滤 dev 代理噪音日志并将 web-api 未就绪统一回 503
-
 
 ## cloud-v0.1.36 - 2026-09-18
 
@@ -138,7 +405,6 @@
 - 1fd0f3bf7 feat(files): 文件树右键菜单新增「定位引用」
 - 88908913f feat(editor-ui): 头部新增搜索文件功能（Ctrl+Shift+F / Ctrl+P）
 
-
 ## cloud-v0.1.33 - 2026-09-17
 
 - Version: 0.1.33
@@ -156,7 +422,6 @@
 - bc43a2ffd merge: 同步远端 Agent 设计文档与云端发布记录
 - 98fd625b3 merge(opt-agent): 合入 P0 准备交接与动态能力设计
 - d14aa81ba docs(opt-agent): 收敛动态能力设计并完成 P0 准备交接
-
 
 ## cloud-v0.1.32 - 2026-09-17
 

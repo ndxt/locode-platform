@@ -43,7 +43,17 @@ export function createLocodeConversationStore(options: {
     return payload.data;
   };
   return {
-    list: (applicationId) => request(`?applicationId=${encodeURIComponent(applicationId)}`),
+    list: (applicationId, page) => {
+      const query = new URLSearchParams({ applicationId });
+      if (page) {
+        query.set('limit', String(page.limit));
+        if (page.beforeTime !== undefined && page.beforeId) {
+          query.set('beforeTime', String(page.beforeTime));
+          query.set('beforeId', page.beforeId);
+        }
+      }
+      return request('?' + query);
+    },
     load: (sessionId) => request(`/${encodeURIComponent(sessionId)}`),
     async save(sessionId, applicationId, state, revision) {
       const result = await request(`/${encodeURIComponent(sessionId)}`, 'PUT', {

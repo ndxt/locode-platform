@@ -6,6 +6,16 @@ import {
 } from './react-page-draft';
 
 describe('react-page-draft', () => {
+  it('preserves parameter contracts and runtime configuration during source edits', () => {
+    const previous = {
+      description: 'Details',
+      paramsSchema: { recordId: { kind: 'string', required: true } },
+      config: { externalDependencies: ['example'] },
+    };
+    expect(
+      buildReactPageDraftPageDefinition('new source', { pageDefinition: previous }),
+    ).toMatchObject({ ...previous, config: { ...previous.config, source: 'new source' } });
+  });
   it('builds and extracts a multi-file React Page project draft', () => {
     const source = `import { Panel } from './Panel';
 export default function Page() {

@@ -16,6 +16,8 @@ export interface ToolResultBudgetOptions {
 
 export interface CompactSessionOptions {
   reason?: 'manual' | 'auto';
+  /** Desired complete request input size after compaction. */
+  targetInputTokens?: number;
   keepLastMessages?: number;
   summaryMaxChars?: number;
   summaryMode?: 'model-first' | 'local';

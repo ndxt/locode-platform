@@ -1,21 +1,22 @@
 # @locode2/skills
 
-Locode 的 11 个官方 Agent Skills，支持 Codex、OpenCode 和 Claude Code。
+Locode 的 10 个官方 Agent Skills，支持 Codex、OpenCode 和 Claude Code。
 
-安装并校验 1.3.0：
+安装并校验 2.0.0：
 
 ```powershell
-npx --yes @locode2/skills@1.3.0 install --client codex --migrate-known-legacy
-npx --yes @locode2/skills@1.3.0 doctor --client codex --strict
+npx --yes @locode2/skills@2.0.0 install --client codex --migrate-known-legacy
+npx --yes @locode2/skills@2.0.0 doctor --client codex --strict
 ```
 
 Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/skills`。安装器会记录所有权、原子更新，并在迁移已知旧副本前创建备份。`serve` 不会自动修改本地文件。
 
 `@locode2/mcp` 使用同一份包提供 MCP resources 和 `skill_read` 后备能力。
 
-1.3.0 增加 `locode-application-map`、`locode-ontology`，并与 Workspace 原子草稿提交同步：
-Page、Mobile、React Page、API、Flow 的 `artifact_commit` 只保存草稿与目录节点，
-不自动发布运行版本。API 草稿测试显式使用 `gateway_run mode: "draft"`；
+2.0.0 移除 `locode-application-map`（应用地图功能已从平台删除），技能集合从 11 个
+缩减为 10 个；生成工作流直接依据 modules/pages 需求上下文。Workspace 原子草稿提交
+语义保持不变：Page、Mobile、React Page、API、Flow 的 `artifact_commit` 只保存草稿
+与目录节点，不自动发布运行版本。API 草稿测试显式使用 `gateway_run mode: "draft"`；
 继续包含数据字典、元数据字段行为、只读 `*Desc` 响应和四类系统 Picker 的跨
 DB/API/Page 路由。
 详见 `RELEASE_NOTES.md`。

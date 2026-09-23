@@ -44,7 +44,6 @@ import {
   type WebAiRequestLogRecord,
 } from '@local/claude-code-agent-web';
 import { createAppSettingsPlugin } from '@shenbi/editor-plugin-app-settings';
-import { createApplicationMapPlugin } from '@shenbi/editor-plugin-application-map';
 import { createOntologyStudioPlugin } from '@shenbi/editor-plugin-ontology';
 import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
 import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './preview-types';
@@ -661,7 +660,7 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     id: 'shenbi.plugin.project-stats',
     order: 56.2,
     when: (context) => context.featureFlags.shellMode && Boolean(context.locode?.applicationId),
-    create: () => createProjectStatsPlugin(),
+    create: (context) => context.projectStatsPlugin ?? createProjectStatsPlugin(),
   },
   {
     id: 'shenbi.plugin.im',
@@ -684,16 +683,6 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 56.4,
     when: (context) => context.featureFlags.shellMode,
     create: () => createAppSettingsPlugin(),
-  },
-  {
-    id: 'shenbi.plugin.application-map',
-    order: 56.45,
-    when: (context) => context.featureFlags.shellMode,
-    create: (context) =>
-      createApplicationMapPlugin({
-        showWorkbench: false,
-        applicationName: context.project.activeProjectConfig?.projectName,
-      }),
   },
   {
     id: 'shenbi.plugin.ontology-studio',

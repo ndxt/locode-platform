@@ -9,124 +9,7 @@ export type LocodeArtifactType =
   | 'ontology'
   | 'document';
 
-import type {
-  ApplicationMapGraph,
-  ApplicationMapGraphDiff,
-  ApplicationMapPlanMode,
-  ApplicationMapState,
-  ApplicationMapPlanPatch,
-  ApplicationMapPlanScope,
-  ApplicationMapPlanSession,
-  ApplicationMapValidationIssue,
-} from '@shenbi/application-map';
-
-export interface LocodeApplicationMapPlanBeginInput {
-  mode: ApplicationMapPlanMode;
-  scope?: ApplicationMapPlanScope;
-  requirementsSummary?: string;
-  initialProposal?: ApplicationMapGraph;
-}
-
-export interface LocodeApplicationMapPlanGetInput {
-  planId?: string;
-}
-
-export interface LocodeApplicationMapPlanPatchInput {
-  planId: string;
-  patch: ApplicationMapPlanPatch;
-}
-
-export interface LocodeApplicationMapPlanControlInput {
-  planId: string;
-  action: 'pause' | 'resume' | 'discard';
-}
-
-export interface LocodeApplicationMapPlanStageInput {
-  planId: string;
-}
-
-export interface LocodeApplicationMapPlanResult {
-  session?: ApplicationMapPlanSession;
-}
-
-export interface LocodeApplicationMapPlanStageResult extends LocodeApplicationMapPlanResult {
-  stage?: LocodeApplicationMapStageResult;
-}
-
 export type LocodeReactPageCodeUseCase = 'explicit-user-confirmed' | 'json-impractical';
-
-export interface LocodeApplicationMapGetInput {
-  nodeIds?: string[];
-  featureIds?: string[];
-  menuItemIds?: string[];
-  depth?: number;
-  includeImplementationResources?: boolean;
-  /** @deprecated Use includeImplementationResources. */
-  includeApiNodes?: boolean;
-  includeBaseline?: boolean;
-}
-
-export interface LocodeApplicationMapSummary {
-  available: boolean;
-  schemaVersion: 1 | 2;
-  revision: number;
-  baselineVersion?: number;
-  nodeCount: number;
-  featureCount: number;
-  menuItemCount: number;
-  implementationResourceCount: number;
-  edgeCount: number;
-  driftCount: number;
-  diagnosticCount: number;
-  issue?: string;
-}
-
-export interface LocodeApplicationMapGetResult {
-  summary: LocodeApplicationMapSummary;
-  draft: ApplicationMapGraph;
-  projection: {
-    kind: 'full' | 'focused';
-    /** Focused projections are context only and must never be sent directly to stage. */
-    stageable: boolean;
-  };
-  baseline?: ApplicationMapState['baseline'];
-  selectedNodeIds?: string[];
-  selectedMenuItemIds?: string[];
-}
-
-export interface LocodeApplicationMapValidateInput {
-  schemaVersion: 1 | 2;
-  draft: ApplicationMapGraph;
-  expectedRevision?: number;
-}
-
-export interface LocodeApplicationMapValidationResult {
-  ok: boolean;
-  currentRevision: number;
-  issues: ApplicationMapValidationIssue[];
-  draftDiff: ApplicationMapGraphDiff;
-  baselineDiff?: ApplicationMapGraphDiff;
-}
-
-export interface LocodeApplicationMapStageInput {
-  expectedRevision: number;
-  schemaVersion: 1 | 2;
-  draft: ApplicationMapGraph;
-}
-
-export interface LocodeApplicationMapStageResult extends LocodeApplicationMapValidationResult {
-  stageId?: string;
-  expiresAt?: string;
-}
-
-export interface LocodeApplicationMapCommitResult {
-  stageId: string;
-  status: 'completed';
-  replayed: boolean;
-  expiresAt: string;
-  state: ApplicationMapState;
-  diff: ApplicationMapGraphDiff;
-}
 
 export interface LocodeApplicationInfo {
   applicationId?: string;
@@ -168,8 +51,6 @@ export interface LocodeArtifactInput {
   name?: string;
   moduleId?: string;
   path?: string;
-  applicationMapNodeId?: string;
-  applicationMapResourceId?: string;
   deviationReason?: string;
 }
 
@@ -233,8 +114,6 @@ export interface LocodeMenuOperation {
   visible?: boolean;
   index?: number;
   orderedModuleIds?: string[];
-  applicationMapNodeId?: string;
-  applicationMapMenuItemId?: string;
   deviationReason?: string;
 }
 

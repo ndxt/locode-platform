@@ -15,6 +15,7 @@ function createBuiltinActivityItems(): ActivityBarItemContribution[] {
       label: i18n.t('workbench.sitemap', { ns: 'editorUi', defaultValue: '网站地图' }),
       icon: Map,
       order: 20,
+      hidden: true, // 应用地图功能已移除，保留占位待后续站点结构视图
       section: 'main',
       target: { type: 'action' },
     },

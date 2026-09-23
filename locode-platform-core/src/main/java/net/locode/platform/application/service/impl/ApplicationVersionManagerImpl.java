@@ -532,7 +532,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                 if (targetModule == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程上下文缺少模块：" + sourceModule);
                 exchangeManager.importFlowContextDefines(targetModule, contexts.getJSONObject(sourceModule));
             }
-            for (String docType : List.of(ApplicationDocument.DOC_TYPE_APPLICATION_MAP, ApplicationDocument.DOC_TYPE_TEST_STATS)) {
+            for (String docType : List.of(ApplicationDocument.DOC_TYPE_TEST_STATS)) {
                 Path file = Path.of(root, docType + ".json");
                 if (Files.exists(file)) applicationDocumentManager.saveSingletonDocument(applicationId, docType,
                     JSON.toJSONString(WorkspaceReferences.rewrite(readObject(file), mappings)), optUser);
@@ -884,8 +884,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         List<String> tableIds = new ArrayList<>();
         for (ApplicationDocument doc : applicationDocumentManager.listApplicationDocumentsWithContent(appId)) {
             if (Boolean.TRUE.equals(doc.isDeleted())) continue;
-            if (ApplicationDocument.DOC_TYPE_APPLICATION_MAP.equals(doc.getDocType())
-                    || ApplicationDocument.DOC_TYPE_TEST_STATS.equals(doc.getDocType()))
+            if (ApplicationDocument.DOC_TYPE_TEST_STATS.equals(doc.getDocType()))
                 saveStringToFile(doc.getDocContent(), root + File.separator + doc.getDocType() + ".json");
             if (ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(doc.getDocType())) {
                 List<String> ids = TableDesignJsonUtils.extraReferenceTables(JSON.parseObject(doc.getDocContent()), "TV");

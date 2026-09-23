@@ -1,0 +1,787 @@
+{
+  "stage": "P3",
+  "date": "2026-09-22",
+  "status": "completed",
+  "branch": "codex/opt-agent",
+  "masterBaseline": "2683279d6",
+  "scope": "A01-A07; optional ontology deferred",
+  "implemented": [
+    "Authorized query results are captured server-side with per-turn handles; the model supplies only chart kind, row path and declared field mappings.",
+    "Table, column, bar and line share actual query rows. No SQL, arbitrary data source, formatter script, generated data or numeric string coercion is accepted.",
+    "Published output schemas supply columns and scalar result context. Query conditions, timestamp, API source, unit/scope/meaning/truncation returned by the API are retained without business-specific mappings.",
+    "Analysis cards stream to the application assistant and persist in its existing Java-backed private conversation. Restoration reauthorizes the source and hides card data on denied/changed/unavailable sources.",
+    "Limits: four cards per turn, 200 displayed rows, 12 scalar columns, 24 scalar context entries, 100000 JSON characters per card, existing 262144-character conversation limit retained. Larger displays explicitly report truncation."
+  ],
+  "automated": {
+    "java": {
+      "suite": "ImAgentConversationManagerImplTest",
+      "passed": 7,
+      "skipped": 0,
+      "note": "Executed with -DskipTests=false; initial default-skipped invocation is not test evidence."
+    },
+    "nodeWebApi": {
+      "passed": 193,
+      "failed": 0,
+      "skipped": 0
+    },
+    "applications": {
+      "passed": 191,
+      "failed": 0,
+      "finalCardRerunPassed": 2
+    },
+    "typeChecks": [
+      "schema build",
+      "web-api",
+      "applications",
+      "im"
+    ],
+    "negativeCoverage": [
+      "invented data and executable mappings",
+      "foreign turn result handles",
+      "empty results",
+      "invalid numeric measure",
+      "missing output contract",
+      "display truncation",
+      "permission revocation",
+      "private conversation owner isolation",
+      "unsafe chart persistence configuration"
+    ],
+    "corrections": [
+      "Initial new component tests lacked jsdom matchMedia/ResizeObserver; fixed test environment and reran successfully."
+    ]
+  },
+  "realModelAndApi": {
+    "provider": "zhipu",
+    "model": "glm-5.3",
+    "calls": 1,
+    "fixtureOnly": {
+      "applicationId": "TestOnt01",
+      "user": "UserD",
+      "apiId": "6f039c5175c0f1682d54cb",
+      "sessionId": "97f0d1f9c65a4a23a1592395d8b73e75"
+    },
+    "request": "查询2026-07-01（含）到2026-08-01（不含），所有审批状态，我本人按部门的申请量，用柱状图展示并列出数据。",
+    "candidateSelection": "Actual CapabilityStore dynamic catalog and the same 4 read / 3 form / 3 navigation candidate limits as AgentBubble",
+    "httpStatus": 200,
+    "elapsedMs": 27713,
+    "events": [
+      "analysis",
+      "message_done"
+    ],
+    "chartKind": "column",
+    "rows": [
+      {
+        "dimensionValue": "后勤保障部",
+        "value": 36756.44
+      },
+      {
+        "dimensionValue": "生产一部",
+        "value": 32892.64
+      },
+      {
+        "dimensionValue": "设备维护部",
+        "value": 25376.74
+      }
+    ],
+    "nativeApiComparison": "All rows exactly matched a fresh native API query with the persisted source query conditions.",
+    "retainedContext": [
+      "totalGroups",
+      "truncated",
+      "unit",
+      "metric",
+      "dimension",
+      "fromDate",
+      "toDate",
+      "reviewState",
+      "scope",
+      "timeZone",
+      "dateBasis",
+      "maxRows",
+      "meaning"
+    ],
+    "freshNodeRestore": {
+      "cards": 1,
+      "snapshotMatches": true,
+      "busy": false
+    },
+    "businessWrites": 0,
+    "testSessionCleaned": true,
+    "cleanupVerification": "Own diagnostic session DELETE returned 200; subsequent GET returned 404. Temporary browser rendering files removed; original user conversation unchanged."
+  },
+  "browser": {
+    "method": "Real persisted analysis snapshot mounted in the actual AgentAnalysisCard under the local applications Vite host; no mocked chart or fabricated business rows.",
+    "verified": [
+      "three actual column bars",
+      "matching table values",
+      "expandable source/query/context details",
+      "real chart dependency loading"
+    ],
+    "correction": "Existing Vite process retained a stale optimized dependency URL after installation. Restarted frontend services with forced dependency optimization; actual chart then rendered.",
+    "limitation": "This is component visual verification using a real snapshot, not published-page login-to-chat end-to-end acceptance."
+  },
+  "runtime": {
+    "coreInstall": "passed",
+    "backendPackage": "passed",
+    "frontendFrozenInstall": "passed",
+    "appHome": "User-level LOCODE_APP_HOME default; no framework.app.home override",
+    "ports": [
+      8080,
+      3100,
+      5173,
+      8890,
+      5180
+    ],
+    "authenticatedCurrentUserAndCaptchaProxies": [
+      8080,
+      5173,
+      8890,
+      5180
+    ],
+    "note": "Packaging skipped tests and is recorded separately from actual test results."
+  },
+  "continuousAnalysis20260922": {
+    "previousBatchCommit": "7b47652e7",
+    "model": "zhipu/glm-5.3",
+    "modelTurns": 6,
+    "attempts": [
+      "First missing-date request produced text clarification but no card: approval words inside statistical filters wrongly boosted write-operation candidates. This failed attempt is retained, not counted as a passing card test.",
+      "After generic query-intent ranking correction, the same real question selected the statistical parameter tool; dimension=department and reviewState=all were retained, while fromDate/toDate remained absent.",
+      "Filled 2026-07-01/2026-08-01 through the existing form API and submitted once; actual read execution returned code 0 and received status.",
+      "Real column-chart turn called the authorized statistics API and present_analysis.",
+      "Presentation-only bar-chart turn called only rechart_analysis; source conditions, timestamp and rows exactly matched the prior column snapshot.",
+      "Changing the period to August called the statistics API and present_analysis again; new query dates and timestamp were verified and values matched a fresh native API result.",
+      "July/August comparison freshly queried both periods and produced two table cards; every row matched each native result. Disjoint department groups were not filled with zero."
+    ],
+    "snapshotReuse": {
+      "scope": "Last four analysis snapshots from the current private conversation, authorized before exposure and rechecked before presentation",
+      "acceptedChanges": [
+        "chart kind"
+      ],
+      "rejectedChanges": [
+        "query conditions",
+        "invented rows",
+        "foreign snapshot IDs"
+      ],
+      "preserved": [
+        "query timestamp",
+        "API source",
+        "conditions",
+        "rows",
+        "columns",
+        "context",
+        "truncation"
+      ],
+      "permissionRevocation": "Covered by actual tool-builder test with no additional gateway execution; no real role grants changed in this batch."
+    },
+    "validation": {
+      "nodeTestsPassed": 193,
+      "applicationsTestsPassed": 192,
+      "typeChecks": [
+        "web-api",
+        "applications"
+      ]
+    },
+    "businessWrites": 0,
+    "cleanup": "Both diagnostic sessions deleted and verified 404. The second required clearing its retained completed query card before deletion; clearing a card does not undo or reexecute the query.",
+    "boundary": "Real model + private Java/Node session + native API verification. Published-host browser interactions remain a separate pending acceptance.",
+    "localEvidence": [
+      "locode-platform-core/target/p3-conditions-attempt1.sse",
+      "locode-platform-core/target/p3-conditions-form.json",
+      "locode-platform-core/target/p3-continuous-report.json",
+      "locode-platform-core/target/p3-comparison-report.json",
+      "locode-platform-core/target/p3-continuous-cleanup.json",
+      "locode-platform-core/target/p3-continuous-node-tests.log",
+      "locode-platform-core/target/p3-continuous-frontend-tests.log"
+    ]
+  },
+  "drilldownAndInterleaving20260922": {
+    "previousBatchCommit": "00d9d906b",
+    "provider": "zhipu",
+    "model": "glm-5.3",
+    "modelTurns": 8,
+    "fixes": [
+      "Candidate ranking first recognizes the initial request clause; operation words inside subsequent parameter values no longer displace an explicit create request. Statistical approval-status regression remains covered.",
+      "Successful queries return bounded analysisTables derived from published outputSchema, including for zero rows. The model can map fields without guessing from example records.",
+      "Requested analysis for an empty result retains an empty card with source and conditions, without invented zeroes."
+    ],
+    "failedAttempts": [
+      "Initial create request had 查询 in the collector's name; query candidates displaced the create form. No form or business dispatch occurred.",
+      "After ranking correction the form was prepared correctly, but the model omitted the empty analysis card.",
+      "A prompt-only retry attempted the empty chart but lacked reliable column mappings. The output-contract descriptor was then added; the subsequent real retry passed.",
+      "The historical fixture helper credential returned 401 before restoring any page; retried with the current authorized diagnostic identity.",
+      "Temporary backend scope 503 during verification/cleanup coincided with closed MySQL pool-connection warnings. Direct scope read recovered; subsequent cleanup and verification passed."
+    ],
+    "interleaving": {
+      "fixtureSessionId": "e6f8a6ae9ab74559849723d6241f83a3",
+      "formId": "33b2200cd9cd4326a974488d5c9a8866",
+      "initialMissing": "purpose",
+      "emptyPeriod": [
+        "2010-01-01",
+        "2010-02-01"
+      ],
+      "populatedPeriod": [
+        "2026-07-01",
+        "2026-08-01"
+      ],
+      "queryDimension": "department",
+      "queryReviewState": "all",
+      "formUnchangedAcrossBothQueries": true,
+      "emptyAnalysisRows": 0,
+      "resumedSameForm": true,
+      "onlyPurposeAddedOnResume": true,
+      "executionAbsentThroughout": true
+    },
+    "drilldown": {
+      "fixtureSessionId": "c99b6d0b43e147c8ab361c21a6302d55",
+      "fixturePageId": "a136dfb9df3c4956b321a78767415a6b",
+      "period": [
+        "2026-08-01",
+        "2026-08-08"
+      ],
+      "analysisCards": 1,
+      "realQueryOptions": 14,
+      "optionsMatchedNativeRequestIdsAndNumbers": true,
+      "selectedId": "cf647bc40d0c965ea4f19a0cd0c42a03",
+      "resolvedParams": {
+        "count": "0",
+        "enabled": "false",
+        "filter": "{\"ids\":[]}",
+        "recordId": "cf647bc40d0c965ea4f19a0cd0c42a03"
+      },
+      "boundary": "Restored the previously approved parameter-only React fixture. Real model/API selection and navigation save/resolve passed; this is not a rendered business detail page or a full published-host browser acceptance."
+    },
+    "queryFailure": {
+      "method": "Called the actual prepared read tool with reversed dates; the native business failure was rejected and produced no result handle. A fabricated result reference could not generate analysis.",
+      "failedQueryDoesNotProduceAnalysis": true,
+      "fabricatedReferenceRejected": true,
+      "realRevocation": "Still pending; permission-revocation behavior currently has automated tool/conversation coverage."
+    },
+    "operationalObservation": "After the final Node restart, the first frontend-proxied session listing returned Identity verification unavailable (503). A direct currentUser request returned code 0, and the repeated frontend-proxied listing returned HTTP 200. All five service ports remain listening. Intermittent backend connection/verification latency is recorded for investigation; retries do not establish that the underlying issue is fixed.",
+    "validation": {
+      "nodeTestsPassed": 193,
+      "applicationsTestsPassed": 192,
+      "typeChecks": [
+        "web-api",
+        "applications"
+      ]
+    },
+    "businessWrites": 0,
+    "cleanup": "All three own diagnostic sessions deleted and verified 404; pending test form cancelled without execution. Restored fixture recycled and absent from published catalog. No menus or grants changed.",
+    "localEvidence": [
+      "locode-platform-core/target/p3-interleaving-attempt1-report.json",
+      "locode-platform-core/target/p3-interleaving-attempt2-report.json",
+      "locode-platform-core/target/p3-interleaving-attempt3-report.json",
+      "locode-platform-core/target/p3-interleaving-report.json",
+      "locode-platform-core/target/p3-drilldown-report.json",
+      "locode-platform-core/target/p3-query-error-report.json",
+      "locode-platform-core/target/p3-interleaving-cleanup.json",
+      "locode-platform-core/target/p3-drilldown-node-tests.log",
+      "locode-platform-core/target/p3-interleaving-frontend-tests.log"
+    ]
+  },
+  "remaining": [],
+  "localEvidence": [
+    "locode-platform-core/target/p3-real-analysis-report.json",
+    "locode-platform-core/target/p3-real-analysis.sse",
+    "locode-platform-core/target/p3-real-conversation.json",
+    "locode-platform-core/target/p3-restart-restore.json",
+    "locode-platform-core/target/p3-service-checks.json",
+    "locode-platform-core/target/p3-full-node-tests.log",
+    "locode-platform-core/target/p3-frontend-tests-final.log",
+    "locode-platform-core/target/p3-conversation-java-tests.log"
+  ],
+  "businessProgressAndRevocation20260922": {
+    "provider": "zhipu",
+    "model": "glm-5.3",
+    "modelTurns": 2,
+    "fixture": {
+      "table": "p3_progress_167e93528f29",
+      "ids": {
+        "setup": "28fc26e3c53e426494cbbe829d867414",
+        "query": "ef442b8f096f4dce8112786cfe9a4c8c",
+        "write": "7476b15247f8476f9d301c675c2819fb"
+      },
+      "sessionId": "8b7577f237314db78fe7eb7d2ea23a68",
+      "boundary": "Actual published DDE APIs and isolated H2 writes. Status advancement is an external test-fixture update, not a native workflow transition. No browser acceptance claimed."
+    },
+    "status": {
+      "historicalReceipt": {
+        "results": [
+          {
+            "rowid": "first",
+            "code": 0,
+            "state": "submitted",
+            "message": "已提交，等待处理"
+          }
+        ],
+        "affectedRows": 1
+      },
+      "queriedCurrent": {
+        "rowid": "first",
+        "state": "completed",
+        "stage": "归档完成",
+        "revision": 2
+      },
+      "freshQueryVerified": true
+    },
+    "batch": {
+      "receipt": {
+        "results": [
+          {
+            "rowid": "second",
+            "code": 0,
+            "state": "submitted",
+            "message": "已提交，等待处理"
+          },
+          {
+            "rowid": "locked",
+            "code": 701,
+            "state": "locked",
+            "message": "未提交，当前记录不可办理"
+          }
+        ],
+        "affectedRows": 1
+      },
+      "queriedCurrent": [
+        {
+          "rowid": "first",
+          "state": "completed",
+          "stage": "归档完成",
+          "revision": 2
+        },
+        {
+          "rowid": "locked",
+          "state": "locked",
+          "stage": "禁止办理",
+          "revision": 0
+        },
+        {
+          "rowid": "second",
+          "state": "submitted",
+          "stage": "等待处理",
+          "revision": 1
+        }
+      ],
+      "successfulDispatchNotRepeated": true
+    },
+    "notification": {
+      "modelReplyManuallyReviewed": true,
+      "unsupportedPromiseAbsent": true,
+      "actualDeliveryOrArrangementTested": false,
+      "observation": "The actual reply explicitly said no notification evidence was provided and did not promise automatic notification."
+    },
+    "revocation": {
+      "realRoleGrantRemoved": true,
+      "restoredAvailability": [
+        "denied"
+      ],
+      "rowsHidden": true,
+      "contextHidden": true
+    },
+    "failedAttempts": [
+      "Initial draft creation timed out after 240 seconds; readback proved that the draft was saved. Resumed that exact draft without repeating its creation.",
+      "First fixture used record_id as a script lookup, but query output normalized it to recordId. Actual revision incremented once while the fixture receipt falsely reported failure. Verified actual state, cleaned the entire first fixture, and reran with explicit SQL aliases. This was an acceptance fixture error, not a runtime fix."
+    ],
+    "validation": {
+      "targetedNodeTestsPassed": 24,
+      "suites": [
+        "runtime-analysis",
+        "runtime-conversation",
+        "runtime-forms"
+      ],
+      "runtimeCodeChangesThisBatch": 0
+    },
+    "cleanup": {
+      "bothAttemptFixturesCleaned": true,
+      "finalRows": [
+        {
+          "rowid": "first",
+          "owner": "Uuxbgvbt",
+          "state": "completed",
+          "stage": "归档完成",
+          "revision": 2
+        },
+        {
+          "rowid": "locked",
+          "owner": "Uuxbgvbt",
+          "state": "locked",
+          "stage": "禁止办理",
+          "revision": 0
+        },
+        {
+          "rowid": "other",
+          "owner": "Urlk7ejo",
+          "state": "ready",
+          "stage": "他人记录",
+          "revision": 0
+        },
+        {
+          "rowid": "second",
+          "owner": "Uuxbgvbt",
+          "state": "submitted",
+          "stage": "等待处理",
+          "revision": 1
+        }
+      ],
+      "tableDropped": true,
+      "sessionDeletedAnd404": true,
+      "temporaryApisRecycled": true,
+      "temporaryGrantsRemoved": true,
+      "otherUserRevisionUnchanged": true
+    },
+    "operationalInvestigation": {
+      "nodeIdentity503Ms": 5026,
+      "directJavaIdentitySuccessMs": 9837,
+      "frontendIdentityProxySuccessMs": 11119,
+      "subsequentDirectJavaIdentitySuccessMs": 84,
+      "threadSnapshot": "JDBC socket read inside ApplicationDocumentDao.getDocumentForUpdate during draft creation",
+      "rootCauseConfirmed": false,
+      "authorizationTimeoutOrPolicyChanged": false,
+      "servicesRestarted": false
+    },
+    "remaining": [
+      "Published-host browser status/revocation interactions",
+      "Native workflow instance progress via authorized published capabilities",
+      "Actual positive notification arrangement/delivery progress; P2 notification evidence remains separate"
+    ],
+    "localEvidence": [
+      "locode-platform-core/target/p3-business-progress-attempt1.json",
+      "locode-platform-core/target/p3-business-progress-report.json",
+      "locode-platform-core/target/p3-business-progress-current.sse",
+      "locode-platform-core/target/p3-business-progress-partial.sse",
+      "locode-platform-core/target/p3-progress-regression.log",
+      "locode-platform-core/target/p3-backend-stacks.txt"
+    ]
+  },
+  "nativeProgressAndPortalRecovery20260922": {
+    "provider": "zhipu",
+    "model": "glm-5.3",
+    "modelTurns": 3,
+    "fixture": {
+      "sessionId": "c61663deffff48c7b1e516a1e072aaf7",
+      "ids": {
+        "flow": "ee4e11326a1d42ecb5c1acdc78267730",
+        "notice": "6027bee43e8a4760971bb5c94aec24d8"
+      },
+      "serviceId": "p3-local-4a980c499bae",
+      "source": "P2 retained workflow and actual recipient notification",
+      "credentialBoundary": "Existing developer account provisions/deletes temporary resource only; all model and native status queries use UserD."
+    },
+    "nativeEvidence": {
+      "flowInstId": "214414a593c14ba4ad406b31f698c3b5",
+      "flowState": "C",
+      "noticeId": "5_VNAzpiSmGLFl6HtA3JzA",
+      "sendType": "inner",
+      "noticeStatus": "U",
+      "freshWorkflowAndNoticeQueriesVerified": true,
+      "flowStateUnchanged": true,
+      "noticeStateUnchanged": true
+    },
+    "wording": {
+      "initialOverstatement": "Second real reply inferred that the person had not seen the message from stored unread state.",
+      "fix": "Generic progress guidance distinguishes receipts, current workflow, per-item outcomes and notification evidence; stored flags do not establish human behavior or external delivery.",
+      "realRetestPassed": true
+    },
+    "businessWrites": 0,
+    "notificationsSent": 0,
+    "cleanup": {
+      "sessionDeletedAnd404": true,
+      "apisRecycled": true,
+      "temporaryGrantsRemoved": true,
+      "resourceDeleted": true,
+      "retainedP2AuditUnchanged": true
+    },
+    "portalFix": {
+      "symptom": "Dynamic antd/es/card import returned HTTP 504; optimized Card file was absent.",
+      "change": "Vite configuration resolution test now has its own mkdtemp cacheDir and removes it after closing the test server. Running portal was restarted with --force.",
+      "applicationsTestsPassed": 192,
+      "liveCacheMetadataUnchangedAcrossFullTests": true,
+      "verifiedDynamicImports": [
+        "antd/es/card",
+        "antd/es/table",
+        "antd/es/form"
+      ],
+      "verifiedHttpStatus": 200
+    },
+    "lanLogin": {
+      "cause": "Invalid CORS request for origin http://192.168.133.27:8890; localhost reaches login validation.",
+      "configurationChanged": false,
+      "resolution": "User elected localhost after automatic approval continued blocking the origin-change launch command. Backend restored to original configuration."
+    },
+    "validation": {
+      "nodeTargetedTestsPassed": 53,
+      "applicationsTestsPassed": 192,
+      "typeChecks": [
+        "web-api",
+        "applications"
+      ],
+      "ports": [
+        8080,
+        3100,
+        5173,
+        8890,
+        5180
+      ],
+      "identityAndProxyAndAgentHttpStatus": 200
+    },
+    "remaining": [
+      "Full published-host browser interaction; current evidence is real model + native API, not browser completion."
+    ],
+    "localEvidence": [
+      "locode-platform-core/target/p3-native-progress-attempt1.json",
+      "locode-platform-core/target/p3-native-progress-report.json",
+      "locode-platform-core/target/p3-native-progress-1.sse",
+      "locode-platform-core/target/p3-native-progress-2.sse",
+      "locode-platform-core/target/p3-native-progress-3.sse",
+      "locode-platform-core/target/p3-native-progress-tests.log",
+      "locode-platform-core/target/p3-cache-isolation-tests.log",
+      "locode-platform-core/target/p3-cache-service-verification.json"
+    ]
+  },
+  "publishedBrowserAcceptance20260922": {
+    "provider": "zhipu",
+    "model": "glm-5.3",
+    "application": "TestOnt01",
+    "user": "UserD",
+    "browser": "Real published AgentBubble in localhost:8890; no mocked browser responses",
+    "statistics": {
+      "missingDatesFilledOnce": true,
+      "knownDimensionAndReviewStatePreserved": true,
+      "verifiedCards": 12,
+      "kinds": [
+        "table",
+        "column",
+        "bar",
+        "line"
+      ],
+      "allCardRowsAndContextMatchedFreshNativeApi": true,
+      "rechartKeptSameRowsQueryAndTimestamp": true,
+      "productGroups": 4,
+      "dailyGroups": 26,
+      "monthComparison": "July and August use separate real queries and groups; absent departments not zero-filled.",
+      "emptyPeriod": "2010-01-01 inclusive to 2010-02-01 exclusive: zero rows and real empty card.",
+      "sourceTruncation": "Temporary formal query returns first real group, totalGroups=3 and truncated=true; visible incomplete-source warning is separate from the 200-row display cap.",
+      "unknownContext": "Temporary formal query declares rows only; card context remains empty, without invented units."
+    },
+    "pageDrilldown": {
+      "realOptions": 14,
+      "selectedId": "cf647bc40d0c965ea4f19a0cd0c42a03",
+      "params": {
+        "recordId": "cf647bc40d0c965ea4f19a0cd0c42a03",
+        "count": 0,
+        "enabled": false,
+        "filter": {
+          "ids": []
+        }
+      },
+      "savedAndRestored": true,
+      "openedPublishedPageOnce": true,
+      "target": "Temporary parameter echo page, not a business-detail implementation.",
+      "fix": "Streaming parser previously accepted menu/task but dropped page navigation; regression failed before fix and passed after, actual subsequent card appeared without reload."
+    },
+    "interleaving": {
+      "purpose": "P3页面穿插验收用途",
+      "formIdRevisionValuesUnchangedAcrossEmptyAndMonthQueries": true,
+      "noBusinessExecution": true,
+      "remaining": "Complete refresh/return-to-edit interaction after policy change; original owned test session was cancelled and removed."
+    },
+    "progress": {
+      "realBrowserQueriedNativeWorkflowAndNoticeAndIsolatedPerItemProgress": true,
+      "flowState": "C",
+      "nodeResult": "agree",
+      "noticeType": "inner",
+      "noticeState": "U",
+      "wording": "Stored unread flag does not prove the person never saw the message and does not establish mobile push delivery.",
+      "isolatedRows": {
+        "first": {
+          "state": "completed",
+          "revision": 2
+        },
+        "second": {
+          "state": "submitted",
+          "revision": 1
+        },
+        "locked": {
+          "state": "locked",
+          "revision": 0
+        }
+      },
+      "writesNotReplayed": true,
+      "originalP2FlowAndNoticeUnchanged": true
+    },
+    "correctionsAndFailures": [
+      "Exact-word ranking and approval-status normalization bring daily statistics into the dynamic top-four query candidates. No fixed business IDs added to runtime.",
+      "One model response claimed cards without persisted cards; a real retry produced two cards. Prompt now requires display-tool success before claiming a generated card.",
+      "One test reply interrupted by our frontend HMR; retried successfully after edits stopped.",
+      "Three queries plus three displays hit the previous four-call limit; an actual new-session retry after raising the application limit to 12 produced all three cards.",
+      "16:00 backend MySQL communications/EOF and closed-connection errors coincided with scope 503 and fixture setup 500. Original draft recovered; failed new draft absent from publication status and no setup table dispatched. Fresh setup succeeded. Root cause unresolved.",
+      "Initial cleanup after changing policy needed cancellation via the owned persisted form revision; corrected fixture cleanup and then removed the session/table."
+    ],
+    "validation": {
+      "applicationsFullPassed": 196,
+      "nodeTargetedPassed": 32,
+      "pageStreamingClientAndBubblePassed": 24,
+      "types": [
+        "applications",
+        "im",
+        "web-api"
+      ]
+    },
+    "cleanup": {
+      "ownedBrowserSessionsDeleted": true,
+      "temporaryApisRevokedAndRecycled": true,
+      "temporaryHttpResourceDeleted": true,
+      "isolatedTableDropped": true,
+      "parameterPageRecycled": true,
+      "originalUserSessionsAndTimestampsUnchanged": true
+    },
+    "localEvidence": [
+      "locode-platform-core/target/p3-browser-report.json",
+      "locode-platform-core/target/p3-browser-data-verification.json",
+      "locode-platform-core/target/p3-browser-crosscheck.json",
+      "locode-platform-core/target/p3-limit-browser-report.json",
+      "locode-platform-core/target/p3-statistics-boundary-report.json",
+      "locode-platform-core/target/p3-native-progress-report.json",
+      "locode-platform-core/target/p3-business-progress-report.json",
+      "locode-platform-core/target/p3-business-browser-failed-setup.json",
+      "locode-platform-core/target/p3-browser-full-tests.log",
+      "locode-platform-core/target/p3-browser-node-tests.log",
+      "locode-platform-core/target/p3-page-stream-before.log",
+      "locode-platform-core/target/p3-page-stream-after.log"
+    ],
+    "remaining": [
+      "Published-host revoked-card interaction (API restoration denial already verified in prior batch).",
+      "Pending business form refresh and returning to edit after interleaved analysis."
+    ]
+  },
+  "applicationToolBudget20260922": {
+    "userDecision": "Withdraw the assistant settings panel, application-setting commands, businessEnabled component prop and capability-mode isolation. Retain existing shared private conversations and assistant capabilities. Only retain default tool budget 12; no editor configuration entry.",
+    "default": 12,
+    "otherP3WorkPreserved": true,
+    "applicationAuthorizationUnchanged": true,
+    "validation": {
+      "tests": {
+        "node": 60,
+        "frontend": 24,
+        "setter": 1
+      },
+      "activeSessionMode": "dynamic",
+      "default12VerifiedByPolicyDigest": true,
+      "existingSessionsUnchanged": true,
+      "temporarySessionCleaned": true,
+      "servedInspectorPanelRemoved": true,
+      "browser": "Login screen prevented visual editor verification",
+      "servicesRestarted": false
+    },
+    "pilotExplicitLimitRemoved": true,
+    "localEvidence": [
+      "locode-platform-core/target/p3-panel-rollback-config.json",
+      "locode-platform-core/target/p3-panel-rollback-verification.json"
+    ]
+  },
+  "finalBrowserAttempt20260922": {
+    "status": "passed",
+    "initialBlocker": "Two real published-browser GLM requests returned provider HTTP 429; user confirmed token balance exhausted and then restored. No form or analysis produced; no business writes. Failed fixtures/session cleaned before fresh retry.",
+    "failedAttemptEvidence": "locode-platform-core/target/p3-exit-browser-provider-429.json",
+    "script": "document/im/process/optAgent/scripts/p3-exit-browser-smoke.mjs",
+    "validation": {
+      "nodeTargetedPassed": 119,
+      "frontendAgentPassed": 70,
+      "afterPromptChangeNodePassed": 60,
+      "typeChecks": [
+        "web-api",
+        "applications"
+      ],
+      "agentPid": 22292
+    },
+    "successfulRealModelTurns": 3,
+    "failedProviderTurns": 2,
+    "applicationId": "TestOnt01",
+    "user": "UserD",
+    "sessionId": "143902850ed143ad9b8e53ded9fc8a64",
+    "temporaryApiId": "d0674e94a0f6448b9ae411b40db2d610",
+    "A04": {
+      "actualRoleRevocation": true,
+      "publishedHostReload": true,
+      "deniedCards": 2,
+      "cardTablesAfterRevocation": 0,
+      "message": "当前已无权访问该来源，分析数据已隐藏。",
+      "cardRowsAndContextEmpty": true,
+      "historicalConversationTextRetained": true
+    },
+    "A05": {
+      "formId": "d57f9fbb44434e6fb5d28e791cc0f993",
+      "queryRefreshReturnPreserveSameRevisionAndValues": true,
+      "continuedEditingSameForm": true,
+      "onlyPurposeChanged": true,
+      "formExecutionAbsent": true,
+      "persistedAfterAgentRestart": true
+    },
+    "correction": {
+      "observed": "Model repeated an old missing-purpose claim after the user filled the card, despite correct persisted values.",
+      "change": "Generic system instruction now prioritizes current persisted parameter-tool values, including UI edits, over earlier replies. No business IDs or fields hardcoded.",
+      "actualModelRecheck": "Correctly reported the edited purpose, no missing required fields and no submission; form revision and values unchanged."
+    },
+    "cleanup": {
+      "sessionDeleted": true,
+      "temporaryGrantRevoked": true,
+      "temporaryApiRecycled": true,
+      "originalSessionsUnchanged": true,
+      "businessWrites": 0,
+      "originalSessionRestoreNote": "Original sessions predate the earlier tool-budget policy change; after deleting the acceptance session, the browser shows configuration changed. Original history is untouched; the existing client clears the stale session id and the next user message starts a new conversation."
+    },
+    "localEvidence": [
+      "locode-platform-core/target/p3-exit-browser-report.json",
+      "locode-platform-core/target/p3-exit-browser-provider-429.json",
+      "locode-platform-core/target/p3-exit-node-tests.log",
+      "locode-platform-core/target/p3-exit-frontend-tests.log",
+      "locode-platform-core/target/p3-exit-final-node.log"
+    ]
+  },
+  "p3Exit20260922": {
+    "status": "passed",
+    "scope": "A01-A07",
+    "optionalOntology": "A08 deferred by user decision; not an exit prerequisite",
+    "mapping": {
+      "A01": [
+        "continuousAnalysis20260922",
+        "publishedBrowserAcceptance20260922"
+      ],
+      "A02": [
+        "publishedBrowserAcceptance20260922"
+      ],
+      "A03": [
+        "continuousAnalysis20260922",
+        "publishedBrowserAcceptance20260922"
+      ],
+      "A04": [
+        "drilldownAndInterleaving20260922",
+        "businessProgressAndRevocation20260922",
+        "publishedBrowserAcceptance20260922",
+        "finalBrowserAttempt20260922.A04"
+      ],
+      "A05": [
+        "drilldownAndInterleaving20260922",
+        "finalBrowserAttempt20260922.A05"
+      ],
+      "A06": [
+        "businessProgressAndRevocation20260922",
+        "nativeProgressAndPortalRecovery20260922",
+        "publishedBrowserAcceptance20260922"
+      ],
+      "A07": [
+        "businessProgressAndRevocation20260922",
+        "nativeProgressAndPortalRecovery20260922",
+        "publishedBrowserAcceptance20260922"
+      ]
+    },
+    "boundaries": [
+      "Analysis cards represent historical query snapshots, not live workflow state.",
+      "Revocation is rechecked on restoration and execution; previously read conversation text is retained.",
+      "Native unread notification state does not establish push delivery or human reading.",
+      "Provider balance exhaustion and intermittent database failures remain external environment conditions; failed attempts are retained separately.",
+      "P4 runtime SQL and P5 parallel business workspace are not part of this exit."
+    ],
+    "deliveryDecision": "User authorized commit/push, merge into updated master and continue subsequent work directly on master."
+  }
+}

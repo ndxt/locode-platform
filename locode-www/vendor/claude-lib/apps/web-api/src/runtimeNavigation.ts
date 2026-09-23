@@ -1,18 +1,28 @@
+import type { RuntimeParameterSelection } from './runtimeSelections.js';
+import { preparePageParameters } from './runtimePageParameters.js';
+import type { AgentFormObject } from '@shenbi/schema';
 import { createHash } from 'node:crypto';
 import { runtimeCredentialHeaders } from './runtimeIdentity.js';
 import { RuntimeScopeError, type RuntimeScope } from './runtimeScope.js';
 import { RuntimePolicyError } from './runtimePolicy.js';
 
 export interface NavigationReference {
-  source: 'menu' | 'task';
+  source: 'page' | 'menu' | 'task';
   id: string;
 }
 export interface NavigationTarget extends NavigationReference {
+  navigationId?: string;
+  parameterRevision?: string;
   applicationId: string;
   pageId: string;
   title: string;
   description?: string;
   params: Record<string, string>;
+  inputSchema?: Record<string, unknown>;
+  parameterValues?: AgentFormObject;
+  parameterIssue?: string;
+  selections?: RuntimeParameterSelection[];
+  parameterOptions?: Record<string, RuntimeParameterSelection['options']>;
   definitionDigest: string;
 }
 const record = (value: unknown): value is Record<string, any> =>
@@ -25,7 +35,7 @@ export function parseNavigationReferences(value: unknown): NavigationReference[]
   return value.map((item) => {
     if (
       !record(item) ||
-      !['menu', 'task'].includes(item.source) ||
+      !['page', 'menu', 'task'].includes(item.source) ||
       typeof item.id !== 'string' ||
       !/^[A-Za-z0-9_-]{1,128}$/.test(item.id) ||
       Object.keys(item).some((key) => !['source', 'id'].includes(key)) ||
@@ -45,6 +55,8 @@ export async function resolveRuntimeNavigation(
     userId: string;
     headers: Headers;
     expectedDigest?: string | undefined;
+    params?: unknown;
+    requireComplete?: boolean;
   },
   options: { baseUrl: string; fetch: typeof fetch },
 ): Promise<NavigationTarget> {
@@ -65,6 +77,28 @@ export async function resolveRuntimeNavigation(
     if (payload?.code !== 0) throw new RuntimeScopeError(403);
     return payload.data;
   };
+  if (reference.source === 'page') {
+    const query = new URLSearchParams({ applicationId: scope.applicationId });
+    const page = await read(`/page/meta/entries/${encodeURIComponent(reference.id)}?${query}`);
+    if (
+      page?.applicationId !== scope.applicationId ||
+      page?.topUnit !== scope.topUnit ||
+      page?.pageId !== reference.id ||
+      !/^[a-f0-9]{64}$/.test(page?.definitionDigest)
+    )
+      throw new RuntimeScopeError(403);
+    if (input.expectedDigest && input.expectedDigest !== page.definitionDigest)
+      throw new RuntimePolicyError(409, '页面已重新发布，请刷新后打开。');
+    return {
+      ...reference,
+      applicationId: scope.applicationId,
+      pageId: page.pageId,
+      title: typeof page.title === 'string' ? page.title : page.pageId,
+      description: typeof page.description === 'string' ? page.description : '',
+      definitionDigest: page.definitionDigest,
+      ...preparePageParameters(page, input.params, input.requireComplete),
+    };
+  }
   let pageId: string | undefined;
   let title = '';
   let description = '';
