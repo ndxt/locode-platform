@@ -64,7 +64,8 @@ public final class MigrationScope {
         if (f.getString("status") != null && !f.getString("status").equals(row.getString("state"))) { return false; }
         if (f.getString("action") != null && !f.getString("action").equals(d.getString("action"))) { return false; }
         if (f.getBooleanValue("changesOnly") && !Set.of("CREATE", "UPDATE").contains(d.getString("action"))) { return false; }
-        if (f.getBooleanValue("issuesOnly") && !Set.of("CONFLICT", "DEPENDENCY", "MATCH_REQUIRED", "READ_FAILED").contains(row.getString("state"))) { return false; }
+        if (f.getBooleanValue("issuesOnly") && (!Set.of("CONFLICT", "DEPENDENCY", "MATCH_REQUIRED", "READ_FAILED").contains(row.getString("state"))
+                || d.getJSONObject("preparation") != null && "EXCLUDED".equals(d.getJSONObject("preparation").getString("status")))) { return false; }
         if (!branch.isEmpty()) {
             String type = d.getString("objectType");
             if (!("USER".equals(type) ? users.contains(d.getString("sourceKey")) : branch.contains(d.getString("unitKey")))) { return false; }

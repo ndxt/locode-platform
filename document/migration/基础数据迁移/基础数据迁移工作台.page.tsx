@@ -19,6 +19,7 @@ import TaskProgress, {
   ACTIVE_RUN_STATES,
 } from "./基础数据迁移工作台.modules/task-progress";
 import RulesDialog from "./基础数据迁移工作台.modules/rules-dialog";
+import PreparationCard, { InitialPreparationDialog, preparationLabel } from "./基础数据迁移工作台.modules/preparation";
 
 export default function MigrationWorkbench({
   React,
@@ -90,6 +91,7 @@ export default function MigrationWorkbench({
     [resultStage, setResultStage] = useState<number>(),
     [resultCatalog, setResultCatalog] = useState<string>(),
     [resultGroup, setResultGroup] = useState<string>();
+  const [preparationMode, setPreparationMode] = useState<Row | null>(null);
   const [task, setTask] = useState<Row | null>(null),
     [progressOpen, setProgressOpen] = useState(false),
     [progressError, setProgressError] = useState("");
@@ -263,7 +265,6 @@ export default function MigrationWorkbench({
         const configuration = await api("configure", {
           roots,
           rootPlacements,
-          initialRelationRule: initialRule,
           preserveRootAttributes: rootDestination === "BIND",
           ...(overview.configuration
             ? { version: overview.configuration.version }
@@ -279,6 +280,21 @@ export default function MigrationWorkbench({
       } catch (e: any) {
         setSetupError(e.message || "保存迁入位置失败，请重试");
       }
+    });
+  }
+  async function handlePreparation(next: Row) {
+    if (running || busy) return;
+    setPreview(null);
+    if (next.action === "INITIAL_RULE") { setPreparationMode(next); return; }
+    if (next.action === "INITIAL_RELATION" && next.itemId) { setPreparationMode(next); return; }
+    if (next.action === "ROOT") { openSetup(); return; }
+    if (next.action === "RECOMPARE") { await compare(); return; }
+    if (next.stageId) setStage(next.stageId);
+    await action("读取处理信息", async () => {
+      const response = await api("groups", scopeMeta());
+      const groups = (response.groups || []).filter((g: Row) => g.reason === next.reason);
+      if (groups.length && next.action !== "VIEW_EXCLUDED") setRuleGroups(groups);
+      else if (next.itemId) setDetail(await api("detail", { itemId: next.itemId }, "GET"));
     });
   }
   async function previewScope(scope: Row, label: string) {
@@ -670,6 +686,7 @@ export default function MigrationWorkbench({
                       </Col>
                     ))}
                   </Grid>
+                  <PreparationCard React={React} antd={antd} value={includeInactive ? overview.preparationIncludingInactive : overview.preparation} onAction={handlePreparation} disabled={running || !!busy || !ready} />
                   <Grid gutter={[14, 14]}>
                     {(
                       (includeInactive
@@ -779,7 +796,7 @@ export default function MigrationWorkbench({
                     size="large"
                     type="primary"
                     icon={<Play size={16} />}
-                    disabled={!ready || running || !readyCount || !!busy}
+                    disabled={!ready || running || !!busy}
                     onClick={() =>
                       previewScope({ kind: "ALL" }, "全部六阶段基础数据")
                     }
@@ -828,7 +845,8 @@ export default function MigrationWorkbench({
                 previewBusy={busy === "预览"}
                 rootConfiguration={overview}
                 configureRoot={openSetup}
-                showDetail={setDetail}
+                onPreparation={handlePreparation}
+                showDetail={(row: Row) => void action("读取详情", async () => setDetail(await api("detail", { itemId: row.id }, "GET")))}
                 showRules={(groups: Row[]) =>
                   void action("读取问题组", async () => {
                     const value = await api("groups", scopeMeta());
@@ -1220,15 +1238,7 @@ export default function MigrationWorkbench({
               保留已有机构的名称、简称、状态等资料，仅建立对应关系
             </Checkbox>
           )}
-          <Checkbox
-            checked={initialRule}
-            onChange={(e) => setInitialRule(e.target.checked)}
-          >
-            确认初始关系规则：唯一主部门；否则唯一有效关系
-          </Checkbox>
-          <Text type="secondary">
-            多主部门或多个候选仍需处理，不能任意选择。
-          </Text>
+          <Button type="link" onClick={() => { setSetup(false); setStage(3); setPreparationMode({ action: "INITIAL_RULE" }); }}>用户初始关系规则请在用户工作区确认</Button>
         </Space>
       </Modal>
       <Modal
@@ -1304,6 +1314,7 @@ export default function MigrationWorkbench({
               title={`直接选择 ${preview?.directCount || 0} 条，自动加入必要前置 ${preview?.dependencyCount || 0} 条`}
               description="范围包含全部匹配记录，与当前分页无关。异常和受阻依赖将跳过，正常部分按顺序执行。"
             />
+            <div style={{ marginTop: 12 }}><PreparationCard React={React} antd={antd} compact value={preview?.preparation} onAction={handlePreparation} disabled={running || !!busy} /></div>
             <Grid gutter={[12, 12]} style={{ marginTop: 16 }}>
               {Object.entries(ACTIONS)
                 .filter(([k]) => k !== "FAILED")
@@ -1433,6 +1444,7 @@ export default function MigrationWorkbench({
           </>
         )}
       </Modal>
+      <InitialPreparationDialog React={React} antd={antd} mode={preparationMode} api={api} scope={scopeMeta()} close={() => setPreparationMode(null)} running={running} saved={async () => { setNotice("初始关系规则或选择已保存，正在重新预检；正式迁移尚未启动。"); await refresh(); }} />
       <RulesDialog
         React={React}
         antd={antd}
@@ -1465,6 +1477,7 @@ export default function MigrationWorkbench({
                   ""}
               </Text>
             </Space>
+            {!detail.actual && detail.data.preparation && <Alert style={{ marginTop: 12 }} showIcon type={detail.data.action === "SKIP" ? "warning" : "info"} title={preparationLabel(detail.data) || "前置条件已就绪"} description={(detail.data.dependencyBlockers || []).map((d: Row) => `${d.label || "前置对象"}：${REASONS[d.reason] || d.reason}`).join("；")} action={detail.data.action === "SKIP" && <Button onClick={() => { const next = detail.data.preparation.next; setDetail(null); void handlePreparation(next); }}>处理此问题</Button>} />}
             <Table
               style={{ marginTop: 16 }}
               size="small"

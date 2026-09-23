@@ -119,6 +119,12 @@ public final class MigrationEffects {
         if (key == null || !key.startsWith("[")) { return new String[0]; }
         try { return JSON.parseObject(key, String[].class); } catch (RuntimeException invalid) { return new String[0]; }
     }
+    public static boolean issue(JSONObject row, boolean inactive) {
+        JSONObject d = row.getJSONObject("data");
+        if (Set.of("IGNORED", "HISTORICAL", "TARGET_ONLY").contains(row.getString("state"))) { return false; }
+        return (inactive || d.get("source") == null || d.getBooleanValue("active") || "READ_FAILED".equals(row.getString("state")))
+                && (MigrationEvaluation.issue(row) || d.getString("scopeBlockReason") != null);
+    }
     public static JSONObject summary(List<JSONObject> rows, boolean inactive) {
         JSONObject counts = new JSONObject(); ACTIONS.forEach(a -> counts.put(a, 0));
         int sourceCount = 0, catalogs = 0, items = 0, issues = 0, catalogIssues = 0, itemIssues = 0, dependencyIssues = 0, withUser = 0; Set<String> targets = new HashSet<>();
@@ -127,7 +133,7 @@ public final class MigrationEffects {
             if (d.get("source") != null && d.getString("sourceKey") != null && !d.getString("sourceKey").startsWith("READ:")) { sourceCount++; if ("CATALOG".equals(d.getString("entityKind"))) { catalogs++; } else if ("ITEM".equals(d.getString("entityKind"))) { items++; } }
             if (d.getBooleanValue("createdWithUser") && !"SKIP".equals(action)) { withUser++; }
             if (d.get("target") != null) { targets.add(d.getString("objectType") + ":" + d.getString("targetKey")); }
-            if (Set.of("CONFLICT", "DEPENDENCY", "MATCH_REQUIRED", "READ_FAILED").contains(row.getString("state")) || d.getString("scopeBlockReason") != null) {
+            if (issue(row, inactive)) {
                 issues++; if ("CATALOG".equals(d.getString("entityKind"))) { catalogIssues++; } else if ("ITEM".equals(d.getString("entityKind"))) { itemIssues++; }
                 if ("DEPENDENCY".equals(row.getString("state"))) { dependencyIssues++; }
             }

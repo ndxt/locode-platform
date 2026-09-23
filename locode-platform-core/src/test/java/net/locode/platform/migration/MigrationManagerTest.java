@@ -156,7 +156,7 @@ class MigrationManagerTest {
         extraSource.put(LegacyMigrationReader.Table.UNIT, List.of(JSONObject.of("unitcode", "old-root", "parentunit", "0", "unitname", "另一机构", "isvalid", "T")));
         execute("configure", JSONObject.of("roots", new JSONObject(), "rootPlacements", JSONObject.of("old-root", JSONObject.of("mode", "PARENT", "parentUnit", "root")), "version", config.get("version")));
         JSONObject comparison = compare();
-        JSONObject root = store.list(MigrationStoreDao.Kind.COMPARISON_ITEM, comparison.getString("id")).stream().filter(r -> "UNIT".equals(r.getJSONObject("data").getString("objectType"))).findFirst().orElseThrow();
+        JSONObject root = store.list(MigrationStoreDao.Kind.COMPARISON_ITEM, comparison.getString("id")).stream().filter(r -> "UNIT".equals(r.getJSONObject("data").getString("objectType")) && "old-root".equals(r.getJSONObject("data").getString("sourceKey"))).findFirst().orElseThrow();
         Assertions.assertEquals("NEW", root.getString("state"));
         Assertions.assertEquals("root", root.getJSONObject("data").getJSONObject("patch").getString("parentUnit"));
         Assertions.assertTrue(root.getJSONObject("data").getJSONArray("dependencies").isEmpty());

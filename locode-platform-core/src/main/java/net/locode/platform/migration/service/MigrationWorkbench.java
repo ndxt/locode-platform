@@ -18,7 +18,7 @@ public final class MigrationWorkbench {
                 JSONObject values = totals == null ? null : totals.getJSONObject(type);
                 if (values != null) { for (String key : values.keySet()) { counts.put(key, counts.getIntValue(key) + values.getIntValue(key)); } }
             }
-            result.add(JSONObject.of("step", i + 1, "name", names[i], "types", definitions[i], "counts", counts, "dependsOn", i == 0 ? List.of() : List.of(i)));
+            result.add(JSONObject.of("step", i + 1, "name", names[i], "types", definitions[i], "counts", counts, "dependsOn", switch (i) { case 1 -> List.of(1); case 2 -> List.of(1, 2); case 4 -> List.of(1, 2, 3); case 5 -> List.of(3, 4); default -> List.of(); }));
         }
         return result;
     }

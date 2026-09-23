@@ -1,3 +1,4 @@
+import PreparationCard, { preparationLabel, PREPARATION_ACTIONS } from "./preparation";
 import {
   Row,
   STAGES,
@@ -24,6 +25,7 @@ export default function ObjectWorkspace({
   previewBusy,
   rootConfiguration,
   configureRoot,
+  onPreparation,
   showDetail,
   showRules,
   refreshKey,
@@ -113,7 +115,8 @@ export default function ObjectWorkspace({
     setWorkspace(null);
     setCatalogSearch("");
     setTreeMode(false);
-  }, [stage, comparison?.id, comparison?.version, initialRole]);
+  }, [stage, initialRole]);
+  React.useEffect(() => { setSelected([]); }, [comparison?.id, comparison?.version]);
   React.useEffect(() => {
     if (!comparison || !ready) return;
     const version = ++epoch.current;
@@ -267,7 +270,7 @@ export default function ObjectWorkspace({
           <Text type="secondary">
             {r.data.target ? "保持当前值" : "暂不创建"}
             <div style={{ fontSize: 12 }}>
-              {REASONS[r.data.scopeBlockReason || r.data.problem] || "暂不写入"}
+              {preparationLabel(r.data)}
             </div>
           </Text>
         ) : (
@@ -288,8 +291,9 @@ export default function ObjectWorkspace({
           <Tag color={COLORS[r.data.action]}>
             {r.data.createdWithUser && r.data.action !== "SKIP"
               ? "随用户创建，本阶段不重复写入"
-              : ACTIONS[r.data.action]}
+              : r.data.action === "SKIP" ? preparationLabel(r.data) : ACTIONS[r.data.action]}
           </Tag>
+          {r.data.action === "SKIP" && r.data.preparation?.next && <Button size="small" type="link" disabled={running} onClick={() => onPreparation(r.data.preparation.next)}>{PREPARATION_ACTIONS[r.data.preparation.next.action] || "处理前置"}</Button>}
           <Button size="small" type="link" onClick={() => showDetail(r)}>
             字段详情
           </Button>
@@ -512,6 +516,8 @@ export default function ObjectWorkspace({
             description={error}
           />
         )}
+        <PreparationCard React={React} antd={antd} value={workspace?.preparation} onAction={onPreparation} disabled={running || loading} />
+        {stage === 3 && <Alert showIcon type="info" title="用户与初始机构岗位关系一起建立" description="所需岗位、职务和机构可以随本次迁移自动补齐；业务角色不是本阶段的前置。" action={<Button disabled={running || loading} onClick={() => onPreparation({ action: "INITIAL_RULE" })}>查看与确认初始关系规则</Button>} />}
         <Spin spinning={loading}>
           {workspace && (
             <Grid gutter={[12, 12]}>
@@ -985,7 +991,7 @@ export default function ObjectWorkspace({
                     )
                   }
                 >
-                  {stage === 1 ? "一键迁移全部字典" : "一键迁移本类全部"}
+                  {workspace?.stagePreparation?.executable === 0 && (workspace?.stagePreparation?.blocked || workspace?.stagePreparation?.needsConfirmation) ? "处理前置条件" : stage === 1 ? "一键迁移全部字典" : `预览迁移 ${workspace?.stagePreparation?.executable ?? workspace?.summary?.source ?? 0} 条` }
                 </Button>
               </Space>
             </>

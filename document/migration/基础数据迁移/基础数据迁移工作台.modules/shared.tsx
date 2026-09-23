@@ -124,7 +124,17 @@ export const FIELDS: Row = {
 };
 export const REASONS: Row = {
   MISSING_PARENT: "缺少父机构",
-  INITIAL_UNIT_CONFIRMATION: "确认初始关系规则",
+  INITIAL_UNIT_CONFIRMATION: "待确认初始机构关系规则",
+  INITIAL_RELATION_REQUIRED: "多个候选，请选择初始关系",
+  INITIAL_RELATION_DEPENDENCY: "初始关系的机构或岗位职务尚不可用",
+  INITIAL_RELATION_STALE: "初始关系已变化，请重新选择",
+  MULTIPLE_PRIMARY_STATIONS: "同一机构有多个主岗位，请选择初始关系",
+  DEPENDENCY_MISSING: "来源前置对象缺失，请核对后重新预检",
+  DEPENDENCY_CYCLE: "前置关系存在环路",
+  READ_FAILED: "来源或目标读取失败",
+  IGNORED: "已按确认规则忽略",
+  PLANNED_DEPENDENCY: "本次自动补齐",
+  MAPPED_TARGET_MISSING: "已关联的目标记录不存在",
   NO_INITIAL_UNIT: "缺少初始机构关系",
   MULTIPLE_PRIMARY: "多个主部门",
   MATCH_REQUIRED: "确认匹配候选",

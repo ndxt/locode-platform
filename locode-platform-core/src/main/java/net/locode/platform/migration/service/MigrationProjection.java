@@ -78,7 +78,7 @@ public final class MigrationProjection {
                                 .filter(r -> key.equals(r.getString("usercode"))).toList();
                         if (relations.isEmpty()) { problem = "NO_INITIAL_UNIT"; }
                         if (input.get(LegacyMigrationReader.Table.USER_UNIT) == null || !"READY".equals(input.get(LegacyMigrationReader.Table.USER_UNIT).getString("status"))) { problem = "READ_FAILED"; }
-                        if (relations.stream().filter(r -> "T".equals(r.getString("isprimary"))).count() > 1) { problem = "MULTIPLE_PRIMARY"; }
+                        if (MigrationInitialRelation.multipleProblem(relations) != null && MigrationInitialRelation.confirmed(row, relations, mappings) == null) { problem = MigrationInitialRelation.multipleProblem(relations); }
                     }
                     case ROLE -> {
                         key = row.getString("rolecode"); fields = rename(row, "rolename", "roleName", "roledesc", "roleDesc");
@@ -116,8 +116,11 @@ public final class MigrationProjection {
                         key = MigrationNativeAdapter.key(row.getString("usercode"), row.getString("unitcode"), row.getString("userstation"), row.getString("userrank"));
                         fields = relation(row, mappings);
                         if (fields.containsValue(null)) { problem = "DEPENDENCY"; }
-                        if (rows(input, table).stream().filter(r -> Objects.equals(r.get("usercode"), row.get("usercode")) && "T".equals(r.getString("isprimary"))).count() > 1) {
-                            problem = "MULTIPLE_PRIMARY";
+                        List<JSONObject> memberships = rows(input, table).stream().filter(r -> Objects.equals(r.get("usercode"), row.get("usercode"))).toList();
+                        JSONObject owner = rows(input, LegacyMigrationReader.Table.USER).stream().filter(u -> Objects.equals(u.get("usercode"), row.get("usercode"))).findFirst().orElse(null);
+                        String selected = owner == null ? null : MigrationInitialRelation.confirmed(owner, memberships, mappings);
+                        if ("T".equals(row.getString("isprimary")) && MigrationInitialRelation.multipleProblem(memberships) != null && !key.equals(selected)) {
+                            problem = MigrationInitialRelation.multipleProblem(memberships);
                         }
                     }
                     case USER_ROLE -> {
