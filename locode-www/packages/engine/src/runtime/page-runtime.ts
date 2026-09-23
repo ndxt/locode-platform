@@ -9,6 +9,7 @@ import { isObject, toExpressionDataSources } from './shared';
 import { usePageState } from './state';
 import { useSyncToUrl } from './sync-url';
 import { useWatchers } from './watcher';
+import { exportTableExcel } from './table-excel';
 import type { RuntimeDebugEvent } from './debug-events';
 import type { RuntimeActionExecutionOptions, RuntimeActionScope } from './action-debug';
 
@@ -141,7 +142,7 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
       computed: computedRef.current,
       ds: toExpressionDataSources(dsStateRef.current),
       refs: refsRef.current,
-      utils: { dayjs },
+      utils: { dayjs, exportTableExcel },
       ...extra,
     }),
     [getMethodExpressionContext],

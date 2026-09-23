@@ -10,6 +10,41 @@ import { Container } from './builtins/container';
 import { NodeRenderer, ShenbiContext } from './node-renderer';
 
 describe('NodeRenderer', () => {
+  it('renders schema titles in dynamic grouped columns without mutating source columns', () => {
+    const title = { component: 'Tooltip', props: { title: '完整业务名称' }, children: '业务…' };
+    const childTitle = createElement('span', null, '收件');
+    const columns = [{ key: 'group', title, children: [{ key: 'count', title: childTitle }] }];
+    const TableLike = ({ columns: rendered }: any) =>
+      createElement('div', null, rendered[0].title, rendered[0].children[0].title);
+    const TooltipLike = ({ title, children }: any) =>
+      createElement('span', { 'data-testid': 'header-tooltip', 'data-tooltip': title }, children);
+    const node: CompiledNode = {
+      Component: TableLike,
+      componentType: 'Table',
+      staticProps: {},
+      dynamicProps: { columns: expr('state.columns', (ctx) => ctx.state.columns) },
+      allDeps: ['state.columns'],
+    };
+    render(
+      createElement(
+        ShenbiContext,
+        {
+          value: {
+            runtime: createMockRuntime({ columns }),
+            resolver: createMockResolver({ Tooltip: TooltipLike }),
+            mode: 'runtime',
+          },
+        },
+        createElement(NodeRenderer, { node }),
+      ),
+    );
+    expect(screen.getByTestId('header-tooltip').textContent).toBe('业务…');
+    expect(screen.getByTestId('header-tooltip').getAttribute('data-tooltip')).toBe('完整业务名称');
+    expect(screen.getByText('收件')).toBeTruthy();
+    expect(columns[0]!.title).toBe(title);
+    expect(columns[0]!.children[0]!.title).toBe(childTitle);
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });
