@@ -123,6 +123,55 @@ class MigrationManagerTest {
         JSONObject preview = execute("preview", JSONObject.of("comparisonId", comparison.get("id"), "comparisonVersion", comparison.get("version"), "scope", JSONObject.of("kind", "STAGE", "stageId", 2)));
         Assertions.assertEquals(2, preview.getIntValue("executable")); Assertions.assertEquals(0, writes.get());
     }
+    @Test void rootPlacementPlansOldRootItselfAndOnlyItsAncestors() throws Exception {
+        extraSource.put(LegacyMigrationReader.Table.UNIT, List.of(
+                JSONObject.of("unitcode", "old-root", "parentunit", "0", "unitname", "厅机关", "isvalid", "T"),
+                JSONObject.of("unitcode", "child", "parentunit", "old-root", "unitname", "下级机构", "isvalid", "T"),
+                JSONObject.of("unitcode", "sibling", "parentunit", "old-root", "unitname", "其他下级", "isvalid", "T")));
+        JSONObject config = store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
+        execute("configure", JSONObject.of("roots", new JSONObject(), "rootPlacements", JSONObject.of("old-root", JSONObject.of("mode", "ROOT")), "version", config.get("version")));
+        Assertions.assertNull(store.read(MigrationStoreDao.Kind.MAPPING, MigrationProjection.mappingKey(MigrationObjectType.UNIT, "old-root")), "unused binding must be cleared");
+        JSONObject comparison = compare();
+        List<JSONObject> units = store.list(MigrationStoreDao.Kind.COMPARISON_ITEM, comparison.getString("id")).stream()
+                .filter(r -> "UNIT".equals(r.getJSONObject("data").getString("objectType"))).toList();
+        JSONObject root = units.stream().filter(r -> "old-root".equals(r.getJSONObject("data").getString("sourceKey"))).findFirst().orElseThrow();
+        Assertions.assertEquals("NEW", root.getString("state"));
+        Assertions.assertEquals("old-root", root.getJSONObject("data").getString("targetKey"));
+        Assertions.assertTrue(root.getJSONObject("data").getJSONObject("patch").containsKey("parentUnit"));
+        Assertions.assertNull(root.getJSONObject("data").getJSONObject("patch").get("parentUnit"));
+        Assertions.assertTrue(root.getJSONObject("data").getJSONArray("dependencies").isEmpty(), "legacy parent sentinel is not a dependency");
+        JSONObject child = units.stream().filter(r -> "child".equals(r.getJSONObject("data").getString("sourceKey"))).findFirst().orElseThrow();
+        Assertions.assertEquals("NEW", child.getString("state"));
+        Assertions.assertEquals("old-root", child.getJSONObject("data").getJSONObject("source").getString("parentUnit"));
+        JSONObject preview = execute("preview", JSONObject.of("comparisonId", comparison.get("id"), "comparisonVersion", comparison.get("version"), "scope", JSONObject.of("kind", "ITEMS", "itemIds", List.of(child.getString("id")))));
+        Assertions.assertEquals(2, preview.getIntValue("executable"));
+        Assertions.assertEquals(0, writes.get());
+    }
+    @Test void parentPlacementAndMalformedPlacementValidation() throws Exception {
+        JSONObject config = store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
+        for (JSONObject placement : List.of(JSONObject.of("mode", "PARENT"), JSONObject.of("mode", "PARENT", "parentUnit", "foreign"), JSONObject.of("mode", "ROOT", "parentUnit", "root"), JSONObject.of("mode", "unknown"))) {
+            Assertions.assertThrows(RuntimeException.class, () -> execute("configure", JSONObject.of("roots", new JSONObject(), "rootPlacements", JSONObject.of("old-root", placement), "version", config.get("version"))));
+        }
+        Assertions.assertThrows(RuntimeException.class, () -> execute("configure", JSONObject.of("roots", new JSONObject(), "version", config.get("version"))));
+        extraSource.put(LegacyMigrationReader.Table.UNIT, List.of(JSONObject.of("unitcode", "old-root", "parentunit", "0", "unitname", "另一机构", "isvalid", "T")));
+        execute("configure", JSONObject.of("roots", new JSONObject(), "rootPlacements", JSONObject.of("old-root", JSONObject.of("mode", "PARENT", "parentUnit", "root")), "version", config.get("version")));
+        JSONObject comparison = compare();
+        JSONObject root = store.list(MigrationStoreDao.Kind.COMPARISON_ITEM, comparison.getString("id")).stream().filter(r -> "UNIT".equals(r.getJSONObject("data").getString("objectType"))).findFirst().orElseThrow();
+        Assertions.assertEquals("NEW", root.getString("state"));
+        Assertions.assertEquals("root", root.getJSONObject("data").getJSONObject("patch").getString("parentUnit"));
+        Assertions.assertTrue(root.getJSONObject("data").getJSONArray("dependencies").isEmpty());
+    }
+    @Test void completedRootCannotBeChangedToTopLevel() {
+        String mapId = MigrationProjection.mappingKey(MigrationObjectType.UNIT, "old-root");
+        new org.springframework.transaction.support.TransactionTemplate(new DataSourceTransactionManager(jdbc.getDataSource())).executeWithoutResult(status -> {
+            JSONObject mapping = store.read(MigrationStoreDao.Kind.MAPPING, mapId);
+            JSONObject data = mapping.getJSONObject("data"); data.put("sourceBaseline", JSONObject.of("unitName", "厅机关"));
+            store.update(MigrationStoreDao.Kind.MAPPING, mapping, "SYNCED", data);
+        });
+        JSONObject config = store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
+        Assertions.assertThrows(RuntimeException.class, () -> execute("configure", JSONObject.of("roots", new JSONObject(), "rootPlacements", JSONObject.of("old-root", JSONObject.of("mode", "ROOT")), "version", config.get("version"))));
+        Assertions.assertEquals("root", store.read(MigrationStoreDao.Kind.MAPPING, mapId).getJSONObject("data").getString("targetKey"));
+    }
     @Test void firstSyncThenRepeatIsZeroNativeWrites() throws Exception {
         JSONObject request = request(compare()); JSONObject first = sync(request);
         Assertions.assertEquals("COMPLETED", first.getString("state")); Assertions.assertEquals(1, writes.get(), () -> store.list(MigrationStoreDao.Kind.RUN, null).toString() + store.list(MigrationStoreDao.Kind.RUN_ITEM, null).toString());

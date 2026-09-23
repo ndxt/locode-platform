@@ -76,6 +76,7 @@ export default function MigrationWorkbench({
     [preserveRoot, setPreserveRoot] = useState(true),
     [sourceRoot, setSourceRoot] = useState<string>(),
     [targetRoot, setTargetRoot] = useState<string>(),
+    [rootDestination, setRootDestination] = useState("ROOT"),
     [initialRule, setInitialRule] = useState(false);
   const [preview, setPreview] = useState<Row | null>(null),
     [detail, setDetail] = useState<Row | null>(null),
@@ -101,10 +102,18 @@ export default function MigrationWorkbench({
   const comparison = overview.latestComparison,
     run = task || overview.latestRun,
     configured =
-      Object.keys(overview.configuration?.data?.roots || {}).length > 0;
+      Object.keys(overview.configuration?.data?.roots || {}).length > 0 ||
+      Object.keys(overview.configuration?.data?.rootPlacements || {}).length > 0;
   const running = ACTIVE_RUN_STATES.includes(run?.state),
     comparing = comparison?.state === "RUNNING",
     ready = comparison?.state === "READY";
+  const selectedSourceRoot = (overview.sourceUnits?.rows || []).find(
+    (unit: Row) => unit.unitcode === sourceRoot,
+  );
+  const selectedTargetRoot = targetRoot && overview.targetUnits?.[targetRoot];
+  const rootChildren = (overview.sourceUnits?.rows || []).filter(
+    (unit: Row) => unit.parentunit === sourceRoot && unit.unitcode !== sourceRoot,
+  );
   const scopeMeta = () => ({
     comparisonId: comparison?.id,
     comparisonVersion: comparison?.version,
@@ -228,6 +237,8 @@ export default function MigrationWorkbench({
     const suggested = suggestUnitRoots(overview, source);
     setSourceRoot(suggested.source);
     setTargetRoot(suggested.target);
+    setRootDestination(suggested.mode);
+    setPreview(null);
     setSetupError("");
     setPreserveRoot(true);
     setSetup(true);
@@ -236,16 +247,24 @@ export default function MigrationWorkbench({
     setSetupError("");
     await action("保存配置", async () => {
       try {
-        if (!preserveRoot) throw new Error("请确认保留目标根机构资料");
+        if (!sourceRoot) throw new Error("请选择旧系统根机构");
+        if (rootDestination !== "ROOT" && (!targetRoot || !overview.targetUnits?.[targetRoot]))
+          throw new Error("请选择当前租户下的已有机构");
+        if (rootDestination === "BIND" && !preserveRoot)
+          throw new Error("请确认保留目标机构资料");
         const roots = { ...(overview.configuration?.data?.roots || {}) };
-        if (Boolean(sourceRoot) !== Boolean(targetRoot))
-          throw new Error("请同时选择旧根机构和目标机构");
-        if (sourceRoot && targetRoot) roots[sourceRoot] = targetRoot;
-        if (!Object.keys(roots).length) throw new Error("请选择根机构对应关系");
+        const rootPlacements = { ...(overview.configuration?.data?.rootPlacements || {}) };
+        delete roots[sourceRoot];
+        delete rootPlacements[sourceRoot];
+        if (rootDestination === "BIND") roots[sourceRoot] = targetRoot;
+        else rootPlacements[sourceRoot] = rootDestination === "ROOT"
+          ? { mode: "ROOT" }
+          : { mode: "PARENT", parentUnit: targetRoot };
         const configuration = await api("configure", {
           roots,
+          rootPlacements,
           initialRelationRule: initialRule,
-          preserveRootAttributes: true,
+          preserveRootAttributes: rootDestination === "BIND",
           ...(overview.configuration
             ? { version: overview.configuration.version }
             : {}),
@@ -254,11 +273,11 @@ export default function MigrationWorkbench({
         await api("compare");
         setSetup(false);
         setNotice(
-          "根机构关联已保存，正在重新预检。完成后请再次预览迁移范围；尚未启动迁移。",
+          "机构迁入位置已保存，正在重新预检。完成后请再次预览迁移范围；尚未启动迁移。",
         );
         await refresh();
       } catch (e: any) {
-        setSetupError(e.message || "保存关联失败，请重试");
+        setSetupError(e.message || "保存迁入位置失败，请重试");
       }
     });
   }
@@ -1097,16 +1116,17 @@ export default function MigrationWorkbench({
         )}
       </Space>
       <Modal
-        title="关联根机构与迁移准备"
+        title="设置机构迁入位置"
+        width={680}
+        styles={{ body: { maxHeight: "calc(100vh - 220px)", overflowY: "auto" } }}
         open={setup}
         onCancel={() => setSetup(false)}
         onOk={saveSetup}
-        okText="保存关联并重新预检"
+        okText="保存位置并重新预检"
         okButtonProps={{
-          disabled:
-            !preserveRoot ||
-            Boolean(sourceRoot) !== Boolean(targetRoot) ||
-            (!configured && (!sourceRoot || !targetRoot)),
+          disabled: !sourceRoot ||
+            (rootDestination !== "ROOT" && !selectedTargetRoot) ||
+            (rootDestination === "BIND" && !preserveRoot),
         }}
         confirmLoading={!!busy}
       >
@@ -1114,14 +1134,14 @@ export default function MigrationWorkbench({
           <Alert
             showIcon
             type="info"
-            title="确认旧根机构对应哪个已有目标机构"
-            description="保存后，旧根机构使用目标已有编码，下级机构按层级迁入。预选项仅供确认，保存关联不会启动迁移。"
+            title="选择机构迁入位置"
+            description="选择根节点时，旧根机构本身作为顶层机构迁入，父机构为空，下级层级保持。保存后只重新预检，正式迁移仍需预览确认。"
           />
           {setupError && (
             <Alert
               showIcon
               type="error"
-              title="关联未完成"
+              title="位置保存未完成"
               description={setupError}
             />
           )}
@@ -1134,7 +1154,9 @@ export default function MigrationWorkbench({
             value={sourceRoot}
             onChange={(value: string) => {
               setSourceRoot(value);
-              setTargetRoot(suggestUnitRoots(overview, value).target);
+              const suggested = suggestUnitRoots(overview, value);
+              setTargetRoot(suggested.target);
+              setRootDestination(suggested.mode);
               setSetupError("");
             }}
             options={(overview.sourceUnits?.rows || []).map((u: Row) => ({
@@ -1142,39 +1164,62 @@ export default function MigrationWorkbench({
               label: `${u.unitname}（${u.unitcode}）`,
             }))}
           />
-          <Text strong>关联到当前租户的目标机构</Text>
-          <Select
-            showSearch
-            optionFilterProp="label"
-            style={{ width: "100%" }}
-            placeholder="请选择已有目标机构"
-            value={targetRoot}
-            onChange={setTargetRoot}
-            options={Object.entries(overview.targetUnits || {}).map(
-              ([key, value]: [string, any]) => ({
-                value: key,
-                label: `${value.unitName}（${key}）`,
-              }),
-            )}
+          <Text strong>迁入位置</Text>
+          <Segmented
+            block
+            value={rootDestination}
+            options={[
+              { label: "根节点（无父机构）", value: "ROOT" },
+              { label: "已有机构下", value: "PARENT" },
+              { label: "关联已有机构", value: "BIND" },
+            ]}
+            onChange={(value: string) => {
+              setRootDestination(value);
+              setTargetRoot(undefined);
+              setSetupError("");
+            }}
           />
-          {Object.entries(overview.configuration?.data?.roots || {}).map(
-            ([old, value]) => (
-              <Tag key={old}>
-                {(overview.sourceUnits?.rows || []).find(
-                  (u: Row) => u.unitcode === old,
-                )?.unitname || old}{" "}
-                →{" "}
-                {overview.targetUnits?.[String(value)]?.unitName ||
-                  String(value)}
-              </Tag>
-            ),
+          {rootDestination === "ROOT" ? (
+            <Alert showIcon type="success" title="旧根机构将迁为顶层机构"
+              description="父机构为空；优先沿用旧编码。当前租户已有机构保留，不按名称自动合并。" />
+          ) : (
+            <Select
+              showSearch
+              optionFilterProp="label"
+              style={{ width: "100%" }}
+              placeholder="请选择当前租户下的已有机构"
+              value={targetRoot}
+              onChange={setTargetRoot}
+              options={Object.entries(overview.targetUnits || {}).map(([key, value]: [string, any]) => ({
+                value: key, label: `${value.unitName}（${key}）`,
+              }))}
+            />
           )}
-          <Checkbox
-            checked={preserveRoot}
-            onChange={(e) => setPreserveRoot(e.target.checked)}
-          >
-            保留目标根机构的名称、简称、状态等资料，仅建立对应关系
-          </Checkbox>
+          {selectedSourceRoot && (rootDestination === "ROOT" || selectedTargetRoot) && (
+            <Card size="small" title="迁入后的层级示意">
+              <Space orientation="vertical" size={4} style={{ width: "100%" }}>
+                <Text type="secondary">{rootDestination === "ROOT" ? "根节点（无父机构）" : `${selectedTargetRoot.unitName}（${targetRoot}）`}</Text>
+                <div style={{ marginLeft: 12, paddingLeft: 16, borderLeft: "2px solid #d9d9d9" }}>
+                  <Space orientation="vertical" size={2}>
+                    {rootDestination !== "BIND" && <Text strong>{selectedSourceRoot.unitname}（{sourceRoot}） · 迁入机构</Text>}
+                    {rootDestination === "BIND" && <Text type="secondary">旧根机构关联已有编码，仅迁入下级</Text>}
+                    <div style={{ paddingLeft: 16 }}>
+                      <Space orientation="vertical" size={2}>
+                        {rootChildren.slice(0, 4).map((unit: Row) => <Text key={unit.unitcode}>{unit.unitname}</Text>)}
+                        {rootChildren.length > 4 && <Text type="secondary">…共 {rootChildren.length} 个直属下级机构</Text>}
+                      </Space>
+                    </div>
+                  </Space>
+                </div>
+                <Text type="secondary">实际编码及可迁入数量以重新预检后的结果为准。</Text>
+              </Space>
+            </Card>
+          )}
+          {rootDestination === "BIND" && (
+            <Checkbox checked={preserveRoot} onChange={(e) => setPreserveRoot(e.target.checked)}>
+              保留已有机构的名称、简称、状态等资料，仅建立对应关系
+            </Checkbox>
+          )}
           <Checkbox
             checked={initialRule}
             onChange={(e) => setInitialRule(e.target.checked)}
@@ -1215,8 +1260,8 @@ export default function MigrationWorkbench({
           <Alert
             showIcon
             type="warning"
-            title="请先关联根机构，当前范围尚不能迁移"
-            description="旧系统根机构需要对应到当前租户的一个已有机构，下级机构才能按层级迁入。关联后会自动重新预检。"
+            title="请先设置机构迁入位置，当前范围尚不能迁移"
+            description="请选择根节点（无父机构）或当前租户下的已有机构作为迁入位置。保存后自动重新预检，再按层级迁入。"
             action={
               <Button
                 type="primary"
@@ -1225,7 +1270,7 @@ export default function MigrationWorkbench({
                   openSetup();
                 }}
               >
-                关联根机构
+                设置迁入位置
               </Button>
             }
           />
@@ -1365,7 +1410,7 @@ export default function MigrationWorkbench({
                   preview?.stages?.some((s: Row) =>
                     [2, 3, 5, 6].includes(s.stageId),
                   )
-                    ? "机构、用户和关系需要先关联根机构。"
+                    ? "机构、用户和关系需要先设置迁入位置。"
                     : "请查看待处理原因，处理后重新预检。"
                 }
                 action={
@@ -1379,7 +1424,7 @@ export default function MigrationWorkbench({
                         openSetup();
                       }}
                     >
-                      关联根机构
+                      设置迁入位置
                     </Button>
                   ) : undefined
                 }

@@ -29,7 +29,9 @@ public final class MigrationProjection {
         List<JSONObject> records = new ArrayList<>();
         Map<String, JSONObject> units = new HashMap<>();
         for (JSONObject row : rows(input, LegacyMigrationReader.Table.UNIT)) { units.put(row.getString("unitcode"), row); }
-        Set<String> roots = config.getJSONObject("roots") == null ? Set.of() : config.getJSONObject("roots").keySet();
+        JSONObject placements = config.getJSONObject("rootPlacements") == null ? new JSONObject() : config.getJSONObject("rootPlacements");
+        Set<String> roots = new HashSet<>(placements.keySet());
+        if (config.getJSONObject("roots") != null) { roots.addAll(config.getJSONObject("roots").keySet()); }
         for (LegacyMigrationReader.Table table : LegacyMigrationReader.Table.values()) {
             JSONObject read = input.get(table);
             if (read == null || !"READY".equals(read.getString("status"))) {
@@ -51,7 +53,10 @@ public final class MigrationProjection {
                         problem = MigrationPolicy.hierarchyProblem(key, units, roots);
                         fields = rename(row, "unitname", "unitName", "unitshortname", "unitShortName", "unitdesc", "unitDesc",
                                 "unitorder", "unitOrder", "isvalid", "unitStatus", "depno", "depNo");
-                        if (!roots.contains(key)) {
+                        if (placements.containsKey(key)) {
+                            JSONObject placement = placements.getJSONObject(key);
+                            fields.put("parentUnit", "ROOT".equals(placement.getString("mode")) ? null : placement.getString("parentUnit"));
+                        } else if (!roots.contains(key)) {
                             fields.put("parentUnit", mapped(mappings, MigrationObjectType.UNIT, row.getString("parentunit")));
                             if (fields.get("parentUnit") == null && problem == null) { problem = "DEPENDENCY"; }
                         }
@@ -159,6 +164,7 @@ public final class MigrationProjection {
                 }
                 JSONObject record = record(type, key, fields, row); record.put("problem", problem);
                 if (dictionaryCatalog != null) { record.put("sourceFingerprint", MigrationFingerprint.of(List.of(row, dictionaryCatalog))); }
+                if (table == LegacyMigrationReader.Table.UNIT && placements.containsKey(key)) { record.put("rootPlacement", placements.getJSONObject(key)); }
                 record.put("treeDictionary", treeDictionary); record.put("semanticSourceFingerprint", MigrationFingerprint.of(row));
                 records.add(record);
             }

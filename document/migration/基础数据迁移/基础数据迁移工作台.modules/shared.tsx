@@ -264,19 +264,18 @@ export function suggestUnitRoots(overview: Row, requestedSource?: string) {
       !u.parentunit || u.parentunit === u.unitcode || !codes.has(u.parentunit),
   );
   const saved = overview.configuration?.data?.roots || {};
+  const configured = { ...saved, ...(overview.configuration?.data?.rootPlacements || {}) };
   const source =
     requestedSource ||
     (roots.length === 1
       ? roots[0].unitcode
-      : Object.keys(saved).length === 1
-        ? Object.keys(saved)[0]
+      : Object.keys(configured).length === 1
+        ? Object.keys(configured)[0]
         : undefined);
-  const original = units.find((u) => u.unitcode === source);
-  const matches = Object.entries(overview.targetUnits || {}).filter(
-    ([, u]: [string, any]) => original && u.unitName === original.unitname,
-  );
+  const placement = overview.configuration?.data?.rootPlacements?.[source];
   return {
     source,
-    target: saved[source] || (matches.length === 1 ? matches[0][0] : undefined),
+    target: saved[source] || placement?.parentUnit,
+    mode: saved[source] ? "BIND" : placement?.mode || "ROOT",
   };
 }

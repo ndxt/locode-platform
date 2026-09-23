@@ -9,7 +9,7 @@ export const basicDataMigrationProps: ContractProps = [
       '迁移操作',
       [
         enumOption('overview', '迁移总览'),
-        enumOption('configure', '配置根机构对应关系'),
+        enumOption('configure', '配置机构迁入位置与对应关系'),
         enumOption('compare', '发起只读比对'),
         enumOption('differences', '读取差异列表'),
         enumOption('detail', '读取逐字段详情'),
@@ -46,7 +46,7 @@ export const basicDataMigrationContract: GatewayNodeContract = {
   category: 'gateway-system',
   icon: 'Database',
   color: '#1677ff',
-  description: '按对象、目录及筛选范围预览和异步迁移，自动补齐前置；scope + planDigest 绑定预检，展示预测与实际快照；rulesPreview/rulesSave 支持 presets + decisions，返回目录/明细模拟统计及数据版本绑定 receipt，保存后统一预检；pause/resume/stop 使用 runId + controlVersion + commandId；configure 可显式传 preserveRootAttributes=true 保留目标根机构资料；仅目标租户管理员可用',
+  description: '按对象、目录及筛选范围预览和异步迁移，自动补齐前置；scope + planDigest 绑定预检，展示预测与实际快照；rulesPreview/rulesSave 支持 presets + decisions，返回目录/明细模拟统计及数据版本绑定 receipt，保存后统一预检；pause/resume/stop 使用 runId + controlVersion + commandId；configure: rootPlacements[源根]={mode:ROOT} 表示无父机构迁入，{mode:PARENT,parentUnit:目标编码} 表示迁入已有机构下；roots 为原有显式绑定，preserveRootAttributes=true 保留绑定目标资料；仅目标租户管理员可用',
   version: COMPONENT_CONTRACT_V1_VERSION,
   props: basicDataMigrationProps,
   ports: {

@@ -41,7 +41,7 @@ public final class MigrationWorkbench {
             switch (type) {
                 case UNIT -> {
                     // Confirmed root bindings deliberately have no source-parent dependency.
-                    if (r.getJSONObject("source").containsKey("parentUnit")) { add(deps, MigrationObjectType.UNIT, extra.getString("parentunit")); }
+                    if (r.getJSONObject("source").containsKey("parentUnit") && !r.containsKey("rootPlacement")) { add(deps, MigrationObjectType.UNIT, extra.getString("parentunit")); }
                     if (extra.getString("unittype") != null && !extra.getString("unittype").isBlank()) { add(deps, MigrationObjectType.POSITION, MigrationNativeAdapter.key("UnitType", extra.getString("unittype"))); }
                 }
                 case USER -> {

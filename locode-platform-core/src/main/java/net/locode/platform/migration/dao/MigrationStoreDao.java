@@ -113,6 +113,14 @@ public class MigrationStoreDao {
         current.put("version", current.getLongValue("version") + 1); current.put("state", state); current.put("data", copy(data));
         s.partition(name).put(current.getString("id"), current); s.dirty.add(name); mirrorJob(kind, current, false);
     }
+    /** Clearing an unused root binding must not leave its target identity in the next plan. */
+    public void removeUncommittedMapping(String id) {
+        Session s = session(true); JSONObject row = read(Kind.MAPPING, id);
+        if (row == null) { return; }
+        if (row.getJSONObject("data").get("sourceBaseline") != null) { throw MigrationPolicy.error("root_in_use"); }
+        String name = partition(Kind.MAPPING, null, row.getJSONObject("data"));
+        s.partition(name).remove(id); s.dirty.add(name);
+    }
     public JSONObject archive(String key) {
         Session s = session(false); JSONObject archives = s.manifest.getJSONObject("archives");
         if (archives == null || archives.getString(key) == null) { return null; }

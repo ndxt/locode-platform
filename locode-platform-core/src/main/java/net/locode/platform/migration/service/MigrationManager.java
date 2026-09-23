@@ -145,14 +145,24 @@ public class MigrationManager {
     }
 
     private JSONObject configure(JSONObject request, String actor) {
-        JSONObject roots = request.getJSONObject("roots");
-        if (roots == null || roots.isEmpty()) { throw MigrationPolicy.error("configuration_required"); }
+        JSONObject roots = request.getJSONObject("roots") == null ? new JSONObject() : request.getJSONObject("roots");
         Map<String, JSONObject> units = target.read(MigrationObjectType.UNIT);
         for (String root : roots.keySet()) { if (!units.containsKey(roots.getString(root))) { throw MigrationPolicy.error("scope_or_dependency"); } }
         return transaction(() -> {
             JSONObject existing = store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
-            JSONObject data = existing == null ? new JSONObject() : JSONObject.parseObject(existing.getJSONObject("data").toJSONString());
-            data.put("roots", roots); data.put("operator", actor);
+            JSONObject data = existing == null ? new JSONObject() : snapshotCopy(existing.getJSONObject("data"));
+            JSONObject placements = request.containsKey("rootPlacements") ? request.getJSONObject("rootPlacements") : data.getJSONObject("rootPlacements");
+            if (placements == null) { placements = new JSONObject(); }
+            if (roots.isEmpty() && placements.isEmpty()) { throw MigrationPolicy.error("configuration_required"); }
+            for (String key : placements.keySet()) {
+                JSONObject placement = placements.getJSONObject(key);
+                if (key.isBlank() || roots.containsKey(key) || placement == null) { throw MigrationPolicy.error("scope_or_dependency"); }
+                String mode = placement.getString("mode"), parent = placement.getString("parentUnit");
+                if (!("ROOT".equals(mode) && parent == null || "PARENT".equals(mode) && parent != null && units.containsKey(parent))) {
+                    throw MigrationPolicy.error("scope_or_dependency");
+                }
+            }
+            data.put("roots", roots); data.put("rootPlacements", placements); data.put("operator", actor);
             if (request.containsKey("initialRelationRule")) { data.put("initialRelationRule", request.getBooleanValue("initialRelationRule")); }
             if (existing == null) {
                 store.insert(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION, null, MigrationPolicy.APPLICATION, "READY", data);
@@ -161,10 +171,16 @@ public class MigrationManager {
                 requireVersion(existing, request, "version");
                 // Changing a root already used by successful mappings would invalidate descendant identities.
                 JSONObject oldRoots = existing.getJSONObject("data").getJSONObject("roots");
-                if (!Objects.equals(oldRoots, roots) && store.list(MigrationStoreDao.Kind.MAPPING, null).stream().anyMatch(m -> "UNIT".equals(m.getJSONObject("data").getString("objectType")) && m.getJSONObject("data").get("sourceBaseline") != null)) {
+                JSONObject oldPlacements = existing.getJSONObject("data").getJSONObject("rootPlacements");
+                if ((!Objects.equals(oldRoots, roots) || !Objects.equals(oldPlacements == null ? new JSONObject() : oldPlacements, placements)) && store.list(MigrationStoreDao.Kind.MAPPING, null).stream().anyMatch(m -> "UNIT".equals(m.getJSONObject("data").getString("objectType")) && m.getJSONObject("data").get("sourceBaseline") != null)) {
                     throw MigrationPolicy.error("root_in_use");
                 }
                 store.update(MigrationStoreDao.Kind.CONFIGURATION, existing, "READY", data);
+                if (oldRoots != null) {
+                    for (String oldRoot : oldRoots.keySet()) {
+                        if (!roots.containsKey(oldRoot)) { store.removeUncommittedMapping(MigrationProjection.mappingKey(MigrationObjectType.UNIT, oldRoot)); }
+                    }
+                }
             }
             for (String root : roots.keySet()) {
                 String id = MigrationProjection.mappingKey(MigrationObjectType.UNIT, root);
@@ -223,7 +239,7 @@ public class MigrationManager {
                 }
                 JSONObject batch = requiredRecord(MigrationStoreDao.Kind.COMPARISON, comparisonId);
                 JSONObject data = batch.getJSONObject("data"); data.put("counts", counts); data.put("completedAt", new Date()); data.put("scriptDigest", scriptDigest);
-                data.put("schemaVersion", 6); data.put("configurationFingerprint", MigrationFingerprint.of(config));
+                data.put("schemaVersion", 7); data.put("configurationFingerprint", MigrationFingerprint.of(config));
                 store.update(MigrationStoreDao.Kind.COMPARISON, batch, "READY", data);
                 return null;
             });
@@ -566,7 +582,7 @@ public class MigrationManager {
     private JSONObject preview(JSONObject request) {
         JSONObject comparison = requiredRecord(MigrationStoreDao.Kind.COMPARISON, required(request, "comparisonId"));
         requireVersion(comparison, request, "comparisonVersion");
-        if (!"READY".equals(comparison.getString("state")) || comparison.getJSONObject("data").getIntValue("schemaVersion") < 6) { throw MigrationPolicy.error("stale"); }
+        if (!"READY".equals(comparison.getString("state")) || comparison.getJSONObject("data").getIntValue("schemaVersion") < 7) { throw MigrationPolicy.error("stale"); }
         if (!Objects.equals(comparison.getJSONObject("data").getString("scriptDigest"), source.scriptDigest())) { throw MigrationPolicy.error("script_changed"); }
         JSONObject configRow = store.read(MigrationStoreDao.Kind.CONFIGURATION, MigrationPolicy.APPLICATION);
         JSONObject config = configRow == null ? JSONObject.of("roots", new JSONObject()) : withoutActiveRun(configRow.getJSONObject("data"));
