@@ -2931,6 +2931,7 @@ export class LocodeArtifactService {
     try {
       await this.fetchImpl(this.mcpStatusUrl, {
         method: 'POST',
+        signal: AbortSignal.timeout(1_500),
         headers: this.mcpStatusHeaders(),
         body: JSON.stringify({
           applicationId: this.applicationId,
@@ -2962,6 +2963,7 @@ export class LocodeArtifactService {
     try {
       await this.fetchImpl(this.mcpStatusUrl, {
         method: 'POST',
+        signal: AbortSignal.timeout(1_500),
         headers: this.mcpStatusHeaders(),
         body: JSON.stringify({
           applicationId: this.applicationId,

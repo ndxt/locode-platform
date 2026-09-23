@@ -320,6 +320,7 @@ function createTwoApplicationRuntime(
   defaultApplicationId?: string | undefined,
   statusBodies?: Array<Record<string, unknown>> | undefined,
   statusHeaders?: Headers[] | undefined,
+  stallStatus = false,
 ): LocodeMultiApplicationRuntime {
   return new LocodeMultiApplicationRuntime({
     baseUrl: 'https://locode.example',
@@ -333,6 +334,13 @@ function createTwoApplicationRuntime(
     fetchImpl: async (url, init) => {
       const parsed = new URL(String(url));
       if (parsed.hostname === 'status.example') {
+        if (stallStatus)
+          return new Promise<Response>((_resolve, reject) => {
+            assert.ok(init?.signal);
+            init.signal.addEventListener('abort', () => reject(init.signal?.reason), {
+              once: true,
+            });
+          });
         statusHeaders?.push(new Headers(init?.headers));
         statusBodies?.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
         return new Response(JSON.stringify({ ok: true }), {
@@ -390,3 +398,22 @@ function errorResponse(status: number, message: string): Response {
     headers: { 'Content-Type': 'application/json' },
   });
 }
+
+test(
+  'stalled status endpoint cannot block application discovery or context reads',
+  { timeout: 8000 },
+  async () => {
+    const keepAlive = setTimeout(() => {}, 8000);
+    try {
+      const runtime = createTwoApplicationRuntime(undefined, undefined, [], undefined, true);
+      const apps = await runtime.listApplications(true);
+      assert.equal(apps.applications.length, 2);
+      const context = await runtime.executeTool(LOCODE_CONTEXT_GET_TOOL_NAME, {
+        applicationId: 'app-a',
+      });
+      assert.equal((context as { applicationId: string }).applicationId, 'app-a');
+    } finally {
+      clearTimeout(keepAlive);
+    }
+  },
+);
