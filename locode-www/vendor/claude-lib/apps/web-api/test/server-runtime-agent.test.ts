@@ -10,6 +10,7 @@ import {
 import type { ModelAdapter } from '@local/claude-code-agent-runtime/node';
 import {
   prepareRuntimeAgentTools,
+  describeFormCompletion,
   executeRuntimeForm,
   executeLocodeGatewayTool,
   extractRuntimeAttachmentText,
@@ -20,6 +21,16 @@ import {
   streamRuntimeAgentModelWithAdapter,
 } from '../src/server.ts';
 import type { RuntimeAgentGatewayTool, RuntimeAgentStreamInput } from '../src/runtimeAgent.ts';
+
+test('page alternative advice counts actual missing nested fields without imposing a submission limit', () => {
+  const schema = { type: 'object', properties: { rows: { type: 'array', items: {
+    type: 'object', properties: { name: { type: 'string' }, count: { type: 'number' } }, required: ['name', 'count'],
+  } } }, required: ['rows'] };
+  const result = describeFormCompletion(schema, { rows: [{}, {}, {}] });
+  assert.equal(result.missingFieldCount, 6);
+  assert.equal(result.pageAlternativeSuggested, true);
+  assert.equal(describeFormCompletion(schema, { rows: [{ name: 'known', count: 0 }] }).missingFieldCount, 0);
+});
 
 test('actual tool preparation binds query results to API and page choices without executing a write', async () => {
   const config = { schemaVersion: 2, enabled: true, limits: { maxToolCallsPerTurn: 8 } };
@@ -1790,7 +1801,7 @@ test('tool budget accepts a persisted final form but preserves genuine exhaustio
         { provider: 'test-provider', model: 'test-model' },
         async () => {
           executions += 1;
-          if (mode === 'failed' || (mode === 'later-failure' && executions === 4))
+          if (mode === 'failed' || (mode === 'later-failure' && executions === 12))
             return { success: false };
           return mode === 'missing-id' ? { success: true } : { formId: 'persisted-card' };
         },
@@ -1798,8 +1809,8 @@ test('tool budget accepts a persisted final form but preserves genuine exhaustio
     );
     if (mode === 'prepared') assert.match(JSON.stringify(await output), /参数卡片已更新/);
     else await assert.rejects(output, /exceeded max tool turns/);
-    assert.equal(calls, 4);
-    assert.equal(executions, 4);
+    assert.equal(calls, 12);
+    assert.equal(executions, 12);
   }
 });
 

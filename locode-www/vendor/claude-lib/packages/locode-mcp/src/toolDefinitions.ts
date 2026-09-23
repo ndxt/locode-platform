@@ -968,7 +968,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
     description:
-      'Validate generated Locode page/api/flow JSON or explicitly confirmed react-page TSX without writing backend drafts. For Locode PageSchema file fields, prefer FileUpload over native Upload because it auto-wires backend /file upload, info echo, and preview APIs.',
+      'Validate a batch of Locode page/api/flow JSON or explicitly confirmed react-page TSX without writing drafts. Returns structural issues plus contractAudit: missing API input/output descriptions, undeclared graph inputs, unresolved effects, page entry parameters and unverified state-to-form initialization. Audit findings are advisory and never invent business constraints or prove runtime prefill. Use actual graph/metadata/page evidence to amend artifacts, then validate and diff again. For PageSchema file fields, prefer FileUpload.',
     inputSchema: artifactBatchInputSchema(),
   },
   {

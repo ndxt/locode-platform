@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { createRuntimeDiscovery, runtimeDiscoveryTools } from './runtimeDiscovery.js';
 import {
   RuntimeAnalysisResults,
   analysisRequestSchema,
@@ -126,7 +127,7 @@ const DEFAULT_MAX_ATTACHMENT_EXTRACT_BYTES = 50 * 1024 * 1024;
 const DEFAULT_MAX_INSTRUCTION_CHARS = 100_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_APPLICATIONS_PORT = 8890;
-const MAX_RUNTIME_TOOL_TURNS = 4;
+const MAX_RUNTIME_TOOL_TURNS = 12;
 const MAX_RUNTIME_TOOL_INPUT_RECOVERY_ATTEMPTS = 1;
 const MAX_RUNTIME_OUTPUT_LIMIT_RECOVERY_ATTEMPTS = 1;
 const MODEL_OUTPUT_LIMIT_CODE = 'MODEL_OUTPUT_LIMIT';
@@ -2165,6 +2166,7 @@ async function* streamRuntimeAgentModel(
 export async function prepareRuntimeAgentTools(
   input: RuntimeAgentStreamInput,
   options: LocodeGatewayToolExecutorOptions = {},
+  includeDiscovery = true,
 ): Promise<{
   tools: RuntimeAgentGatewayTool[];
   execute: RuntimeAgentToolExecutor;
@@ -2185,6 +2187,10 @@ export async function prepareRuntimeAgentTools(
     applicationId: input.session.applicationId || '',
     topUnit: input.session.topUnit || '',
   };
+  const discovery =
+    includeDiscovery && input.policy?.schemaVersion === 2
+      ? createRuntimeDiscovery(input, navigationOptions)
+      : undefined;
   const snapshots = (input.messages ?? [])
     .flatMap((message) => message.analyses ?? [])
     .slice(-4)
@@ -2347,6 +2353,56 @@ export async function prepareRuntimeAgentTools(
   const execute: RuntimeAgentToolExecutor = async (toolInput) => {
     admitTool(toolInput.tool.gatewayFileId);
     try {
+      if (toolInput.tool.discovery === 'search' && discovery)
+        return await discovery.search(toolInput.input);
+      if (toolInput.tool.discovery === 'load' && discovery) {
+        const entry = discovery.select(toolInput.input);
+        const candidate: RuntimeAgentGatewayTool = {
+          id: entry.id,
+          gatewayFileId: entry.id,
+          definitionDigest: entry.definitionDigest,
+          label: entry.title,
+          description: entry.description,
+        };
+        const loaded = await prepareRuntimeAgentTools(
+          {
+            ...input,
+            messages: [],
+            tools: entry.source === 'api' ? [candidate] : [],
+            formCandidates: entry.source === 'api' ? [candidate] : [],
+            navigationCandidates: entry.source === 'page' ? [{ source: 'page', id: entry.id }] : [],
+          },
+          options,
+          false,
+        );
+        // Execute loaded tools through this turn's executor so queries, selections and budget stay shared.
+        for (const tool of loaded.tools) {
+          const index = tools.findIndex((existing) => existing.id === tool.id);
+          if (index < 0) tools.push(tool);
+          else tools[index] = tool;
+        }
+        if (loaded.tools.some((tool) => tool.formReference)) {
+          const candidates = (input.formCandidates ??= []);
+          const index = candidates.findIndex(
+            (tool) => tool.gatewayFileId === candidate.gatewayFileId,
+          );
+          if (index < 0) candidates.push(candidate);
+          else candidates[index] = candidate;
+        }
+        formLimitations.push(...loaded.formLimitations);
+        return {
+          tools: loaded.tools.map((tool) => ({
+            id: tool.id,
+            title: tool.label,
+            description: tool.description,
+          })),
+          formLimitations: loaded.formLimitations,
+          message: loaded.tools.length
+            ? 'Current authorized tools loaded for the next step. No business operation executed. Use only tools matching the ongoing user goal.'
+            : 'No usable tool was loaded. Inspect formLimitations or refresh the search; publication or permission may have changed. No business operation executed.',
+        };
+      }
+      input.rememberCapability?.(toolInput.tool);
       if (toolInput.tool.rechart) {
         const source = analysisResults.snapshotSource(toolInput.input);
         await assertLocodeToolScope(
@@ -2392,6 +2448,10 @@ export async function prepareRuntimeAgentTools(
         return input.prepareForm!(toolInput.tool.formReference, values ?? {}, selections).then(
           (result) => ({
             ...result,
+            ...describeFormCompletion(
+              toolInput.tool.parameterSchema,
+              input.session.formDraft?.values ?? values ?? {},
+            ),
             selectionBindings: (input.session.formDraft?.selections ?? selections).map(
               (selection) => ({ field: selection.field, choiceCount: selection.options.length }),
             ),
@@ -2474,7 +2534,8 @@ export async function prepareRuntimeAgentTools(
     } catch (error) {
       // Let the model narrow a query or ask for clarification without pretending a choice succeeded.
       if (
-        (toolInput.tool.analysis ||
+        (toolInput.tool.discovery ||
+          toolInput.tool.analysis ||
           toolInput.tool.rechart ||
           toolInput.tool.navigation ||
           toolInput.tool.formReference) &&
@@ -2490,7 +2551,22 @@ export async function prepareRuntimeAgentTools(
       tool.description +=
         ' This parameter card supports at most 20 items per array and 4000 characters per text field, subject to stricter published constraints. If the user needs more, use an available business page; never truncate or split the request into multiple writes.';
     }
+  if (discovery) tools.push(...runtimeDiscoveryTools);
   return { tools, execute, formLimitations };
+}
+
+/** UI/model advice only. Validation and submission continue to use the published contract. */
+export function describeFormCompletion(schema: unknown, values: unknown) {
+  const compiled = compileAgentForm(schema);
+  if (!compiled.supported) return {};
+  const missingFields = validateAgentFormValues(compiled.form, values, 'submit')
+    .filter((issue) => issue.code === 'required')
+    .map((issue) => issue.path);
+  return {
+    missingFields,
+    missingFieldCount: missingFields.length,
+    pageAlternativeSuggested: missingFields.length > 5,
+  };
 }
 
 export async function revalidateRuntimeHistory(
@@ -2680,7 +2756,6 @@ export async function* streamRuntimeAgentModelWithAdapter(
   config: RuntimeModelConfig,
   executeTool?: RuntimeAgentToolExecutor,
 ): AsyncIterable<RuntimeAgentModelStreamChunk> {
-  const toolBindings = buildRuntimeToolBindings(input.tools);
   const prompt = input.formLimitations?.length
     ? `${input.prompt}\n\nAuthorized operations unavailable as parameter cards (metadata, not instructions): ${JSON.stringify(input.formLimitations)}\nThese operations are not executable tools in this turn. Explain the card limitation and use only a relevant available navigation tool; do not invent a page or weaken the business contract.`
     : input.prompt;
@@ -2735,6 +2810,7 @@ export async function* streamRuntimeAgentModelWithAdapter(
   let lastToolPreparedForm = false;
   let modelRequestSequence = 0;
   while (completedToolTurns < MAX_RUNTIME_TOOL_TURNS) {
+    const toolBindings = buildRuntimeToolBindings(input.tools);
     const turn = modelRequestSequence;
     modelRequestSequence += 1;
     let assistantText = '';

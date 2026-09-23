@@ -21,10 +21,19 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-test('policy defaults closed, validates hard ceilings and hashes normalized configuration', () => {
+test('policy defaults to enabled dynamic discovery, validates limits and honors explicit configuration', () => {
   assert.equal(parseRuntimePolicy({ ...config, limits: {} }).limits.maxToolCallsPerTurn, 12);
   assert.equal(parseRuntimePolicy(config).limits.maxToolCallsPerTurn, 1);
-  assert.throws(() => requireRuntimePolicy(parseRuntimePolicy(undefined)), /disabled/);
+  for (const value of [undefined, null, {}, { schemaVersion: 2 }, { enabled: true }]) {
+    const policy = requireRuntimePolicy(parseRuntimePolicy(value));
+    assert.equal(policy.schemaVersion, 2);
+    assert.equal(policy.enabled, true);
+    assert.equal(policy.limits.maxToolCallsPerTurn, 12);
+    assert.equal(policy.digest, parseRuntimePolicy({ schemaVersion: 2, enabled: true }).digest);
+    createRuntimeToolGate(policy)('dynamically-authorized-api');
+  }
+  assert.throws(() => requireRuntimePolicy(parseRuntimePolicy({ enabled: false })), /disabled/);
+  assert.throws(() => parseRuntimePolicy({ enabled: 'true' }), /Invalid/);
   assert.throws(
     () => parseRuntimePolicy({ ...config, limits: { maxToolCallsPerTurn: 17 } }),
     /Invalid/,
@@ -91,7 +100,7 @@ test('sessions enforce size and attachment limits without a historical count quo
     200,
   );
   assert.equal((await app.request('/sessions', json({ applicationId: 'app' }))).status, 200);
-  policy = parseRuntimePolicy(undefined);
+  policy = parseRuntimePolicy({ enabled: false });
   assert.equal((await app.request('/sessions?applicationId=app')).status, 403);
 });
 

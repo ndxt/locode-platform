@@ -20,6 +20,14 @@ The published runtime injects the resolved values as `locode.params`; read them 
 hardcoding query strings or record IDs. MCP and IDE source edits preserve existing metadata.
 Ordinary React page generation remains available without ontology.
 
+Treat `locode.params` as a page-opening initialization input. Preserve the page's existing one-way
+state/props and event/action flow: initialize declared defaults through its existing state owner,
+then pass values downward. Do not introduce a second component-owned business store, direct DOM
+prefill, or a broad effect that reapplies defaults on every render/params object identity change.
+Use one initialization transition per opening/record identity, with the existing unsaved-edit
+handling. Async option loading must preserve user edits and known dependent values. Existing Form
+field collection/validation stays in place; initialization must not save or submit business.
+
 ## Output Contract
 
 - File type: `react-page`.

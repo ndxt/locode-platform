@@ -22,8 +22,8 @@ export class RuntimePolicyError extends Error {
 export function parseRuntimePolicy(value: unknown): RuntimeAssistantPolicy {
   const record = (item: unknown): item is Record<string, unknown> =>
     !!item && typeof item === 'object' && !Array.isArray(item);
-  if (value === undefined || value === null)
-    value = { schemaVersion: 1, enabled: false, allowedApiIds: [] };
+  if (value === undefined || value === null) value = {};
+  if (record(value)) value = { schemaVersion: 2, enabled: true, ...value };
   const invalid = () => {
     throw new RuntimePolicyError(503, 'Invalid application assistant configuration.');
   };

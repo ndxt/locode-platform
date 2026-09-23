@@ -1,4 +1,5 @@
 import { resolveWorkspaceArtifactId } from './resourceIdentity.js';
+import { auditBusinessContracts } from './businessContractAudit.js';
 import {
   generateOntologyTransitionDraft,
   type OntologyTransitionInput,
@@ -877,6 +878,7 @@ export class LocodeArtifactService {
     return {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
+      contractAudit: auditBusinessContracts(artifacts),
     };
   }
 
@@ -900,6 +902,7 @@ export class LocodeArtifactService {
     const validation: LocodeArtifactValidationResult = {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
+      contractAudit: auditBusinessContracts(artifacts),
     };
     return validation;
   }

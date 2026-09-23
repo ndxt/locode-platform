@@ -65,6 +65,25 @@ document ids in model text.
 16. Use complete examples only as final comparison anchors.
 17. Validate according to the Environment Rule.
 
+## Batch business-contract audit and repair
+
+For existing API batches, inventory the requested application's files with `file_search`, read the
+selected API documents and their bound pages, and send the documents together to `artifact_validate`.
+Review `contractAudit` separately from structural `ok`: missing findings do not prove semantic
+completeness. Preserve IDs, graph behavior, permissions and unrelated `extProps`.
+
+Use `swagger_read_api_context` and real database metadata for each affected API. Reconcile actual
+request reads/validation nodes and page submit payloads with canonical `extProps.params` or
+`requestBody.schema`: meaning, type, requiredness, nesting, enum code vs label, dictionary/query
+source, verified bounds/units/conditional rules. Describe actual outputs and verified execution
+effect. Never fabricate required fields, enum codes, business constraints or read-only effects to
+make the audit pass; report unresolved evidence precisely. Swagger-only edits do not repair MCP.
+
+Return a per-file before/after summary with evidence and unresolved items. Apply evidence-supported
+changes through existing `artifact_validate` -> `artifact_diff` -> `artifact_stage` -> commit workflow.
+Read back saved metadata. Publishing remains a separate action within the user's authorized scope.
+No business writes are needed to audit or enrich descriptions.
+
 ## Swagger Workflow
 
 When generating or refreshing Swagger for an existing Gateway API:

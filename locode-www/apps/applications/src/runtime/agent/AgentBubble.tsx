@@ -615,6 +615,57 @@ export function AgentBubble({
   const navigationSessionId = sessionIdRef.current;
   const navigationGeneration = scopeGeneration.current;
   const navigationScopeKey = JSON.stringify(capabilityStore?.scope);
+  const renderNavigation = (message: ChatMessage) =>
+    message.navigation?.map((target, index) => (
+      <AgentNavigationCard
+        key={`${navigationScopeKey}:${navigationSessionId}:${target.source}:${target.navigationId ?? target.id}:${target.definitionDigest}:${target.parameterRevision ?? ''}`}
+        target={target}
+        scope={capabilityStore}
+        sessionId={navigationSessionId}
+        busy={requesting || restoring}
+        onSave={
+          target.navigationId
+            ? async (prepared) => {
+                if (
+                  !navigationSessionId ||
+                  navigationSessionId !== sessionIdRef.current ||
+                  navigationGeneration !== scopeGeneration.current
+                )
+                  throw new Error('登录、应用或会话已变化');
+                const saved = await client.saveNavigation(navigationSessionId, prepared);
+                if (
+                  navigationSessionId !== sessionIdRef.current ||
+                  navigationGeneration !== scopeGeneration.current
+                )
+                  throw new Error('登录、应用或会话已变化');
+                return saved;
+              }
+            : undefined
+        }
+        option={
+          message.navigation!.filter((item) => item.title === target.title).length > 1
+            ? index + 1
+            : undefined
+        }
+        onOpen={async (prepared) => {
+          const generation = scopeGeneration.current;
+          try {
+            if (formPanelRef.current && !(await formPanelRef.current.flush())) return;
+            if (generation !== scopeGeneration.current) return;
+            const sessionId = await ensureSession();
+            const verified = await client.resolveNavigation(sessionId, prepared);
+            if (generation !== scopeGeneration.current) return;
+            if (!navigate) throw new Error('当前宿主不支持页面导航');
+            navigate(verified);
+          } catch (error) {
+            if (generation !== scopeGeneration.current) return;
+            capabilityStore?.invalidate();
+            setMessages((items) => [...items, createMessage('assistant', errorToMessage(error))]);
+          }
+        }}
+      />
+    ));
+  const formNavigationMessage = formReference ? messages.at(-1) : undefined;
   const messageItems = messages.map(
     (message): BubbleItemType & { createdAt?: number | undefined } => ({
       key: message.id,
@@ -653,58 +704,7 @@ export function AgentBubble({
           {message.analyses?.map((view) => (
             <AgentAnalysisCard key={view.id} view={view} />
           ))}
-          {message.navigation?.map((target, index) => (
-            <AgentNavigationCard
-              key={`${navigationScopeKey}:${navigationSessionId}:${target.source}:${target.navigationId ?? target.id}:${target.definitionDigest}:${target.parameterRevision ?? ''}`}
-              target={target}
-              scope={capabilityStore}
-              sessionId={navigationSessionId}
-              busy={requesting || restoring}
-              onSave={
-                target.navigationId
-                  ? async (prepared) => {
-                      if (
-                        !navigationSessionId ||
-                        navigationSessionId !== sessionIdRef.current ||
-                        navigationGeneration !== scopeGeneration.current
-                      )
-                        throw new Error('登录、应用或会话已变化');
-                      const saved = await client.saveNavigation(navigationSessionId, prepared);
-                      if (
-                        navigationSessionId !== sessionIdRef.current ||
-                        navigationGeneration !== scopeGeneration.current
-                      )
-                        throw new Error('登录、应用或会话已变化');
-                      return saved;
-                    }
-                  : undefined
-              }
-              option={
-                message.navigation!.filter((item) => item.title === target.title).length > 1
-                  ? index + 1
-                  : undefined
-              }
-              onOpen={async (prepared) => {
-                const generation = scopeGeneration.current;
-                try {
-                  if (formPanelRef.current && !(await formPanelRef.current.flush())) return;
-                  if (generation !== scopeGeneration.current) return;
-                  const sessionId = await ensureSession();
-                  const verified = await client.resolveNavigation(sessionId, prepared);
-                  if (generation !== scopeGeneration.current) return;
-                  if (!navigate) throw new Error('当前宿主不支持页面导航');
-                  navigate(verified);
-                } catch (error) {
-                  if (generation !== scopeGeneration.current) return;
-                  capabilityStore?.invalidate();
-                  setMessages((items) => [
-                    ...items,
-                    createMessage('assistant', errorToMessage(error)),
-                  ]);
-                }
-              }}
-            />
-          ))}
+          {message !== formNavigationMessage && renderNavigation(message)}
           {showSources && !!message.sources?.length && (
             <Sources
               inline
@@ -724,6 +724,7 @@ export function AgentBubble({
     messageItems.push({
       key: `form-${sessionIdRef.current}-${formReference.formId}`,
       role: 'ai',
+      footer: formNavigationMessage ? renderNavigation(formNavigationMessage) : undefined,
       content: (
         <AgentFormPanel
           key={`${sessionIdRef.current}-${formReference.formId}-${formReference.revision}`}
