@@ -41,7 +41,10 @@ import {
   compactMessages as compactRuntimeMessages,
   cloneRuntimeMessages,
   persistTranscript as persistRuntimeTranscript,
+  type CompactMeasurement,
 } from './transcript.js';
+import { analyzeContextUsage } from '../../runtime/contextBudget.js';
+import { buildSystemPrompt } from './systemPrompt.js';
 import { executeToolCall, toolResultMetadata } from './toolExecution.js';
 import {
   MODEL_MALFORMED_TOOL_CALL_CODE,
@@ -883,7 +886,8 @@ export class QueryEngine {
         agentPrompt: this.agentPrompt,
         options,
         trace,
-        compactMessages: (compactOptions) => this.compactMessages(compactOptions),
+        compactMessages: (compactOptions, measurement) =>
+          this.compactMessages(compactOptions, measurement),
         persistTranscript: () => this.persistTranscript(),
       });
       let result!: TurnResult;
@@ -1847,12 +1851,51 @@ export class QueryEngine {
     }
   }
 
-  private compactMessages(options: CompactSessionOptions): Promise<AgentStreamEvent> {
+  private async compactMessages(
+    options: CompactSessionOptions,
+    measurement?: CompactMeasurement,
+  ): Promise<AgentStreamEvent> {
+    if (!measurement) {
+      const tools = this.visibleTools();
+      const system = buildSystemPrompt({
+        cwd: this.container.currentDirectory,
+        tools,
+        agents: this.container.agents,
+        skills: this.container.skills,
+        agentPrompt: this.agentPrompt,
+        memory: await this.container.memoryLoader?.loadSystemPromptBlock(),
+        appState: this.container.appState.get(),
+        planMode: this.container.planMode,
+        subagents: this.container.subagents,
+      });
+      measurement = {
+        measureInputTokens: async (messages) =>
+          (
+            await analyzeContextUsage({
+              adapter: this.container.adapters.model,
+              context: this.container.context,
+              request: {
+                sessionId: this.container.sessionId,
+                model: this.container.model,
+                system,
+                messages,
+                tools: tools.map(({ name, description, inputSchema }) => ({
+                  name,
+                  description,
+                  inputSchema,
+                })),
+                agentId: this.agentId,
+              },
+            })
+          ).inputTokensEstimate,
+      };
+    }
     return compactRuntimeMessages({
       container: this.container,
       messages: this.messages,
       options,
       trace: this.activeTrace,
+      measurement,
     });
   }
 

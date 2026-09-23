@@ -340,6 +340,7 @@ describe('runtime extensions', () => {
       const model = new ScriptedModel(async (request) => {
         if (request.metadata?.querySource === 'web_fetch_apply') {
           expect(request.messages[0]?.content).toContain('Hello World');
+          expect(request.metadata.sessionId).toBe('node_webfetch_session');
           return streamEvents([
             { type: 'message_start', messageId: 'summary' },
             { type: 'text_delta', text: 'summary: Needle text' },
@@ -373,7 +374,10 @@ describe('runtime extensions', () => {
           permissions: autoPermission(),
         },
       });
-      const session = await runtime.createSession({ cwd: workspace.cwd });
+      const session = await runtime.createSession({
+        cwd: workspace.cwd,
+        sessionId: 'node_webfetch_session',
+      });
       const events = await collect(session.send('fetch page'));
 
       expect(events[0]).toMatchObject({

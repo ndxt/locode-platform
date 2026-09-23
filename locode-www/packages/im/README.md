@@ -5,6 +5,9 @@ the IM API adapter, STOMP connection, message/read state, chat panel and attachm
 It has no editor plugin dependency. Hosts supply authenticated requests, the WebSocket
 endpoint, current user/tenant identity, contacts and groups.
 
+The legacy standalone `apps/im` portal (port 5180) has been removed. The supported hosts
+are the applications runtime and the editor IM plugin; neither requires that portal.
+
 `ConnectionProvider` lives outside page content and stays mounted when a chat closes.
 `mergeMessages` hydrates history without generating unread counts or notifications.
 Incoming socket messages are deduplicated before updating unread state. A mounted panel

@@ -64,6 +64,7 @@ export {
 export type {
   CompactTimelineItem,
   ContextTimelineItem,
+  ContextUsageDetails,
   FileChangeTimelineItem,
   FileReadTimelineItem,
   ModelSelectionView,

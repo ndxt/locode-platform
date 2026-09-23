@@ -360,7 +360,9 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
                 <div className="project-stats__empty-hint">所选时间范围内暂无调用</div>
               ) : (
                 <Suspense fallback={<ChartSkeleton />}>
-                  <LazyApiTrendChart trend={snapshot.trend} />
+                  <div className="project-stats__trend-fill">
+                    <LazyApiTrendChart trend={snapshot.trend} />
+                  </div>
                 </Suspense>
               )}
             </Card>
@@ -436,7 +438,9 @@ export function StatsOverview({ context, store }: StatsOverviewProps): React.Rea
               className="project-stats__chart-card"
             >
               <Suspense fallback={<ChartSkeleton />}>
-                <LazyIssueTrendChart stats={issues} />
+                <div className="project-stats__trend-fill project-stats__trend-fill--issues">
+                  <LazyIssueTrendChart stats={issues} />
+                </div>
               </Suspense>
             </Card>
             <Card

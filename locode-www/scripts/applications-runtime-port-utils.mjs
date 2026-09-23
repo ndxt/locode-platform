@@ -14,6 +14,29 @@ export function resolveApplicationsPort(env = process.env) {
   );
 }
 
+// Only an already-running dev server can be compared here. A new runtime may
+// still be starting alongside Vite, and older runtimes do not expose metadata.
+export async function assertApplicationsRuntimeTarget(origin, expectedTarget, fetchImpl = fetch) {
+  let metadata;
+  try {
+    const response = await fetchImpl(new URL('/__locode_runtime', origin), {
+      signal: AbortSignal.timeout(1000),
+    });
+    if (!response.ok) return;
+    metadata = await response.json();
+  } catch {
+    return;
+  }
+  if (typeof metadata?.target !== 'string') return;
+  const normalize = (value) => value.replace(/\/+$/, '');
+  if (normalize(metadata.target) !== normalize(expectedTarget)) {
+    throw new Error(
+      `Applications runtime ${origin} uses ${metadata.target}, but the editor uses ${expectedTarget}. ` +
+        'Stop the old applications dev server and restart pnpm preview:web with the same -t target.',
+    );
+  }
+}
+
 export async function isApplicationsRuntime(
   port,
   {

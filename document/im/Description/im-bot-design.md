@@ -1,6 +1,6 @@
 # IM 智能助手接入设计
 
-> 2026-09-22 状态更新：旧 `apps/im`（5180）已废弃，其智能助手接入代码和专用验收脚本已删除。本文的 IM 助手入口方案仅供历史参考，不代表 applications 中的新 IM 已接入业务助手；后续若需接入须另行确认。应用内 AgentBubble 和后台会话存储继续保留。
+> 2026-09-22 状态更新：旧 `apps/im`（5180）整个门户源码、专属测试及此前的智能助手接入和专用验收脚本均已删除。本文的 IM 助手入口方案仅供历史参考，不代表 applications 中的新 IM 已接入业务助手；后续若需接入须另行确认。应用内 AgentBubble 和后台会话存储继续保留。
 
 > 2026-09-21 修订。应用业务助手的长期规则统一见[总体设计](./application-business-assistant.md)及[交互与执行设计](./application-business-assistant-interactions.md)。本文只规定 IM 宿主的差异；旧 v3 浏览器 Agent 循环及独立工具目录方案已废止，历史从 Git 查询。
 
@@ -64,6 +64,6 @@ P2 在 IM 提供独立的“个人业务助手”视图，复用应用端 AgentB
 
 - [能力发现边界](./im-bot-mcp-capability.md)：IM 如何复用 DDE 及页面发现。
 - [P0 基线](../process/optAgent/p0-baseline.md)：已部署验证与当前未实现边界。
-- 代码：locode-www/apps/im；应用侧 runtime/agent；vendor/claude-lib/apps/web-api；Java im/page/dde 域。
+- 当前代码：应用侧 runtime/agent；vendor/claude-lib/apps/web-api；Java im/page/dde 域。历史 IM 宿主 locode-www/apps/im 已删除。
 
 不再维护独立 IM R0～R4 的旧实施顺序，避免与应用业务助手 P0～P5 并行定义两套计划。

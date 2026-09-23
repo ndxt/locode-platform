@@ -63,7 +63,8 @@ export function ApiTrendChart({ trend }: { trend: ApiTrendPoint[] }) {
       point={trendPoint}
       style={{ lineWidth: 2 }}
       legend={{ color: { position: 'top' } }}
-      height={260}
+      autoFit
+      containerStyle={{ position: 'absolute', inset: 0 }}
       axis={{ x: { labelAutoRotate: false } }}
     />
   );
@@ -135,7 +136,8 @@ export function IssueTrendChart({ stats }: { stats: IssueStats }) {
         color: { domain: ['新建', '关闭'], range: [GREEN_COLOR, ORANGE_COLOR] },
         y: { domainMin: 0 },
       }}
-      height={240}
+      autoFit
+      containerStyle={{ position: 'absolute', inset: 0 }}
       axis={{ x: { labelAutoRotate: false } }}
     />
   );

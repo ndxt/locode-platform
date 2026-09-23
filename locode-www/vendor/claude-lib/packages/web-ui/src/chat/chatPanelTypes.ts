@@ -6,7 +6,12 @@ import type {
 import type { AtSuggestion } from './atSuggestions.js';
 import type { CommandSuggestion } from './commands/commandTypes.js';
 import type { ModelOptions, ModelSelection } from './modelOptions.js';
-import type { PermissionRequestEvent, RuntimeEventRecord, TimelineItem } from './types.js';
+import type {
+  ContextUsageDetails,
+  PermissionRequestEvent,
+  RuntimeEventRecord,
+  TimelineItem,
+} from './types.js';
 import type { ChatModeOption, ThinkingEffortOption } from '../protocol.js';
 
 export interface ChatSnapshot {
@@ -243,7 +248,7 @@ export interface AgentDebugSnapshot {
   };
 }
 
-export interface ChatContextUsage {
+export interface ChatContextUsage extends ContextUsageDetails {
   status: string;
   messageCount: number;
   inputTokensEstimate: number;

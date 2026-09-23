@@ -182,6 +182,7 @@ export interface LocodeRuntimeHostOptions {
   projectId: string;
   workspace: LocodeWorkspaceAdapter;
   provider?: string | undefined;
+  apiFormat?: 'openai' | 'anthropic' | undefined;
   model?: string | undefined;
   sessionId?: string | undefined;
   resume?: boolean | undefined;
@@ -338,6 +339,7 @@ export async function createLocodeRuntimeHost(
       model: createProxyModelAdapter({
         endpoint: resolveAgentApiPath('/api/agent/model/stream'),
         provider: options.provider,
+        apiFormat: options.apiFormat,
         model: options.model,
         traceRecorder,
         traceLevel: options.traceLevel,

@@ -282,6 +282,8 @@ export function ChatPanelView({
         onCancelAll={onCancelAllSubagents}
       />
       <ChatTimeline
+        contextUsage={contextUsage}
+        currentSessionId={currentSessionId}
         items={items}
         running={running}
         runStartedAt={runStartedAt}

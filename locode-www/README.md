@@ -7,6 +7,9 @@
 - `packages/*`: 包含项目中的各个独立包。
 - `apps/*`: 前端应用（`preview`、`locode-shell`、`applications` 等，区别见下文[前端应用一览](#前端应用一览)）。
 
+即时通讯使用 applications 内的聊天入口和编辑器“项目组员”，公共能力位于 `packages/im`。
+旧独立门户 `apps/im`（`@locode/im`、5180 端口）已删除，不再作为启动或部署入口。
+
 ## 快速开始
 
 1. 安装依赖：

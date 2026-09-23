@@ -105,6 +105,8 @@ Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导�
 - `RuntimeMemoryService`：如果需要 CLAUDE.md、项目规则或用户 memory，应通过 `services.createMemoryService` 注入。浏览器入口不会读取本地文件系统。
 - `RuntimeWebFetchService`：如果要在浏览器中启用 `WebFetch`，应通过 `services.createWebFetchService` 提供 fetch、HTML 转 markdown、缓存和模型摘要逻辑。默认浏览器入口不会注册 WebFetch。
 
+`RuntimeWebFetchService.applyPrompt` 的可选第四个参数 `sessionId` 标识调用工具的会话（包括子代理会话）；内置浏览器代理和 Node 实现将它传给摘要模型请求，供供应商保持会话路由。现有只接收三个参数的自定义实现仍兼容。
+
 默认工具与启用条件：
 
 - 默认 browser-safe 工具：`Read`、`Edit`、`Write`、`Glob`、`Grep`、`TodoWrite`、`Agent`。
@@ -423,6 +425,8 @@ createOpenAICompatibleModelAdapter({
 ```
 
 Profiles 集中处理请求和流式响应差异，例如 `stream_options`、`max_tokens` 字段名、推理字段名，以及是否必须重放先前的 `reasoning_content`。DeepSeek 会借此为工具调用历史重放助手的 `reasoning_content`；Qwen 则仅将推理内容用于显示，不会重放。
+
+OpenCode Go（`https://opencode.ai/zen/go/...`，或代理配置 `provider: 'opencode-go'`）会在模型 HTTP 请求中自动补充 `x-opencode-session` 和自身客户端标识 `User-Agent: shenbi-agent/0.1.0`，覆盖 Chat Completions、Responses 和 Anthropic Messages。会话标识优先取 `request.trace.sessionId`，其次为 `request.metadata.sessionId`、`request.trace.rootSessionId`；同一会话的回合与重试复用该值，子代理使用自己的会话标识。无会话的独立调用使用适配器实例内固定的后备标识；跨请求重建适配器的宿主应传入真实会话 ID。显式配置的非空同名请求头（大小写不敏感）优先，其他供应商不自动添加这些请求头。参见 [Go 客户端要求](https://opencode.ai/docs/go/#where-can-i-use-it)。
 
 如果你的供应商返回不兼容的流式片段，请直接实现 `ModelAdapter` 并产出 `ModelStreamEvent`。
 

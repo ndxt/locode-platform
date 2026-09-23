@@ -1,5 +1,7 @@
 # locode-www 前端目录规划
 
+> 2026-09-22 归档说明：本文是历史目录规划，当前目录及启动规则以仓库 README 和 AGENTS.md 为准。旧独立 `apps/im`（5180）及专属测试已删除；现有 IM 由 applications、编辑器 IM 插件及共享 `packages/im` 承载。下文旧门户目录和集成方案仅保留作历史记录。
+
 > 版本：1.0 | 日期：2026-04-14
 > 本文档为最高级别总体规划，其他子文档（ImDevPlan.md、reconsitution.md）中的目录方案以本文档为准。
 

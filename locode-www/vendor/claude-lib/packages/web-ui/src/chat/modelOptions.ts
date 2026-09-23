@@ -25,6 +25,7 @@ export interface ModelPricingMetadata extends Partial<ModelPricingRate> {
 
 export interface ModelProviderOption {
   provider: string;
+  apiFormat?: 'openai' | 'anthropic';
   models: string[];
   defaultModel: string;
   contextWindowTokens?: number;
@@ -123,6 +124,9 @@ function normalizeProviderOption(value: unknown): ModelProviderOption | undefine
   const defaultModel = stringValue(input?.defaultModel) ?? models[0] ?? 'gpt-4.1-mini';
   return {
     provider,
+    ...(input?.apiFormat === 'openai' || input?.apiFormat === 'anthropic'
+      ? { apiFormat: input.apiFormat }
+      : {}),
     models: models.length > 0 ? models : [defaultModel],
     defaultModel,
     ...normalizeContextMetadata(input),
