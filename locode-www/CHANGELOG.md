@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## cloud-v0.1.53 - 2026-09-23
+
+- Version: 0.1.53
+- Previous tag: cloud-v0.1.52
+- Source commit: 81571154141f4aa6084b59d4da4ac3c6405d77dd
+
+### Notes
+
+- 修复空白页面选中根容器后组件无法拖入画布的问题。
+- 区分新增组件和已有节点移动，恢复根容器及子容器落点。
+- 补充连续拖动回归及 iframe、普通画布缩放后的真实浏览器验证。
+
+### Changes
+
+- 815711541 fix(编辑器): 修复空白页面组件拖入画布失败
+- ec1594396 merge: 合并最新 master 并保留 P5 会话分页改动
+- c61dbc7f3 feat(业务助手): 完善 P5 会话恢复与分页并取消历史额度
+- e557b1c07 fix(preview): 检查运行服务与编辑器后端目标一致性
+- 65f58c936 fix(preview): 修复启动依赖构建与统计图表高度自适应
+- 48b898c94 fix(agent): 补齐 AgentBubble 默认 Profile 契约与技能指引
+- 8dd0bdf44 feat(业务助手): 完成 P5 多事项切换与恢复首批验收
+- a04c82398 fix(认证): 容错读取缺少必需字段的 Redis 会话
+
 ## cloud-v0.1.52 - 2026-09-22
 
 - Version: 0.1.52
