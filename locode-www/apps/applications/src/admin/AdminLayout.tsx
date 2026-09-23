@@ -59,6 +59,7 @@ import {
   isRuntimeDraftPreviewSearch,
 } from '../runtime/runtime-router';
 import './admin.css';
+import type { ApplicationImPlacement } from '@shenbi/im/config';
 
 const ApplicationIm = lazy(() => import('../im/ApplicationIm'));
 
@@ -171,10 +172,12 @@ interface AdminHeaderProps {
   title?: string | undefined;
   navigation?: ReactNode | undefined;
   primaryColor?: string | undefined;
+  actions?: ReactNode;
 }
 
 interface ApplicationRuntimeLayoutProps {
   imEnabled?: boolean | undefined;
+  imPlacement?: ApplicationImPlacement | undefined;
   topUnit?: string | undefined;
   user: LocodeSessionUser;
   onLogout: () => Promise<void>;
@@ -565,6 +568,7 @@ export function AdminHeader({
   title,
   navigation,
   primaryColor = '#2563eb',
+  actions,
 }: AdminHeaderProps) {
   const [changePwdOpen, setChangePwdOpen] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
@@ -618,6 +622,7 @@ export function AdminHeader({
         </div>
 
         <div className="admin-header-right">
+          {actions}
           <Dropdown menu={{ items: userDropdownItems }} placement="bottomRight" trigger={['click']}>
             <div className="admin-user-trigger">
               <Avatar size={30} src={avatarUrl} style={{ background: primaryColor }}>
@@ -645,9 +650,11 @@ export function ApplicationRuntimeLayout({
   onCurrentMenuNameChange,
   children,
   imEnabled = false,
+  imPlacement = 'right-bottom',
   topUnit,
 }: ApplicationRuntimeLayoutProps) {
   const showIm = Boolean(imEnabled && applicationId && topUnit && user.userCode);
+  const [imHeaderContainer, setImHeaderContainer] = useState<HTMLDivElement | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [siderWidth, handleResizeStart, handleResizeKeyDown] = useResizableSiderWidth();
   const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
@@ -739,9 +746,14 @@ export function ApplicationRuntimeLayout({
         style={
           {
             ...layoutStyle,
-            '--locode-floating-right-bottom-offset': showIm
-              ? 'calc(68px + env(safe-area-inset-bottom, 0px))'
-              : '0px',
+            '--locode-floating-right-bottom-offset':
+              showIm && imPlacement === 'right-bottom'
+                ? 'calc(68px + env(safe-area-inset-bottom, 0px))'
+                : '0px',
+            '--locode-floating-left-bottom-offset':
+              showIm && imPlacement === 'left-bottom'
+                ? 'calc(68px + env(safe-area-inset-bottom, 0px))'
+                : '0px',
           } as CSSProperties
         }
       >
@@ -776,6 +788,11 @@ export function ApplicationRuntimeLayout({
 
         <Layout className="admin-body">
           <AdminHeader
+            actions={
+              showIm && imPlacement === 'header' ? (
+                <div className="admin-header-action-slot" ref={setImHeaderContainer} />
+              ) : null
+            }
             navigation={
               isTopNavigation && !menuLoading ? (
                 <Menu
@@ -805,6 +822,8 @@ export function ApplicationRuntimeLayout({
               applicationId={applicationId!}
               topUnit={topUnit!}
               currentUserCode={user.userCode!}
+              placement={imPlacement}
+              headerContainer={imHeaderContainer}
             />
           </Suspense>
         ) : null}

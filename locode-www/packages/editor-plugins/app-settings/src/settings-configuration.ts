@@ -1,3 +1,5 @@
+import type { ApplicationImConfig } from '@shenbi/im/config';
+
 export interface SettingsConfiguration {
   appSetUp: Record<string, unknown>;
   gitConfig: Record<string, unknown>;
@@ -8,7 +10,7 @@ export function mergeSettingsConfiguration(
   original: SettingsConfiguration | undefined,
   baseData: Record<string, unknown>,
   runtimeSettings: Record<string, unknown>,
-  imEnabled: boolean,
+  imConfig: ApplicationImConfig,
 ): SettingsConfiguration {
   const im = original?.appSetUp.im;
   return {
@@ -17,7 +19,7 @@ export function mergeSettingsConfiguration(
       ...baseData,
       im: {
         ...(im && typeof im === 'object' && !Array.isArray(im) ? im : {}),
-        enabled: imEnabled,
+        ...imConfig,
       },
     },
     gitConfig: { ...original?.gitConfig, ...runtimeSettings },

@@ -29,7 +29,12 @@ pnpm preview:web -t 4
 ```
 
 Application settings use `appSetUp.im.enabled`; only boolean `true` enables IM. Applications
-share the account's existing conversations and unread totals. Tenant filtering applies to
+use `appSetUp.im.placement` to choose one entry: `right-bottom` (legacy/default),
+`left-bottom`, or `header`. `readApplicationImConfig` normalizes missing/invalid placement
+to `right-bottom`, including serialized backend settings. Placement does not change
+connection identity, account-wide history or the deployment connection switch.
+
+Applications share the account's existing conversations and unread totals. Tenant filtering applies to
 the contact/group directory, not to the backend inbox. No per-application message scope
 or schema migration is introduced.
 

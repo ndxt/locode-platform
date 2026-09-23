@@ -336,7 +336,7 @@ describe('AgentChatView presentation and attachment controls', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  it('honors the host right-bottom launcher reservation without moving other corners', () => {
+  it('honors the reservation for each bottom corner without moving the other corner', () => {
     const view = render(<Harness displayMode="floating" position="right-bottom" defaultOpen />);
     expect(screen.getByRole('button', { name: '打开 AI 助手' }).style.bottom).toContain(
       '--locode-floating-right-bottom-offset',
@@ -345,6 +345,10 @@ describe('AgentChatView presentation and attachment controls', () => {
       '--locode-floating-right-bottom-offset',
     );
     view.rerender(<Harness displayMode="floating" position="left-bottom" defaultOpen />);
+    expect(screen.getByRole('button', { name: '打开 AI 助手' }).style.bottom).toContain(
+      '--locode-floating-left-bottom-offset',
+    );
+    expect((panel() as HTMLElement).style.bottom).toContain('--locode-floating-left-bottom-offset');
     expect(screen.getByRole('button', { name: '打开 AI 助手' }).style.bottom).not.toContain(
       '--locode-floating-right-bottom-offset',
     );

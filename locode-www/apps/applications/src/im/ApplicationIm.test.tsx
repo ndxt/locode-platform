@@ -1,7 +1,9 @@
 import '@testing-library/jest-dom/vitest';
+import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SocketEvent } from '@shenbi/im';
+import type { ApplicationImPlacement } from '@shenbi/im/config';
 import ApplicationIm from './ApplicationIm';
 
 let mobile = false;
@@ -327,6 +329,85 @@ afterEach(() => {
 });
 
 describe('application IM entry', () => {
+  it('moves one entry through all placements without losing the conversation or reconnecting', async () => {
+    function Host({ placement }: { placement: ApplicationImPlacement }) {
+      const [slot, setSlot] = useState<HTMLElement | null>(null);
+      return (
+        <>
+          <header ref={setSlot} data-testid="im-header" />
+          <ApplicationIm
+            applicationId="app"
+            topUnit="tenant"
+            currentUserCode="me"
+            placement={placement}
+            headerContainer={slot}
+          />
+        </>
+      );
+    }
+    const view = render(<Host placement="right-bottom" />);
+    const { button, container } = await launcherElements();
+    pointer(button, 'pointerdown', 920, 680);
+    pointer(window, 'pointermove', 720, 480);
+    pointer(window, 'pointerup', 720, 480);
+    const { surface, header } = await openDialog(button);
+    pointer(header, 'pointerdown', 700, 120);
+    pointer(window, 'pointermove', 550, 100);
+    pointer(window, 'pointerup', 550, 100);
+    expect(container.style.transform).toBe('translate(-200px, -200px)');
+    fireEvent.click(await screen.findByRole('button', { name: '打开小李的会话' }));
+    expect(await screen.findByTestId('chat-panel')).toHaveTextContent('alice');
+    const slot = screen.getByTestId('im-header');
+    vi.spyOn(slot, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1024, 56));
+
+    view.rerender(<Host placement="header" />);
+    const headerButton = await screen.findByRole('button', { name: /打开聊天/ });
+    expect(slot).toContainElement(headerButton);
+    expect(screen.getAllByRole('button', { name: /打开聊天/ })).toHaveLength(1);
+    expect(document.querySelector('.application-im-launcher')).toBeNull();
+    expect(surface.style.transform).toBe('');
+    expect(screen.getByTestId('chat-panel')).toHaveTextContent('alice');
+    expect(screen.getByRole('dialog').style.getPropertyValue('--im-header-top')).toBe('64px');
+    pointer(headerButton, 'pointerdown', 850, 20);
+    pointer(window, 'pointermove', 650, 220);
+    pointer(window, 'pointerup', 650, 220);
+    expect(
+      slot.querySelector<HTMLElement>('.application-im-header-launcher')!.style.transform,
+    ).toBe('');
+    fireEvent.click(headerButton);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(headerButton).toHaveFocus());
+
+    view.rerender(<Host placement="left-bottom" />);
+    const leftButton = screen.getByRole('button', { name: /打开聊天/ });
+    expect(slot).not.toContainElement(leftButton);
+    expect(leftButton.closest('.application-im-launcher')).toHaveAttribute(
+      'data-placement',
+      'left-bottom',
+    );
+    expect(leftButton.closest<HTMLElement>('.application-im-launcher')!.style.transform).toBe('');
+    fireEvent.click(leftButton);
+    expect(await screen.findByTestId('chat-panel')).toHaveTextContent('alice');
+    expect(document.querySelector('.application-im-modal--left-bottom')).toBeInTheDocument();
+    expect(mocks.sockets).toHaveLength(1);
+    expect(mocks.sockets[0]!.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('does not bypass the deployment connection switch for a positioned entry', async () => {
+    vi.stubEnv('VITE_IM_CONNECTION_ENABLED', 'false');
+    render(
+      <ApplicationIm
+        applicationId="app"
+        topUnit="tenant"
+        currentUserCode="me"
+        placement="left-bottom"
+      />,
+    );
+    expect(await screen.findByRole('button', { name: '打开聊天' })).toBeInTheDocument();
+    expect(mocks.sockets).toHaveLength(0);
+    expect(mocks.request).not.toHaveBeenCalled();
+  });
+
   it('shows 99+, loads tenant contacts/joined groups on demand, and keeps the connection when closing', async () => {
     const view = render(
       <ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />,

@@ -67,6 +67,19 @@ describe('AdminHeader', () => {
     expect(onOpenAppearance).toHaveBeenCalledOnce();
   });
 
+  it('renders header actions before the user menu', () => {
+    render(
+      <AdminHeader
+        user={{ displayName: 'User', loginName: 'user', raw: {} }}
+        onLogout={vi.fn(async () => undefined)}
+        actions={<button>聊天入口</button>}
+      />,
+    );
+    const action = screen.getByRole('button', { name: '聊天入口' });
+    expect(action.closest('.admin-header-right')?.firstElementChild).toBe(action);
+    expect(screen.getByText('User')).toBeInTheDocument();
+  });
+
   it.each(['side', 'top'])(
     '管理首页在 %s 导航下通过用户菜单打开主题，关闭后刷新保留配置',
     async (navigationMode) => {

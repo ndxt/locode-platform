@@ -12,8 +12,22 @@ Session requests are aborted and notification state removed on unmount/account/t
 
 The launcher stays connected while closed. Chat UI is lazy-loaded; desktop uses a floating
 window, <=720px uses a full-screen list/conversation view with visual-viewport and safe-area
-handling. Notifications are in-page only. The host reserves the lower right launcher slot
-so schema AI assistants move up by one slot.
+handling. Notifications are in-page only.
+
+`appSetUp.im.placement` selects a single entry: `right-bottom` (default), `left-bottom`,
+or `header`. The shared config reader handles legacy, invalid and serialized settings.
+The setting applies to desktop and mobile after re-entering/reloading the application.
+Floating entries keep the 24px corner anchor and unread badge; header mode uses a 36px
+theme-aware button in `AdminHeader`'s generic `actions` slot, before the user menu.
+The host passes its slot element to `ApplicationIm.headerContainer`; a Portal renders
+the entry from the existing connection subtree. It never mounts a second provider.
+
+The desktop window opens on the same side as a floating entry. In header mode it opens
+8px below the header and 24px from the right, with viewport-constrained height. The
+header button is not draggable; the window remains draggable. Closing restores focus
+to the current entry. Mobile still opens full-screen and hides the entry while open.
+The host reserves the matching bottom AI launcher slot only for floating IM; header
+mode releases both slots. Manual dragging does not change other launchers' positions.
 
 On desktop, the launcher (including its unread badge) and window move independently
 with the left mouse button. The window handle is its header, including empty padding;
@@ -23,12 +37,19 @@ still works. Both surfaces remain at least 8px inside the viewport and re-constr
 after resizing. Only the moved window intercepts clicks, leaving its old location usable.
 
 Offsets stay in host memory across business-page navigation and close/reopen. Reload,
-remount, application/user/tenant changes reset them; this does not add connection
-resets. Entering the <=720px full-screen layout clears offsets and disables dragging,
+remount, application/user/tenant or placement changes reset them; placement changes
+preserve the open conversation and do not reset the connection. Entering the <=720px
+full-screen layout clears offsets and disables dragging,
 preserving the existing mobile list/back, safe-area and soft-keyboard behavior.
 The shared `@shenbi/locode-runtime-components/floating-drag` hook handles pointer
 capture, cancellation and bounds; Modal animation completes before measuring the
-lazy-mounted window. No page configuration, storage key or backend contract changes.
+lazy-mounted window. No local position storage, page-schema fields or backend API changes.
+Placement does not enable the deployment-level IM connection switch.
+
+For the real-browser regression, start a dedicated preview test server with
+`VITE_IM_CONNECTION_ENABLED=true` and run `application-im-drag.spec.ts`. The fixture
+mounts the actual application layout/IM and intercepts REST and STOMP traffic; it sends
+no real messages. The deployment environment is not changed by this test setting.
 
 The legacy standalone `apps/im` portal and its port 5180 entry have been removed.
 This host uses `@shenbi/im` and the existing backend IM APIs; stored conversations remain available.
