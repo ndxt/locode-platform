@@ -414,7 +414,10 @@ describe('workspace recovery and causal acknowledgments', () => {
   it('preserves a new edit when local CAS or the unsaved-session guard changes', async () => {
     const f = await fixture();
     const preview = await f.adapter.inspectSyncRecovery(f.project, 'page');
+    // Keep the edit conflicted so a successful background sync cannot drain the queue.
+    f.setRemote('competing');
     await f.adapter.writeFile(f.project, 'page', { ...f.content(), marker: 'new-edit' });
+    await f.adapter.flushPendingChanges(f.project);
     await expect(
       f.adapter.resolveFileConflict(f.project, 'page', 'accept-remote', {
         expectedLocalRevisions: preview.expectedLocalRevisions,
