@@ -40,7 +40,7 @@ export const webCommandRegistry: WebCommandDefinition[] = [
     name: 'clear',
     aliases: ['c', 'reset', 'new'],
     title: 'Clear conversation',
-    description: 'Clear the visible Web conversation while keeping persisted session data.',
+    description: 'Start a new session with empty context and keep the previous session in history.',
     argumentHint: '[name]',
     category: 'session',
     source: 'builtin',

@@ -317,7 +317,11 @@
       "unknownDetail": "{{command}} is not a known command. Run /help to see available commands.",
       "unavailableDetail": "{{command}} is unavailable while the agent is running.",
       "panelNotWired": "{{command}} is registered as a Web panel command, but this panel is not wired yet.",
-      "helpTitle": "Web commands"
+      "helpTitle": "Web commands",
+      "clearConfirm": "Start a new session with empty context? The current session will remain in history.",
+      "clearConfirmNamed": "Start a new session with empty context and keep the current session as \"{{name}}\" in history?",
+      "clearTitle": "New session started",
+      "clearDetail": "The new session does not include previous conversation context. The previous session remains available in history."
     },
     "items": {
       "help": {
@@ -330,7 +334,7 @@
       },
       "clear": {
         "title": "Clear conversation",
-        "description": "Clear the visible Web conversation while keeping persisted session data.",
+        "description": "Start a new session with empty context and keep the previous session in history.",
         "argumentHint": "[name]"
       },
       "context": {

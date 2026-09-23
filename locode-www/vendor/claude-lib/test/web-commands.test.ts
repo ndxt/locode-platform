@@ -13,7 +13,11 @@ import {
   runWebCommand,
   type CommandRunnerContext,
 } from '../packages/web-ui/src/index.js'
-import { useAppStore } from '../apps/web/src/store.js'
+import { useAppStore } from '../apps/web/src/store.js';
+import { createClaudeCodeAgentRuntime } from '../packages/node/src/index.js';
+import { createNodeWorkspaceAdapter } from '../packages/node/src/adapters/workspace.js';
+import { createMemoryStorageAdapter } from '../packages/core/src/adapters/memoryStorage.js';
+import { autoPermission, collect, createTempWorkspace, ScriptedModel } from './helpers.js';
 
 beforeEach(async () => {
   await changeLanguage('en-US')
@@ -121,14 +125,101 @@ describe('web command runner', () => {
     expect(formatStatus(createRunnerContext())).toContain('Model: openai/gpt-test')
   })
 
-  it('clears local conversation after confirmation', async () => {
-    useAppStore.getState().addLocalSystemMessage('Before')
-    const context = createRunnerContext({ confirm: () => true })
-    await runWebCommand(parseWebCommand('/clear old task'), context)
-    expect(useAppStore.getState().timelineItems).toEqual([
-      expect.objectContaining({ type: 'system', title: 'Conversation cleared' }),
-    ])
-  })
+  it('starts a fresh runtime session after confirmation while retaining the old transcript', async () => {
+    const workspace = await createTempWorkspace();
+    const storage = createMemoryStorageAdapter();
+    const previousMessages = Array.from({ length: 127 }, (_, index) => ({
+      id: `old-${index}`,
+      role: index % 2 === 0 ? ('user' as const) : ('assistant' as const),
+      content: `Old task ${index}: ${'history '.repeat(1100)}`,
+    }));
+    await storage.writeTranscript!('old-session', previousMessages, { cwd: workspace.cwd });
+    const requests: string[][] = [];
+    const runtime = await createClaudeCodeAgentRuntime({
+      adapters: {
+        workspace: createNodeWorkspaceAdapter(workspace.cwd),
+        storage,
+        permissions: autoPermission(),
+        model: new ScriptedModel(async function* (request) {
+          requests.push(request.messages.map((message) => message.content));
+          yield { type: 'text_delta', text: 'Ready' };
+          yield { type: 'message_stop', stopReason: 'end_turn' };
+        }),
+      },
+      context: { mode: 'block', maxInputTokens: 236_000 },
+    });
+    try {
+      let session = await runtime.createSession({
+        cwd: workspace.cwd,
+        sessionId: 'old-session',
+        resume: true,
+      });
+      expect(await session.getMessages()).toHaveLength(127);
+      const context = createRunnerContext({ confirm: () => true });
+      context.actions.startNewSession = vi.fn(async () => {
+        await session.dispose();
+        session = await runtime.createSession({ cwd: workspace.cwd, resume: false });
+        useAppStore.getState().clearConversation();
+      });
+      await runWebCommand(parseWebCommand('/clear'), context);
+      expect(context.actions.startNewSession).toHaveBeenCalledWith(undefined);
+      expect(session.id).not.toBe('old-session');
+      expect(await session.getMessages()).toEqual([]);
+      await collect(session.send('Check the parameters in the current API.'));
+      expect(requests).toHaveLength(1);
+      expect(requests[0]).toEqual(['Check the parameters in the current API.']);
+      expect(await storage.readTranscript('old-session')).toEqual(previousMessages);
+      const restored = await runtime.createSession({
+        cwd: workspace.cwd,
+        sessionId: 'old-session',
+        resume: true,
+      });
+      expect(await restored.getMessages()).toEqual(previousMessages);
+    } finally {
+      await runtime.dispose();
+      await workspace.cleanup();
+    }
+  });
+
+  it('passes the old session title to the host instead of only clearing the view', async () => {
+    useAppStore.getState().addLocalSystemMessage('Before');
+    const context = createRunnerContext({ confirm: () => true });
+    await runWebCommand(parseWebCommand('/clear old task'), context);
+    expect(context.actions.startNewSession).toHaveBeenCalledWith('old task');
+    expect(useAppStore.getState().timelineItems.at(-1)).toMatchObject({
+      type: 'system',
+      title: 'New session started',
+    });
+  });
+
+  it('does not change sessions when canceled or while running', async () => {
+    const canceled = createRunnerContext({ confirm: () => false });
+    await runWebCommand(parseWebCommand('/clear'), canceled);
+    expect(canceled.actions.startNewSession).not.toHaveBeenCalled();
+    const running = createRunnerContext({ running: true, confirm: () => true });
+    await runWebCommand(parseWebCommand('/reset'), running);
+    expect(running.actions.startNewSession).not.toHaveBeenCalled();
+  });
+
+  it('does not report success if the host cannot start a new session', async () => {
+    const context = createRunnerContext({ confirm: () => true });
+    context.actions.startNewSession = vi.fn().mockRejectedValue(new Error('Session failed'));
+    await expect(runWebCommand(parseWebCommand('/new'), context)).rejects.toThrow('Session failed');
+    expect(useAppStore.getState().timelineItems).toEqual([]);
+  });
+
+  it('localizes context reset confirmation and result', async () => {
+    await changeLanguage('zh-CN');
+    const confirm = vi.fn(() => true);
+    await runWebCommand(parseWebCommand('/clear'), createRunnerContext({ confirm }));
+    expect(confirm).toHaveBeenCalledWith(
+      '开启一个上下文为空的新会话？当前会话将保留在历史记录中。',
+    );
+    expect(useAppStore.getState().timelineItems.at(-1)).toMatchObject({
+      type: 'system',
+      title: '已开启新会话',
+    });
+  });
 })
 
 function createRunnerContext(overrides: Partial<CommandRunnerContext> = {}): CommandRunnerContext {
@@ -162,7 +253,7 @@ function createRunnerContext(overrides: Partial<CommandRunnerContext> = {}): Com
       addLocalSystemMessage: useAppStore.getState().addLocalSystemMessage,
       addLocalContextUsage: useAppStore.getState().addLocalContextUsage,
       addRuntimeEvent: useAppStore.getState().addRuntimeEvent,
-      clearConversation: useAppStore.getState().clearConversation,
+      startNewSession: vi.fn(),
       applyModelSelection: vi.fn(),
       openModelSelector: vi.fn(),
       openFile: vi.fn(),

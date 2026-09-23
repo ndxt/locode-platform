@@ -1041,8 +1041,9 @@ export function WebAppShell() {
     setHostGeneration(value => value + 1)
   }
 
-  async function createNewSession(): Promise<void> {
+  async function createNewSession(previousTitle?: string): Promise<void> {
     if (running) return
+    if (previousTitle && host) await renameSession(host.session.id, previousTitle)
     prepareSessionHostReload({ resume: false })
   }
 
@@ -1090,13 +1091,6 @@ export function WebAppShell() {
         ? { sessionId: remaining[0].sessionId, resume: true }
         : { resume: false },
     )
-  }
-
-  async function clearVisibleConversation(nextHost = host): Promise<void> {
-    setAttachments([])
-    useAppStore.getState().clearConversation()
-    if (!nextHost) return
-    await persistConversationClearBoundary(nextHost)
   }
 
   async function clearCurrentSessionHistory(): Promise<void> {
@@ -1147,23 +1141,6 @@ export function WebAppShell() {
   async function clearSessionScopedRuntimeData(nextHost: RuntimeHost, sessionId: string): Promise<void> {
     await nextHost.db.sidechains.where('sessionId').equals(sessionId).delete()
     await nextHost.db.agentMetadata.where('sessionId').equals(sessionId).delete()
-  }
-
-  async function persistConversationClearBoundary(nextHost: RuntimeHost): Promise<void> {
-    const messages = await nextHost.session.getMessages()
-    const boundaryMessageId = messages.at(-1)?.id
-    if (!boundaryMessageId) return
-    const sessionRecord = await nextHost.db.sessions.get(nextHost.session.id)
-    if (!sessionRecord) return
-    const now = new Date().toISOString()
-    await nextHost.db.sessions.update(nextHost.session.id, {
-      updatedAt: now,
-      metadata: {
-        ...(sessionRecord.metadata ?? {}),
-        [WEB_UI_CLEAR_AFTER_MESSAGE_ID]: boundaryMessageId,
-        webUiClearAt: now,
-      },
-    })
   }
 
   async function sendPrompt() {
@@ -1315,7 +1292,7 @@ export function WebAppShell() {
         addLocalSystemMessage: useAppStore.getState().addLocalSystemMessage,
         addLocalContextUsage: useAppStore.getState().addLocalContextUsage,
         addRuntimeEvent: useAppStore.getState().addRuntimeEvent,
-        clearConversation: () => clearVisibleConversation(),
+        startNewSession: createNewSession,
         applyModelSelection,
         openModelSelector: () => setModelSelectorFocusToken(token => token + 1),
         openFile: async path => {
