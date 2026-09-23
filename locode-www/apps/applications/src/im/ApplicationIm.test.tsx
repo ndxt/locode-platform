@@ -51,6 +51,7 @@ vi.mock('@shenbi/im/panel', () => ({
 beforeEach(() => {
   mobile = false;
   mediaListeners.clear();
+  vi.stubEnv('VITE_IM_CONNECTION_ENABLED', 'true');
   mocks.sockets.length = 0;
   mocks.request.mockReset().mockImplementation(async (path: string) => {
     if (path === '/sys/user')
@@ -320,6 +321,7 @@ describe('application IM dragging', () => {
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
