@@ -2,6 +2,44 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { gatewayDocumentToBackendFlow } from '../src/gatewayDraft.js';
 
+test('metadata saves preserve existing node behavior while explicit edits take precedence', () => {
+  for (const [config, previousFlow, expected] of [
+    [{}, undefined, { exceptionAsError: undefined, logLevel: undefined }],
+    [
+      {},
+      { nodes: [{ id: 'start', type: 'start', exceptionAsError: false, logLevel: 'error' }] },
+      { exceptionAsError: false, logLevel: 'error' },
+    ],
+    [
+      { exceptionAsError: true, logLevel: 'debug' },
+      { nodes: [{ id: 'start', type: 'start', exceptionAsError: false, logLevel: 'error' }] },
+      { exceptionAsError: true, logLevel: 'debug' },
+    ],
+    [
+      {},
+      { nodes: [{ id: 'start', type: 'script', exceptionAsError: false, logLevel: 'error' }] },
+      { exceptionAsError: undefined, logLevel: undefined },
+    ],
+  ]) {
+    const flow = gatewayDocumentToBackendFlow(
+      {
+        id: 'defaults',
+        name: 'defaults',
+        type: 'api-gateway',
+        nodes: [{ id: 'start', kind: 'start', config }],
+        edges: [],
+      },
+      previousFlow,
+    );
+    const node = (flow.nodes as Array<Record<string, unknown>>)[0]!;
+    assert.deepEqual(
+      { exceptionAsError: node.exceptionAsError, logLevel: node.logLevel },
+      expected,
+    );
+    assert.deepEqual(node.callParams, {});
+  }
+});
+
 test('gatewayDocumentToBackendFlow writes branch expressions and else markers', () => {
   const flow = gatewayDocumentToBackendFlow({
     id: 'branch-api',

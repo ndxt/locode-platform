@@ -555,6 +555,9 @@ MVP 中暂不启用：
 
 两类 provider 都支持简单 frontmatter，可填写 `name`、`description`、`allowed-tools`、`model`、`context` 和 `agent` 等字段。
 
+会话压缩会原样保留每个已加载 Skill 最近一次的指令消息，包括预加载技能；同名技能的旧调用仍可压缩。
+模型摘要失败而使用本地摘要时也遵循此规则，避免长任务压缩后丢失仍适用的操作规范。
+
 ### 声明式 Skill 工具
 
 目录型 Skills 还可以声明小型 browser-safe 工具，适合 ID 生成、UUID、稳定哈希和字符串命名转换等不需要 IO、网络、DOM 或第三方包导入的能力。只有 `.claude/skills/<skill-name>/SKILL.md` 这种目录型 Skill 支持声明式工具；平铺的 `.claude/skills/<skill>.md` 在 v1 中不支持。

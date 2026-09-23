@@ -15,6 +15,9 @@ input/output schemas and effect. Descriptor arrays are not overwritten by debug 
 Swagger refresh remains documentation-only. Page input contracts reuse `params/paramsSchema`,
 with optional `description/aliases` for discovery, preserved by the existing page split/merge.
 No additional page database column or business-assistant registry is required.
+When saving existing APIs, Gateway serialization preserves stored node exception/logging settings
+that are absent from the editor document. Explicit editor changes take precedence; new APIs retain
+their existing defaults. Omitting a stored `exceptionAsError: false` would change Java's behavior.
 
 `artifact_validate` audits API/page batches through `contractAudit`, alongside structural `issues`.
 It identifies canonical metadata gaps and unverified parameter-to-form bindings without altering

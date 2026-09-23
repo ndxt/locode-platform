@@ -197,12 +197,26 @@ function compactMessageGroups(
   messages: RuntimeMessage[],
 ): Array<{ messages: RuntimeMessage[]; end: number; protected: boolean }> {
   let currentUser = -1;
+  const activeSkills = new Map<string, RuntimeMessage>();
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (messages[index]?.role === 'user' && !messages[index]?.metadata?.runtime) {
+    const message = messages[index]!;
+    if (currentUser < 0 && message.role === 'user' && !message.metadata?.runtime) {
       currentUser = index;
-      break;
+    }
+    const skill = message.metadata?.skill;
+    if (
+      message.role === 'user' &&
+      message.metadata?.runtime === 'skill' &&
+      typeof skill === 'string' &&
+      skill &&
+      !activeSkills.has(skill)
+    ) {
+      activeSkills.set(skill, message);
     }
   }
+  // Loaded instructions remain applicable after compaction. Retain the latest
+  // invocation per skill verbatim rather than relying on a lossy history summary.
+  const retainedSkills = new Set(activeSkills.values());
   const groups: Array<{ messages: RuntimeMessage[]; end: number; protected: boolean }> = [];
   for (let start = 0; start < messages.length; ) {
     const first = messages[start]!;
@@ -220,7 +234,10 @@ function compactMessageGroups(
     groups.push({
       messages: messages.slice(start, end),
       end,
-      protected: incomplete || (currentUser >= start && currentUser < end),
+      protected:
+        incomplete ||
+        (currentUser >= start && currentUser < end) ||
+        messages.slice(start, end).some((message) => retainedSkills.has(message)),
     });
     start = end;
   }

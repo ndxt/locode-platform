@@ -666,7 +666,12 @@ export class LocodeArtifactService {
     fileId?: string;
     path?: string;
     fileType?: LocodeArtifactType;
-  }): Promise<{ ref: LocodeArtifactRef; content?: Record<string, unknown>; source?: string; modules?: Record<string, string> }> {
+  }): Promise<{
+    ref: LocodeArtifactRef;
+    content?: Record<string, unknown>;
+    source?: string;
+    modules?: Record<string, string>;
+  }> {
     const ref = await this.resolveArtifactRef(input);
     if (isDocumentArtifact(ref.fileType)) {
       const result = await this.client.request<{
@@ -1471,7 +1476,10 @@ export class LocodeArtifactService {
               ? [
                   ...diffJson(
                     { source: current.source ?? '', modules: current.modules ?? {} },
-                    { source: artifact.source ?? '', modules: artifact.modules ?? current.modules ?? {} },
+                    {
+                      source: artifact.source ?? '',
+                      modules: artifact.modules ?? current.modules ?? {},
+                    },
                   ),
                   ...(artifact.content
                     ? diffJson(current.content, { ...current.content, ...artifact.content })
@@ -1487,7 +1495,10 @@ export class LocodeArtifactService {
         } catch {
           const changes =
             artifact.fileType === REACT_PAGE_FILE_TYPE
-              ? diffJson(undefined, { source: artifact.source ?? '', modules: artifact.modules ?? {} })
+              ? diffJson(undefined, {
+                  source: artifact.source ?? '',
+                  modules: artifact.modules ?? {},
+                })
               : diffJson(undefined, artifact.content);
           return {
             ...base,
@@ -1649,7 +1660,7 @@ export class LocodeArtifactService {
           applicationId: this.applicationId,
           moduleId,
           optName: ref.name,
-          dataOptDescJson: gatewayDocumentToBackendFlow(document),
+          dataOptDescJson: gatewayDocumentToBackendFlow(document, rawDraft.dataOptDescJson),
           schemaProps: buildGatewaySchemaProps(document),
           extProps: mergeGatewaySwaggerExtProps(buildGatewayExtProps(document, extProps), swagger),
           routeUrl: getGatewayRouteUrl(document),
@@ -2535,13 +2546,18 @@ export class LocodeArtifactService {
           },
         };
       }
+      let previousApiFlow: unknown;
+      if (artifact.input.fileType === 'api' && existing) {
+        const previous = await this.readArtifactDraft('/dde/info/draft/', artifact.fileId);
+        previousApiFlow = isRecord(previous) ? previous.dataOptDescJson : undefined;
+      }
       operations.push({
         kind: 'upsert',
         nodeId: node.id,
         remoteId: node.remoteId,
         fileType: node.fileType,
         node,
-        draft: this.buildArtifactDraft(effectiveArtifact, application),
+        draft: this.buildArtifactDraft(effectiveArtifact, application, previousApiFlow),
         publish: false,
       });
       nodes = [...nodes.filter((item) => item.id !== node.id), node];
@@ -2564,6 +2580,7 @@ export class LocodeArtifactService {
   private buildArtifactDraft(
     artifact: StagedArtifact,
     application: LocodeApplicationInfo,
+    previousApiFlow?: unknown,
   ): Record<string, unknown> {
     this.assertSupportedArtifactModule(artifact.input.fileType, artifact.moduleId, 0);
     const common = {
@@ -2615,7 +2632,7 @@ export class LocodeArtifactService {
         optApiId: artifact.fileId,
         optName: artifact.name,
         moduleId: artifact.moduleId,
-        dataOptDescJson: gatewayDocumentToBackendFlow(document),
+        dataOptDescJson: gatewayDocumentToBackendFlow(document, previousApiFlow),
         schemaProps: buildGatewaySchemaProps(document),
         extProps: buildGatewayExtProps(document),
         routeUrl: getGatewayRouteUrl(document),
@@ -2644,6 +2661,11 @@ export class LocodeArtifactService {
     artifact: StagedArtifact,
     application: LocodeApplicationInfo,
   ): Promise<unknown> {
+    let previousApiFlow: unknown;
+    if (artifact.input.fileType === 'api' && artifact.operation === 'update') {
+      const previous = await this.readArtifactDraft('/dde/info/draft/', artifact.fileId);
+      previousApiFlow = isRecord(previous) ? previous.dataOptDescJson : undefined;
+    }
     const path =
       artifact.input.fileType === 'api'
         ? '/dde/info/draft'
@@ -2653,7 +2675,7 @@ export class LocodeArtifactService {
     return await this.client
       .request(path, {
         method: artifact.operation === 'update' ? 'PUT' : 'POST',
-        body: this.buildArtifactDraft(artifact, application),
+        body: this.buildArtifactDraft(artifact, application, previousApiFlow),
       })
       .finally(() => this.invalidateApplicationContext());
   }
@@ -5913,10 +5935,7 @@ function normalizeSharedFileTreeNode(value: unknown): SharedFileTreeNode[] {
   if (value.type !== 'file' || !isArtifactFileType(fileType))
     throw new Error('Unsupported workspace node type');
   const docType = firstString(value, ['docType']) ?? defaultDocumentType(fileType);
-  if (
-    isDocumentArtifact(fileType) &&
-    (!docType || ['workspace', 'testStats'].includes(docType))
-  ) {
+  if (isDocumentArtifact(fileType) && (!docType || ['workspace', 'testStats'].includes(docType))) {
     throw new Error('Invalid workspace document type');
   }
   const remoteId = firstString(value, ['remoteId']) ?? id;

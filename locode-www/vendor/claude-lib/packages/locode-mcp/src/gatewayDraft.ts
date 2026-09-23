@@ -119,26 +119,32 @@ export function backendDraftToGatewayDocument(
 
 export function gatewayDocumentToBackendFlow(
   document: LocodeGatewayDocument,
+  previousFlow?: unknown,
 ): Record<string, unknown> {
   const nodes = normalizeArray(document.nodes) ?? [];
   const nodeById = new Map(
     nodes.filter(isRecord).map((node) => [firstString(node, ['id']) ?? '', node]),
   );
   const edges = normalizeArray(document.edges) ?? [];
+  const previous = parseJsonLike(previousFlow);
+  const previousNodes = isRecord(previous) ? (normalizeArray(previous.nodes) ?? []) : [];
+  const previousById = new Map(previousNodes.filter(isRecord).map((node) => [node.id, node]));
   return {
     ...(firstString(document, ['name']) ? { description: firstString(document, ['name']) } : {}),
     nodes: nodes.filter(isRecord).map((node) => {
       const kind = firstString(node, ['kind']) ?? firstString(node, ['type']) ?? 'script';
       const config = isRecord(node.config) ? node.config : {};
+      const previous = previousById.get(node.id);
+      const retained = previous?.type === gatewayKindToBackendType(kind) ? previous : {};
+      const exceptionAsError = config.exceptionAsError ?? retained.exceptionAsError;
+      const logLevel = config.logLevel ?? retained.logLevel;
       return {
         id: firstString(node, ['id']) ?? createFallbackId('node'),
         type: gatewayKindToBackendType(kind),
         name: firstString(node, ['label', 'name']) ?? kind,
         ...(typeof config.description === 'string' ? { description: config.description } : {}),
-        ...(typeof config.exceptionAsError === 'boolean'
-          ? { exceptionAsError: config.exceptionAsError }
-          : {}),
-        ...(typeof config.logLevel === 'string' ? { logLevel: config.logLevel } : {}),
+        ...(typeof exceptionAsError === 'boolean' ? { exceptionAsError } : {}),
+        ...(typeof logLevel === 'string' ? { logLevel } : {}),
         callParams: sanitizeNodeConfigForBackend(kind, config),
         position: isRecord(node.position) ? node.position : { x: 0, y: 0 },
       };
@@ -185,7 +191,10 @@ export function buildGatewayExtProps(
   }
   // JSON columns are replaced as a whole. Carry the full published contract through
   // the same read/edit/save path used by the visual Gateway editor.
-  const extensions = { ...(extProps ?? {}), ...(isRecord(document.extProps) ? document.extProps : {}) };
+  const extensions = {
+    ...(extProps ?? {}),
+    ...(isRecord(document.extProps) ? document.extProps : {}),
+  };
   return {
     ...extensions,
     ...(transactionErrorPolicy !== undefined ? { transactionErrorPolicy } : {}),
