@@ -1,0 +1,199 @@
+{
+  "stage": "P5",
+  "date": "2026-09-22",
+  "status": "first_batch_functional_acceptance_passed_stability_followup_open",
+  "scope": "同应用、同用户多个独立事项，每事项复用一个会话；不引入本体、P4、独立 Action 台账或自动派发。",
+  "implementation": [
+    "agent-session 元数据保存有界 work 投影，列表不读取 agent-part、参数或业务返回。",
+    "事项状态、筛选、刷新及刷新失败提示具备中英文资源。",
+    "切换前保存表单，同登录内分会话保留未发送文本；失败保持原卡片及所属会话。",
+    "恢复序列及列表请求序列防止较早响应覆盖最新结果。",
+    "未知结果、异步受理、回执均不等同业务完成，沿用权限及 CAS 重验。"
+  ],
+  "regressions": {
+    "java": {
+      "passed": 9,
+      "includes": "ImAgentConversationManagerImplTest / ImAgentConversationJdbcTest"
+    },
+    "nodeFull": {
+      "passed": 199
+    },
+    "applicationsFull": {
+      "passed": 204
+    },
+    "finalTargeted": {
+      "assistantComponents": 20,
+      "workStatus": 1,
+      "agentBubbleWithRefreshFailure": 14,
+      "sharedPresentation": 6
+    },
+    "typeChecks": [
+      "applications",
+      "web-api"
+    ],
+    "note": "各批次有重叠，不累加。组件测试的模拟传输不作为真实业务或发布页面验收。",
+    "finalApplicationsFull": {
+      "passed": 205,
+      "date": "2026-09-23",
+      "note": "Includes failed restore read-only retry and unchanged permission denial behavior."
+    },
+    "finalTypeChecks": [
+      "applications"
+    ]
+  },
+  "realAcceptance": {
+    "model": "zhipu/glm-5.3",
+    "modelCalls": 3,
+    "application": "TestOnt01",
+    "user": "UserD",
+    "sessions": {
+      "A": "10dd0404d4364e8b8080267e8c954a71",
+      "B": "10a9d5b2ce6d44e7af096b5de418566e",
+      "C": "b950258a2ae34b4291bb07d2810edbaf"
+    },
+    "passed": [
+      "两轮真实模型分别生成独立补参卡片，保留已知值且不自动执行。",
+      "独立保存 A 用途与 B 截止日期，A 保持未派发。",
+      "B 正式统计接口只读调用返回 code 0。",
+      "Agent 进程重启后 A 参数完整保留，B 回执原样重放。",
+      "B 回执数据与相同权限下正式 API 查询结果一致。",
+      "用户原有两份会话 ID 和 updatedAt 不变。",
+      "真实发布页切换 A/B，恢复 A 修改后的用途及各自未发送文本。",
+      "全部/待继续/回执筛选、刷新与保留当前事项通过。",
+      "真实发布页新建 C，GLM 生成缺失结束日期的只读卡片，填写后整页刷新保留值。",
+      "真实页面一次点击提交 C，4 组统计结果与正式查询相同，A 未派发、B 回执未变。",
+      "离开进入我的申请再返回，以及 Agent 重启后整页刷新，恢复 C 的既有回执。",
+      "临时故障恢复后重新打开 C，原回执完整恢复，A/B/原会话不变。",
+      "三份临时会话已清理，临时页面已回收；原页面定义、原两份会话更新时间保持不变。"
+    ],
+    "businessWrites": 0,
+    "temporarySessions": "all_three_cleaned",
+    "localEvidence": "locode-platform-core/target/p5-work-items-report.json",
+    "script": "document/im/process/optAgent/scripts/p5-work-items-smoke.mjs",
+    "temporaryPage": {
+      "pageId": "cc30072a5b0840a0b32f063f14961910",
+      "published": true,
+      "recycled": true,
+      "originalPageUnchanged": true
+    }
+  },
+  "pending": [],
+  "limitations": [
+    "一会话只有一份当前表单，不承诺同会话多个独立表单。",
+    "生成回复或切换保存时不能切换，不支持后台自主并行执行。",
+    "未发送文本仅在当前登录内存保存，不承诺刷新恢复。",
+    "表单保留原 24 小时有效期，配置变化不会自动迁移旧会话。",
+    "未进行大规模会话压测，不能据此声称生产容量验收。",
+    "原固定宽度试点页面在窄浏览器区域会横向溢出，本批不声称完成移动响应式适配。"
+  ],
+  "buildAndServices": {
+    "coreInstalled": true,
+    "backendPackaged": true,
+    "frontendFrozenInstall": true,
+    "loginProxiesVerified": [
+      8080,
+      8890,
+      5173
+    ],
+    "agentRestartedAfterRealReceipt": true,
+    "deprecated5180": "stopped",
+    "note": "跳过测试的打包不计为测试证据，使用 LOCODE_APP_HOME 默认启动。"
+  },
+  "updatedAt": "2026-09-22T23:59:27.224Z",
+  "browserAcceptance": {
+    "date": "2026-09-23",
+    "driver": "CUA on the user-signed-in published page; no mocked browser data",
+    "fixtureReason": "原试点页 showConversationList=false；临时复制发布开启侧栏，不修改原页面或菜单授权。",
+    "readOnlySubmit": {
+      "api": "fb9a0c137bda9408f5cc0a",
+      "rows": {
+        "approved": 21,
+        "draft": 12,
+        "pending": 17,
+        "rejected": 15
+      }
+    },
+    "scope": "one application/current user; first P5 batch",
+    "finalPage": "Returned to original mu4w7smip6i4mi with login preserved. Original historical session is rejected by existing policy-digest check: Assistant configuration changed; create a new session. Historical sessions were not migrated or modified."
+  },
+  "openFollowUps": [
+    {
+      "id": "P5-S01",
+      "status": "open",
+      "kind": "environment_stability",
+      "finding": "复验出现 Scope/Identity verification unavailable (503)。直接登录态读取约 5–7 秒，另一次元数据读取 15 秒超时。活动线程快照等待 Lettuce/RedisIndexedSessionRepository 会话读取与 RateLimitFilter 的 Redis evalSha。",
+      "rootCause": "Redis 操作变慢的根因未关闭，不能据此认定全部历史 JDBC 故障同源。",
+      "behavior": "保留已保存卡片/回执，无自动重派；权限校验失败时不展示恢复表单。恢复后真实回执核对通过。",
+      "fix": "补充中英文重新读取入口，仅 GET；单测覆盖反复失败、恢复、无取消/无提交；实际现场通过重新打开会话恢复。",
+      "releaseLimit": "功能验收不等于生产稳定性/容量验收。"
+    }
+  ],
+  "failuresAndCorrections": [
+    {
+      "kind": "preflight_auth",
+      "result": "昨日诊断 token 已失效；使用受支持的独立脚本登录源，不导出或覆盖浏览器登录态。"
+    },
+    {
+      "kind": "browser",
+      "result": "页面一次重载导致旧 AX 定位失效，重新读取页面后继续。"
+    },
+    {
+      "kind": "test",
+      "result": "恢复提示国际化后原文匹配断言首次失败，更新断言后全套 205 项通过。"
+    },
+    {
+      "kind": "compatibility",
+      "result": "新侧栏 Space direction 产生弃用警告，改用 orientation，组件 14 项及类型检查通过。"
+    }
+  ],
+  "loginInfrastructureRepair": {
+    "at": "2026-09-23T00:11:26.852Z",
+    "error": "creationTime key must not be null",
+    "observed": "POST /apis/sys/auth/login repeatedly failed between 07:56 and 08:02 on 2026-09-23",
+    "directCause": "Incomplete Redis Spring Session hash cannot be mapped; precise creation race not established.",
+    "fix": "Safe mapper treats the session as invalid; atomically removes only a hash still missing required metadata, never a concurrently completed hash. Redis failures propagate; normal authentication remains unchanged.",
+    "tests": {
+      "unit": 5,
+      "realRedis": 1,
+      "namespace": "isolated random test namespace; cleaned"
+    },
+    "deployed": true,
+    "validation": {
+      "at": "2026-09-23T00:10:20.183Z",
+      "results": [
+        {
+          "endpoint": "testLogin (same userLogin service as normal login)",
+          "status": 200,
+          "code": 0,
+          "ms": 621
+        },
+        {
+          "endpoint": "http://localhost:8080/apis/sys/auth/currentUser",
+          "status": 200,
+          "code": 0,
+          "ms": 35
+        },
+        {
+          "endpoint": "http://localhost:8890/apis/locode/sys/auth/currentUser",
+          "status": 200,
+          "code": 0,
+          "ms": 46
+        },
+        {
+          "endpoint": "http://localhost:5173/apis/locode/sys/auth/currentUser",
+          "status": 200,
+          "code": 0,
+          "ms": 45
+        },
+        {
+          "endpoint": "captcha",
+          "status": 200,
+          "type": "image/gif;charset=UTF-8"
+        }
+      ],
+      "normalCaptchaLogin": "not automatically submitted"
+    },
+    "source": "https://docs.spring.io/spring-session/reference/3.5/configuration/redis.html#configuring-redis-session-mapper",
+    "limitations": "Human CAPTCHA login not automated; Redis latency root cause remains open."
+  }
+}

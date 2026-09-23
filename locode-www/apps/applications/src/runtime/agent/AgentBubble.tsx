@@ -1,4 +1,5 @@
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Alert, Button, Select, Space } from 'antd';
 import { Sources, type BubbleItemType } from '@ant-design/x';
 import XMarkdown from '@ant-design/x-markdown';
 import { useTranslation } from '@shenbi/i18n';
@@ -84,6 +85,9 @@ export function AgentBubble({
   const [input, setInput] = useState('');
   const [requesting, setRequesting] = useState(false);
   const [restoring, setRestoring] = useState(false);
+  const [workFilter, setWorkFilter] = useState('all');
+  const [workListError, setWorkListError] = useState(false);
+  const listSequence = useRef(0);
   const [conversations, setConversations] = useState<AgentRuntimeSession[]>([]);
   const restoreConversationRef = useRef<((id: string) => Promise<void>) | undefined>(undefined);
   const draftKey = JSON.stringify([
@@ -105,9 +109,12 @@ export function AgentBubble({
   const formPanelRef = useRef<AgentFormPanelHandle>(null);
 
   const scopeGeneration = useRef(0);
+  const switchingRef = useRef(false);
+  const restoreSequence = useRef(0);
   useLayoutEffect(() => {
     scopeGeneration.current++;
     setRequesting(false);
+    switchingRef.current = false;
     sessionIdRef.current = undefined;
     sessionModeRef.current = undefined;
     sessionPromiseRef.current = undefined;
@@ -117,6 +124,9 @@ export function AgentBubble({
     setAttachments([]);
     setFormReference(undefined);
     setConversations([]);
+    setWorkFilter('all');
+    setWorkListError(false);
+    listSequence.current++;
     restoreConversationRef.current = undefined;
     setInput(draft?.input ?? '');
     if (!capabilityStore || !applicationId || !agentProfileId) return;
@@ -124,16 +134,33 @@ export function AgentBubble({
     let timer: ReturnType<typeof setTimeout> | undefined;
     setRestoring(true);
     const restore = async (id?: string) => {
-      if (generation === scopeGeneration.current) setRestoring(true);
+      const sequence = ++restoreSequence.current;
+      if (timer) clearTimeout(timer);
+      const current = () =>
+        generation === scopeGeneration.current && sequence === restoreSequence.current;
+      if (current()) setRestoring(true);
       try {
+        const listing = ++listSequence.current;
         const list = await client.listSessions(applicationId, agentProfileId);
-        if (generation !== scopeGeneration.current) return;
-        setConversations(list.sessions);
+        if (!current()) return;
+        if (listing === listSequence.current) {
+          setConversations(list.sessions);
+          setWorkListError(false);
+        }
         const sessionId = id ?? draft?.sessionId ?? list.sessions[0]?.sessionId;
-        if (generation !== scopeGeneration.current || !sessionId) return;
+        if (!current() || !sessionId) return;
         const saved = await client.getConversation(sessionId);
-        if (generation !== scopeGeneration.current) return;
+        if (!current()) return;
+        const previousId = sessionIdRef.current;
         sessionIdRef.current = saved.session.sessionId;
+        if (previousId !== saved.session.sessionId) {
+          setAttachments([]);
+          const restoredInput =
+            draft?.inputs.get(saved.session.sessionId) ??
+            (draft?.sessionId === saved.session.sessionId ? draft.input : '');
+          setInput(restoredInput);
+          if (draft) draft.input = restoredInput;
+        }
         sessionModeRef.current = saved.session.capabilityMode;
         setFormReference(saved.session.formReference);
         if (draft) draft.sessionId = saved.session.sessionId;
@@ -148,17 +175,21 @@ export function AgentBubble({
         setRequesting(saved.busy);
         if (saved.busy) timer = setTimeout(() => void restore(sessionId), 1500);
       } catch (error) {
-        if (generation !== scopeGeneration.current) return;
-        if (draft) delete draft.sessionId;
-        sessionIdRef.current = undefined;
-        sessionModeRef.current = undefined;
+        if (!current()) return;
+        // A failed switch must not detach the visible card from its owning conversation.
+        if (!id || !sessionIdRef.current) {
+          if (draft) delete draft.sessionId;
+          sessionIdRef.current = undefined;
+          sessionModeRef.current = undefined;
+          setFormReference(undefined);
+        }
         setRequesting(false);
         setMessages((items) => [
           ...items,
           createMessage('assistant', `会话恢复失败：${errorToMessage(error)}`),
         ]);
       } finally {
-        if (generation === scopeGeneration.current) setRestoring(false);
+        if (current()) setRestoring(false);
       }
     };
     restoreConversationRef.current = restore;
@@ -168,6 +199,22 @@ export function AgentBubble({
       if (timer) clearTimeout(timer);
     };
   }, [capabilityStore, applicationId, welcomeMessage, agentProfileId, client, draft]);
+
+  const refreshConversations = useCallback(async () => {
+    if (!applicationId || !agentProfileId || !capabilityStore) return;
+    const generation = scopeGeneration.current;
+    const listing = ++listSequence.current;
+    try {
+      const list = await client.listSessions(applicationId, agentProfileId);
+      if (generation === scopeGeneration.current && listing === listSequence.current) {
+        setConversations(list.sessions);
+        setWorkListError(false);
+      }
+    } catch {
+      if (generation === scopeGeneration.current && listing === listSequence.current)
+        setWorkListError(true);
+    }
+  }, [applicationId, agentProfileId, capabilityStore, client]);
 
   const ensureSession = useCallback(async () => {
     if (sessionIdRef.current) {
@@ -303,7 +350,7 @@ export function AgentBubble({
   const handleSubmit = useCallback(
     async (rawMessage: string) => {
       const message = rawMessage.trim();
-      if (!message || requesting || restoring || disabled) {
+      if (!message || requesting || restoring || disabled || switchingRef.current) {
         return;
       }
       const generation = scopeGeneration.current;
@@ -313,7 +360,10 @@ export function AgentBubble({
       const assistantMessage = createMessage('assistant', '', true);
       assistantMessage.progress = 'working';
       setInput('');
-      if (draft) draft.input = '';
+      if (draft) {
+        draft.input = '';
+        draft.inputs.delete(sessionIdRef.current ?? '');
+      }
       setRequesting(true);
       setMessages((items) => [...items, userMessage, assistantMessage]);
 
@@ -405,7 +455,10 @@ export function AgentBubble({
           ),
         );
       } finally {
-        if (generation === scopeGeneration.current) setRequesting(false);
+        if (generation === scopeGeneration.current) {
+          setRequesting(false);
+          void refreshConversations();
+        }
       }
     },
     [
@@ -421,10 +474,12 @@ export function AgentBubble({
       capabilityStore,
       applicationId,
       formReference,
+      refreshConversations,
     ],
   );
 
   const resetConversation = () => {
+    restoreSequence.current++;
     setFormReference(undefined);
     sessionIdRef.current = undefined;
     sessionModeRef.current = undefined;
@@ -500,7 +555,9 @@ export function AgentBubble({
           {message.progress && (
             <div role="status">{t(`businessAssistant.${message.progress}`)}</div>
           )}
-          {message.analyses?.map(view => <AgentAnalysisCard key={view.id} view={view} />)}
+          {message.analyses?.map((view) => (
+            <AgentAnalysisCard key={view.id} view={view} />
+          ))}
           {message.navigation?.map((target, index) => (
             <AgentNavigationCard
               key={`${navigationScopeKey}:${navigationSessionId}:${target.source}:${target.navigationId ?? target.id}:${target.definitionDigest}:${target.parameterRevision ?? ''}`}
@@ -581,6 +638,7 @@ export function AgentBubble({
           fallbackRevision={formReference.revision}
           busy={requesting || restoring}
           panelRef={formPanelRef}
+          onChanged={refreshConversations}
           onCancelled={() => {
             setFormReference(undefined);
             if (sessionIdRef.current) void restoreConversationRef.current?.(sessionIdRef.current);
@@ -593,26 +651,86 @@ export function AgentBubble({
       {...viewProps}
       {...(capabilityStore
         ? {
-            conversationItems: conversations.map((session) => ({
-              key: session.sessionId,
-              label: session.title || '业务会话',
-            })),
+            conversationToolbar: (
+              <Space orientation="vertical" size={8} style={{ width: '100%', marginBottom: 12 }}>
+                <strong>{t('businessAssistant.workbench.title')}</strong>
+                {workListError && (
+                  <Alert type="warning" title={t('businessAssistant.workbench.refreshFailed')} />
+                )}
+                <Select
+                  aria-label={t('businessAssistant.workbench.filter')}
+                  value={workFilter}
+                  onChange={setWorkFilter}
+                  style={{ width: '100%' }}
+                  options={['all', 'pending', 'receipts'].map((value) => ({
+                    value,
+                    label: t(`businessAssistant.workbench.${value}`),
+                  }))}
+                />
+                <Button
+                  size="small"
+                  disabled={restoring}
+                  onClick={() => void refreshConversations()}
+                >
+                  {t('businessAssistant.workbench.refresh')}
+                </Button>
+              </Space>
+            ),
+            conversationItems: conversations
+              .filter((session) => {
+                if (session.sessionId === sessionIdRef.current || workFilter === 'all') return true;
+                const status = session.workStatus ?? 'history';
+                return workFilter === 'receipts'
+                  ? ['receipt', 'accepted', 'rejected', 'unknown'].includes(status)
+                  : !['conversation', 'history', 'receipt'].includes(status);
+              })
+              .map((session) => ({
+                key: session.sessionId,
+                label: session.title || '业务会话',
+                description: t(`businessAssistant.work.${session.workStatus || 'history'}`, {
+                  defaultValue: t('businessAssistant.work.history'),
+                }),
+              })),
             activeConversationId: sessionIdRef.current,
             onConversationSelect: async (id: string) => {
               const generation = scopeGeneration.current;
-              if (requesting || restoring) return;
-              if (formPanelRef.current && !(await formPanelRef.current.flush())) return;
-              if (generation !== scopeGeneration.current) return;
-              setAttachments([]);
-              setInput('');
-              if (draft) draft.input = '';
-              void restoreConversationRef.current?.(id);
+              if (
+                requesting ||
+                restoring ||
+                attachments.some((item) => item.status === 'uploading') ||
+                switchingRef.current ||
+                id === sessionIdRef.current
+              )
+                return;
+              switchingRef.current = true;
+              try {
+                if (formPanelRef.current && !(await formPanelRef.current.flush())) return;
+                if (generation !== scopeGeneration.current) return;
+                if (draft) draft.inputs.set(sessionIdRef.current ?? '', draft.input);
+                await restoreConversationRef.current?.(id);
+              } finally {
+                if (generation === scopeGeneration.current) switchingRef.current = false;
+              }
             },
             onNewConversation: async () => {
               const generation = scopeGeneration.current;
-              if (formPanelRef.current && !(await formPanelRef.current.flush())) return;
-              if (generation === scopeGeneration.current && !requesting && !restoring)
-                resetConversation();
+              if (
+                requesting ||
+                restoring ||
+                attachments.some((item) => item.status === 'uploading') ||
+                switchingRef.current
+              )
+                return;
+              switchingRef.current = true;
+              try {
+                if (formPanelRef.current && !(await formPanelRef.current.flush())) return;
+                if (generation === scopeGeneration.current) {
+                  if (draft) draft.inputs.set(sessionIdRef.current ?? '', draft.input);
+                  resetConversation();
+                }
+              } finally {
+                if (generation === scopeGeneration.current) switchingRef.current = false;
+              }
             },
             onDeleteConversation: deleteConversation,
           }
@@ -625,7 +743,10 @@ export function AgentBubble({
       attachments={attachments}
       onInputChange={(value) => {
         setInput(value);
-        if (draft) draft.input = value;
+        if (draft) {
+          draft.input = value;
+          draft.inputs.set(sessionIdRef.current ?? '', value);
+        }
       }}
       onSubmit={handleSubmit}
       onAttachFiles={handleFiles}

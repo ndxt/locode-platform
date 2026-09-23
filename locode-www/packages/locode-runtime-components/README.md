@@ -41,3 +41,7 @@ the panel. The setter hides width/height while this option is active, retaining 
 values for when it is disabled. Floating mode ignores this option.
 
 Messages may include an optional epoch-millisecond `createdAt`. It renders above the bubble as a muted 11px timestamp with seconds (and a date for older days). Hosts retain the original time during streaming; welcome messages and legacy messages without a timestamp show none. Inline roots and content use `min-width: 0` so flex containers can shrink below the requested width.
+
+Conversation items may provide a plain-text `description` for a host-supplied status.
+The optional `conversationToolbar` slot lets a runtime host filter and refresh its
+work list without adding business state or networking to the presentation component.

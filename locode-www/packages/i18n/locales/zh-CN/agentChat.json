@@ -16,9 +16,38 @@
     "unavailable": "暂时无法核实来源权限，分析数据已隐藏，请稍后重试。"
   },
   "businessAssistant": {
+    "form": {
+      "restoreFailed": "暂时无法读取参数或回执，请重试；若仍失败，请检查权限或接口版本。重新读取不会提交业务。",
+      "retryRestore": "重新读取"
+    },
     "responseInterrupted": "回复已中断，请查看申请回执或业务记录确认办理结果。",
     "working": "正在处理请求，请稍候…",
-    "responding": "正在整理回复 …"
+    "responding": "正在整理回复 …",
+    "work": {
+      "history": "历史会话 · 打开查看",
+      "conversation": "对话",
+      "needs_input": "待补充参数",
+      "ready": "参数已齐 · 待提交",
+      "draft": "待继续办理",
+      "responding": "正在回复",
+      "submitting": "调用中",
+      "unknown": "调用结果未确认",
+      "rejected": "接口返回错误",
+      "accepted": "异步已受理 · 待查进度",
+      "receipt": "已收到回执 · 以业务记录为准",
+      "expired": "草稿已过期 · 需重新办理",
+      "interrupted": "回复中断 · 可继续",
+      "configuration_changed": "配置已变化 · 需新会话"
+    },
+    "workbench": {
+      "title": "办理事项",
+      "filter": "筛选办理事项",
+      "all": "全部会话",
+      "pending": "待继续处理",
+      "receipts": "调用回执",
+      "refresh": "刷新事项",
+      "refreshFailed": "刷新失败，当前列表可能已过时，请重试。"
+    }
   },
   "header": {
     "newSession": "新建会话",

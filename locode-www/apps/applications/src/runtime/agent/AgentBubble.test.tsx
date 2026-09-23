@@ -26,6 +26,119 @@ afterEach(async () => {
 });
 
 describe('AgentBubble runtime component', () => {
+  it('keeps independent unfinished forms and unsent questions when switching, and preserves the active form after a failed switch', async () => {
+    const forms: Record<string, any> = Object.fromEntries(
+      ['a', 'b'].map((id) => [
+        id,
+        {
+          formId: id.repeat(32),
+          revision: id.repeat(32),
+          optApiId: 'save',
+          definitionDigest: 'c'.repeat(64),
+          title: `事项 ${id} 参数`,
+          inputSchema: {
+            type: 'object',
+            properties: { purpose: { type: 'string', title: '用途' } },
+            required: ['purpose'],
+          },
+          values: {},
+          executionEnabled: false,
+          expiresAt: '2099-01-01',
+        },
+      ]),
+    );
+    let denyB = false,
+      denyList = false,
+      saves = 0;
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      const url = String(input);
+      if (denyList && url.includes('/sessions?'))
+        return Response.json({ error: 'unavailable' }, { status: 503 });
+      if (url.includes('/sessions?'))
+        return jsonResponse({
+          sessions: [
+            { sessionId: 'a', title: '事项 A', workStatus: 'needs_input' },
+            { sessionId: 'b', title: '事项 B', workStatus: 'ready' },
+          ],
+        });
+      const id = url.includes('/sessions/a') ? 'a' : 'b';
+      if (denyB && id === 'b') return Response.json({ error: 'unavailable' }, { status: 503 });
+      if (url.endsWith('/form')) {
+        if (init?.method === 'PUT') {
+          const body = JSON.parse(String(init.body));
+          expect(body.revision).toBe(forms[id].revision);
+          forms[id] = { ...forms[id], values: body.values, revision: String(++saves).repeat(32) };
+        }
+        return jsonResponse({ form: forms[id] });
+      }
+      return jsonResponse({
+        session: {
+          sessionId: id,
+          capabilityMode: 'dynamic',
+          formReference: { formId: forms[id].formId, revision: forms[id].revision },
+        },
+        busy: false,
+        messages: [{ id: `m-${id}`, role: 'assistant', content: `当前是 ${id}`, createdAt: '' }],
+      });
+    });
+    const scope = new CapabilityStore(
+      { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'work-items' },
+      fetcher,
+    );
+    render(
+      <AgentRuntimeContext.Provider
+        value={{ fetcher, applicationId: 'app', capabilityStore: scope }}
+      >
+        <AgentBubble
+          agentProfileId="default"
+          displayMode="inline"
+          allowUpload={false}
+          width={900}
+        />
+      </AgentRuntimeContext.Provider>,
+    );
+    const composer = () => screen.getByPlaceholderText('输入问题，Shift + Enter 换行');
+    await screen.findByText('事项 a 参数');
+    fireEvent.change(screen.getByLabelText('purpose', { exact: true }), {
+      target: { value: 'A 保留' },
+    });
+    fireEvent.change(composer(), { target: { value: 'A 未发送' } });
+    fireEvent.click(screen.getByText('事项 B', { exact: true }));
+    await screen.findByText('事项 b 参数');
+    expect(forms.a.values).toEqual({ purpose: 'A 保留' });
+    expect(composer()).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('purpose', { exact: true }), {
+      target: { value: 'B 保留' },
+    });
+    fireEvent.change(composer(), { target: { value: 'B 未发送' } });
+    fireEvent.click(screen.getByText('事项 A', { exact: true }));
+    await screen.findByText('事项 a 参数');
+    expect(forms.b.values).toEqual({ purpose: 'B 保留' });
+    expect(composer()).toHaveValue('A 未发送');
+    expect(await screen.findByText('A 保留')).toBeInTheDocument();
+    expect(screen.getByText('待补充参数')).toBeInTheDocument();
+    expect(screen.getByText('参数已齐 · 待提交')).toBeInTheDocument();
+    denyB = true;
+    fireEvent.click(screen.getByText('事项 B', { exact: true }));
+    await screen.findByText('会话恢复失败：unavailable');
+    expect(screen.getByText('事项 a 参数')).toBeInTheDocument();
+    expect(composer()).toHaveValue('A 未发送');
+    denyList = true;
+    fireEvent.click(screen.getByRole('button', { name: '刷新事项' }));
+    expect(await screen.findByText('刷新失败，当前列表可能已过时，请重试。')).toBeInTheDocument();
+    expect(screen.getByText('事项 A', { exact: true })).toBeInTheDocument();
+    expect(screen.getByText('事项 a 参数')).toBeInTheDocument();
+    denyList = false;
+    fireEvent.click(screen.getByRole('button', { name: '刷新事项' }));
+    await waitFor(() => expect(screen.queryByText('刷新失败，当前列表可能已过时，请重试。')).not.toBeInTheDocument());
+    expect(composer()).toHaveValue('A 未发送');
+    expect(
+      fetcher.mock.calls.some(
+        ([url]) => String(url).includes('/submit') || String(url).includes('/messages/stream'),
+      ),
+    ).toBe(false);
+  });
+
   it('localizes a restored interruption marker without translating user text or losing partial output', async () => {
     const marker = '[Response interrupted; no business completion is implied.]';
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async (url) => {

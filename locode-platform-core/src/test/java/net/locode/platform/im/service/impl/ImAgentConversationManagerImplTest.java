@@ -46,6 +46,32 @@ class ImAgentConversationManagerImplTest {
             "messages", JSONArray.of(JSONObject.of("id", "m", "role", "user", "content", content)));
     }
 
+    @Test void workSummaryIsBoundedAndListsWithoutReadingMessageParts() {
+        try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject snapshot = state("private message");
+            JSONObject session = snapshot.getJSONObject("session");
+            session.put("policyDigest", "p");
+            session.put("formDraft", JSONObject.of("formId", "a".repeat(32), "revision", "b".repeat(32),
+                "optApiId", "api", "definitionDigest", "c".repeat(64), "createdAt", "2026-09-22T00:00:00Z",
+                "expiresAt", "2026-09-23T00:00:00Z", "parameterStatus", "ready", "values", JSONObject.of("privateField", "secret"),
+                "execution", JSONObject.of("status", "received", "asyncRun", true, "result", JSONObject.of("code", 0, "data", "secret receipt"))));
+            manager.save("session", "app", null, snapshot, "A");
+            JSONObject row = records.get("session:A");
+            JSONObject work = JSON.parseObject(row.getString("content")).getJSONObject("work");
+            Assertions.assertEquals("ready", work.getJSONObject("form").getString("parameterStatus"));
+            Assertions.assertEquals(0, work.getJSONObject("form").getIntValue("resultCode"));
+            Assertions.assertTrue(work.getJSONObject("form").getBooleanValue("asyncRun"));
+            Assertions.assertFalse(work.toJSONString().contains("secret"));
+            Assertions.assertFalse(work.toJSONString().contains("privateField"));
+            Mockito.when(dao.list(Mockito.anyString(), Mockito.eq("A"))).thenReturn(JSONArray.of(row));
+            Mockito.clearInvocations(dao);
+            Assertions.assertEquals(work, manager.list("app", "A").getJSONObject(0).getJSONObject("work"));
+            Mockito.verify(dao, Mockito.never()).parts(Mockito.anyString(), Mockito.anyString());
+            session.getJSONObject("formDraft").put("parameterStatus", "completed");
+            Assertions.assertThrows(ObjectException.class, () -> manager.save("session", "app", null, snapshot, "A"));
+        }
+    }
+
     @Test void boundedAnalysisSurvivesAndRejectsExecutableChartConfiguration() {
         try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject snapshot = state("analysis");

@@ -18,6 +18,7 @@ export interface RuntimeFormDraft {
   expiresAt: string;
   values: AgentFormObject;
   selections?: RuntimeParameterSelection[];
+  parameterStatus?: 'needs_input' | 'ready';
   execution?: {
     status: 'submitting' | 'received' | 'unknown';
     result?: unknown;
@@ -80,7 +81,15 @@ export function prepareFormDraft(
     createdAt: now,
     expiresAt: new Date(Date.parse(now) + 24 * 60 * 60 * 1000).toISOString(),
     values: structuredClone(values) as AgentFormObject,
+    parameterStatus: formParameterStatus(tool, values),
   };
+}
+
+/** A display hint only; submission always validates the current published contract again. */
+export function formParameterStatus(tool: AuthorizedRuntimeTool, values: unknown): 'needs_input' | 'ready' {
+  const compiled = compileAgentForm(tool.inputSchema);
+  return compiled.supported && !validateAgentFormValues(compiled.form, values, 'submit').length
+    ? 'ready' : 'needs_input';
 }
 
 export function checkFormValues(tool: AuthorizedRuntimeTool, values: unknown): void {

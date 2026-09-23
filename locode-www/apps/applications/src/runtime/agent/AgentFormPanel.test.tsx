@@ -7,6 +7,51 @@ import { CapabilityStore } from './capability-store';
 import { createAgentRuntimeClient } from './agent-runtime-client';
 
 afterEach(cleanup);
+it('retries a failed restore without dispatching, cancelling or losing the persisted receipt', async () => {
+  let unavailable = true;
+  const transport = vi.fn<typeof fetch>(async () =>
+    unavailable
+      ? Response.json({ error: 'Scope verification unavailable.' }, { status: 503 })
+      : Response.json({
+          form: {
+            ...initial,
+            execution: { status: 'received', result: { code: 0, message: '已保存的回执' } },
+          },
+        }),
+  );
+  const client = createAgentRuntimeClient({ fetcher: transport });
+  const scope = new CapabilityStore(
+    { userCode: 'A', topUnit: 'tenant', applicationId: 'app', loginEpoch: 'retry-restore' },
+    transport,
+  );
+  const onCancelled = vi.fn();
+  render(
+    <AgentFormPanel
+      client={client}
+      scope={scope}
+      sessionId="s"
+      busy={false}
+      fallbackRevision="saved"
+      panelRef={createRef()}
+      onCancelled={onCancelled}
+    />,
+  );
+  fireEvent.click(await screen.findByRole('button', { name: '重新读取' }));
+  await waitFor(() => expect(transport).toHaveBeenCalledTimes(2));
+  expect(await screen.findByRole('button', { name: '重新读取' })).toBeEnabled();
+  unavailable = false;
+  fireEvent.click(screen.getByRole('button', { name: '重新读取' }));
+  await screen.findByText('已保存的回执');
+  expect(screen.queryByRole('button', { name: '重新读取' })).not.toBeInTheDocument();
+  expect(screen.queryByText(/暂时无法读取参数或回执/)).not.toBeInTheDocument();
+  expect(
+    transport.mock.calls.every(
+      ([url, init]) =>
+        String(url).endsWith('/sessions/s/form') && (!init?.method || init.method === 'GET'),
+    ),
+  ).toBe(true);
+  expect(onCancelled).not.toHaveBeenCalled();
+});
 const initial = {
   formId: 'a'.repeat(32),
   revision: 'b'.repeat(32),
@@ -92,7 +137,7 @@ it('does not display cached values when a remount is no longer authorized', asyn
   f.deny();
   mounted.unmount();
   render(view());
-  await screen.findByText(/此表单暂不可恢复/);
+  await screen.findByText(/暂时无法读取参数或回执/);
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
 });
 

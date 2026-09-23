@@ -529,3 +529,30 @@ test('a partial batch receipt is replayed without redispatch; a new explicit sub
   await restarted.request(path+'/submit',request('POST',{revision:next.revision}));
   assert.deepEqual(calls,[['P1','P2'],['P2']]);
 });
+
+
+test('independent conversations preserve their drafts and only the explicitly submitted item executes across restart', async () => {
+  const f = fixture();
+  const calls: unknown[] = [];
+  f.options.executeForm = async (input) => { calls.push(input); return { code: 0, data: { receipt: 'B' } }; };
+  let router = createRuntimeAgentRouter(f.options);
+  const a = await (await router.request('/sessions', request('POST', { applicationId: 'app' }))).json();
+  const b = await (await router.request('/sessions', request('POST', { applicationId: 'app' }))).json();
+  const pathA = `/sessions/${a.sessionId}/form`, pathB = `/sessions/${b.sessionId}/form`;
+  const draftA = await (await router.request(pathA, request('POST', { reference: ref, values: {} }))).json();
+  const draftB = await (await router.request(pathB, request('POST', { reference: ref, values: { purpose: 'B only' } }))).json();
+  assert.equal(draftA.form.parameterStatus, 'needs_input');
+  assert.equal(draftB.form.parameterStatus, 'ready');
+  const body = { revision: draftB.form.revision };
+  assert.equal((await router.request(pathB + '/submit', request('POST', body))).status, 200);
+  router = createRuntimeAgentRouter(f.options);
+  assert.equal((await router.request(pathB + '/submit', request('POST', body))).status, 200);
+  assert.equal(calls.length, 1);
+  assert.deepEqual((await (await router.request(pathA)).json()).form, draftA.form);
+  const saved = await (await router.request(pathA, request('PUT', { revision: draftA.form.revision, values: { purpose: 'A next' } }))).json();
+  assert.equal(saved.form.parameterStatus, 'ready');
+  assert.equal(saved.form.formId, draftA.form.formId);
+  assert.equal(calls.length, 1);
+  assert.equal((await router.request(pathA, request('GET', undefined, 'B'))).status, 404);
+  assert.equal((await router.request(pathA + '?applicationId=other')).status, 404);
+});

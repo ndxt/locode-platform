@@ -62,7 +62,7 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
             JSONObject row = (JSONObject) item;
             JSONObject meta = JSON.parseObject(row.getString("content"));
             result.add(JSONObject.of("sessionId", row.getString("msgId"), "revision", meta.getString("revision"),
-                "title", meta.getString("title"), "profileId", meta.getString("profileId"), "updatedAt", row.get("sendTime")));
+                "title", meta.getString("title"), "profileId", meta.getString("profileId"), "updatedAt", row.get("sendTime"), "work", meta.getJSONObject("work")));
         }
         return result;
     }
@@ -99,7 +99,7 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
                 "knowledgeBaseId", "knowledgeFileIds", "turnLeaseUntil", "formDraft").containsAll(session.keySet())) throw error(400, "im.agent.invalid");
         if (session.containsKey("formDraft")) {
             if (!(session.get("formDraft") instanceof JSONObject form)
-                || !Set.of("formId", "revision", "optApiId", "definitionDigest", "createdAt", "expiresAt", "values", "execution", "selections").containsAll(form.keySet())
+                || !Set.of("formId", "revision", "optApiId", "definitionDigest", "createdAt", "expiresAt", "values", "execution", "selections", "parameterStatus").containsAll(form.keySet())
                 || !(form.get("values") instanceof JSONObject)
                 || !String.valueOf(form.get("formId")).matches("[a-f0-9]{32}")
                 || !String.valueOf(form.get("revision")).matches("[a-f0-9]{32}")
@@ -107,6 +107,8 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
                 || !String.valueOf(form.get("definitionDigest")).matches("[a-f0-9]{64}")
                 || !(form.get("createdAt") instanceof String)
                 || !(form.get("expiresAt") instanceof String)) throw error(400, "im.agent.invalid");
+            if (form.containsKey("parameterStatus") && !Set.of("needs_input", "ready").contains(form.getString("parameterStatus")))
+                throw error(400, "im.agent.invalid");
             if (form.getJSONObject("values").toJSONString().length() > 32000) throw error(413, "im.agent.limit");
             if (form.containsKey("execution")) {
                 if (!(form.get("execution") instanceof JSONObject execution)
@@ -162,7 +164,7 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
         String title = session.getString("title");
         JSONObject meta = JSONObject.of("revision", next, "applicationId", applicationId, "topUnit", app.getTopUnit(),
             "profileId", session.getString("profileId"), "title", title == null ? "" : title.substring(0,
-                title.offsetByCodePoints(0, Math.min(title.codePointCount(0, title.length()), 100))), "parts", chunks.size());
+                title.offsetByCodePoints(0, Math.min(title.codePointCount(0, title.length()), 100))), "parts", chunks.size(), "work", workSummary(session));
         if (meta.toJSONString().length() > 900) throw error(400, "im.agent.invalid");
         if (old == null) conversationDao.insert(id, scopeKey(applicationId, app.getTopUnit(), owner), owner, "agent-session", meta.toJSONString(), null);
         else if (conversationDao.replaceMetadata(id, owner, old.getString("content"), meta.toJSONString()) != 1)
@@ -170,6 +172,27 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
         conversationDao.clearParts(id, owner);
         for (int index = 0; index < chunks.size(); index++) conversationDao.insertPart(id, owner, next, index, chunks.get(index));
         return JSONObject.of("revision", next);
+    }
+
+    /** Bounded projection in the existing metadata row; no parameters, messages or receipt data. */
+    private JSONObject workSummary(JSONObject session) {
+        JSONObject work = new JSONObject();
+        if (session.getString("policyDigest") != null) work.put("policyDigest", session.getString("policyDigest"));
+        if (session.getString("turnLeaseUntil") != null) work.put("turnLeaseUntil", session.getString("turnLeaseUntil"));
+        JSONObject form = session.getJSONObject("formDraft");
+        if (form != null) {
+            JSONObject summary = JSONObject.of("expiresAt", form.getString("expiresAt"));
+            if (form.getString("parameterStatus") != null) summary.put("parameterStatus", form.getString("parameterStatus"));
+            JSONObject execution = form.getJSONObject("execution");
+            if (execution != null) {
+                summary.put("executionStatus", execution.getString("status"));
+                summary.put("asyncRun", execution.getBooleanValue("asyncRun"));
+                if (execution.get("result") instanceof JSONObject result && result.get("code") instanceof Number code)
+                    summary.put("resultCode", code);
+            }
+            work.put("form", summary);
+        }
+        return work;
     }
 
     static List<String> split(String text) {

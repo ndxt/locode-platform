@@ -16,9 +16,38 @@
     "unavailable": "Source access cannot currently be verified. Analysis data is hidden; retry later."
   },
   "businessAssistant": {
+    "form": {
+      "restoreFailed": "Parameters or the receipt could not be loaded. Retry, or check permissions and the API version if this persists. Reloading does not submit the operation.",
+      "retryRestore": "Reload parameters or receipt"
+    },
     "responseInterrupted": "The reply was interrupted. Check the receipt or business record to confirm the outcome.",
     "working": "Processing your request…",
-    "responding": "Preparing the reply…"
+    "responding": "Preparing the reply…",
+    "work": {
+      "history": "History · open to inspect",
+      "conversation": "Conversation",
+      "needs_input": "Needs parameters",
+      "ready": "Ready for submission",
+      "draft": "Draft in progress",
+      "responding": "Responding",
+      "submitting": "Calling API",
+      "unknown": "Outcome unconfirmed",
+      "rejected": "API returned an error",
+      "accepted": "Accepted asynchronously · check progress",
+      "receipt": "Receipt received · check business records",
+      "expired": "Draft expired · prepare again",
+      "interrupted": "Reply interrupted · resume",
+      "configuration_changed": "Configuration changed · new conversation required"
+    },
+    "workbench": {
+      "title": "Work items",
+      "filter": "Filter work items",
+      "all": "All conversations",
+      "pending": "Needs attention",
+      "receipts": "Call receipts",
+      "refresh": "Refresh items",
+      "refreshFailed": "Refresh failed. This list may be outdated; please retry."
+    }
   },
   "header": {
     "newSession": "New session",

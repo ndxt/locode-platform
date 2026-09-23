@@ -61,6 +61,8 @@ export interface CreateAgentRuntimeSessionInput {
 }
 
 export interface AgentRuntimeSession {
+  workStatus?: string;
+  updatedAt?: string;
   formReference?: { formId: string; revision: string };
   capabilityMode?: 'dynamic';
   sessionId: string;

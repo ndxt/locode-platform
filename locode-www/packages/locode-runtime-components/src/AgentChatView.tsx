@@ -1,6 +1,13 @@
 import { MessageTimestamp } from './MessageTimestamp';
 import './agent-chat.css';
-import { useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type HTMLAttributes,
+} from 'react';
 import { Avatar, Button, Drawer, Popconfirm, Tooltip, theme } from 'antd';
 import {
   CloseOutlined,
@@ -94,7 +101,8 @@ export function acceptsAgentFile(file: File, accept: string): boolean {
 }
 
 interface AgentChatViewProps extends AgentChatOptions {
-  conversationItems?: Array<{ key: string; label: string }>;
+  conversationItems?: Array<{ key: string; label: string; description?: string }>;
+  conversationToolbar?: ReactNode;
   activeConversationId?: string | undefined;
   onConversationSelect?: ((id: string) => void) | undefined;
   onNewConversation?: (() => void) | undefined;
@@ -150,6 +158,7 @@ export function AgentChatView({
   onRemoveAttachment,
   preview = false,
   conversationItems,
+  conversationToolbar,
   activeConversationId,
   onConversationSelect,
   onNewConversation,
@@ -230,6 +239,7 @@ export function AgentChatView({
 
   const conversations = (
     <>
+      {conversationToolbar}
       {onNewConversation && (
         <Button block disabled={disabled || requesting} onClick={onNewConversation}>
           新会话
@@ -237,7 +247,19 @@ export function AgentChatView({
       )}
       <Conversations
         activeKey={activeConversationId ?? 'current'}
-        items={conversationItems ?? [{ key: 'current', label: title }]}
+        items={
+          conversationItems?.map(({ description, ...item }) => ({
+            ...item,
+            label: description ? (
+              <span>
+                <span style={{ display: 'block' }}>{item.label}</span>
+                <small style={{ display: 'block', opacity: 0.65 }}>{description}</small>
+              </span>
+            ) : (
+              item.label
+            ),
+          })) ?? [{ key: 'current', label: title }]
+        }
         onActiveChange={(key) => {
           if (!disabled && !requesting) onConversationSelect?.(key);
         }}

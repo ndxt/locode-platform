@@ -1,3 +1,4 @@
+import { workItemStatus } from './runtimeWorkItems.js';
 import { checkSelectionValues, revalidateSelections, type RuntimeParameterSelection, type RuntimeSelectionSource } from './runtimeSelections.js';
 import {
   parseNavigationReferences,
@@ -11,6 +12,7 @@ import type { RuntimeConversationState } from './runtimeConversation.js';
 import { compileAgentForm, validateAgentFormValues, type AgentAnalysisView } from '@shenbi/schema';
 import {
   checkFormValues,
+  formParameterStatus,
   mergeFormValues,
   isFormComplete,
   isFormRejected,
@@ -776,7 +778,10 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
         .conversationStore(context.req.raw.headers)
         .list(applicationId || '');
       return context.json({
-        sessions: persisted.filter((item) => !profileId || item.profileId === profileId),
+        sessions: persisted.filter((item) => !profileId || item.profileId === profileId).map((item) => ({
+          ...item,
+          workStatus: workItemStatus((item as { work?: unknown }).work, requireRuntimePolicy(readRuntimeScope(context).policy).digest, now()),
+        })),
       });
     }
     const sessions = Array.from(store.sessions.values())
@@ -963,6 +968,7 @@ export function createRuntimeAgentRouter(options: RuntimeAgentRouterOptions) {
             ...previous,
             revision: randomUUID().replaceAll('-', ''),
             values: structuredClone(body.values) as RuntimeFormDraft['values'],
+            parameterStatus: formParameterStatus(tool, body.values),
           };
           delete next.execution;
         }

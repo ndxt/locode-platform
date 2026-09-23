@@ -1,6 +1,7 @@
 import { AgentReceiptData } from './AgentReceiptData';
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Alert, Button, Space } from 'antd';
+import { useTranslation } from '@shenbi/i18n';
 import { compileAgentForm, validateAgentFormValues, type AgentFormObject } from '@shenbi/schema';
 import type { AgentRuntimeClient, AgentRuntimeForm } from './agent-runtime-client';
 import type { CapabilityStore } from './capability-store';
@@ -23,6 +24,7 @@ export function AgentFormPanel({
   fallbackRevision,
   busy,
   onCancelled,
+  onChanged,
   panelRef,
 }: {
   client: AgentRuntimeClient;
@@ -31,13 +33,16 @@ export function AgentFormPanel({
   fallbackRevision?: string;
   busy: boolean;
   onCancelled(): void;
+  onChanged?(): void;
   panelRef: Ref<AgentFormPanelHandle>;
 }) {
+  const { t } = useTranslation('agentChat');
   const [form, setForm] = useState<AgentRuntimeForm>();
   const [values, setValues] = useState<AgentFormObject>({});
   const [error, setError] = useState('');
   const [collapsed, setCollapsed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [acting, setActing] = useState(false);
   const actionPending = useRef(false);
   const latest = useRef<{ form?: AgentRuntimeForm; values: AgentFormObject; dirty: boolean }>({
@@ -77,6 +82,7 @@ export function AgentFormPanel({
         if (alive.current) {
           setForm(result.form);
           setError('');
+          onChanged?.();
         }
         return true;
       } catch {
@@ -101,6 +107,8 @@ export function AgentFormPanel({
   }));
   useEffect(() => {
     alive.current = true;
+    setLoaded(false);
+    setError('');
     let cancelled = false;
     void client
       .getForm(sessionId)
@@ -123,7 +131,7 @@ export function AgentFormPanel({
       })
       .catch(() => {
         if (!cancelled) {
-          setError('此表单暂不可恢复，请检查权限或接口版本；可以取消草稿后重新办理。');
+          setError(t('businessAssistant.form.restoreFailed'));
           setLoaded(true);
         }
       });
@@ -140,7 +148,7 @@ export function AgentFormPanel({
       window.removeEventListener('beforeunload', beforeUnload);
       void flush();
     };
-  }, [client, sessionId, scope]);
+  }, [client, sessionId, scope, loadAttempt]);
   useEffect(() => {
     if (!loaded || busy || !latest.current.dirty) return;
     const timer = setTimeout(() => void flush(), 500);
@@ -175,6 +183,7 @@ export function AgentFormPanel({
           ? await client.getForm(sessionId)
           : await client.submitForm(sessionId, latest.current.form!.revision);
       if (response.form) {
+        if (alive.current) onChanged?.();
         latest.current = { form: response.form, values: response.form.values, dirty: false };
         if (alive.current) {
           setForm(response.form);
@@ -300,6 +309,17 @@ export function AgentFormPanel({
       {!form && loaded && fallbackRevision && (
         <Button disabled={busy} onClick={() => void cancel()}>
           取消当前操作
+        </Button>
+      )}
+      {!form && loaded && (
+        <Button
+          disabled={busy}
+          onClick={() => {
+            setLoaded(false);
+            setLoadAttempt((attempt) => attempt + 1);
+          }}
+        >
+          {t('businessAssistant.form.retryRestore')}
         </Button>
       )}
     </Space>

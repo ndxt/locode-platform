@@ -279,3 +279,21 @@ test('long turns stream progress, hold their claim past three minutes and stop a
   // A completed/cancelled response must not retain a heartbeat against its closed stream.
   t.mock.timers.tick(60_000);
 });
+
+
+test('work list projects metadata without loading messages, and does not report an async receipt as completion', async () => {
+  const { options } = fixture();
+  const previous = options.conversationStore!;
+  let loads = 0;
+  options.conversationStore = (headers) => ({
+    ...previous(headers),
+    list: async () => [{ sessionId: 's', title: 'One item', profileId: 'default', revision: 'r',
+      work: { form: { executionStatus: 'received', resultCode: 0, asyncRun: true } } }],
+    load: async () => { loads++; throw Error('History must not be loaded for the list'); },
+  });
+  const response = await createRuntimeAgentRouter(options).request('/sessions?applicationId=app&profileId=default');
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.sessions[0].workStatus, 'accepted');
+  assert.equal(loads, 0);
+});
