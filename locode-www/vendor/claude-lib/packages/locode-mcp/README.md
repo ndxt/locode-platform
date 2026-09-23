@@ -5,6 +5,11 @@ external agents. The agent chooses and assembles artifacts using the `locode`, `
 `locode-api`, and `locode-flow` skills, then uses these tools for context, validation, staging, and
 confirmed atomic workspace draft commits. Publishing is a separate explicit operation.
 
+The `./browser` entry is also loaded by the embedded IDE agent. Its local runtime dependency
+graph must not import Node builtins, including in shared React source validators. Virtual module
+paths are resolved without filesystem APIs. `test/browserEntry.test.ts` checks this boundary;
+the ordinary Node test runtime alone cannot detect Vite browser externalization failures.
+
 API read/edit/save carries the complete `extProps` through `gatewayDraft.ts`, including MCP
 input/output schemas and effect. Descriptor arrays are not overwritten by debug defaults;
 Swagger refresh remains documentation-only. Page input contracts reuse `params/paramsSchema`,

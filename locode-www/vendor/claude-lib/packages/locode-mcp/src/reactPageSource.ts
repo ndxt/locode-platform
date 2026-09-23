@@ -1,4 +1,3 @@
-import { posix } from 'node:path';
 import * as ts from 'typescript';
 import { firstString, isRecord, parseOptionalJsonObject } from './utils.js';
 
@@ -139,6 +138,23 @@ export function extractReactPageModulesFromDraft(draft: Record<string, unknown>)
   return isRecord(config?.modules) ? config.modules as Record<string, string> : {};
 }
 
+// These are virtual POSIX paths; this validator also runs in the browser.
+function resolveLocalModulePath(fileName: string, specifier: string): string {
+  const directory = fileName.slice(0, fileName.lastIndexOf('/') + 1);
+  const segments: string[] = [];
+  for (const segment of (directory + specifier).split('/')) {
+    if (!segment || segment === '.') continue;
+    if (segment === '..' && segments.length > 0 && segments.at(-1) !== '..') {
+      segments.pop();
+    } else {
+      // Preserve escapes above the bundle root so they cannot match a local file.
+      segments.push(segment);
+    }
+  }
+  const resolved = segments.join('/') || '.';
+  return specifier.endsWith('/') ? resolved + '/' : resolved;
+}
+
 export function validateReactPageProject(source: string, modules: Record<string, string> = {}): string[] {
   const issues = validateReactPageSource(source);
   const files = new Map<string, string>([['react-page.page.tsx', source]]);
@@ -156,7 +172,7 @@ export function validateReactPageProject(source: string, modules: Record<string,
       if ((!ts.isImportDeclaration(node) && !ts.isExportDeclaration(node)) || !node.moduleSpecifier || !ts.isStringLiteral(node.moduleSpecifier)) continue;
       const specifier = node.moduleSpecifier.text;
       if (!specifier.startsWith('.')) continue;
-      const resolved = posix.normalize(posix.join(posix.dirname(path), specifier));
+      const resolved = resolveLocalModulePath(path, specifier);
       if (![resolved, ...['.ts','.tsx','.js','.jsx','/index.ts','/index.tsx'].map(s => resolved+s)].some(p => files.has(p))) issues.push(path + ': Missing local React Page module ' + specifier);
     }
   }
