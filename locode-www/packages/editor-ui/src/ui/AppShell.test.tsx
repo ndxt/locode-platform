@@ -7438,6 +7438,14 @@ describe('AppShell', () => {
         window,
         createTestPointerEvent('pointermove', {
           pointerId: 22,
+          clientX: 40,
+          clientY: 40,
+        }),
+      );
+      fireEvent(
+        window,
+        createTestPointerEvent('pointermove', {
+          pointerId: 22,
           clientX: 500,
           clientY: 500,
         }),
@@ -7458,6 +7466,98 @@ describe('AppShell', () => {
       );
 
       expect(onCanvasInsertComponent).toHaveBeenCalledWith('Button', { placement: 'root' });
+      expect(document.querySelector('.canvas-drag-preview')).toBeNull();
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+    }
+  });
+
+  it.each([
+    { label: '空根容器', nested: false, targetNodeSchemaId: 'root-container' },
+    { label: '根容器内的子容器', nested: true, targetNodeSchemaId: 'nested-container' },
+  ])('选中根容器后可连续 pointer 拖入新组件到$label', async ({ nested, targetNodeSchemaId }) => {
+    const onCanvasInsertComponent = vi.fn();
+    const onCanvasMoveSelectedNode = vi.fn();
+    const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      const nodeId = this.getAttribute('data-shenbi-node-id');
+      const inset = nodeId === 'nested-container' ? 200 : nodeId === 'root-container' ? 100 : 0;
+      return {
+        top: inset,
+        left: inset,
+        right: 1200 - inset,
+        bottom: 1000 - inset,
+        width: 1200 - inset * 2,
+        height: 1000 - inset * 2,
+        x: inset,
+        y: inset,
+        toJSON: () => undefined,
+      };
+    };
+
+    try {
+      render(
+        <AppShell
+          tabs={[createPageTab()]}
+          activeTabId="page-1"
+          selectedNodeSchemaId="root-container"
+          selectedNodeTreeId="body.0"
+          sidebarProps={{
+            contracts: [createComponentContract()],
+            onInsertComponent: vi.fn(),
+          }}
+          canCanvasDropInsideNode={() => true}
+          onCanvasInsertComponent={onCanvasInsertComponent}
+          onCanvasMoveSelectedNode={onCanvasMoveSelectedNode}
+        >
+          <div data-shenbi-node-id="root-container" data-shenbi-component-type="Container">
+            {nested ? (
+              <div data-shenbi-node-id="nested-container" data-shenbi-component-type="Container" />
+            ) : null}
+          </div>
+        </AppShell>,
+      );
+
+      const componentLabel = await screen.findByText('Button');
+      fireEvent(
+        componentLabel,
+        createTestPointerEvent('pointerdown', {
+          pointerId: 23,
+          clientX: 10,
+          clientY: 10,
+          target: componentLabel,
+        }),
+      );
+      // The first move starts the sidebar session; later moves exercise active dragging.
+      for (const coordinate of [40, 400, 500]) {
+        fireEvent(
+          window,
+          createTestPointerEvent('pointermove', {
+            pointerId: 23,
+            clientX: coordinate,
+            clientY: coordinate,
+          }),
+        );
+      }
+
+      await waitFor(() => {
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('放入 Container');
+        expect(document.querySelector('.canvas-drop-indicator')).not.toBeNull();
+      });
+      fireEvent(
+        window,
+        createTestPointerEvent('pointerup', {
+          pointerId: 23,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      expect(onCanvasInsertComponent).toHaveBeenCalledExactlyOnceWith('Button', {
+        placement: 'inside',
+        targetNodeSchemaId,
+      });
+      expect(onCanvasMoveSelectedNode).not.toHaveBeenCalled();
       expect(document.querySelector('.canvas-drag-preview')).toBeNull();
     } finally {
       Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
