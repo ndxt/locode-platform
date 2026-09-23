@@ -207,6 +207,31 @@ function createMemoryVFS(
   };
 }
 
+function createVersionedMemoryVFS(initial: FileContent): VirtualFileSystemAdapter {
+  const vfs = createMemoryVFS(initial);
+  const write = vfs.writeFile.bind(vfs);
+  let revision = 1;
+  vfs.writeFile = async (...args) => {
+    revision += 1;
+    await write(...args);
+  };
+  vfs.readFileVersioned = async (projectId, fileId) => {
+    const localRevision = revision;
+    const content = await vfs.readFile(projectId, fileId);
+    const node = await vfs.getNode(projectId, fileId);
+    if (!node) throw new Error(`File not found: ${fileId}`);
+    return { node, content, localRevision };
+  };
+  vfs.writeFileAtomic = async (projectId, fileId, content, options) => {
+    if (options?.expectedLocalRevision !== revision) {
+      throw Object.assign(new Error('revision changed'), { code: 'AGENT_WRITE_CONFLICT' });
+    }
+    await vfs.writeFile(projectId, fileId, content);
+    return vfs.readFileVersioned!(projectId, fileId);
+  };
+  return vfs;
+}
+
 describe('createEditor', () => {
   function deferred<T>() {
     let resolve!: (value: T) => void;
@@ -529,6 +554,87 @@ describe('createEditor', () => {
     });
     expect(await vfs.readFile('project-1', 'demo')).toMatchObject({ name: 'saved-version' });
   });
+  it.each([createSchema, createGatewaySchema])(
+    'rejects a stale session save even when the other-tab broadcast was missed (%#)',
+    async (schema) => {
+      const vfs = createVersionedMemoryVFS(schema('base'));
+      const tabs = new TabManager();
+      const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+      await editor.commands.execute('tab.open', { fileId: 'demo' });
+      await editor.commands.execute('tab.syncState', {
+        fileId: 'demo',
+        schema: schema('unsaved-local'),
+        isDirty: true,
+      });
+      await vfs.writeFile('p', 'demo', schema('recovered-in-other-tab'));
+      const conflict = vi.fn();
+      editor.eventBus.on('file:externalConflict', conflict);
+      const atomic = vi.spyOn(vfs, 'writeFileAtomic');
+      const history = editor.history.getSize();
+
+      await expect(
+        editor.commands.execute('tab.saveFile', { fileId: 'demo' }),
+      ).rejects.toMatchObject({ code: 'WORKSPACE_SESSION_STALE', fileId: 'demo' });
+
+      expect(atomic).not.toHaveBeenCalled();
+      expect(await vfs.readFile('p', 'demo')).toEqual(schema('recovered-in-other-tab'));
+      expect(editor.sessions.getSession('demo')?.workingContent).toEqual(schema('unsaved-local'));
+      expect(tabs.getTab('demo')?.isDirty).toBe(true);
+      expect(editor.history.getSize()).toBe(history);
+      expect(conflict).toHaveBeenCalledWith(expect.objectContaining({ fileId: 'demo' }));
+    },
+  );
+
+  it('uses local CAS to reject a competing write after reading the session baseline', async () => {
+    const vfs = createVersionedMemoryVFS(createSchema('base'));
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('schema.replace', { schema: createSchema('my-edit') });
+    const write = vfs.writeFileAtomic!.bind(vfs);
+    vi.spyOn(vfs, 'writeFileAtomic').mockImplementation(async (...args) => {
+      await vfs.writeFile('p', 'demo', createSchema('other-tab-wins'));
+      return write(...args);
+    });
+    await expect(editor.commands.execute('tab.save')).rejects.toMatchObject({
+      code: 'WORKSPACE_SESSION_STALE',
+    });
+    expect(await vfs.readFile('p', 'demo')).toMatchObject({ name: 'other-tab-wins' });
+    expect(editor.state.getSchema()).toMatchObject({ name: 'my-edit' });
+    expect(editor.state.getIsDirty()).toBe(true);
+  });
+
+  it('does not flag its own save broadcast and serializes subsequent saves without losing newer edits', async () => {
+    const vfs = createVersionedMemoryVFS(createSchema('base'));
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('schema.replace', { schema: createSchema('first') });
+    const conflict = vi.fn();
+    editor.eventBus.on('file:externalConflict', conflict);
+    const write = vfs.writeFileAtomic!.bind(vfs);
+    const entered = deferred<void>();
+    const finish = deferred<void>();
+    vi.spyOn(vfs, 'writeFileAtomic').mockImplementationOnce(async (...args) => {
+      const result = await write(...args);
+      entered.resolve();
+      await finish.promise;
+      await expect(
+        editor.commands.execute('tab.reloadFromVfs', { fileId: 'demo', source: 'external' }),
+      ).resolves.toEqual({ reloaded: false, reason: 'dirty' });
+      return result;
+    });
+    const first = editor.commands.execute('tab.save');
+    await entered.promise;
+    await editor.commands.execute('schema.replace', { schema: createSchema('second') });
+    const second = editor.commands.execute('tab.save');
+    finish.resolve();
+    await Promise.all([first, second]);
+    expect(conflict).not.toHaveBeenCalled();
+    expect(await vfs.readFile('p', 'demo')).toMatchObject({ name: 'second' });
+    expect(editor.state.getIsDirty()).toBe(false);
+  });
+
   it('registers builtin commands', () => {
     const editor = createEditor();
     expect(editor.commands.has('schema.replace')).toBe(true);
@@ -2260,6 +2366,174 @@ describe('createEditor', () => {
     expect(editor.state.getIsDirty()).toBe(false);
     expect(tabManager.getTab('demo')).toMatchObject({ isDirty: false });
     expect(saved).toHaveBeenCalledWith({ fileId: 'demo', source: 'agent' });
+  });
+
+  it('keeps edits and undo history created while an external reload awaits content', async () => {
+    const vfs = createMemoryVFS(createSchema('base'));
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    const read = deferred<FileContent>();
+    const reading = vi.spyOn(vfs, 'readFile').mockReturnValueOnce(read.promise);
+    const reload = editor.commands.execute('tab.reloadFromVfs', {
+      fileId: 'demo',
+      source: 'external',
+    });
+    await vi.waitFor(() => expect(reading).toHaveBeenCalled());
+    await editor.commands.execute('schema.replace', {
+      schema: createSchema('typed-while-reading'),
+    });
+    const historySize = editor.history.getSize();
+    const conflict = vi.fn();
+    editor.eventBus.on('file:externalConflict', conflict);
+    read.resolve(createSchema('other-tab'));
+    await expect(reload).resolves.toEqual({ reloaded: false, reason: 'external-conflict' });
+    expect(editor.state.getSchema()).toMatchObject({ name: 'typed-while-reading' });
+    expect(editor.state.getIsDirty()).toBe(true);
+    expect(editor.history.getSize()).toBe(historySize);
+    expect(conflict).toHaveBeenCalledWith(expect.objectContaining({ fileId: 'demo' }));
+  });
+
+  it('dirty external refresh preserves local edits and exposes recovery, including deleted files', async () => {
+    const vfs = createVersionedMemoryVFS(createGatewaySchema('base'));
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('tab.syncState', {
+      fileId: 'demo',
+      schema: createGatewaySchema('local'),
+      isDirty: true,
+    });
+    const conflict = vi.fn();
+    editor.eventBus.on('file:externalConflict', conflict);
+    // A metadata-only notification with the same draft does not cause a false conflict.
+    await expect(editor.commands.execute('tab.reloadFromVfs', { fileId: 'demo' })).resolves.toEqual(
+      { reloaded: false, reason: 'dirty' },
+    );
+    expect(conflict).not.toHaveBeenCalled();
+    await vfs.writeFile('p', 'demo', createGatewaySchema('remote'));
+    await expect(editor.commands.execute('tab.reloadFromVfs', { fileId: 'demo' })).resolves.toEqual(
+      { reloaded: false, reason: 'external-conflict' },
+    );
+    await vfs.deleteFile('p', 'demo');
+    await expect(editor.commands.execute('tab.reloadFromVfs', { fileId: 'demo' })).resolves.toEqual(
+      { reloaded: false, reason: 'external-conflict' },
+    );
+    expect(editor.sessions.getSession('demo')?.workingContent).toMatchObject({ name: 'local' });
+    expect(tabs.getTab('demo')?.isDirty).toBe(true);
+    expect(conflict).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['getNode', 'readFile'] as const)(
+    'guards forced reload when renderer dirty changes without a revision during %s',
+    async (readMethod) => {
+      const vfs = createMemoryVFS(createGatewaySchema('base'));
+      const tabs = new TabManager();
+      const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+      await editor.commands.execute('tab.open', { fileId: 'demo' });
+      const revision = editor.sessions.getSession('demo')!.revision;
+      const entered = deferred<void>();
+      const finish = deferred<void>();
+      if (readMethod === 'getNode') {
+        const read = vfs.getNode.bind(vfs);
+        vi.spyOn(vfs, 'getNode').mockImplementationOnce(async (...args) => {
+          entered.resolve();
+          await finish.promise;
+          return read(...args);
+        });
+      } else {
+        vi.spyOn(vfs, 'readFile').mockImplementationOnce(async () => {
+          entered.resolve();
+          await finish.promise;
+          return createGatewaySchema('remote');
+        });
+      }
+      const reload = editor.commands.execute('tab.reloadFromVfs', {
+        fileId: 'demo',
+        force: true,
+        expectedSessionRevision: revision,
+        expectedSessionDirty: false,
+      });
+      await entered.promise;
+      // Renderers can signal editing before delivering their next schema snapshot.
+      await editor.commands.execute('tab.syncState', { fileId: 'demo', isDirty: true });
+      expect(editor.sessions.getSession('demo')!.revision).toBe(revision);
+      finish.resolve();
+      await expect(reload).resolves.toEqual({ reloaded: false, reason: 'session-changed' });
+      expect(editor.sessions.getSession('demo')?.workingContent).toMatchObject({ name: 'base' });
+      expect(tabs.getTab('demo')?.isDirty).toBe(true);
+      await expect(
+        editor.commands.execute('tab.close', {
+          fileId: 'demo',
+          expectedSessionRevision: revision,
+          expectedSessionDirty: false,
+        }),
+      ).resolves.toEqual({ closed: false, reason: 'session-changed' });
+      expect(tabs.getTab('demo')).toBeDefined();
+    },
+  );
+
+  it('allows explicitly compared dirty sessions to reload or close and validates dirty guard types', async () => {
+    const vfs = createMemoryVFS(createGatewaySchema('base'));
+    const tabs = new TabManager();
+    const editor = createEditor({ tabManager: tabs, vfs, projectId: 'p' });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('tab.syncState', { fileId: 'demo', isDirty: true });
+    await vfs.writeFile('p', 'demo', createGatewaySchema('recovered'));
+    await expect(
+      editor.commands.execute('tab.reloadFromVfs', {
+        fileId: 'demo',
+        force: true,
+        expectedSessionRevision: editor.sessions.getSession('demo')!.revision,
+        expectedSessionDirty: true,
+      }),
+    ).resolves.toEqual({ reloaded: true });
+    expect(editor.sessions.getSession('demo')?.workingContent).toMatchObject({ name: 'recovered' });
+    for (const command of ['tab.reloadFromVfs', 'tab.close']) {
+      await expect(
+        editor.commands.execute(command, { fileId: 'demo', expectedSessionDirty: 'false' }),
+      ).rejects.toThrow('expectedSessionDirty must be a boolean');
+    }
+    await editor.commands.execute('tab.syncState', { fileId: 'demo', isDirty: true });
+    await expect(
+      editor.commands.execute('tab.close', { fileId: 'demo', expectedSessionDirty: true }),
+    ).resolves.toEqual({ closed: true });
+  });
+
+  it('guards recovery reload and close against edits made after the comparison', async () => {
+    const vfs = createMemoryVFS(createSchema('original'));
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: createSchema('empty'),
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    const compared = editor.sessions.getSession('demo')!.revision;
+    await editor.commands.execute('tab.syncState', {
+      fileId: 'demo',
+      schema: createSchema('new-edit'),
+      isDirty: true,
+    });
+    await expect(
+      editor.commands.execute('tab.reloadFromVfs', {
+        fileId: 'demo',
+        force: true,
+        expectedSessionRevision: compared,
+      }),
+    ).resolves.toEqual({ reloaded: false, reason: 'session-changed' });
+    await expect(
+      editor.commands.execute('tab.close', { fileId: 'demo', expectedSessionRevision: compared }),
+    ).resolves.toEqual({ closed: false, reason: 'session-changed' });
+    expect(tabManager.getTab('demo')).toBeDefined();
+    expect(editor.state.getSchema()).toMatchObject({ name: 'new-edit' });
+    await expect(
+      editor.commands.execute('tab.close', {
+        fileId: 'demo',
+        expectedSessionRevision: editor.sessions.getSession('demo')!.revision,
+      }),
+    ).resolves.toEqual({ closed: true });
   });
 
   it('tab.reloadFromVfs refreshes an open renderer tab session and clears dirty state', async () => {

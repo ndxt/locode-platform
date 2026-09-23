@@ -974,13 +974,13 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
     description:
-      'Stage generated Locode page/api/flow JSON or explicitly confirmed react-page TSX for review. This validates and stores a staged review record, but does not write backend drafts. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
+      'Stage generated Locode page/api/flow JSON or explicitly confirmed react-page TSX for review. This validates and stores a frozen review record and workspace revision, but does not write backend drafts. Known historical same-application internal module aliases are repaired to verified business ownership with a warning; new flows require a business module. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
     description:
-      'Commit a previously staged Locode page/api/flow/react-page artifact batch after user confirmation. This saves backend drafts and workspace files; it does not publish runtime versions. Use gateway_run with mode: draft to test an API draft.',
+      'Commit a previously staged Locode page/api/flow/react-page artifact batch after user confirmation. This saves backend drafts and workspace files; it does not publish runtime versions. On retry-same-stage errors replay the same stage because the outcome is uncertain. On read-diff-restage errors preserve both versions, read and compare the latest draft, then stage the chosen content with the original fileId. Use gateway_run with mode: draft to test an API draft.',
     inputSchema: {
       type: 'object',
       properties: {

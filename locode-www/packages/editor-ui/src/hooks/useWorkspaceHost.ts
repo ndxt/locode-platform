@@ -27,6 +27,7 @@ import {
   type TabManagerSnapshot,
   type VirtualFileSystemAdapter,
   type WorkspaceSyncDetails,
+  type WorkspaceSyncRecoveryOptions,
 } from '@shenbi/editor-core';
 import type {
   PluginDebugCommandRequest,
@@ -48,6 +49,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { useTabManager } from './useTabManager';
+import { recoverWorkspaceFile, type RecoveryEditor } from './workspace-recovery';
 
 const FS_TREE_REFRESH_DEBOUNCE_MS = 150;
 const AGENT_RUNTIME_ROOT_PATH = '/.agent-runtime';
@@ -398,6 +400,11 @@ export interface WorkspaceHostVfsAdapter extends Pick<
   retrySyncOperation?: VirtualFileSystemAdapter['retrySyncOperation'];
   discardSyncOperation?: VirtualFileSystemAdapter['discardSyncOperation'];
   resolveConflict?: VirtualFileSystemAdapter['resolveConflict'];
+  inspectSyncRecovery?: VirtualFileSystemAdapter['inspectSyncRecovery'];
+  resolveFileConflict?: VirtualFileSystemAdapter['resolveFileConflict'];
+  retryWorkspaceSync?: VirtualFileSystemAdapter['retryWorkspaceSync'];
+  listSyncRecoveryBackups?: VirtualFileSystemAdapter['listSyncRecoveryBackups'];
+  restoreSyncRecoveryBackup?: VirtualFileSystemAdapter['restoreSyncRecoveryBackup'];
   hasFiles?: ((projectId: string) => Promise<boolean>) | undefined;
   copyProject?: ((sourceProjectId: string, targetProjectId: string) => Promise<void>) | undefined;
   executeFile?:
@@ -532,6 +539,17 @@ export interface WorkspaceHostState {
   workspaceSyncError?: string | undefined;
   handleRefreshWorkspaceSync: () => Promise<WorkspaceSyncDetails | undefined>;
   handleRetrySyncOperation: (operationId: string) => Promise<void>;
+  handleRetryWorkspaceSync: () => Promise<void>;
+  syncRecoveryOpen: boolean;
+  syncRecoveryFileId: string | undefined;
+  handleOpenSyncRecovery: (fileId?: string) => void;
+  handleCloseSyncRecovery: () => void;
+  handleResolveFileConflict: (
+    fileId: string,
+    resolution: 'keep-local' | 'accept-remote',
+    localContent?: FileContent | ((content: FileContent) => FileContent),
+    expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'],
+  ) => Promise<boolean>;
   handleDiscardSyncOperation: (operationId: string) => Promise<void>;
   handleResolveWorkspaceConflict: (
     conflictId: string,
@@ -549,6 +567,7 @@ export interface UseWorkspaceHostOptions {
   activeScenarioSnapshot: EditorStateSnapshot;
   consumePendingMigration: () => { sourceProjectId: string; targetProjectId: string } | null;
   fileEditor: {
+    sessions?: RecoveryEditor['sessions'];
     commands: {
       execute: (commandId: string, payload?: unknown) => Promise<unknown>;
       /** Optional registry lookup used to detect host-provided commands. */
@@ -627,6 +646,17 @@ export function useWorkspaceHost({
   hostCommands,
   activeDocument,
 }: UseWorkspaceHostOptions): WorkspaceHostState {
+  const [syncRecoveryOpen, setSyncRecoveryOpen] = useState(false);
+  const [syncRecoveryFileId, setSyncRecoveryFileId] = useState<string>();
+  const handleOpenSyncRecovery = useCallback((fileId?: string) => {
+    setSyncRecoveryFileId(fileId);
+    setSyncRecoveryOpen(true);
+  }, []);
+  const handleCloseSyncRecovery = useCallback(() => setSyncRecoveryOpen(false), []);
+  useEffect(() => {
+    setSyncRecoveryOpen(false);
+    setSyncRecoveryFileId(undefined);
+  }, [activeProjectId, vfs]);
   const tabSnapshot = useTabManager(tabManager);
   const recoveryScopeRef = useRef({ projectId: activeProjectId, vfs });
   if (
@@ -976,25 +1006,36 @@ export function useWorkspaceHost({
     async (changedFileIds: string[]) => {
       const changed = new Set(changedFileIds);
       if (changed.size === 0) return;
-      const cleanOpenFileIds = tabManager
+      const openFileIds = tabManager
         .getTabs()
-        .filter((tab) => tab.kind === 'file' && !tab.isDirty && changed.has(tab.fileId))
+        .filter((tab) => tab.kind === 'file' && changed.has(tab.fileId))
         .map((tab) => tab.fileId);
       await Promise.all(
-        cleanOpenFileIds.map(async (fileId) => {
+        openFileIds.map(async (fileId) => {
           const currentTab = tabManager.getTab(fileId);
-          if (!currentTab || currentTab.isDirty) return;
-          const node = await vfs.getNode(activeProjectId, fileId).catch(() => undefined);
+          if (!currentTab) return;
+          const session = fileEditor.sessions?.getSession(fileId);
+          if (currentTab.isDirty || session?.dirty) {
+            // The core compares the current VFS body without replacing unsaved
+            // content; competing changes expose the shared recovery entry.
+            await fileEditor.commands.execute('tab.reloadFromVfs', { fileId, source: 'external' });
+            return;
+          }
+          const expectedSessionRevision = session?.revision;
+          const node = await vfs.getNode(activeProjectId, fileId);
           const latestTab = tabManager.getTab(fileId);
-          if (!latestTab || latestTab.isDirty) return;
+          if (!latestTab || latestTab.isDirty || fileEditor.sessions?.getSession(fileId)?.dirty)
+            return;
+          if (fileEditor.sessions?.getSession(fileId) !== session) return;
           await fileEditor.commands.execute(node ? 'tab.reloadFromVfs' : 'tab.close', {
             fileId,
             ...(node ? { source: 'external' } : {}),
+            ...(expectedSessionRevision !== undefined ? { expectedSessionRevision } : {}),
           });
         }),
       );
     },
-    [activeProjectId, fileEditor.commands, tabManager, vfs],
+    [activeProjectId, fileEditor.commands, fileEditor.sessions, tabManager, vfs],
   );
 
   useEffect(() => {
@@ -1089,6 +1130,13 @@ export function useWorkspaceHost({
       unsubscribeCopied?.();
     };
   }, [appMode, fileEditor.eventBus, setFsTreeSnapshot]);
+
+  useEffect(() => {
+    return fileEditor.eventBus?.on?.('file:externalConflict', ({ fileId, message }) => {
+      notificationsRef.current.warning(message);
+      handleOpenSyncRecovery(fileId);
+    });
+  }, [fileEditor.eventBus, handleOpenSyncRecovery]);
 
   useEffect(() => {
     const unsubscribe = fileEditor.eventBus?.on?.(
@@ -1986,6 +2034,47 @@ export function useWorkspaceHost({
     [fileEditor.commands, handleInspectSharedFileTree, refreshFsTree, refreshRecycleBin, vfs],
   );
 
+  const handleRetryWorkspaceSync = useCallback(async () => {
+    if (!vfs.retryWorkspaceSync) throw new Error('当前工作区不支持重新连接同步');
+    try {
+      await vfs.retryWorkspaceSync(activeProjectId);
+    } finally {
+      await handleRefreshWorkspaceSync();
+    }
+  }, [activeProjectId, vfs, handleRefreshWorkspaceSync]);
+
+  const handleResolveFileConflict = useCallback(
+    async (
+      fileId: string,
+      resolution: 'keep-local' | 'accept-remote',
+      localContent?: FileContent | ((content: FileContent) => FileContent),
+      expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'],
+    ): Promise<boolean> => {
+      const scope = recoveryScopeRef.current;
+      if (scope.projectId !== activeProjectId || scope.vfs !== vfs)
+        throw new Error('工作区已切换，请重新打开恢复面板');
+      const resolved = await recoverWorkspaceFile({
+        vfs,
+        projectId: activeProjectId,
+        fileId,
+        resolution,
+        editor: fileEditor,
+        localContent,
+        expectedRemoteRevisions,
+        assertScope: () => {
+          if (recoveryScopeRef.current !== scope)
+            throw new Error('工作区已切换，请重新打开恢复面板');
+        },
+        confirm: async (message) =>
+          (await dialogs?.confirmClose?.(message)) ?? window.confirm(message),
+      });
+      refreshFsTree();
+      await handleRefreshWorkspaceSync();
+      return resolved;
+    },
+    [activeProjectId, vfs, fileEditor, dialogs, refreshFsTree, handleRefreshWorkspaceSync],
+  );
+
   const handleRetrySyncOperation = useCallback(
     async (operationId: string): Promise<void> => {
       if (!vfs.retrySyncOperation) throw new Error('VFS sync retry is not supported');
@@ -2018,6 +2107,16 @@ export function useWorkspaceHost({
     async (conflictId: string, resolution: 'keep-local' | 'accept-remote'): Promise<void> => {
       if (!vfs.resolveConflict) throw new Error('VFS conflict resolution is not supported');
       try {
+        const details = await vfs.getSyncDetails?.(activeProjectId);
+        const targetConflict = details?.conflicts.find((item) => item.id === conflictId);
+        if (
+          vfs.resolveFileConflict &&
+          targetConflict &&
+          (!conflictId.startsWith('metadata-alias:') || !targetConflict.localContentMissing)
+        ) {
+          await handleResolveFileConflict(targetConflict.fileId, resolution);
+          return;
+        }
         if (conflictId.startsWith('metadata-alias:')) {
           const scope = recoveryScopeRef.current;
           if (scope.projectId !== activeProjectId || scope.vfs !== vfs) {
@@ -2043,7 +2142,15 @@ export function useWorkspaceHost({
         throw error;
       }
     },
-    [activeProjectId, dirtyFileIds, handleRefreshWorkspaceSync, refreshFsTree, tabManager, vfs],
+    [
+      activeProjectId,
+      dirtyFileIds,
+      handleRefreshWorkspaceSync,
+      handleResolveFileConflict,
+      refreshFsTree,
+      tabManager,
+      vfs,
+    ],
   );
 
   // tabSnapshot is read via ref so handleImportJSONFile doesn't cascade
@@ -2406,6 +2513,12 @@ export function useWorkspaceHost({
     workspaceSyncError,
     handleRefreshWorkspaceSync,
     handleRetrySyncOperation,
+    handleRetryWorkspaceSync,
+    syncRecoveryOpen,
+    syncRecoveryFileId,
+    handleOpenSyncRecovery,
+    handleCloseSyncRecovery,
+    handleResolveFileConflict,
     handleDiscardSyncOperation,
     handleResolveWorkspaceConflict,
     handleImportJSONFile,

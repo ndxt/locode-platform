@@ -2,6 +2,21 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import { MemoryStageRepository, createStageRecord } from '../src/stageRepository.js';
+import { LocodeWorkspaceCommitError } from '../src/workspaceCommitFailure.js';
+
+interface WorkspaceTestOperation {
+  kind: string;
+  nodeId: string;
+  remoteId: string;
+  node: Record<string, unknown>;
+  draft: Record<string, unknown>;
+  publish: boolean;
+}
+interface WorkspaceTestRequest {
+  baseRevision: string;
+  operationId: string;
+  operations: WorkspaceTestOperation[];
+}
 
 async function fixture(options: { existing?: boolean; failFirst?: boolean } = {}) {
   const repository = new MemoryStageRepository();
@@ -30,7 +45,7 @@ async function fixture(options: { existing?: boolean; failFirst?: boolean } = {}
       stepIds: ['artifact:page1'],
     }),
   );
-  const requests: Array<{ path: string; body: any }> = [];
+  const requests: Array<{ path: string; body: WorkspaceTestRequest }> = [];
   const service = new LocodeArtifactService({
     applicationId: 'app1',
     baseUrl: 'https://example.test',
@@ -129,7 +144,7 @@ test('workspace artifact retry reuses the exact persisted request after an uncer
 });
 
 test('workspace ordinary documents preserve docType and submit text or JSON without module ownership', async () => {
-  let request: any;
+  let request!: WorkspaceTestRequest;
   const service = new LocodeArtifactService({
     applicationId: 'app1',
     baseUrl: 'https://example.test',
@@ -167,7 +182,7 @@ test('workspace ordinary documents preserve docType and submit text or JSON with
   assert.equal(stage.ok, true, JSON.stringify(stage.issues));
   await service.commitStage(stage.stageId!);
   assert.deepEqual(
-    request.operations.map((op: any) => op.node.docType),
+    request.operations.map((op) => op.node.docType),
     ['requirement', 'tableDesign', 'ontology'],
   );
   assert.equal(request.operations[0].draft.docContent, '# Requirements');
@@ -182,4 +197,155 @@ test('workspace ordinary documents preserve docType and submit text or JSON with
     { fileType: 'document', docType: 'workspace', name: 'Invalid', content: {} },
   ]);
   assert.equal(invalid.ok, false);
+});
+
+test('confirmed CAS rejection preserves the old stage and restaging retains resource identity', async () => {
+  let revision = '5';
+  const repository = new MemoryStageRepository();
+  const requests: WorkspaceTestRequest[] = [];
+  const node = {
+    id: 'node1',
+    remoteId: 'page1',
+    fileType: 'page',
+    name: 'Page',
+    type: 'file',
+    parentId: null,
+    createdAt: 1,
+    updatedAt: 1,
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://example.test',
+    stageRepository: repository,
+    fetchImpl: async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      let data: unknown = [];
+      if (path.endsWith('/app/info/app1')) data = { applicationId: 'app1' };
+      if (path.endsWith('/snapshot'))
+        data = {
+          mode: 'v2',
+          revision,
+          fileTree: {
+            version: 1,
+            applicationId: 'app1',
+            updatedAt: '',
+            nodes: [node],
+            tombstones: [],
+          },
+        };
+      if (path.endsWith('/commit')) {
+        const body = JSON.parse(String(init?.body));
+        requests.push(body);
+        if (body.baseRevision !== revision)
+          return Response.json({
+            code: 409,
+            data: {
+              object: {
+                status: 'conflict',
+                code: 'WORKSPACE_CONFLICT',
+                currentRevision: revision,
+                conflicts: [
+                  { nodeId: 'node1', field: 'contentRevision', expected: '5', actual: revision },
+                ],
+              },
+            },
+            message: 'revision changed',
+          });
+        data = { status: 'committed', revision: String(Number(revision) + 1) };
+      }
+      return Response.json({ code: 0, data });
+    },
+  });
+  const input = {
+    fileType: 'page' as const,
+    fileId: 'page1',
+    content: {
+      id: 'page1',
+      name: 'Page',
+      body: { id: 'root', component: 'Container', children: [] },
+    },
+  };
+  const stage = await service.stageArtifacts([input]);
+  assert.equal(stage.ok, true);
+  const before = await repository.get(stage.stageId!);
+  revision = '6';
+  await assert.rejects(service.commitStage(stage.stageId!), (error: unknown) => {
+    assert.ok(error instanceof LocodeWorkspaceCommitError);
+    assert.equal(error.diagnostic.recovery, 'read-diff-restage');
+    assert.equal(error.diagnostic.currentRevision, '6');
+    return true;
+  });
+  assert.deepEqual(
+    (await repository.get(stage.stageId!))?.preparedRequest,
+    before?.preparedRequest,
+  );
+  const restaged = await service.stageArtifacts([input]);
+  assert.notEqual(restaged.stageId, stage.stageId);
+  assert.equal(restaged.artifacts[0]?.fileId, 'page1');
+  await service.commitStage(restaged.stageId!);
+  assert.equal(requests[1].baseRevision, '6');
+  assert.equal(requests[1].operations[0].nodeId, 'node1');
+  assert.equal(requests[1].operations[0].remoteId, 'page1');
+});
+
+test('old frozen module requests stay identical on retry and report effective backend ownership', async () => {
+  const repository = new MemoryStageRepository();
+  const record = createStageRecord({
+    id: 'legacy',
+    kind: 'artifact',
+    applicationId: 'app1',
+    payload: [
+      {
+        input: { fileType: 'api' },
+        fileId: 'api1',
+        name: 'API',
+        moduleId: 'app1_files',
+        operation: 'update',
+      },
+    ],
+    stepIds: ['artifact:api1'],
+  });
+  record.preparedRequest = {
+    operationId: 'legacy',
+    transactionId: 'legacy',
+    baseRevision: '5',
+    operations: [
+      {
+        kind: 'upsert',
+        nodeId: 'node1',
+        remoteId: 'api1',
+        fileType: 'api',
+        draft: { moduleId: 'app1_files' },
+      },
+    ],
+  };
+  await repository.put(record);
+  const requests: unknown[] = [];
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://example.test',
+    stageRepository: repository,
+    fetchImpl: async (url, init) => {
+      if (String(url).endsWith('/commit')) {
+        requests.push(JSON.parse(String(init?.body)));
+        if (requests.length === 1) throw new Error('lost receipt');
+        return Response.json({
+          code: 0,
+          data: {
+            status: 'committed',
+            revision: '6',
+            artifacts: [
+              { nodeId: 'node1', remoteId: 'api1', fileType: 'api', moduleId: 'business' },
+            ],
+          },
+        });
+      }
+      return Response.json({ code: 0, data: { applicationId: 'app1' } });
+    },
+  });
+  await assert.rejects(service.commitStage('legacy'), /WORKSPACE_COMMIT_UNCERTAIN/);
+  const result = await service.commitStage('legacy');
+  assert.equal(result.committed[0]?.moduleId, 'business');
+  assert.deepEqual(requests[0], record.preparedRequest);
+  assert.deepEqual(requests[1], record.preparedRequest);
 });

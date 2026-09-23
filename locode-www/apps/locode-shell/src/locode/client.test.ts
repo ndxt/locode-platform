@@ -2,6 +2,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   LocodeApiClient,
+  LocodeApiError,
+  getLocodeSyncErrorKind,
+  getLocodeErrorDetails,
   clearLocodeAuthCache,
   clearLocodeAutoLoginCredential,
   clearLocodeBootstrapAuth,
@@ -26,6 +29,45 @@ describe('resolveLocodeApiPrefix', () => {
 });
 
 describe('LocodeApiClient', () => {
+  it('keeps business validation codes separate from HTTP retry status and preserves the blocking file', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            code: 611,
+            message: '内部文件模块已停用，请选择业务模块',
+            data: { object: { nodeId: 'blocked-api', fileType: 'api', moduleId: 'app_files' } },
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+    const failure = await new LocodeApiClient()
+      .request('/app/workspace/app/commit')
+      .catch((error) => error);
+    expect(failure).toMatchObject({
+      httpStatus: 200,
+      businessCode: 611,
+      category: 'validation',
+      retryable: false,
+    });
+    expect(getLocodeSyncErrorKind(failure)).toBe('permanent');
+    expect(getLocodeErrorDetails(failure)).toMatchObject({
+      nodeId: 'blocked-api',
+      moduleId: 'app_files',
+    });
+  });
+
+  it('distinguishes conflicts, authorization, transient transport errors and uncertain outcomes', () => {
+    expect(getLocodeSyncErrorKind(new LocodeApiError('invalid module', 611))).toBe('permanent');
+    expect(getLocodeSyncErrorKind(new LocodeApiError('conflict', 409))).toBe('conflict');
+    expect(getLocodeSyncErrorKind(new LocodeApiError('login expired', 401))).toBe('auth');
+    expect(getLocodeSyncErrorKind(new LocodeApiError('limited', 429))).toBe('retryable');
+    expect(getLocodeSyncErrorKind(new LocodeApiError('unavailable', 503))).toBe('retryable');
+    expect(getLocodeSyncErrorKind(new TypeError('Failed to fetch'))).toBe('unknown');
+  });
+
   it('prefixes relative locode requests with the configured api prefix', () => {
     const client = new LocodeApiClient('/locode2/api');
 

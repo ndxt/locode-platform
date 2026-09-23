@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FSNodeMetadata, WorkspaceFileSyncState } from '@shenbi/editor-core';
+import type {
+  FSNodeMetadata,
+  WorkspaceFileSyncState,
+  WorkspaceSyncSummary,
+} from '@shenbi/editor-core';
 import { LocodeApiClient } from './client';
 import {
   ResourcePublicationApi,
@@ -198,6 +202,165 @@ describe('page publication', () => {
     sync.lastError = '并发冲突';
     const results = await publishResourceBatch(host, [target], vi.fn());
     expect(results[0]).toMatchObject({ phase: 'failed', message: '并发冲突' });
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('reports the preceding API that blocks a selected page and retains its recovery identity', async () => {
+    const { host, target, sync, vfs, node, publish, list } = fixture();
+    sync.status = 'pending';
+    const blocked: WorkspaceSyncSummary = {
+      mode: 'v2',
+      revision: '7',
+      pending: 1,
+      syncing: 0,
+      failed: 1,
+      conflicts: 0,
+      online: true,
+      blocked: {
+        code: 'ARTIFACT_MODULE_INVALID',
+        message: '请选择有效业务模块',
+        operationId: 'api-op',
+        fileIds: ['local-api'],
+      },
+    };
+    vfs.getSyncDetails = vi.fn(async () => ({ summary: blocked, operations: [], conflicts: [] }));
+    vfs.getNode = vi.fn<PublicationVfs['getNode']>(async (_project, id) =>
+      id === 'local-api' ? { ...node, id, fileType: 'api', name: '空白证保存接口' } : node,
+    );
+    const onResult = vi.fn();
+    const results = await publishResourceBatch(host, [target], onResult);
+    expect(results[0]).toMatchObject({
+      phase: 'failed',
+      recoveryFileId: 'local-api',
+      message: '“业务助手”尚未发布：前序接口“空白证保存接口”阻塞了草稿同步。请选择有效业务模块',
+    });
+    expect(onResult).toHaveBeenLastCalledWith(results[0]);
+    expect(list).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+    expect(vfs.writeFile).not.toHaveBeenCalled();
+  });
+
+  it('retains blocker recovery data when flushing throws, including draft-preview callers', async () => {
+    const { host, target, sync, vfs, node, publish } = fixture();
+    sync.status = 'pending';
+    vi.mocked(vfs.flushPendingChanges!).mockRejectedValue(new Error('同步队列被阻塞'));
+    vfs.getSyncDetails = vi.fn<NonNullable<PublicationVfs['getSyncDetails']>>(async () => ({
+      summary: {
+        mode: 'v2',
+        revision: '7',
+        pending: 1,
+        syncing: 0,
+        failed: 1,
+        conflicts: 0,
+        online: true,
+        blocked: {
+          code: 'SYNC_VALIDATION_FAILED',
+          message: '接口模块无效',
+          operationId: 'api-op',
+          fileIds: ['local-api'],
+        },
+      },
+      operations: [],
+      conflicts: [],
+    }));
+    vfs.getNode = vi.fn<PublicationVfs['getNode']>(async () => ({
+      ...node,
+      id: 'local-api',
+      fileType: 'api',
+      name: '查询接口',
+    }));
+    await expect(saveAndSyncResourceDraft(host, target)).rejects.toMatchObject({
+      name: 'ResourcePublicationSyncError',
+      recoveryFileId: 'local-api',
+      blockedOperationId: 'api-op',
+      blockedCode: 'SYNC_VALIDATION_FAILED',
+    });
+    expect((await publishResourceBatch(host, [target], vi.fn()))[0]).toMatchObject({
+      phase: 'failed',
+      recoveryFileId: 'local-api',
+    });
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('uses the flush blocker when details are unavailable and preserves the failure if a node is gone', async () => {
+    const { host, target, sync, vfs, publish } = fixture();
+    sync.status = 'pending';
+    vi.mocked(vfs.flushPendingChanges!).mockResolvedValue({
+      mode: 'v2',
+      revision: '7',
+      pending: 1,
+      syncing: 0,
+      failed: 1,
+      conflicts: 0,
+      online: true,
+      blocked: {
+        code: 'SYNC_VALIDATION_FAILED',
+        message: '草稿校验失败',
+        fileIds: ['missing-api-node'],
+      },
+    });
+    vfs.getSyncDetails = vi.fn().mockRejectedValue(new Error('详情暂不可用'));
+    vfs.getNode = vi.fn().mockResolvedValue(undefined);
+    const result = (await publishResourceBatch(host, [target], vi.fn()))[0];
+    expect(result).toMatchObject({ phase: 'failed', recoveryFileId: 'missing-api-node' });
+    expect(result?.message).toContain('missing-api-node');
+    expect(result?.message).toContain('草稿校验失败');
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('keeps edits made during a pending synchronization and does not publish an older draft', async () => {
+    const { host, target, vfs, dirty, publish } = fixture();
+    let revision = 'before-sync';
+    host.getFileRevision = () => revision;
+    vi.mocked(vfs.flushPendingChanges!).mockImplementation(async () => {
+      revision = 'typed-during-sync';
+      dirty.add('local-1');
+      return {
+        mode: 'v2',
+        revision: '7',
+        pending: 0,
+        syncing: 0,
+        failed: 0,
+        conflicts: 0,
+        online: true,
+      };
+    });
+    const result = (await publishResourceBatch(host, [target], vi.fn()))[0];
+    expect(result?.phase).toBe('failed');
+    expect(result?.message).toContain('又有修改');
+    expect(dirty.has('local-1')).toBe(true);
+    expect(vfs.writeFile).not.toHaveBeenCalled();
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('keeps edits made during status lookup even when the saved file is still clean', async () => {
+    const { host, target, row, list, dirty, publish } = fixture();
+    let revision = 'before-status';
+    host.getFileRevision = () => revision;
+    list.mockImplementation(async () => {
+      revision = 'typed-during-status';
+      dirty.add('local-1');
+      return [row];
+    });
+    const result = (await publishResourceBatch(host, [target], vi.fn()))[0];
+    expect(result?.phase).toBe('failed');
+    expect(result?.message).toContain('又有修改');
+    expect(dirty.has('local-1')).toBe(true);
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('compares acknowledgement snapshots even if a VFS updates its shared state object in place', async () => {
+    const { host, target, row, sync, list, publish } = fixture();
+    list.mockImplementation(async () => {
+      sync.localRevision += 1;
+      sync.remoteContentRevision = '8';
+      row.contentRevision = '8';
+      row.draftDigest = 'newer-draft';
+      return [row];
+    });
+    const result = (await publishResourceBatch(host, [target], vi.fn()))[0];
+    expect(result?.phase).toBe('failed');
+    expect(result?.message).toContain('远端草稿已变化');
     expect(publish).not.toHaveBeenCalled();
   });
 

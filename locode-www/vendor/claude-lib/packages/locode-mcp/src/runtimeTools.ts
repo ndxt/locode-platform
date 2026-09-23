@@ -24,6 +24,7 @@ import {
 import { executeLocodeArtifactTool, type LocodeSkillToolProvider } from './toolHandlers.js';
 export type { LocodeSkillToolProvider } from './toolHandlers.js';
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
+import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
 
 export interface LocodeSavedTestCaseRunInput {
   targetIds: string[];
@@ -101,18 +102,18 @@ export function createLocodeArtifactRuntimeTools(
                   : definition.name === LOCODE_MENU_COMMIT_TOOL_NAME
                     ? '提交已暂存的菜单变更？'
                     : definition.name === LOCODE_GATEWAY_RUN_TOOL_NAME
-                        ? '执行 Locode Gateway API 进行运行时验证？'
-                        : definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME
-                          ? '执行已保存的 Locode 测试用例并写回 lastRun/统计？'
-                          : definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME
-                            ? '写入 Locode API 测试用例到接口草稿？'
-                            : definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME
-                              ? '更新选中表的元数据字段配置？'
-                              : isDictionaryWriteTool(definition.name)
-                                ? definition.name === LOCODE_DICTIONARY_CREATE_TOOL_NAME
-                                  ? '创建数据字典并关联当前应用？'
-                                  : '合并更新当前租户的数据字典？'
-                                : '写入 Locode 页面测试用例到页面草稿？',
+                      ? '执行 Locode Gateway API 进行运行时验证？'
+                      : definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME
+                        ? '执行已保存的 Locode 测试用例并写回 lastRun/统计？'
+                        : definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME
+                          ? '写入 Locode API 测试用例到接口草稿？'
+                          : definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME
+                            ? '更新选中表的元数据字段配置？'
+                            : isDictionaryWriteTool(definition.name)
+                              ? definition.name === LOCODE_DICTIONARY_CREATE_TOOL_NAME
+                                ? '创建数据字典并关联当前应用？'
+                                : '合并更新当前租户的数据字典？'
+                              : '写入 Locode 页面测试用例到页面草稿？',
             preview: { input },
             agentId: context.agentId,
           });
@@ -185,6 +186,11 @@ export function createLocodeArtifactRuntimeTools(
           }
           return toolResult(JSON.stringify(output, null, 2), output);
         } catch (error) {
+          if (error instanceof LocodeWorkspaceCommitError) {
+            return toolError(JSON.stringify(error.diagnostic, null, 2), {
+              error: error.diagnostic,
+            });
+          }
           return toolError(`${definition.name} failed: ${errorToMessage(error)}`, input);
         }
       },

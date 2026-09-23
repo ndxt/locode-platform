@@ -85,6 +85,16 @@ public class WorkspaceSyncController extends BaseController {
         }
     }
 
+    @Operation(summary = "读取工作区提交回执", description = "回执不存在只代表结果未知，不能据此丢弃发送记录")
+    @GetMapping("/{applicationId}/operations/{operationId}")
+    @WrapUpResponseBody
+    public JSONObject getOperationReceipt(@PathVariable String applicationId, @PathVariable String operationId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        return workspaceSyncManager.getOperationReceipt(applicationId, operationId);
+    }
+
     @Operation(summary = "检查后台文件目录登记", description = "只读比较当前应用草稿与共享目录，不返回正文")
     @GetMapping("/{applicationId}/reconciliation")
     @WrapUpResponseBody

@@ -91,15 +91,17 @@ progressive delivery and authorization rules.
    This avoids retransmitting the complete JSON as a tool argument. Never provide `artifacts` and
    `localFiles` together, never point outside the configured project root, and do not use a system
    temporary directory. Keep using structured `artifacts` when no safe local root is configured.
-6. Treat the user's explicit authorization for the current creation scope as standing
+5. Treat the user's explicit authorization for the current creation scope as standing
    authorization only for the enumerated new folders, files and their supported publication, and
    new menu entries. Ask again before deletion, overwriting an existing target, expanding the
    scope, publishing a database object not explicitly included in scope, or another high-risk
    write.
-7. On failure, block dependent artifacts and preserve successful commits. Do not roll back or
+6. On failure, block dependent artifacts and preserve successful commits. Do not roll back or
    delete successful earlier work automatically. Use a multi-artifact batch only for an explicitly
-   requested batch or migration workflow.
-8. Dictionary discovery uses `mcp__locode_dictionary__list` and
+   requested batch or migration workflow. Follow the Failure And Resume section of
+   `references/live-mcp-progressive-workflow.md` to distinguish uncertain receipts, confirmed
+   version conflicts and invalid module ownership before retrying.
+7. Dictionary discovery uses `mcp__locode_dictionary__list` and
    `mcp__locode_dictionary__read`. For application dictionary creation or incremental updates,
    read `references/dictionary-writes.md`, preview with
    `mcp__locode_dictionary__create` / `mcp__locode_dictionary__update`, and confirm only the

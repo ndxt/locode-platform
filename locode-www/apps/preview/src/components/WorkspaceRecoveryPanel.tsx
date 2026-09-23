@@ -1,0 +1,415 @@
+import {
+  readWorkspaceConflictComparison,
+  type ComparisonVfs,
+} from '../workspace-conflict-comparison';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Button, Collapse, Modal, Select, Space, Typography } from 'antd';
+import type {
+  FileContent,
+  WorkspaceSyncDetails,
+  WorkspaceSyncRecoveryBackup,
+  WorkspaceSyncRecoveryOptions,
+} from '@shenbi/editor-core';
+import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
+import {
+  listLocodeModules,
+  type LocodeModuleInfo,
+} from '../../../locode-shell/src/locode/application';
+
+const serialize = (value: unknown) =>
+  typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+function download(name: string, value: unknown) {
+  const url = URL.createObjectURL(
+    new Blob([serialize(value)], { type: 'application/json;charset=utf-8' }),
+  );
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+/** One entry for failed publication, queued writes, conflicts and durable recovery copies. */
+export function WorkspaceRecoveryPanel(props: {
+  open: boolean;
+  projectId: string;
+  applicationId?: string | undefined;
+  fileId?: string | undefined;
+  vfs: ComparisonVfs;
+  getWorkingContent(fileId: string): FileContent | undefined;
+  onResolve(
+    fileId: string,
+    resolution: 'keep-local' | 'accept-remote',
+    content?: FileContent | ((content: FileContent) => FileContent),
+    expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'],
+  ): Promise<boolean>;
+  onRetry(): Promise<void>;
+  onClose(): void;
+  onChanged(): void;
+}) {
+  const { vfs, projectId, open, applicationId } = props;
+  const [details, setDetails] = useState<WorkspaceSyncDetails>();
+  const [files, setFiles] = useState<Array<{ value: string; label: string }>>([]);
+  const [selected, setSelected] = useState<string>();
+  const [copies, setCopies] = useState<WorkspaceSyncRecoveryBackup[]>([]);
+  const [comparison, setComparison] = useState<{
+    local?: FileContent | undefined;
+    remote?: FileContent | undefined;
+    affected: string[];
+    unknownCount: number;
+    remoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'];
+  }>();
+  const [modules, setModules] = useState<LocodeModuleInfo[]>([]);
+  const [moduleId, setModuleId] = useState<string>();
+  const [error, setError] = useState<string>();
+  const [notice, setNotice] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const epoch = useRef(0);
+  useEffect(() => {
+    const current = ++epoch.current;
+    setSelected(undefined);
+    setComparison(undefined);
+    setError(undefined);
+    setNotice(undefined);
+    setDetails(undefined);
+    setFiles([]);
+    setCopies([]);
+    setBusy(false);
+    setModules([]);
+    setModuleId(undefined);
+    if (!open) return;
+    void (async () => {
+      const next = await vfs.getSyncDetails?.(projectId);
+      const backups = (await vfs.listSyncRecoveryBackups?.(projectId)) ?? [];
+      const ids = [
+        ...new Set([
+          ...(next?.summary.blocked?.fileIds ?? []),
+          ...(next?.conflicts.map((item) => item.fileId) ?? []),
+          ...(next?.operations.flatMap((item) => item.aggregateIds) ?? []),
+          ...(props.fileId ? [props.fileId] : []),
+        ]),
+      ];
+      const names = await Promise.all(
+        ids.map(async (value) => ({
+          value,
+          label: (await vfs.getNode(projectId, value))?.name ?? value,
+        })),
+      );
+      if (current !== epoch.current) return;
+      setDetails(next);
+      setFiles(names);
+      setCopies(backups);
+      setSelected(ids[0]);
+    })().catch((cause) => {
+      if (current === epoch.current)
+        setError(String(cause instanceof Error ? cause.message : cause));
+    });
+    return () => {
+      epoch.current++;
+    };
+  }, [open, projectId, vfs, props.fileId, revision]);
+  useEffect(() => {
+    let active = true;
+    setComparison(undefined);
+    setModuleId(undefined);
+    if (!open || !selected) return;
+    void (async () => {
+      const compared = await readWorkspaceConflictComparison({
+        vfs,
+        projectId,
+        fileId: selected,
+        getWorkingContent: props.getWorkingContent,
+        assertScope: () => {
+          if (!active) throw new Error('比较已取消');
+        },
+      });
+      if (active) setComparison(compared);
+    })().catch((cause) => {
+      if (active) setError(String(cause instanceof Error ? cause.message : cause));
+    });
+    return () => {
+      active = false;
+    };
+  }, [open, selected, projectId, vfs, revision]);
+  const reason = details?.summary.blocked?.message ?? details?.summary.lastError;
+  useEffect(() => {
+    let active = true;
+    if (!open || !applicationId || !/模块|module/i.test(reason ?? '')) return;
+    void listLocodeModules(new LocodeApiClient(), { applicationId, force: true })
+      .then((items) => {
+        if (active)
+          setModules(
+            items.filter(
+              (item) =>
+                item.applicationId === applicationId &&
+                ![`${applicationId}_files`, `${applicationId}_flow`].includes(item.moduleId),
+            ),
+          );
+      })
+      .catch((cause) => {
+        if (active) setError(String(cause instanceof Error ? cause.message : cause));
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, applicationId, reason]);
+  const run = async (action: () => Promise<unknown>, success: string, resetComparison = false) => {
+    const current = epoch.current;
+    setBusy(true);
+    setError(undefined);
+    setNotice(undefined);
+    try {
+      const result = await action();
+      if (current !== epoch.current) return;
+      props.onChanged();
+      if (result !== false) {
+        setNotice(success);
+        if (resetComparison) setComparison(undefined);
+      }
+      const next = await vfs.getSyncDetails?.(projectId);
+      const backups = (await vfs.listSyncRecoveryBackups?.(projectId)) ?? [];
+      if (current === epoch.current) {
+        setDetails(next);
+        setCopies(backups);
+      }
+    } catch (cause) {
+      if (current === epoch.current) {
+        setError(String(cause instanceof Error ? cause.message : cause));
+        if (cause && typeof cause === 'object' && 'applied' in cause && cause.applied === true) {
+          setComparison(undefined);
+          props.onChanged();
+          const [next, backups] = await Promise.allSettled([
+            vfs.getSyncDetails?.(projectId),
+            vfs.listSyncRecoveryBackups?.(projectId),
+          ]);
+          if (current === epoch.current) {
+            if (next.status === 'fulfilled') setDetails(next.value);
+            if (backups.status === 'fulfilled') setCopies(backups.value ?? []);
+          }
+        }
+      }
+    } finally {
+      if (current === epoch.current) setBusy(false);
+    }
+  };
+  const applyModule = async () => {
+    if (!selected || !moduleId) return;
+    const node = await vfs.getNode(projectId, selected);
+    const key =
+      node?.type === 'file' && node.fileType === 'api'
+        ? 'meta'
+        : node?.type === 'file' && node.fileType === 'flow'
+          ? 'attrs'
+          : undefined;
+    if (!key) throw new Error('仅接口和流程草稿支持选择业务模块');
+    return props.onResolve(
+      selected,
+      'keep-local',
+      (content) => {
+        if (!content || typeof content !== 'object' || Array.isArray(content))
+          throw new Error('当前文件不是可选择模块的结构化草稿');
+        return {
+          ...content,
+          [key]: {
+            ...((content as Record<string, unknown>)[key] as Record<string, unknown> | undefined),
+            moduleId,
+          },
+        };
+      },
+      comparison?.remoteRevisions,
+    );
+  };
+  return (
+    <Modal
+      title="草稿同步与恢复"
+      open={open}
+      width={960}
+      style={{ top: 32, maxWidth: 'calc(100vw - 32px)' }}
+      styles={{ body: { maxHeight: 'calc(100vh - 180px)', overflowY: 'auto' } }}
+      onCancel={props.onClose}
+      zIndex={1200}
+      footer={<Button onClick={props.onClose}>关闭</Button>}
+    >
+      <Typography.Paragraph>
+        处理草稿同步后，请回发布中心重试原来的选择。恢复操作会保存两版副本。
+      </Typography.Paragraph>
+      {reason && <Alert type="warning" showIcon title="同步被阻塞" description={reason} />}
+      {error && <Alert type="error" showIcon title={error} />}
+      {notice && <Alert type="success" showIcon title={notice} />}
+      <Space wrap style={{ margin: '16px 0' }}>
+        <Button
+          disabled={busy}
+          onClick={() => void run(props.onRetry, '同步条件已重新检查；请查看下方状态')}
+        >
+          重试同步
+        </Button>
+        <Button disabled={busy} onClick={() => setRevision((value) => value + 1)}>
+          刷新状态和比较
+        </Button>
+        {/登录|认证|权限|401|403/i.test(`${reason ?? ''} ${error ?? ''}`) && (
+          <Button onClick={() => window.dispatchEvent(new CustomEvent('locode-auth-required'))}>
+            重新登录
+          </Button>
+        )}
+      </Space>
+      {details && (
+        <Typography.Paragraph>
+          待同步 {details.summary.pending} · 同步中 {details.summary.syncing} · 失败{' '}
+          {details.summary.failed} · 冲突 {details.summary.conflicts}
+        </Typography.Paragraph>
+      )}
+      <Select
+        aria-label="处理文件"
+        placeholder="选择待处理文件"
+        value={selected}
+        options={files}
+        disabled={busy}
+        onChange={setSelected}
+        style={{ width: '100%', marginBottom: 12 }}
+      />
+      {comparison && (
+        <>
+          {comparison.unknownCount > 0 && (
+            <Alert
+              type="info"
+              showIcon
+              title={`有 ${comparison.unknownCount} 笔提交结果尚未确认，请先重试同步核对原请求结果。`}
+            />
+          )}
+          <Typography.Paragraph>本次涉及：{comparison.affected.join('、')}</Typography.Paragraph>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            {(['local', 'remote'] as const).map((version) => (
+              <div key={version}>
+                <strong>{version === 'local' ? '当前本地内容（含未保存编辑）' : '远端草稿'}</strong>
+                <pre
+                  style={{ maxHeight: 240, overflow: 'auto', padding: 12, background: '#f5f5f5' }}
+                >
+                  {serialize(comparison[version]) ?? '没有可用正文'}
+                </pre>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+      <Space wrap style={{ margin: '12px 0' }}>
+        <Button
+          disabled={busy || !selected || !comparison}
+          onClick={() =>
+            void run(
+              () =>
+                props.onResolve(selected!, 'keep-local', undefined, comparison?.remoteRevisions),
+              '已保留本地并确认后台草稿',
+              true,
+            )
+          }
+        >
+          保留本地并同步
+        </Button>
+        <Button
+          disabled={busy || !selected || !comparison}
+          onClick={() =>
+            void run(
+              () =>
+                props.onResolve(selected!, 'accept-remote', undefined, comparison?.remoteRevisions),
+              '已接受远端，本地内容可在恢复副本中找回',
+              true,
+            )
+          }
+        >
+          接受远端
+        </Button>
+        <Button
+          disabled={!selected}
+          onClick={() =>
+            void run(
+              async () =>
+                download(
+                  `${selected}-local.json`,
+                  props.getWorkingContent(selected!) ?? (await vfs.readFile(projectId, selected!)),
+                ),
+              '本地副本已导出',
+            )
+          }
+        >
+          导出本地副本
+        </Button>
+      </Space>
+      {modules.length > 0 && (
+        <Space wrap style={{ marginBottom: 16 }}>
+          <Select
+            aria-label="选择业务模块"
+            placeholder="选择业务模块"
+            value={moduleId}
+            onChange={setModuleId}
+            disabled={busy}
+            style={{ minWidth: 240 }}
+            options={modules.map((item) => ({ value: item.moduleId, label: item.moduleName }))}
+          />
+          <Button
+            disabled={busy || !moduleId || !selected}
+            onClick={() => void run(applyModule, '模块归属已更新，草稿已同步', true)}
+          >
+            采用模块并重试
+          </Button>
+        </Space>
+      )}
+      <Typography.Title level={5}>恢复副本（{copies.length}）</Typography.Title>
+      <Collapse
+        items={copies.map((copy) => ({
+          key: copy.id,
+          label: `${new Date(copy.createdAt).toLocaleString()} · ${copy.files.map((file) => file.node?.name ?? file.fileId).join('、')}`,
+          children: (
+            <>
+              <Button onClick={() => download(`recovery-${copy.id}.json`, copy)}>
+                下载完整恢复副本
+              </Button>
+              {copy.files.map((file) => (
+                <div key={file.fileId} style={{ marginTop: 12 }}>
+                  <strong>{file.node?.name ?? file.fileId}</strong>
+                  {(['local', 'remote', 'base'] as const).map((version) =>
+                    file[version] === undefined ? null : (
+                      <div key={version}>
+                        <details>
+                          <summary>
+                            {version === 'local'
+                              ? '本地版本'
+                              : version === 'remote'
+                                ? '远端版本'
+                                : '共同基线'}
+                          </summary>
+                          <pre style={{ maxHeight: 240, overflow: 'auto' }}>
+                            {serialize(file[version])}
+                          </pre>
+                        </details>
+                        <Button
+                          disabled={busy}
+                          onClick={() =>
+                            void run(async () => {
+                              if (!vfs.restoreSyncRecoveryBackup)
+                                throw new Error('当前工作区不支持恢复副本');
+                              await vfs.restoreSyncRecoveryBackup(
+                                projectId,
+                                copy.id,
+                                file.fileId,
+                                version,
+                              );
+                            }, '已恢复为独立工作副本，可在文件树查看')
+                          }
+                        >
+                          恢复
+                          {version === 'local' ? '本地' : version === 'remote' ? '远端' : '基线'}
+                          为工作副本
+                        </Button>
+                      </div>
+                    ),
+                  )}
+                </div>
+              ))}
+            </>
+          ),
+        }))}
+      />
+    </Modal>
+  );
+}

@@ -159,10 +159,7 @@ export interface LocodeAutoLoginCredential {
   applicationId?: string;
 }
 
-function pickCredentialString(
-  record: Record<string, unknown>,
-  key: string,
-): string | undefined {
+function pickCredentialString(record: Record<string, unknown>, key: string): string | undefined {
   const value = record[key];
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
@@ -172,9 +169,10 @@ export function getLocodeAutoLoginCredential(): LocodeAutoLoginCredential | unde
     return undefined;
   }
   try {
-    const raw = JSON.parse(
-      localStorage.getItem(LOCODE_AUTO_LOGIN_KEY) || '{}',
-    ) as Record<string, unknown>;
+    const raw = JSON.parse(localStorage.getItem(LOCODE_AUTO_LOGIN_KEY) || '{}') as Record<
+      string,
+      unknown
+    >;
     const userCode = pickCredentialString(raw, 'userCode');
     const username = pickCredentialString(raw, 'username');
     const accessToken = pickCredentialString(raw, 'accessToken');
@@ -424,16 +422,65 @@ export interface LocodeRequestOptions {
 }
 
 export class LocodeApiError extends Error {
+  /** Compatibility field. Use httpStatus/businessCode for recovery decisions. */
   readonly status: number;
-
   readonly payload: unknown;
+  readonly httpStatus: number | undefined;
+  readonly businessCode: number | undefined;
+  readonly category: 'conflict' | 'auth' | 'validation' | 'transient' | 'unknown';
+  readonly retryable: boolean;
 
-  constructor(message: string, status: number, payload?: unknown) {
+  constructor(
+    message: string,
+    status: number,
+    payload?: unknown,
+    codes?: { httpStatus?: number | undefined; businessCode?: number | undefined },
+  ) {
     super(message);
     this.name = 'LocodeApiError';
     this.status = status;
     this.payload = payload;
+    this.httpStatus = codes
+      ? codes.httpStatus
+      : status >= 100 && status <= 599
+        ? status
+        : undefined;
+    this.businessCode = codes?.businessCode ?? (status >= 600 ? status : undefined);
+    const code = this.businessCode ?? this.httpStatus;
+    this.category =
+      code === 409
+        ? 'conflict'
+        : code === 401 || code === 403
+          ? 'auth'
+          : this.businessCode !== undefined
+            ? [408, 425, 429, 500, 502, 503, 504].includes(this.businessCode)
+              ? 'transient'
+              : 'validation'
+            : this.httpStatus !== undefined &&
+                ([408, 425, 429].includes(this.httpStatus) || this.httpStatus >= 500)
+              ? 'transient'
+              : this.httpStatus !== undefined && this.httpStatus >= 400
+                ? 'validation'
+                : 'unknown';
+    this.retryable = this.category === 'transient' || this.category === 'unknown';
   }
+}
+
+/** An unclassified transport/local-ack failure may follow a committed request: replay it exactly. */
+export function getLocodeSyncErrorKind(
+  error: unknown,
+): 'conflict' | 'retryable' | 'permanent' | 'auth' | 'unknown' {
+  if (!(error instanceof LocodeApiError)) return 'unknown';
+  if (error.category === 'conflict' || error.category === 'auth') return error.category;
+  if (error.category === 'validation') return 'permanent';
+  return error.category === 'transient' ? 'retryable' : 'unknown';
+}
+
+/** Backend business exceptions retain their recovery details inside data.object. */
+export function getLocodeErrorDetails(error: unknown): Record<string, unknown> | undefined {
+  if (!(error instanceof LocodeApiError) || !isRecord(error.payload)) return undefined;
+  const data = isRecord(error.payload.data) ? error.payload.data : error.payload;
+  return isRecord(data.object) ? data.object : data;
 }
 
 function createRequestSignal(
@@ -562,6 +609,7 @@ export class LocodeApiClient {
         isRecord(errorPayload) ? extractErrorMessage(errorPayload) : `请求失败：${response.status}`,
         response.status,
         errorPayload,
+        { httpStatus: response.status },
       );
       if (response.status === 401 && options.unauthorizedMode !== 'throw') {
         clearLocodeAuthCache();
@@ -581,6 +629,7 @@ export class LocodeApiClient {
         error instanceof Error ? error.message : extractErrorMessage(payload),
         responseCode >= 400 ? responseCode : 400,
         payload,
+        { httpStatus: response.status, businessCode: responseCode },
       );
     }
   }

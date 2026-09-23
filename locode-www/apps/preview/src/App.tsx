@@ -1,3 +1,5 @@
+import { readWorkspaceConflictComparison } from './workspace-conflict-comparison';
+import { WorkspaceRecoveryPanel } from './components/WorkspaceRecoveryPanel';
 import { resolveFileIdentity, requireRuntimeFileId } from '@shenbi/editor-core';
 import { waitForFileOpenPaint } from './utils/wait-for-file-open-paint';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
@@ -40,6 +42,7 @@ import {
   isPageSchemaFileType,
   isWorkbenchTabState,
   type VirtualFileSystemAdapter,
+  type WorkspaceSyncRecoveryPreview,
 } from '@shenbi/editor-core';
 import type { GatewayExecutor } from '@shenbi/engine';
 import {
@@ -892,6 +895,12 @@ function PreviewShellAppContent({
   const workspaceProjectId = isExplicitAdminEntry
     ? LOCODE_ADMIN_WORKSPACE_PROJECT_ID
     : runtimeProjectId;
+  const comparedMcpVersions = useRef(
+    new Map<string, WorkspaceSyncRecoveryPreview['remoteRevisions']>(),
+  );
+  useEffect(() => {
+    comparedMcpVersions.current.clear();
+  }, [runtimeProjectId, vfsAdapter]);
   const [mcpActivityController, setMcpActivityController] = useState<
     McpActivityController | undefined
   >(undefined);
@@ -2799,12 +2808,24 @@ function PreviewShellAppContent({
         return { outcome: options.activate ? 'opened' : 'background' };
       },
       readConflictComparison: async (target) => {
+        const scope = runtimeWorkspaceRef.current;
+        const assertScope = () => {
+          if (
+            runtimeWorkspaceRef.current !== scope ||
+            scope.projectId !== runtimeProjectId ||
+            scope.vfs !== vfs
+          )
+            throw new Error('工作区已切换，请重新比较冲突');
+        };
+        assertScope();
         const fileId = await resolveActivityFileId(target);
+        assertScope();
         if (!fileId) throw new Error('无法解析冲突资源');
         if (target.kind === 'database') {
           const resourceList = (await mcpActivityController.executeCommand(
             'locode.database.listResources',
           )) as { resources?: Array<Record<string, unknown>> } | undefined;
+          assertScope();
           const resource = resourceList?.resources?.find(
             (item) => item.serviceId === target.resourceId,
           );
@@ -2813,6 +2834,7 @@ function PreviewShellAppContent({
             fileId,
             force: true,
           });
+          assertScope();
           await mcpActivityController.executeCommand('engine.openResource', {
             target,
             resourceId: target.resourceId,
@@ -2828,38 +2850,67 @@ function PreviewShellAppContent({
             remote: '',
           };
         }
-        const session = fileEditor.sessions?.getSession(fileId);
-        const local = session?.workingContent ?? (await vfs.readFile(runtimeProjectId, fileId));
-        if (!('readRemoteFile' in vfs) || typeof vfs.readRemoteFile !== 'function') {
-          throw new Error('当前工作区不支持远端快照比较');
-        }
-        const remote = await vfs.readRemoteFile(runtimeProjectId, fileId);
-        const node = await vfs.getNode(runtimeProjectId, fileId);
+        const { local, remote, node, preview } = await readWorkspaceConflictComparison({
+          vfs, projectId: runtimeProjectId, fileId, assertScope,
+          getWorkingContent: id => { const session = fileEditor.sessions?.getSession(id); return session?.dirty ? session.workingContent : undefined; },
+        });
+        assertScope();
+        comparedMcpVersions.current.set(`${runtimeProjectId}:${fileId}`, preview.remoteRevisions);
         const serialize = (value: FileContent) =>
           typeof value === 'string' ? value : JSON.stringify(value, null, 2);
         return {
           title: `${node?.name ?? fileId} · MCP 变更比较`,
           localLabel: '本地未保存',
           remoteLabel: 'MCP 远端版本',
-          language: node?.type === 'file' && node.fileType === 'react-page' ? 'typescript' : 'json',
-          local: serialize(local),
-          remote: serialize(remote),
+          language: typeof local === 'string' && node?.fileType === 'react-page' ? 'typescript' : 'json',
+          local: local === undefined ? '本地正文不存在' : serialize(local),
+          remote: remote === undefined ? '远端文件已删除' : serialize(remote),
         };
       },
       resolveConflict: async (target, resolution) => {
+        const scope = runtimeWorkspaceRef.current;
+        const assertScope = () => {
+          if (
+            runtimeWorkspaceRef.current !== scope ||
+            scope.projectId !== runtimeProjectId ||
+            scope.vfs !== vfs
+          )
+            throw new Error('工作区已切换，请重新比较冲突');
+        };
+        assertScope();
         const fileId = await resolveActivityFileId(target);
+        assertScope();
         if (!fileId) return { outcome: 'not-found', message: '无法解析冲突资源' };
-        if (resolution === 'keep-local') {
-          return { outcome: 'opened', message: '已保留本地未保存内容' };
+        if (target.kind !== 'database') {
+          const resolved = await workspaceState.handleResolveFileConflict(
+            fileId,
+            resolution,
+            undefined,
+            comparedMcpVersions.current.get(`${runtimeProjectId}:${fileId}`),
+          );
+          assertScope();
+          return resolved
+            ? {
+                outcome: 'opened',
+                message:
+                  resolution === 'keep-local'
+                    ? '已保留本地并确认后台草稿'
+                    : '已接受远端，本地版本已备份',
+              }
+            : { outcome: 'conflict', message: '已取消处理冲突' };
         }
+        if (resolution === 'keep-local')
+          return { outcome: 'conflict', message: '数据库结构请在 ER 差异面板中处理' };
         const confirmed = await dialogConfirm(
           '接受远端版本会丢弃当前未保存修改，且无法撤销。确定继续吗？',
         );
+        assertScope();
         if (!confirmed) return { outcome: 'conflict', message: '已取消接受远端版本' };
         if (target.kind === 'database') {
           const resourceList = (await mcpActivityController.executeCommand(
             'locode.database.listResources',
           )) as { resources?: Array<Record<string, unknown>> } | undefined;
+          assertScope();
           const resource = resourceList?.resources?.find(
             (item) => item.serviceId === target.resourceId,
           );
@@ -2870,11 +2921,13 @@ function PreviewShellAppContent({
             refreshSchemaBundle: true,
             includeSchemaBundle: true,
           });
+          assertScope();
           await fileEditor.commands.execute('tab.reloadFromVfs', {
             fileId,
             source: 'external',
             force: true,
           });
+          assertScope();
           await mcpActivityController.executeCommand('engine.openResource', {
             target,
             resourceId: target.resourceId,
@@ -2884,17 +2937,7 @@ function PreviewShellAppContent({
           });
           return { outcome: 'opened', message: '已接受数据库远端结构' };
         }
-        if (!('acceptRemoteFile' in vfs) || typeof vfs.acceptRemoteFile !== 'function') {
-          return { outcome: 'failed', message: '当前工作区不支持接受远端版本' };
-        }
-        const remote = await vfs.acceptRemoteFile(runtimeProjectId, fileId);
-        await fileEditor.commands.execute('tab.reloadFromVfs', {
-          fileId,
-          content: remote,
-          source: 'external',
-          force: true,
-        });
-        return { outcome: 'opened', message: '已接受 MCP 远端版本' };
+        return { outcome: 'failed', message: '不支持的资源类型' };
       },
       notify: (level, message) => {
         void messageApi[level](message);
@@ -2904,6 +2947,7 @@ function PreviewShellAppContent({
   }, [
     fileEditor.commands,
     findDirtyActivityTab,
+    workspaceState.handleResolveFileConflict,
     hasActivityWorkspaceTargets,
     mcpActivityController,
     messageApi,
@@ -3547,8 +3591,28 @@ function PreviewShellAppContent({
           onClose={() => publication.setOpen(false)}
           onRefresh={() => void publication.refresh()}
           onPublish={(targets) => void publishSelectedResources(targets)}
+          onRecover={workspaceState.handleOpenSyncRecovery}
         />
       ) : null}
+
+      <WorkspaceRecoveryPanel
+        open={workspaceState.syncRecoveryOpen}
+        fileId={workspaceState.syncRecoveryFileId}
+        projectId={runtimeProjectId}
+        applicationId={locodeDatabaseHost?.applicationId}
+        vfs={vfs}
+        getWorkingContent={(fileId) => {
+          const session = fileEditor.sessions?.getSession(fileId);
+          return session?.dirty ? session.workingContent : undefined;
+        }}
+        onResolve={workspaceState.handleResolveFileConflict}
+        onRetry={workspaceState.handleRetryWorkspaceSync}
+        onClose={workspaceState.handleCloseSyncRecovery}
+        onChanged={() => {
+          workspaceState.refreshFsTree();
+          void publication.refresh();
+        }}
+      />
 
       <antd.Modal
         open={figmaImportDialogOpen}

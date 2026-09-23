@@ -7,12 +7,17 @@ until the exact MCP/Skills pair has been verified in the registry. It does not f
 older MCP. The npm commands below apply only after that release verification. Local candidate
 tests run the packed CLI directly. The frontend release status is not part of the npm tarball.
 
+The 2.0.1 MCP/Skills pair improves draft-commit failure reporting and recovery guidance.
+Publishing these npm packages does not deploy the backend or browser editor. The corresponding
+backend receipt/module-repair and editor recovery changes have not been deployed online with
+this package release; those capabilities require their own deployment and verification.
+
 ## Run
 
 Requires Node.js 20.19 or newer.
 
 ```bash
-npx --yes @locode2/mcp@2.0.0 serve
+npx --yes @locode2/mcp@2.0.1 serve
 ```
 
 Configure `LOCODE_BASE_URL`, `LOCODE_AUTH_MODE`, and `LOCODE_AUTH_TOKEN`. Set
@@ -41,7 +46,7 @@ or written.
 Validate a new credential before replacing an existing client configuration:
 
 ```bash
-npx --yes @locode2/mcp@2.0.0 doctor
+npx --yes @locode2/mcp@2.0.1 doctor
 ```
 
 `doctor` verifies the current user and tenant list and reports network, 401, and
@@ -83,19 +88,19 @@ from the home directory or a system temporary directory.
 Use doctor to check an explicitly configured root before restarting the MCP client:
 
 ```bash
-LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@2.0.0 doctor --offline
+LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@2.0.1 doctor --offline
 ```
 
 ## Portable skills
 
-The 10 Locode Skills are published independently as `@locode2/skills@2.0.0`.
+The 10 Locode Skills are published independently as `@locode2/skills@2.0.1`.
 The MCP server exposes the same bundle as MCP resources, prompts, and the
 `skill_list` / `skill_read` fallback tools. Install native skills before starting
 an external agent:
 
 ```bash
-npx --yes @locode2/skills@2.0.0 install --client codex --migrate-known-legacy
-npx --yes @locode2/skills@2.0.0 doctor --client codex --strict
+npx --yes @locode2/skills@2.0.1 install --client codex --migrate-known-legacy
+npx --yes @locode2/skills@2.0.1 doctor --client codex --strict
 ```
 
 Codex and OpenCode use `~/.agents/skills`; Claude Code uses
@@ -134,9 +139,27 @@ Artifact, menu, and file-operation stages are persisted outside the source
 tree in the current user's state directory. Commits are leased and
 checkpointed; a repeated commit of a completed stage returns its cached result.
 Stages are retained for 24 hours. Stages created before the atomic Workspace contract must be
-reviewed and staged again after upgrading; do not reuse a pending old stage for a new workflow.
+reviewed and staged again after upgrading. For an atomic Workspace stage whose request may
+already have reached the server, retain the stage and frozen operation identity and follow the
+structured recovery result below; a package upgrade does not justify creating a replacement stage.
 Override the state location with
 `LOCODE_MCP_STATE_DIR` when needed.
+
+Workspace artifact failures return a structured `error` with the stage, operation, affected
+file identity and available base/current revisions. `WORKSPACE_COMMIT_UNCERTAIN` uses
+`recovery: "retry-same-stage"`: a lost receipt or server failure may follow a successful write,
+so the exact frozen request must be replayed. A confirmed CAS rejection returns
+`WORKSPACE_STAGE_STALE` with `recovery: "read-diff-restage"`; retain both versions, reread and
+compare, then stage the chosen content with the original file ID. Module/validation rejections
+identify the affected file and require repair before restaging. Backend payload bodies are not
+included in these diagnostics.
+
+When validating/staging, known historical same-application `_files` / `_flow` aliases are
+normalized to the current remote business module, otherwise a verified application `_common`
+module. The stage reports the repair; arbitrary or foreign ownership is never silently replaced.
+New flows still require a business module. Previously frozen atomic requests are sent unchanged
+for backend repair and idempotent replay; commit receipts report the resolved module when supplied
+by the backend. This does not publish a runtime version.
 
 For a newly committed API, call `gateway_run` with `mode: "draft"` to use `/dde/runDraft/{fileId}`.
 The default `published` mode uses `/dde/run/{fileId}`. Draft execution requires developer access

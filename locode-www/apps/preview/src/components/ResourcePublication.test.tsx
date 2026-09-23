@@ -56,6 +56,38 @@ afterEach(() => {
 });
 
 describe('page publication controls', () => {
+  it('opens recovery for the actual blocker and preserves selection without publishing', async () => {
+    const page = target('业务页面');
+    const onRecover = vi.fn();
+    const onPublish = vi.fn();
+    render(
+      <ResourcePublicationPanel
+        open
+        targets={[page]}
+        dirtyIds={new Set()}
+        loading={false}
+        busy={false}
+        results={{
+          'page:业务页面': {
+            resourceId: page.resourceId,
+            fileType: page.fileType,
+            phase: 'failed',
+            message: '前序接口阻塞同步',
+            recoveryFileId: 'blocking-api',
+          },
+        }}
+        onClose={vi.fn()}
+        onRefresh={vi.fn()}
+        onPublish={onPublish}
+        onRecover={onRecover}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '查看 业务页面 的发布详情' }));
+    fireEvent.click(await screen.findByRole('button', { name: '处理同步问题' }));
+    expect(onRecover).toHaveBeenCalledWith('blocking-api');
+    expect(onPublish).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /发布所选（1）/ })).toBeEnabled();
+  });
   it.each(['page', 'api'] as const)(
     'uses an accessible green check only for clean published %s tree nodes',
     (fileType) => {

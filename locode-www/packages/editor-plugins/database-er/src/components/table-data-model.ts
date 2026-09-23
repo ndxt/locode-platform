@@ -58,10 +58,14 @@ export function tableDataDateTimeInput(text: string): string {
 }
 
 export function tableDataMutationUncertain(error: unknown): boolean {
-  const status = error && typeof error === 'object' && 'status' in error ? Number(error.status) : 0;
+  const detail = error && typeof error === 'object' ? (error as Record<string, unknown>) : {};
+  // Business codes (for example 611) are not HTTP server failures.
+  if (['validation', 'auth', 'conflict'].includes(String(detail.category))) return false;
+  if (typeof detail.businessCode === 'number' && detail.httpStatus === 200) return false;
+  const status = Number(detail.httpStatus ?? detail.status ?? 0);
   const message = error instanceof Error ? error.message : String(error);
   return (
-    status >= 500 ||
+    (status >= 500 && status < 600) ||
     /timeout|timed.?out|network|failed to fetch|connection|aborted|超时|网络|连接|中断|断开|网关|502|503|504/i.test(
       message,
     )

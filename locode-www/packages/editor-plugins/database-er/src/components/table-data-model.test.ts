@@ -167,6 +167,16 @@ describe('table data model', () => {
   it('identifies ambiguous write outcomes separately from explicit validation failures', () => {
     expect(tableDataMutationUncertain(new Error('网络超时'))).toBe(true);
     expect(tableDataMutationUncertain({ status: 503 })).toBe(true);
+    expect(tableDataMutationUncertain({ status: 611 })).toBe(false);
+    expect(
+      tableDataMutationUncertain({
+        status: 611,
+        httpStatus: 200,
+        businessCode: 611,
+        category: 'validation',
+      }),
+    ).toBe(false);
+    expect(tableDataMutationUncertain({ httpStatus: 503, category: 'transient' })).toBe(true);
     expect(tableDataMutationUncertain(new Error('字段名称不能为空'))).toBe(false);
   });
 });

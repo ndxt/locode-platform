@@ -69,6 +69,7 @@ type WorkspaceFilesHostSource = Pick<
   | 'handleRetrySyncOperation'
   | 'handleDiscardSyncOperation'
   | 'handleResolveWorkspaceConflict'
+  | 'handleOpenSyncRecovery'
   | 'filesystemService'
 >;
 
@@ -205,6 +206,7 @@ export function createWorkspaceFilesHostAdapter(
             onRetrySyncOperation: workspace.handleRetrySyncOperation,
             onDiscardSyncOperation: workspace.handleDiscardSyncOperation,
             onResolveWorkspaceConflict: workspace.handleResolveWorkspaceConflict,
+            onOpenSyncRecovery: workspace.handleOpenSyncRecovery,
           }
         : {}),
       ...(workspace.recycleBinSupported

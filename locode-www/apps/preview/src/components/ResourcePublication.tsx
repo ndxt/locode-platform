@@ -246,6 +246,7 @@ export function ResourcePublicationPanel({
   onClose,
   onRefresh,
   onPublish,
+  onRecover,
 }: {
   open: boolean;
   targets: ResourcePublicationTarget[];
@@ -257,12 +258,17 @@ export function ResourcePublicationPanel({
   onClose(): void;
   onRefresh(): void;
   onPublish(targets: ResourcePublicationTarget[]): void;
+  onRecover?: ((fileId?: string) => void) | undefined;
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [edited, setEdited] = useState(false);
   const [kind, setKind] = useState('all');
   const [query, setQuery] = useState('');
-  const [detail, setDetail] = useState<{ name: string; message?: string | undefined }>();
+  const [detail, setDetail] = useState<{
+    name: string;
+    message?: string | undefined;
+    fileId?: string | undefined;
+  }>();
   const selectable = targets.filter(
     (target) => target.status && target.status.status !== 'unknown',
   );
@@ -569,7 +575,13 @@ export function ResourcePublicationPanel({
                           type="link"
                           size="small"
                           aria-label={`查看 ${target.name} 的发布详情`}
-                          onClick={() => setDetail({ name: target.name, message: result.message })}
+                          onClick={() =>
+                            setDetail({
+                              name: target.name,
+                              message: result.message,
+                              fileId: result.recoveryFileId ?? target.fileId,
+                            })
+                          }
                         >
                           查看详情
                         </Button>
@@ -595,7 +607,21 @@ export function ResourcePublicationPanel({
         centered
         width={620}
         onCancel={() => setDetail(undefined)}
-        footer={<Button onClick={() => setDetail(undefined)}>关闭详情</Button>}
+        footer={
+          <Space>
+            {onRecover && (
+              <Button
+                onClick={() => {
+                  onRecover(detail?.fileId);
+                  setDetail(undefined);
+                }}
+              >
+                处理同步问题
+              </Button>
+            )}
+            <Button onClick={() => setDetail(undefined)}>关闭详情</Button>
+          </Space>
+        }
       >
         <Typography.Paragraph strong>{detail?.name}</Typography.Paragraph>
         <Typography.Paragraph type="secondary">请修正以下问题后重试发布。</Typography.Paragraph>

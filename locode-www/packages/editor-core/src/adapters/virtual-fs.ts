@@ -9,6 +9,9 @@ import type {
   WorkspaceSnapshot,
   WorkspaceSyncDetails,
   WorkspaceSyncSummary,
+  WorkspaceSyncRecoveryPreview,
+  WorkspaceSyncRecoveryBackup,
+  WorkspaceSyncRecoveryOptions,
 } from '../workspace-sync';
 import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
 
@@ -178,7 +181,15 @@ export interface VirtualFileSystemAdapter {
   ): Promise<FSNodeMetadata>;
   readFile(projectId: string, fileId: string): Promise<FileContent>;
   /** Read the authoritative remote value without mutating local working content. */
-  readRemoteFile?(projectId: string, fileId: string): Promise<FileContent>;
+  readRemoteFile?(
+    projectId: string,
+    fileId: string,
+    options?: {
+      expectedNodeRevision?: string;
+      expectedContentRevision?: string;
+      includeProject?: boolean;
+    },
+  ): Promise<FileContent>;
   /** Replace the local cached value with the authoritative remote value without enqueueing a write. */
   acceptRemoteFile?(projectId: string, fileId: string): Promise<FileContent>;
   writeFile(projectId: string, fileId: string, content: FileContent): Promise<void>;
@@ -252,6 +263,21 @@ export interface VirtualFileSystemAdapter {
   getSyncSummary?(projectId: string): Promise<WorkspaceSyncSummary>;
   getSyncDetails?(projectId: string): Promise<WorkspaceSyncDetails>;
   flushPendingChanges?(projectId: string): Promise<WorkspaceSyncSummary>;
+  retryWorkspaceSync?(projectId: string): Promise<WorkspaceSyncSummary>;
+  inspectSyncRecovery?(projectId: string, fileId: string): Promise<WorkspaceSyncRecoveryPreview>;
+  resolveFileConflict?(
+    projectId: string,
+    fileId: string,
+    resolution: 'keep-local' | 'accept-remote' | 'merged',
+    options?: WorkspaceSyncRecoveryOptions,
+  ): Promise<void>;
+  listSyncRecoveryBackups?(projectId: string): Promise<WorkspaceSyncRecoveryBackup[]>;
+  restoreSyncRecoveryBackup?(
+    projectId: string,
+    backupId: string,
+    fileId: string,
+    version: 'local' | 'remote' | 'base',
+  ): Promise<void>;
   /** fresh waits for older pulls; fullSnapshot also repairs missing local directory metadata. */
   requestRemotePull?(
     projectId: string,

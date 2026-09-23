@@ -348,12 +348,15 @@ describe('TableManager', () => {
     fireEvent.change(screen.getByLabelText('筛选条件'), { target: { value: 'like' } });
     fireEvent.change(screen.getByLabelText('筛选值'), { target: { value: 'U00%' } });
     fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    await waitFor(() => expect(onQueryChange).toHaveBeenCalledOnce());
     fireEvent.click(screen.getByTitle('2'));
-    expect(onQueryChange).toHaveBeenLastCalledWith({
-      pageNo: 2,
-      pageSize: 20,
-      filters: { userCode_lk: 'U00%' },
-    });
+    await waitFor(() =>
+      expect(onQueryChange).toHaveBeenLastCalledWith({
+        pageNo: 2,
+        pageSize: 20,
+        filters: { userCode_lk: 'U00%' },
+      }),
+    );
 
     for (const tab of ['表结构', 'DDL']) {
       fireEvent.click(screen.getByRole('tab', { name: tab }));
@@ -367,6 +370,66 @@ describe('TableManager', () => {
       expect(screen.getByTitle('2')).toHaveClass('ant-pagination-item-active');
     }
     expect(onQueryChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps data drafts mounted when metadata becomes temporarily unavailable', async () => {
+    const node: TableNode = {
+      id: 'data-recovery',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [
+          { name: 'id', type: 'VARCHAR', isPrimaryKey: true },
+          { name: 'name', type: 'VARCHAR' },
+        ],
+      },
+    };
+    const display: DisplayTableNode = {
+      ...node,
+      data: {
+        ...node.data,
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        compareKind: 'synced',
+        statusOrigin: 'both',
+        columns: node.data.columns.map((column) => ({
+          ...column,
+          schemaStatus: 'synced',
+          displayStatus: 'synced',
+          compareKind: 'synced',
+        })),
+      },
+    };
+    const onUpdate = vi.fn().mockResolvedValue(undefined);
+    const make = (available: boolean) => (
+      <TableManager
+        documentNode={node}
+        displayNode={display}
+        tableDataMode="remote"
+        hasRemoteTableDataSource={available}
+        metadataColumns={node.data.columns}
+        tableDataResult={
+          available ? { rows: [{ id: '1', name: '原值' }], pageNo: 1, pageSize: 20 } : null
+        }
+        tableDataUnavailableReason={available ? undefined : '元数据读取失败'}
+        tableDataActions={{ onUpdate }}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />
+    );
+    const view = render(make(true));
+    fireEvent.click(screen.getByRole('tab', { name: '表数据' }));
+    fireEvent.click(await screen.findByRole('button', { name: '编辑记录' }));
+    fireEvent.change(screen.getByLabelText('name 值'), { target: { value: '保留的修改' } });
+    fireEvent.keyDown(screen.getByLabelText('name 值'), { key: 'Enter' });
+    view.rerender(make(false));
+    expect(screen.getByText('保留的修改')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '保存修改' })).toBeDisabled();
+    view.rerender(make(true));
+    fireEvent.click(screen.getByRole('button', { name: '保存修改' }));
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledWith({ id: '1' }, { name: '保留的修改' }));
   });
 
   it('splits mixed type text into type length and scale columns', () => {
