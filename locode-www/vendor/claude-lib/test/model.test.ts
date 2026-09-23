@@ -1005,50 +1005,53 @@ describe('OpenAI-compatible model adapter', () => {
     vi.unstubAllGlobals();
   });
 
-  it('maps DeepSeek V4 official OpenAI-compatible thinking controls', async () => {
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const encoder = new TextEncoder();
-        controller.enqueue(
-          encoder.encode(
-            'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
-          ),
-        );
-        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-        controller.close();
-      },
-    });
-    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }));
-    vi.stubGlobal('fetch', fetchMock);
+  it.each(['deepseek-v4-pro', 'deepseek-v4-flash', 'deepseek-flash'])(
+    'maps official %s OpenAI-compatible thinking controls',
+    async (model) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const encoder = new TextEncoder();
+          controller.enqueue(
+            encoder.encode(
+              'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
+            ),
+          );
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+          controller.close();
+        },
+      });
+      const fetchMock = vi.fn(async () => new Response(body, { status: 200 }));
+      vi.stubGlobal('fetch', fetchMock);
 
-    const adapter = createOpenAICompatibleModelAdapter({
-      provider: 'deepseek',
-      baseURL: 'https://api.deepseek.com',
-      model: 'deepseek-v4-pro',
-    });
-    for await (const event of adapter.stream({
-      system: 'system',
-      messages: [],
-      tools: [],
-      thinking: {
-        mode: 'provider-blocks',
-        enabled: true,
-        effort: 'max',
-      },
-    })) {
-      void event;
-    }
+      const adapter = createOpenAICompatibleModelAdapter({
+        provider: 'deepseek',
+        baseURL: 'https://api.deepseek.com',
+        model,
+      });
+      for await (const event of adapter.stream({
+        system: 'system',
+        messages: [],
+        tools: [],
+        thinking: {
+          mode: 'provider-blocks',
+          enabled: true,
+          effort: 'max',
+        },
+      })) {
+        void event;
+      }
 
-    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
-    expect(requestBody).toMatchObject({
-      thinking: { type: 'enabled' },
-      reasoning_effort: 'max',
-    });
-    expect(requestBody).not.toHaveProperty('enable_thinking');
-    expect(requestBody).not.toHaveProperty('thinking_budget');
+      const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+      expect(requestBody).toMatchObject({
+        thinking: { type: 'enabled' },
+        reasoning_effort: 'max',
+      });
+      expect(requestBody).not.toHaveProperty('enable_thinking');
+      expect(requestBody).not.toHaveProperty('thinking_budget');
 
-    vi.unstubAllGlobals();
-  });
+      vi.unstubAllGlobals();
+    },
+  );
 
   it('maps OpenCode-hosted DeepSeek V4 thinking controls without web search params', async () => {
     const body = new ReadableStream<Uint8Array>({
