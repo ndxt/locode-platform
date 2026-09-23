@@ -1,5 +1,20 @@
 # CHANGELOG
 
+## cloud-v0.1.57 - 2026-09-23
+
+- Version: 0.1.57
+- Previous tag: cloud-v0.1.56
+- Source commit: 0261ecab447545d2e077c7e572aa19ca5ccf2982
+
+### Notes
+
+- 应用内 IM 支持左下、右下与顶部入口配置；隐藏页面/API 静态诊断展示，新增应用草稿预览与返回租户工作台入口，修复移动端预览 hash 地址。
+
+### Changes
+
+- 0261ecab4 feat(编辑器): 优化静态诊断展示与应用预览导航
+- 8ebe7183d feat(IM): 支持应用内聊天入口位置配置
+
 ## cloud-v0.1.56 - 2026-09-23
 
 - Version: 0.1.56
