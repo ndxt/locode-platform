@@ -215,6 +215,17 @@ public class UserAuthManagerImpl implements UserAuthManager {
         for (ModuleInfo module : moduleInfoDao.listModulesByApp(applicationId, false)) {
             ancestors.put(module.getModuleId(), module);
         }
+        // Migration is an administrative entry, with the same scope enforced again by its Gateway.
+        if (net.locode.platform.migration.service.MigrationPolicy.APPLICATION.equals(applicationId)) {
+            modules = new java.util.ArrayList<>(modules);
+            modules.removeIf(module -> net.locode.platform.migration.service.MigrationPolicy.MENU_IDS.contains(module.getModuleId()));
+            if (net.locode.platform.migration.service.MigrationPolicy.TENANT.equals(application.getTopUnit())
+                    && SecurityMetadata.isTenantAdmin(application.getTopUnit(), userCode)) {
+                for (ModuleInfo module : ancestors.values()) {
+                    if (java.util.Set.of("P5r46zx8-bdm", "P5r46zx8-bdm-overview").contains(module.getModuleId())) { modules.add(module); }
+                }
+            }
+        }
         java.util.Set<String> included = new java.util.HashSet<>();
         modules.forEach(module -> included.add(module.getModuleId()));
         java.util.List<ModuleInfo> treeModules = new java.util.ArrayList<>(modules);

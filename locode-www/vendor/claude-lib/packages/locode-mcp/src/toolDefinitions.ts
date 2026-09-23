@@ -1288,6 +1288,7 @@ function artifactBatchInputSchema(): ToolInputSchema {
                 'Structured artifact content. For react-page, supply page metadata here, including params (default values) and paramsSchema (map of parameter names to ContextValueSchema); source contains TSX. Omitted metadata is preserved on update.',
             },
             source: { type: 'string' },
+            modules: { type: 'object', additionalProperties: { type: 'string' } },
             codePageUseCase: {
               type: 'string',
               enum: ['explicit-user-confirmed', 'json-impractical'],

@@ -498,70 +498,57 @@ describe('applications App', () => {
     expect(mocks.gatewayExecutor).toHaveBeenCalled();
   });
 
-  it('moves Issue feedback into the user dropdown with a bug icon', async () => {
-    window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
-    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
-      pageId: 'page-1',
-      pageName: '运行页面',
-      applicationId: 'app-from-page',
-      topUnit: 'page-unit',
-      schema: {
-        id: 'page-1',
-        name: '运行页面',
-        body: [],
-      },
-      raw: {},
-    });
-    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
-      applicationId: 'app-from-page',
-      appName: '应用一',
-      topUnit: 'app-unit',
-      raw: {},
-    });
-    mocks.locodeRequest.mockImplementation(async (path: string) => {
-      if (path === '/pm/issues/capabilities') {
-        return {
-          userCode: 'user',
-          canCreate: true,
-          canComment: true,
-          canEditAny: false,
-          canAssign: false,
-          canManageLabels: false,
-          canChangeState: false,
-          canCreateBlank: false,
-        };
+  it.each([
+    { label: '普通页面', direct: false, surface: 'pc', react: false },
+    { label: '独立页面', direct: true, surface: 'pc', react: false },
+    { label: 'React 页面', direct: false, surface: 'pc', react: true },
+    { label: '移动页面', direct: false, surface: 'mobile', react: false },
+  ])(
+    '$label 不展示反馈入口或请求反馈权限，并保留返回 Issue',
+    async ({ direct, surface, react }) => {
+      const path = direct ? '/page/page-1' : '/app/app-from-page/page/page-1';
+      window.history.replaceState(
+        null,
+        '',
+        `/applications/#${path}?sourceIssueNo=42&sourceIssueTaskId=task-42`,
+      );
+      mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+        pageId: 'page-1',
+        pageName: '运行页面',
+        applicationId: 'app-from-page',
+        topUnit: 'page-unit',
+        surface,
+        ...(react
+          ? { reactPageSource: 'export default function Page() { return <main>代码运行</main>; }' }
+          : {}),
+        schema: { id: 'page-1', name: '运行页面', surface, body: [] },
+        raw: {},
+      });
+      mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+        applicationId: 'app-from-page',
+        appName: '应用一',
+        topUnit: 'app-unit',
+        raw: {},
+      });
+      const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+      renderHashApp();
+      await screen.findByTestId(react ? 'react-page-runtime' : 'runtime-page');
+      if (!direct) {
+        fireEvent.click(screen.getByText('User'));
+        await screen.findByText('主题设置');
       }
-      return [
-        {
-          applicationId: 'app-from-page',
-          moduleId: 'module-page-1',
-          moduleName: '运行菜单',
-          moduleType: 'O',
-          isInToolbar: 'T',
-          preModuleId: 'app-from-page',
-          pageCode: 'page-1',
-        },
-      ];
-    });
-    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
-
-    renderHashApp();
-
-    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('运行页面');
-    expect(screen.queryByRole('button', { name: '反馈 Issue' })).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('User'));
-
-    const feedbackItem = await screen.findByText('反馈 Issue');
-    expect(feedbackItem.closest('li')?.querySelector('.anticon-bug')).toBeInTheDocument();
-
-    fireEvent.click(feedbackItem);
-    expect(openSpy).toHaveBeenCalledWith(
-      expect.stringContaining('issueAction=create'),
-      '_blank',
-      'noopener',
-    );
-  });
+      expect(screen.queryByText('反馈 Issue')).not.toBeInTheDocument();
+      expect(
+        mocks.locodeRequest.mock.calls.some(([path]) => path === '/pm/issues/capabilities'),
+      ).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name: '返回 Issue #42' }));
+      expect(openSpy).toHaveBeenCalledWith(
+        expect.stringContaining('issueAction=view'),
+        '_blank',
+        'noopener',
+      );
+    },
+  );
 
   it('loads and renders a published react-page definition through the TSX runtime view', async () => {
     window.history.replaceState(
@@ -1037,7 +1024,7 @@ describe('applications App', () => {
     expect(window.localStorage.getItem('locode:applications:sider-width')).toBe('360');
   });
 
-  it('opens the applications style settings drawer from the floating gear', async () => {
+  it('opens the applications style settings drawer from the user menu', async () => {
     window.history.replaceState(null, '', '/applications/#/app/app-from-page/page/page-1');
     mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
       pageId: 'page-1',
@@ -1061,9 +1048,11 @@ describe('applications App', () => {
     renderHashApp();
 
     await screen.findByTestId('runtime-page');
-    fireEvent.click(screen.getByRole('button', { name: '打开应用外观设置' }));
+    fireEvent.click(screen.getByText('User'));
+    fireEvent.click(await screen.findByText('主题设置'));
 
     expect(await screen.findByText('页面风格设置')).toBeInTheDocument();
+    expect(document.querySelector('.application-settings-trigger')).toBeNull();
     expect(screen.getByText('主题色')).toBeInTheDocument();
     expect(screen.getByText('菜单背景色')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '使用石墨灰菜单背景' })).toBeInTheDocument();
@@ -1103,7 +1092,8 @@ describe('applications App', () => {
     renderHashApp();
 
     await screen.findByTestId('runtime-page');
-    fireEvent.click(screen.getByRole('button', { name: '打开应用外观设置' }));
+    fireEvent.click(screen.getByText('User'));
+    fireEvent.click(await screen.findByText('主题设置'));
     fireEvent.click(await screen.findByRole('button', { name: '使用薄暮主题色' }));
 
     expect(
@@ -1140,7 +1130,8 @@ describe('applications App', () => {
     renderHashApp();
 
     await screen.findByTestId('runtime-page');
-    fireEvent.click(screen.getByRole('button', { name: '打开应用外观设置' }));
+    fireEvent.click(screen.getByText('User'));
+    fireEvent.click(await screen.findByText('主题设置'));
     fireEvent.click(await screen.findByRole('button', { name: '使用酒红菜单背景' }));
 
     expect(
@@ -1180,7 +1171,8 @@ describe('applications App', () => {
     await screen.findByTestId('runtime-page');
     expect(document.querySelector('.admin-sider')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '打开应用外观设置' }));
+    fireEvent.click(screen.getByText('User'));
+    fireEvent.click(await screen.findByText('主题设置'));
     fireEvent.click(await screen.findByText('顶部导航'));
 
     await waitFor(() => {
@@ -1214,7 +1206,8 @@ describe('applications App', () => {
     renderHashApp();
 
     await screen.findByTestId('runtime-page');
-    fireEvent.click(screen.getByRole('button', { name: '打开应用外观设置' }));
+    fireEvent.click(screen.getByText('User'));
+    fireEvent.click(await screen.findByText('主题设置'));
     fireEvent.click(await screen.findByText('顶部导航'));
     fireEvent.click(screen.getByRole('button', { name: '使用亮白菜单背景' }));
 
@@ -1260,7 +1253,8 @@ describe('applications App', () => {
     expect(layout).toHaveClass('admin-layout-fixed-header');
     expect(layout).toHaveClass('admin-layout-fixed-sider');
 
-    fireEvent.click(screen.getByRole('button', { name: '打开应用外观设置' }));
+    fireEvent.click(screen.getByText('User'));
+    fireEvent.click(await screen.findByText('主题设置'));
     fireEvent.click(await screen.findByRole('button', { name: '使用固定内容宽度' }));
     fireEvent.click(screen.getByRole('switch', { name: '固定页头' }));
     fireEvent.click(screen.getByRole('switch', { name: '固定侧边栏' }));
@@ -1314,7 +1308,8 @@ describe('applications App', () => {
       '#0f766e',
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '打开应用外观设置' }));
+    fireEvent.click(screen.getByText('User'));
+    fireEvent.click(await screen.findByText('主题设置'));
     fireEvent.click(await screen.findByRole('button', { name: '重置设置' }));
 
     expect(

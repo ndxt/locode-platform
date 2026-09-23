@@ -27,7 +27,10 @@ beforeAll(() => {
     },
   );
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 function Harness({
   onFiles = vi.fn(),
@@ -61,6 +64,145 @@ const file = (name = 'notes.txt') => new File(['hello'], name, { type: 'text/pla
 const panel = () => document.querySelector('[data-agent-bubble-panel]')!;
 const choose = (files: File[]) =>
   fireEvent.change(screen.getByLabelText('选择聊天附件'), { target: { files } });
+
+const header = () => document.querySelector<HTMLElement>('[data-agent-bubble-header]')!;
+function pointer(
+  target: Element | Window,
+  type: string,
+  clientX: number,
+  clientY: number,
+  pointerType = 'mouse',
+  button = 0,
+) {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX, clientY, button });
+  Object.defineProperties(event, {
+    pointerId: { value: 1 },
+    pointerType: { value: pointerType },
+  });
+  fireEvent(target, event);
+}
+
+// jsdom has no layout: expose the configured anchor plus the rendered CSS translation.
+function measureFloatingPanel() {
+  const element = panel() as HTMLElement;
+  vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => {
+    const [x = 0, y = 0] = element.style.transform.match(/-?[\d.]+/g)?.map(Number) ?? [];
+    return new DOMRect(600 + x, 100 + y, 400, 500);
+  });
+  const capture = vi.fn();
+  const release = vi.fn();
+  header().setPointerCapture = capture;
+  header().hasPointerCapture = () => true;
+  header().releasePointerCapture = release;
+  return { element, capture, release };
+}
+
+describe('AgentChatView floating window movement', () => {
+  it('starts at the rendered position and supports consecutive captured mouse drags', () => {
+    render(<Harness displayMode="floating" defaultOpen title="拖动标题" />);
+    const { element, capture, release } = measureFloatingPanel();
+    pointer(screen.getByText('拖动标题'), 'pointerdown', 700, 120);
+    expect(element.style.transform).toBe('');
+    expect(header().style.cursor).toBe('grabbing');
+    expect(capture).toHaveBeenCalledWith(1);
+    pointer(window, 'pointermove', 620, 160);
+    expect(element.getBoundingClientRect().x).toBe(520);
+    expect(element.getBoundingClientRect().y).toBe(140);
+    pointer(window, 'pointerup', 620, 160);
+    expect(release).toHaveBeenCalledWith(1);
+    expect(header().style.cursor).toBe('move');
+
+    pointer(header(), 'pointerdown', 550, 160);
+    pointer(window, 'pointermove', 450, 190);
+    pointer(window, 'pointerup', 450, 190);
+    expect(element.getBoundingClientRect().x).toBe(420);
+    expect(element.getBoundingClientRect().y).toBe(170);
+  });
+
+  it('keeps all four edges inside the viewport and stops on pointer cancellation', () => {
+    render(<Harness displayMode="floating" defaultOpen />);
+    const { element, release } = measureFloatingPanel();
+    pointer(header(), 'pointerdown', 700, 120);
+    pointer(window, 'pointermove', -1000, -1000);
+    expect(element.getBoundingClientRect().x).toBe(8);
+    expect(element.getBoundingClientRect().y).toBe(8);
+    pointer(window, 'pointermove', 3000, 3000);
+    expect(element.getBoundingClientRect().right).toBe(window.innerWidth - 8);
+    expect(element.getBoundingClientRect().bottom).toBe(window.innerHeight - 8);
+    pointer(window, 'pointercancel', 3000, 3000);
+    const finalPosition = element.style.transform;
+    pointer(window, 'pointermove', 600, 100);
+    expect(element.style.transform).toBe(finalPosition);
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it('remembers the position on reopen but resets on a new corner or remount', () => {
+    const view = render(<Harness displayMode="floating" defaultOpen />);
+    const { element, release } = measureFloatingPanel();
+    pointer(header(), 'pointerdown', 700, 120);
+    pointer(window, 'pointermove', 600, 180);
+    const movedPosition = element.style.transform;
+    fireEvent.click(screen.getByRole('button', { name: '关闭 AI 助手' }));
+    expect(release).toHaveBeenCalledOnce();
+    pointer(window, 'pointermove', 500, 160);
+    fireEvent.click(screen.getByRole('button', { name: '打开 AI 助手' }));
+    expect((panel() as HTMLElement).style.transform).toBe(movedPosition);
+    view.rerender(<Harness displayMode="floating" defaultOpen position="left-top" />);
+    expect((panel() as HTMLElement).style.transform).toBe('');
+    view.unmount();
+    render(<Harness displayMode="floating" defaultOpen />);
+    expect((panel() as HTMLElement).style.transform).toBe('');
+  });
+
+  it('allows the blank header to move without turning controls or content into handles', () => {
+    render(<Harness displayMode="floating" defaultOpen showHeader={false} showConversationList />);
+    const { element, capture } = measureFloatingPanel();
+    for (const target of [
+      screen.getByRole('button', { name: '展开会话侧栏' }).querySelector('svg')!,
+      screen.getByRole('button', { name: '关闭 AI 助手' }),
+      screen.getByRole('textbox'),
+      screen.getByText('您好'),
+    ]) {
+      pointer(target, 'pointerdown', 700, 120);
+      pointer(window, 'pointermove', 600, 180);
+      pointer(window, 'pointerup', 600, 180);
+    }
+    expect(capture).not.toHaveBeenCalled();
+    expect(element.style.transform).toBe('');
+    pointer(header(), 'pointerdown', 700, 120);
+    pointer(window, 'pointermove', 600, 180);
+    pointer(window, 'pointerup', 600, 180);
+    expect(element.style.transform).toBe('translate(-100px, 60px)');
+  });
+
+  it.each([
+    { displayMode: 'inline' as const },
+    { displayMode: 'floating' as const, preview: true },
+    { displayMode: 'floating' as const, pointerType: 'touch' },
+    { displayMode: 'floating' as const, button: 2 },
+  ])('leaves inline, design preview, touch and secondary buttons unchanged (%j)', (scenario) => {
+    const { pointerType = 'mouse', button = 0, ...props } = scenario;
+    render(<Harness {...props} defaultOpen />);
+    const { element, capture } = measureFloatingPanel();
+    pointer(header(), 'pointerdown', 700, 120, pointerType, button);
+    pointer(window, 'pointermove', 600, 180, pointerType, button);
+    pointer(window, 'pointerup', 600, 180, pointerType, button);
+    expect(capture).not.toHaveBeenCalled();
+    expect(element.style.transform).toBe('');
+  });
+
+  it('releases capture and listeners if unmounted during a drag', () => {
+    const view = render(<Harness displayMode="floating" defaultOpen />);
+    const { element, release } = measureFloatingPanel();
+    pointer(header(), 'pointerdown', 700, 120);
+    pointer(window, 'pointermove', 600, 180);
+    const finalPosition = element.style.transform;
+    view.unmount();
+    expect(release).toHaveBeenCalledOnce();
+    pointer(window, 'pointermove', 500, 200);
+    expect(element.style.transform).toBe(finalPosition);
+  });
+});
 
 describe('AgentChatView presentation and attachment controls', () => {
   it('keeps a narrow work drawer open on a failed selection and closes after an accepted switch', async () => {

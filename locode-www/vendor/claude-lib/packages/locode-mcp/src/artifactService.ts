@@ -61,12 +61,13 @@ import {
 } from './pageDraft.js';
 import {
   buildReactPageDraftPageDefinition,
+  extractReactPageModulesFromDraft,
+  validateReactPageProject,
   extractReactPageSourceFromDraft,
   isReactPageDraft,
   REACT_PAGE_CODE_USE_CASES,
   REACT_PAGE_FILE_TYPE,
   type ReactPageCodeUseCase,
-  validateReactPageSource,
 } from './reactPageSource.js';
 import type {
   LocodeApplicationInfo,
@@ -665,7 +666,7 @@ export class LocodeArtifactService {
     fileId?: string;
     path?: string;
     fileType?: LocodeArtifactType;
-  }): Promise<{ ref: LocodeArtifactRef; content?: Record<string, unknown>; source?: string }> {
+  }): Promise<{ ref: LocodeArtifactRef; content?: Record<string, unknown>; source?: string; modules?: Record<string, string> }> {
     const ref = await this.resolveArtifactRef(input);
     if (isDocumentArtifact(ref.fileType)) {
       const result = await this.client.request<{
@@ -695,6 +696,7 @@ export class LocodeArtifactService {
       return {
         ref,
         source: source ?? '',
+        modules: isRecord(draft) ? extractReactPageModulesFromDraft(draft) : {},
         content: mergeLocodePageDraftToSchema(isRecord(draft) ? draft : {}) as unknown as Record<
           string,
           unknown
@@ -1467,7 +1469,10 @@ export class LocodeArtifactService {
           const changes =
             artifact.fileType === REACT_PAGE_FILE_TYPE
               ? [
-                  ...diffJson(current.source ?? '', artifact.source ?? ''),
+                  ...diffJson(
+                    { source: current.source ?? '', modules: current.modules ?? {} },
+                    { source: artifact.source ?? '', modules: artifact.modules ?? current.modules ?? {} },
+                  ),
                   ...(artifact.content
                     ? diffJson(current.content, { ...current.content, ...artifact.content })
                     : []),
@@ -1482,7 +1487,7 @@ export class LocodeArtifactService {
         } catch {
           const changes =
             artifact.fileType === REACT_PAGE_FILE_TYPE
-              ? diffJson(undefined, artifact.source ?? '')
+              ? diffJson(undefined, { source: artifact.source ?? '', modules: artifact.modules ?? {} })
               : diffJson(undefined, artifact.content);
           return {
             ...base,
@@ -2588,6 +2593,7 @@ export class LocodeArtifactService {
         pageName: artifact.name,
         pageDefinition: buildReactPageDraftPageDefinition(
           artifact.input.source ?? '',
+          artifact.input.modules,
           pageDefinition,
         ),
         dataStructure,
@@ -5478,7 +5484,7 @@ function validateArtifactInput(
       });
       return issues;
     }
-    for (const message of validateReactPageSource(artifact.source)) {
+    for (const message of validateReactPageProject(artifact.source, artifact.modules)) {
       issues.push({ artifactIndex, severity: 'error', message });
     }
     return issues;
@@ -6698,16 +6704,17 @@ function getFileOperationCopyName(
 }
 
 function normalizeCopiedFileOperationInput(
-  read: { content?: Record<string, unknown>; source?: string },
+  read: { content?: Record<string, unknown>; source?: string; modules?: Record<string, string> },
   fileType: LocodeArtifactType,
   id: string,
   name: string,
-): Pick<LocodeArtifactInput, 'content' | 'source' | 'codePageUseCase'> {
+): Pick<LocodeArtifactInput, 'content' | 'source' | 'modules' | 'codePageUseCase'> {
   if (fileType === 'md') return { source: read.source ?? '' };
   if (isDocumentArtifact(fileType)) return { content: structuredClone(read.content ?? {}) };
   if (fileType === REACT_PAGE_FILE_TYPE) {
     return {
       source: read.source ?? '',
+      modules: structuredClone(read.modules ?? {}),
       content: structuredClone(read.content ?? {}),
       codePageUseCase: 'explicit-user-confirmed',
     };

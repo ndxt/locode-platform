@@ -352,4 +352,15 @@ class WorkspaceSyncManagerImplTest {
         Assertions.assertTrue(change.getJSONArray("deletedNodeIds").contains(operation.getNodeId()));
     }
 
+    @Test void pageRendererConversionRequiresContentUpsertAndKeepsIdentity() {
+        JSONObject oldNode = JSONObject.of("type", "file", "fileType", "page", "remoteId", "same-page");
+        JSONObject reactNode = JSONObject.of("type", "file", "fileType", "react-page", "remoteId", "same-page");
+        Assertions.assertDoesNotThrow(() -> ReflectionTestUtils.invokeMethod(manager, "assertNodeIdentity", oldNode, reactNode, true));
+        Assertions.assertThrows(RuntimeException.class, () -> ReflectionTestUtils.invokeMethod(manager, "assertNodeIdentity", oldNode, reactNode, false));
+        reactNode.put("remoteId", "different-page");
+        Assertions.assertThrows(RuntimeException.class, () -> ReflectionTestUtils.invokeMethod(manager, "assertNodeIdentity", oldNode, reactNode, true));
+        reactNode.put("remoteId", "same-page"); reactNode.put("fileType", "api");
+        Assertions.assertThrows(RuntimeException.class, () -> ReflectionTestUtils.invokeMethod(manager, "assertNodeIdentity", oldNode, reactNode, true));
+    }
+
 }

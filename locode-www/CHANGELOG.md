@@ -1,5 +1,52 @@
 # CHANGELOG
 
+## cloud-v0.1.54 - 2026-09-23
+
+- Version: 0.1.54
+- Previous tag: cloud-v0.1.53
+- Source commit: 6d7bbf8e4ffb4c6570705e38d6fa744941a1b5c5
+
+### Notes
+
+- 运行端移除反馈入口、主题设置移入用户菜单，Agent Bubble 支持鼠标拖动并保留当前页面内位置。
+
+### Changes
+
+- 6d7bbf8e4 feat(运行端): 整理用户菜单并支持助手浮窗拖动
+- 3226fd1a2 fix(mcp): 修复浏览器加载 React 页面校验时的白屏问题
+- 2c53da90d merge: 同步远程 master 并保留基础数据迁移功能
+- 68119c7a5 feat(engine): support tooltip headers and styled Excel table exports
+- 65edf8076 fix(migration): 按批次读取迁移明细避免历史数据耗尽内存
+- 6e9b9a044 fix(migration): 修复机构关联与迁移反馈并保护比对快照
+- 288bd7652 feat(migration): 批量处理字典规则并提供真实模拟预览
+- 90a26654d fix(migration): 修复迁移回滚状态并完善进度与任务控制
+- 17c57cf72 feat(migration): add scoped batch workspaces and before-after effects
+- b56ffebcb feat(migration): 重构租户基础数据迁移工作台与无表存储
+- d7395e16e feat(migration): add guarded basic data comparison and synchronization
+
+## cloud-v0.1.53 - 2026-09-23
+
+- Version: 0.1.53
+- Previous tag: cloud-v0.1.52
+- Source commit: 81571154141f4aa6084b59d4da4ac3c6405d77dd
+
+### Notes
+
+- 修复空白页面选中根容器后组件无法拖入画布的问题。
+- 区分新增组件和已有节点移动，恢复根容器及子容器落点。
+- 补充连续拖动回归及 iframe、普通画布缩放后的真实浏览器验证。
+
+### Changes
+
+- 815711541 fix(编辑器): 修复空白页面组件拖入画布失败
+- ec1594396 merge: 合并最新 master 并保留 P5 会话分页改动
+- c61dbc7f3 feat(业务助手): 完善 P5 会话恢复与分页并取消历史额度
+- e557b1c07 fix(preview): 检查运行服务与编辑器后端目标一致性
+- 65f58c936 fix(preview): 修复启动依赖构建与统计图表高度自适应
+- 48b898c94 fix(agent): 补齐 AgentBubble 默认 Profile 契约与技能指引
+- 8dd0bdf44 feat(业务助手): 完成 P5 多事项切换与恢复首批验收
+- a04c82398 fix(认证): 容错读取缺少必需字段的 Redis 会话
+
 ## cloud-v0.1.52 - 2026-09-22
 
 - Version: 0.1.52

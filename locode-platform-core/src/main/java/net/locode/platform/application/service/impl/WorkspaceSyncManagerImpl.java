@@ -807,15 +807,19 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "删除操作与已有文件对象不一致");
             }
         } else {
-            assertNodeIdentity(node, operation.getNode());
+            assertNodeIdentity(node, operation.getNode(), "upsert".equals(operation.getKind()) && operation.getDraft() != null);
         }
     }
 
-    private void assertNodeIdentity(JSONObject existing, JSONObject incoming) {
+    private void assertNodeIdentity(JSONObject existing, JSONObject incoming) { assertNodeIdentity(existing, incoming, false); }
+
+    private void assertNodeIdentity(JSONObject existing, JSONObject incoming, boolean rendererConversion) {
         if (existing == null || incoming == null) {
             return;
         }
         for (String field : List.of("type", "fileType", "remoteId", "docType")) {
+            // A content upsert may change a PageInfo renderer while preserving its resource identity.
+            if ("fileType".equals(field) && rendererConversion && isPageType(existing.getString(field)) && isPageType(incoming.getString(field))) { continue; }
             if (!Objects.equals(existing.getString(field), incoming.getString(field))) {
                 throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "目录节点不能改变已有文件的对象标识或类型");
             }

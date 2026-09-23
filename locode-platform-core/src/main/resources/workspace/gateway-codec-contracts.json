@@ -506,6 +506,11 @@
       "input": "input",
       "output": "output",
       "backendType": "dataDefinition"
+    },
+    "basic-data-migration": {
+      "input": "params",
+      "output": "result",
+      "backendType": "basicDataMigration"
     }
   }
 }

@@ -1,0 +1,447 @@
+{
+  "id": "c674b08b728ef7a4e763b7c8ed0a144c",
+  "name": "同步逐项结果详情",
+  "viewport": {
+    "mode": "content",
+    "widthMode": "fill"
+  },
+  "params": {
+    "runId": "",
+    "comparisonId": "",
+    "comparisonVersion": 0
+  },
+  "state": {
+    "overview": {
+      "type": "object",
+      "default": {}
+    },
+    "comparisonId": {
+      "type": "string",
+      "default": ""
+    },
+    "comparisonVersion": {
+      "type": "number",
+      "default": 0
+    },
+    "error": {
+      "type": "string",
+      "default": ""
+    },
+    "detail": {
+      "type": "object",
+      "default": {}
+    },
+    "fieldRows": {
+      "type": "array",
+      "default": []
+    },
+    "statusLabels": {
+      "type": "object",
+      "default": {
+        "EQUAL": "一致",
+        "NEW": "待新增",
+        "UPDATE": "可更新",
+        "MATCH_REQUIRED": "待匹配",
+        "CONFLICT": "冲突",
+        "TARGET_ONLY": "仅目标存在",
+        "HISTORICAL": "停用 / 历史",
+        "DEPENDENCY": "依赖未满足",
+        "READ_FAILED": "读取失败",
+        "IGNORED": "已忽略",
+        "TARGET_PRESERVED": "保留目标修改",
+        "RUNNING": "运行中",
+        "QUEUED": "排队中",
+        "READY": "比对完成",
+        "RECOMPARE_REQUIRED": "需要重新比对",
+        "FAILED": "失败",
+        "PARTIAL": "部分完成",
+        "COMPLETED": "已完成",
+        "SUCCESS": "成功",
+        "SKIPPED": "已跳过",
+        "INTERRUPTED": "中断待重试"
+      }
+    },
+    "fieldLabels": {
+      "type": "object",
+      "default": {
+        "parentUnit": "上级机构",
+        "unitName": "机构名称",
+        "unitShortName": "机构简称",
+        "unitDesc": "机构说明",
+        "unitType": "机构类别",
+        "unitOrder": "机构排序",
+        "unitStatus": "机构状态",
+        "depNo": "部门编号",
+        "loginName": "登录名",
+        "userName": "姓名",
+        "userDesc": "用户说明",
+        "userOrder": "用户排序",
+        "userStatus": "用户状态",
+        "emailId": "邮箱",
+        "roleName": "角色名称",
+        "roleDesc": "角色说明",
+        "catalogName": "字典目录名称",
+        "catalogType": "字典结构",
+        "catalogDesc": "字典目录说明",
+        "dataValue": "字典项含义",
+        "dataDesc": "字典项说明",
+        "extraCode": "附加业务编码",
+        "dataStatus": "字典项状态",
+        "userCode": "用户编码",
+        "unitCode": "机构编码",
+        "userStation": "岗位",
+        "userRank": "职务",
+        "relType": "主部门 / 兼职",
+        "rankMemo": "任职说明",
+        "roleCode": "角色编码",
+        "changeDesc": "授予说明",
+        "parentCode": "字典父项编码"
+      }
+    },
+    "reasonLabels": {
+      "type": "object",
+      "default": {
+        "DEPENDENCY": "请先同步依赖对象",
+        "INITIAL_UNIT_CONFIRMATION": "请选择并确认新账号的初始机构关系",
+        "NO_INITIAL_UNIT": "缺少初始机构关系",
+        "MULTIPLE_PRIMARY": "存在多个主部门，请先处理",
+        "MISSING_PARENT": "缺少父机构",
+        "UNIT_CYCLE": "机构层级存在环路",
+        "ROOT_MAPPING_REQUIRED": "尚未配置源机构根节点对应关系",
+        "DUPLICATE_LOGIN": "源端登录名重复",
+        "CROSS_TENANT_LOGIN": "登录名属于其他租户，不能自动合并",
+        "FINITE_ROLE_PERIOD": "有限期角色关系不能转成永久授权",
+        "HISTORICAL": "历史或当前无效记录",
+        "READ_FAILED": "源端读取失败，请检查连接后重新比对",
+        "SOURCE_REMOVED": "源记录已删除，不自动删除目标",
+        "DICTIONARY_STATUS_SEMANTICS": "需明确确认目标字典项状态",
+        "DICTIONARY_CODE_MEANING_CONFLICT": "字典项编码相同但含义不同",
+        "BUILTIN_PROTECTED": "目标内置项或受保护账号禁止覆盖",
+        "STATUS_CHANGE_REVIEW": "状态变化需要明确选择",
+        "MAPPED_TARGET_MISSING": "已映射的目标不存在",
+        "CATALOG_SEMANTICS": "字典结构含义需要核对",
+        "DUPLICATE_SOURCE_KEY": "旧系统主键重复，需核对源数据；该项不会自动同步",
+        "NATIVE_CATALOG_MISSING": "目标租户缺少平台原生岗位/职务目录",
+        "DICTIONARY_PARENT_MISSING": "树形字典父项缺失",
+        "DICTIONARY_CYCLE": "树形字典存在环路"
+      }
+    },
+    "resultPagination": {
+      "type": "object",
+      "default": {
+        "pageNo": 1,
+        "pageSize": 50,
+        "totalRows": 0
+      }
+    }
+  },
+  "methods": {
+    "loadResults": {
+      "params": [
+        "pageNo",
+        "pageSize"
+      ],
+      "body": [
+        {
+          "type": "callGateway",
+          "gatewayFileId": "d77862c80e3384c772d6d56e3963a0b9",
+          "method": "GET",
+          "onError": [
+            {
+              "type": "setState",
+              "key": "error",
+              "value": "{{ error.message || \"请求失败，请刷新后重试\" }}"
+            },
+            {
+              "type": "message",
+              "level": "error",
+              "content": "{{ error.message || \"请求失败\" }}"
+            }
+          ],
+          "params": {
+            "runId": "{{ state.detail.id }}",
+            "pageNo": "{{ params.pageNo }}",
+            "pageSize": "{{ params.pageSize }}"
+          },
+          "onSuccess": [
+            {
+              "type": "setState",
+              "key": "fieldRows",
+              "value": "{{ response.objList }}"
+            },
+            {
+              "type": "setState",
+              "key": "resultPagination",
+              "value": "{{ response.pageDesc }}"
+            }
+          ]
+        }
+      ]
+    },
+    "retry": {
+      "body": [
+        {
+          "type": "confirm",
+          "title": "重试未完成项",
+          "content": "将使用最近一次完成的比对，仅重试此任务未成功的记录。比对后发生变化的记录仍会跳过。",
+          "onOk": [
+            {
+              "type": "callGateway",
+              "gatewayFileId": "0f4176b61e88b1c23b73422125ada4bd",
+              "method": "POST",
+              "onError": [
+                {
+                  "type": "setState",
+                  "key": "error",
+                  "value": "{{ error.message || \"请求失败，请刷新后重试\" }}"
+                },
+                {
+                  "type": "message",
+                  "level": "error",
+                  "content": "{{ error.message || \"请求失败\" }}"
+                }
+              ],
+              "data": "{{ ({previousRunId:state.detail.id,comparisonId:state.comparisonId,comparisonVersion:state.comparisonVersion,idempotencyKey:\"retry-\"+Date.now()+\"-\"+Math.random().toString(36).slice(2)}) }}",
+              "onSuccess": [
+                {
+                  "type": "message",
+                  "level": "success",
+                  "content": "重试任务已启动。"
+                },
+                {
+                  "type": "callMethod",
+                  "name": "loadDetail"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "loadDetail": {
+      "body": [
+        {
+          "type": "callGateway",
+          "gatewayFileId": "a18840f46c2cad686e74d03d05edefbb",
+          "method": "GET",
+          "onError": [
+            {
+              "type": "setState",
+              "key": "error",
+              "value": "{{ error.message || \"请求失败，请刷新后重试\" }}"
+            },
+            {
+              "type": "message",
+              "level": "error",
+              "content": "{{ error.message || \"请求失败\" }}"
+            }
+          ],
+          "params": {},
+          "onSuccess": [
+            {
+              "type": "setState",
+              "key": "overview",
+              "value": "{{ response }}"
+            },
+            {
+              "type": "setState",
+              "key": "comparisonId",
+              "value": "{{ response.latestComparison?.id || \"\" }}"
+            },
+            {
+              "type": "setState",
+              "key": "comparisonVersion",
+              "value": "{{ response.latestComparison?.version || 0 }}"
+            }
+          ]
+        },
+        {
+          "type": "callGateway",
+          "gatewayFileId": "39bef387244676636143f37cbda01bdb",
+          "method": "GET",
+          "onError": [
+            {
+              "type": "setState",
+              "key": "error",
+              "value": "{{ error.message || \"请求失败，请刷新后重试\" }}"
+            },
+            {
+              "type": "message",
+              "level": "error",
+              "content": "{{ error.message || \"请求失败\" }}"
+            }
+          ],
+          "params": {
+            "runId": "{{ params.runId }}"
+          },
+          "onSuccess": [
+            {
+              "type": "setState",
+              "key": "detail",
+              "value": "{{ response }}"
+            },
+            {
+              "type": "callMethod",
+              "name": "loadResults",
+              "params": {
+                "pageNo": 1,
+                "pageSize": 50
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "body": {
+    "id": "result-root",
+    "component": "Container",
+    "props": {
+      "direction": "column",
+      "gap": 16,
+      "style": {
+        "padding": 8
+      }
+    },
+    "children": [
+      {
+        "id": "refresh-result",
+        "component": "Button",
+        "props": {},
+        "children": "刷新结果",
+        "events": {
+          "onClick": [
+            {
+              "type": "callMethod",
+              "name": "loadDetail"
+            }
+          ]
+        }
+      },
+      {
+        "id": "retry-btn",
+        "component": "Button",
+        "props": {
+          "disabled": "{{ state.overview.latestComparison?.state !== \"READY\" || [\"RUNNING\",\"QUEUED\"].includes(state.detail.state) }}"
+        },
+        "children": "重试未完成项",
+        "events": {
+          "onClick": [
+            {
+              "type": "callMethod",
+              "name": "retry"
+            }
+          ]
+        }
+      },
+      {
+        "id": "run-results",
+        "component": "Table",
+        "props": {
+          "rowKey": "id",
+          "dataSource": "{{ state.fieldRows }}",
+          "size": "small",
+          "bordered": true,
+          "pagination": {
+            "current": "{{ state.resultPagination.pageNo }}",
+            "pageSize": "{{ state.resultPagination.pageSize }}",
+            "total": "{{ state.resultPagination.totalRows }}"
+          },
+          "columns": [
+            {
+              "title": "旧编码",
+              "dataIndex": [
+                "data",
+                "sourceKey"
+              ],
+              "width": 180
+            },
+            {
+              "title": "新编码",
+              "dataIndex": [
+                "data",
+                "targetKey"
+              ],
+              "width": 180
+            },
+            {
+              "title": "结果",
+              "width": 100,
+              "render": {
+                "id": "result-state",
+                "component": "Typography.Text",
+                "props": {},
+                "children": "{{ state.statusLabels[record.state] || record.state }}"
+              }
+            },
+            {
+              "title": "原因",
+              "width": 200,
+              "render": {
+                "id": "result-reason",
+                "component": "Typography.Text",
+                "props": {},
+                "children": "{{ state.reasonLabels[record.data.reason] || (record.data.errorCode ? \"执行未完成，需要重新比对；原因：\" + (record.data.failureReason || record.data.failureType || record.data.errorCode) : \"\") }}"
+              }
+            },
+            {
+              "title": "变更前",
+              "width": 260,
+              "render": {
+                "id": "result-before",
+                "component": "Typography.Text",
+                "props": {},
+                "children": "{{ Object.entries(record.data.before || {}).filter(([key]) => !key.startsWith(\"_\")).map(([key,value]) => (state.fieldLabels[key] || key) + \"：\" + String(value ?? \"—\")).join(\"；\") }}"
+              }
+            },
+            {
+              "title": "变更后",
+              "width": 260,
+              "render": {
+                "id": "result-after",
+                "component": "Typography.Text",
+                "props": {},
+                "children": "{{ Object.entries(record.data.after || {}).filter(([key]) => !key.startsWith(\"_\")).map(([key,value]) => (state.fieldLabels[key] || key) + \"：\" + String(value ?? \"—\")).join(\"；\") }}"
+              }
+            }
+          ],
+          "scroll": {
+            "x": "max-content"
+          }
+        },
+        "events": {
+          "onChange": [
+            {
+              "type": "callMethod",
+              "name": "loadResults",
+              "params": {
+                "pageNo": "{{ event[0].current }}",
+                "pageSize": "{{ event[0].pageSize }}"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "lifecycle": {
+    "onMount": [
+      {
+        "type": "callMethod",
+        "name": "loadDetail"
+      }
+    ]
+  },
+  "watchers": [
+    {
+      "id": "run-watch",
+      "watch": "params.runId",
+      "handler": [
+        {
+          "type": "callMethod",
+          "name": "loadDetail"
+        }
+      ]
+    }
+  ]
+}

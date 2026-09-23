@@ -1,0 +1,79 @@
+{
+  "id": "a18840f46c2cad686e74d03d05edefbb",
+  "name": "读取迁移总览",
+  "type": "api-gateway",
+  "meta": {
+    "moduleId": "P5r46zx8_common",
+    "taskType": "G",
+    "routeUrl": "/basic-data-migration/overview",
+    "requestBodyType": "obj",
+    "exitWhenError": true,
+    "transactionErrorPolicy": "rollbackOnError"
+  },
+  "params": {},
+  "nodes": [
+    {
+      "id": "start",
+      "position": {
+        "x": 80,
+        "y": 120
+      },
+      "config": {
+        "httpMethod": "GET",
+        "path": "/basic-data-migration/overview"
+      },
+      "kind": "start",
+      "label": "start"
+    },
+    {
+      "id": "migration",
+      "position": {
+        "x": 380,
+        "y": 120
+      },
+      "config": {
+        "action": "overview",
+        "input": {
+          "__type__": "variable",
+          "value": "__request_params"
+        },
+        "logLevel": "error",
+        "exceptionAsError": true
+      },
+      "kind": "basic-data-migration",
+      "label": "overview"
+    },
+    {
+      "id": "end",
+      "position": {
+        "x": 680,
+        "y": 120
+      },
+      "config": {
+        "resultType": "data",
+        "returnData": {
+          "__type__": "variable",
+          "value": "migration"
+        }
+      },
+      "kind": "end",
+      "label": "end"
+    }
+  ],
+  "edges": [
+    {
+      "id": "start_migration",
+      "source": "start",
+      "target": "migration",
+      "sourceHandle": "request",
+      "targetHandle": "params"
+    },
+    {
+      "id": "migration_end",
+      "source": "migration",
+      "target": "end",
+      "sourceHandle": "result",
+      "targetHandle": "result"
+    }
+  ]
+}

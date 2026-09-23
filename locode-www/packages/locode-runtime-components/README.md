@@ -34,6 +34,13 @@ CSS variable `--locode-floating-right-bottom-offset` (default `0px`). Both the l
 and panel honor it; other corners and inline rendering are unaffected. The applications
 host reserves `68px` while its IM entry is enabled.
 
+Runtime floating panels can be moved with the left mouse button on the title or
+empty header area (also when the title is hidden). Header buttons remain clickable.
+The panel stays at least 8px inside the viewport and is constrained again after a
+viewport or panel resize. Closing and reopening keeps the offset in component
+memory; remounting or changing the configured corner restores the default anchor.
+The launcher, inline/design-preview layout and touch interactions are unchanged.
+
 In inline mode, `fillContainer: true` fills the parent's available width and height,
 ignoring configured panel dimensions and the viewport height cap. Give the parent a
 definite height (including a height assigned by flex/grid). Messages scroll inside

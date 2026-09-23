@@ -17,6 +17,9 @@ import org.springframework.stereotype.Component;
 public class ASystemOperationRegister {
 
     @Autowired
+    protected BasicDataMigrationOperation basicDataMigrationOperation;
+
+    @Autowired
     protected BizOptFlow bizOptFlow;
 
     @Autowired
@@ -66,6 +69,7 @@ public class ASystemOperationRegister {
 
     @PostConstruct
     void registerOperation(){
+        bizOptFlow.registerOperation("basicDataMigration", basicDataMigrationOperation);
         bizOptFlow.registerOperation("unitFilter", unitFilterOperation);
         bizOptFlow.registerOperation("userFilter", userFilterOperation);
         bizOptFlow.registerOperation("userManager", userManagerOperation);

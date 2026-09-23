@@ -185,7 +185,7 @@ export function buildGatewayExtProps(
   }
   // JSON columns are replaced as a whole. Carry the full published contract through
   // the same read/edit/save path used by the visual Gateway editor.
-  const extensions = { ...(extProps ?? {}), ...(document.extProps ?? {}) };
+  const extensions = { ...(extProps ?? {}), ...(isRecord(document.extProps) ? document.extProps : {}) };
   return {
     ...extensions,
     ...(transactionErrorPolicy !== undefined ? { transactionErrorPolicy } : {}),

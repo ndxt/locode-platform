@@ -1,12 +1,6 @@
-import { useState, type ReactNode } from 'react';
-import {
-  CheckOutlined,
-  CloseOutlined,
-  LayoutOutlined,
-  MenuFoldOutlined,
-  SettingOutlined,
-} from '@ant-design/icons';
-import { Button, Divider, Drawer, Segmented, Switch, Tooltip, Typography } from 'antd';
+import { type ReactNode } from 'react';
+import { CheckOutlined, CloseOutlined, LayoutOutlined, MenuFoldOutlined } from '@ant-design/icons';
+import { Button, Divider, Drawer, Segmented, Switch, Typography } from 'antd';
 import {
   APPLICATION_MENU_BACKGROUNDS,
   APPLICATION_THEME_COLORS,
@@ -17,6 +11,8 @@ import {
 } from './application-layout-settings';
 
 interface ApplicationSettingsDrawerProps {
+  open: boolean;
+  onClose: () => void;
   settings: ApplicationLayoutSettings;
   onChange: (settings: ApplicationLayoutSettings) => void;
 }
@@ -56,8 +52,12 @@ function SettingSection({ title, children }: { title: string; children: ReactNod
   );
 }
 
-export function ApplicationSettingsDrawer({ settings, onChange }: ApplicationSettingsDrawerProps) {
-  const [open, setOpen] = useState(false);
+export function ApplicationSettingsDrawer({
+  open,
+  onClose,
+  settings,
+  onChange,
+}: ApplicationSettingsDrawerProps) {
   const fixedSidebarDisabled = settings.navigationMode === 'top';
 
   const updateSettings = (patch: Partial<ApplicationLayoutSettings>) => {
@@ -66,16 +66,6 @@ export function ApplicationSettingsDrawer({ settings, onChange }: ApplicationSet
 
   return (
     <>
-      <Tooltip title="页面外观设置" placement="left">
-        <Button
-          aria-label="打开应用外观设置"
-          className="application-settings-trigger"
-          icon={<SettingOutlined />}
-          type="primary"
-          onClick={() => setOpen(true)}
-        />
-      </Tooltip>
-
       <Drawer
         className="application-settings-drawer"
         closeIcon={<CloseOutlined />}
@@ -84,7 +74,7 @@ export function ApplicationSettingsDrawer({ settings, onChange }: ApplicationSet
         placement="right"
         size={360}
         title="页面风格设置"
-        onClose={() => setOpen(false)}
+        onClose={onClose}
       >
         <SettingSection title="页面风格">
           <div className="application-settings-style-options">

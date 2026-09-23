@@ -60,14 +60,14 @@
     "promptDescriptors": "document/shenbi/Description/templates/optNodeList.json"
   },
   "counts": {
-    "backendConcrete": 90,
+    "backendConcrete": 91,
     "controlTypes": 7,
-    "backendRuntime": 97,
-    "gatewayContractFiles": 98,
-    "gatewayContractRecords": 98,
-    "gatewayUniqueTypes": 97,
-    "fixtures": 97,
-    "promptDescriptors": 97
+    "backendRuntime": 98,
+    "gatewayContractFiles": 99,
+    "gatewayContractRecords": 99,
+    "gatewayUniqueTypes": 98,
+    "fixtures": 98,
+    "promptDescriptors": 98
   },
   "drift": {
     "backendMissingPrompt": [],
@@ -126,6 +126,29 @@
         "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/assignment.json"
       },
       "prompt": { "present": true, "returnData": false }
+    },
+    {
+      "type": "basicDataMigration",
+      "role": "concrete",
+      "backend": {
+        "registered": true,
+        "group": "system",
+        "source": "locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/system/ASystemOperationRegister.java"
+      },
+      "gatewayContracts": [
+        {
+          "exportName": "basicDataMigrationContract",
+          "type": "basicDataMigration",
+          "nodeType": "basic-data-migration",
+          "componentType": "Gateway.BasicDataMigration",
+          "file": "locode-www/packages/schema/contracts/gateway/nodes/basic-data-migration.ts"
+        }
+      ],
+      "fixture": {
+        "type": "basicDataMigration",
+        "file": "locode-www/packages/schema/contracts/gateway/fixtures/nodeCallParams/basicDataMigration.json"
+      },
+      "prompt": { "present": true, "returnData": true }
     },
     {
       "type": "branch",

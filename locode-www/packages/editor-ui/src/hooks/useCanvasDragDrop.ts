@@ -408,9 +408,8 @@ export function useCanvasDragDrop({
       const selectedElement = selectedNodeSchemaId
         ? surface.findNodeElement(selectedNodeSchemaId)
         : null;
-      const isMovingSelectedNode =
-        pointerDragSessionRef.current?.active ||
-        activeCanvasDragSessionRef.current?.source === 'selected-node';
+      // Pointer sessions are shared by palette inserts and selected-node moves.
+      const isMovingSelectedNode = activeCanvasDragSessionRef.current?.source === 'selected-node';
       const rootLevelByTreeId = isRootLevelTreeId(selectedNodeTreeId);
       const rootLevelByDom = isCanvasRootLevelElement(selectedElement, surface.rootElement);
       const selectedNodeRootLevel = rootLevelByTreeId || rootLevelByDom;

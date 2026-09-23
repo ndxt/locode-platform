@@ -1200,6 +1200,22 @@ export function NodeRenderer({
     }
   }
 
+  // Expression-generated columns also need ReactNode conversion, including grouped headers.
+  if (node.componentType === 'Table' && Array.isArray(resolvedProps.columns)) {
+    const resolveColumnTitles = (columns: Record<string, any>[]): Record<string, any>[] =>
+      columns.map((column) => {
+        const next = { ...column };
+        if (containsSchemaLikeNode(next.title)) {
+          next.title = convertSchemaLikeToReactNode(next.title, resolver, next.key);
+        }
+        if (Array.isArray(next.children)) {
+          next.children = resolveColumnTitles(next.children);
+        }
+        return next;
+      });
+    resolvedProps.columns = resolveColumnTitles(resolvedProps.columns);
+  }
+
   // Step 10.5: Items-based 组件特殊处理
   // Ant Design 的部分容器组件（Descriptions, Timeline, Tabs 等）会通过 useItems / useLegacyItems
   // 内部使用 {...node.props} 从 JSX children 中提取 item 数据。当 children 是 NodeRenderer

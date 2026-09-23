@@ -386,5 +386,9 @@
   "jobRunControl": {
     "returnData": true,
     "describe": "可靠控制当前租户 JobRun：action=cancel 取消 PENDING/RUNNING，或 action=rerun 重跑终态实例；活动实例重跑会拒绝，pause/resume 当前不支持"
+  },
+  "basicDataMigration": {
+    "returnData": true,
+    "describe": "当前租户基础数据迁移工作台。action: overview/configure/compare/differences/detail/decide/preview/synchronize/runs/run/results/retry/groups/groupPreview/groupDecide/report/workspace/effects/rulesPreview/rulesSave。input 禁止传入租户、应用、数据源或 SQL；后台再次核验租户管理员。先预检，按主键规划字典→机构→用户及初始关系→角色→其他机构岗位→角色成员。组决议需 comparisonVersion、groupId、receipt，新范围执行需 comparisonVersion、scope、planDigest 和 idempotencyKey。scope.kind 为 ALL/STAGE/FILTER/ITEMS，ITEMS 空选择拒绝；范围由后台全量解析并补必要前置。effects 在比较时返回 source/target/expectedAfter，执行结果仅返回实际 before/after。rulesPreview/rulesSave 以 decisions 数组和 receipt 一次保存多组规则。迁移 SQL 在已发布 Gateway 定义中编辑并固定摘要；script-definition 入口拒绝直接执行。复用私有文件与 F_DDE_JOB_RUN，不建迁移表。 pause/resume/stop 使用 runId、controlVersion、commandId；控制命令持久化，当前批次结束后生效；暂停保留断点，停止保留已提交结果。run 返回已提交进度、控制状态和关联迁移后预检；任务结束自动刷新一次对比，不将旧预检充当当前目标。 rulesPreview/rulesSave 支持 presets（EMPTY_STATUS_T、KNOWN_TAGS_T、NATIVE_CATALOGS、IDENTICAL_DUPLICATES、JSDQ_ROOT、EQUIPMENT_ROOT）与 decisions；在私有配置和映射副本上真实模拟，返回 before/after、directResolved、dependencyResolved、newIssues、changedReason 和数据版本绑定 receipt。BIND_KEEP_TARGET 一次绑定并保留目标目录属性，树形/列表不兼容拒绝。保存只写规则和映射并统一重新预检，不启动正式迁移。 configure 使用 roots + version；管理员确认 preserveRootAttributes=true 时，只关联根机构并保留其目标名称、简称、状态等原生资料，保留已有映射基线。"
   }
 }
