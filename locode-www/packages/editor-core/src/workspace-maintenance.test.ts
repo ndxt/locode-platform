@@ -86,6 +86,18 @@ function browser() {
   return { data, held, win };
 }
 describe('workspace maintenance', () => {
+  it('rechecks a registration interrupted before its lifetime lock became ready', async () => {
+    const b = browser();
+    const scope = crypto.randomUUID();
+    const key = `locode-maintenance:${encodeURIComponent(scope)}:source:interrupted`;
+    b.data.set(key, JSON.stringify({ files: {}, ready: false }));
+    expect(await readWorkspaceProtection(scope)).toEqual({});
+    expect(b.data.has(key)).toBe(false);
+    b.data.set(key, JSON.stringify({ files: { live: 'unsaved' }, ready: false }));
+    b.held.push({ name: key, mode: 'exclusive' });
+    expect(await readWorkspaceProtection(scope)).toEqual({ live: 'unsaved' });
+    expect(b.data.has(key)).toBe(true);
+  });
   it('preserves inactive dirty sessions, guards new editing, isolates scopes and disposes', async () => {
     const sessions = new DocumentSessionManager();
     const tabs = new TabManager();

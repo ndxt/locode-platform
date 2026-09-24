@@ -1,0 +1,469 @@
+{
+  "schemaVersion": 1,
+  "caseId": "OBS-011",
+  "analysisRecordedAt": "2026-09-24T07:04:38Z",
+  "observationWindow": "after previous checkpoint 2026-09-24T06:57:16Z, before 2026-09-24T07:04:38Z; exact per-page time not captured",
+  "applicationId": "TestOnt01",
+  "source": "Original browser tab, 后台同步状态 popup, all 5 pages; row paths/IDs and displayed duplicate counts",
+  "currentCodeCommit": "407d1061a350543ecfa38d2b4c6a49ac41b5a966",
+  "counts": {
+    "groups": 46,
+    "apiMetadataVersion": 39,
+    "planMetadataVersion": 1,
+    "directoryMetadataPath": 5,
+    "planWriteVersion": 1,
+    "distinctDisplayedPaths": 45,
+    "distinctFiles": 40,
+    "directories": 5,
+    "displayedRecordsTotal": 721,
+    "pending": 130,
+    "syncing": 0,
+    "failed": 0,
+    "recoveryRequired": 1
+  },
+  "limits": [
+    "46 is the grouped unresolved record count, not a count of incompatible file bodies or simultaneous developers.",
+    "All 45 metadata groups displayed remote node/content revision as unknown. Legacy observations cannot prove exact equality/difference of historical versions.",
+    "The write-version row did not expose an ID in its label. Same plan path also occurs in the metadata-version group.",
+    "Displayed duplicate counts total retained observations represented by the UI, not independently queried raw IndexedDB records.",
+    "Prior local/remote plan comparison showed equal displayed text after outer whitespace trimming, not equal queued historical payloads.",
+    "Recovery count changed from previous checkpoint 2 to 1 without an observer resolution action; cause not established.",
+    "No conflict choices, source mutation, business writes, Agent resume, browser reload, or VPN action performed during this census."
+  ],
+  "directoryIdentityEvidence": [
+    {
+      "displayedPath": "/入库管理 (本地冲突) (本地冲突) (本地冲突)",
+      "originalPathForHash": "/入库管理",
+      "localId": "muewgzs2rhdspq",
+      "remoteId": "dir_5b92c55a",
+      "remoteIdMatchesArtifactServicePathHash": true
+    },
+    {
+      "displayedPath": "/库存管理",
+      "originalPathForHash": "/库存管理",
+      "localId": "muex6ke9ffnzo0",
+      "remoteId": "dir_e75627e1",
+      "remoteIdMatchesArtifactServicePathHash": true
+    },
+    {
+      "displayedPath": "/调拨管理",
+      "originalPathForHash": "/调拨管理",
+      "localId": "muey2nt6ba1qzf",
+      "remoteId": "dir_7bdb2301",
+      "remoteIdMatchesArtifactServicePathHash": true
+    },
+    {
+      "displayedPath": "/盘点管理",
+      "originalPathForHash": "/盘点管理",
+      "localId": "muezf6nuvldtcr",
+      "remoteId": "dir_7c4f1505",
+      "remoteIdMatchesArtifactServicePathHash": true
+    },
+    {
+      "displayedPath": "/操作日志",
+      "originalPathForHash": "/操作日志",
+      "localId": "muf4r9n412vqv4",
+      "remoteId": "dir_697df294",
+      "remoteIdMatchesArtifactServicePathHash": true
+    }
+  ],
+  "sourceEvidence": [
+    {
+      "path": "locode-www/apps/locode-shell/src/locode/workspace-sync-conflicts.ts",
+      "line": 21,
+      "description": "Metadata grouping key includes project, kind, local/remote identity and known remote revisions; real writes stay separate."
+    },
+    {
+      "path": "locode-www/packages/editor-core/src/adapters/indexeddb-fs.ts",
+      "line": 1835,
+      "description": "Protected local state plus changed remote node/content revision produces metadata conflict without body comparison; path/parent failure can also propagate observations."
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+      "line": 245,
+      "description": "Local directory creation uses VFS; remote-write refresh at265 requests remote pull rather than an outbox acknowledgment."
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts",
+      "line": 6143,
+      "description": "Remote commit creates missing directories using path hash ID. Offline calculation matches all 5 observed remote IDs."
+    },
+    {
+      "path": "locode-www/apps/locode-shell/src/locode/workspace-sync-outbox.ts",
+      "line": 314,
+      "description": "Ordered outbox stops at conflicting/failed/preparing earlier operation."
+    }
+  ],
+  "historicalFirstConflictOperation": null,
+  "historicalFirstConflictReason": "Original queued request/base revisions and first remote write not yet reconstructed; no per-file attribution to another developer.",
+  "rows": [
+    {
+      "index": 1,
+      "path": "/油料仓库系统重设计计划.md",
+      "kind": "write-version",
+      "count": 1,
+      "localId": null,
+      "remoteId": null
+    },
+    {
+      "index": 2,
+      "path": "/入库管理 (本地冲突) (本地冲突) (本地冲突)",
+      "kind": "metadata-path",
+      "count": 8,
+      "localId": "muewgzs2rhdspq",
+      "remoteId": "dir_5b92c55a"
+    },
+    {
+      "index": 3,
+      "path": "/库存管理",
+      "kind": "metadata-path",
+      "count": 15,
+      "localId": "muex6ke9ffnzo0",
+      "remoteId": "dir_e75627e1"
+    },
+    {
+      "index": 4,
+      "path": "/调拨管理",
+      "kind": "metadata-path",
+      "count": 14,
+      "localId": "muey2nt6ba1qzf",
+      "remoteId": "dir_7bdb2301"
+    },
+    {
+      "index": 5,
+      "path": "/盘点管理",
+      "kind": "metadata-path",
+      "count": 5,
+      "localId": "muezf6nuvldtcr",
+      "remoteId": "dir_7c4f1505"
+    },
+    {
+      "index": 6,
+      "path": "/操作日志",
+      "kind": "metadata-path",
+      "count": 1,
+      "localId": "muf4r9n412vqv4",
+      "remoteId": "dir_697df294"
+    },
+    {
+      "index": 7,
+      "path": "/油料仓库系统重设计计划.md",
+      "kind": "metadata-version",
+      "count": 37,
+      "localId": "63355fb4eb1e44ea8a18b109d95d6264",
+      "remoteId": null
+    },
+    {
+      "index": 8,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/仓库列表查询.api.json",
+      "kind": "metadata-version",
+      "count": 29,
+      "localId": "0e7b1d6fd0044ce350890b",
+      "remoteId": null
+    },
+    {
+      "index": 9,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/仓库删除.api.json",
+      "kind": "metadata-version",
+      "count": 29,
+      "localId": "3878002189f5083830200d",
+      "remoteId": null
+    },
+    {
+      "index": 10,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/仓库保存.api.json",
+      "kind": "metadata-version",
+      "count": 29,
+      "localId": "999deb3aa432c154d53884",
+      "remoteId": null
+    },
+    {
+      "index": 11,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/货架列表查询.api.json",
+      "kind": "metadata-version",
+      "count": 28,
+      "localId": "3847c98604cb5232857a99",
+      "remoteId": null
+    },
+    {
+      "index": 12,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/货架删除.api.json",
+      "kind": "metadata-version",
+      "count": 28,
+      "localId": "b6309c758708b8997f6a57",
+      "remoteId": null
+    },
+    {
+      "index": 13,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/货架保存.api.json",
+      "kind": "metadata-version",
+      "count": 28,
+      "localId": "c57cd80278618b4a733eb3",
+      "remoteId": null
+    },
+    {
+      "index": 14,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/层位列表查询.api.json",
+      "kind": "metadata-version",
+      "count": 27,
+      "localId": "8d2629bbf46e",
+      "remoteId": null
+    },
+    {
+      "index": 15,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/层位保存.api.json",
+      "kind": "metadata-version",
+      "count": 6,
+      "localId": "f008f90e690a",
+      "remoteId": null
+    },
+    {
+      "index": 16,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/产品删除.api.json",
+      "kind": "metadata-version",
+      "count": 26,
+      "localId": "672ccf67d63b",
+      "remoteId": null
+    },
+    {
+      "index": 17,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/产品列表查询.api.json",
+      "kind": "metadata-version",
+      "count": 26,
+      "localId": "cba90b96f6cb",
+      "remoteId": null
+    },
+    {
+      "index": 18,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/产品保存.api.json",
+      "kind": "metadata-version",
+      "count": 26,
+      "localId": "ebf3ed7f0296",
+      "remoteId": null
+    },
+    {
+      "index": 19,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/批次列表查询.api.json",
+      "kind": "metadata-version",
+      "count": 24,
+      "localId": "9655fd3fe0d1",
+      "remoteId": null
+    },
+    {
+      "index": 20,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/批次删除.api.json",
+      "kind": "metadata-version",
+      "count": 24,
+      "localId": "c81de2a59ade",
+      "remoteId": null
+    },
+    {
+      "index": 21,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/批次保存.api.json",
+      "kind": "metadata-version",
+      "count": 3,
+      "localId": "e7c5fbba5d4d",
+      "remoteId": null
+    },
+    {
+      "index": 22,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/标签列表查询.api.json",
+      "kind": "metadata-version",
+      "count": 23,
+      "localId": "06b88fefb02d",
+      "remoteId": null
+    },
+    {
+      "index": 23,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/标签绑定.api.json",
+      "kind": "metadata-version",
+      "count": 23,
+      "localId": "0fd4e9531df6",
+      "remoteId": null
+    },
+    {
+      "index": 24,
+      "path": "/基础信息 (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突) (本地冲突)/标签解绑.api.json",
+      "kind": "metadata-version",
+      "count": 23,
+      "localId": "aed033b10dfc",
+      "remoteId": null
+    },
+    {
+      "index": 25,
+      "path": "/入库管理 (本地冲突) (本地冲突) (本地冲突)/入库单提交审核.api.json",
+      "kind": "metadata-version",
+      "count": 20,
+      "localId": "c87e3c1aed8f",
+      "remoteId": null
+    },
+    {
+      "index": 26,
+      "path": "/入库管理 (本地冲突) (本地冲突) (本地冲突)/入库单保存草稿.api.json",
+      "kind": "metadata-version",
+      "count": 20,
+      "localId": "eb82db24a42b",
+      "remoteId": null
+    },
+    {
+      "index": 27,
+      "path": "/入库管理 (本地冲突) (本地冲突) (本地冲突)/入库审批通过.api.json",
+      "kind": "metadata-version",
+      "count": 20,
+      "localId": "f5690b6fcdc9",
+      "remoteId": null
+    },
+    {
+      "index": 28,
+      "path": "/入库管理 (本地冲突) (本地冲突) (本地冲突)/入库单详情.api.json",
+      "kind": "metadata-version",
+      "count": 17,
+      "localId": "2fead78e3379",
+      "remoteId": null
+    },
+    {
+      "index": 29,
+      "path": "/入库管理 (本地冲突) (本地冲突) (本地冲突)/入库审批驳回.api.json",
+      "kind": "metadata-version",
+      "count": 17,
+      "localId": "8624b89bc439",
+      "remoteId": null
+    },
+    {
+      "index": 30,
+      "path": "/入库管理 (本地冲突) (本地冲突) (本地冲突)/入库单列表查询.api.json",
+      "kind": "metadata-version",
+      "count": 17,
+      "localId": "90c6265502ae",
+      "remoteId": null
+    },
+    {
+      "index": 31,
+      "path": "/入库管理 (本地冲突) (本地冲突) (本地冲突)/审核通过后库存写入.api.json",
+      "kind": "metadata-version",
+      "count": 16,
+      "localId": "e34f31e101f0",
+      "remoteId": null
+    },
+    {
+      "index": 32,
+      "path": "/库存管理/库存移动台账查询.api.json",
+      "kind": "metadata-version",
+      "count": 15,
+      "localId": "0e51439e0045",
+      "remoteId": null
+    },
+    {
+      "index": 33,
+      "path": "/库存管理/库存查询.api.json",
+      "kind": "metadata-version",
+      "count": 15,
+      "localId": "71d44e8c091c",
+      "remoteId": null
+    },
+    {
+      "index": 34,
+      "path": "/调拨管理/调拨单提交审核.api.json",
+      "kind": "metadata-version",
+      "count": 14,
+      "localId": "b6da0550be37",
+      "remoteId": null
+    },
+    {
+      "index": 35,
+      "path": "/调拨管理/调拨单保存.api.json",
+      "kind": "metadata-version",
+      "count": 14,
+      "localId": "ea22e97566e0",
+      "remoteId": null
+    },
+    {
+      "index": 36,
+      "path": "/调拨管理/调拨审批通过.api.json",
+      "kind": "metadata-version",
+      "count": 13,
+      "localId": "b6c4478b9eb4",
+      "remoteId": null
+    },
+    {
+      "index": 37,
+      "path": "/调拨管理/调拨完成.api.json",
+      "kind": "metadata-version",
+      "count": 7,
+      "localId": "e9adca56bcf4",
+      "remoteId": null
+    },
+    {
+      "index": 38,
+      "path": "/调拨管理/调拨单取消.api.json",
+      "kind": "metadata-version",
+      "count": 6,
+      "localId": "09c48934889a",
+      "remoteId": null
+    },
+    {
+      "index": 39,
+      "path": "/调拨管理/调拨单列表查询.api.json",
+      "kind": "metadata-version",
+      "count": 6,
+      "localId": "a41d259b1d7f",
+      "remoteId": null
+    },
+    {
+      "index": 40,
+      "path": "/盘点管理/盘点单创建.api.json",
+      "kind": "metadata-version",
+      "count": 5,
+      "localId": "348e108cbcd9",
+      "remoteId": null
+    },
+    {
+      "index": 41,
+      "path": "/盘点管理/盘点单列表查询.api.json",
+      "kind": "metadata-version",
+      "count": 5,
+      "localId": "d97c4838b843",
+      "remoteId": null
+    },
+    {
+      "index": 42,
+      "path": "/盘点管理/盘点单开始.api.json",
+      "kind": "metadata-version",
+      "count": 3,
+      "localId": "485026723e02",
+      "remoteId": null
+    },
+    {
+      "index": 43,
+      "path": "/盘点管理/盘点结果录入.api.json",
+      "kind": "metadata-version",
+      "count": 3,
+      "localId": "bcb7f108eb30",
+      "remoteId": null
+    },
+    {
+      "index": 44,
+      "path": "/盘点管理/盘点审核验证.api.json",
+      "kind": "metadata-version",
+      "count": 2,
+      "localId": "5c1d3d73f4b7",
+      "remoteId": null
+    },
+    {
+      "index": 45,
+      "path": "/盘点管理/盘点单完成.api.json",
+      "kind": "metadata-version",
+      "count": 2,
+      "localId": "dcf63a4c652c",
+      "remoteId": null
+    },
+    {
+      "index": 46,
+      "path": "/操作日志/操作日志查询.api.json",
+      "kind": "metadata-version",
+      "count": 1,
+      "localId": "578242b917cd",
+      "remoteId": null
+    }
+  ]
+}

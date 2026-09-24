@@ -139,6 +139,12 @@ VFS 可选提供 `inspectRemoteFileRecovery` / `recoverRemoteFiles`，由后端�
 
 ### 原子草稿恢复
 
+`reconcileRemoteCopies(projectId)` 在外部提交成功后、拉取目录前，以及手动同步前确认已经存在的相同副本。
+必须按快照中的内容版本独立回读，比较完整正文及本地拥有的元数据；不同提交编码只能通过对应编码器证明一致，不能删去业务字段后声称相同。
+历史目录 ID 只在父目录及所有子节点身份、正文均确认一致时归并。未保存/生成中的编辑、结果未知的请求、删除或发布任务，以及内容不同的文件继续保留。
+确认是本地事务，不发出后台业务写入：先持久化原内容、基线及被替代的 outbox，再按目录结构、文件 revision、队列集合 CAS 更新同步基线和冲突。
+`WorkspaceRecoveryTransaction.expectedNodes` 防止核验过程中新增或移动子节点；`acknowledgedBases` 保留已经确认的本地表示，避免后台默认值导致下一次比较出现假差异。
+
 提交回执按文件版本清理同一节点、同一远端版本的 snapshot/changes 观察记录，不依赖冲突 ID 的编码或拉取时的工作区 revision。兼容旧的工作区版本 ID；路径冲突、真实写入冲突、携带正文的记录、其他版本和身份不在自动清理范围。迟到回执不得清理新基线上的观察证据；冲突记录与元数据索引在确认事务内一并处理。
 
 VFS 可选提供 `inspectSyncRecovery`、`resolveFileConflict`、`listSyncRecoveryBackups`、`restoreSyncRecoveryBackup`、`retryWorkspaceSync`。`WorkspaceSyncSummary.blocked` 描述初始化、权限、业务校验、冲突或未完成事务的具体阻塞，包含实际文件 ID；本地保存不等于后台确认。
@@ -156,5 +162,9 @@ VFS 可选提供 `inspectSyncRecovery`、`resolveFileConflict`、`listSyncRecove
 `RemoteFileRecoveryRequest.scope = 'consistency'` 增量启用双向目录核对；省略 scope 维持旧补登记语义。候选及结果包含 `action`（register/remove-stale/recycle/activate/none）、原因码和回收状态。`registerReconciliationProtection` 是 VFS 专用能力，宿主提供全部标签、生成任务、保存中任务和脏 DocumentSession 的元数据集合，不增加 PluginContext 服务。
 
 `workspace-maintenance` 用同源 Web Locks 与 localStorage 中的 ID/原因协调编辑和维护，不存正文。维护等待 VFS 写事务，并在发送前等待各工作区标签确认保护集合；无法确认则跳过。DocumentSession、TabManager 的 mutation guard 拦截维护对象的新编辑或生成；退出工作区注销保护源，已崩溃标签通过锁状态识别。普通编辑不依赖 localStorage 可用，存储或 Web Locks 不可用时拒绝自动修复。
+
+页面若在保护源注册完成前重载，可能留下 `ready=false` 的残留。读取保护集合时仅在能取得该源的确切生命周期锁、存储记录仍原样且本地无活跃源时清理；活跃、冻结、排队中的源继续受保护，不能仅凭一次锁快照或超时猜测标签已消失。
+
+`WorkspaceSyncDetails.copyConfirmation` 保存最近一次等价副本核验的路径、结论及采样时间，恢复面板可查看被保护、正文不同或关联目录未匹配的原因。它是同步核验证据，不是业务验收。API 比较采用完整文档或实际编码器；兼容旧解码器重复生成且与规范字段完全相同的名称、类型和事务策略，不忽略其他字段。未指定的本地排序不代表重排意图，显式排序差异仍阻止自动确认。
 
 远端移除后的干净标签保留会话和历史，标记为不可用；VFS 持久化保存阻断标记，防止迟到回调重建资源。后续服务器目录版本确认显式恢复后解除标记。未保存标签继续沿用现有远端刷新保护。

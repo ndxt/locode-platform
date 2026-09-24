@@ -2,6 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
 import { IndexedDBFileSystemAdapter } from '@shenbi/editor-core';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
+import {
+  gatewayDocumentToDraftFields,
+  type LocodeGatewayDocument,
+} from '@local/claude-code-agent-locode-bridge';
 import { disposeLocodeDraftLinkStore, saveLocodeDraftLink } from './draft-link-store';
 import { LocodeApiError, type LocodeApiClient, type LocodeRequestOptions } from './client';
 import type { WorkspaceSyncCommitCommand } from './workspace-sync-protocol';
@@ -22,7 +26,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function fixture(react = false) {
+async function fixture(react = false, api = false) {
   const project = 'recovery-' + Math.random();
   let revision = 1;
   let content = { id: 'page', name: '页面', body: [], marker: 'remote' };
@@ -37,23 +41,50 @@ async function fixture(react = false) {
       string
     >,
   };
-  const draft = () => ({
-    pageId: 'draft',
-    pageName: '页面',
-    pageDefinition: react
-      ? buildReactPageDraftPageDefinition(reactProject.source, {
-          entry: reactProject.entry,
-          modules: reactProject.modules,
-        })
-      : content,
-    dataStructure: {},
-  });
+  const gatewayDocument: LocodeGatewayDocument = {
+    id: 'page',
+    name: '页面',
+    type: 'api-gateway',
+    meta: { taskType: 'G', routeUrl: '/list', optDesc: 'List items' },
+    nodes: [
+      {
+        id: 'start',
+        kind: 'start',
+        label: 'start',
+        position: { x: 0, y: 0 },
+        config: { httpMethod: 'GET', path: '/list' },
+      },
+    ],
+    edges: [],
+    extProps: { customContract: { required: true } },
+  };
+  const draft = () =>
+    api
+      ? {
+          optApiId: 'draft',
+          optName: '页面',
+          applicationId: project,
+          logLevel: 1,
+          ...gatewayDocumentToDraftFields(gatewayDocument),
+        }
+      : {
+          pageId: 'draft',
+          pageName: '页面',
+          pageDefinition: react
+            ? buildReactPageDraftPageDefinition(reactProject.source, {
+                entry: reactProject.entry,
+                modules: reactProject.modules,
+              })
+            : content,
+          dataStructure: {},
+        };
   const commits: WorkspaceSyncCommitCommand[] = [];
   const receipts = new Map<string, unknown>();
   const remoteNode = () => ({
     id: 'page',
     type: 'file',
-    fileType: react ? 'react-page' : 'page',
+    fileType: api ? 'api' : react ? 'react-page' : 'page',
+    ...(api ? { apiTaskType: 'G' } : {}),
     name: '页面',
     parentId: null,
     remoteId: 'draft',
@@ -110,7 +141,7 @@ async function fixture(react = false) {
           items: [
             {
               remoteId: 'draft',
-              fileType: react ? 'react-page' : 'page',
+              fileType: api ? 'api' : react ? 'react-page' : 'page',
               nodeId: 'page',
               nodeRevision: String(revision),
               contentRevision: String(revision),
@@ -181,6 +212,7 @@ async function fixture(react = false) {
     client,
     commits,
     content: () => content,
+    gatewayDocument,
     reactProject: () => reactProject,
     deleteRemote: () => {
       deleted = true;
@@ -202,6 +234,200 @@ async function fixture(react = false) {
     },
   };
 }
+
+describe('equivalent external saves', () => {
+  it('confirms the MCP wire representation without discarding different contracts', async () => {
+    const f = await fixture(false, true);
+    // The backend decoder supplies defaults absent from the original saved document.
+    const document = { ...f.gatewayDocument, id: 'draft' };
+    // Workspace node identity and API identity are intentionally different in this fixture.
+    f.gatewayDocument.id = 'draft';
+    await f.base.writeFileAtomic(f.project, 'page', document);
+    expect(await f.adapter.reconcileRemoteCopies(f.project)).toContain('page');
+    expect(await f.base.readFile(f.project, 'page')).toEqual(document);
+    await f.base.writeFileAtomic(f.project, 'page', {
+      ...document,
+      extProps: { customContract: { required: false } },
+    });
+    expect(await f.adapter.reconcileRemoteCopies(f.project)).toEqual([]);
+    expect((await f.base.getFileSyncState(f.project, 'page'))?.status).not.toBe('clean');
+    expect(f.commits).toEqual([]);
+  });
+
+  it('preserves unsaved editor sessions while confirming other copies', async () => {
+    const f = await fixture();
+    await pending(f, 'same');
+    f.setRemote('same');
+    const protection = f.adapter.registerReconciliationProtection(f.project, () => ({
+      page: 'unsaved editor',
+    }));
+    try {
+      expect(await f.adapter.reconcileRemoteCopies(f.project)).toEqual([]);
+      expect(await f.base.listOutboxRecords(f.project)).toHaveLength(1);
+    } finally {
+      protection.dispose();
+    }
+  });
+  async function pending(f: Awaited<ReturnType<typeof fixture>>, marker: string) {
+    await f.base.writeFileAtomic(f.project, 'page', {
+      ...((await f.base.readFile(f.project, 'page')) as object),
+      marker,
+    });
+    const state = await f.base.getFileSyncState(f.project, 'page');
+    await f.base.putOutboxRecord(f.project, {
+      id: 'old-save',
+      projectId: f.project,
+      transactionId: 'old-save',
+      aggregateIds: ['page'],
+      localRevisions: { page: state!.localRevision },
+      state: 'conflict',
+      attempts: 1,
+      nextAttemptAt: 0,
+      createdAt: 1,
+      updatedAt: 1,
+      payload: {
+        operations: [{ kind: 'upsert', nodeId: 'page', draft: { marker: 'older queued body' } }],
+      },
+    });
+    await f.base.putWorkspaceConflict(f.project, {
+      id: 'conflict:old-save',
+      projectId: f.project,
+      fileId: 'page',
+      operationId: 'old-save',
+      reason: 'version changed',
+      createdAt: 1,
+    });
+  }
+
+  it('acknowledges matching current bodies, backs up stale queue, and sends no business write', async () => {
+    const f = await fixture();
+    await pending(f, 'same');
+    f.setRemote('same');
+    const result = await f.adapter.reconcileRemoteCopies(f.project);
+    expect(result).toContain('page');
+    expect(await f.base.listOutboxRecords(f.project)).toEqual([]);
+    expect(await f.base.listWorkspaceConflicts(f.project)).toEqual([]);
+    expect(await f.base.getFileSyncState(f.project, 'page')).toMatchObject({
+      status: 'clean',
+      remoteContentRevision: '2',
+    });
+    expect(await f.base.readFile(f.project, 'page')).toMatchObject({ marker: 'same' });
+    expect((await f.adapter.listSyncRecoveryBackups(f.project))[0]).toMatchObject({
+      outbox: [{ id: 'old-save' }],
+    });
+    expect(f.commits).toEqual([]);
+  });
+
+  it('preserves different bodies and unresolved operations without replay', async () => {
+    const f = await fixture();
+    await pending(f, 'local');
+    f.setRemote('different');
+    expect(await f.adapter.reconcileRemoteCopies(f.project)).toEqual([]);
+    expect(await f.base.listOutboxRecords(f.project)).toHaveLength(1);
+    expect(await f.base.listWorkspaceConflicts(f.project)).toHaveLength(1);
+    expect(f.commits).toEqual([]);
+  });
+
+  it('atomically reunites a legacy directory with an existing canonical parent and retires their old jobs', async () => {
+    const f = await fixture();
+    await pending(f, 'same');
+    f.setRemote('same');
+    const legacy = await f.base.createDirectory(f.project, null, 'folder (本地冲突)', {
+      id: 'legacy',
+    });
+    const canonical = await f.base.createDirectory(f.project, null, 'folder', { id: 'canonical' });
+    const moved = await f.base.move(f.project, 'page', legacy.id);
+    const oldSave = (await f.base.listOutboxRecords(f.project))[0]!;
+    await f.base.putOutboxRecord(f.project, {
+      ...oldSave,
+      id: 'old-directory',
+      transactionId: 'old-directory',
+      aggregateIds: [legacy.id],
+      localRevisions: { [legacy.id]: 0 },
+      payload: { operations: [{ kind: 'metadata', nodeId: legacy.id }] },
+    });
+    await f.base.putWorkspaceConflict(f.project, {
+      id: 'metadata-path:legacy',
+      projectId: f.project,
+      fileId: legacy.id,
+      remoteFileId: canonical.id,
+      operationId: 'snapshot:2',
+      reason: 'path',
+      createdAt: 1,
+    });
+    const original = vi.mocked(f.client.request).getMockImplementation()!;
+    vi.spyOn(f.client, 'request').mockImplementation(async (path, options) => {
+      const result = await original(path, options);
+      if (path.endsWith('/snapshot')) {
+        const snapshot = result as { fileTree: { nodes: Array<Record<string, unknown>> } };
+        snapshot.fileTree.nodes[0]!.parentId = canonical.id;
+        snapshot.fileTree.nodes[0]!.sortOrder = moved.sortOrder;
+        snapshot.fileTree.nodes.push({ ...canonical, nodeRevision: '2' });
+      }
+      return result;
+    });
+    expect(await f.adapter.reconcileRemoteCopies(f.project)).toContain('page');
+    expect(await f.base.getNode(f.project, legacy.id)).toBeUndefined();
+    expect(await f.base.getNode(f.project, 'page')).toMatchObject({
+      parentId: canonical.id,
+      path: '/folder/页面.page.json',
+    });
+    expect(await f.base.readFile(f.project, 'page')).toMatchObject({ marker: 'same' });
+    expect(await f.base.listOutboxRecords(f.project)).toEqual([]);
+    expect(await f.base.listWorkspaceConflicts(f.project)).toEqual([]);
+    const backup = (await f.adapter.listSyncRecoveryBackups(f.project))[0]!;
+    expect(backup.outbox).toHaveLength(2);
+    expect(backup.files.some((file) => file.fileId === legacy.id)).toBe(true);
+    expect(f.commits).toEqual([]);
+  });
+
+  it('does not consume an uncertain in-flight write even when latest bodies match', async () => {
+    const f = await fixture();
+    await pending(f, 'same');
+    const record = (await f.base.listOutboxRecords(f.project))[0]!;
+    await f.base.putOutboxRecord(f.project, { ...record, state: 'retry' });
+    f.setRemote('same');
+    expect(await f.adapter.reconcileRemoteCopies(f.project)).toEqual([]);
+    expect(await f.base.listOutboxRecords(f.project)).toHaveLength(1);
+    expect(f.commits).toEqual([]);
+  });
+
+  it('rejects a remote version change during readback', async () => {
+    const f = await fixture();
+    await pending(f, 'same');
+    f.setRemote('same');
+    const original = vi.mocked(f.client.request).getMockImplementation()!;
+    vi.spyOn(f.client, 'request').mockImplementation(async (path, options) => {
+      const result = await original(path, options);
+      if (path.endsWith('/contents:batch')) f.setRemote('newer remote');
+      return result;
+    });
+    await expect(f.adapter.reconcileRemoteCopies(f.project)).rejects.toThrow('远端版本变化');
+    expect(await f.base.listOutboxRecords(f.project)).toHaveLength(1);
+    expect(await f.adapter.listSyncRecoveryBackups(f.project)).toEqual([]);
+    expect(f.commits).toEqual([]);
+  });
+
+  it('rejects a concurrent local edit without clearing its old conflict', async () => {
+    const f = await fixture();
+    await pending(f, 'same');
+    f.setRemote('same');
+    const original = f.base.applyWorkspaceRecovery.bind(f.base);
+    vi.spyOn(f.base, 'applyWorkspaceRecovery').mockImplementation(async (project, request) => {
+      await f.base.writeFileAtomic(project, 'page', {
+        ...((await f.base.readFile(project, 'page')) as object),
+        marker: 'new local edit',
+      });
+      return original(project, request);
+    });
+    await expect(f.adapter.reconcileRemoteCopies(f.project)).rejects.toMatchObject({
+      code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+    });
+    expect(await f.base.readFile(f.project, 'page')).toMatchObject({ marker: 'new local edit' });
+    expect(await f.base.listOutboxRecords(f.project)).toHaveLength(1);
+    expect(await f.adapter.listSyncRecoveryBackups(f.project)).toEqual([]);
+  });
+});
 
 describe('workspace recovery and causal acknowledgments', () => {
   it('accepts a remote file even while an unrelated command is permanently blocked', async () => {

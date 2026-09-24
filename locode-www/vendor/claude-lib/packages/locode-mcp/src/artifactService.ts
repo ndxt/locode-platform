@@ -1,3 +1,4 @@
+import { workspaceDirectoryId as directoryIdFor } from './workspaceDirectoryIdentity.js';
 import { resolveWorkspaceArtifactId } from './resourceIdentity.js';
 import { workspaceCommitFailure } from './workspaceCommitFailure.js';
 import { auditBusinessContracts } from './businessContractAudit.js';
@@ -40,6 +41,7 @@ import {
   buildGatewaySchemaProps,
   buildGatewaySwaggerDocument,
   gatewayDocumentToBackendFlow,
+  gatewayDocumentToDraftFields,
   getGatewayRouteUrl,
   mergeGatewaySwaggerExtProps,
   type LocodeGatewayDocument,
@@ -2790,18 +2792,7 @@ export class LocodeArtifactService {
         optApiId: artifact.fileId,
         optName: artifact.name,
         moduleId: artifact.moduleId,
-        dataOptDescJson: gatewayDocumentToBackendFlow(document, previousApiFlow),
-        schemaProps: buildGatewaySchemaProps(document),
-        extProps: buildGatewayExtProps(document),
-        routeUrl: getGatewayRouteUrl(document),
-        taskType: document.meta?.taskType ?? 'G',
-        taskCron: document.meta?.taskCron,
-        requestBodyType: document.meta?.requestBodyType,
-        optDesc: document.meta?.optDesc,
-        exitWhenError: document.meta?.exitWhenError,
-        logLevel: document.meta?.logLevel,
-        apiTag: document.meta?.apiTag,
-        fakeData: document.meta?.fakeData,
+        ...gatewayDocumentToDraftFields(document, previousApiFlow),
       };
     }
     const document = artifact.input.content as unknown as LocodeFlowDocument;
@@ -6170,19 +6161,6 @@ function ensureManifestDirectories(
     parentId = directoryNode.id;
   }
   return { nodes: nextNodes, parentId };
-}
-
-function directoryIdFor(pathParts: string[]): string {
-  return `dir_${hashString(pathParts.join('/'))}`;
-}
-
-function hashString(value: string): string {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
 function stageSummary(

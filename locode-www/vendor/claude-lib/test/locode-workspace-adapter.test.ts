@@ -1,5 +1,34 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createLocodeWorkspaceAdapter } from '../packages/locode-bridge/src/locodeWorkspaceAdapter.js';
+import { workspaceDirectoryId } from '../packages/locode-mcp/src/workspaceDirectoryIdentity.js';
+
+it('uses the same directory identity as MCP and confirms copies before pulling remote changes', async () => {
+  const { vfs } = createAdapter();
+  const order: string[] = [];
+  const adapter = createLocodeWorkspaceAdapter({
+    projectId: 'app-1',
+    vfs: {
+      ...vfs,
+      reconcileRemoteCopies: vi.fn(async () => {
+        order.push('confirm');
+        return [];
+      }),
+      requestRemotePull: vi.fn(async () => {
+        order.push('pull');
+      }),
+    } as never,
+  });
+  await adapter.writeTextAtomic('/workspace/new-folder/item.md', 'body', { createDirs: true });
+  expect(vfs.createDirectory).toHaveBeenCalledWith(
+    'app-1',
+    null,
+    'new-folder',
+    expect.objectContaining({ id: workspaceDirectoryId(['new-folder']) }),
+  );
+  await adapter.refreshAfterRemoteWrite();
+  expect(order).toEqual(['confirm', 'pull']);
+  expect(workspaceDirectoryId(['a', 'b'])).not.toBe(workspaceDirectoryId(['ab']));
+});
 
 describe('locode workspace adapter glob semantics', () => {
   it('matches both root and nested files with a leading globstar', async () => {
@@ -220,6 +249,7 @@ describe('locode workspace adapter directory CAS', () => {
 
     expect(vfs.createDirectory).toHaveBeenCalledTimes(1);
     expect(vfs.createDirectory).toHaveBeenCalledWith('app-1', null, '会议管理', {
+      id: expect.stringMatching(/^dir_[0-9a-f]{8}$/),
       expectedPathAbsent: true,
     });
   });

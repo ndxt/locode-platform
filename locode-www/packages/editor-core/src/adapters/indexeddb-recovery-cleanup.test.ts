@@ -67,6 +67,17 @@ it('commits the backup, removal, baseline cleanup and late-write guard together'
   });
 });
 
+it('rejects a newly created child during directory identity reconciliation atomically', async () => {
+  const { vfs, request } = await fixture();
+  request.expectedNodes = await vfs.listTree('cleanup');
+  await vfs.createDirectory('cleanup', null, 'new child');
+  await expect(vfs.applyWorkspaceRecovery('cleanup', request)).rejects.toMatchObject({
+    code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+  });
+  expect(await vfs.getNode('cleanup', 'db')).toBeDefined();
+  expect(await vfs.listSyncRecoveryBackups('cleanup')).toEqual([]);
+});
+
 it.each(['backup', 'guard'])(
   'rolls back every cleanup write if the %s write fails',
   async (stage) => {

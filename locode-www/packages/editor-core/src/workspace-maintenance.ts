@@ -141,6 +141,21 @@ export async function readWorkspaceProtection(scope: string): Promise<WorkspaceP
       if (key?.startsWith(`${prefix(scope)}source:`)) keys.add(key);
     }
     for (const key of held) if (key?.startsWith(`${prefix(scope)}source:`)) keys.add(key);
+    // A reload can interrupt registration between advertising the source and
+    // acquiring its lifetime lock. Probe that exact lock and CAS its record;
+    // absence from an earlier lock snapshot alone is not enough to clear it.
+    for (const key of [...keys]) {
+      if (!snapshot || held.has(key) || pending.has(key) || sources.get(scope)?.has(key)) continue;
+      const value = store.getItem(key);
+      const source: Source | undefined = value ? JSON.parse(value) : undefined;
+      if (!source || source.ready) continue;
+      const removed = await locks()!.request(key, { ifAvailable: true }, (lock) => {
+        if (!lock || store.getItem(key) !== value || sources.get(scope)?.has(key)) return false;
+        store.removeItem(key);
+        return true;
+      });
+      if (removed) keys.delete(key);
+    }
     // Each live tab acknowledges the marker after its previous synchronous edit
     // finishes. Frozen tabs cannot acknowledge and are conservatively skipped.
     const collect = (): WorkspaceProtectedFiles | undefined => {

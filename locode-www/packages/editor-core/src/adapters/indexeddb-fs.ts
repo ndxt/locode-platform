@@ -2461,6 +2461,33 @@ export class IndexedDBFileSystemAdapter
         ),
       ]);
       const currentStates = new Map(states.map((state) => [state.fileId, state]));
+      if (request.expectedNodes) {
+        const nodes = await getAll<FSNodeMetadata>(transaction.objectStore('fs_nodes'));
+        const identity = (node: FSNodeMetadata) =>
+          JSON.stringify([
+            node.id,
+            node.type,
+            node.fileType,
+            node.name,
+            node.parentId,
+            node.path,
+            node.sortOrder,
+            node.remoteId,
+            node.docType,
+            node.apiTaskType,
+            node.updatedAt,
+          ]);
+        const expectedNodes = new Map(
+          request.expectedNodes.map((node) => [node.id, identity(node)]),
+        );
+        if (
+          nodes.length !== expectedNodes.size ||
+          nodes.some((node) => identity(node) !== expectedNodes.get(node.id))
+        )
+          throw Object.assign(new Error('恢复期间目录或文件发生变化，请重新核对'), {
+            code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+          });
+      }
       const changed = Object.entries(request.expectedLocalRevisions).some(
         ([id, revision]) => (currentStates.get(id)?.localRevision ?? -1) !== revision,
       );
@@ -2509,9 +2536,9 @@ export class IndexedDBFileSystemAdapter
           });
         }
         if (file.state) transaction.objectStore(SYNC_STATE_STORE).put(file.state);
-        const remoteBase = request.backup.files.find(
-          (entry) => entry.fileId === file.fileId,
-        )?.remote;
+        const remoteBase =
+          request.acknowledgedBases?.[file.fileId] ??
+          request.backup.files.find((entry) => entry.fileId === file.fileId)?.remote;
         if (remoteBase !== undefined)
           transaction.objectStore(WORKSPACE_META_STORE).put({
             key: `workspace-sync:base:${file.fileId}`,

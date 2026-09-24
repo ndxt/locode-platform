@@ -1,4 +1,17 @@
 declare module '@local/claude-code-agent-locode-bridge' {
+  export interface LocodeGatewayDocument {
+    id: string;
+    name: string;
+    type: 'api-gateway';
+    nodes: unknown[];
+    edges: unknown[];
+    meta?: Record<string, unknown>;
+    [key: string]: unknown;
+  }
+  export function gatewayDocumentToDraftFields(
+    document: LocodeGatewayDocument,
+    previousFlow?: unknown,
+  ): Record<string, unknown>;
   export function resolveAgentApiPath(path: string): string;
 
   export interface LocodeWorkspaceChange {

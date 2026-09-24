@@ -297,6 +297,8 @@ export interface VirtualFileSystemAdapter {
     options?: WorkspaceSyncRecoveryOptions,
   ): Promise<void>;
   listSyncRecoveryBackups?(projectId: string): Promise<WorkspaceSyncRecoveryBackup[]>;
+  /** Read back matching remote copies and atomically retire redundant local jobs; never send drafts. */
+  reconcileRemoteCopies?(projectId: string): Promise<string[]>;
   restoreSyncRecoveryBackup?(
     projectId: string,
     backupId: string,

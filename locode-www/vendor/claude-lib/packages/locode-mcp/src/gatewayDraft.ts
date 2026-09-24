@@ -169,6 +169,25 @@ export function gatewayDocumentToBackendFlow(
   };
 }
 
+/** The exact draft fields owned by an MCP artifact commit, shared with readback confirmation. */
+export function gatewayDocumentToDraftFields(
+  document: LocodeGatewayDocument,
+  previousFlow?: unknown,
+): Record<string, unknown> {
+  return {
+    dataOptDescJson: gatewayDocumentToBackendFlow(document, previousFlow),
+    schemaProps: buildGatewaySchemaProps(document),
+    extProps: buildGatewayExtProps(document),
+    routeUrl: getGatewayRouteUrl(document),
+    taskType: document.meta?.taskType ?? 'G',
+    ...Object.fromEntries(
+      ['taskCron', 'requestBodyType', 'optDesc', 'exitWhenError', 'logLevel', 'apiTag', 'fakeData']
+        .filter((key) => document.meta?.[key] !== undefined)
+        .map((key) => [key, document.meta![key]]),
+    ),
+  };
+}
+
 export function buildGatewaySchemaProps(document: LocodeGatewayDocument): Record<string, unknown> {
   return {
     gatewayEditorDocument: document,

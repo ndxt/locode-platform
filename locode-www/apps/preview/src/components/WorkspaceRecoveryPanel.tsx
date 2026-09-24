@@ -336,6 +336,25 @@ export function WorkspaceRecoveryPanel(props: {
           {details.summary.recoveryRequired ?? 0}
         </Typography.Paragraph>
       )}
+      {details?.copyConfirmation && (
+        <Collapse
+          items={[
+            {
+              key: 'copy-confirmation',
+              label: `最近的副本核验（${new Date(details.copyConfirmation.checkedAt).toLocaleString()}）`,
+              children: (
+                <ul>
+                  {details.copyConfirmation.items.map((item) => (
+                    <li key={item.fileId}>
+                      {item.path}：{item.reason}
+                    </li>
+                  ))}
+                </ul>
+              ),
+            },
+          ]}
+        />
+      )}
       <Select
         aria-label="处理文件"
         placeholder="选择待处理文件"

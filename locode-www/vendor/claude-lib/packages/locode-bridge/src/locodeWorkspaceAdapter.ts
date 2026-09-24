@@ -12,6 +12,7 @@ import type {
   VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
 import { resolveAgentApiPath } from './agentApi.js';
+import { workspaceDirectoryId } from '@local/claude-code-agent-locode-mcp/browser';
 
 const WORKSPACE_ROOT = '/workspace';
 const DEFAULT_MAX_BYTES = 256 * 1024;
@@ -243,6 +244,7 @@ export function createLocodeWorkspaceAdapter({
       }
       try {
         const created = await vfs.createDirectory(projectId, parentId, part, {
+          id: workspaceDirectoryId(currentPath.split('/').filter(Boolean)),
           expectedPathAbsent: vfs.capabilities?.atomicCreateDirectoryCas === true,
         });
         invalidateNodeSnapshot();
@@ -268,6 +270,7 @@ export function createLocodeWorkspaceAdapter({
       if (!vfs.requestRemotePull) {
         throw new Error('This workspace host does not support automatic remote synchronization.');
       }
+      await vfs.reconcileRemoteCopies?.(projectId);
       await vfs.requestRemotePull(projectId, { fresh: true });
       if (disposed) throw new Error('The Locode workspace was closed during synchronization.');
       // Remote adapters need not emit notifications. Invalidate explicitly before

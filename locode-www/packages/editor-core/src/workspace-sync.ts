@@ -97,6 +97,9 @@ export interface WorkspaceSyncRecoveryBackup {
   id: string;
   createdAt: number;
   resolution: 'keep-local' | 'accept-remote' | 'accept-deletion' | 'merged';
+  /** Equivalent remote saves retire stale local jobs without replay; retain their full evidence. */
+  outbox?: WorkspaceOutboxRecord[];
+  reason?: 'matching-remote';
   files: Array<{
     fileId: string;
     node?: FSNodeMetadata;
@@ -120,6 +123,8 @@ export interface WorkspaceSyncRecoveryOptions {
 /** One durable decision: backup, replace content/queue and clear covered conflicts together. */
 export interface WorkspaceRecoveryTransaction {
   beforeApply?: () => void;
+  /** A directory identity migration must reject newly created/moved children as well. */
+  expectedNodes?: FSNodeMetadata[];
   expectedLocalRevisions: Record<string, number>;
   expectedOutbox: WorkspaceOutboxRecord[];
   backup: WorkspaceSyncRecoveryBackup;
@@ -131,6 +136,8 @@ export interface WorkspaceRecoveryTransaction {
     remove?: boolean;
   }>;
   replacementOutbox: WorkspaceOutboxRecord[];
+  /** Confirmed local representation when wire-format equivalence differs from decoded defaults. */
+  acknowledgedBases?: Record<string, FileContent>;
   archiveAliases?: WorkspaceArchivedAliasMarker[];
   /** Persist removal guards with the cleanup, preventing stale editors from resurrecting files. */
   removedAtRevision?: string;
@@ -148,6 +155,13 @@ export interface WorkspaceSyncOperationSummary {
 }
 
 export interface WorkspaceSyncDetails {
+  copyConfirmation?:
+    | {
+        checkedAt: number;
+        applied: boolean;
+        items: Array<{ fileId: string; path: string; reason: string }>;
+      }
+    | undefined;
   summary: WorkspaceSyncSummary;
   operations: WorkspaceSyncOperationSummary[];
   conflicts: WorkspaceConflictRecord[];

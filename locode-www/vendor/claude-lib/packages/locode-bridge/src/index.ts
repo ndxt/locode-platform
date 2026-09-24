@@ -1,4 +1,8 @@
 import './styles.css';
+export {
+  gatewayDocumentToDraftFields,
+  type LocodeGatewayDocument,
+} from '@local/claude-code-agent-locode-mcp/browser';
 
 export {
   createLocodeAgentPlugin,

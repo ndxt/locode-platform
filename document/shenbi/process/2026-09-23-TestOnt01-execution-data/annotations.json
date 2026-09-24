@@ -359,8 +359,8 @@
       ],
       "evidenceLevel": "user_screenshot_and_source_and_isolated_regression",
       "confirmedCause": "metadata-path及metadata-version冲突ID包含全局workspace revision；相同文件对未变时每次新revision新增记录，IndexedDB按ID保存，UI直接计数。Outbox首个conflict会阻塞后续队列。",
-      "causeConfidence": "计数放大：隔离测试已复现；598中真实唯一冲突数、首个版本冲突的准确触发操作未知。",
-      "initialConflictHypothesis": "本地Write/Edit自动同步与MCP artifact_commit直写后台是两条已确认存在的写入路径，回拉不等于本地outbox已确认；同路径不同身份或旧版本可能自冲突。具体历史文件对尚未读取，不认定存在其他开发者。",
+      "causeConfidence": "重复计数已隔离复现；现场46组已全量枚举。5个目录存在不同本地/远端ID，5个远端ID均精确匹配artifactService路径哈希。两条写入/回拉路径及版本保护分支已源码核实；40个文件历史版本差异与首个冲突操作尚未逐项还原。",
+      "initialConflictHypothesis": "本地Write/Edit经VFS进入outbox；MCP artifact_commit直写后台后只请求remote pull。未同步本地目录与远端按路径创建目录的身份不同已在5对ID观察；版本保护不比较正文，也可能受父路径冲突传播影响。不能将全部46组称为46处真实内容冲突，不能据此认定其他开发者编辑。",
       "sourcePaths": [
         "locode-www/apps/locode-shell/src/locode/synced-vfs.ts",
         "locode-www/apps/locode-shell/src/locode/workspace-sync-outbox.ts",
@@ -375,7 +375,7 @@
         "result": "1 stable local/remote pair, unchanged node/content revisions; 5 workspace revisions produced 5 conflict records; expected1 test failed.",
         "usesRealBackend": false
       },
-      "status": "dedup_and_receipt_integration_verified_historical_resolution_pending",
+      "status": "fixed_and_live_reconciled",
       "optimization": "按冲突类型及真实本地/远端身份稳定去重并兼容已有记录；保留不同内容版本证据；核对自身提交回执与本地outbox的归并、目录/文档稳定ID，界面显示文件路径与可比较版本，勿用清空提示冒充同步成功。",
       "regressionCriterion": "同一未解决冲突跨无关workspace revisions只计一项；真实不同内容或身份冲突不误合并；旧历史提示可准确归并；未经用户选择不丢弃正文、不自动覆盖任一版本；确认同次提交后旧队列不会反向覆盖新成果。",
       "actions": "合并上游原子恢复、批量处理、孤立状态恢复；保留稳定去重。新增回执兼容修复；当前样本未代选任何本地/远端版本，未续跑。",
@@ -402,7 +402,11 @@
           "displayedTextEqual": true,
           "provesHistoricalQueuedPayloadEqual": false
         },
-        "uniqueAffectedFiles": null
+        "uniqueAffectedFiles": 40,
+        "latestCensusAt": "2026-09-24T07:04:38Z",
+        "uniqueDirectories": 5,
+        "distinctDisplayedPaths": 45,
+        "recoveryRequiredAtLatestCensus": 1
       },
       "loadedAtWindow": "after intentional stop 06:12:14Z and before live observation about 06:26Z; exact reload time not captured",
       "integration": {
@@ -437,6 +441,98 @@
         },
         "behavior": "Within acknowledgment transaction, remove only same-node exact confirmed-version snapshot/changes metadata observations, support exact legacy key, preserve other identities/versions, path conflicts, real writes and body evidence; stale receipts preserve conflicts.",
         "liveBusinessAcknowledgmentAfterFix": null
+      },
+      "census": {
+        "path": "2026-09-23-TestOnt01-execution-data/sync-conflict-census-2026-09-24.json",
+        "recordedAt": "2026-09-24T07:04:38Z",
+        "groups": 46,
+        "apiMetadataVersion": 39,
+        "planMetadataVersion": 1,
+        "directoryMetadataPath": 5,
+        "planWriteVersion": 1,
+        "distinctDisplayedPaths": 45,
+        "distinctFiles": 40,
+        "directories": 5,
+        "displayedRecordsTotal": 721,
+        "pending": 130,
+        "syncing": 0,
+        "failed": 0,
+        "recoveryRequired": 1
+      },
+      "latestCensusLimits": [
+        "46 is the grouped unresolved record count, not a count of incompatible file bodies or simultaneous developers.",
+        "All 45 metadata groups displayed remote node/content revision as unknown. Legacy observations cannot prove exact equality/difference of historical versions.",
+        "The write-version row did not expose an ID in its label. Same plan path also occurs in the metadata-version group.",
+        "Displayed duplicate counts total retained observations represented by the UI, not independently queried raw IndexedDB records.",
+        "Prior local/remote plan comparison showed equal displayed text after outer whitespace trimming, not equal queued historical payloads.",
+        "Recovery count changed from previous checkpoint 2 to 1 without an observer resolution action; cause not established.",
+        "No conflict choices, source mutation, business writes, Agent resume, browser reload, or VPN action performed during this census."
+      ],
+      "recovery": {
+        "at": "2026-09-24T08:02:46.048Z",
+        "status": "fixed_and_live_reconciled",
+        "baseCommit": "407d1061a350543ecfa38d2b4c6a49ac41b5a966",
+        "before": {
+          "conflictGroups": 46,
+          "pending": 130
+        },
+        "after": {
+          "conflictGroups": 0,
+          "pending": 0,
+          "syncing": 0,
+          "failed": 0,
+          "recoveryRequired": 0
+        },
+        "evidence": "Version-bound backend readback plus current local body comparison; atomic local acknowledgment, backed-up old outbox, visible sync summary remains all-zero after full reload. Historical payloads retained, not claimed identical.",
+        "liveMilestones": [
+          {
+            "localTime": "15:29:19",
+            "scope": "operation log API, plan document and log directory"
+          },
+          {
+            "localTime": "15:34:08",
+            "scope": "14 inventory/transfer/count APIs and 3 directories"
+          },
+          {
+            "localTime": "15:51:09",
+            "scope": "17 basic-information APIs and legacy/canonical directory pair"
+          },
+          {
+            "localTime": "15:54–15:55",
+            "scope": "7 inbound APIs and legacy/canonical directory pair; counts reach zero"
+          }
+        ],
+        "changes": [
+          "Shared deterministic path-derived directory identity between VFS and MCP commits",
+          "Post-commit and manual-pull independent readback acknowledgment; no replay of obsolete confirmed/rejected outbox bodies",
+          "API wire encoder sharing and normalization of only duplicated canonical name/type/transaction policy; preserve different fields and explicit local sort",
+          "Atomic backup of old local/remote/base/outbox with local revision, directory inventory and remote version checks",
+          "Web Lock and exact-record check for interrupted unready registration; live/frozen editors remain protected",
+          "Visible per-file copy confirmation reasons"
+        ],
+        "validations": {
+          "shellSyncTests": 76,
+          "coreAckMaintenanceRecoveryTests": 29,
+          "previewRecoveryTests": 11,
+          "bridgeTests": 18,
+          "mcpTargetedTests": 11,
+          "shellTypes": true,
+          "previewTypes": true,
+          "mcpBuild": true,
+          "bridgeBuild": true,
+          "browserBoundary": true,
+          "packageExports": true,
+          "fullSuite": "Not rerun; existing OBS-010 failures are not declared resolved"
+        },
+        "loadedEvidence": "Safe reloads in stopped original session; final zero-state persisted after reload at about15:57; no new Agent trace during collection08:00:10Z.",
+        "limitations": [
+          "No business semantic acceptance or publication implied by draft sync recovery",
+          "Background outbox retries during early repair rejected duplicate directory manifests; those obsolete jobs are backed up and retired after confirmation",
+          "Future live Agent commit with new shared directory ID still to observe; isolated regression passes"
+        ],
+        "agentResumed": false,
+        "businessRulesChanged": false,
+        "vpnOperations": 0
       }
     },
     {
@@ -507,10 +603,11 @@
   ],
   "goodPracticeCollectionNote": "已收录GOOD-001过程恢复有效案例；其业务语义与因果质量提升未独立验证，后续继续补证。",
   "lastObservation": {
-    "at": "2026-09-24T06:54:01.267Z",
-    "state": "stopped_pending_historical_sync_reconciliation",
+    "at": "2026-09-24T08:02:46.048Z",
+    "state": "stopped_sync_recovered_ready_for_monitor",
     "caseId": "OBS-011",
-    "agentResumeHold": true
+    "agentResumeHold": false,
+    "activity": "Generic sync repair and current-copy readback recovery; no Agent resume or business rule edits"
   },
   "primaryObjective": {
     "confirmedAt": "2026-09-24T05:40:20.514Z",
