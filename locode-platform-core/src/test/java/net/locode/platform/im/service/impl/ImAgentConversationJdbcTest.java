@@ -92,6 +92,17 @@ class ImAgentConversationJdbcTest {
             Assertions.assertThrows(ObjectException.class, () -> manager.delete("session", "stale", "A"));
             manager.delete("session", revision, "A");
             Assertions.assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM f_im_message", Integer.class));
+            fail[0] = false;
+            for (int index = 0; index < 105; index++) {
+                String id = "history" + index;
+                JSONObject empty = JSONObject.of("session", JSONObject.of("id", id, "profileId", "default"),
+                    "messages", new JSONArray());
+                manager.save(id, "app", null, empty, "A");
+            }
+            Assertions.assertEquals(105, jdbc.queryForObject(
+                "SELECT COUNT(*) FROM f_im_message WHERE CONTENT_TYPE='agent-session'", Integer.class));
+            Assertions.assertEquals("history104", manager.get("history104", "A").getJSONObject("state")
+                .getJSONObject("session").getString("id"));
         }
     }
 }

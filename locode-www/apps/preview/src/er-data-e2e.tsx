@@ -59,6 +59,7 @@ const customerColumns: ColumnDef[] = [
   { name: 'JOIN_DATE', propertyName: 'joinDate', type: 'DATE', label: '登记日期' },
   { name: 'ENABLED', propertyName: 'enabled', type: 'BOOLEAN', label: '是否启用' },
   { name: '备注', propertyName: 'remark', type: 'VARCHAR', length: 200, label: '备注' },
+  { name: 'PROFILE', propertyName: 'profile', type: 'JSON', label: '客户配置' },
 ];
 const orderColumns: ColumnDef[] = [
   {
@@ -170,6 +171,7 @@ function freshRows(): Record<string, Row[]> {
       joinDate: '2026-09-22',
       enabled: index % 3 !== 0,
       remark: index % 2 === 0 ? null : '中文字段内容，可修改为 NULL 或空字符串',
+      profile: '{"region":"华东","externalId":9007199254740993}',
     })),
     'metadata-order-902': Array.from({ length: 26 }, (_, index) => ({
       orderId: String(1001 + index),
@@ -221,6 +223,10 @@ function Fixture() {
     '点击表标题打开抽屉，在“数据”中验证查询、新增、编辑和删除。',
   );
   const [lastRequest, setLastRequest] = useState('尚未发起命令');
+  const [mutations, setMutations] = useState<
+    { command: string; payload: Record<string, unknown> }[]
+  >([]);
+  const mutationCount = useRef(0);
   const failNext = useRef(new URLSearchParams(location.search).get('fail') === '1');
   const rows = useRef(freshRows());
   useEffect(() => {
@@ -299,6 +305,14 @@ function Fixture() {
                   };
                 }
                 const values = (payload.values ?? {}) as Row;
+                mutationCount.current += 1;
+                setMutations((current) => [...current, { command, payload }]);
+                if (
+                  mutationCount.current ===
+                  Number(new URLSearchParams(location.search).get('mutationFailure'))
+                ) {
+                  throw new Error('模拟字段校验失败');
+                }
                 const keyColumns = table.columns
                   .filter((column) => column.isPrimaryKey)
                   .map((column) => column.propertyName || column.name);
@@ -324,7 +338,7 @@ function Fixture() {
                   )
                     throw new Error('模拟后端：主键重复');
                   data.push(next);
-                  return { affectedRows: 1 };
+                  return structuredClone(next);
                 }
                 const primaryKey = (payload.primaryKey ?? {}) as Row;
                 if (keyColumns.some((key) => primaryKey[key] === undefined))
@@ -422,6 +436,12 @@ function Fixture() {
           <details>
             <summary>查看模拟请求</summary>
             <pre style={{ maxHeight: 160, overflow: 'auto', fontSize: 11 }}>{lastRequest}</pre>
+            <pre
+              data-testid="mutation-log"
+              style={{ maxHeight: 100, overflow: 'auto', fontSize: 11 }}
+            >
+              {JSON.stringify(mutations)}
+            </pre>
           </details>
         </header>
         <div role="status" style={{ padding: '5px 12px', fontSize: 12 }}>

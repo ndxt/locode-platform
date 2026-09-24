@@ -25,7 +25,7 @@ export interface CommandRunnerActions {
   addLocalSystemMessage(title: string, detail?: string): void;
   addLocalContextUsage(usage: LatestContextUsage): void;
   addRuntimeEvent(event: AgentStreamEvent): void;
-  clearConversation(): void | Promise<void>;
+  startNewSession(previousTitle?: string): void | Promise<void>;
   applyModelSelection(selection: ModelSelection): void;
   openModelSelector(): void;
   openFile(path: string): Promise<void>;
@@ -267,15 +267,13 @@ async function runCompactCommand(args: string, context: CommandRunnerContext): P
 async function runClearCommand(args: string, context: CommandRunnerContext): Promise<void> {
   const label = args.trim();
   const message = label
-    ? `Clear the visible conversation and label the previous context "${label}"?`
-    : 'Clear the visible conversation? Persisted IndexedDB session data will remain available.';
+    ? tAgent('commands.messages.clearConfirmNamed', { name: label })
+    : tAgent('commands.messages.clearConfirm');
   if (!context.confirm(message)) return;
-  await context.actions.clearConversation();
+  await context.actions.startNewSession(label || undefined);
   context.actions.addLocalSystemMessage(
-    'Conversation cleared',
-    label
-      ? `Previous context label: ${label}`
-      : 'Timeline and raw debug events were cleared for this Web view.',
+    tAgent('commands.messages.clearTitle'),
+    tAgent('commands.messages.clearDetail'),
   );
 }
 

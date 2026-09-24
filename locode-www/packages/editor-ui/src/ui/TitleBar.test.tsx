@@ -61,6 +61,22 @@ describe('TitleBar', () => {
     expect(screen.getByText('张三「租户管理员」')).toBeInTheDocument();
   });
 
+  it('opens the tenant workbench from the tenant name when its identity is available', () => {
+    const onOpenTenantWorkbench = vi.fn();
+    renderTitleBar({ tenantName: '南大先腾', topUnit: 'tenant-1', onOpenTenantWorkbench });
+
+    const tenantButton = screen.getByRole('button', { name: '返回租户工作台' });
+    expect(tenantButton).toHaveTextContent('南大先腾');
+    fireEvent.click(tenantButton);
+    expect(onOpenTenantWorkbench).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the tenant name as plain text until its identity is available', () => {
+    renderTitleBar({ tenantName: '南大先腾', onOpenTenantWorkbench: vi.fn() });
+    expect(screen.getByText('南大先腾')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '返回租户工作台' })).toBeNull();
+  });
+
   it('renders the swagger docs button only when a handler is provided', () => {
     const onOpenSwaggerDocs = vi.fn();
     const { rerender } = renderTitleBar({ onOpenSwaggerDocs });

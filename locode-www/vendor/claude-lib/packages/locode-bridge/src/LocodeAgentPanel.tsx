@@ -2894,7 +2894,26 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     nextHost.session.interrupt('Stopped by user.');
   }
 
-  async function createNewSession() {
+  async function createNewSession(previousTitle?: string) {
+    if (running) return;
+    const previousHost = hostRef.current;
+    if (previousTitle && previousHost) {
+      await renameSession(previousHost.session.id, previousTitle);
+    }
+    // Detach the old runtime before accepting another prompt. Clearing the
+    // timeline alone leaves its transcript in the next model request.
+    hostRef.current = undefined;
+    setHost(undefined);
+    setHostStatus('loading');
+    await previousHost?.session.dispose();
+    setPrompt('');
+    attachmentsRef.current = [];
+    setAttachments([]);
+    setAttachmentHistory([]);
+    composeTaskRef.current = undefined;
+    lastStructuredTaskRef.current = undefined;
+    setComposeTask(undefined);
+    allowedPermissionScopesRef.current.clear();
     setSessionTarget({ sessionId: undefined, resume: false, engineId: activeEngineId });
     setTimelineItems([]);
     setRawEvents([]);
@@ -2992,11 +3011,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         addLocalContextUsage: (usage: LatestContextUsage) =>
           setTimelineItems((current) => appendLocalContextTimelineItem(current, usage)),
         addRuntimeEvent,
-        clearConversation: () => {
-          setTimelineItems([]);
-          setRawEvents([]);
-          clearPendingPermissions();
-        },
+        startNewSession: createNewSession,
         applyModelSelection: (selection: ModelSelection) =>
           setModelSelection(normalizeSelection(selection, modelOptions)),
         openModelSelector: () => setModelSelectorFocusToken((value) => value + 1),

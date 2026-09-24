@@ -47,6 +47,32 @@ Use node-level `if` for conditional rendering or `show` to hide a mounted node. 
 
 ## Action Basics
 
+### Entry parameters and one-way state flow
+
+Page parameters are inputs to page initialization, not a second mutable form store. Preserve the
+existing Flux-style flow: host params -> page initialization action -> page state -> component
+props; user events -> existing page actions -> state -> props. For create/search pages, map only
+declared parameters to `state.formValues` / `state.filterValues` once per page opening, then bind
+`Form.props.initialValues` to that stable state value. Keep the existing Form `onFinish` / named-field
+submission path. Form's existing field store, validation and event collection remain unchanged;
+do not add another input-level `value`/`onChange` store or mutate fields from the assistant.
+
+- Resolve and validate host parameters before initialization. Distinguish an absent value from an
+  explicit `false`, `0` or empty value; never use truthiness to overwrite supplied values.
+- Do not regenerate `initialValues` on every render or watch all params and overwrite edited fields.
+  The engine synchronizes changes of `initialValues` into Form, so changing it is an explicit reset
+  or initialization action, not a harmless recomputation.
+- Dictionary loading may resolve labels/options; it must not clear already initialized dependent
+  values. User-triggered changes can run the page's existing dependent-field reset actions.
+- For edit/detail pages, load the real record using the declared key. Route defaults must not
+  overwrite the loaded record. Reusing a mounted page for another record/opening needs an explicit
+  initialization transition, preserving the existing unsaved-change handling.
+- Initialization never submits, saves or authorizes business. Verify defaults appear in the actual
+  controls and existing submit payload, user changes survive rerender/async option loading, and
+  opening without params retains ordinary behavior. Trace the normal initialization actions.
+
+### Existing actions
+
 - Use `setState` to update local state.
 - Use `callMethod` to reuse a page method.
 - Use `callGateway` to invoke a Gateway API document.

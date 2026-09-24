@@ -182,6 +182,8 @@ P2 继续完善 API/page 契约，P3 优先完成统计契约、图表、连续�
 
 ## 8. 文档与运行配置
 
+应用未配置 `appSetUp.optAgent` 时，AgentBubble 默认启用动态业务助手（schemaVersion=2、enabled=true）；配置对象中省略这两个字段时同样采用默认值，无需先增加应用配置或控件开关。明确设置 enabled=false 时保持关闭。默认启用不授予接口权限，仍按当前用户的应用访问权及正式 API 授权发现和执行能力。
+
 默认模型继续为智普 `glm-5.3`；`LOCODE_APP_HOME=D:\projects\RunData\locodeHome`，按默认 home 启动。模型凭据不入库。试点 TestOnt01 和页面 mu4w7smip6i4mi 仅是测试夹具，不能写成平台规则或生产名单。
 
 按用户 2026-09-22 决定，P3 已合入 `master`，后续直接在 `master` 开发；本次检查及文档修订不发布应用、不更改现场角色或业务数据库。长期规则维护本文及交互设计，执行状态维护一份计划，历史证据保留在 acceptance，不重复新增过程文章。

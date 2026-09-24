@@ -1131,6 +1131,18 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
               revision: '2',
               nodes: node ? [{ ...node, nodeRevision: '2', contentRevision: '2' }] : [],
               deletedNodeIds: [],
+              ...(fileType === 'api'
+                ? {
+                    artifacts: [
+                      {
+                        nodeId: remoteNode.id,
+                        fileType,
+                        remoteId: remoteNode.remoteId,
+                        moduleId: `${applicationId}_common`,
+                      },
+                    ],
+                  }
+                : {}),
             };
           }
           throw new Error(`unexpected request: ${path}`);
@@ -1156,6 +1168,22 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
               name: remoteNode.name,
               body: [],
               marker: 'updated locally',
+              ...(fileType === 'api'
+                ? {
+                    type: 'api-gateway',
+                    nodes: [
+                      {
+                        id: 'start',
+                        kind: 'start',
+                        label: 'Start',
+                        position: { x: 0, y: 0 },
+                        config: { path: '/', httpMethod: 'GET' },
+                      },
+                    ],
+                    edges: [],
+                    meta: { moduleId: `${applicationId}_files` },
+                  }
+                : {}),
             },
       );
       await adapter.flushPendingChanges(projectId);
@@ -1205,6 +1233,28 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         ).rejects.toThrow();
       }
       if (fileType === 'api') {
+        const previousBody = (await baseVfs.readFile(projectId, remoteNode.id)) as Record<
+          string,
+          unknown
+        >;
+        expect(previousBody.meta).toEqual({ moduleId: `${applicationId}_files` });
+        await adapter.writeFileAtomic(
+          projectId,
+          remoteNode.id,
+          { ...previousBody, marker: 'continued edit' },
+          {
+            expectedLocalRevision: (await adapter.readFileVersioned(projectId, remoteNode.id))
+              .localRevision,
+          },
+        );
+        await adapter.flushPendingChanges(projectId);
+        expect(committed?.operations[0]?.draft?.moduleId).toBe(`${applicationId}_common`);
+        await adapter.writeFile(projectId, remoteNode.id, {
+          ...previousBody,
+          meta: { moduleId: 'selected-business-module' },
+        });
+        await adapter.flushPendingChanges(projectId);
+        expect(committed?.operations[0]?.draft?.moduleId).toBe('selected-business-module');
         await expect(
           adapter.getResourcePublicationFileIds(projectId, remoteNode.id),
         ).resolves.toEqual([remoteNode.id]);
@@ -1360,7 +1410,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     adapter.dispose();
   });
 
-  it('preserves a local file under a deterministic backup name when resolving a remote path conflict', async () => {
+  it('preserves both versions in recovery history when accepting a remote path conflict', async () => {
     const projectId = 'project-path-conflict';
     const applicationId = 'app-path-conflict';
     const now = Date.now();
@@ -1417,6 +1467,24 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             },
           };
         }
+        if (path.endsWith('/contents:batch'))
+          return {
+            applicationId,
+            items: [
+              {
+                remoteId: remoteNode.remoteId,
+                fileType: 'page',
+                status: 'ok',
+                contentRevision: remoteNode.contentRevision,
+                draft: {
+                  pageId: remoteNode.remoteId,
+                  pageName: remoteNode.name,
+                  pageDefinition: { body: [], marker: 'remote' },
+                  dataStructure: {},
+                },
+              },
+            ],
+          };
         if (path === `/app/workspace/${applicationId}/commit`) {
           const command = structuredClone(options?.body) as WorkspaceSyncCommitCommand;
           revision += 1;
@@ -1469,13 +1537,16 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
 
     const nodes = await adapter.listTree(projectId);
     expect(nodes).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: 'remote-page', name: '同名页面' }),
-        expect.objectContaining({ id: 'local-page', name: '同名页面 (本地冲突)' }),
-      ]),
+      expect.arrayContaining([expect.objectContaining({ id: 'remote-page', name: '同名页面' })]),
     );
-    await expect(adapter.readFile(projectId, 'local-page')).resolves.toEqual(
-      expect.objectContaining({ marker: 'keep-me' }),
+    expect(nodes.some((node) => node.id === 'local-page')).toBe(false);
+    expect((await adapter.listSyncRecoveryBackups(projectId))[0]?.files).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          fileId: 'local-page',
+          local: expect.objectContaining({ marker: 'keep-me' }),
+        }),
+      ]),
     );
     await expect(adapter.getSyncDetails(projectId)).resolves.toEqual(
       expect.objectContaining({
@@ -1748,6 +1819,22 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             },
           };
         }
+        if (path.endsWith('/contents:batch'))
+          return {
+            applicationId,
+            items: nodesForRevision(snapshotRevision).map((node) => ({
+              remoteId: node.remoteId,
+              fileType: 'page',
+              status: 'ok',
+              contentRevision: node.contentRevision,
+              draft: {
+                pageId: node.remoteId,
+                pageName: node.name,
+                pageDefinition: { body: [] },
+                dataStructure: {},
+              },
+            })),
+          };
         if (path === `/app/workspace/${applicationId}/commit`) {
           const command = structuredClone(options?.body) as WorkspaceSyncCommitCommand;
           commits.push(command);

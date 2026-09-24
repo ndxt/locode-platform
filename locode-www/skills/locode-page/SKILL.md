@@ -5,6 +5,27 @@ description: Creates, reviews, and validates Locode PageSchema JSON files when a
 
 # Locode Page
 
+## Batch entry-contract audit and repair
+
+For requested existing page batches, read the real page documents and their bound APIs, then call
+`artifact_validate` with the batch. Review `contractAudit` separately from structural `ok`: it reports
+missing page inputs, unread declarations and unverified prefill bindings. A clean static report is
+not proof of runtime behavior. Preserve each page's IDs, component structure, business operations
+and existing state/props/event flow.
+
+For each useful create/search input or edit/detail key, derive native `paramsSchema` descriptions,
+types and requiredness from the actual form and API. Keep defaults in existing `params`; never add
+page extProps or embed business records. Implement the real initialization path specified in
+`references/page-schema.md`: host params -> initialization action -> page state -> component props.
+Keep Form's existing named-field/onFinish behavior. Do not add a second component-owned business
+store, direct DOM prefill or a watcher that overwrites edits whenever params/options change.
+
+Batch improvements use validate/diff/stage/commit and saved-document readback, followed by the
+existing publish/runtime workflow when authorized. Verify controls and normal payloads using both
+parameterized and ordinary opening, rerenders and asynchronous dictionaries. Initialization never
+saves business. Report fields that cannot be mapped from available evidence; do not claim prefill
+merely because parameter metadata was added.
+
 Use this skill for concrete Locode PageSchema JSON. Keep structure and behavior here; use
 `locode-page-theme` after behavior is correct for visible backend/admin page composition. Prefer the
 template generator and small recipes over complete examples.

@@ -51,7 +51,7 @@ import { syncDocumentWithSchemaBundle } from '../adapters';
 import { canPublishTable as canPublishTableByKind, canSyncMetadata } from '../compare-kind';
 import { RelationEdge } from '../edges/RelationEdge';
 import { resolveTableDataSource } from './er-table-data-source';
-import type { TableDataPanelProps } from './TableDataPanel';
+import type { TableDataPanelProps, TableDataLeaveGuard, TableDataRow } from './TableDataPanel';
 import {
   ALL_DATABASE_GROUP_ID,
   createEmptyDatabaseDocument,
@@ -389,7 +389,11 @@ function isEditableTarget(target: EventTarget | null) {
   const element = target instanceof HTMLElement ? target : document.activeElement;
   return (
     element instanceof HTMLElement &&
-    (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.isContentEditable)
+    (element.tagName === 'INPUT' ||
+      element.tagName === 'TEXTAREA' ||
+      element.tagName === 'SELECT' ||
+      element.isContentEditable ||
+      Boolean(element.closest('.er-table-data')))
   );
 }
 
@@ -554,7 +558,13 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const cancelPendingTableFocus = useCallback(() => {
     tableFocusRequestIdRef.current += 1;
   }, []);
-  const updateSelectedNodeId = useCallback((nodeId: string | null) => {
+  const dataLeaveGuard = useRef<TableDataLeaveGuard | null>(null);
+  const registerDataLeaveGuard = useCallback((guard: TableDataLeaveGuard | null) => {
+    dataLeaveGuard.current = guard;
+  }, []);
+  const updateSelectedNodeId = useCallback(async (nodeId: string | null) => {
+    if (nodeId === selectedNodeIdRef.current) return;
+    if (dataLeaveGuard.current && !(await dataLeaveGuard.current())) return;
     tableFocusRequestIdRef.current += 1;
     selectedNodeIdRef.current = nodeId;
     setSelectedNodeId(nodeId);
@@ -1814,6 +1824,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       }
 
       if (options.select) {
+        if (selectedNodeIdRef.current !== nodeId && dataLeaveGuard.current) {
+          if (!(await dataLeaveGuard.current()) || tableFocusRequestIdRef.current !== requestId)
+            return 'superseded';
+        }
         selectedNodeIdRef.current = nodeId;
         setSelectedNodeId(nodeId);
       }
@@ -2627,6 +2641,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         );
         if (!edge) continue;
 
+        if (dataLeaveGuard.current && !(await dataLeaveGuard.current())) return 'not-found';
         selectedNodeIdRef.current = null;
         setSelectedNodeId(null);
         setSelectedRelationEdgeId(edge.id);
@@ -3397,7 +3412,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       if (activeResourceRef.current !== identity || selectedNodeIdRef.current !== nodeId) {
         throw new Error('当前表已切换，请在当前表重新操作。');
       }
-      await commandAccess.execute(command, {
+      return await commandAccess.execute(command, {
         resourceId,
         tableName,
         tableId: selectedMetadataTableId,
@@ -3413,10 +3428,18 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           selectedMetadataTable?.tableType &&
           !['T', 'TABLE'].includes(selectedMetadataTable.tableType.toUpperCase()),
         ),
-      onCreate: (values) => mutate('locode.database.createTableData', { values }),
-      onUpdate: (primaryKey, values) =>
-        mutate('locode.database.updateTableData', { primaryKey, values }),
-      onDelete: (primaryKey) => mutate('locode.database.deleteTableData', { primaryKey }),
+      onCreate: async (values) => {
+        const created = await mutate('locode.database.createTableData', { values });
+        return created && typeof created === 'object' && !Array.isArray(created)
+          ? (created as TableDataRow)
+          : undefined;
+      },
+      onUpdate: async (primaryKey, values) => {
+        await mutate('locode.database.updateTableData', { primaryKey, values });
+      },
+      onDelete: async (primaryKey) => {
+        await mutate('locode.database.deleteTableData', { primaryKey });
+      },
     };
   }, [
     commandAccess,
@@ -3922,6 +3945,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           fieldTypeLabels={fieldTypeLabels}
           onSaveColumns={handleSaveColumns}
           onEditStateChange={reportTableEditState}
+          onDataLeaveGuardChange={registerDataLeaveGuard}
           canSaveColumns={!isLocodeResourceFile || Boolean(selectedCompareTable?.draftTableId)}
           saveDisabledReason={
             isLocodeResourceFile && !selectedCompareTable?.draftTableId

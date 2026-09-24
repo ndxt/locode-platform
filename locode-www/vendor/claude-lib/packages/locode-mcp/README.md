@@ -16,6 +16,13 @@ Swagger refresh remains documentation-only. Page input contracts reuse `params/p
 with optional `description/aliases` for discovery, preserved by the existing page split/merge.
 No additional page database column or business-assistant registry is required.
 
+`artifact_validate` audits API/page batches through `contractAudit`, alongside structural `issues`.
+It identifies canonical metadata gaps and unverified parameter-to-form bindings without altering
+artifacts or inventing business rules. Agents repair only evidence-supported fields using existing
+read/context/diff/stage/commit tools. Runtime verification remains explicit: metadata alone cannot
+prove prefill. Page defaults enter existing initialization actions and state/props flow once per
+opening; user events, Form field collection and submission retain their original ownership.
+
 Ontology tools support design and artifact generation. The independent `action_preview` placeholder
 has been removed; execution and parameter validation belong to the existing DDE/workflow paths.
 `query_draft` no longer accepts the unused `candidateIds` argument (including an empty array).

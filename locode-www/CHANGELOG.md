@@ -1,5 +1,100 @@
 # CHANGELOG
 
+## cloud-v0.1.58 - 2026-09-23
+
+- Version: 0.1.58
+- Previous tag: cloud-v0.1.57
+- Source commit: 587930695b517d05b02612c273d2b2df72163780
+
+### Notes
+
+- ER 表数据支持行内编辑、多行暂存后统一保存，以及新增、删除统一暂存；记录与长文本预览改为可调整大小的详情栏。
+- 修复表格高度、横向滚动条和分页可见性，优化预览／编辑／删除按钮，并增加离开保护、部分失败和结果未知时的核对入口。
+- 修复草稿长期待同步、连续保存假冲突与冲突处理后再次冲突；明确阻塞文件和原因，提供版本比较、保留本地、接受远端及恢复副本。
+- 后台兼容历史内部模块归属，完善提交回执与正文版本校验；同步纳入 MCP／Skills 2.0.1 的恢复流程。
+- 合入字典编码锁定及图表标签间距优化。
+
+### Changes
+
+- 587930695 test: 固定同步恢复测试中的冲突前提
+- fb3f7a58f fix: 完善草稿同步冲突恢复并改造 ER 表数据编辑
+- 7997d61a4 fix(ui): lock existing dictionary codes and space chart labels
+
+## cloud-v0.1.57 - 2026-09-23
+
+- Version: 0.1.57
+- Previous tag: cloud-v0.1.56
+- Source commit: 0261ecab447545d2e077c7e572aa19ca5ccf2982
+
+### Notes
+
+- 应用内 IM 支持左下、右下与顶部入口配置；隐藏页面/API 静态诊断展示，新增应用草稿预览与返回租户工作台入口，修复移动端预览 hash 地址。
+
+### Changes
+
+- 0261ecab4 feat(编辑器): 优化静态诊断展示与应用预览导航
+- 8ebe7183d feat(IM): 支持应用内聊天入口位置配置
+
+## cloud-v0.1.56 - 2026-09-23
+
+- Version: 0.1.56
+- Previous tag: cloud-v0.1.55
+- Source commit: c1947bb823378685dafcb9fd97cc226fd8933f37
+
+### Notes
+
+- 应用内 IM 入口按钮与聊天窗口支持独立鼠标拖动，未读角标跟随移动，同一应用内保留位置，兼容手机全屏与键盘操作。
+
+### Changes
+
+- c1947bb82 fix(im): gate background connections behind disabled-by-default switch
+- 9037505ea merge: 同步 master 最新应用内聊天交互更新
+- e502b48f8 merge: 同步 master 的 MCP 状态上报超时修复
+- 695ebdb87 fix(助手): 修复 clear 命令未重置会话上下文
+- d4a4db26c feat(即时通讯): 支持应用内聊天按钮与窗口独立拖动
+- 591017caa fix(mcp): 为状态上报增加超时保护避免阻塞工具调用
+- ef965b048 merge: 同步 master 最新悬浮助手交互更新
+- 16b38246e merge: 同步最新 master 并保留业务助手增强
+- 2a28ba658 feat(业务助手): 增强动态能力发现与页面参数契约检查
+
+## cloud-v0.1.55 - 2026-09-23
+
+- Version: 0.1.55
+- Previous tag: cloud-v0.1.54
+- Source commit: d20a1966ca75192b1517a5d48519b831a5cea8cb
+
+### Notes
+
+- Agent Bubble 的 FAB 按钮支持独立鼠标拖动、视口边界限制与当前页面内位置保留，拖动松手不误触聊天开关。
+
+### Changes
+
+- d20a1966c feat(助手): 支持悬浮聊天按钮拖动并防止误点击
+
+## cloud-v0.1.54 - 2026-09-23
+
+- Version: 0.1.54
+- Previous tag: cloud-v0.1.53
+- Source commit: 6d7bbf8e4ffb4c6570705e38d6fa744941a1b5c5
+
+### Notes
+
+- 运行端移除反馈入口、主题设置移入用户菜单，Agent Bubble 支持鼠标拖动并保留当前页面内位置。
+
+### Changes
+
+- 6d7bbf8e4 feat(运行端): 整理用户菜单并支持助手浮窗拖动
+- 3226fd1a2 fix(mcp): 修复浏览器加载 React 页面校验时的白屏问题
+- 2c53da90d merge: 同步远程 master 并保留基础数据迁移功能
+- 68119c7a5 feat(engine): support tooltip headers and styled Excel table exports
+- 65edf8076 fix(migration): 按批次读取迁移明细避免历史数据耗尽内存
+- 6e9b9a044 fix(migration): 修复机构关联与迁移反馈并保护比对快照
+- 288bd7652 feat(migration): 批量处理字典规则并提供真实模拟预览
+- 90a26654d fix(migration): 修复迁移回滚状态并完善进度与任务控制
+- 17c57cf72 feat(migration): add scoped batch workspaces and before-after effects
+- b56ffebcb feat(migration): 重构租户基础数据迁移工作台与无表存储
+- d7395e16e feat(migration): add guarded basic data comparison and synchronization
+
 ## cloud-v0.1.53 - 2026-09-23
 
 - Version: 0.1.53

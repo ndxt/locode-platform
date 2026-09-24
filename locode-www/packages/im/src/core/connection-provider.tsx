@@ -16,6 +16,16 @@ import type {
   SocketEvent,
 } from '../types';
 
+declare global {
+  interface ImportMetaEnv {
+    readonly VITE_IM_CONNECTION_ENABLED?: string;
+  }
+
+  interface ImportMeta {
+    readonly env: ImportMetaEnv;
+  }
+}
+
 const ConnectionContext = React.createContext<ConnectionContextValue | undefined>(undefined);
 const SEND_CONFIRM_TIMEOUT = 8000;
 
@@ -41,13 +51,10 @@ interface InboxState {
 
 /** A new login/tenant starts a fresh session, including in-flight callbacks and timers. */
 export function ConnectionProvider(props: ConnectionProviderProps) {
-  const identity = JSON.stringify([
-    props.resetKey,
-    props.currentUserCode,
-    props.endpoint,
-    props.enabled !== false,
-  ]);
-  return <ConnectionSession key={identity} {...props} />;
+  // Temporary opt-in for both hosts while the IM WebSocket endpoint is unstable.
+  const enabled = import.meta.env.VITE_IM_CONNECTION_ENABLED === 'true' && props.enabled !== false;
+  const identity = JSON.stringify([props.resetKey, props.currentUserCode, props.endpoint, enabled]);
+  return <ConnectionSession key={identity} {...props} enabled={enabled} />;
 }
 
 function ConnectionSession({

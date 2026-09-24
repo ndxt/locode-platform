@@ -67,6 +67,8 @@ export interface LocodeArtifactValidationIssue {
 export interface LocodeArtifactValidationResult {
   ok: boolean;
   issues: LocodeArtifactValidationIssue[];
+  /** Advisory business metadata audit, separate from structural validity or runtime proof. */
+  contractAudit?: import('./businessContractAudit.js').BusinessContractAudit[];
 }
 
 export interface LocodeStageResult extends LocodeArtifactValidationResult {

@@ -53,12 +53,7 @@ import {
   RUNTIME_PREVIEW_QUERY_KEY,
 } from './runtime/runtime-router';
 import { ApplicationSwaggerPage } from './swagger/ApplicationSwaggerPage';
-import {
-  loadRuntimeIssueCapabilities,
-  openIssueFeedback,
-  returnToIssue,
-  type RuntimeIssueCapabilities,
-} from './issues/issue-integration';
+import { returnToIssue } from './issues/issue-integration';
 
 interface RuntimeRouteContext {
   pageId?: string;
@@ -713,13 +708,12 @@ export function App() {
     runtimeShellApplicationId === routeContext.applicationId
       ? applicationPreload.application
       : undefined;
-  const imEnabled = readApplicationImConfig(imApplication?.appSetUp).enabled;
+  const imConfig = readApplicationImConfig(imApplication?.appSetUp);
   const runtimeShellPageId = loadState.pageId ?? routeContext.pageId;
   const [currentMenuName, setCurrentMenuName] = useState<string>();
   const handleCurrentMenuNameChange = useCallback((menuName: string | undefined) => {
     setCurrentMenuName(menuName);
   }, []);
-  const [issueCapabilities, setIssueCapabilities] = useState<RuntimeIssueCapabilities>();
   const loadRuntimePageDetailForRoute = useCallback(
     (pageId: string, applicationId = routeContext.applicationId) =>
       routeContext.draftPreview
@@ -873,20 +867,6 @@ export function App() {
     routeContext.applicationId,
     runtimeShellApplicationName,
   ]);
-
-  useEffect(() => {
-    if (auth.state.status !== 'authenticated' || !runtimeShellApplicationId) {
-      setIssueCapabilities(undefined);
-      return;
-    }
-    let cancelled = false;
-    void loadRuntimeIssueCapabilities(runtimeShellApplicationId).then((capabilities) => {
-      if (!cancelled) setIssueCapabilities(capabilities);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [auth.state.status, runtimeShellApplicationId]);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated') {
@@ -1201,6 +1181,7 @@ export function App() {
   // Checking auth
   const isApplicationPreloadPending =
     Boolean(routeContext.applicationId) &&
+    !directPageRoute &&
     !documentsRoute &&
     (applicationPreload.applicationId !== routeContext.applicationId || applicationPreload.loading);
 
@@ -1346,41 +1327,17 @@ export function App() {
   const sourceIssueNo = runtimeViewParams.sourceIssueNo;
   const sourceIssueTaskId = runtimeViewParams.sourceIssueTaskId;
   const sourceIdeOrigin = runtimeViewParams.sourceIdeOrigin;
-  const handleIssueFeedback =
-    runtimeShellApplicationId && runtimeShellPageId && issueCapabilities?.canCreate
-      ? () =>
-          openIssueFeedback(
-            {
-              applicationId: runtimeShellApplicationId,
-              pageId: runtimeShellPageId,
-              pageName: loadState.page?.name ?? runtimeShellPageId,
-            },
-            sourceIdeOrigin,
-          )
-      : undefined;
-  const shouldFloatIssueFeedback = directPageRoute;
-  const issueFeedbackActions =
-    runtimeShellApplicationId &&
-    runtimeShellPageId &&
-    ((sourceIssueNo && sourceIssueTaskId) || (shouldFloatIssueFeedback && handleIssueFeedback)) ? (
-      <Space
-        className={`runtime-issue-actions ${shouldFloatIssueFeedback ? 'is-floating' : 'is-header'}`}
-      >
-        {sourceIssueNo && sourceIssueTaskId ? (
-          <Button
-            size="small"
-            onClick={() =>
-              returnToIssue(runtimeShellApplicationId, sourceIssueTaskId, sourceIdeOrigin)
-            }
-          >
-            返回 Issue #{sourceIssueNo}
-          </Button>
-        ) : null}
-        {shouldFloatIssueFeedback && handleIssueFeedback ? (
-          <Button type="primary" size="small" onClick={handleIssueFeedback}>
-            反馈 Issue
-          </Button>
-        ) : null}
+  const issueReturnAction =
+    runtimeShellApplicationId && runtimeShellPageId && sourceIssueNo && sourceIssueTaskId ? (
+      <Space className={`runtime-issue-actions ${directPageRoute ? 'is-floating' : 'is-header'}`}>
+        <Button
+          size="small"
+          onClick={() =>
+            returnToIssue(runtimeShellApplicationId, sourceIssueTaskId, sourceIdeOrigin)
+          }
+        >
+          返回 Issue #{sourceIssueNo}
+        </Button>
       </Space>
     ) : null;
   const shouldRenderMobileExitingPage =
@@ -1422,7 +1379,7 @@ export function App() {
           transitionClassName ? `${phase}:${mobileRouteTransitionDirection}` : undefined
         }
       >
-        {issueFeedbackActions}
+        {issueReturnAction}
         <h1 className="runtime-page-title">
           {loadState.page?.name ?? loadState.application?.appName ?? '应用页面'}
         </h1>
@@ -1509,7 +1466,7 @@ export function App() {
             : undefined
         }
       >
-        {issueFeedbackActions}
+        {issueReturnAction}
         <h1 className="runtime-page-title">
           {entry.page.name ?? entry.application?.appName ?? '应用页面'}
         </h1>
@@ -1583,14 +1540,14 @@ export function App() {
 
       return (
         <ApplicationRuntimeLayout
-          imEnabled={imEnabled}
+          imEnabled={imConfig.enabled}
+          imPlacement={imConfig.placement}
           topUnit={imApplication?.topUnit}
           applicationId={runtimeShellApplicationId}
           applicationName={runtimeShellApplicationName}
           logoFileId={runtimeShellLogoFileId}
           currentPageId={runtimeShellPageId}
           onCurrentMenuNameChange={handleCurrentMenuNameChange}
-          onIssueFeedback={handleIssueFeedback}
           user={auth.state.user!}
           onLogout={auth.logout}
         >
@@ -1607,14 +1564,14 @@ export function App() {
 
         return (
           <ApplicationRuntimeLayout
-            imEnabled={imEnabled}
+            imEnabled={imConfig.enabled}
+            imPlacement={imConfig.placement}
             topUnit={imApplication?.topUnit}
             applicationId={runtimeShellApplicationId}
             applicationName={runtimeShellApplicationName}
             logoFileId={runtimeShellLogoFileId}
             currentPageId={runtimeShellPageId}
             onCurrentMenuNameChange={handleCurrentMenuNameChange}
-            onIssueFeedback={handleIssueFeedback}
             user={auth.state.user!}
             onLogout={auth.logout}
           >
@@ -1629,14 +1586,14 @@ export function App() {
 
       return (
         <ApplicationRuntimeLayout
-          imEnabled={imEnabled}
+          imEnabled={imConfig.enabled}
+          imPlacement={imConfig.placement}
           topUnit={imApplication?.topUnit}
           applicationId={runtimeShellApplicationId}
           applicationName={runtimeShellApplicationName}
           logoFileId={runtimeShellLogoFileId}
           currentPageId={runtimeShellPageId}
           onCurrentMenuNameChange={handleCurrentMenuNameChange}
-          onIssueFeedback={handleIssueFeedback}
           user={auth.state.user!}
           onLogout={auth.logout}
         >
@@ -1655,14 +1612,14 @@ export function App() {
 
     return (
       <ApplicationRuntimeLayout
-        imEnabled={imEnabled}
+        imEnabled={imConfig.enabled}
+        imPlacement={imConfig.placement}
         topUnit={imApplication?.topUnit}
         applicationId={runtimeShellApplicationId}
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
         onCurrentMenuNameChange={handleCurrentMenuNameChange}
-        onIssueFeedback={handleIssueFeedback}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1682,14 +1639,14 @@ export function App() {
 
     return (
       <ApplicationRuntimeLayout
-        imEnabled={imEnabled}
+        imEnabled={imConfig.enabled}
+        imPlacement={imConfig.placement}
         topUnit={imApplication?.topUnit}
         applicationId={runtimeShellApplicationId}
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
         onCurrentMenuNameChange={handleCurrentMenuNameChange}
-        onIssueFeedback={handleIssueFeedback}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1707,14 +1664,14 @@ export function App() {
 
     return (
       <ApplicationRuntimeLayout
-        imEnabled={imEnabled}
+        imEnabled={imConfig.enabled}
+        imPlacement={imConfig.placement}
         topUnit={imApplication?.topUnit}
         applicationId={runtimeShellApplicationId}
         applicationName={runtimeShellApplicationName}
         logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
         onCurrentMenuNameChange={handleCurrentMenuNameChange}
-        onIssueFeedback={handleIssueFeedback}
         user={auth.state.user!}
         onLogout={auth.logout}
       >
@@ -1729,14 +1686,14 @@ export function App() {
 
   return (
     <ApplicationRuntimeLayout
-      imEnabled={imEnabled}
+      imEnabled={imConfig.enabled}
+      imPlacement={imConfig.placement}
       topUnit={imApplication?.topUnit}
       applicationId={runtimeShellApplicationId}
       applicationName={runtimeShellApplicationName}
       logoFileId={runtimeShellLogoFileId}
       currentPageId={runtimeShellPageId}
       onCurrentMenuNameChange={handleCurrentMenuNameChange}
-      onIssueFeedback={handleIssueFeedback}
       user={auth.state.user!}
       onLogout={auth.logout}
     >

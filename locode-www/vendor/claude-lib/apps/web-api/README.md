@@ -120,6 +120,12 @@ The trace API exposes `GET /api/agent-traces/config`, batched `POST /api/agent-t
 
 ## Runtime conversation cleanup
 
+Applications without `appSetUp.optAgent` use enabled dynamic discovery by default
+(`schemaVersion: 2`). Omitted `schemaVersion` and `enabled` fields use the same
+defaults. Explicit `enabled: false` still disables the assistant. Current-user
+application access and formal API authorization are checked as before; enabling
+the component does not grant business permissions.
+
 `GET /api/agent/runtime/sessions/:sessionId/summary` returns only the owned
 conversation title, persisted revision, optional form revision, and cleanup eligibility.
 It still checks the current tenant/application authorization, but permits this bounded
@@ -145,6 +151,17 @@ and UI status filters apply to each loaded page, so an empty page may still have
 continuation. Refresh to see newly created or updated records. Full conversation
 content is loaded only on selection. IM-wide historical retention/archival is a
 separate performance task, not an automatic deletion policy in this service.
+
+Runtime candidates supplied by the browser are initial hints. `search_capabilities` searches the
+existing user/application-scoped API or published-page catalog; `load_capability` loads a selected
+search result and refreshes model tools for the following step. Each operation consumes the normal
+tool-call budget and reuses existing authorization, parameter preparation and execution rules.
+Discovery never executes a write. Used references remain attached to the current conversation for
+history revalidation. The model loop supports 12 steps instead of stopping after four.
+
+Parameter preparation returns the actual missing field paths, including nested rows. More than
+five missing fields is a page recommendation hint, not a restriction. A matching page may be offered
+below the same reply's parameter card; only its declared page inputs can carry known values.
 
 ## Start
 

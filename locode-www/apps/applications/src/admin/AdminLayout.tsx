@@ -14,10 +14,10 @@ import {
 import * as AntdIcons from '@ant-design/icons';
 import {
   AppstoreOutlined,
-  BugOutlined,
   DownOutlined,
   KeyOutlined,
   LogoutOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';
 import {
   Avatar,
@@ -59,6 +59,7 @@ import {
   isRuntimeDraftPreviewSearch,
 } from '../runtime/runtime-router';
 import './admin.css';
+import type { ApplicationImPlacement } from '@shenbi/im/config';
 
 const ApplicationIm = lazy(() => import('../im/ApplicationIm'));
 
@@ -167,14 +168,16 @@ interface AdminLayoutProps {
 interface AdminHeaderProps {
   user: LocodeSessionUser;
   onLogout: () => Promise<void>;
-  onIssueFeedback?: (() => void) | undefined;
+  onOpenAppearance?: (() => void) | undefined;
   title?: string | undefined;
   navigation?: ReactNode | undefined;
   primaryColor?: string | undefined;
+  actions?: ReactNode;
 }
 
 interface ApplicationRuntimeLayoutProps {
   imEnabled?: boolean | undefined;
+  imPlacement?: ApplicationImPlacement | undefined;
   topUnit?: string | undefined;
   user: LocodeSessionUser;
   onLogout: () => Promise<void>;
@@ -183,7 +186,6 @@ interface ApplicationRuntimeLayoutProps {
   logoFileId?: string | undefined;
   currentPageId?: string | undefined;
   onCurrentMenuNameChange?: ((menuName: string | undefined) => void) | undefined;
-  onIssueFeedback?: (() => void) | undefined;
   children: ReactNode;
 }
 
@@ -424,6 +426,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
   const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
   const [menuLoading, setMenuLoading] = useState(true);
   const [settings, setSettings] = useApplicationLayoutSettings();
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const themeConfig = useMemo(() => createAdminTheme(settings), [settings]);
   const layoutClassName = useMemo(() => getAdminLayoutClassName(settings), [settings]);
   const layoutStyle = useMemo(() => getAdminLayoutStyle(settings), [settings]);
@@ -534,6 +537,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
             title={isTopNavigation ? '乐扣低代码平台' : undefined}
             user={user}
             onLogout={onLogout}
+            onOpenAppearance={() => setAppearanceOpen(true)}
           />
           <Content className="admin-content">
             <div className="admin-welcome">
@@ -546,7 +550,12 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
             </div>
           </Content>
         </Layout>
-        <ApplicationSettingsDrawer settings={settings} onChange={setSettings} />
+        <ApplicationSettingsDrawer
+          open={appearanceOpen}
+          onClose={() => setAppearanceOpen(false)}
+          settings={settings}
+          onChange={setSettings}
+        />
       </Layout>
     </ConfigProvider>
   );
@@ -555,10 +564,11 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
 export function AdminHeader({
   user,
   onLogout,
-  onIssueFeedback,
+  onOpenAppearance,
   title,
   navigation,
   primaryColor = '#2563eb',
+  actions,
 }: AdminHeaderProps) {
   const [changePwdOpen, setChangePwdOpen] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
@@ -583,13 +593,13 @@ export function AdminHeader({
       label: '修改密码',
       onClick: () => setChangePwdOpen(true),
     },
-    ...(onIssueFeedback
+    ...(onOpenAppearance
       ? [
           {
-            key: 'issue-feedback',
-            icon: <BugOutlined />,
-            label: '反馈 Issue',
-            onClick: onIssueFeedback,
+            key: 'appearance',
+            icon: <SettingOutlined />,
+            label: '主题设置',
+            onClick: onOpenAppearance,
           },
         ]
       : []),
@@ -612,6 +622,7 @@ export function AdminHeader({
         </div>
 
         <div className="admin-header-right">
+          {actions}
           <Dropdown menu={{ items: userDropdownItems }} placement="bottomRight" trigger={['click']}>
             <div className="admin-user-trigger">
               <Avatar size={30} src={avatarUrl} style={{ background: primaryColor }}>
@@ -637,12 +648,13 @@ export function ApplicationRuntimeLayout({
   logoFileId,
   currentPageId,
   onCurrentMenuNameChange,
-  onIssueFeedback,
   children,
   imEnabled = false,
+  imPlacement = 'right-bottom',
   topUnit,
 }: ApplicationRuntimeLayoutProps) {
   const showIm = Boolean(imEnabled && applicationId && topUnit && user.userCode);
+  const [imHeaderContainer, setImHeaderContainer] = useState<HTMLDivElement | null>(null);
   const [collapsed, setCollapsed] = useState(false);
   const [siderWidth, handleResizeStart, handleResizeKeyDown] = useResizableSiderWidth();
   const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
@@ -650,6 +662,7 @@ export function ApplicationRuntimeLayout({
   const [menuLoading, setMenuLoading] = useState(Boolean(applicationId));
   const [openKeys, setOpenKeys] = useState<string[]>([]);
   const [settings, setSettings] = useApplicationLayoutSettings();
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const themeConfig = useMemo(() => createAdminTheme(settings), [settings]);
   const layoutClassName = useMemo(() => getAdminLayoutClassName(settings), [settings]);
   const layoutStyle = useMemo(() => getAdminLayoutStyle(settings), [settings]);
@@ -733,9 +746,14 @@ export function ApplicationRuntimeLayout({
         style={
           {
             ...layoutStyle,
-            '--locode-floating-right-bottom-offset': showIm
-              ? 'calc(68px + env(safe-area-inset-bottom, 0px))'
-              : '0px',
+            '--locode-floating-right-bottom-offset':
+              showIm && imPlacement === 'right-bottom'
+                ? 'calc(68px + env(safe-area-inset-bottom, 0px))'
+                : '0px',
+            '--locode-floating-left-bottom-offset':
+              showIm && imPlacement === 'left-bottom'
+                ? 'calc(68px + env(safe-area-inset-bottom, 0px))'
+                : '0px',
           } as CSSProperties
         }
       >
@@ -770,6 +788,11 @@ export function ApplicationRuntimeLayout({
 
         <Layout className="admin-body">
           <AdminHeader
+            actions={
+              showIm && imPlacement === 'header' ? (
+                <div className="admin-header-action-slot" ref={setImHeaderContainer} />
+              ) : null
+            }
             navigation={
               isTopNavigation && !menuLoading ? (
                 <Menu
@@ -786,7 +809,7 @@ export function ApplicationRuntimeLayout({
             title={isTopNavigation ? (applicationName ?? '乐扣低代码平台') : undefined}
             user={user}
             onLogout={onLogout}
-            onIssueFeedback={onIssueFeedback}
+            onOpenAppearance={() => setAppearanceOpen(true)}
           />
           <Content className="admin-content application-runtime-content">
             <div className="application-runtime-card">{children}</div>
@@ -799,10 +822,17 @@ export function ApplicationRuntimeLayout({
               applicationId={applicationId!}
               topUnit={topUnit!}
               currentUserCode={user.userCode!}
+              placement={imPlacement}
+              headerContainer={imHeaderContainer}
             />
           </Suspense>
         ) : null}
-        <ApplicationSettingsDrawer settings={settings} onChange={setSettings} />
+        <ApplicationSettingsDrawer
+          open={appearanceOpen}
+          onClose={() => setAppearanceOpen(false)}
+          settings={settings}
+          onChange={setSettings}
+        />
       </Layout>
     </ConfigProvider>
   );

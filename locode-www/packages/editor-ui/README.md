@@ -90,6 +90,8 @@ JSON renderer 跨文件历史通过 AppShell 的 `getRendererHistory` / `setRend
 
 Gateway 接口上下文不在 `editor-ui` 实现，属于 `packages/editor-plugins/gateway`；两侧通过 `ContextValueSchema` 保持同一套设计语言。
 
+页面（page/mobile/react-page）与 API 的静态诊断暂不展示。文件徽标、侧栏、节点、字段、Problems 面板及状态栏统一消费 `diagnostic-presentation` 展示投影；诊断 provider、原始 store 和校验结果保持不变。保存、解析、运行、加载及同步失败仍正常提示。
+
 ## 何时放进这个包
 
 - 是宿主通用能力：放这里
@@ -136,6 +138,7 @@ Inspector 请求可携带 `minCanvasWidth`。`useInspectorSpacePolicy` 计算当
 ## 应用操作与文件元信息扩展
 
 `AppShell.applicationActions` 在应用名称附近提供常驻展示插槽。
+`AppShell.onOpenTenantWorkbench` 由宿主提供返回当前租户工作台的回调，仅应用编辑器模式的租户名称使用；不扩展插件协议。
 `showRuntimePageButton` 可关闭默认运行入口，由宿主 `toolbarExtra` 提供领域操作。
 `createWorkspaceFilesHostAdapter` 的 `extraFileNodeMeta` 与现有云图标等元信息组合，不替换同步提示。
 
@@ -144,3 +147,9 @@ Inspector 请求可携带 `minCanvasWidth`。`useInspectorSpacePolicy` 计算当
 清理空 `metadata-alias:` 提示复用冲突回调的 `accept-remote` 分支，仅归档提示，不接受或覆盖正文。宿主先重读同步详情，要求副本仍无正文且旧标签已关闭，没有未保存会话；不自动保存、关闭或丢弃任何会话。VFS 保留最终的事务核对、原始防护记录及迟到写入保护。
 Locode 页面发布在 `apps/locode-shell` 接入后端，在 `apps/preview` 编排与呈现；
 这些插槽不持有发布状态或增加通用插件服务。
+
+## 草稿同步恢复
+
+`useWorkspaceHost.handleResolveFileConflict` 是文件面板、编辑器冲突栏、MCP 活动与发布中心的统一恢复桥。它读取 `inspectSyncRecovery` 的完整影响范围，冻结所有涉及文件的未保存会话，在原子恢复前再次检查工作区和会话版本；取消、版本变化或备份失败不会强行覆盖。通过 `expectedRemoteRevisions` 保留用户比较时的远端版本，避免比较后又接受了其他版本。
+
+VFS 的 `resolveFileConflict` 负责事务内保存两版及可用基线、替换待同步任务与清理已解决冲突。宿主只在恢复应用后按会话版本重载或关闭标签；保留本地必须等待后台确认。`handleOpenSyncRecovery(fileId)` 打开 preview 提供的恢复面板，支持具体阻塞文件、模块选择、重试、重新登录、查看/下载副本及恢复为独立工作副本。恢复不会自动发布，发布面板保持原选择供用户重试。

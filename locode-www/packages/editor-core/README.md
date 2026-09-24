@@ -78,6 +78,8 @@
 
 ## 同步状态元数据
 
+标签页保存会在支持版本读写的 VFS 上核对 `persistedContent` 与当前正文，再用同次读取的 `localRevision` 做原子 CAS。跨标签页更新不能仅凭最新远端版本覆盖陈旧会话；冲突保留未保存内容与历史，并发出 `file:externalConflict` 供宿主打开同步恢复。`tab.reloadFromVfs` 在异步读取前后复核会话与 dirty 状态；调用方可用 `expectedSessionRevision` 和 `expectedSessionDirty` 保护重载和关闭操作，强制重载也遵守显式守卫。dirty 守卫覆盖渲染器先报告编辑状态、尚未提交新正文而版本号未变的窗口。
+
 IndexedDB v3 为 Outbox 和冲突提供不含正文的元数据镜像，以及按 ID 读取完整记录的可选能力。
 保存/删除在同一事务维护镜像；旧数据每批最多 100 条迁移，并与断点原子提交。
 新增派生 store 追加到作用域迁移顺序末尾。数据库文件 `displayName` 与正文同事务更新，文件树无需读取设计正文。
@@ -130,3 +132,11 @@ VFS 可选提供 `inspectRemoteFileRecovery` / `recoverRemoteFiles`，由后端�
 `tab.open` 先创建带 `loadState: loading` 的标签，再读取和校验正文；成功后创建文档会话并切换为 `ready`，失败保留 `error` 标签，重新执行同一命令可重试。可选 `fileName`、`filePath`、`fileType` 使用现成目录元数据提前显示标签；`resolveFile` 可异步返回 `{ fileId, content? }`，用于资源绑定文件解析，不得自行激活标签。解析后的 `openedFromFileId` 仅记录来源树节点，保存仍使用实际文件 ID。关闭、替换和销毁会使旧请求失效，异步完成只更新仍存活的标签，不抢占当前选择。
 
 宿主可通过 `CreateEditorOptions.beforeFileLoad` 在初始化新文档前让加载状态完成绘制。加载/失败标签没有可保存文档；`tab.save`、`tab.saveFile` 和 `tab.syncState` 会跳过它们。非历史异步命令不占用历史命令嵌套层级，后台读取期间的用户编辑仍记录撤销步骤。
+
+### 原子草稿恢复
+
+VFS 可选提供 `inspectSyncRecovery`、`resolveFileConflict`、`listSyncRecoveryBackups`、`restoreSyncRecoveryBackup`、`retryWorkspaceSync`。`WorkspaceSyncSummary.blocked` 描述初始化、权限、业务校验、冲突或未完成事务的具体阻塞，包含实际文件 ID；本地保存不等于后台确认。
+
+`WorkspaceRecoveryTransaction` 将节点、正文、搜索缓存、同步状态、远端基线、被替代 outbox、已处理冲突及恢复副本纳入同一 IndexedDB 事务。事务检查本地 revision 和原任务集合，并在写入前调用宿主 `beforeApply` 复核未保存会话；任一检查或备份写入失败就回滚。备份按原 workspace 缓存作用域隔离，采用远端也不得跳过正常后台下载的 clean/metadata-only 写保护。独立 DraftLink 仅作可重建镜像。
+
+结果未知的已发送请求不能换 ID 或丢弃载荷；先查询正向回执或重放完全相同的请求，`unknown` 不是“从未提交”。已拒绝的真实版本冲突由用户选择，并保留两版副本；恢复不会自动发布。`WORKSPACE_RECOVERY_PENDING` 带 `applied: true` 表示恢复事务已提交但新草稿尚未获后台确认，宿主须先刷新对应标签再显示阻塞原因，不能显示已同步。

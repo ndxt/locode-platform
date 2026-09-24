@@ -74,6 +74,35 @@ function committed(
 }
 
 describe('WorkspaceSyncOutbox', () => {
+  it('blocks business validation 611 once and identifies the actual artifact instead of retrying forever', async () => {
+    const { persistence, records } = createPersistence();
+    const record = createRecord('operation-module', 'page-1', 1);
+    record.aggregateIds.push('bad-api');
+    records.set(record.id, record);
+    const commit = vi.fn(async () => {
+      throw new LocodeApiError('内部文件模块已停用，请选择业务模块', 611, {
+        code: 611,
+        data: { object: { code: 'WORKSPACE_ARTIFACT_VALIDATION_FAILED', nodeId: 'bad-api' } },
+      });
+    });
+    const outbox = new WorkspaceSyncOutbox('project-1', persistence, {
+      commit,
+    } as unknown as LocodeWorkspaceSyncClient);
+    outbox.configure('1', Date.now(), false, false);
+    await outbox.flush();
+    await outbox.flush();
+    expect(commit).toHaveBeenCalledTimes(1);
+    expect(await outbox.getSummary()).toMatchObject({
+      pending: 0,
+      failed: 1,
+      blocked: {
+        code: 'WORKSPACE_ARTIFACT_VALIDATION_FAILED',
+        fileIds: ['bad-api'],
+        operationId: record.id,
+      },
+    });
+    outbox.dispose();
+  });
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));

@@ -26,6 +26,8 @@ export interface EditorEventMap {
   'file:currentChanged': { fileId?: string };
   'file:opened': { fileId: string };
   'file:saved': { fileId: string; source?: 'manual' | 'auto' | 'agent' | 'external' };
+  /** Unsaved session content is based on a draft changed by another editor. */
+  'file:externalConflict': { fileId: string; message: string };
   'file:deleted': { fileId: string };
 
   // File system events

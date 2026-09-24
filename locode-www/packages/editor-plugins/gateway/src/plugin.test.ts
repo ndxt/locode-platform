@@ -110,7 +110,7 @@ describe('createGatewayPlugin', () => {
     });
   });
 
-  it('counts commandEnum node diagnostics in both outline and context badges', () => {
+  it('hides static node diagnostics from outline and context badges without removing them', () => {
     const file: EditorDiagnosticFileContext = { id: 'api-1', type: 'api', name: 'demo.api.json' };
 
     useDiagnosticStore.getState().replaceFileDiagnostics('api-1', {
@@ -150,7 +150,8 @@ describe('createGatewayPlugin', () => {
       environment: {},
     };
 
-    expect(outline?.badgeCount?.(badgeContext)).toBe(1);
-    expect(context?.badgeCount?.(badgeContext)).toBe(1);
+    expect(outline?.badgeCount?.(badgeContext)).toBe(0);
+    expect(context?.badgeCount?.(badgeContext)).toBe(0);
+    expect(useDiagnosticStore.getState().getFileDiagnostics('api-1')).toHaveLength(1);
   });
 });

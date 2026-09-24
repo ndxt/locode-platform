@@ -5,6 +5,8 @@ import { setTimeout } from "node:timers/promises";
 
 const root = new URL("../../../../../", import.meta.url);
 const origin = process.env.LOCODE_ACCEPTANCE_ORIGIN || "http://localhost:8890";
+// Optional direct Java origin. Its context path may differ from the frontend proxy.
+const backendOrigin = process.env.LOCODE_ACCEPTANCE_BACKEND_ORIGIN;
 const applicationId = process.env.LOCODE_ACCEPTANCE_APPLICATION;
 const authFile = process.env.LOCODE_ACCEPTANCE_AUTH_FILE;
 assert.ok(
@@ -22,39 +24,66 @@ assert.ok(
   "Use 1–60 rounds.",
 );
 const paths = [
-  ["identity", "/apis/locode/sys/auth/currentUser"],
+  ["identity", origin + "/apis/locode/sys/auth/currentUser", "identity"],
   [
     "work-list",
-    "/api/agent/runtime/sessions?" +
+    origin +
+      "/api/agent/runtime/sessions?" +
       new URLSearchParams({ applicationId, profileId: "default" }),
+    "sessions",
   ],
 ];
-const report = { startedAt: new Date().toISOString(), rounds, samples: [] };
+if (backendOrigin)
+  paths.unshift([
+    "identity-direct",
+    backendOrigin.replace(/\/+$/, "") + "/apis/sys/auth/currentUser",
+    "identity",
+  ]);
+const report = {
+  startedAt: new Date().toISOString(),
+  rounds,
+  directBackend: !!backendOrigin,
+  samples: [],
+};
 for (let round = 0; round < rounds; round++) {
-  for (const [endpoint, path] of paths) {
+  for (const [endpoint, url, kind] of paths) {
+    const at = new Date().toISOString();
     const started = performance.now();
     let status = 0,
-      ok = false;
+      ok = false,
+      outcome = "network-error",
+      code;
     try {
-      const response = await fetch(origin + path, {
+      const response = await fetch(url, {
         headers: { "x-auth-token": token },
         cache: "no-store",
         signal: AbortSignal.timeout(15000),
       });
       status = response.status;
       const payload = await response.json();
+      if (typeof payload.code === "number") code = payload.code;
       ok =
         response.ok &&
-        (endpoint === "identity"
+        (kind === "identity"
           ? payload.code === 0
           : Array.isArray(payload.sessions));
-    } catch {
+      outcome = ok ? "ok" : response.ok ? "protocol-error" : "http-error";
+    } catch (error) {
+      outcome =
+        error?.name === "TimeoutError"
+          ? "timeout"
+          : status
+            ? "invalid-response"
+            : "network-error";
       // Never record credentials, session IDs, identities, messages or raw error bodies.
     }
     report.samples.push({
       round,
+      at,
       endpoint,
       status,
+      ...(code === undefined ? {} : { code }),
+      outcome,
       ok,
       ms: Math.round(performance.now() - started),
     });

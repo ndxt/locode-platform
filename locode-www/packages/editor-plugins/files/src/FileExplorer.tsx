@@ -162,6 +162,7 @@ export interface FileExplorerProps {
   onRefreshWorkspaceSync?: (() => Promise<WorkspaceSyncDetails | undefined>) | undefined;
   onRetrySyncOperation?: ((operationId: string) => Promise<void>) | undefined;
   onDiscardSyncOperation?: ((operationId: string) => Promise<void>) | undefined;
+  onOpenSyncRecovery?: ((fileId?: string) => void) | undefined;
   onResolveWorkspaceConflict?:
     | ((conflictId: string, resolution: 'keep-local' | 'accept-remote') => Promise<void>)
     | undefined;
@@ -714,6 +715,7 @@ function SharedFileTreeSyncDropdown({
   onRetrySyncOperation,
   onDiscardSyncOperation,
   onResolveWorkspaceConflict,
+  onOpenSyncRecovery,
   confirmAction,
   onSelect,
   onRecoverFiles,
@@ -735,6 +737,7 @@ function SharedFileTreeSyncDropdown({
   onRefreshWorkspaceSync?: (() => Promise<WorkspaceSyncDetails | undefined>) | undefined;
   onRetrySyncOperation?: ((operationId: string) => Promise<void>) | undefined;
   onDiscardSyncOperation?: ((operationId: string) => Promise<void>) | undefined;
+  onOpenSyncRecovery?: ((fileId?: string) => void) | undefined;
   onResolveWorkspaceConflict?:
     | ((conflictId: string, resolution: 'keep-local' | 'accept-remote') => Promise<void>)
     | undefined;
@@ -916,7 +919,23 @@ function SharedFileTreeSyncDropdown({
               {t('sync.statusUnavailable', '尚未读取同步状态')}
             </div>
           )}
-          {!workspaceSyncError && syncSummary?.lastError ? (
+          {onOpenSyncRecovery ? (
+            <button
+              type="button"
+              onClick={() => {
+                onOpenSyncRecovery(syncSummary?.blocked?.fileIds?.[0]);
+                onClose();
+              }}
+            >
+              处理同步问题 / 查看恢复副本
+            </button>
+          ) : null}
+          {syncSummary?.blocked ? (
+            <div role="alert" style={{ fontSize: 12, color: 'var(--color-danger)' }}>
+              {syncSummary.blocked.message}
+            </div>
+          ) : null}
+          {!workspaceSyncError && !syncSummary?.blocked && syncSummary?.lastError ? (
             <div style={{ fontSize: 11, color: 'var(--color-danger)' }}>
               {syncSummary.lastError}
             </div>
@@ -987,7 +1006,17 @@ function SharedFileTreeSyncDropdown({
                 </div>
               ) : null}
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
-                {conflict.id.startsWith('metadata-alias:') ? (
+                {onOpenSyncRecovery && !conflict.localContentMissing ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onOpenSyncRecovery(conflict.fileId);
+                      onClose();
+                    }}
+                  >
+                    比较并处理冲突
+                  </button>
+                ) : conflict.id.startsWith('metadata-alias:') ? (
                   conflict.localContentMissing ? (
                     <button
                       type="button"
@@ -2546,6 +2575,7 @@ export function FileExplorer({
   onRetrySyncOperation,
   onDiscardSyncOperation,
   onResolveWorkspaceConflict,
+  onOpenSyncRecovery,
   confirmDelete,
   dialogPortal,
 }: FileExplorerProps) {
@@ -4264,6 +4294,7 @@ export function FileExplorer({
           onRefreshWorkspaceSync={onRefreshWorkspaceSync}
           onRetrySyncOperation={onRetrySyncOperation}
           onDiscardSyncOperation={onDiscardSyncOperation}
+          onOpenSyncRecovery={onOpenSyncRecovery}
           onResolveWorkspaceConflict={onResolveWorkspaceConflict}
           confirmAction={confirmDelete}
           onSelect={(mode) => void handleSharedFileTreeSync(mode)}

@@ -1,5 +1,9 @@
 import React from 'react';
-import { ContextTypePicker, useDiagnosticStore } from '@shenbi/editor-ui';
+import {
+  ContextTypePicker,
+  getPresentedFileProjection,
+  useDiagnosticStore,
+} from '@shenbi/editor-ui';
 import { ChevronDown, ChevronRight, Check, Plus, Trash2, X } from 'lucide-react';
 import {
   inferContextValueSchemaFromValue,
@@ -397,7 +401,7 @@ export function GatewayContextPanel() {
   };
 
   const projection = buildGatewayContextProjection(document, { nodeSchemas });
-  const diagnosticProjection = useDiagnosticStore.getState().getFileProjection(fileId);
+  const diagnosticProjection = getPresentedFileProjection(fileId, 'api');
   const fileLevelErrorCount = Math.max(
     0,
     diagnosticProjection.fileErrorCount -

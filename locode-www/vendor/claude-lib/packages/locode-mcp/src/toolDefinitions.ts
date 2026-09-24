@@ -968,19 +968,19 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
     description:
-      'Validate generated Locode page/api/flow JSON or explicitly confirmed react-page TSX without writing backend drafts. For Locode PageSchema file fields, prefer FileUpload over native Upload because it auto-wires backend /file upload, info echo, and preview APIs.',
+      'Validate a batch of Locode page/api/flow JSON or explicitly confirmed react-page TSX without writing drafts. Returns structural issues plus contractAudit: missing API input/output descriptions, undeclared graph inputs, unresolved effects, page entry parameters and unverified state-to-form initialization. Audit findings are advisory and never invent business constraints or prove runtime prefill. Use actual graph/metadata/page evidence to amend artifacts, then validate and diff again. For PageSchema file fields, prefer FileUpload.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
     description:
-      'Stage generated Locode page/api/flow JSON or explicitly confirmed react-page TSX for review. This validates and stores a staged review record, but does not write backend drafts. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
+      'Stage generated Locode page/api/flow JSON or explicitly confirmed react-page TSX for review. This validates and stores a frozen review record and workspace revision, but does not write backend drafts. Known historical same-application internal module aliases are repaired to verified business ownership with a warning; new flows require a business module. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
     description:
-      'Commit a previously staged Locode page/api/flow/react-page artifact batch after user confirmation. This saves backend drafts and workspace files; it does not publish runtime versions. Use gateway_run with mode: draft to test an API draft.',
+      'Commit a previously staged Locode page/api/flow/react-page artifact batch after user confirmation. This saves backend drafts and workspace files; it does not publish runtime versions. On retry-same-stage errors replay the same stage because the outcome is uncertain. On read-diff-restage errors preserve both versions, read and compare the latest draft, then stage the chosen content with the original fileId. Use gateway_run with mode: draft to test an API draft.',
     inputSchema: {
       type: 'object',
       properties: {

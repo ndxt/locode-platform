@@ -25,7 +25,7 @@ import {
   getGatewayRouteUrl,
 } from './backend-flow';
 import { inferGatewayInputSchema, inferGatewayOutputSchema } from './gateway-context';
-import { useDiagnosticStore } from '@shenbi/editor-ui';
+import { getPresentedFileDiagnostics } from '@shenbi/editor-ui';
 
 const RESOLVE_GATEWAY_SCHEMA_COMMAND_ID = 'locode.schema.resolveGatewaySchema';
 
@@ -46,7 +46,7 @@ function getGatewayOutlineBadgeCount(fileId?: string): number {
   if (!fileId) {
     return 0;
   }
-  const diagnostics = useDiagnosticStore.getState().getFileDiagnostics(fileId);
+  const diagnostics = getPresentedFileDiagnostics(fileId, 'api');
   return diagnostics.filter(
     (diagnostic) => diagnostic.level === 'error' && diagnostic.anchors?.nodeId,
   ).length;
@@ -56,7 +56,7 @@ function getGatewayContextBadgeCount(fileId?: string): number {
   if (!fileId) {
     return 0;
   }
-  const diagnostics = useDiagnosticStore.getState().getFileDiagnostics(fileId);
+  const diagnostics = getPresentedFileDiagnostics(fileId, 'api');
   return diagnostics.filter((diagnostic) => isGatewayContextBadgeDiagnostic(diagnostic)).length;
 }
 

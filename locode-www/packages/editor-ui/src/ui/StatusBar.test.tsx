@@ -10,7 +10,7 @@ describe('StatusBar', () => {
     useBackgroundTaskStore.getState().reset();
   });
 
-  it('根据全局诊断中心展示 errors/warnings 计数', () => {
+  it('页面诊断不计入全局计数，当前页隐藏诊断汇总', () => {
     useDiagnosticStore.getState().replaceFileDiagnostics('page-1', {
       'provider.page': [
         {
@@ -40,10 +40,14 @@ describe('StatusBar', () => {
       ],
     });
 
-    render(<StatusBar />);
+    const { rerender } = render(<StatusBar />);
 
-    expect(screen.getByText('错误: 1')).toBeInTheDocument();
-    expect(screen.getByText('警告: 1')).toBeInTheDocument();
+    expect(screen.getByText('错误: 0')).toBeInTheDocument();
+    expect(screen.getByText('警告: 0')).toBeInTheDocument();
+    rerender(<StatusBar activeFileType="page" />);
+    expect(screen.queryByText(/错误:/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/警告:/)).not.toBeInTheDocument();
+    expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')).toHaveLength(2);
   });
 
   it('在状态栏展示数据库 Diff 后台任务进度', () => {
@@ -63,4 +67,3 @@ describe('StatusBar', () => {
     expect(screen.getByText('数据库 Diff 3/18')).toBeInTheDocument();
   });
 });
-

@@ -66,6 +66,11 @@ import { semanticDiagnosticProvider } from '../diagnostics/semanticDiagnosticPro
 import { invalidateGatewaySchema } from '../diagnostics/cross-file-schema-resolver';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import {
+  getPresentedFileErrorCountMap,
+  isDiagnosticPresentationEnabled,
+} from '../diagnostics/diagnostic-presentation';
+import { SetterDiagnosticPresentationContext } from '@shenbi/editor-plugin-setter';
+import {
   createWorkspacePersistenceService,
   LocodeCacheWorkspacePersistenceAdapter,
   LocalWorkspacePersistenceAdapter,
@@ -280,6 +285,8 @@ interface AppShellProps {
   subtitle?: string | undefined;
   /** Tenant display name for backend application projects. */
   tenantName?: string | undefined;
+  /** Returns from the application editor to the current tenant workbench. */
+  onOpenTenantWorkbench?: (() => void) | undefined;
   /** Tenant code fallback for backend application projects. */
   topUnit?: string | undefined;
   /** Available tenants for the admin-mode title bar switcher. */
@@ -974,6 +981,7 @@ export function AppShell({
   title,
   subtitle,
   tenantName,
+  onOpenTenantWorkbench,
   topUnit,
   tenantOptions,
   selectedTopUnit,
@@ -1642,28 +1650,10 @@ export function AppShell({
     schemaName,
   ]);
   const hasOpenEditorTab = Boolean(activeEditorTab);
-  const problemCountByFileId = React.useMemo(() => {
-    const output: Record<string, number> = {};
-    for (const [fileId, fileState] of Object.entries(diagnosticFiles)) {
-      let count = 0;
-      const deduped = new Set<string>();
-      for (const providerState of Object.values(fileState.providers)) {
-        for (const diagnostic of providerState.diagnostics) {
-          if (deduped.has(diagnostic.id)) {
-            continue;
-          }
-          deduped.add(diagnostic.id);
-          if (diagnostic.level === 'error') {
-            count += 1;
-          }
-        }
-      }
-      if (count > 0) {
-        output[fileId] = count;
-      }
-    }
-    return output;
-  }, [diagnosticFiles]);
+  const problemCountByFileId = React.useMemo(
+    () => getPresentedFileErrorCountMap(),
+    [diagnosticFiles],
+  );
   const activeFileProblemCount = activeFileTab?.fileId
     ? (problemCountByFileId[activeFileTab.fileId] ?? 0)
     : 0;
@@ -4492,7 +4482,7 @@ export function AppShell({
     ? 'tenant'
     : 'project';
 
-  return (
+  const shell = (
     <div
       ref={rootRef}
       className="h-screen w-screen flex flex-col bg-bg-canvas text-text-primary overflow-hidden font-inter"
@@ -4554,6 +4544,7 @@ export function AppShell({
         title={title}
         subtitle={subtitle}
         tenantName={tenantName}
+        onOpenTenantWorkbench={isAdminWorkbenchMode ? undefined : onOpenTenantWorkbench}
         topUnit={topUnit}
         switcherVariant={titleBarSwitcherVariant}
         tenantOptions={tenantOptions}
@@ -5055,7 +5046,7 @@ export function AppShell({
         </div>
       </div>
 
-      <StatusBar />
+      <StatusBar activeFileType={activeFileTab?.fileType} />
 
       {/* New Project Wizard */}
       {onCreateProject && (
@@ -5128,5 +5119,12 @@ export function AppShell({
         schemaName={activeFileTab?.fileName}
       />
     </div>
+  );
+  return (
+    <SetterDiagnosticPresentationContext.Provider
+      value={isDiagnosticPresentationEnabled(activeFileTab?.fileType ?? 'page')}
+    >
+      {shell}
+    </SetterDiagnosticPresentationContext.Provider>
   );
 }

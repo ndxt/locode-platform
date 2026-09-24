@@ -170,8 +170,6 @@ public class ImAgentConversationManagerImpl implements ImAgentConversationManage
         if (old != null) {
             JSONObject meta = JSON.parseObject(metadata(id, owner).getString("content"));
             if (!applicationId.equals(meta.getString("applicationId"))) throw error(403, "im.agent.denied");
-        } else if (conversationDao.list(scopeKey(applicationId, app.getTopUnit(), owner), owner).size() >= 100) {
-            throw error(429, "im.agent.limit");
         }
         List<String> chunks = split(text);
         String next = UuidOpt.getUuidAsString32();

@@ -401,6 +401,7 @@ export class LocodeMultiApplicationRuntime {
     try {
       await this.fetchImpl(this.mcpStatusUrl, {
         method: 'POST',
+        signal: AbortSignal.timeout(1_500),
         headers: {
           'Content-Type': 'application/json',
           Accept: 'application/json',

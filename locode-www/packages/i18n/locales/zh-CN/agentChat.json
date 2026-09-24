@@ -315,7 +315,11 @@
       "unknownDetail": "{{command}} 不是已知命令。运行 /help 查看可用命令。",
       "unavailableDetail": "{{command}} 在助手运行时不可用。",
       "panelNotWired": "{{command}} 已注册为 Web 面板命令，但该面板尚未接入。",
-      "helpTitle": "Web 命令"
+      "helpTitle": "Web 命令",
+      "clearConfirm": "开启一个上下文为空的新会话？当前会话将保留在历史记录中。",
+      "clearConfirmNamed": "开启一个上下文为空的新会话，并将当前会话以“{{name}}”保留在历史记录中？",
+      "clearTitle": "已开启新会话",
+      "clearDetail": "新会话不携带之前的对话上下文，旧会话可在历史记录中查看。"
     },
     "items": {
       "help": {
@@ -328,7 +332,7 @@
       },
       "clear": {
         "title": "清空对话",
-        "description": "清空当前 Web 对话视图，并保留已持久化的会话数据。",
+        "description": "开启上下文为空的新会话，旧会话保留在历史记录中。",
         "argumentHint": "[名称]"
       },
       "context": {

@@ -17,6 +17,57 @@ import {
   LOCODE_SKILL_READ_TOOL_NAME,
 } from '../src/toolDefinitions.js';
 import { sha256Hex } from '../src/sha256.js';
+import { LocodeBackendError } from '../src/client.js';
+import { workspaceCommitFailure } from '../src/workspaceCommitFailure.js';
+
+test('artifact commit exposes structured recovery without leaking backend draft payloads', async () => {
+  const failure = workspaceCommitFailure(
+    new LocodeBackendError('module invalid', 611, {
+      code: 611,
+      data: {
+        object: {
+          status: 'rejected',
+          code: 'WORKSPACE_ARTIFACT_VALIDATION_FAILED',
+          nodeId: 'n1',
+          remoteId: 'api1',
+          fileType: 'api',
+          currentRevision: '8',
+          cause: { code: 'ARTIFACT_MODULE_INVALID', moduleId: 'foreign', draft: 'private-content' },
+        },
+      },
+    }),
+    'stage1',
+    'app1',
+    { operationId: 'stage1', baseRevision: '7' },
+  );
+  const service = {
+    applicationId: 'app1',
+    recordMcpHeartbeat: async () => undefined,
+    recordMcpActivity: async () => undefined,
+    commitStage: async () => {
+      throw failure;
+    },
+  };
+  const server = createLocodeMcpServer(service as never);
+  const client = new Client({ name: 'test-client', version: '1.0.0' }, { capabilities: {} });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  try {
+    const result = await client.callTool({
+      name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
+      arguments: { stageId: 'stage1' },
+    });
+    assert.equal(result.isError, true);
+    assert.deepEqual(
+      (result.structuredContent as Record<string, unknown>)?.error,
+      failure.diagnostic,
+    );
+    assert.equal(JSON.stringify(result).includes('private-content'), false);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+});
 
 test('recordMcpToolListActivity records tool-list activity heartbeat', async () => {
   const calls: Array<{ source?: string; lastToolName?: string }> = [];

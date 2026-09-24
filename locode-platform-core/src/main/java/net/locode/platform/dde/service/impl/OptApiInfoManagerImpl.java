@@ -107,8 +107,8 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
         if (existing == null || !java.util.Objects.equals(existing.getApplicationId(), apiDraft.getApplicationId())) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "接口不存在或不属于当前应用");
         }
-        String moduleId = StringUtils.isBlank(apiDraft.getModuleId()) ? existing.getModuleId() : apiDraft.getModuleId();
-        apiDraft.setModuleId(artifactModuleResolver.resolveApiModule(apiDraft.getApplicationId(), moduleId));
+        apiDraft.setModuleId(artifactModuleResolver.resolveApiModule(
+            apiDraft.getApplicationId(), apiDraft.getModuleId(), existing.getModuleId()));
         apiDraft.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         optApiDraftDao.updateObject(apiDraft);
         return apiDraft;

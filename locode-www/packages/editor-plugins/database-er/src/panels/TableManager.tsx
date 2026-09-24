@@ -82,6 +82,7 @@ export interface TableManagerProps {
   onHeightChange?: ((height: number) => void) | undefined;
   onClose: () => void;
   onEditStateChange?: ((state: TableManagerEditState) => void) | undefined;
+  onDataLeaveGuardChange?: TableDataPanelProps['onLeaveGuardChange'];
   onUpdateColumns: (nodeId: string, columns: ColumnDef[]) => void;
   onUpdateTableName: (nodeId: string, name: string) => void;
   fieldTypeLabels?: FieldTypeLabelMap | undefined;
@@ -728,6 +729,7 @@ export function TableManager({
   fieldTypeLabels,
   onSaveColumns,
   onEditStateChange,
+  onDataLeaveGuardChange,
   canSaveColumns = true,
   saveDisabledReason,
   onPublishTable,
@@ -741,6 +743,8 @@ export function TableManager({
 }: TableManagerProps) {
   const [activeTab, setActiveTab] = useState('structure');
   const dataTabVisited = useRef(false);
+  const remoteDataVisited = useRef(false);
+  if (hasRemoteTableDataSource) remoteDataVisited.current = true;
   if (activeTab === 'data') dataTabVisited.current = true;
   const [sqlQuery, setSqlQuery] = useState(
     `SELECT * FROM ${displayNode.data.tableName} LIMIT 100;`,
@@ -1697,7 +1701,7 @@ export function TableManager({
   );
 
   const dataPanel = useRemoteTableData ? (
-    hasRemoteTableDataSource ? (
+    hasRemoteTableDataSource || remoteDataVisited.current ? (
       <TableDataPanel
         tableKey={displayNode.id}
         tableName={displayNode.data.tableName}
@@ -1707,7 +1711,13 @@ export function TableManager({
         error={tableDataError}
         onRefresh={onRefreshTableData}
         onEditStateChange={setDataEditState}
+        onLeaveGuardChange={onDataLeaveGuardChange}
         {...tableDataActions}
+        mutationDisabledReason={
+          !hasRemoteTableDataSource && !tableDataLoading
+            ? tableDataUnavailableReason || '数据源暂不可用，请刷新核对；本地修改已保留。'
+            : tableDataActions?.mutationDisabledReason
+        }
       />
     ) : (
       <div style={{ padding: 16 }}>
@@ -1933,7 +1943,13 @@ export function TableManager({
         {dataTabVisited.current && useRemoteTableData ? (
           <div
             hidden={activeTab !== 'data'}
-            style={{ height: '100%', display: activeTab === 'data' ? 'block' : 'none' }}
+            style={{
+              flex: 1,
+              minHeight: 0,
+              minWidth: 0,
+              overflow: 'hidden',
+              display: activeTab === 'data' ? 'flex' : 'none',
+            }}
           >
             {dataPanel}
           </div>

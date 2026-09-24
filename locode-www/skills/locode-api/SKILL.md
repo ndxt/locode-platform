@@ -56,7 +56,11 @@ document ids in model text.
     from raw ER files, screenshots, or file-search misses.
 14. Before staging or committing backend drafts, call `artifact_validate` and
     `artifact_diff` on the generated API JSON. Then call `artifact_stage` and use its returned
-    `stageId` for commit; never invent or reuse an expired stage id.
+    `stageId` for commit; never invent or reuse an expired stage id. Preserve valid existing
+    business-module ownership; use the live context's API default for new common APIs. Historical
+    same-application internal-module repairs are reported by the tool. For module rejection or
+    version/receipt failures, load the `locode` skill's `references/live-mcp-progressive-workflow.md`
+    rather than inventing a new file ID or repeatedly submitting a confirmed stale stage.
 15. Commit saves a backend draft; it does not publish a runtime version. After a confirmed commit
     of an API authorized for testing, call `gateway_run` with `mode: "draft"` and a representative
     request. Draft execution can write real data and requires development permission. Use the
@@ -64,6 +68,25 @@ document ids in model text.
     access permissions.
 16. Use complete examples only as final comparison anchors.
 17. Validate according to the Environment Rule.
+
+## Batch business-contract audit and repair
+
+For existing API batches, inventory the requested application's files with `file_search`, read the
+selected API documents and their bound pages, and send the documents together to `artifact_validate`.
+Review `contractAudit` separately from structural `ok`: missing findings do not prove semantic
+completeness. Preserve IDs, graph behavior, permissions and unrelated `extProps`.
+
+Use `swagger_read_api_context` and real database metadata for each affected API. Reconcile actual
+request reads/validation nodes and page submit payloads with canonical `extProps.params` or
+`requestBody.schema`: meaning, type, requiredness, nesting, enum code vs label, dictionary/query
+source, verified bounds/units/conditional rules. Describe actual outputs and verified execution
+effect. Never fabricate required fields, enum codes, business constraints or read-only effects to
+make the audit pass; report unresolved evidence precisely. Swagger-only edits do not repair MCP.
+
+Return a per-file before/after summary with evidence and unresolved items. Apply evidence-supported
+changes through existing `artifact_validate` -> `artifact_diff` -> `artifact_stage` -> commit workflow.
+Read back saved metadata. Publishing remains a separate action within the user's authorized scope.
+No business writes are needed to audit or enrich descriptions.
 
 ## Swagger Workflow
 
@@ -258,7 +281,6 @@ Run the validator only when Node can access the real output root:
 ```bash
 node <skill-dir>/scripts/validate-api-json.mjs <output-root>
 ```
-
 
 ## Optional ontology context
 

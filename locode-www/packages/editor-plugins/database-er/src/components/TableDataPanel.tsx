@@ -1,35 +1,45 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Empty, Input, Modal, Pagination, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
-import { Eye, Filter, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import {
+  Eye,
+  Filter,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  X,
+  Undo2,
+  Save,
+  Check,
+} from 'lucide-react';
 import type { ColumnDef, DatabaseTableDataReadResult } from '../types';
 import { ErDataTable } from './ErDataTable';
+import { TableDataFieldEditor } from './TableDataFieldEditor';
 import {
-  buildTableDataValues,
+  useTableDataEditing,
+  type TableDataGridRow,
+  type TableDataLeaveGuard,
+} from './useTableDataEditing';
+import { useTableDataViewport } from './useTableDataViewport';
+import {
   createTableDataForm,
   formatTableDataValue,
   resolveTableDataValue,
   tableDataColumnError,
   tableDataFieldKey,
   tableDataFieldLabel,
-  tableDataFormDirty,
-  tableDataGenerated,
   tableDataPrimaryKey,
-  tableDataRequired,
   tableDataValueKind,
-  tableDataDateTimeInput,
-  tableDataMutationUncertain,
-} from './table-data-model';
-import type {
-  TableDataFormValues,
-  TableDataPrimaryKey,
-  TableDataQuery,
-  TableDataRow,
+  type TableDataPrimaryKey,
+  type TableDataQuery,
+  type TableDataRow,
 } from './table-data-model';
 import './table-data-panel.css';
 
 export type { TableDataPrimaryKey, TableDataQuery, TableDataRow } from './table-data-model';
-
+export type { TableDataLeaveGuard } from './useTableDataEditing';
 export interface TableDataPanelProps {
   tableKey: string;
   tableName: string;
@@ -41,33 +51,32 @@ export interface TableDataPanelProps {
   mutationDisabledReason?: string | undefined;
   onRefresh?: (() => void) | undefined;
   onQueryChange?: ((query: TableDataQuery) => void) | undefined;
-  onCreate?: ((values: TableDataRow) => Promise<void>) | undefined;
+  onCreate?: ((values: TableDataRow) => Promise<TableDataRow | void>) | undefined;
   onUpdate?: ((keys: TableDataPrimaryKey, changes: TableDataRow) => Promise<void>) | undefined;
   onDelete?: ((keys: TableDataPrimaryKey) => Promise<void>) | undefined;
   onEditStateChange?: ((state: { dirty: boolean; saving: boolean }) => void) | undefined;
+  onLeaveGuardChange?: ((guard: TableDataLeaveGuard | null) => void) | undefined;
 }
-
-type EditorState = { mode: 'create' | 'edit' | 'view' | 'delete'; row?: TableDataRow };
 type FilterOperator = 'eq' | 'like' | 'null' | 'notNull';
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error || '请求失败');
-}
 
 function IconAction({
   title,
+  reason,
   icon,
   disabled,
+  tone,
   onClick,
 }: {
   title: string;
+  reason?: string | undefined;
   icon: React.ReactNode;
-  disabled?: boolean | undefined;
+  disabled?: boolean;
+  tone?: 'view' | 'edit' | 'delete';
   onClick: () => void;
 }) {
   return (
-    <Tooltip title={title}>
-      <span>
+    <Tooltip title={reason || title}>
+      <span className={tone ? 'er-table-data__action er-table-data__action--' + tone : ''}>
         <Button
           type="text"
           size="small"
@@ -81,34 +90,42 @@ function IconAction({
   );
 }
 
-export function TableDataPanel({
-  tableKey,
-  tableName,
-  columns,
-  result,
-  loading = false,
-  error,
-  readOnly = false,
-  mutationDisabledReason,
-  onRefresh,
-  onQueryChange,
-  onCreate,
-  onUpdate,
-  onDelete,
-  onEditStateChange,
-}: TableDataPanelProps) {
-  const id = useId();
-  const [editor, setEditor] = useState<EditorState | null>(null);
-  const [form, setForm] = useState<TableDataFormValues>({});
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [mutationError, setMutationError] = useState<string>();
-  const [notice, setNotice] = useState<string>();
-  const [saving, setSaving] = useState(false);
-  const [uncertain, setUncertain] = useState(false);
-  const [verificationRequested, setVerificationRequested] = useState(false);
-  const [verificationCompleted, setVerificationCompleted] = useState(false);
-  const verificationBase = useRef(result);
-  const [discardOpen, setDiscardOpen] = useState(false);
+// Remount the editing session on identity changes; late completions cannot update another table.
+export function TableDataPanel(props: TableDataPanelProps) {
+  return <TableDataPanelSession key={props.tableKey} {...props} />;
+}
+function TableDataPanelSession(props: TableDataPanelProps) {
+  const {
+    tableName,
+    columns,
+    result,
+    loading = false,
+    error,
+    readOnly = false,
+    mutationDisabledReason,
+    onRefresh,
+    onQueryChange,
+    onCreate,
+    onUpdate,
+    onDelete,
+  } = props;
+  const disabledReason = readOnly
+    ? '当前表为只读，不能修改数据。'
+    : mutationDisabledReason ||
+      tableDataColumnError(columns) ||
+      (!columns.length ? '缺少表字段元数据，暂不能修改数据。' : undefined);
+  const edit = useTableDataEditing({ ...props, disabledReason });
+  const { saving, notice } = edit;
+  const viewport = useTableDataViewport();
+  const root = useRef<HTMLElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  const [selection, setSelection] = useState<{ id: string; field: string } | null>(null);
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [detailTab, setDetailTab] = useState<'record' | 'value'>('record');
+  const [detailEditing, setDetailEditing] = useState(false);
+  const [detailWidth, setDetailWidth] = useState(360);
+  const [bodyWidth, setBodyWidth] = useState(1000);
+  const resize = useRef<{ x: number; width: number } | null>(null);
   const [filterOpen, setFilterOpen] = useState(false);
   const [filterField, setFilterField] = useState('');
   const [filterOperator, setFilterOperator] = useState<FilterOperator>('eq');
@@ -118,252 +135,195 @@ export function TableDataPanel({
     pageSize: result?.pageSize ?? 20,
     filters: {},
   });
-  const scope = useRef(tableKey);
-  const generation = useRef(0);
-  const busy = useRef(false);
-  const stateCallback = useRef(onEditStateChange);
-  stateCallback.current = onEditStateChange;
-  if (scope.current !== tableKey) {
-    scope.current = tableKey;
-    generation.current += 1;
-    busy.current = false;
-  }
-
-  useEffect(() => {
-    setEditor(null);
-    setForm({});
-    setFieldErrors({});
-    setMutationError(undefined);
-    setNotice(undefined);
-    setSaving(false);
-    setUncertain(false);
-    setVerificationRequested(false);
-    setVerificationCompleted(false);
-    setDiscardOpen(false);
-    setFilterField('');
-    setFilterOperator('eq');
-    setFilterValue('');
-    setFilterOpen(false);
-    setQuery({ pageNo: result?.pageNo ?? 1, pageSize: result?.pageSize ?? 20, filters: {} });
-  }, [tableKey]);
-  useEffect(
-    () => () => {
-      generation.current += 1;
-      stateCallback.current?.({ dirty: false, saving: false });
-    },
-    [],
-  );
-  useEffect(() => {
-    if (
-      verificationRequested &&
-      !loading &&
-      !error &&
-      result &&
-      result !== verificationBase.current
-    ) {
-      setVerificationCompleted(true);
-      setVerificationRequested(false);
-    }
-  }, [error, loading, result, verificationRequested]);
-
-  const initial = useMemo(() => createTableDataForm(columns, editor?.row), [columns, editor?.row]);
-  const dirty = Boolean(
-    editor &&
-    (editor.mode === 'create' || editor.mode === 'edit') &&
-    tableDataFormDirty(form, initial),
-  );
-  useEffect(() => {
-    stateCallback.current?.({ dirty, saving });
-  }, [dirty, saving]);
-  const invalidColumns = tableDataColumnError(columns);
-  const disabledReason = readOnly
-    ? '当前表为只读，不能修改数据。'
-    : mutationDisabledReason ||
-      invalidColumns ||
-      (!columns.length ? '缺少表字段元数据，暂不能修改数据。' : undefined);
+  const locked = saving || loading || edit.hasUnknown;
+  const rows = edit.rows;
+  const selected = rows.find((item) => item.id === selection?.id);
   const rowColumns = useMemo(() => {
     const extraKeys = new Set((result?.rows ?? []).flatMap((row) => Object.keys(row)));
     for (const column of columns) {
-      for (const row of result?.rows ?? []) {
-        const field = resolveTableDataValue(column, row);
-        if (field.found) {
-          const key =
-            Object.keys(row).find((key) => key === tableDataFieldKey(column)) ??
-            Object.keys(row).find((key) => key === column.name) ??
-            Object.keys(row).find((key) =>
-              [tableDataFieldKey(column).toLowerCase(), column.name.toLowerCase()].includes(
-                key.toLowerCase(),
-              ),
-            );
-          if (key) extraKeys.delete(key);
-        }
+      for (const key of extraKeys) {
+        if (
+          [tableDataFieldKey(column).toLowerCase(), column.name.toLowerCase()].includes(
+            key.toLowerCase(),
+          )
+        )
+          extraKeys.delete(key);
       }
     }
     return [...columns, ...[...extraKeys].map((name): ColumnDef => ({ name, type: 'text' }))];
   }, [columns, result?.rows]);
+  const selectedColumn = rowColumns.find(
+    (column) => tableDataFieldKey(column) === selection?.field,
+  );
+  const narrow = bodyWidth < 720;
+  const resolvedDetailWidth = Math.max(280, Math.min(detailWidth, bodyWidth * 0.55));
 
-  const open = (mode: EditorState['mode'], row?: TableDataRow) => {
-    if (busy.current) return;
-    setEditor(row ? { mode, row } : { mode });
-    setForm(createTableDataForm(columns, row));
-    setFieldErrors({});
-    setMutationError(undefined);
-    setDiscardOpen(false);
-  };
-  const close = () => {
-    if (busy.current) return;
-    if (dirty) setDiscardOpen(true);
-    else setEditor(null);
-  };
-  const runMutation = async () => {
-    if (!editor || busy.current || uncertain || disabledReason || editor.mode === 'view') return;
-    const operation = editor.mode;
-    const capturedGeneration = generation.current;
-    const keys = editor.row ? tableDataPrimaryKey(columns, editor.row) : {};
-    if (operation !== 'create' && !keys.keys) {
-      setMutationError(keys.error ?? '无法确定记录主键');
-      return;
-    }
-    const built = buildTableDataValues(
-      columns,
-      form,
-      operation === 'edit' ? editor.row : undefined,
-    );
-    if (operation !== 'delete' && Object.keys(built.errors).length) {
-      setFieldErrors(built.errors);
-      return;
-    }
-    if (operation === 'edit' && !Object.keys(built.values).length) {
-      setEditor(null);
-      return;
-    }
-    busy.current = true;
-    setSaving(true);
-    setMutationError(undefined);
-    setFieldErrors({});
-    try {
-      if (operation === 'create') {
-        if (!onCreate) throw new Error('当前宿主未提供新增能力');
-        await onCreate(built.values);
-      } else if (operation === 'edit') {
-        if (!onUpdate || !keys.keys) throw new Error('当前宿主未提供编辑能力');
-        await onUpdate(keys.keys, built.values);
-      } else {
-        if (!onDelete || !keys.keys) throw new Error('当前宿主未提供删除能力');
-        await onDelete(keys.keys);
-      }
-      if (capturedGeneration !== generation.current) return;
-      setEditor(null);
-      setNotice(
-        operation === 'create' ? '记录已新增' : operation === 'edit' ? '记录已保存' : '记录已删除',
-      );
-      // Writes are never replayed automatically. Refresh is safe even after a slow mutation response.
-      if (
-        operation === 'delete' &&
-        (result?.rows.length ?? 0) === 1 &&
-        query.pageNo > 1 &&
-        onQueryChange
-      ) {
-        const next = { ...query, pageNo: query.pageNo - 1 };
-        setQuery(next);
-        onQueryChange(next);
-      } else onRefresh?.();
-    } catch (caught) {
-      if (capturedGeneration === generation.current) {
-        setMutationError(
-          `${errorText(caught)}。若请求超时或连接中断，请刷新核对结果后再操作，避免重复写入。`,
-        );
-        if (tableDataMutationUncertain(caught)) {
-          setUncertain(true);
-          setVerificationCompleted(false);
-          setVerificationRequested(false);
-        }
-      }
-    } finally {
-      if (capturedGeneration === generation.current) {
-        busy.current = false;
-        setSaving(false);
-      }
-    }
-  };
+  useEffect(() => {
+    const container = body.current;
+    if (!container || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      const width = container.getBoundingClientRect().width;
+      if (width > 0) setBodyWidth(width);
+    });
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const move = (event: MouseEvent) => {
+      if (resize.current)
+        setDetailWidth(Math.max(280, resize.current.width + resize.current.x - event.clientX));
+    };
+    const end = () => {
+      resize.current = null;
+    };
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', end);
+    window.addEventListener('blur', end);
+    return () => {
+      window.removeEventListener('mousemove', move);
+      window.removeEventListener('mouseup', end);
+      window.removeEventListener('blur', end);
+    };
+  }, []);
 
-  const tableColumns: ColumnsType<TableDataRow> = rowColumns.map((column) => ({
-    key: tableDataFieldKey(column),
-    width: 180,
-    title: (
-      <span className="er-table-data__column-title">
-        <span>{tableDataFieldLabel(column)}</span>
-        {tableDataFieldLabel(column) !== column.name && <code>{column.name}</code>}
-      </span>
-    ),
-    render: (_: unknown, row: TableDataRow) => {
-      const field = resolveTableDataValue(column, row);
-      const text = field.ambiguous ? '字段映射不明确' : formatTableDataValue(field.value);
-      return (
-        <span
-          title={text}
-          className={field.value == null ? 'er-table-data__null' : 'er-table-data__cell'}
-        >
-          {text || <span className="er-table-data__null">空字符串</span>}
-        </span>
+  const isNew = (item: TableDataGridRow) =>
+    Boolean(edit.drafts[item.id] && !edit.drafts[item.id]!.original);
+  const canEdit = (item: TableDataGridRow, column: ColumnDef) =>
+    !locked &&
+    !disabledReason &&
+    columns.includes(column) &&
+    !column.autoIncrement &&
+    tableDataValueKind(column) !== 'binary' &&
+    !edit.drafts[item.id]?.deleted &&
+    (isNew(item)
+      ? Boolean(onCreate)
+      : Boolean(onUpdate) &&
+        !column.isPrimaryKey &&
+        Boolean(tableDataPrimaryKey(columns, item.row).keys));
+  const valueText = (item: TableDataGridRow, column: ColumnDef) => {
+    const key = tableDataFieldKey(column);
+    const field =
+      edit.active?.id === item.id && edit.active.field === key
+        ? edit.active.value
+        : edit.drafts[item.id]?.form[key];
+    if (field) {
+      if (field.mode === 'null') return 'NULL';
+      if (field.mode === 'value') return field.text;
+      if (isNew(item)) return column.autoIncrement ? '自动生成' : 'DEFAULT';
+    }
+    const resolved = resolveTableDataValue(column, item.row);
+    return resolved.ambiguous ? '字段映射不明确' : formatTableDataValue(resolved.value);
+  };
+  const focusCell = (id: string, field: string) => {
+    requestAnimationFrame(() => {
+      const element = Array.from(
+        root.current?.querySelectorAll<HTMLElement>('[data-data-cell]') ?? [],
+      ).find((cell) => cell.dataset.rowId === id && cell.dataset.field === field);
+      element?.focus({ preventScroll: true });
+    });
+  };
+  const selectCell = (item: TableDataGridRow, field: string) => {
+    if (edit.active?.id !== item.id || edit.active?.field !== field) {
+      edit.commitActive();
+      setDetailEditing(false);
+    }
+    setSelection({ id: item.id, field });
+  };
+  const beginEdit = (item: TableDataGridRow, column: ColumnDef, expanded = false) => {
+    if (!canEdit(item, column)) return;
+    const field = tableDataFieldKey(column);
+    edit.begin(item, field);
+    setSelection({ id: item.id, field });
+    const inPanel =
+      expanded || tableDataValueKind(column) === 'json' || /text|clob/i.test(column.type);
+    setDetailEditing(inPanel);
+    if (inPanel) {
+      setDetailsOpen(true);
+      setDetailTab('value');
+    }
+  };
+  const editRecord = (item: TableDataGridRow) => {
+    const column = columns.find((column) => canEdit(item, column));
+    if (column) beginEdit(item, column);
+  };
+  const editorKeys: React.KeyboardEventHandler<HTMLDivElement> = (event) => {
+    if (event.nativeEvent.isComposing) return;
+    if (!['Escape', 'Enter', 'Tab'].includes(event.key)) return;
+    if (
+      event.key === 'Enter' &&
+      event.target instanceof HTMLTextAreaElement &&
+      !event.ctrlKey &&
+      !event.metaKey
+    )
+      return;
+    event.preventDefault();
+    event.stopPropagation();
+    const active = edit.active;
+    if (!active) return;
+    if (event.key === 'Escape') edit.cancelActive();
+    else edit.commitActive();
+    setDetailEditing(false);
+    if (event.key === 'Tab') {
+      const cells = rows.flatMap((item) =>
+        columns.filter((column) => canEdit(item, column)).map((column) => ({ item, column })),
       );
-    },
-  }));
-  tableColumns.push({
-    key: '__actions',
-    title: '操作',
-    width: 110,
-    fixed: 'right',
-    render: (_: unknown, row: TableDataRow) => {
-      const keyInfo = tableDataPrimaryKey(columns, row);
-      const reason = disabledReason || keyInfo.error;
-      return (
-        <div className="er-table-data__row-actions">
-          <IconAction
-            title="查看记录"
-            icon={<Eye size={14} />}
-            disabled={saving || loading}
-            onClick={() => open('view', row)}
-          />
-          <Tooltip title={reason || (!onUpdate ? '当前宿主未提供编辑能力' : '编辑记录')}>
-            <span>
-              <Button
-                type="text"
-                size="small"
-                aria-label="编辑记录"
-                icon={<Pencil size={14} />}
-                disabled={saving || loading || Boolean(reason) || !onUpdate}
-                onClick={() => open('edit', row)}
-              />
-            </span>
-          </Tooltip>
-          <Tooltip title={reason || (!onDelete ? '当前宿主未提供删除能力' : '删除记录')}>
-            <span>
-              <Button
-                type="text"
-                size="small"
-                danger
-                aria-label="删除记录"
-                icon={<Trash2 size={14} />}
-                disabled={saving || loading || Boolean(reason) || !onDelete}
-                onClick={() => open('delete', row)}
-              />
-            </span>
-          </Tooltip>
-        </div>
+      const index = cells.findIndex(
+        ({ item, column }) => item.id === active.id && tableDataFieldKey(column) === active.field,
       );
-    },
-  });
-
-  const changeQuery = (next: TableDataQuery) => {
+      const next = cells[index + (event.shiftKey ? -1 : 1)];
+      if (next) {
+        beginEdit(next.item, next.column);
+        return;
+      }
+    }
+    focusCell(active.id, active.field);
+  };
+  const showRecord = (item: TableDataGridRow) => {
+    edit.commitActive();
+    setDetailEditing(false);
+    setSelection({
+      id: item.id,
+      field: selection?.field ?? tableDataFieldKey(rowColumns[0] ?? { name: '', type: '' }),
+    });
+    setDetailTab('record');
+    setDetailsOpen(true);
+  };
+  const changeQuery = async (next: TableDataQuery) => {
+    if (!(await edit.requestLeave())) return false;
+    setSelection(null);
+    setDetailEditing(false);
     setQuery(next);
     onQueryChange?.(next);
+    return true;
   };
-  const applyFilter = () => {
-    if (!filterField) {
-      changeQuery({ ...query, pageNo: 1, filters: {} });
+  // After deleting the final page, go back only after a confirmed fresh read and no pending edits.
+  useEffect(() => {
+    if (
+      loading ||
+      saving ||
+      edit.dirty ||
+      error ||
+      !onQueryChange ||
+      !result ||
+      result.pageNo !== query.pageNo ||
+      result.rows.length ||
+      query.pageNo <= 1
+    )
       return;
-    }
+    const next = {
+      ...query,
+      pageNo: Math.max(
+        1,
+        Math.min(
+          query.pageNo - 1,
+          Math.ceil((result.total ?? (query.pageNo - 1) * query.pageSize) / query.pageSize),
+        ),
+      ),
+    };
+    setQuery(next);
+    onQueryChange(next);
+  }, [result, loading, saving, edit.dirty, error, query, onQueryChange]);
+  const applyFilter = () => {
     const suffix =
       filterOperator === 'like'
         ? '_lk'
@@ -372,56 +332,210 @@ export function TableDataPanel({
           : filterOperator === 'notNull'
             ? '_nn'
             : '';
-    changeQuery({
+    void changeQuery({
       ...query,
       pageNo: 1,
-      filters: {
-        [`${filterField}${suffix}`]:
-          filterOperator === 'null' || filterOperator === 'notNull' ? true : filterValue,
-      },
+      filters: filterField
+        ? {
+            [filterField + suffix]:
+              filterOperator === 'null' || filterOperator === 'notNull' ? true : filterValue,
+          }
+        : {},
     });
   };
-  const fields = editor?.mode === 'view' ? rowColumns : columns;
-  const currentKeys = editor?.row ? tableDataPrimaryKey(columns, editor.row).keys : undefined;
   const total = result?.total;
   const hasNext =
     total === undefined
       ? (result?.rows.length ?? 0) >= query.pageSize
       : query.pageNo * query.pageSize < total;
+  const pending = Object.values(edit.drafts);
+  const counts = {
+    created: pending.filter((draft) => !draft.original).length,
+    updated: pending.filter((draft) => draft.original && !draft.deleted).length,
+    deleted: pending.filter((draft) => draft.deleted).length,
+  };
+  if (
+    edit.active &&
+    !edit.drafts[edit.active.id] &&
+    (edit.active.value.mode !== edit.active.initial.mode ||
+      edit.active.value.text !== edit.active.initial.text)
+  )
+    counts.updated += 1;
+  const failed = pending.find((draft) => draft.error);
+  const tableColumns: ColumnsType<TableDataGridRow> = rowColumns.map((column) => {
+    const key = tableDataFieldKey(column);
+    return {
+      key,
+      width: 180,
+      title: (
+        <span className="er-table-data__column-title">
+          <span>{tableDataFieldLabel(column)}</span>
+          {tableDataFieldLabel(column) !== column.name && <code>{column.name}</code>}
+        </span>
+      ),
+      render: (_: unknown, item: TableDataGridRow) => {
+        const active = edit.active?.id === item.id && edit.active.field === key;
+        const draft = edit.drafts[item.id];
+        const initial = createTableDataForm(columns, draft?.original ?? item.row)[key];
+        const field = draft?.form[key];
+        const changed = field && (field.mode !== initial?.mode || field.text !== initial?.text);
+        const cellError = draft?.errors[key];
+        const text = valueText(item, column);
+        return (
+          <div
+            data-data-cell
+            data-row-id={item.id}
+            data-field={key}
+            tabIndex={0}
+            aria-label={tableDataFieldLabel(column) + ': ' + text}
+            className={[
+              'er-table-data__cell',
+              changed ? 'is-modified' : '',
+              cellError ? 'has-error' : '',
+              selection?.id === item.id && selection.field === key ? 'is-selected' : '',
+            ].join(' ')}
+            onClick={() => selectCell(item, key)}
+            onDoubleClick={() => beginEdit(item, column)}
+            onKeyDown={(event) => {
+              if (event.target !== event.currentTarget || event.nativeEvent.isComposing) return;
+              if (event.key === 'Enter' || event.key === 'F2') {
+                event.preventDefault();
+                event.stopPropagation();
+                beginEdit(item, column);
+              }
+            }}
+          >
+            {active && !detailEditing ? (
+              <TableDataFieldEditor
+                column={column}
+                value={edit.active!.value}
+                isNew={isNew(item)}
+                disabled={locked}
+                error={cellError}
+                onChange={edit.patchActive}
+                onKeyDown={editorKeys}
+              />
+            ) : (
+              <>
+                <span
+                  className={
+                    text === 'NULL' || text === 'DEFAULT' || text === '未返回'
+                      ? 'er-table-data__null'
+                      : ''
+                  }
+                  title={text}
+                >
+                  {text || '空字符串'}
+                </span>
+                {cellError && (
+                  <span role="alert" className="er-table-data__field-error">
+                    {cellError}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
+        );
+      },
+    };
+  });
+  tableColumns.push({
+    key: '__actions',
+    title: '操作',
+    width: 126,
+    fixed: 'right',
+    render: (_: unknown, item: TableDataGridRow) => {
+      const draft = edit.drafts[item.id];
+      const reason =
+        disabledReason || (!isNew(item) ? tableDataPrimaryKey(columns, item.row).error : undefined);
+      return (
+        <div className="er-table-data__row-actions">
+          <IconAction
+            tone="view"
+            title="查看记录"
+            icon={<Eye size={15} />}
+            disabled={saving}
+            onClick={() => showRecord(item)}
+          />
+          <IconAction
+            tone="edit"
+            title="编辑记录"
+            reason={reason}
+            icon={<Pencil size={15} />}
+            disabled={!columns.some((column) => canEdit(item, column))}
+            onClick={() => editRecord(item)}
+          />
+          <IconAction
+            tone="delete"
+            title={draft?.deleted ? '撤销删除' : '删除记录'}
+            reason={reason}
+            icon={draft?.deleted ? <Undo2 size={15} /> : <Trash2 size={15} />}
+            disabled={locked || Boolean(reason) || (!isNew(item) && !onDelete)}
+            onClick={() => {
+              edit.toggleDelete(item);
+              setDetailEditing(false);
+            }}
+          />
+        </div>
+      );
+    },
+  });
 
   return (
-    <section className="er-table-data" aria-label={`${tableName} 表数据`}>
+    <section
+      ref={root}
+      className="er-table-data"
+      aria-label={tableName + ' 表数据'}
+      onBlurCapture={(event) => {
+        const source = event.target as HTMLElement;
+        const target = event.relatedTarget as HTMLElement | null;
+        if (
+          source.closest('.er-table-data__field-editor') &&
+          !target?.closest('.er-table-data__field-editor')
+        )
+          edit.commitActive();
+      }}
+    >
       <div className="er-table-data__toolbar">
         <strong>表数据</strong>
         <span className="er-table-data__table-name" title={tableName}>
           {tableName}
         </span>
         <div className="er-table-data__toolbar-actions">
-          <Tooltip title={disabledReason || (!onCreate ? '当前宿主未提供新增能力' : '新增记录')}>
-            <span>
-              <Button
-                type="text"
-                size="small"
-                aria-label="新增记录"
-                icon={<Plus size={16} />}
-                disabled={saving || loading || Boolean(disabledReason) || !onCreate}
-                onClick={() => open('create')}
-              />
-            </span>
-          </Tooltip>
+          <IconAction
+            title="新增记录"
+            reason={disabledReason}
+            icon={<Plus size={16} />}
+            disabled={locked || Boolean(disabledReason) || !onCreate}
+            onClick={() => {
+              const item = edit.add();
+              if (item) {
+                const column = columns.find(
+                  (column) => !column.autoIncrement && tableDataValueKind(column) !== 'binary',
+                );
+                if (column) {
+                  edit.begin(item, tableDataFieldKey(column));
+                  setSelection({ id: item.id, field: tableDataFieldKey(column) });
+                  setDetailEditing(false);
+                }
+                viewport.ref.current?.querySelector('.ant-table-body')?.scrollTo?.({ top: 0 });
+              }
+            }}
+          />
           <IconAction
             title="筛选记录"
             icon={<Filter size={16} />}
-            disabled={!onQueryChange || saving || loading}
+            disabled={saving || loading}
             onClick={() => setFilterOpen((value) => !value)}
           />
           <IconAction
             title="刷新数据"
             icon={<RefreshCw size={16} />}
-            disabled={!onRefresh || saving || loading}
+            disabled={saving || loading || !onRefresh}
             onClick={() => {
-              setNotice(undefined);
-              onRefresh?.();
+              void edit.requestLeave().then((allow) => {
+                if (allow) onRefresh?.();
+              });
             }}
           />
         </div>
@@ -484,46 +598,286 @@ export function TableDataPanel({
             icon={<X size={14} />}
             disabled={saving || loading}
             onClick={() => {
-              setFilterField('');
-              setFilterValue('');
-              changeQuery({ ...query, pageNo: 1, filters: {} });
+              void changeQuery({ ...query, pageNo: 1, filters: {} }).then((changed) => {
+                if (changed) {
+                  setFilterField('');
+                  setFilterValue('');
+                }
+              });
             }}
           />
         </form>
       )}
+
       {disabledReason && <Alert type="info" showIcon message={disabledReason} />}
       {error && <Alert type="error" showIcon message="读取表数据失败" description={error} />}
-      {notice && (
-        <Alert
-          type="success"
-          showIcon
-          message={notice}
-          closable
-          onClose={() => setNotice(undefined)}
-        />
-      )}
-      <div className="er-table-data__body">
-        <ErDataTable<TableDataRow>
-          columns={tableColumns}
-          dataSource={result?.rows ?? []}
-          rowKey={(row) => {
-            const keys = tableDataPrimaryKey(columns, row).keys;
-            return keys ? JSON.stringify(keys) : `row-${(result?.rows ?? []).indexOf(row)}`;
-          }}
-          loading={loading}
-          pagination={false}
-          scroll={{ x: 'max-content' }}
-          locale={{
-            emptyText: loading ? (
-              <div role="status">正在读取表数据…</div>
-            ) : (
-              <Empty
-                image={Empty.PRESENTED_IMAGE_SIMPLE}
-                description={error ? '数据加载失败，请刷新重试' : '暂无数据'}
+      <div ref={body} className={'er-table-data__body' + (narrow ? ' is-narrow' : '')}>
+        <div ref={viewport.ref} className="er-table-data__grid">
+          <ErDataTable<TableDataGridRow>
+            tableLayout="fixed"
+            columns={tableColumns}
+            dataSource={rows}
+            rowKey="id"
+            loading={loading}
+            pagination={false}
+            scroll={{ x: 'max-content', y: viewport.height }}
+            rowClassName={(item) => {
+              const draft = edit.drafts[item.id];
+              return [
+                draft?.deleted ? 'is-deleted' : isNew(item) ? 'is-created' : '',
+                draft?.error ? 'has-error' : '',
+              ].join(' ');
+            }}
+            locale={{
+              emptyText: loading ? (
+                <div role="status">正在读取表数据…</div>
+              ) : (
+                <Empty
+                  image={Empty.PRESENTED_IMAGE_SIMPLE}
+                  description={error ? '数据加载失败，请刷新重试' : '暂无数据'}
+                />
+              ),
+            }}
+          />
+        </div>
+        {detailsOpen && (
+          <>
+            {!narrow && (
+              <div
+                className="er-table-data__splitter"
+                role="separator"
+                aria-label="调整详情宽度"
+                aria-orientation="vertical"
+                aria-valuenow={Math.round(resolvedDetailWidth)}
+                aria-valuemin={280}
+                aria-valuemax={Math.round(bodyWidth * 0.55)}
+                tabIndex={0}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  resize.current = { x: event.clientX, width: resolvedDetailWidth };
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+                    event.preventDefault();
+                    setDetailWidth(
+                      Math.max(280, resolvedDetailWidth + (event.key === 'ArrowLeft' ? 24 : -24)),
+                    );
+                  }
+                }}
               />
-            ),
+            )}
+            <aside
+              aria-label="记录详情"
+              className="er-table-data__details"
+              style={narrow ? undefined : { width: resolvedDetailWidth }}
+            >
+              <div className="er-table-data__details-header">
+                <div role="tablist" aria-label="详情视图">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={detailTab === 'record'}
+                    onClick={() => {
+                      edit.commitActive();
+                      setDetailEditing(false);
+                      setDetailTab('record');
+                    }}
+                  >
+                    记录
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={detailTab === 'value'}
+                    onClick={() => setDetailTab('value')}
+                  >
+                    值
+                  </button>
+                </div>
+                <IconAction
+                  title="关闭详情"
+                  icon={<X size={15} />}
+                  onClick={() => {
+                    edit.commitActive();
+                    setDetailEditing(false);
+                    setDetailsOpen(false);
+                  }}
+                />
+              </div>
+              <div className="er-table-data__details-content">
+                {!selected ? (
+                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="选择一条记录查看详情" />
+                ) : detailTab === 'record' ? (
+                  <dl className="er-table-data__record">
+                    {rowColumns.map((column) => (
+                      <div key={tableDataFieldKey(column)}>
+                        <dt>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              selectCell(selected, tableDataFieldKey(column));
+                              setDetailTab('value');
+                            }}
+                          >
+                            {tableDataFieldLabel(column)}
+                            <code>{tableDataFieldKey(column)}</code>
+                          </button>
+                        </dt>
+                        <dd>
+                          {valueText(selected, column) || (
+                            <span className="er-table-data__null">空字符串</span>
+                          )}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : selectedColumn ? (
+                  <>
+                    <div className="er-table-data__value-heading">
+                      <strong>{tableDataFieldLabel(selectedColumn)}</strong>
+                      <code>{selection?.field}</code>
+                      <small>
+                        {selectedColumn.type}
+                        {selectedColumn.isPrimaryKey ? ' · 主键只读' : ''}
+                      </small>
+                    </div>
+                    {detailEditing && edit.active ? (
+                      <>
+                        <TableDataFieldEditor
+                          column={selectedColumn}
+                          value={edit.active.value}
+                          expanded
+                          isNew={isNew(selected)}
+                          disabled={locked}
+                          error={edit.drafts[selected.id]?.errors[selection!.field]}
+                          onChange={edit.patchActive}
+                          onKeyDown={editorKeys}
+                        />
+                        <div className="er-table-data__value-actions">
+                          <Button
+                            size="small"
+                            icon={<Check size={14} />}
+                            disabled={locked}
+                            onClick={() => {
+                              edit.commitActive();
+                              setDetailEditing(false);
+                            }}
+                          >
+                            应用到表格
+                          </Button>
+                          <Button
+                            size="small"
+                            disabled={saving}
+                            onMouseDown={(event) => event.preventDefault()}
+                            onClick={() => {
+                              edit.cancelActive();
+                              setDetailEditing(false);
+                            }}
+                          >
+                            取消输入
+                          </Button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <pre className="er-table-data__value">
+                          {valueText(selected, selectedColumn)}
+                        </pre>
+                        <Button
+                          size="small"
+                          icon={<Pencil size={14} />}
+                          disabled={!canEdit(selected, selectedColumn)}
+                          onClick={() => beginEdit(selected, selectedColumn, true)}
+                        >
+                          编辑值
+                        </Button>
+                      </>
+                    )}
+                  </>
+                ) : null}
+              </div>
+            </aside>
+          </>
+        )}
+      </div>
+      {failed && (
+        <div role="alert" className="er-table-data__error-summary">
+          <span>
+            {failed.status === 'unknown' ? '写入结果尚未确认，已暂停重复提交' : '保存失败'}：
+            {failed.error}
+          </span>
+          <Button
+            size="small"
+            title={JSON.stringify(
+              failed.original ? tableDataPrimaryKey(columns, failed.original).keys : failed.form,
+            )}
+            onClick={() => {
+              const item = rows.find((row) => row.id === failed.id);
+              if (item) showRecord(item);
+            }}
+          >
+            查看失败记录
+          </Button>
+          {failed.status === 'unknown' && (
+            <Button
+              size="small"
+              disabled={saving || loading || !onRefresh}
+              onClick={edit.refreshVerification}
+            >
+              刷新核对
+            </Button>
+          )}
+        </div>
+      )}
+      {edit.hasUnknown && edit.verification === 'ready' && (
+        <div className="er-table-data__verification">
+          <details>
+            <summary>查看最新查询结果（本页 {result?.rows.length ?? 0} 条）</summary>
+            <pre>{JSON.stringify(result?.rows ?? [], null, 2)}</pre>
+          </details>
+          <span>请核对目标记录；自动主键新增可能不在本页，不能仅凭本页未找到就重复新增。</span>
+          <Button size="small" onClick={() => edit.resolveUnknown(true)}>
+            已核对：修改已生效
+          </Button>
+          <Button size="small" onClick={() => edit.resolveUnknown(false)}>
+            已核对：未执行，允许重试
+          </Button>
+        </div>
+      )}
+      <div className="er-table-data__savebar">
+        <span role="status" className="er-table-data__save-status">
+          {edit.dirty
+            ? '待新增 ' +
+              counts.created +
+              ' · 修改 ' +
+              counts.updated +
+              ' · 删除 ' +
+              counts.deleted +
+              (edit.active ? ' · 正在编辑' : '')
+            : notice || '双击单元格编辑，修改后统一保存'}
+          {edit.dirty && notice ? ' · ' + notice : ''}
+        </span>
+        <Button
+          size="small"
+          disabled={!edit.dirty || locked}
+          icon={<Undo2 size={14} />}
+          onClick={edit.discard}
+        >
+          撤销全部
+        </Button>
+        <Button
+          size="small"
+          type="primary"
+          aria-label="保存修改"
+          loading={saving}
+          disabled={!edit.dirty || loading || edit.hasUnknown || Boolean(disabledReason)}
+          icon={<Save size={14} />}
+          onClick={() => {
+            void edit.save();
           }}
-        />
+        >
+          保存修改
+        </Button>
       </div>
       <div className="er-table-data__pagination">
         {total === undefined ? (
@@ -562,284 +916,48 @@ export function TableDataPanel({
           />
         )}
       </div>
+
       <Modal
-        open={Boolean(editor)}
-        width={720}
-        title={
-          editor?.mode === 'create'
-            ? '新增记录'
-            : editor?.mode === 'edit'
-              ? '编辑记录'
-              : editor?.mode === 'delete'
-                ? '确认删除记录'
-                : '查看记录'
-        }
-        onCancel={close}
+        open={edit.leaveOpen}
+        title="还有未保存的数据修改"
+        width={440}
         maskClosable={false}
         closable={!saving}
-        keyboard={!saving}
-        destroyOnHidden
-        footer={
-          editor?.mode === 'view' ? (
-            <Button aria-label="关闭" onClick={close}>
-              关闭
-            </Button>
-          ) : (
-            <>
-              <Button aria-label="取消" disabled={saving} onClick={close}>
-                取消
-              </Button>
-              <Button
-                aria-label={
-                  editor?.mode === 'delete'
-                    ? '确认删除'
-                    : editor?.mode === 'create'
-                      ? '新增'
-                      : '保存'
-                }
-                type="primary"
-                danger={editor?.mode === 'delete'}
-                loading={saving}
-                disabled={Boolean(disabledReason) || uncertain}
-                onClick={() => void runMutation()}
-              >
-                {editor?.mode === 'delete'
-                  ? '确认删除'
-                  : editor?.mode === 'create'
-                    ? '新增'
-                    : '保存'}
-              </Button>
-            </>
-          )
-        }
+        onCancel={() => edit.finishLeave(false)}
+        footer={[
+          <Button key="stay" disabled={saving} onClick={() => edit.finishLeave(false)}>
+            继续编辑
+          </Button>,
+          <Button
+            key="discard"
+            danger
+            disabled={saving}
+            onClick={() => {
+              edit.discard();
+              edit.finishLeave(true);
+            }}
+          >
+            放弃修改
+          </Button>,
+          <Button
+            key="save"
+            type="primary"
+            aria-label="保存后离开"
+            loading={saving}
+            disabled={loading || edit.hasUnknown}
+            onClick={() => {
+              void edit.save().then((saved) => {
+                if (saved) edit.finishLeave(true);
+              });
+            }}
+          >
+            保存后离开
+          </Button>,
+        ]}
       >
-        {mutationError && (
-          <Alert
-            className="er-table-data__mutation-error"
-            type="error"
-            showIcon
-            message="操作未完成"
-            description={mutationError}
-          />
-        )}
-        {uncertain && (
-          <Alert
-            className="er-table-data__mutation-error"
-            type="warning"
-            showIcon
-            message="写入结果尚未确认，已暂停重复提交"
-            description={
-              <>
-                <p>表单内容已保留。请先刷新并核对最新数据；新增记录可能受当前筛选和分页影响。</p>
-                <Button
-                  size="small"
-                  disabled={!onRefresh || loading || saving}
-                  onClick={() => {
-                    verificationBase.current = result;
-                    setVerificationRequested(true);
-                    setVerificationCompleted(false);
-                    onRefresh?.();
-                  }}
-                >
-                  刷新核对
-                </Button>
-                {verificationCompleted && (
-                  <div className="er-table-data__verification">
-                    <details>
-                      <summary>查看最新查询结果（本页 {result?.rows.length ?? 0} 条）</summary>
-                      <pre>{JSON.stringify(result?.rows ?? [], null, 2)}</pre>
-                    </details>
-                    <label>
-                      <input
-                        type="checkbox"
-                        aria-label="已核对结果，允许继续操作"
-                        onChange={(event) => {
-                          if (event.target.checked) setUncertain(false);
-                        }}
-                      />{' '}
-                      已核对结果，允许继续操作
-                    </label>
-                  </div>
-                )}
-              </>
-            }
-          />
-        )}
-        {editor?.mode === 'delete' ? (
-          <div className="er-table-data__delete">
-            <p>确定删除「{tableName}」中的这条记录？此操作直接修改数据库，无法撤销。</p>
-            {Object.entries(currentKeys ?? {}).map(([key, value]) => (
-              <div key={key}>
-                <code>{key}</code>
-                <span>{String(value)}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="er-table-data__form">
-            {fields.map((column) => {
-              const key = tableDataFieldKey(column);
-              const field = form[key] ?? { mode: 'default' as const, text: '' };
-              const kind = tableDataValueKind(column);
-              const isReadOnly =
-                editor?.mode === 'view' ||
-                column.autoIncrement ||
-                (editor?.mode === 'edit' && column.isPrimaryKey) ||
-                kind === 'binary';
-              const inputId = `${id}-${key}`;
-              const patch = (change: Partial<typeof field>) => {
-                setForm((previous) => ({ ...previous, [key]: { ...field, ...change } }));
-                setFieldErrors((previous) => {
-                  const next = { ...previous };
-                  delete next[key];
-                  return next;
-                });
-              };
-              const rawValue = editor?.row
-                ? resolveTableDataValue(column, editor.row).value
-                : undefined;
-              return (
-                <div className="er-table-data__field" key={key}>
-                  <label htmlFor={inputId}>
-                    <span>
-                      {tableDataFieldLabel(column)}
-                      {!isReadOnly && editor?.mode === 'create' && tableDataRequired(column) && (
-                        <b className="er-table-data__required"> *</b>
-                      )}
-                    </span>
-                    <code>{key}</code>
-                  </label>
-                  {isReadOnly ? (
-                    <div className="er-table-data__readonly">
-                      <pre>
-                        {editor?.mode === 'create' && column.autoIncrement
-                          ? '由数据库自动生成'
-                          : formatTableDataValue(rawValue)}
-                      </pre>
-                      {editor?.mode === 'edit' && column.isPrimaryKey && <small>主键只读</small>}
-                      {kind === 'binary' && editor?.mode !== 'view' && (
-                        <small>二进制字段暂不支持编辑</small>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="er-table-data__field-editor">
-                      <select
-                        aria-label={`${key} 值方式`}
-                        value={field.mode}
-                        disabled={saving}
-                        onChange={(event) =>
-                          patch({ mode: event.target.value as typeof field.mode })
-                        }
-                      >
-                        <option value="value">填写值</option>
-                        {!column.notNull && !column.isPrimaryKey && (
-                          <option value="null">空值（NULL）</option>
-                        )}
-                        <option value="default">
-                          {editor?.mode === 'edit'
-                            ? '保留原值'
-                            : column.defaultValue !== undefined && column.defaultValue !== ''
-                              ? '使用默认值'
-                              : tableDataGenerated(column)
-                                ? '自动生成'
-                                : '不设置'}
-                        </option>
-                      </select>
-                      {field.mode === 'value' &&
-                        (kind === 'boolean' ? (
-                          <select
-                            id={inputId}
-                            aria-label={`${key} 值`}
-                            value={field.text}
-                            disabled={saving}
-                            onChange={(event) => patch({ text: event.target.value })}
-                          >
-                            <option value="">请选择</option>
-                            <option value="true">是（true）</option>
-                            <option value="false">否（false）</option>
-                          </select>
-                        ) : kind === 'json' || /text|clob/i.test(column.type) ? (
-                          <Input.TextArea
-                            id={inputId}
-                            aria-label={`${key} 值`}
-                            value={field.text}
-                            disabled={saving}
-                            autoSize={{ minRows: 2, maxRows: 6 }}
-                            onChange={(event) => patch({ text: event.target.value })}
-                          />
-                        ) : (
-                          <Input
-                            id={inputId}
-                            aria-label={`${key} 值`}
-                            type={
-                              kind === 'datetime'
-                                ? 'datetime-local'
-                                : kind === 'date' || kind === 'time'
-                                  ? kind
-                                  : 'text'
-                            }
-                            step={kind === 'time' || kind === 'datetime' ? 'any' : undefined}
-                            inputMode={
-                              kind === 'integer'
-                                ? 'numeric'
-                                : kind === 'decimal'
-                                  ? 'decimal'
-                                  : 'text'
-                            }
-                            value={
-                              kind === 'datetime'
-                                ? tableDataDateTimeInput(field.text)
-                                : kind === 'date'
-                                  ? field.text.slice(0, 10)
-                                  : field.text
-                            }
-                            disabled={saving}
-                            placeholder={kind === 'datetime' ? 'YYYY-MM-DD HH:mm:ss' : undefined}
-                            onChange={(event) => patch({ text: event.target.value })}
-                          />
-                        ))}
-                      <small>
-                        {column.type}
-                        {column.length
-                          ? `(${column.length}${column.scale ? `,${column.scale}` : ''})`
-                          : ''}
-                        {column.notNull || column.isPrimaryKey ? ' · 非空' : ' · 可为空'}
-                        {column.defaultValue !== undefined && column.defaultValue !== ''
-                          ? ` · 默认：${column.defaultValue}`
-                          : ''}
-                        {tableDataGenerated(column) ? ' · 支持自动生成' : ''}
-                      </small>
-                      {kind === 'datetime' &&
-                        editor?.row &&
-                        typeof rawValue === 'string' &&
-                        /(?:Z|[+-]\d{2}:?\d{2})$/.test(rawValue) && (
-                          <small>原值：{rawValue}；修改后按输入时间保存</small>
-                        )}
-                      {fieldErrors[key] && (
-                        <span role="alert" className="er-table-data__field-error">
-                          {fieldErrors[key]}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Modal>
-      <Modal
-        open={discardOpen}
-        title="放弃本次编辑？"
-        onOk={() => {
-          setDiscardOpen(false);
-          setEditor(null);
-        }}
-        onCancel={() => setDiscardOpen(false)}
-        okText="放弃修改"
-        cancelText="继续编辑"
-      >
-        <p>尚未保存的字段修改将丢弃。</p>
+        <p>离开前保存或放弃本地修改。保存将直接更新数据库中的记录。</p>
+        {edit.hasUnknown && <p>请求可能已经生效；放弃本地暂存不会撤销数据库中已执行的修改。</p>}
+        {failed && <p role="alert">{failed.error}。请继续编辑并处理后再离开。</p>}
       </Modal>
     </section>
   );

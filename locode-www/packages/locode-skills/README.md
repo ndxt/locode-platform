@@ -2,16 +2,24 @@
 
 Locode 的 10 个官方 Agent Skills，支持 Codex、OpenCode 和 Claude Code。
 
-安装并校验 2.0.0：
+安装并校验 2.0.1：
 
 ```powershell
-npx --yes @locode2/skills@2.0.0 install --client codex --migrate-known-legacy
-npx --yes @locode2/skills@2.0.0 doctor --client codex --strict
+npx --yes @locode2/skills@2.0.1 install --client codex --migrate-known-legacy
+npx --yes @locode2/skills@2.0.1 doctor --client codex --strict
 ```
 
 Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/skills`。安装器会记录所有权、原子更新，并在迁移已知旧副本前创建备份。`serve` 不会自动修改本地文件。
 
 `@locode2/mcp` 使用同一份包提供 MCP resources 和 `skill_read` 后备能力。
+
+2.0.1 与 `@locode2/mcp@2.0.1` 配套，补充草稿提交失败的恢复规则：结果未确认时保留原
+Stage、操作 ID 和冻结请求精确重试；确认版本过期后才读取、比较并重新暂存。历史模块修复
+仅限已确认属于当前应用的停用内部模块，保留工件 ID；新建流程仍须指定业务模块。
+冲突恢复保留本地和远端内容，并在完成后重新读取权威草稿、检查工作区 revision。
+
+本次 npm 发布不会部署后端或浏览器编辑器。配套的后端回执、历史模块修复及编辑器恢复界面
+尚未随本次包发布上线，需要另行部署并验收。
 
 2.0.0 移除 `locode-application-map`（应用地图功能已从平台删除），技能集合从 11 个
 缩减为 10 个；生成工作流直接依据 modules/pages 需求上下文。Workspace 原子草稿提交

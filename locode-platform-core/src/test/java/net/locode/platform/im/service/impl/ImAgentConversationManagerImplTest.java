@@ -46,6 +46,19 @@ class ImAgentConversationManagerImplTest {
             "messages", JSONArray.of(JSONObject.of("id", "m", "role", "user", "content", content)));
     }
 
+    @Test void newConversationDoesNotCountOrLimitHistoricalSessions() {
+        JSONArray history = new JSONArray();
+        for (int index = 0; index < 105; index++) history.add(JSONObject.of("msgId", "old" + index));
+        Mockito.when(dao.list(Mockito.anyString(), Mockito.anyString())).thenReturn(history);
+        try (MockedStatic<SecurityMetadata> ignored = Mockito.mockStatic(SecurityMetadata.class)) {
+            JSONObject saved = manager.save("session", "app", null, state("new"), "A");
+            Assertions.assertNotNull(saved.getString("revision"));
+            Assertions.assertEquals("new", manager.get("session", "A").getJSONObject("state")
+                .getJSONArray("messages").getJSONObject(0).getString("content"));
+            Mockito.verify(dao, Mockito.never()).list(Mockito.anyString(), Mockito.anyString());
+        }
+    }
+
     @Test void paginationValidatesBoundsAndProjectsOnlyMetadata() {
         try (MockedStatic<SecurityMetadata> security = Mockito.mockStatic(SecurityMetadata.class)) {
             JSONObject row = JSONObject.of("msgId", "s1", "sendTime", new java.util.Date(1000),

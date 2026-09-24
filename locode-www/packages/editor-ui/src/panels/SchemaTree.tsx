@@ -12,6 +12,7 @@ import * as LucideIcons from 'lucide-react';
 import type { ComponentContract } from '@shenbi/schema';
 import { useTranslation } from '@shenbi/i18n';
 import { useDiagnosticStore } from '../store/diagnosticStore';
+import { getPresentedFileProjection } from '../diagnostics/diagnostic-presentation';
 
 export interface SchemaNode {
   id: string;
@@ -93,7 +94,7 @@ export function SchemaTree({
     fileId ? state.files[fileId]?.updatedAt : undefined,
   );
   const projection = React.useMemo(
-    () => (fileId ? useDiagnosticStore.getState().getFileProjection(fileId) : undefined),
+    () => (fileId ? getPresentedFileProjection(fileId, 'page') : undefined),
     [fileId, updatedAt],
   );
 

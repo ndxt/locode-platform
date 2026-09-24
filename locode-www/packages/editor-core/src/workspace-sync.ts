@@ -60,6 +60,61 @@ export interface WorkspaceSyncSummary {
   lastPulledAt?: number | undefined;
   lastPushedAt?: number | undefined;
   lastError?: string | undefined;
+  blocked?: { code: string; message: string; operationId?: string; fileIds?: string[] } | undefined;
+}
+
+export interface WorkspaceSyncRecoveryPreview {
+  fileId: string;
+  ownerFileId?: string;
+  affectedFileIds: string[];
+  expectedLocalRevisions: Record<string, number>;
+  conflicts: WorkspaceConflictRecord[];
+  unknownOperationIds: string[];
+  remoteRevisions?: Record<
+    string,
+    { exists: boolean; nodeRevision?: string; contentRevision?: string }
+  >;
+}
+
+export interface WorkspaceSyncRecoveryBackup {
+  id: string;
+  createdAt: number;
+  resolution: 'keep-local' | 'accept-remote' | 'merged';
+  files: Array<{
+    fileId: string;
+    node?: FSNodeMetadata;
+    local?: FileContent;
+    remote?: FileContent;
+    base?: FileContent;
+  }>;
+}
+
+export interface WorkspaceSyncRecoveryOptions {
+  expectedLocalRevision?: number;
+  expectedLocalRevisions?: Record<string, number>;
+  expectedRemoteRevisions?: WorkspaceSyncRecoveryPreview['remoteRevisions'];
+  localContent?: FileContent;
+  localContents?: Record<string, FileContent>;
+  signal?: AbortSignal;
+  /** The host checks unsaved editor revisions immediately before the atomic write. */
+  beforeApply?: () => void;
+}
+
+/** One durable decision: backup, replace content/queue and clear covered conflicts together. */
+export interface WorkspaceRecoveryTransaction {
+  beforeApply?: () => void;
+  expectedLocalRevisions: Record<string, number>;
+  expectedOutbox: WorkspaceOutboxRecord[];
+  backup: WorkspaceSyncRecoveryBackup;
+  files: Array<{
+    fileId: string;
+    node?: FSNodeMetadata;
+    content?: FileContent;
+    state?: WorkspaceFileSyncState;
+    remove?: boolean;
+  }>;
+  replacementOutbox: WorkspaceOutboxRecord[];
+  archiveAliases?: WorkspaceArchivedAliasMarker[];
 }
 
 export interface WorkspaceSyncOperationSummary {
@@ -107,6 +162,8 @@ export interface WorkspaceOutboxRecord {
   createdAt: number;
   updatedAt: number;
   lastError?: string | undefined;
+  blockedCode?: string;
+  blockedFileIds?: string[];
 }
 
 export type WorkspaceOutboxMetadata = Omit<WorkspaceOutboxRecord, 'payload'>;
@@ -213,6 +270,16 @@ export interface WorkspaceSearchResult {
 }
 
 export interface WorkspaceSyncPersistenceCapability {
+  acknowledgeWorkspaceCommit?(
+    projectId: string,
+    record: WorkspaceOutboxRecord,
+    revisions: Array<{ fileId: string; nodeRevision?: string; contentRevision?: string }>,
+    bases: Record<string, FileContent>,
+    workspaceRevision?: string,
+    options?: { deletedFileIds?: string[]; modules?: Record<string, string> },
+  ): Promise<void>;
+  applyWorkspaceRecovery?(projectId: string, request: WorkspaceRecoveryTransaction): Promise<void>;
+  listSyncRecoveryBackups?(projectId: string): Promise<WorkspaceSyncRecoveryBackup[]>;
   getWorkspaceSnapshot(projectId: string): Promise<WorkspaceSnapshot>;
   readFileVersioned(projectId: string, fileId: string): Promise<VersionedFileContent>;
   writeFileAtomic(
@@ -226,6 +293,7 @@ export interface WorkspaceSyncPersistenceCapability {
     fileId: string,
     content: FileContent,
     state: WorkspaceFileSyncState,
+    baseContent?: FileContent,
   ): Promise<VersionedFileContent>;
   applyRemoteMetadataSnapshot(
     projectId: string,
@@ -237,6 +305,13 @@ export interface WorkspaceSyncPersistenceCapability {
   listFileSyncStates(projectId: string): Promise<WorkspaceFileSyncState[]>;
   getFileSyncState(projectId: string, fileId: string): Promise<WorkspaceFileSyncState | undefined>;
   putFileSyncState(projectId: string, state: WorkspaceFileSyncState): Promise<void>;
+  setFileSyncStatusIfRevision?(
+    projectId: string,
+    fileId: string,
+    expectedLocalRevision: number,
+    status: WorkspaceFileSyncStatus,
+    lastError?: string,
+  ): Promise<void>;
   deleteFileSyncState(projectId: string, fileId: string): Promise<void>;
   listOutboxMetadata?(projectId: string): Promise<WorkspaceOutboxMetadata[]>;
   getOutboxRecord?(projectId: string, id: string): Promise<WorkspaceOutboxRecord | undefined>;

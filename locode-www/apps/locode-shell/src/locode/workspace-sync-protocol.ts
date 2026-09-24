@@ -98,6 +98,7 @@ export interface WorkspaceSyncCommitResponse {
   currentRevision?: string | undefined;
   resetRequired?: boolean | undefined;
   conflicts?: Array<Record<string, unknown>> | undefined;
+  artifacts?: Array<{ nodeId: string; remoteId: string; fileType: FileType; moduleId?: string }>;
 }
 
 export interface WorkspaceSyncContentRequest {
@@ -109,12 +110,16 @@ export interface WorkspaceSyncContentRequest {
 export interface WorkspaceSyncContentResult {
   remoteId: string;
   fileType: FileType;
-  status: 'ok' | 'not_found';
+  status: 'ok' | 'not_found' | 'version_changed';
+  nodeId?: string;
+  nodeRevision?: string;
+  contentRevision?: string;
   draft?: Record<string, unknown> | undefined;
 }
 
 export interface WorkspaceSyncContentsResponse {
   applicationId: string;
+  revision?: string;
   items: WorkspaceSyncContentResult[];
 }
 
@@ -200,6 +205,15 @@ export class LocodeWorkspaceSyncClient {
     private readonly applicationId: string,
     private readonly client: LocodeApiClient,
   ) {}
+
+  getOperationReceipt(
+    operationId: string,
+  ): Promise<{ status: 'committed' | 'unknown'; result?: WorkspaceSyncCommitResponse }> {
+    return this.client.request(
+      `/app/workspace/${encodeURIComponent(this.applicationId)}/operations/${encodeURIComponent(operationId)}`,
+      { cache: 'no-store', timeoutMs: 20_000 },
+    );
+  }
 
   async inspectReconciliation(
     parentId: string | null,

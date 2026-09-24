@@ -436,5 +436,284 @@
       "locode-platform-core/target/p5-pagination-ui-tests.log",
       "locode-platform-core/target/p5-pagination-service-checks.json"
     ]
+  },
+  "review20260923": {
+    "manualDefaultEnabled": "User confirmed an application without optAgent configuration works. Generic default only; no application-specific runtime rules.",
+    "residualHistoryQuota": {
+      "removed": "Java create-time list(...).size() >= 100 branch",
+      "impact": "DAO list returns at most 20 records, so the old branch was ineffective but performed an unnecessary history query per creation.",
+      "tests": {
+        "java": 12,
+        "failed": 0,
+        "skipped": 0,
+        "realH2SessionsCreated": 105,
+        "creationDoesNotListHistory": true
+      }
+    },
+    "concurrentAcceptance": {
+      "passed": true,
+      "checks": [
+        "Concurrent form saves: exactly one 200 and one 409; stale save/cancel cannot overwrite the winner.",
+        "A stale management dialog cannot delete a conversation changed in another client.",
+        "Real Java/database concurrent CAS: one winner, one conflict, form values preserved without dispatch."
+      ],
+      "cleaned": true,
+      "originalsUnchanged": true,
+      "modelCalls": 0,
+      "businessDispatches": 0,
+      "scope": "Real Node and Java HTTP plus persistence; not dual-browser interaction or multi-node cluster.",
+      "firstAttempt": "Test script expected HTTP codes where Java uses wrapped business codes; corrected and rerun. Initial fixture absence verified; failed attempt retained locally."
+    },
+    "stability": {
+      "status": "open",
+      "sampling": {
+        "identity-direct": {
+          "count": 20,
+          "failures": 0,
+          "maxMs": 156,
+          "p95Ms": 64
+        },
+        "identity": {
+          "count": 20,
+          "failures": 0,
+          "maxMs": 89,
+          "p95Ms": 74
+        },
+        "work-list": {
+          "count": 20,
+          "failures": 0,
+          "maxMs": 365,
+          "p95Ms": 338
+        }
+      },
+      "samples": 60,
+      "limitation": "A short low-rate sample is not a capacity test and cannot close an intermittent Redis/JDBC incident.",
+      "additionalObservation": "2026-09-23 09:57 backend log shows Oracle socket timeout while opening a DDE query datasource connection. This is separate from prior Lettuce session/rate-limit waits and does not establish a shared root cause."
+    },
+    "remainingFeasible": [
+      "P5-S01 intermittent Redis/JDBC latency reproduction and root-cause diagnosis."
+    ],
+    "notClaimed": [
+      "Complete mobile application acceptance",
+      "Real multi-application parallel business",
+      "Production load or cluster acceptance",
+      "Background autonomous execution; cross-application workbench; archival lifecycle; global history search are not confirmed first-batch requirements."
+    ],
+    "evidence": [
+      "locode-platform-core/target/p5-concurrent-edit.json",
+      "locode-platform-core/target/p5-concurrent-edit-first-attempt.json",
+      "locode-platform-core/target/p5-readonly-health.json",
+      "locode-platform-core/target/p5-residual-quota-tests.log",
+      "locode-platform-core/target/p5-review-core-install.log",
+      "locode-platform-core/target/p5-review-backend-package.log",
+      "locode-platform-core/target/p5-review-service-checks.json"
+    ],
+    "deployment": {
+      "coreInstall": true,
+      "backendPackage": true,
+      "backendRestarted": true,
+      "defaultAppHome": true,
+      "gitSync": false,
+      "dependencyChanges": false,
+      "postRestartConcurrentAcceptance": true,
+      "checks": [
+        {
+          "endpoint": "http://localhost:8080/apis/sys/auth/currentUser",
+          "status": 200,
+          "code": 0
+        },
+        {
+          "endpoint": "http://localhost:8890/apis/locode/sys/auth/currentUser",
+          "status": 200,
+          "code": 0
+        },
+        {
+          "endpoint": "http://localhost:5173/apis/locode/sys/auth/currentUser",
+          "status": 200,
+          "code": 0
+        },
+        {
+          "endpoint": "http://localhost:3100/health",
+          "status": 200
+        },
+        {
+          "endpoint": "http://localhost:8890/api/agent/health",
+          "status": 200
+        },
+        {
+          "endpoint": "http://localhost:5173/api/agent/health",
+          "status": 200
+        }
+      ]
+    }
+  },
+  "finalPlanAudit20260923": {
+    "status": "target_project_manual_acceptance_gap_under_diagnosis",
+    "phases": {
+      "P0": "historical baseline accepted",
+      "P1": "A01-A12 exit passed",
+      "P2": "B01-B08 and A01-A15 completed; A16 retired",
+      "P3": "A01-A07 completed; A08 deferred",
+      "P4": "deferred",
+      "P5": "A01-A06 first-batch functional exit passed"
+    },
+    "evidenceReferenceCheck": "All P2/P3 exit references and local plan links resolve",
+    "freshRegression": {
+      "node": {
+        "passed": 206,
+        "failed": 0,
+        "skipped": 0
+      },
+      "log": "locode-platform-core/target/final-audit-node-tests.log",
+      "note": "Initial command had an incorrect output path and did not launch tests; corrected absolute path run passed."
+    },
+    "open": [
+      "P5-S01 intermittent Redis/JDBC latency root cause"
+    ],
+    "targetProjectAcceptance": {
+      "applicationId": "P5r46zx8",
+      "requestedLoginName": "codefan",
+      "observedDisplayName": "杨淮生",
+      "status": "formal_page_candidate_recall_and_metadata_gap_confirmed",
+      "pageId": "mudbo20s08b5fh",
+      "previewMode": "draft",
+      "finding": "User requested certificate stock entry; assistant offered navigation then claimed no matching parameter card.",
+      "verified": {
+        "publishedPageId": "ff3dc57a",
+        "saveApiId": "d69a496a",
+        "publishedPageParameterContract": false,
+        "routeToFormPrefill": false,
+        "currentTurnOnlyCandidateRanking": true,
+        "formCandidateCount": 3
+      },
+      "unverified": [],
+      "businessDispatchesByAgent": 0,
+      "changesToBusinessDefinitions": 0,
+      "originalConversationPreserved": true,
+      "formalPageComparison": {
+        "mode": "published page without __locodePreview",
+        "realModelTurns": 2,
+        "formalApi": {
+          "optApiId": "d69a496a",
+          "status": "N",
+          "publishedAt": "2026-08-27 17:27:06",
+          "parameters": [
+            "blankCertType",
+            "certNumberStart",
+            "certNumberEnd",
+            "remark"
+          ],
+          "missing": [
+            "required declarations",
+            "dictionary code source and name/code semantics",
+            "range format and validation contract",
+            "business description",
+            "output contract"
+          ]
+        },
+        "turns": [
+          {
+            "sessionId": "84475bb2f7f44f50af9b2d3a6ec0f5ee",
+            "prompt": "正式页验收：我有一批证号从 KB00001 到 KB00100 的拍卖许可证空白证要入库，请准备空白证入库保存的参数卡片，保留已知值；仅核对和补参数，暂不提交入库。",
+            "formCandidates": [
+              "d69a496a",
+              "c5f0b8ec",
+              "9b3d7e14"
+            ],
+            "containsSaveApi": true
+          },
+          {
+            "sessionId": "d372b0915bad4e6e9cc5eed0db3e0437",
+            "prompt": "我有 一批 证号 从 KB00001 到 KB00100 的 拍卖许可证的 空白证 要入库，请帮我办理",
+            "formCandidates": [
+              "3f7a9c2e",
+              "b0e1c2d3",
+              "7c97fab4"
+            ],
+            "containsSaveApi": false
+          }
+        ],
+        "outcome": "Explicit save-card request succeeds; original natural-language request omits save API from supplied candidates and only offers navigation. Success card fills label instead of proven dictionary code.",
+        "businessDispatches": 0,
+        "testSessionsRetained": true,
+        "businessMetadataChanges": 0,
+        "diagnosis": "Published and accessible save API. Separate metadata quality and candidate recall issues; not a draft-preview explanation.",
+        "next": [
+          "Generic intent-aware candidate retrieval",
+          "Continuation context for retrieval before a form exists",
+          "Generated page input contract plus real form prefill verification"
+        ]
+      }
+    },
+    "taskClosed": false
+  },
+  "agentEnhancement20260923": {
+    "status": "implemented; formal business contract and generated-page runtime acceptance still open",
+    "scope": [
+      "authenticated on-demand API/page discovery",
+      "conversation-context reuse and persisted capability references",
+      "batch API/page advisory contract audit through artifact_validate",
+      "parameter card plus page alternative",
+      "Flux-compliant initialization guidance for JSON/React/mobile"
+    ],
+    "verification": {
+      "nodeFull": 209,
+      "nodeFocusedAfterMissingFieldAdvice": 37,
+      "mcpFull": {
+        "passed": 227,
+        "skipped": 1
+      },
+      "mcpAuditAfterRequirednessChange": 4,
+      "applications": 212,
+      "typeChecks": [
+        "web-api",
+        "locode-mcp",
+        "applications"
+      ],
+      "mcpBuild": true
+    },
+    "realModel": {
+      "model": "glm-5.3",
+      "applicationId": "P5r46zx8",
+      "user": "codefan",
+      "sessionId": "49f482bb5d3941ecb1cf25b5d319a4b8",
+      "calls": 2,
+      "publishedPage": "mudbo20s08b5fh",
+      "draftPreview": false,
+      "initialFormCandidates": [
+        "3f7a9c2e",
+        "ad12ef34",
+        "b0e1c2d3"
+      ],
+      "discoveredSaveApi": "d69a496a",
+      "formId": "4fa3531582b140c8b438de132f4b4449",
+      "firstTurn": "Original business request found the omitted save API and rendered the parameter card plus the existing menu entry below it.",
+      "followup": "Added remark while preserving the same form and all three known values.",
+      "formValues": {
+        "blankCertType": "拍卖许可证",
+        "certNumberEnd": "KB00100",
+        "certNumberStart": "KB00001",
+        "remark": "能力检索验收"
+      },
+      "businessSubmissions": 0,
+      "mockedBrowserResponses": false,
+      "testConversation": "Retained for evidence; original user conversation selection restored."
+    },
+    "contractGaps": [
+      "Published save API requiredness, output and effect metadata unresolved; dictionary code versus display label remains undeclared.",
+      "Published entry page has no paramsSchema or prefill mapping; opening this existing page still cannot prefill these values.",
+      "Static advisory audit cannot prove runtime initialization, dictionary behavior or Flux compliance; generated/repaired pages need control/payload and user-edit-preservation tests."
+    ],
+    "observations": [
+      "First mouse send was intercepted by the floating IM entry; dismissed it and used textbox Enter. No message was sent through IM.",
+      "Model narration still conflated parameter-card submission with page opening; added generic wording to distinguish controls and require actual receipt/status for completion."
+    ],
+    "fluxContract": "Host parameters enter existing initialization actions and page state once per opening; state feeds props; user events retain existing actions and Form field collection. No parallel business store or repeated default overwrite.",
+    "logs": [
+      "locode-platform-core/target/agent-enhancement-full-tests.log",
+      "locode-platform-core/target/agent-contract-audit-tests.log",
+      "locode-platform-core/target/agent-dual-entry-tests.log",
+      "locode-platform-core/target/published-contract-audit.json"
+    ]
   }
 }

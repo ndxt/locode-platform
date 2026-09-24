@@ -284,3 +284,20 @@ test('a user with only an authorized page or own task can enter the assistant', 
     if (source === 'later-task') assert.equal(taskPages, 2);
   }
 });
+
+
+test('an application without assistant setup defaults to dynamic capabilities and still checks access', async () => {
+  let granted = true;
+  const authorize = createLocodeScopeAuthorizer({
+    baseUrl: () => 'https://locode.invalid/apis',
+    fetch: async (url) => Response.json({ code: 0, data:
+      String(url).includes('/app/info/') ? { applicationId: 'app-a', topUnit: 'tenant' } :
+      String(url).includes('/dde/') ? { tools: granted ? [{ name: 'authorized-api' }] : [] } : [] }),
+  });
+  const request = { applicationId: 'app-a', manage: false, headers: new Headers() };
+  const scope = await authorize(request);
+  assert.equal(scope.policy?.enabled, true);
+  assert.equal(scope.policy?.schemaVersion, 2);
+  granted = false;
+  await assert.rejects(authorize(request), (error: unknown) => error instanceof RuntimeScopeError && error.status === 403);
+});

@@ -1,4 +1,5 @@
 import { MessageTimestamp } from './MessageTimestamp';
+import { useFloatingDrag } from './useFloatingDrag';
 import './agent-chat.css';
 import {
   useEffect,
@@ -181,6 +182,7 @@ export function AgentChatView({
   const [dragging, setDragging] = useState(false);
   const [fileError, setFileError] = useState('');
   const panelRef = useRef<HTMLDivElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const pendingFiles = useRef(0);
   const attachmentsRef = useRef(attachments);
@@ -197,6 +199,19 @@ export function AgentChatView({
     showConversationList && !narrow && (!conversationListCollapsible || !collapsed);
   const visible = displayMode === 'inline' || open;
   const fillsParent = displayMode === 'inline' && fillContainer;
+  const floatingDrag = useFloatingDrag(
+    panelRef,
+    displayMode === 'floating' && !preview,
+    visible,
+    position,
+  );
+  const launcherDrag = useFloatingDrag(
+    launcherRef,
+    displayMode === 'floating' && !preview,
+    displayMode === 'floating',
+    position,
+    { clickable: true },
+  );
 
   useEffect(() => {
     const panel = panelRef.current;
@@ -316,7 +331,11 @@ export function AgentChatView({
     </Tooltip>
   );
   const bottomOffset =
-    position === 'right-bottom' ? 'var(--locode-floating-right-bottom-offset, 0px)' : '0px';
+    position === 'right-bottom'
+      ? 'var(--locode-floating-right-bottom-offset, 0px)'
+      : position === 'left-bottom'
+        ? 'var(--locode-floating-left-bottom-offset, 0px)'
+        : '0px';
   const edge = {
     [position.startsWith('left') ? 'left' : 'right']: 24,
     [position.endsWith('top') ? 'top' : 'bottom']: `calc(92px + ${bottomOffset})`,
@@ -367,6 +386,7 @@ export function AgentChatView({
             style={{
               position: displayMode === 'floating' && !preview ? 'fixed' : 'relative',
               ...(displayMode === 'floating' && !preview ? { ...edge, zIndex: 1000 } : {}),
+              transform: floatingDrag.transform,
               width: fillsParent ? '100%' : panelWidth,
               maxWidth: displayMode === 'floating' && !preview ? 'calc(100vw - 48px)' : '100%',
               height: fillsParent ? '100%' : panelHeight,
@@ -394,7 +414,10 @@ export function AgentChatView({
           >
             {(showHeader || sidebarToggle || closeButton) && (
               <div
+                data-agent-bubble-header
+                onPointerDown={floatingDrag.onPointerDown}
                 style={{
+                  cursor: floatingDrag.cursor,
                   display: 'flex',
                   alignItems: 'center',
                   gap: token.marginXS,
@@ -637,11 +660,14 @@ export function AgentChatView({
         {displayMode === 'floating' && (
           <Tooltip title={title}>
             <Button
+              ref={launcherRef}
               aria-label="打开 AI 助手"
               shape="circle"
               type="primary"
               size="large"
               icon={<MessageOutlined />}
+              onPointerDown={launcherDrag.onPointerDown}
+              onClickCapture={launcherDrag.onClickCapture}
               onClick={() => setOpen((value) => !value)}
               style={
                 preview
@@ -651,6 +677,9 @@ export function AgentChatView({
                       zIndex: 1000,
                       width: 56,
                       height: 56,
+                      transform: launcherDrag.transform,
+                      cursor: launcherDrag.cursor,
+                      transitionProperty: 'background-color, color, border-color, box-shadow',
                       [position.startsWith('left') ? 'left' : 'right']: 24,
                       [position.endsWith('top') ? 'top' : 'bottom']: `calc(24px + ${bottomOffset})`,
                     }

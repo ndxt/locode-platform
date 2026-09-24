@@ -16,6 +16,9 @@ public interface WorkspaceSyncManager {
 
     JSONObject getContents(String applicationId, JSONArray items);
 
+    /** A missing receipt is unknown, not proof that a request was never committed. */
+    JSONObject getOperationReceipt(String applicationId, String operationId);
+
     JSONObject previewReconciliation(String applicationId, String parentId);
 
     JSONObject reconcile(String applicationId, JSONObject command, UserInfo currentUser);

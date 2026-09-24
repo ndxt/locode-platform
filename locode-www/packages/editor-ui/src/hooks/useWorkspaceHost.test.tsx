@@ -1,6 +1,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { exportPageApiProjectZip, TabManager, type EditorStateSnapshot } from '@shenbi/editor-core';
+import {
+  DocumentSessionManager,
+  exportPageApiProjectZip,
+  TabManager,
+  type EditorStateSnapshot,
+} from '@shenbi/editor-core';
 import type { PageSchema } from '@shenbi/schema';
 import { useWorkspaceHost, WorkspaceHostImportValidationError } from './useWorkspaceHost';
 
@@ -93,6 +98,44 @@ function renderWorkspaceHost(options: Parameters<typeof useWorkspaceHost>[0]) {
 describe('useWorkspaceHost', () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it('opens the selected recovery entry for a stale editing session even without a persisted VFS conflict', async () => {
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const handlers = new Map<string, (payload: unknown) => void>();
+    const warning = vi.fn();
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn(async () => undefined) },
+        eventBus: {
+          on: vi.fn((name: string, handler: (payload: unknown) => void) => {
+            handlers.set(name, handler);
+            return () => {
+              handlers.delete(name);
+            };
+          }),
+        },
+      },
+      shellSnapshot: createSnapshot('shell'),
+      tabManager: new TabManager(),
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: { warning, error: vi.fn(), success: vi.fn() },
+    });
+    act(() =>
+      handlers.get('file:externalConflict')?.({
+        fileId: 'dirty-page',
+        message: '已保留本地编辑，请比较版本',
+      }),
+    );
+    expect(result.current.syncRecoveryOpen).toBe(true);
+    expect(result.current.syncRecoveryFileId).toBe('dirty-page');
+    expect(warning).toHaveBeenCalledWith('已保留本地编辑，请比较版本');
   });
 
   it('increments renderer content version for agent and external file reload saves', async () => {
@@ -2472,11 +2515,18 @@ describe('useWorkspaceHost', () => {
       ),
     };
     const tabManager = new TabManager();
+    const sessions = new DocumentSessionManager();
     for (const [fileId, isDirty] of [
       ['clean-page', false],
       ['dirty-page', true],
       ['removed-page', false],
     ] as const) {
+      sessions.ensureSession({
+        fileId,
+        fileType: 'page',
+        content: createSchema(fileId),
+        dirty: isDirty,
+      });
       tabManager.openTab(
         fileId,
         {
@@ -2510,6 +2560,7 @@ describe('useWorkspaceHost', () => {
       activeScenarioSnapshot: createSnapshot('scenario'),
       consumePendingMigration: () => null,
       fileEditor: {
+        sessions,
         commands: { execute },
         eventBus: { on: vi.fn(() => () => undefined) },
       },
@@ -2545,10 +2596,14 @@ describe('useWorkspaceHost', () => {
       expect(execute).toHaveBeenCalledWith('tab.reloadFromVfs', {
         fileId: 'clean-page',
         source: 'external',
+        expectedSessionRevision: 0,
       });
-      expect(execute).toHaveBeenCalledWith('tab.close', { fileId: 'removed-page' });
+      expect(execute).toHaveBeenCalledWith('tab.close', {
+        fileId: 'removed-page',
+        expectedSessionRevision: 0,
+      });
     });
-    expect(execute).not.toHaveBeenCalledWith(
+    expect(execute).toHaveBeenCalledWith(
       'tab.reloadFromVfs',
       expect.objectContaining({ fileId: 'dirty-page' }),
     );

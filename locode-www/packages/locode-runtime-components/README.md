@@ -29,10 +29,34 @@ follow the selected submit shortcut.
 Existing AgentBubble schemas remain valid. No backend API changes or migrations
 are required. Omitted new settings use their contract defaults.
 
-Hosts can reserve space below the right-bottom floating launcher using the inherited
-CSS variable `--locode-floating-right-bottom-offset` (default `0px`). Both the launcher
-and panel honor it; other corners and inline rendering are unaffected. The applications
-host reserves `68px` while its IM entry is enabled.
+Hosts can reserve space below bottom floating launchers using the inherited CSS variables
+`--locode-floating-right-bottom-offset` and `--locode-floating-left-bottom-offset`
+(each defaults to `0px`). The launcher and panel honor only their configured corner's
+variable; top corners and inline rendering are unaffected. The applications host reserves
+`68px` plus the bottom safe area only in the corner of its enabled IM entry. Header IM
+does not reserve either bottom corner. User dragging does not move other entries.
+
+Runtime floating panels can be moved with the left mouse button on the title or
+empty header area (also when the title is hidden). Header buttons remain clickable.
+The panel stays at least 8px inside the viewport and is constrained again after a
+viewport or panel resize. Closing and reopening keeps the offset in component
+memory; remounting or changing the configured corner restores the default anchor.
+The floating launcher (FAB) can also be moved independently with the left mouse
+button. Movement below 4px is treated as a normal click; releasing after a drag
+does not open or close the chat. Keyboard activation remains available. Its position
+follows the same viewport limits and in-memory lifetime as the panel; opening or
+closing the panel does not move either element. Initial placement still honors the
+host's IM reservation. Inline/design-preview layout and touch interactions are unchanged.
+
+`@shenbi/locode-runtime-components/floating-drag` exports `useFloatingDrag` for other
+runtime floating surfaces. Pass the element ref, enabled/visible flags and a reset
+key (configured corner or host identity); `clickable: true` enables the 4px click
+threshold and click-capture guard for launcher buttons. Apply the returned transform
+to the measured element and pointer handlers to its handle. The measured bounds must
+include decorations such as unread badges. For animated, lazy-mounted surfaces,
+set visible only after mounting/opening animation completes. Hiding preserves the
+offset; disabling or changing the reset key clears it. The hook owns no persistence
+or network state.
 
 In inline mode, `fillContainer: true` fills the parent's available width and height,
 ignoring configured panel dimensions and the viewport height cap. Give the parent a

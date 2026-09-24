@@ -2,6 +2,10 @@ import React from 'react';
 import { useTranslation } from '@shenbi/i18n';
 import { useBackgroundTaskStore } from '../store/backgroundTaskStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
+import {
+  getPresentedDiagnosticSummary,
+  isDiagnosticPresentationEnabled,
+} from '../diagnostics/diagnostic-presentation';
 
 function formatBackgroundTaskMessage(task: {
   kind: string;
@@ -25,38 +29,11 @@ function formatBackgroundTaskMessage(task: {
   return '';
 }
 
-export function StatusBar() {
+export function StatusBar({ activeFileType }: { activeFileType?: string | undefined }) {
   const { t } = useTranslation('editorUi');
   const files = useDiagnosticStore((state) => state.files);
   const tasks = useBackgroundTaskStore((state) => state.tasks);
-  const summary = React.useMemo(() => {
-    const visited = new Set<string>();
-    const result = {
-      errors: 0,
-      warnings: 0,
-      infos: 0,
-    };
-
-    for (const fileState of Object.values(files)) {
-      for (const providerState of Object.values(fileState.providers)) {
-        for (const diagnostic of providerState.diagnostics) {
-          if (visited.has(diagnostic.id)) {
-            continue;
-          }
-          visited.add(diagnostic.id);
-          if (diagnostic.level === 'error') {
-            result.errors += 1;
-          } else if (diagnostic.level === 'warning') {
-            result.warnings += 1;
-          } else {
-            result.infos += 1;
-          }
-        }
-      }
-    }
-
-    return result;
-  }, [files]);
+  const summary = React.useMemo(() => getPresentedDiagnosticSummary(), [files]);
   const activeBackgroundTask = React.useMemo(() => {
     const items = Object.values(tasks).filter((task) => task.kind === 'database-diff');
     if (items.length === 0) {
@@ -78,8 +55,16 @@ export function StatusBar() {
           <span>{formatBackgroundTaskMessage(activeBackgroundTask)}</span>
         ) : null}
         <span>{t('statusBar.ready')}</span>
-        <span>{t('statusBar.errors')}: {summary.errors}</span>
-        <span>{t('statusBar.warnings')}: {summary.warnings}</span>
+        {isDiagnosticPresentationEnabled(activeFileType) ? (
+          <>
+            <span>
+              {t('statusBar.errors')}: {summary.errors}
+            </span>
+            <span>
+              {t('statusBar.warnings')}: {summary.warnings}
+            </span>
+          </>
+        ) : null}
       </div>
       <div className="flex items-center gap-4">
         <span>Schema: v1.0</span>

@@ -33,6 +33,7 @@ import {
 } from './toolDefinitions.js';
 import { createId, isRecord, normalizeString } from './utils.js';
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
+import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
 import { readLocodePartialWriteDetails, type LocodePartialWriteDetails } from './partialWrite.js';
 import { sha256Hex } from './sha256.js';
 
@@ -188,7 +189,11 @@ export async function reportMcpActivityFailed(
     ...(targets.length ? { primaryTargetId: targets[targets.length - 1]!.targetId } : {}),
     failure: {
       message,
-      ...(partial ? { code: 'PARTIAL_WRITE' } : {}),
+      ...(partial
+        ? { code: 'PARTIAL_WRITE' }
+        : error instanceof LocodeWorkspaceCommitError
+          ? { code: error.diagnostic.code }
+          : {}),
     },
   });
 }

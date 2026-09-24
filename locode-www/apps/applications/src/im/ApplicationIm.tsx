@@ -9,6 +9,7 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Alert,
   App as AntApp,
@@ -26,8 +27,10 @@ import {
 } from 'antd';
 import { ArrowLeftOutlined, MessageOutlined, ReloadOutlined } from '@ant-design/icons';
 import { ConnectionProvider, useConnection } from '@shenbi/im/connection';
+import type { ApplicationImPlacement } from '@shenbi/im/config';
 import type { BackendRequest, ChatTarget, Group, Member, Message } from '@shenbi/im';
 import { getMessageKey } from '@shenbi/im/message-utils';
+import { useFloatingDrag } from '@shenbi/locode-runtime-components/floating-drag';
 import {
   getAccessToken,
   LocodeApiClient,
@@ -43,6 +46,8 @@ export interface ApplicationImProps {
   applicationId: string;
   topUnit: string;
   currentUserCode: string;
+  placement?: ApplicationImPlacement;
+  headerContainer?: HTMLElement | null;
 }
 
 export function messageSummary(message: Pick<Message, 'contentType' | 'content'>): string {
@@ -158,6 +163,8 @@ function ApplicationImSurface({
   applicationId,
   topUnit,
   currentUserCode,
+  placement = 'right-bottom',
+  headerContainer,
   request,
   open,
   setOpen,
@@ -182,7 +189,50 @@ function ApplicationImSurface({
   const [reload, setReload] = useState(0);
   const [viewport, setViewport] = useState<{ height: number; top: number }>();
   const launcherRef = useRef<HTMLButtonElement>(null);
+  const launcherContainerRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const [dialogReady, setDialogReady] = useState(false);
+  const [desktop, setDesktop] = useState(() => !window.matchMedia('(max-width: 720px)').matches);
+  const [headerBottom, setHeaderBottom] = useState(40);
+  const inHeader = placement === 'header';
+  const dragResetKey = JSON.stringify([applicationId, currentUserCode, topUnit, placement]);
+  const launcherDrag = useFloatingDrag(
+    launcherContainerRef,
+    desktop && !inHeader,
+    true,
+    dragResetKey,
+    { clickable: true },
+  );
+  const dialogDrag = useFloatingDrag(dialogRef, desktop, open && dialogReady, dragResetKey);
   const close = useCallback(() => setOpen(false), [setOpen]);
+
+  useLayoutEffect(() => {
+    const media = window.matchMedia('(max-width: 720px)');
+    const sync = () => setDesktop(!media.matches);
+    sync();
+    media.addEventListener('change', sync);
+    return () => media.removeEventListener('change', sync);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) setDialogReady(false);
+  }, [open]);
+
+  useLayoutEffect(() => {
+    if (!inHeader || !desktop || !open || !headerContainer) return;
+    const header = headerContainer.closest('header') ?? headerContainer;
+    const sync = () => setHeaderBottom(Math.max(0, header.getBoundingClientRect().bottom));
+    sync();
+    const observer = new ResizeObserver(sync);
+    observer.observe(header);
+    window.addEventListener('resize', sync);
+    window.addEventListener('scroll', sync, true);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', sync);
+      window.removeEventListener('scroll', sync, true);
+    };
+  }, [desktop, headerContainer, inHeader, open]);
 
   useEffect(() => {
     if (!open || !api) return;
@@ -304,31 +354,47 @@ function ApplicationImSurface({
     '--im-border': token.colorBorderSecondary,
     '--im-hover': token.colorFillTertiary,
     '--im-selected': token.controlItemBgActive,
+    '--im-focus': token.colorPrimaryBorder,
+    '--im-radius': `${token.borderRadiusLG}px`,
     '--im-viewport-height': viewport ? `${viewport.height}px` : '100dvh',
     '--im-viewport-top': viewport ? `${viewport.top}px` : '0px',
+    '--im-header-top': `${Math.max(viewport?.top ?? 0, headerBottom) + 8}px`,
   } as CSSProperties;
+
+  const launcher = (
+    <div
+      ref={launcherContainerRef}
+      className={inHeader ? 'application-im-header-launcher' : 'application-im-launcher'}
+      data-open={open}
+      data-placement={placement}
+      style={inHeader ? undefined : { transform: launcherDrag.transform }}
+    >
+      <Badge count={totalUnread} overflowCount={99} offset={inHeader ? [-2, 12] : [-4, 0]}>
+        <Tooltip title={!inHeader && totalUnread ? `聊天 · ${totalUnread} 条未读` : '聊天'}>
+          <Button
+            ref={launcherRef}
+            type={inHeader ? 'text' : 'primary'}
+            shape={inHeader ? 'default' : 'circle'}
+            size={inHeader ? 'middle' : 'large'}
+            icon={<MessageOutlined />}
+            aria-label={totalUnread ? `打开聊天，${totalUnread} 条未读` : '打开聊天'}
+            aria-expanded={open}
+            onPointerDown={launcherDrag.onPointerDown}
+            onClickCapture={launcherDrag.onClickCapture}
+            style={{ cursor: launcherDrag.cursor }}
+            onClick={() => setOpen(!open)}
+          />
+        </Tooltip>
+      </Badge>
+    </div>
+  );
 
   return (
     <>
-      <div className="application-im-launcher" data-open={open}>
-        <Badge count={totalUnread} overflowCount={99}>
-          <Tooltip title={totalUnread ? `聊天 · ${totalUnread} 条未读` : '聊天'}>
-            <Button
-              ref={launcherRef}
-              type="primary"
-              shape="circle"
-              size="large"
-              icon={<MessageOutlined />}
-              aria-label={totalUnread ? `打开聊天，${totalUnread} 条未读` : '打开聊天'}
-              aria-expanded={open}
-              onClick={() => setOpen(!open)}
-            />
-          </Tooltip>
-        </Badge>
-      </div>
+      {inHeader ? (headerContainer ? createPortal(launcher, headerContainer) : null) : launcher}
       <Modal
         open={open}
-        rootClassName="application-im-modal"
+        rootClassName={`application-im-modal application-im-modal--${placement}`}
         className={
           target
             ? 'application-im-window application-im-window--conversation'
@@ -341,6 +407,23 @@ function ApplicationImSurface({
         destroyOnHidden
         onCancel={close}
         afterClose={() => launcherRef.current?.focus()}
+        afterOpenChange={setDialogReady}
+        styles={{ header: { cursor: dialogReady ? dialogDrag.cursor : undefined } }}
+        modalRender={(node) => (
+          <div
+            ref={dialogRef}
+            className="application-im-drag-surface"
+            style={{ transform: dialogDrag.transform }}
+            onPointerDown={(event) => {
+              // Include header padding, but exclude controls and nested dialogs.
+              const header = event.currentTarget.querySelector('.ant-modal-header');
+              if (open && dialogReady && header?.contains(event.target as Node))
+                dialogDrag.onPointerDown(event);
+            }}
+          >
+            {node}
+          </div>
+        )}
         title={
           <div className="application-im-heading">
             {target ? (

@@ -1,8 +1,13 @@
 import '@testing-library/jest-dom/vitest';
+import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SocketEvent } from '@shenbi/im';
+import type { ApplicationImPlacement } from '@shenbi/im/config';
 import ApplicationIm from './ApplicationIm';
+
+let mobile = false;
+const mediaListeners = new Set<() => void>();
 
 const mocks = vi.hoisted(() => ({
   request: vi.fn(),
@@ -46,6 +51,9 @@ vi.mock('@shenbi/im/panel', () => ({
 }));
 
 beforeEach(() => {
+  mobile = false;
+  mediaListeners.clear();
+  vi.stubEnv('VITE_IM_CONNECTION_ENABLED', 'true');
   mocks.sockets.length = 0;
   mocks.request.mockReset().mockImplementation(async (path: string) => {
     if (path === '/sys/user')
@@ -72,12 +80,16 @@ beforeEach(() => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
-    value: vi.fn(() => ({
-      matches: false,
+    value: vi.fn((query: string) => ({
+      get matches() {
+        return query === '(max-width: 720px)' && mobile;
+      },
       addListener: vi.fn(),
       removeListener: vi.fn(),
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
+      addEventListener: (_: string, listener: () => void) => {
+        if (query === '(max-width: 720px)') mediaListeners.add(listener);
+      },
+      removeEventListener: (_: string, listener: () => void) => mediaListeners.delete(listener),
     })),
   });
   vi.stubGlobal(
@@ -91,13 +103,311 @@ beforeEach(() => {
   const getStyle = window.getComputedStyle.bind(window);
   vi.spyOn(window, 'getComputedStyle').mockImplementation((element) => getStyle(element));
 });
+
+function pointer(
+  target: Element | Window,
+  type: string,
+  x: number,
+  y: number,
+  pointerType = 'mouse',
+  button = 0,
+) {
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX: x,
+    clientY: y,
+    button,
+  });
+  Object.defineProperties(event, {
+    pointerId: { value: 1 },
+    pointerType: { value: pointerType },
+  });
+  fireEvent(target, event);
+}
+
+function measure(element: HTMLElement, handle = element, anchor = new DOMRect(600, 100, 400, 500)) {
+  vi.spyOn(element, 'getBoundingClientRect').mockImplementation(() => {
+    const [x = 0, y = 0] = element.style.transform.match(/-?[\d.]+/g)?.map(Number) ?? [];
+    return new DOMRect(anchor.x + x, anchor.y + y, anchor.width, anchor.height);
+  });
+  handle.setPointerCapture = vi.fn();
+  handle.hasPointerCapture = () => true;
+  handle.releasePointerCapture = vi.fn();
+  return element;
+}
+
+async function launcherElements() {
+  const button = await screen.findByRole('button', { name: /打开聊天/ });
+  const container = measure(
+    button.closest<HTMLElement>('.application-im-launcher')!,
+    button,
+    new DOMRect(900, 650, 72, 68),
+  );
+  return { button, container };
+}
+
+async function openDialog(button: HTMLElement) {
+  fireEvent.click(button);
+  const dialog = await screen.findByRole('dialog');
+  const header = dialog.querySelector<HTMLElement>('.ant-modal-header')!;
+  await waitFor(() => expect(header.style.cursor).toBe('move'));
+  const surface = measure(dialog.querySelector<HTMLElement>('.application-im-drag-surface')!);
+  return { surface, header };
+}
+
+describe('application IM dragging', () => {
+  it('distinguishes clicks from drags and moves the badge container independently', async () => {
+    render(<ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />);
+    const { button, container } = await launcherElements();
+    pointer(button.querySelector('svg')!, 'pointerdown', 920, 680);
+    pointer(window, 'pointermove', 720, 480);
+    pointer(window, 'pointerup', 720, 480);
+    fireEvent.click(button, { detail: 1 });
+    expect(container.style.transform).toBe('translate(-200px, -200px)');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(button.style.cursor).toBe('grab');
+
+    pointer(button, 'pointerdown', 720, 480);
+    pointer(window, 'pointermove', 722, 481);
+    pointer(window, 'pointerup', 722, 481);
+    fireEvent.click(button, { detail: 1 });
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.querySelector<HTMLElement>('.application-im-drag-surface')!.style.transform).toBe(
+      '',
+    );
+    expect(container.style.transform).toBe('translate(-200px, -200px)');
+    expect(container.querySelector('.ant-badge-count')).toHaveTextContent('99+');
+  });
+
+  it('keeps independent offsets through close/reopen and host rerenders, then resets for another app', async () => {
+    const view = render(
+      <ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />,
+    );
+    const { button, container } = await launcherElements();
+    const { surface, header } = await openDialog(button);
+    pointer(header, 'pointerdown', 700, 120);
+    pointer(window, 'pointermove', 600, 160);
+    pointer(window, 'pointerup', 600, 160);
+    pointer(header, 'pointerdown', 600, 160);
+    pointer(window, 'pointermove', 550, 190);
+    pointer(window, 'pointerup', 550, 190);
+    expect(surface.style.transform).toBe('translate(-150px, 70px)');
+    expect(container.style.transform).toBe('');
+
+    pointer(button, 'pointerdown', 920, 680);
+    pointer(window, 'pointermove', 720, 580);
+    pointer(window, 'pointerup', 720, 580);
+    fireEvent.click(button, { detail: 1 });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(surface.style.transform).toBe('translate(-150px, 70px)');
+    view.rerender(<ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />);
+    expect(surface.style.transform).toBe('translate(-150px, 70px)');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(button).toHaveFocus();
+    const reopened = await openDialog(button);
+    expect(reopened.surface.style.transform).toBe('translate(-150px, 70px)');
+    expect(container.style.transform).toBe('translate(-200px, -100px)');
+    expect(mocks.sockets).toHaveLength(1);
+
+    view.rerender(
+      <ApplicationIm applicationId="other-app" topUnit="tenant" currentUserCode="me" />,
+    );
+    expect(reopened.surface.style.transform).toBe('');
+    expect(container.style.transform).toBe('');
+    expect(mocks.sockets).toHaveLength(1);
+  });
+
+  it('constrains both surfaces and releases capture on cancel, blur, close and unmount', async () => {
+    const view = render(
+      <ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />,
+    );
+    const { button, container } = await launcherElements();
+    pointer(button, 'pointerdown', 920, 680);
+    pointer(window, 'pointermove', -2000, -2000);
+    expect(container.getBoundingClientRect().left).toBe(8);
+    expect(container.getBoundingClientRect().top).toBe(8);
+    pointer(window, 'pointermove', 3000, 3000);
+    expect(container.getBoundingClientRect().right).toBe(window.innerWidth - 8);
+    expect(container.getBoundingClientRect().bottom).toBe(window.innerHeight - 8);
+    pointer(window, 'pointercancel', 3000, 3000);
+    expect(button.releasePointerCapture).toHaveBeenCalled();
+    // Keyboard clicks must still work after cancellation.
+    const { surface, header } = await openDialog(button);
+    pointer(header, 'pointerdown', 700, 120);
+    pointer(window, 'pointermove', -2000, -2000);
+    expect(surface.getBoundingClientRect().left).toBe(8);
+    expect(surface.getBoundingClientRect().top).toBe(8);
+    fireEvent.blur(window);
+    expect(surface.releasePointerCapture).toHaveBeenCalled();
+    const stopped = surface.style.transform;
+    pointer(window, 'pointermove', 600, 400);
+    expect(surface.style.transform).toBe(stopped);
+    pointer(header, 'pointerdown', 20, 20);
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(surface.releasePointerCapture).toHaveBeenCalledTimes(2);
+    pointer(button, 'pointerdown', 940, 680);
+    view.unmount();
+    expect(button.releasePointerCapture).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves controls, body, touch and secondary buttons alone and clears offsets on mobile', async () => {
+    render(<ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />);
+    const { button, container } = await launcherElements();
+    const { surface, header } = await openDialog(button);
+    for (const target of [
+      screen.getByRole('button', { name: 'Close' }),
+      screen.getByRole('textbox', { name: '搜索聊天联系人或群聊' }),
+      screen.getByLabelText('聊天目录'),
+      screen.getByRole('button', { name: '刷新聊天列表' }),
+    ]) {
+      pointer(target, 'pointerdown', 700, 120);
+      pointer(window, 'pointermove', 550, 180);
+      pointer(window, 'pointerup', 550, 180);
+    }
+    for (const [pointerType, buttonIndex] of [
+      ['touch', 0],
+      ['mouse', 2],
+    ] as const) {
+      pointer(header, 'pointerdown', 700, 120, pointerType, buttonIndex);
+      pointer(window, 'pointermove', 550, 180, pointerType, buttonIndex);
+      pointer(window, 'pointerup', 550, 180, pointerType, buttonIndex);
+    }
+    expect(surface.style.transform).toBe('');
+    expect(surface.setPointerCapture).not.toHaveBeenCalled();
+    pointer(header, 'pointerdown', 700, 120);
+    pointer(window, 'pointermove', 600, 180);
+    pointer(window, 'pointerup', 600, 180);
+    pointer(button, 'pointerdown', 920, 680);
+    pointer(window, 'pointermove', 720, 580);
+    pointer(window, 'pointerup', 720, 580);
+    act(() => {
+      mobile = true;
+      mediaListeners.forEach((listener) => listener());
+    });
+    expect(surface.style.transform).toBe('');
+    expect(container.style.transform).toBe('');
+    expect(header.style.cursor).toBe('');
+    pointer(header, 'pointerdown', 700, 120);
+    pointer(window, 'pointermove', 600, 180);
+    pointer(window, 'pointerup', 600, 180);
+    expect(surface.style.transform).toBe('');
+    act(() => {
+      mobile = false;
+      mediaListeners.forEach((listener) => listener());
+    });
+    expect(surface.style.transform).toBe('');
+    expect(mocks.sockets).toHaveLength(1);
+  });
+
+  it.each([
+    { currentUserCode: 'another', topUnit: 'tenant' },
+    { currentUserCode: 'me', topUnit: 'other' },
+  ])('resets the launcher for a new identity and on remount (%j)', async (identity) => {
+    const view = render(
+      <ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />,
+    );
+    const { button, container } = await launcherElements();
+    pointer(button, 'pointerdown', 920, 680);
+    pointer(window, 'pointermove', 720, 480);
+    pointer(window, 'pointerup', 720, 480);
+    view.rerender(<ApplicationIm applicationId="app" {...identity} />);
+    expect((await launcherElements()).container.style.transform).toBe('');
+    expect(mocks.sockets[0]!.disconnect).toHaveBeenCalled();
+    view.unmount();
+    render(<ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />);
+    expect((await launcherElements()).container.style.transform).toBe('');
+    expect(container.style.transform).toBe('translate(-200px, -200px)');
+  });
+});
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 describe('application IM entry', () => {
+  it('moves one entry through all placements without losing the conversation or reconnecting', async () => {
+    function Host({ placement }: { placement: ApplicationImPlacement }) {
+      const [slot, setSlot] = useState<HTMLElement | null>(null);
+      return (
+        <>
+          <header ref={setSlot} data-testid="im-header" />
+          <ApplicationIm
+            applicationId="app"
+            topUnit="tenant"
+            currentUserCode="me"
+            placement={placement}
+            headerContainer={slot}
+          />
+        </>
+      );
+    }
+    const view = render(<Host placement="right-bottom" />);
+    const { button, container } = await launcherElements();
+    pointer(button, 'pointerdown', 920, 680);
+    pointer(window, 'pointermove', 720, 480);
+    pointer(window, 'pointerup', 720, 480);
+    const { surface, header } = await openDialog(button);
+    pointer(header, 'pointerdown', 700, 120);
+    pointer(window, 'pointermove', 550, 100);
+    pointer(window, 'pointerup', 550, 100);
+    expect(container.style.transform).toBe('translate(-200px, -200px)');
+    fireEvent.click(await screen.findByRole('button', { name: '打开小李的会话' }));
+    expect(await screen.findByTestId('chat-panel')).toHaveTextContent('alice');
+    const slot = screen.getByTestId('im-header');
+    vi.spyOn(slot, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1024, 56));
+
+    view.rerender(<Host placement="header" />);
+    const headerButton = await screen.findByRole('button', { name: /打开聊天/ });
+    expect(slot).toContainElement(headerButton);
+    expect(screen.getAllByRole('button', { name: /打开聊天/ })).toHaveLength(1);
+    expect(document.querySelector('.application-im-launcher')).toBeNull();
+    expect(surface.style.transform).toBe('');
+    expect(screen.getByTestId('chat-panel')).toHaveTextContent('alice');
+    expect(screen.getByRole('dialog').style.getPropertyValue('--im-header-top')).toBe('64px');
+    pointer(headerButton, 'pointerdown', 850, 20);
+    pointer(window, 'pointermove', 650, 220);
+    pointer(window, 'pointerup', 650, 220);
+    expect(
+      slot.querySelector<HTMLElement>('.application-im-header-launcher')!.style.transform,
+    ).toBe('');
+    fireEvent.click(headerButton);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(headerButton).toHaveFocus());
+
+    view.rerender(<Host placement="left-bottom" />);
+    const leftButton = screen.getByRole('button', { name: /打开聊天/ });
+    expect(slot).not.toContainElement(leftButton);
+    expect(leftButton.closest('.application-im-launcher')).toHaveAttribute(
+      'data-placement',
+      'left-bottom',
+    );
+    expect(leftButton.closest<HTMLElement>('.application-im-launcher')!.style.transform).toBe('');
+    fireEvent.click(leftButton);
+    expect(await screen.findByTestId('chat-panel')).toHaveTextContent('alice');
+    expect(document.querySelector('.application-im-modal--left-bottom')).toBeInTheDocument();
+    expect(mocks.sockets).toHaveLength(1);
+    expect(mocks.sockets[0]!.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('does not bypass the deployment connection switch for a positioned entry', async () => {
+    vi.stubEnv('VITE_IM_CONNECTION_ENABLED', 'false');
+    render(
+      <ApplicationIm
+        applicationId="app"
+        topUnit="tenant"
+        currentUserCode="me"
+        placement="left-bottom"
+      />,
+    );
+    expect(await screen.findByRole('button', { name: '打开聊天' })).toBeInTheDocument();
+    expect(mocks.sockets).toHaveLength(0);
+    expect(mocks.request).not.toHaveBeenCalled();
+  });
+
   it('shows 99+, loads tenant contacts/joined groups on demand, and keeps the connection when closing', async () => {
     const view = render(
       <ApplicationIm applicationId="app" topUnit="tenant" currentUserCode="me" />,

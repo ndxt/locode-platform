@@ -11,6 +11,7 @@ import {
   ReadResourceRequestSchema,
 } from '@modelcontextprotocol/sdk/types.js';
 import { type LocodeArtifactService } from './artifactService.js';
+import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
 import {
   createLocodeMultiApplicationRuntimeFromEnv,
   LocodeMultiApplicationRuntime,
@@ -112,6 +113,13 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
       };
     } catch (error) {
       await notifyProgress(1, `乐扣工具执行失败：${errorToMessage(error)}`);
+      if (error instanceof LocodeWorkspaceCommitError) {
+        return {
+          isError: true,
+          content: [{ type: 'text', text: JSON.stringify(error.diagnostic, null, 2) }],
+          structuredContent: { error: error.diagnostic },
+        };
+      }
       if (error instanceof LocodeToolInputValidationError) {
         const diagnostic = error.toDiagnostic(serverVersion);
         return {

@@ -94,6 +94,9 @@ public interface ApplicationDocumentManager {
      */
     ApplicationDocument lockDocument(String applicationId, String moduleId, String docType, String docName);
 
+    /** Lock an existing singleton for a consistent read; never creates an absent document. */
+    ApplicationDocument lockExistingDocument(String applicationId, String docType);
+
     /**
      * 写回已加锁的文档内容（须与 lockDocument 同事务）
      */

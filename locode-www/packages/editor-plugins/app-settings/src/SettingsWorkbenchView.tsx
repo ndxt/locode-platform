@@ -1,5 +1,5 @@
 import React from 'react';
-import { readApplicationImConfig } from '@shenbi/im/config';
+import { readApplicationImConfig, type ApplicationImPlacement } from '@shenbi/im/config';
 import { mergeSettingsConfiguration, type SettingsConfiguration } from './settings-configuration';
 import {
   App,
@@ -45,6 +45,7 @@ const { Dragger } = Upload;
 
 type SettingsFormValues = {
   imEnabled: boolean;
+  imPlacement: ApplicationImPlacement;
   applicationId: string;
   logoFileId: string;
   appName: string;
@@ -96,6 +97,7 @@ const PROJECT_MEMBER_COMMAND_IDS = {
 
 const DEFAULT_FORM_VALUES: SettingsFormValues = {
   imEnabled: false,
+  imPlacement: 'right-bottom',
   applicationId: '',
   logoFileId: '',
   appName: '',
@@ -298,6 +300,7 @@ function normalizeSettingsState(
     topUnit: pickString(record, 'topUnit') || pickString(baseData, 'topUnit') || fallbackTopUnit,
     logoPreviewUrl: pickString(record, 'logoPreviewUrl') || buildLogoPreviewUrl(logoFileId),
     imEnabled: readApplicationImConfig(baseData).enabled,
+    imPlacement: readApplicationImConfig(baseData).placement,
     configuration: { appSetUp: baseData, gitConfig: parseObjectField(record.gitConfig) },
     logLevel: normalizeLogLevel(setup.logLevel),
     loginPage: pickString(setup, 'loginPage'),
@@ -343,7 +346,7 @@ function buildSavePayload(
         useRoute: values.useRoute,
         routeCode: values.routeCode,
       },
-      values.imEnabled,
+      { enabled: values.imEnabled, placement: values.imPlacement },
     ),
   };
 }
@@ -1088,6 +1091,16 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                 extra="登录用户可在应用内聊天并接收消息提醒，保存后刷新应用生效"
               >
                 <Switch aria-label="启用即时通讯" />
+              </Form.Item>
+              <Form.Item label="入口位置" name="imPlacement" hidden={!formValues.imEnabled}>
+                <Select
+                  aria-label="即时通讯入口位置"
+                  options={[
+                    { value: 'right-bottom', label: '右下角' },
+                    { value: 'left-bottom', label: '左下角' },
+                    { value: 'header', label: '顶部栏' },
+                  ]}
+                />
               </Form.Item>
             </div>
           </section>
