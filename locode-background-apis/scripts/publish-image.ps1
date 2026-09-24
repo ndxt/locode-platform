@@ -157,6 +157,9 @@ function Get-Regctl {
 function Push-HttpImage {
   param([string]$Image, [string]$RegistryName, [string]$WorkingDirectory)
 
+  if (($Image -split '/', 2)[0] -cne $RegistryName) {
+    throw 'HTTP upload and authentication must use the same registry host and port.'
+  }
   $regctl = Get-Regctl
   $tempDir = Join-Path ([IO.Path]::GetTempPath()) ('locode-publish-' + [Guid]::NewGuid().ToString('N'))
   New-Item -ItemType Directory -Path $tempDir | Out-Null
@@ -165,10 +168,14 @@ function Push-HttpImage {
   $previousConfig = $env:REGCTL_CONFIG
   try {
     $env:REGCTL_CONFIG = $config
-    Invoke-External -File $regctl -Arguments @('registry', 'set', $RegistryName, '--tls', 'disabled') -WorkingDirectory $WorkingDirectory
+    # Keep authentication scoped to the repository and the exact upload endpoint,
+    # including its port. Harbor returns that endpoint in blob upload locations.
+    Invoke-External -File $regctl -Arguments @('registry', 'set', $RegistryName, '--tls', 'disabled', '--repo-auth', '--skip-check') -WorkingDirectory $WorkingDirectory
     if (-not $SkipDockerLogin) {
-      # regctl reuses Docker's credential helper; Harbor's root ping can reject regctl login.
-      Invoke-ExternalWithRetry -File docker -Arguments @('login', $RegistryName, '-u', $Username, '--password-stdin') -WorkingDirectory $WorkingDirectory -InputText $Password
+      # Use this release's credentials directly instead of stale Docker helper entries.
+      # --skip-check only skips the registry root ping; image uploads still authenticate.
+      Invoke-External -File $regctl -Arguments @('config', 'set', '--docker-cred=false') -WorkingDirectory $WorkingDirectory
+      Set-RegctlCredentials -Regctl $regctl -RegistryName $RegistryName -WorkingDirectory $WorkingDirectory
     }
     Invoke-External -File docker -Arguments @('save', '--output', $archive, $Image) -WorkingDirectory $WorkingDirectory
     Invoke-ExternalWithRetry -File $regctl -Arguments @('image', 'import', $Image, $archive) -WorkingDirectory $WorkingDirectory
@@ -179,6 +186,40 @@ function Push-HttpImage {
       if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     }
     if (@(Get-ChildItem -LiteralPath $tempDir -Force).Count -eq 0) { Remove-Item -LiteralPath $tempDir }
+  }
+}
+
+function Set-RegctlCredentials {
+  param([string]$Regctl, [string]$RegistryName, [string]$WorkingDirectory)
+
+  Write-Host ">> Configure registry credentials for $RegistryName (password via stdin)"
+  $start = [Diagnostics.ProcessStartInfo]::new($Regctl)
+  $start.WorkingDirectory = $WorkingDirectory
+  $start.UseShellExecute = $false
+  $start.CreateNoWindow = $true
+  $start.RedirectStandardInput = $true
+  $start.RedirectStandardOutput = $true
+  $start.RedirectStandardError = $true
+  foreach ($argument in @('registry', 'login', $RegistryName, '--user', $Username, '--pass-stdin', '--skip-check')) {
+    $start.ArgumentList.Add($argument)
+  }
+  $process = [Diagnostics.Process]::Start($start)
+  try {
+    $stdoutTask = $process.StandardOutput.ReadToEndAsync()
+    $stderrTask = $process.StandardError.ReadToEndAsync()
+    $process.StandardInput.Write($Password)
+    $process.StandardInput.Close()
+    if (-not $process.WaitForExit(30000)) {
+      $process.Kill()
+      throw 'Registry credential configuration timed out.'
+    }
+    if ($process.ExitCode -ne 0) {
+      throw 'Registry credentials could not be stored in the isolated regctl configuration.'
+    }
+    $null = $stdoutTask.GetAwaiter().GetResult()
+    $null = $stderrTask.GetAwaiter().GetResult()
+  } finally {
+    $process.Dispose()
   }
 }
 
