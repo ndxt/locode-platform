@@ -4072,6 +4072,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         previousOwner?: FSNodeMetadata;
         project: ReactPageRecoveryProject;
       }> = [];
+      let renamedConflictPath = false;
       const archiveAliases: WorkspaceArchivedAliasMarker[] = [];
       for (const alias of aliases) {
         const canonical = manifestNodes.get(alias.remoteFileId!);
@@ -4247,15 +4248,40 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           (conflict) =>
             conflict.fileId === id &&
             conflict.remoteFileId &&
-            !conflict.id.startsWith('metadata-alias:'),
+            conflict.remoteFileId !== id &&
+            !conflict.id.startsWith('metadata-alias:') &&
+            paths.get(conflict.remoteFileId)?.toLocaleLowerCase() ===
+              local.path.toLocaleLowerCase(),
         );
         if (pathConflict && !knownRemoteDeleted) {
-          const name = local.name + ' (本地冲突-' + backup.id.slice(0, 8) + ')';
+          renamedConflictPath = true;
+          // A historical observation is not a new collision. Only a still-occupied
+          // path needs a distinct name; retrying recovery must not grow suffix chains.
           const suffix = local.type === 'file' ? (FILE_TYPE_EXTENSIONS[local.fileType!] ?? '') : '';
+          const parentPath = local.path.slice(0, local.path.lastIndexOf('/') + 1);
+          const occupiedPaths = new Set(
+            [
+              ...treeNodes.filter((entry) => entry.id !== id).map((entry) => entry.path),
+              ...[...paths].filter(([remoteId]) => remoteId !== id).map(([, path]) => path),
+              ...files.flatMap((entry) =>
+                entry.node && entry.fileId !== id && !entry.remove ? [entry.node.path] : [],
+              ),
+            ].map((path) => path.toLocaleLowerCase()),
+          );
+          const originalName =
+            local.name.replace(/(?: \(本地冲突(?:-[\w-]{8})?\)(?: \d+)?)+$/, '') || local.name;
+          const baseName = originalName + ' (本地冲突)';
+          let name = baseName;
+          for (
+            let index = 2;
+            occupiedPaths.has((parentPath + name + suffix).toLocaleLowerCase());
+            index++
+          )
+            name = baseName + ' ' + index;
           node = {
             ...local,
             name,
-            path: local.path.slice(0, local.path.lastIndexOf('/') + 1) + name + suffix,
+            path: parentPath + name + suffix,
           };
         }
         const content = contentById.get(id);
@@ -4375,6 +4401,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       }
       await this.syncPersistence.applyWorkspaceRecovery!(projectId, {
         expectedLocalRevisions: expected,
+        ...(renamedConflictPath ? { expectedNodes: treeNodes } : {}),
         expectedOutbox: records,
         backup,
         files,

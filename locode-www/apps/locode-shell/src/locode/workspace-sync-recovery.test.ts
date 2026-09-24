@@ -430,6 +430,138 @@ describe('equivalent external saves', () => {
 });
 
 describe('workspace recovery and causal acknowledgments', () => {
+  it.each([
+    ['folder (本地冲突) (本地冲突)', 'folder'],
+    ['folder (本地冲突-deadbeef)', 'folder'],
+    ['folder', 'moved-folder'],
+  ])('does not rename %s again for an obsolete path conflict', async (localName, remoteName) => {
+    const f = await fixture();
+    const local = await f.base.createDirectory(f.project, null, localName, { id: 'local-dir' });
+    const original = vi.mocked(f.client.request).getMockImplementation()!;
+    vi.spyOn(f.client, 'request').mockImplementation(async (path, options) => {
+      const result = await original(path, options);
+      if (path.endsWith('/snapshot')) {
+        const snapshot = result as { fileTree: { nodes: Array<Record<string, unknown>> } };
+        snapshot.fileTree.nodes.push({ ...local, id: 'remote-dir', name: remoteName });
+      }
+      return result;
+    });
+    // Historical observations can survive the original rename or remote move.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await f.base.putWorkspaceConflict(f.project, {
+        id: 'metadata-path:old-' + attempt,
+        projectId: f.project,
+        fileId: local.id,
+        remoteFileId: 'remote-dir',
+        operationId: 'snapshot:old',
+        reason: 'path',
+        createdAt: 1,
+      });
+      await f.adapter.resolveFileConflict(f.project, local.id, 'keep-local');
+      expect(await f.base.getNode(f.project, local.id)).toMatchObject({
+        name: localName,
+        path: '/' + localName,
+      });
+      expect(await f.base.getNode(f.project, 'remote-dir')).toMatchObject({ name: remoteName });
+    }
+    expect(await f.adapter.listSyncRecoveryBackups(f.project)).toHaveLength(2);
+    expect(await f.base.listWorkspaceConflicts(f.project)).toEqual([]);
+  });
+
+  it('uses one available suffix for a real collision, preserving both directory identities', async () => {
+    const f = await fixture();
+    const local = await f.base.createDirectory(f.project, null, 'folder (本地冲突)', {
+      id: 'local-dir',
+    });
+    await f.base.createDirectory(f.project, null, 'folder (本地冲突) 2', { id: 'other-local' });
+    const original = vi.mocked(f.client.request).getMockImplementation()!;
+    vi.spyOn(f.client, 'request').mockImplementation(async (path, options) => {
+      const result = await original(path, options);
+      if (path.endsWith('/snapshot')) {
+        const snapshot = result as { fileTree: { nodes: Array<Record<string, unknown>> } };
+        snapshot.fileTree.nodes.push(
+          { ...local, id: 'remote-dir' },
+          { ...local, id: 'other-remote', name: 'folder (本地冲突) 3' },
+        );
+      }
+      return result;
+    });
+    await f.base.putWorkspaceConflict(f.project, {
+      id: 'metadata-path:real',
+      projectId: f.project,
+      fileId: local.id,
+      remoteFileId: 'remote-dir',
+      operationId: 'snapshot:1',
+      reason: 'path',
+      createdAt: 1,
+    });
+    await f.adapter.resolveFileConflict(f.project, local.id, 'keep-local');
+    expect(await f.base.getNode(f.project, local.id)).toMatchObject({
+      name: 'folder (本地冲突) 4',
+      path: '/folder (本地冲突) 4',
+    });
+    expect(await f.base.getNode(f.project, 'remote-dir')).toMatchObject({ name: local.name });
+    expect(await f.base.getNode(f.project, 'other-local')).toMatchObject({
+      name: 'folder (本地冲突) 2',
+    });
+    await f.base.putWorkspaceConflict(f.project, {
+      id: 'metadata-path:repeated',
+      projectId: f.project,
+      fileId: local.id,
+      remoteFileId: 'remote-dir',
+      operationId: 'snapshot:old',
+      reason: 'path',
+      createdAt: 1,
+    });
+    await f.adapter.resolveFileConflict(f.project, local.id, 'keep-local');
+    expect((await f.base.getNode(f.project, local.id))?.name).toBe('folder (本地冲突) 4');
+    const backups = await f.adapter.listSyncRecoveryBackups(f.project);
+    expect(backups).toHaveLength(2);
+    expect(backups.every((backup) => backup.files.some((file) => file.fileId === local.id))).toBe(
+      true,
+    );
+  });
+
+  it('preserves the recovery point when another local node takes the proposed copy name', async () => {
+    const f = await fixture();
+    const local = await f.base.createDirectory(f.project, null, 'folder', { id: 'local-dir' });
+    const original = vi.mocked(f.client.request).getMockImplementation()!;
+    vi.spyOn(f.client, 'request').mockImplementation(async (path, options) => {
+      const result = await original(path, options);
+      if (path.endsWith('/snapshot')) {
+        const snapshot = result as { fileTree: { nodes: Array<Record<string, unknown>> } };
+        snapshot.fileTree.nodes.push({ ...local, id: 'remote-dir' });
+      }
+      return result;
+    });
+    await f.base.putWorkspaceConflict(f.project, {
+      id: 'metadata-path:real',
+      projectId: f.project,
+      fileId: local.id,
+      remoteFileId: 'remote-dir',
+      operationId: 'snapshot:1',
+      reason: 'path',
+      createdAt: 1,
+    });
+    const apply = f.base.applyWorkspaceRecovery.bind(f.base);
+    vi.spyOn(f.base, 'applyWorkspaceRecovery').mockImplementationOnce(
+      async (projectId, request) => {
+        await f.base.createDirectory(projectId, null, 'folder (本地冲突)', {
+          id: 'concurrent-dir',
+        });
+        return apply(projectId, request);
+      },
+    );
+    await expect(
+      f.adapter.resolveFileConflict(f.project, local.id, 'keep-local'),
+    ).rejects.toMatchObject({ code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED' });
+    expect((await f.base.getNode(f.project, local.id))?.name).toBe('folder');
+    expect((await f.base.getNode(f.project, 'concurrent-dir'))?.name).toBe('folder (本地冲突)');
+    expect(await f.base.listWorkspaceConflicts(f.project)).toHaveLength(1);
+    expect(await f.adapter.listSyncRecoveryBackups(f.project)).toEqual([]);
+    expect(f.commits).toEqual([]);
+  });
+
   it('accepts a remote file even while an unrelated command is permanently blocked', async () => {
     const f = await fixture();
     await f.base.putOutboxRecord(f.project, {
@@ -645,6 +777,7 @@ describe('workspace recovery and causal acknowledgments', () => {
     });
     await f.adapter.resolveFileConflict(f.project, 'page', 'keep-local');
     expect(f.content().marker).toBe('latest');
+    expect((await f.base.getNode(f.project, 'page'))?.name).toBe('页面');
     expect(await f.base.listWorkspaceConflicts(f.project)).toEqual([]);
     expect(await f.base.listOutboxRecords(f.project)).toEqual([]);
   });

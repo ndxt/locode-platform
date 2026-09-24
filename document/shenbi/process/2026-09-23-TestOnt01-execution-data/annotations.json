@@ -344,6 +344,24 @@
     {
       "id": "OBS-011",
       "category": "sync_conflict_identity_and_duplicate_records",
+      "conflictCopyNamingFollowup": {
+        "observedAt": "2026-09-24T08:42:08Z",
+        "trigger": "用户追问历史目录名称反复追加本地冲突后缀，明确现场已恢复，本轮核查通用逻辑。",
+        "confirmedCause": "旧 resolveConflict 以当前 localNode.name 为前缀追加标记；当前 resolveFileConflict 手动保留本地分支仍仅依赖历史冲突记录，追加带本次 backup ID 的后缀，未核对当前路径是否还相撞。后缀不是内容冲突计数；七次具体历史调用来源未还原。",
+        "baselineCommit": "581b3b84eff2c90c3708de13029837d0bd1416b4",
+        "before": "4项命名回归均复现追加后缀；另1项并发占用用例返回泛化事务失败，未返回明确的本地目录变化原因。",
+        "after": "仅最新远端不同节点仍占用当前路径时避让；单个后缀及必要编号检查本地、远端和本批名称；旧记录重复处理不再改名。避让使用目录清单原子比较，保留版本备份及原恢复点。",
+        "validation": {
+          "recoveryTests": 30,
+          "equivalenceTests": 9,
+          "shellTypeCheck": true,
+          "diffCheck": true
+        },
+        "servedModuleVerifiedAt": "2026-09-24T08:42:08Z",
+        "liveResolutionAfterPatch": null,
+        "liveEvidenceLimit": "Vite模块返回包含修复的代码；本轮未在已恢复项目制造冲突或再次执行恢复，不将模块可用等同于用户标签已重载或新业务冲突已现场验证。",
+        "regressionCriterion": "内容版本冲突不改名；已改名、远端移走及重复旧记录不追加；真实重名保留双方且只使用单个标记；并发占用保留原状态并要求重新比较。"
+      },
       "at": "2026-09-24T05:56:06.799Z",
       "traceId": "trace_079bf04c-e58e-466e-9cc3-e7edf3f735eb",
       "symptom": "用户截图：待同步118、同步中0、失败0、冲突598；版本变化与同路径本地未同步冲突重复显示。",
