@@ -78,6 +78,10 @@
 
 ## 同步状态元数据
 
+`WorkspaceFileSyncState.pendingChange` 区分目录变更（`metadata`）与正文草稿变更（`content`）。旧版待同步记录缺少该字段时按正文处理；排序或移动不能降级已有正文修改。IndexedDB 在同一事务读取、修改目录并为真正变化的节点增加 revision，重排兄弟节点只记录排序值实际变化的节点；目录后代路径随父目录更新，不产生正文修改。文件重命名与正文保存标记为 `content`，并保留已有冲突／恢复保护；确认同步只清理与回执 revision 一致的标记，不清除并发的新修改。
+
+`putOutboxRecordIfCurrent` 将待发送任务与本地 revision 校验放入同一事务，拒绝过期或已被队列覆盖的版本，防止旧草稿晚于新草稿入队。未缓存正文可在纯目录变更期间按远端正文 revision 加载，加载只补齐正文缓存与基线，不清理待同步目录信息；正文编辑与冲突／恢复状态继续禁止远端覆盖。
+
 标签页保存会在支持版本读写的 VFS 上核对 `persistedContent` 与当前正文，再用同次读取的 `localRevision` 做原子 CAS。跨标签页更新不能仅凭最新远端版本覆盖陈旧会话；冲突保留未保存内容与历史，并发出 `file:externalConflict` 供宿主打开同步恢复。`tab.reloadFromVfs` 在异步读取前后复核会话与 dirty 状态；调用方可用 `expectedSessionRevision` 和 `expectedSessionDirty` 保护重载和关闭操作，强制重载也遵守显式守卫。dirty 守卫覆盖渲染器先报告编辑状态、尚未提交新正文而版本号未变的窗口。
 
 IndexedDB v3 为 Outbox 和冲突提供不含正文的元数据镜像，以及按 ID 读取完整记录的可选能力。

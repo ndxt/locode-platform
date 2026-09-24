@@ -319,6 +319,12 @@ describe('workspace recovery and causal acknowledgments', () => {
 
   it('preserves local content as a confirmed new identity when the remote file was deleted', async () => {
     const f = await fixture();
+    const listTree = f.base.listTree.bind(f.base);
+    vi.spyOn(f.base, 'listTree').mockImplementation(async (projectId) =>
+      (await listTree(projectId)).map((node) =>
+        node.id === 'page' ? { ...node, remoteId: 'deleted-remote-resource' } : node,
+      ),
+    );
     f.deleteRemote();
     await f.adapter.resolveFileConflict(f.project, 'page', 'keep-local');
     const nodes = await f.base.listTree(f.project);

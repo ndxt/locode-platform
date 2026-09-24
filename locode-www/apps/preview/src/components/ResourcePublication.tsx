@@ -16,6 +16,7 @@ import { CloudUpload, ExternalLink, Eye, Loader2, RefreshCw, Save, Search } from
 import './resource-publication.css';
 import { useEffect, useState } from 'react';
 import {
+  hasUnsyncedResourceContent,
   needsResourcePublication,
   publicationKey,
   type ResourcePublicationTarget,
@@ -54,9 +55,7 @@ export function ResourcePublicationBadge({
   onRefresh?: (() => void) | undefined;
 }) {
   const state = target?.status?.status ?? 'unknown';
-  const unsynced = ['local-only', 'pending', 'syncing', 'error', 'conflict'].includes(
-    target?.syncStatus ?? '',
-  );
+  const unsynced = hasUnsyncedResourceContent(target);
   const text =
     state === 'published' && (dirty || unsynced) ? '正式版已发布' : publicationLabels[state];
   const showPublishedIcon = compact && state === 'published' && !dirty && !unsynced;
@@ -323,13 +322,22 @@ export function ResourcePublicationPanel({
   const syncText = (target: ResourcePublicationTarget) =>
     target.relatedFileIds.some((id) => dirtyIds.has(id))
       ? '本地未保存'
-      : target.syncStatus === 'conflict'
-        ? '同步冲突'
-        : target.syncStatus === 'error'
-          ? '同步失败'
-          : !target.fileId || ['clean', 'metadata-only'].includes(target.syncStatus ?? '')
-            ? '已同步'
-            : '待同步';
+      : target.pendingChange === 'metadata' &&
+          !['clean', 'metadata-only'].includes(target.syncStatus ?? '')
+        ? target.syncStatus === 'conflict'
+          ? '目录同步冲突'
+          : target.syncStatus === 'error'
+            ? '目录同步失败'
+            : '目录待同步'
+        : target.syncStatus === 'conflict'
+          ? '同步冲突'
+          : target.syncStatus === 'error'
+            ? '同步失败'
+            : target.syncStatus === 'recovery'
+              ? '待恢复'
+              : !target.fileId || ['clean', 'metadata-only'].includes(target.syncStatus ?? '')
+                ? '已同步'
+                : '待同步';
   return (
     <>
       <Modal

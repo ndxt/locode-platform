@@ -36,7 +36,28 @@ export interface ResourcePublicationTarget {
   status?: ResourcePublicationStatus | undefined;
   relatedFileIds: string[];
   syncStatus?: WorkspaceFileSyncState['status'] | undefined;
+  pendingChange?: WorkspaceFileSyncState['pendingChange'] | undefined;
 }
+
+const unsyncedStatuses = ['local-only', 'pending', 'syncing', 'error', 'conflict', 'recovery'];
+
+/** Directory changes never make a synchronized draft newer than its published version. */
+export function hasUnsyncedResourceContent(
+  target?: Pick<ResourcePublicationTarget, 'syncStatus' | 'pendingChange'>,
+): boolean {
+  return (
+    target?.pendingChange !== 'metadata' && unsyncedStatuses.includes(target?.syncStatus ?? '')
+  );
+}
+
+const syncPriority: Partial<Record<WorkspaceFileSyncState['status'], number>> = {
+  conflict: 6,
+  error: 5,
+  recovery: 4,
+  'local-only': 3,
+  pending: 2,
+  syncing: 1,
+};
 
 export const isPublishableResourceType = (
   value?: string,
@@ -136,7 +157,18 @@ export async function loadResourcePublicationTargets(
   projectId: string,
   statuses: ResourcePublicationStatus[],
 ): Promise<ResourcePublicationTarget[]> {
-  const nodes = (await vfs.listTree(projectId)).filter(
+  const tree = await vfs.listTree(projectId);
+  const nodeById = new Map(tree.map((node) => [node.id, node]));
+  const syncById = new Map<string, Promise<WorkspaceFileSyncState | undefined>>();
+  const readSync = (fileId: string) => {
+    let sync = syncById.get(fileId);
+    if (!sync) {
+      sync = Promise.resolve(vfs.getFileSyncState?.(projectId, fileId));
+      syncById.set(fileId, sync);
+    }
+    return sync;
+  };
+  const nodes = tree.filter(
     (node): node is FSNodeMetadata & { fileType: ResourcePublicationStatus['fileType'] } =>
       node.type === 'file' && isPublishableResourceType(node.fileType),
   );
@@ -154,14 +186,44 @@ export async function loadResourcePublicationTargets(
   );
   await Promise.all(
     nodes.map(async (node) => {
-      const sync = await vfs.getFileSyncState?.(projectId, node.id);
+      const sync = await readSync(node.id);
       // A local node ID is only a panel key until saveAndSync resolves the remote identity.
       const resourceId = node.remoteId ?? sync?.remoteId ?? node.id;
       const key = publicationKey({ resourceId, fileType: node.fileType });
       const remote = targets.get(key);
       const localOnly =
         ['local-only', 'pending', 'syncing'].includes(sync?.status ?? node.syncStatus ?? '') &&
-        !sync?.remoteContentRevision;
+        sync?.pendingChange !== 'metadata' &&
+        !node.remoteId &&
+        !sync?.remoteId &&
+        !node.remoteNodeRevision &&
+        !node.remoteContentRevision &&
+        !sync?.remoteNodeRevision &&
+        !sync?.remoteContentRevision &&
+        !sync?.lastSyncedDigest;
+      const relatedFileIds = [
+        ...new Set([
+          ...((await vfs.getResourcePublicationFileIds?.(projectId, node.id)) ?? []),
+          node.id,
+        ]),
+      ];
+      const relatedSync = await Promise.all(
+        relatedFileIds.map(async (fileId) => {
+          const state = await readSync(fileId);
+          return {
+            syncStatus: state?.status ?? nodeById.get(fileId)?.syncStatus,
+            pendingChange: state?.pendingChange,
+          };
+        }),
+      );
+      // A source module can have unsynced content while its React entry is clean or reordered.
+      const pendingSync = relatedSync
+        .filter((state) => unsyncedStatuses.includes(state.syncStatus ?? ''))
+        .sort(
+          (a, b) =>
+            Number(hasUnsyncedResourceContent(b)) - Number(hasUnsyncedResourceContent(a)) ||
+            (syncPriority[b.syncStatus!] ?? 0) - (syncPriority[a.syncStatus!] ?? 0),
+        )[0];
       targets.set(key, {
         ...remote,
         resourceId,
@@ -183,10 +245,9 @@ export async function loadResourcePublicationTargets(
                 contentRevision: null,
               }
             : undefined),
-        relatedFileIds: (await vfs.getResourcePublicationFileIds?.(projectId, node.id)) ?? [
-          node.id,
-        ],
-        syncStatus: sync?.status ?? node.syncStatus,
+        relatedFileIds,
+        syncStatus: pendingSync?.syncStatus ?? sync?.status ?? node.syncStatus,
+        pendingChange: pendingSync?.pendingChange,
       });
     }),
   );
@@ -201,7 +262,7 @@ export function needsResourcePublication(
     target.status?.status === 'unpublished' ||
     target.status?.status === 'modified' ||
     target.relatedFileIds.some((id) => dirtyIds.has(id)) ||
-    ['local-only', 'pending', 'syncing', 'error', 'conflict'].includes(target.syncStatus ?? '')
+    hasUnsyncedResourceContent(target)
   );
 }
 
@@ -383,7 +444,10 @@ export async function prepareResourcePublication(
     !saved &&
     target.status?.draftDigest &&
     target.status.draftDigest !== status.draftDigest &&
-    !['local-only', 'pending', 'syncing'].includes(target.syncStatus ?? '')
+    !(
+      hasUnsyncedResourceContent(target) &&
+      ['local-only', 'pending', 'syncing'].includes(target.syncStatus ?? '')
+    )
   ) {
     throw new Error('草稿已变化，请刷新并重新发布');
   }

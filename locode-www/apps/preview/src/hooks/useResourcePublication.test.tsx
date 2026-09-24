@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useResourcePublication } from './useResourcePublication';
 import {
   ResourcePublicationApi,
+  needsResourcePublication,
   type ResourcePublicationStatus,
   type PublicationVfs,
 } from '../../../locode-shell/src/locode/resource-publication';
@@ -53,6 +54,31 @@ function fixture() {
 }
 
 describe('useResourcePublication', () => {
+  it('refreshes directory changes without reporting a draft update or inventing a missing remote status', async () => {
+    const { options, list, row } = fixture();
+    row.status = 'published';
+    row.hasPublishedVersion = true;
+    row.publishedDigest = row.draftDigest;
+    options.vfs.getFileSyncState = async () => ({
+      fileId: 'local',
+      status: 'pending',
+      pendingChange: 'metadata',
+      remoteId: 'remote',
+      localRevision: 2,
+      updatedAt: 0,
+    });
+    const { result } = renderHook(() => useResourcePublication(options));
+    await waitFor(() => expect(result.current.targets).toHaveLength(1));
+    expect(result.current.targets[0]?.status?.status).toBe('published');
+    expect(needsResourcePublication(result.current.targets[0]!, new Set())).toBe(false);
+    list.mockResolvedValue([]);
+    await act(async () => {
+      await result.current.refresh();
+    });
+    expect(result.current.targets[0]?.status).toBeUndefined();
+    expect(needsResourcePublication(result.current.targets[0]!, new Set())).toBe(false);
+  });
+
   it('marks only the failed resource family unknown and can still publish the other family', async () => {
     const { options, list, publish, row } = fixture();
     const tree = options.vfs.listTree;

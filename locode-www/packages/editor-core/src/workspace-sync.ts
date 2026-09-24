@@ -16,6 +16,8 @@ export interface WorkspaceFileSyncState {
   fileType?: FileType | undefined;
   remoteId?: string | undefined;
   status: WorkspaceFileSyncStatus;
+  /** Pending directory edits do not change the business draft. Missing on legacy dirty states means content. */
+  pendingChange?: 'metadata' | 'content' | undefined;
   localRevision: number;
   remoteNodeRevision?: string | undefined;
   remoteContentRevision?: string | undefined;
@@ -322,6 +324,8 @@ export interface WorkspaceSyncPersistenceCapability {
   ): Promise<WorkspaceConflictRecord | undefined>;
   listOutboxRecords(projectId: string): Promise<WorkspaceOutboxRecord[]>;
   putOutboxRecord(projectId: string, record: WorkspaceOutboxRecord): Promise<void>;
+  /** Enqueue only if local revisions still match and no queued revision already covers them. */
+  putOutboxRecordIfCurrent?(projectId: string, record: WorkspaceOutboxRecord): Promise<boolean>;
   deleteOutboxRecord(projectId: string, operationId: string): Promise<void>;
   listWorkspaceConflicts(projectId: string): Promise<WorkspaceConflictRecord[]>;
   putWorkspaceConflict(projectId: string, conflict: WorkspaceConflictRecord): Promise<void>;

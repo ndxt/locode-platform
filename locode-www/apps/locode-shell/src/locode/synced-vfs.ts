@@ -302,6 +302,7 @@ interface SharedRecycleRowsCacheEntry {
 }
 const sharedRecycleRowsCacheByApplicationIdAndPath = new Map<string, SharedRecycleRowsCacheEntry>();
 const sharedFileTreeMutationQueueByApplicationId = new Map<string, Promise<void>>();
+const sharedFileWriteTails = new Map<string, Promise<void>>();
 const sharedFileTreeInitializationByProject = new Map<string, Promise<void>>();
 const WORKSPACE_COMMIT_OPERATION_BATCH_SIZE = 50;
 const WORKSPACE_RECOVERY_BATCH_SIZE = 100;
@@ -1222,7 +1223,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     string,
     Set<(notification?: WorkspaceChangeNotification) => void>
   >();
-  private readonly fileWriteTails = new Map<string, Promise<void>>();
   private readonly workspaceBroadcastChannel: BroadcastChannel | undefined;
   private disposed = false;
   private lastWorkspaceOperationCreatedAt = 0;
@@ -1934,6 +1934,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const nextState: WorkspaceFileSyncState = {
         ...state,
         status: 'clean',
+        pendingChange: undefined,
         ...(responseNode?.nodeRevision ? { remoteNodeRevision: responseNode.nodeRevision } : {}),
         ...(responseNode?.contentRevision
           ? { remoteContentRevision: responseNode.contentRevision }
@@ -1943,11 +1944,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       if (!persistence.acknowledgeWorkspaceCommit)
         await persistence.putFileSyncState(projectId, nextState);
       if (node?.type === 'file' && isSharedFileType(node.fileType)) {
+        const operation = command.operations.find((item) => item.nodeId === fileId);
         const reactProject =
           node.fileType === REACT_PAGE_FILE_TYPE
-            ? extractReactPageProjectFromDraft(
-                command.operations.find((operation) => operation.nodeId === fileId)?.draft ?? {},
-              )
+            ? extractReactPageProjectFromDraft(operation?.draft ?? {})
             : undefined;
         const content = reactProject
           ? ({
@@ -1955,13 +1955,21 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               entry: reactProject.entryFileName,
               modules: reactProject.modules,
             } as unknown as FileContent)
-          : await this.baseVfs.readFile(projectId, fileId).catch(() => undefined);
+          : operation?.kind === 'upsert'
+            ? await this.baseVfs.readFile(projectId, fileId).catch(() => undefined)
+            : undefined;
         const existingLink = linkByFileId.get(fileId);
         await this.saveDraftLink({
+          ...existingLink,
           projectId,
           fileId,
           fileType: node.fileType,
-          remoteId: responseNode?.remoteId ?? existingLink?.remoteId ?? fileId,
+          remoteId:
+            responseNode?.remoteId ??
+            node.remoteId ??
+            state.remoteId ??
+            existingLink?.remoteId ??
+            fileId,
           visibility: 'workspace',
           syncStatus: 'synced',
           remoteExists: true,
@@ -3534,6 +3542,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               '/' +
               name +
               (FILE_TYPE_EXTENSIONS[local.fileType!] ?? ''),
+            remoteId: undefined,
             remoteNodeRevision: undefined,
             remoteContentRevision: undefined,
           };
@@ -4045,8 +4054,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       this.syncPersistence!.getFileSyncState(projectId, fileId),
       this.loadDraftLink(projectId, fileId).catch(() => undefined),
     ]);
+    const pendingMetadata =
+      state?.pendingChange === 'metadata' && ['pending', 'syncing', 'error'].includes(state.status);
     const canReadRemote =
-      state?.status === 'metadata-only' || state?.status === 'clean' || options.force === true;
+      state?.status === 'metadata-only' ||
+      state?.status === 'clean' ||
+      pendingMetadata ||
+      options.force === true;
     if (
       !node ||
       node.type !== 'file' ||
@@ -4072,7 +4086,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       item?.status === 'version_changed' ||
       (item?.status === 'ok' &&
         ((item.contentRevision && item.contentRevision !== state.remoteContentRevision) ||
-          (item.nodeRevision && item.nodeRevision !== state.remoteNodeRevision)))
+          (!pendingMetadata &&
+            item.nodeRevision &&
+            item.nodeRevision !== state.remoteNodeRevision)))
     ) {
       if ((options.versionRetry ?? 0) >= 2)
         throw new Error('远端文件持续变化，请刷新后重试；本地修改未被覆盖');
@@ -4109,7 +4125,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         loaded.content,
         {
           ...state,
-          status: 'clean',
+          status: pendingMetadata ? state.status : 'clean',
           updatedAt: Date.now(),
         },
         (loaded.reactPageProject ?? loaded.content) as FileContent,
@@ -4325,6 +4341,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       node?.type === 'file' &&
       !isLocalOnlyNode(node) &&
       (isSharedFileType(node.fileType) || node.fileType === REACT_PAGE_MODULE_FILE_TYPE);
+    const beforeWriteState = shouldTrackLocalRevision
+      ? await this.syncPersistence.getFileSyncState(projectId, fileId)
+      : undefined;
     const versionedWrite = shouldTrackLocalRevision
       ? await this.syncPersistence!.writeFileAtomic(projectId, fileId, content, atomicOptions)
       : undefined;
@@ -4346,50 +4365,58 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       if (!owner) {
         return;
       }
-      const ownerContent = await this.baseVfs.readFile(projectId, owner.id);
-      const ownerLink = await this.loadDraftLink(projectId, owner.id);
-      const projectFiles = await this.collectReactPageProjectFiles(projectId, owner, ownerContent);
-      const nextDigest = getDraftDigest(owner, projectFiles as unknown as FileContent);
-      if (
-        ownerLink?.syncStatus === 'synced' &&
-        normalizeDraftDigest(ownerLink.lastSyncedDigest) === nextDigest
-      ) {
-        {
-          await this.syncPersistence.putFileSyncState(projectId, {
-            fileId: persistedNode.id,
-            fileType: persistedNode.fileType,
-            status: 'clean',
-            localRevision: versionedWrite.localRevision,
-            updatedAt: Date.now(),
-          });
-        }
-        return;
-      }
-      {
-        const ownerState = await this.syncPersistence.getFileSyncState(projectId, owner.id);
-        const ownerRevision = (ownerState?.localRevision ?? 0) + 1;
-        await this.syncPersistence.putFileSyncState(projectId, {
-          ...(ownerState ?? {}),
-          fileId: owner.id,
-          fileType: REACT_PAGE_FILE_TYPE,
-          remoteId: ownerLink?.remoteId ?? owner.id,
-          status: 'pending',
-          localRevision: ownerRevision,
-          updatedAt: Date.now(),
-        });
-        const operation = await this.buildWorkspaceUpsertOperation(
+      return this.withFileWriteLock(projectId, owner.id, async () => {
+        const ownerVersion = await this.syncPersistence.readFileVersioned(projectId, owner.id);
+        const ownerContent = ownerVersion.content;
+        const ownerLink = await this.loadDraftLink(projectId, owner.id);
+        const projectFiles = await this.collectReactPageProjectFiles(
           projectId,
           owner,
           ownerContent,
-          ownerLink,
         );
-        await this.queueWorkspaceOperations(projectId, [operation], {
-          [owner.id]: ownerRevision,
-          [persistedNode.id]: versionedWrite.localRevision,
-        });
-        this.notifyWorkspace(projectId);
-        return;
-      }
+        const nextDigest = getDraftDigest(owner, projectFiles as unknown as FileContent);
+        if (
+          ownerLink?.syncStatus === 'synced' &&
+          this.syncPersistence.setFileSyncStatusIfRevision &&
+          beforeWriteState &&
+          ['clean', 'metadata-only'].includes(beforeWriteState.status) &&
+          versionedWrite.localRevision === beforeWriteState.localRevision + 1 &&
+          ['clean', 'metadata-only'].includes(
+            (await this.syncPersistence.getFileSyncState(projectId, owner.id))?.status ?? '',
+          ) &&
+          normalizeDraftDigest(ownerLink.lastSyncedDigest) === nextDigest
+        ) {
+          await this.syncPersistence.setFileSyncStatusIfRevision?.(
+            projectId,
+            persistedNode.id,
+            versionedWrite.localRevision,
+            'clean',
+          );
+          return;
+        }
+        {
+          const ownerWrite = await this.syncPersistence.writeFileAtomic(
+            projectId,
+            owner.id,
+            ownerContent,
+            {
+              expectedLocalRevision: ownerVersion.localRevision,
+            },
+          );
+          const operation = await this.buildWorkspaceUpsertOperation(
+            projectId,
+            ownerWrite.node,
+            ownerContent,
+            ownerLink,
+          );
+          await this.queueWorkspaceOperations(projectId, [operation], {
+            [owner.id]: ownerWrite.localRevision,
+            [persistedNode.id]: versionedWrite.localRevision,
+          });
+          this.notifyWorkspace(projectId);
+          return;
+        }
+      });
     }
     if (
       !persistedNode ||
@@ -4409,18 +4436,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         : getDraftDigest(persistedNode, content);
     if (
       existingLink?.syncStatus === 'synced' &&
+      this.syncPersistence.setFileSyncStatusIfRevision &&
+      beforeWriteState &&
+      ['clean', 'metadata-only'].includes(beforeWriteState.status) &&
+      versionedWrite.localRevision === beforeWriteState.localRevision + 1 &&
       normalizeDraftDigest(existingLink.lastSyncedDigest) === nextDigest
     ) {
-      {
-        const currentState = await this.syncPersistence.getFileSyncState(projectId, fileId);
-        if (currentState) {
-          await this.syncPersistence.putFileSyncState(projectId, {
-            ...currentState,
-            status: 'clean',
-            updatedAt: Date.now(),
-          });
-        }
-      }
+      await this.syncPersistence.setFileSyncStatusIfRevision?.(
+        projectId,
+        fileId,
+        versionedWrite.localRevision,
+        'clean',
+      );
       return;
     }
     {
@@ -4434,7 +4461,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         projectId,
         fileId,
         fileType: persistedNode.fileType,
-        remoteId: existingLink?.remoteId ?? persistedNode.id,
+        remoteId:
+          persistedNode.remoteId ??
+          beforeWriteState?.remoteId ??
+          existingLink?.remoteId ??
+          persistedNode.id,
         syncStatus: 'pending',
         lastSyncedDigest: nextDigest,
         updatedAt: new Date().toISOString(),
@@ -4457,20 +4488,22 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     fileId: string,
     operation: () => Promise<T>,
   ): Promise<T> {
-    const key = `${projectId}\u0000${fileId}`;
-    const previous = this.fileWriteTails.get(key) ?? Promise.resolve();
+    const key = `${this.options.applicationId}\u0000${this.options.scopeKey ?? ''}\u0000${projectId}\u0000${fileId}`;
+    const previous = sharedFileWriteTails.get(key) ?? Promise.resolve();
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
     });
     const tail = previous.catch(() => undefined).then(() => gate);
-    this.fileWriteTails.set(key, tail);
+    sharedFileWriteTails.set(key, tail);
     await previous.catch(() => undefined);
     try {
-      return await operation();
+      const locks =
+        typeof navigator === 'undefined' ? undefined : (navigator as NavigatorWithLocks).locks;
+      return locks ? await locks.request(`locode:file-write:${key}`, operation) : await operation();
     } finally {
       release();
-      if (this.fileWriteTails.get(key) === tail) this.fileWriteTails.delete(key);
+      if (sharedFileWriteTails.get(key) === tail) sharedFileWriteTails.delete(key);
     }
   }
   async deleteNodes(projectId: string, nodeIds: string[]): Promise<DeleteNodesResult> {
@@ -4741,15 +4774,39 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
   }
   async rename(projectId: string, nodeId: string, newName: string): Promise<FSNodeMetadata> {
+    return this.withFileWriteLock(projectId, nodeId, () =>
+      this.renameUnlocked(projectId, nodeId, newName),
+    );
+  }
+  private async renameUnlocked(
+    projectId: string,
+    nodeId: string,
+    newName: string,
+  ): Promise<FSNodeMetadata> {
     await this.assertMetadataAliasWritable(projectId, nodeId);
     if (!this.workspaceSyncInitializedProjects.has(projectId))
       await this.ensureWorkspaceSyncReady(projectId);
+    const original = await this.baseVfs.getNode(projectId, nodeId);
+    if (original?.name === newName) return original;
+    // Renaming a business file also saves its draft name. Hydrate before making
+    // it dirty so a metadata-only file cannot become permanently unreadable.
+    if (
+      original?.type === 'file' &&
+      isSharedFileType(original.fileType) &&
+      !isLocalOnlyNode(original)
+    ) {
+      await this.readFile(projectId, nodeId);
+    }
     const renamedNode = await this.baseVfs.rename(projectId, nodeId, newName, { trackSync: true });
     if (isLocalOnlyNode(renamedNode)) {
       return renamedNode;
     }
     {
       const currentState = await this.syncPersistence.getFileSyncState(projectId, nodeId);
+      if (currentState?.status === 'conflict' || currentState?.status === 'recovery') {
+        this.notifyWorkspace(projectId);
+        return renamedNode;
+      }
       const localRevision = currentState?.localRevision ?? 1;
       await this.syncPersistence.putFileSyncState(projectId, {
         ...(currentState ?? {}),
@@ -4814,46 +4871,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (isLocalOnlyNode(node)) {
       return node;
     }
-    {
-      const currentState = await this.syncPersistence.getFileSyncState(projectId, nodeId);
-      const localRevision = currentState?.localRevision ?? 1;
-      await this.syncPersistence.putFileSyncState(projectId, {
-        ...(currentState ?? {}),
-        fileId: nodeId,
-        ...(node.type === 'file' && node.fileType ? { fileType: node.fileType } : {}),
-        status: 'pending',
-        localRevision,
-        updatedAt: Date.now(),
-      });
-      await this.queueWorkspaceOperations(
-        projectId,
-        [
-          {
-            kind: 'metadata',
-            nodeId,
-            ...(currentState?.remoteNodeRevision
-              ? { expectedNodeRevision: currentState.remoteNodeRevision }
-              : {}),
-            ...(currentState?.remoteContentRevision
-              ? { expectedContentRevision: currentState.remoteContentRevision }
-              : {}),
-            node: fsNodeToWorkspaceManifestNode(node, {
-              ...(currentState?.remoteId ? { remoteId: currentState.remoteId } : {}),
-              ...(currentState?.remoteNodeRevision
-                ? { nodeRevision: currentState.remoteNodeRevision }
-                : {}),
-              ...(currentState?.remoteContentRevision
-                ? { contentRevision: currentState.remoteContentRevision }
-                : {}),
-            }),
-          },
-        ],
-        { [nodeId]: localRevision },
-      );
-      await this.recoverUnqueuedLocalWorkspaceChanges(projectId);
-      this.notifyWorkspace(projectId);
-      return node;
-    }
+    // The local transaction also tracks siblings whose order was normalized.
+    // Recover its durable intent, including after a crash before enqueueing.
+    await this.recoverUnqueuedLocalWorkspaceChanges(projectId);
+    this.notifyWorkspace(projectId);
+    return node;
   }
   async copy(
     projectId: string,
@@ -6139,7 +6161,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       throw new Error(`工作区同步不支持该文件类型: ${node.path}`);
     }
     const now = new Date().toISOString();
-    const remoteId = existingLink?.remoteId ?? node.id;
+    const state = await this.syncPersistence?.getFileSyncState(projectId, node.id);
+    const remoteId = existingLink?.remoteId ?? state?.remoteId ?? node.remoteId ?? node.id;
 
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
@@ -6272,7 +6295,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       );
       if (module && String(draft.moduleId ?? '') === module.from) draft.moduleId = module.to;
     }
-    const state = await this.syncPersistence?.getFileSyncState(projectId, node.id);
     return {
       kind: 'upsert',
       nodeId: node.id,
@@ -6295,8 +6317,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     projectId: string,
     operations: WorkspaceSyncOperation[],
     localRevisions: Record<string, number>,
-  ): Promise<void> {
-    if (operations.length === 0) return;
+  ): Promise<boolean> {
+    if (operations.length === 0) return true;
     await Promise.all(
       [...new Set([...Object.keys(localRevisions), ...operations.map((item) => item.nodeId)])].map(
         (fileId) => this.assertMetadataAliasWritable(projectId, fileId),
@@ -6315,7 +6337,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       operations,
     };
     const now = this.nextWorkspaceOperationTimestamp();
-    await outbox.enqueue({
+    const record: WorkspaceOutboxRecord = {
       id: operationId,
       projectId,
       transactionId,
@@ -6327,8 +6349,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       nextAttemptAt: now,
       createdAt: now,
       updatedAt: now,
-    });
+    };
+    const guarded = this.syncPersistence.putOutboxRecordIfCurrent;
+    if (guarded && !(await guarded.call(this.syncPersistence, projectId, record))) return false;
+    await outbox.enqueue(record, Boolean(guarded));
     this.broadcastWorkspaceChange(projectId, 'local', undefined, false, aggregateIds);
+    return true;
   }
   private async prepareWorkspaceOperations(
     projectId: string,
@@ -6435,19 +6461,33 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
   }
   private async recoverUnqueuedLocalWorkspaceChanges(projectId: string): Promise<void> {
+    await runSharedFileTreeExclusive(this.options.applicationId, () =>
+      this.recoverUnqueuedLocalWorkspaceChangesUnlocked(projectId),
+    );
+  }
+  private async recoverUnqueuedLocalWorkspaceChangesUnlocked(projectId: string): Promise<void> {
     const [snapshot, states, records, links] = await Promise.all([
       this.getSnapshot(projectId),
       this.syncPersistence!.listFileSyncStates(projectId),
       readOutboxMetadata(this.syncPersistence!, projectId),
       this.listDraftLinks(projectId).catch(() => []),
     ]);
-    const queuedIds = new Set(records.flatMap((record) => record.aggregateIds));
+    const queuedRevisionById = new Map<string, number>();
+    for (const record of records) {
+      for (const fileId of record.aggregateIds) {
+        queuedRevisionById.set(
+          fileId,
+          Math.max(queuedRevisionById.get(fileId) ?? -1, record.localRevisions[fileId] ?? 0),
+        );
+      }
+    }
     const stateById = new Map(states.map((state) => [state.fileId, state]));
     const linkById = new Map(links.map((link) => [link.fileId, link]));
     const candidates = snapshot.nodes
       .filter((node) => {
-        if (queuedIds.has(node.id) || isLocalOnlyNode(node)) return false;
+        if (isLocalOnlyNode(node)) return false;
         const state = stateById.get(node.id);
+        if ((queuedRevisionById.get(node.id) ?? -1) >= (state?.localRevision ?? 0)) return false;
         if (state?.status === 'recovery' || state?.status === 'conflict') return false;
         if (state && !['local-only', 'pending', 'syncing'].includes(state.status)) return false;
         if (node.type === 'directory') return true;
@@ -6457,26 +6497,37 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     if (candidates.length === 0) return;
     const operations: WorkspaceSyncOperation[] = [];
     const localRevisions: Record<string, number> = {};
-    for (const node of candidates) {
+    for (let node of candidates) {
       const existingState = stateById.get(node.id);
-      const localRevision = Math.max(1, existingState?.localRevision ?? 0);
-      if (node.type === 'directory') {
-        await this.syncPersistence!.putFileSyncState(projectId, {
-          ...(existingState ?? {}),
-          fileId: node.id,
-          status: 'pending',
-          localRevision,
-          updatedAt: Date.now(),
-        });
+      let localRevision = Math.max(1, existingState?.localRevision ?? 0);
+      // Snapshot metadata and sync state must refer to the same local mutation.
+      if (node.localRevision !== undefined && node.localRevision !== existingState?.localRevision)
+        continue;
+      if (node.type === 'directory' || existingState?.pendingChange === 'metadata') {
+        if (!existingState)
+          await this.syncPersistence!.putFileSyncState(projectId, {
+            fileId: node.id,
+            status: 'pending',
+            pendingChange: 'metadata',
+            localRevision,
+            updatedAt: Date.now(),
+          });
         operations.push({
           kind: 'metadata',
           nodeId: node.id,
           ...(existingState?.remoteNodeRevision
             ? { expectedNodeRevision: existingState.remoteNodeRevision }
             : {}),
+          ...(existingState?.remoteContentRevision
+            ? { expectedContentRevision: existingState.remoteContentRevision }
+            : {}),
           node: fsNodeToWorkspaceManifestNode(node, {
+            ...(existingState?.remoteId ? { remoteId: existingState.remoteId } : {}),
             ...(existingState?.remoteNodeRevision
               ? { nodeRevision: existingState.remoteNodeRevision }
+              : {}),
+            ...(existingState?.remoteContentRevision
+              ? { contentRevision: existingState.remoteContentRevision }
               : {}),
           }),
         });
@@ -6484,8 +6535,23 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         continue;
       }
       if (!isSharedFileType(node.fileType)) continue;
-      const content = await this.baseVfs.readFile(projectId, node.id).catch(() => undefined);
+      const versioned = await this.syncPersistence!.readFileVersioned(projectId, node.id).catch(
+        () => undefined,
+      );
+      const content = versioned?.content;
       if (content === undefined) continue;
+      if (versioned) {
+        node = versioned.node;
+        localRevision = versioned.localRevision;
+      }
+      if (!isSharedFileType(node.fileType)) continue;
+      const currentState = await this.syncPersistence!.getFileSyncState(projectId, node.id);
+      if (
+        currentState &&
+        (currentState.localRevision !== localRevision ||
+          !['local-only', 'pending', 'syncing'].includes(currentState.status))
+      )
+        continue;
       if (
         node.fileType === 'flow' &&
         getFlowSaveBlockReason(isFlowDocument(content) ? content : undefined)
@@ -6498,44 +6564,58 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           projectId,
           fileId: node.id,
           fileType: node.fileType,
-          remoteId: existingState?.remoteId ?? node.id,
+          remoteId: node.remoteId ?? existingState?.remoteId ?? node.id,
         }),
         syncStatus: 'pending',
         updatedAt: new Date().toISOString(),
       };
-      await Promise.all([
-        this.saveDraftLink(link),
-        this.syncPersistence!.putFileSyncState(projectId, {
-          ...(existingState ?? {}),
+      await this.saveDraftLink(link);
+      if (!currentState)
+        await this.syncPersistence!.putFileSyncState(projectId, {
           fileId: node.id,
           fileType: node.fileType,
           remoteId: link.remoteId,
           status: 'pending',
+          pendingChange: 'content',
           localRevision,
           updatedAt: Date.now(),
-        }),
-      ]);
-      stateById.set(node.id, {
-        ...(existingState ?? {}),
-        fileId: node.id,
-        fileType: node.fileType,
-        remoteId: link.remoteId,
-        status: 'pending',
-        localRevision,
-        updatedAt: Date.now(),
-      });
+        });
       operations.push(await this.buildWorkspaceUpsertOperation(projectId, node, content, link));
       localRevisions[node.id] = localRevision;
     }
     for (let index = 0; index < operations.length; index += 20) {
-      const batch = operations.slice(index, index + 20);
-      await this.queueWorkspaceOperations(
+      // A foreground save may have queued a newer version while recovery built
+      // payloads. Never append an older write after it or acknowledge its revision.
+      const latestRecords = await readOutboxMetadata(this.syncPersistence!, projectId);
+      const batch: WorkspaceSyncOperation[] = [];
+      for (const operation of operations.slice(index, index + 20)) {
+        const id = operation.nodeId;
+        const current = await this.syncPersistence!.getFileSyncState(projectId, id);
+        if (
+          !current ||
+          current.localRevision !== localRevisions[id] ||
+          !['local-only', 'pending', 'syncing'].includes(current.status) ||
+          latestRecords.some((record) => (record.localRevisions[id] ?? -1) >= current.localRevision)
+        )
+          continue;
+        batch.push(operation);
+      }
+      const queued = await this.queueWorkspaceOperations(
         projectId,
         batch,
         Object.fromEntries(
           batch.map((operation) => [operation.nodeId, localRevisions[operation.nodeId] ?? 1]),
         ),
       );
+      if (!queued) {
+        // One concurrently edited node must not strand the other normalized
+        // siblings. Each fallback still has the same atomic revision guard.
+        for (const operation of batch) {
+          await this.queueWorkspaceOperations(projectId, [operation], {
+            [operation.nodeId]: localRevisions[operation.nodeId]!,
+          });
+        }
+      }
     }
   }
   private async hasPreparingLocalRevisions(

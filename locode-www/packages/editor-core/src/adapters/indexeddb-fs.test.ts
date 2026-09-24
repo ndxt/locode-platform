@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange, IDBRequest } from 'fake-indexeddb';
 import { IndexedDBFileSystemAdapter } from './indexeddb-fs';
+import type { WorkspaceFileSyncState } from '../workspace-sync';
 
 describe('IndexedDBFileSystemAdapter', () => {
   beforeEach(() => {
@@ -11,6 +12,340 @@ describe('IndexedDBFileSystemAdapter', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+  });
+
+  async function remoteFiles(
+    adapter: IndexedDBFileSystemAdapter,
+    projectId: string,
+    orders: number[],
+    status: WorkspaceFileSyncState['status'] = 'clean',
+  ) {
+    await adapter.applyRemoteMetadataSnapshot(
+      projectId,
+      orders.map((sortOrder, index) => ({
+        node: {
+          id: `file-${index}`,
+          name: `File ${index}`,
+          type: 'file' as const,
+          fileType: 'api' as const,
+          parentId: null,
+          path: `/File ${index}.api.json`,
+          sortOrder,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        state: {
+          fileId: `file-${index}`,
+          fileType: 'api' as const,
+          remoteId: `draft-${index}`,
+          status,
+          localRevision: 3,
+          remoteNodeRevision: '5',
+          remoteContentRevision: '7',
+          lastSyncedDigest: 'same-digest',
+          lastPublishedDigest: 'same-digest',
+          updatedAt: 1,
+        },
+      })),
+    );
+  }
+
+  it('tracks uncached file reordering as metadata without changing draft or publication baselines', async () => {
+    const adapter = new IndexedDBFileSystemAdapter();
+    await remoteFiles(adapter, 'sort-metadata', [0, 1000, 2000]);
+
+    await adapter.move('sort-metadata', 'file-2', null, 'file-0', { trackSync: true });
+
+    expect(await adapter.getNode('sort-metadata', 'file-2')).toMatchObject({ sortOrder: 500 });
+    expect(await adapter.getFileSyncState('sort-metadata', 'file-2')).toMatchObject({
+      status: 'pending',
+      pendingChange: 'metadata',
+      localRevision: 4,
+      remoteContentRevision: '7',
+      lastSyncedDigest: 'same-digest',
+      lastPublishedDigest: 'same-digest',
+    });
+    expect(await adapter.getFileSyncState('sort-metadata', 'file-0')).toMatchObject({
+      status: 'metadata-only',
+      localRevision: 3,
+    });
+    expect(await adapter.getFileSyncState('sort-metadata', 'file-1')).toMatchObject({
+      status: 'metadata-only',
+      localRevision: 3,
+    });
+    expect((await adapter.getWorkspaceSnapshot('sort-metadata')).nodes).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: 'file-2', contentCached: false })]),
+    );
+  });
+
+  it('marks only changed siblings when equal sort orders require renormalization', async () => {
+    const adapter = new IndexedDBFileSystemAdapter();
+    await remoteFiles(adapter, 'sort-ties', [0, 0, 0, 0]);
+
+    await adapter.move('sort-ties', 'file-3', null, 'file-0', { trackSync: true });
+
+    const nodes = await adapter.listTree('sort-ties');
+    expect(nodes.find((node) => node.id === 'file-0')).toMatchObject({
+      sortOrder: 0,
+      updatedAt: 1,
+    });
+    expect(nodes.find((node) => node.id === 'file-1')).toMatchObject({ sortOrder: 1000 });
+    expect(nodes.find((node) => node.id === 'file-2')).toMatchObject({ sortOrder: 2000 });
+    expect(nodes.find((node) => node.id === 'file-3')).toMatchObject({ sortOrder: 500 });
+    expect(await adapter.getFileSyncState('sort-ties', 'file-0')).toMatchObject({
+      status: 'metadata-only',
+      localRevision: 3,
+    });
+    for (const id of ['file-1', 'file-2', 'file-3']) {
+      expect(await adapter.getFileSyncState('sort-ties', id)).toMatchObject({
+        status: 'pending',
+        pendingChange: 'metadata',
+        localRevision: 4,
+      });
+    }
+  });
+
+  it('does not dirty a no-op move or rename', async () => {
+    const adapter = new IndexedDBFileSystemAdapter();
+    await remoteFiles(adapter, 'sort-no-op', [0, 500, 1000]);
+    const initial = await adapter.getFileSyncState('sort-no-op', 'file-1');
+    await adapter.move('sort-no-op', 'file-1', null, 'file-0', { trackSync: true });
+    await adapter.rename('sort-no-op', 'file-1', 'File 1', { trackSync: true });
+    expect(await adapter.getFileSyncState('sort-no-op', 'file-1')).toMatchObject({
+      status: 'metadata-only',
+      localRevision: 3,
+      updatedAt: initial?.updatedAt,
+    });
+    expect(await adapter.getNode('sort-no-op', 'file-1')).toMatchObject({ updatedAt: 1 });
+  });
+
+  it.each([
+    ['pending', undefined, 'content'],
+    ['pending', 'content', 'content'],
+    ['pending', 'metadata', 'metadata'],
+    ['syncing', undefined, 'content'],
+    ['error', 'metadata', 'metadata'],
+    ['metadata-only', undefined, 'metadata'],
+    ['local-only', undefined, 'content'],
+    ['conflict', undefined, 'content'],
+    ['recovery', 'metadata', 'metadata'],
+  ] as const)(
+    'preserves %s/%s state semantics while sorting',
+    async (status, pendingChange, expectedChange) => {
+      const adapter = new IndexedDBFileSystemAdapter();
+      await remoteFiles(adapter, 'sort-state', [0, 1000]);
+      const initial = (await adapter.getFileSyncState('sort-state', 'file-1'))!;
+      await adapter.putFileSyncState('sort-state', { ...initial, status, pendingChange });
+
+      await adapter.move('sort-state', 'file-1', null, null, { trackSync: true });
+
+      expect(await adapter.getFileSyncState('sort-state', 'file-1')).toMatchObject({
+        status: status === 'conflict' || status === 'recovery' ? status : 'pending',
+        pendingChange: expectedChange,
+        localRevision: 4,
+      });
+    },
+  );
+
+  it('promotes metadata edits to content edits when a file is saved or renamed', async () => {
+    const adapter = new IndexedDBFileSystemAdapter();
+    await remoteFiles(adapter, 'sort-then-save', [0, 1000]);
+    await adapter.move('sort-then-save', 'file-1', null, null, { trackSync: true });
+    await adapter.writeFileAtomic('sort-then-save', 'file-1', { id: 'draft-1', name: 'new body' });
+    expect(await adapter.getFileSyncState('sort-then-save', 'file-1')).toMatchObject({
+      status: 'pending',
+      pendingChange: 'content',
+      localRevision: 5,
+    });
+    await adapter.rename('sort-then-save', 'file-0', 'Renamed API', { trackSync: true });
+    expect(await adapter.getFileSyncState('sort-then-save', 'file-0')).toMatchObject({
+      status: 'pending',
+      pendingChange: 'content',
+      localRevision: 4,
+    });
+  });
+
+  it.each(['conflict', 'recovery'] as const)(
+    'preserves %s protection when local content is saved',
+    async (status) => {
+      const adapter = new IndexedDBFileSystemAdapter();
+      await remoteFiles(adapter, 'protected-save', [0]);
+      const initial = (await adapter.getFileSyncState('protected-save', 'file-0'))!;
+      await adapter.putFileSyncState('protected-save', {
+        ...initial,
+        status,
+        pendingChange: 'metadata',
+      });
+      await adapter.writeFileAtomic('protected-save', 'file-0', { name: 'retained local edit' });
+      expect(await adapter.getFileSyncState('protected-save', 'file-0')).toMatchObject({
+        status,
+        pendingChange: 'content',
+        localRevision: 4,
+      });
+    },
+  );
+
+  it('updates descendant paths without dirtying their content when moving or renaming directories', async () => {
+    const adapter = new IndexedDBFileSystemAdapter();
+    const projectId = 'directory-metadata';
+    const source = await adapter.createDirectory(projectId, null, 'Source', { id: 'source' });
+    const target = await adapter.createDirectory(projectId, null, 'Target', { id: 'target' });
+    const child = await adapter.createFile(
+      projectId,
+      source.id,
+      'Child',
+      'page',
+      { id: 'child' },
+      { id: 'child' },
+    );
+    for (const node of [source, child]) {
+      await adapter.putFileSyncState(projectId, {
+        fileId: node.id,
+        status: 'clean',
+        localRevision: 2,
+        updatedAt: 1,
+      });
+    }
+    await adapter.move(projectId, source.id, target.id, undefined, { trackSync: true });
+    await adapter.rename(projectId, source.id, 'Renamed', { trackSync: true });
+    expect(await adapter.getNode(projectId, child.id)).toMatchObject({
+      path: '/Target/Renamed/Child.page.json',
+    });
+    expect(await adapter.getFileSyncState(projectId, child.id)).toMatchObject({
+      status: 'clean',
+      localRevision: 2,
+    });
+    expect(await adapter.getFileSyncState(projectId, source.id)).toMatchObject({
+      status: 'pending',
+      pendingChange: 'metadata',
+      localRevision: 4,
+    });
+  });
+
+  it('serializes concurrent reorder and rename without stale tree snapshots', async () => {
+    const first = new IndexedDBFileSystemAdapter();
+    const second = new IndexedDBFileSystemAdapter();
+    await remoteFiles(first, 'sort-concurrent', [0, 0, 0]);
+    await second.initialize('sort-concurrent');
+    const snapshotSpy = vi.spyOn(first, 'listTree');
+    await Promise.all([
+      first.move('sort-concurrent', 'file-2', null, 'file-0', { trackSync: true }),
+      second.rename('sort-concurrent', 'file-1', 'Concurrent rename', { trackSync: true }),
+    ]);
+    expect(snapshotSpy).not.toHaveBeenCalled();
+    expect(await first.getNode('sort-concurrent', 'file-1')).toMatchObject({
+      name: 'Concurrent rename',
+      path: '/Concurrent rename.api.json',
+      sortOrder: 1000,
+    });
+    expect(await first.getFileSyncState('sort-concurrent', 'file-1')).toMatchObject({
+      status: 'pending',
+      pendingChange: 'content',
+      localRevision: 5,
+    });
+  });
+
+  it('hydrates uncached content during metadata edits without clearing or overwriting a newer move', async () => {
+    const adapter = new IndexedDBFileSystemAdapter();
+    await remoteFiles(adapter, 'sort-hydrate', [0, 1000, 2000]);
+    const beforeRequest = (await adapter.getFileSyncState('sort-hydrate', 'file-2'))!;
+    await adapter.move('sort-hydrate', 'file-2', null, 'file-0', { trackSync: true });
+    const moved = (await adapter.getNode('sort-hydrate', 'file-2'))!;
+    const current = (await adapter.getFileSyncState('sort-hydrate', 'file-2'))!;
+    // A metadata receipt can advance the node base without changing the body.
+    await adapter.putFileSyncState('sort-hydrate', { ...current, remoteNodeRevision: '6' });
+    const downloaded = await adapter.writeRemoteFileAtomic(
+      'sort-hydrate',
+      'file-2',
+      { id: 'draft-2', name: 'Server name', nodes: [] },
+      beforeRequest,
+    );
+    expect(downloaded.localRevision).toBe(4);
+    expect(downloaded.node).toMatchObject({
+      name: moved.name,
+      path: moved.path,
+      parentId: moved.parentId,
+      sortOrder: 500,
+    });
+    expect(await adapter.getFileSyncState('sort-hydrate', 'file-2')).toMatchObject({
+      status: 'pending',
+      pendingChange: 'metadata',
+      localRevision: 4,
+      remoteNodeRevision: '6',
+      remoteContentRevision: '7',
+      lastSyncedDigest: 'same-digest',
+      lastPublishedDigest: 'same-digest',
+    });
+    expect(await adapter.readFile('sort-hydrate', 'file-2')).toEqual({
+      id: 'draft-2',
+      name: 'Server name',
+      nodes: [],
+    });
+  });
+
+  it.each(['pending', 'syncing', 'error'] as const)(
+    'hydrates %s metadata edits while preserving their status',
+    async (status) => {
+      const adapter = new IndexedDBFileSystemAdapter();
+      await remoteFiles(adapter, 'sort-hydrate-status', [0, 1000]);
+      await adapter.move('sort-hydrate-status', 'file-1', null, null, { trackSync: true });
+      const state = {
+        ...(await adapter.getFileSyncState('sort-hydrate-status', 'file-1'))!,
+        status,
+      };
+      await adapter.putFileSyncState('sort-hydrate-status', state);
+      await adapter.writeRemoteFileAtomic(
+        'sort-hydrate-status',
+        'file-1',
+        { id: 'draft-1' },
+        state,
+      );
+      expect(await adapter.getFileSyncState('sort-hydrate-status', 'file-1')).toMatchObject({
+        status,
+        pendingChange: 'metadata',
+        localRevision: 4,
+      });
+    },
+  );
+
+  it.each(['conflict', 'recovery'] as const)(
+    'rejects hydration of protected %s metadata edits',
+    async (status) => {
+      const adapter = new IndexedDBFileSystemAdapter();
+      await remoteFiles(adapter, 'sort-hydrate-protected', [0, 1000]);
+      await adapter.move('sort-hydrate-protected', 'file-1', null, null, { trackSync: true });
+      const state = {
+        ...(await adapter.getFileSyncState('sort-hydrate-protected', 'file-1'))!,
+        status,
+      };
+      await adapter.putFileSyncState('sort-hydrate-protected', state);
+      await expect(
+        adapter.writeRemoteFileAtomic('sort-hydrate-protected', 'file-1', { id: 'draft-1' }, state),
+      ).rejects.toThrow('Local file changed while remote content was loading');
+      expect(await adapter.getFileSyncState('sort-hydrate-protected', 'file-1')).toMatchObject({
+        status,
+        pendingChange: 'metadata',
+      });
+    },
+  );
+
+  it('rejects hydration after metadata edits when the remote content revision has changed', async () => {
+    const adapter = new IndexedDBFileSystemAdapter();
+    await remoteFiles(adapter, 'sort-hydrate-version', [0, 1000]);
+    await adapter.move('sort-hydrate-version', 'file-1', null, null, { trackSync: true });
+    const state = (await adapter.getFileSyncState('sort-hydrate-version', 'file-1'))!;
+    await adapter.putFileSyncState('sort-hydrate-version', {
+      ...state,
+      remoteContentRevision: '8',
+    });
+    await expect(
+      adapter.writeRemoteFileAtomic('sort-hydrate-version', 'file-1', { id: 'draft-1' }, state),
+    ).rejects.toThrow('Local file changed while remote content was loading');
+    expect(
+      (await adapter.getWorkspaceSnapshot('sort-hydrate-version')).nodes.find(
+        (node) => node.id === 'file-1',
+      ),
+    ).toMatchObject({ contentCached: false, sortOrder: -1000 });
   });
 
   it('creates directories with a requested stable id and rejects duplicate ids', async () => {
@@ -141,6 +476,95 @@ describe('IndexedDBFileSystemAdapter', () => {
       }),
     );
   });
+
+  it.each(['node', 'project'] as const)(
+    'copies a published %s with fresh identity and no inherited sync metadata',
+    async (kind) => {
+      const adapter = new IndexedDBFileSystemAdapter();
+      const projectId = 'copy-published';
+      await adapter.applyRemoteMetadataSnapshot(projectId, [
+        {
+          node: {
+            id: 'source-node',
+            remoteId: 'published-artifact',
+            name: 'Published API',
+            type: 'file',
+            fileType: 'api',
+            parentId: null,
+            path: '/Published API.api.json',
+            createdAt: 1,
+            updatedAt: 1,
+            apiTaskType: 'P',
+            remoteNodeRevision: '5',
+            remoteContentRevision: '7',
+            localRevision: 3,
+            syncStatus: 'clean',
+            contentCached: true,
+          },
+          state: {
+            fileId: 'source-node',
+            remoteId: 'published-artifact',
+            fileType: 'api',
+            status: 'clean',
+            localRevision: 3,
+            remoteNodeRevision: '5',
+            remoteContentRevision: '7',
+            lastSyncedDigest: 'published-digest',
+            lastPublishedDigest: 'published-digest',
+            updatedAt: 1,
+          },
+        },
+      ]);
+      const sourceState = (await adapter.getFileSyncState(projectId, 'source-node'))!;
+      await adapter.writeRemoteFileAtomic(
+        projectId,
+        'source-node',
+        {
+          id: 'published-artifact',
+          name: 'Published API',
+          taskType: 'P',
+          nodes: [],
+        },
+        sourceState,
+      );
+      const copiedProjectId = kind === 'project' ? 'copied-project' : projectId;
+      let copiedRoot;
+      if (kind === 'project') {
+        await adapter.copyProject(projectId, copiedProjectId);
+        const copiedId = (await adapter.listTree(copiedProjectId))[0]!.id;
+        copiedRoot = (await adapter.getNode(copiedProjectId, copiedId))!;
+      } else {
+        copiedRoot = (await adapter.copy(projectId, 'source-node', null)).root;
+      }
+      expect(copiedRoot.id).not.toBe('source-node');
+      for (const node of [copiedRoot, (await adapter.getNode(copiedProjectId, copiedRoot.id))!]) {
+        for (const field of [
+          'remoteId',
+          'remoteNodeRevision',
+          'remoteContentRevision',
+          'localRevision',
+          'syncStatus',
+          'contentCached',
+        ] as const) {
+          expect(node[field]).toBeUndefined();
+        }
+        expect(node.apiTaskType).toBe('P');
+      }
+      expect(await adapter.getFileSyncState(copiedProjectId, copiedRoot.id)).toBeUndefined();
+      if (kind === 'node') {
+        expect(await adapter.readFile(projectId, copiedRoot.id)).toMatchObject({
+          id: copiedRoot.id,
+        });
+      }
+      expect(await adapter.getNode(projectId, 'source-node')).toMatchObject({
+        remoteId: 'published-artifact',
+      });
+      expect(await adapter.getFileSyncState(projectId, 'source-node')).toMatchObject({
+        status: 'clean',
+        lastPublishedDigest: 'published-digest',
+      });
+    },
+  );
 
   it('applies a metadata-only remote snapshot and downloads content independently', async () => {
     const adapter = new IndexedDBFileSystemAdapter();

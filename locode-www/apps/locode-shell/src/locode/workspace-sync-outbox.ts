@@ -133,8 +133,8 @@ export class WorkspaceSyncOutbox {
     return this.revision;
   }
 
-  async enqueue(record: WorkspaceOutboxRecord): Promise<void> {
-    await this.persistence.putOutboxRecord(this.projectId, record);
+  async enqueue(record: WorkspaceOutboxRecord, alreadyPersisted = false): Promise<void> {
+    if (!alreadyPersisted) await this.persistence.putOutboxRecord(this.projectId, record);
     this.callbacks.onChanged?.();
     if (!this.paused) this.schedule(500);
   }

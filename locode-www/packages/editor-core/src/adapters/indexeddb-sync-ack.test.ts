@@ -38,6 +38,161 @@ function record(id: string, revision: number, attempts = 0): WorkspaceOutboxReco
 }
 
 describe('atomic commit acknowledgments', () => {
+  it('atomically rejects stale or duplicate outbox payloads and permits a newer local revision', async () => {
+    const vfs = new IndexedDBFileSystemAdapter();
+    await vfs.initialize('ack');
+    await vfs.putFileSyncState('ack', {
+      fileId: 'api',
+      status: 'pending',
+      pendingChange: 'content',
+      localRevision: 3,
+      updatedAt: 1,
+    });
+    expect(await vfs.putOutboxRecordIfCurrent('ack', record('stale', 2))).toBe(false);
+    expect(await vfs.listOutboxRecords('ack')).toEqual([]);
+    expect(await vfs.listOutboxMetadata('ack')).toEqual([]);
+    expect(await vfs.putOutboxRecordIfCurrent('ack', record('current', 3))).toBe(true);
+    expect(await vfs.putOutboxRecordIfCurrent('ack', record('duplicate', 3))).toBe(false);
+    expect(await vfs.putOutboxRecordIfCurrent('ack', record('current', 3))).toBe(false);
+    await vfs.putFileSyncState('ack', {
+      fileId: 'api',
+      status: 'pending',
+      pendingChange: 'content',
+      localRevision: 4,
+      updatedAt: 2,
+    });
+    expect(await vfs.putOutboxRecordIfCurrent('ack', record('newer', 4))).toBe(true);
+    expect((await vfs.listOutboxRecords('ack')).map((item) => item.id)).toEqual([
+      'current',
+      'newer',
+    ]);
+    expect((await vfs.listOutboxMetadata('ack')).map((item) => item.id)).toEqual([
+      'current',
+      'newer',
+    ]);
+  });
+
+  it('allows only one concurrent enqueue of the same local revision', async () => {
+    const first = new IndexedDBFileSystemAdapter();
+    const second = new IndexedDBFileSystemAdapter();
+    await first.initialize('ack');
+    await second.initialize('ack');
+    await first.putFileSyncState('ack', {
+      fileId: 'api',
+      status: 'pending',
+      pendingChange: 'metadata',
+      localRevision: 3,
+      updatedAt: 1,
+    });
+    const results = await Promise.all([
+      first.putOutboxRecordIfCurrent('ack', record('first', 3)),
+      second.putOutboxRecordIfCurrent('ack', record('second', 3)),
+    ]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+    expect(await first.listOutboxRecords('ack')).toHaveLength(1);
+    expect(await first.listOutboxMetadata('ack')).toHaveLength(1);
+  });
+
+  it('rejects an aggregate enqueue when any revision is stale without partially writing it', async () => {
+    const vfs = new IndexedDBFileSystemAdapter();
+    await vfs.initialize('ack');
+    await vfs.putFileSyncState('ack', {
+      fileId: 'api',
+      status: 'pending',
+      localRevision: 3,
+      updatedAt: 1,
+    });
+    await vfs.putFileSyncState('ack', {
+      fileId: 'page',
+      status: 'pending',
+      localRevision: 5,
+      updatedAt: 1,
+    });
+    const aggregate = {
+      ...record('aggregate', 3),
+      aggregateIds: ['api', 'page'],
+      localRevisions: { api: 3, page: 4 },
+    };
+    expect(await vfs.putOutboxRecordIfCurrent('ack', aggregate)).toBe(false);
+    expect(await vfs.listOutboxRecords('ack')).toEqual([]);
+    expect(await vfs.listOutboxMetadata('ack')).toEqual([]);
+  });
+
+  it.each(['conflict', 'recovery', 'clean', 'metadata-only'] as const)(
+    'does not enqueue protected or already confirmed %s states',
+    async (status) => {
+      const vfs = new IndexedDBFileSystemAdapter();
+      await vfs.initialize('ack');
+      await vfs.putFileSyncState('ack', { fileId: 'api', status, localRevision: 3, updatedAt: 1 });
+      expect(await vfs.putOutboxRecordIfCurrent('ack', record('protected', 3))).toBe(false);
+      expect(await vfs.listOutboxRecords('ack')).toEqual([]);
+    },
+  );
+
+  it.each(['metadata', 'content'] as const)(
+    'clears acknowledged %s dirtiness without clearing concurrent edits',
+    async (pendingChange) => {
+      const vfs = new IndexedDBFileSystemAdapter();
+      await vfs.initialize('ack');
+      await vfs.putFileSyncState('ack', {
+        fileId: 'api',
+        status: 'pending',
+        pendingChange,
+        localRevision: 3,
+        updatedAt: 1,
+      });
+      await vfs.acknowledgeWorkspaceCommit(
+        'ack',
+        record('older', 2),
+        [{ fileId: 'api', nodeRevision: '2' }],
+        {},
+        '2',
+      );
+      expect(await vfs.getFileSyncState('ack', 'api')).toMatchObject({
+        status: 'pending',
+        pendingChange,
+        localRevision: 3,
+        remoteNodeRevision: '2',
+      });
+      await vfs.acknowledgeWorkspaceCommit(
+        'ack',
+        record('current', 3),
+        [{ fileId: 'api', nodeRevision: '3' }],
+        {},
+        '3',
+      );
+      const confirmed = await vfs.getFileSyncState('ack', 'api');
+      expect(confirmed).toMatchObject({
+        status: 'clean',
+        localRevision: 3,
+        remoteNodeRevision: '3',
+      });
+      expect(confirmed?.pendingChange).toBeUndefined();
+    },
+  );
+
+  it('clears same-content dirtiness only for the matching local revision', async () => {
+    const vfs = new IndexedDBFileSystemAdapter();
+    await vfs.initialize('ack');
+    await vfs.putFileSyncState('ack', {
+      fileId: 'api',
+      status: 'pending',
+      pendingChange: 'content',
+      localRevision: 3,
+      updatedAt: 1,
+    });
+    await vfs.setFileSyncStatusIfRevision('ack', 'api', 2, 'clean');
+    expect(await vfs.getFileSyncState('ack', 'api')).toMatchObject({
+      status: 'pending',
+      pendingChange: 'content',
+      localRevision: 3,
+    });
+    await vfs.setFileSyncStatusIfRevision('ack', 'api', 3, 'clean');
+    const confirmed = await vfs.getFileSyncState('ack', 'api');
+    expect(confirmed).toMatchObject({ status: 'clean', localRevision: 3 });
+    expect(confirmed?.pendingChange).toBeUndefined();
+  });
+
   it('ignores sending or failure status from an older local revision', async () => {
     const vfs = new IndexedDBFileSystemAdapter();
     await vfs.initialize('ack');
@@ -61,6 +216,29 @@ describe('atomic commit acknowledgments', () => {
       remoteContentRevision: '5',
     });
   });
+
+  it.each(['conflict', 'recovery'] as const)(
+    'preserves %s guards set without changing the local revision',
+    async (status) => {
+      const vfs = new IndexedDBFileSystemAdapter();
+      await vfs.initialize('ack');
+      await vfs.putFileSyncState('ack', {
+        fileId: 'api',
+        status,
+        pendingChange: 'content',
+        localRevision: 3,
+        updatedAt: 1,
+      });
+      for (const next of ['clean', 'syncing', 'error'] as const) {
+        await vfs.setFileSyncStatusIfRevision('ack', 'api', 3, next);
+        expect(await vfs.getFileSyncState('ack', 'api')).toMatchObject({
+          status,
+          pendingChange: 'content',
+          localRevision: 3,
+        });
+      }
+    },
+  );
 
   it('normalizes only unchanged module ownership and rebases unsent successors without changing attempted payloads', async () => {
     const vfs = new IndexedDBFileSystemAdapter();

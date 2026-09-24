@@ -181,6 +181,104 @@ describe('page publication', () => {
     expect(vfs.readFile).not.toHaveBeenCalled();
   });
 
+  it.each(['pending', 'syncing', 'error', 'conflict'] as const)(
+    'does not count a published resource with only %s directory changes as pending publication',
+    async (syncStatus) => {
+      const { vfs, row, sync } = fixture();
+      row.status = 'published';
+      row.hasPublishedVersion = true;
+      row.publishedDigest = row.draftDigest;
+      sync.status = syncStatus;
+      sync.pendingChange = 'metadata';
+      const [target] = await loadResourcePublicationTargets(vfs, 'project', [row]);
+      expect(target).toMatchObject({
+        syncStatus,
+        pendingChange: 'metadata',
+        status: { status: 'published' },
+      });
+      expect(needsResourcePublication(target!, new Set())).toBe(false);
+      expect(needsResourcePublication(target!, new Set(['local-1']))).toBe(true);
+      expect(
+        needsResourcePublication({ ...target!, status: { ...row, status: 'modified' } }, new Set()),
+      ).toBe(true);
+      expect(vfs.readFile).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['local-only', 'pending', 'syncing', 'error', 'conflict', 'recovery'] as const)(
+    'keeps legacy unclassified %s content conservatively pending publication',
+    (syncStatus) => {
+      const { target, row } = fixture();
+      target.status = { ...row, status: 'published' };
+      target.syncStatus = syncStatus;
+      expect(needsResourcePublication(target, new Set())).toBe(true);
+    },
+  );
+
+  it.each([
+    { node: { remoteId: 'remote-1' }, sync: {} },
+    { node: {}, sync: { remoteId: 'remote-1' } },
+    { node: { remoteNodeRevision: '3' }, sync: {} },
+    { node: { remoteContentRevision: '3' }, sync: {} },
+    { node: {}, sync: { remoteNodeRevision: '3' } },
+    { node: {}, sync: { remoteContentRevision: '3' } },
+    { node: {}, sync: { lastSyncedDigest: 'draft-1' } },
+  ])('keeps a missing remote status unknown when remote evidence exists: %j', async (evidence) => {
+    const { vfs, node, sync } = fixture();
+    node.remoteId = undefined;
+    sync.remoteId = undefined;
+    sync.remoteContentRevision = undefined;
+    sync.status = 'pending';
+    Object.assign(node, evidence.node);
+    Object.assign(sync, evidence.sync);
+    const [target] = await loadResourcePublicationTargets(vfs, 'project', []);
+    expect(target?.status).toBeUndefined();
+  });
+
+  it('recognizes genuinely local new files without guessing from existing remote identities', async () => {
+    const { vfs, node, sync } = fixture();
+    node.remoteId = undefined;
+    sync.remoteId = undefined;
+    sync.remoteContentRevision = undefined;
+    sync.status = 'pending';
+    const [target] = await loadResourcePublicationTargets(vfs, 'project', []);
+    expect(target?.status?.status).toBe('unpublished');
+    sync.pendingChange = 'metadata';
+    const [reordered] = await loadResourcePublicationTargets(vfs, 'project', []);
+    expect(reordered?.status).toBeUndefined();
+  });
+
+  it('includes saved React module failures even when the entry only has directory changes', async () => {
+    const { vfs, row, node, sync } = fixture();
+    row.status = 'published';
+    row.fileType = 'react-page';
+    node.fileType = 'react-page';
+    sync.status = 'pending';
+    sync.pendingChange = 'metadata';
+    const moduleState: WorkspaceFileSyncState = {
+      fileId: 'module-1',
+      status: 'error',
+      pendingChange: 'content',
+      localRevision: 2,
+      updatedAt: 0,
+    };
+    vi.mocked(vfs.getFileSyncState!).mockImplementation(async (_project, fileId) =>
+      fileId === 'module-1' ? moduleState : sync,
+    );
+    vi.mocked(vfs.getResourcePublicationFileIds!).mockResolvedValue(['module-1', node.id]);
+    const [target] = await loadResourcePublicationTargets(vfs, 'project', [row]);
+    expect(target).toMatchObject({
+      syncStatus: 'error',
+      pendingChange: 'content',
+      relatedFileIds: ['module-1', node.id],
+      status: { status: 'published' },
+    });
+    expect(needsResourcePublication(target!, new Set())).toBe(true);
+    moduleState.pendingChange = 'metadata';
+    const [metadataOnly] = await loadResourcePublicationTargets(vfs, 'project', [row]);
+    expect(needsResourcePublication(metadataOnly!, new Set())).toBe(false);
+  });
+
   it('saves dirty tabs, waits for backend acknowledgement, then publishes the remote ID', async () => {
     const { host, target, dirty, saveFile, vfs, publish } = fixture();
     dirty.add('local-1');
@@ -379,6 +477,19 @@ describe('page publication', () => {
     row.draftDigest = 'someone-elses-draft';
     const results = await publishResourceBatch(host, [target], vi.fn());
     expect(results[0]?.phase).toBe('failed');
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('does not treat a directory reorder as permission to publish an unseen remote draft', async () => {
+    const { host, target, row, sync, publish } = fixture();
+    target.syncStatus = 'pending';
+    target.pendingChange = 'metadata';
+    // Remote synchronization can finish before refreshing the publication center.
+    sync.remoteContentRevision = '8';
+    row.contentRevision = '8';
+    row.draftDigest = 'someone-elses-draft';
+    const [result] = await publishResourceBatch(host, [target], vi.fn());
+    expect(result).toMatchObject({ phase: 'failed', message: '草稿已变化，请刷新并重新发布' });
     expect(publish).not.toHaveBeenCalled();
   });
 

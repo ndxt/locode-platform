@@ -75,6 +75,16 @@ function normalizeCopiedFileContent(
   return nextContent;
 }
 
+function clearCopiedSyncMetadata(node: FSNodeMetadata): void {
+  // A copy is a new resource, not another reference to the source artifact.
+  delete node.remoteId;
+  delete node.remoteNodeRevision;
+  delete node.remoteContentRevision;
+  delete node.localRevision;
+  delete node.syncStatus;
+  delete node.contentCached;
+}
+
 function getNodePathSegment(node: Pick<FSNodeMetadata, 'type' | 'fileType'>, name: string): string {
   if (node.type === 'file' && node.fileType) {
     return `${name}${EXTENSIONS[node.fileType] ?? EXTENSIONS.page}`;
@@ -1157,50 +1167,39 @@ export class IndexedDBFileSystemAdapter
     options?: WorkspaceTrackedMutationOptions,
   ): Promise<FSNodeMetadata> {
     const db = await this.getDB(projectId);
-    const allNodes = await this.listTree(projectId);
-    const node = allNodes.find((n) => n.id === nodeId);
-    if (!node) {
-      throw new Error(`Node not found: ${nodeId}`);
-    }
-
-    const oldPath = node.path;
-    let newPath: string;
-
-    if (node.type === 'file' && node.fileType) {
-      const ext = EXTENSIONS[node.fileType] ?? EXTENSIONS.page;
-      const parentPath = oldPath.slice(0, oldPath.lastIndexOf('/'));
-      newPath = `${parentPath}/${newName}${ext}`;
-    } else {
-      const parentPath = oldPath.slice(0, oldPath.lastIndexOf('/'));
-      newPath = `${parentPath}/${newName}`;
-    }
-
-    const now = Date.now();
-    node.name = newName;
-    node.path = newPath;
-    node.updatedAt = now;
-
-    const transaction = db.transaction(
+    return tx(
+      db,
       options?.trackSync ? ['fs_nodes', SYNC_STATE_STORE] : 'fs_nodes',
       'readwrite',
+      async (transaction) => {
+        const store = transaction.objectStore('fs_nodes');
+        const allNodes = await getAll<FSNodeMetadata>(store);
+        const node = allNodes.find((candidate) => candidate.id === nodeId);
+        if (!node) throw new Error(`Node not found: ${nodeId}`);
+        if (node.name === newName) return node;
+
+        const oldPath = node.path;
+        const parentPath = oldPath.slice(0, oldPath.lastIndexOf('/'));
+        const newPath = `${parentPath}/${getNodePathSegment(node, newName)}`;
+        const now = Date.now();
+        node.name = newName;
+        node.path = newPath;
+        node.updatedAt = now;
+        store.put(node);
+        if (node.type === 'directory') {
+          this.updateDescendantPathsSync(store, allNodes, nodeId, oldPath, newPath);
+        }
+        if (options?.trackSync) {
+          this.markSyncStatesPending(
+            transaction,
+            [nodeId],
+            now,
+            node.type === 'file' ? 'content' : 'metadata',
+          );
+        }
+        return node;
+      },
     );
-    const store = transaction.objectStore('fs_nodes');
-    store.put(node);
-
-    // Update descendant paths if directory
-    if (node.type === 'directory') {
-      this.updateDescendantPathsSync(store, allNodes, nodeId, oldPath, newPath);
-    }
-    if (options?.trackSync) {
-      this.markSyncStatesPending(transaction, [nodeId], now);
-    }
-
-    await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-    });
-
-    return node;
   }
 
   async move(
@@ -1211,124 +1210,109 @@ export class IndexedDBFileSystemAdapter
     options?: WorkspaceTrackedMutationOptions,
   ): Promise<FSNodeMetadata> {
     const db = await this.getDB(projectId);
-    const allNodes = await this.listTree(projectId);
-    const node = allNodes.find((n) => n.id === nodeId);
-    if (!node) {
-      throw new Error(`Node not found: ${nodeId}`);
-    }
-
-    // Validate target parent exists
-    let newParentPath = '';
-    if (newParentId !== null) {
-      const parentNode = allNodes.find((n) => n.id === newParentId);
-      if (!parentNode) {
-        throw new Error(`Target parent not found: ${newParentId}`);
-      }
-      if (parentNode.type !== 'directory') {
-        throw new Error(`Target parent is not a directory: ${newParentId}`);
-      }
-      newParentPath = parentNode.path;
-    }
-
-    // Prevent circular moves (moving a directory into its own descendant)
-    if (node.type === 'directory' && newParentId !== null) {
-      let cursor: string | null = newParentId;
-      while (cursor !== null) {
-        if (cursor === nodeId) {
-          throw new Error('Cannot move a directory into its own descendant');
-        }
-        const cursorNode = allNodes.find((n) => n.id === cursor);
-        cursor = cursorNode?.parentId ?? null;
-      }
-    }
-
-    // Calculate sortOrder when afterNodeId is explicitly provided
-    const siblingNodes: FSNodeMetadata[] = [];
-    const renormalizedSiblingIds: string[] = [];
-    if (afterNodeId !== undefined) {
-      for (const n of allNodes) {
-        if (n.parentId === newParentId && n.id !== nodeId) {
-          siblingNodes.push(n);
-        }
-      }
-      siblingNodes.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-
-      if (afterNodeId === null) {
-        // Place first
-        node.sortOrder = siblingNodes.length === 0 ? 0 : (siblingNodes[0]!.sortOrder ?? 0) - 1000;
-      } else {
-        const afterIdx = siblingNodes.findIndex((n) => n.id === afterNodeId);
-        if (afterIdx === -1) {
-          throw new Error(`afterNodeId not found among siblings: ${afterNodeId}`);
-        }
-        const afterNode = siblingNodes[afterIdx]!;
-        const nextNode = siblingNodes[afterIdx + 1] as FSNodeMetadata | undefined;
-
-        if (!nextNode) {
-          node.sortOrder = (afterNode.sortOrder ?? 0) + 1000;
-        } else {
-          const afterOrder = afterNode.sortOrder ?? 0;
-          const nextOrder = nextNode.sortOrder ?? 0;
-          const mid = (afterOrder + nextOrder) / 2;
-          if (mid === afterOrder || mid === nextOrder) {
-            // Gap exhausted — renormalize all siblings
-            for (let i = 0; i < siblingNodes.length; i++) {
-              siblingNodes[i]!.sortOrder = i * 1000;
-              renormalizedSiblingIds.push(siblingNodes[i]!.id);
-            }
-            const newAfterIdx = siblingNodes.findIndex((n) => n.id === afterNodeId);
-            const renormAfter = siblingNodes[newAfterIdx]!;
-            const renormNext = siblingNodes[newAfterIdx + 1] as FSNodeMetadata | undefined;
-            node.sortOrder = renormNext
-              ? ((renormAfter.sortOrder ?? 0) + (renormNext.sortOrder ?? 0)) / 2
-              : (renormAfter.sortOrder ?? 0) + 1000;
-          } else {
-            node.sortOrder = mid;
-          }
-        }
-      }
-    }
-
-    const oldPath = node.path;
-    const fileName =
-      node.type === 'file' && node.fileType
-        ? `${node.name}${EXTENSIONS[node.fileType] ?? EXTENSIONS.page}`
-        : node.name;
-    const newPath = `${newParentPath}/${fileName}`;
-    const now = Date.now();
-
-    node.parentId = newParentId;
-    node.path = newPath;
-    node.updatedAt = now;
-
-    const transaction = db.transaction(
+    // Read and update the tree under one lock. A snapshot read before this
+    // transaction could overwrite a concurrent rename or content-derived metadata.
+    return tx(
+      db,
       options?.trackSync ? ['fs_nodes', SYNC_STATE_STORE] : 'fs_nodes',
       'readwrite',
+      async (transaction) => {
+        const store = transaction.objectStore('fs_nodes');
+        const allNodes = await getAll<FSNodeMetadata>(store);
+        const node = allNodes.find((candidate) => candidate.id === nodeId);
+        if (!node) throw new Error(`Node not found: ${nodeId}`);
+
+        let newParentPath = '';
+        if (newParentId !== null) {
+          const parentNode = allNodes.find((candidate) => candidate.id === newParentId);
+          if (!parentNode) throw new Error(`Target parent not found: ${newParentId}`);
+          if (parentNode.type !== 'directory') {
+            throw new Error(`Target parent is not a directory: ${newParentId}`);
+          }
+          newParentPath = parentNode.path;
+        }
+        if (node.type === 'directory' && newParentId !== null) {
+          let cursor: string | null = newParentId;
+          const visited = new Set<string>();
+          while (cursor !== null) {
+            if (cursor === nodeId || visited.has(cursor)) {
+              throw new Error('Cannot move a directory into its own descendant');
+            }
+            visited.add(cursor);
+            cursor = allNodes.find((candidate) => candidate.id === cursor)?.parentId ?? null;
+          }
+        }
+
+        const previousSortOrder = node.sortOrder;
+        const changedSiblings: FSNodeMetadata[] = [];
+        if (afterNodeId !== undefined) {
+          const siblings = allNodes
+            .filter((candidate) => candidate.parentId === newParentId && candidate.id !== nodeId)
+            .sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0));
+          if (afterNodeId === null) {
+            node.sortOrder = siblings.length === 0 ? 0 : (siblings[0]!.sortOrder ?? 0) - 1000;
+          } else {
+            const afterIndex = siblings.findIndex((candidate) => candidate.id === afterNodeId);
+            if (afterIndex === -1) {
+              throw new Error(`afterNodeId not found among siblings: ${afterNodeId}`);
+            }
+            const after = siblings[afterIndex]!;
+            const next = siblings[afterIndex + 1];
+            if (!next) {
+              node.sortOrder = (after.sortOrder ?? 0) + 1000;
+            } else {
+              const afterOrder = after.sortOrder ?? 0;
+              const nextOrder = next.sortOrder ?? 0;
+              const midpoint = (afterOrder + nextOrder) / 2;
+              if (midpoint === afterOrder || midpoint === nextOrder) {
+                for (let index = 0; index < siblings.length; index++) {
+                  const sibling = siblings[index]!;
+                  const sortOrder = index * 1000;
+                  if ((sibling.sortOrder ?? 0) === sortOrder) continue;
+                  sibling.sortOrder = sortOrder;
+                  changedSiblings.push(sibling);
+                }
+                node.sortOrder = afterIndex * 1000 + 500;
+              } else {
+                node.sortOrder = midpoint;
+              }
+            }
+          }
+        }
+
+        const oldPath = node.path;
+        const newPath = `${newParentPath}/${getNodePathSegment(node, node.name)}`;
+        const changed =
+          node.parentId !== newParentId ||
+          oldPath !== newPath ||
+          (previousSortOrder ?? 0) !== (node.sortOrder ?? 0);
+        // Preserve an absent/default order on a no-op, too.
+        if (!changed) node.sortOrder = previousSortOrder;
+        const now = Date.now();
+        if (changed) {
+          node.parentId = newParentId;
+          node.path = newPath;
+          node.updatedAt = now;
+          store.put(node);
+        }
+        for (const sibling of changedSiblings) {
+          sibling.updatedAt = now;
+          store.put(sibling);
+        }
+        if (node.type === 'directory' && oldPath !== newPath) {
+          this.updateDescendantPathsSync(store, allNodes, nodeId, oldPath, newPath);
+        }
+        if (options?.trackSync) {
+          this.markSyncStatesPending(
+            transaction,
+            [...(changed ? [nodeId] : []), ...changedSiblings.map((sibling) => sibling.id)],
+            now,
+            'metadata',
+          );
+        }
+        return node;
+      },
     );
-    const store = transaction.objectStore('fs_nodes');
-    store.put(node);
-
-    // Write renormalized siblings if any
-    if (afterNodeId !== undefined) {
-      for (const sib of siblingNodes) {
-        store.put(sib);
-      }
-    }
-
-    // Update descendant paths if directory
-    if (node.type === 'directory') {
-      this.updateDescendantPathsSync(store, allNodes, nodeId, oldPath, newPath);
-    }
-    if (options?.trackSync) {
-      this.markSyncStatesPending(transaction, [nodeId, ...renormalizedSiblingIds], now);
-    }
-
-    await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-    });
-
-    return node;
   }
 
   async copy(
@@ -1432,6 +1416,7 @@ export class IndexedDBFileSystemAdapter
         createdAt: now,
         updatedAt: now,
       };
+      clearCopiedSyncMetadata(copiedNode);
       copiedNodes.push(copiedNode);
       copiedNodeBySourceId.set(source.id, copiedNode);
     }
@@ -1641,11 +1626,24 @@ export class IndexedDBFileSystemAdapter
         transaction.abort();
         return;
       }
+      const metadataPending =
+        currentState.pendingChange === 'metadata' &&
+        ['pending', 'syncing', 'error'].includes(currentState.status);
+      const metadataRead =
+        state.pendingChange === 'metadata' &&
+        ['pending', 'syncing', 'error'].includes(state.status);
       const revisionChanged =
-        currentState.localRevision !== state.localRevision ||
-        currentState.remoteNodeRevision !== state.remoteNodeRevision ||
+        currentState.remoteId !== state.remoteId ||
+        currentState.fileType !== state.fileType ||
+        (!metadataPending && currentState.localRevision !== state.localRevision) ||
+        (!metadataPending &&
+          !metadataRead &&
+          currentState.remoteNodeRevision !== state.remoteNodeRevision) ||
         currentState.remoteContentRevision !== state.remoteContentRevision;
-      if (revisionChanged || !['metadata-only', 'clean'].includes(currentState.status)) {
+      if (
+        revisionChanged ||
+        (!metadataPending && !['metadata-only', 'clean'].includes(currentState.status))
+      ) {
         writeBlocked = true;
         transaction.abort();
         return;
@@ -1667,10 +1665,14 @@ export class IndexedDBFileSystemAdapter
       searchStore.put({ fileId, text: searchableText(content), updatedAt: now });
       syncStore.put({
         ...currentState,
-        ...state,
+        // Hydration confirms a content base only. Directory edits can advance
+        // while the request is in flight and must retain their own sync state.
+        ...(!metadataPending ? state : {}),
         fileId,
-        status: 'clean',
+        status: metadataPending ? currentState.status : 'clean',
+        pendingChange: metadataPending ? 'metadata' : undefined,
         localRevision: currentState.localRevision,
+        remoteNodeRevision: currentState.remoteNodeRevision,
         updatedAt: now,
       } satisfies WorkspaceFileSyncState);
     };
@@ -1702,7 +1704,7 @@ export class IndexedDBFileSystemAdapter
     return {
       node: updatedNode,
       content,
-      localRevision: state.localRevision,
+      localRevision: currentState!.localRevision,
     };
   }
 
@@ -2035,7 +2037,13 @@ export class IndexedDBFileSystemAdapter
     request.onsuccess = () => {
       const current = request.result as WorkspaceFileSyncState | undefined;
       if (!current || current.localRevision !== expectedLocalRevision) return;
+      if (
+        (current.status === 'conflict' || current.status === 'recovery') &&
+        status !== current.status
+      )
+        return;
       const next = { ...current, status, updatedAt: Date.now() };
+      if (status === 'clean' || status === 'metadata-only') delete next.pendingChange;
       if (lastError) next.lastError = lastError;
       else delete next.lastError;
       store.put(next);
@@ -2093,6 +2101,54 @@ export class IndexedDBFileSystemAdapter
         putRecord(transaction.objectStore(OUTBOX_METADATA_STORE), outboxMetadata(record)),
       ]);
     });
+  }
+
+  async putOutboxRecordIfCurrent(
+    projectId: string,
+    record: WorkspaceOutboxRecord,
+  ): Promise<boolean> {
+    const db = await this.getDB(projectId);
+    return tx(
+      db,
+      [SYNC_STATE_STORE, OUTBOX_STORE, OUTBOX_METADATA_STORE],
+      'readwrite',
+      async (transaction) => {
+        const revisions = Object.entries(record.localRevisions);
+        const [states, queued] = await Promise.all([
+          Promise.all(
+            revisions.map(([fileId]) =>
+              getByKey<WorkspaceFileSyncState>(transaction.objectStore(SYNC_STATE_STORE), fileId),
+            ),
+          ),
+          getAll<WorkspaceOutboxMetadata>(transaction.objectStore(OUTBOX_METADATA_STORE)),
+        ]);
+        if (
+          record.projectId !== projectId ||
+          revisions.some(([, revision], index) => {
+            const state = states[index];
+            return (
+              !state ||
+              state.localRevision !== revision ||
+              !['local-only', 'pending', 'syncing', 'error'].includes(state.status)
+            );
+          }) ||
+          queued.some(
+            (existing) =>
+              existing.id === record.id ||
+              revisions.some(
+                ([fileId, revision]) => (existing.localRevisions[fileId] ?? -1) >= revision,
+              ),
+          )
+        ) {
+          return false;
+        }
+        await Promise.all([
+          putRecord(transaction.objectStore(OUTBOX_STORE), record),
+          putRecord(transaction.objectStore(OUTBOX_METADATA_STORE), outboxMetadata(record)),
+        ]);
+        return true;
+      },
+    );
   }
 
   async deleteOutboxRecord(projectId: string, operationId: string): Promise<void> {
@@ -2227,7 +2283,7 @@ export class IndexedDBFileSystemAdapter
         else
           transaction
             .objectStore(SYNC_STATE_STORE)
-            .put({ ...state, status: 'clean', updatedAt: Date.now() });
+            .put({ ...state, status: 'clean', pendingChange: undefined, updatedAt: Date.now() });
       }
       for (const revision of revisions) {
         const predecessor = command.operations?.find(
@@ -2253,6 +2309,10 @@ export class IndexedDBFileSystemAdapter
               state.localRevision === acknowledged.localRevisions[revision.fileId]
                 ? 'clean'
                 : state.status,
+            pendingChange:
+              state.localRevision === acknowledged.localRevisions[revision.fileId]
+                ? undefined
+                : state.pendingChange,
             ...(revision.nodeRevision ? { remoteNodeRevision: revision.nodeRevision } : {}),
             ...(revision.contentRevision
               ? { remoteContentRevision: revision.contentRevision }
@@ -2736,6 +2796,7 @@ export class IndexedDBFileSystemAdapter
     transaction: IDBTransaction,
     fileIds: string[],
     updatedAt: number,
+    change: NonNullable<WorkspaceFileSyncState['pendingChange']>,
   ): void {
     const store = transaction.objectStore(SYNC_STATE_STORE);
     for (const fileId of new Set(fileIds)) {
@@ -2745,7 +2806,15 @@ export class IndexedDBFileSystemAdapter
         if (!state) return;
         store.put({
           ...state,
-          status: 'pending',
+          status:
+            state.status === 'conflict' || state.status === 'recovery' ? state.status : 'pending',
+          pendingChange:
+            change === 'content' ||
+            (state.status !== 'clean' &&
+              state.status !== 'metadata-only' &&
+              state.pendingChange !== 'metadata')
+              ? 'content'
+              : 'metadata',
           localRevision: state.localRevision + 1,
           updatedAt,
         } satisfies WorkspaceFileSyncState);
@@ -2814,7 +2883,11 @@ export class IndexedDBFileSystemAdapter
           ...(existingState ?? {}),
           fileId,
           ...(existingNode.fileType ? { fileType: existingNode.fileType } : {}),
-          status: 'pending',
+          status:
+            existingState?.status === 'conflict' || existingState?.status === 'recovery'
+              ? existingState.status
+              : 'pending',
+          pendingChange: 'content',
           localRevision,
           updatedAt: now,
         } satisfies WorkspaceFileSyncState);
@@ -2951,6 +3024,7 @@ export class IndexedDBFileSystemAdapter
           id: newId,
           parentId: newParentId,
         };
+        clearCopiedSyncMetadata(newNode);
         nodeStore.put(newNode);
 
         // Copy file content if exists
