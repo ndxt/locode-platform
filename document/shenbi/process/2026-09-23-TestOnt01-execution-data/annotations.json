@@ -1,0 +1,546 @@
+{
+  "schemaVersion": 1,
+  "interruptions": [
+    {
+      "traceId": "trace_e2ec0e63-b063-4bcd-8924-d6c813082451",
+      "cause": "monitor_intentional",
+      "evidence": "人工记录2026-09-23 18:37：停止重复失败以加载DB资源ID修复。"
+    },
+    {
+      "traceId": "trace_53bbfd14-fc48-43dc-b3c7-ff95c38e3bd3",
+      "cause": "monitor_intentional",
+      "evidence": "人工记录18:56：停止以加载用户请求的会话授权能力；trace归属由事件与记录交叉核对。"
+    },
+    {
+      "traceId": "trace_b8749f9a-b812-4795-bddf-2533088ff97c",
+      "cause": "monitor_intentional",
+      "evidence": "人工记录2026-09-24 08:42:07：停止以实现轮次授权。"
+    },
+    {
+      "traceId": "trace_7bef39d4-120c-49d4-9440-b60d78e0802c",
+      "cause": "monitor_intentional",
+      "evidence": "人工记录10:40:54：停止以加载用户澄清的文件引用压缩策略。"
+    },
+    {
+      "traceId": "trace_1eaaa765-c7b8-46bf-8081-c782e9e9b391",
+      "cause": "user_manual_confirmed",
+      "at": "2026-09-24T03:04:08.771Z",
+      "evidence": "用户明确说明‘我手动中断了一次’，state.latestAbort已确认。"
+    },
+    {
+      "traceId": "trace_293006e2-ad25-4427-8391-8566ac1b2548",
+      "cause": "monitor_intentional",
+      "at": "2026-09-24T05:34:41.294Z",
+      "evidence": "监控者点击停止当前运行以修复通用批次账本，Trace CLIENT_ABORTED与165消息检查点；不归因为网络。"
+    },
+    {
+      "traceId": "trace_079bf04c-e58e-466e-9cc3-e7edf3f735eb",
+      "cause": "monitor_intentional",
+      "at": "2026-09-24T06:12:14.090Z",
+      "evidence": "批次保存及回读后监控者停止加载通用同步冲突去重修复，checkpoint130消息；后按用户请求保持停点合并master，未续跑。"
+    }
+  ],
+  "findings": [
+    {
+      "id": "OBS-001",
+      "category": "engine_and_skill",
+      "symptom": "压缩后丢失未持久化的33个预分配API ID并重新分配",
+      "traceId": "trace_7bef39d4-120c-49d4-9440-b60d78e0802c",
+      "at": "2026-09-24T01:12:45Z",
+      "evidenceLevel": "model_report_and_followup_tools",
+      "causeConfidence": "未持久化已观察；原ID不可恢复未证实",
+      "optimization": "分配完整命名映射后立即保存与回读；恢复先查既有映射",
+      "status": "skill_patch_pending_safe_checkpoint",
+      "regressionCriterion": "跨压缩/重启保留已分配未使用ID，不重复生成",
+      "candidateOptimizationTargets": [
+        "agent_runtime",
+        "skill_common",
+        "tools_persistence"
+      ],
+      "evaluationObjectives": [
+        "execution_efficiency",
+        "generated_artifact_quality"
+      ]
+    },
+    {
+      "id": "OBS-002",
+      "category": "delivery_verification",
+      "symptom": "抽查1个接口后宣布整批闭环；旧版回读被当成修改后版本",
+      "traceId": "trace_7bef39d4-120c-49d4-9440-b60d78e0802c",
+      "evidenceLevel": "tool_sequence_and_visible_claim",
+      "optimization": "工件ID+最新版本绑定逐项保存/回读证据",
+      "status": "inbound7_recovered_other_targets_pending",
+      "regressionCriterion": "任何未回读或回读旧版本项不能标记整批完成",
+      "candidateOptimizationTargets": [
+        "agent_runtime",
+        "skill_api",
+        "validation_feedback",
+        "tools_persistence"
+      ],
+      "evaluationObjectives": [
+        "execution_efficiency",
+        "generated_artifact_quality"
+      ]
+    },
+    {
+      "id": "OBS-003",
+      "category": "engine_ui",
+      "symptom": "手动停止显示CLIENT_ABORTED与运行错误",
+      "traceId": "trace_1eaaa765-c7b8-46bf-8081-c782e9e9b391",
+      "evidenceLevel": "user_confirmed_and_trace",
+      "optimization": "区分用户/监控取消、传输异常及真实失败",
+      "status": "pending",
+      "regressionCriterion": "已知用户停止显示已停止且不计网络故障；真正传输失败保留错误",
+      "candidateOptimizationTargets": [
+        "agent_runtime",
+        "tools_persistence"
+      ],
+      "evaluationObjectives": [
+        "execution_efficiency",
+        "generated_artifact_quality"
+      ]
+    },
+    {
+      "id": "OBS-004",
+      "category": "context_and_skill",
+      "symptom": "需求路径省略管理导致ENOENT",
+      "traceId": "trace_7bef39d4-120c-49d4-9440-b60d78e0802c",
+      "at": "2026-09-24T02:25:34.041Z",
+      "evidenceLevel": "tool_path_and_user_original_input",
+      "causeConfidence": "模型路径错误已确认；压缩因果未证明",
+      "optimization": "允许淘汰无关引用，保留时原样保留完整路径，ENOENT查真实目录",
+      "status": "implemented_unit_verified_live_integrity_pending",
+      "regressionCriterion": "保留路径不缩写/截断，失去引用时从实际来源重新发现",
+      "candidateOptimizationTargets": [
+        "agent_runtime",
+        "skill_common",
+        "ontology_context"
+      ],
+      "evaluationObjectives": [
+        "execution_efficiency",
+        "generated_artifact_quality"
+      ]
+    },
+    {
+      "id": "OBS-005",
+      "category": "planning_quality",
+      "symptom": "15张表按14个表格行计数；计划声称完成但两条主从关系遗漏",
+      "traceId": "trace_1eaaa765-c7b8-46bf-8081-c782e9e9b391",
+      "evidenceLevel": "plan_count_and_agent_backend_reads",
+      "optimization": "按稳定成果身份核对范围与依赖，计划状态依赖真实回读",
+      "status": "count_corrected_relations_saved_full_semantics_pending",
+      "regressionCriterion": "表与关系独立计数，缺依赖关系不得标记相关阶段验收通过",
+      "candidateOptimizationTargets": [
+        "agent_runtime",
+        "skill_database",
+        "ontology_context",
+        "validation_feedback"
+      ],
+      "evaluationObjectives": [
+        "execution_efficiency",
+        "generated_artifact_quality"
+      ]
+    },
+    {
+      "id": "OBS-006",
+      "category": "measurement",
+      "symptom": "未标定完成率分母/权重，用1会话约1人日估算工期",
+      "traceId": "trace_69e303d0-a064-457c-a142-a354987a7b6f",
+      "evidenceLevel": "visible_model_answer",
+      "optimization": "区分工件生成/持久化/回读/语义验收，拆开模型运行和人工工时",
+      "status": "unvalidated_estimate_excluded_from_baseline",
+      "regressionCriterion": "每个比率具备范围分母、证据等级、时间口径与未采集项",
+      "candidateOptimizationTargets": [
+        "agent_runtime",
+        "validation_feedback"
+      ],
+      "evaluationObjectives": [
+        "execution_efficiency",
+        "generated_artifact_quality"
+      ],
+      "latestEvidence": {
+        "at": "2026-09-24T03:41:07Z",
+        "claim": "累计30/39",
+        "components": [
+          17,
+          7,
+          2,
+          6,
+          2
+        ],
+        "actualSum": 34,
+        "interpretation": "生成提交数量，不是语义验收完成率"
+      }
+    },
+    {
+      "id": "OBS-007",
+      "category": "engine_output_budget_and_skill",
+      "symptom": "调拨完成API生成时首次输出及3次续写均达到8192输出Token，未完成工具调用并终止",
+      "traceId": "trace_69e303d0-a064-457c-a142-a354987a7b6f",
+      "at": "2026-09-24T03:14:25.27Z",
+      "evidenceLevel": "four_model_turn_events_and_browser_terminal",
+      "maxTokenResponses": 4,
+      "outputTokensPerResponse": 8192,
+      "checkpointMessages": 81,
+      "optimization": "区分推理/正文/工具参数是否截断，分段构建大工件，保存前校验可解析性，避免无进展重复续写",
+      "causeConfidence": "输出上限确定；截断发生于何种内容以及自动续写为何未收敛待核对",
+      "status": "segmented_generation_committed_and_readback_semantics_pending",
+      "recoverySentAt": "2026-09-24T03:19:19Z",
+      "recoveryTraceId": "trace_293006e2-ad25-4427-8391-8566ac1b2548",
+      "regressionCriterion": "大型工件分段完成且不丢节点/约束，已写成功内容不重复，预算终止准确报告未完成与恢复点",
+      "candidateOptimizationTargets": [
+        "agent_runtime",
+        "skill_api",
+        "tools_persistence",
+        "platform_contracts"
+      ],
+      "evaluationObjectives": [
+        "execution_efficiency",
+        "generated_artifact_quality"
+      ],
+      "observedRecoveryAt": "2026-09-24T03:31:12.344Z",
+      "artifactId": "e9adca56bcf4",
+      "recoveryLimit": "监控者提示后骨架+分段编辑避免本次输出上限并完成提交/回读；完整业务语义未独立验收，不能当无干预恢复或对照实验效果。"
+    },
+    {
+      "id": "OBS-008",
+      "category": "generation_contract_and_edit_rework",
+      "symptom": "循环节点使用Gateway.LoopStart/LoopEnd、loopMode，列表参数声明遗漏；校验后返工且3次Edit失败",
+      "traceId": "trace_293006e2-ad25-4427-8391-8566ac1b2548",
+      "at": "2026-09-24T03:28:28.756Z",
+      "evidenceLevel": "visible_tool_input_error_and_followup_trace",
+      "candidateOptimizationTargets": [
+        "skill_api",
+        "platform_contracts",
+        "validation_feedback",
+        "tools_persistence"
+      ],
+      "evaluationObjectives": [
+        "execution_efficiency",
+        "generated_artifact_quality"
+      ],
+      "observedErrors": [
+        "11:29:11精确替换找不到旧字符串",
+        "11:29:39仅部分读取被阻止",
+        "查询API_UNDECLARED_INPUT5项，之后sort/order2项模型报告"
+      ],
+      "optimization": "生成前准确定位运行时kind/config及参数契约，复用已验证范例；Edit基于最新完整读取，评估结构化编辑能力",
+      "causeConfidence": "错误参数/匹配及部分读取拒绝已观察；技能路由或契约表达导致错误的因果未证实",
+      "status": "self_recovered_validation_then_commit_readback",
+      "regressionCriterion": "循环kind/config与契约一致；请求参数声明覆盖实际读取；修改不依赖猜测格式，错误可定位后自主恢复",
+      "additionalObservations": [
+        {
+          "at": "2026-09-24T06:11:29.459Z",
+          "traceId": "trace_079bf04c-e58e-466e-9cc3-e7edf3f735eb",
+          "evidence": "13:55:55计划Edit因未读被拒绝；全量Read后成功。14:01:48/49两次Edit失败，展开第一条确认String to replace not found；14:02:01全量Read后两次Edit成功，14:02:49提交、14:03:14/22两ID后台回读。",
+          "eventIds": [
+            "b418121994a7792f9db5c84ae0628d640411d44892c9039de0e174a699082696",
+            "d4cdc801460cfabeeff2a9914e1f521f4770fa226fa76ec366955a4c07183482",
+            "e4263cbdf4741c647cf1cc0c8e5454e50d319eb1766cc48f866c2a308406ff4a"
+          ],
+          "semanticRisk": "模型为满足单端口入线限制改为每行写调整台账；是否保持零差异处理语义需对照需求，当前未确认。",
+          "intervention": false
+        }
+      ]
+    },
+    {
+      "id": "OBS-009",
+      "category": "batch_ledger_scope_and_verification",
+      "symptom": "旧批次未结算阻止盘点新批次登记；模型两次verify后仍报Finish the existing batch before replacing its scope.",
+      "traceId": "trace_293006e2-ad25-4427-8391-8566ac1b2548",
+      "at": "2026-09-24T03:42:50.489Z",
+      "evidenceLevel": "visible_TodoWrite_input_error_and_trace",
+      "candidateOptimizationTargets": [
+        "agent_runtime",
+        "skill_common",
+        "tools_persistence",
+        "validation_feedback"
+      ],
+      "evaluationObjectives": [
+        "execution_efficiency",
+        "generated_artifact_quality"
+      ],
+      "causeConfidence": "源码确认仅允许一个未完成批次，且旧计划Markdown和table目标缺少保存验证适配器；不是网络错误。",
+      "status": "live_next_phase_registration_verified_remaining_evidence_pending",
+      "optimization": "核对旧目标类型及证据绑定，支持有审计的疑点/阻塞移交和批次推进，不能靠勾选绕过成果验收",
+      "regressionCriterion": "旧范围真实完成或显式阻塞后可推进独立新批次；不把未回读旧版本或仅ID字符串匹配算语义完成",
+      "sourceDiagnosis": {
+        "observedAt": "2026-09-24T03:53:25.785Z",
+        "versionEvidence": "current_disk_source_only",
+        "paths": [
+          {
+            "path": "locode-www/vendor/claude-lib/packages/core/src/tools/todo/createTodoWriteTool.ts",
+            "line": 111,
+            "observation": "New batch rejected while prior items are not completed/blocked; registration accepts any nonempty target string."
+          },
+          {
+            "path": "locode-www/vendor/claude-lib/packages/core/src/runtime/batchProgress.ts",
+            "line": 136,
+            "observation": "No matching verifier produces unknown readback and in_progress, never completion."
+          },
+          {
+            "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts",
+            "line": 86,
+            "observation": "Only taskVerification registration found: supports api/page/mobile/flow JSON suffixes; does not support .md or table:*."
+          }
+        ],
+        "runtimeCorrelation": "Consistent with observed old P1 plan/table scope and repeated replacement rejection; exact running bundle version and full persisted ledger not independently read this round.",
+        "proposedFix": "Add proper document/table evidence adapters or reject unsupported scope at registration with actionable supported target types; preserve unfinished identities and recorded evidence. Do not auto-complete unsupported targets.",
+        "applied": true,
+        "deferredReason": null,
+        "fix": "追加阶段范围而不丢弃旧目标/证据；无验证器显式blocked/unknown且能力到位可重试；Markdown完整文本独立后台回读；用户阻塞保留。"
+      },
+      "regression": {
+        "before": "3 new tests failed while 13 existing passed",
+        "after": "18 batch runtime and 13 Locode runtime/browser tests passed",
+        "builds": "core and locode-mcp TypeScript builds, browser boundary checks and shell typecheck passed",
+        "skills": "10-skill package check passed; quick_validate helper unavailable because Python lacks yaml",
+        "fullSuite": {
+          "passed": 645,
+          "failed": 26,
+          "failedFiles": [
+            "test/web-ui.test.ts",
+            "test/agent-trace-web.test.ts"
+          ],
+          "cause": "not yet classified"
+        }
+      },
+      "runtimeEffectiveness": {
+        "reloadRequestedAt": null,
+        "resumeAt": "2026-09-24T05:48:58Z",
+        "traceId": "trace_079bf04c-e58e-466e-9cc3-e7edf3f735eb",
+        "state": "resumed_original_session",
+        "liveScopeTransitionVerified": true,
+        "reloadWindow": "After intentional stop 05:34:41Z, before confirmed resume 05:48:58Z; exact reload timestamp not measured",
+        "liveScopeTransitionEvidence": "13:51:33新TodoWrite批次调用成功，13:54展开实际工具结果确认当前batchProgress.id变为新阶段；完整旧分母/证据仍待核验。随后validate/diff/stage继续，模型报告commit585且独立file_read已开始。",
+        "liveScopeTransitionAt": "2026-09-24T05:51:33Z",
+        "additionalScopeTransitions": [
+          {
+            "at": "2026-09-24T06:05:24.986Z",
+            "batch": "oil-redesign-p2e-batch3"
+          },
+          {
+            "at": "2026-09-24T06:08:38.548Z",
+            "batch": "oil-redesign-p2f-log"
+          }
+        ]
+      }
+    },
+    {
+      "id": "OBS-010",
+      "category": "regression_suite_gap",
+      "symptom": "全量671测试中645通过，26失败：web-ui14项、agent-trace-web12项。",
+      "at": "2026-09-24T05:49:52.937Z",
+      "evidenceLevel": "local_test_execution",
+      "candidateOptimizationTargets": [
+        "validation_feedback",
+        "agent_runtime"
+      ],
+      "causeConfidence": "失败结果已确认；与当前改动因果尚未隔离，不认定为线上26个故障。",
+      "status": "unclassified_test_failures",
+      "optimization": "定位UI测试契约及Trace测试持久化差异，区分测试基线、运行环境和真实回归；单独验证。",
+      "regressionCriterion": "两组失败可复现、确认归因，修复后保持UI状态与Trace记录语义并通过回归。"
+    },
+    {
+      "id": "OBS-011",
+      "category": "sync_conflict_identity_and_duplicate_records",
+      "at": "2026-09-24T05:56:06.799Z",
+      "traceId": "trace_079bf04c-e58e-466e-9cc3-e7edf3f735eb",
+      "symptom": "用户截图：待同步118、同步中0、失败0、冲突598；版本变化与同路径本地未同步冲突重复显示。",
+      "candidateOptimizationTargets": [
+        "tools_persistence",
+        "platform_contracts",
+        "validation_feedback",
+        "agent_runtime"
+      ],
+      "evaluationObjectives": [
+        "execution_efficiency",
+        "generated_artifact_quality"
+      ],
+      "evidenceLevel": "user_screenshot_and_source_and_isolated_regression",
+      "confirmedCause": "metadata-path及metadata-version冲突ID包含全局workspace revision；相同文件对未变时每次新revision新增记录，IndexedDB按ID保存，UI直接计数。Outbox首个conflict会阻塞后续队列。",
+      "causeConfidence": "计数放大：隔离测试已复现；598中真实唯一冲突数、首个版本冲突的准确触发操作未知。",
+      "initialConflictHypothesis": "本地Write/Edit自动同步与MCP artifact_commit直写后台是两条已确认存在的写入路径，回拉不等于本地outbox已确认；同路径不同身份或旧版本可能自冲突。具体历史文件对尚未读取，不认定存在其他开发者。",
+      "sourcePaths": [
+        "locode-www/apps/locode-shell/src/locode/synced-vfs.ts",
+        "locode-www/apps/locode-shell/src/locode/workspace-sync-outbox.ts",
+        "locode-www/packages/editor-core/src/adapters/indexeddb-fs.ts",
+        "locode-www/vendor/claude-lib/packages/locode-bridge/src/locodeWorkspaceAdapter.ts",
+        "locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts"
+      ],
+      "reproduction": {
+        "path": "locode-www/.agent-runtime/sync-conflict-repro.test.ts",
+        "command": "pnpm exec vitest run --config D:/projects/centit/locode-platform/locode-www/apps/locode-shell/vitest.config.ts --root D:/projects/centit/locode-platform/locode-www .agent-runtime/sync-conflict-repro.test.ts",
+        "cwd": "locode-www/apps/locode-shell",
+        "result": "1 stable local/remote pair, unchanged node/content revisions; 5 workspace revisions produced 5 conflict records; expected1 test failed.",
+        "usesRealBackend": false
+      },
+      "status": "dedup_and_receipt_integration_verified_historical_resolution_pending",
+      "optimization": "按冲突类型及真实本地/远端身份稳定去重并兼容已有记录；保留不同内容版本证据；核对自身提交回执与本地outbox的归并、目录/文档稳定ID，界面显示文件路径与可比较版本，勿用清空提示冒充同步成功。",
+      "regressionCriterion": "同一未解决冲突跨无关workspace revisions只计一项；真实不同内容或身份冲突不误合并；旧历史提示可准确归并；未经用户选择不丢弃正文、不自动覆盖任一版本；确认同次提交后旧队列不会反向覆盖新成果。",
+      "actions": "合并上游原子恢复、批量处理、孤立状态恢复；保留稳定去重。新增回执兼容修复；当前样本未代选任何本地/远端版本，未续跑。",
+      "validation": {
+        "testsPassed": 51,
+        "shellTypeCheck": true,
+        "initialRegression": "新增4项中2项按预期失败，后覆盖snapshot/delta路径及版本冲突共6项通过"
+      },
+      "liveObservation": {
+        "observedAtWindow": "2026-09-24T06:43:00Z/2026-09-24T06:46:59Z",
+        "conflictGroups": 46,
+        "pending": 130,
+        "syncing": 0,
+        "failed": 0,
+        "recoveryRequired": 2,
+        "rawHistoryPreserved": true,
+        "resolutionsPerformed": 0,
+        "planComparison": {
+          "fileId": "63355fb4eb1e44ea8a18b109d95d6264",
+          "path": "/workspace/油料仓库系统重设计计划.md",
+          "source": "visible local/remote comparison, outer whitespace trimmed by extraction",
+          "localCharacters": 18648,
+          "remoteCharacters": 18648,
+          "displayedTextEqual": true,
+          "provesHistoricalQueuedPayloadEqual": false
+        },
+        "uniqueAffectedFiles": null
+      },
+      "loadedAtWindow": "after intentional stop 06:12:14Z and before live observation about 06:26Z; exact reload time not captured",
+      "integration": {
+        "localCommit": "b255fc91f",
+        "upstream": "e08c5e767",
+        "mergeCommit": "e9aa6037d54506fd2a3bc060665ae081c341eafa",
+        "pushed": true,
+        "backendCoreInstall": "passed with Java 17; tests skipped",
+        "backendApiPackage": "passed with Java 17; tests skipped",
+        "frontendFrozenInstall": "passed",
+        "backendRestartAt": "2026-09-24T06:42:33+00:00",
+        "liveVerification": "Authenticated project and remote draft comparison loaded through localhost frontend after restart",
+        "mergedValidation": {
+          "syncUniqueTestsPassed": 114,
+          "timeoutRerun": "one 5-second hydration timeout during concurrent builds; entire affected file passed 28/28 when rerun serially",
+          "mcpTestsPassed": 252,
+          "mcpTestsSkipped": 1,
+          "shellTypeCheck": true,
+          "mcpBuild": true,
+          "browserBoundary": true
+        }
+      },
+      "receiptFix": {
+        "symptom": "Upstream acknowledgment deletes metadata-version:<workspaceRevision>:<fileId>; stable observation IDs introduced locally survive a confirmed commit. Legacy deletion also ran before stale-receipt check.",
+        "classification": "merge integration defect, isolated regression proven; not proven origin of existing sample outbox conflict",
+        "regressionBefore": "3 new tests failed, 16 existing passed",
+        "regressionAfter": {
+          "acknowledgment": 19,
+          "recoveryCleanup": 3,
+          "shellOrderingAndRacesAndConflictKeys": 21,
+          "shellTypeCheck": true
+        },
+        "behavior": "Within acknowledgment transaction, remove only same-node exact confirmed-version snapshot/changes metadata observations, support exact legacy key, preserve other identities/versions, path conflicts, real writes and body evidence; stale receipts preserve conflicts.",
+        "liveBusinessAcknowledgmentAfterFix": null
+      }
+    },
+    {
+      "id": "OBS-012",
+      "category": "verification_predicate_correction",
+      "at": "2026-09-24T06:11:29.459Z",
+      "traceId": "trace_079bf04c-e58e-466e-9cc3-e7edf3f735eb",
+      "symptom": "首次API验收对JSON对象根使用contains；后续提交正确字段指针希望纠正，工具仅追加checks，旧错误检查仍保留。Markdown旧JSON指针同类。",
+      "evidenceLevel": "visible_TodoWrite_inputs_and_current_source",
+      "candidateOptimizationTargets": [
+        "agent_runtime",
+        "validation_feedback",
+        "skill_common"
+      ],
+      "evaluationObjectives": [
+        "execution_efficiency",
+        "generated_artifact_quality"
+      ],
+      "sourcePaths": [
+        "locode-www/vendor/claude-lib/packages/core/src/tools/todo/createTodoWriteTool.ts"
+      ],
+      "causeConfidence": "UI输入已确认根contains与后续纠正；源码141-144行仅去重追加。完整当前持久账本与失败断言未展开，具体最终结算阻塞程度仍待核验。",
+      "status": "diagnosed_pending_safe_checkpoint_regression",
+      "optimization": "支持可审计地修正无效检查，保留旧检查与修订理由/证据，区分工具表达错误和真实需求约束；不能靠清空检查或放宽要求冒充通过。",
+      "regressionCriterion": "错误谓词可被有证据的新版本替代，旧审计历史保留；未被替代的真实需求检查必须继续执行；对象与文本检查得到准确可操作反馈。",
+      "reproduction": null
+    }
+  ],
+  "ontologyEvidence": {
+    "sourceContentHash": null,
+    "verifiedElementToArtifactMappings": null,
+    "reason": "尚未独立取得本体完整输入版本及逐项字段/节点映射；引用人工证据记录，不以对象数或模型自述代替。"
+  },
+  "optimizationScopeRef": "D:/projects/centit/locode-platform/document/shenbi/process/agent-observation/optimization-scope.json",
+  "verifiedGoodPractices": [
+    {
+      "id": "GOOD-001",
+      "name": "大接口先建可解析骨架再分段补节点和连线",
+      "candidateOptimizationTargets": [
+        "agent_runtime",
+        "skill_api",
+        "tools_persistence"
+      ],
+      "evidenceLevel": "observed_write_edit_validate_commit_independent_read",
+      "traceId": "trace_293006e2-ad25-4427-8391-8566ac1b2548",
+      "artifactId": "e9adca56bcf4",
+      "evidenceEventIds": [
+        "fe0ec1637631f8e94df21d23b03dd0de8e5ee9e39caab7217f8811f225459927",
+        "09f9abd7b1d456720fcf969fe1b3b2d07d7b166430d0c5bb00ca78537f9ddca3",
+        "8dd6f455e7b84c0df306919bdd6a27d1e319505685f5c26a944d982353e9bc52",
+        "05be2c37a3e9514e9a0cbff96dfda7d9d16e363cbfbf9e73fb0742b669974b2f"
+      ],
+      "inputCondition": "同一未完成调拨完成API，先前初次+3续写均8192输出Token而失败",
+      "intervention": "monitor_prompt_at_2026-09-24T03:19:19Z",
+      "observedOutcome": "骨架Write→分段Edit→校验→commit→独立read完成；窗口内无max_tokens",
+      "window": {
+        "start": "2026-09-24T03:24:00Z",
+        "end": "2026-09-24T03:31:12.344Z",
+        "modelResponses": 24,
+        "outputTokensSum": 16137,
+        "maxResponseOutputTokens": 4055,
+        "maxTokenStops": 0
+      },
+      "qualityAccepted": null,
+      "limitations": "期间仍有契约修正及3次Edit错误；过程恢复有效，不能据此宣称整体质量或相同口径总成本优于原策略。",
+      "regressionCriterion": "大JSON可逐步落盘、节点与连线及业务约束完整；中断回读恢复不重放成功项；完整语义校验仍须通过。"
+    }
+  ],
+  "goodPracticeCollectionNote": "已收录GOOD-001过程恢复有效案例；其业务语义与因果质量提升未独立验证，后续继续补证。",
+  "lastObservation": {
+    "at": "2026-09-24T06:54:01.267Z",
+    "state": "stopped_pending_historical_sync_reconciliation",
+    "caseId": "OBS-011",
+    "agentResumeHold": true
+  },
+  "primaryObjective": {
+    "confirmedAt": "2026-09-24T05:40:20.514Z",
+    "scope": [
+      "agent_runtime",
+      "generation_skills",
+      "platform_capabilities"
+    ],
+    "statement": "最高目标是通过开发样本的执行证据修复、增强 ShenBi Agent 及配套 Skills 和平台通用能力；业务系统用于观察与验证，非首要交付目标。",
+    "metrics": [
+      "execution_efficiency",
+      "generated_artifact_quality"
+    ],
+    "evidenceRequirements": [
+      "before_after",
+      "loaded_version",
+      "interventions",
+      "regression"
+    ]
+  },
+  "monitorConfigurationIncidents": [
+    {
+      "id": "MON-001",
+      "at": "2026-09-24T06:11:29.459Z",
+      "symptom": "14:05心跳及automation.toml回退旧VPN双分支提示，state仍为VPN禁用且最高目标/采集保留。",
+      "cause": null,
+      "classification": "monitor_configuration_not_ShenBi_failure",
+      "action": "通过automation_update恢复现有Agent-only六分钟自动化和最新目标/采集规则，读回automation.toml全部约束true，留monitor-instructions.md备份。用户随后再次确认VPN禁用。",
+      "vpnCommandsExecuted": 0,
+      "agentInterrupted": false
+    }
+  ]
+}

@@ -26,6 +26,7 @@ import type {
 import type { RuntimeServiceFactories } from './services.js';
 import type { ToolRegistry } from '../tools/types.js';
 import { SubagentCoordinator } from './SubagentCoordinator.js';
+import { restoreBatch } from './batchProgress.js';
 
 export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
   readonly engineId = 'claude' as const;
@@ -124,9 +125,20 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       model: options.model ?? this.defaultModel,
       maxTurns: options.maxTurns ?? this.defaultMaxTurns,
       adapters: this.adapters,
-      appState: new RuntimeAppStateStore({ permissionMode, todos: [] }),
+      appState: new RuntimeAppStateStore({
+        permissionMode,
+        todos: [],
+        batchProgress: options.resume
+          ? await restoreBatch(this.adapters.storage, sessionId)
+          : undefined,
+      }),
       eventBus: new RuntimeEventBus(),
-      permissionChannel: new PermissionChannel(this.adapters.permissions, sessionId),
+      permissionChannel: new PermissionChannel(
+        this.adapters.permissions,
+        sessionId,
+        this.adapters.storage,
+        options.resume === true,
+      ),
       fileState: new FileStateCache(),
       abortController: new AbortController(),
       thinking: this.thinking,

@@ -1,4 +1,4 @@
-import type { ModelProviderProfile } from './types.js'
+import type { ModelProviderProfile } from './types.js';
 
 export const deepSeekProfile: ModelProviderProfile = {
   id: 'deepseek',
@@ -25,10 +25,10 @@ export const deepSeekProfile: ModelProviderProfile = {
       },
       {
         mode: 'deepseek_thinking',
-        modelPatterns: [/^deepseek-v4-(pro|flash)$/i],
+        modelPatterns: [/^deepseek-(v4-(pro|flash)|flash)$/i],
         baseURLPatterns: [/deepseek/i, /opencode/i],
         effortLevels: ['high', 'max'],
       },
     ],
   },
-}
+};

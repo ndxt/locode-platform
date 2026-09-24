@@ -418,6 +418,89 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
 }
 
 describe('database resource host helpers', () => {
+  it.each(['remoteId', 'runtimeId'] as const)(
+    'creates a draft using a database document %s when its workspace node id differs',
+    async (identityField) => {
+      const filesystem = createMemoryFilesystem();
+      const resource = { serviceId: `svc-alias-${identityField}`, serviceName: 'Shared DB' };
+      const content = {
+        ...createLocodeDatabaseModuleTableDesignContent(resource, createSchemaBundle(resource)),
+      };
+      filesystem.files.set('local-db-node', { name: 'Shared DB', content });
+      const queryOptions = filesystem.queryFileOptions!;
+      filesystem.queryFileOptions = vi.fn((type) =>
+        queryOptions(type).map((option) => ({
+          ...option,
+          ...(option.rawValue === 'local-db-node' ? { [identityField]: 'remote-db-doc' } : {}),
+        })),
+      );
+      const createDraftTable = vi.fn(
+        async (
+          input: Parameters<NonNullable<LocodeDatabaseResourceApi['createDraftTable']>>[0],
+        ) => ({
+          id: `draft-alias-${identityField}`,
+          position: { x: 0, y: 0 },
+          tableName: input.tableName,
+          tableLabelName: input.tableLabelName,
+          columns: input.columns,
+          publishStatus: 'N' as const,
+        }),
+      );
+      const api = createApi({
+        listResources: vi.fn(async () => [resource]),
+        createDraftTable,
+        writeResourceTableDesign: vi.fn(async () => undefined),
+      });
+      const result = await createLocodeDatabaseDraftTable(
+        {
+          applicationId: `app-alias-${identityField}`,
+          filesystem,
+          persistence: createMemoryPersistence(),
+        },
+        api,
+        {
+          fileId: 'remote-db-doc',
+          tableName: 'orders',
+          tableLabelName: 'Orders',
+          columns: [{ name: 'id', type: 'string', isPrimaryKey: true, notNull: true }],
+        },
+      );
+      expect(createDraftTable).toHaveBeenCalledOnce();
+      expect(createDraftTable).toHaveBeenCalledWith(
+        expect.objectContaining({ databaseId: resource.serviceId, tableName: 'orders' }),
+      );
+      expect(
+        result?.draft.tables.some((table) => table.id === `draft-alias-${identityField}`),
+      ).toBe(true);
+      expect(filesystem.readFile).toHaveBeenCalledWith('local-db-node');
+      expect(filesystem.readFile).not.toHaveBeenCalledWith('remote-db-doc');
+      expect(filesystem.files.get('local-db-node')?.content).toEqual(content);
+    },
+  );
+
+  it('rejects ambiguous remote database identities before creating a draft', async () => {
+    const filesystem = createMemoryFilesystem();
+    filesystem.queryFileOptions = vi.fn(() => [
+      { label: 'One', rawValue: 'local-one', remoteId: 'shared-remote' },
+      { label: 'Two', rawValue: 'local-two', remoteId: 'shared-remote' },
+    ]);
+    const createDraftTable = vi.fn();
+    const api = createApi({ createDraftTable });
+    await expect(
+      createLocodeDatabaseDraftTable(
+        { applicationId: 'app-ambiguous', filesystem, persistence: createMemoryPersistence() },
+        api,
+        {
+          fileId: 'shared-remote',
+          tableName: 'orders',
+          tableLabelName: 'Orders',
+          columns: [{ name: 'id', type: 'string' }],
+        },
+      ),
+    ).rejects.toThrow('多个工作区文件');
+    expect(createDraftTable).not.toHaveBeenCalled();
+  });
+
   it('retains readable hidden DB contexts across picker refresh and draft creation', async () => {
     const filesystem = createMemoryFilesystem();
     const persistence = createMemoryPersistence();

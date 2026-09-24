@@ -26,6 +26,10 @@ Keep cross-file coordination in `locode`, page JSON in `locode-page`, and Gatewa
 8. Before creating a real table or applying real DDL, call `db_preview_publish_table_sql`, show/consider the SQL, then call `db_publish_table` only after confirmation.
 9. For an existing `physical_only` table that needs metadata nodes, call `db_sync_metadata`; do not create a local metadata file.
 10. After any create/save/sync/publish tool call, re-read `database-er-ai-context` and the target `database-er-ai-table-context` before continuing.
+    For draft saves, compare complete saved `draftColumns` against intended fields, types,
+    keys, required/default/reference settings. In multi-stage work, record the remote table
+    identity and readback evidence in the root plan and synchronize it following
+    `skill://locode/references/durable-task-workflow.md`; a local `.db.json` is not a live DB receipt.
 11. For generation rules, validation/desensitization, required/lazy flags, labels/comments, or
     reference behavior on an existing metadata-backed column, read
     `references/metadata-column-behavior.md`. Inspect dictionaries with
@@ -109,7 +113,6 @@ Live Locode changes are validated by tool results plus refreshed hidden DB AI co
 ```bash
 node <skill-dir>/scripts/validate-db-json.mjs <output-root>
 ```
-
 
 ## Optional ontology context
 

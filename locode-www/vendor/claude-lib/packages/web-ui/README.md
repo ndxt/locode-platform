@@ -15,3 +15,15 @@ to true and do not alter measurement, compaction, `/context`, or host error mess
 
 Compaction cards use `metadata.outcome`, falling back to legacy `metadata.compacted`.
 Records without an explicit outcome remain neutral and do not imply successful compaction.
+
+Permission resolutions update both the permission card and the matching tool card by tool-use ID.
+While execution is pending, the tool shows the authorization scope (once, similar, or all) or denial;
+the eventual tool result replaces the execution badge, while the permission card retains the decision.
+Older timelines containing a resolved permission beside a waiting tool are reconciled at render time.
+
+### Turn limit permission
+
+`AgentTurnLimit` renders a dedicated continuation card with an additional-turn count (defaults to
+the current segment), Reset counter, Unlimited, and Stop. Resolved cards display the selected count
+or run-only unlimited grant. These choices use the existing permission event/decision channel with
+`updatedInput: {mode:"reset", additionalTurns:N}` or `{mode:"unlimited"}` and never create tool grants.

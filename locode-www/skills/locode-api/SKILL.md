@@ -46,6 +46,9 @@ document ids in model text.
 10. For SQL nodes, read the relevant SQL base recipe plus one scenario recipe.
 11. Read `references/nodes/index.md`, then only contracts for nodes actually used.
     The index already lists `ports:` for every node kind; use it as the port-id source of truth.
+    Copy the complete relative path from that index, including its category directory; never
+    construct `references/nodes/<nodeType>.md`. If a resource read returns 404 with suggestions,
+    read the matching suggested URI and continue; do not repeat the guessed path.
 12. **Before generating any `edges[].sourceHandle` / `targetHandle`, re-read the `Ports` section
     of every node contract that will appear as a source or target.** Do not infer port names from
     memory. Different node kinds use different conventions
@@ -71,10 +74,26 @@ document ids in model text.
 
 ## Batch business-contract audit and repair
 
-For existing API batches, inventory the requested application's files with `file_search`, read the
-selected API documents and their bound pages, and send the documents together to `artifact_validate`.
+For existing API batches, inventory only the requested application's paths/IDs first, using
+`file_search` or the embedded workspace's file listing. Do not read every complete document before
+making the first edit. Process one API at a time (up to three small related APIs in a batch): read
+its current document and only the bound-page/metadata evidence needed for its contract, repair it,
+validate/diff/stage/commit the draft, then read it back before moving to the next batch. Finish every
+inventoried file; batching is a working method, not a smaller task scope.
+
+Track pending/completed/unresolved paths and concise verified findings in the task list. After
+context compaction, resume the first unfinished batch; do not reread completed files or restart the
+whole inventory. If exact text is needed for an edit, reread only the current file or relevant line
+range, subject to the tool's read-before-edit contract: the embedded `Edit` tool requires a full
+`Read` of that file before editing; a range read alone does not satisfy it. Reuse already verified
+shared dictionary codes and metadata instead of reloading them for
+every API. Avoid holding the entire directory's JSON, repeated Swagger and execution graphs in
+context. Preserve IDs, graph behavior, permissions and unrelated `extProps`.
+
 Review `contractAudit` separately from structural `ok`: missing findings do not prove semantic
-completeness. Preserve IDs, graph behavior, permissions and unrelated `extProps`.
+completeness. In the embedded editor, edit the workspace file first, then pass that batch's `paths`
+to artifact tools; do not put full artifact JSON into those tool arguments. External MCP clients
+use the advertised `artifacts` schema instead. Follow the actual tool schema for the current host.
 
 Use `swagger_read_api_context` and real database metadata for each affected API. Reconcile actual
 request reads/validation nodes and page submit payloads with canonical `extProps.params` or
@@ -83,10 +102,19 @@ source, verified bounds/units/conditional rules. Describe actual outputs and ver
 effect. Never fabricate required fields, enum codes, business constraints or read-only effects to
 make the audit pass; report unresolved evidence precisely. Swagger-only edits do not repair MCP.
 
+Use the canonical contract from `api-gateway-schema.md`: `extProps.params` is a descriptor array
+for query/path/cookie inputs; POST/PUT JSON body fields belong in `extProps.requestBody.schema`,
+including its `properties` and `required` list. Legacy object-form parameter descriptions are
+evidence to reconcile with actual request reads, not a reason to copy body fields into query
+parameters. Top-level `params` are request defaults/debug values, not field descriptions; do not
+add descriptor objects there or rewrite unrelated defaults during a metadata-only task.
+
 Return a per-file before/after summary with evidence and unresolved items. Apply evidence-supported
 changes through existing `artifact_validate` -> `artifact_diff` -> `artifact_stage` -> commit workflow.
 Read back saved metadata. Publishing remains a separate action within the user's authorized scope.
 No business writes are needed to audit or enrich descriptions.
+The completion list must reflect the read-back descriptions, not intended edits or facts found only
+in the script: explicitly check that verified bounds, aliases and conditional rules were saved.
 
 ## Swagger Workflow
 
@@ -124,11 +152,12 @@ When generating or refreshing Swagger for an existing Gateway API:
 - SQL write: `sql-run-base.md` plus update/batch recipe.
 - Business data shaping, derived/default fields, request payload assembly, max-number/next-code
   generation, property assignment, merge, append, or delete: `data-shaping-define-assignment.md`,
-  `expression-functions.md`, and the `define-data` / `assignment` node contracts.
+  `references/recipes/expression-functions.md`, and the `define-data` / `assignment` node contracts.
 - Excel/Word/file download: `excel-download.md` or `word-report-download.md` plus the
   `sql-query`, `excel-out`, `report`, and `end` node contracts.
-- Branch/script: `branch-flow.md`, `expression-functions.md`, or `script-node.md`.
-- Complex/custom expressions: `expression-functions.md` for common Gateway functions; read
+- Branch/script: `branch-flow.md`, `references/recipes/expression-functions.md`, or `script-node.md`.
+- Complex/custom expressions: `references/recipes/expression-functions.md` for common Gateway functions
+  (`skill://locode-api/references/recipes/expression-functions.md` in Web mode); read
   `references/expression-function-catalog.md` only when a task needs the full function catalog or
   edge behavior.
 

@@ -40,7 +40,10 @@ export type AtomicTextWriteResult =
  * interactive Write tool without manufacturing a second approval request.
  */
 export async function commitAtomicTextWrite(
-  services: Pick<ToolServices, 'workspace' | 'fileState' | 'activateSkillsForPaths'>,
+  services: Pick<
+    ToolServices,
+    'workspace' | 'fileState' | 'activateSkillsForPaths' | 'checkpointFileIntent'
+  >,
   input: AtomicTextWriteInput,
 ): Promise<AtomicTextWriteResult> {
   const beforeCommit = await services.workspace.readTextWithMetadata(input.filePath);
@@ -54,6 +57,7 @@ export async function commitAtomicTextWrite(
 
   const mode = beforeCommit.exists ? 'update' : 'create';
   const patch = structuredPatch(beforeCommit.content, input.content);
+  await services.checkpointFileIntent?.(input.filePath, input.content);
   try {
     const writeResult = await services.workspace.writeTextAtomic(input.filePath, input.content, {
       encoding: input.expected.encoding,

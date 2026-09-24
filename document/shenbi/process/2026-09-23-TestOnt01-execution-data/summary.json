@@ -1,0 +1,2027 @@
+{
+  "schemaVersion": 1,
+  "collectedAt": "2026-09-24T06:54:28.452Z",
+  "sessionId": "session_b30b13db-b563-451d-b567-dbe98da92ab4",
+  "newEvents": 0,
+  "totalEvents": 9280,
+  "traces": 11,
+  "issues": [],
+  "runs": [
+    {
+      "traceId": "trace_e2ec0e63-b063-4bcd-8924-d6c813082451",
+      "runId": "run_576f7859-67b0-4582-be8d-6d2520bb569b",
+      "model": "glm-5.3",
+      "observedFrom": "2026-09-23T09:59:07.538Z",
+      "observedThrough": "2026-09-23T10:37:03.767Z",
+      "runStartedAt": "2026-09-23T09:59:07.541Z",
+      "terminalAt": "2026-09-23T10:37:03.618Z",
+      "runWallMs": 2276077,
+      "terminalReason": "aborted",
+      "interruption": {
+        "traceId": "trace_e2ec0e63-b063-4bcd-8924-d6c813082451",
+        "cause": "monitor_intentional",
+        "evidence": "人工记录2026-09-23 18:37：停止重复失败以加载DB资源ID修复。"
+      },
+      "turnsStarted": 40,
+      "highestTurn": 40,
+      "tools": {
+        "Skill": {
+          "starts": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "duration": {
+            "count": 2,
+            "medianMs": 783,
+            "p95Ms": 14391
+          }
+        },
+        "Read": {
+          "starts": 8,
+          "succeeded": 8,
+          "failed": 0,
+          "duration": {
+            "count": 8,
+            "medianMs": 42,
+            "p95Ms": 32853
+          }
+        },
+        "mcp__locode_context__get": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 84063,
+            "p95Ms": 84063
+          }
+        },
+        "Glob": {
+          "starts": 3,
+          "succeeded": 3,
+          "failed": 0,
+          "duration": {
+            "count": 3,
+            "medianMs": 1,
+            "p95Ms": 2
+          }
+        },
+        "mcp__locode_db__list_resources": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 44100,
+            "p95Ms": 44100
+          }
+        },
+        "Grep": {
+          "starts": 1,
+          "succeeded": 0,
+          "failed": 1,
+          "duration": {
+            "count": 1,
+            "medianMs": 60048,
+            "p95Ms": 60048
+          }
+        },
+        "AskUserQuestion": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 42232,
+            "p95Ms": 42232
+          }
+        },
+        "Write": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 57004,
+            "p95Ms": 57004
+          }
+        },
+        "TodoWrite": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 1,
+            "p95Ms": 1
+          }
+        },
+        "mcp__locode_db__read_context": {
+          "starts": 4,
+          "succeeded": 3,
+          "failed": 1,
+          "duration": {
+            "count": 4,
+            "medianMs": 49735,
+            "p95Ms": 97183
+          }
+        },
+        "mcp__locode_db__create_draft_table": {
+          "starts": 5,
+          "succeeded": 0,
+          "failed": 5,
+          "duration": {
+            "count": 5,
+            "medianMs": 19,
+            "p95Ms": 215088
+          }
+        },
+        "mcp__locode_file__search": {
+          "starts": 5,
+          "succeeded": 4,
+          "failed": 1,
+          "duration": {
+            "count": 5,
+            "medianMs": 43340,
+            "p95Ms": 83868
+          }
+        },
+        "mcp__locode_file__read": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 103639,
+            "p95Ms": 103639
+          }
+        },
+        "ReadMcpResource": {
+          "starts": 1,
+          "succeeded": 0,
+          "failed": 1,
+          "duration": {
+            "count": 1,
+            "medianMs": 24,
+            "p95Ms": 24
+          }
+        },
+        "mcp__locode_file_tree__list": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 35262,
+            "p95Ms": 35262
+          }
+        },
+        "mcp__locode_db__preview_publish_table_sql": {
+          "starts": 2,
+          "succeeded": 1,
+          "failed": 1,
+          "duration": {
+            "count": 2,
+            "medianMs": 25,
+            "p95Ms": 11754
+          }
+        },
+        "mcp__locode_db__publish_table": {
+          "starts": 2,
+          "succeeded": 0,
+          "failed": 2,
+          "duration": {
+            "count": 2,
+            "medianMs": 21399,
+            "p95Ms": 24086
+          }
+        },
+        "mcp__locode_db__save_draft_table_columns": {
+          "starts": 2,
+          "succeeded": 0,
+          "failed": 2,
+          "duration": {
+            "count": 2,
+            "medianMs": 0,
+            "p95Ms": 58
+          }
+        }
+      },
+      "modelCallsWithUsage": 39,
+      "observedModelUsage": {
+        "input_tokens": 503136,
+        "output_tokens": 27064,
+        "cache_read_input_tokens": 4830656
+      },
+      "latestEngineCumulativeUsage": {
+        "input_tokens": 503136,
+        "output_tokens": 27064,
+        "cache_read_input_tokens": 4830656,
+        "inputTokens": 503136,
+        "inputCacheTokens": 4830656,
+        "outputTokens": 27064,
+        "totalTokens": 530200
+      },
+      "firstTokenLatency": {
+        "count": 40,
+        "medianMs": 2223,
+        "p95Ms": 5128
+      },
+      "permissionResolutionLatency": {
+        "count": 9,
+        "medianMs": 1,
+        "p95Ms": 215065
+      },
+      "unresolvedPermissionRequests": 0,
+      "compactions": [
+        {
+          "eventId": "a7130773a079618adfac840a2444a196b70c97f45b2dc86c2cf8c154540916fe",
+          "at": "2026-09-23T10:36:20.758Z",
+          "messageCountBefore": 82,
+          "messageCountAfter": 74,
+          "inputTokensBefore": 193838,
+          "inputTokensAfter": 112243,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 9,
+          "retainedMessages": 73,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        }
+      ],
+      "lastCheckpointAt": "2026-09-23T10:37:03.767Z",
+      "toolArgumentIdentityAvailable": false,
+      "actualProductiveTimeMs": null,
+      "cost": null
+    },
+    {
+      "traceId": "trace_53bbfd14-fc48-43dc-b3c7-ff95c38e3bd3",
+      "runId": "run_eb0dcfd9-99b0-4614-9c46-292dc1ce3b23",
+      "model": "glm-5.3",
+      "observedFrom": "2026-09-23T10:42:13.054Z",
+      "observedThrough": "2026-09-23T10:56:37.277Z",
+      "runStartedAt": "2026-09-23T10:42:13.054Z",
+      "terminalAt": "2026-09-23T10:56:37.223Z",
+      "runWallMs": 864169,
+      "terminalReason": "interrupted",
+      "interruption": {
+        "traceId": "trace_53bbfd14-fc48-43dc-b3c7-ff95c38e3bd3",
+        "cause": "monitor_intentional",
+        "evidence": "人工记录18:56：停止以加载用户请求的会话授权能力；trace归属由事件与记录交叉核对。"
+      },
+      "turnsStarted": 15,
+      "highestTurn": 15,
+      "tools": {
+        "Read": {
+          "starts": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "duration": {
+            "count": 2,
+            "medianMs": 23,
+            "p95Ms": 740
+          }
+        },
+        "mcp__locode_db__read_context": {
+          "starts": 4,
+          "succeeded": 4,
+          "failed": 0,
+          "duration": {
+            "count": 4,
+            "medianMs": 65340,
+            "p95Ms": 152219
+          }
+        },
+        "mcp__locode_db__create_draft_table": {
+          "starts": 2,
+          "succeeded": 0,
+          "failed": 2,
+          "duration": {
+            "count": 2,
+            "medianMs": 30042,
+            "p95Ms": 150650
+          }
+        },
+        "mcp__locode_db__preview_publish_table_sql": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 8643,
+            "p95Ms": 8643
+          }
+        },
+        "mcp__locode_db__publish_table": {
+          "starts": 2,
+          "succeeded": 0,
+          "failed": 2,
+          "duration": {
+            "count": 2,
+            "medianMs": 8934,
+            "p95Ms": 91333
+          }
+        },
+        "Edit": {
+          "starts": 3,
+          "succeeded": 3,
+          "failed": 0,
+          "duration": {
+            "count": 3,
+            "medianMs": 354,
+            "p95Ms": 5075
+          }
+        },
+        "TodoWrite": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 1,
+            "p95Ms": 1
+          }
+        }
+      },
+      "modelCallsWithUsage": 14,
+      "observedModelUsage": {
+        "input_tokens": 217274,
+        "output_tokens": 4555,
+        "cache_read_input_tokens": 1366784
+      },
+      "latestEngineCumulativeUsage": {
+        "input_tokens": 217274,
+        "output_tokens": 4555,
+        "cache_read_input_tokens": 1366784,
+        "inputTokens": 217274,
+        "inputCacheTokens": 1366784,
+        "outputTokens": 4555,
+        "totalTokens": 221829
+      },
+      "firstTokenLatency": {
+        "count": 14,
+        "medianMs": 2065,
+        "p95Ms": 4376
+      },
+      "permissionResolutionLatency": {
+        "count": 7,
+        "medianMs": 0,
+        "p95Ms": 24571
+      },
+      "unresolvedPermissionRequests": 0,
+      "compactions": [],
+      "lastCheckpointAt": "2026-09-23T10:56:37.277Z",
+      "toolArgumentIdentityAvailable": false,
+      "actualProductiveTimeMs": null,
+      "cost": null
+    },
+    {
+      "traceId": "trace_4a269809-290f-4244-9cf8-e9f81525f845",
+      "runId": "run_cb95b04c-e76d-4a58-9ee3-15bef05be471",
+      "model": "glm-5.3",
+      "observedFrom": "2026-09-23T11:03:54.789Z",
+      "observedThrough": "2026-09-23T11:29:19.254Z",
+      "runStartedAt": "2026-09-23T11:03:54.790Z",
+      "terminalAt": "2026-09-23T11:29:19.203Z",
+      "runWallMs": 1524413,
+      "terminalReason": "interrupted",
+      "interruption": null,
+      "turnsStarted": 12,
+      "highestTurn": 12,
+      "tools": {
+        "mcp__locode_db__preview_publish_table_sql": {
+          "starts": 5,
+          "succeeded": 0,
+          "failed": 5,
+          "duration": {
+            "count": 5,
+            "medianMs": 30036,
+            "p95Ms": 30088
+          }
+        },
+        "mcp__locode_db__publish_table": {
+          "starts": 2,
+          "succeeded": 0,
+          "failed": 2,
+          "duration": {
+            "count": 2,
+            "medianMs": 30039,
+            "p95Ms": 735042
+          }
+        },
+        "mcp__locode_db__read_context": {
+          "starts": 3,
+          "succeeded": 3,
+          "failed": 0,
+          "duration": {
+            "count": 3,
+            "medianMs": 178287,
+            "p95Ms": 185918
+          }
+        },
+        "mcp__locode_db__create_draft_table": {
+          "starts": 1,
+          "succeeded": 0,
+          "failed": 1,
+          "duration": {
+            "count": 1,
+            "medianMs": 1417,
+            "p95Ms": 1417
+          }
+        }
+      },
+      "modelCallsWithUsage": 11,
+      "observedModelUsage": {
+        "input_tokens": 117193,
+        "output_tokens": 2757,
+        "cache_read_input_tokens": 1322944
+      },
+      "latestEngineCumulativeUsage": {
+        "input_tokens": 117193,
+        "output_tokens": 2757,
+        "cache_read_input_tokens": 1322944,
+        "inputTokens": 117193,
+        "inputCacheTokens": 1322944,
+        "outputTokens": 2757,
+        "totalTokens": 119950
+      },
+      "firstTokenLatency": {
+        "count": 11,
+        "medianMs": 2361,
+        "p95Ms": 3375
+      },
+      "permissionResolutionLatency": {
+        "count": 1,
+        "medianMs": 688561,
+        "p95Ms": 688561
+      },
+      "unresolvedPermissionRequests": 1,
+      "compactions": [],
+      "lastCheckpointAt": "2026-09-23T11:29:19.254Z",
+      "toolArgumentIdentityAvailable": false,
+      "actualProductiveTimeMs": null,
+      "cost": null
+    },
+    {
+      "traceId": "trace_fe882d6b-9e94-4533-9ba9-408700eefe7e",
+      "runId": "run_745d7f10-aed1-465e-80a6-02797c312fc9",
+      "model": "glm-5.3",
+      "observedFrom": "2026-09-23T11:37:02.743Z",
+      "observedThrough": "2026-09-23T12:49:35.497Z",
+      "runStartedAt": "2026-09-23T11:37:02.744Z",
+      "terminalAt": "2026-09-23T12:49:35.383Z",
+      "runWallMs": 4352639,
+      "terminalReason": "error",
+      "interruption": null,
+      "turnsStarted": 8,
+      "highestTurn": 8,
+      "tools": {
+        "mcp__locode_db__read_context": {
+          "starts": 3,
+          "succeeded": 3,
+          "failed": 0,
+          "duration": {
+            "count": 3,
+            "medianMs": 443465,
+            "p95Ms": 538381
+          }
+        },
+        "mcp__locode_db__create_draft_table": {
+          "starts": 2,
+          "succeeded": 0,
+          "failed": 2,
+          "duration": {
+            "count": 2,
+            "medianMs": 280276,
+            "p95Ms": 1368744
+          }
+        },
+        "mcp__locode_db__preview_publish_table_sql": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 94232,
+            "p95Ms": 94232
+          }
+        },
+        "mcp__locode_db__publish_table": {
+          "starts": 1,
+          "succeeded": 0,
+          "failed": 1,
+          "duration": {
+            "count": 1,
+            "medianMs": 36941,
+            "p95Ms": 36941
+          }
+        }
+      },
+      "modelCallsWithUsage": 7,
+      "observedModelUsage": {
+        "input_tokens": 269059,
+        "output_tokens": 2105,
+        "cache_read_input_tokens": 739008
+      },
+      "latestEngineCumulativeUsage": {
+        "input_tokens": 269059,
+        "output_tokens": 2105,
+        "cache_read_input_tokens": 739008,
+        "inputTokens": 269059,
+        "inputCacheTokens": 739008,
+        "outputTokens": 2105,
+        "totalTokens": 271164
+      },
+      "firstTokenLatency": {
+        "count": 7,
+        "medianMs": 2419,
+        "p95Ms": 3737
+      },
+      "permissionResolutionLatency": {
+        "count": 2,
+        "medianMs": 0,
+        "p95Ms": 940575
+      },
+      "unresolvedPermissionRequests": 0,
+      "compactions": [],
+      "lastCheckpointAt": "2026-09-23T12:49:35.497Z",
+      "toolArgumentIdentityAvailable": false,
+      "actualProductiveTimeMs": null,
+      "cost": null
+    },
+    {
+      "traceId": "trace_525e541f-d13d-4d9d-a260-2c23fe2dc625",
+      "runId": "run_20bd25d7-05b0-4226-86dc-d45c4d169e8e",
+      "model": "glm-5.3",
+      "observedFrom": "2026-09-24T00:02:17.548Z",
+      "observedThrough": "2026-09-24T00:19:30.275Z",
+      "runStartedAt": "2026-09-24T00:02:17.551Z",
+      "terminalAt": "2026-09-24T00:19:30.087Z",
+      "runWallMs": 1032536,
+      "terminalReason": "max_turns",
+      "interruption": null,
+      "turnsStarted": 80,
+      "highestTurn": 80,
+      "tools": {
+        "Read": {
+          "starts": 27,
+          "succeeded": 26,
+          "failed": 1,
+          "duration": {
+            "count": 27,
+            "medianMs": 734,
+            "p95Ms": 946
+          }
+        },
+        "mcp__locode_db__read_context": {
+          "starts": 3,
+          "succeeded": 3,
+          "failed": 0,
+          "duration": {
+            "count": 3,
+            "medianMs": 481,
+            "p95Ms": 686
+          }
+        },
+        "mcp__locode_db__publish_table": {
+          "starts": 14,
+          "succeeded": 14,
+          "failed": 0,
+          "duration": {
+            "count": 14,
+            "medianMs": 4676,
+            "p95Ms": 5652
+          }
+        },
+        "Grep": {
+          "starts": 5,
+          "succeeded": 5,
+          "failed": 0,
+          "duration": {
+            "count": 5,
+            "medianMs": 41,
+            "p95Ms": 773
+          }
+        },
+        "mcp__locode_db__create_draft_table": {
+          "starts": 11,
+          "succeeded": 11,
+          "failed": 0,
+          "duration": {
+            "count": 11,
+            "medianMs": 4442,
+            "p95Ms": 9154
+          }
+        },
+        "mcp__locode_db__preview_publish_table_sql": {
+          "starts": 13,
+          "succeeded": 13,
+          "failed": 0,
+          "duration": {
+            "count": 13,
+            "medianMs": 174,
+            "p95Ms": 451
+          }
+        },
+        "mcp__locode_db__save_metadata_relation": {
+          "starts": 4,
+          "succeeded": 4,
+          "failed": 0,
+          "duration": {
+            "count": 4,
+            "medianMs": 1653,
+            "p95Ms": 3931
+          }
+        },
+        "Edit": {
+          "starts": 7,
+          "succeeded": 5,
+          "failed": 2,
+          "duration": {
+            "count": 7,
+            "medianMs": 505,
+            "p95Ms": 1148
+          }
+        },
+        "TodoWrite": {
+          "starts": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "duration": {
+            "count": 2,
+            "medianMs": 1,
+            "p95Ms": 1
+          }
+        },
+        "mcp__locode_db__save_draft_table_columns": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 6490,
+            "p95Ms": 6490
+          }
+        },
+        "mcp__locode_file__read": {
+          "starts": 1,
+          "succeeded": 0,
+          "failed": 1,
+          "duration": {
+            "count": 1,
+            "medianMs": 627,
+            "p95Ms": 627
+          }
+        },
+        "Skill": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 350,
+            "p95Ms": 350
+          }
+        },
+        "mcp__locode_context__get": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 544,
+            "p95Ms": 544
+          }
+        }
+      },
+      "modelCallsWithUsage": 80,
+      "observedModelUsage": {
+        "input_tokens": 1696326,
+        "output_tokens": 22974,
+        "cache_read_input_tokens": 10025280
+      },
+      "latestEngineCumulativeUsage": {
+        "input_tokens": 1696326,
+        "output_tokens": 22974,
+        "cache_read_input_tokens": 10025280,
+        "inputTokens": 1696326,
+        "inputCacheTokens": 10025280,
+        "outputTokens": 22974,
+        "totalTokens": 1719300
+      },
+      "firstTokenLatency": {
+        "count": 83,
+        "medianMs": 1026,
+        "p95Ms": 2545
+      },
+      "permissionResolutionLatency": {
+        "count": 35,
+        "medianMs": 0,
+        "p95Ms": 1
+      },
+      "unresolvedPermissionRequests": 0,
+      "compactions": [
+        {
+          "eventId": "a3fed5034b7ab9af738f82c487ef27f858cbd0d99169aafe074f810bf43d1ca4",
+          "at": "2026-09-24T00:05:26.116Z",
+          "messageCountBefore": 172,
+          "messageCountAfter": 133,
+          "inputTokensBefore": 189334,
+          "inputTokensAfter": 133147,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 40,
+          "retainedMessages": 132,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        },
+        {
+          "eventId": "dc02c967d59b21c3cd171ec3dea323af5431ec62780bb9eface1d470d207cc73",
+          "at": "2026-09-24T00:16:46.472Z",
+          "messageCountBefore": 260,
+          "messageCountAfter": 195,
+          "inputTokensBefore": 195714,
+          "inputTokensAfter": 140168,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 66,
+          "retainedMessages": 194,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        },
+        {
+          "eventId": "ea86892eab1ef7b5644757ba1d1b0d6d4d327d03f8168493d740125c9f4e5586",
+          "at": "2026-09-24T00:19:04.330Z",
+          "messageCountBefore": 210,
+          "messageCountAfter": 117,
+          "inputTokensBefore": 194937,
+          "inputTokensAfter": 140131,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 94,
+          "retainedMessages": 116,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        }
+      ],
+      "lastCheckpointAt": "2026-09-24T00:19:30.275Z",
+      "toolArgumentIdentityAvailable": false,
+      "actualProductiveTimeMs": null,
+      "cost": null
+    },
+    {
+      "traceId": "trace_b8749f9a-b812-4795-bddf-2533088ff97c",
+      "runId": "run_507ecf60-e717-49df-b785-480866ca6476",
+      "model": "glm-5.3",
+      "observedFrom": "2026-09-24T00:31:13.683Z",
+      "observedThrough": "2026-09-24T00:42:07.074Z",
+      "runStartedAt": "2026-09-24T00:31:13.687Z",
+      "terminalAt": "2026-09-24T00:42:07.010Z",
+      "runWallMs": 653323,
+      "terminalReason": "aborted",
+      "interruption": {
+        "traceId": "trace_b8749f9a-b812-4795-bddf-2533088ff97c",
+        "cause": "monitor_intentional",
+        "evidence": "人工记录2026-09-24 08:42:07：停止以实现轮次授权。"
+      },
+      "turnsStarted": 27,
+      "highestTurn": 27,
+      "tools": {
+        "Read": {
+          "starts": 10,
+          "succeeded": 10,
+          "failed": 0,
+          "duration": {
+            "count": 10,
+            "medianMs": 738,
+            "p95Ms": 944
+          }
+        },
+        "mcp__locode_file__search": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 699,
+            "p95Ms": 699
+          }
+        },
+        "mcp__locode_db__read_context": {
+          "starts": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "duration": {
+            "count": 2,
+            "medianMs": 1101,
+            "p95Ms": 1257
+          }
+        },
+        "Edit": {
+          "starts": 4,
+          "succeeded": 4,
+          "failed": 0,
+          "duration": {
+            "count": 4,
+            "medianMs": 1723,
+            "p95Ms": 2044
+          }
+        },
+        "mcp__locode_artifact__validate": {
+          "starts": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "duration": {
+            "count": 2,
+            "medianMs": 26,
+            "p95Ms": 30
+          }
+        },
+        "Skill": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 336,
+            "p95Ms": 336
+          }
+        },
+        "mcp__locode_artifact__diff": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 390,
+            "p95Ms": 390
+          }
+        },
+        "mcp__locode_file__read": {
+          "starts": 3,
+          "succeeded": 3,
+          "failed": 0,
+          "duration": {
+            "count": 3,
+            "medianMs": 385,
+            "p95Ms": 425
+          }
+        },
+        "mcp__locode_artifact__stage": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 2047,
+            "p95Ms": 2047
+          }
+        },
+        "mcp__locode_artifact__commit": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 1938,
+            "p95Ms": 1938
+          }
+        },
+        "TodoWrite": {
+          "starts": 5,
+          "succeeded": 4,
+          "failed": 1,
+          "duration": {
+            "count": 5,
+            "medianMs": 0,
+            "p95Ms": 1
+          }
+        },
+        "mcp__locode_id__generate": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 1,
+            "p95Ms": 1
+          }
+        },
+        "Write": {
+          "starts": 2,
+          "succeeded": 1,
+          "failed": 1,
+          "duration": {
+            "count": 2,
+            "medianMs": 2,
+            "p95Ms": 293
+          }
+        }
+      },
+      "modelCallsWithUsage": 26,
+      "observedModelUsage": {
+        "input_tokens": 1934193,
+        "output_tokens": 19822,
+        "cache_read_input_tokens": 2339840
+      },
+      "latestEngineCumulativeUsage": {
+        "input_tokens": 1934193,
+        "output_tokens": 19822,
+        "cache_read_input_tokens": 2339840,
+        "inputTokens": 1934193,
+        "inputCacheTokens": 2339840,
+        "outputTokens": 19822,
+        "totalTokens": 1954015
+      },
+      "firstTokenLatency": {
+        "count": 27,
+        "medianMs": 972,
+        "p95Ms": 2247
+      },
+      "permissionResolutionLatency": {
+        "count": 7,
+        "medianMs": 1,
+        "p95Ms": 33
+      },
+      "unresolvedPermissionRequests": 0,
+      "compactions": [
+        {
+          "eventId": "c5213b59a18d0f0bfe2c346d580ddc8f112cd308d3e777ed40f5e1d6425e1187",
+          "at": "2026-09-24T00:35:09.105Z",
+          "messageCountBefore": 153,
+          "messageCountAfter": 51,
+          "inputTokensBefore": 195397,
+          "inputTokensAfter": 139709,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 103,
+          "retainedMessages": 50,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        }
+      ],
+      "lastCheckpointAt": "2026-09-24T00:42:07.074Z",
+      "toolArgumentIdentityAvailable": false,
+      "actualProductiveTimeMs": null,
+      "cost": null
+    },
+    {
+      "traceId": "trace_7bef39d4-120c-49d4-9440-b60d78e0802c",
+      "runId": "run_2579d260-aaf7-47f4-89ff-4b6443c85231",
+      "model": "glm-5.3",
+      "observedFrom": "2026-09-24T00:54:47.126Z",
+      "observedThrough": "2026-09-24T02:40:54.286Z",
+      "runStartedAt": "2026-09-24T00:54:47.128Z",
+      "terminalAt": "2026-09-24T02:40:54.052Z",
+      "runWallMs": 6366924,
+      "terminalReason": "error",
+      "interruption": {
+        "traceId": "trace_7bef39d4-120c-49d4-9440-b60d78e0802c",
+        "cause": "monitor_intentional",
+        "evidence": "人工记录10:40:54：停止以加载用户澄清的文件引用压缩策略。"
+      },
+      "turnsStarted": 194,
+      "highestTurn": 194,
+      "tools": {
+        "Read": {
+          "starts": 29,
+          "succeeded": 28,
+          "failed": 1,
+          "duration": {
+            "count": 29,
+            "medianMs": 67,
+            "p95Ms": 767
+          }
+        },
+        "Glob": {
+          "starts": 3,
+          "succeeded": 3,
+          "failed": 0,
+          "duration": {
+            "count": 3,
+            "medianMs": 0,
+            "p95Ms": 1
+          }
+        },
+        "Write": {
+          "starts": 26,
+          "succeeded": 25,
+          "failed": 1,
+          "duration": {
+            "count": 26,
+            "medianMs": 352,
+            "p95Ms": 915
+          }
+        },
+        "Edit": {
+          "starts": 45,
+          "succeeded": 33,
+          "failed": 12,
+          "duration": {
+            "count": 45,
+            "medianMs": 665,
+            "p95Ms": 1374
+          }
+        },
+        "mcp__locode_artifact__validate": {
+          "starts": 17,
+          "succeeded": 17,
+          "failed": 0,
+          "duration": {
+            "count": 17,
+            "medianMs": 75,
+            "p95Ms": 153
+          }
+        },
+        "Skill": {
+          "starts": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "duration": {
+            "count": 2,
+            "medianMs": 309,
+            "p95Ms": 373
+          }
+        },
+        "Grep": {
+          "starts": 13,
+          "succeeded": 13,
+          "failed": 0,
+          "duration": {
+            "count": 13,
+            "medianMs": 100,
+            "p95Ms": 2015
+          }
+        },
+        "mcp__locode_artifact__diff": {
+          "starts": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "duration": {
+            "count": 2,
+            "medianMs": 1688,
+            "p95Ms": 4431
+          }
+        },
+        "mcp__locode_artifact__stage": {
+          "starts": 19,
+          "succeeded": 19,
+          "failed": 0,
+          "duration": {
+            "count": 19,
+            "medianMs": 1441,
+            "p95Ms": 9965
+          }
+        },
+        "mcp__locode_artifact__commit": {
+          "starts": 18,
+          "succeeded": 18,
+          "failed": 0,
+          "duration": {
+            "count": 18,
+            "medianMs": 2245,
+            "p95Ms": 11024
+          }
+        },
+        "mcp__locode_file__read": {
+          "starts": 16,
+          "succeeded": 16,
+          "failed": 0,
+          "duration": {
+            "count": 16,
+            "medianMs": 502,
+            "p95Ms": 3042
+          }
+        },
+        "mcp__locode_db__read_context": {
+          "starts": 8,
+          "succeeded": 8,
+          "failed": 0,
+          "duration": {
+            "count": 8,
+            "medianMs": 1077,
+            "p95Ms": 8430
+          }
+        },
+        "[REDACTED_SECRET]": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 1,
+            "p95Ms": 1
+          }
+        },
+        "TodoWrite": {
+          "starts": 1,
+          "succeeded": 0,
+          "failed": 1,
+          "duration": {
+            "count": 1,
+            "medianMs": 1,
+            "p95Ms": 1
+          }
+        }
+      },
+      "modelCallsWithUsage": 193,
+      "observedModelUsage": {
+        "input_tokens": 13914270,
+        "output_tokens": 104800,
+        "cache_read_input_tokens": 13805120
+      },
+      "latestEngineCumulativeUsage": {
+        "input_tokens": 13914270,
+        "output_tokens": 104800,
+        "cache_read_input_tokens": 13805120,
+        "inputTokens": 13914270,
+        "inputCacheTokens": 13805120,
+        "outputTokens": 104800,
+        "totalTokens": 14019070
+      },
+      "firstTokenLatency": {
+        "count": 201,
+        "medianMs": 1039,
+        "p95Ms": 2771
+      },
+      "permissionResolutionLatency": {
+        "count": 77,
+        "medianMs": 0,
+        "p95Ms": 1
+      },
+      "unresolvedPermissionRequests": 0,
+      "compactions": [
+        {
+          "eventId": "aaf069184f2a12bf24a818ef5fc9a44b80218df93212498638d2525376be3aff",
+          "at": "2026-09-24T00:58:00.908Z",
+          "messageCountBefore": 87,
+          "messageCountAfter": 75,
+          "inputTokensBefore": 189718,
+          "inputTokensAfter": 137804,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 13,
+          "retainedMessages": 74,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        },
+        {
+          "eventId": "ecf7c76039fe17b6095e07114eab291cfa670f4431fedf58e915f644b3d64e4b",
+          "at": "2026-09-24T01:06:04.028Z",
+          "messageCountBefore": 123,
+          "messageCountAfter": 86,
+          "inputTokensBefore": 191064,
+          "inputTokensAfter": 130405,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 38,
+          "retainedMessages": 85,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        },
+        {
+          "eventId": "e51a123526bb1945c56bf7214651e94359b6e53f6537b3a9a53bc44ba981b6a6",
+          "at": "2026-09-24T01:12:19.588Z",
+          "messageCountBefore": 127,
+          "messageCountAfter": 70,
+          "inputTokensBefore": 197823,
+          "inputTokensAfter": 139178,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 58,
+          "retainedMessages": 69,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        },
+        {
+          "eventId": "f05acd1e0ef7f98ebf1ee90d31a66bc12c49aafb6cc58f3644681369fcc43c68",
+          "at": "2026-09-24T02:03:39.913Z",
+          "messageCountBefore": 142,
+          "messageCountAfter": 98,
+          "inputTokensBefore": 194324,
+          "inputTokensAfter": 138618,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 45,
+          "retainedMessages": 97,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        },
+        {
+          "eventId": "815e17c963830e29a070561f3af0f1f7c55d6e3bed6901ec04e329b872cb4af3",
+          "at": "2026-09-24T02:11:09.384Z",
+          "messageCountBefore": 132,
+          "messageCountAfter": 97,
+          "inputTokensBefore": 190449,
+          "inputTokensAfter": 137449,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 36,
+          "retainedMessages": 96,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        },
+        {
+          "eventId": "9a79219f340fe2b82febc081ba73075bbd9431aedf890c0c4e878fb348776ed5",
+          "at": "2026-09-24T02:18:16.918Z",
+          "messageCountBefore": 134,
+          "messageCountAfter": 74,
+          "inputTokensBefore": 192609,
+          "inputTokensAfter": 129373,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 61,
+          "retainedMessages": 73,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        },
+        {
+          "eventId": "bcf71bbbb5cab2666c4fe147e9520f9fe9d11e8d15870df18988157a71fddc0e",
+          "at": "2026-09-24T02:29:59.049Z",
+          "messageCountBefore": 163,
+          "messageCountAfter": 108,
+          "inputTokensBefore": 192784,
+          "inputTokensAfter": 117760,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 56,
+          "retainedMessages": 107,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        },
+        {
+          "eventId": "17f7f1f10630fa3422138cef852780ef2620dd07d166ad219d988338607074bb",
+          "at": "2026-09-24T02:37:31.882Z",
+          "messageCountBefore": 161,
+          "messageCountAfter": 91,
+          "inputTokensBefore": 189983,
+          "inputTokensAfter": 131811,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 71,
+          "retainedMessages": 90,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        }
+      ],
+      "lastCheckpointAt": "2026-09-24T02:40:54.286Z",
+      "toolArgumentIdentityAvailable": false,
+      "actualProductiveTimeMs": null,
+      "cost": null
+    },
+    {
+      "traceId": "trace_1eaaa765-c7b8-46bf-8081-c782e9e9b391",
+      "runId": "run_09dbbb3a-8cfe-404f-8e33-f558c476421e",
+      "model": "glm-5.3",
+      "observedFrom": "2026-09-24T02:48:03.948Z",
+      "observedThrough": "2026-09-24T03:04:08.852Z",
+      "runStartedAt": "2026-09-24T02:48:03.949Z",
+      "terminalAt": "2026-09-24T03:04:08.786Z",
+      "runWallMs": 964837,
+      "terminalReason": "error",
+      "interruption": {
+        "traceId": "trace_1eaaa765-c7b8-46bf-8081-c782e9e9b391",
+        "cause": "user_manual_confirmed",
+        "at": "2026-09-24T03:04:08.771Z",
+        "evidence": "用户明确说明‘我手动中断了一次’，state.latestAbort已确认。"
+      },
+      "turnsStarted": 37,
+      "highestTurn": 37,
+      "tools": {
+        "Read": {
+          "starts": 4,
+          "succeeded": 4,
+          "failed": 0,
+          "duration": {
+            "count": 4,
+            "medianMs": 25,
+            "p95Ms": 30
+          }
+        },
+        "mcp__locode_file__read": {
+          "starts": 9,
+          "succeeded": 9,
+          "failed": 0,
+          "duration": {
+            "count": 9,
+            "medianMs": 375,
+            "p95Ms": 12307
+          }
+        },
+        "Edit": {
+          "starts": 8,
+          "succeeded": 7,
+          "failed": 1,
+          "duration": {
+            "count": 8,
+            "medianMs": 549,
+            "p95Ms": 1074
+          }
+        },
+        "mcp__locode_artifact__stage": {
+          "starts": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "duration": {
+            "count": 2,
+            "medianMs": 50,
+            "p95Ms": 1296
+          }
+        },
+        "Skill": {
+          "starts": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "duration": {
+            "count": 2,
+            "medianMs": 345,
+            "p95Ms": 345
+          }
+        },
+        "mcp__locode_artifact__commit": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 1321,
+            "p95Ms": 1321
+          }
+        },
+        "mcp__locode_db__read_context": {
+          "starts": 4,
+          "succeeded": 4,
+          "failed": 0,
+          "duration": {
+            "count": 4,
+            "medianMs": 813,
+            "p95Ms": 1390
+          }
+        },
+        "mcp__locode_db__save_metadata_relation": {
+          "starts": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "duration": {
+            "count": 2,
+            "medianMs": 2008,
+            "p95Ms": 2031
+          }
+        },
+        "Glob": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 1,
+            "p95Ms": 1
+          }
+        },
+        "CreateDirectory": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 136,
+            "p95Ms": 136
+          }
+        },
+        "Write": {
+          "starts": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "duration": {
+            "count": 2,
+            "medianMs": 354,
+            "p95Ms": 576
+          }
+        },
+        "mcp__locode_artifact__validate": {
+          "starts": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "duration": {
+            "count": 2,
+            "medianMs": 45,
+            "p95Ms": 46
+          }
+        }
+      },
+      "modelCallsWithUsage": 36,
+      "observedModelUsage": {
+        "input_tokens": 2598739,
+        "output_tokens": 23232,
+        "cache_read_input_tokens": 2838912
+      },
+      "latestEngineCumulativeUsage": {
+        "input_tokens": 2598739,
+        "output_tokens": 23232,
+        "cache_read_input_tokens": 2838912,
+        "inputTokens": 2598739,
+        "inputCacheTokens": 2838912,
+        "outputTokens": 23232,
+        "totalTokens": 2621971
+      },
+      "firstTokenLatency": {
+        "count": 39,
+        "medianMs": 1041,
+        "p95Ms": 4283
+      },
+      "permissionResolutionLatency": {
+        "count": 13,
+        "medianMs": 0,
+        "p95Ms": 10
+      },
+      "unresolvedPermissionRequests": 0,
+      "compactions": [
+        {
+          "eventId": "2f32f2f4c6d1853347086bfcaec3f7ab18b79d0f9e51aede00428c61341a3053",
+          "at": "2026-09-24T02:54:19.043Z",
+          "messageCountBefore": 140,
+          "messageCountAfter": 75,
+          "inputTokensBefore": 191713,
+          "inputTokensAfter": 135978,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 66,
+          "retainedMessages": 74,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        },
+        {
+          "eventId": "88d5284808ad2a1ffd484db75fa812495f076feea79a3742eca048e232b92845",
+          "at": "2026-09-24T02:58:46.192Z",
+          "messageCountBefore": 94,
+          "messageCountAfter": 52,
+          "inputTokensBefore": 192776,
+          "inputTokensAfter": 138686,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 43,
+          "retainedMessages": 51,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        },
+        {
+          "eventId": "282edee669d2bef9e5a6487061dc8499e638d7543a776a0534ad7be2cc32a83b",
+          "at": "2026-09-24T03:03:56.934Z",
+          "messageCountBefore": 75,
+          "messageCountAfter": 46,
+          "inputTokensBefore": 188817,
+          "inputTokensAfter": 139736,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 30,
+          "retainedMessages": 45,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        }
+      ],
+      "lastCheckpointAt": "2026-09-24T03:04:08.852Z",
+      "toolArgumentIdentityAvailable": false,
+      "actualProductiveTimeMs": null,
+      "cost": null
+    },
+    {
+      "traceId": "trace_69e303d0-a064-457c-a142-a354987a7b6f",
+      "runId": "run_340e673e-9c89-4c3a-b461-3269187c60ef",
+      "model": "glm-5.3",
+      "observedFrom": "2026-09-24T03:04:56.373Z",
+      "observedThrough": "2026-09-24T03:14:25.362Z",
+      "runStartedAt": "2026-09-24T03:04:56.373Z",
+      "terminalAt": "2026-09-24T03:14:25.270Z",
+      "runWallMs": 568897,
+      "terminalReason": "max_tokens",
+      "interruption": null,
+      "turnsStarted": 15,
+      "highestTurn": 15,
+      "tools": {
+        "TodoWrite": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 0,
+            "p95Ms": 0
+          }
+        },
+        "Edit": {
+          "starts": 8,
+          "succeeded": 6,
+          "failed": 2,
+          "duration": {
+            "count": 8,
+            "medianMs": 792,
+            "p95Ms": 1122
+          }
+        },
+        "mcp__locode_artifact__validate": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 45,
+            "p95Ms": 45
+          }
+        },
+        "mcp__locode_artifact__diff": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 505,
+            "p95Ms": 505
+          }
+        },
+        "mcp__locode_artifact__stage": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 1076,
+            "p95Ms": 1076
+          }
+        },
+        "mcp__locode_artifact__commit": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 1741,
+            "p95Ms": 1741
+          }
+        },
+        "mcp__locode_file__read": {
+          "starts": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "duration": {
+            "count": 2,
+            "medianMs": 288,
+            "p95Ms": 942
+          }
+        },
+        "Write": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 392,
+            "p95Ms": 392
+          }
+        }
+      },
+      "modelCallsWithUsage": 15,
+      "observedModelUsage": {
+        "input_tokens": 1024374,
+        "output_tokens": 44841,
+        "cache_read_input_tokens": 1136832
+      },
+      "latestEngineCumulativeUsage": {
+        "input_tokens": 1024374,
+        "output_tokens": 44841,
+        "cache_read_input_tokens": 1136832,
+        "inputTokens": 1024374,
+        "inputCacheTokens": 1136832,
+        "outputTokens": 44841,
+        "totalTokens": 1069215
+      },
+      "firstTokenLatency": {
+        "count": 15,
+        "medianMs": 878,
+        "p95Ms": 2307
+      },
+      "permissionResolutionLatency": {
+        "count": 8,
+        "medianMs": 0,
+        "p95Ms": 1
+      },
+      "unresolvedPermissionRequests": 0,
+      "compactions": [],
+      "lastCheckpointAt": "2026-09-24T03:14:25.362Z",
+      "toolArgumentIdentityAvailable": false,
+      "actualProductiveTimeMs": null,
+      "cost": null
+    },
+    {
+      "traceId": "trace_293006e2-ad25-4427-8391-8566ac1b2548",
+      "runId": "run_0e3458ff-192e-46fe-a9fa-cc63193da960",
+      "model": "glm-5.3",
+      "observedFrom": "2026-09-24T03:19:19.808Z",
+      "observedThrough": "2026-09-24T05:34:41.595Z",
+      "runStartedAt": "2026-09-24T03:19:19.809Z",
+      "terminalAt": "2026-09-24T05:34:41.294Z",
+      "runWallMs": 8121485,
+      "terminalReason": "interrupted",
+      "interruption": {
+        "traceId": "trace_293006e2-ad25-4427-8391-8566ac1b2548",
+        "cause": "monitor_intentional",
+        "at": "2026-09-24T05:34:41.294Z",
+        "evidence": "监控者点击停止当前运行以修复通用批次账本，Trace CLIENT_ABORTED与165消息检查点；不归因为网络。"
+      },
+      "turnsStarted": 89,
+      "highestTurn": 89,
+      "tools": {
+        "Glob": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 1,
+            "p95Ms": 1
+          }
+        },
+        "mcp__locode_file__search": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 483,
+            "p95Ms": 483
+          }
+        },
+        "mcp__locode_artifact__validate": {
+          "starts": 11,
+          "succeeded": 11,
+          "failed": 0,
+          "duration": {
+            "count": 11,
+            "medianMs": 59,
+            "p95Ms": 158
+          }
+        },
+        "mcp__locode_artifact__diff": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 5484,
+            "p95Ms": 5484
+          }
+        },
+        "mcp__locode_artifact__stage": {
+          "starts": 7,
+          "succeeded": 7,
+          "failed": 0,
+          "duration": {
+            "count": 7,
+            "medianMs": 1259,
+            "p95Ms": 14093
+          }
+        },
+        "mcp__locode_artifact__commit": {
+          "starts": 7,
+          "succeeded": 7,
+          "failed": 0,
+          "duration": {
+            "count": 7,
+            "medianMs": 2068,
+            "p95Ms": 3466
+          }
+        },
+        "mcp__locode_file__read": {
+          "starts": 7,
+          "succeeded": 7,
+          "failed": 0,
+          "duration": {
+            "count": 7,
+            "medianMs": 435,
+            "p95Ms": 1543
+          }
+        },
+        "Edit": {
+          "starts": 30,
+          "succeeded": 23,
+          "failed": 7,
+          "duration": {
+            "count": 30,
+            "medianMs": 831,
+            "p95Ms": 1308
+          }
+        },
+        "Grep": {
+          "starts": 11,
+          "succeeded": 11,
+          "failed": 0,
+          "duration": {
+            "count": 11,
+            "medianMs": 123,
+            "p95Ms": 834
+          }
+        },
+        "Write": {
+          "starts": 7,
+          "succeeded": 7,
+          "failed": 0,
+          "duration": {
+            "count": 7,
+            "medianMs": 555,
+            "p95Ms": 1033
+          }
+        },
+        "Read": {
+          "starts": 11,
+          "succeeded": 11,
+          "failed": 0,
+          "duration": {
+            "count": 11,
+            "medianMs": 86,
+            "p95Ms": 784
+          }
+        },
+        "TodoWrite": {
+          "starts": 3,
+          "succeeded": 2,
+          "failed": 1,
+          "duration": {
+            "count": 3,
+            "medianMs": 1,
+            "p95Ms": 1
+          }
+        }
+      },
+      "modelCallsWithUsage": 88,
+      "observedModelUsage": {
+        "input_tokens": 6181754,
+        "output_tokens": 48816,
+        "cache_read_input_tokens": 6789312
+      },
+      "latestEngineCumulativeUsage": {
+        "input_tokens": 6181754,
+        "output_tokens": 48816,
+        "cache_read_input_tokens": 6789312,
+        "inputTokens": 6181754,
+        "inputCacheTokens": 6789312,
+        "outputTokens": 48816,
+        "totalTokens": 6230570
+      },
+      "firstTokenLatency": {
+        "count": 91,
+        "medianMs": 935,
+        "p95Ms": 2872
+      },
+      "permissionResolutionLatency": {
+        "count": 37,
+        "medianMs": 0,
+        "p95Ms": 1
+      },
+      "unresolvedPermissionRequests": 0,
+      "compactions": [
+        {
+          "eventId": "4838c2823b6eea598223d4af0de530628f8690d8f785dd2858834984f37a1724",
+          "at": "2026-09-24T03:23:32.530Z",
+          "messageCountBefore": 105,
+          "messageCountAfter": 85,
+          "inputTokensBefore": 188901,
+          "inputTokensAfter": 131105,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 21,
+          "retainedMessages": 84,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        },
+        {
+          "eventId": "a1420019c4bc1602b007e8af078e04ae77e6d5baf6d3fe6599e2ce64ed49b8fa",
+          "at": "2026-09-24T03:32:34.118Z",
+          "messageCountBefore": 138,
+          "messageCountAfter": 113,
+          "inputTokensBefore": 190626,
+          "inputTokensAfter": 140163,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 26,
+          "retainedMessages": 112,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        },
+        {
+          "eventId": "cbda366541d678b083d6bfb8d73fd0142131b17d883a8af4d3a1b7d96ece8b49",
+          "at": "2026-09-24T05:32:40.469Z",
+          "messageCountBefore": 207,
+          "messageCountAfter": 148,
+          "inputTokensBefore": 188971,
+          "inputTokensAfter": 129539,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 60,
+          "retainedMessages": 147,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        }
+      ],
+      "lastCheckpointAt": "2026-09-24T05:34:41.595Z",
+      "toolArgumentIdentityAvailable": false,
+      "actualProductiveTimeMs": null,
+      "cost": null
+    },
+    {
+      "traceId": "trace_079bf04c-e58e-466e-9cc3-e7edf3f735eb",
+      "runId": "run_ad03996c-9529-4952-8e90-690ae6c60da6",
+      "model": "glm-5.3",
+      "observedFrom": "2026-09-24T05:48:58.279Z",
+      "observedThrough": "2026-09-24T06:12:14.174Z",
+      "runStartedAt": "2026-09-24T05:48:58.281Z",
+      "terminalAt": "2026-09-24T06:12:14.090Z",
+      "runWallMs": 1395809,
+      "terminalReason": "aborted",
+      "interruption": {
+        "traceId": "trace_079bf04c-e58e-466e-9cc3-e7edf3f735eb",
+        "cause": "monitor_intentional",
+        "at": "2026-09-24T06:12:14.090Z",
+        "evidence": "批次保存及回读后监控者停止加载通用同步冲突去重修复，checkpoint130消息；后按用户请求保持停点合并master，未续跑。"
+      },
+      "turnsStarted": 52,
+      "highestTurn": 52,
+      "tools": {
+        "Read": {
+          "starts": 3,
+          "succeeded": 3,
+          "failed": 0,
+          "duration": {
+            "count": 3,
+            "medianMs": 37,
+            "p95Ms": 751
+          }
+        },
+        "Glob": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 2,
+            "p95Ms": 2
+          }
+        },
+        "mcp__locode_file__read": {
+          "starts": 7,
+          "succeeded": 6,
+          "failed": 1,
+          "duration": {
+            "count": 7,
+            "medianMs": 320,
+            "p95Ms": 30102
+          }
+        },
+        "mcp__locode_file__search": {
+          "starts": 1,
+          "succeeded": 0,
+          "failed": 1,
+          "duration": {
+            "count": 1,
+            "medianMs": 30040,
+            "p95Ms": 30040
+          }
+        },
+        "mcp__locode_file_tree__list": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 4380,
+            "p95Ms": 4380
+          }
+        },
+        "TodoWrite": {
+          "starts": 11,
+          "succeeded": 11,
+          "failed": 0,
+          "duration": {
+            "count": 11,
+            "medianMs": 1,
+            "p95Ms": 1
+          }
+        },
+        "mcp__locode_artifact__validate": {
+          "starts": 5,
+          "succeeded": 5,
+          "failed": 0,
+          "duration": {
+            "count": 5,
+            "medianMs": 46,
+            "p95Ms": 67
+          }
+        },
+        "Skill": {
+          "starts": 2,
+          "succeeded": 2,
+          "failed": 0,
+          "duration": {
+            "count": 2,
+            "medianMs": 332,
+            "p95Ms": 384
+          }
+        },
+        "mcp__locode_artifact__diff": {
+          "starts": 1,
+          "succeeded": 1,
+          "failed": 0,
+          "duration": {
+            "count": 1,
+            "medianMs": 486,
+            "p95Ms": 486
+          }
+        },
+        "mcp__locode_artifact__stage": {
+          "starts": 6,
+          "succeeded": 6,
+          "failed": 0,
+          "duration": {
+            "count": 6,
+            "medianMs": 1023,
+            "p95Ms": 4476
+          }
+        },
+        "mcp__locode_artifact__commit": {
+          "starts": 6,
+          "succeeded": 6,
+          "failed": 0,
+          "duration": {
+            "count": 6,
+            "medianMs": 1686,
+            "p95Ms": 2004
+          }
+        },
+        "Edit": {
+          "starts": 11,
+          "succeeded": 8,
+          "failed": 3,
+          "duration": {
+            "count": 11,
+            "medianMs": 638,
+            "p95Ms": 1216
+          }
+        },
+        "Write": {
+          "starts": 3,
+          "succeeded": 3,
+          "failed": 0,
+          "duration": {
+            "count": 3,
+            "medianMs": 689,
+            "p95Ms": 784
+          }
+        }
+      },
+      "modelCallsWithUsage": 51,
+      "observedModelUsage": {
+        "input_tokens": 4385330,
+        "output_tokens": 33445,
+        "cache_read_input_tokens": 3154944
+      },
+      "latestEngineCumulativeUsage": {
+        "input_tokens": 4385330,
+        "output_tokens": 33445,
+        "cache_read_input_tokens": 3154944,
+        "inputTokens": 4385330,
+        "inputCacheTokens": 3154944,
+        "outputTokens": 33445,
+        "totalTokens": 4418775
+      },
+      "firstTokenLatency": {
+        "count": 53,
+        "medianMs": 915,
+        "p95Ms": 2973
+      },
+      "permissionResolutionLatency": {
+        "count": 17,
+        "medianMs": 0,
+        "p95Ms": 35
+      },
+      "unresolvedPermissionRequests": 0,
+      "compactions": [
+        {
+          "eventId": "ec1a27ad2c8615f7ecd36819ec095968c4422d9267dfede7349d47f0d1e2872b",
+          "at": "2026-09-24T05:54:07.631Z",
+          "messageCountBefore": 192,
+          "messageCountAfter": 140,
+          "inputTokensBefore": 189120,
+          "inputTokensAfter": 136909,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 53,
+          "retainedMessages": 139,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        },
+        {
+          "eventId": "b78f7aba6f7dcd42b4112d0371ad53941cf51f5b5485696b9fa3caf6223f4746",
+          "at": "2026-09-24T06:05:07.972Z",
+          "messageCountBefore": 184,
+          "messageCountAfter": 86,
+          "inputTokensBefore": 194599,
+          "inputTokensAfter": 138329,
+          "targetInputTokens": 141600,
+          "summarizedMessages": 99,
+          "retainedMessages": 85,
+          "toolExecutionObservedAfter": true,
+          "retainedReferenceIntegrityVerified": null
+        }
+      ],
+      "lastCheckpointAt": "2026-09-24T06:12:14.174Z",
+      "toolArgumentIdentityAvailable": false,
+      "actualProductiveTimeMs": null,
+      "cost": null
+    }
+  ],
+  "caveats": [
+    "Counts cover retained metadata events, not guaranteed full history.",
+    "Tool success is transport/tool outcome, not validation or semantic acceptance.",
+    "Usage sums only model.turn.completed; engine cumulative usage is separate, never added again. Failed calls and compaction-model usage may be missing; no billing total inferred.",
+    "Tool wall duration can include approvals; permission latency can include automatic grants. Neither equals human labor or productive time.",
+    "Missing data is null. Repeated tool names do not prove identical-input retries.",
+    "Manual interruptions require explicit annotations; client_abort alone does not establish cause."
+  ]
+}

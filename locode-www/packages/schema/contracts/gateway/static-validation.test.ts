@@ -48,6 +48,49 @@ const validDocument = {
 };
 
 describe('validateGatewayApiStaticDocument', () => {
+  it.each([
+    ['blank', []],
+    [undefined, []],
+    ['append', ['excelFile', 'sheetName']],
+    ['template', ['templateFile', 'sheetName']],
+    ['jxls', ['templateFile']],
+  ])('checks only active Excel export requirements for %s mode', (optType, required) => {
+    const result = validateGatewayApiStaticDocument(
+      {
+        type: 'api-gateway',
+        nodes: [
+          {
+            id: 'export',
+            kind: 'excel-out',
+            config: {
+              data: { __type__: 'variable', value: 'rows' },
+              fileName: 'report.xlsx',
+              ...(optType === undefined ? {} : { optType }),
+            },
+          },
+        ],
+      },
+      { checks: ['node-config'] },
+    );
+    expect(result.issues.map((issue) => issue.target).sort()).toEqual(
+      required.map((key) => `export.config.${key}`).sort(),
+    );
+  });
+
+  it('still requires unconditional Excel export inputs', () => {
+    const result = validateGatewayApiStaticDocument(
+      {
+        type: 'api-gateway',
+        nodes: [{ id: 'export', kind: 'excel-out', config: { optType: 'blank' } }],
+      },
+      { checks: ['node-config'] },
+    );
+    expect(result.issues.map((issue) => issue.target).sort()).toEqual([
+      'export.config.data',
+      'export.config.fileName',
+    ]);
+  });
+
   it('checks the persisted API description limit without truncating the document', () => {
     const document = {
       ...validDocument,

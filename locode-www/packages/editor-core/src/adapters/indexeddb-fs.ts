@@ -2368,11 +2368,6 @@ export class IndexedDBFileSystemAdapter
           transaction.objectStore(CONFLICT_STORE).delete(conflict.id);
           transaction.objectStore(CONFLICT_METADATA_STORE).delete(conflict.id);
         }
-        if (workspaceRevision) {
-          const id = `metadata-version:${workspaceRevision}:${revision.fileId}`;
-          transaction.objectStore(CONFLICT_STORE).delete(id);
-          transaction.objectStore(CONFLICT_METADATA_STORE).delete(id);
-        }
         const state = states.find((item) => item.fileId === revision.fileId);
         // A delayed receipt must not move a later remote base backwards.
         const staleReceipt =
@@ -2412,6 +2407,43 @@ export class IndexedDBFileSystemAdapter
             updatedAt: Date.now(),
           });
         if (staleReceipt) continue;
+        // A pull can observe our committed version before its acknowledgment arrives.
+        // Match the observed file versions, not the conflict ID encoding or pull revision.
+        for (const conflict of conflicts) {
+          if (
+            conflict.projectId !== projectId ||
+            conflict.fileId !== revision.fileId ||
+            !conflict.id.startsWith('metadata-version:') ||
+            !/^(snapshot|changes):/.test(conflict.operationId) ||
+            (conflict.remoteFileId !== undefined && conflict.remoteFileId !== revision.fileId)
+          )
+            continue;
+          const observedVersionMatches =
+            (conflict.remoteNodeRevision !== undefined ||
+              conflict.remoteContentRevision !== undefined) &&
+            conflict.remoteNodeRevision === revision.nodeRevision &&
+            conflict.remoteContentRevision === revision.contentRevision;
+          const legacyObservationMatches =
+            workspaceRevision !== undefined &&
+            conflict.id === `metadata-version:${workspaceRevision}:${revision.fileId}` &&
+            conflict.operationId.endsWith(`:${workspaceRevision}`) &&
+            conflict.remoteNodeRevision === undefined &&
+            conflict.remoteContentRevision === undefined;
+          if (!observedVersionMatches && !legacyObservationMatches) continue;
+          const original = await getByKey<WorkspaceConflictRecord>(
+            transaction.objectStore(CONFLICT_STORE),
+            conflict.id,
+          );
+          if (
+            !original ||
+            original.base !== undefined ||
+            original.local !== undefined ||
+            original.remote !== undefined
+          )
+            continue;
+          transaction.objectStore(CONFLICT_STORE).delete(conflict.id);
+          transaction.objectStore(CONFLICT_METADATA_STORE).delete(conflict.id);
+        }
         for (const record of queued) {
           if (
             record.id === acknowledged.id ||

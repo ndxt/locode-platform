@@ -160,7 +160,8 @@ Use `branch` when one API must choose between multiple downstream paths.
 - Author branch rules on `branch.config.conditions[]`. Each item has stable `id`, user-facing
   `name`, non-empty backend expression, and numeric `order`.
 - Branch expressions must evaluate to boolean true/false. Use explicit comparisons and functions
-  from `expression-functions.md`, such as `isempty`, `isnotempty`, `count`, `nvl`, and `if`.
+  from `skill://locode-api/references/recipes/expression-functions.md`, such as `isempty`,
+  `isnotempty`, `count`, `nvl`, and `if`.
 - Connect each branch edge with `sourceHandle` equal to the condition `id`. Use `sourceHandle:
 "else"` only for the fallback path.
 - Do not write `expression` directly on editor JSON edges. The editor writes backend edge

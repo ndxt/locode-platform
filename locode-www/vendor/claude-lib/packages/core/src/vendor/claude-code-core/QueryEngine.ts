@@ -6,8 +6,15 @@ import {
   type RuntimeContainer,
 } from '../../runtime/RuntimeContainer.js';
 import { RuntimeAppStateStore } from '../../runtime/RuntimeAppState.js';
+import {
+  batchReport,
+  batchSummary,
+  persistBatch,
+  verifyBatchItems,
+} from '../../runtime/batchProgress.js';
 import { RuntimeEventBus } from '../../runtime/RuntimeEventBus.js';
 import { FileStateCache } from '../../runtime/fileState.js';
+import { requestTurnLimitExtension } from '../../runtime/turnLimit.js';
 import { randomUUID } from '../../runtime/ids.js';
 import { createRuntimeSkillProvider, listRuntimeSkills } from '../../runtime/skills.js';
 import type { LoadedSkill, SkillEffort, SkillToolDefinition } from '../../protocol/skills.js';
@@ -222,11 +229,26 @@ export class QueryEngine {
         durationMs,
         data: { stopReason: resultStopReason, usage: resultUsage, errors },
       });
-      return finalResult(this.container.sessionId, text, isError, resultStopReason, resultUsage, {
-        errors,
-        durationMs,
-        trace,
-      });
+      const batch = !this.agentId && this.container.appState.get().batchProgress;
+      const resultText =
+        batch &&
+        (!batch.settled ||
+          resultStopReason === 'task_verified' ||
+          resultStopReason === 'needs_decision')
+          ? `${(isError ? errors?.join('\n') : text) || text}\n\n${batchReport(batch, /[\u3400-\u9fff]/.test(typeof input === 'string' ? input : input.text))}`
+          : text;
+      return finalResult(
+        this.container.sessionId,
+        resultText,
+        isError,
+        resultStopReason,
+        resultUsage,
+        {
+          errors,
+          durationMs,
+          trace,
+        },
+      );
     };
 
     const planCommand = await handlePlanSlashCommand(input, this.container);
@@ -278,8 +300,14 @@ export class QueryEngine {
     let outputTokenRecoveries = 0;
     let backgroundBarrierUsed = false;
     let completedNormally = false;
+    let lastBatchState = '';
+    let stalledBatchStops = 0;
 
     try {
+      // Recheck saved evidence on resumed sends before allowing any more writes.
+      if (!this.agentId && this.container.appState.get().batchProgress) {
+        await this.verifyBatchProgress();
+      }
       if (preloadedSkillNames.length > 0) {
         const provider = createRuntimeSkillProvider(this.container.adapters);
         if (!provider) throw new Error('No SkillProvider configured for preloaded skills');
@@ -310,7 +338,35 @@ export class QueryEngine {
           skillAllowedTools: policyAllowedTools,
         }));
       }
-      for (let turn = 0; turn < this.container.maxTurns; turn++) {
+      let turnLimit = this.container.maxTurns;
+      let segmentTurns = this.container.maxTurns;
+      for (let turn = 0; ; turn++) {
+        if (turn >= turnLimit) {
+          // Delegated agents retain the parent's bounded work order.
+          if (this.agentId) break;
+          await this.persistTranscript();
+          const extension = yield* requestTurnLimitExtension({
+            channel: this.container.permissionChannel,
+            completedTurns: turn,
+            segmentTurns,
+            runId: runTrace.runId,
+            signal: this.container.abortController.signal,
+          });
+          if (!extension) break;
+          if (extension.mode === 'unlimited') turnLimit = Infinity;
+          else {
+            segmentTurns = extension.additionalTurns;
+            turnLimit = turn + segmentTurns;
+          }
+          emitAgentTrace(this.container.adapters.trace, {
+            source: 'core.runtime',
+            level: 'info',
+            category: 'run',
+            name: 'agent.turn_limit.extended',
+            context: runTrace,
+            data: { ...extension, completedTurns: turn },
+          });
+        }
         const turnNumber = turn + 1;
         this.executionMetrics.turns = turnNumber;
         const noProgressAction = this.evaluateNoProgress(turnNumber);
@@ -744,6 +800,62 @@ export class QueryEngine {
               }
             }
           }
+          if (!this.agentId && this.container.appState.get().permissionMode !== 'plan') {
+            await this.verifyBatchProgress();
+            const batch = this.container.appState.get().batchProgress;
+            if (batch && !batch.settled) {
+              const summary = batchSummary(batch);
+              const remaining = batch.items.some(
+                (item) => item.status !== 'completed' && item.status !== 'blocked',
+              );
+              if (remaining) {
+                const state = JSON.stringify(
+                  batch.items.map((item) => ({
+                    path: item.path,
+                    status: item.status,
+                    checks: item.checks,
+                    fingerprint: item.verification?.fingerprint,
+                    saved: item.verification?.saved,
+                    valid: item.verification?.valid,
+                    checksPassed: item.verification?.checksPassed,
+                  })),
+                );
+                stalledBatchStops = state === lastBatchState ? stalledBatchStops + 1 : 0;
+                lastBatchState = state;
+                if (stalledBatchStops >= 3) {
+                  const message =
+                    'Batch remains incomplete after repeated stops without progress. Checkpoint retained.';
+                  await this.persistTranscript();
+                  yield makeFinalResult(message, true, 'task_stalled', aggregateUsage, [message]);
+                  return message;
+                }
+                this.messages.push({
+                  id: createMessageId('batch_continue'),
+                  createdAt: Date.now(),
+                  role: 'user',
+                  content: `Runtime completion check: the batch is NOT complete. Continue the next 1-3 targets with tools. Read uncertain saves before retrying; add acceptance checks and request TodoWrite status=verify. ${summary}`,
+                  metadata: { runtime: 'batch_continuation', isMeta: true },
+                });
+                await this.persistTranscript();
+                continue;
+              }
+              finalText = assistant.text;
+              batch.settled = true;
+              completedNormally = true;
+              const needsDecision = batch.items.some(
+                (item) => item.status === 'blocked' || item.concern,
+              );
+              await this.persistTranscript();
+              yield makeFinalResult(
+                finalText,
+                false,
+                needsDecision ? 'needs_decision' : 'task_verified',
+                aggregateUsage,
+              );
+              await this.persistTranscript();
+              return finalText;
+            }
+          }
           emitAgentTrace(this.container.adapters.trace, {
             source: 'core.runtime',
             level: 'info',
@@ -784,9 +896,9 @@ export class QueryEngine {
 
       await this.finalizeFailedRootSubagents(
         this.activeTrace ?? runTrace,
-        `Maximum agent turns reached (${this.container.maxTurns}).`,
+        `Maximum agent turns reached (${turnLimit}).`,
       );
-      yield runtimeError(`Maximum agent turns reached (${this.container.maxTurns}).`, this.agentId);
+      yield runtimeError(`Maximum agent turns reached (${turnLimit}).`, this.agentId);
       yield makeFinalResult(finalText, true, 'max_turns', aggregateUsage, [
         'Maximum agent turns reached.',
       ]);
@@ -809,7 +921,11 @@ export class QueryEngine {
         this.transientAllowedTools = undefined;
         this.container.model = previousModel;
         this.container.metadata = previousMetadata;
-        this.container.appState.set(previousSkillState);
+        this.container.appState.set({
+          ...previousSkillState,
+          todos: this.container.appState.get().todos,
+          batchProgress: this.container.appState.get().batchProgress,
+        });
         this.refreshToolPool();
       }
     }
@@ -1685,6 +1801,22 @@ export class QueryEngine {
         );
       }
       this.recordSuccessfulToolResult(toolCall.name, result);
+      if (!this.agentId) {
+        // Persist intent before readback: interruption never turns an uncertain save into completion.
+        await persistBatch(
+          this.container.adapters.storage,
+          this.container.sessionId,
+          this.container.appState.get().batchProgress,
+        );
+        const tool = this.tools.find((candidate) => candidate.name === toolCall.name);
+        const updates =
+          toolCall.name === 'TodoWrite' && toolCall.input && typeof toolCall.input === 'object'
+            ? (toolCall.input as { updates?: Array<{ status?: string }> }).updates
+            : undefined;
+        if (updates?.some((update) => update.status === 'verify') || tool?.taskEffect) {
+          await this.verifyBatchProgress(false, tool?.taskEffect === 'prepare');
+        }
+      }
     }
     await this.persistTranscript();
   }
@@ -1785,7 +1917,38 @@ export class QueryEngine {
     return this.container.agents.find((agent) => agent.name === name);
   }
 
+  private async verifyBatchProgress(finalSweep = true, captureExpected = false): Promise<void> {
+    const batch = this.container.appState.get().batchProgress;
+    if (!batch || batch.settled || this.agentId) return;
+    const items = batch.items.filter(
+      (item) => item.status !== 'blocked' || item.verification?.unavailable,
+    );
+    await verifyBatchItems(
+      batch,
+      this.visibleTools(),
+      {
+        workspace: this.container.adapters.workspace,
+        currentDirectory: this.container.currentDirectory,
+        abortSignal: this.container.abortController.signal,
+      },
+      finalSweep
+        ? items
+        : items
+            .filter((item) => item.status === 'in_progress' || item.verification?.unavailable)
+            .slice(0, 3),
+      captureExpected,
+    );
+    await persistBatch(this.container.adapters.storage, this.container.sessionId, batch);
+  }
+
   private async persistTranscript(): Promise<void> {
+    if (!this.agentId) {
+      await persistBatch(
+        this.container.adapters.storage,
+        this.container.sessionId,
+        this.container.appState.get().batchProgress,
+      );
+    }
     const checkpointTrace = this.activeTrace
       ? createAgentTraceContext({
           ...this.activeTrace,

@@ -16,6 +16,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Locode MCP PAT 旁路认证。非 loc_pat_ 凭证完全透传到原有认证链路。
@@ -26,6 +27,14 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
     private static final String SESSION_HEADER = "x-auth-token";
     private static final Set<String> COMMON_METHODS =
             Set.of("GET", "POST", "PUT", "PATCH", "DELETE");
+    private static final Pattern ONTOLOGY_READ_PATH = Pattern.compile(
+            "/app/ontology/(?:meta/schema|candidates/[^/]+/[^/]+(?:/[^/]+)?"
+                    + "|draft/generation-context/[^/]+/[^/]+|context/summary/[^/]+"
+                    + "|context/(?:scope|full|neighborhood)/[^/]+/[^/]+)");
+    private static final Pattern ONTOLOGY_DIAGNOSTIC_PATH = Pattern.compile(
+            "/app/ontology/draft/(?:validate|drift)/[^/]+/[^/]+");
+    private static final Pattern TEST_STATS_PATH = Pattern.compile(
+            "/app/document/test-stats/[^/]+/[^/]+");
 
     private final McpAccessTokenManager mcpAccessTokenManager;
 
@@ -117,6 +126,15 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
         if (startsWithPath(path, "/sys/power/rolePower")) {
             return "GET".equals(method) || "DELETE".equals(method);
         }
+        // MCP only consumes ontology context and diagnostics; publication/review writes stay excluded.
+        if (startsWithPath(path, "/app/ontology")) {
+            return ("GET".equals(method) && ONTOLOGY_READ_PATH.matcher(path).matches())
+                    || ("POST".equals(method) && ONTOLOGY_DIAGNOSTIC_PATH.matcher(path).matches());
+        }
+        // Saving/running MCP test cases updates this target's stats, with application write checks downstream.
+        if (TEST_STATS_PATH.matcher(path).matches()) {
+            return "PUT".equals(method);
+        }
         // context_get reads document summaries; the controller still checks application access.
         String documentListPrefix = "/app/document/list/";
         if (path.startsWith(documentListPrefix)) {
@@ -134,6 +152,8 @@ public class McpAccessTokenAuthenticationFilter extends OncePerRequestFilter {
                 || startsWithPath(path, "/page/info")
                 || startsWithPath(path, "/dde/info")
                 || startsWithPath(path, "/dde/run")
+                // Draft execution still requires the controller's development permission checks.
+                || startsWithPath(path, "/dde/runDraft")
                 || startsWithPath(path, "/flow/define")
                 || startsWithPath(path, "/flow/manager")
                 || startsWithPath(path, "/flow/view")

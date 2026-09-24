@@ -24,6 +24,9 @@
 当前实现有几个固定约束，改逻辑前先确认是不是要动这些边界：
 
 - UI 不直接调用后端接口，只通过 host command。
+- Agent 文件检索返回的后台文档 ID 可能与 VFS 节点 ID 不同。数据库 host 命令先通过
+  当前 DB 文件选项的 `rawValue` / `remoteId` / `runtimeId` 解析本地节点，再读取文档并
+  校验当前应用的资源绑定；同一标识映射多个节点时明确报错，不按名称猜测资源。
 - ER 设计文档（`docType=tableDesign`）与资源的关联方式**新旧并存**（不迁移存量数据）：
   - 新方式（收口后的默认）：后端 `configureApplicationResources` 绑定时自动建**应用级文档**
     （`moduleId === applicationId`），解绑时级联删除；`docContent.resourceId` 是权威关联；
@@ -522,3 +525,9 @@ CRUD 复用 `GET /res/data/{tableId}/list`、`POST/PUT/DELETE /res/data/{tableId
 宿主读取文件前会解析身份，因此 VFS 对内部 DB 上下文的本地节点 ID 读取也必须独立于可见文件树。
 此解析不提供远端或运行时身份，不解除恢复区、别名冲突或归档限制；内部缓存缺少正文时不能向远端业务文档回退。
 `synced-vfs-v2.test.ts` 使用真实 IndexedDB 适配器和宿主的身份解析桥，覆盖打开、扫描、缓存读取及绑定保留。
+
+### VPN 与慢请求的等待时间
+
+普通 LocodeApiClient 后台请求默认等待 120 秒（包括资源解析、文档回读和 SQL 预览），表结构发布至少等待 180 秒。可通过 VITE_LOCODE_REQUEST_TIMEOUT_MS 配置普通请求超时；非法值回退 120 秒，发布取配置值与 180 秒的较大值。显式传入 timeoutMs 的调用保留自己的设置，用户主动取消仍立即生效。流式接口的独立等待策略保持原值。更改环境配置需要按原有方式重新启动 Vite，源码默认值更新只需加载新前端。
+
+前端超时不代表后台事务已回滚，发布或草稿写入不自动重试。超时后先读取原表 ID 的草稿、发布状态与元数据，再决定恢复步骤；连接存在、TCP 建连成功均不能证明数据库查询正常。

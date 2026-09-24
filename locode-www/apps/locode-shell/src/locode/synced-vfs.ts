@@ -1,3 +1,4 @@
+import { metadataConflictFamily } from './workspace-sync-conflicts';
 import {
   registerWorkspaceProtection,
   readWorkspaceProtection,
@@ -6003,6 +6004,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             ...(conflict.remoteFileId && nodeById.get(conflict.remoteFileId)
               ? { remoteFilePath: nodeById.get(conflict.remoteFileId)!.path }
               : {}),
+            reason: `${node?.path ?? node?.name ?? conflict.fileId}：${conflict.reason}${
+              conflict.observation || metadataConflictFamily(conflict)
+                ? ` [${conflict.fileId}${conflict.remoteFileId ? ` → ${conflict.remoteFileId}` : ''}；远端节点版本 ${conflict.remoteNodeRevision ?? '未知'}，内容版本 ${conflict.remoteContentRevision ?? '未知'}]`
+                : ''
+            }`,
             ...(localContentMissing ? { localContentMissing: true } : {}),
             ...(isAlias && localContentMissing
               ? { reason: `“${node.name}”的旧本地记录没有正文，可核对后台文件后清理提示` }

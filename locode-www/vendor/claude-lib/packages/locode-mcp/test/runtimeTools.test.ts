@@ -436,3 +436,101 @@ for (const [toolName, method] of [
     assert.equal(refreshes, toolName !== LOCODE_MENU_COMMIT_TOOL_NAME ? 1 : 0);
   });
 }
+
+test('batch verifier reads the persisted draft and validates that content instead of the local proposal', async () => {
+  const intended = {
+    id: 'api-1',
+    name: 'API',
+    type: 'api-gateway',
+    nodes: [],
+    edges: [],
+    description: 'field is required',
+  };
+  const stored = { ...intended, description: '' };
+  const reads: unknown[] = [];
+  const validations: unknown[] = [];
+  const tools = createLocodeArtifactRuntimeTools({
+    readFile: async (input: unknown) => {
+      reads.push(input);
+      return { ref: { fileId: 'api-1' }, content: stored };
+    },
+    validateArtifactsWithContext: async (artifacts: unknown[]) => {
+      validations.push(artifacts);
+      return { ok: true, issues: [] };
+    },
+  } as never);
+  const verifier = tools.find(
+    (tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  )!.taskVerification!;
+  const services = {
+    workspace: {
+      cwd: () => '/workspace',
+      resolvePath: async (path: string) => path,
+      readTextWithMetadata: async () => ({ exists: true, content: JSON.stringify(intended) }),
+    },
+    currentDirectory: '/workspace',
+    abortSignal: new AbortController().signal,
+  } as never;
+  assert.equal(verifier.supports('/workspace/api.api.json'), true);
+  assert.equal(verifier.supports('/workspace/page.page.json'), true);
+  assert.equal(verifier.supports('/workspace/readme.md'), true);
+  assert.deepEqual(await verifier.prepare!('/workspace/api.api.json', services), intended);
+  const evidence = await verifier.read('/workspace/api.api.json', services);
+  assert.deepEqual(evidence.expected, intended);
+  assert.deepEqual(evidence.actual, stored);
+  assert.equal(evidence.valid, true, 'Structural validity is separate from acceptance checks');
+  assert.deepEqual(reads, [{ fileId: 'api-1', fileType: 'api' }]);
+  assert.deepEqual((validations[0] as Array<{ content: unknown }>)[0]!.content, stored);
+  assert.equal(
+    tools.find((tool) => tool.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME)!.taskEffect,
+    'prepare',
+  );
+  assert.equal(
+    tools.find((tool) => tool.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME)!.taskEffect,
+    'save',
+  );
+});
+
+test('Markdown batch verification compares full local source with independently read backend source', async () => {
+  const localSource = '# Plan\n\n- [ ] Check all artifacts\n';
+  let remoteSource: unknown = '# Plan\n\n- [x] Check all artifacts\n';
+  let exists = true;
+  const reads: unknown[] = [];
+  const tools = createLocodeArtifactRuntimeTools({
+    readFile: async (input: unknown) => {
+      reads.push(input);
+      return { ref: { fileId: 'doc-checkpoint' }, source: remoteSource };
+    },
+    validateArtifactsWithContext: async () => {
+      throw new Error('Markdown must not be parsed as JSON');
+    },
+  } as never);
+  const verifier = tools.find(
+    (tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  )!.taskVerification!;
+  const services = {
+    workspace: {
+      cwd: () => '/workspace',
+      resolvePath: async (path: string) => path,
+      readTextWithMetadata: async () => ({ exists, content: localSource }),
+    },
+    currentDirectory: '/workspace',
+    abortSignal: new AbortController().signal,
+  } as never;
+  assert.equal(await verifier.prepare!('/workspace/docs/plan.md', services), localSource);
+  let evidence = await verifier.read('/workspace/docs/plan.md', services);
+  assert.equal(evidence.expected, localSource);
+  assert.equal(evidence.actual, remoteSource);
+  assert.notEqual(evidence.actual, evidence.expected);
+  assert.deepEqual(reads, [{ path: 'docs/plan.md', fileType: 'md' }]);
+  assert.match(evidence.details.join(' '), /doc-checkpoint/);
+  remoteSource = localSource;
+  evidence = await verifier.read('/workspace/docs/plan.md', services);
+  assert.equal(evidence.actual, evidence.expected);
+  remoteSource = undefined;
+  await assert.rejects(verifier.read('/workspace/docs/plan.md', services), /source is unavailable/);
+  exists = false;
+  await assert.rejects(verifier.read('/workspace/docs/plan.md', services), /does not exist/);
+  await assert.rejects(verifier.prepare!('/outside/plan.md', services), /outside the workspace/);
+  assert.equal(reads.length, 3, 'Missing/outside local paths never trigger a remote read');
+});

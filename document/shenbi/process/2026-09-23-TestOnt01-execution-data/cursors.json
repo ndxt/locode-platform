@@ -1,0 +1,682 @@
+{
+  "2026-09-13/trace_02cda08e-cd50-4be6-94dd-dd724cb66375.jsonl": {
+    "offset": 69893,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_039cf8a0-5476-4109-bed6-543ddbb13bc0.jsonl": {
+    "offset": 247403,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_054c1314-0179-4560-b5e3-7f8d5856586a.jsonl": {
+    "offset": 297257,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_06f4b6ee-f7bf-43c4-8643-993925e10cd4.jsonl": {
+    "offset": 1027976,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_07fce425-649d-413f-ab39-28d9e8ade1de.jsonl": {
+    "offset": 849364,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_0a544af3-82d2-4200-8d99-ab2a656d45df.jsonl": {
+    "offset": 628623,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_0a825068-ba19-4eb9-a725-206e7bae6733.jsonl": {
+    "offset": 70145,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_0c73bbd8-794e-4ac6-8c77-91b27579c4ea.jsonl": {
+    "offset": 367551,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_1564aadc-ac62-4162-a41c-968c704aecea.jsonl": {
+    "offset": 396649,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_16c1cbdd-8a91-49c5-907c-ad34ed9fcfd2.jsonl": {
+    "offset": 981047,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_1880d196-6216-4877-865e-c0d01329b2b5.jsonl": {
+    "offset": 402506,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_19107665-6f45-4368-91e5-f89b8085a0e0.jsonl": {
+    "offset": 603983,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_1c95f17e-31dd-4b0f-b967-d2ce28a4a923.jsonl": {
+    "offset": 311152,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_1de58f4f-ff48-4a9c-92e2-72041b8961c7.jsonl": {
+    "offset": 1142532,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_1fc13570-2eb7-4817-92a5-7288f3686bae.jsonl": {
+    "offset": 804085,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_21730574-0a19-4276-b626-45f5e7845607.jsonl": {
+    "offset": 28399,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_220a4d88-ccbe-4bc5-8c0f-53ceecc055a1.jsonl": {
+    "offset": 64289,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_24124e94-f194-4bdc-9169-153a01e21215.jsonl": {
+    "offset": 325282,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_2a9ab05e-a59a-408c-b04d-66bdb236c781.jsonl": {
+    "offset": 793387,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_2af6b745-13a6-4a5e-af01-e400549b2908.jsonl": {
+    "offset": 363691,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_30d480ad-ac0b-486d-b792-8b3335e7155f.jsonl": {
+    "offset": 899250,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_313189d7-7191-4f3d-bf2a-f7053edc477b.jsonl": {
+    "offset": 670266,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_381b1f2f-fd8a-4fc7-b6ff-4499f1329d07.jsonl": {
+    "offset": 817898,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_3862868e-cf01-4c4b-aa98-c05d15227d9a.jsonl": {
+    "offset": 871386,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_41406f29-70c3-4cab-ab31-c4000ad6bf04.jsonl": {
+    "offset": 699930,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_41c2da1d-50a4-4439-a8a1-270962955463.jsonl": {
+    "offset": 242478,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_485bd07e-dd7a-45ad-b9f9-62a77a6e03e6.jsonl": {
+    "offset": 329152,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_4870f966-5006-4535-9840-cd290c99e2d7.jsonl": {
+    "offset": 427025,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_496ce84c-01a9-4ec8-892c-77da986a503b.jsonl": {
+    "offset": 142598,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_49cd47c7-e86b-46a3-be1e-5525811b3413.jsonl": {
+    "offset": 785066,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_4a8a80b0-19b1-46b9-b523-60106a430e52.jsonl": {
+    "offset": 60321,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_4bcc6a42-315c-4792-898b-df601a9dac3a.jsonl": {
+    "offset": 500544,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_4e065139-2683-4bde-a0c6-5f7a065b7829.jsonl": {
+    "offset": 769193,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_4ff04de5-63e7-493c-9ac6-5bde652178b7.jsonl": {
+    "offset": 602148,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_5039beff-5885-44dc-82bb-d49aae3389e2.jsonl": {
+    "offset": 188726,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_5547ef1a-4b53-4cec-9bfc-b58e85af429f.jsonl": {
+    "offset": 31226,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_57b749e3-d043-40b2-be98-afc03bc7ca47.jsonl": {
+    "offset": 164617,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_57c9c619-f224-4b77-9349-6f9bf2db0916.jsonl": {
+    "offset": 67436,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_57ce0412061a4c5ab74f143368f55788.jsonl": {
+    "offset": 9114,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_58dcd174-0685-42a3-a815-00695032a07c.jsonl": {
+    "offset": 60501,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_5b9fc0f0-e58b-4aad-9b29-8c9e74dd1bdd.jsonl": {
+    "offset": 67726,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_5c03d6e1-2ea5-4ccd-8b32-0cf44bfea347.jsonl": {
+    "offset": 266325,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_60fbc8f3-2cd0-4af0-8854-94c0740a9f2c.jsonl": {
+    "offset": 989634,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_61d34264-1cae-400b-a1fc-7e8e67296cea.jsonl": {
+    "offset": 160203,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_6b68cf76-b142-4fba-b16b-4f669d1419f0.jsonl": {
+    "offset": 385743,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_6bd81a8f-022e-4d26-803f-9bb73cd1ab63.jsonl": {
+    "offset": 363857,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_6cb67059-0676-4277-994f-18a24ef906a9.jsonl": {
+    "offset": 935311,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_71b94349-df87-42c6-8bd8-20b0033b7075.jsonl": {
+    "offset": 67926,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_76c0ef85-1d15-48da-ac8f-a120a48fdf45.jsonl": {
+    "offset": 1277247,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_780ff565-f596-4d2e-8865-59f4cfefd820.jsonl": {
+    "offset": 468877,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_7828cc5c-cbcc-4abb-b4b4-24016181121b.jsonl": {
+    "offset": 199407,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_7b99a720-d1f4-46cc-bad5-63ae3f0f3054.jsonl": {
+    "offset": 558382,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_84d0e6a0-b573-4711-b1d5-4068f8c7eb81.jsonl": {
+    "offset": 529020,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_8a3cc0dd-87fc-4cef-aa4e-1171b70f103e.jsonl": {
+    "offset": 36315,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_8b699e76-c10a-43cb-b870-1f6aa79211fc.jsonl": {
+    "offset": 1185569,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_8c5da7c6-1a0d-4688-93b5-9a62797ec591.jsonl": {
+    "offset": 31214,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_8c934b1e-c012-4d9f-a789-def25367eec8.jsonl": {
+    "offset": 461530,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_8d180d47-2182-4b59-8968-d807a13b7066.jsonl": {
+    "offset": 321553,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_8da47fef-4396-472f-9457-6a0ae19967a2.jsonl": {
+    "offset": 341613,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_8fe3856e-400f-4873-b5f0-6f0cc4ba8301.jsonl": {
+    "offset": 238049,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_90ccff97-f521-4459-a11d-874d8ff7fbc2.jsonl": {
+    "offset": 146269,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_92179b07-522f-439e-ac78-2ca608b2c488.jsonl": {
+    "offset": 33293,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_922af1d3-e64b-45cc-a19b-df397ceae34e.jsonl": {
+    "offset": 214791,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_94b93bfb-0ddb-4cd8-ad33-1c6330de3bcb.jsonl": {
+    "offset": 1224134,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_99f28123-e551-458e-b56e-f5952bf88db8.jsonl": {
+    "offset": 714904,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_9a8aa3e5-7b80-4a66-83b6-df60e009e672.jsonl": {
+    "offset": 377436,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_9de04eed-9658-41c8-99c5-3b62b3ab300a.jsonl": {
+    "offset": 1275774,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_a171ac12-902f-4c0b-a00d-4fe9ec4d0a01.jsonl": {
+    "offset": 382672,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_a6d1dce4-ae0f-4d50-ae5d-9430c7b33a80.jsonl": {
+    "offset": 727758,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_aaa508fc-8bdc-47f4-a7d2-18680aa405a5.jsonl": {
+    "offset": 267624,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_aecfffef-baa4-453a-ac80-e7200a6112d5.jsonl": {
+    "offset": 117076,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_b13e090f-aa62-4fc1-9f88-b41c25ca65c9.jsonl": {
+    "offset": 498642,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_b3145126-646c-4232-a39a-40ac605d3a16.jsonl": {
+    "offset": 599753,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_b361e915-c402-4dfa-bc74-bee872171ea1.jsonl": {
+    "offset": 924255,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_b5f2d3b2-4fc3-41a5-8ab9-00207bf773d3.jsonl": {
+    "offset": 420883,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_b6123042-e7e0-46e4-9712-8d13ffa4b320.jsonl": {
+    "offset": 729534,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_bb447b0c-26e8-4cb4-9553-0e206fcb9f4f.jsonl": {
+    "offset": 645155,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_bbea6ebd-c944-47e2-a819-f5b206f9f394.jsonl": {
+    "offset": 106239,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_c2d992c2-a540-4f27-99a4-23beedc3c397.jsonl": {
+    "offset": 31026,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_c5c24f25-7467-49cb-963a-691f2468eb20.jsonl": {
+    "offset": 240811,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_c60c2b8a-862c-4b55-9f92-12da8840f68b.jsonl": {
+    "offset": 111699,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_c6797064-693c-44b8-b292-7f0982d90b2a.jsonl": {
+    "offset": 412290,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_c9d6d28d-4d4b-41d3-912e-94160052a8ea.jsonl": {
+    "offset": 326871,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_ccf6aafb-63be-48a6-8666-d81f877c323a.jsonl": {
+    "offset": 436410,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_cd6f9e1a-fd6b-4bfe-b8a5-9b7d17360c1c.jsonl": {
+    "offset": 40406,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_d0ee6c0c-597d-4324-94b4-1f9f357ffce0.jsonl": {
+    "offset": 71768,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_d53796f4-de79-4716-a9d0-fe836c0a5952.jsonl": {
+    "offset": 520639,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_d679ea00-ea72-4a87-88c4-608f8bcf0b6c.jsonl": {
+    "offset": 451405,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_de989f63-d4c9-4690-9490-a93d4f456c33.jsonl": {
+    "offset": 755503,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_dea92069-b910-4710-82a2-e24309bde618.jsonl": {
+    "offset": 246562,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_e276be3a-3af9-4659-8a89-250515c0d20a.jsonl": {
+    "offset": 660303,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_e2e47922-5246-43bc-987f-ae7ed4c79c9c.jsonl": {
+    "offset": 983892,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_e37d7b33-5a68-4a27-a6a3-408ee364297a.jsonl": {
+    "offset": 31200,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_ed3724d2-094f-46b1-ad54-22b5ea51a621.jsonl": {
+    "offset": 64799,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_edd4838f-d54c-4c58-b9b6-7208af86f6be.jsonl": {
+    "offset": 175859,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_f32354ce-76fa-480f-966e-f6c8b50d3b1a.jsonl": {
+    "offset": 262618,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_f3f80723-0862-4388-97b2-2b211258f1e0.jsonl": {
+    "offset": 368356,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_f618224b-3efc-4a25-88a3-2aa102709606.jsonl": {
+    "offset": 309569,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_fac5c2f7-aae6-4c15-9ad3-96f085209c21.jsonl": {
+    "offset": 613985,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_fb4807ae-debe-421f-9bda-65402a393564.jsonl": {
+    "offset": 291066,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-13/trace_fe913b81-cfae-4bea-bbfe-947a87168752.jsonl": {
+    "offset": 725738,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-14/trace_333f522e-e50f-4e58-a728-7bd0417f80c6.jsonl": {
+    "offset": 294506,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-14/trace_d0ee6c0c-597d-4324-94b4-1f9f357ffce0.jsonl": {
+    "offset": 16991,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-14/trace_e7a7a763-404c-48a9-94ee-760b43bd7baf.jsonl": {
+    "offset": 851850,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-14/trace_f19ce7b1-d764-41c0-888e-c1bcff6b3f17.jsonl": {
+    "offset": 1358071,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-16/trace_124e1415-97aa-457a-9099-a5809fe9badc.jsonl": {
+    "offset": 33345,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-16/trace_b2ee2696-9e88-408b-8d32-345da69c8c09.jsonl": {
+    "offset": 1110494,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-16/trace_b40fab46-f42d-418a-8285-41d82e4fc4ae.jsonl": {
+    "offset": 33120,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-16/trace_d0ef83d4-1457-419a-b8c9-f14f9816aa47.jsonl": {
+    "offset": 349054,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-16/trace_dc9a611c-054a-4887-b193-cf90cba8e5a9.jsonl": {
+    "offset": 177849,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-17/trace_60498c00-4580-4556-a904-42cc69266091.jsonl": {
+    "offset": 559882,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-17/trace_c4b82bf5-aba3-4ebc-806d-ad596c150670.jsonl": {
+    "offset": 735153,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-20/trace_6a5cab8720bf46af838456648c49daf5.jsonl": {
+    "offset": 9393,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-20/trace_6de568cb17c0420ca1a7d55567f97e8f.jsonl": {
+    "offset": 9393,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-20/trace_b346d0a45da0402784f026f917d9671c.jsonl": {
+    "offset": 9394,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-21/trace_0f0bd7b9-b5f3-4767-8e0a-4391e0796f11.jsonl": {
+    "offset": 732513,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-21/trace_82e1d21a-8735-433d-a407-05dd66f455a0.jsonl": {
+    "offset": 205293,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-21/trace_c17dea22-356e-4323-87d1-519f473ad0fb.jsonl": {
+    "offset": 759816,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-21/trace_c2e705fa-145f-4d3d-b760-f70e34751a6b.jsonl": {
+    "offset": 270645,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-21/trace_cc84301e-f4c6-41f0-90ff-85e725317752.jsonl": {
+    "offset": 243285,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-22/trace_3f2bc893-ac95-402a-b3e3-04fb121ed4a2.jsonl": {
+    "offset": 840130,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-22/trace_b334a32e-8aa0-4e92-84d8-54399e7336d5.jsonl": {
+    "offset": 471381,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_04673aec-634c-4d2c-9650-0678c8a630ac.jsonl": {
+    "offset": 75788,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_0af88aed-ec0d-4112-8e9c-4d999c760950.jsonl": {
+    "offset": 33353,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_17afdfc3-f5f6-454d-96b1-c0a8554b3fe0.jsonl": {
+    "offset": 33356,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_1e15fa0f-2f8c-475c-a7a1-49d0729d5594.jsonl": {
+    "offset": 594107,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_1e4e6543-3c18-4e81-960f-fc46626e295e.jsonl": {
+    "offset": 33357,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_1efc84b667234feeaa761354cfc8b882.jsonl": {
+    "offset": 525,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_26f540d0-6484-402a-b6d1-c0c4342d114d.jsonl": {
+    "offset": 40457,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_31f34d6f-ba42-430d-9339-2400e3a7b802.jsonl": {
+    "offset": 40628,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_39d36113-1c69-4198-84e0-34a973c54814.jsonl": {
+    "offset": 40444,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_44360137-9452-4d31-9652-1ca0ac30cbd1.jsonl": {
+    "offset": 40457,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_4a269809-290f-4244-9cf8-e9f81525f845.jsonl": {
+    "offset": 396659,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_53141707-ee10-448a-bc4a-3a24e6551b2e.jsonl": {
+    "offset": 344528,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_53bbfd14-fc48-43dc-b3c7-ff95c38e3bd3.jsonl": {
+    "offset": 524416,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_57c4f79f-6a8d-429b-ba91-17a7e3cf5e8d.jsonl": {
+    "offset": 283534,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_60d1d2532a204efbaa8d4f1ef1c289a3.jsonl": {
+    "offset": 525,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_656ff064-f3d5-4932-838e-b74611185ba5.jsonl": {
+    "offset": 40457,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_6c001cbf-6442-48fe-a320-b711d57f46eb.jsonl": {
+    "offset": 1767206,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_735d5577-3ad4-45f7-aa16-31dc1839f539.jsonl": {
+    "offset": 692291,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_77f08980-9a5d-4938-820b-f48331fcfbd2.jsonl": {
+    "offset": 33345,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_87a576b9-9f42-4728-b844-24e45ccb9278.jsonl": {
+    "offset": 543130,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_8b36614e-f0bf-4b10-9d52-29211d597495.jsonl": {
+    "offset": 40686,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_8ca719c1-5ebb-43e5-9deb-2775ecf706a4.jsonl": {
+    "offset": 126392,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_8f844ae88e6a467f896328082085401d.jsonl": {
+    "offset": 8942,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_96a40a49091b400aa15c66f31674fd43.jsonl": {
+    "offset": 8938,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_9debd211-24df-4b13-9db7-110856a0f77e.jsonl": {
+    "offset": 40453,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_a24a8ddd-0669-41ae-a4f8-93ae6ddb61a4.jsonl": {
+    "offset": 1157142,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_b3d14d71-a7ca-497c-8283-c15e7f775d38.jsonl": {
+    "offset": 2523704,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_bcec571d444f45e189a2ff060c2e9e8d.jsonl": {
+    "offset": 8849,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_beacea7c-13e1-4524-895f-3398dedd4aae.jsonl": {
+    "offset": 40437,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_bf42f222-e137-4484-8c9d-9e1fd670f31b.jsonl": {
+    "offset": 2054306,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_db5334ad-a97e-46d6-9655-0c15bf7a7ed6.jsonl": {
+    "offset": 275647,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_e2ec0e63-b063-4bcd-8924-d6c813082451.jsonl": {
+    "offset": 1463547,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_e2f40ad9-91a3-48fd-9a94-acbd94a2aea3.jsonl": {
+    "offset": 455769,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_e46fbfcd-c4e7-4863-b6c3-e8a79adf6805.jsonl": {
+    "offset": 40660,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_e4db0a1a-4bf7-41ae-892e-fd4a4a1fff1d.jsonl": {
+    "offset": 40441,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_f7884905-e34e-452e-900e-1b55945a8101.jsonl": {
+    "offset": 363384,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_f94034a9-7581-4b15-934e-46a20d4a9aa6.jsonl": {
+    "offset": 692095,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_fd248be7-b2b3-44ab-9a2c-c2eb3a958263.jsonl": {
+    "offset": 40444,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-23/trace_fe882d6b-9e94-4533-9ba9-408700eefe7e.jsonl": {
+    "offset": 266367,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-24/trace_1eaaa765-c7b8-46bf-8081-c782e9e9b391.jsonl": {
+    "offset": 1446047,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-24/trace_525e541f-d13d-4d9d-a260-2c23fe2dc625.jsonl": {
+    "offset": 3030306,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-24/trace_69e303d0-a064-457c-a142-a354987a7b6f.jsonl": {
+    "offset": 570146,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-24/trace_7bef39d4-120c-49d4-9440-b60d78e0802c.jsonl": {
+    "offset": 7381695,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-24/trace_b8749f9a-b812-4795-bddf-2533088ff97c.jsonl": {
+    "offset": 1044866,
+    "capturedAt": "2026-09-24T03:16:57.722Z"
+  },
+  "2026-09-24/trace_293006e2-ad25-4427-8391-8566ac1b2548.jsonl": {
+    "offset": 3374605,
+    "capturedAt": "2026-09-24T05:45:46.001Z"
+  },
+  "2026-09-24/trace_02fca766c1174727a57bb4a87d5973bf.jsonl": {
+    "offset": 525,
+    "capturedAt": "2026-09-24T05:49:53.023Z"
+  },
+  "2026-09-24/trace_079bf04c-e58e-466e-9cc3-e7edf3f735eb.jsonl": {
+    "offset": 1980908,
+    "capturedAt": "2026-09-24T06:24:48.813Z"
+  },
+  "2026-09-24/trace_fd083bfa-3aae-4a56-8de0-31bd1f5a6a3c.jsonl": {
+    "offset": 33347,
+    "capturedAt": "2026-09-24T06:24:48.813Z"
+  }
+}

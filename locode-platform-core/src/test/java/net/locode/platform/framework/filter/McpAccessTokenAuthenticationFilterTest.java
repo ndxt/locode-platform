@@ -66,7 +66,7 @@ class McpAccessTokenAuthenticationFilterTest {
                 {"GET", "/apis/app/document/listing/app-1"},
                 {"GET", "/apis/app/document/doc-1"},
                 {"POST", "/apis/app/document"},
-                {"PUT", "/apis/app/document/test-stats/app-1/target-1"}
+                {"POST", "/apis/app/document/test-stats/app-1/target-1"}
         };
 
         for (String[] item : requests) {
@@ -294,6 +294,146 @@ class McpAccessTokenAuthenticationFilterTest {
         Assertions.assertEquals(0, chainCalls.get());
         Assertions.assertNull(request.getSession(false));
         Assertions.assertNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
+    }
+
+    @Test
+    void authenticatesDraftRunsAndPassesThemToDownstreamAuthorization() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        for (String method : List.of("GET", "POST", "PUT", "DELETE")) {
+            MockHttpServletRequest request = request(method, "/apis/dde/runDraft/api-1");
+            request.addHeader("Authorization",
+                    "Bearer loc_pat_token1234567890.secret12345678901234567890123456789012");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            AtomicInteger chainCalls = new AtomicInteger();
+
+            filter.doFilter(request, response, (req, res) -> {
+                Assertions.assertNotNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
+                chainCalls.incrementAndGet();
+                ((jakarta.servlet.http.HttpServletResponse) res).setStatus(403);
+            });
+
+            Assertions.assertEquals(1, chainCalls.get(), method);
+            Assertions.assertEquals(403, response.getStatus(), method);
+            Assertions.assertNull(request.getSession(false));
+        }
+        Assertions.assertEquals(4, manager.calls.get());
+    }
+
+    @Test
+    void rejectsDraftLookalikePathsAndUnsupportedMethods() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        String[][] requests = {
+                {"POST", "/apis/dde/runDraftOther/api-1"},
+                {"POST", "/apis/dde/runDraft-admin/api-1"},
+                {"TRACE", "/apis/dde/runDraft/api-1"}
+        };
+        for (String[] item : requests) {
+            MockHttpServletRequest request = request(item[0], item[1]);
+            request.addHeader("Authorization",
+                    "Bearer loc_pat_token1234567890.secret12345678901234567890123456789012");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            Assertions.assertEquals(403, response.getStatus());
+            Assertions.assertNull(chain.getRequest());
+        }
+        Assertions.assertEquals(0, manager.calls.get());
+    }
+
+    @Test
+    void rejectsInvalidPatForDraftExecution() throws Exception {
+        StubManager manager = new StubManager();
+        manager.valid = false;
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        MockHttpServletRequest request = request("POST", "/apis/dde/runDraft/api-1");
+        request.addHeader("Authorization",
+                "Bearer loc_pat_token1234567890.secret12345678901234567890123456789012");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        MockFilterChain chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        Assertions.assertEquals(401, response.getStatus());
+        Assertions.assertEquals(1, manager.calls.get());
+        Assertions.assertNull(chain.getRequest());
+        Assertions.assertNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
+    }
+
+    @Test
+    void allowsMcpOntologyContextDiagnosticsAndTestStatistics() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        String[][] requests = {
+                {"GET", "/apis/app/ontology/meta/schema"},
+                {"GET", "/apis/app/ontology/candidates/app-1/module-1"},
+                {"GET", "/apis/app/ontology/candidates/app-1/module-1/candidate-1"},
+                {"GET", "/apis/app/ontology/draft/generation-context/app-1/module-1"},
+                {"GET", "/apis/app/ontology/context/scope/app-1/module-1"},
+                {"GET", "/apis/app/ontology/context/summary/ontology-1"},
+                {"GET", "/apis/app/ontology/context/full/ontology-1/object-1"},
+                {"GET", "/apis/app/ontology/context/neighborhood/ontology-1/object-1"},
+                {"POST", "/apis/app/ontology/draft/validate/app-1/module-1"},
+                {"POST", "/apis/app/ontology/draft/drift/app-1/module-1"},
+                {"PUT", "/apis/app/document/test-stats/app-1/target-1"}
+        };
+        for (String[] item : requests) {
+            MockHttpServletRequest request = request(item[0], item[1]);
+            request.addHeader("Authorization",
+                    "Bearer loc_pat_token1234567890.secret12345678901234567890123456789012");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            Assertions.assertEquals(200, response.getStatus(), item[1]);
+            Assertions.assertSame(request, chain.getRequest(), item[1]);
+            Assertions.assertNotNull(McpAccessTokenAuthenticationContext.getPrincipal(request));
+            Assertions.assertNull(request.getSession(false));
+        }
+        Assertions.assertEquals(requests.length, manager.calls.get());
+    }
+
+    @Test
+    void rejectsOntologyMutationsAndMalformedOrWrongMethodMcpEndpoints() throws Exception {
+        StubManager manager = new StubManager();
+        McpAccessTokenAuthenticationFilter filter = new McpAccessTokenAuthenticationFilter(manager);
+        String[][] requests = {
+                {"POST", "/apis/app/ontology/meta/schema"},
+                {"PUT", "/apis/app/ontology/candidates/app-1/module-1/candidate-1"},
+                {"POST", "/apis/app/ontology/candidates/app-1/module-1/candidate-1/decision"},
+                {"POST", "/apis/app/ontology/draft/stage/app-1/module-1"},
+                {"POST", "/apis/app/ontology/draft/approve/app-1/module-1"},
+                {"POST", "/apis/app/ontology/publish/app-1/module-1"},
+                {"GET", "/apis/app/ontology/draft/validate/app-1/module-1"},
+                {"PUT", "/apis/app/ontology/draft/drift/app-1/module-1"},
+                {"GET", "/apis/app/ontology/context/summary/ontology-1/extra"},
+                {"GET", "/apis/app/ontology/candidates//module-1"},
+                {"GET", "/apis/app/ontology/candidates/app-1/module-1/candidate-1/extra"},
+                {"POST", "/apis/app/ontology/draft/validate/app-1/module-1/extra"},
+                {"GET", "/apis/app/ontology/context/unknown/ontology-1/object-1"},
+                {"GET", "/apis/app/document/test-stats/app-1/target-1"},
+                {"DELETE", "/apis/app/document/test-stats/app-1/target-1"},
+                {"PUT", "/apis/app/document/test-stats//target-1"},
+                {"PUT", "/apis/app/document/test-stats/app-1"},
+                {"PUT", "/apis/app/document/test-stats/app-1/target-1/extra"}
+        };
+        for (String[] item : requests) {
+            MockHttpServletRequest request = request(item[0], item[1]);
+            request.addHeader("Authorization",
+                    "Bearer loc_pat_token1234567890.secret12345678901234567890123456789012");
+            MockHttpServletResponse response = new MockHttpServletResponse();
+            MockFilterChain chain = new MockFilterChain();
+
+            filter.doFilter(request, response, chain);
+
+            Assertions.assertEquals(403, response.getStatus(), item[0] + " " + item[1]);
+            Assertions.assertNull(chain.getRequest());
+        }
+        Assertions.assertEquals(0, manager.calls.get());
     }
 
     private static MockHttpServletRequest request(String method, String uri) {

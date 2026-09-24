@@ -7,14 +7,16 @@ import {
   TerminalSquare,
 } from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
-import { ASK_USER_QUESTION_TOOL_NAME } from '@local/claude-code-agent-runtime/browser';
+import { ASK_USER_QUESTION_TOOL_NAME, AGENT_TURN_LIMIT_PERMISSION_NAME } from '@local/claude-code-agent-runtime/browser';
 import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser';
 import { AskUserQuestionPanel } from './AskUserQuestionPanel.js';
 import { DiffPreview } from './DiffPreview.js';
 import { formatUnknown } from './format.js';
 import { StatusPill } from './timelineRenderUtils.js';
 import type { TimelineItem } from './types.js';
-import { displayToolName, type AgentChatTranslator } from './i18n.js';
+import { displayToolName } from './i18n.js';
+import { permissionDisplayStatus } from './toolPermissionStatus.js';
+import { TurnLimitPermissionPanel } from './TurnLimitPermissionPanel.js';
 
 export const PermissionPanel = memo(function PermissionPanel({
   item,
@@ -27,6 +29,7 @@ export const PermissionPanel = memo(function PermissionPanel({
 }) {
   const { t } = useTranslation('agentChat');
   const isUserQuestion = item.toolName === ASK_USER_QUESTION_TOOL_NAME;
+  const isTurnLimit = item.toolName === AGENT_TURN_LIMIT_PERMISSION_NAME;
   const dangerous = isDangerousPermissionTool(item.toolName);
   const cardClassName = [
     'timeline-card',
@@ -43,13 +46,6 @@ export const PermissionPanel = memo(function PermissionPanel({
   ]
     .filter(Boolean)
     .join(' ');
-  const allowToggleClassName = [
-    'primary-button',
-    dangerous ? 'danger-primary-button' : undefined,
-    'permission-allow-toggle',
-  ]
-    .filter(Boolean)
-    .join(' ');
   return (
     <details className={cardClassName} open={active || item.status !== 'pending'}>
       <summary>
@@ -60,15 +56,18 @@ export const PermissionPanel = memo(function PermissionPanel({
           </span>
         )}
         <span>{displayToolName(item.toolName, t)}</span>
-        <StatusPill status={item.status} />
+        <StatusPill status={permissionDisplayStatus(item.decision, item.status)} />
       </summary>
-      <p>{item.message}</p>
-      {isUserQuestion ? (
+      {!isTurnLimit && <p>{item.message}</p>}
+      {isTurnLimit ? (
+        <TurnLimitPermissionPanel input={item.input} active={active} decision={item.decision}
+          onResolvePermission={onResolvePermission} />
+      ) : isUserQuestion ? (
         <AskUserQuestionPanel
           input={item.input}
           active={active}
           decision={item.decision}
-          onResolvePermission={decision => onResolvePermission(decision)}
+          onResolvePermission={(decision) => onResolvePermission(decision)}
         />
       ) : (
         <>
@@ -89,18 +88,40 @@ export const PermissionPanel = memo(function PermissionPanel({
                 >
                   {t('permissions.allow')}
                 </button>
-                <details className="permission-allow-menu">
+                <details
+                  className="permission-allow-menu"
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) {
+                      event.currentTarget.open = false;
+                    }
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') {
+                      event.currentTarget.open = false;
+                      event.currentTarget.querySelector('summary')?.focus();
+                      event.stopPropagation();
+                    }
+                  }}
+                >
                   <summary
-                    className={allowToggleClassName}
+                    className={`primary-button permission-allow-toggle${dangerous ? ' danger-primary-button' : ''}`}
+                    aria-label={t('permissions.moreAllowOptions')}
                     title={t('permissions.moreAllowOptions')}
                   >
                     <ChevronDown size={14} />
                   </summary>
                   <div className="permission-allow-options">
                     <button
-                      onClick={() => onResolvePermission({ behavior: 'allow' }, { allowAll: true })}
+                      title={t('permissions.allowSimilarHint')}
+                      onClick={() => onResolvePermission({ behavior: 'allow', scope: 'similar' })}
                     >
-                      {allowAllLabel(item.toolName, t)}
+                      {t('permissions.allowSimilarShort')}
+                    </button>
+                    <button
+                      title={t('permissions.allowSessionHint')}
+                      onClick={() => onResolvePermission({ behavior: 'allow', scope: 'session' })}
+                    >
+                      {t('permissions.allowAllShort')}
                     </button>
                   </div>
                 </details>
@@ -134,17 +155,4 @@ export const PermissionPanel = memo(function PermissionPanel({
 
 function isDangerousPermissionTool(toolName: string): boolean {
   return toolName === 'Delete';
-}
-
-function allowAllLabel(toolName: string, t: AgentChatTranslator): string {
-  if (toolName === 'Delete') return t('permissions.allowAllDeletes');
-  if (
-    toolName === 'Write' ||
-    toolName === 'Edit' ||
-    toolName === 'CreateDirectory' ||
-    toolName === 'Move'
-  ) {
-    return t('permissions.allowAllCreatesEdits');
-  }
-  return t('permissions.allowAllTool', { toolName: displayToolName(toolName, t) });
 }

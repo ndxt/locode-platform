@@ -404,6 +404,7 @@ describe('database resources adapters', () => {
 
     expect(client.request).toHaveBeenCalledWith('/res/table/publish/table-publish-1', {
       method: 'POST',
+      timeoutMs: 180_000,
       body: {
         tableId: 'table-publish-1',
       },

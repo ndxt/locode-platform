@@ -1,37 +1,172 @@
-import type { RuntimeTool } from '../types.js'
-import { toolResult } from '../types.js'
+import type { BatchCheck, BatchProgress } from '../../runtime/batchProgress.js';
+import { batchSummary } from '../../runtime/batchProgress.js';
+import type { RuntimeTool } from '../types.js';
+import { toolError, toolResult } from '../types.js';
+
+const checkSchema = {
+  type: 'object',
+  properties: {
+    pointer: { type: 'string', pattern: '^(/.*)?$' },
+    equals: {},
+    contains: { type: 'string', minLength: 1 },
+  },
+  required: ['pointer'],
+  anyOf: [{ required: ['equals'] }, { required: ['contains'] }],
+  additionalProperties: false,
+};
 
 export function createTodoWriteTool(): RuntimeTool {
   return {
     name: 'TodoWrite',
-    description: 'Updates the current session todo list.',
+    description:
+      'Updates todos and durable batch progress. Register every target path for the agreed task scope; adding a phase with another batch id preserves all earlier targets and evidence. Process 1-3 targets through read, edit, validate, save and verification. Use updates with status=in_progress before work and verify after saving. Completion is assigned only by runtime readback; todos marked completed are not evidence. Add JSON-pointer checks for field names, types, required flags, dictionary codes and discovered constraints. concern records semantic ambiguity without stopping other work; blocked requires a precise external blocker. Targets without a host verifier remain explicitly unverified; do not invent pseudo-paths or drop them to claim completion.',
     inputSchema: {
       type: 'object',
       properties: {
+        inspect: {
+          type: 'string',
+          minLength: 1,
+          description:
+            'Read one registered target checkpoint, including its frozen intended content, to repair a readback mismatch after compaction.',
+        },
         todos: {
           type: 'array',
           items: {
             type: 'object',
-            properties: {
-              content: { type: 'string' },
-              status: { type: 'string' },
-            },
+            properties: { content: { type: 'string' }, status: { type: 'string' } },
             required: ['content', 'status'],
           },
         },
+        batch: {
+          type: 'object',
+          properties: {
+            id: { type: 'string', minLength: 1 },
+            objective: { type: 'string', minLength: 1 },
+            targets: {
+              type: 'array',
+              minItems: 1,
+              maxItems: 1000,
+              uniqueItems: true,
+              items: { type: 'string', minLength: 1 },
+            },
+          },
+          required: ['id', 'objective', 'targets'],
+          additionalProperties: false,
+        },
+        updates: {
+          type: 'array',
+          maxItems: 3,
+          items: {
+            type: 'object',
+            properties: {
+              path: { type: 'string', minLength: 1 },
+              status: { type: 'string', enum: ['in_progress', 'verify', 'blocked'] },
+              reason: { type: 'string', minLength: 1 },
+              concern: { type: 'string', minLength: 1 },
+              checks: { type: 'array', items: checkSchema },
+            },
+            required: ['path'],
+            additionalProperties: false,
+          },
+        },
       },
-      required: ['todos'],
+      anyOf: [
+        { required: ['todos'] },
+        { required: ['batch'] },
+        { required: ['updates'] },
+        { required: ['inspect'] },
+      ],
       additionalProperties: false,
     },
+    // RuntimeTool requires an async generator; this tool only returns a final result.
+    // eslint-disable-next-line require-yield
     async *execute(input, context) {
-      const parsed = input as { todos?: Array<{ content: string; status: string }> }
-      context.services.appState.set(prev => ({
-        ...prev,
-        todos: parsed.todos ?? [],
-      }))
-      return toolResult(`Todo list updated with ${parsed.todos?.length ?? 0} items.`, {
-        todos: parsed.todos ?? [],
-      })
+      const parsed = input as {
+        inspect?: string;
+        todos?: Array<{ content: string; status: string }>;
+        batch?: { id: string; objective: string; targets: string[] };
+        updates?: Array<{
+          path: string;
+          status?: 'in_progress' | 'verify' | 'blocked';
+          reason?: string;
+          concern?: string;
+          checks?: BatchCheck[];
+        }>;
+      };
+      const previous = context.services.appState.get();
+      if (parsed.inspect) {
+        const item = previous.batchProgress?.items.find(
+          (candidate) => candidate.path === parsed.inspect,
+        );
+        return item
+          ? toolResult(JSON.stringify(item), item)
+          : toolError('Target is outside the registered batch.');
+      }
+      let batch: BatchProgress | undefined =
+        previous.batchProgress && structuredClone(previous.batchProgress);
+      if (parsed.batch) {
+        if (!batch) {
+          batch = { id: parsed.batch.id, objective: parsed.batch.objective, items: [] };
+        }
+        batch.scopes ??= [
+          {
+            id: batch.id,
+            objective: batch.objective,
+            targets: batch.items.map((item) => item.path),
+          },
+        ];
+        let scope = batch.scopes.find((candidate) => candidate.id === parsed.batch!.id);
+        if (!scope) {
+          scope = { id: parsed.batch.id, objective: parsed.batch.objective, targets: [] };
+          batch.scopes.push(scope);
+        }
+        scope.objective = parsed.batch.objective;
+        batch.id = scope.id;
+        batch.objective = scope.objective;
+        // Scope is append-only within a task: omitting an item never drops it.
+        for (const path of parsed.batch.targets) {
+          if (!scope.targets.includes(path)) scope.targets.push(path);
+          if (!batch.items.some((item) => item.path === path)) {
+            batch.items.push({ path, status: 'pending', checks: [] });
+          }
+        }
+      }
+      if (parsed.updates?.length && !batch)
+        return toolError('Register the complete batch scope first.');
+      if (batch && (parsed.batch || parsed.updates?.length)) batch.settled = false;
+      for (const update of parsed.updates ?? []) {
+        const item = batch!.items.find((candidate) => candidate.path === update.path);
+        if (!item) return toolError(`Target is outside the registered batch: ${update.path}`);
+        if (update.status === 'blocked' && !update.reason?.trim())
+          return toolError('A blocked target requires a precise reason.');
+        if (update.concern) item.concern = update.concern;
+        if (update.checks?.length) {
+          for (const check of update.checks) {
+            if (!item.checks.some((existing) => JSON.stringify(existing) === JSON.stringify(check)))
+              item.checks.push(check);
+          }
+          item.status = 'in_progress';
+        }
+        if (update.status) {
+          item.status = update.status === 'blocked' ? 'blocked' : 'in_progress';
+          item.reviewed = update.status === 'verify';
+          item.blocker = update.status === 'blocked' ? update.reason : undefined;
+          if (update.status === 'blocked' && item.verification)
+            item.verification.unavailable = false;
+        }
+      }
+      context.services.appState.set({
+        ...previous,
+        todos: parsed.todos ?? previous.todos,
+        batchProgress: batch,
+      });
+      return toolResult(
+        batch ? batchSummary(batch) : `Todo list updated with ${parsed.todos?.length ?? 0} items.`,
+        {
+          todos: parsed.todos ?? previous.todos,
+          ...(batch ? { batchProgress: JSON.parse(batchSummary(batch)) } : {}),
+        },
+      );
     },
-  }
+  };
 }

@@ -995,6 +995,7 @@ button:disabled {
 }
 
 .permission-card.active {
+  overflow: visible;
   box-shadow: 0 0 0 2px rgba(216, 180, 92, 0.24);
 }
 
@@ -1032,8 +1033,27 @@ button:disabled {
   white-space: nowrap;
 }
 
+.turn-limit-count {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.turn-limit-count input {
+  width: 88px;
+  padding: 5px 8px;
+  border: 1px solid var(--border-color, #d5d9e0);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+}
+
+.turn-limit-hint { font-size: 12px; opacity: 0.75; }
+
 .permission-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
   margin-top: 8px;
@@ -1105,7 +1125,7 @@ button:disabled {
 .permission-allow-options {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 6px);
+  top: calc(100% + 6px);
   z-index: 12;
   min-width: 132px;
   border: 1px solid #d8d2c7;

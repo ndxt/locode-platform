@@ -14,6 +14,7 @@ import {
   isEmptyTimelineItem,
 } from './timelineBlocks.js';
 import { useTailFollow } from './useTailFollow.js';
+import { reconcileToolPermissions } from './toolPermissionStatus.js';
 import type { PermissionRequestEvent, TimelineItem } from './types.js';
 
 export { buildTimelineAutoFollowSignature } from './timelineBlocks.js';
@@ -61,7 +62,7 @@ export function ChatTimeline({
   );
   const renderItems = useMemo(
     () =>
-      items.filter(
+      reconcileToolPermissions(items).filter(
         (item) =>
           !isEmptyTimelineItem(item) &&
           (item.type !== 'context' || !!item.agentId || isContextSnapshot(item)),

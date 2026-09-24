@@ -1,0 +1,3137 @@
+{
+  "head": "ac868086a9a993c2c4dd6745cfbe2832ca36f277",
+  "sourceFingerprint": "e74fb7e48a4cf5ba041cc1a439ae4b1e0bdb0cbd933ffcb50a4fc75ac4fcc249",
+  "fileCount": 782,
+  "observedAt": "2026-09-24T03:16:57.722Z",
+  "runtimeLoadedAt": null,
+  "files": [
+    {
+      "file": "locode-www/packages/agent-pi/src/index.ts",
+      "sha256": "3c00081ad1023407643904dd3bc754bcb93baf9b92bb71216f5fb4f2afc81e74"
+    },
+    {
+      "file": "locode-www/packages/agent-pi/src/modelProvider.ts",
+      "sha256": "54b0fb5223394963f4f45374fc7cc5e0f865d4669a155247d8e72c68adbff3f2"
+    },
+    {
+      "file": "locode-www/packages/agent-pi/src/runtime.ts",
+      "sha256": "a799e63b042165e22276beaaaf07f401a11406ec587c560f1cdfcf309dc2431b"
+    },
+    {
+      "file": "locode-www/packages/agent-pi/src/tools.ts",
+      "sha256": "95f11d0f8feb3f8c5ebce289b6ae58c380c6edc5820acbe003bfcfaf3f290a48"
+    },
+    {
+      "file": "locode-www/packages/agent-pi/src/upstream/agentHarness.ts",
+      "sha256": "1faee2109b3720c749888bc604885e33a8138f8631779abd55f30e1782a3e771"
+    },
+    {
+      "file": "locode-www/skills/AGENTS.md",
+      "sha256": "13fcdc921e56a4a9c4565de2a61a2e3e10f2a2dbf5169d0ed3eb4f8ebee8eb7a"
+    },
+    {
+      "file": "locode-www/skills/locode-api/SKILL.md",
+      "sha256": "1cf665bc99f4e569b71db85cc74f2efaaa7e6b880dccf4b6a7f6298fea1593c2"
+    },
+    {
+      "file": "locode-www/skills/locode-api/agents/openai.yaml",
+      "sha256": "b707469e25b7e8070b71079b8c2da4b97a73bdc13adfb1201f384dc449253390"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/api-gateway-schema.md",
+      "sha256": "b96b1c02e06c219d1e400df8d3ff0f995447451cc112c6eb17157fb21dec48eb"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/api-patterns.md",
+      "sha256": "0091cbffbea5ed4cd54ef6e37205846c55a26923872cc662e182b033196f8131"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/checklist.md",
+      "sha256": "8a9c39b706ec8635a79a603145c39298b991ccb690ece382587401ae8b7381a1"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/examples/delete.api.json",
+      "sha256": "559239b590cffd46270256a0d1e1546363ee04b378459ebb6b5ffa41f209a4ee"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/examples/excel-download.api.json",
+      "sha256": "cb5b88b4e2bd45ece0fa327e35c2c003c89df1b54677bcf838d34be087734a4f"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/examples/get.api.json",
+      "sha256": "5c2a3090854d8d5abf1a80d31859ed310383a8a4951204e0cb0679d7eb4bb4e6"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/examples/next-code-assignment.api.json",
+      "sha256": "1bbebe1676ada5572326ecddcde72e425e66a325490a247753e530a1cd0f667e"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/examples/query.api.json",
+      "sha256": "bfdf52c5e31b8be860cb4f65c475de93cfbda091946be07c6045f3b3cd220907"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/examples/report-download.api.json",
+      "sha256": "d1276f08ca6af2f1bb922ade787451d9c475d95de2d0da5eb2d5c89aa14511fe"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/examples/save.api.json",
+      "sha256": "4b76c7774e655f9c69ec7db2d7869007a28af158f0aaa0e4bad42a8aef9f6f2b"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/examples/script.api.json",
+      "sha256": "74d9df04a33db90689430f3db2aa76c145de6812d07b7ca417d4a5abda5adf00"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/examples/sql-query-detail.api.json",
+      "sha256": "e8fc6962dd1fb6ace1a534cd3930e91c3fda7af84a872a2d2f1c7ada6c8ac144"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/examples/sql-query-list.api.json",
+      "sha256": "966914ab8f318ec42e03107f82c2ae145f56c7cce06f69f675ef2cc591e73a24"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/examples/sql-run-batch.api.json",
+      "sha256": "0e54abaf84934160e2299303e520e3d44bbb9f9d3e453b2839dc7383778ab613"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/examples/sql-run-update.api.json",
+      "sha256": "76f1d46d3e26cc1060cef0ca3e68d2795fe347d2b40a4aacba9e4f780e6ef7d5"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/expression-function-catalog.md",
+      "sha256": "abc2df076aa47b0136c6c96e313fa5a5825f6bfa19c9210bef5fd60e1821d45f"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/expression-templates.md",
+      "sha256": "2d2201f9ddc116921ac27f0dc486937f786c55e0510317e1c82e2c2d2c4ce3fd"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/metadata-reference-fields.md",
+      "sha256": "b6abe2f2af30911d9e83367dbaf707d15c58a7370a3be5fa80fa51c806ba6829"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-hub/job-context.md",
+      "sha256": "06a19a73505f0667a6102a7b91dfb49acde35433a5a31a6dd800d4b1de8449ea"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-hub/job-dependency.md",
+      "sha256": "9d1c05aabdf0e896d2e1012490af9afb59fde8561f43563b73066ec1e46e1fa5"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-hub/job-run-control.md",
+      "sha256": "a263c1919c59fd99f19adeefb3ffbd2809b1cba83ad46d84d0d5206f2a309e42"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-hub/job-run-query.md",
+      "sha256": "3ac0fc7da08fb79ebb4c6e48c87a51bed31a258d51d8f8319ec3d662df694624"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-hub/job-submit.md",
+      "sha256": "f3b7b5a66e84b67bb941580435082b9465b8bdd116b1f0dc94be0dc6a1bb36f0"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-hub/record-match.md",
+      "sha256": "58bee8b227d578c190726a3bd6d88449750c6b9aa86cba79c074372e99f01f6f"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-hub/schema-inspect.md",
+      "sha256": "e92845cb3bd3c80fe9ed93c6babef1d3fced39123f65ee009d1d607af7978611"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-hub/sql-analyze.md",
+      "sha256": "d79c1e2994c89ad1b4b1f5f3fc0daa14f8a890abacb953a6eae516655b96037d"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/append.md",
+      "sha256": "08322efd3d00561b6c46d5780bf16a314ef2959eaef5c35694885178e3354dc7"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/assignment.md",
+      "sha256": "9ee1f33ca960170b77d3fe3b435d740af37160b97a224b8db63799c540542c16"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/check.md",
+      "sha256": "58db69d5fc6135dee2ba2976221248e0230492bda84a3c73557942c305b00cfa"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/compare.md",
+      "sha256": "e4ee733b3fd7b3eafd2aae43eb85dece585a6563ea4b51eb981851dfa8ea91a6"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/cross-table.md",
+      "sha256": "5324c133ae97577cf9d85bc19c53296ef55f1eb5025d61d3e1eec5462f5dca00"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/decipher.md",
+      "sha256": "e11fdf1f54bb5864cae4b9dad957fc16b690a21f34396a185cac4f546642a5c8"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/define-data.md",
+      "sha256": "28c86bc9c57f67afb42fe4b13f9763b8edbcfa645150a1fdd24df742b18949d9"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/desensitize.md",
+      "sha256": "47f4ebd3773b1950d9169d8c3e86c53983d1cff28996be8824983c90a76bbc64"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/encrypt.md",
+      "sha256": "39e01a152efc6323cebe00f02f5eda8bc02f968593f6b1815ec7a4693f3ac0f6"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/filter.md",
+      "sha256": "e1d9d992c3a74f7436e22f12f38a66b0d1bd096a5bedaf4c18e7d98be19fbbd8"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/htmlparse.md",
+      "sha256": "a7be175a80b49b96e07e1407d5e2c292e48ba9e1059f7fcb48e75e93b115dfab"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/inter-line.md",
+      "sha256": "530842d472e97ab2e469635ee5c1d08cd04a1540ca150378d7ba864a421e0949"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/intersect.md",
+      "sha256": "1411cc6d47e7ceb861b1242c9ec460eb5ce959a9843b6573ae088544f1d40d8b"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/join.md",
+      "sha256": "65230a469c7465b068e8620d07b139e3e0d1383918fb4063b23de516c689d8bc"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/map.md",
+      "sha256": "578f7d80850c312023612b38e30c08564b5f86f2fc7952e6c6e447d30ca19624"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/minus.md",
+      "sha256": "9bf2b9f58e463f0f8b23d7539525d7e000f6f47014d416533a6c213726abe3c3"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/script.md",
+      "sha256": "8cff47555ebbdd99f1db87fef1f64cf1a903439f001cc8c6bf75d143c88d0e42"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/signature.md",
+      "sha256": "2482e2a8201be05252bb42c2d9962e997a466fefdc02456f4831e69ca6bbc963"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/sort-as-tree.md",
+      "sha256": "2b9c433ed7304037a0ca83aa60805989fd1fa52b9142cdfeb2bc807ee5cc9e5a"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/sort.md",
+      "sha256": "aa882ae4a4cf7d8f1972392182e0faeae748ef5ea4e5fe2c6118034f5807b6e2"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/stat.md",
+      "sha256": "6fee37e5b6569f2b2f6e10ed947d123556940e9cc9493cf8dca557cdffb0641c"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/to-tree.md",
+      "sha256": "f47e3ed881e6753ec6276833f2501200c76aa7df738e74c8d4546909bbc769ad"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data-proc/union.md",
+      "sha256": "c7c2847857bbc13ba3c7044df72d4e6ecd09d6c69274ab589d0e9ac440e20fc1"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data/es-query.md",
+      "sha256": "f610f3b0147986df5202ca9a2f377adf0816cadb90a72eb48632d3330e4a71ec"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data/es-write.md",
+      "sha256": "b34468785cae0fe4a4be6808f94cb7778c60aba228e6b7b08b0d74bd1cbc8ee0"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data/redis-read.md",
+      "sha256": "eb66366a6ec6bc040d6f0f723127a428ceb1e19547c5fd6b7d789deb3fd09d83"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-data/redis-write.md",
+      "sha256": "adf1ce7f5e19099afc19e7e5a0ca8ce10a6e3867c09d858dbd5778e7d8ce8ae5"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-database/commit.md",
+      "sha256": "b208f850b76fa08369ae9333ad4fe107c391996716103e9996781089824730d6"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-database/query.md",
+      "sha256": "9cb276c8c23c4a0b869eec11d9e11b81ecb27bf64edbb36622dd9d165605f87f"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-database/sql-query.md",
+      "sha256": "e8fc112987ba44343c2810c9d3a1b2c54ab6371af566248d325091559d7c1bdc"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-database/sql-run.md",
+      "sha256": "63367892f9a4b904c7d5a4523fce50bdcfd8b9eaa4362e617adb920eefc289d5"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-database/sql-write.md",
+      "sha256": "8b426c3cb5ffda1d9302b6ca391f28074312908f2119bf90ee7af259cc5fec00"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-database/update.md",
+      "sha256": "0d5a59308425bcf8a5e1416a4509b6d4a7b400ffff026474ae865a6d2bb4b257"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-endpoints/end.md",
+      "sha256": "60ff30a4a2acf65fd941d242326ef48c9459b76fe3ab9fd08d863c034acb2556"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-endpoints/start.md",
+      "sha256": "32171240722a95bc8585cc5b02b9eb9447edfdf33540d5a1c78e459d06ed6dd7"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/chart-image.md",
+      "sha256": "84b3f561323023aca9e974bc21e2ccceb72ac5b78e9db2bf07bc31da21fee119"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/csv-read.md",
+      "sha256": "913f7eadece9cef23070d7fdc8967998b7124cac0b0806c5bc2049033969e0bf"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/csv-write.md",
+      "sha256": "6ff9876705f806a87dc88ea03b210b8c023771a9b2190ef1d3c534d3fbc63391"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/excel-in.md",
+      "sha256": "7a4af7e55ccd75342b1292c603abb818c528bfc4f701352e832c57290d2a3643"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/excel-out.md",
+      "sha256": "5760631d0d1d1e13d8fd5a1ecbf077e1202de7f0becc91f3d9ad53f114536e86"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/file-auth.md",
+      "sha256": "7744b40b1f167e4988b56fa80cf3d08db43edc61466137d4bf03ef1a52e5a5f2"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/file-check.md",
+      "sha256": "4e18e7160d4ef211f1d4cff197b343147112c66c3ead0c4cc161b4c66b15cf42"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/file-delete.md",
+      "sha256": "f788726841d23bc27f9ede54635dd71e69ef6620af311570a9cb0b389b28461d"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/file-load.md",
+      "sha256": "9fde2812a2cb46c26e59e6a37d9c01c2a7edab62ce8b4a636264377ca9542efb"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/file-merge.md",
+      "sha256": "445d0609c3d80d39c1b853521cfb4da018b8c4256acd44b1f7ef83cb14521967"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/file-save.md",
+      "sha256": "09a45c7d6b4211480663eeee12eca46d223d766b0ca97c07dd393a73a35108cd"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/ftp-download.md",
+      "sha256": "569e8aeb8c55872db6e386965463d3dfa0c1138fb17b99dc2cfbe3f908a05ebd"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/ftp-upload.md",
+      "sha256": "9e478d3335beabe75e490e8766bedc120a812adde2ab656748559116dd204d0c"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/mark-shade.md",
+      "sha256": "21c861c1727529e0291f32f7254bec830b5be388cb340e712b413af8c2c61fd4"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/obj-read.md",
+      "sha256": "6727408012f09123a6b8da89955520f4005cdf8deff370684b1acb486246db1f"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/obj-write.md",
+      "sha256": "3885946a7f48bc7ec808ea018794020960fc56f01e43feacd914f0e53b7b808a"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/qr-code.md",
+      "sha256": "4efb012472d37a709ca5584dca89ccb5a560bffb1ad7f27833a3d9e3ecf9ff6c"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/report.md",
+      "sha256": "befae7769c8522e6d6552c1b23218ed512a2dcd3f6be0088a0e46c7e8dbc4114"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/sqlite-in.md",
+      "sha256": "e1f51c33b54e65e7f4c4ce93c5d312c0cfa833613c5604330fa43be403d12102"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/sqlite-out.md",
+      "sha256": "bfc981ba3d3c78009c5cba6abe7cf86058b8bd487c1b1c9050c91032f0e6edd0"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/to-pdf.md",
+      "sha256": "6d6054ca1f8aaa26e490a843cc5344a5b8f032355ae58beea250f5aa876679a5"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-file/zip.md",
+      "sha256": "e4a3cad6244297f5d47dad3f0a1fdf01c049a521647a1c111a98cbaf024e8cdd"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-flow/branch.md",
+      "sha256": "86e78cf98ea75201cc380679e9c0d0b3b022dd7f13250af42be81c5014c1981f"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-flow/loop-break.md",
+      "sha256": "5efba449297ab31d3a8f683dd60f391689fea0a0ddc41d94fa87cbe33634cba2"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-flow/loop-continue.md",
+      "sha256": "c7a6d391cd2934f579845705d2dffb79477ff600bd7fa820f3bcca9bfcb6b4a9"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-flow/loop-end.md",
+      "sha256": "bf971e5082e48c390b6f785cdb4958b6d9031306d041cce84d986c9380cc186b"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-flow/loop-start.md",
+      "sha256": "2403650456a6ffee6a37e5c1e0e8a15cf5cd7d0353fb3a5b93ae00356ab4f08c"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-http/call-module.md",
+      "sha256": "2f50c365df10d7f1a9ac50df3e62cad16b977a946fd4931aa92e05e840ec6a24"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-http/http.md",
+      "sha256": "2cd7010a603d95cd86368a03df13b290a9378f52005cad721d7f1f62e68de5be"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/dictionary.md",
+      "sha256": "5ea6bcd6b9b43df1a0fe71a80380cf2d4feed54665eae962009f4b1b61c118b8"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/log-query.md",
+      "sha256": "cf22f11ac5c4eb17af83a72211428d73eb417f9fd3f821b3117c7c1965d34e65"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/log-write.md",
+      "sha256": "17e278fa90a66c71b8a82472d79ef856c4c9bbd2bd6642ae1cdcf439fd500969"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/notice.md",
+      "sha256": "6318925fb6e3a32f03cf8cc0871a006a07280cd3d4d9970eec18b1209c5893a9"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/serial-number.md",
+      "sha256": "ac9579fbd1206c1b2b16b59bb281275e93e041a755d179e91397dfe53df281a1"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/session-data.md",
+      "sha256": "0c0dbdc98f22b06bc4e32da97a1f00c024abedb805dfb3874ef51753568d89a5"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/unit-filter.md",
+      "sha256": "3fc55ed8ffb30cbe38e2bfbd55825b793bc612c14501d34c01cdcfdbf61b824b"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/unit-manager.md",
+      "sha256": "34210c87fa3b68d65d6becdddedcda65a0e576c5b8a76aa01d858ca5475a407d"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/user-filter.md",
+      "sha256": "f389f956506ea4369f9ec39000301132b43f3c5121999ab3442502954bf81d93"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/user-manager.md",
+      "sha256": "fd6488e4a8a5fa4ca3b52615356154fea59795e936c7dde8d7f97901c9369eb6"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/user-role-m.md",
+      "sha256": "6bc0fd4ab2450e6b706827566f2d223dd84a5c99b1a8f3c28e14907ca0c5e29c"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/user-role-q.md",
+      "sha256": "7544e4ba9c190d28a7d7f1dbd004d22c350538121c33a87e5af3db7eaae21710"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/user-unit-m.md",
+      "sha256": "45876374d3b3c252f719c064216c3352a6385d24242adcf03ac7e12151ec88f1"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/user-unit-q.md",
+      "sha256": "7085414786f4e3138fdf94740012c61e4571ccdee94933cbb89c5996194713cc"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-system/work-calendar.md",
+      "sha256": "15fef930ca760add58bf370086418e2809cc01e48ed78c95029dfce76fc4cf79"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-workflow/create-flow.md",
+      "sha256": "86f1bf7f8133edfbc3e7cf1e767f0b84cee920b7db04257740ecf6676549eb2f"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-workflow/flow-dispatch.md",
+      "sha256": "874ddb995e567eeec9f35fb007c34ca72f9ccedb1eadcd1be831a2401fe8dc4e"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-workflow/flow-query.md",
+      "sha256": "15ff5ea3ac9da7f9799d7c1157fc69c0eef6723bed9a16700b6fbac5a3861500"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-workflow/flow-runtime.md",
+      "sha256": "cb6bed41d280a01300e49af330aa510b34c45de8b45632c39d4c6fb55c0e9a4c"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-workflow/flow-script.md",
+      "sha256": "feaf80426d875d3f7cfbb491493c9baa51f862107cd3b5147e5fa2b690cb2a96"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-workflow/flow-stats.md",
+      "sha256": "2a524821944680f35ed79a7be426119bae03c32c80b22265bb81f4f42124b968"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-workflow/flow-status.md",
+      "sha256": "21c0490a2b371440b3f1e7db962cc144943af3fc5584803bd48d8d5b5c062bb2"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-workflow/submit-flow.md",
+      "sha256": "836ed4a6f16a1fb84b0ff9926d0a7613732501a25bb80d605eac5451344646c4"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-workflow/task-list.md",
+      "sha256": "b13e761b4b30c5c122a7e513bb02157863c664060f1e1957f61445a21fce8652"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-workflow/task-manager.md",
+      "sha256": "5558c7d20b2994a2035677f1122db5e18fb6020ceb0eee2c3c052d9fe4966794"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/gateway-workflow/view-flow.md",
+      "sha256": "520d25e04d4da01ef17a53799f1747a974bfded80f7b1eb31a8187244e7135fe"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/nodes/index.md",
+      "sha256": "0f2f15c1dc17710a2fb74835a60815ef7de977c811552f9ed5f2ef6037434bf6"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/branch-flow.md",
+      "sha256": "0e858859b3ac67393559b71625d73a5b83d2ba2d9d3deae2cd601de3fe1185f9"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/crud-api-set.md",
+      "sha256": "76257283cc538c387d43fa4987624d2a9682fabdedfd969f8f7e3492def91a07"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/data-shaping-define-assignment.md",
+      "sha256": "1629c06cc109d5919dc2adea8ddaa1bc37098708e6a9811cc5441d368f448d11"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/excel-download.md",
+      "sha256": "6cdb336e1c79727e3368d3390312fe595010525130c76aa777bb596c17032c52"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/expression-functions.md",
+      "sha256": "f1efba3cd73d2590993b251229171e7f1a936acd80a5fbc9d61392152077feae"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/index.md",
+      "sha256": "3ba682f567bd9a25c8ec6829319970117af42b96bc209c8cdfd78d59be09eb42"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/metadata-query-base.md",
+      "sha256": "9469b2645beaeb1c408c955a0d575b0af0840082d4a265b8ccd74b17d9e15db8"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/metadata-query-detail-basic.md",
+      "sha256": "cd2eea07b9f266c2376673b9aa2304e52e7360e40225a27be719f454e1200cbd"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/metadata-query-detail-cascade.md",
+      "sha256": "4d9daf700b0af66b6e1a30806f8647ea7f7f9c5457e76a387be4bc2bcb141ee8"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/metadata-query-detail.md",
+      "sha256": "a4abfae9b857a455aa6c05c74979a9626b7bcecbdd592da849b90c405c103254"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/metadata-query-list-basic.md",
+      "sha256": "697a890f4010a3635813d6c183f4f48789a112c7b83328f4a66863fc18e333a4"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/metadata-query-list-group.md",
+      "sha256": "ae13d37cab0fe99a4ef60c032af96cf5a8e21b8d0fcfca96d1882cfd67587f78"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/metadata-query-list-like.md",
+      "sha256": "8d172adbbf60cc125743ae9e0094c49b78c4d27e911127247e9661c0078db930"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/metadata-query-list-range.md",
+      "sha256": "482a05377a692a0103ae2281c271aa9dd2381247e3d77c645ede08fddcb9bbec"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/metadata-query-list-sort.md",
+      "sha256": "309033a7b99b7c5657c6677ab164a8abcc18800d64ede3b41b6f753394f0a27f"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/metadata-query-list.md",
+      "sha256": "d0cf085e0671fe355b87d3a2a7b53e5e6d26c80c7def866be2217ef40d584b48"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/page-callgateway-map.md",
+      "sha256": "416c8ad3a9ad09e5c886c34d3683b574847028769f7d3ed8861279071d06653c"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/response-shapes.md",
+      "sha256": "430d6e319ae0896b761d7667b4a21abecc925a9288d90c28f710197d7fb04757"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/script-node.md",
+      "sha256": "28609b1f0763a8055b89d081e53d35cea7329eb8ca2720bcd4cb21fb94f773f8"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/sql-query-base.md",
+      "sha256": "8d9381e276feac49819e8d3dc9fa0906519343d485b3e92b8058b437aaecb4ba"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/sql-query-compact-fragment.md",
+      "sha256": "e55d211f0a00390c9a868bb7bf2e9e6ca66c98eb87c95bdce60171b884cef3ac"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/sql-query-conditional-fragment.md",
+      "sha256": "46f1f2f74fcc3d5ceba8c4cc20ad87583be4b2b58ec1ee54caa4a5359419a874"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/sql-query-detail.md",
+      "sha256": "c1bad2354fbde5db8019280358c2070f868acd47598732d94426a8b88ac5cad7"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/sql-query-list.md",
+      "sha256": "328e3c9796f9b71201dab9b91676c318328fb17396d2c41cbd2135af8f9672ad"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/sql-query-permission-anchor.md",
+      "sha256": "820428630ed5369bab667da9e0e92dbdf29a81c5e942356832add08dd4e29aa6"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/sql-run-base.md",
+      "sha256": "876bc9f7717034a0e41d6b1972bc2fb18961daa119b41c19d14ef6335e054ea1"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/sql-run-batch.md",
+      "sha256": "37fd7a5fb38b9d05c3d0d6cb41a0962dc37b72fa210743d76358f8ca116da825"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/sql-run-update.md",
+      "sha256": "ce31ee9812c6e37749cce53cf05bc65725f0194cd0d2a437461f4d9eddacba9c"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/recipes/word-report-download.md",
+      "sha256": "29b2018c261979c6298c28802d5dc97b54c33dc93f08aacf176b2fd785b4166f"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/validation-rules.md",
+      "sha256": "8f9d9f09890d715b12fc196f24d8eb4393ca16f37a593aded437878cbe1e1746"
+    },
+    {
+      "file": "locode-www/skills/locode-api/references/value-expressions.md",
+      "sha256": "8467a5348934810585f928f8bfd89a3192b7302c4e14a6c3661caad13ff36a23"
+    },
+    {
+      "file": "locode-www/skills/locode-api/scripts/generate-api-node-refs.mjs",
+      "sha256": "40d913b727765dcc1dc390c15201ae700214d051fe7c7e582dfc647b089a4a1e"
+    },
+    {
+      "file": "locode-www/skills/locode-api/scripts/validate-api-json.mjs",
+      "sha256": "18ab2ae7307c568b17da4606d04769ca32a67ef5753d4ee267dc52bb29a7fd74"
+    },
+    {
+      "file": "locode-www/skills/locode-api/tools/generate_locode_id.tool.json",
+      "sha256": "2f7d823314a89726f117857ae42092b91f47fd81ee33732499e639353773e6c3"
+    },
+    {
+      "file": "locode-www/skills/locode-db/SKILL.md",
+      "sha256": "07416645c504d74fd764fceaed48c4494b446683664dc92bd4f861b90ea9a9b6"
+    },
+    {
+      "file": "locode-www/skills/locode-db/agents/openai.yaml",
+      "sha256": "9e817b8099b90838cdb55ac8ebfcc12070b2a610b4f90498f2930fd5eb982d37"
+    },
+    {
+      "file": "locode-www/skills/locode-db/references/checklist.md",
+      "sha256": "b3c47ad1cbc3f0f18d1aa904c0cb6659c290e0bb244891eb1cf9c42c0507d317"
+    },
+    {
+      "file": "locode-www/skills/locode-db/references/db-document-schema.md",
+      "sha256": "2a15bf8bcf12b02aedbb2aa0135277816ae9f8d9779206c1d1cdce504f122017"
+    },
+    {
+      "file": "locode-www/skills/locode-db/references/examples/attendance-approval.db.json",
+      "sha256": "f07e1e8ebe38bcda7239f03a0bb25c8617e9c729c75d0c8075ea09c010df22e5"
+    },
+    {
+      "file": "locode-www/skills/locode-db/references/metadata-column-behavior.md",
+      "sha256": "a1cb69b1426a3cb567a3e80051136677cef62db3589017af09501ea0f845543f"
+    },
+    {
+      "file": "locode-www/skills/locode-db/references/metadata-patterns.md",
+      "sha256": "45bfcbbf079c7a31e284428bdd7f8b20b9c99686e8a5e9da282b5210ea281749"
+    },
+    {
+      "file": "locode-www/skills/locode-db/references/validation-rules.md",
+      "sha256": "9548474d43cdd9c72d8fabcdc20f366efe89f1101ae9b2317abae589b1f1f312"
+    },
+    {
+      "file": "locode-www/skills/locode-db/scripts/validate-db-json.mjs",
+      "sha256": "b411258a67797b4581a781e7f24bb712803a80737c40dcd40fdfd0aea03d0817"
+    },
+    {
+      "file": "locode-www/skills/locode-db/tools/generate_locode_id.tool.json",
+      "sha256": "64b5c700e2350049898c6415f68695c5f3087a7a948400e65d0fa7021c669d6f"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/SKILL.md",
+      "sha256": "fdb9ab7cafc85582a6f07fa4c9d7fc93cae4f3a3e9ab4e8cdcefe296ea062faa"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/agents/openai.yaml",
+      "sha256": "a261cadb1df494367dbf96e12f79c8fe0e7b1a1f52d3c0f035195bb3c9353727"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/approval-flow-patterns.md",
+      "sha256": "6bf977c74f1211d9ebd71fca9bd49602c4f390bc4f68f4be1296e5c70e7610cc"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/checklist.md",
+      "sha256": "78174055aee10c0dc066ce31718b3e3006f0f2aa6c5ae0557529456077726156"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/examples/approval-flow.flow.json",
+      "sha256": "0ed14f6db4ebc59a8e6d8e1e100ae7aa678318dfbb669103e8f0c5f9b1cf91b3"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/examples/delete-flow.json",
+      "sha256": "28caabc4279b8647c0234e7bb798c421890309deac03e4d8c35b6c09320224b4"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/examples/query-flow.json",
+      "sha256": "98b85bd91fe0d6d5c8099b00271215b8a1d514d55f47ccd24ffe1e96fdf14305"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/examples/submit-flow.json",
+      "sha256": "c3132d69a77c2a6abc08d4dcbac90d2a87b93f068f2a242af7bd34bd1a6ca35e"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/flow-document-schema.md",
+      "sha256": "999f58980fa89ca6eb05c1fccb71cb6b780b3e57c7839b2e1ce566472e2034a8"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/flow-instance-graph.md",
+      "sha256": "9789ee308c949c8f9550752edc7340a4eee462d42d01d1b6d3433eda8b93294f"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/flow-instance-list.md",
+      "sha256": "56b3e4e35fb88163015060154b4e7f8489af997568d224769f569533d2b1a610"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/flow-patterns.md",
+      "sha256": "c85c9ccf8d335b7ebc3fb838cdfb3cce49187391426aad3dc8c1c61b4098af36"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/flow-schema.md",
+      "sha256": "0f0153211b9c526077e57885802b73b80b9723945d6ba730436fde5c26344235"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/advanced/copy.md",
+      "sha256": "f9a11c36eadd70e8cf49a12c2cfc8cd35eb09295f03f50e7d0ee6759c32ef532"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/advanced/download.md",
+      "sha256": "c83238ad10f85ea20208a9ab003e1adc90961b0994b4abdce1d703222916fcba"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/advanced/emit.md",
+      "sha256": "855b57c70bee88b4dc13d9decb94dbfedf2cec79f00d62548aa54518f98158bf"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/advanced/script.md",
+      "sha256": "6333f32d588cf7fd839a2c4f2d7991212611ebb037e3e9e419ec45a407f04add"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/data/callgateway.md",
+      "sha256": "23643c3b3edbd859f2d3a11bced788c16703a0a30f00f85c14b4b75e8f970da0"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/data/downloadgateway.md",
+      "sha256": "53cd3ad2294e254f0ff8bdc13fd3354c3ab5df40218d568af159b4d69b89d743"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/data/fetch.md",
+      "sha256": "c1bc24983a75c719a7387bbf994f17faa8a4a31ded3a724de79af28d0ef3558e"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/feedback/confirm.md",
+      "sha256": "5aaf3856bdc2335bdc694c4a557937d813bdf33dc0a6550f97769d2673c626d4"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/feedback/message.md",
+      "sha256": "5790c5f4e9759b2abc981fb244646202ea090eac8bdef4a5b2f100efaff3fae1"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/feedback/notification.md",
+      "sha256": "fb6f6ff5620e4cf4cb95faa340ebebefd992243b2d107aa792b1840904ab2458"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/flow/batch.md",
+      "sha256": "60d756acb17090861d4d610fd2b3c36b27ff102e5d530645280988880a0bb49c"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/flow/condition.md",
+      "sha256": "0db6e115308610041a3536983beece4ecda63c48a5c89983900e4e77d6e764b6"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/flow/debounce.md",
+      "sha256": "ca062c649ae5f9a1334951ebbc631687f28f47f443176b4b29011f57608ff58c"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/flow/delay.md",
+      "sha256": "c9253fcb7cb43312221045face891bccbb5f7fdcca5c828460708b4a7bdef930"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/flow/loop.md",
+      "sha256": "1fceaad0869d514f692708340e06732213eeeab8403b5ab4bb7c72c46bdf7763"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/flow/throttle.md",
+      "sha256": "83f7cf1a1cc9a15c2cde84bb0965ddfe9ec2b658361babc3bcf5a74c09f80846"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/flow/throw.md",
+      "sha256": "54bac9e137e5a3cbe48d5c67353617b57db77b86c3afb9a7ad33de5723c5bc1f"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/flow/trycatch.md",
+      "sha256": "7e78271874b830f9f80dace36af3afe4f1298c2b679db37dc98c1f751fc5c681"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/form/resetform.md",
+      "sha256": "88eb411db9b9d0640ae82613464addf36fd1f457e572e0b129aefb97f84ae2ce"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/form/setformfield.md",
+      "sha256": "70faa3f1a998cd2714f62477edae4272c9ea4ca2148c494c140003fe09191fe9"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/form/validate.md",
+      "sha256": "707fb61f8193f2e4ce82dfe89514d4724b123377246d4e11df35de566a86fdef"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/index.md",
+      "sha256": "4b14337ed827a47c68d422e9e0045c41cecb8b8f2b99e71ff40518a25010e3f3"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/nav/navigate.md",
+      "sha256": "0aad91b3e6b1a6a143eedd81395150587eab1f58ad06dca6cb1970f3698b4a67"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/nav/openurl.md",
+      "sha256": "a9a1a19e7b6695350458d60fc2c9e641678c069d4ff056c6e4fbc449eb3f98c4"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/nav/setquery.md",
+      "sha256": "4e750519a5f8f02468480c9910f40d59e72d5aee0c106ef4f33cac8221b79e1b"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/overlay/drawer.md",
+      "sha256": "5fb437e95149a8fdacdb09579e1f9bab336fbfa5f520463eaf1312c92308c5bb"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/overlay/modal.md",
+      "sha256": "da01a4c29fcbdf979faf43a25c1830791d7f03cce4e2d2ba7b1484f68ca76693"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/state/callmethod.md",
+      "sha256": "f0a4860c592ab599576dce82ff9bd4618663baa8fc98be5183f85493c6173030"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/state/callmodulemethod.md",
+      "sha256": "019437c8c0f8be22f55039ade7dd7b3c34d1c450462c5064e257f9fdad0268e6"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/state/callprop.md",
+      "sha256": "5aa6577a6ce6ece78f65dbbd1b80b7caaf75a45a8157aac829625b42bf7e1aff"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/nodes/state/setstate.md",
+      "sha256": "a1a9c4d497673471abf93af63886524e9bd8370b4d8c2c899812d109a1808bf0"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/validation-rules.md",
+      "sha256": "c49303d8db74726412f95c31a4ab060d60d0037ed2e133266616d3e9802d01f7"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/workflow-nodes/base.md",
+      "sha256": "8d7f22f6761660eecb67e3bbc8943b793248100420a97a0ba205293bc60bce84"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/workflow-nodes/index.md",
+      "sha256": "70b1dedbbf2dff37506f04fbb4e808971ff60173da3da19aacbd5a449664e065"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/references/workflow-nodes/route.md",
+      "sha256": "542067ac26a3551ec0906d32157b76bfd4c01954ab2fd8097adde3b0a8aeb170"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/scripts/generate-flow-node-refs.mjs",
+      "sha256": "f411d1e9bae8596ccb00f88555fa342130e16182e1b45ef079478cd1c915787f"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/scripts/validate-flow-json.mjs",
+      "sha256": "7b91f4c4c6cfb15cfe8b5ea5c19298f31011140ba77b585d816ccc7d30fcb3e5"
+    },
+    {
+      "file": "locode-www/skills/locode-flow/tools/generate_locode_id.tool.json",
+      "sha256": "30ab012cc021c0e8a1a3f7a3f652dfe936837a7348b4a71eef0883134f63ef05"
+    },
+    {
+      "file": "locode-www/skills/locode-menu/SKILL.md",
+      "sha256": "70c29a9eb907299a2d78f85d63ad2edbb8ddec20c5143e2be50a30a846f521b2"
+    },
+    {
+      "file": "locode-www/skills/locode-menu/agents/openai.yaml",
+      "sha256": "e6eca18bd0488119f0c5c3cf4ca66e70577b63aacfc41563865a2e9625e6078c"
+    },
+    {
+      "file": "locode-www/skills/locode-menu/references/checklist.md",
+      "sha256": "d358567c698162685465421f5188f3f3a7aa2274a7a8272517339b7cb60e2d33"
+    },
+    {
+      "file": "locode-www/skills/locode-menu/references/examples/attendance-menu.menu.json",
+      "sha256": "332b6bdd3e52e88e4d79245d45966e269248e29b8272d0626a7aa624ef284d6f"
+    },
+    {
+      "file": "locode-www/skills/locode-menu/references/menu-contract.md",
+      "sha256": "f02b6a025f9c66c1d93e8e7b0d47ab11d9005a48fe725a58f8178b5408902947"
+    },
+    {
+      "file": "locode-www/skills/locode-menu/references/menu-patterns.md",
+      "sha256": "f9300b042e641cf4ab0b9eefe7a26e4ff9b55c15e692dcef34a8c84466f20517"
+    },
+    {
+      "file": "locode-www/skills/locode-menu/references/validation-rules.md",
+      "sha256": "ba09cad40b237670d252f8551003dceb78f857ac9866489c2681e7a9919eca79"
+    },
+    {
+      "file": "locode-www/skills/locode-menu/scripts/validate-menu-json.mjs",
+      "sha256": "47ebf10b5f2d8043ae59c1ca2c6053aa2eb52b6918c38566bb6f48759e46d6ee"
+    },
+    {
+      "file": "locode-www/skills/locode-menu/tools/generate_locode_id.tool.json",
+      "sha256": "fac10202f989df6642326c183faea31d6d56a4f47ac575f6ea1b74fa41cbaaeb"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/SKILL.md",
+      "sha256": "70ff0d06e5c2a087601c0587b559e02253eb0f8291557bd82b9213388f140aa9"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/agents/openai.yaml",
+      "sha256": "a552b144900636c09c2f9788dfec91c7df33a2ba0f48ba8f8f0132fe8db1ea67"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/checklist.md",
+      "sha256": "03b126097dffecaa2200956efe9c8165b2a5da59cf541468d3c0697ba61cc7dc"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/component-status.md",
+      "sha256": "42d0a5dcace9e241fe0495e7fd6eb57bf4004611f7cc05daea9812b6f79b5481"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/avatar.md",
+      "sha256": "3e930ab91502b243865ef86610b359c8633b99bfc8086385afbb9b489ace6d96"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/card.md",
+      "sha256": "54191b89f1cfcd71dedd800e108fab34dedadedd83115749933da80d46dac4f1"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/collapse-panel.md",
+      "sha256": "792b9c83be30819f3676214e4c4fb13cc1df78d5e40f4c433e4efa94ad98e7da"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/collapse.md",
+      "sha256": "1938bb3c6ad08b79f62cab1c2a2cbd9206ae522c581011cd4968b6d8b87bbef9"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/ellipsis.md",
+      "sha256": "72f98d372b73cf6c003a4aa0fcdeb2c85f3070561d0009e84528dc78f6ffdfff"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/floating-panel.md",
+      "sha256": "adf8d13aed11644d206aee823398507d6b50ea5156a37067aa3b37894500d11d"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/footer.md",
+      "sha256": "00324d7afd6ac8aa3b293df5a2f49af4a469647a7cefb01fb1c9ca2d6fc81f83"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/image-viewer-multi.md",
+      "sha256": "81e32b6ef3050c404653fac82989888be71a78d3fa3d2eb9c9fdce75ac0b83d5"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/image-viewer.md",
+      "sha256": "599e2fdb66de4b3ebf4d19491b42d562e6d1192023511a4471ac4e7dec9d1b48"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/image.md",
+      "sha256": "746b9cf8845e573471e36703aebd704b40e2c3b0d57c0a2c8acf6550bc4b577f"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/infinite-scroll.md",
+      "sha256": "4d550636720b9aed97c20facae2100b24f30d301ee0ecfc0a5e43d1a1f8be830"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/list-item.md",
+      "sha256": "ca19e179f02588f5a66da49f8e4075b3f7c5d41383d2e49e6b5171b35ded0df5"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/list.md",
+      "sha256": "2c1bfcbd3adaeda2010776ad2fde72d03b60f96614078333983ce9af9ffb4a8d"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/page-indicator.md",
+      "sha256": "1abc925854389a537279a83959334765ad932c1ca094c510031ac9116af87a8e"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/segmented.md",
+      "sha256": "b9932870df8ea0ebdaac9c0e4b03032d657973f87f17e0a0a2391ab5b8ef4f94"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/steps-step.md",
+      "sha256": "035b8071cf8131dc1d077a48a02a986f92228c6b745857c94df75749a74e94d1"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/steps.md",
+      "sha256": "e12ec7f09fe80a72d252b53a342ce45df059b294763875b8ed5d758ece6c17d5"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/swiper-item.md",
+      "sha256": "d6042eb753303c9feba23acb6e1ad88eb9e9e915c9862ff8a9a2c650da5d59b4"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/swiper.md",
+      "sha256": "62767ed611d342f96deebe0ca61b6eeccdcb7f64adb5816fda1998d588f3260e"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/tag.md",
+      "sha256": "25287ec6763ec06c51b89e95ab8807bbd1584b4d9ea8826680c54011a3cb81e4"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-display/water-mark.md",
+      "sha256": "af7bd5a1ee58b49426f6fabe8cde38f7869456cdeda33293ba7d9cfcdfe0952e"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/cascade-picker.md",
+      "sha256": "d491de35afe0aac7c3030c0968fedaf72154fe542bb41ef1cf070ca6412a7d50"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/cascader-view.md",
+      "sha256": "f83c31630c0bb96be34c4aaf01ea868aed1bae85026109a3ade1280c0fdbdf30"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/cascader.md",
+      "sha256": "4e3dab56462d8f0e3aa30c81837016337457185da46ceaaab7881a7ea770be15"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/check-list-item.md",
+      "sha256": "385074bb2c18c37a340a065fa2cbe02a291f7f8ba029c778061e88306b24bd3a"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/check-list.md",
+      "sha256": "cd4b1a900f087a0197792c87460c94f5e16cc3ede7a465257a37fd3ba6a7407b"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/checkbox-group.md",
+      "sha256": "70a76a31bd142fae145703f726e891ea1ac807eedca5a44dd1bb3d5cb0e103b7"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/checkbox.md",
+      "sha256": "df74313a11af3489ec0975cb1facf50b6f538e6d2d6036b2d2afead9dfa8ce7c"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/date-picker.md",
+      "sha256": "f209faf400486cfc3460557646705e931ac520b2c0bee4911045d6053ac76c2b"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/form-header.md",
+      "sha256": "53f97bb64104b998e8a3d287480a9d9b39d084a0fc1224ff33a5f8e6054fb085"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/form-item.md",
+      "sha256": "eb518568d5f5fa9df694aea6a9060d11a8937a7c8defc0e826cb85433e16537d"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/form.md",
+      "sha256": "51bfcc4a5b6eaa7a80c1fa1cba8d7a65d1a397ce2af003b024aed614ea2478e2"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/input.md",
+      "sha256": "daffffb982075d4c3ac67446c1f0d46f6ee5e9cf4412a683420c7c3bb4eb8a6b"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/picker-view.md",
+      "sha256": "302777f7bde75013dec92bee1f562b6be917c86ee5fcbcc5e66be9200ca5458d"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/picker.md",
+      "sha256": "2cc3a6a7bdc6c72652a55b0d9fb27b2189fa1b7bfe32ae649ef54cfe83c51b13"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/radio-group.md",
+      "sha256": "76813c99b65f6fadaa76b8a5ce5506a344b63753b51cf88c09a09d5d5ac6ed35"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/radio.md",
+      "sha256": "a5c20b4ac2fb4463ea9cbc4724eadb6ca98a6065030585b6571d3d6637b0fff5"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/rate.md",
+      "sha256": "628e86de15d7d53f40c13c65f86b3dd323ca0cca07459e9c54de2fd4806714f7"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/search-bar.md",
+      "sha256": "27980f14e56fbb36168520bf86a6ae0ff293faa6373234341ccdc3f18f764c6c"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/selector.md",
+      "sha256": "fc0821656fc23b346a3d2da0f48f22b942391f0ece0d2e13d6055beaf4971ea4"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/slider.md",
+      "sha256": "ce009b988993e714f0e6f03516fb7e602dc476b18992bb3a27875b35b2ba07cb"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/stepper.md",
+      "sha256": "d6b1b0e6e1a35598adbfeef27917e9157628ebcfce7f792a92cd4924ea69b4f1"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/switch.md",
+      "sha256": "bbceae7cc19a48733b67262088c51bbe43cd5c3513077326012bcd37f5fc92b0"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/data-entry/text-area.md",
+      "sha256": "a3d2d289b1629335f114d2ee5fcda8c7099553861d1d7680b2a04151e0009e79"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/experimental/calendar-picker-view.md",
+      "sha256": "1b14384335afbf6bb18b7ecc951e231b6b689f998c6502bc06296b71419f5c2a"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/experimental/calendar-picker.md",
+      "sha256": "3c55676766d564040f194d32a49aa68e9595930935e019562d7dba922425534e"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/experimental/calendar.md",
+      "sha256": "89b296c8712649b037fc8906f7c1ed4abb2764f26305694f42c85d23a562fc26"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/experimental/dropdown-item.md",
+      "sha256": "8f0da57143bc49dae4252f389aa76c03c8f34e405edaba495be20f8e4e06add5"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/experimental/dropdown.md",
+      "sha256": "452677a916b4cf86f403cd666fd05342f4f822cc9821f0abc564a08b296fe0c3"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/experimental/floating-bubble.md",
+      "sha256": "177a3d95e8c0b1a96677f4bb51e1d73d05fa13776e98035bb05a1a5c8eeef81e"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/experimental/image-uploader.md",
+      "sha256": "8227a3369dacd283de6aa11adf6d14a63237db868ba218bc4d1a6b3fb8cb3cbd"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/experimental/number-keyboard.md",
+      "sha256": "8c9d90b23587339929abf967a82798d524d5055f437d7ca58c16db97bf3e9574"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/experimental/passcode-input.md",
+      "sha256": "92968ef09e98e347257fdf67d9b26b0f07e1f1ea43fbf9649ffcd6ae88035e9d"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/experimental/result-page-card.md",
+      "sha256": "80426d89ae59dd33accbbc2034269ac5887e7354aed6ccb73295849e315676a4"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/experimental/result-page.md",
+      "sha256": "39d032a6f134265da8818537a6d8bf6009916695c3bebec2833515f63b5440e5"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/experimental/tree-select.md",
+      "sha256": "ad80f09727418e54d63eea1a63039cc48b1292ddf4ecee98af8da5a9ce385b1b"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/experimental/virtual-input.md",
+      "sha256": "9878ff356498daa904833871fe343edc05948564de4169a64e1f814618261260"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/action-sheet.md",
+      "sha256": "bcc7d82df757adb5db54f0989f5e186a61fe17973ff48fc09eac99b76500f63a"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/dialog.md",
+      "sha256": "7bd8482f0731b2f9c895fc30600552bd32bcb893f664f9f50cbe0329124fdf4d"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/empty.md",
+      "sha256": "9606b460e214721a58d27abdd1c5be113582993de76437e047581dd9cd006f70"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/error-block.md",
+      "sha256": "3eebf8c5d1afe63e02edb68d302e4ec0415682f0be103e872005b8766d76e305"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/mask.md",
+      "sha256": "49830aa9227e3277071cf5418cd5210c974de0667b067658eeb53000dbe90046"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/modal.md",
+      "sha256": "88b459dbdb44099e764ac85edd1b439fad9940d2ad4df90cd3e34f063e908664"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/popover.md",
+      "sha256": "3c4da2ab35ca7790edb26a66a876bf138d95be89ee579e91a584fa0aa573dada"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/popup.md",
+      "sha256": "beaf9694d45e6327ca73a10bcceb5fc7f050952c23b0806f2b6e0aa25af103f1"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/progress-bar.md",
+      "sha256": "af7cf31ee2cb0302948ff04e8a95e7c28bbfca39624269ac916a91f16235592e"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/progress-circle.md",
+      "sha256": "4410f77a673e4e029ea2958accb2ec7bfa76ac73bdf09fd99f2e6f236add3f3d"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/pull-to-refresh.md",
+      "sha256": "93517dc178881124c37747f904d1bd3bf1c5dec0cfdf9d45dc579ca15ff40fb7"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/result.md",
+      "sha256": "748e32099cd0497771acfc8e73ca925386148711ab25ea90bba0f777a2618126"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/skeleton.md",
+      "sha256": "0c60a4b584d78f822ef0edd68d65bfed03937dea1e976ee1d651e12f0a659fc3"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/swipe-action.md",
+      "sha256": "741f575a535f724b66fbf70fd90909ea66649856baa9b514e308f885b6631e60"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/feedback/toast.md",
+      "sha256": "33caae6bc3162110250fcee90ecf1fc9a4ea7a2bc225616dcfea8e5d45442d09"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/general/button.md",
+      "sha256": "a32bb5cdcd71e381d9a66a35141f35569a06f35afdfce9d9e2243439fbb27dc4"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/general/icon.md",
+      "sha256": "789db702cb9537632389bd00c76a1fed1f1b4c9acadb51999aa9591521b3b341"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/guidance/badge.md",
+      "sha256": "40ecdeffdfe85aae9c303b43a94fb153cef6f46f9ef9e28fed7e2bd267fe84f1"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/guidance/notice-bar.md",
+      "sha256": "72fa631b30c4c9523ecc01ffb0c6f2b0f1e03734b76acb5070fc29e06a11bfd0"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/index.md",
+      "sha256": "4c67809c4697faaa53c932f28624054cecff33e11cd6f99bc397a0bdd894a361"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/layout/auto-center.md",
+      "sha256": "5732389efd5661ccc00ecfb17fbd8374aea707903cba341415593e27a526c923"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/layout/divider.md",
+      "sha256": "82e241b0d046aa389192dffb3a52ae69da59eff7b9e5edb8ecbd6cf14e3b2b99"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/layout/grid-item.md",
+      "sha256": "1cd8617f6cf3b9295b3fa6252c01bf0f7de4ea6612d9aac8d779973274cca810"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/layout/grid.md",
+      "sha256": "9d38654cabb00a41ad071a147cc599f040e872125db9ef7aedf4edbfa997a42a"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/layout/safe-area.md",
+      "sha256": "25b7181ee7cf4052bd7d7d7da00a1d7047c6cb1956b06276079cc42ba0719104"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/layout/space.md",
+      "sha256": "a277144519f9915ef23ef8e4aff742fc244ffa0909f00276475eb5c81bf5f614"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/navigation/capsule-tabs-tab.md",
+      "sha256": "688f30b0d222883d2c1a5d4188792197f872f0256b6a25018dae641d0f54a6e8"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/navigation/capsule-tabs.md",
+      "sha256": "cddf7dd546a99ebcdc19c8f228dcc3a8cd0b5b9d38bf1027db27270d8982eb58"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/navigation/index-bar-panel.md",
+      "sha256": "5c3af10ef1bf15dee780690bcd28ca1b0ebbc8940487cc7ab9e9ce1dfb8295ac"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/navigation/index-bar.md",
+      "sha256": "f5b8391363853dffa781b9ab5f65f82a90c4a036b426e6fc5a0c3849a1c0b852"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/navigation/jumbo-tabs-tab.md",
+      "sha256": "45700a145cb43dd7468cf1889209e1694136092bd79f07a6aae41f22e2047060"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/navigation/jumbo-tabs.md",
+      "sha256": "a6e4f24fd3806a4784cc8ea13cd07e96b08028a2d707f25252338693a7de6440"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/navigation/nav-bar.md",
+      "sha256": "5f0fb9e514f78e95233f2c96ded5d41d955baed155eab77040cdfbf07b0a6a9f"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/navigation/side-bar-item.md",
+      "sha256": "199b92517c302165f643243bc2844137430a80224b87d669099afb10082c03ed"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/navigation/side-bar.md",
+      "sha256": "b42e919f0cbd3c4f3398dd793ff8217c47290ecfb16cd62fdd289954d603b49f"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/navigation/tab-bar-item.md",
+      "sha256": "d20788028f2799bb62c789755f3a284afad8d6faa2b769b51b508d8ebb8d3f34"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/navigation/tab-bar.md",
+      "sha256": "306924183d4da7f536eb48f46a203f89f64798124696e801ddd80111589bb0ed"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/navigation/tabs-tab.md",
+      "sha256": "a511c9de9fd4b0b2e136ab732427ee73c37e7c6b64b732c63d96e7ff3225bbd1"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/navigation/tabs.md",
+      "sha256": "ad2290804820c34b7b007ce2635fe4ed5a3acef915d75a48eb3cbdc04816c671"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/components/other/config-provider.md",
+      "sha256": "dd047eb479b131f637558ee2af06268a7211993dd28256d89f54aa7a8bae5931"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/conversion/pc-overlays-to-mobile.md",
+      "sha256": "2f568aa739a4e76b13688216766ac7d9d541a3f30c5f142393c68a1fc897ec0c"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/conversion/pc-to-mobile.md",
+      "sha256": "50224299daa811dedfb30b2759b18d2e132fcee888d250b5d38cb1538f88ec72"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/avatar.md",
+      "sha256": "ae6b08c081ecab537ccd46853dc9fb0f67da17227320c644df4ba786fb5cc59c"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/card.md",
+      "sha256": "59ec5524422d20642777fde874274dfa13f10a13e8882d9d79f71a6883d5e72f"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/collapse-panel.md",
+      "sha256": "6573067df034e5911f45ec8829333e5d2e5abc818ccd2a107c05fff47f74519a"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/collapse.md",
+      "sha256": "2cad69496bcb6339907917daae229af3c2080b278476bfaf84f5c7be925d5e1e"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/ellipsis.md",
+      "sha256": "c42eb764da77e9ed7616e1185dfe876d9b728c46ba25b46172b804ee787e292e"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/floating-panel.md",
+      "sha256": "a200a8178509b76a242c792d2eadfa468bf05176cca6b8e5618463a97405af4b"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/footer.md",
+      "sha256": "ad54837b8eecc85807f593ba62050b870a6c7875a7640be5d370beb9e8af135d"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/image-viewer-multi.md",
+      "sha256": "b9d60c50f81557099f5333fb72519be69aa4f82807de62ef1c9e1bb2a6e29697"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/image-viewer.md",
+      "sha256": "f5128849ee76a6304b71ca3dc47d0d10c71309ea81d46d4acbca4bb95a049631"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/image.md",
+      "sha256": "4748eee77c24e268a4451c957c9625f8e40f77f30589eb15a13be4e44ab3271d"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/infinite-scroll.md",
+      "sha256": "e376af7dcb62d58096c57782d6ae013edd550abf0e9be8f9c8c99d06ca93199f"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/list-item.md",
+      "sha256": "fb1c40a909f87d9392f58460bd70c454383950cf0a56a7121b4c1c9076377418"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/list.md",
+      "sha256": "b67a40b7d9ca03582e36dc95fac38e70814f408f1fc6a8ced07f417120a87bc9"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/page-indicator.md",
+      "sha256": "bf0d3b6f9352bdd95f35f1205ff1bd912c4e6b329657cf927c709219cc29ab1d"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/segmented.md",
+      "sha256": "81d49dcff0c45d382e09af3699a761191693a15c1e54d2da4bc7a8cc2487bd43"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/steps-step.md",
+      "sha256": "6f44b6475190361c446ac8461a3af03f744e5d5319ca09af4729bf21d3255dc0"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/steps.md",
+      "sha256": "ca4c436ac65487041b38d5b0cf9b062a25dfc8ed486e44c2e54cc4b70588b666"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/swiper-item.md",
+      "sha256": "d839c5f1b4ee012fed8a31c076bac1601e4090b276646b132bd2ab61d50d22f7"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/swiper.md",
+      "sha256": "7b26179fb94f0d67e71fb951157fe8577b34dd4f77867f0aed3950db96dfeae5"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/tag.md",
+      "sha256": "89c2e494893d98f77302c43907b44ab5908c3d4599dbbcdd1edfe066a9947233"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-display/water-mark.md",
+      "sha256": "9009ef7e1023585c9ad1d675bce4800278f74d9e2afb941bd9422467391e2415"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/cascade-picker.md",
+      "sha256": "3dce373f2f2f929a088f3cf1402c60c616758bb6eb0afa8d188f2f5a5f3f3127"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/cascader-view.md",
+      "sha256": "63f057f09297075102961c721ed0e640c29e87ebd8d3035a9a460ace0303cb94"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/cascader.md",
+      "sha256": "b57feb17081ccdff1e4d87fec9d29d214b9ac9222770d1e9b1313dfa71069716"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/check-list-item.md",
+      "sha256": "f5a32103a8b5e2b79cf39647c755dcb341f7e56e92c1ccc16b8790314f69b8e2"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/check-list.md",
+      "sha256": "921abba29e6672b4631d9443d680fe1195f993dfe1dd8488c2bbd2d06195617e"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/checkbox-group.md",
+      "sha256": "06d205d2c72258190f1fa866e8f1f55007245aa841279f30a6b9f5cd91f18ca0"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/checkbox.md",
+      "sha256": "c7c7e4a325121312747d7acc10a072e900dd9fcc71ff564b0c8611b0fa51aa30"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/date-picker.md",
+      "sha256": "065b4eef1f2611c65c192bb0510f8e0414af09e7121acf4ecc5d4f4b9957ded5"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/form-header.md",
+      "sha256": "c4ce8a8894272fc45b7b403b7e4f6913be5c16244a52a7953dfbf5eb2aad9f48"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/form-item.md",
+      "sha256": "9b1f8e02423f2b561148f2e476eecae007ff314f61b4edae212a372597255553"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/form.md",
+      "sha256": "0b1899629fb585cb5b460a27104a52cd501be07cd3b6215c8346c6420f43d86e"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/input.md",
+      "sha256": "50b4dec95aae21d1fa85a4ec10297d00d2ad7cd9b3baf3da23be7cb5dda8296c"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/picker-view.md",
+      "sha256": "13ac56c7d2111b9fe170ca0a871a5fbc74f1ac642c56335dc1b6d8008e3a979d"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/picker.md",
+      "sha256": "69bb62134c5790270980ae17879e7d8b133b6f283217d3b26a16129edeaaa68f"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/radio-group.md",
+      "sha256": "c7e5adf10d52ece6465243e845e1faa9acb05519514925bd9bc3bdc501ad5bc1"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/radio.md",
+      "sha256": "6d237a21f298b4a3b6d68647da7c5347db65aca17f1dd0e664ab22ef53599093"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/rate.md",
+      "sha256": "591c6d4524b749b251aa66ce33f5ecc6d8d70c444ba9d0fb78d97e758e19a0df"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/search-bar.md",
+      "sha256": "7ca71d84527a89ba83a1fb1bd5b5d020c87cfba0df78a5ee1ab1ce30aae6d7d2"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/selector.md",
+      "sha256": "4b3f0d898cc6aef3ddf91eaf8d72abdb9c7614b50f2e1896af6a6ce9f7f39e6c"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/slider.md",
+      "sha256": "595a83b400417f6cd3b8dc63aa1fa2fc4794c676f90097695198d7e747057fba"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/stepper.md",
+      "sha256": "9be84232cd708bb0a26fdb8d99ba00bb83318b68ba8fe7258d734f02334d7a48"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/switch.md",
+      "sha256": "4091fb5c9c5fb8611932b7544869fd4a8f25fb9686abb4c9147ec43e88566a72"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/data-entry/text-area.md",
+      "sha256": "526a7f5bdde9e031477bc04a95f67654c4f1751a805bfba0aba657eb763565ea"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/experimental/calendar-picker-view.md",
+      "sha256": "c19760f4b4dd55162d5ef20b97c99c1b8b1cd246ccf6a6ce34669639ce2812ee"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/experimental/calendar-picker.md",
+      "sha256": "237e75e354a065758222e9d5c088bc7bf467c0dd6bf7399868a0fc3b11bc227a"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/experimental/calendar.md",
+      "sha256": "d2324e166b84e19b272457524a0a6965e373413e47b927b0d423c9167446f592"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/experimental/dropdown-item.md",
+      "sha256": "bd21bf612d5b723e3fc0008d855c5638294fcf6686318a6202ffc30f02493172"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/experimental/dropdown.md",
+      "sha256": "4086aa10fa1a0c6a4f28e69368604f74476a518af587c01144a794934b96ef00"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/experimental/floating-bubble.md",
+      "sha256": "c93fcde3c2f5fd3d61cff53073135d17a8751b86abc46a0a0ad7953dc55d33b5"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/experimental/image-uploader.md",
+      "sha256": "21a17cb4eed2edabff5853698cd2f4a789f1b7e03c29e36938f28d1b1f363f9b"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/experimental/number-keyboard.md",
+      "sha256": "a7f383084f033bce321940c85988b61f3e1a1104c5a08ee5d3b6284ad6fa0541"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/experimental/passcode-input.md",
+      "sha256": "621bb268ec1035fde7eb514f00f095fae37862b86376f550f1d1940a85d31863"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/experimental/result-page-card.md",
+      "sha256": "e7e01e100e522a98a05786cbfa6ab7aaee0ceef16badd738f68a7e41cc6d8b90"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/experimental/result-page.md",
+      "sha256": "0a94490fdc30e6a6808bf3d27c119cdb5fa658c11b81f74d6f5495e1be47e6c0"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/experimental/tree-select.md",
+      "sha256": "6daf5d7a06cd373a18aa9b5ad198956e71d98e0fedd5b974f6f8ae630db36d9d"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/experimental/virtual-input.md",
+      "sha256": "19a6263e7f6a02fe3ee4fff68078b656a354ba3100f4f269fe5768b7dd2f55d6"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/action-sheet.md",
+      "sha256": "29c4b2319ee93b2db94a5e59503a5f8bd10d2a9e5c32651b32524378ee19ebb6"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/dialog.md",
+      "sha256": "545db710a452120df94f0b9e5be2cb2c0e57f7d0c5972dc124af6bb2920f467f"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/empty.md",
+      "sha256": "5147cd00ed425c6b1d2d2522a39f74d2f4799a5e5b9fb6f19998bd28c64cbc4e"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/error-block.md",
+      "sha256": "bc5f1f339beeee64d733af128b7416f2b128a2916c39c27929ec1da7544f0b30"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/mask.md",
+      "sha256": "375a639eb129628ba97153e07b687fd2e1172dceeb1a0f2aad4870832712bc77"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/modal.md",
+      "sha256": "195a5ecebb885b8e30e840b7dcf20ab7ec29fb2b903a9cd20299bc0f3aa18da4"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/popover.md",
+      "sha256": "447ccce49fe9de83f5d65cf8048908513b7826a7398be11b6c0934962538eece"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/popup.md",
+      "sha256": "a239e2970d52c4bd5ea7d0c833030d9b8e61e11143736ee0306a2754ae013700"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/progress-bar.md",
+      "sha256": "dfaf0f09b2fd88c868ad21494e8c85f34125d091a349b7638d37ccb5a86103bc"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/progress-circle.md",
+      "sha256": "0bac544909e0bee39a10c1ae09688b858fdf53b4870e43c11c1048ba82f63b99"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/pull-to-refresh.md",
+      "sha256": "599f3ccd99f2845b4f7b8ad4405371b16f7298b52e498d13666f11abb78d2d81"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/result.md",
+      "sha256": "da5fa0675e8c1f5de6cbbc00c84dcb80269802232371dd203a78787269c84a9a"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/skeleton.md",
+      "sha256": "7cb4e9ab97d5dd25ab6e46eac862070c85cb3f5c2405b158a43f9bf6278ec933"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/swipe-action.md",
+      "sha256": "0bd7322fd663bc208f0f775395b1500eb793c31fddb47f9db5e0f005a0cf2e43"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/feedback/toast.md",
+      "sha256": "f607cb698f57d910dad76c87dfdc2a49786541bd92069b8a3883db805ab68cc3"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/general/button.md",
+      "sha256": "4605fdcaa0ccc1c1ba48ae1598a778f3b302a737a1fb8fe9f40a841b4c7cadf2"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/general/icon.md",
+      "sha256": "5d968317b8778f3e6fcacf8fe0c04572ad53ab8c09ea9aeb1cbc9fd7ff141527"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/guidance/badge.md",
+      "sha256": "c207e7ecd4b5217de0923d3b9b0503c3e97788a27bd3c1298e84506f173e8f02"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/guidance/notice-bar.md",
+      "sha256": "344bfb6bab2347760c807043d9f52008bb392cf5cddff18a0bed2cbb270e28b8"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/index.md",
+      "sha256": "da3e49091e5b374d7ed31dab2497cb699b1d7a338029b71dcccf33c5c0c08676"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/layout/auto-center.md",
+      "sha256": "5f00e7e6ef6213f69039f068abe864ba37cdd6fd0068cdc63489311ffcddf12b"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/layout/divider.md",
+      "sha256": "46ef694ad31a3207a6a5b541c79dfc77c4ac6b7ec5bbfa83c9d512be139847fa"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/layout/grid-item.md",
+      "sha256": "80c7719c30ee5f5379ac373ad674458b3920110e2a072219d57429997323289b"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/layout/grid.md",
+      "sha256": "2232cc73430b53509e5d287c6cd9cf2c60b3ea90275d574b7c67bb14d5a3328f"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/layout/safe-area.md",
+      "sha256": "da2c2ab80686f25fa237395c4991c539937a127b9bcfc6c9a4a7ba936ecfafa8"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/layout/space.md",
+      "sha256": "52dddeab4e0381f3a8c0a337ea0b4a9de435de4a4a5ee3305a5dc3d1c5012d00"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/navigation/capsule-tabs-tab.md",
+      "sha256": "02a77ba0b69fce7f3018c868b742aa5a8c54a610f11f68790af7ad8ee02e6f86"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/navigation/capsule-tabs.md",
+      "sha256": "a2e9f38ca27993081508f8b71a684df871a1b0c2a503360ee47a9deec1ff06f8"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/navigation/index-bar-panel.md",
+      "sha256": "32e484744463c6ce9f0917aa83a335cd02cf019173d90548d8cdb3c068fcf671"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/navigation/index-bar.md",
+      "sha256": "b523ef412ecd15b5859e9c919c61897e7dde4cb7c596b95ab8a0c527b9fb1bf3"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/navigation/jumbo-tabs-tab.md",
+      "sha256": "2329982aad2885f542404e27b1f24e6b6c94e0031dff52460598a5d3fa57afeb"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/navigation/jumbo-tabs.md",
+      "sha256": "57c5a61062cce5fc7929e1e9ec38c9bfca2cb98c3086a6ef1ef8fdbea79befc9"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/navigation/nav-bar.md",
+      "sha256": "f3bb7f9caf50f64ec3c2cbe7dc1f46d8b41af6ed5b74ca0146e93fd5056e9611"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/navigation/side-bar-item.md",
+      "sha256": "5c44595be5b1e94af2ed7f08d1ee18fa6d8f23b060d3e4e31e12c1b309680c25"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/navigation/side-bar.md",
+      "sha256": "2b6d3a6232474bf5cb6a5493a9d8b80d247f103b091d5811d81a9815b21264ec"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/navigation/tab-bar-item.md",
+      "sha256": "4409cf8ae4056968133efc10a002d46c50dd568b047f44ed40f50d58f240655b"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/navigation/tab-bar.md",
+      "sha256": "c986aeec12e85e9f7039a50dc35463bd6c76fbea97fdc538d52dc7a7e9f1f833"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/navigation/tabs-tab.md",
+      "sha256": "393732c3b5cf84c92bd7bdfeb455831580a56f64b447b6d338c1185be5aecbed"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/navigation/tabs.md",
+      "sha256": "e5b209df4f3685174a76f0b5fa708fd3987ecae53c4fd253b6f029a6603f3e6e"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/examples/other/config-provider.md",
+      "sha256": "3d119ffa764ac4e789654b7da9fac58786855f489d90dbbe4286c07ea1393cc8"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/mobile-page-schema.md",
+      "sha256": "0fefe132bb6d6a5f68554c2bf88b0be9b5cdb8ba206497def334b5f6480417b0"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/mobile-patterns.md",
+      "sha256": "2bac85966bb911a1eb83f96dbd6626a309c94f5fadaa262e5960b9c50744c954"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/recipes/golden-detail.md",
+      "sha256": "35611c67d3cec4098d120a8fd8a8b798f71da4b01cd53d881aa9934ff3cd0ab7"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/recipes/golden-form.md",
+      "sha256": "299cd549cf3f186684505a494d20e71732ba1f5a5822c89b1c52c811043e4673"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/recipes/golden-list.md",
+      "sha256": "4a8e16ff0d33112f6cf4ba7db40bdeef512fa1f7e987d2e2df801cb293a3d183"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/recipes/index.md",
+      "sha256": "46ef08324839024755849c1b788b7156424afd890158bf3eda551cb22921036b"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/recipes/mobile-detail.md",
+      "sha256": "0a6d1802b2f3f2552c440dc79b60b370854d43f4e14027e16e26c2f8f7fae247"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/recipes/mobile-form.md",
+      "sha256": "f6fd8fa578d188ee0a8f7bb52b06b68b5a74fd0af564991cd70cab777712ff76"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/recipes/mobile-infinite-scroll.md",
+      "sha256": "9502e2f0a47c5d5f7f6dd47e701b690414591e36c7e5dc18b67c8558c38c18b8"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/recipes/mobile-list.md",
+      "sha256": "40435c468390d8b784b1722eb5fac81b2bcfb8b50b690fda87c24cc96fc5e04a"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/recipes/mobile-search-filter.md",
+      "sha256": "2f637b88f79eee44971ace0e12b1c4c70dfbae961624f74432aab3ef346887b6"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/recipes/mobile-submit.md",
+      "sha256": "8bbdc97bfc6d72f59f76c560f5c1771c25c01f7ae84ced62df13d9ad6264284b"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/recipes/runtime-context.md",
+      "sha256": "47d91226302043bc2e2b5887152cd3340dd4bf3a31cc4daaf978eb6bd2def520"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/references/validation-rules.md",
+      "sha256": "d09aab2eaa093e24a428d73e191b14337097c171bdbeea4cca1b73f65a11c4f6"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/scripts/generate-mobile-component-refs.mjs",
+      "sha256": "26bcf32d7cc057171166cc43d5d3e1819e051b35dd9879ec12b649a6d1660a35"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/scripts/generate-mobile-example-refs.mjs",
+      "sha256": "b56171bb01e5f2038b6f0d753f60b260e3628beccab0233c4edae0ef64e19c94"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/scripts/validate-mobile-json.mjs",
+      "sha256": "0a3a92761a11733a58c4b6039958a40734c6d63922d7f7a1e9062961d1bf21c8"
+    },
+    {
+      "file": "locode-www/skills/locode-mobile/tools/generate_locode_id.tool.json",
+      "sha256": "039bb9e875813e94a50ae8fad60e400a95726a3d6fd7ce490c23ae8e59d6e70a"
+    },
+    {
+      "file": "locode-www/skills/locode-ontology/SKILL.md",
+      "sha256": "4a2fcc1ee3e8375961229a576c7e4a6dcf87d769b8631291d5c94e740719f767"
+    },
+    {
+      "file": "locode-www/skills/locode-ontology/references/context-generation.md",
+      "sha256": "a24737c9b6f59d41cfb3064ba60510cd9f10047d81399aacecf5dae54a92eaaa"
+    },
+    {
+      "file": "locode-www/skills/locode-ontology/references/objects-actions.md",
+      "sha256": "c7800a0ad6f4444569e9bdc2d3bdf3c9f63c6f6653c06fa6ebc67aae42549382"
+    },
+    {
+      "file": "locode-www/skills/locode-ontology/references/validation-security.md",
+      "sha256": "f28f76b61c6ee06bcfe288bcadcabedc0961b67d104265223390870340d500f0"
+    },
+    {
+      "file": "locode-www/skills/locode-ontology/scripts/validate-ontology-json.mjs",
+      "sha256": "779a3d1107088516bbf1e1726ffb04f0404d0356ff370ed683dd12c9b80d927f"
+    },
+    {
+      "file": "locode-www/skills/locode-page-theme/SKILL.md",
+      "sha256": "317f3ed529c14c8564e6d5b5c38a45cc37b19bd51c2a040b114ea0d9be55231e"
+    },
+    {
+      "file": "locode-www/skills/locode-page-theme/agents/openai.yaml",
+      "sha256": "e851ec8ca9d1fee31ce5f9fc69b77554820a20b511bd91bbcdce0142a6e20928"
+    },
+    {
+      "file": "locode-www/skills/locode-page-theme/references/component-style-map.md",
+      "sha256": "bfa6199c19ee092fa25fb6ad5a2d7b5ba06641a4086134eb773925d9cbd3befb"
+    },
+    {
+      "file": "locode-www/skills/locode-page-theme/references/scenarios/analysis-dashboard.md",
+      "sha256": "b8f0fa399c40271cb44510e856997760e6bc19bafaeda7af425a392e5b2e4b5f"
+    },
+    {
+      "file": "locode-www/skills/locode-page-theme/references/scenarios/dashboard-page.md",
+      "sha256": "74480d8a2506ee8fca37fcedfa09911645ed886d04d7b6f814e58bf2aab5e800"
+    },
+    {
+      "file": "locode-www/skills/locode-page-theme/references/scenarios/detail-page.md",
+      "sha256": "0d4a7c5c39817ef1d2f8b0871e45c3a5bf54d59bd15e3f32b2a1efb3ec40e0e9"
+    },
+    {
+      "file": "locode-www/skills/locode-page-theme/references/scenarios/empty-exception-state.md",
+      "sha256": "3414a05c8a2e45941b3745e4db821a5f946af38350f7a424cf52dc5ab821370d"
+    },
+    {
+      "file": "locode-www/skills/locode-page-theme/references/scenarios/form-page.md",
+      "sha256": "549f0e8c890706cb2c86ee29d0579d3e38dbe12c1c3c7918fa1df8b7a5557b8b"
+    },
+    {
+      "file": "locode-www/skills/locode-page-theme/references/scenarios/index.md",
+      "sha256": "e7f724d039e924a965d2c44e344cfbe3a7f379c399ab2270d228a54d674121c6"
+    },
+    {
+      "file": "locode-www/skills/locode-page-theme/references/scenarios/list-page.md",
+      "sha256": "6c3d3f009779682d17318ab3ce2dd36a47a18f50a169f0f906591d9aa87ba998"
+    },
+    {
+      "file": "locode-www/skills/locode-page-theme/references/scenarios/workbench.md",
+      "sha256": "16ebe1bc8964219c679e7370aa186c6f3ec803d604b82e27d47a02bc3224bf34"
+    },
+    {
+      "file": "locode-www/skills/locode-page-theme/references/theme-principles.md",
+      "sha256": "56ff56a37366ad7b2cc4a6147b029630eb22929ac63f4bdaaee491bc2f8e50bd"
+    },
+    {
+      "file": "locode-www/skills/locode-page/SKILL.md",
+      "sha256": "2884237b51cd618674d5e3ff53349078efb9d423d5cfc832ea0e399bfb384e67"
+    },
+    {
+      "file": "locode-www/skills/locode-page/agents/openai.yaml",
+      "sha256": "4bd989f13197022013a3677cf03baac5a9dccb74ccb226c26afe97bb2f73ab2b"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/checklist.md",
+      "sha256": "085595183ac4e948c0a62c79fd5f4f6551d80d5a62e04dbdb93814296135550b"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/chart/chart-area.md",
+      "sha256": "a685b729c77f510c07e0bcf1f84d8ff979f65fd3836ace361ca054f9c3d5ffd2"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/chart/chart-bar.md",
+      "sha256": "0f9f1a98afaf13a291c4b9b0f198d358157274310beb32f8e5e7b0121f15df2b"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/chart/chart-column.md",
+      "sha256": "b7314b3ba26825de2c7c0ec7b23c220321e97fd656b40e7faff9d2c0de6d63a3"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/chart/chart-gauge.md",
+      "sha256": "6416fa32264e679154c3586a303e8e57be36fd02b6147ec830fda9e54b3568e2"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/chart/chart-line.md",
+      "sha256": "f6694c259dff6a9e326c0dd32c9bd9ff5bf240a24bd0763d7913d0d637450899"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/chart/chart-pie.md",
+      "sha256": "76f915f53ab8a1ee08428bb415a67bf7a79c8b889c66ae649f06a03cc2fb05ca"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/avatar-group.md",
+      "sha256": "13f3fb5864e85f2421e5503944653d0b0c42c0b5b57d3828dbca842d9c9b3c86"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/avatar.md",
+      "sha256": "c2ac8bf7a3af6b0019de123286c953d5be1d716c156cb4fa6615fa1198dff4c8"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/badge-ribbon.md",
+      "sha256": "69370861a6c993d38da812aff95357ae0a68940533d3a3c163952385c8298376"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/badge.md",
+      "sha256": "58bc2c2e260d4bad8421cfeb6fb28eb2b05bbea3b973c3e2df6697c736b0fba7"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/calendar.md",
+      "sha256": "5e7f1533036e443d57c4b0685a7ae4e694dafda9b530921566587ffbc4aa7b80"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/card.md",
+      "sha256": "6b546a6be00a190b414fbcc53b2d964ed3947351ff157e3c3335f4b621d5109b"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/carousel.md",
+      "sha256": "9ec8281a8dc32ee062dffb4896d15ffd11720607dd028e5f6fdc1951607da66f"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/collapse-panel.md",
+      "sha256": "100589e573ded9fcb350d53a0bc4c670bba7e9ab351b89f461690c995111aadb"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/collapse.md",
+      "sha256": "37d6582205fffcc831f7bf7adc9cc6ba2e8bdf0f2f6742434e20110945f87ec9"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/descriptions-item.md",
+      "sha256": "29729dd640735ca8ec97fec9787b28192254b0381717c4254217a1283b398f10"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/descriptions.md",
+      "sha256": "7738ceb0e48d106a0b064ec008d7e28ab98392bef8758f458eaaad0a087fcdde"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/empty.md",
+      "sha256": "916df9663f575e7878d7f0aa5956056ccad4edc42e393ba95e7ebe84a7240e47"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/image-preview-group.md",
+      "sha256": "e31cc1c2aacb5250ef3ff25d339d83a6c483e3ad335db882f6ad2b7681645e6f"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/image.md",
+      "sha256": "2862231c2799b123ecb266d3493eebdc351f4dc334cb181a49420fbda32fb433"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/popover.md",
+      "sha256": "5f7a3d89d5af01b9291d2452e94345b3aed810698652c7e92daf295db3732c7e"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/qr-code.md",
+      "sha256": "6d1527e93ea2bf6c1438bdb8a836baaa124f1582e980a9bf631a32938c850fd5"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/segmented.md",
+      "sha256": "df7a11e27ff5daab1103f3daadf02aa9bec07b3afafdce65ee2b714b10c726d3"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/statistic-countdown.md",
+      "sha256": "886a40c2d6c970033f2b00de9c50950b9093b9eeb3954fbec1b6e4c87e3315f4"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/statistic.md",
+      "sha256": "99d1da06e507f8e3561bc35a96c03a6da88caf499c3accfdb7ec3f771bf4b0ff"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/table.md",
+      "sha256": "2acd4c4d471585a704195bf9b12c68e96c013c6ed9d7b07a5a51d1a70994a748"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/tag-checkable-tag.md",
+      "sha256": "672e7a0e389bf1b8b9a92df491aae0e1e9405d88a5bed4ff3f308527fe88bc67"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/tag.md",
+      "sha256": "416da6d067bd9a9e1770e4cc4a4626b11d68e717c20780a7b69863d7c776b7c7"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/timeline-item.md",
+      "sha256": "c37c84fefbc3c4f7e43c95fc2969da364e7ed99257d3985c5f327868c70f5f11"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/timeline.md",
+      "sha256": "4c2aca9e2481a2afe87462ca7b21f756b3825936dc9fa1c03bd4a37abfe6006d"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/tooltip.md",
+      "sha256": "6757942bf262b185f4ba1800417c3a27d30efc7172c5e5efd6f53560f65196b3"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/tour.md",
+      "sha256": "481b77f332d9e8c2dc8ac0ba43de559f04963492cba19c8cabe70d79394d4499"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/tree-directory-tree.md",
+      "sha256": "b976c008273e9a1cec1b150e31dd30879fb30cf9246243942735f79c80e36a92"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/tree-tree-node.md",
+      "sha256": "145ead6fe5aedcf34d946abe7e04f57d498b9adbfe0d67bd5b8b6c91d62f5716"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/tree.md",
+      "sha256": "0f196702926b4b3320bd04585f6668e2ad49ca082d6fcf3c264586b8e7d8a66d"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-display/workflow-instance-graph.md",
+      "sha256": "b079be870fee8d2532ba553fa322aac0da92df8b5d4a5bae9d5e3a724026766c"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/auto-complete.md",
+      "sha256": "bbb8caca89ae8e697a07f07a8f273aedb347243757eda52e983a143bf1fa5852"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/cascader.md",
+      "sha256": "7e54931a0c7d98c4d0904d2917796c3546ec2c8ba6843e8f8280ef23f4213670"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/checkbox-group.md",
+      "sha256": "a3bab271d26c0487102d2ba9120cf91b4823502c9ab6be756d7c1132a1d8a8ff"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/checkbox.md",
+      "sha256": "d101243953e5f2ed0812e9f853c835596c30fb834cb377530fba195066499b4d"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/color-picker.md",
+      "sha256": "7a7ed0ba6d100732e4e67004ca236e3ad75c9746ca601226b41fa9652afa3168"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/date-picker-range-picker.md",
+      "sha256": "bbdbe092072b46307970a11a405e0f0a397406ea04fbebc01885ef33a695d75a"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/date-picker.md",
+      "sha256": "414221a8e603567b3a2481c5a8966247fd191adf999c2cab2431bc483b5949a8"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/dictionary-picker.md",
+      "sha256": "d455d2a74d07e9e71836625ec8b502e81531eec06a8fdfb9b88242e62fe7e1c9"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/file-upload.md",
+      "sha256": "f42f752c748a5ca1b9283e9a7e3e1efeb4ffbd41e4d81518b322f9c5ce69f2ba"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/form-item.md",
+      "sha256": "287bc347a2b3564b32d70fc79557cdf43b41de3f9d7bb8df301b0524e553739a"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/form.md",
+      "sha256": "19c8a6d293de6cdb49aa82e73dfefa99aea99705d655998ba71039ae6c3a453c"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/input-number.md",
+      "sha256": "4f608a8e088cd32cf136d4f65a9669059ca6320598338a6e746191e644bca75d"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/input.md",
+      "sha256": "eea96ca887a689c4b9a1ad45192ad9f4a901a96b64c1a484cda731624cc7ec01"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/mentions.md",
+      "sha256": "af4921c69fe22b9ddd6efdad79a2f3434e154c0e0851ca03d5e68b8a3e6d05c4"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/radio-group.md",
+      "sha256": "3662f34068e0f6c401a44fde4cdd4e732f730ba4a5fc199f886d9e3802794164"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/radio.md",
+      "sha256": "cf8396a182df1be426a2af512bb6422860abc7fe59c68c6fc73958bebe1b6840"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/rate.md",
+      "sha256": "3e036fcce0cc33e2ae33103f3414836daeeaf55d3d3ce0271c025a3fb86ba2c1"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/select.md",
+      "sha256": "57ece2f19e55bb68f9560c4cad82c9c6b51968ba9c04183a6c7c6b6611ea48a1"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/slider.md",
+      "sha256": "d2a793b6744d6bb574ae620ab76b383633617437002866ec2abf73a986b3c8e5"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/switch.md",
+      "sha256": "9c0ffc3f07bbc4f1949c74e284e4c2d16c3021425c80d6534c5f3575bcea2f15"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/time-picker.md",
+      "sha256": "01158389208085636bb14265ee8343a92ec45342c8da3b6f37e05e09dfea11c1"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/transfer.md",
+      "sha256": "c09922220c925050615ae5d96596fd14fb6954e745edd945b2f361e35e8d143f"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/tree-select.md",
+      "sha256": "49f3c353cdeae3ce17064a1221c8d842f86a65c12364159d9e74ee220c4764e3"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/unit-picker.md",
+      "sha256": "5dcfed0196ba8dec4ebea613e9fa6f8c5b00e353798768f68285d129ffd7d558"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/unit-user-picker.md",
+      "sha256": "92d4741b8428089b8cc1525559d546544d89167fd5747c4821cd524b052a842d"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/upload-dragger.md",
+      "sha256": "bbab1e2d375414eed6c43817f0bcd6cc614ad4228135094f60b75a1e0cf6e3e9"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/upload.md",
+      "sha256": "49ae99d1a3642a3c0ff5a463549b9239b6abe91eeb358e620ae553db175f646d"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/data-entry/user-picker.md",
+      "sha256": "89dab544ea69bce01ba07e4aa640c436a8a4430a28abe68811e696609119a7fb"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/feedback/alert.md",
+      "sha256": "69b58c6c16523358925663783e5825efcbcc28685c666800df76383fc4e75584"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/feedback/drawer.md",
+      "sha256": "a17820eb113053d1420062c1acaa36e26cdcd9ec848328705ecef9096a959966"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/feedback/modal.md",
+      "sha256": "6476b716104099ddf7b7b88c484548ba0b4a501bebdaa9f2bae0bdce5614d880"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/feedback/popconfirm.md",
+      "sha256": "c42505036f2345dfd1551c12c95cace9534df0988097d4e7f64933340d7dc866"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/feedback/progress.md",
+      "sha256": "7b65a1a8294f59a3674a0bbb515c71a7a3f117183c331077e391fd9607ccb2e3"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/feedback/result.md",
+      "sha256": "c8b657a93f1a249c58caffbe1cbed55b51752622dc4e4c15c920f0a4f77be628"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/feedback/skeleton-button.md",
+      "sha256": "0535c4187682b2f99ae2cfefa54a2588e40c5c822123c71f57dcfc7680d2117e"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/feedback/skeleton-image.md",
+      "sha256": "6894e32a7d8953c3af5ae7ccd1be0b2a1e5876e9d8acedf5b9a224906450621c"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/feedback/skeleton-input.md",
+      "sha256": "e84d3a3f1b20d15f06d474b2cce8597c126915c53b447f88106caa85e17a532c"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/feedback/skeleton.md",
+      "sha256": "a9eb762cfd520d76c8b35995b0ebf6a48fdf6d0cd53b63181787ac778d181e3a"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/feedback/spin.md",
+      "sha256": "e426ac268714fbadb204d28c09bed6c0666ccdc48498f3d1e1c81dcb3319f182"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/feedback/watermark.md",
+      "sha256": "ac11e2458d40f06705860469f3933fcf0a1fc3f1aacf0391c2489a981523335b"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/general/button.md",
+      "sha256": "a0f5a6c502ed01a0445be8d775f79349268a9c4330a1551c91b7e7386084e8b5"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/general/float-button-back-top.md",
+      "sha256": "abbae2ee54d8de8156b1d067c326f6f733afaa20be4e338e9bb8436de1969851"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/general/float-button-group.md",
+      "sha256": "059f4285596f151c742cc04f541baec28260999e0c843bd7f4fa1a765ebfad73"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/general/float-button.md",
+      "sha256": "bd5670aa7efa040a042a333b54e205dd093af2e9a5b7a36ee99a7365dece02d1"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/general/icon.md",
+      "sha256": "6dc24dd63c34db21e3619806f690cb5b0c83a131475bce7c514e3b93951baafd"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/general/typography-paragraph.md",
+      "sha256": "4b77cd2467ca0edae4cf7583b4382b2bdbea95c484fbb850aaa60157a8b54aba"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/general/typography-text.md",
+      "sha256": "f25039e59cefc05a32c67d14071d4c650ef233d6fcf319e205d76e07f91bc987"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/general/typography-title.md",
+      "sha256": "891389e819c0b44325a83233c17a9513b3626428ea860b87e3b18c8299d27a77"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/index.md",
+      "sha256": "8eaa7b0a08f56b457bb3fc05e2502b5c7a6aaf2742f3f4481b5ae481bd986b49"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/col.md",
+      "sha256": "6136f3b809bb6f426631cb82a11c73e102de142a899f30826971b8bca10a468e"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/container.md",
+      "sha256": "60621068cdaee7087a6fb0b665a54ebb2dae3b310e09688695dfc8b29a88e4e1"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/divider.md",
+      "sha256": "024bff3cf3f1bd7e0a039b4d8f4ab09bfe1ddb556822c6441f9b0b6eb979e2ec"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/flex.md",
+      "sha256": "9e4b73001090004a142ad96b7d8614eb8ad7483e31bee6687d0d2222eb613ed7"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/layout-content.md",
+      "sha256": "651a8ae0589b62d715db0cd8dc87a445b6912317c3f21f5c27ba726665deb497"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/layout-footer.md",
+      "sha256": "89d19ae743f8a09313297f2be06e13c1a14a9ab140367a7aeeaa7a795dfa7506"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/layout-header.md",
+      "sha256": "706387182acd0bbeb787a9810ed661403b5fc920d9e495aea2e78b216de532cc"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/layout-sider.md",
+      "sha256": "5de50e16709df9d52d9f52b0e37132a713e8c910c7bfa52c588420c2f859c1ac"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/layout.md",
+      "sha256": "782b4e93cf872628a09f07a5d17d216cb53508b9dcfc88e5dd28101ddde300d8"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/masonry.md",
+      "sha256": "62405a90f93a18852cfa6e5aa3df2cf4890d9a42c06febee49ca2c217505402a"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/model.md",
+      "sha256": "a070128a8b19f155ef586b8d14d2ef02798b7479a3b3187f26c5bac97c43d985"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/row.md",
+      "sha256": "e71948a96edf9373a9eb439bb9f8ccfa644453f8743409225f79e61596d1f6ed"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/space-compact.md",
+      "sha256": "eb0d68dbf0f0649b4ff2c81aa5b8e9d3fb61c2114f3409e61a06ba3f2b83da14"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/space.md",
+      "sha256": "da4614a3827207ef3e9362c954c50f89eedaca794d7c0af175901ec9814d21f8"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/splitter-panel.md",
+      "sha256": "fc8033e04cc0c4857d5d07c726bdaf392b252c0e0692d40ba01c09855b605bac"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/layout/splitter.md",
+      "sha256": "09d1415ba11013cd5b60c70011a4e30b64b47c181d18073272dbd43f35f8e30c"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/navigation/anchor.md",
+      "sha256": "0844d967bb670f2dcd9430ed3a2b0a7ce8ae628fe42e3a28416f6506dd2ed81f"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/navigation/breadcrumb.md",
+      "sha256": "d8f01d95447c4a3da344a7a040f0598164ae5f18c4d3dce788b2a10e506c0ee1"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/navigation/dropdown.md",
+      "sha256": "45df96c2d7dc337d806272852d423793505f0d030692d0dc4f2fc23bf7f4fbb9"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/navigation/menu.md",
+      "sha256": "26723f508348c52f5df02b701784d2d775922eb907a4a21ed0a26a1676db2475"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/navigation/pagination.md",
+      "sha256": "f7d03aede7196864123e8dec30d7d19e313bb957a69506f2400632dc95609858"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/navigation/steps.md",
+      "sha256": "8de1f4d585905329e6894c496fbe2ff56500ff4845b440471e86246b5d0dcca5"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/navigation/tabs-tab-pane.md",
+      "sha256": "92f4a21d5bcd707da68bbcdbe2ded11a1b6ea21148109ec27f93c4be5812ae74"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/navigation/tabs.md",
+      "sha256": "7b59ad419b80bbe0787b0ce381949ca797a7b8b1f678ff2f890734b7263416c2"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/other/affix.md",
+      "sha256": "17964b2b7b0f3f5e416790953eab386b29bccbc4e8176064582de661b3492ddb"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/other/agent-bubble.md",
+      "sha256": "b912753fa60c715b256fe9f1098468c8f2fd2e0fdfe38331fb25c09c181a0d0c"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/other/app.md",
+      "sha256": "67e5155ec12f7c81c15311ef23e77c0a987767341f39102da7637451acf73630"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/other/back-top.md",
+      "sha256": "7fec4560817e28d1b1c432b09e8889084d77cf9b457c52d7d849e93baa95dcd9"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/components/other/config-provider.md",
+      "sha256": "cea246100bf9a8c61c5fc0fef25f85e06602a5dcd0e207eac06cf0227427018b"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/examples/attendance-calendar.json",
+      "sha256": "95d697fdffcae34563fc30812e76d321771bfc0fbda7605e163c2e7342ead826"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/examples/detail.json",
+      "sha256": "01e8e98e70e8f70809c0f0f33eff640d44e4aa909617dd4e75657a99d8b6e766"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/examples/form.json",
+      "sha256": "1a1cb0c35fa534139ff3817abd337ab527ef72db05e031a97cad7600930fd2d5"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/examples/list.json",
+      "sha256": "187723b304af7e825d616dede2421c7b65135b634324bd9a698ea7353618aff5"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/metadata-reference-fields.md",
+      "sha256": "ddbf9a9b1ebe52cea89408235e932a8d75b916b9c888f9c2988aaa3ac26929b9"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/page-patterns.md",
+      "sha256": "9d98e2580772f8e9943e6256e7505b07a9f240d1a91ad64ba5a3f68bb204a187"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/page-schema.md",
+      "sha256": "6cc8de9c205234f54bca132ccfff916706c3d4417940e1aff72831c26bcaeb67"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/agent-bubble.md",
+      "sha256": "724748b02a6e891a112ded73c5c3365ea91ba974aedfa443e80beb7349a9929e"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/batch-selection.md",
+      "sha256": "6688bf09ee83847f189df1bbb6711b1c724e54776e9bed234268c8ec61adf4d3"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/calendar-cell-template.md",
+      "sha256": "6f32b69534880fb7e0f2a7559c2cd82bb773491fc279413cb2c40bd910d979d3"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/context-schema.md",
+      "sha256": "f2b3ca0252a86b7f803b0f9c01cc1066bc43b5af0e618e2bb0a6dc312e930759"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/delete-confirm.md",
+      "sha256": "f3a352cfd6db7bb2069c269520793727310019849351426136153de08d1aa8a0"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/detail-load.md",
+      "sha256": "8104d63674a72fdbf38094d377a46b4a73d2475ff676a0ad272e65808cf72036"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/dialog-model-form.md",
+      "sha256": "b1423cc7231dcc674c2f4287ec5e9e9c8875400f132dd6953673671a4271bd72"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/drawer-model-detail.md",
+      "sha256": "40f06031945743abc1d37038368e0c42834dff14af69ebfdc0b141ab629051fb"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/editable-detail-table.md",
+      "sha256": "283a42074ee63b96d2fbe1ef53ac5e952c97d2936c8ef3afecd9f86bd59bb410"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/form-submit.md",
+      "sha256": "3cd408eb1c38928141dfab3918f4dae66d022855cfd09b2a007a43701bf6fbda"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/index.md",
+      "sha256": "4099d9b5914bed28981a81d8f6ed832146c84a8b6dde69f64f715250d8b4fed4"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/list-query-method.md",
+      "sha256": "94dafc167ae2c836459a776c98d9290c4c4a65fd4da6eea54212a91c313f39f0"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/list-search-form.md",
+      "sha256": "b4132ffa8fb9b9cde6fc0973558c20e5f6d77a4a87b77cd49b3a1b07c79ebb14"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/list-shell.md",
+      "sha256": "ad35f282ed575b3a34ada4fd75e0fb6ee27f4fbe0ee80f9e6f38ff3f71925aea"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/runtime-context.md",
+      "sha256": "d9a04a30ef5ddba031badef8380117d47992e582cf0039d0566bbf03531cf6fd"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/table-pagination.md",
+      "sha256": "4a324b9fd6ab7ab95fba5ec901d90b63b93c40e203c5393886d30afdb03ae4c2"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/recipes/table-row-actions.md",
+      "sha256": "cdbb2fd5ebc0fff4cdeb3e477f6425b7c0379e7306237532c9d38fc09da6c4b7"
+    },
+    {
+      "file": "locode-www/skills/locode-page/references/validation-rules.md",
+      "sha256": "f4d0b62cc31388d6004ec526a31e44de38c63b484da837b9ee810414bbf99a1a"
+    },
+    {
+      "file": "locode-www/skills/locode-page/scripts/generate-page-component-refs.mjs",
+      "sha256": "7455d9f1e16ab4d4b1dc9007165d500adac8aee05f9fe98b7ce3c762a0bb99ef"
+    },
+    {
+      "file": "locode-www/skills/locode-page/scripts/generate-page-template.mjs",
+      "sha256": "1916520d012e7d201e70d1017ccd622d868612110b4d51b0ad7dc578cb72edd0"
+    },
+    {
+      "file": "locode-www/skills/locode-page/scripts/test-crud-generation.mjs",
+      "sha256": "ff7103a0c6c2fc816ae102f1a986a643b6c23ab8b022a689edfb2975426286aa"
+    },
+    {
+      "file": "locode-www/skills/locode-page/scripts/validate-page-json.mjs",
+      "sha256": "956a58cdba578844caf69e37dae1f1f5d4577e90eb0021ea625abe0cfc895ec2"
+    },
+    {
+      "file": "locode-www/skills/locode-page/tools/generate_locode_id.tool.json",
+      "sha256": "25663b516059b0e22c6fa686ec23e1d58ca55b74e6558505c6dce86267e903e5"
+    },
+    {
+      "file": "locode-www/skills/locode-react-page/SKILL.md",
+      "sha256": "a600b16894913891ce32309f1b83a31af7db556842c8817b928c36036dce28e7"
+    },
+    {
+      "file": "locode-www/skills/locode-react-page/agents/openai.yaml",
+      "sha256": "92d0da7df4276bdc4e3528656ffb1cc2f3ec183effd0b0e0c961621c636b67d4"
+    },
+    {
+      "file": "locode-www/skills/locode/SKILL.md",
+      "sha256": "0fc69b81ff6d32e0a97d1d5f7599cec5498b4fe2f4c4cf0bf1f63d3420853134"
+    },
+    {
+      "file": "locode-www/skills/locode/agents/openai.yaml",
+      "sha256": "31f2af702070d06899a6ccc39749fee884bb0b6aa1ce5135c88580cd6ba7e63d"
+    },
+    {
+      "file": "locode-www/skills/locode/references/checklist.md",
+      "sha256": "481c594addfef5970419f6108b601305ab48e1504bdc67794a78534da6c3b04f"
+    },
+    {
+      "file": "locode-www/skills/locode/references/dictionary-writes.md",
+      "sha256": "19adedc2cff9e7b698b8aa7c605be55733d2da96c35569ba58799750fbd7d115"
+    },
+    {
+      "file": "locode-www/skills/locode/references/durable-task-workflow.md",
+      "sha256": "549aa250897f948000e92471d4c571526e1eed11d3b94acd1091f085cf31b9b6"
+    },
+    {
+      "file": "locode-www/skills/locode/references/examples/api-crud.md",
+      "sha256": "50ac8da085b8d6822059b8ba8b1c78c72a28bab5d45b8567638912176907f819"
+    },
+    {
+      "file": "locode-www/skills/locode/references/examples/delete.api.json",
+      "sha256": "947696e8096b27d72f6e879bd5f8a422c64e25277f9fb6d295c327c9a7f2293d"
+    },
+    {
+      "file": "locode-www/skills/locode/references/examples/detail-drawer.json",
+      "sha256": "01e8e98e70e8f70809c0f0f33eff640d44e4aa909617dd4e75657a99d8b6e766"
+    },
+    {
+      "file": "locode-www/skills/locode/references/examples/form-page.json",
+      "sha256": "1a1cb0c35fa534139ff3817abd337ab527ef72db05e031a97cad7600930fd2d5"
+    },
+    {
+      "file": "locode-www/skills/locode/references/examples/get.api.json",
+      "sha256": "4a88808322d95cb89bf9af684e4cdf3b3a5798c925932906b03bf835d849b264"
+    },
+    {
+      "file": "locode-www/skills/locode/references/examples/list-page.json",
+      "sha256": "187723b304af7e825d616dede2421c7b65135b634324bd9a698ea7353618aff5"
+    },
+    {
+      "file": "locode-www/skills/locode/references/examples/menu.json",
+      "sha256": "cf1103ee95237b8176a0171107927f7505961babd4763b0bdd9ab4cf5e56a7e2"
+    },
+    {
+      "file": "locode-www/skills/locode/references/examples/modal-module.json",
+      "sha256": "29f85f1f0fdccd6ff6d6df666f85df11331ac84eab8273a4780f7d197f620dbc"
+    },
+    {
+      "file": "locode-www/skills/locode/references/examples/query.api.json",
+      "sha256": "1dd63a20efac2837f60ee6ede1dc257ef0798b8957292714c5699fd5c709a03c"
+    },
+    {
+      "file": "locode-www/skills/locode/references/examples/save.api.json",
+      "sha256": "5db5a7e3fa7b11abd10ca6c28e2a83145e5e59e693fcb5044c6853c901879902"
+    },
+    {
+      "file": "locode-www/skills/locode/references/file-relationships.md",
+      "sha256": "f81febc2982607289bafcf508712e15743eb067004e3452ee16155f0b123bddb"
+    },
+    {
+      "file": "locode-www/skills/locode/references/live-mcp-progressive-workflow.md",
+      "sha256": "c35dfb1901d4db4e70019700c7ef87ef4aeced5a9b960b711cfaadf10d775f8c"
+    },
+    {
+      "file": "locode-www/skills/locode/references/minimal-dsl.md",
+      "sha256": "abff08058943c40c860f18cb926cb67d9680d27ed370e38442d00bd2b23c5578"
+    },
+    {
+      "file": "locode-www/skills/locode/references/naming.md",
+      "sha256": "e49c2f54ef6efe101f826d7e773a84b279ceef74d97eafc62a8e9b0586c10c90"
+    },
+    {
+      "file": "locode-www/skills/locode/references/validation-rules.md",
+      "sha256": "4bd33d77e2c57cde9190e2de9288d7a53de9dd570df10bbafc4ff78ae6bc2780"
+    },
+    {
+      "file": "locode-www/skills/locode/scripts/validate-locode-json.mjs",
+      "sha256": "3e82c308e2048dcc24414b7eeee27b4e59a8c7b2c4c3e79b5a1d31ca1545ac45"
+    },
+    {
+      "file": "locode-www/skills/locode/scripts/validate-skill-content.mjs",
+      "sha256": "2dbc0ee0dcfc67b1a3dac55fa3a3eb366cc93c04ee71a4d2501d5005686b413c"
+    },
+    {
+      "file": "locode-www/skills/locode/tools/generate_locode_id.tool.json",
+      "sha256": "cdddf4153f2f9391f9770f6e7502388b62ee10656e31f4a770386bcf71084943"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/anthropicModel.ts",
+      "sha256": "9d9ca5821f76991f89b0f7f5096ff79a37d1f0a868a8d0ea0df017087cb1f4a6"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/contextProjection.ts",
+      "sha256": "8fff68736804212aec06bb5b95077e551d95d179489d538e5d9707bbbeb3f683"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/defaults.ts",
+      "sha256": "a0ac8087b266a60ae979e4e0f7f9a16e4663b6a8099bfb5a5c1423721031fa60"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/memoryStorage.ts",
+      "sha256": "e87ebfab8c3528d6e199be2ff7799778e298040da88a01fff96eebb716eb4439"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/model.ts",
+      "sha256": "939c534d70e84793c9857089944c34d4abebb3958a048426be07ec321b7538d2"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelDebug.ts",
+      "sha256": "5e89f3b36e3a81ef819d8be15860ace1652c9ca63853d2e5ef2a8160b1b0ff88"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelErrors.ts",
+      "sha256": "beff705606fab6be374731a31ca291e78f0fdeb072c0318680e592444959e864"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelFactory.ts",
+      "sha256": "7d47e0b6bf9623e51a36ea439b048560b8f1206d1f3bf4ab97e26a458df086f5"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelHeaders.ts",
+      "sha256": "7f0bfff2d670fc3ad06d82fb4067aa31db811f0b22fb31d8609fa792171bdc99"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelProfiles/deepseek.ts",
+      "sha256": "0a1eead20d2175705318fe468ceaa3f657f334807d2579863d4050b4a35221bd"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelProfiles/mimo.ts",
+      "sha256": "5e8fc2d7af328ee8c3801a44dcafa518b5254b72c09bf97cd135722b94d91c72"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelProfiles/openai.ts",
+      "sha256": "87c1c5246ae9472a43f148956d0a2e8f42386698b36a379ec8b1746e1558aed2"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelProfiles/qwen.ts",
+      "sha256": "c0a619dde0e36fc51e354de76a7c2da80a096e5d8a373ca7af95371182957d3f"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelProfiles/registry.ts",
+      "sha256": "d40ceac455dd33d0471f4685cd14eb21b2c4b30d1a776099a2031fbcac8e4422"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelProfiles/types.ts",
+      "sha256": "c9b49fc978b9554bfd8b6179363083764e8adaf1d10329e934f45329dafde69a"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelRequest.ts",
+      "sha256": "5cc7f3a200b905334564fa5f9f3ce427de9811831026911c61a3163f070a7c09"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelRetry.ts",
+      "sha256": "396a4c1e0ecb90c01ffdb0121bef1b5a6c0ad70e994818b2488a86a9c7b3e579"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelStreamParser.ts",
+      "sha256": "a9e5faf68c8d4a3cae6660e6a7edf6b69770b5f0c81c96c190e01d8b0dfd44a8"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelThinking.ts",
+      "sha256": "0c34ca1ddb60d1e2d75092611c8017be52d25f8b38da413f723e742da85065fe"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/modelWebSearch.ts",
+      "sha256": "c1c0071bb4eacde9c67775cce9aa5ccd36e2426ce7a5c16fdd700e6f5005513c"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/permissions.ts",
+      "sha256": "a3a6bb3254c726cca849db795a2b3bc6e01a7e5683d6741bc077ccf12171ca14"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/toolCallAccumulator.ts",
+      "sha256": "30ef5903f7213782242f25aa94984dfc2997d767fc9465375cde2684fd970f1c"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/adapters/types.ts",
+      "sha256": "6d99ec7d49777839e429fbd0ac370f3352f3b6f3bdaeb84b2feaf85557c88946"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/browser.ts",
+      "sha256": "e7aa8fe169fe90064a77ca43ef3e67860c259792a88849912db6608fec888a20"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/core.ts",
+      "sha256": "4da704d3d719c1cdbb4e51aca5bfcfc19d997b11e92e24af4933b37262052518"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/index.ts",
+      "sha256": "691c8a76e9dfe34a3a580571c600b0f1a0ce58ce3354e6b78b3d75f7df3ca514"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/protocol/agents.ts",
+      "sha256": "1a2dac79817910d8503d007a3a0e8661849f9d8b183bebce7e1f7dc98950a254"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/protocol/events.ts",
+      "sha256": "081ae0d1ecb4a37f86e191de5e14818606983fd550f9cfd1b3986a1a9faca2e6"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/protocol/permissions.ts",
+      "sha256": "c4ffea7c3908c7b5f11b8e4e03b7bfd6a828fb1bb86a3271f91031c7d6915af1"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/protocol/skills.ts",
+      "sha256": "40cbdc2db9fe61e3d13ecd3760bf2b160817ff569ffb0f80658c820fb83cc9ec"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/protocol/subagents.ts",
+      "sha256": "ceaa361fd54470bae63dadd17596cfb2376ddba8b3bdc07e3670497fb3f382f4"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/protocol/tools.ts",
+      "sha256": "4b7daf1aa7d904032ed858bb2b620c246b20b25738d732ca8671035bc6ee0664"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/protocol/trace.ts",
+      "sha256": "49295425bdec210c0194774700ac198ef266beeaa71d224bde14ebeb587bae43"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/protocol/userQuestions.ts",
+      "sha256": "90bc9a0def6eaf38e1d36ab4d344bd811518d943bc3de9fda931b21635694f7b"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/providers/builtInAgents.ts",
+      "sha256": "1ea558f691eccc87e10ee81c17e8af52326111861a263237f953b2b152a7bb7e"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeRuntime.ts",
+      "sha256": "d5af849a03a3db4b694bdd9554b58cacfe9fd606d2acb17a0d4ad79053967618"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/ClaudeCodeSession.ts",
+      "sha256": "8f978d1cba90a079a347aac22890308ff0e180e09e87441630ad3813aa0212b6"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/RuntimeAppState.ts",
+      "sha256": "311f4d83277a9e1e0263ba4fe71fa058df01f04769847a93671f5651f7cef683"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/RuntimeContainer.ts",
+      "sha256": "eb5d6715affe685c20b56f725d2b236a84114a2f82416a67db5540966e78d73a"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/RuntimeEventBus.ts",
+      "sha256": "205518392fdfd8366590e4423f7d82f0f4bb54dbeef2b603b63f6714cfea0968"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/SubagentCoordinator.ts",
+      "sha256": "dfad6cf9f531293583f4831b47207c61ccd2d4fb953bb617bee0c4c26c115e9f"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/batchProgress.ts",
+      "sha256": "dbfeebb7053e7580a777ecec4fa1fcd9d61183b688e8c6b540fc256d3174ab10"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/compactFileReferences.ts",
+      "sha256": "29ad52d96f87e0530bcab43b1c489c67254d0ac87205e0d0fd7878c17953f1e0"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/contextBudget.ts",
+      "sha256": "fb075b7f15ddaa5973c8684b79a8e2bca3377f83ac8bdaf10b56693df80e2d58"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/contextMeasurement.ts",
+      "sha256": "eb3c5976b087044c210c5dd220d4c609fe6de197f3f78b3e269026dbbd0b9a43"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/createRuntime.ts",
+      "sha256": "d5d81d5a4a20c5edf306c11a96d141f6654df0410eef4bfd838cd2a28cfe32f8"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/fileState.ts",
+      "sha256": "508b927dd6a07655fec6d7cd679fcab12abeae215aa2173b8ba59795efd81e02"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/ids.ts",
+      "sha256": "b8ccbdd4f6fed758d1517542608b93b9eab92e213d5849388acaef87655f79c9"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/permissionChannel.ts",
+      "sha256": "723b3f7ac34230db2244df767e1ebab4fae23dc53c1aec570cf3627a49944c79"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/planMode.ts",
+      "sha256": "dce2477eef2c4d60e2e683a760cad467b47de4eaaf3eeeaf7de523ec9e8bd93a"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/scopedWorkspace.ts",
+      "sha256": "f62bc488b3af13ea5fffed2229b7191c805d05638164b5388d3f34ec1899a876"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/services.ts",
+      "sha256": "4cec86237cbb99d253d9d24a8204866c18229908a0878a20a60dde0cd4b3763b"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/skills.ts",
+      "sha256": "9030bc8387e4fbb3edd449a0111aec708cb53e50fa8b21418b0f305992e45bf0"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/subagentDelegation.ts",
+      "sha256": "8f0bd3b1db017585a0642999b1f8202a65be5bba3ec03883f02c52c022c273e8"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/turnLimit.ts",
+      "sha256": "44b30ecd7c2b699a77291c78d06bed0b7234c18c67352305ac6a619dc84dcc90"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/types.ts",
+      "sha256": "ef735a20cbd7de900da2917bbe12d1643bbbdccc89d7be9ba0e7d88ce354e1cf"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/runtime/webFetchFormat.ts",
+      "sha256": "65bc3122e2fa5960d6c1bb7e0dce655978dea72ac435d2fc04bd7ed2523aefcf"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/skills/skillMarkdown.ts",
+      "sha256": "f5787ba507d8afc64bcd603fde9d220287aebcee95c975003bef48777b88e75e"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/skills/skillToolManifest.ts",
+      "sha256": "1cc783f16f4bb4fb231e303a254a2097e1642c741018f3ee87b0e1fafb718b40"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/agent/createAgentTool.ts",
+      "sha256": "997a39e51dd5303ba37f88cbabce11158a83345359485ae6713a355306826353"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/attachments/createAttachmentTools.ts",
+      "sha256": "751a3e34e354049fe1d0475ee74387f5fb2e72bc1dc560b429cf986296699723"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/createToolPool.ts",
+      "sha256": "f0aaf0a5452b8cd0b110f7266b3a9feeaa91f0ddceef6981342a7c0dec118088"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/file/atomicTextWrite.ts",
+      "sha256": "695a3c628fbcaeac786ed35de7a49bff95e969a18c0df2fa28e104d66eb3fdbb"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/file/createDeleteTool.ts",
+      "sha256": "3173f021bb8ba1ddcc1b0f661240e477a4ac9f894f7a1a44b2b5054e3f2809bc"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/file/createDirectoryTool.ts",
+      "sha256": "9adb4d2067d2b1415d559d085a067dc3cad6ca8470451fbe4c31a43c713d6607"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/file/createEditTool.ts",
+      "sha256": "d7e5134233e28b94a3ecc3c884e4ee48c02f49e0f8751099df0eb69cfb090dd8"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/file/createMoveTool.ts",
+      "sha256": "f3f1079c05c9b5f5869500884f80234dd68ecfe8bc1f1fe8575da1e4aa02f599"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/file/createReadTool.ts",
+      "sha256": "c04435df0a60cddfb46f3b3f5b35bb36eab68491c19018b4aa8f961759df8a67"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/file/createWriteTool.ts",
+      "sha256": "dbad80d88675ff499f55f3a238267832ff4bdc63f101697e3cd9d38a0ddf5909"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/file/diff.ts",
+      "sha256": "1e3a8ca4405bd085c4aeaad8b535a113aff59ba5ef94408d8699bd03e98e8709"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/file/editSemantics.ts",
+      "sha256": "3e97a02a96a0c13888d38f916fc2ba927ac4c2dc3ff65abd87c7303e3a453b96"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/file/refreshFileState.ts",
+      "sha256": "fa4be289c5ef18f5d2c63452ae40a24b6724cfa135c9867e99d4f234d95e2a31"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/lsp/createLspTool.ts",
+      "sha256": "c859e46bdb66afec8b5a19d22325434c2b1253bfb237230b703d371f93cd5e54"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/mcp/createListMcpResourcesTool.ts",
+      "sha256": "2ac9d52d42a048b36887c8d1dd46407bb079eefe5127eb8df83488c053427cd0"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/mcp/createReadMcpResourceTool.ts",
+      "sha256": "8c2f9c6192051efe7ac204917964a13455790a9a7539f86dd6c1f70d60f308ef"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/plan/createEnterPlanModeTool.ts",
+      "sha256": "d533b4e241935f9906c614836c2c26029ce1e413fda8b58af787406d2c203c43"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/plan/createExitPlanModeTool.ts",
+      "sha256": "3d5d61a5664f35de08544cfdf8b52ae91ec7df6176c9785e97a93abfdfc30fe2"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/search/createGlobTool.ts",
+      "sha256": "4c7bf56d1ccada6e8862e7563650cd647a6760d6e401dfdb83cb39b7242cf5a3"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/search/createGrepTool.ts",
+      "sha256": "9495f3ff3abb328d7943d9ab5f824f96e28fa91dcf548b4262798b69be3690f8"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/skill/createDeclaredSkillTool.ts",
+      "sha256": "36591d27c84de4d562e8fadab25c64180a1eb531cb013c926c1c64fb8fb16d29"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/skill/createSkillTool.ts",
+      "sha256": "a3bf21915525dc7fd3e61455a4d67e1df1a4ee85096ec4635e1b9eeb5f21bd66"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/todo/createTodoWriteTool.ts",
+      "sha256": "7add20bbed9c61c48f925f51b90b5c901ff77d9722bddcd89ae5ac471955466c"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/toolInputAdmission.ts",
+      "sha256": "1258efef23c7a6ca69bf662106197fba19fa2a50007a9d27749b9fc53948f95e"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/types.ts",
+      "sha256": "471884d2aa75ada6ec6e8ac7d4f97ab806d86e13f27ebc7577d9c168e6a1a642"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/user/createAskUserQuestionTool.ts",
+      "sha256": "f3c44ef25e3d79831d32df4980c72a64cce936664a18c4733581adbf1400c94c"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/tools/web/createWebFetchTool.ts",
+      "sha256": "c0e21780ffd981a395354e112e32244d13c6d2a2174ff8cd6d62bb91adf2cd3d"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/utils/lineNumbers.ts",
+      "sha256": "f5729d2cd6ccca543ec13028288a042052faf11e04a7a630c60eb5554870b4fc"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/QueryEngine.ts",
+      "sha256": "7fe1c27a067074b21c8a23c3a4dbfa01d91345cf4562612fd01cf1c22026b57d"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/modelTurn.ts",
+      "sha256": "5ce894e06841603dd687737b28cde50784a632737cc11fd5081982dc96b632de"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/planSlashCommands.ts",
+      "sha256": "3fda4dd722fd269ac249cb4a54a65dd37eb65fb3906876dacd11f64f2e5da798"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/queryHelpers.ts",
+      "sha256": "af83bfc777dc1f1ac0ef542f609a5e227b5671339219b8a69e8d1f62fbaeef32"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/systemPrompt.ts",
+      "sha256": "88e541a70dce14bdef3896967623a9a001cddf3b70a48491669a466e9db5557a"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/toolExecution.ts",
+      "sha256": "552ad671cc2a964a7b696783b67f1438b435d4f8f0c6bc99d239c152f8d9abf0"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/transcript.ts",
+      "sha256": "46056a16bfebc6276dd765edbadd427da7555549822a4bda3fe60b676d116c59"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/CodeEditor.tsx",
+      "sha256": "cc79b4b9ab362a538697ea9aa30bfd91bb0d8e76848ccd431e0b497d632e003f"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/EditorPane.tsx",
+      "sha256": "0f7ff9c3d2966e8376d89a8fa9406d0003b812ecdf3c090821429ac7df8c887e"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/WorkbenchLayout.tsx",
+      "sha256": "5a86982ebc4a628bb94255a970d7314cbb5f95c851d4debbf573117ba54f8f14"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/AgentEngineSelector.tsx",
+      "sha256": "556ea21c778a5ca350d9ec6ddcff697b220603c3a8d7fac085076d47883340b8"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/AgentSquadBar.tsx",
+      "sha256": "08509619a8b8768c222ec4b1019bf0341a97afacc99544b8fcd34a3fb6fe85e8"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/AskUserQuestionPanel.tsx",
+      "sha256": "01b7f176dd8214e13e9ac688d355b8b79f7c06a9fabf065663bb2da2f4d16762"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/ChatHeader.tsx",
+      "sha256": "85713f9c1f367f6fb69f1a2a6b6da603593aefedcb45dcb658319837b5cb75cb"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/ChatPanel.tsx",
+      "sha256": "60678dec9f50b8762c6216eb13af6042d8295322910118069da39808c6acc820"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/ChatTimeline.tsx",
+      "sha256": "99289b919d2a431412dca1ae5a54cc7c822649db6384d51cec27c236baee709c"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/Composer.tsx",
+      "sha256": "5571c57709ae7fbc865627279dde02b909aaa61833859e112002b05df97fa5c4"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/ContextUsageRing.tsx",
+      "sha256": "a543914c50426470c0843d4b5acf6474bee48ccc51d499af946bb1ae18d3a1c5"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/ContextUsageSummary.tsx",
+      "sha256": "fe5f9b0daf091cda86df7fda4dd3754473a009309ad45628c8e3054f231febfd"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/DebugEventDrawer.tsx",
+      "sha256": "efc27a7faaca0b5128e9ef687274c4f7c250767927bbe80e8726ea7885087796"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/DiffPreview.tsx",
+      "sha256": "2b9b428cad960da0ed77a801773d0136e8d3ff2893c546f17a16c9f931917803"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/MessageCards.tsx",
+      "sha256": "e4e4bfd22f3ac51055e91d0c3fcc17edd95763cb66c52dccee64c202b9fec90a"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/ModelSelector.tsx",
+      "sha256": "f282f6d799c8b9126a2ab65a84e815ec856e1706ddbe8bd728ce6c277aecdfc2"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/PermissionCard.tsx",
+      "sha256": "edf336c930d582500b55e2fc4f8da550ea58c727b3807597a5cf36bf1850063d"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/RuntimeControls.tsx",
+      "sha256": "690f72cf40d7f1b59ed30a55ecdac61c0f11a97dd2c601f6ec6757454e9cb19c"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/SessionHistoryMenu.tsx",
+      "sha256": "4fd23e181988d475935acc0274b57025bee67abd647d8a127e0d0313bb21ab85"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/SessionTitleEditor.tsx",
+      "sha256": "a2070f4279bea2b91fa68107b1d868e6c14fa8d19557c99fda259539a0ea6690"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/TimelineItemView.tsx",
+      "sha256": "21cd6c46ac7d986795bb174aa6bd3bd3816f7888aac10608d7db7b4fc672c10c"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/TimelineStatusCards.tsx",
+      "sha256": "46a443212013fe7d185f70e2ae1b02921e6b6c679905763abbea24123c940224"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/ToolCards.tsx",
+      "sha256": "dabccc6dbeff4e32e38bdfa40450a83ef2c212490b6e7728db1b6cd21f12960e"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/TurnLimitPermissionPanel.tsx",
+      "sha256": "cfa18dba4eb99002b006ad56f36ffbe2d25428c9b4a39dfda8671266b7b4806b"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/atSuggestions.ts",
+      "sha256": "0e73675242d1d14d209077e94ffe5691ebaf057fa4fb04e11a31e819ed1f8f4c"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/chatPanelTypes.ts",
+      "sha256": "5f93ce7bad8bdda43d6aa9dd3f9e4e368582f251365bff597ce3b94441ac8c94"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/clipboardAttachments.ts",
+      "sha256": "4e5e9a93f7f415634ea73a9d197d5501595c3b0ecf0ec37557f84b020adcb794"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/commands/commandRegistry.ts",
+      "sha256": "1f62ea605c09639afa37ffde00970fdcf2edcd2f14a59d9669be7d264cbe5cde"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/commands/commandRunner.ts",
+      "sha256": "ae42010880785ea56d7b2025f87487093cb0859090e68ac205a212471e05de1a"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/commands/commandSearch.ts",
+      "sha256": "a43b484e11d22f1d0f8f9bec9a0b8a4be58569afbdf6fe395217653771c094b1"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/commands/commandTypes.ts",
+      "sha256": "41a94b0a106ba3ef75f330686694e2c4e824f6a93639e377171bcd91474dde76"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/contextUsage.ts",
+      "sha256": "73fa477c3ad0190820dcccd543c6bd152aee0d930e5f54ac9628c93f9932730e"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/format.ts",
+      "sha256": "0349366bac723f8337c488587b73bf8718f4fa141edd2402fa9a988737440c78"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/i18n.ts",
+      "sha256": "0621a3b4541e64a705f82080da5e72045349bff184a37b0b9139ae0c57a12819"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/modelOptions.ts",
+      "sha256": "07c13ec2905a6dbdedbab318c68bd6dc2132d0634ec7a12fa340d49d5816551f"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/tailFollow.ts",
+      "sha256": "a01f90cf9764c5aae6cc00f4365c8719e339e78080f1791337a45935be5d661d"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/timelineBlocks.ts",
+      "sha256": "4c4f28d7eda2739a11cbd1e751de73ff85a758994d5339d5d5fa2561366501ff"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/timelineReducer.ts",
+      "sha256": "8834854b5257bc1cfd390dec15bb82a4cd1e875106f0441249927797a05168eb"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/timelineRenderUtils.tsx",
+      "sha256": "cae0d4b179b4f9f6d7b69ae4ea566b94e71ed42d4d211238240d42b35e68bd4c"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/toolDisplay.ts",
+      "sha256": "cf8b1463c37118b3864f65abb4eb68e501915048b294985dbafe5d723e1fdb86"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/toolPermissionStatus.ts",
+      "sha256": "ffe4b2412d401660e2e55111fc691d178c0aee2e091ef72a935a12d223afd612"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/transcriptTimeline.ts",
+      "sha256": "03e5a07789819abb29cbee6d7912a1cff708e0d8b6ace03f92d593c966e35b11"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/types.ts",
+      "sha256": "6addb3ce7bffb34f74ebc9cbe545a4c6e961909953881188eb50067d4873b05f"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/chat/useTailFollow.ts",
+      "sha256": "f8092642daaa0d860ecb807f004e9db6f086ddbfaffa8fd7958fd985f164c058"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/index.ts",
+      "sha256": "4bc02a8f1843c40b50038d4d131f3190610aa73078f4b94131e6cc8a30d70b4b"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/protocol.ts",
+      "sha256": "307d50274518579b3fc6f0dfbdc6e6fa6cf7bdcc37e5460609522b0c508b166d"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/styles.css",
+      "sha256": "f57bfbe85d47caad9974c7030e2e6259a1180a66550d51a30867468d332fd4b6"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/workspace/FileSidebar.tsx",
+      "sha256": "2ad46d9a9379b3f3cbd53b86e4759d4d252ccdbe4328d31b5f40e79126f240d5"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/workspace/InstructionsSidebar.tsx",
+      "sha256": "36ef379b58b0fc093a7180461e657a371d6038d2822d8b1491b20ea937665b7e"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/workspace/SkillSidebar.tsx",
+      "sha256": "d2bdf7dd212a26181995f4fd98b9994fcb2a0faf9c7e5a5032753f47af6d3fad"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/workspace/editorTabs.ts",
+      "sha256": "bcafdf864a8bb1185078b529ffca278546a4ee30358cbbf278884f8ab8321a8e"
+    },
+    {
+      "file": "locode-www/vendor/claude-lib/packages/web-ui/src/workspace/fileMeta.ts",
+      "sha256": "2618050334adbdc6fdc1fcb5068e39d211daee0c5f9d77140110f5cefb76392f"
+    }
+  ]
+}

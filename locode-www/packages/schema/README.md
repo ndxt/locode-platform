@@ -79,6 +79,9 @@
 
 ## Gateway Contract Props 约定
 
+Gateway 静态校验与属性面板复用 `isContractPropVisible`，按当前配置及契约默认值解释 `dependsOn`。
+未启用的条件字段不参加必填或枚举检查；已启用字段和无条件必填字段仍按契约校验。
+
 Gateway 节点 contract 的字段类型由基础 prop helper 表达，例如 `numberProp`、`textProp`、`booleanProp`、`enumProp`。如果某个基础字段需要支持“常量值 / 模板 / 变量”等复杂值切换，不要新增 `typedNumberProp`、`typedStringProp` 这类类型专用 helper，而是在基础 prop 上配置 `typedValueSetter`。
 
 示例：

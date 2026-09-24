@@ -18,19 +18,29 @@ interface WorkspaceTestRequest {
   operations: WorkspaceTestOperation[];
 }
 
-async function fixture(options: { existing?: boolean; failFirst?: boolean } = {}) {
+async function fixture(options: { existing?: boolean; failFirst?: boolean; api?: boolean } = {}) {
   const repository = new MemoryStageRepository();
   const payload = [
     {
       input: {
-        fileType: 'page',
-        content: {
-          id: 'page1',
-          name: 'Page',
-          body: { id: 'root', component: 'Container', children: [] },
-        },
+        fileType: options.api ? 'api' : 'page',
+        content: options.api
+          ? {
+              id: 'page1',
+              name: 'API',
+              type: 'api-gateway',
+              nodes: [{ id: 'start', kind: 'start', config: { httpMethod: 'GET', path: '/test' } }],
+              edges: [],
+              extProps: { params: [] },
+            }
+          : {
+              id: 'page1',
+              name: 'Page',
+              body: { id: 'root', component: 'Container', children: [] },
+            },
       },
       fileId: 'page1',
+      ...(options.api ? { moduleId: 'app1_common' } : {}),
       name: 'Page',
       operation: options.existing ? 'update' : 'create',
       ...(options.existing ? {} : { path: 'Design/Page.page.json' }),
@@ -79,7 +89,7 @@ async function fixture(options: { existing?: boolean; failFirst?: boolean } = {}
                     {
                       id: 'node1',
                       type: 'file',
-                      fileType: 'page',
+                      fileType: options.api ? 'api' : 'page',
                       remoteId: 'page1',
                       name: 'Page',
                       parentId: 'folder1',
@@ -89,6 +99,24 @@ async function fixture(options: { existing?: boolean; failFirst?: boolean } = {}
                   ]
                 : [],
               tombstones: [],
+            },
+          },
+        });
+      if (path.endsWith('/dde/info/draft/page1'))
+        return Response.json({
+          code: 0,
+          data: {
+            dataOptDescJson: {
+              nodes: [
+                {
+                  id: 'start',
+                  type: 'start',
+                  exceptionAsError: false,
+                  logLevel: 'debug',
+                  callParams: {},
+                },
+              ],
+              edges: [],
             },
           },
         });
@@ -128,6 +156,17 @@ test('workspace artifact update preserves existing node and directory when no pa
   assert.equal(node.id, 'node1');
   assert.equal(node.parentId, 'folder1');
   assert.equal(node.remoteId, 'page1');
+});
+
+test('workspace API metadata commit retains the stored node exception and log settings', async () => {
+  const { service, requests } = await fixture({ existing: true, api: true });
+  await service.commitStage('stage1');
+  const operation = requests.find((request) => request.path.endsWith('/commit'))!.body
+    .operations[0];
+  assert.equal(operation.publish, false);
+  assert.equal(operation.draft.dataOptDescJson.nodes[0].exceptionAsError, false);
+  assert.equal(operation.draft.dataOptDescJson.nodes[0].logLevel, 'debug');
+  assert.deepEqual(operation.draft.extProps.params, []);
 });
 
 test('workspace artifact retry reuses the exact persisted request after an uncertain response', async () => {

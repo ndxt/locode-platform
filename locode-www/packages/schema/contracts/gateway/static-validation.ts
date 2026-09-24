@@ -1,5 +1,6 @@
 import type { GatewayNodeContract } from './shared';
 import { getContractPropEntries } from '../../types/contract';
+import { isContractPropVisible } from '../../types/contract-visibility';
 import { mergeGatewayNodeProps } from './shared';
 import { gatewayNodeContracts } from './nodes';
 
@@ -232,9 +233,14 @@ function validateContractProps(
   node: StaticGatewayNode,
   contract: GatewayNodeContract,
 ): void {
-  for (const { key, prop } of getContractPropEntries({
+  const entries = getContractPropEntries({
     props: mergeGatewayNodeProps(contract.props),
-  })) {
+  });
+  const propsMeta = Object.fromEntries(entries.map(({ key, prop }) => [key, prop]));
+  for (const { key, prop } of entries) {
+    if (!isContractPropVisible(prop, { props: node.config, propsMeta, defaultScope: 'props' })) {
+      continue;
+    }
     const value = node.config[key];
     const missing = value === undefined || value === null || value === '';
     if (prop.required && missing) {

@@ -1642,7 +1642,9 @@ export class LocodeArtifactService {
                     ? diffJson(current.content, { ...current.content, ...artifact.content })
                     : []),
                 ]
-              : diffJson(current.content, artifact.content);
+              : artifact.fileType === 'md'
+                ? diffJson({ source: current.source ?? '' }, { source: artifact.source ?? '' })
+                : diffJson(current.content, artifact.content);
           return {
             ...base,
             operation: 'update',
@@ -1656,7 +1658,9 @@ export class LocodeArtifactService {
                   source: artifact.source ?? '',
                   modules: artifact.modules ?? {},
                 })
-              : diffJson(undefined, artifact.content);
+              : artifact.fileType === 'md'
+                ? diffJson(undefined, { source: artifact.source ?? '' })
+                : diffJson(undefined, artifact.content);
           return {
             ...base,
             operation: artifact.fileId || artifact.path ? 'unknown' : 'create',
@@ -1817,7 +1821,7 @@ export class LocodeArtifactService {
           applicationId: this.applicationId,
           moduleId,
           optName: ref.name,
-          dataOptDescJson: gatewayDocumentToBackendFlow(document),
+          dataOptDescJson: gatewayDocumentToBackendFlow(document, rawDraft.dataOptDescJson),
           schemaProps: buildGatewaySchemaProps(document),
           extProps: mergeGatewaySwaggerExtProps(buildGatewayExtProps(document, extProps), swagger),
           routeUrl: getGatewayRouteUrl(document),
@@ -2700,13 +2704,18 @@ export class LocodeArtifactService {
           },
         };
       }
+      let previousApiFlow: unknown;
+      if (artifact.input.fileType === 'api' && existing) {
+        const previous = await this.readArtifactDraft('/dde/info/draft/', artifact.fileId);
+        previousApiFlow = isRecord(previous) ? previous.dataOptDescJson : undefined;
+      }
       operations.push({
         kind: 'upsert',
         nodeId: node.id,
         remoteId: node.remoteId,
         fileType: node.fileType,
         node,
-        draft: this.buildArtifactDraft(effectiveArtifact, application),
+        draft: this.buildArtifactDraft(effectiveArtifact, application, previousApiFlow),
         ...(artifact.input.expectedNodeRevision !== undefined
           ? { expectedNodeRevision: artifact.input.expectedNodeRevision }
           : {}),
@@ -2735,6 +2744,7 @@ export class LocodeArtifactService {
   private buildArtifactDraft(
     artifact: StagedArtifact,
     application: LocodeApplicationInfo,
+    previousApiFlow?: unknown,
   ): Record<string, unknown> {
     this.assertSupportedArtifactModule(artifact.input.fileType, artifact.moduleId, 0);
     const common = {
@@ -2786,7 +2796,7 @@ export class LocodeArtifactService {
         optApiId: artifact.fileId,
         optName: artifact.name,
         moduleId: artifact.moduleId,
-        dataOptDescJson: gatewayDocumentToBackendFlow(document),
+        dataOptDescJson: gatewayDocumentToBackendFlow(document, previousApiFlow),
         schemaProps: buildGatewaySchemaProps(document),
         extProps: buildGatewayExtProps(document),
         routeUrl: getGatewayRouteUrl(document),
@@ -2815,6 +2825,11 @@ export class LocodeArtifactService {
     artifact: StagedArtifact,
     application: LocodeApplicationInfo,
   ): Promise<unknown> {
+    let previousApiFlow: unknown;
+    if (artifact.input.fileType === 'api' && artifact.operation === 'update') {
+      const previous = await this.readArtifactDraft('/dde/info/draft/', artifact.fileId);
+      previousApiFlow = isRecord(previous) ? previous.dataOptDescJson : undefined;
+    }
     const path =
       artifact.input.fileType === 'api'
         ? '/dde/info/draft'
@@ -2824,7 +2839,7 @@ export class LocodeArtifactService {
     return await this.client
       .request(path, {
         method: artifact.operation === 'update' ? 'PUT' : 'POST',
-        body: this.buildArtifactDraft(artifact, application),
+        body: this.buildArtifactDraft(artifact, application, previousApiFlow),
       })
       .finally(() => this.invalidateApplicationContext());
   }

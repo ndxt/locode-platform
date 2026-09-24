@@ -36,6 +36,15 @@ apply to the selected model-dependent work, not to unrelated existing capabiliti
 
 ## Fast Path
 
+For a long, multi-stage or directory-wide task, first read
+`references/durable-task-workflow.md`. Save a resumable plan in the workspace root before
+exhaustive discovery, process 1–3 targets at a time, and synchronize each stage's documents and
+artifacts to the backend with readback evidence before recording that stage complete.
+Keep this plan alongside any runtime batch ledger; neither a chat summary nor completed todos
+prove delivery. For model-backed work, retain requirement/model-to-artifact mappings in the plan.
+Compaction may discard obsolete file references. Any reference it retains must keep the complete
+original path and filename verbatim; never shorten names or guess a missing path from memory.
+
 1. Read `references/minimal-dsl.md`.
 2. Decide business capability folders before writing files. Use business folders, not root
    technical folders such as `api/`, `pages/`, `flow/`, `menu/`, or `db/`.
@@ -112,6 +121,8 @@ progressive delivery and authorization rules.
 
 ## Reference Router
 
+- Long tasks, persistent plans, stage synchronization and interruption recovery:
+  `references/durable-task-workflow.md`.
 - Cross-file ownership, built-in capability boundaries, and page/API/menu relationships:
   `references/file-relationships.md`.
 - Progressive live MCP directory/file delivery, dependency checkpoints, and authorization:

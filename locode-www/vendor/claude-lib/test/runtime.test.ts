@@ -453,7 +453,12 @@ describe('ClaudeCodeAgentRuntime', () => {
         },
       });
       const session = await runtime.createSession({ cwd: workspace.cwd });
-      const events = await collect(session.send('stop at runtime limit'));
+      const events = [];
+      for await (const event of session.send('stop at runtime limit')) {
+        events.push(event);
+        if (event.type === 'permission_request')
+          await session.resolvePermission(event.requestId, { behavior: 'deny' });
+      }
 
       expect(model.requests).toHaveLength(2);
       expect(
@@ -489,7 +494,12 @@ describe('ClaudeCodeAgentRuntime', () => {
         },
       });
       const session = await runtime.createSession({ cwd: workspace.cwd, maxTurns: 3 });
-      const events = await collect(session.send('stop at session limit'));
+      const events = [];
+      for await (const event of session.send('stop at session limit')) {
+        events.push(event);
+        if (event.type === 'permission_request')
+          await session.resolvePermission(event.requestId, { behavior: 'deny' });
+      }
 
       expect(model.requests).toHaveLength(3);
       expect(

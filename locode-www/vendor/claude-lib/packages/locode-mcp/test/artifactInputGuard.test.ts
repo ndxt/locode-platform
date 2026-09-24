@@ -36,6 +36,14 @@ const invalidArtifactBatches: Array<{ name: string; input: unknown }> = [
   },
   { name: 'non-array artifacts', input: { artifacts: '{}' } },
   { name: 'empty artifacts', input: { artifacts: [] } },
+  {
+    name: 'Markdown requires text source',
+    input: { artifacts: [{ fileType: 'md', content: {} }] },
+  },
+  {
+    name: 'Markdown cannot save a system document',
+    input: { artifacts: [{ fileType: 'md', source: '# x', docType: 'workspace' }] },
+  },
   { name: 'items that would previously all be filtered', input: { artifacts: [null, 'bad'] } },
   {
     name: 'a mixed batch containing a discarded item',
@@ -418,6 +426,69 @@ test('page runtime exposes read-only validation but keeps stage and commit as ex
   assert.equal(validate?.effects?.external, 'read');
   assert.equal(diff?.effects?.external, 'read');
   assert.equal(stage?.effects?.external, 'write');
+});
+
+test('embedded Markdown checkpoints preserve remote identity and exact source across artifact tools', async () => {
+  const received: unknown[][] = [];
+  const capture = async (artifacts: unknown[]) => {
+    received.push(artifacts);
+    return { ok: true, issues: [], stageId: 'plan-stage' };
+  };
+  const tools = createLocodeArtifactRuntimeTools({
+    validateArtifactsWithContext: capture,
+    diffArtifacts: async (input: { artifacts: unknown[] }) => capture(input.artifacts),
+    stageArtifacts: capture,
+  } as never);
+  const source = '# Plan\n\n- [x] saved\n- [ ] read back\n';
+  const workspace = {
+    cwd: () => '/workspace',
+    resolvePath: async (path: string) => path,
+    readTextWithMetadata: async () => ({ exists: true, content: source }),
+  };
+  for (const name of [
+    LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+    LOCODE_ARTIFACT_DIFF_TOOL_NAME,
+    LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+  ]) {
+    const tool = tools.find((candidate) => candidate.name === name)!;
+    const result = await finishRuntimeTool(
+      tool,
+      {
+        paths: [{ path: '/workspace/plan.md', fileId: 'existing-plan', docType: 'plan' }],
+      },
+      workspace,
+    );
+    assert.equal(result.isError, undefined, result.content);
+  }
+  assert.equal(received.length, 3);
+  for (const artifacts of received) {
+    assert.deepEqual(artifacts, [
+      { fileType: 'md', path: 'plan.md', fileId: 'existing-plan', docType: 'plan', source },
+    ]);
+  }
+  const stage = tools.find((candidate) => candidate.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME)!;
+  const existing = await finishRuntimeTool(
+    stage,
+    { paths: [{ path: '/workspace/plan.md', fileId: 'existing-plan' }] },
+    workspace,
+  );
+  assert.equal(existing.isError, undefined, existing.content);
+  assert.equal(
+    (received.at(-1)![0] as Record<string, unknown>).docType,
+    undefined,
+    'Let the service preserve the stored document type',
+  );
+  for (const entry of [
+    '/workspace/plan.md',
+    { path: '/workspace/plan.md', fileId: 'existing-plan', docType: 'workspace' },
+    { path: '/workspace/api.api.json', fileId: 'override' },
+    { path: '/workspace/plan.md', fileId: 'existing-plan', content: 'injected' },
+  ]) {
+    const before = received.length;
+    const rejected = await finishRuntimeTool(stage, { paths: [entry] }, workspace);
+    assert.equal(rejected.isError, true, JSON.stringify(entry));
+    assert.equal(received.length, before, 'Invalid checkpoints must not reach the backend');
+  }
 });
 
 test('stageArtifacts rejects an empty batch before repository or backend access', async () => {

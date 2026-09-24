@@ -43,7 +43,7 @@ import {
   type MetadataColumnReferenceBehavior,
   type MetadataColumnReferenceType,
 } from '@shenbi/schema';
-import { LocodeApiError, type LocodeApiClient } from './client';
+import { LocodeApiError, resolveLocodeRequestTimeoutMs, type LocodeApiClient } from './client';
 import { encodeLocodeSecret } from './security';
 
 // 数据库加载读侧维护文档见 README.database-resource-loading.md。
@@ -3274,6 +3274,7 @@ export async function publishLocodeDatabaseTable(
     await client.request(`/res/table/publish/${encodeURIComponent(tableId)}`, {
       method: 'POST',
       body: { tableId },
+      timeoutMs: Math.max(180_000, resolveLocodeRequestTimeoutMs()),
     });
   } catch (error) {
     // Table publication code 2 means no DDL was needed; metadata/ORM may still have

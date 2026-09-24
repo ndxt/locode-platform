@@ -1,0 +1,63 @@
+{
+  "date": "2026-09-23",
+  "scope": "Real editor batch parameter-description audit; no business API execution",
+  "applicationId": "P5r46zx8",
+  "user": "codefan",
+  "folder": "/workspace/空白证/",
+  "singleUnassistedRunPassed": false,
+  "outcome": "Assisted completion with independent backend readback",
+  "inventory": { "total": 26, "metadataUpdated": 25, "noInputApiUnchanged": 1, "staticValidationPassed": 26 },
+  "traces": [
+    { "id": "trace_53141707-ee10-448a-bc4a-3a24e6551b2e", "outcome": "CLIENT_ABORTED; timestamp matches development source update; not normal completion" },
+    { "id": "trace_6c001cbf-6442-48fe-a320-b711d57f46eb", "outcome": "Repeated reads and compactions before first write; stopped for diagnosis" },
+    { "id": "trace_a24a8ddd-0669-41ae-a4f8-93ae6ddb61a4", "outcome": "Instructions lost during compaction; stopped to repair runtime" },
+    { "id": "trace_bf42f222-e137-4484-8c9d-9e1fd670f31b", "outcome": "Metadata writes progressed; browser HMR aborted the run" },
+    { "id": "trace_b3d14d71-a7ca-497c-8283-c15e7f775d38", "model": "deepseek/deepseek-v4-pro", "outcome": "Completed with two Excel validation blockers and semantic omissions" },
+    { "id": "trace_0af88aed-ec0d-4112-8e9c-4d999c760950", "outcome": "HTTP 402 before tools; not counted as successful verification" },
+    { "id": "trace_1e15fa0f-2f8c-475c-a7a1-49d0729d5594", "model": "qwen/qwen3.6-plus", "outcome": "Edited remaining descriptions but ended before announced final validation; explicit continuation required" },
+    { "id": "trace_e2f40ad9-91a3-48fd-9a94-acbd94a2aea3", "model": "qwen/qwen3.6-plus", "outcome": "Four remaining definitions validated, saved and read back" }
+  ],
+  "modelContinuation": "glm-5.3 successfully revalidated and committed the two Excel APIs after the validator fix; subsequent UI model selection and continuation used qwen3.6-plus",
+  "resource404": {
+    "requested": "skill://locode-api/references/nodes/excel-out.md",
+    "correct": "skill://locode-api/references/nodes/gateway-file/excel-out.md",
+    "recoveredInSameRun": true,
+    "correctResourceHttpStatus": 200
+  },
+  "platformFixes": [
+    "Keep the latest loaded instructions per skill through model and local compaction",
+    "Batch API work progressively; honor actual embedded tool schemas, canonical params/requestBody and read-before-edit requirements",
+    "Read full node reference paths from the index and follow 404 suggestions",
+    "Honor contract dependsOn in Gateway static required/enum validation, using the same visibility evaluator as the editor",
+    "Preserve existing backend node exceptionAsError/logLevel when absent from the editor document during MCP draft saves; explicit edits take precedence, new API defaults unchanged"
+  ],
+  "verification": {
+    "runtimeFocused": { "passed": 93, "failed": 0 },
+    "runtimeWholeSuite": { "passed": 586, "failed": 27, "failedFiles": ["agent-trace-web.test.ts", "web-ui.test.ts"], "note": "Failures remain outside this focused repair; do not claim the full suite passed" },
+    "schema": { "passed": 3487, "failed": 0 },
+    "locodeMcp": { "passed": 236, "failed": 0, "skipped": 1 },
+    "skillResources": { "passed": 6, "failed": 0 },
+    "skillBundle": { "passed": 10 },
+    "types": ["core", "core browser", "locode-mcp"],
+    "builds": ["schema", "locode-mcp"]
+  },
+  "readback": {
+    "allQueryDescriptorsHaveNameTypeRequiredDescription": true,
+    "allInputLeafDescriptorsHaveTypeAndDescription": true,
+    "verifiedRules": ["stock range ordering, numeric suffix/prefix/width, maximum 10000 and duplicate range check", "application details nonempty, quantity floor then positive and within available quota, accepted aliases", "statistics status codes documented against actual SQL with page-label ambiguity noted"],
+    "editorNodesAndEdgesUnchanged": true,
+    "sqlAndScriptsUnchanged": true,
+    "permissionsUnchanged": true,
+    "restoredNodeSettingsDrafts": ["5d2e9b73", "66bc0068", "6f8a2c91", "8a7c3f61", "9b3d7e14", "ca1e6001", "ca1e6002", "d69a496a"],
+    "restoration": "Backed up current drafts, verified node IDs/types/callParams against baseline, restored only missing exception/log settings through the normal draft API. No publication performed by this verification. Other generated-flow differences are descriptions or layout positions."
+  },
+  "publication": "User operated batch publication in the shared browser during testing. Do not claim published definitions were unchanged. Latest constraint and restored-node-setting changes are drafts and need publication review.",
+  "limitations": [
+    "Statistics apply0/apply1 labels do not match the actual IS_INSTOCK conditions; business meaning needs review without changing SQL in this metadata task",
+    "Nine description advisories remain on request-body root objects / detail item container, not unnamed or untyped input leaf fields",
+    "Purpose/output/effect discovery advisories are outside this input-description verification",
+    "Multiple model continuations and independent review were needed; model completion text alone did not prove completeness",
+    "Unexplained later HMR invalidation trigger remains unproven; HMR was disabled only during acceptance and restored afterwards"
+  ],
+  "localEvidence": "Ignored locode-platform-core/target/blank-cert-* readback, audit and recovery files; no authentication material is included in this acceptance record"
+}

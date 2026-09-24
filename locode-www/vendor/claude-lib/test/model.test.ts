@@ -788,33 +788,39 @@ describe('OpenAI-compatible model adapter', () => {
     vi.unstubAllGlobals();
   });
 
-  it.each(['qwen3.6-plus', 'qwen3.5-plus'])('keeps Coding Plan %s on Chat Completions in search auto mode', async (model) => {
-    const fetchMock = vi.fn(async () => new Response(
-      'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
-      { status: 200 },
-    ));
-    vi.stubGlobal('fetch', fetchMock);
-    try {
-      const adapter = createOpenAICompatibleModelAdapter({
-        provider: 'qwen',
-        baseURL: 'https://coding.dashscope.aliyuncs.com/v1',
-        model,
-        webSearch: { enabled: true, mode: 'auto' },
-      });
-      for await (const event of adapter.stream({ system: 'system', messages: [], tools: [] })) {
-        void event;
-      }
-      expect(fetchMock).toHaveBeenCalledWith(
-        'https://coding.dashscope.aliyuncs.com/v1/chat/completions',
-        expect.objectContaining({ method: 'POST' }),
+  it.each(['qwen3.6-plus', 'qwen3.5-plus'])(
+    'keeps Coding Plan %s on Chat Completions in search auto mode',
+    async (model) => {
+      const fetchMock = vi.fn(
+        async () =>
+          new Response(
+            'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+            { status: 200 },
+          ),
       );
-      const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
-      expect(requestBody.enable_search).toBeUndefined();
-      expect(requestBody.messages[0].content).not.toContain('Web Search rules:');
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        const adapter = createOpenAICompatibleModelAdapter({
+          provider: 'qwen',
+          baseURL: 'https://coding.dashscope.aliyuncs.com/v1',
+          model,
+          webSearch: { enabled: true, mode: 'auto' },
+        });
+        for await (const event of adapter.stream({ system: 'system', messages: [], tools: [] })) {
+          void event;
+        }
+        expect(fetchMock).toHaveBeenCalledWith(
+          'https://coding.dashscope.aliyuncs.com/v1/chat/completions',
+          expect.objectContaining({ method: 'POST' }),
+        );
+        const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+        expect(requestBody.enable_search).toBeUndefined();
+        expect(requestBody.messages[0].content).not.toContain('Web Search rules:');
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
 
   it('injects DashScope Chat Completions web search options for qwen3.5-plus', async () => {
     const body = new ReadableStream<Uint8Array>({
@@ -1005,50 +1011,53 @@ describe('OpenAI-compatible model adapter', () => {
     vi.unstubAllGlobals();
   });
 
-  it('maps DeepSeek V4 official OpenAI-compatible thinking controls', async () => {
-    const body = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const encoder = new TextEncoder();
-        controller.enqueue(
-          encoder.encode(
-            'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
-          ),
-        );
-        controller.enqueue(encoder.encode('data: [DONE]\n\n'));
-        controller.close();
-      },
-    });
-    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }));
-    vi.stubGlobal('fetch', fetchMock);
+  it.each(['deepseek-v4-pro', 'deepseek-v4-flash', 'deepseek-flash'])(
+    'maps official %s OpenAI-compatible thinking controls',
+    async (model) => {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          const encoder = new TextEncoder();
+          controller.enqueue(
+            encoder.encode(
+              'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n',
+            ),
+          );
+          controller.enqueue(encoder.encode('data: [DONE]\n\n'));
+          controller.close();
+        },
+      });
+      const fetchMock = vi.fn(async () => new Response(body, { status: 200 }));
+      vi.stubGlobal('fetch', fetchMock);
 
-    const adapter = createOpenAICompatibleModelAdapter({
-      provider: 'deepseek',
-      baseURL: 'https://api.deepseek.com',
-      model: 'deepseek-v4-pro',
-    });
-    for await (const event of adapter.stream({
-      system: 'system',
-      messages: [],
-      tools: [],
-      thinking: {
-        mode: 'provider-blocks',
-        enabled: true,
-        effort: 'max',
-      },
-    })) {
-      void event;
-    }
+      const adapter = createOpenAICompatibleModelAdapter({
+        provider: 'deepseek',
+        baseURL: 'https://api.deepseek.com',
+        model,
+      });
+      for await (const event of adapter.stream({
+        system: 'system',
+        messages: [],
+        tools: [],
+        thinking: {
+          mode: 'provider-blocks',
+          enabled: true,
+          effort: 'max',
+        },
+      })) {
+        void event;
+      }
 
-    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
-    expect(requestBody).toMatchObject({
-      thinking: { type: 'enabled' },
-      reasoning_effort: 'max',
-    });
-    expect(requestBody).not.toHaveProperty('enable_thinking');
-    expect(requestBody).not.toHaveProperty('thinking_budget');
+      const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+      expect(requestBody).toMatchObject({
+        thinking: { type: 'enabled' },
+        reasoning_effort: 'max',
+      });
+      expect(requestBody).not.toHaveProperty('enable_thinking');
+      expect(requestBody).not.toHaveProperty('thinking_budget');
 
-    vi.unstubAllGlobals();
-  });
+      vi.unstubAllGlobals();
+    },
+  );
 
   it('maps OpenCode-hosted DeepSeek V4 thinking controls without web search params', async () => {
     const body = new ReadableStream<Uint8Array>({

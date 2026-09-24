@@ -97,6 +97,113 @@ async function withSession(
 }
 
 describe('runtime compaction request budget', () => {
+  it('allows an obsolete file reference to be discarded without normalizing a retained path', async () => {
+    const retainedPath = '/workspace/Design  Notes/仓库管理系统需求文档.md';
+    const obsoletePath = '/workspace/obsolete-reference.md';
+    const model = modelWithSummary(false, `Continue using ${retainedPath}.`);
+    await withSession(
+      [
+        {
+          id: 'source-paths',
+          role: 'user',
+          content: `Read ${retainedPath}\nEarlier: ${obsoletePath}`,
+        },
+        ...largeHistory,
+      ],
+      model,
+      async (session) => {
+        await collect(session.send(currentGoal));
+        const request = model.requests.find((r) => r.metadata?.querySource === 'compact_summary');
+        expect(request?.messages[0]?.content).toContain(retainedPath);
+        const summary = (await session.getMessages()).find(
+          (message) => message.metadata?.runtime === 'compact_summary',
+        );
+        expect(summary?.content).toContain(retainedPath);
+        expect(summary?.content).not.toContain(obsoletePath);
+      },
+    );
+  });
+
+  it('local fallback preserves exact path whitespace and drops a reference crossing its excerpt budget', async () => {
+    const retainedPath = '/workspace/Design  Notes/Schema.JSON';
+    const discardedPath = `/workspace/${'LongName'.repeat(110)}.md`;
+    const model = modelWithSummary(true);
+    await withSession(
+      [
+        { id: 'path-input', role: 'user', content: `Read ${retainedPath}\n${discardedPath}` },
+        ...largeHistory,
+      ],
+      model,
+      async (session) => {
+        await collect(session.send(currentGoal));
+        const summary = (await session.getMessages()).find(
+          (message) => message.metadata?.runtime === 'compact_summary',
+        );
+        expect(summary?.content).toContain(retainedPath);
+        expect(summary?.content).not.toContain('LongName');
+        await session.compact({ keepLastMessages: 2, summaryMode: 'local' });
+        expect((await session.getMessages()).some((m) => m.content.includes(retainedPath))).toBe(
+          true,
+        );
+      },
+    );
+  });
+
+  it.each([false, true])(
+    'retains the latest loaded skill instructions across repeated compaction (summary failure=%s)',
+    async (failSummary) => {
+      const activeSkills: RuntimeMessage[] = [
+        {
+          id: 'api-skill-current',
+          role: 'user',
+          content:
+            'Process one API at a time. Save and read back before the next file. Body fields belong in requestBody.schema.',
+          metadata: { runtime: 'skill', skill: 'api-contract', isMeta: true },
+        },
+        {
+          id: 'workspace-skill',
+          role: 'user',
+          content: 'Preserve existing execution logic and permissions.',
+          metadata: { runtime: 'skill', skill: 'workspace', isMeta: true, preloaded: true },
+        },
+      ];
+      const obsoleteSkill: RuntimeMessage = {
+        ...activeSkills[0]!,
+        id: 'api-skill-old',
+        content: 'An older invocation of this skill.',
+      };
+      const model = modelWithSummary(failSummary);
+      await withSession(
+        [obsoleteSkill, ...activeSkills, ...largeHistory],
+        model,
+        async (session) => {
+          const events = await collect(session.send(currentGoal));
+          expect(events.find((event) => event.type === 'compact_boundary')).toMatchObject({
+            metadata: { outcome: 'compacted' },
+          });
+          const firstMessages = await session.getMessages();
+          expect(firstMessages.filter((message) => message.metadata?.runtime === 'skill')).toEqual(
+            activeSkills,
+          );
+          expect(firstMessages.some((message) => message.id === obsoleteSkill.id)).toBe(false);
+          const dispatched = model.requests.find(
+            (request) => request.metadata?.querySource !== 'compact_summary',
+          );
+          expect(
+            dispatched?.messages.filter((message) => message.metadata?.runtime === 'skill'),
+          ).toEqual(activeSkills);
+          await session.compact({ keepLastMessages: 2, summaryMode: 'local' });
+          expect(
+            (await session.getMessages()).filter(
+              (message) => message.metadata?.runtime === 'skill',
+            ),
+          ).toEqual(activeSkills);
+          expect(events.at(-1)).toMatchObject({ type: 'result', isError: false });
+        },
+      );
+    },
+  );
+
   it.each([110_000, 210_000])(
     'uses a measured local fallback when model summary input remains at %i tokens',
     async (modelSummaryTokens) => {

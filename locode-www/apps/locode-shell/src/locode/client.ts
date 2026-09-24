@@ -7,6 +7,7 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
     PROD?: boolean;
     VITE_LOCODE_API_PREFIX?: string;
+    VITE_LOCODE_REQUEST_TIMEOUT_MS?: string;
   };
 };
 
@@ -25,6 +26,15 @@ export function resolveLocodeApiPrefix(isProduction = isLocodeProductionEnvironm
     return configuredPrefix.trim();
   }
   return isProduction ? '/locode2/api' : '/apis/locode';
+}
+
+export function resolveLocodeRequestTimeoutMs(
+  configuredValue = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_LOCODE_REQUEST_TIMEOUT_MS,
+): number {
+  const configured = Number(configuredValue);
+  return Number.isFinite(configured) && configured > 0 && configured <= 2_147_483_647
+    ? configured
+    : 120_000;
 }
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
@@ -558,7 +568,10 @@ export class LocodeApiClient {
       headers.set('Content-Type', 'application/json');
     }
 
-    const requestSignal = createRequestSignal(options.signal, options.timeoutMs ?? 30_000);
+    const requestSignal = createRequestSignal(
+      options.signal,
+      options.timeoutMs ?? resolveLocodeRequestTimeoutMs(),
+    );
     let response: Response;
     try {
       response = await fetch(url.toString(), {

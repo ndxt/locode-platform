@@ -14,6 +14,7 @@ import {
   getLocodeBootstrapAuth,
   getLocodeCache,
   resolveLocodeApiPrefix,
+  resolveLocodeRequestTimeoutMs,
   setLocodeAutoLoginCredential,
   setLocodeBootstrapAuth,
 } from './client';
@@ -29,6 +30,73 @@ describe('resolveLocodeApiPrefix', () => {
 });
 
 describe('LocodeApiClient', () => {
+  it('keeps a slow successful request alive beyond the previous 30 second limit', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('VITE_LOCODE_REQUEST_TIMEOUT_MS', '');
+    const fetchMock = vi.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+          setTimeout(
+            () => resolve(new Response(JSON.stringify({ code: 0, data: ['sql'] }))),
+            45_000,
+          );
+        }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const result = new LocodeApiClient().request('/res/table/publish/sql/test');
+      const assertion = expect(result).resolves.toEqual(['sql']);
+      await vi.advanceTimersByTimeAsync(45_000);
+      await assertion;
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([undefined, 500])(
+    'aborts at the default or explicit deadline without retrying: %s',
+    async (timeoutMs) => {
+      vi.useFakeTimers();
+      vi.stubEnv('VITE_LOCODE_REQUEST_TIMEOUT_MS', '');
+      let signal: AbortSignal | undefined;
+      const fetchMock = vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            signal = init.signal ?? undefined;
+            signal?.addEventListener('abort', () => reject(signal?.reason), { once: true });
+          }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        const result = new LocodeApiClient().request('/res/table/publish/test', {
+          method: 'POST',
+          timeoutMs,
+        });
+        const assertion = expect(result).rejects.toThrow();
+        await vi.advanceTimersByTimeAsync((timeoutMs ?? 120_000) - 1);
+        expect(signal?.aborted).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        await assertion;
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+        vi.unstubAllEnvs();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it('accepts a configured deadline and falls back for invalid values', () => {
+    expect(resolveLocodeRequestTimeoutMs('240000')).toBe(240_000);
+    for (const value of ['', '0', '-1', 'bad', 'Infinity', '2147483648']) {
+      expect(resolveLocodeRequestTimeoutMs(value)).toBe(120_000);
+    }
+  });
+
   it('keeps business validation codes separate from HTTP retry status and preserves the blocking file', async () => {
     vi.stubGlobal(
       'fetch',

@@ -15,6 +15,9 @@ input/output schemas and effect. Descriptor arrays are not overwritten by debug 
 Swagger refresh remains documentation-only. Page input contracts reuse `params/paramsSchema`,
 with optional `description/aliases` for discovery, preserved by the existing page split/merge.
 No additional page database column or business-assistant registry is required.
+When saving existing APIs, Gateway serialization preserves stored node exception/logging settings
+that are absent from the editor document. Explicit editor changes take precedence; new APIs retain
+their existing defaults. Omitting a stored `exceptionAsError: false` would change Java's behavior.
 
 `artifact_validate` audits API/page batches through `contractAudit`, alongside structural `issues`.
 It identifies canonical metadata gaps and unverified parameter-to-form bindings without altering
@@ -32,7 +35,7 @@ JSON page generation remains the default. `react-page` TSX drafts are only for r
 user explicitly confirms code-based page creation, or where the requested interface is impractical
 to express as JSON. In artifact inputs, `react-page` must use `source` plus
 `codePageUseCase: "explicit-user-confirmed" | "json-impractical"`; page/API/flow artifacts still
-  use JSON `content`.
+use JSON `content`.
 
 React artifacts may additionally provide `content` for page metadata, including `params`,
 the native `paramsSchema` field map, `description` and `aliases`. Source-only updates preserve
@@ -235,6 +238,15 @@ Markdown files use `source` with `docType: requirement` or `docType: plan`. New 
 to `requirement`; updating an existing file without `docType` preserves its stored type, including
 when context inventory is unavailable. Copy and rename retain the text and document type. JSON
 documents continue to use `content`; this does not add Markdown support to `localFiles`.
+
+The embedded runtime also accepts Markdown checkpoints through the workspace-only artifact tools:
+`paths: [{ path: "/workspace/plan.md", fileId: "<stable remote document id>", docType: "plan" }]`.
+Resolve an existing document ID with `file_search`/`file_read` before updating. An explicit stable ID
+is required because Markdown has no JSON identity field; never allocate a new ID to retry an
+uncertain save. Omit `docType` to preserve an existing type, and use `plan` for a new plan.
+The adapter reads exact workspace text into `source`. Validate, diff, stage, commit, then independently
+`file_read` the returned ID and compare `source`. Local `Write`/`Edit` does not satisfy this checkpoint.
+JSON identity still comes from its content; Markdown identity overrides cannot be used for JSON/TSX.
 
 Artifact, file and menu commits invalidate application context, including completed
 stage replays and uncertain responses. Concurrent context loads from an older generation cannot

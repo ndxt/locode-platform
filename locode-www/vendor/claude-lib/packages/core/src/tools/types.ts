@@ -100,6 +100,8 @@ export interface ToolServices {
   webFetchClient?: RuntimeWebFetchService;
   skillsProvider?: SkillProvider;
   activateSkillsForPaths?(paths: string[]): Promise<void>;
+  /** Durably record intended content before a potentially remote workspace mutation. */
+  checkpointFileIntent?(path: string, content: string): Promise<void>;
   mcp?: McpAdapter;
   lsp?: LspAdapter;
   subagents?: SubagentRuntimeOptions;
@@ -119,6 +121,25 @@ export interface ToolRegistryContext {
 }
 
 export interface RuntimeTool extends RuntimeToolSchema {
+  /** Prepare freezes intended content before save; save triggers automatic readback. */
+  taskEffect?: 'prepare' | 'save';
+  /** Host-supplied, read-only verification. Never supplied by model tool arguments. */
+  taskVerification?: {
+    supports(path: string): boolean;
+    prepare?(
+      path: string,
+      services: Pick<ToolServices, 'workspace' | 'currentDirectory' | 'abortSignal'>,
+    ): Promise<unknown>;
+    read(
+      path: string,
+      services: Pick<ToolServices, 'workspace' | 'currentDirectory' | 'abortSignal'>,
+    ): Promise<{
+      expected: unknown;
+      actual: unknown;
+      valid: boolean;
+      details: string[];
+    }>;
+  };
   effects?: {
     workspace: 'none' | 'read' | 'write';
     external?: 'none' | 'read' | 'write';

@@ -26,7 +26,7 @@ export function TimelineTime({ createdAt }: { createdAt: number }) {
 
 export function StatusPill({ status }: { status: string }) {
   const { t } = useTranslation('agentChat');
-  if (['succeeded', 'completed', 'allow'].includes(status)) {
+  if (['succeeded', 'completed'].includes(status)) {
     return (
       <span
         className="status-pill success icon-only"
@@ -98,7 +98,8 @@ export function statusClass(status: string): string {
   if (['error', 'failed', 'deny'].includes(status)) return 'error';
   if (['waiting_permission', 'pending', 'ask', 'preview', 'incomplete'].includes(status))
     return 'warning';
-  if (['succeeded', 'completed', 'allow'].includes(status)) return 'success';
+  if (['succeeded', 'completed', 'allow', 'allow_similar', 'allow_all'].includes(status))
+    return 'success';
   return 'neutral';
 }
 

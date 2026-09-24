@@ -3,6 +3,7 @@ import type { WebCommandDefinition } from './commands/commandTypes.js';
 export type AgentChatTranslator = (key: string, options?: Record<string, unknown>) => string;
 
 const TOOL_DISPLAY_KEYS: Record<string, string> = {
+  AgentTurnLimit: 'turnLimit.title',
   Read: 'tools.displayName.Read',
   Write: 'tools.displayName.Write',
   Edit: 'tools.displayName.Edit',
@@ -32,6 +33,8 @@ const STATUS_KEYS: Record<string, string> = {
   completed: 'status.completed',
   succeeded: 'status.succeeded',
   allow: 'status.allow',
+  allow_similar: 'status.allowSimilar',
+  allow_all: 'status.allowAll',
   neutral: 'status.neutral',
   ok: 'status.ok',
   warning: 'status.warning',
