@@ -49,7 +49,13 @@ Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导�
 批量工件任务先通过 `TodoWrite.batch` 登记完整目标：
 
 ```json
-{"batch":{"id":"describe-contracts","objective":"补齐全部接口描述","targets":["/workspace/a.api.json","/workspace/b.api.json"]}}
+{
+  "batch": {
+    "id": "describe-contracts",
+    "objective": "补齐全部接口描述",
+    "targets": ["/workspace/a.api.json", "/workspace/b.api.json"]
+  }
+}
 ```
 
 每次处理 1～3 个目标。`updates` 按 `path` 更新，`status: "in_progress"` 表示开始处理；

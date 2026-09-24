@@ -17,13 +17,19 @@ Keep registry values as `host:port`, without a URL scheme. The protocol is
 configured separately. Existing `HARBOR_PUSH_REGISTRY=hub.centit.com` settings
 also resolve to HTTP port 80. Other registries default to HTTPS.
 
-For HTTP, Docker handles login and image creation. The script exports the image
-and imports it through regctl with explicit HTTP transport. This avoids Docker
+For HTTP, Docker handles image creation. The script exports the image and
+imports it through regctl with explicit HTTP transport. This avoids Docker
 Desktop/containerd attempting HTTPS on port 80 or HTTP uploads on port 443.
 The Windows amd64 regctl v0.11.6 binary is downloaded from its official GitHub
 release on first use, SHA-256 checked, and cached in
 `%LOCALAPPDATA%/locode-publish/v0.11.6`. Later runs reuse the verified binary.
-It reads Docker credentials; temporary archive/config files are cleaned up.
+The script passes the configured Harbor credentials directly to regctl over stdin,
+using an isolated configuration and repository-scoped authentication. Login and
+upload use the same `host:port` endpoint, including the port returned in Harbor's
+upload locations. This avoids stale Docker credential helpers and missing credentials
+when an upload changes from `hub.centit.com` to `hub.centit.com:80`.
+Temporary archive/config files are cleaned up. `-SkipDockerLogin` retains its
+existing meaning: reuse Docker credentials instead of the configured credentials.
 HTTPS registries continue to use `docker push`.
 
 Retry a failed upload using an already-built local image:
@@ -64,6 +70,9 @@ contains more than one container.
 
 # Local rollout logic regression tests (no cluster access).
 ./scripts/deploy-kubesphere.test.ps1
+
+# Local HTTP upload authentication regression tests (no registry access).
+./scripts/publish-image.test.ps1
 ```
 
 A plain publish command still only publishes the image. Deployment always checks

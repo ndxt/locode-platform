@@ -359,8 +359,11 @@ export class QueryEngine {
             turnLimit = turn + segmentTurns;
           }
           emitAgentTrace(this.container.adapters.trace, {
-            source: 'core.runtime', level: 'info', category: 'run',
-            name: 'agent.turn_limit.extended', context: runTrace,
+            source: 'core.runtime',
+            level: 'info',
+            category: 'run',
+            name: 'agent.turn_limit.extended',
+            context: runTrace,
             data: { ...extension, completedTurns: turn },
           });
         }
@@ -1928,7 +1931,11 @@ export class QueryEngine {
         currentDirectory: this.container.currentDirectory,
         abortSignal: this.container.abortController.signal,
       },
-      finalSweep ? items : items.filter((item) => item.status === 'in_progress' || item.verification?.unavailable).slice(0, 3),
+      finalSweep
+        ? items
+        : items
+            .filter((item) => item.status === 'in_progress' || item.verification?.unavailable)
+            .slice(0, 3),
       captureExpected,
     );
     await persistBatch(this.container.adapters.storage, this.container.sessionId, batch);

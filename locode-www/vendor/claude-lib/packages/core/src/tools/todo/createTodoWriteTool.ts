@@ -78,6 +78,8 @@ export function createTodoWriteTool(): RuntimeTool {
       ],
       additionalProperties: false,
     },
+    // RuntimeTool requires an async generator; this tool only returns a final result.
+    // eslint-disable-next-line require-yield
     async *execute(input, context) {
       const parsed = input as {
         inspect?: string;

@@ -41,6 +41,9 @@ export interface LocodeArtifactRef {
 }
 
 export interface LocodeArtifactInput {
+  /** Embedded VFS read baseline, retained through staging and commit. */
+  expectedNodeRevision?: string;
+  expectedContentRevision?: string;
   docType?: string;
   fileType: LocodeArtifactType;
   content?: Record<string, unknown>;

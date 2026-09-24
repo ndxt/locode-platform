@@ -1072,7 +1072,9 @@ export class PiAgentSession implements AgentSession {
           turnLimit = turnIndex + segmentTurns;
         }
         this.emitTrace(options.trace, {
-          level: 'info', category: 'run', name: 'agent.turn_limit.extended',
+          level: 'info',
+          category: 'run',
+          name: 'agent.turn_limit.extended',
           data: { ...extension, completedTurns: turnIndex },
         });
       }
@@ -3718,9 +3720,7 @@ function readPiDiagnosticString(value: unknown): string | undefined {
 
 function isMalformedToolJsonError(error: unknown): boolean {
   const code = stableRuntimeErrorCode(error);
-  return (
-    code === MODEL_MALFORMED_TOOL_CALL_CODE || code === MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE
-  );
+  return code === MODEL_MALFORMED_TOOL_CALL_CODE || code === MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE;
 }
 
 function oversizedToolArgumentGuidance(error: unknown, toolName: string): string {

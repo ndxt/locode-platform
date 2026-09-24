@@ -62,6 +62,8 @@ function verifier(actual: () => unknown = () => document): RuntimeTool {
         details: [],
       }),
     },
+    // RuntimeTool requires an async generator, even without intermediate events.
+    // eslint-disable-next-line require-yield
     async *execute() {
       return { content: 'read' };
     },

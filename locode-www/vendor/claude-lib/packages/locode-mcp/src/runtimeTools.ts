@@ -37,6 +37,19 @@ export interface LocodeArtifactRuntimeToolOptions {
   /** Actual workspace storage capability, independent of user authorization. Defaults to false. */
   allowReactPageFiles?: boolean | undefined;
   refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
+  /** Embedded VFS hosts must settle their saved drafts before the backend captures stage versions. */
+  prepareArtifactStage?: (() => Promise<void>) | undefined;
+  resolveArtifactReference?:
+    | ((
+        path: string,
+        source: { version?: string | undefined; content: string },
+        requireSynced?: boolean,
+      ) => Promise<{
+        fileId: string;
+        expectedNodeRevision?: string;
+        expectedContentRevision?: string;
+      }>)
+    | undefined;
   onConfirmedWriteSuccess?:
     | ((event: { toolName: string; input: unknown; result: unknown }) => Promise<unknown> | unknown)
     | undefined;
@@ -95,6 +108,7 @@ export function createLocodeArtifactRuntimeTools(
                   services.currentDirectory,
                   options.trustedReactPageCodeUseCase,
                   options.allowReactPageFiles === true,
+                  options,
                 )) as { artifacts: LocodeArtifactInput[] };
                 return hydrated.artifacts[0]!.content;
               },
@@ -122,6 +136,7 @@ export function createLocodeArtifactRuntimeTools(
                   services.currentDirectory,
                   options.trustedReactPageCodeUseCase,
                   options.allowReactPageFiles === true,
+                  options,
                 )) as { artifacts: LocodeArtifactInput[] };
                 const expected = hydrated.artifacts[0]!;
                 const saved = await service.readFile({
@@ -202,6 +217,7 @@ export function createLocodeArtifactRuntimeTools(
             context.services?.currentDirectory ?? '',
             options.trustedReactPageCodeUseCase,
             options.allowReactPageFiles === true,
+            options,
           );
           const result = await executeLocodeArtifactTool(
             service,
@@ -440,12 +456,15 @@ async function hydrateRuntimeArtifactsFromPaths(
     | {
         cwd(): string;
         resolvePath(path: string, cwd?: string): Promise<string>;
-        readTextWithMetadata(path: string): Promise<{ exists: boolean; content: string }>;
+        readTextWithMetadata(
+          path: string,
+        ): Promise<{ exists: boolean; content: string; version?: string }>;
       }
     | undefined,
   currentDirectory: string,
   trustedReactPageCodeUseCase: LocodeReactPageCodeUseCase | undefined,
   allowReactPageFiles: boolean,
+  host: Pick<LocodeArtifactRuntimeToolOptions, 'prepareArtifactStage' | 'resolveArtifactReference'>,
 ): Promise<unknown> {
   if (
     supportsWorkspaceApiReference(name) &&
@@ -459,6 +478,8 @@ async function hydrateRuntimeArtifactsFromPaths(
     const file = await workspace.readTextWithMetadata(resolved);
     if (!file.exists) throw new Error('Workspace artifact does not exist: ' + input.path);
     const artifact = runtimeArtifactFromFile(path, file.content, undefined, undefined);
+    if (host.resolveArtifactReference)
+      Object.assign(artifact, await host.resolveArtifactReference(resolved, file));
     if (
       artifact.fileType !== 'api' ||
       typeof artifact.fileId !== 'string' ||
@@ -506,22 +527,32 @@ async function hydrateRuntimeArtifactsFromPaths(
     return entry;
   });
   const artifacts: unknown[] = [];
+  if (name === LOCODE_ARTIFACT_STAGE_TOOL_NAME) await host.prepareArtifactStage?.();
   for (const entry of entries) {
     const path = entry.path;
     const resolved = await workspace.resolvePath(path, currentDirectory);
     const file = await workspace.readTextWithMetadata(resolved);
     if (!file.exists) throw new Error(`Workspace artifact does not exist: ${path}`);
     const projectPath = workspaceRelativeArtifactPath(workspace.cwd(), resolved);
-    artifacts.push(
-      runtimeArtifactFromFile(
-        projectPath,
-        file.content,
-        entry.codePageUseCase,
-        trustedReactPageCodeUseCase,
-        entry.fileId,
-        entry.docType,
-      ),
+    const artifact = runtimeArtifactFromFile(
+      projectPath,
+      file.content,
+      entry.codePageUseCase,
+      trustedReactPageCodeUseCase,
+      entry.fileId,
+      entry.docType,
     );
+    if (host.resolveArtifactReference) {
+      const reference = await host.resolveArtifactReference(
+        resolved,
+        file,
+        name === LOCODE_ARTIFACT_STAGE_TOOL_NAME,
+      );
+      Object.assign(artifact, reference);
+      if (isRecord(artifact.content))
+        artifact.content = { ...artifact.content, id: reference.fileId };
+    }
+    artifacts.push(artifact);
   }
   const rest = { ...input };
   delete rest.paths;

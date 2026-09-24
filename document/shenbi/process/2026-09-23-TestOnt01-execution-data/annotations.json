@@ -410,24 +410,24 @@
       },
       "loadedAtWindow": "after intentional stop 06:12:14Z and before live observation about 06:26Z; exact reload time not captured",
       "integration": {
-        "localCommit": "b255fc91f",
-        "upstream": "e08c5e767",
-        "mergeCommit": "e9aa6037d54506fd2a3bc060665ae081c341eafa",
-        "pushed": true,
-        "backendCoreInstall": "passed with Java 17; tests skipped",
-        "backendApiPackage": "passed with Java 17; tests skipped",
-        "frontendFrozenInstall": "passed",
-        "backendRestartAt": "2026-09-24T06:42:33+00:00",
-        "liveVerification": "Authenticated project and remote draft comparison loaded through localhost frontend after restart",
-        "mergedValidation": {
-          "syncUniqueTestsPassed": 114,
-          "timeoutRerun": "one 5-second hydration timeout during concurrent builds; entire affected file passed 28/28 when rerun serially",
-          "mcpTestsPassed": 252,
-          "mcpTestsSkipped": 1,
-          "shellTypeCheck": true,
+        "observedAt": "2026-09-24T08:17:55.220Z",
+        "upstream": "0fe8c5c8a5f5a6932e7cf135b5ffdcf26d0107f2",
+        "fixCommit": "f3f5fc37e3293781b18aca25f4bfa099708b7eb3",
+        "integrationWorkspace": "C:/Users/codef/.codex/worktrees/sync-recovery-integration/locode-platform",
+        "compatibilityFix": "Apply structured conflict observation cleanup only after stale receipt rejection; legacy and structured cases covered.",
+        "tests": {
+          "shell": 108,
+          "core": 37,
+          "mcp": 31,
+          "bridge": 18,
+          "totalUnique": 194,
+          "shellTypes": true,
+          "previewTypes": true,
           "mcpBuild": true,
           "browserBoundary": true
-        }
+        },
+        "testLimitation": "One cold concurrent Shell test exceeded 5 seconds; its entire 28-test file passed in a serial rerun. Focused coverage only; existing unrelated full-suite failures not declared resolved.",
+        "loadedStatus": "Integration verified in isolated worktree; live zero-conflict recovery was verified on f3f5fc37. Integration not yet loaded at this observation."
       },
       "receiptFix": {
         "symptom": "Upstream acknowledgment deletes metadata-version:<workspaceRevision>:<fileId>; stable observation IDs introduced locally survive a confirmed commit. Legacy deletion also ran before stale-receipt check.",

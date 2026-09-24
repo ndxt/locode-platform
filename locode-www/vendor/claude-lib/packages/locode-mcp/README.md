@@ -35,7 +35,7 @@ JSON page generation remains the default. `react-page` TSX drafts are only for r
 user explicitly confirms code-based page creation, or where the requested interface is impractical
 to express as JSON. In artifact inputs, `react-page` must use `source` plus
 `codePageUseCase: "explicit-user-confirmed" | "json-impractical"`; page/API/flow artifacts still
-  use JSON `content`.
+use JSON `content`.
 
 React artifacts may additionally provide `content` for page metadata, including `params`,
 the native `paramsSchema` field map, `description` and `aliases`. Source-only updates preserve

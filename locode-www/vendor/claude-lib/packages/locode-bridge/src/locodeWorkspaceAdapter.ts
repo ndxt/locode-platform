@@ -53,6 +53,16 @@ export type LocodeWorkspaceAdapter = WorkspaceAdapter & {
   fileIdForPath(path: string): Promise<string | undefined>;
   pathForFileId(fileId: string): Promise<string | undefined>;
   refreshAfterRemoteWrite(): Promise<void>;
+  prepareArtifactStage(): Promise<void>;
+  resolveArtifactReference(
+    path: string,
+    source: { version?: string | undefined; content: string },
+    requireSynced?: boolean,
+  ): Promise<{
+    fileId: string;
+    expectedNodeRevision?: string;
+    expectedContentRevision?: string;
+  }>;
   dispose(): void;
 };
 
@@ -264,6 +274,70 @@ export function createLocodeWorkspaceAdapter({
   }
 
   const adapter: LocodeWorkspaceAdapter = {
+    async prepareArtifactStage() {
+      if (disposed) throw new Error('The Locode workspace has been closed.');
+      await ensureInitialized();
+      await enqueueWorkspaceMutation(async () => {
+        if (!vfs.flushPendingChanges)
+          throw new Error('This workspace cannot confirm saved drafts before staging.');
+        const summary = await vfs.flushPendingChanges(projectId);
+        if (
+          summary.blocked ||
+          summary.pending ||
+          summary.syncing ||
+          summary.failed ||
+          summary.conflicts ||
+          summary.recoveryRequired
+        ) {
+          throw new Error(
+            summary.blocked?.message ?? '本地草稿尚未同步，请先处理同步问题后重新暂存。',
+          );
+        }
+        await adapter.refreshAfterRemoteWrite();
+      });
+    },
+    async resolveArtifactReference(path, source, requireSynced = false) {
+      invalidateNodeSnapshot();
+      const located = await findNodeByWorkspacePath(path);
+      if (!located?.fileType || located.type !== 'file')
+        throw new Error(`Workspace artifact does not exist: ${path}`);
+      const versioned = await vfs.readFileVersioned?.(projectId, located.id);
+      const node = versioned?.node ?? located;
+      const currentVersion = versioned
+        ? versionForLocalRevision(node.id, versioned.localRevision)
+        : versionForNode(node);
+      const content = versioned?.content ?? (await vfs.readFile(projectId, node.id));
+      if (
+        node.path !== located.path ||
+        (source.version !== undefined && currentVersion !== source.version) ||
+        stringifyFileContent(content) !== source.content
+      ) {
+        throw workspaceWriteConflict(
+          'File changed while preparing the artifact. Read and stage it again.',
+        );
+      }
+      if (
+        requireSynced &&
+        (node.syncStatus !== 'clean' ||
+          !node.remoteId ||
+          !node.remoteNodeRevision ||
+          !node.remoteContentRevision)
+      ) {
+        throw workspaceWriteConflict(
+          'File changed or is not synchronized. Wait for draft synchronization and stage it again.',
+        );
+      }
+      // Local-only documents already have a VFS-owned identity. Never substitute a stale body.id.
+      return {
+        fileId: node.remoteId ?? node.id,
+        ...(requireSynced
+          ? {
+              expectedNodeRevision: node.remoteNodeRevision!,
+              expectedContentRevision: node.remoteContentRevision!,
+            }
+          : {}),
+      };
+    },
     async refreshAfterRemoteWrite() {
       if (disposed) throw new Error('The Locode workspace has been closed.');
       await ensureInitialized();
@@ -1062,7 +1136,7 @@ function globToRegExp(pattern: string): RegExp {
   const normalized = slashPath(pattern).replace(/^\.\//, '');
   let source = '';
   for (let index = 0; index < normalized.length; index += 1) {
-    const char = normalized[index];
+    const char = normalized.charAt(index);
     const next = normalized[index + 1];
     if (char === '*' && next === '*') {
       if (normalized[index + 2] === '/') {

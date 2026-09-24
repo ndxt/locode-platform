@@ -103,34 +103,54 @@ describe('atomic commit acknowledgments', () => {
     },
   );
 
-  it('preserves legacy observation evidence when a delayed receipt is older than the current base', async () => {
-    const vfs = new IndexedDBFileSystemAdapter();
-    await vfs.initialize('ack');
-    await vfs.putFileSyncState('ack', {
-      fileId: 'api',
-      status: 'pending',
-      localRevision: 3,
-      remoteContentRevision: '5',
-      updatedAt: 1,
-    });
-    const conflict: WorkspaceConflictRecord = {
-      id: 'metadata-version:2:api',
-      projectId: 'ack',
-      fileId: 'api',
-      operationId: 'changes:2',
-      reason: 'retained observation',
-      createdAt: 1,
-    };
-    await vfs.putWorkspaceConflict('ack', conflict);
-    await vfs.acknowledgeWorkspaceCommit(
-      'ack',
-      record('late', 2),
-      [{ fileId: 'api', nodeRevision: '2', contentRevision: '2' }],
-      {},
-      '2',
-    );
-    expect(await vfs.listWorkspaceConflicts('ack')).toEqual([conflict]);
-  });
+  it.each([false, true])(
+    'preserves evidence for a stale receipt (structured observation: %s)',
+    async (structured) => {
+      const vfs = new IndexedDBFileSystemAdapter();
+      await vfs.initialize('ack');
+      await vfs.putFileSyncState('ack', {
+        fileId: 'api',
+        status: 'pending',
+        localRevision: 3,
+        remoteContentRevision: '5',
+        updatedAt: 1,
+      });
+      const conflict: WorkspaceConflictRecord = {
+        id: 'metadata-version:2:api',
+        projectId: 'ack',
+        fileId: 'api',
+        operationId: 'changes:2',
+        reason: 'retained observation',
+        createdAt: 1,
+        ...(structured
+          ? {
+              id: 'metadata-version:file:structured',
+              operationId: 'metadata:2',
+              remoteNodeRevision: '2',
+              remoteContentRevision: '2',
+              observation: {
+                kind: 'version' as const,
+                localRevision: 2,
+                baseNodeRevision: '1',
+                baseContentRevision: '1',
+                localPath: '/API.api.json',
+                remotePath: '/API.api.json',
+                remoteId: 'api',
+              },
+            }
+          : {}),
+      };
+      await vfs.putWorkspaceConflict('ack', conflict);
+      await vfs.acknowledgeWorkspaceCommit(
+        'ack',
+        record('late', 2),
+        [{ fileId: 'api', nodeRevision: '2', contentRevision: '2' }],
+        {},
+        '2',
+      );
+      expect(await vfs.listWorkspaceConflicts('ack')).toEqual([conflict]);
+    },
+  );
 
   it('atomically rejects stale or duplicate outbox payloads and permits a newer local revision', async () => {
     const vfs = new IndexedDBFileSystemAdapter();

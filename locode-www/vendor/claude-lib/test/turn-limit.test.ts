@@ -54,6 +54,8 @@ describe('turn limit continuation', () => {
       name: 'Record',
       description: 'Record one write',
       inputSchema: { type: 'object' },
+      // RuntimeTool requires an async generator, even without intermediate events.
+      // eslint-disable-next-line require-yield
       async *execute() {
         writes++;
         return { content: `saved-${writes}` };

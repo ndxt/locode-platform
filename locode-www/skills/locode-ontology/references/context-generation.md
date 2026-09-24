@@ -24,12 +24,12 @@ published ontology ID/version as actually observed, the requirement source, mode
 target artifact ID and field/node, design decision, and validation/backend readback result.
 Do not invent missing versions or mark an inferred constraint as approved.
 
-| Model input | Check its actual effect on the saved artifact |
-| --- | --- |
-| Objects, properties and relationships | DB storage bindings, physical/runtime name mapping, types, keys, cardinality, required/default/reference fields and dictionaries. Distinguish a relation from an approved physical foreign-key design. |
-| Properties, actions and visibility | Page form/list/detail fields as appropriate to that page, code/display bindings, API references, validation, visible actions and role-dependent behavior. |
-| Action inputs, outputs, rules and permissions | DDE API parameters/results, validation and authorization nodes, SQL/script conditions, metadata IDs, dictionary codes and error/transaction handling required by the action. |
-| States, transitions, actors and permissions | Flow nodes, branches, actor resolution, state writeback, rejection/cancellation and consistency/recovery behavior supported by the reviewed lifecycle. |
+| Model input                                   | Check its actual effect on the saved artifact                                                                                                                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Objects, properties and relationships         | DB storage bindings, physical/runtime name mapping, types, keys, cardinality, required/default/reference fields and dictionaries. Distinguish a relation from an approved physical foreign-key design. |
+| Properties, actions and visibility            | Page form/list/detail fields as appropriate to that page, code/display bindings, API references, validation, visible actions and role-dependent behavior.                                              |
+| Action inputs, outputs, rules and permissions | DDE API parameters/results, validation and authorization nodes, SQL/script conditions, metadata IDs, dictionary codes and error/transaction handling required by the action.                           |
+| States, transitions, actors and permissions   | Flow nodes, branches, actor resolution, state writeback, rejection/cancellation and consistency/recovery behavior supported by the reviewed lifecycle.                                                 |
 
 Classify each relevant element as implemented/reused and verified, pending/unverified, or requiring
 a decision. Record why an element is intentionally outside a target's purpose. Do not claim
@@ -54,6 +54,7 @@ The returned fragment is always `runnable=false`. It does not save files or plat
 For a single-reviewer terminal approval, `ontology_approval_draft` generates the enclosing graph from the same approved context. Supply explicit reviewed options for lifecycle/transition, storage, persisted applicant property, reviewer userCode, flowCode/nodeCode, agree/reject outcome, API ID and route. It rejects unsupported additional effects and nonterminal decisions. The graph checks persisted record/task/flow binding, uses session identity, rejects self-review, rereads the workflow outcome, conditionally updates the business state and reconciles matching completed decisions on retry. Locode reject=end uses flow state F; normal agreement completion uses C. A stopped flow alone is not an approval result.
 
 This tool returns a draft with blockers, not an execution permission or acceptance receipt. Before publication verify the actual workflow has one reviewer, dedup=false and reject=end, assign API permissions and test recovery with the actual storage. Test fixtures derived from user decisions must not be presented as an approved saved ontology or a successful autonomous Agent generation run.
+
 ### 按申请人范围生成查询片段
 
 `mcp__locode_ontology__query_draft` 从已评审对象设计生成 `sql-query` 片段，不接受未被查询生成消费的 candidateIds。必须显式给出输出属性、ownerProperty、timeProperty、同表存储绑定及1~200的pageSize；不默认输出全部字段。所有字段与筛选属性必须绑定同表的独立合法列，按时间和主键稳定排序，仅生成第一页，不执行总数查询。

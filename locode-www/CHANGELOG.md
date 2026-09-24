@@ -1,5 +1,32 @@
 # CHANGELOG
 
+## cloud-v0.1.62 - 2026-09-24
+
+- Version: 0.1.62
+- Previous tag: cloud-v0.1.61
+- Source commit: 8f4a24a6701d369ad7921082cc432028de2433ef
+
+### Notes
+
+- 工作区同步与 Agent 更新：
+- - 修复无关工作区版本变化导致同一文件冲突记录重复累积；保留原始版本证据，按受影响文件展示。
+- - 内置 Agent 暂存前完成已保存文件同步，使用一致的正文、远端身份与版本，修复自身写入的假冲突。
+- - 合并已确认提交回执的冲突清理、数据库资源元数据、Agent 长任务核验和 MCP 权限修复。
+- - 内置聊天隐藏固定上下文面板与事件数量，浮动/停靠按钮移至最左侧。
+
+### Changes
+
+- 8f4a24a67 merge: 合入运行时系统选择器应用上下文修复
+- 23b6a045d merge: 整合同步恢复、Agent 长任务与权限修复
+- 758da5819 fix(runtime): pass application context to system pickers
+- 31228bf6c fix(sync): 去重冲突并衔接 Agent 提交与本地同步
+- 407d1061a fix(sync): reconcile confirmed metadata observations after merge
+- e9aa6037d merge: 整合同步恢复与 ShenBi 长任务能力修复
+- b255fc91f fix(shenbi): strengthen long-task execution, skills and sync diagnostics
+- e08c5e767 fix(mcp): allow draft execution, ontology reads and test statistics
+- ac868086a fix(模型适配): 支持 DeepSeek Flash 别名的思考参数
+- 1d8488a13 fix(智能助手): 修复批量接口校验的上下文与草稿保存问题
+
 ## cloud-v0.1.61 - 2026-09-24
 
 - Version: 0.1.61

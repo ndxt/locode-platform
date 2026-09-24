@@ -1387,16 +1387,21 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       remoteContentRevision: remoteNode.contentRevision,
       updatedAt: now,
     });
-    await baseVfs.putWorkspaceConflict(projectId, {
-      id: 'metadata-version:1:page-missing-content',
-      projectId,
-      fileId: remoteNode.id,
-      operationId: 'snapshot:1',
-      reason: '远端文件与本地未同步修改冲突，已保留本地版本',
-      createdAt: now,
-    });
+    // Older clients accumulated one observation for every unrelated workspace advance.
+    for (let revision = 1; revision <= 5; revision++) {
+      await baseVfs.putWorkspaceConflict(projectId, {
+        id: `metadata-version:${revision}:page-missing-content`,
+        projectId,
+        fileId: remoteNode.id,
+        operationId: `snapshot:${revision}`,
+        reason: '远端文件与本地未同步修改冲突，已保留本地版本',
+        createdAt: now + revision,
+      });
+    }
 
     const details = await adapter.getSyncDetails(projectId);
+    expect(details.conflicts[0]?.relatedConflictIds).toHaveLength(5);
+    expect(await baseVfs.listWorkspaceConflicts(projectId)).toHaveLength(5);
     expect(details.conflicts).toEqual([
       expect.objectContaining({
         fileId: remoteNode.id,
@@ -1550,8 +1555,9 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       });
     }
     const details = await adapter.getSyncDetails(projectId);
-    // Known file versions and legacy unknown versions are separate evidence groups.
-    expect(details.summary.conflicts).toBe(2);
+    // Count affected files once while preserving known and legacy version evidence.
+    expect(details.summary.conflicts).toBe(1);
+    expect(details.conflicts).toHaveLength(1);
     expect(details.conflicts).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -1560,7 +1566,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         }),
       ]),
     );
-    expect(details.conflicts.some((item) => item.reason.includes('3条重复观察'))).toBe(true);
+    expect(details.conflicts[0]?.relatedConflictIds).toHaveLength(4);
     expect(details.conflicts.every((item) => item.reason.includes('同名页面'))).toBe(true);
     expect(await baseVfs.listWorkspaceConflicts(projectId)).toHaveLength(4);
 

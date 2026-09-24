@@ -121,6 +121,7 @@ export class LocodeOptionsClient {
   constructor(
     private readonly fetcher: typeof fetch,
     readonly cacheNamespace = '',
+    private readonly applicationId = '',
   ) {}
 
   query(input: LocodeOptionQuery): Promise<LocodeOptionQueryResult> {
@@ -148,7 +149,10 @@ export class LocodeOptionsClient {
         Accept: 'application/json',
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify(body),
+      body: JSON.stringify({
+        ...body,
+        ...(this.applicationId ? { applicationId: this.applicationId } : {}),
+      }),
     });
     const payload = await readResponsePayload(response);
     if (!response.ok) {

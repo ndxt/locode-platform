@@ -56,6 +56,7 @@ describe('ScenarioRuntimeView system pickers', () => {
         schema={schema}
         designMode
         systemPickerFetcher={fetcher}
+        applicationId="app-a"
         topUnit="tenant-a"
       />,
     );
@@ -79,5 +80,6 @@ describe('ScenarioRuntimeView system pickers', () => {
       'user',
     ]);
     expect(bodies.every((body) => !Object.hasOwn(body, 'topUnit'))).toBe(true);
+    expect(bodies.every((body) => body.applicationId === 'app-a')).toBe(true);
   });
 });

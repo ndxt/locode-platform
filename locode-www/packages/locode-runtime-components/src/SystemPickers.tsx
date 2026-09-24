@@ -23,6 +23,7 @@ const defaultFetcher: typeof fetch = (...args) => globalThis.fetch(...args);
 
 interface SystemPickerRuntimeContextValue {
   fetcher: typeof fetch;
+  applicationId?: string | undefined;
   topUnit?: string | undefined;
   client?: LocodeOptionsClient | undefined;
 }
@@ -33,27 +34,31 @@ const SystemPickerRuntimeContext = createContext<SystemPickerRuntimeContextValue
 
 export interface SystemPickerRuntimeProviderProps {
   fetcher: typeof fetch;
+  applicationId?: string | undefined;
   topUnit?: string | undefined;
   children: ReactNode;
 }
 
 export function SystemPickerRuntimeProvider({
   fetcher,
+  applicationId,
   topUnit,
   children,
 }: SystemPickerRuntimeProviderProps) {
   const normalizedTopUnit = topUnit?.trim();
+  const normalizedApplicationId = applicationId?.trim();
   const client = useMemo(
-    () => new LocodeOptionsClient(fetcher, normalizedTopUnit ?? ''),
-    [fetcher, normalizedTopUnit],
+    () => new LocodeOptionsClient(fetcher, normalizedTopUnit ?? '', normalizedApplicationId),
+    [fetcher, normalizedTopUnit, normalizedApplicationId],
   );
   const value = useMemo(
     () => ({
       fetcher,
       client,
+      ...(normalizedApplicationId ? { applicationId: normalizedApplicationId } : {}),
       ...(normalizedTopUnit ? { topUnit: normalizedTopUnit } : {}),
     }),
-    [client, fetcher, normalizedTopUnit],
+    [client, fetcher, normalizedTopUnit, normalizedApplicationId],
   );
   return (
     <SystemPickerRuntimeContext.Provider value={value}>
@@ -122,7 +127,8 @@ export interface UnitUserPickerProps extends SystemSelectPickerProps {
 }
 
 export interface UnitPickerProps
-  extends CommonPickerProps,
+  extends
+    CommonPickerProps,
     PickerQueryBaseProps,
     SystemPickerQueryFilterProps,
     Omit<
@@ -140,19 +146,20 @@ export interface UnitPickerProps
       | keyof SystemPickerQueryFilterProps
     > {}
 
-export const DictionaryPicker = forwardRef<any, DictionaryPickerProps>(
-  function DictionaryPicker({ catalogCode, placeholder = '请选择数据字典', ...props }, ref) {
-    return (
-      <OptionSelectPicker
-        {...props}
-        ref={ref}
-        source="dictionary"
-        catalogCode={catalogCode}
-        placeholder={placeholder}
-      />
-    );
-  },
-);
+export const DictionaryPicker = forwardRef<any, DictionaryPickerProps>(function DictionaryPicker(
+  { catalogCode, placeholder = '请选择数据字典', ...props },
+  ref,
+) {
+  return (
+    <OptionSelectPicker
+      {...props}
+      ref={ref}
+      source="dictionary"
+      catalogCode={catalogCode}
+      placeholder={placeholder}
+    />
+  );
+});
 
 export const UserPicker = forwardRef<any, UserPickerProps>(function UserPicker(
   { placeholder = '请选择人员', ...props },
@@ -332,14 +339,9 @@ export const UnitPicker = forwardRef<any, UnitPickerProps>(function UnitPicker(
     ],
   );
   const validationError =
-    formula?.trim() && formulaCode?.trim()
-      ? '权限表达式和权限表达式编码不能同时配置。'
-      : undefined;
+    formula?.trim() && formulaCode?.trim() ? '权限表达式和权限表达式编码不能同时配置。' : undefined;
   const { options, loading, error } = useOptionQuery(query, topUnit, validationError);
-  const treeData = useMemo(
-    () => buildUnitTreeData(options),
-    [options],
-  );
+  const treeData = useMemo(() => buildUnitTreeData(options), [options]);
   return (
     <>
       <TreeSelect
@@ -373,15 +375,11 @@ function useOptionClient(requestedTopUnit?: string): LocodeOptionsClient {
   const cacheNamespace = requestedTopUnit?.trim() || context.topUnit || '';
   return useMemo(() => {
     if (context.client && cacheNamespace === (context.topUnit ?? '')) return context.client;
-    return new LocodeOptionsClient(context.fetcher, cacheNamespace);
-  }, [cacheNamespace, context.client, context.fetcher, context.topUnit]);
+    return new LocodeOptionsClient(context.fetcher, cacheNamespace, context.applicationId);
+  }, [cacheNamespace, context.client, context.fetcher, context.topUnit, context.applicationId]);
 }
 
-function useOptionQuery(
-  query: LocodeOptionQuery,
-  topUnit?: string,
-  validationError?: string,
-) {
+function useOptionQuery(query: LocodeOptionQuery, topUnit?: string, validationError?: string) {
   const client = useOptionClient(topUnit);
   const queryKey = JSON.stringify(query);
   const [state, setState] = useState<{
@@ -476,7 +474,8 @@ function buildUnitTreeData(options: LocodeOptionItem[]): UnitTreeOption[] {
   const roots: UnitTreeOption[] = [];
   options.forEach((option) => {
     const node = nodes.get(option.value)!;
-    const parent = option.group && option.group !== option.value ? nodes.get(option.group) : undefined;
+    const parent =
+      option.group && option.group !== option.value ? nodes.get(option.group) : undefined;
     if (parent && !hasUnitAncestor(nodes, parent, option.value, options)) {
       parent.children!.push(node);
     } else {

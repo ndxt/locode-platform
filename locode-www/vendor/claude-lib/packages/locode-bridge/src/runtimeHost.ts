@@ -201,6 +201,8 @@ export interface LocodeRuntimeHostOptions {
   locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
   locodeArtifactService?: LocodeArtifactService | undefined;
   refreshWorkspace?: (() => Promise<unknown> | unknown) | undefined;
+  prepareArtifactStage?: (() => Promise<void>) | undefined;
+  resolveArtifactReference?: LocodeWorkspaceAdapter['resolveArtifactReference'] | undefined;
   onConfirmedWriteSuccess?:
     | ((event: LocodeConfirmedWriteSuccessEvent) => Promise<unknown> | unknown)
     | undefined;
@@ -304,6 +306,8 @@ export async function createLocodeRuntimeHost(
     locodeMenuMcpTools: options.locodeMenuMcpTools,
     locodeArtifactService: options.locodeArtifactService,
     refreshWorkspace: options.refreshWorkspace,
+    prepareArtifactStage: options.prepareArtifactStage,
+    resolveArtifactReference: options.resolveArtifactReference,
     onConfirmedWriteSuccess: options.onConfirmedWriteSuccess,
     runSavedTestCases: options.runSavedTestCases,
     chatMode,
@@ -504,6 +508,8 @@ export async function createLocodeRuntimeHost(
 }
 
 type LocodeRuntimeToolRegistryOptions = {
+  prepareArtifactStage?: (() => Promise<void>) | undefined;
+  resolveArtifactReference?: LocodeWorkspaceAdapter['resolveArtifactReference'] | undefined;
   readSkillResource?: (uri: string) => Promise<unknown>;
   locodeDatabaseMcpTools?: LocodeDatabaseMcpToolBridge | undefined;
   locodeMenuMcpTools?: LocodeMenuMcpToolBridge | undefined;
@@ -551,6 +557,8 @@ export function createLocodeRuntimeToolRegistry(
           // Locode's current virtual workspace stores JSON documents, not TSX sources.
           allowReactPageFiles: false,
           refreshWorkspace: registryOptions.refreshWorkspace,
+          prepareArtifactStage: registryOptions.prepareArtifactStage,
+          resolveArtifactReference: registryOptions.resolveArtifactReference,
           onConfirmedWriteSuccess: registryOptions.onConfirmedWriteSuccess,
           runSavedTestCases: registryOptions.runSavedTestCases,
           // A confirmed metadata write is allowed only after this exact session
@@ -603,6 +611,8 @@ function isRuntimeToolRegistryOptions(
     'locodeMenuMcpTools' in value ||
     'locodeArtifactService' in value ||
     'refreshWorkspace' in value ||
+    'prepareArtifactStage' in value ||
+    'resolveArtifactReference' in value ||
     'onConfirmedWriteSuccess' in value ||
     'runSavedTestCases' in value ||
     'chatMode' in value ||

@@ -7,6 +7,8 @@ import { IndexedDBFileSystemAdapter, type FileTabState } from '@shenbi/editor-co
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { createLocodeAgentPlugin } from '@shenbi/editor-plugin-agent';
 import { AppShell, LocalWorkspacePersistenceAdapter } from '@shenbi/editor-ui';
+import '@local/claude-code-agent-web-ui/styles.css';
+import '../../../vendor/claude-lib/packages/locode-bridge/src/styles.css';
 import './ai-auxiliary-panel-e2e.css';
 
 const DEFAULT_WORKSPACE_ID = 'ai-auxiliary-panel-e2e';

@@ -23,7 +23,7 @@ async function dragBy(
   locator: Locator,
   deltaX: number,
   deltaY: number,
-  startOffset = { x: 24, y: 16 },
+  startOffset = { x: 80, y: 16 },
 ): Promise<void> {
   const box = await locator.boundingBox();
   if (!box) throw new Error('Drag target has no bounding box');

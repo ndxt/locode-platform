@@ -6,6 +6,7 @@ import type { ThinkingEffortOption } from '../protocol.js';
 export function RuntimeControls({
   hostStatus,
   rawEventCount,
+  showEventCount = true,
   running,
   subagentsEnabled,
   thinkingEnabled,
@@ -19,6 +20,7 @@ export function RuntimeControls({
 }: {
   hostStatus: 'loading' | 'ready' | 'error';
   rawEventCount: number;
+  showEventCount?: boolean;
   running: boolean;
   subagentsEnabled: boolean;
   thinkingEnabled: boolean;
@@ -59,11 +61,13 @@ export function RuntimeControls({
           />
         </>
       )}
-      <span className="chat-event-count">
-        {hostStatus === 'ready'
-          ? t('runtime.events', { count: rawEventCount })
-          : t(`runtime.hostStatus.${hostStatus}`)}
-      </span>
+      {(showEventCount || hostStatus !== 'ready') && (
+        <span className="chat-event-count">
+          {hostStatus === 'ready'
+            ? t('runtime.events', { count: rawEventCount })
+            : t(`runtime.hostStatus.${hostStatus}`)}
+        </span>
+      )}
       <ContextUsageRing usage={contextUsage} />
     </div>
   );

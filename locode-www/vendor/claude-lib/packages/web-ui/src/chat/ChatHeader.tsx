@@ -27,6 +27,7 @@ export function ChatHeader({
   capabilities,
   hostStatus,
   rawEventCount,
+  showEventCount = true,
   running,
   modelOptions,
   modelSelection,
@@ -58,6 +59,7 @@ export function ChatHeader({
   capabilities: AgentCapabilities;
   hostStatus: 'loading' | 'ready' | 'error';
   rawEventCount: number;
+  showEventCount?: boolean;
   running: boolean;
   modelOptions: ModelOptions;
   modelSelection: ModelSelection;
@@ -170,6 +172,7 @@ export function ChatHeader({
         <RuntimeControls
           hostStatus={hostStatus}
           rawEventCount={rawEventCount}
+          showEventCount={showEventCount}
           running={running}
           subagentsEnabled={subagentsEnabled}
           thinkingEnabled={thinkingEnabled}

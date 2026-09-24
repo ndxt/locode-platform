@@ -643,6 +643,131 @@ function jsonResponse(payload: unknown): Response {
   });
 }
 
+test('embedded stage waits for saved drafts and preserves the authoritative identity and read versions', async () => {
+  const calls: string[] = [];
+  let ready = false;
+  let release!: () => void;
+  const barrier = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tools = createLocodeArtifactRuntimeTools(
+    {
+      applicationId: 'app1',
+      stageArtifacts: async (artifacts: unknown[]) => {
+        calls.push('stage');
+        assert.deepEqual(artifacts, [
+          {
+            fileType: 'page',
+            fileId: 'remote-page',
+            name: '测试页面',
+            path: 'page.page.json',
+            content: { ...validPageContent('stale-body-id'), id: 'remote-page' },
+            expectedNodeRevision: '7',
+            expectedContentRevision: '5',
+          },
+        ]);
+        return { ok: true, issues: [], artifacts: [], stageId: 'stage' };
+      },
+    } as never,
+    {
+      prepareArtifactStage: async () => {
+        calls.push('flush');
+        await barrier;
+        ready = true;
+      },
+      resolveArtifactReference: async (path, source, requireSynced) => {
+        assert.equal(path, '/workspace/page.page.json');
+        assert.equal(source.version, 'node:revision:4');
+        assert.equal(JSON.parse(source.content).id, 'stale-body-id');
+        assert.equal(requireSynced, true);
+        calls.push('identity');
+        return { fileId: 'remote-page', expectedNodeRevision: '7', expectedContentRevision: '5' };
+      },
+    },
+  );
+  const workspace = {
+    cwd: () => '/workspace',
+    resolvePath: async (path: string) => path,
+    readTextWithMetadata: async () => {
+      assert.equal(ready, true);
+      calls.push('read');
+      return {
+        exists: true,
+        content: JSON.stringify(validPageContent('stale-body-id')),
+        version: 'node:revision:4',
+      };
+    },
+  };
+  const tool = tools.find((item) => item.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME)!;
+  const pending = finishRuntimeTool(tool, { paths: ['/workspace/page.page.json'] }, workspace);
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(calls, ['flush']);
+  release();
+  const result = await pending;
+  assert.equal(result.isError, undefined, result.content);
+  assert.deepEqual(calls, ['flush', 'read', 'identity', 'stage']);
+});
+
+test('blocked draft synchronization prevents staging without discarding workspace content', async () => {
+  let calls = 0;
+  const tools = createLocodeArtifactRuntimeTools(
+    {
+      stageArtifacts: async () => {
+        calls++;
+      },
+    } as never,
+    {
+      prepareArtifactStage: async () => {
+        throw new Error('A saved draft has an unresolved conflict');
+      },
+    },
+  );
+  const result = await finishRuntimeTool(
+    tools.find((item) => item.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME)!,
+    { paths: ['/workspace/page.page.json'] },
+    {
+      resolvePath: async (path) => path,
+      readTextWithMetadata: async () => {
+        calls++;
+        return { exists: true, content: '{}' };
+      },
+    },
+  );
+  assert.equal(result.isError, true);
+  assert.match(result.content, /unresolved conflict/);
+  assert.equal(calls, 0);
+});
+
+test('validate and diff remain read-only with an embedded staging barrier installed', async () => {
+  const tools = createLocodeArtifactRuntimeTools(
+    {
+      validateArtifactsWithContext: async () => ({ ok: true, issues: [] }),
+      diffArtifacts: async () => ({ ok: true, artifacts: [] }),
+    } as never,
+    {
+      prepareArtifactStage: async () => {
+        assert.fail('read-only tools must not flush drafts');
+      },
+    },
+  );
+  const workspace = {
+    cwd: () => '/workspace',
+    resolvePath: async (path: string) => path,
+    readTextWithMetadata: async () => ({
+      exists: true,
+      content: JSON.stringify(validPageContent('page')),
+    }),
+  };
+  for (const name of [LOCODE_ARTIFACT_VALIDATE_TOOL_NAME, LOCODE_ARTIFACT_DIFF_TOOL_NAME]) {
+    const result = await finishRuntimeTool(
+      tools.find((item) => item.name === name)!,
+      { paths: ['/workspace/page.page.json'] },
+      workspace,
+    );
+    assert.equal(result.isError, undefined, result.content);
+  }
+});
+
 test('runtime artifact paths use the adapter root and keep nested project directories', async () => {
   for (const [root, resolved] of [
     ['/workspace', '/workspace/pages/dashboard.page.json'],

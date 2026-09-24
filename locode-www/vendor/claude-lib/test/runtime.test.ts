@@ -456,7 +456,8 @@ describe('ClaudeCodeAgentRuntime', () => {
       const events = [];
       for await (const event of session.send('stop at runtime limit')) {
         events.push(event);
-        if (event.type === 'permission_request') await session.resolvePermission(event.requestId, { behavior: 'deny' });
+        if (event.type === 'permission_request')
+          await session.resolvePermission(event.requestId, { behavior: 'deny' });
       }
 
       expect(model.requests).toHaveLength(2);
@@ -496,7 +497,8 @@ describe('ClaudeCodeAgentRuntime', () => {
       const events = [];
       for await (const event of session.send('stop at session limit')) {
         events.push(event);
-        if (event.type === 'permission_request') await session.resolvePermission(event.requestId, { behavior: 'deny' });
+        if (event.type === 'permission_request')
+          await session.resolvePermission(event.requestId, { behavior: 'deny' });
       }
 
       expect(model.requests).toHaveLength(3);
