@@ -311,6 +311,7 @@ function ModelRuntimeContent(props: ModelContentProps): ReactElement | null {
   const runtime = usePageRuntime(schema, {
     params: hostParams,
     onEmit,
+    ...(parentCtx.runtime.fetcher ? { fetcher: parentCtx.runtime.fetcher } : {}),
     ...(parentCtx.message ? { message: parentCtx.message } : {}),
     ...(parentCtx.notification ? { notification: parentCtx.notification } : {}),
     ...(parentCtx.confirm ? { confirm: parentCtx.confirm } : {}),

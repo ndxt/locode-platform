@@ -36,6 +36,9 @@
 
 ## 当前冻结的契约
 
+引擎的 `PageRuntime.fetcher` 是可选宿主 HTTP 适配器，供嵌套 Model 继承；
+它不属于可序列化 PageSchema，页面 JSON 无需携带地址前缀或登录凭证。
+
 页面入口元数据复用 `PageSchema.description/aliases/params/paramsSchema`。参数类型沿用
 `ContextValueSchema`（`kind/description/required` 等），不新增页面 `extProps` 或重复输入契约。
 `paramsSchema` 是参数名到类型的映射。`pageParameterJsonSchema` 仅转换具体类型，支持闭合对象、数组和 nullable；未解析 typeRef、开放对象及联合类型保留诊断，不猜类型。导航中的非字符串值使用 JSON 编码，宿主通过 `decodePageParameterValues` 按声明解码；普通字符串不改写，nullable 字符串也使用 JSON 编码以区分文本 `"null"` 与空值。宿主解码不替代 API 参数校验和权限检查。

@@ -88,6 +88,9 @@ Ant Design 原生月份格。设计态重复日期格只允许一个模板实例
 
 ## 编辑态与嵌套页面
 
+`PageRuntime.fetcher` 保留宿主注入的 HTTP 适配器。嵌套 Model 运行时继承它，
+使子页面的 fetch 动作和数据源沿用宿主的 URL 解析及登录鉴权；设计态仍不发起请求。
+
 设计态只挂载 `useDesignRuntime`，不创建业务运行时；默认 state 和 params 可用于布局预览，
 但生命周期、自动数据源和 watcher 不执行。嵌套 Model 同样遵守该边界。
 `ShenbiPage.fileId` 可传入真实 VFS ID（省略时使用 schema.id），内部上下文通过
