@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "collectedAt": "2026-09-24T06:24:48.813Z",
+  "collectedAt": "2026-09-24T06:54:28.452Z",
   "sessionId": "session_b30b13db-b563-451d-b567-dbe98da92ab4",
-  "newEvents": 22,
+  "newEvents": 0,
   "totalEvents": 9280,
   "traces": 11,
   "issues": [],
@@ -1816,7 +1816,12 @@
       "terminalAt": "2026-09-24T06:12:14.090Z",
       "runWallMs": 1395809,
       "terminalReason": "aborted",
-      "interruption": null,
+      "interruption": {
+        "traceId": "trace_079bf04c-e58e-466e-9cc3-e7edf3f735eb",
+        "cause": "monitor_intentional",
+        "at": "2026-09-24T06:12:14.090Z",
+        "evidence": "批次保存及回读后监控者停止加载通用同步冲突去重修复，checkpoint130消息；后按用户请求保持停点合并master，未续跑。"
+      },
       "turnsStarted": 52,
       "highestTurn": 52,
       "tools": {

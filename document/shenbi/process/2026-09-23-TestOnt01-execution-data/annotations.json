@@ -375,24 +375,69 @@
         "result": "1 stable local/remote pair, unchanged node/content revisions; 5 workspace revisions produced 5 conflict records; expected1 test failed.",
         "usesRealBackend": false
       },
-      "status": "duplicate_fix_verified_identity_followup_pending",
+      "status": "dedup_and_receipt_integration_verified_historical_resolution_pending",
       "optimization": "按冲突类型及真实本地/远端身份稳定去重并兼容已有记录；保留不同内容版本证据；核对自身提交回执与本地outbox的归并、目录/文档稳定ID，界面显示文件路径与可比较版本，勿用清空提示冒充同步成功。",
       "regressionCriterion": "同一未解决冲突跨无关workspace revisions只计一项；真实不同内容或身份冲突不误合并；旧历史提示可准确归并；未经用户选择不丢弃正文、不自动覆盖任一版本；确认同次提交后旧队列不会反向覆盖新成果。",
-      "actions": "停止原会话后实现稳定冲突ID和历史归组；未自动解决任何真实冲突、未清理正文。用户随后要求先合并origin/master，尚未续跑。",
+      "actions": "合并上游原子恢复、批量处理、孤立状态恢复；保留稳定去重。新增回执兼容修复；当前样本未代选任何本地/远端版本，未续跑。",
       "validation": {
         "testsPassed": 51,
         "shellTypeCheck": true,
         "initialRegression": "新增4项中2项按预期失败，后覆盖snapshot/delta路径及版本冲突共6项通过"
       },
       "liveObservation": {
-        "observedAtWindow": "2026-09-24T06:24:00Z/2026-09-24T06:26:59Z",
+        "observedAtWindow": "2026-09-24T06:43:00Z/2026-09-24T06:46:59Z",
         "conflictGroups": 46,
         "pending": 130,
         "syncing": 0,
         "failed": 0,
-        "rawHistoryPreserved": true
+        "recoveryRequired": 2,
+        "rawHistoryPreserved": true,
+        "resolutionsPerformed": 0,
+        "planComparison": {
+          "fileId": "63355fb4eb1e44ea8a18b109d95d6264",
+          "path": "/workspace/油料仓库系统重设计计划.md",
+          "source": "visible local/remote comparison, outer whitespace trimmed by extraction",
+          "localCharacters": 18648,
+          "remoteCharacters": 18648,
+          "displayedTextEqual": true,
+          "provesHistoricalQueuedPayloadEqual": false
+        },
+        "uniqueAffectedFiles": null
       },
-      "loadedAtWindow": "after intentional stop 06:12:14Z and before live observation about 06:26Z; exact reload time not captured"
+      "loadedAtWindow": "after intentional stop 06:12:14Z and before live observation about 06:26Z; exact reload time not captured",
+      "integration": {
+        "localCommit": "b255fc91f",
+        "upstream": "e08c5e767",
+        "mergeCommit": "e9aa6037d54506fd2a3bc060665ae081c341eafa",
+        "pushed": true,
+        "backendCoreInstall": "passed with Java 17; tests skipped",
+        "backendApiPackage": "passed with Java 17; tests skipped",
+        "frontendFrozenInstall": "passed",
+        "backendRestartAt": "2026-09-24T06:42:33+00:00",
+        "liveVerification": "Authenticated project and remote draft comparison loaded through localhost frontend after restart",
+        "mergedValidation": {
+          "syncUniqueTestsPassed": 114,
+          "timeoutRerun": "one 5-second hydration timeout during concurrent builds; entire affected file passed 28/28 when rerun serially",
+          "mcpTestsPassed": 252,
+          "mcpTestsSkipped": 1,
+          "shellTypeCheck": true,
+          "mcpBuild": true,
+          "browserBoundary": true
+        }
+      },
+      "receiptFix": {
+        "symptom": "Upstream acknowledgment deletes metadata-version:<workspaceRevision>:<fileId>; stable observation IDs introduced locally survive a confirmed commit. Legacy deletion also ran before stale-receipt check.",
+        "classification": "merge integration defect, isolated regression proven; not proven origin of existing sample outbox conflict",
+        "regressionBefore": "3 new tests failed, 16 existing passed",
+        "regressionAfter": {
+          "acknowledgment": 19,
+          "recoveryCleanup": 3,
+          "shellOrderingAndRacesAndConflictKeys": 21,
+          "shellTypeCheck": true
+        },
+        "behavior": "Within acknowledgment transaction, remove only same-node exact confirmed-version snapshot/changes metadata observations, support exact legacy key, preserve other identities/versions, path conflicts, real writes and body evidence; stale receipts preserve conflicts.",
+        "liveBusinessAcknowledgmentAfterFix": null
+      }
     },
     {
       "id": "OBS-012",
@@ -462,9 +507,10 @@
   ],
   "goodPracticeCollectionNote": "已收录GOOD-001过程恢复有效案例；其业务语义与因果质量提升未独立验证，后续继续补证。",
   "lastObservation": {
-    "at": "2026-09-24T06:33:00.272Z",
-    "state": "stopped_for_user_requested_master_integration",
-    "caseId": "OBS-011"
+    "at": "2026-09-24T06:54:01.267Z",
+    "state": "stopped_pending_historical_sync_reconciliation",
+    "caseId": "OBS-011",
+    "agentResumeHold": true
   },
   "primaryObjective": {
     "confirmedAt": "2026-09-24T05:40:20.514Z",
