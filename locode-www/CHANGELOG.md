@@ -1,5 +1,28 @@
 # CHANGELOG
 
+## cloud-v0.1.60 - 2026-09-24
+
+- Version: 0.1.60
+- Previous tag: cloud-v0.1.59
+- Source commit: c048018c73f4ae5747c7edb5585e35120af905ed
+
+### Notes
+
+- 修复文件显示待同步但同步队列为空的问题，统一检查文件、正文、持久同步状态和任务，展示具体原因与待恢复数量。
+- 补全缺少本地正文时的远端恢复入口，支持选择文件批量恢复；保留可用正文、元数据及版本基线备份，继续执行版本和编辑保护。
+- 发布中心和文件树直接显示待恢复文件并定位处理入口；已确认同步的资源不再被无关的残留待恢复文件阻塞。
+- 发布状态由后台核对草稿和正式版本；缺少可靠后台结论时显示“发布状态待确认”，不再由本地待同步状态推断“未发布”。
+- 修正受保护草稿被误报为 Manifest 独有的问题。恢复草稿不自动发布页面或接口，不清空浏览器数据库或删除用户草稿。
+
+### Changes
+
+- c048018c7 fix(workspace): recover orphaned draft sync states safely
+- 9e989e6d7 fix(www): restart occupied applications port in preview launcher
+- 7ec4bdedb fix(preview): 固定开发端口并清理本工作区旧预览服务
+- 3a8334077 feat(engine): 支持嵌套页面骨架加载和弹窗居中配置
+- 2fde68af7 docs(workspace): 记录后台镜像48部署与线上验证结果
+- a57873ac1 docs(workspace): 补充云端发布与界面验证记录
+
 ## cloud-v0.1.59 - 2026-09-24
 
 - Version: 0.1.59
