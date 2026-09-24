@@ -235,17 +235,50 @@ describe('page publication', () => {
     expect(target?.status).toBeUndefined();
   });
 
-  it('recognizes genuinely local new files without guessing from existing remote identities', async () => {
+  it('does not infer an absent formal version from pending files without remote identity', async () => {
     const { vfs, node, sync } = fixture();
     node.remoteId = undefined;
     sync.remoteId = undefined;
     sync.remoteContentRevision = undefined;
     sync.status = 'pending';
     const [target] = await loadResourcePublicationTargets(vfs, 'project', []);
-    expect(target?.status?.status).toBe('unpublished');
+    expect(target?.status).toBeUndefined();
     sync.pendingChange = 'metadata';
     const [reordered] = await loadResourcePublicationTargets(vfs, 'project', []);
     expect(reordered?.status).toBeUndefined();
+  });
+
+  it('attaches recovery issues without changing backend-confirmed publication status', async () => {
+    const { vfs, row, sync } = fixture();
+    row.status = 'published';
+    row.hasPublishedVersion = true;
+    row.publishedDigest = row.draftDigest;
+    sync.status = 'pending';
+    const issue = {
+      fileId: 'local-1',
+      code: 'LOCAL_CONTENT_MISSING',
+      message: '本地没有可用正文，请从远端恢复',
+      localContentAvailable: false,
+      remoteIdentityKnown: true,
+    };
+    vfs.getSyncDetails = vi.fn<NonNullable<PublicationVfs['getSyncDetails']>>(async () => ({
+      summary: {
+        mode: 'v2',
+        revision: '7',
+        pending: 0,
+        syncing: 0,
+        failed: 0,
+        conflicts: 0,
+        online: true,
+        recoveryRequired: 1,
+      },
+      operations: [],
+      conflicts: [],
+      fileIssues: [issue],
+    }));
+    const [target] = await loadResourcePublicationTargets(vfs, 'project', [row]);
+    expect(target).toMatchObject({ status: { status: 'published' }, syncIssue: issue });
+    expect(vfs.readFile).not.toHaveBeenCalled();
   });
 
   it('includes saved React module failures even when the entry only has directory changes', async () => {
@@ -379,6 +412,106 @@ describe('page publication', () => {
     });
     expect(publish).not.toHaveBeenCalled();
   });
+
+  it('reports the selected orphan file rather than an unrelated first blocker', async () => {
+    const { host, target, sync, vfs, publish } = fixture();
+    sync.status = 'pending';
+    vfs.getSyncDetails = vi.fn<NonNullable<PublicationVfs['getSyncDetails']>>(async () => ({
+      summary: {
+        mode: 'v2',
+        revision: '7',
+        pending: 0,
+        syncing: 0,
+        failed: 0,
+        conflicts: 0,
+        online: true,
+        recoveryRequired: 2,
+        blocked: { code: 'LOCAL_CONTENT_MISSING', message: '其他文件没有正文', fileIds: ['other'] },
+      },
+      operations: [],
+      conflicts: [],
+      fileIssues: [
+        {
+          fileId: 'local-1',
+          code: 'LOCAL_CONTENT_MISSING',
+          message: '业务助手本地没有可用正文，请从远端恢复',
+          localContentAvailable: false,
+          remoteIdentityKnown: true,
+        },
+      ],
+    }));
+    const [result] = await publishResourceBatch(host, [target], vi.fn());
+    expect(result).toMatchObject({
+      phase: 'failed',
+      recoveryFileId: 'local-1',
+      message: '业务助手本地没有可用正文，请从远端恢复',
+    });
+    expect(publish).not.toHaveBeenCalled();
+  });
+
+  it('allows a confirmed resource to publish when only unrelated orphan drafts remain', async () => {
+    const { host, target, vfs, publish } = fixture();
+    vi.mocked(vfs.flushPendingChanges!).mockRejectedValue(
+      Object.assign(new Error('还有待恢复文件'), {
+        code: 'WORKSPACE_SYNC_INCOMPLETE',
+        summary: {
+          mode: 'v2',
+          revision: '7',
+          pending: 0,
+          syncing: 0,
+          failed: 0,
+          conflicts: 0,
+          online: true,
+          recoveryRequired: 10,
+          blocked: {
+            code: 'LOCAL_CONTENT_MISSING',
+            message: '其他文件没有正文',
+            fileIds: ['other'],
+          },
+        },
+      }),
+    );
+    const [result] = await publishResourceBatch(host, [target], vi.fn());
+    expect(result?.phase).toBe('success');
+    expect(publish).toHaveBeenCalledWith('remote-1', 'draft-1', undefined, 'page');
+  });
+
+  it.each(['bootstrap', 'transport', 'related-module', 'queue', 'remote-version'])(
+    'does not bypass %s failures even when orphan drafts also exist',
+    async (failure) => {
+      const { host, target, vfs, sync, publish } = fixture();
+      if (failure === 'remote-version') sync.remoteContentRevision = undefined;
+      if (failure === 'related-module') {
+        vi.mocked(vfs.getResourcePublicationFileIds!).mockResolvedValue(['local-1', 'module']);
+        vi.mocked(vfs.getFileSyncState!).mockImplementation(async (_project, id) =>
+          id === 'module' ? { ...sync, fileId: id, status: 'pending' } : sync,
+        );
+      }
+      vi.mocked(vfs.flushPendingChanges!).mockRejectedValue(
+        Object.assign(new Error('同步尚未完成'), {
+          code: failure === 'transport' ? 'NETWORK_ERROR' : 'WORKSPACE_SYNC_INCOMPLETE',
+          summary: {
+            mode: 'v2',
+            revision: '7',
+            pending: failure === 'queue' ? 1 : 0,
+            syncing: 0,
+            failed: 0,
+            conflicts: 0,
+            online: true,
+            recoveryRequired: 10,
+            blocked: {
+              code:
+                failure === 'bootstrap' ? 'WORKSPACE_BOOTSTRAP_FAILED' : 'LOCAL_CONTENT_MISSING',
+              message: '同步尚未完成',
+            },
+          },
+        }),
+      );
+      const [result] = await publishResourceBatch(host, [target], vi.fn());
+      expect(result?.phase).toBe('failed');
+      expect(publish).not.toHaveBeenCalled();
+    },
+  );
 
   it('uses the flush blocker when details are unavailable and preserves the failure if a node is gone', async () => {
     const { host, target, sync, vfs, publish } = fixture();

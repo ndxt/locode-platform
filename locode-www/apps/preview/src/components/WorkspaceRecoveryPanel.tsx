@@ -3,7 +3,7 @@ import {
   type ComparisonVfs,
 } from '../workspace-conflict-comparison';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Button, Collapse, Modal, Select, Space, Typography } from 'antd';
+import { Alert, Button, Checkbox, Collapse, Modal, Select, Space, Typography } from 'antd';
 import type {
   FileContent,
   WorkspaceSyncDetails,
@@ -29,6 +29,23 @@ function download(name: string, value: unknown) {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
+interface BatchResult {
+  resolvedFileIds: string[];
+  skipped: Array<{ fileId: string; reason: string }>;
+  failed: Array<{ fileId: string; reason: string }>;
+  cancelled?: boolean;
+}
+
+const recoveryFileIds = (details?: WorkspaceSyncDetails, fileId?: string) => [
+  ...new Set([
+    ...(details?.summary.blocked?.fileIds ?? []),
+    ...(details?.fileIssues?.map((issue) => issue.fileId) ?? []),
+    ...(details?.conflicts.map((item) => item.fileId) ?? []),
+    ...(details?.operations.flatMap((item) => item.aggregateIds) ?? []),
+    ...(fileId ? [fileId] : []),
+  ]),
+];
+
 /** One entry for failed publication, queued writes, conflicts and durable recovery copies. */
 export function WorkspaceRecoveryPanel(props: {
   open: boolean;
@@ -43,6 +60,10 @@ export function WorkspaceRecoveryPanel(props: {
     content?: FileContent | ((content: FileContent) => FileContent),
     expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'],
   ): Promise<boolean>;
+  onResolveBatch?(
+    fileIds: string[],
+    resolution: 'keep-local' | 'accept-remote',
+  ): Promise<BatchResult>;
   onRetry(): Promise<void>;
   onClose(): void;
   onChanged(): void;
@@ -51,6 +72,8 @@ export function WorkspaceRecoveryPanel(props: {
   const [details, setDetails] = useState<WorkspaceSyncDetails>();
   const [files, setFiles] = useState<Array<{ value: string; label: string }>>([]);
   const [selected, setSelected] = useState<string>();
+  const [checkedIds, setCheckedIds] = useState<string[]>([]);
+  const [batchResult, setBatchResult] = useState<BatchResult>();
   const [copies, setCopies] = useState<WorkspaceSyncRecoveryBackup[]>([]);
   const [comparison, setComparison] = useState<{
     local?: FileContent | undefined;
@@ -69,6 +92,8 @@ export function WorkspaceRecoveryPanel(props: {
   useEffect(() => {
     const current = ++epoch.current;
     setSelected(undefined);
+    setCheckedIds([]);
+    setBatchResult(undefined);
     setComparison(undefined);
     setError(undefined);
     setNotice(undefined);
@@ -82,14 +107,7 @@ export function WorkspaceRecoveryPanel(props: {
     void (async () => {
       const next = await vfs.getSyncDetails?.(projectId);
       const backups = (await vfs.listSyncRecoveryBackups?.(projectId)) ?? [];
-      const ids = [
-        ...new Set([
-          ...(next?.summary.blocked?.fileIds ?? []),
-          ...(next?.conflicts.map((item) => item.fileId) ?? []),
-          ...(next?.operations.flatMap((item) => item.aggregateIds) ?? []),
-          ...(props.fileId ? [props.fileId] : []),
-        ]),
-      ];
+      const ids = recoveryFileIds(next, props.fileId);
       const names = await Promise.all(
         ids.map(async (value) => ({
           value,
@@ -100,7 +118,7 @@ export function WorkspaceRecoveryPanel(props: {
       setDetails(next);
       setFiles(names);
       setCopies(backups);
-      setSelected(ids[0]);
+      setSelected(props.fileId && ids.includes(props.fileId) ? props.fileId : ids[0]);
     })().catch((cause) => {
       if (current === epoch.current)
         setError(String(cause instanceof Error ? cause.message : cause));
@@ -120,6 +138,8 @@ export function WorkspaceRecoveryPanel(props: {
         projectId,
         fileId: selected,
         getWorkingContent: props.getWorkingContent,
+        getLocalContentAvailability: (id) =>
+          details?.fileIssues?.find((issue) => issue.fileId === id)?.localContentAvailable,
         assertScope: () => {
           if (!active) throw new Error('比较已取消');
         },
@@ -131,8 +151,15 @@ export function WorkspaceRecoveryPanel(props: {
     return () => {
       active = false;
     };
-  }, [open, selected, projectId, vfs, revision]);
-  const reason = details?.summary.blocked?.message ?? details?.summary.lastError;
+  }, [open, selected, projectId, vfs, revision, details]);
+  const selectedIssue = details?.fileIssues?.find((issue) => issue.fileId === selected);
+  const checkedMayHaveLocal = checkedIds.some(
+    (id) =>
+      props.getWorkingContent(id) !== undefined ||
+      details?.fileIssues?.find((issue) => issue.fileId === id)?.localContentAvailable !== false,
+  );
+  const reason =
+    selectedIssue?.message ?? details?.summary.blocked?.message ?? details?.summary.lastError;
   useEffect(() => {
     let active = true;
     if (!open || !applicationId || !/模块|module/i.test(reason ?? '')) return;
@@ -169,30 +196,64 @@ export function WorkspaceRecoveryPanel(props: {
       }
       const next = await vfs.getSyncDetails?.(projectId);
       const backups = (await vfs.listSyncRecoveryBackups?.(projectId)) ?? [];
+      const ids = recoveryFileIds(next, props.fileId);
+      const names = await Promise.all(
+        ids.map(async (value) => ({
+          value,
+          label: (await vfs.getNode(projectId, value))?.name ?? value,
+        })),
+      );
       if (current === epoch.current) {
         setDetails(next);
         setCopies(backups);
+        setFiles(names);
+        setCheckedIds((previous) => previous.filter((id) => ids.includes(id)));
+        setSelected((previous) => (previous && ids.includes(previous) ? previous : ids[0]));
       }
     } catch (cause) {
       if (current === epoch.current) {
         setError(String(cause instanceof Error ? cause.message : cause));
-        if (cause && typeof cause === 'object' && 'applied' in cause && cause.applied === true) {
-          setComparison(undefined);
-          props.onChanged();
-          const [next, backups] = await Promise.allSettled([
-            vfs.getSyncDetails?.(projectId),
-            vfs.listSyncRecoveryBackups?.(projectId),
-          ]);
-          if (current === epoch.current) {
-            if (next.status === 'fulfilled') setDetails(next.value);
-            if (backups.status === 'fulfilled') setCopies(backups.value ?? []);
-          }
+        // A failed flush may have confirmed some files. Read its remaining issues even when
+        // no recovery transaction was applied, retaining the actual operation error.
+        props.onChanged();
+        const [next, backups] = await Promise.allSettled([
+          vfs.getSyncDetails?.(projectId),
+          vfs.listSyncRecoveryBackups?.(projectId),
+        ]);
+        if (current !== epoch.current) return;
+        if (backups.status === 'fulfilled') setCopies(backups.value ?? []);
+        if (next.status === 'fulfilled') {
+          const ids = recoveryFileIds(next.value, props.fileId);
+          const names = await Promise.all(
+            ids.map(async (value) => ({
+              value,
+              label: await vfs.getNode(projectId, value).then(
+                (node) => node?.name ?? value,
+                () => value,
+              ),
+            })),
+          );
+          if (current !== epoch.current) return;
+          setDetails(next.value);
+          setFiles(names);
+          setCheckedIds((previous) => previous.filter((id) => ids.includes(id)));
+          setSelected((previous) => (previous && ids.includes(previous) ? previous : ids[0]));
         }
       }
     } finally {
       if (current === epoch.current) setBusy(false);
     }
   };
+  const runBatch = (resolution: 'keep-local' | 'accept-remote') =>
+    run(
+      async () => {
+        const result = await props.onResolveBatch!(checkedIds, resolution);
+        setBatchResult(result);
+        return result.cancelled ? false : true;
+      },
+      '批量处理结束，请查看逐项结果；恢复草稿不会自动发布',
+      true,
+    );
   const applyModule = async () => {
     if (!selected || !moduleId) return;
     const node = await vfs.getNode(projectId, selected);
@@ -232,7 +293,7 @@ export function WorkspaceRecoveryPanel(props: {
       footer={<Button onClick={props.onClose}>关闭</Button>}
     >
       <Typography.Paragraph>
-        处理草稿同步后，请回发布中心重试原来的选择。恢复操作会保存两版副本。
+        处理草稿同步后，请回发布中心重试原来的选择。恢复前会备份已有内容和元数据；没有本地正文时不会生成本地正文副本。
       </Typography.Paragraph>
       {reason && <Alert type="warning" showIcon title="同步被阻塞" description={reason} />}
       {error && <Alert type="error" showIcon title={error} />}
@@ -256,7 +317,8 @@ export function WorkspaceRecoveryPanel(props: {
       {details && (
         <Typography.Paragraph>
           待同步 {details.summary.pending} · 同步中 {details.summary.syncing} · 失败{' '}
-          {details.summary.failed} · 冲突 {details.summary.conflicts}
+          {details.summary.failed} · 冲突 {details.summary.conflicts} · 待恢复{' '}
+          {details.summary.recoveryRequired ?? 0}
         </Typography.Paragraph>
       )}
       <Select
@@ -268,8 +330,71 @@ export function WorkspaceRecoveryPanel(props: {
         onChange={setSelected}
         style={{ width: '100%', marginBottom: 12 }}
       />
+      {props.onResolveBatch && files.length > 0 && (
+        <div style={{ marginBottom: 12 }}>
+          <Checkbox
+            disabled={busy}
+            checked={checkedIds.length === files.length}
+            indeterminate={checkedIds.length > 0 && checkedIds.length < files.length}
+            onChange={(event) =>
+              setCheckedIds(event.target.checked ? files.map((file) => file.value) : [])
+            }
+          >
+            全选待处理文件
+          </Checkbox>
+          <div style={{ maxHeight: 160, overflowY: 'auto', padding: '8px 0' }}>
+            <Checkbox.Group
+              aria-label="批量处理文件"
+              options={files}
+              value={checkedIds}
+              disabled={busy}
+              onChange={(values) => setCheckedIds(values as string[])}
+            />
+          </div>
+          <Space wrap>
+            <Button
+              disabled={busy || !checkedMayHaveLocal}
+              onClick={() => void runBatch('keep-local')}
+            >
+              保留所选本地并同步
+            </Button>
+            <Button
+              disabled={busy || !checkedIds.length}
+              onClick={() => void runBatch('accept-remote')}
+            >
+              从远端恢复所选
+            </Button>
+          </Space>
+        </div>
+      )}
+      {batchResult && !batchResult.cancelled && (
+        <Alert
+          type={batchResult.failed.length || batchResult.skipped.length ? 'warning' : 'success'}
+          title={`已恢复 ${batchResult.resolvedFileIds.length} · 跳过 ${batchResult.skipped.length} · 失败 ${batchResult.failed.length}`}
+          description={[...batchResult.skipped, ...batchResult.failed].map((item) => (
+            <div key={item.fileId}>
+              {files.find((file) => file.value === item.fileId)?.label ?? item.fileId}：
+              {item.reason}
+            </div>
+          ))}
+        />
+      )}
       {comparison && (
         <>
+          {comparison.local === undefined && (
+            <Alert
+              type="warning"
+              showIcon
+              title="没有可用本地正文，无法保留本地或导出本地正文。远端草稿存在时可从远端恢复；恢复前仍会备份已有元数据与可用基线。"
+            />
+          )}
+          {comparison.remote === undefined && (
+            <Alert
+              type="warning"
+              showIcon
+              title="远端草稿不存在，无法接受远端。请核对资源身份或远端删除情况；现有本地内容仍会保留。"
+            />
+          )}
           {comparison.unknownCount > 0 && (
             <Alert
               type="info"
@@ -294,7 +419,13 @@ export function WorkspaceRecoveryPanel(props: {
       )}
       <Space wrap style={{ margin: '12px 0' }}>
         <Button
-          disabled={busy || !selected || !comparison}
+          disabled={
+            busy ||
+            !selected ||
+            !comparison ||
+            comparison.local === undefined ||
+            comparison.unknownCount > 0
+          }
           onClick={() =>
             void run(
               () =>
@@ -307,27 +438,31 @@ export function WorkspaceRecoveryPanel(props: {
           保留本地并同步
         </Button>
         <Button
-          disabled={busy || !selected || !comparison}
+          disabled={
+            busy ||
+            !selected ||
+            !comparison ||
+            comparison.remote === undefined ||
+            comparison.unknownCount > 0
+          }
           onClick={() =>
             void run(
               () =>
                 props.onResolve(selected!, 'accept-remote', undefined, comparison?.remoteRevisions),
-              '已接受远端，本地内容可在恢复副本中找回',
+              comparison?.local === undefined
+                ? '已从远端恢复，已有元数据和可用基线已保存在恢复副本中'
+                : '已接受远端，本地内容可在恢复副本中找回',
               true,
             )
           }
         >
-          接受远端
+          {comparison && comparison.local === undefined ? '从远端恢复' : '接受远端'}
         </Button>
         <Button
-          disabled={!selected}
+          disabled={busy || !selected || !comparison || comparison.local === undefined}
           onClick={() =>
             void run(
-              async () =>
-                download(
-                  `${selected}-local.json`,
-                  props.getWorkingContent(selected!) ?? (await vfs.readFile(projectId, selected!)),
-                ),
+              async () => download(`${selected}-local.json`, comparison!.local),
               '本地副本已导出',
             )
           }
@@ -347,7 +482,14 @@ export function WorkspaceRecoveryPanel(props: {
             options={modules.map((item) => ({ value: item.moduleId, label: item.moduleName }))}
           />
           <Button
-            disabled={busy || !moduleId || !selected}
+            disabled={
+              busy ||
+              !moduleId ||
+              !selected ||
+              !comparison ||
+              comparison.local === undefined ||
+              comparison.unknownCount > 0
+            }
             onClick={() => void run(applyModule, '模块归属已更新，草稿已同步', true)}
           >
             采用模块并重试

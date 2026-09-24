@@ -152,4 +152,6 @@ Locode 页面发布在 `apps/locode-shell` 接入后端，在 `apps/preview` 编
 
 `useWorkspaceHost.handleResolveFileConflict` 是文件面板、编辑器冲突栏、MCP 活动与发布中心的统一恢复桥。它读取 `inspectSyncRecovery` 的完整影响范围，冻结所有涉及文件的未保存会话，在原子恢复前再次检查工作区和会话版本；取消、版本变化或备份失败不会强行覆盖。通过 `expectedRemoteRevisions` 保留用户比较时的远端版本，避免比较后又接受了其他版本。
 
-VFS 的 `resolveFileConflict` 负责事务内保存两版及可用基线、替换待同步任务与清理已解决冲突。宿主只在恢复应用后按会话版本重载或关闭标签；保留本地必须等待后台确认。`handleOpenSyncRecovery(fileId)` 打开 preview 提供的恢复面板，支持具体阻塞文件、模块选择、重试、重新登录、查看/下载副本及恢复为独立工作副本。恢复不会自动发布，发布面板保持原选择供用户重试。
+VFS 的 `resolveFileConflict` 负责事务内保存已有本地/远端正文及可用基线、替换待同步任务与清理已解决冲突；缺少本地正文时仍保存已有元数据，不伪造正文副本。宿主只在恢复应用后按会话版本重载或关闭标签；保留本地必须等待后台确认。`handleOpenSyncRecovery(fileId)` 打开 preview 提供的恢复面板，候选包含队列、冲突和 `WorkspaceSyncDetails.fileIssues` 中没有队列的残留状态；缺正文时禁用保留/导出本地，提供从远端恢复。恢复不会自动发布，发布面板保持原选择供用户重试。
+
+`handleResolveFileConflicts(fileIds, resolution)` 批量恢复前只确认一次完整原子影响范围，并冻结当时的本地、远端和会话版本。逐组处理时跳过正在编辑、生成、保存、版本变化或提交结果未知的文件，返回明确的成功、跳过和失败结果；关联文件不能拆分恢复，已处理范围不会重复提交。

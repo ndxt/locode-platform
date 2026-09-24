@@ -234,6 +234,52 @@ describe('workspace directory reconciliation', () => {
     vi.unstubAllGlobals();
   });
 
+  it('finishes cold bootstrap before scoped recovery takes the outbox lock', async () => {
+    const f = fixture();
+    // Initialize storage only: the adapter bootstrap has never been started.
+    await f.baseVfs.initialize(f.projectId);
+    const item = candidate(1, 'db');
+    f.setCandidates([item]);
+    const originalRecover = WorkspaceSyncOutbox.prototype.recover;
+    let depth = 0;
+    let attemptedNestedLock = false;
+    vi.spyOn(WorkspaceSyncOutbox.prototype, 'recover').mockImplementation(async function <T>(
+      this: WorkspaceSyncOutbox,
+      task: () => Promise<T>,
+      resumeSchedule = true,
+    ): Promise<T> {
+      if (depth > 0) {
+        attemptedNestedLock = true;
+        // Fail deterministically rather than leaving the old non-reentrant lock deadlocked.
+        throw new Error('bootstrap attempted to reacquire its held outbox lock');
+      }
+      depth++;
+      try {
+        return (await originalRecover.call(this, task, resumeSchedule)) as T;
+      } finally {
+        depth--;
+      }
+    });
+
+    const result = await f.adapter.recoverRemoteFiles(f.projectId, {
+      ...command([item]),
+      scope: 'consistency',
+    });
+
+    expect(attemptedNestedLock).toBe(false);
+    expect(result.refreshError).toBeUndefined();
+    expect(result.items[0]?.status).toBe('recovered');
+    const firstSnapshot = f.request.mock.calls.findIndex(([path]) => path.endsWith('/snapshot'));
+    const firstRecoveryInspection = f.request.mock.calls.findIndex(([path]) =>
+      path.endsWith('/reconciliation'),
+    );
+    expect(firstSnapshot).toBeGreaterThanOrEqual(0);
+    expect(firstSnapshot).toBeLessThan(firstRecoveryInspection);
+    expect(await f.adapter.listTree(f.projectId)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ remoteId: item.remoteId })]),
+    );
+  });
+
   it('consistency skips protected files and never flushes queued bodies', async () => {
     const f = fixture();
     await f.start();
@@ -770,7 +816,9 @@ describe('workspace directory reconciliation', () => {
       name: '计划 (本地副本-old-local)',
     });
     expect(await f.baseVfs.listOutboxRecords(f.projectId)).toEqual([outbox]);
-    await f.adapter.flushPendingChanges(f.projectId);
+    await expect(f.adapter.flushPendingChanges(f.projectId)).rejects.toMatchObject({
+      code: 'WORKSPACE_SYNC_INCOMPLETE',
+    });
     expect(await f.baseVfs.listOutboxRecords(f.projectId)).toEqual([outbox]);
     const conflict = (await f.adapter.listConflicts(f.projectId)).find((item) =>
       item.id.startsWith('metadata-alias:'),
@@ -931,7 +979,9 @@ describe('workspace directory reconciliation', () => {
     };
     await f.baseVfs.putOutboxRecord(f.projectId, pending);
     f.request.mockClear();
-    await f.adapter.flushPendingChanges(f.projectId);
+    await expect(f.adapter.flushPendingChanges(f.projectId)).rejects.toMatchObject({
+      code: 'WORKSPACE_SYNC_INCOMPLETE',
+    });
     expect(await f.baseVfs.listOutboxRecords(f.projectId)).toEqual([pending]);
     expect((await f.adapter.getSyncDetails(f.projectId)).conflicts).toHaveLength(1);
     expect((await f.adapter.getSyncSummary(f.projectId)).conflicts).toBe(1);

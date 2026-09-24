@@ -846,6 +846,14 @@ function SharedFileTreeSyncDropdown({
   const failedOperations =
     workspaceSyncDetails?.operations.filter((operation) => operation.state === 'failed') ?? [];
   const syncSummary = workspaceSyncDetails?.summary;
+  const fileIssues = workspaceSyncDetails?.fileIssues ?? [];
+  const fileNames = new Map<string, string>();
+  const remainingNodes = [...tree];
+  while (remainingNodes.length) {
+    const node = remainingNodes.pop()!;
+    fileNames.set(node.id, node.name);
+    if (node.children) remainingNodes.push(...node.children);
+  }
 
   return (
     <div
@@ -910,6 +918,11 @@ function SharedFileTreeSyncDropdown({
               <span style={{ color: syncSummary.conflicts ? 'var(--color-danger)' : undefined }}>
                 {t('sync.conflicts', '冲突')} {syncSummary.conflicts}
               </span>
+              <span
+                style={{ color: syncSummary.recoveryRequired ? 'var(--color-danger)' : undefined }}
+              >
+                {t('sync.recoveryRequired', '待恢复')} {syncSummary.recoveryRequired ?? 0}
+              </span>
               <span>
                 {syncSummary.online ? t('sync.online', '在线') : t('sync.offline', '离线')}
               </span>
@@ -923,11 +936,11 @@ function SharedFileTreeSyncDropdown({
             <button
               type="button"
               onClick={() => {
-                onOpenSyncRecovery(syncSummary?.blocked?.fileIds?.[0]);
+                onOpenSyncRecovery();
                 onClose();
               }}
             >
-              处理同步问题 / 查看恢复副本
+              {t('sync.openRecovery', '处理同步问题 / 查看恢复副本')}
             </button>
           ) : null}
           {syncSummary?.blocked ? (
@@ -938,6 +951,43 @@ function SharedFileTreeSyncDropdown({
           {!workspaceSyncError && !syncSummary?.blocked && syncSummary?.lastError ? (
             <div style={{ fontSize: 11, color: 'var(--color-danger)' }}>
               {syncSummary.lastError}
+            </div>
+          ) : null}
+          {fileIssues.length > 0 ? (
+            <div
+              aria-label={t('sync.fileIssues', '需要恢复的文件')}
+              style={{ maxHeight: 176, overflowY: 'auto', display: 'grid', gap: 6 }}
+            >
+              {fileIssues.map((issue) => (
+                <div key={issue.fileId} style={{ fontSize: 12 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                    }}
+                  >
+                    <span>{fileNames.get(issue.fileId) || issue.fileId}</span>
+                    {onOpenSyncRecovery ? (
+                      <button
+                        type="button"
+                        disabled={Boolean(syncActionId) || conflictsBusy || syncing}
+                        onClick={() => {
+                          onOpenSyncRecovery(issue.fileId);
+                          onClose();
+                        }}
+                        aria-label={t('sync.recoverFile', '处理 {{name}} 的同步问题', {
+                          name: fileNames.get(issue.fileId) || issue.fileId,
+                        })}
+                      >
+                        {t('sync.handleIssue', '处理')}
+                      </button>
+                    ) : null}
+                  </div>
+                  <div style={{ color: 'var(--color-danger)' }}>{issue.message}</div>
+                </div>
+              ))}
             </div>
           ) : null}
           {failedOperations.map((operation) => (
@@ -3850,7 +3900,8 @@ export function FileExplorer({
     ? workspaceSyncDetails.summary.pending +
       workspaceSyncDetails.summary.syncing +
       workspaceSyncDetails.summary.failed +
-      workspaceSyncDetails.summary.conflicts
+      workspaceSyncDetails.summary.conflicts +
+      (workspaceSyncDetails.summary.recoveryRequired ?? 0)
     : 0;
 
   const handleSharedFileTreeSync = useCallback(

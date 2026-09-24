@@ -50,7 +50,12 @@ import {
   type SetStateAction,
 } from 'react';
 import { useTabManager } from './useTabManager';
-import { recoverWorkspaceFile, type RecoveryEditor } from './workspace-recovery';
+import {
+  recoverWorkspaceFile,
+  recoverWorkspaceFiles,
+  type RecoveryEditor,
+  type WorkspaceRecoveryBatchResult,
+} from './workspace-recovery';
 
 const FS_TREE_REFRESH_DEBOUNCE_MS = 150;
 const AGENT_RUNTIME_ROOT_PATH = '/.agent-runtime';
@@ -552,6 +557,10 @@ export interface WorkspaceHostState {
     localContent?: FileContent | ((content: FileContent) => FileContent),
     expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'],
   ) => Promise<boolean>;
+  handleResolveFileConflicts: (
+    fileIds: string[],
+    resolution: 'keep-local' | 'accept-remote',
+  ) => Promise<WorkspaceRecoveryBatchResult>;
   handleDiscardSyncOperation: (operationId: string) => Promise<void>;
   handleResolveWorkspaceConflict: (
     conflictId: string,
@@ -2157,6 +2166,64 @@ export function useWorkspaceHost({
     [activeProjectId, vfs, fileEditor, dialogs, refreshFsTree, handleRefreshWorkspaceSync],
   );
 
+  const handleResolveFileConflicts = useCallback(
+    async (fileIds: string[], resolution: 'keep-local' | 'accept-remote') => {
+      const scope = recoveryScopeRef.current;
+      const assertScope = () => {
+        if (
+          recoveryScopeRef.current !== scope ||
+          scope.projectId !== activeProjectId ||
+          scope.vfs !== vfs
+        )
+          throw new Error('工作区已切换，请重新打开恢复面板');
+      };
+      try {
+        return await recoverWorkspaceFiles({
+          vfs,
+          projectId: activeProjectId,
+          fileIds,
+          resolution,
+          editor: fileEditor,
+          assertScope,
+          confirm: async (message) =>
+            (await dialogs?.confirmClose?.(message)) ?? window.confirm(message),
+          assertSafe: (ids) => {
+            const protectedFile = tabManager
+              .getTabs()
+              .find(
+                (tab) =>
+                  (ids.includes(tab.fileId) ||
+                    (tab.kind === 'file' &&
+                      !!tab.openedFromFileId &&
+                      ids.includes(tab.openedFromFileId))) &&
+                  (tab.isDirty ||
+                    tab.isGenerating ||
+                    (tab.kind === 'file' && tab.loadState === 'loading')),
+              );
+            if (protectedFile || ids.some((id) => savingFileIdsRef.current.has(id)))
+              throw Object.assign(new Error('文件正在编辑、生成或保存，请稍后单独处理'), {
+                code: 'WORKSPACE_BATCH_SKIPPED',
+              });
+          },
+        });
+      } finally {
+        if (recoveryScopeRef.current === scope) {
+          refreshFsTree();
+          await handleRefreshWorkspaceSync();
+        }
+      }
+    },
+    [
+      activeProjectId,
+      vfs,
+      fileEditor,
+      tabManager,
+      dialogs,
+      refreshFsTree,
+      handleRefreshWorkspaceSync,
+    ],
+  );
+
   const handleRetrySyncOperation = useCallback(
     async (operationId: string): Promise<void> => {
       if (!vfs.retrySyncOperation) throw new Error('VFS sync retry is not supported');
@@ -2663,6 +2730,7 @@ export function useWorkspaceHost({
     handleOpenSyncRecovery,
     handleCloseSyncRecovery,
     handleResolveFileConflict,
+    handleResolveFileConflicts,
     handleDiscardSyncOperation,
     handleResolveWorkspaceConflict,
     handleImportJSONFile,

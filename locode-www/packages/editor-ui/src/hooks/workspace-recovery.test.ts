@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DocumentSession, WorkspaceSyncRecoveryOptions } from '@shenbi/editor-core';
-import { recoverWorkspaceFile } from './workspace-recovery';
+import { recoverWorkspaceFile, recoverWorkspaceFiles } from './workspace-recovery';
 
 function fixture() {
   const session = { revision: 8, workingContent: { text: 'unsaved' }, dirty: true };
@@ -218,5 +218,201 @@ describe('recoverWorkspaceFile', () => {
     await expect(recoverWorkspaceFile(f.options)).rejects.toThrow('scope switched');
     expect(f.options.confirm).toHaveBeenCalledWith(expect.stringContaining('草稿、草稿'));
     expect(f.vfs.resolveFileConflict).not.toHaveBeenCalled();
+  });
+});
+
+describe('recoverWorkspaceFiles', () => {
+  it.each(['file', 'related'])(
+    'does not treat absent remote %s as an instruction to delete the local atomic scope',
+    async (missingId) => {
+      const f = fixture();
+      f.session.dirty = false;
+      f.vfs.inspectSyncRecovery.mockImplementation(async (_project?: string, id = 'file') => ({
+        fileId: id,
+        affectedFileIds: ['file', 'related'],
+        expectedLocalRevisions: { file: 3, related: 1 },
+        conflicts: [],
+        unknownOperationIds: [],
+        remoteRevisions: {
+          file: { exists: missingId !== 'file' },
+          related: { exists: missingId !== 'related' },
+        },
+      }));
+      const result = await recoverWorkspaceFiles({
+        ...f.options,
+        resolution: 'accept-remote',
+        fileIds: ['file'],
+        assertSafe: vi.fn(),
+      });
+      expect(result.skipped).toEqual([
+        { fileId: 'file', reason: expect.stringContaining('远端草稿不存在') },
+      ]);
+      expect(result.resolvedFileIds).toEqual([]);
+      expect(f.vfs.resolveFileConflict).not.toHaveBeenCalled();
+      expect(f.editor.commands.execute).not.toHaveBeenCalled();
+    },
+  );
+
+  it('allows an absent React sidecar only when its inspected remote bundle owner exists', async () => {
+    const f = fixture();
+    f.session.dirty = false;
+    f.vfs.inspectSyncRecovery.mockImplementation(async (_project?: string, id = 'file') => ({
+      fileId: id,
+      ownerFileId: 'file',
+      affectedFileIds: ['file', 'sidecar'],
+      expectedLocalRevisions: { file: 3, sidecar: 1 },
+      conflicts: [],
+      unknownOperationIds: [],
+      remoteRevisions: { file: { exists: true }, sidecar: { exists: false } },
+    }));
+    const result = await recoverWorkspaceFiles({
+      ...f.options,
+      resolution: 'accept-remote',
+      fileIds: ['sidecar'],
+      assertSafe: vi.fn(),
+    });
+    expect(result.resolvedFileIds).toEqual(['file', 'sidecar']);
+    expect(f.vfs.resolveFileConflict).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows an absent alias only when its verified canonical remote identity exists', async () => {
+    const f = fixture();
+    f.session.dirty = false;
+    f.vfs.inspectSyncRecovery.mockResolvedValue({
+      fileId: 'file',
+      affectedFileIds: ['file', 'canonical'],
+      expectedLocalRevisions: { file: 3, canonical: 1 },
+      conflicts: [{ fileId: 'file', remoteFileId: 'canonical' }],
+      unknownOperationIds: [],
+      remoteRevisions: { file: { exists: false }, canonical: { exists: true } },
+    } as never);
+    const result = await recoverWorkspaceFiles({
+      ...f.options,
+      resolution: 'accept-remote',
+      fileIds: ['file'],
+      assertSafe: vi.fn(),
+    });
+    expect(result.resolvedFileIds).toEqual(['file', 'canonical']);
+    expect(f.vfs.resolveFileConflict).toHaveBeenCalledTimes(1);
+  });
+  it('confirms the full atomic scope once and recovers overlapping selections only once', async () => {
+    const f = fixture();
+    f.session.dirty = false;
+    f.vfs.inspectSyncRecovery.mockImplementation(async (_project?: string, fileId?: string) => ({
+      fileId: fileId ?? 'file',
+      affectedFileIds: ['file', 'second'],
+      expectedLocalRevisions: { file: 3, second: 4 },
+      remoteRevisions: { file: { exists: true, contentRevision: 'remote-seen' } },
+      conflicts: [],
+      unknownOperationIds: [],
+    }));
+    const result = await recoverWorkspaceFiles({
+      ...f.options,
+      fileIds: ['file', 'second'],
+      assertSafe: vi.fn(),
+    });
+    expect(result.resolvedFileIds).toEqual(['file', 'second']);
+    expect(f.options.confirm).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('2 个文件'));
+    expect(f.vfs.resolveFileConflict).toHaveBeenCalledTimes(1);
+    expect(f.vfs.resolveFileConflict.mock.calls[0]?.[3]?.expectedRemoteRevisions).toEqual({
+      file: { exists: true, contentRevision: 'remote-seen' },
+    });
+  });
+
+  it('skips changed local versions after confirmation without overwriting or re-reading a newer decision', async () => {
+    const f = fixture();
+    f.session.dirty = false;
+    f.options.confirm.mockImplementation(async () => {
+      f.vfs.inspectSyncRecovery.mockResolvedValue({
+        fileId: 'file',
+        affectedFileIds: ['file'],
+        expectedLocalRevisions: { file: 4 },
+        conflicts: [],
+        unknownOperationIds: [],
+      });
+      return true;
+    });
+    const result = await recoverWorkspaceFiles({
+      ...f.options,
+      fileIds: ['file'],
+      assertSafe: vi.fn(),
+    });
+    expect(result.skipped).toEqual([
+      { fileId: 'file', reason: expect.stringContaining('版本已变化') },
+    ]);
+    expect(f.vfs.resolveFileConflict).not.toHaveBeenCalled();
+  });
+
+  it('protects edits made while the impact confirmation is open', async () => {
+    const f = fixture();
+    f.session.dirty = false;
+    f.options.confirm.mockImplementation(async () => {
+      f.session.revision++;
+      return true;
+    });
+    const result = await recoverWorkspaceFiles({
+      ...f.options,
+      fileIds: ['file'],
+      assertSafe: vi.fn(),
+    });
+    expect(result.skipped[0]?.reason).toContain('编辑器内容已变化');
+    expect(f.vfs.resolveFileConflict).not.toHaveBeenCalled();
+  });
+
+  it('does not replay operations with an unknown submission result', async () => {
+    const f = fixture();
+    f.session.dirty = false;
+    f.vfs.inspectSyncRecovery.mockResolvedValue({
+      fileId: 'file',
+      affectedFileIds: ['file'],
+      expectedLocalRevisions: { file: 3 },
+      conflicts: [],
+      unknownOperationIds: ['sent-operation'],
+    } as never);
+    const result = await recoverWorkspaceFiles({
+      ...f.options,
+      fileIds: ['file'],
+      assertSafe: vi.fn(),
+    });
+    expect(result.skipped[0]?.reason).toContain('原请求结果');
+    expect(f.vfs.resolveFileConflict).not.toHaveBeenCalled();
+  });
+
+  it('reports failed backups and continues independent files without reporting them successful', async () => {
+    const f = fixture();
+    f.session.dirty = false;
+    f.vfs.inspectSyncRecovery.mockImplementation(async (_project?: string, id = 'file') => ({
+      fileId: id,
+      affectedFileIds: [id],
+      expectedLocalRevisions: { [id]: 3 },
+      conflicts: [],
+      unknownOperationIds: [],
+    }));
+    f.vfs.resolveFileConflict.mockRejectedValueOnce(new Error('备份失败'));
+    const result = await recoverWorkspaceFiles({
+      ...f.options,
+      fileIds: ['file', 'second'],
+      assertSafe: vi.fn(),
+    });
+    expect(result.failed).toEqual([{ fileId: 'file', reason: '备份失败' }]);
+    expect(result.resolvedFileIds).toEqual(['second']);
+  });
+
+  it('reports remote version changes as skipped and never retries against the newer version', async () => {
+    const f = fixture();
+    f.session.dirty = false;
+    f.vfs.resolveFileConflict.mockRejectedValue(
+      Object.assign(new Error('远端已变化，请重新比较'), {
+        code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
+      }),
+    );
+    const result = await recoverWorkspaceFiles({
+      ...f.options,
+      fileIds: ['file'],
+      assertSafe: vi.fn(),
+    });
+    expect(result.skipped).toEqual([{ fileId: 'file', reason: '远端已变化，请重新比较' }]);
+    expect(result.failed).toEqual([]);
+    expect(f.vfs.resolveFileConflict).toHaveBeenCalledTimes(1);
   });
 });

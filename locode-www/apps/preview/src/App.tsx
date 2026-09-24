@@ -3606,6 +3606,7 @@ function PreviewShellAppContent({
           return session?.dirty ? session.workingContent : undefined;
         }}
         onResolve={workspaceState.handleResolveFileConflict}
+        onResolveBatch={workspaceState.handleResolveFileConflicts}
         onRetry={workspaceState.handleRetryWorkspaceSync}
         onClose={workspaceState.handleCloseSyncRecovery}
         onChanged={() => {

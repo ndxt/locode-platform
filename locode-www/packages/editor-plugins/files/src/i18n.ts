@@ -119,6 +119,11 @@ export const filesLocaleResources = {
       confirmOrphanRecycle: '将选中的 {{count}} 个孤儿草稿移入回收站？这些草稿仍可从回收站恢复。',
       localContentMissing: '本地内容已丢失，无法保留本地版本；请接受远端恢复',
       acceptRemoteAndRestore: '接受远端并恢复本地内容',
+      recoveryRequired: '待恢复',
+      openRecovery: '处理同步问题 / 查看恢复副本',
+      fileIssues: '需要恢复的文件',
+      recoverFile: '处理 {{name}} 的同步问题',
+      handleIssue: '处理',
     },
     reconciliation: {
       title: '检查目录与后台一致性',
@@ -458,6 +463,11 @@ export const filesLocaleResources = {
       localContentMissing:
         'Local content is missing; the local version cannot be kept. Accept the remote version to restore it.',
       acceptRemoteAndRestore: 'Accept remote and restore local content',
+      recoveryRequired: 'Recovery needed',
+      openRecovery: 'Resolve synchronization / View recovery copies',
+      fileIssues: 'Files requiring recovery',
+      recoverFile: 'Resolve synchronization for {{name}}',
+      handleIssue: 'Resolve',
     },
     filter: {
       view: 'View filter',

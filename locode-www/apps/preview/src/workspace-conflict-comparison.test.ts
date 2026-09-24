@@ -50,6 +50,16 @@ function fixture() {
   };
 }
 describe('shared panel and MCP conflict comparison', () => {
+  it('uses durable content availability even when stale metadata claims the body is cached', async () => {
+    const f = fixture();
+    const result = await readWorkspaceConflictComparison({
+      ...f.options,
+      getLocalContentAvailability: () => false,
+    });
+    expect(result.local).toBeUndefined();
+    expect(result.remote).toEqual({ text: 'remote' });
+    expect(f.vfs.readFile).not.toHaveBeenCalled();
+  });
   it('resolves a local identity alias to the unique canonical remote version', async () => {
     const f = fixture();
     const result = await readWorkspaceConflictComparison(f.options);

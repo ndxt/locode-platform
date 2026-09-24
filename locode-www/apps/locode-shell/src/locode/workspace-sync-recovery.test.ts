@@ -384,7 +384,10 @@ describe('workspace recovery and causal acknowledgments', () => {
     await f.adapter.writeFile(f.project, 'page', { ...f.content(), marker: 'first' });
     await f.adapter.writeFile(f.project, 'page', { ...f.content(), marker: 'latest-local' });
     f.setRemote('other-editor');
-    await f.adapter.flushPendingChanges(f.project);
+    await expect(f.adapter.flushPendingChanges(f.project)).rejects.toMatchObject({
+      code: 'WORKSPACE_SYNC_INCOMPLETE',
+      summary: { conflicts: 1 },
+    });
     await f.adapter.acceptRemoteFile(f.project, 'page');
     expect(await f.adapter.readFile(f.project, 'page')).toMatchObject({ marker: 'other-editor' });
     expect(await f.base.listOutboxRecords(f.project)).toEqual([]);
@@ -402,7 +405,10 @@ describe('workspace recovery and causal acknowledgments', () => {
     await f.adapter.writeFile(f.project, 'page', { ...f.content(), marker: 'first' });
     await f.adapter.writeFile(f.project, 'page', { ...f.content(), marker: 'latest' });
     f.setRemote('competing');
-    await f.adapter.flushPendingChanges(f.project);
+    await expect(f.adapter.flushPendingChanges(f.project)).rejects.toMatchObject({
+      code: 'WORKSPACE_SYNC_INCOMPLETE',
+      summary: { conflicts: 1 },
+    });
     await f.base.putWorkspaceConflict(f.project, {
       id: 'metadata-version:2:page',
       projectId: f.project,
@@ -423,7 +429,10 @@ describe('workspace recovery and causal acknowledgments', () => {
     // Keep the edit conflicted so a successful background sync cannot drain the queue.
     f.setRemote('competing');
     await f.adapter.writeFile(f.project, 'page', { ...f.content(), marker: 'new-edit' });
-    await f.adapter.flushPendingChanges(f.project);
+    await expect(f.adapter.flushPendingChanges(f.project)).rejects.toMatchObject({
+      code: 'WORKSPACE_SYNC_INCOMPLETE',
+      summary: { conflicts: 1 },
+    });
     await expect(
       f.adapter.resolveFileConflict(f.project, 'page', 'accept-remote', {
         expectedLocalRevisions: preview.expectedLocalRevisions,
@@ -457,7 +466,10 @@ describe('workspace recovery and causal acknowledgments', () => {
     const f = await fixture();
     f.loseNextReply();
     await f.adapter.writeFile(f.project, 'page', { ...f.content(), marker: 'A' });
-    await f.adapter.flushPendingChanges(f.project);
+    await expect(f.adapter.flushPendingChanges(f.project)).rejects.toMatchObject({
+      code: 'WORKSPACE_SYNC_INCOMPLETE',
+      summary: { pending: 1, conflicts: 0, failed: 0 },
+    });
     await f.adapter.writeFile(f.project, 'page', { ...f.content(), marker: 'B' });
     f.setRemote('other-client-C');
 
@@ -470,7 +482,10 @@ describe('workspace recovery and causal acknowledgments', () => {
         },
       }),
     ).rejects.toThrow('review cancelled');
-    await f.adapter.flushPendingChanges(f.project);
+    await expect(f.adapter.flushPendingChanges(f.project)).rejects.toMatchObject({
+      code: 'WORKSPACE_SYNC_INCOMPLETE',
+      summary: { conflicts: 1 },
+    });
 
     expect(f.commits).toHaveLength(2);
     expect(f.commits[1]?.operations[0]?.expectedContentRevision).toBe('2');
@@ -485,7 +500,10 @@ describe('workspace recovery and causal acknowledgments', () => {
     const f = await fixture();
     f.loseNextReply();
     await f.adapter.writeFile(f.project, 'page', { ...f.content(), marker: 'sent' });
-    await f.adapter.flushPendingChanges(f.project);
+    await expect(f.adapter.flushPendingChanges(f.project)).rejects.toMatchObject({
+      code: 'WORKSPACE_SYNC_INCOMPLETE',
+      summary: { pending: 1, conflicts: 0, failed: 0 },
+    });
     f.setNetwork(true);
     await expect(
       f.adapter.resolveFileConflict(f.project, 'page', 'accept-remote'),

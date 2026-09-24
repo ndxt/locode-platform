@@ -56,14 +56,18 @@ export function ResourcePublicationBadge({
 }) {
   const state = target?.status?.status ?? 'unknown';
   const unsynced = hasUnsyncedResourceContent(target);
-  const text =
-    state === 'published' && (dirty || unsynced) ? '正式版已发布' : publicationLabels[state];
+  const text = !target?.status
+    ? '发布状态待确认'
+    : state === 'published' && (dirty || unsynced)
+      ? '正式版已发布'
+      : publicationLabels[state];
   const showPublishedIcon = compact && state === 'published' && !dirty && !unsynced;
-  const detail = `${text}${dirty ? ' · 本地未保存' : unsynced ? ' · 草稿未同步' : ''}`;
+  const draftLabel = target?.syncIssue ? '草稿待恢复' : '草稿未同步';
+  const detail = `${text}${dirty ? ' · 本地未保存' : unsynced ? ` · ${draftLabel}` : ''}`;
   return (
     <span
       className="inline-flex items-center gap-1 text-[11px]"
-      title={`${detail}；${target?.status?.message ?? '发布状态与云图标的草稿同步状态独立'}`}
+      title={`${detail}；${target?.syncIssue?.message ?? target?.status?.message ?? '发布状态与云图标的草稿同步状态独立'}`}
     >
       <span
         style={{
@@ -91,7 +95,7 @@ export function ResourcePublicationBadge({
           text
         )}
       </span>
-      {dirty ? <span>· 本地未保存</span> : unsynced ? <span>· 草稿未同步</span> : null}
+      {dirty ? <span>· 本地未保存</span> : unsynced ? <span>· {draftLabel}</span> : null}
       {state === 'unknown' && onRefresh ? (
         <TooltipButton
           label="刷新"
@@ -322,22 +326,26 @@ export function ResourcePublicationPanel({
   const syncText = (target: ResourcePublicationTarget) =>
     target.relatedFileIds.some((id) => dirtyIds.has(id))
       ? '本地未保存'
-      : target.pendingChange === 'metadata' &&
-          !['clean', 'metadata-only'].includes(target.syncStatus ?? '')
-        ? target.syncStatus === 'conflict'
-          ? '目录同步冲突'
-          : target.syncStatus === 'error'
-            ? '目录同步失败'
-            : '目录待同步'
-        : target.syncStatus === 'conflict'
-          ? '同步冲突'
-          : target.syncStatus === 'error'
-            ? '同步失败'
-            : target.syncStatus === 'recovery'
-              ? '待恢复'
-              : !target.fileId || ['clean', 'metadata-only'].includes(target.syncStatus ?? '')
-                ? '已同步'
-                : '待同步';
+      : target.syncIssue
+        ? target.pendingChange === 'metadata'
+          ? '目录待恢复'
+          : '待恢复'
+        : target.pendingChange === 'metadata' &&
+            !['clean', 'metadata-only'].includes(target.syncStatus ?? '')
+          ? target.syncStatus === 'conflict'
+            ? '目录同步冲突'
+            : target.syncStatus === 'error'
+              ? '目录同步失败'
+              : '目录待同步'
+          : target.syncStatus === 'conflict'
+            ? '同步冲突'
+            : target.syncStatus === 'error'
+              ? '同步失败'
+              : target.syncStatus === 'recovery'
+                ? '待恢复'
+                : !target.fileId || ['clean', 'metadata-only'].includes(target.syncStatus ?? '')
+                  ? '已同步'
+                  : '待同步';
   return (
     <>
       <Modal
@@ -539,12 +547,24 @@ export function ResourcePublicationPanel({
               render: (_, target) => (
                 <span
                   title={
-                    target.syncStatus === 'metadata-only'
+                    target.syncIssue?.message ??
+                    (target.syncStatus === 'metadata-only'
                       ? '草稿存于后台，打开文件时加载正文'
-                      : undefined
+                      : undefined)
                   }
                 >
                   {syncText(target)}
+                  {target.syncIssue && onRecover ? (
+                    <Button
+                      type="link"
+                      size="small"
+                      disabled={busy}
+                      aria-label={`处理 ${target.name} 的同步问题`}
+                      onClick={() => onRecover(target.syncIssue!.fileId)}
+                    >
+                      处理
+                    </Button>
+                  ) : null}
                 </span>
               ),
             },

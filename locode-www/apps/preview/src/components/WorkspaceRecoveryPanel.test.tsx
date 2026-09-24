@@ -70,7 +70,7 @@ function fixture() {
   const props = {
     open: true,
     projectId: 'project',
-    fileId: 'page',
+    fileId: 'api',
     vfs: vfs as unknown as VirtualFileSystemAdapter,
     getWorkingContent: () => ({ text: 'unsaved-editor' }),
     onResolve: vi.fn(async () => true),
@@ -80,7 +80,7 @@ function fixture() {
   };
   return { vfs, props, remoteRevisions };
 }
-it('prioritizes the blocking API and uses its displayed revision for either resolution', async () => {
+it('uses the displayed revision of the requested API for either resolution', async () => {
   const f = fixture();
   render(<WorkspaceRecoveryPanel {...f.props} />);
   await screen.findByText('本次涉及：阻塞接口、业务页面');
@@ -106,6 +106,22 @@ it('prioritizes the blocking API and uses its displayed revision for either reso
   await waitFor(() =>
     expect(f.props.onResolve).toHaveBeenCalledWith(
       'api',
+      'accept-remote',
+      undefined,
+      f.remoteRevisions,
+    ),
+  );
+});
+
+it('opens the file requested by publication details instead of the first unrelated global blocker', async () => {
+  const f = fixture();
+  render(<WorkspaceRecoveryPanel {...f.props} fileId="page" />);
+  await screen.findByText(/server-version/);
+  expect(f.vfs.readRemoteFile).toHaveBeenCalledWith('project', 'page', { includeProject: true });
+  fireEvent.click(screen.getByRole('button', { name: '接受远端' }));
+  await waitFor(() =>
+    expect(f.props.onResolve).toHaveBeenCalledWith(
+      'page',
       'accept-remote',
       undefined,
       f.remoteRevisions,
@@ -143,7 +159,7 @@ it('compares a pending local deletion and still allows accepting the existing re
   render(<WorkspaceRecoveryPanel {...f.props} getWorkingContent={() => undefined} />);
   await screen.findByText(/server-version/);
   expect(f.vfs.readFile).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: '接受远端' }));
+  fireEvent.click(screen.getByRole('button', { name: '从远端恢复' }));
   await waitFor(() =>
     expect(f.props.onResolve).toHaveBeenCalledWith(
       'api',
@@ -152,6 +168,127 @@ it('compares a pending local deletion and still allows accepting the existing re
       f.remoteRevisions,
     ),
   );
+});
+
+it('lists all orphan states with an empty outbox and disables nonexistent local copies', async () => {
+  const f = fixture();
+  const fileIssues = Array.from({ length: 10 }, (_, index) => ({
+    fileId: `api-${index}`,
+    code: 'local-content-missing',
+    message: '缺少本地正文，请从远端恢复',
+    localContentAvailable: false,
+    remoteIdentityKnown: true,
+  }));
+  f.vfs.getSyncDetails.mockResolvedValue({
+    summary: {
+      mode: 'v2',
+      revision: '1',
+      failed: 0,
+      pending: 0,
+      syncing: 0,
+      conflicts: 0,
+      online: true,
+      recoveryRequired: 10,
+    },
+    fileIssues,
+    operations: [],
+    conflicts: [],
+  } as never);
+  f.vfs.getNode.mockImplementation(async (_p, id) => ({ id, name: id }));
+  const onResolveBatch = vi.fn(async () => ({
+    resolvedFileIds: fileIssues.slice(0, 9).map((issue) => issue.fileId),
+    skipped: [{ fileId: 'api-9', reason: '文件正在编辑，请单独处理' }],
+    failed: [],
+  }));
+  render(
+    <WorkspaceRecoveryPanel
+      {...f.props}
+      fileId={undefined}
+      getWorkingContent={() => undefined}
+      onResolveBatch={onResolveBatch}
+    />,
+  );
+  await screen.findByText(/server-version/);
+  expect(screen.getByText(/待恢复 10/)).toBeInTheDocument();
+  expect(screen.getAllByRole('checkbox')).toHaveLength(11);
+  expect(f.vfs.readFile).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: '保留本地并同步' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '导出本地副本' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '从远端恢复' })).toBeEnabled();
+  fireEvent.click(screen.getByRole('checkbox', { name: '全选待处理文件' }));
+  fireEvent.click(screen.getByRole('button', { name: '从远端恢复所选' }));
+  await waitFor(() =>
+    expect(onResolveBatch).toHaveBeenCalledWith(
+      fileIssues.map((issue) => issue.fileId),
+      'accept-remote',
+    ),
+  );
+  await screen.findByText('已恢复 9 · 跳过 1 · 失败 0');
+  expect(screen.getByText(/api-9：文件正在编辑/)).toBeInTheDocument();
+});
+
+it('does not permit accepting a missing remote draft or replaying an unknown request', async () => {
+  const f = fixture();
+  f.vfs.inspectSyncRecovery.mockResolvedValue({
+    fileId: 'api',
+    affectedFileIds: ['api'],
+    expectedLocalRevisions: { api: 1 },
+    remoteRevisions: { api: { exists: false } },
+    conflicts: [],
+    unknownOperationIds: ['sent'],
+  } as never);
+  render(<WorkspaceRecoveryPanel {...f.props} />);
+  await screen.findByText(/远端草稿不存在/);
+  expect(screen.getByRole('button', { name: '接受远端' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: '保留本地并同步' })).toBeDisabled();
+  expect(f.vfs.readRemoteFile).not.toHaveBeenCalled();
+});
+
+it('refreshes remaining orphan files after a partially successful retry rejects as incomplete', async () => {
+  const f = fixture();
+  const state = (ids: string[]) => ({
+    summary: {
+      mode: 'v2',
+      revision: '1',
+      failed: 0,
+      pending: 0,
+      syncing: 0,
+      conflicts: 0,
+      online: true,
+      recoveryRequired: ids.length,
+    },
+    fileIssues: ids.map((fileId) => ({
+      fileId,
+      code: 'local-content-missing',
+      message: '缺少本地正文',
+      localContentAvailable: false,
+      remoteIdentityKnown: true,
+    })),
+    operations: [],
+    conflicts: [],
+  });
+  f.vfs.getSyncDetails.mockResolvedValue(state(['api', 'page']) as never);
+  f.props.onRetry.mockImplementation(async () => {
+    f.vfs.getSyncDetails.mockResolvedValue(state(['page']) as never);
+    throw Object.assign(new Error('仍有 1 个文件需要恢复'), { code: 'WORKSPACE_SYNC_INCOMPLETE' });
+  });
+  const onResolveBatch = vi.fn(async () => ({ resolvedFileIds: [], skipped: [], failed: [] }));
+  render(
+    <WorkspaceRecoveryPanel
+      {...f.props}
+      fileId={undefined}
+      getWorkingContent={() => undefined}
+      onResolveBatch={onResolveBatch}
+    />,
+  );
+  await screen.findByText(/待恢复 2/);
+  fireEvent.click(screen.getByRole('button', { name: '重试同步' }));
+  await screen.findByText('仍有 1 个文件需要恢复');
+  await screen.findByText(/待恢复 1/);
+  expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+  expect(screen.queryByRole('checkbox', { name: '阻塞接口' })).not.toBeInTheDocument();
+  expect(screen.getByRole('checkbox', { name: '业务页面' })).toBeInTheDocument();
+  expect(screen.queryByText('同步条件已重新检查；请查看下方状态')).not.toBeInTheDocument();
 });
 it('refreshes durable copies when recovery was applied but remote confirmation is still blocked', async () => {
   const f = fixture();

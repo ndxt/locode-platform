@@ -56,6 +56,45 @@ afterEach(() => {
 });
 
 describe('page publication controls', () => {
+  it('shows unconfirmed publication separately and opens recovery before any publish attempt', async () => {
+    const page: ResourcePublicationTarget = {
+      ...target('仓库列表查询'),
+      fileType: 'api',
+      status: undefined,
+      syncStatus: 'pending',
+      syncIssue: {
+        fileId: '仓库列表查询',
+        code: 'LOCAL_CONTENT_MISSING',
+        message: '本地没有可用正文，请从远端恢复',
+        localContentAvailable: false,
+        remoteIdentityKnown: true,
+      },
+    };
+    const onRecover = vi.fn();
+    const onPublish = vi.fn();
+    render(
+      <ResourcePublicationPanel
+        open
+        targets={[page]}
+        dirtyIds={new Set()}
+        loading={false}
+        busy={false}
+        results={{}}
+        onClose={vi.fn()}
+        onRefresh={vi.fn()}
+        onPublish={onPublish}
+        onRecover={onRecover}
+      />,
+    );
+    expect(screen.getByText('发布状态待确认')).toBeInTheDocument();
+    expect(screen.queryByText('未发布')).not.toBeInTheDocument();
+    expect(screen.getByText('· 草稿待恢复')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '选择 仓库列表查询' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '处理 仓库列表查询 的同步问题' }));
+    expect(onRecover).toHaveBeenCalledExactlyOnceWith('仓库列表查询');
+    expect(onPublish).not.toHaveBeenCalled();
+  });
+
   it('opens recovery for the actual blocker and preserves selection without publishing', async () => {
     const page = target('业务页面');
     const onRecover = vi.fn();

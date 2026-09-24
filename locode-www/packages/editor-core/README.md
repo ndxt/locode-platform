@@ -141,6 +141,8 @@ VFS 可选提供 `inspectRemoteFileRecovery` / `recoverRemoteFiles`，由后端�
 
 VFS 可选提供 `inspectSyncRecovery`、`resolveFileConflict`、`listSyncRecoveryBackups`、`restoreSyncRecoveryBackup`、`retryWorkspaceSync`。`WorkspaceSyncSummary.blocked` 描述初始化、权限、业务校验、冲突或未完成事务的具体阻塞，包含实际文件 ID；本地保存不等于后台确认。
 
+`WorkspaceSyncDetails.fileIssues` 补充没有 outbox 或冲突记录的异常文件状态，提供文件 ID、原因、本地正文可用性和远端身份信息；`WorkspaceSyncSummary.recoveryRequired` 统计这些待恢复文件。统计以持久同步状态为准，不能只看任务数量，DraftLink 也不能覆盖已确认的 clean 状态。读取摘要不加载远端正文或自动恢复。显式重试和发布前 flush 会核对遗漏任务，只为身份及原基线明确的本地版本通过 CAS 补入队列；已有请求的 ID 和载荷保持不变。还有任务、冲突、待恢复文件或初始化阻塞时，flush 抛出带 `summary` 的 `WORKSPACE_SYNC_INCOMPLETE`，不得报告全部同步完成。
+
 `WorkspaceRecoveryTransaction` 将节点、正文、搜索缓存、同步状态、远端基线、被替代 outbox、已处理冲突及恢复副本纳入同一 IndexedDB 事务。事务检查本地 revision 和原任务集合，并在写入前调用宿主 `beforeApply` 复核未保存会话；任一检查或备份写入失败就回滚。备份按原 workspace 缓存作用域隔离，采用远端也不得跳过正常后台下载的 clean/metadata-only 写保护。独立 DraftLink 仅作可重建镜像。
 
 结果未知的已发送请求不能换 ID 或丢弃载荷；先查询正向回执或重放完全相同的请求，`unknown` 不是“从未提交”。已拒绝的真实版本冲突由用户选择，并保留两版副本；恢复不会自动发布。`WORKSPACE_RECOVERY_PENDING` 带 `applied: true` 表示恢复事务已提交但新草稿尚未获后台确认，宿主须先刷新对应标签再显示阻塞原因，不能显示已同步。

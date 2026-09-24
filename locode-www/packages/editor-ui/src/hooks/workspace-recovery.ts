@@ -3,6 +3,7 @@ import type {
   FileContent,
   VirtualFileSystemAdapter,
   WorkspaceSyncRecoveryOptions,
+  WorkspaceSyncRecoveryPreview,
 } from '@shenbi/editor-core';
 
 export interface RecoveryEditor {
@@ -33,7 +34,11 @@ export async function recoverWorkspaceFile(options: {
   confirm(message: string): Promise<boolean>;
   localContent?: FileContent | ((content: FileContent) => FileContent) | undefined;
   expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'];
-  batch?: { confirmedFileIds: readonly string[]; assertSafe(fileIds: string[]): void };
+  batch?: {
+    confirmedFileIds: readonly string[];
+    expectedLocalRevisions?: WorkspaceSyncRecoveryOptions['expectedLocalRevisions'];
+    assertSafe(fileIds: string[]): void;
+  };
 }): Promise<boolean> {
   const { vfs, projectId, fileId, resolution, editor } = options;
   if (!vfs.inspectSyncRecovery || !vfs.resolveFileConflict) {
@@ -42,14 +47,49 @@ export async function recoverWorkspaceFile(options: {
   options.assertScope();
   const preview = await vfs.inspectSyncRecovery(projectId, fileId);
   options.assertScope();
+  if (options.batch && resolution === 'accept-remote') {
+    const canonicalRemoteId = (id: string) =>
+      preview.conflicts.find((conflict) => conflict.fileId === id && conflict.remoteFileId)
+        ?.remoteFileId ?? id;
+    for (const id of preview.affectedFileIds) {
+      if (preview.remoteRevisions?.[canonicalRemoteId(id)]?.exists !== false) continue;
+      // React sidecars live inside the owner's remote bundle, not as independent remote nodes.
+      const member = id === fileId ? preview : await vfs.inspectSyncRecovery(projectId, id);
+      options.assertScope();
+      const owner = member.ownerFileId;
+      if (
+        owner &&
+        owner !== id &&
+        preview.affectedFileIds.includes(owner) &&
+        preview.remoteRevisions?.[canonicalRemoteId(owner)]?.exists === true
+      )
+        continue;
+      throw Object.assign(new Error(`远端草稿不存在（${id}），已保留本地内容，请单独核对`), {
+        code: 'WORKSPACE_BATCH_SKIPPED',
+      });
+    }
+  }
   const checkBatch = () => {
     if (!options.batch) return;
+    if (preview.unknownOperationIds.length)
+      throw Object.assign(new Error('有提交结果尚未确认，请先重试同步核对原请求结果'), {
+        code: 'WORKSPACE_BATCH_SKIPPED',
+      });
     if (preview.affectedFileIds.some((id) => !options.batch!.confirmedFileIds.includes(id)))
       throw Object.assign(new Error('涉及未勾选的关联文件，请单独比较处理'), {
         code: 'WORKSPACE_BATCH_SKIPPED',
       });
     if (preview.affectedFileIds.some((id) => editor.sessions?.getSession(id)?.dirty))
       throw Object.assign(new Error('文件有未保存修改，请单独比较处理'), {
+        code: 'WORKSPACE_BATCH_SKIPPED',
+      });
+    if (
+      options.batch.expectedLocalRevisions &&
+      preview.affectedFileIds.some(
+        (id) => preview.expectedLocalRevisions[id] !== options.batch!.expectedLocalRevisions![id],
+      )
+    )
+      throw Object.assign(new Error('文件版本已变化，请刷新比较后处理'), {
         code: 'WORKSPACE_BATCH_SKIPPED',
       });
     options.batch.assertSafe(preview.affectedFileIds);
@@ -88,7 +128,7 @@ export async function recoverWorkspaceFile(options: {
   if (
     !options.batch &&
     !(await options.confirm(
-      `${choice}？将先保存两版恢复副本。\n涉及文件：${affectedNames.join('、')}`,
+      `${choice}？将先保存现有本地内容、元数据、远端内容及可用基线；没有本地正文的文件仅备份已有信息。\n涉及文件：${affectedNames.join('、')}`,
     ))
   )
     return false;
@@ -155,4 +195,105 @@ export async function recoverWorkspaceFile(options: {
   }
   if (pendingError) throw pendingError;
   return true;
+}
+
+export interface WorkspaceRecoveryBatchResult {
+  resolvedFileIds: string[];
+  skipped: Array<{ fileId: string; reason: string }>;
+  failed: Array<{ fileId: string; reason: string }>;
+  cancelled?: boolean;
+}
+
+/** Freeze the complete impact before one confirmation; never split an atomic recovery scope. */
+export async function recoverWorkspaceFiles(
+  options: Omit<Parameters<typeof recoverWorkspaceFile>[0], 'fileId' | 'localContent' | 'batch'> & {
+    fileIds: readonly string[];
+    assertSafe(fileIds: string[]): void;
+  },
+): Promise<WorkspaceRecoveryBatchResult> {
+  const result: WorkspaceRecoveryBatchResult = { resolvedFileIds: [], skipped: [], failed: [] };
+  if (!options.vfs.inspectSyncRecovery) throw new Error('当前工作区不支持安全恢复');
+  const previews = new Map<string, WorkspaceSyncRecoveryPreview>();
+  const describe = (error: unknown) => (error instanceof Error ? error.message : String(error));
+  for (const fileId of new Set(options.fileIds)) {
+    options.assertScope();
+    try {
+      const preview = await options.vfs.inspectSyncRecovery(options.projectId, fileId);
+      options.assertScope();
+      previews.set(fileId, preview);
+    } catch (error) {
+      options.assertScope();
+      result.skipped.push({ fileId, reason: describe(error) });
+    }
+  }
+  const affectedIds = [...new Set([...previews.values()].flatMap((item) => item.affectedFileIds))];
+  if (!affectedIds.length) return result;
+  const sessions = new Map(
+    affectedIds.map((id) => {
+      const session = options.editor.sessions?.getSession(id);
+      return [id, { session, revision: session?.revision, dirty: session?.dirty }];
+    }),
+  );
+  const names = await Promise.all(
+    affectedIds.map(async (id) => (await options.vfs.getNode(options.projectId, id))?.name ?? id),
+  );
+  options.assertScope();
+  const choice = options.resolution === 'keep-local' ? '保留本地并同步' : '采用远端草稿';
+  if (
+    !(await options.confirm(
+      `${choice}？涉及以下 ${names.length} 个文件（含同一事务的关联文件）：\n${names.join('、')}\n将备份已有内容和元数据。正在编辑、生成、保存、版本变化或提交结果未知的文件会跳过，并显示原因；不会自动发布。`,
+    ))
+  )
+    return { ...result, cancelled: true };
+  options.assertScope();
+  const handled = new Set<string>();
+  const assertSafe = (ids: string[]) => {
+    options.assertSafe(ids);
+    for (const id of ids) {
+      const captured = sessions.get(id);
+      const current = options.editor.sessions?.getSession(id);
+      if (
+        current !== captured?.session ||
+        current?.revision !== captured?.revision ||
+        current?.dirty !== captured?.dirty
+      )
+        throw Object.assign(new Error('确认后编辑器内容已变化，请重新比较'), {
+          code: 'WORKSPACE_BATCH_SKIPPED',
+        });
+    }
+  };
+  for (const [fileId, preview] of previews) {
+    if (handled.has(fileId)) continue;
+    try {
+      await recoverWorkspaceFile({
+        ...options,
+        fileId,
+        expectedRemoteRevisions: preview.remoteRevisions,
+        batch: {
+          confirmedFileIds: preview.affectedFileIds,
+          expectedLocalRevisions: preview.expectedLocalRevisions,
+          assertSafe,
+        },
+      });
+      for (const id of preview.affectedFileIds) handled.add(id);
+      result.resolvedFileIds.push(...preview.affectedFileIds);
+    } catch (error) {
+      options.assertScope();
+      const skipped =
+        error &&
+        typeof error === 'object' &&
+        'code' in error &&
+        [
+          'WORKSPACE_BATCH_SKIPPED',
+          'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+          'WORKSPACE_RECOVERY_REMOTE_CHANGED',
+        ].includes(String(error.code));
+      (skipped ? result.skipped : result.failed).push({ fileId, reason: describe(error) });
+      // An applied recovery may still await remote confirmation; never replay its scope.
+      if (error && typeof error === 'object' && 'applied' in error && error.applied === true)
+        for (const id of preview.affectedFileIds) handled.add(id);
+    }
+  }
+  result.resolvedFileIds = [...new Set(result.resolvedFileIds)];
+  return result;
 }

@@ -22,6 +22,7 @@ export async function readWorkspaceConflictComparison(options: {
   projectId: string;
   fileId: string;
   getWorkingContent(fileId: string): FileContent | undefined;
+  getLocalContentAvailability?(fileId: string): boolean | undefined;
   assertScope(): void;
 }) {
   const { vfs, projectId, fileId, assertScope } = options;
@@ -45,7 +46,8 @@ export async function readWorkspaceConflictComparison(options: {
   let local: FileContent | undefined;
   if (
     options.getWorkingContent(localId) !== undefined ||
-    (node &&
+    (options.getLocalContentAvailability?.(localId) !== false &&
+      node &&
       node.contentCached !== false &&
       !preview.conflicts.some((item) => item.fileId === localId && item.localContentMissing))
   ) {

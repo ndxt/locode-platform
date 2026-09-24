@@ -235,7 +235,10 @@ describe('LocodeSyncedVfsAdapter file ordering', () => {
     vi.stubGlobal('navigator', { onLine: false });
 
     await fixture.adapter.move(projectId, 'api-c', null, 'api-a');
-    await fixture.adapter.flushPendingChanges(projectId);
+    await expect(fixture.adapter.flushPendingChanges(projectId)).rejects.toMatchObject({
+      code: 'WORKSPACE_SYNC_INCOMPLETE',
+      summary: { online: false },
+    });
     expect(fixture.commits).toEqual([]);
     fixture.adapter.dispose();
 
@@ -371,7 +374,10 @@ describe('LocodeSyncedVfsAdapter file ordering', () => {
       });
 
       const renamed = await fixture.adapter.rename(projectId, 'api-b', 'Protected API');
-      await fixture.adapter.flushPendingChanges(projectId);
+      await expect(fixture.adapter.flushPendingChanges(projectId)).rejects.toMatchObject({
+        code: 'WORKSPACE_SYNC_INCOMPLETE',
+        summary: { recoveryRequired: 1 },
+      });
 
       expect(renamed.name).toBe('Protected API');
       expect(await fixture.baseVfs.getFileSyncState(projectId, 'api-b')).toMatchObject({

@@ -100,6 +100,65 @@ describe('useWorkspaceHost', () => {
     vi.useRealTimers();
   });
 
+  it('batch recovery checks host generation locks and reports skipped files after one impact confirmation', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const tabManager = new TabManager();
+    tabManager.openTab('locked', {
+      filePath: '/locked.page.json',
+      fileType: 'page',
+      fileName: '生成中页面',
+      isGenerating: true,
+    });
+    const vfs = {
+      ...createVfs(),
+      inspectSyncRecovery: vi.fn(async (_project: string, id: string) => ({
+        fileId: id,
+        affectedFileIds: [id],
+        expectedLocalRevisions: { [id]: 1 },
+        conflicts: [],
+        unknownOperationIds: [],
+      })),
+      resolveFileConflict: vi.fn(async () => undefined),
+    };
+    const confirmClose = vi.fn(async () => true);
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: { commands: { execute: vi.fn(async () => undefined) } },
+      shellSnapshot: createSnapshot('shell'),
+      tabManager,
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      dialogs: { confirmClose },
+      notifications: { warning: vi.fn(), error: vi.fn(), success: vi.fn() },
+    });
+    await waitFor(() => expect(result.current.vfsInitialized).toBe(true));
+    let recoveryResult:
+      | Awaited<ReturnType<typeof result.current.handleResolveFileConflicts>>
+      | undefined;
+    await act(async () => {
+      recoveryResult = await result.current.handleResolveFileConflicts(
+        ['locked', 'safe'],
+        'accept-remote',
+      );
+    });
+    expect(confirmClose).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('2 个文件'));
+    expect(recoveryResult?.resolvedFileIds).toEqual(['safe']);
+    expect(recoveryResult?.skipped).toEqual([
+      { fileId: 'locked', reason: expect.stringContaining('正在编辑、生成或保存') },
+    ]);
+    expect(vfs.resolveFileConflict).toHaveBeenCalledExactlyOnceWith(
+      'project-1',
+      'safe',
+      'accept-remote',
+      expect.anything(),
+    );
+  });
+
   it('opens the selected recovery entry for a stale editing session even without a persisted VFS conflict', async () => {
     useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
     const handlers = new Map<string, (payload: unknown) => void>();

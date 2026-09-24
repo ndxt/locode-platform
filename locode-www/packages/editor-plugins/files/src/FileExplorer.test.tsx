@@ -356,6 +356,7 @@ describe('FileExplorer', () => {
         workspaceSyncDetails={overrides.workspaceSyncDetails}
         onRefreshWorkspaceSync={overrides.onRefreshWorkspaceSync}
         onResolveWorkspaceConflict={overrides.onResolveWorkspaceConflict}
+        onOpenSyncRecovery={overrides.onOpenSyncRecovery}
         confirmDelete={overrides.confirmDelete}
       />,
     );
@@ -717,6 +718,46 @@ describe('FileExplorer', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
     expect(await screen.findByText('合并同步')).toBeInTheDocument();
+  });
+
+  it('shows actionable orphan issues when queue and conflict counts are zero', async () => {
+    const openRecovery = vi.fn();
+    renderExplorer({
+      onSyncSharedFileTree: vi.fn(),
+      onRefreshWorkspaceSync: vi.fn(async () => undefined),
+      onOpenSyncRecovery: openRecovery,
+      workspaceSyncDetails: {
+        summary: {
+          mode: 'v2',
+          revision: '7',
+          pending: 0,
+          syncing: 0,
+          failed: 0,
+          conflicts: 0,
+          online: true,
+          recoveryRequired: 10,
+        },
+        operations: [],
+        conflicts: [],
+        fileIssues: [
+          {
+            fileId: 'file-1',
+            code: 'LOCAL_CONTENT_MISSING',
+            message: '本地没有可用正文，请从远端恢复',
+            localContentAvailable: false,
+            remoteIdentityKnown: true,
+          },
+        ],
+      },
+    });
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    expect(await screen.findByText('待恢复 10')).toBeInTheDocument();
+    expect(screen.getByText('本地没有可用正文，请从远端恢复')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '处理 home 的同步问题' }));
+    expect(openRecovery).toHaveBeenLastCalledWith('file-1');
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
+    fireEvent.click(await screen.findByRole('button', { name: '处理同步问题 / 查看恢复副本' }));
+    expect(openRecovery).toHaveBeenLastCalledWith();
   });
 
   it('alias冲突仅允许查看只读副本，不能通过保留本地或接受远端覆盖版本', async () => {

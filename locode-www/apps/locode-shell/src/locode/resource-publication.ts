@@ -2,6 +2,7 @@ import type {
   FSNodeMetadata,
   VirtualFileSystemAdapter,
   WorkspaceFileSyncState,
+  WorkspaceSyncFileIssue,
   WorkspaceSyncSummary,
 } from '@shenbi/editor-core';
 import { requireRuntimeFileId, resolveFileIdentity } from '@shenbi/editor-core';
@@ -37,6 +38,7 @@ export interface ResourcePublicationTarget {
   relatedFileIds: string[];
   syncStatus?: WorkspaceFileSyncState['status'] | undefined;
   pendingChange?: WorkspaceFileSyncState['pendingChange'] | undefined;
+  syncIssue?: WorkspaceSyncFileIssue | undefined;
 }
 
 const unsyncedStatuses = ['local-only', 'pending', 'syncing', 'error', 'conflict', 'recovery'];
@@ -157,7 +159,11 @@ export async function loadResourcePublicationTargets(
   projectId: string,
   statuses: ResourcePublicationStatus[],
 ): Promise<ResourcePublicationTarget[]> {
-  const tree = await vfs.listTree(projectId);
+  const [tree, details] = await Promise.all([
+    vfs.listTree(projectId),
+    vfs.getSyncDetails?.(projectId).catch(() => undefined),
+  ]);
+  const issueById = new Map(details?.fileIssues?.map((issue) => [issue.fileId, issue]));
   const nodeById = new Map(tree.map((node) => [node.id, node]));
   const syncById = new Map<string, Promise<WorkspaceFileSyncState | undefined>>();
   const readSync = (fileId: string) => {
@@ -191,16 +197,6 @@ export async function loadResourcePublicationTargets(
       const resourceId = node.remoteId ?? sync?.remoteId ?? node.id;
       const key = publicationKey({ resourceId, fileType: node.fileType });
       const remote = targets.get(key);
-      const localOnly =
-        ['local-only', 'pending', 'syncing'].includes(sync?.status ?? node.syncStatus ?? '') &&
-        sync?.pendingChange !== 'metadata' &&
-        !node.remoteId &&
-        !sync?.remoteId &&
-        !node.remoteNodeRevision &&
-        !node.remoteContentRevision &&
-        !sync?.remoteNodeRevision &&
-        !sync?.remoteContentRevision &&
-        !sync?.lastSyncedDigest;
       const relatedFileIds = [
         ...new Set([
           ...((await vfs.getResourcePublicationFileIds?.(projectId, node.id)) ?? []),
@@ -230,24 +226,14 @@ export async function loadResourcePublicationTargets(
         name: remote?.name ?? node.name,
         fileType: node.fileType,
         fileId: node.id,
-        status:
-          remote?.status ??
-          (localOnly
-            ? {
-                resourceId,
-                name: node.name,
-                fileType: node.fileType,
-                status: 'unpublished',
-                hasPublishedVersion: false,
-                draftDigest: null,
-                publishedDigest: null,
-                publishTime: null,
-                contentRevision: null,
-              }
-            : undefined),
+        // Only the backend can confirm that a formal version does not exist.
+        status: remote?.status,
         relatedFileIds,
         syncStatus: pendingSync?.syncStatus ?? sync?.status ?? node.syncStatus,
         pendingChange: pendingSync?.pendingChange,
+        syncIssue:
+          issueById.get(node.id) ??
+          relatedFileIds.map((id) => issueById.get(id)).find((issue) => issue !== undefined),
       });
     }),
   );
@@ -318,9 +304,17 @@ async function resourceSyncFailure(
   const details = await host.vfs.getSyncDetails?.(host.projectId).catch(() => undefined);
   assertActive(host);
   const blocker = details?.summary.blocked ?? summary?.blocked;
-  const fileId = blocker?.fileIds?.[0] ?? target.fileId;
-  let message = blocker?.message || details?.summary.lastError || summary?.lastError || fallback;
-  if (blocker && fileId && fileId !== target.fileId) {
+  const issue =
+    details?.fileIssues?.find((item) => item.fileId === target.fileId) ??
+    details?.fileIssues?.find((item) => target.relatedFileIds.includes(item.fileId));
+  const fileId = issue?.fileId ?? blocker?.fileIds?.[0] ?? target.fileId;
+  let message =
+    issue?.message ||
+    blocker?.message ||
+    details?.summary.lastError ||
+    summary?.lastError ||
+    fallback;
+  if ((issue || blocker) && fileId && fileId !== target.fileId) {
     const node = await host.vfs.getNode(host.projectId, fileId).catch(() => undefined);
     assertActive(host);
     const kind =
@@ -332,7 +326,12 @@ async function resourceSyncFailure(
     const relation = target.relatedFileIds.includes(fileId) ? '关联' : '前序';
     message = `“${target.name}”尚未发布：${relation}${kind}“${node?.displayName || node?.name || fileId}”阻塞了草稿同步。${message}`;
   }
-  return new ResourcePublicationSyncError(message, fileId, blocker?.operationId, blocker?.code);
+  return new ResourcePublicationSyncError(
+    message,
+    fileId,
+    issue ? undefined : blocker?.operationId,
+    issue?.code ?? blocker?.code,
+  );
 }
 
 /** Saving to IndexedDB alone is insufficient: the target must be acknowledged by the backend. */
@@ -381,11 +380,40 @@ export async function saveAndSyncResourceDraft(
     try {
       summary = await host.vfs.flushPendingChanges(host.projectId);
     } catch (error) {
-      throw await resourceSyncFailure(
-        host,
-        target,
-        error instanceof Error ? error.message : '草稿同步失败',
-      );
+      const incomplete = error as { code?: string; summary?: WorkspaceSyncSummary } | null;
+      const remaining = incomplete?.summary;
+      // An unrelated orphan draft must not prevent an already acknowledged resource
+      // from publishing. Never bypass bootstrap, transport or active queue failures.
+      const onlyRecoveryIssues =
+        incomplete?.code === 'WORKSPACE_SYNC_INCOMPLETE' &&
+        remaining &&
+        remaining.blocked?.code !== 'WORKSPACE_BOOTSTRAP_FAILED' &&
+        (remaining.recoveryRequired ?? 0) > 0 &&
+        remaining.pending === 0 &&
+        remaining.syncing === 0 &&
+        remaining.failed === 0 &&
+        remaining.conflicts === 0;
+      const confirmed = onlyRecoveryIssues
+        ? await Promise.all(
+            [...new Set([...related, target.fileId])].map(async (id) => {
+              const state = await host.vfs.getFileSyncState!(host.projectId, id);
+              return (
+                state &&
+                ['clean', 'metadata-only'].includes(state.status) &&
+                Boolean(state.remoteId && state.remoteContentRevision)
+              );
+            }),
+          )
+        : [];
+      if (!onlyRecoveryIssues || !confirmed.every(Boolean)) {
+        throw await resourceSyncFailure(
+          host,
+          target,
+          error instanceof Error ? error.message : '草稿同步失败',
+          remaining,
+        );
+      }
+      summary = remaining;
     }
     assertActive(host);
     assertUnchanged();

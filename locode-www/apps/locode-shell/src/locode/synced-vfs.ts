@@ -45,6 +45,7 @@ import {
   type WorkspaceSearchQuery,
   type WorkspaceSearchResult,
   type WorkspaceSyncDetails,
+  type WorkspaceSyncFileIssue,
   type WorkspaceSyncPersistenceCapability,
   type WorkspaceSyncSummary,
   type WorkspaceSyncRecoveryOptions,
@@ -257,6 +258,7 @@ interface SharedFileTreeModuleState {
 interface LocalSharedFileTreeInspectionNodes {
   nodes: SharedFileTreeDiffItem[];
   skippedLocal: SharedFileTreeDiffItem[];
+  presentFileIds: Set<string>;
 }
 interface RemoteDraftVersion {
   lastUpdateTime?: string | undefined;
@@ -273,6 +275,21 @@ function createLocalContentMissingError(fileId: string): Error & {
   };
   error.code = LOCAL_CONTENT_MISSING_ERROR_CODE;
   return error;
+}
+
+/** Rebuilding a lost task must retain the baseline acknowledged for this local edit. */
+function hasWorkspaceRecoveryBaseline(
+  node: FSNodeMetadata,
+  state?: WorkspaceFileSyncState,
+): boolean {
+  if (!state) return false;
+  if (state.status === 'local-only' && !state.remoteNodeRevision && !state.remoteContentRevision)
+    return true;
+  return Boolean(
+    state.remoteNodeRevision &&
+    (node.type === 'directory' ||
+      ((state.remoteId || node.remoteId) && state.remoteContentRevision)),
+  );
 }
 function workspaceRevisionConflict(
   fileId: string,
@@ -2156,36 +2173,101 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       await this.baseVfs.searchWorkspace(projectId, query, signal),
     );
   }
-  async getSyncSummary(projectId: string): Promise<WorkspaceSyncSummary> {
-    const persistence = this.syncPersistence;
-    await this.ensureWorkspaceSyncReady(projectId);
-    const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
-    const [outboxSummary, rawConflicts] = await Promise.all([
-      outbox.getSummary(),
-      readConflictMetadata(persistence, projectId),
+  /** Inspect file states as well as jobs; a lost job must not make its draft disappear. */
+  private async collectWorkspaceFileIssues(
+    projectId: string,
+    coveredFileIds: ReadonlySet<string>,
+  ): Promise<WorkspaceSyncFileIssue[]> {
+    const [nodes, states, links] = await Promise.all([
+      this.baseVfs.getSnapshot
+        ? this.baseVfs.getSnapshot(projectId).then((snapshot) => snapshot.nodes)
+        : this.baseVfs.listTree(projectId),
+      this.syncPersistence.listFileSyncStates(projectId),
+      listLocodeDraftLinkMetadata(projectId, this.options.scopeKey),
     ]);
-    const conflicts = await this.decorateWorkspaceConflicts(projectId, rawConflicts);
-    const summary = {
-      ...outboxSummary,
-      conflicts: conflicts.length,
-      ...(!outboxSummary.blocked && conflicts[0]
-        ? {
-            blocked: {
-              code: 'WORKSPACE_CONFLICT',
-              message: conflicts[0].reason,
-              fileIds: [conflicts[0].fileId],
-            },
-          }
-        : {}),
-    };
-    const bootstrapError = this.workspaceSyncBootstrapErrorByProject.get(projectId);
-    return bootstrapError
-      ? {
-          ...summary,
-          lastError: bootstrapError,
-          blocked: { code: 'WORKSPACE_BOOTSTRAP_FAILED', message: bootstrapError },
-        }
-      : summary;
+    const stateById = new Map(states.map((state) => [state.fileId, state]));
+    const linkById = new Map(links.map((link) => [link.fileId, link]));
+    const issues: WorkspaceSyncFileIssue[] = [];
+    for (const node of nodes) {
+      if (
+        coveredFileIds.has(node.id) ||
+        isLocalOnlyNode(node) ||
+        (node.type === 'file' &&
+          !isSharedFileType(node.fileType) &&
+          node.fileType !== REACT_PAGE_MODULE_FILE_TYPE)
+      )
+        continue;
+      const state = stateById.get(node.id);
+      const link = linkById.get(node.id);
+      // A legacy mirror is never evidence of a newer edit than the durable state.
+      const status =
+        state?.status ??
+        node.syncStatus ??
+        (link?.syncStatus === 'pending' ? 'pending' : undefined);
+      if (!status || ['clean', 'metadata-only'].includes(status)) continue;
+      const localContentAvailable =
+        node.type === 'file' &&
+        (node.contentCached ??
+          (await this.readRecoveryLocalContent(projectId, node.id)) !== undefined);
+      if (
+        status === 'recovery' &&
+        !localContentAvailable &&
+        (await this.getArchivedMetadataAlias(projectId, node.id))
+      )
+        continue;
+      const remoteIdentityKnown = Boolean(
+        state?.remoteId ||
+        node.remoteId ||
+        (link?.syncStatus === 'synced' ? link.remoteId : undefined),
+      );
+      const label = node.displayName || node.name;
+      let code = 'WORKSPACE_SYNC_TASK_MISSING';
+      let message = `“${label}”有待同步修改，但没有对应同步任务；请重试同步或比较后恢复。`;
+      if (!state) {
+        code = 'WORKSPACE_SYNC_STATE_MISSING';
+        message = `“${label}”的本地同步基线缺失，请比较本地与远端后选择恢复版本。`;
+      } else if (
+        node.type === 'file' &&
+        state.pendingChange !== 'metadata' &&
+        !localContentAvailable
+      ) {
+        code = 'WORKSPACE_LOCAL_CONTENT_MISSING';
+        message = `“${label}”仍标记为待同步，但本地没有可用正文；请核对远端草稿后从远端恢复。`;
+      } else if (['conflict', 'recovery', 'error'].includes(status)) {
+        code = 'WORKSPACE_FILE_RECOVERY_REQUIRED';
+        message = state.lastError || `“${label}”的同步状态需要恢复，请比较后选择版本。`;
+      } else if (!hasWorkspaceRecoveryBaseline(node, state)) {
+        code = 'WORKSPACE_SYNC_BASELINE_MISSING';
+        message = `“${label}”缺少可核实的远端身份或版本基线，请比较后选择恢复版本。`;
+      }
+      issues.push({ fileId: node.id, code, message, localContentAvailable, remoteIdentityKnown });
+    }
+    const nodeIds = new Set(nodes.map((node) => node.id));
+    for (const state of states) {
+      if (
+        nodeIds.has(state.fileId) ||
+        coveredFileIds.has(state.fileId) ||
+        ['clean', 'metadata-only'].includes(state.status)
+      )
+        continue;
+      if (
+        state.status === 'recovery' &&
+        (await this.getArchivedMetadataAlias(projectId, state.fileId))
+      )
+        continue;
+      issues.push({
+        fileId: state.fileId,
+        code: 'WORKSPACE_LOCAL_NODE_MISSING',
+        message: `文件 ${state.fileId} 的本地目录节点缺失，但仍有未完成的同步状态；请核对远端后恢复。`,
+        localContentAvailable: false,
+        remoteIdentityKnown: Boolean(state.remoteId),
+      });
+    }
+    return issues;
+  }
+
+  async getSyncSummary(projectId: string): Promise<WorkspaceSyncSummary> {
+    return (await this.getSyncDetails(projectId)).summary;
   }
   async getSyncDetails(projectId: string): Promise<WorkspaceSyncDetails> {
     await this.ensureWorkspaceSyncReady(projectId);
@@ -2196,10 +2278,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     ]);
     const outboxSummary = await outbox.getSummary(records);
     const conflicts = await this.decorateWorkspaceConflicts(projectId, rawConflicts);
+    const fileIssues = await this.collectWorkspaceFileIssues(
+      projectId,
+      new Set([
+        ...records.flatMap((record) => record.aggregateIds),
+        ...rawConflicts.map((conflict) => conflict.fileId),
+      ]),
+    );
     const bootstrapError = this.workspaceSyncBootstrapErrorByProject.get(projectId);
     const reconciledSummary = {
       ...outboxSummary,
       conflicts: conflicts.length,
+      recoveryRequired: fileIssues.length,
       ...(!outboxSummary.blocked && conflicts[0]
         ? {
             blocked: {
@@ -2208,7 +2298,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               fileIds: [conflicts[0].fileId],
             },
           }
-        : {}),
+        : !outboxSummary.blocked && fileIssues[0]
+          ? {
+              blocked: {
+                code: fileIssues[0].code,
+                message: fileIssues[0].message,
+                fileIds: [fileIssues[0].fileId],
+              },
+            }
+          : {}),
     };
     const summary = bootstrapError
       ? {
@@ -2232,6 +2330,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         }))
         .sort((left, right) => left.createdAt - right.createdAt || left.id.localeCompare(right.id)),
       conflicts,
+      fileIssues,
     };
   }
   async retrySyncOperation(projectId: string, operationId: string): Promise<void> {
@@ -2245,8 +2344,38 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   async flushPendingChanges(projectId: string): Promise<WorkspaceSyncSummary> {
     await this.ensureWorkspaceSyncReady(projectId);
     const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
-    await outbox.flush();
-    return await this.getSyncSummary(projectId);
+    if (!this.workspaceSyncBootstrapErrorByProject.has(projectId)) {
+      // A preceding acknowledged task may expose a newer local revision without a job.
+      // Bound the passes so continuous editing cannot hold publication indefinitely.
+      for (let pass = 0; pass < 2; pass++) {
+        await this.recoverUnqueuedLocalWorkspaceChanges(projectId);
+        await outbox.flush();
+      }
+    }
+    const summary = await this.getSyncSummary(projectId);
+    if (
+      summary.blocked ||
+      summary.pending ||
+      summary.syncing ||
+      summary.failed ||
+      summary.conflicts ||
+      summary.recoveryRequired
+    ) {
+      throw Object.assign(
+        new Error(
+          summary.blocked?.message ||
+            summary.lastError ||
+            (!summary.online
+              ? '当前离线，草稿尚未同步，请恢复网络后重试'
+              : '草稿同步尚未完成，请查看剩余任务并重试'),
+        ),
+        {
+          code: 'WORKSPACE_SYNC_INCOMPLETE',
+          summary,
+        },
+      );
+    }
+    return summary;
   }
   async retryWorkspaceSync(projectId: string): Promise<WorkspaceSyncSummary> {
     this.workspaceSyncRetryAfterByProject.delete(projectId);
@@ -2256,8 +2385,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     for (const record of await readOutboxMetadata(this.syncPersistence, projectId)) {
       if (['failed', 'retry'].includes(record.state)) await outbox.retry(record.id);
     }
-    await outbox.flush();
-    return await this.getSyncSummary(projectId);
+    return await this.flushPendingChanges(projectId);
   }
   /**
    * Expose the persisted workspace sync state for a file node. The workspace
@@ -2424,6 +2552,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const run = async () => {
       if (!request.scope)
         return this.runRemoteFileRecovery(projectId, request, signature, options?.signal);
+      // Bootstrap repairs orphan tasks under the outbox lock too. Complete it
+      // before scoped recovery acquires that lock and refreshes the workspace.
+      await this.ensureWorkspaceSyncReady(projectId);
+      const bootstrapError = this.workspaceSyncBootstrapErrorByProject.get(projectId);
+      if (bootstrapError)
+        throw Object.assign(new Error(bootstrapError), { code: 'WORKSPACE_BOOTSTRAP_FAILED' });
       const preview = await this.workspaceSyncClient.inspectReconciliation(
         request.parentId,
         options?.signal,
@@ -4092,7 +4226,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     );
     const manifestById = new Map(manifestNodes.map((node) => [node.id, node]));
     const local = await this.collectLocalSharedFileTreeInspectionNodes(projectId);
-    const localById = new Map(local.nodes.map((node) => [node.id, node]));
     const localOnly: SharedFileTreeDiffItem[] = [];
     const manifestOnly: SharedFileTreeDiffItem[] = [];
     const metadataDifferent: SharedFileTreeDiffItem[] = [];
@@ -4117,12 +4250,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       }
     }
     for (const manifestNode of manifestNodes) {
-      if (!localById.has(manifestNode.id)) {
+      if (!local.presentFileIds.has(manifestNode.id)) {
         manifestOnly.push(sharedManifestNodeToDiffItem(manifestNode, 'manifestOnly'));
       }
     }
     return {
-      localNodeCount: local.nodes.length,
+      localNodeCount: local.presentFileIds.size,
       manifestNodeCount: manifestNodes.length,
       localOnly,
       manifestOnly,
@@ -4201,6 +4334,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         fileId: node.id,
         fileType,
         remoteId: node.id,
+        remoteExists: false,
         syncStatus: 'pending',
         lastSyncedDigest,
       };
@@ -4210,7 +4344,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           fileId: node.id,
           fileType,
           remoteId: node.id,
-          status: 'pending',
+          status: 'local-only',
           localRevision: 1,
           updatedAt: Date.now(),
         });
@@ -4995,7 +5129,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     {
       await this.syncPersistence.putFileSyncState(projectId, {
         fileId: node.id,
-        status: 'pending',
+        status: 'local-only',
+        pendingChange: 'metadata',
         localRevision: 1,
         updatedAt: Date.now(),
       });
@@ -5133,7 +5268,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     }
     // The local transaction also tracks siblings whose order was normalized.
     // Recover its durable intent, including after a crash before enqueueing.
-    await this.recoverUnqueuedLocalWorkspaceChanges(projectId);
+    await this.recoverUnqueuedLocalWorkspaceChanges(projectId, true);
     this.notifyWorkspace(projectId);
     return node;
   }
@@ -5177,7 +5312,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           localRevisions[copiedNode.id] = 1;
           await this.syncPersistence.putFileSyncState(projectId, {
             fileId: copiedNode.id,
-            status: 'pending',
+            status: 'local-only',
+            pendingChange: 'metadata',
             localRevision: 1,
             updatedAt: Date.now(),
           });
@@ -5196,6 +5332,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           fileId: copiedNode.id,
           fileType: copiedNode.fileType,
           remoteId: copiedNode.id,
+          remoteExists: false,
           syncStatus: 'pending',
           lastSyncedDigest: getDraftDigest(copiedNode, content),
         };
@@ -5205,7 +5342,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             fileId: copiedNode.id,
             fileType: copiedNode.fileType,
             remoteId: copiedNode.id,
-            status: 'pending',
+            status: 'local-only',
+            pendingChange: 'content',
             localRevision: 1,
             updatedAt: Date.now(),
           }),
@@ -5572,19 +5710,32 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const nodes = await this.baseVfs.listTree(projectId);
     const sharedNodes: SharedFileTreeDiffItem[] = [];
     const skippedLocal: SharedFileTreeDiffItem[] = [];
+    const presentFileIds = new Set<string>();
+    const stateById = new Map(
+      (await this.syncPersistence.listFileSyncStates(projectId)).map((state) => [
+        state.fileId,
+        state,
+      ]),
+    );
     for (const node of nodes) {
       if (isLocalOnlyNode(node)) {
         continue;
       }
       if (node.type === 'directory') {
+        presentFileIds.add(node.id);
         sharedNodes.push(localSharedNodeToDiffItem(node, 'localOnly'));
         continue;
       }
       if (!isSharedFileType(node.fileType)) {
         continue;
       }
+      presentFileIds.add(node.id);
       const link = await this.loadDraftLink(projectId, node.id);
-      if (link?.syncStatus === 'synced' && link.visibility !== 'recovery') {
+      const state = stateById.get(node.id);
+      const clean = state
+        ? ['clean', 'metadata-only'].includes(state.status)
+        : link?.syncStatus === 'synced';
+      if (clean && link?.visibility !== 'recovery') {
         sharedNodes.push(localSharedNodeToDiffItem(node, 'localOnly'));
         continue;
       }
@@ -5594,13 +5745,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           'skippedLocal',
           link?.visibility === 'recovery'
             ? `恢复区草稿: ${link.remoteId}`
-            : link
-              ? `草稿状态: ${link.syncStatus}`
+            : state || link
+              ? `草稿状态: ${state?.status ?? link?.syncStatus}`
               : '缺少远端草稿映射',
         ),
       );
     }
-    return { nodes: sharedNodes, skippedLocal };
+    return { nodes: sharedNodes, skippedLocal, presentFileIds };
   }
   private async deleteLocalBatchNodes(
     projectId: string,
@@ -6738,36 +6889,56 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       });
     }
   }
-  private async recoverUnqueuedLocalWorkspaceChanges(projectId: string): Promise<void> {
-    await runSharedFileTreeExclusive(this.options.applicationId, () =>
-      this.recoverUnqueuedLocalWorkspaceChangesUnlocked(projectId),
+  private async recoverUnqueuedLocalWorkspaceChanges(
+    projectId: string,
+    resumeSchedule = false,
+  ): Promise<void> {
+    const outbox = await this.ensureWorkspaceSyncOutbox(projectId);
+    // Match the commit path's lock order: outbox before file tree. A pending
+    // predecessor cannot start sending while we build a newer local operation.
+    await outbox.recover(
+      () =>
+        runSharedFileTreeExclusive(this.options.applicationId, () =>
+          this.recoverUnqueuedLocalWorkspaceChangesUnlocked(projectId),
+        ),
+      resumeSchedule,
     );
   }
   private async recoverUnqueuedLocalWorkspaceChangesUnlocked(projectId: string): Promise<void> {
-    const [snapshot, states, records, links] = await Promise.all([
+    const [snapshot, states, records, links, conflicts] = await Promise.all([
       this.getSnapshot(projectId),
       this.syncPersistence!.listFileSyncStates(projectId),
       readOutboxMetadata(this.syncPersistence!, projectId),
       this.listDraftLinks(projectId).catch(() => []),
+      readConflictMetadata(this.syncPersistence, projectId),
     ]);
+    // Even an older sending/retry task owns its original ID and payload until acknowledged.
     const queuedRevisionById = new Map<string, number>();
     for (const record of records) {
-      for (const fileId of record.aggregateIds) {
+      for (const id of record.aggregateIds) {
         queuedRevisionById.set(
-          fileId,
-          Math.max(queuedRevisionById.get(fileId) ?? -1, record.localRevisions[fileId] ?? 0),
+          id,
+          Math.max(queuedRevisionById.get(id) ?? 0, record.localRevisions[id] ?? 0),
         );
       }
     }
+    const blockedIds = new Set([
+      ...records
+        .filter((record) => record.attempts > 0 || record.state !== 'pending')
+        .flatMap((record) => record.aggregateIds),
+      ...conflicts.map((conflict) => conflict.fileId),
+    ]);
     const stateById = new Map(states.map((state) => [state.fileId, state]));
     const linkById = new Map(links.map((link) => [link.fileId, link]));
     const candidates = snapshot.nodes
       .filter((node) => {
         if (isLocalOnlyNode(node)) return false;
         const state = stateById.get(node.id);
-        if ((queuedRevisionById.get(node.id) ?? -1) >= (state?.localRevision ?? 0)) return false;
+        if (blockedIds.has(node.id)) return false;
+        if ((queuedRevisionById.get(node.id) ?? 0) >= (state?.localRevision ?? 1)) return false;
         if (state?.status === 'recovery' || state?.status === 'conflict') return false;
         if (state && !['local-only', 'pending', 'syncing'].includes(state.status)) return false;
+        if (!hasWorkspaceRecoveryBaseline(node, state)) return false;
         if (node.type === 'directory') return true;
         return isSharedFileType(node.fileType) && linkById.get(node.id)?.visibility !== 'recovery';
       })
@@ -6813,8 +6984,17 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         continue;
       }
       if (!isSharedFileType(node.fileType)) continue;
+      if (node.contentCached === false) continue;
       const versioned = await this.syncPersistence!.readFileVersioned(projectId, node.id).catch(
-        () => undefined,
+        (error: unknown) => {
+          if (
+            error instanceof Error &&
+            ((error as Error & { code?: string }).code === 'FILE_CONTENT_MISSING' ||
+              error.message === `File content not found: ${node.id}`)
+          )
+            return undefined;
+          throw error;
+        },
       );
       const content = versioned?.content;
       if (content === undefined) continue;
@@ -6844,6 +7024,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           fileType: node.fileType,
           remoteId: node.remoteId ?? existingState?.remoteId ?? node.id,
         }),
+        remoteId: existingState?.remoteId ?? node.remoteId ?? existingLink?.remoteId ?? node.id,
         syncStatus: 'pending',
         updatedAt: new Date().toISOString(),
       };
@@ -6873,7 +7054,13 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           !current ||
           current.localRevision !== localRevisions[id] ||
           !['local-only', 'pending', 'syncing'].includes(current.status) ||
-          latestRecords.some((record) => (record.localRevisions[id] ?? -1) >= current.localRevision)
+          latestRecords.some(
+            (record) =>
+              record.aggregateIds.includes(id) &&
+              (record.attempts > 0 ||
+                record.state !== 'pending' ||
+                (record.localRevisions[id] ?? 0) >= localRevisions[id]!),
+          )
         )
           continue;
         batch.push(operation);

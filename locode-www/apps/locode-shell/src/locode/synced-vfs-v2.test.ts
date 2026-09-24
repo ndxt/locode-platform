@@ -1884,7 +1884,10 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       projectId,
       nodesForRevision('1').map((node) => node.id),
     );
-    await adapter.flushPendingChanges(projectId);
+    await expect(adapter.flushPendingChanges(projectId)).rejects.toMatchObject({
+      code: 'WORKSPACE_SYNC_INCOMPLETE',
+      summary: { conflicts: 1 },
+    });
     const conflicted = await adapter.getSyncDetails(projectId);
 
     expect(conflicted.conflicts).toHaveLength(1);

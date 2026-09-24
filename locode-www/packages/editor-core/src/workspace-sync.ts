@@ -58,11 +58,21 @@ export interface WorkspaceSyncSummary {
   syncing: number;
   conflicts: number;
   failed: number;
+  /** Files requiring recovery which are not represented by an outbox task or conflict. */
+  recoveryRequired?: number | undefined;
   online: boolean;
   lastPulledAt?: number | undefined;
   lastPushedAt?: number | undefined;
   lastError?: string | undefined;
   blocked?: { code: string; message: string; operationId?: string; fileIds?: string[] } | undefined;
+}
+
+export interface WorkspaceSyncFileIssue {
+  fileId: string;
+  code: string;
+  message: string;
+  localContentAvailable: boolean;
+  remoteIdentityKnown: boolean;
 }
 
 export interface WorkspaceSyncRecoveryPreview {
@@ -134,6 +144,8 @@ export interface WorkspaceSyncDetails {
   summary: WorkspaceSyncSummary;
   operations: WorkspaceSyncOperationSummary[];
   conflicts: WorkspaceConflictRecord[];
+  /** Includes stranded file states even when both operations and conflicts are empty. */
+  fileIssues?: WorkspaceSyncFileIssue[] | undefined;
 }
 
 export interface WorkspaceChangeNotification {
