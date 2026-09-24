@@ -147,6 +147,8 @@ VFS 可选提供 `inspectSyncRecovery`、`resolveFileConflict`、`listSyncRecove
 
 结果未知的已发送请求不能换 ID 或丢弃载荷；先查询正向回执或重放完全相同的请求，`unknown` 不是“从未提交”。已拒绝的真实版本冲突由用户选择，并保留两版副本；恢复不会自动发布。`WORKSPACE_RECOVERY_PENDING` 带 `applied: true` 表示恢复事务已提交但新草稿尚未获后台确认，宿主须先刷新对应标签再显示阻塞原因，不能显示已同步。
 
+`resolveFileConflict(..., 'accept-deletion')` 是用户明确选择的本地残留清理，与接受远端正文分开。适配器使用完整远端目录核对节点及业务身份均不再登记，并在提交前复核；身份不明、仍有有效目录或请求结果未知时拒绝。备份、节点/正文/基线/同步状态/已确认任务与冲突清理，以及旧标识写入防护在同一事务完成。清理不发送删除或发布请求；无本地正文时只备份真实存在的元数据和基线。`WorkspaceSyncRecoveryPreview.fileNames` 和 `WorkspaceSyncFileIssue.fileName` 供恢复区隐藏节点显示名称。
+
 ### 目录一致性维护
 
 `RemoteFileRecoveryRequest.scope = 'consistency'` 增量启用双向目录核对；省略 scope 维持旧补登记语义。候选及结果包含 `action`（register/remove-stale/recycle/activate/none）、原因码和回收状态。`registerReconciliationProtection` 是 VFS 专用能力，宿主提供全部标签、生成任务、保存中任务和脏 DocumentSession 的元数据集合，不增加 PluginContext 服务。

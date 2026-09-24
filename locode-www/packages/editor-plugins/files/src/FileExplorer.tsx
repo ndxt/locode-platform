@@ -940,7 +940,7 @@ function SharedFileTreeSyncDropdown({
                 onClose();
               }}
             >
-              {t('sync.openRecovery', '处理同步问题 / 查看恢复副本')}
+              {t('sync.openRecovery', '批量处理同步问题 / 查看恢复副本')}
             </button>
           ) : null}
           {syncSummary?.blocked ? (
@@ -968,7 +968,7 @@ function SharedFileTreeSyncDropdown({
                       gap: 8,
                     }}
                   >
-                    <span>{fileNames.get(issue.fileId) || issue.fileId}</span>
+                    <span>{issue.fileName || fileNames.get(issue.fileId) || issue.fileId}</span>
                     {onOpenSyncRecovery ? (
                       <button
                         type="button"
@@ -978,7 +978,7 @@ function SharedFileTreeSyncDropdown({
                           onClose();
                         }}
                         aria-label={t('sync.recoverFile', '处理 {{name}} 的同步问题', {
-                          name: fileNames.get(issue.fileId) || issue.fileId,
+                          name: issue.fileName || fileNames.get(issue.fileId) || issue.fileId,
                         })}
                       >
                         {t('sync.handleIssue', '处理')}

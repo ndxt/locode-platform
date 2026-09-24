@@ -293,7 +293,7 @@ export interface VirtualFileSystemAdapter {
   resolveFileConflict?(
     projectId: string,
     fileId: string,
-    resolution: 'keep-local' | 'accept-remote' | 'merged',
+    resolution: 'keep-local' | 'accept-remote' | 'accept-deletion' | 'merged',
     options?: WorkspaceSyncRecoveryOptions,
   ): Promise<void>;
   listSyncRecoveryBackups?(projectId: string): Promise<WorkspaceSyncRecoveryBackup[]>;

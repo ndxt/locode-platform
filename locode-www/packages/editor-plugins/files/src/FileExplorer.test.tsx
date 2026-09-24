@@ -756,7 +756,7 @@ describe('FileExplorer', () => {
     fireEvent.click(screen.getByRole('button', { name: '处理 home 的同步问题' }));
     expect(openRecovery).toHaveBeenLastCalledWith('file-1');
     fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
-    fireEvent.click(await screen.findByRole('button', { name: '处理同步问题 / 查看恢复副本' }));
+    fireEvent.click(await screen.findByRole('button', { name: '批量处理同步问题 / 查看恢复副本' }));
     expect(openRecovery).toHaveBeenLastCalledWith();
   });
 

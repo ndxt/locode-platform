@@ -2240,7 +2240,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         code = 'WORKSPACE_SYNC_BASELINE_MISSING';
         message = `“${label}”缺少可核实的远端身份或版本基线，请比较后选择恢复版本。`;
       }
-      issues.push({ fileId: node.id, code, message, localContentAvailable, remoteIdentityKnown });
+      issues.push({
+        fileId: node.id,
+        fileName: label,
+        code,
+        message,
+        localContentAvailable,
+        remoteIdentityKnown,
+      });
     }
     const nodeIds = new Set(nodes.map((node) => node.id));
     for (const state of states) {
@@ -3311,6 +3318,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       expectedLocalRevisions[id] =
         (await this.syncPersistence.getFileSyncState(projectId, id))?.localRevision ?? -1;
     const remote = await this.workspaceSyncClient.getSnapshot();
+    const fileNames = Object.fromEntries(
+      nodes
+        .filter((node) => affected.has(node.id))
+        .map((node) => [node.id, node.displayName || node.name]),
+    );
     const remoteRevisions: NonNullable<WorkspaceSyncRecoveryPreview['remoteRevisions']> = {};
     for (const id of affected) {
       const node = remote.fileTree.nodes.find((node) => node.id === id);
@@ -3334,6 +3346,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       affectedFileIds: [...affected],
       expectedLocalRevisions,
       remoteRevisions,
+      fileNames,
+      deletion: await this.inspectRecoveryDeletion(projectId, [...affected], remote),
       conflicts: conflicts.filter((conflict) => affected.has(conflict.fileId)),
       unknownOperationIds: records
         .filter(
@@ -3342,6 +3356,69 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
             (record.state === 'sending' || (record.state === 'retry' && record.attempts > 0)),
         )
         .map((record) => record.id),
+    };
+  }
+
+  /** Absence in the full workspace snapshot permits explicit local cleanup, never a remote delete. */
+  private async inspectRecoveryDeletion(
+    projectId: string,
+    fileIds: string[],
+    snapshot: WorkspaceSyncSnapshotResponse,
+  ): Promise<{ allowed: boolean; reason: string }> {
+    if (
+      snapshot.mode !== 'v2' ||
+      snapshot.applicationId !== this.options.applicationId ||
+      snapshot.fileTree.applicationId !== this.options.applicationId
+    )
+      return { allowed: false, reason: '无法核实当前应用的完整远端目录，已保留本地记录。' };
+    for (const id of fileIds) {
+      if (snapshot.fileTree.nodes.some((node) => node.id === id))
+        return {
+          allowed: false,
+          reason: '涉及的文件仍在远端目录中，请使用版本恢复处理，不能清理。',
+        };
+      const [node, state, link] = await Promise.all([
+        this.baseVfs.getNode(projectId, id),
+        this.syncPersistence.getFileSyncState(projectId, id),
+        this.loadDraftLink(projectId, id),
+      ]);
+      const fileType = node?.fileType ?? state?.fileType ?? link?.fileType;
+      const fileTypes = new Set([node?.fileType, state?.fileType, link?.fileType].filter(Boolean));
+      const identities = new Set([node?.remoteId, state?.remoteId, link?.remoteId].filter(Boolean));
+      if (
+        node?.type === 'directory' ||
+        !isSharedFileType(fileType) ||
+        fileTypes.size !== 1 ||
+        identities.size !== 1
+      )
+        return {
+          allowed: false,
+          reason: '文件身份无法唯一核实，请先检查目录与后台一致性，现有记录已保留。',
+        };
+      const remoteId = [...identities][0];
+      if (
+        snapshot.fileTree.nodes.some(
+          (item) => item.fileType === fileType && item.remoteId === remoteId,
+        )
+      )
+        return {
+          allowed: false,
+          reason: '同一后台对象仍有有效目录记录，请使用旧副本恢复处理，不能按已删除文件清理。',
+        };
+      if (
+        link?.remoteExists === false &&
+        !state?.remoteNodeRevision &&
+        !state?.remoteContentRevision
+      )
+        return {
+          allowed: false,
+          reason: '这是尚未同步的新文件，不能作为已删除文件清理；请从文件树处理。',
+        };
+    }
+    return {
+      allowed: true,
+      reason:
+        '远端目录已无这些文件。可以备份现有内容和元数据后，清理本地残留记录；不会删除后台数据库或发布任何资源。',
     };
   }
 
@@ -3512,12 +3589,15 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   async resolveFileConflict(
     projectId: string,
     fileId: string,
-    resolution: 'keep-local' | 'accept-remote' | 'merged',
+    resolution: 'keep-local' | 'accept-remote' | 'accept-deletion' | 'merged',
     options: WorkspaceSyncRecoveryOptions = {},
   ): Promise<void> {
+    const acceptRemote = resolution === 'accept-remote' || resolution === 'accept-deletion';
     if (!this.syncPersistence.applyWorkspaceRecovery)
       throw new Error('当前缓存不支持安全恢复，请升级编辑器');
     const initial = await this.inspectSyncRecovery(projectId, fileId);
+    if (resolution === 'accept-deletion' && initial.unknownOperationIds.length)
+      throw new Error('有提交结果尚未确认，请先重试同步核对原请求结果，不能清理。');
     const expected = { ...(options.expectedLocalRevisions ?? initial.expectedLocalRevisions) };
     if (options.expectedLocalRevision !== undefined)
       expected[fileId] = options.expectedLocalRevision;
@@ -3529,8 +3609,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     let appliedFileIds: string[] = [];
     await outbox.recover(async () => {
       options.signal?.throwIfAborted();
-      await outbox.settleUncertain(initial.affectedFileIds);
+      if (resolution !== 'accept-deletion') await outbox.settleUncertain(initial.affectedFileIds);
       const preview = await this.inspectSyncRecovery(projectId, fileId);
+      if (resolution === 'accept-deletion' && preview.unknownOperationIds.length)
+        throw new Error('有提交结果尚未确认，请先重试同步核对原请求结果，不能清理。');
       if (
         preview.affectedFileIds.some(
           (id) => expected[id] === undefined || preview.expectedLocalRevisions[id] !== expected[id],
@@ -3542,7 +3624,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const records = (await this.syncPersistence.listOutboxRecords(projectId)).filter((record) =>
         record.aggregateIds.some((id) => preview.affectedFileIds.includes(id)),
       );
-      if (resolution !== 'accept-remote') {
+      if (!acceptRemote) {
         const localNode = await this.baseVfs.getNode(projectId, fileId);
         if (
           localNode?.type === 'file' &&
@@ -3553,6 +3635,17 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           throw createLocalContentMissingError(fileId);
       }
       const snapshot = await this.workspaceSyncClient.getSnapshot(options.signal);
+      if (resolution === 'accept-deletion') {
+        const deletion = await this.inspectRecoveryDeletion(
+          projectId,
+          preview.affectedFileIds,
+          snapshot,
+        );
+        if (!deletion.allowed)
+          throw Object.assign(new Error(deletion.reason), {
+            code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
+          });
+      }
       const expectedRemote = options.expectedRemoteRevisions ?? preview.remoteRevisions;
       if (
         expectedRemote &&
@@ -3643,11 +3736,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       const files: WorkspaceRecoveryTransaction['files'] = [];
       const operations: WorkspaceSyncOperation[] = [];
       const localRevisions: Record<string, number> = {};
-      const aliases = preview.conflicts.filter((conflict) =>
-        conflict.id.startsWith('metadata-alias:'),
-      );
+      const aliases =
+        resolution === 'accept-deletion'
+          ? []
+          : preview.conflicts.filter((conflict) => conflict.id.startsWith('metadata-alias:'));
       if (
-        resolution !== 'accept-remote' &&
+        !acceptRemote &&
         new Set(aliases.map((alias) => alias.remoteFileId)).size !== aliases.length
       )
         throw new Error(
@@ -3702,7 +3796,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           localReactProjects.set(owner.id, project);
           const entry = backup.files.find((file) => file.fileId === owner.id);
           if (entry) entry.local = project as unknown as FileContent;
-        } else if (resolution !== 'accept-remote') throw createLocalContentMissingError(owner.id);
+        } else if (!acceptRemote) throw createLocalContentMissingError(owner.id);
       }
       for (const [id, project] of remoteReactProjects) {
         const entry = backup.files.find((file) => file.fileId === id);
@@ -3735,7 +3829,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           ).length !== 1
         )
           throw new Error('后台文件身份不唯一或已变化，已保留本地副本，请先核对文件身份');
-        if (resolution !== 'accept-remote') {
+        if (!acceptRemote) {
           const content = contentById.get(alias.fileId);
           if (content === undefined) throw createLocalContentMissingError(alias.fileId);
           contentById.set(canonical.id, content);
@@ -3786,7 +3880,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           if (!contentById.has(id) && remoteContent.has(id))
             contentById.set(id, remoteContent.get(id)!);
         }
-        if (resolution === 'accept-remote') {
+        if (acceptRemote) {
           if (!remoteMetadata) {
             files.push({ fileId: id, remove: true });
             if (local?.fileType === REACT_PAGE_FILE_TYPE)
@@ -3965,11 +4059,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
               fileId: entry.node.id,
               ...(entry.node.fileType ? { fileType: entry.node.fileType } : {}),
               localRevision: revision,
-              status: resolution === 'accept-remote' ? 'clean' : 'pending',
+              status: acceptRemote ? 'clean' : 'pending',
               updatedAt: Date.now(),
             },
           });
-          if (resolution !== 'accept-remote') localRevisions[entry.node.id] = revision;
+          if (!acceptRemote) localRevisions[entry.node.id] = revision;
         }
       }
       const replacementOutbox: WorkspaceOutboxRecord[] = [];
@@ -3999,6 +4093,21 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           updatedAt: Date.now(),
         });
       }
+      let removedAtRevision: string | undefined;
+      if (resolution === 'accept-deletion') {
+        // A remote restore during comparison/backup must not be treated as the old deletion.
+        const latest = await this.workspaceSyncClient.getSnapshot(options.signal);
+        const deletion = await this.inspectRecoveryDeletion(
+          projectId,
+          preview.affectedFileIds,
+          latest,
+        );
+        if (!deletion.allowed)
+          throw Object.assign(new Error(deletion.reason), {
+            code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED',
+          });
+        removedAtRevision = latest.revision;
+      }
       await this.syncPersistence.applyWorkspaceRecovery!(projectId, {
         expectedLocalRevisions: expected,
         expectedOutbox: records,
@@ -4006,6 +4115,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         files,
         replacementOutbox,
         archiveAliases,
+        ...(removedAtRevision !== undefined ? { removedAtRevision } : {}),
         beforeApply: () => {
           options.signal?.throwIfAborted();
           options.beforeApply?.();
@@ -4027,9 +4137,9 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           fileType: file.node.fileType,
           remoteId: file.state.remoteId ?? file.fileId,
           remoteExists: remoteNodes.has(file.fileId),
-          syncStatus: resolution === 'accept-remote' ? 'synced' : 'pending',
+          syncStatus: acceptRemote ? 'synced' : 'pending',
           visibility: 'workspace',
-          ...(resolution === 'accept-remote' && file.content !== undefined
+          ...(acceptRemote && file.content !== undefined
             ? { lastSyncedDigest: getDraftDigest(file.node, file.content) }
             : {}),
           updatedAt: new Date().toISOString(),
@@ -4038,8 +4148,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       outbox.configure(snapshot.revision, Date.now(), true, false);
       this.broadcastWorkspaceChange(projectId, 'local', undefined, false, appliedFileIds);
       this.notifyWorkspace(projectId, { changedFileIds: appliedFileIds });
-    });
-    if (resolution !== 'accept-remote') {
+    }, resolution !== 'accept-deletion');
+    if (!acceptRemote) {
       let failure: unknown;
       try {
         await outbox.flush();

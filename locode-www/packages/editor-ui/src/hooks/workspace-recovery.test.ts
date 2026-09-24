@@ -45,6 +45,82 @@ function fixture() {
   };
 }
 describe('recoverWorkspaceFile', () => {
+  it('cleans a confirmed remote deletion with explicit consent and closes a clean stale tab', async () => {
+    const f = fixture();
+    f.session.dirty = false;
+    f.vfs.inspectSyncRecovery.mockResolvedValue({
+      fileId: 'file',
+      affectedFileIds: ['file'],
+      expectedLocalRevisions: { file: 3 },
+      conflicts: [],
+      unknownOperationIds: [],
+      remoteRevisions: { file: { exists: false } },
+      fileNames: { file: '已删除数据库' },
+      deletion: { allowed: true, reason: '远端已移除' },
+    } as never);
+    f.vfs.getNode.mockResolvedValue(undefined as never);
+    await expect(
+      recoverWorkspaceFile({ ...f.options, resolution: 'accept-deletion' }),
+    ).resolves.toBe(true);
+    expect(f.options.confirm).toHaveBeenCalledWith(expect.stringContaining('清理已从远端目录移除'));
+    expect(f.options.confirm).toHaveBeenCalledWith(expect.stringContaining('已删除数据库'));
+    expect(f.vfs.resolveFileConflict).toHaveBeenCalledWith(
+      'project',
+      'file',
+      'accept-deletion',
+      expect.any(Object),
+    );
+    expect(f.editor.commands.execute).toHaveBeenCalledWith(
+      'tab.close',
+      expect.objectContaining({ fileId: 'file', expectedSessionRevision: 8 }),
+    );
+  });
+
+  it('keeps missing remote files out of ordinary batch restore but permits separately confirmed cleanup', async () => {
+    const f = fixture();
+    f.session.dirty = false;
+    f.vfs.inspectSyncRecovery.mockResolvedValue({
+      fileId: 'file',
+      affectedFileIds: ['file'],
+      expectedLocalRevisions: { file: 3 },
+      conflicts: [],
+      unknownOperationIds: [],
+      remoteRevisions: { file: { exists: false } },
+      deletion: { allowed: true, reason: '远端已移除' },
+    } as never);
+    const options = { ...f.options, fileIds: ['file'], assertSafe: vi.fn() };
+    expect(
+      (await recoverWorkspaceFiles({ ...options, resolution: 'accept-remote' })).skipped,
+    ).toHaveLength(1);
+    expect(f.vfs.resolveFileConflict).not.toHaveBeenCalled();
+    expect(
+      (await recoverWorkspaceFiles({ ...options, resolution: 'accept-deletion' })).resolvedFileIds,
+    ).toEqual(['file']);
+    f.session.dirty = true;
+    expect(
+      (await recoverWorkspaceFiles({ ...options, resolution: 'accept-deletion' })).skipped,
+    ).toHaveLength(1);
+    expect(f.vfs.resolveFileConflict).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects cleanup when remote deletion has not been verified or a request is uncertain', async () => {
+    const f = fixture();
+    await expect(
+      recoverWorkspaceFile({ ...f.options, resolution: 'accept-deletion' }),
+    ).rejects.toThrow('尚未核实');
+    f.vfs.inspectSyncRecovery.mockResolvedValue({
+      fileId: 'file',
+      affectedFileIds: ['file'],
+      expectedLocalRevisions: { file: 3 },
+      conflicts: [],
+      unknownOperationIds: ['operation'],
+      deletion: { allowed: true, reason: '' },
+    } as never);
+    await expect(
+      recoverWorkspaceFile({ ...f.options, resolution: 'accept-deletion' }),
+    ).rejects.toThrow('结果尚未确认');
+    expect(f.vfs.resolveFileConflict).not.toHaveBeenCalled();
+  });
   it('batch consent replaces repeated prompts only for clean, explicitly selected files', async () => {
     const f = fixture();
     f.session.dirty = false;

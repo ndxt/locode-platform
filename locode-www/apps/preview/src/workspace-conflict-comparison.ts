@@ -47,8 +47,8 @@ export async function readWorkspaceConflictComparison(options: {
   if (
     options.getWorkingContent(localId) !== undefined ||
     (options.getLocalContentAvailability?.(localId) !== false &&
-      node &&
-      node.contentCached !== false &&
+      (node || options.getLocalContentAvailability?.(localId) === true) &&
+      node?.contentCached !== false &&
       !preview.conflicts.some((item) => item.fileId === localId && item.localContentMissing))
   ) {
     local = await readLocal(localId);
@@ -80,7 +80,9 @@ export async function readWorkspaceConflictComparison(options: {
         );
   const affected = await checked(
     Promise.all(
-      preview.affectedFileIds.map(async (id) => (await vfs.getNode(projectId, id))?.name ?? id),
+      preview.affectedFileIds.map(
+        async (id) => preview.fileNames?.[id] ?? (await vfs.getNode(projectId, id))?.name ?? id,
+      ),
     ),
   );
   return {
@@ -91,5 +93,6 @@ export async function readWorkspaceConflictComparison(options: {
     affected,
     unknownCount: preview.unknownOperationIds.length,
     remoteRevisions: preview.remoteRevisions,
+    deletion: preview.deletion,
   };
 }

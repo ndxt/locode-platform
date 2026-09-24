@@ -69,6 +69,8 @@ export interface WorkspaceSyncSummary {
 
 export interface WorkspaceSyncFileIssue {
   fileId: string;
+  /** Also available for quarantined nodes which are hidden from the normal file tree. */
+  fileName?: string;
   code: string;
   message: string;
   localContentAvailable: boolean;
@@ -82,6 +84,9 @@ export interface WorkspaceSyncRecoveryPreview {
   expectedLocalRevisions: Record<string, number>;
   conflicts: WorkspaceConflictRecord[];
   unknownOperationIds: string[];
+  fileNames?: Record<string, string>;
+  /** Explicit local cleanup is separate from restoring a remote draft. */
+  deletion?: { allowed: boolean; reason: string };
   remoteRevisions?: Record<
     string,
     { exists: boolean; nodeRevision?: string; contentRevision?: string }
@@ -91,7 +96,7 @@ export interface WorkspaceSyncRecoveryPreview {
 export interface WorkspaceSyncRecoveryBackup {
   id: string;
   createdAt: number;
-  resolution: 'keep-local' | 'accept-remote' | 'merged';
+  resolution: 'keep-local' | 'accept-remote' | 'accept-deletion' | 'merged';
   files: Array<{
     fileId: string;
     node?: FSNodeMetadata;
@@ -127,6 +132,8 @@ export interface WorkspaceRecoveryTransaction {
   }>;
   replacementOutbox: WorkspaceOutboxRecord[];
   archiveAliases?: WorkspaceArchivedAliasMarker[];
+  /** Persist removal guards with the cleanup, preventing stale editors from resurrecting files. */
+  removedAtRevision?: string;
 }
 
 export interface WorkspaceSyncOperationSummary {

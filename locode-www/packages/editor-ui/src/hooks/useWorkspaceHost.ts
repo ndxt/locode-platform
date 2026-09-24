@@ -553,13 +553,13 @@ export interface WorkspaceHostState {
   handleCloseSyncRecovery: () => void;
   handleResolveFileConflict: (
     fileId: string,
-    resolution: 'keep-local' | 'accept-remote',
+    resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
     localContent?: FileContent | ((content: FileContent) => FileContent),
     expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'],
   ) => Promise<boolean>;
   handleResolveFileConflicts: (
     fileIds: string[],
-    resolution: 'keep-local' | 'accept-remote',
+    resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
   ) => Promise<WorkspaceRecoveryBatchResult>;
   handleDiscardSyncOperation: (operationId: string) => Promise<void>;
   handleResolveWorkspaceConflict: (
@@ -2137,7 +2137,7 @@ export function useWorkspaceHost({
   const handleResolveFileConflict = useCallback(
     async (
       fileId: string,
-      resolution: 'keep-local' | 'accept-remote',
+      resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
       localContent?: FileContent | ((content: FileContent) => FileContent),
       expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'],
     ): Promise<boolean> => {
@@ -2152,6 +2152,24 @@ export function useWorkspaceHost({
         editor: fileEditor,
         localContent,
         expectedRemoteRevisions,
+        assertSafe: (ids) => {
+          if (
+            ids.some((id) => savingFileIdsRef.current.has(id)) ||
+            tabManager
+              .getTabs()
+              .some(
+                (tab) =>
+                  (ids.includes(tab.fileId) ||
+                    (tab.kind === 'file' &&
+                      !!tab.openedFromFileId &&
+                      ids.includes(tab.openedFromFileId))) &&
+                  (tab.isDirty ||
+                    tab.isGenerating ||
+                    (tab.kind === 'file' && tab.loadState === 'loading')),
+              )
+          )
+            throw new Error('文件正在编辑、生成或保存，请完成或撤销修改后再清理');
+        },
         assertScope: () => {
           if (recoveryScopeRef.current !== scope)
             throw new Error('工作区已切换，请重新打开恢复面板');
@@ -2163,11 +2181,19 @@ export function useWorkspaceHost({
       await handleRefreshWorkspaceSync();
       return resolved;
     },
-    [activeProjectId, vfs, fileEditor, dialogs, refreshFsTree, handleRefreshWorkspaceSync],
+    [
+      activeProjectId,
+      vfs,
+      fileEditor,
+      dialogs,
+      refreshFsTree,
+      handleRefreshWorkspaceSync,
+      tabManager,
+    ],
   );
 
   const handleResolveFileConflicts = useCallback(
-    async (fileIds: string[], resolution: 'keep-local' | 'accept-remote') => {
+    async (fileIds: string[], resolution: 'keep-local' | 'accept-remote' | 'accept-deletion') => {
       const scope = recoveryScopeRef.current;
       const assertScope = () => {
         if (

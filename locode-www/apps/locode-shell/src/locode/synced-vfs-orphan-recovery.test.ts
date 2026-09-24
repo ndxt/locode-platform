@@ -26,7 +26,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function fixture(count = 1) {
+async function fixture(count = 1, fileType: 'page' | 'db' = 'page') {
   const projectId = `orphan-recovery-${Math.random()}`;
   const fileIds = Array.from({ length: count }, (_, index) => `page-${index + 1}`);
   const remoteNodes = new Map<string, WorkspaceSyncManifestNode>(
@@ -36,7 +36,7 @@ async function fixture(count = 1) {
         id,
         remoteId: `remote-${id}`,
         type: 'file',
-        fileType: 'page',
+        fileType,
         name: id,
         parentId: null,
         createdAt: 1,
@@ -178,6 +178,11 @@ async function fixture(count = 1) {
     request,
     commits,
     bodies,
+    remoteNodes,
+    removeRemote: (id: string) => {
+      remoteNodes.delete(id);
+      revision++;
+    },
     markPendingWithoutBody,
     loseNextReply: () => {
       loseReply = true;
@@ -186,6 +191,172 @@ async function fixture(count = 1) {
 }
 
 describe('orphaned pending workspace files', () => {
+  it('clears deleted database residues atomically and stays clear after restart without uploading', async () => {
+    const f = await fixture(2, 'db');
+    for (const fileId of f.fileIds) {
+      await f.markPendingWithoutBody(fileId);
+      await saveLocodeDraftLink(
+        {
+          projectId: f.projectId,
+          fileId,
+          fileType: 'db',
+          remoteId: `remote-${fileId}`,
+          remoteExists: true,
+          syncStatus: 'pending',
+          visibility: 'recovery',
+          orphanReason: 'manifest_external',
+        },
+        f.projectId,
+      );
+      f.removeRemote(fileId);
+    }
+    for (const fileId of f.fileIds) {
+      expect(await f.adapter.getNode(f.projectId, fileId)).toBeUndefined();
+      expect(await f.adapter.inspectSyncRecovery(f.projectId, fileId)).toMatchObject({
+        deletion: { allowed: true },
+        fileNames: { [fileId]: fileId },
+      });
+      await f.adapter.resolveFileConflict(f.projectId, fileId, 'accept-deletion');
+      expect(await f.base.getNode(f.projectId, fileId)).toBeUndefined();
+      expect(await f.base.getFileSyncState(f.projectId, fileId)).toBeUndefined();
+      await expect(f.adapter.writeFile(f.projectId, fileId, { stale: true })).rejects.toThrow(
+        '已不存在',
+      );
+    }
+    const backups = await f.adapter.listSyncRecoveryBackups(f.projectId);
+    expect(backups).toHaveLength(2);
+    expect(
+      backups.every(
+        (item) =>
+          item.resolution === 'accept-deletion' &&
+          item.files.every(
+            (file) => !!file.node && file.local === undefined && file.remote === undefined,
+          ),
+      ),
+    ).toBe(true);
+    f.adapter.dispose();
+    const restarted = await f.restart();
+    expect(await restarted.getSyncDetails(f.projectId)).toMatchObject({
+      summary: { recoveryRequired: 0, conflicts: 0, pending: 0 },
+      fileIssues: [],
+      operations: [],
+    });
+    expect((await restarted.inspectSharedFileTree(f.projectId)).skippedLocal).toEqual([]);
+    expect(await restarted.listSyncRecoveryBackups(f.projectId)).toEqual(backups);
+    expect(f.commits).toEqual([]);
+  });
+
+  it('rejects cleanup of an existing file or another node with the same remote identity', async () => {
+    const f = await fixture();
+    const id = f.fileIds[0]!;
+    await f.markPendingWithoutBody(id);
+    await expect(f.adapter.resolveFileConflict(f.projectId, id, 'accept-deletion')).rejects.toThrow(
+      '仍在远端',
+    );
+    const original = f.remoteNodes.get(id)!;
+    f.removeRemote(id);
+    f.remoteNodes.set('canonical', { ...original, id: 'canonical' });
+    await expect(f.adapter.resolveFileConflict(f.projectId, id, 'accept-deletion')).rejects.toThrow(
+      '有效目录',
+    );
+    expect(await f.adapter.listSyncRecoveryBackups(f.projectId)).toEqual([]);
+    expect(await f.base.getNode(f.projectId, id)).toBeDefined();
+  });
+
+  it('backs up local contents and bases and removes only the confirmed old tasks and conflicts', async () => {
+    const f = await fixture(2);
+    const [id, untouched] = f.fileIds as [string, string];
+    const original = await f.adapter.readFile(f.projectId, id);
+    await f.adapter.writeFile(f.projectId, id, { ...(original as object), marker: 'local' });
+    await f.markPendingWithoutBody(untouched);
+    await f.base.putWorkspaceConflict(f.projectId, {
+      id: 'stale',
+      projectId: f.projectId,
+      fileId: id,
+      operationId: 'old',
+      reason: 'removed remotely',
+      createdAt: 1,
+    });
+    f.removeRemote(id);
+    await f.adapter.resolveFileConflict(f.projectId, id, 'accept-deletion');
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([]);
+    expect(await f.base.listWorkspaceConflicts(f.projectId)).toEqual([]);
+    expect((await f.adapter.listSyncRecoveryBackups(f.projectId))[0]?.files[0]).toMatchObject({
+      fileId: id,
+      local: { marker: 'local' },
+      base: { marker: 'remote' },
+    });
+    expect(await f.base.getWorkspaceMeta(f.projectId, `workspace-sync:base:${id}`)).toBeUndefined();
+    expect(await f.base.getFileSyncState(f.projectId, untouched)).toMatchObject({
+      status: 'pending',
+    });
+    expect(f.commits).toEqual([]);
+  });
+
+  it('keeps records when backup persistence fails or local edits change during cleanup', async () => {
+    const f = await fixture();
+    const id = f.fileIds[0]!;
+    await f.markPendingWithoutBody(id);
+    f.removeRemote(id);
+    const apply = f.base.applyWorkspaceRecovery.bind(f.base);
+    const failBackup = vi
+      .spyOn(f.base, 'applyWorkspaceRecovery')
+      .mockRejectedValueOnce(new Error('backup failed'));
+    await expect(f.adapter.resolveFileConflict(f.projectId, id, 'accept-deletion')).rejects.toThrow(
+      'backup failed',
+    );
+    expect(await f.base.getNode(f.projectId, id)).toBeDefined();
+    failBackup.mockImplementationOnce(async (projectId, request) => {
+      await f.base.writeFileAtomic(projectId, id, { newEdit: true });
+      await apply(projectId, request);
+    });
+    await expect(
+      f.adapter.resolveFileConflict(f.projectId, id, 'accept-deletion'),
+    ).rejects.toMatchObject({ code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED' });
+    expect(await f.base.readFile(f.projectId, id)).toEqual({ newEdit: true });
+    expect(await f.adapter.listSyncRecoveryBackups(f.projectId)).toEqual([]);
+    expect(
+      await f.base.getWorkspaceMeta(f.projectId, 'workspace-reconciliation:unavailable'),
+    ).toBeUndefined();
+  });
+
+  it('never replays uncertain requests as a side effect of cleanup', async () => {
+    const f = await fixture();
+    const id = f.fileIds[0]!;
+    await f.adapter.readFile(f.projectId, id);
+    await f.adapter.writeFile(f.projectId, id, { marker: 'uncertain' });
+    const job = (await f.base.listOutboxRecords(f.projectId))[0]!;
+    await f.base.putOutboxRecord(f.projectId, { ...job, state: 'retry', attempts: 1 });
+    f.removeRemote(id);
+    await expect(f.adapter.resolveFileConflict(f.projectId, id, 'accept-deletion')).rejects.toThrow(
+      '结果尚未确认',
+    );
+    expect(f.commits).toEqual([]);
+    expect(await f.base.listOutboxRecords(f.projectId)).toEqual([
+      { ...job, state: 'retry', attempts: 1 },
+    ]);
+    expect(await f.adapter.listSyncRecoveryBackups(f.projectId)).toEqual([]);
+  });
+
+  it('rechecks remote deletion after building the backup before removing local records', async () => {
+    const f = await fixture();
+    const id = f.fileIds[0]!;
+    const node = f.remoteNodes.get(id)!;
+    await f.markPendingWithoutBody(id);
+    f.removeRemote(id);
+    const getMeta = f.base.getWorkspaceMeta.bind(f.base);
+    vi.spyOn(f.base, 'getWorkspaceMeta').mockImplementation(async (projectId, key) => {
+      const value = await getMeta(projectId, key);
+      if (key === `workspace-sync:base:${id}`) f.remoteNodes.set(id, node);
+      return value;
+    });
+    await expect(
+      f.adapter.resolveFileConflict(f.projectId, id, 'accept-deletion'),
+    ).rejects.toMatchObject({ code: 'WORKSPACE_RECOVERY_REMOTE_CHANGED' });
+    expect(await f.base.getNode(f.projectId, id)).toBeDefined();
+    expect(await f.adapter.listSyncRecoveryBackups(f.projectId)).toEqual([]);
+  });
+
   it('recovers a new directory after its durable metadata was saved but enqueue failed', async () => {
     const f = await fixture();
     const enqueue = vi

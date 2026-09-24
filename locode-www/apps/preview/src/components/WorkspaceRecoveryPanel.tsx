@@ -9,6 +9,7 @@ import type {
   WorkspaceSyncDetails,
   WorkspaceSyncRecoveryBackup,
   WorkspaceSyncRecoveryOptions,
+  WorkspaceSyncRecoveryPreview,
 } from '@shenbi/editor-core';
 import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
 import {
@@ -56,13 +57,13 @@ export function WorkspaceRecoveryPanel(props: {
   getWorkingContent(fileId: string): FileContent | undefined;
   onResolve(
     fileId: string,
-    resolution: 'keep-local' | 'accept-remote',
+    resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
     content?: FileContent | ((content: FileContent) => FileContent),
     expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'],
   ): Promise<boolean>;
   onResolveBatch?(
     fileIds: string[],
-    resolution: 'keep-local' | 'accept-remote',
+    resolution: 'keep-local' | 'accept-remote' | 'accept-deletion',
   ): Promise<BatchResult>;
   onRetry(): Promise<void>;
   onClose(): void;
@@ -81,6 +82,7 @@ export function WorkspaceRecoveryPanel(props: {
     affected: string[];
     unknownCount: number;
     remoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'];
+    deletion?: WorkspaceSyncRecoveryPreview['deletion'];
   }>();
   const [modules, setModules] = useState<LocodeModuleInfo[]>([]);
   const [moduleId, setModuleId] = useState<string>();
@@ -107,11 +109,17 @@ export function WorkspaceRecoveryPanel(props: {
     void (async () => {
       const next = await vfs.getSyncDetails?.(projectId);
       const backups = (await vfs.listSyncRecoveryBackups?.(projectId)) ?? [];
-      const ids = recoveryFileIds(next, props.fileId);
+      const ids = recoveryFileIds(
+        next,
+        props.fileId && (await vfs.getNode(projectId, props.fileId)) ? props.fileId : undefined,
+      );
       const names = await Promise.all(
         ids.map(async (value) => ({
           value,
-          label: (await vfs.getNode(projectId, value))?.name ?? value,
+          label:
+            next?.fileIssues?.find((issue) => issue.fileId === value)?.fileName ??
+            (await vfs.getNode(projectId, value))?.name ??
+            value,
         })),
       );
       if (current !== epoch.current) return;
@@ -196,11 +204,14 @@ export function WorkspaceRecoveryPanel(props: {
       }
       const next = await vfs.getSyncDetails?.(projectId);
       const backups = (await vfs.listSyncRecoveryBackups?.(projectId)) ?? [];
-      const ids = recoveryFileIds(next, props.fileId);
+      const ids = recoveryFileIds(next);
       const names = await Promise.all(
         ids.map(async (value) => ({
           value,
-          label: (await vfs.getNode(projectId, value))?.name ?? value,
+          label:
+            next?.fileIssues?.find((issue) => issue.fileId === value)?.fileName ??
+            (await vfs.getNode(projectId, value))?.name ??
+            value,
         })),
       );
       if (current === epoch.current) {
@@ -223,14 +234,16 @@ export function WorkspaceRecoveryPanel(props: {
         if (current !== epoch.current) return;
         if (backups.status === 'fulfilled') setCopies(backups.value ?? []);
         if (next.status === 'fulfilled') {
-          const ids = recoveryFileIds(next.value, props.fileId);
+          const ids = recoveryFileIds(next.value);
           const names = await Promise.all(
             ids.map(async (value) => ({
               value,
-              label: await vfs.getNode(projectId, value).then(
-                (node) => node?.name ?? value,
-                () => value,
-              ),
+              label:
+                next.value?.fileIssues?.find((issue) => issue.fileId === value)?.fileName ??
+                (await vfs.getNode(projectId, value).then(
+                  (node) => node?.name ?? value,
+                  () => value,
+                )),
             })),
           );
           if (current !== epoch.current) return;
@@ -244,14 +257,16 @@ export function WorkspaceRecoveryPanel(props: {
       if (current === epoch.current) setBusy(false);
     }
   };
-  const runBatch = (resolution: 'keep-local' | 'accept-remote') =>
+  const runBatch = (resolution: 'keep-local' | 'accept-remote' | 'accept-deletion') =>
     run(
       async () => {
         const result = await props.onResolveBatch!(checkedIds, resolution);
         setBatchResult(result);
         return result.cancelled ? false : true;
       },
-      '批量处理结束，请查看逐项结果；恢复草稿不会自动发布',
+      resolution === 'accept-deletion'
+        ? '批量清理结束，请查看逐项结果；已有内容和元数据保存在恢复副本中'
+        : '批量处理结束，请查看逐项结果；恢复草稿不会自动发布',
       true,
     );
   const applyModule = async () => {
@@ -364,13 +379,20 @@ export function WorkspaceRecoveryPanel(props: {
             >
               从远端恢复所选
             </Button>
+            <Button
+              danger
+              disabled={busy || !checkedIds.length}
+              onClick={() => void runBatch('accept-deletion')}
+            >
+              清理所选残留记录
+            </Button>
           </Space>
         </div>
       )}
       {batchResult && !batchResult.cancelled && (
         <Alert
           type={batchResult.failed.length || batchResult.skipped.length ? 'warning' : 'success'}
-          title={`已恢复 ${batchResult.resolvedFileIds.length} · 跳过 ${batchResult.skipped.length} · 失败 ${batchResult.failed.length}`}
+          title={`已处理 ${batchResult.resolvedFileIds.length} · 跳过 ${batchResult.skipped.length} · 失败 ${batchResult.failed.length}`}
           description={[...batchResult.skipped, ...batchResult.failed].map((item) => (
             <div key={item.fileId}>
               {files.find((file) => file.value === item.fileId)?.label ?? item.fileId}：
@@ -392,7 +414,12 @@ export function WorkspaceRecoveryPanel(props: {
             <Alert
               type="warning"
               showIcon
-              title="远端草稿不存在，无法接受远端。请核对资源身份或远端删除情况；现有本地内容仍会保留。"
+              title={
+                comparison.deletion?.allowed
+                  ? comparison.deletion.reason
+                  : (comparison.deletion?.reason ??
+                    '远端草稿不存在，无法接受远端。请核对资源身份或远端删除情况；现有本地内容仍会保留。')
+              }
             />
           )}
           {comparison.unknownCount > 0 && (
@@ -458,6 +485,27 @@ export function WorkspaceRecoveryPanel(props: {
         >
           {comparison && comparison.local === undefined ? '从远端恢复' : '接受远端'}
         </Button>
+        {comparison?.deletion?.allowed && (
+          <Button
+            danger
+            disabled={busy || !selected || comparison.unknownCount > 0}
+            onClick={() =>
+              void run(
+                () =>
+                  props.onResolve(
+                    selected!,
+                    'accept-deletion',
+                    undefined,
+                    comparison.remoteRevisions,
+                  ),
+                '残留记录已清理，已有内容和元数据保存在恢复副本中',
+                true,
+              )
+            }
+          >
+            清理本地残留记录
+          </Button>
+        )}
         <Button
           disabled={busy || !selected || !comparison || comparison.local === undefined}
           onClick={() =>
@@ -470,6 +518,9 @@ export function WorkspaceRecoveryPanel(props: {
           导出本地副本
         </Button>
       </Space>
+      {details && files.length === 0 && !details.summary.blocked && (
+        <Alert type="success" showIcon title="没有待处理的同步问题" />
+      )}
       {modules.length > 0 && (
         <Space wrap style={{ marginBottom: 16 }}>
           <Select

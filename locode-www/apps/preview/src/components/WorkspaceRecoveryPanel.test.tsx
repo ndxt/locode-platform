@@ -80,6 +80,89 @@ function fixture() {
   };
   return { vfs, props, remoteRevisions };
 }
+
+it('offers explicit cleanup for deleted hidden database records and removes the resolved entry', async () => {
+  const f = fixture();
+  f.vfs.getNode.mockResolvedValue(undefined as never);
+  const remoteRevisions = { api: { exists: false } };
+  f.vfs.getSyncDetails.mockResolvedValue({
+    summary: {
+      mode: 'v2',
+      revision: '2',
+      failed: 0,
+      pending: 0,
+      syncing: 0,
+      conflicts: 0,
+      online: true,
+      recoveryRequired: 1,
+    },
+    operations: [],
+    conflicts: [],
+    fileIssues: [
+      {
+        fileId: 'api',
+        fileName: '已删除数据库',
+        localContentAvailable: false,
+        remoteIdentityKnown: true,
+        code: 'missing',
+        message: '旧记录缺正文',
+      },
+    ],
+  } as never);
+  f.vfs.inspectSyncRecovery.mockResolvedValue({
+    fileId: 'api',
+    affectedFileIds: ['api'],
+    expectedLocalRevisions: { api: 1 },
+    remoteRevisions,
+    conflicts: [],
+    unknownOperationIds: [],
+    fileNames: { api: '已删除数据库' },
+    deletion: { allowed: true, reason: '远端目录已无这些文件，可以清理本地残留记录。' },
+  } as never);
+  f.props.onResolve.mockImplementation(async () => {
+    f.vfs.getSyncDetails.mockResolvedValue({
+      summary: {
+        mode: 'v2',
+        revision: '2',
+        failed: 0,
+        pending: 0,
+        syncing: 0,
+        conflicts: 0,
+        online: true,
+        recoveryRequired: 0,
+      },
+      operations: [],
+      conflicts: [],
+      fileIssues: [],
+    } as never);
+    return true;
+  });
+  render(<WorkspaceRecoveryPanel {...f.props} getWorkingContent={() => undefined} />);
+  await screen.findByText('本次涉及：已删除数据库');
+  expect(f.vfs.readRemoteFile).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: '清理本地残留记录' }));
+  await waitFor(() =>
+    expect(f.props.onResolve).toHaveBeenCalledWith(
+      'api',
+      'accept-deletion',
+      undefined,
+      remoteRevisions,
+    ),
+  );
+  await screen.findByText('没有待处理的同步问题');
+  expect(screen.queryByText('旧记录缺正文')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: '清理本地残留记录' })).not.toBeInTheDocument();
+});
+
+it('batch cleanup sends the selected files through the same guarded recovery callback', async () => {
+  const f = fixture();
+  const onResolveBatch = vi.fn(async () => ({ resolvedFileIds: ['api'], skipped: [], failed: [] }));
+  render(<WorkspaceRecoveryPanel {...f.props} onResolveBatch={onResolveBatch} />);
+  fireEvent.click(await screen.findByRole('checkbox', { name: '全选待处理文件' }));
+  fireEvent.click(screen.getByRole('button', { name: '清理所选残留记录' }));
+  await waitFor(() => expect(onResolveBatch).toHaveBeenCalledWith(['api'], 'accept-deletion'));
+  await screen.findByText('已处理 1 · 跳过 0 · 失败 0');
+});
 it('uses the displayed revision of the requested API for either resolution', async () => {
   const f = fixture();
   render(<WorkspaceRecoveryPanel {...f.props} />);
@@ -223,7 +306,7 @@ it('lists all orphan states with an empty outbox and disables nonexistent local 
       'accept-remote',
     ),
   );
-  await screen.findByText('已恢复 9 · 跳过 1 · 失败 0');
+  await screen.findByText('已处理 9 · 跳过 1 · 失败 0');
   expect(screen.getByText(/api-9：文件正在编辑/)).toBeInTheDocument();
 });
 

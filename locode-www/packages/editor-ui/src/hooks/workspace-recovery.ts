@@ -28,9 +28,10 @@ export async function recoverWorkspaceFile(options: {
   };
   projectId: string;
   fileId: string;
-  resolution: 'keep-local' | 'accept-remote';
+  resolution: 'keep-local' | 'accept-remote' | 'accept-deletion';
   editor: RecoveryEditor;
   assertScope(): void;
+  assertSafe?(fileIds: string[]): void;
   confirm(message: string): Promise<boolean>;
   localContent?: FileContent | ((content: FileContent) => FileContent) | undefined;
   expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'];
@@ -47,6 +48,19 @@ export async function recoverWorkspaceFile(options: {
   options.assertScope();
   const preview = await vfs.inspectSyncRecovery(projectId, fileId);
   options.assertScope();
+  if (resolution === 'accept-deletion') {
+    if (!preview.deletion?.allowed || preview.unknownOperationIds.length)
+      throw Object.assign(
+        new Error(
+          preview.unknownOperationIds.length
+            ? '有提交结果尚未确认，请先重试同步核对原请求结果'
+            : (preview.deletion?.reason ?? '尚未核实远端删除状态，请刷新比较后处理'),
+        ),
+        {
+          code: 'WORKSPACE_BATCH_SKIPPED',
+        },
+      );
+  }
   if (options.batch && resolution === 'accept-remote') {
     const canonicalRemoteId = (id: string) =>
       preview.conflicts.find((conflict) => conflict.fileId === id && conflict.remoteFileId)
@@ -70,6 +84,13 @@ export async function recoverWorkspaceFile(options: {
     }
   }
   const checkBatch = () => {
+    if (resolution === 'accept-deletion') {
+      options.assertSafe?.(preview.affectedFileIds);
+      if (preview.affectedFileIds.some((id) => editor.sessions?.getSession(id)?.dirty))
+        throw Object.assign(new Error('文件有未保存修改，请完成或撤销修改后再清理'), {
+          code: 'WORKSPACE_BATCH_SKIPPED',
+        });
+    }
     if (!options.batch) return;
     if (preview.unknownOperationIds.length)
       throw Object.assign(new Error('有提交结果尚未确认，请先重试同步核对原请求结果'), {
@@ -121,10 +142,17 @@ export async function recoverWorkspaceFile(options: {
   } else if (options.localContent !== undefined)
     localContents[fileId] = structuredClone(options.localContent);
   const affectedNames = await Promise.all(
-    preview.affectedFileIds.map(async (id) => (await vfs.getNode(projectId, id))?.name ?? id),
+    preview.affectedFileIds.map(
+      async (id) => preview.fileNames?.[id] ?? (await vfs.getNode(projectId, id))?.name ?? id,
+    ),
   );
   options.assertScope();
-  const choice = resolution === 'keep-local' ? '保留本地并同步到后台' : '接受远端并更新编辑器';
+  const choice =
+    resolution === 'keep-local'
+      ? '保留本地并同步到后台'
+      : resolution === 'accept-deletion'
+        ? '清理已从远端目录移除的本地残留记录（不删除后台数据库）'
+        : '接受远端并更新编辑器';
   if (
     !options.batch &&
     !(await options.confirm(
@@ -235,10 +263,20 @@ export async function recoverWorkspaceFiles(
     }),
   );
   const names = await Promise.all(
-    affectedIds.map(async (id) => (await options.vfs.getNode(options.projectId, id))?.name ?? id),
+    affectedIds.map(
+      async (id) =>
+        [...previews.values()].find((item) => item.fileNames?.[id])?.fileNames?.[id] ??
+        (await options.vfs.getNode(options.projectId, id))?.name ??
+        id,
+    ),
   );
   options.assertScope();
-  const choice = options.resolution === 'keep-local' ? '保留本地并同步' : '采用远端草稿';
+  const choice =
+    options.resolution === 'keep-local'
+      ? '保留本地并同步'
+      : options.resolution === 'accept-deletion'
+        ? '清理所选已从远端目录移除的本地残留记录（不删除后台数据库）'
+        : '采用远端草稿';
   if (
     !(await options.confirm(
       `${choice}？涉及以下 ${names.length} 个文件（含同一事务的关联文件）：\n${names.join('、')}\n将备份已有内容和元数据。正在编辑、生成、保存、版本变化或提交结果未知的文件会跳过，并显示原因；不会自动发布。`,

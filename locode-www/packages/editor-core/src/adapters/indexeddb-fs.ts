@@ -2418,10 +2418,14 @@ export class IndexedDBFileSystemAdapter
     void completed.catch(() => undefined);
     try {
       const affected = new Set(Object.keys(request.expectedLocalRevisions));
-      const [states, queued, conflicts] = await Promise.all([
+      const [states, queued, conflicts, unavailableRecord] = await Promise.all([
         getAll<WorkspaceFileSyncState>(transaction.objectStore(SYNC_STATE_STORE)),
         getAll<WorkspaceOutboxRecord>(transaction.objectStore(OUTBOX_STORE)),
         getAll<WorkspaceConflictRecord>(transaction.objectStore(CONFLICT_STORE)),
+        getByKey<WorkspaceMetaRecord>(
+          transaction.objectStore(WORKSPACE_META_STORE),
+          'workspace-reconciliation:unavailable',
+        ),
       ]);
       const currentStates = new Map(states.map((state) => [state.fileId, state]));
       const changed = Object.entries(request.expectedLocalRevisions).some(
@@ -2448,10 +2452,16 @@ export class IndexedDBFileSystemAdapter
         value: request.backup,
         updatedAt: Date.now(),
       });
+      const unavailable = { ...((unavailableRecord?.value as Record<string, string>) ?? {}) };
       for (const file of request.files) {
         if (file.remove) {
           for (const name of ['fs_nodes', 'fs_content', SEARCH_INDEX_STORE, SYNC_STATE_STORE])
             transaction.objectStore(name).delete(file.fileId);
+          transaction
+            .objectStore(WORKSPACE_META_STORE)
+            .delete(`workspace-sync:base:${file.fileId}`);
+          if (request.removedAtRevision !== undefined)
+            unavailable[file.fileId] = request.removedAtRevision;
           continue;
         }
         if (file.node) transaction.objectStore('fs_nodes').put(file.node);
@@ -2476,6 +2486,12 @@ export class IndexedDBFileSystemAdapter
             updatedAt: Date.now(),
           });
       }
+      if (request.removedAtRevision !== undefined)
+        transaction.objectStore(WORKSPACE_META_STORE).put({
+          key: 'workspace-reconciliation:unavailable',
+          value: unavailable,
+          updatedAt: Date.now(),
+        });
       for (const record of request.expectedOutbox) {
         transaction.objectStore(OUTBOX_STORE).delete(record.id);
         transaction.objectStore(OUTBOX_METADATA_STORE).delete(record.id);
