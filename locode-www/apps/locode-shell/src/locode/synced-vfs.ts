@@ -87,6 +87,12 @@ import {
 import { mergeLocodePageDraftToSchema } from './runtime-api';
 import { WorkspaceSyncOutbox } from './workspace-sync-outbox';
 import {
+  groupMetadataConflicts,
+  metadataConflictFamily,
+  metadataConflictKey,
+  stableMetadataConflict,
+} from './workspace-sync-conflicts';
+import {
   LocodeWorkspaceSyncClient,
   fsNodeToWorkspaceManifestNode,
   type WorkspaceSyncChange,
@@ -1780,27 +1786,39 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       result.pathConflicts.map((conflict) => conflict.remoteFileId),
     );
     for (const pathConflict of result.pathConflicts) {
-      await persistence.putWorkspaceConflict(projectId, {
-        id: `metadata-path:${snapshot.revision}:${pathConflict.remoteFileId}`,
+      const remote = rawNodeById.get(pathConflict.remoteFileId);
+      await persistence.putWorkspaceConflict(
         projectId,
-        fileId: pathConflict.localFileId,
-        remoteFileId: pathConflict.remoteFileId,
-        operationId: `snapshot:${snapshot.revision}`,
-        reason: '远端文件路径与本地未同步文件冲突；处理时会保留本地副本',
-        createdAt: Date.now(),
-      });
+        stableMetadataConflict({
+          id: `metadata-path:${snapshot.revision}:${pathConflict.remoteFileId}`,
+          projectId,
+          fileId: pathConflict.localFileId,
+          remoteFileId: pathConflict.remoteFileId,
+          operationId: `snapshot:${snapshot.revision}`,
+          remoteNodeRevision: remote?.nodeRevision,
+          remoteContentRevision: remote?.contentRevision,
+          reason: '远端文件路径与本地未同步文件冲突；处理时会保留本地副本',
+          createdAt: Date.now(),
+        }),
+      );
     }
     for (const fileId of result.conflictedFileIds) {
       if (pathConflictRemoteIds.has(fileId)) continue;
       if (!(await this.baseVfs.getNode(projectId, fileId))) continue;
-      await persistence.putWorkspaceConflict(projectId, {
-        id: `metadata-version:${snapshot.revision}:${fileId}`,
+      const remote = rawNodeById.get(fileId);
+      await persistence.putWorkspaceConflict(
         projectId,
-        fileId,
-        operationId: `snapshot:${snapshot.revision}`,
-        reason: '远端文件与本地未同步修改冲突，已保留本地版本',
-        createdAt: Date.now(),
-      });
+        stableMetadataConflict({
+          id: `metadata-version:${snapshot.revision}:${fileId}`,
+          projectId,
+          fileId,
+          operationId: `snapshot:${snapshot.revision}`,
+          remoteNodeRevision: remote?.nodeRevision,
+          remoteContentRevision: remote?.contentRevision,
+          reason: '远端文件与本地未同步修改冲突，已保留本地版本',
+          createdAt: Date.now(),
+        }),
+      );
     }
     await Promise.all([
       persistence.putWorkspaceMeta(projectId, {
@@ -2680,27 +2698,39 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       result.pathConflicts.map((conflict) => conflict.remoteFileId),
     );
     for (const pathConflict of result.pathConflicts) {
-      await persistence.putWorkspaceConflict(projectId, {
-        id: `metadata-path:${revision}:${pathConflict.remoteFileId}`,
+      const remote = rawNodeById.get(pathConflict.remoteFileId);
+      await persistence.putWorkspaceConflict(
         projectId,
-        fileId: pathConflict.localFileId,
-        remoteFileId: pathConflict.remoteFileId,
-        operationId: `changes:${revision}`,
-        reason: '远端文件路径与本地未同步文件冲突；处理时会保留本地副本',
-        createdAt: Date.now(),
-      });
+        stableMetadataConflict({
+          id: `metadata-path:${revision}:${pathConflict.remoteFileId}`,
+          projectId,
+          fileId: pathConflict.localFileId,
+          remoteFileId: pathConflict.remoteFileId,
+          operationId: `changes:${revision}`,
+          remoteNodeRevision: remote?.nodeRevision,
+          remoteContentRevision: remote?.contentRevision,
+          reason: '远端文件路径与本地未同步文件冲突；处理时会保留本地副本',
+          createdAt: Date.now(),
+        }),
+      );
     }
     for (const fileId of result.conflictedFileIds) {
       if (pathConflictRemoteIds.has(fileId)) continue;
       if (!(await this.baseVfs.getNode(projectId, fileId))) continue;
-      await persistence.putWorkspaceConflict(projectId, {
-        id: `metadata-version:${revision}:${fileId}`,
+      const remote = rawNodeById.get(fileId);
+      await persistence.putWorkspaceConflict(
         projectId,
-        fileId,
-        operationId: `changes:${revision}`,
-        reason: '远端文件与本地未同步修改冲突，已保留本地版本',
-        createdAt: Date.now(),
-      });
+        stableMetadataConflict({
+          id: `metadata-version:${revision}:${fileId}`,
+          projectId,
+          fileId,
+          operationId: `changes:${revision}`,
+          remoteNodeRevision: remote?.nodeRevision,
+          remoteContentRevision: remote?.contentRevision,
+          reason: '远端文件与本地未同步修改冲突，已保留本地版本',
+          createdAt: Date.now(),
+        }),
+      );
     }
 
     const changedFileIds = Array.from(new Set([...changedIds, ...deletedIds]));
@@ -2821,6 +2851,31 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   ): Promise<void> {
     const conflict = await readConflictRecord(this.syncPersistence, projectId, conflictId);
     if (!conflict) return;
+    // Capture existing observations before resolving. A later pull must not have
+    // its new conflict silently acknowledged by this user action.
+    const family = metadataConflictFamily(conflict);
+    const relatedConflicts = family
+      ? (await this.syncPersistence.listWorkspaceConflicts(projectId)).filter(
+          (record) => metadataConflictFamily(record) === family,
+        )
+      : [conflict];
+    const removeResolvedConflict = async () => {
+      await Promise.all(
+        relatedConflicts.map(async (record) => {
+          const current = await readConflictRecord(this.syncPersistence, projectId, record.id);
+          // Another observation of the same metadata versions is covered by the
+          // successful resolution. Different versions have different stable IDs.
+          if (
+            current &&
+            (family
+              ? metadataConflictKey(current) === metadataConflictKey(record)
+              : current.operationId === record.operationId &&
+                current.createdAt === record.createdAt)
+          )
+            await this.syncPersistence.deleteWorkspaceConflict(projectId, record.id);
+        }),
+      );
+    };
     if (conflict.id.startsWith('metadata-alias:')) {
       if (resolution === 'accept-remote') {
         await this.archiveEmptyMetadataAlias(projectId, conflict);
@@ -2929,7 +2984,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         if (!applied) throw new Error('远端版本在冲突处理期间再次变化，请重试');
         outbox.configure(snapshot.revision, Date.now());
       }
-      await this.syncPersistence.deleteWorkspaceConflict(projectId, conflictId);
+      await removeResolvedConflict();
       this.notifyWorkspace(projectId);
       void outbox.flush();
       return;
@@ -2979,7 +3034,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         throw error;
       }
       await Promise.all([
-        this.syncPersistence.deleteWorkspaceConflict(projectId, conflictId),
+        removeResolvedConflict(),
         ...conflictedOperations.map((record) =>
           this.syncPersistence!.deleteOutboxRecord(projectId, record.id),
         ),
@@ -3075,7 +3130,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         });
       }
       await Promise.all([
-        this.syncPersistence.deleteWorkspaceConflict(projectId, conflictId),
+        removeResolvedConflict(),
         ...conflictedOperations.flatMap((record) =>
           record.aggregateIds.map((fileId) =>
             this.syncPersistence!.deleteWorkspaceConflict(
@@ -3125,7 +3180,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ],
         { [localNode.id]: localRevision },
       );
-      await this.syncPersistence.deleteWorkspaceConflict(projectId, conflictId);
+      await removeResolvedConflict();
       this.notifyWorkspace(projectId);
       void outbox.flush();
       return;
@@ -3155,7 +3210,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     // conflict is removed. If it fails, the original conflict remains actionable.
     await this.writeFile(projectId, conflict.fileId, content!);
     await Promise.all([
-      this.syncPersistence.deleteWorkspaceConflict(projectId, conflictId),
+      removeResolvedConflict(),
       this.syncPersistence.deleteWorkspaceConflict(
         projectId,
         `metadata-path:${snapshot.revision}:${conflict.fileId}`,
@@ -4846,42 +4901,51 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           ),
       ),
     );
-    return conflicts.flatMap((conflict): WorkspaceConflictRecord[] => {
-      const node = nodeById.get(conflict.fileId);
-      const localContentMissing = node?.type === 'file' && node.contentCached === false;
-      const isAlias = conflict.id.startsWith('metadata-alias:');
-      const archived = archivedByFileId.get(conflict.fileId);
-      const archivedGuard = archivedGuards.get(conflict.id);
-      // Keep the raw guard for old browser versions. Only suppress an acknowledged,
-      // still-empty copy; a late save from an old tab must become visible again.
-      if (
-        isAlias &&
-        archived?.conflictId === conflict.id &&
-        localContentMissing &&
-        archivedGuard &&
-        archivedGuard.local === undefined &&
-        !outbox.some(
-          (record) =>
-            record.aggregateIds.includes(conflict.fileId) ||
-            Object.prototype.hasOwnProperty.call(record.localRevisions, conflict.fileId),
-        ) &&
-        !conflicts.some(
-          (other) =>
-            other.id !== conflict.id &&
-            (other.fileId === conflict.fileId || other.remoteFileId === conflict.fileId),
+    return groupMetadataConflicts(conflicts).flatMap(
+      ({ conflict, records }): WorkspaceConflictRecord[] => {
+        const node = nodeById.get(conflict.fileId);
+        const localContentMissing = node?.type === 'file' && node.contentCached === false;
+        const isAlias = conflict.id.startsWith('metadata-alias:');
+        const archived = archivedByFileId.get(conflict.fileId);
+        const archivedGuard = archivedGuards.get(conflict.id);
+        // Keep the raw guard for old browser versions. Only suppress an acknowledged,
+        // still-empty copy; a late save from an old tab must become visible again.
+        if (
+          isAlias &&
+          archived?.conflictId === conflict.id &&
+          localContentMissing &&
+          archivedGuard &&
+          archivedGuard.local === undefined &&
+          !outbox.some(
+            (record) =>
+              record.aggregateIds.includes(conflict.fileId) ||
+              Object.prototype.hasOwnProperty.call(record.localRevisions, conflict.fileId),
+          ) &&
+          !conflicts.some(
+            (other) =>
+              other.id !== conflict.id &&
+              (other.fileId === conflict.fileId || other.remoteFileId === conflict.fileId),
+          )
         )
-      )
-        return [];
-      return [
-        {
-          ...conflict,
-          ...(localContentMissing ? { localContentMissing: true } : {}),
-          ...(isAlias && localContentMissing
-            ? { reason: `“${node.name}”的旧本地记录没有正文，可核对后台文件后清理提示` }
-            : {}),
-        },
-      ];
-    });
+          return [];
+        return [
+          {
+            ...conflict,
+            reason: `${node?.path ?? node?.name ?? conflict.fileId}：${conflict.reason}${
+              records.length > 1 ? `（${records.length}条重复观察，原始记录已保留）` : ''
+            }${
+              metadataConflictFamily(conflict)
+                ? ` [${conflict.fileId}${conflict.remoteFileId ? ` → ${conflict.remoteFileId}` : ''}；远端节点版本 ${conflict.remoteNodeRevision ?? '未知'}，内容版本 ${conflict.remoteContentRevision ?? '未知'}]`
+                : ''
+            }`,
+            ...(localContentMissing ? { localContentMissing: true } : {}),
+            ...(isAlias && localContentMissing
+              ? { reason: `“${node.name}”的旧本地记录没有正文，可核对后台文件后清理提示` }
+              : {}),
+          },
+        ];
+      },
+    );
   }
   private async quarantineManifestExternalLocalFiles(
     projectId: string,

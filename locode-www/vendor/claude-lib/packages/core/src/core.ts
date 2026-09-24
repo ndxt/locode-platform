@@ -284,3 +284,8 @@ export type {
   ModelRetryAdmissionRequest,
   ModelRetryAdmissionResult,
 } from './adapters/modelRetry.js';
+
+export { PermissionChannel } from './runtime/permissionChannel.js';
+export { AGENT_TURN_LIMIT_PERMISSION_NAME, requestTurnLimitExtension } from './runtime/turnLimit.js';
+export type { TurnLimitExtension } from './runtime/turnLimit.js';
+export { clipCompactText, COMPACT_FILE_REFERENCE_POLICY } from './runtime/compactFileReferences.js';

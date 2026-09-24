@@ -58,6 +58,10 @@ import {
   type SubagentRun,
   type SubagentRunListener,
   SubagentCoordinator,
+  PermissionChannel,
+  requestTurnLimitExtension,
+  clipCompactText,
+  COMPACT_FILE_REFERENCE_POLICY,
   SubagentError,
   createSubagentFileActivity,
   createScopedWorkspaceAdapter,
@@ -461,6 +465,8 @@ export class PiAgentSession implements AgentSession {
     this.permissionChannel = new PiPermissionChannel(
       input.runtimeOptions.adapters.permissions,
       this.id,
+      input.storage,
+      input.sessionOptions.resume === true,
     );
     this.planMode = input.planMode;
     this.attachmentStore = input.attachmentStore;
@@ -1046,7 +1052,30 @@ export class PiAgentSession implements AgentSession {
     state.executionUsage ??= aggregateUsage;
     let activeToolInputRecovery: PiToolInputRecoveryGroup | undefined;
     let outputTokenRecoveryAttempts = 0;
-    for (let turnIndex = 0; turnIndex < options.maxTurns; turnIndex += 1) {
+    let turnLimit = options.maxTurns;
+    let segmentTurns = options.maxTurns;
+    for (let turnIndex = 0; ; turnIndex += 1) {
+      if (turnIndex >= turnLimit) {
+        if (options.agentId) break;
+        await options.checkpoint?.('tool_batch');
+        const extension = yield* requestTurnLimitExtension({
+          channel: this.permissionChannel,
+          completedTurns: turnIndex,
+          segmentTurns,
+          runId: options.trace.runId,
+          signal: options.signal ?? this.currentAbortSignal(),
+        });
+        if (!extension) break;
+        if (extension.mode === 'unlimited') turnLimit = Infinity;
+        else {
+          segmentTurns = extension.additionalTurns;
+          turnLimit = turnIndex + segmentTurns;
+        }
+        this.emitTrace(options.trace, {
+          level: 'info', category: 'run', name: 'agent.turn_limit.extended',
+          data: { ...extension, completedTurns: turnIndex },
+        });
+      }
       const turnNumber = turnIndex + 1;
       if (state.executionMetrics) state.executionMetrics.turns = turnNumber;
       const noProgressAction = evaluatePiNoProgress(state, turnNumber);
@@ -1534,7 +1563,7 @@ export class PiAgentSession implements AgentSession {
       });
       if (options.depth === 0) await this.persist('message', turnTrace);
     }
-    throw new PiAgentTurnLimitError(options.maxTurns, lastText);
+    throw new PiAgentTurnLimitError(turnLimit, lastText);
   }
 
   private async *executeTool(
@@ -2942,21 +2971,7 @@ export const piAgentEngineRegistration: AgentEngineRegistration = {
   },
 };
 
-class PiPermissionChannel {
-  private readonly pending = new Map<
-    string,
-    {
-      resolve(decision: PermissionDecision): void;
-      reject(error: unknown): void;
-      runId?: string;
-    }
-  >();
-
-  constructor(
-    private readonly adapter: CreateRuntimeOptions['adapters']['permissions'],
-    private readonly sessionId: string,
-  ) {}
-
+class PiPermissionChannel extends PermissionChannel {
   async *requestWithPolicy(
     request: Omit<ToolPermissionRequest, 'sessionId'>,
     allowedTools?: string[],
@@ -2970,71 +2985,7 @@ class PiPermissionChannel {
       yield { type: 'permission_resolved', requestId: request.requestId, decision };
       return decision;
     }
-    const fullRequest: ToolPermissionRequest = {
-      ...request,
-      sessionId: this.sessionId,
-    };
-    const initial = request.forceAsk
-      ? ({ behavior: 'ask', message: request.message } as const)
-      : await this.adapter.decide(fullRequest);
-    const decisionPromise =
-      initial.behavior === 'ask'
-        ? new Promise<PermissionDecision>((resolve, reject) => {
-            this.pending.set(request.requestId, { resolve, reject, runId: request.runId });
-            if (signal?.aborted) {
-              this.pending.delete(request.requestId);
-              reject(abortError(signal.reason));
-            } else {
-              signal?.addEventListener(
-                'abort',
-                () => {
-                  const pending = this.pending.get(request.requestId);
-                  if (!pending) return;
-                  this.pending.delete(request.requestId);
-                  pending.reject(abortError(signal.reason));
-                },
-                { once: true },
-              );
-            }
-          })
-        : Promise.resolve(initial);
-    yield {
-      type: 'permission_request',
-      requestId: request.requestId,
-      toolUseId: request.toolUseId,
-      toolName: request.toolName,
-      input: request.input,
-      message: request.message,
-      preview: request.preview,
-      suggestions:
-        initial.behavior === 'ask' && 'suggestions' in initial ? initial.suggestions : undefined,
-      agentId: request.agentId,
-      runId: request.runId,
-      displayName: request.displayName,
-    };
-    const decision = await decisionPromise;
-    yield { type: 'permission_resolved', requestId: request.requestId, decision };
-    return decision;
-  }
-
-  async resolve(requestId: string, decision: PermissionDecision): Promise<void> {
-    const pending = this.pending.get(requestId);
-    if (!pending) throw new Error(`No pending Pi permission request: ${requestId}`);
-    this.pending.delete(requestId);
-    pending.resolve(decision);
-  }
-
-  rejectAll(error: unknown): void {
-    for (const pending of this.pending.values()) pending.reject(error);
-    this.pending.clear();
-  }
-
-  rejectForRun(runId: string, error: unknown): void {
-    for (const [requestId, pending] of this.pending) {
-      if (pending.runId !== runId) continue;
-      pending.reject(error);
-      this.pending.delete(requestId);
-    }
+    return yield* this.request(request, signal);
   }
 }
 
@@ -3232,15 +3183,16 @@ async function countTokens(
 
 function summarizeMessages(messages: RuntimeMessage[], maxChars: number): string {
   const lines = messages.map((message) => {
-    const content = message.content.replace(/\s+/g, ' ').trim();
-    const clipped = content.length > 800 ? `${content.slice(0, 797)}...` : content;
+    const content = message.content.trim();
+    const clipped = clipCompactText(content, 800);
     return `${message.role}${message.name ? `(${message.name})` : ''}: ${clipped}`;
   });
   const body = [
     'Pi compacted session summary. Preserve these facts and completed workspace operations:',
+    COMPACT_FILE_REFERENCE_POLICY,
     ...lines,
   ].join('\n');
-  return body.length <= maxChars ? body : `${body.slice(0, maxChars - 16)}\n[truncated]`;
+  return body.length <= maxChars ? body : `${clipCompactText(body, maxChars - 16)}\n[truncated]`;
 }
 
 function normalizeLegacyPiCompactionMessages(messages: RuntimeMessage[]): RuntimeMessage[] {

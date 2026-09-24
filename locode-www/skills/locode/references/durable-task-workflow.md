@@ -1,0 +1,153 @@
+# Durable task workflow
+
+Use for long, multi-stage or directory-wide generation/review. A small isolated edit does not
+require a separate plan. Use existing workspace, todo, artifact and database tools; a skill
+alone does not implement automatic resume. In Web mode, read this resource at
+`skill://locode/references/durable-task-workflow.md`.
+
+## Establish the plan before exhaustive discovery
+
+After reading the named inputs and a bounded application/file-tree summary, create or update a
+Markdown plan in the workspace root (reuse the user's path, otherwise e.g. `/workspace/任务计划.md`).
+Record initial scope and unresolved discovery tasks immediately; do not read every existing
+artifact before the first checkpoint. Resolve detailed evidence only for the next small batch.
+
+The plan must contain:
+
+- Objective, explicit scope/exclusions, input file IDs/paths and observed revisions or hashes.
+- All known target documents, DB tables, APIs, pages and flows; stable identities, dependencies,
+  owning stages, and acceptance checks. Unknown identities stay pending until allocated/read.
+- Per-target status: pending, in progress, completed or blocked; track semantic concerns separately.
+- Save/sync result, authoritative remote identity and revision/hash when available, validation and
+  readback result, unresolved evidence, and the next executable batch.
+- A compact stage history and recovery point. Keep detailed design evidence in linked documents
+  when necessary, and synchronize those documents too.
+
+Reconcile discovered targets with the agreed scope, append missing in-scope items, and preserve
+existing IDs and successful checkpoints. Never silently shrink the denominator to report success.
+Root plan/supporting documents are an exception to business-folder placement of generated artifacts.
+
+Inspect the actual TodoWrite schema. When it supports `batch`/`updates`, register the complete
+supported artifact target set, then use `in_progress` and `verify` updates (at most three at a time)
+with JSON-pointer acceptance checks. The runtime assigns completion from tool evidence. In runtimes
+supporting append-only phase scopes, a later phase uses its own stable batch ID while preserving all
+earlier targets and evidence; adding a phase never removes unfinished work from the denominator.
+If an older runtime refuses a new scope, inspect the existing checkpoint and report that capability
+gap rather than falsely completing old targets or falling back to unchecked todos.
+
+Use actual workspace paths supported by the host verifier. Locode supports API/page/mobile/flow
+JSON and Markdown source readback; for Markdown use pointer `""` to check the complete source.
+Live DB records without a verifier stay in the plan with their complete remote checks. Do not invent
+`table:*` pseudo-paths. Legacy unsupported targets remain explicitly blocked/unverified and must not
+be discarded; continue independent supported targets and retry verification when the host gains
+support. Keep genuine business/access blockers until resolved. A settled registered phase does not
+mean the entire agreed task is complete: reconcile the root plan and register remaining phases.
+Older runtimes still require the document workflow, but do not promise automatic continuation or
+restart capabilities they do not expose.
+
+## Complete a small batch, then checkpoint
+
+Choose 1–3 dependency-ready targets. Read their actual implementations and relevant requirements,
+model elements, metadata and dictionaries; modify; validate; save; independently read back and
+compare. Finish this cycle before expanding context to another batch. This working-set size does
+not change the one-file live commit protocol in `live-mcp-progressive-workflow.md`.
+
+Use the existing environment-specific persistence channel:
+
+| Result | Backend persistence and verification |
+| --- | --- |
+| Plan, requirements/design notes and supporting documents | Use the Markdown artifact checkpoint below, then independently read the backend document's `source`. A local Write/Read pair or IndexedDB record alone is insufficient. If remote document IO is unavailable, retain the local checkpoint and report synchronization as unresolved. |
+| APIs, pages and flows | Follow `artifact_validate` → `artifact_diff` → `artifact_stage` → `artifact_commit`, then verify commit identity/revision, file-tree membership and remote `file_read` content. |
+| Live table structures | Follow `locode-db`: `db_create_draft_table` or `db_save_draft_table_columns`, then refresh `db_read_context` and read the target table's complete `draftColumns`. Compare names, types, keys, required/default/reference information. Do not substitute runtime `columns` for the saved draft. |
+
+Inspect available tool schemas rather than inventing a generic document commit or DB verifier.
+
+### Markdown plan/document checkpoint
+
+1. Use `file_search` / remote `file_read` to resolve the existing document's `fileId` and `docType`.
+   Reuse that identity; allocate a stable document ID only for a genuinely new document, following
+   the workspace identity contract. Do not duplicate an existing plan when resuming or retrying.
+2. Write/Edit the complete Markdown checkpoint in the workspace. In the embedded editor, pass
+   `{"paths":[{"path":"/workspace/任务计划.md","fileId":"<verified remote document ID>"}]}`
+   to `artifact_validate`, `artifact_diff`, then `artifact_stage`. New plans also set `docType:"plan"`
+   in that path entry; new notes use `requirement`. Omit `docType` on existing documents to preserve
+   the stored type. Do not put text or `artifacts` in embedded tool arguments.
+3. External MCP clients instead use the advertised `artifacts` transport with `fileType:"md"`,
+   `source` containing the complete Markdown, stable `fileId`, `path`, and the same `docType` rules.
+   Markdown is text, not a JSON `content` object; external `localFiles` does not support Markdown.
+4. Commit the returned `stageId` within existing user authorization, then independently call remote
+   `file_read` using the returned document ID. Compare its `source` with the intended checkpoint,
+   record the receipt/revision, and check file-tree membership. Save success alone is insufficient.
+   If a response is uncertain, read the same ID first. Keep successful artifacts and unresolved
+   synchronization separate; never re-create them merely because the plan failed to save.
+
+### Persistence boundaries
+
+Keep backend draft persistence, metadata readiness and runtime publication as separate states.
+Saving a table draft does not execute DDL; saving an API draft does not prove that it can run.
+Honor the user's existing authorization for the requested scope, and the existing publication
+rules for actual release/DDL. Continue independent branches when a dependency is unavailable.
+
+At every stage boundary:
+
+1. Synchronize the stage's generated/changed documents and artifacts, preserving individual
+   receipts. A bulk success summary does not establish success for every target.
+2. Read each saved result from the backend and compare it against the intended content. Check
+   IDs/references and semantic parsed content, including fields/settings that serializers can lose.
+3. Update the root plan with those results, completed targets, concerns and next steps; save the
+   updated plan to the backend and read it back before declaring the stage complete.
+
+This is a recoverable checkpoint, not a cross-resource transaction. If only some writes succeed,
+keep their evidence, leave the stage incomplete and continue from the failed checkpoint. A failure
+to save the updated plan must not cause successful artifacts to be generated again. Plan readback
+is the final acknowledgment; do not repeatedly rewrite the plan merely to record its own receipt.
+
+## Recover and continue
+
+### Select references, preserve their identity
+
+Context compaction may discard file bodies and file references that are no longer needed; input
+files do not have to remain in every later summary. For any reference retained in the current
+summary or checkpoint, copy its entire original path and filename exactly, including directory,
+spaces, case and extension. Never shorten, paraphrase, translate or truncate it. If the whole
+reference does not fit, omit it instead of retaining a partial path. This is conditional fidelity,
+not a permanent inventory of every file mentioned in the conversation.
+
+When a discarded reference becomes relevant again, resolve it from the saved plan, original input
+or actual file listing. On ENOENT, compare the requested path with that evidence, then use a
+bounded directory listing or broader filename search; repeating the same guessed filename is not
+recovery. Do not silently substitute a plan summary for a required source document. If multiple
+files remain plausible, record the ambiguity and continue independent work.
+
+After compaction, cancellation or service interruption, load the plan and available runtime ledger
+before rediscovering the project. Verify application/session identity, input revisions and affected
+remote targets. Skip completed items only while their saved content and relevant inputs remain
+unchanged. Reopen affected items when inputs or remote contents changed, preserving unrelated work.
+
+If a save result is unknown, read the remote object using its existing stable ID before retrying.
+Reconcile an already successful write; do not allocate a new ID, duplicate a table or replay
+publication blindly. Retry transient failures with a bounded policy. Quota exhaustion (including
+HTTP 402), authentication/access failures and user cancellation require a saved checkpoint and
+clear status; do not endlessly retry or claim completion.
+
+If executable items remain, continue the next batch without waiting for the user to say “continue”.
+A model stop, successful tool call, completed todo or passed structural validator is not task
+completion. If the runtime pauses at a turn-limit authorization, preserve the checkpoint and wait
+for the user to extend the segment or remove the limit for that run. Continuation reuses existing
+results; never replay writes or claim completion merely because the limit was reached. Respect user stops and runtime limits; retain the remaining list if this run cannot
+continue. A semantic ambiguity blocks only the dependent decision. For description-only work,
+accurately describe the current implementation, record the ambiguity and continue other targets;
+do not alter business logic to force consistency.
+
+## Final evidence
+
+Reconcile planned and delivered counts by artifact type. Check names, types, required flags,
+dictionary codes, references, and discovered constraints against saved results. Inspect SQL,
+scripts and workflow branches for semantics that structural validation cannot establish.
+
+For model-backed work, use `skill://locode-ontology/references/context-generation.md` to retain a
+requirement/model element → artifact field/node → validation/readback evidence mapping. Record
+intentional exclusions and requirements absent from the model instead of assuming every model
+property belongs on every page. Summarize verified completed items, unresolved checks, decisions
+requiring a person and the exact recovery point separately. Claim complete only when the agreed
+deliverables and plan are durably synchronized and verified; otherwise state the remaining scope.

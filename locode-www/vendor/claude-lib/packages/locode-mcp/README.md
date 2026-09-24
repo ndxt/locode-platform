@@ -239,6 +239,15 @@ to `requirement`; updating an existing file without `docType` preserves its stor
 when context inventory is unavailable. Copy and rename retain the text and document type. JSON
 documents continue to use `content`; this does not add Markdown support to `localFiles`.
 
+The embedded runtime also accepts Markdown checkpoints through the workspace-only artifact tools:
+`paths: [{ path: "/workspace/plan.md", fileId: "<stable remote document id>", docType: "plan" }]`.
+Resolve an existing document ID with `file_search`/`file_read` before updating. An explicit stable ID
+is required because Markdown has no JSON identity field; never allocate a new ID to retry an
+uncertain save. Omit `docType` to preserve an existing type, and use `plan` for a new plan.
+The adapter reads exact workspace text into `source`. Validate, diff, stage, commit, then independently
+`file_read` the returned ID and compare `source`. Local `Write`/`Edit` does not satisfy this checkpoint.
+JSON identity still comes from its content; Markdown identity overrides cannot be used for JSON/TSX.
+
 Artifact, file and menu commits invalidate application context, including completed
 stage replays and uncertain responses. Concurrent context loads from an older generation cannot
 restore stale inventory. A replay returns the saved receipt without new writes.

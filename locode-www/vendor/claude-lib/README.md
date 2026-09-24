@@ -44,7 +44,46 @@ Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导�
 - `@local/claude-code-agent-runtime/node`：Node convenience layer，包含 `createNodeWorkspaceAdapter`、`createLocalStorageAdapter`、文件系统 Agents/Skills provider，以及按需加载的附件、memory、WebFetch Node 实现。
 - 根入口 `@local/claude-code-agent-runtime`：保持 Node 兼容，等价于 Node convenience layer；浏览器代码不要依赖根入口。
 
-高级扩展点：
+### 持久化批量任务（Claude 引擎）
+
+批量工件任务先通过 `TodoWrite.batch` 登记完整目标：
+
+```json
+{"batch":{"id":"describe-contracts","objective":"补齐全部接口描述","targets":["/workspace/a.api.json","/workspace/b.api.json"]}}
+```
+
+每次处理 1～3 个目标。`updates` 按 `path` 更新，`status: "in_progress"` 表示开始处理；
+核对实际实现后登记 `checks`（JSON Pointer 的 `equals` 或文本 `contains`），保存后用
+`status: "verify"` 请求核对。目标集合只追加，不会因为一次更新遗漏目标而缩小。
+后续阶段可以登记不同的稳定 batch ID；`scopes` 保留各阶段范围，旧目标的状态、约束、预期内容和
+回读证据继续保留。旧版单范围检查点在下一次登记时兼容迁移。活跃阶段优先提示，不会缩小总范围。
+`concern` 单独记录语义疑点，不妨碍当前描述任务和其他目标；`blocked` 必须写明 `reason`，
+在最终报告中仍计为未完成。不要为解决描述中的疑点而修改业务逻辑。
+
+运行时只有在已请求复核、至少登记一项约束、实际回读与预期内容匹配、结构校验和全部约束
+通过后才标记目标完成。普通 todos 的 `completed` 不算完成证据。模型停止调用工具时，
+仍有待处理项就注入下一批清单继续执行；最终会再次回读所有已处理目标。
+重复停止且没有进展会返回 `task_stalled`，轮次预算耗尽仍返回 `max_turns`，均保留未完成状态，
+不假报成功。结构校验及已登记约束不能证明 SQL／脚本的全部业务语义。
+
+检查点通过现有 `StorageAdapter.writeAgentMetadata/readAgentMetadata` 独立保存，键为
+`batch-progress-<sessionId>`，包含范围、逐项证据、预期内容和疑点，不依赖聊天摘要。
+`Write/Edit` 在写入前持久化预期内容，避免后台丢字段后本地刷新掩盖差异。
+若压缩后需要恢复遗漏字段，可用 `TodoWrite.inspect` 读取单个目标的预期快照，避免重新载入整个目录。
+用同一 `sessionId` 和 `resume: true` 重建会话，下一次发送会先回读核对已处理项，再继续剩余任务；
+保存结果不明时不会自动重放写入。浏览器关闭或 HMR 之后不在后台自行发起新的模型请求。
+HTTP 402、取消等中断保留检查点；暂时性模型请求失败沿用现有模型适配器的重试策略。
+
+宿主通过 `RuntimeTool.taskVerification` 提供只读的 `supports/prepare/read` 适配。
+`read` 返回本地预期内容、真实已保存内容、结构校验结果及诊断；模型不能自行提交这些证据。
+`taskEffect: "prepare"` 冻结提交前内容，`"save"` 触发回读。
+Locode 已接入 API、PageSchema、移动页面和流程 JSON 工件，使用后台草稿回读与现有校验服务；
+Markdown 通过完整本地文本与独立后台 `source` 比较，约束使用空 JSON Pointer；文本匹配不代表语义验收。
+不支持的类型显式记录为验证能力缺失的 blocked/unknown，仍计为未完成；宿主增加验证器后可重新复核，
+不会自动解除用户登记的业务或权限阻塞。其他引擎需另行接入此执行机制。已登记目标完成也不能替代
+完整任务范围核对，未登记阶段仍需按照持久化计划继续。
+
+### 高级扩展点
 
 - `ToolRegistry`、`RuntimeTool`、`ToolExecutionContext`、`ToolServices` 和 `createToolPool` 用于宿主插入或替换工具装配逻辑。它们是公开的 advanced API，但比基础 runtime/adapters 更靠近内部执行协议；升级时宿主需要关注 changelog。
 - 工作区写工具默认由运行时自动获取短租约；需要先完成人工审批或内部契约校验的工具应声明 `effects.workspaceLease='manual'`，并仅在最终写入前通过 `ToolExecutionContext.acquireWorkspaceWriter(targets)` 获取、在产生流式事件前释放租约。
@@ -558,6 +597,12 @@ MVP 中暂不启用：
 会话压缩会原样保留每个已加载 Skill 最近一次的指令消息，包括预加载技能；同名技能的旧调用仍可压缩。
 模型摘要失败而使用本地摘要时也遵循此规则，避免长任务压缩后丢失仍适用的操作规范。
 
+文件引用采用按需保留策略：文件正文和不再需要的引用可以被丢弃；保留下来的引用必须
+原样复制完整路径及文件名，不能缩写、改写或只留下文件名。摘要输入不再折叠路径中的空格，
+Claude/Pi 的字符预算裁剪遇到含文件引用的边界行时整行舍弃，避免产生截断路径。
+这不是永久保留全部输入文件的清单。模型生成摘要仍受提示词约束，不能据此保证其永不写错路径；
+ENOENT 后应从计划或真实目录重新定位文件，不从简称猜测。
+
 ### 声明式 Skill 工具
 
 目录型 Skills 还可以声明小型 browser-safe 工具，适合 ID 生成、UUID、稳定哈希和字符串命名转换等不需要 IO、网络、DOM 或第三方包导入的能力。只有 `.claude/skills/<skill-name>/SKILL.md` 这种目录型 Skill 支持声明式工具；平铺的 `.claude/skills/<skill>.md` 在 v1 中不支持。
@@ -612,3 +657,27 @@ MVP 中暂不启用：
 当前运行时不会暴露 Bash、PowerShell、MCP、Web、Git、hooks、后台 Agents 或 worktree 隔离，除非后续添加相应适配器和功能开关。不可用工具不会注册到模型可见的工具列表中。
 
 消息时间：`RuntimeMessage.createdAt` 是可选的 Unix 毫秒时间戳，新消息创建后保持不变，存储与恢复均需保留。旧记录缺失时间时不补造。`UserInput.createdAt` 可携带发送时间，助手文本增量和完成事件的 `createdAt` 与消息一致。
+
+## 会话授权记忆
+
+授权卡显示“允许”主按钮（单次授权）及右侧下拉箭头；下方快捷菜单提供“允许类似”和“允许所有”，两者作用域均为本会话。
+`PermissionDecision` 的 `allow.scope` 为 `similar` 或 `session` 时，由共享的浏览器安全
+`PermissionChannel` 保存授权；Claude 与 Pi 使用同一实现。省略 scope 保持原来单次授权行为。
+类似操作把 Write/Edit/CreateDirectory/Move 归为一组，其余按完整工具名区分，MCP 创建草稿
+不会自动授权发布或删除。全会话授权覆盖后续工具操作，但不代答 AskUserQuestion、跳过
+forceAsk 或覆盖宿主明确 deny，也不扩展工具注册范围或后台账号权限。
+授权通过现有 StorageAdapter 写入 permission-grants-<sessionId>，独立于对话压缩，只有
+恢复同一会话时加载，新会话不继承。已排队的匹配授权同时放行；存储失败保留当前请求，
+不能宣称已记住。用户修改后的单次输入不会被复制给后续操作。
+
+### Root-run turn limit continuation
+
+Claude and Pi keep the configured turn limit (default80) as an execution segment. At the boundary,
+the root run persists its transcript before requesting `AgentTurnLimit` through the shared permission
+channel. Reset adds the selected positive integer of turns; Unlimited removes the turn limit only
+for the current send/run. Cumulative turn/usage accounting and the existing messages, tools, grants,
+and cancellation/error handling remain intact. Neither choice restarts or replays completed tools.
+The request uses forceAsk: existing similar/session-wide tool grants cannot choose Unlimited or
+auto-extend execution. Plain Allow from a text client adds one default segment. Stop/deny ends at
+the saved checkpoint, and invalid counts are rejected. Subagents keep their bounded work-order limits.
+This is interactive continuation, not an automatic proof that the overall task is complete.

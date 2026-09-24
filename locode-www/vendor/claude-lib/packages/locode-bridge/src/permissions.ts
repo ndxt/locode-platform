@@ -1,6 +1,6 @@
 import type { ToolPermissionRequest } from '@local/claude-code-agent-runtime/browser';
 
-export type LocodePermissionScope = 'delete' | 'write' | 'tool';
+export type LocodePermissionScope = 'delete' | 'write' | `tool:${string}`;
 
 export function permissionScopeForTool(toolName: string): LocodePermissionScope {
   if (toolName === 'Delete') return 'delete';
@@ -11,7 +11,7 @@ export function permissionScopeForTool(toolName: string): LocodePermissionScope 
     toolName === 'Move'
   )
     return 'write';
-  return 'tool';
+  return `tool:${toolName}`;
 }
 
 export function shouldAutoAllowPermission(

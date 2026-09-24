@@ -16,6 +16,7 @@ import type {
   ToolTimelineItem,
 } from './types.js';
 import type { LatestContextUsage } from './commands/commandTypes.js';
+import { applyToolPermissionDecision } from './toolPermissionStatus.js';
 
 export interface TimelineState {
   order: string[];
@@ -787,7 +788,12 @@ function markToolWaitingForPermission(
   const item = items[index];
   if (item.type !== 'tool') return items;
   const next = items.slice();
-  next[index] = { ...item, status: 'waiting_permission', updatedAt: createdAt };
+  next[index] = {
+    ...item,
+    status: 'waiting_permission',
+    permissionDecision: undefined,
+    updatedAt: createdAt,
+  };
   return next;
 }
 
@@ -824,6 +830,13 @@ function resolvePermissionItem(
   if (item.type !== 'permission') return items;
   const next = items.slice();
   next[index] = { ...item, status: decision.behavior, decision, updatedAt: createdAt };
+  const toolIndex = next.findIndex(
+    (candidate) => candidate.type === 'tool' && candidate.toolUseId === item.toolUseId,
+  );
+  const tool = next[toolIndex];
+  if (tool?.type === 'tool') {
+    next[toolIndex] = applyToolPermissionDecision(tool, decision, createdAt);
+  }
   return next;
 }
 

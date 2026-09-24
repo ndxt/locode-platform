@@ -3,7 +3,13 @@ import type { FileEdit } from './tools.js';
 export type PermissionBehavior = 'allow' | 'deny' | 'ask';
 
 export type PermissionDecision =
-  | { behavior: 'allow'; updatedInput?: unknown; userModified?: boolean }
+  | {
+      behavior: 'allow';
+      updatedInput?: unknown;
+      userModified?: boolean;
+      /** Remember approval for this session; omitted means this request only. */
+      scope?: 'similar' | 'session';
+    }
   | { behavior: 'deny'; message?: string }
   | { behavior: 'ask'; message: string; suggestions?: PermissionSuggestion[] }
   | {

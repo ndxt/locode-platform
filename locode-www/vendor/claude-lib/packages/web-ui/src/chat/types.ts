@@ -77,6 +77,7 @@ export interface ToolTimelineItem extends BaseTimelineItem {
   preview?: unknown;
   result?: unknown;
   isError?: boolean;
+  permissionDecision?: PermissionDecision;
 }
 
 export interface FileReadTimelineItem extends BaseTimelineItem {

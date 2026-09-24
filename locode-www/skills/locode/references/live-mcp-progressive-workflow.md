@@ -4,6 +4,10 @@ Use this workflow for ordinary live MCP creation of a multi-file Locode business
 goal is to expose useful progress after every committed folder or file while keeping static ids and
 cross-file references stable.
 
+For long or multi-stage work, also follow `durable-task-workflow.md`: checkpoint a root plan
+before exhaustive discovery and synchronize the stage's documents, artifacts and updated plan
+with authoritative backend readback. The file-level receipts below feed that durable plan.
+
 ## 1. Freeze Scope And Stable Ids
 
 1. Call `context_get`, inspect the current file tree, and record the user-confirmed capability
@@ -40,7 +44,9 @@ no dependency on the failed folder.
 Create the entity's query, detail, save, delete, and other required APIs before pages that reference
 them. For each API, pass exactly one file by one of these mutually exclusive transports:
 
-- `artifacts: [artifact]`, which remains compatible with every MCP environment; or
+- Embedded editor: write the file first, then use `paths: ["/workspace/module/file.api.json"]`.
+  Do not send inline JSON to embedded artifact tools.
+- External MCP: `artifacts: [artifact]`; or
 - `localFiles: [{ path }]` in an external stdio session only when
   `LOCODE_MCP_LOCAL_ARTIFACT_ROOT` was explicitly configured to the trusted project root.
 

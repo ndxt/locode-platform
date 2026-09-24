@@ -374,7 +374,7 @@ describe('web-ui chat timeline', () => {
     expect(timeline).not.toContain('Allow all');
   });
 
-  it('labels write and delete allow-all permissions separately', () => {
+  it('shows a split allow button with similar and all in a closed dropdown', () => {
     const renderPermission = (toolName: 'Write' | 'Delete') => {
       const items = [
         {
@@ -400,7 +400,7 @@ describe('web-ui chat timeline', () => {
         React.createElement(ChatTimeline, {
           items,
           running: false,
-          pendingPermission,
+          pendingPermissions: [pendingPermission],
           onResolvePermission: vi.fn(),
           onOpenFile: vi.fn(),
         }),
@@ -408,13 +408,18 @@ describe('web-ui chat timeline', () => {
     };
 
     const writeTimeline = renderPermission('Write');
-    expect(writeTimeline).toContain('Allow all creates/edits');
+    expect(writeTimeline).toContain('Allow similar');
+    expect(writeTimeline).toContain('Allow all');
+    expect(writeTimeline).toContain('permission-allow-split');
+    expect(writeTimeline).toContain('<details class="permission-allow-menu">');
+    expect(writeTimeline).not.toContain('<details class="permission-allow-menu" open');
     expect(writeTimeline).not.toContain('Allow all deletes');
     expect(writeTimeline).not.toContain('permission-card danger');
     expect(writeTimeline).not.toContain('danger-primary-button');
 
     const deleteTimeline = renderPermission('Delete');
-    expect(deleteTimeline).toContain('Allow all deletes');
+    expect(deleteTimeline).toContain('Allow similar');
+    expect(deleteTimeline).toContain('Allow all');
     expect(deleteTimeline).not.toContain('Allow all creates/edits');
     expect(deleteTimeline).toContain('permission-card danger active');
     expect(deleteTimeline).toContain('primary-button danger-primary-button permission-allow-main');

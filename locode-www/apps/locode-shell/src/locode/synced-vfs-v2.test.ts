@@ -1453,14 +1453,39 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     await expect(adapter.getSyncSummary(projectId)).resolves.toEqual(
       expect.objectContaining({ conflicts: 1 }),
     );
-    const details = await adapter.getSyncDetails(projectId);
-    expect(details.summary.conflicts).toBe(1);
-    expect(details.conflicts).toEqual([
-      expect.objectContaining({
+    // Older clients used a workspace revision in each metadata conflict ID.
+    // Their raw observations remain available until an explicit resolution succeeds.
+    for (const oldRevision of ['100', '101', '102']) {
+      await baseVfs.putWorkspaceConflict(projectId, {
+        id: `metadata-path:${oldRevision}:remote-page`,
+        projectId,
         fileId: 'local-page',
         remoteFileId: 'remote-page',
-      }),
-    ]);
+        operationId: `snapshot:${oldRevision}`,
+        reason: 'legacy path conflict',
+        createdAt: Number(oldRevision),
+      });
+    }
+    const details = await adapter.getSyncDetails(projectId);
+    // Known file versions and legacy unknown versions are separate evidence groups.
+    expect(details.summary.conflicts).toBe(2);
+    expect(details.conflicts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          fileId: 'local-page',
+          remoteFileId: 'remote-page',
+        }),
+      ]),
+    );
+    expect(details.conflicts.some((item) => item.reason.includes('3条重复观察'))).toBe(true);
+    expect(details.conflicts.every((item) => item.reason.includes('同名页面'))).toBe(true);
+    expect(await baseVfs.listWorkspaceConflicts(projectId)).toHaveLength(4);
+
+    vi.mocked(client.request).mockRejectedValueOnce(new Error('snapshot unavailable'));
+    await expect(
+      adapter.resolveConflict(projectId, details.conflicts[0]!.id, 'accept-remote'),
+    ).rejects.toThrow('snapshot unavailable');
+    expect(await baseVfs.listWorkspaceConflicts(projectId)).toHaveLength(4);
 
     await adapter.resolveConflict(projectId, details.conflicts[0]!.id, 'accept-remote');
     await expect(adapter.flushPendingChanges(projectId)).resolves.toEqual(

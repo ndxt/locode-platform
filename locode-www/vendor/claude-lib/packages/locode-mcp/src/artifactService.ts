@@ -1485,7 +1485,9 @@ export class LocodeArtifactService {
                     ? diffJson(current.content, { ...current.content, ...artifact.content })
                     : []),
                 ]
-              : diffJson(current.content, artifact.content);
+              : artifact.fileType === 'md'
+                ? diffJson({ source: current.source ?? '' }, { source: artifact.source ?? '' })
+                : diffJson(current.content, artifact.content);
           return {
             ...base,
             operation: 'update',
@@ -1499,7 +1501,9 @@ export class LocodeArtifactService {
                   source: artifact.source ?? '',
                   modules: artifact.modules ?? {},
                 })
-              : diffJson(undefined, artifact.content);
+              : artifact.fileType === 'md'
+                ? diffJson(undefined, { source: artifact.source ?? '' })
+                : diffJson(undefined, artifact.content);
           return {
             ...base,
             operation: artifact.fileId || artifact.path ? 'unknown' : 'create',

@@ -16,6 +16,35 @@ Missing ontology: continue ordinary artifact design when ontology is optional. A
 
 The ontology tools provide definition discovery, draft diagnostics and explicit non-executing generation/preflight. Keep business execution and publication as distinct operations with their own permissions and evidence.
 
+## Persist evidence of the model's effect
+
+For model-backed generation, keep a compact mapping in the task plan or a linked design document
+and update it with each delivered stage. Include the selected draft file ID/revision/hash or
+published ontology ID/version as actually observed, the requirement source, model element ID,
+target artifact ID and field/node, design decision, and validation/backend readback result.
+Do not invent missing versions or mark an inferred constraint as approved.
+
+| Model input | Check its actual effect on the saved artifact |
+| --- | --- |
+| Objects, properties and relationships | DB storage bindings, physical/runtime name mapping, types, keys, cardinality, required/default/reference fields and dictionaries. Distinguish a relation from an approved physical foreign-key design. |
+| Properties, actions and visibility | Page form/list/detail fields as appropriate to that page, code/display bindings, API references, validation, visible actions and role-dependent behavior. |
+| Action inputs, outputs, rules and permissions | DDE API parameters/results, validation and authorization nodes, SQL/script conditions, metadata IDs, dictionary codes and error/transaction handling required by the action. |
+| States, transitions, actors and permissions | Flow nodes, branches, actor resolution, state writeback, rejection/cancellation and consistency/recovery behavior supported by the reviewed lifecycle. |
+
+Classify each relevant element as implemented/reused and verified, pending/unverified, or requiring
+a decision. Record why an element is intentionally outside a target's purpose. Do not claim
+coverage because an object name occurs in generated JSON. If requirements add semantics absent
+from the ontology, record their source and the model gap; do not silently treat them as model facts.
+If sources conflict, retain both pieces of evidence, defer only dependent decisions and continue
+independent work. Structural validation and draft readback do not establish runtime semantic
+correctness; report which behavior checks were actually performed and which remain outstanding.
+
+When source revisions change, reassess the affected mappings and dependent artifacts before
+reusing earlier completion evidence. For multi-stage tasks, synchronize this mapping document and
+the root plan with the backend using `skill://locode/references/durable-task-workflow.md`.
+
+## Reviewed generation helpers
+
 For a reviewed design transition, use `ontology_candidates` to discover candidate IDs and their review status when needed. Select only the relevant accepted action/lifecycle candidates explicitly; do not bulk-select candidates or treat acceptance as publication. Call `ontology_transition_draft` with moduleId, lifecycleId, transitionId, verified storage binding (serviceId/tableId/tableName), storedKeyExpression referencing a loaded record, and optional candidateIds. Both the browser runtime and external MCP use the same handler.
 
 The tool loads the approved design, checks the selected candidates, generates a conditional state update, and rereads review/revision evidence to reject changes observed during generation. It returns designReviewId, designContentHash, draftRevisions, candidateEvidence, trace and blockers. This is not an atomic database snapshot: revalidate metadata and review evidence before integrating or publishing the artifact.

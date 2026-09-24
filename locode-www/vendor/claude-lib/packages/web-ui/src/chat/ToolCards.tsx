@@ -7,6 +7,7 @@ import type { CompactGroupItem } from './timelineBlocks.js';
 import type { FileReadTimelineItem, ToolTimelineItem } from './types.js';
 import { formatUnknown } from './format.js';
 import { displayToolName } from './i18n.js';
+import { toolDisplayStatus } from './toolPermissionStatus.js';
 
 export const ToolCallCard = memo(function ToolCallCard({ item }: { item: ToolTimelineItem }) {
   const { t } = useTranslation('agentChat');
@@ -18,7 +19,7 @@ export const ToolCallCard = memo(function ToolCallCard({ item }: { item: ToolTim
         <TerminalSquare size={15} />
         <span title={item.toolName}>{displayToolName(item.toolName, t)}</span>
         <span className="tool-summary">{summarizeToolInput(item, t)}</span>
-        <StatusPill status={item.status} />
+        <StatusPill status={toolDisplayStatus(item)} />
       </summary>
       <div className="card-grid">
         <span>{t('tools.input')}</span>
@@ -152,7 +153,11 @@ const CompactToolRow = memo(function CompactToolRow({ item }: { item: ToolTimeli
       className={`compact-tool-row ${statusClass(item.status)}${errorSummary ? ' has-detail' : ''}`}
       title={errorSummary || inputSummary}
     >
-      <StatusIcon status={item.status} />
+      {item.permissionDecision ? (
+        <StatusPill status={toolDisplayStatus(item)} />
+      ) : (
+        <StatusIcon status={item.status} />
+      )}
       <strong title={item.toolName}>{displayToolName(item.toolName, t)}</strong>
       <span>{inputSummary}</span>
       {errorSummary && <small className="compact-tool-error">{errorSummary}</small>}

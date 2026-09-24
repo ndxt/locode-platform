@@ -878,13 +878,28 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
     }
     if (!isArtifactType(artifact.fileType)) {
       throw new LocodeArtifactsRequiredError(
-        `artifacts[${artifactIndex}].fileType must be page, mobile, api, flow, or react-page.`,
+        `artifacts[${artifactIndex}].fileType must be page, mobile, api, flow, md, or react-page.`,
       );
     }
     if (artifact.fileType === 'react-page') {
       if (typeof artifact.source !== 'string' || !artifact.source.trim()) {
         throw new LocodeArtifactsRequiredError(
           `artifacts[${artifactIndex}].source must be a non-empty string for react-page.`,
+        );
+      }
+    } else if (artifact.fileType === 'md') {
+      if (typeof artifact.source !== 'string') {
+        throw new LocodeArtifactsRequiredError(
+          `artifacts[${artifactIndex}].source must be a string for md.`,
+        );
+      }
+      if (
+        artifact.docType !== undefined &&
+        artifact.docType !== 'plan' &&
+        artifact.docType !== 'requirement'
+      ) {
+        throw new LocodeArtifactsRequiredError(
+          `artifacts[${artifactIndex}].docType must be plan or requirement for md.`,
         );
       }
     } else if (!isRecord(artifact.content)) {
@@ -896,7 +911,9 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
       fileType: artifact.fileType,
       ...(isRecord(artifact.content) ? { content: artifact.content } : {}),
       ...(typeof artifact.source === 'string' ? { source: artifact.source } : {}),
-      ...(isRecord(artifact.modules) ? { modules: artifact.modules as Record<string, string> } : {}),
+      ...(isRecord(artifact.modules)
+        ? { modules: artifact.modules as Record<string, string> }
+        : {}),
       ...(isReactPageUseCase(artifact.codePageUseCase)
         ? { codePageUseCase: artifact.codePageUseCase }
         : {}),
@@ -904,6 +921,9 @@ function readArtifacts(input: unknown): LocodeArtifactInput[] {
       ...(typeof artifact.name === 'string' ? { name: artifact.name } : {}),
       ...(typeof artifact.moduleId === 'string' ? { moduleId: artifact.moduleId } : {}),
       ...(typeof artifact.path === 'string' ? { path: artifact.path } : {}),
+      ...(artifact.fileType === 'md' && typeof artifact.docType === 'string'
+        ? { docType: artifact.docType }
+        : {}),
       ...(typeof artifact.deviationReason === 'string'
         ? { deviationReason: artifact.deviationReason }
         : {}),
@@ -1042,6 +1062,7 @@ function isArtifactType(value: unknown): value is LocodeArtifactInput['fileType'
     value === 'mobile' ||
     value === 'api' ||
     value === 'flow' ||
+    value === 'md' ||
     value === 'react-page'
   );
 }

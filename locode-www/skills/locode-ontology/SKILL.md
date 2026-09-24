@@ -33,6 +33,10 @@ rejected without executing.
 
 ## Compare against the agreed scope
 
+- For model-backed generation, read `references/context-generation.md` and persist the mapping
+  from requirement/model elements to actual DB fields, page bindings, DDE API nodes and workflow
+  transitions, together with validation and saved-content evidence. Reading the model alone is
+  not proof that generation used it. Long tasks also follow the `locode` durable task workflow.
 - Every required change needs a confirmed requirement/model rule, the affected artifact and property/node, and an observed mismatch. Separate verified gaps, checks still pending, and optional improvements.
 - Check each artifact's purpose. A master-record query page need not show every detail property; inspect an existing detail/form artifact before claiming it is missing or proposing another one.
 - A fixed business value does not by itself require a non-null database column. Compare the actual write contract and confirmed model constraints; do not silently strengthen required fields or other rules.

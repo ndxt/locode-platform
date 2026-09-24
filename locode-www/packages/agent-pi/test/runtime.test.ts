@@ -49,6 +49,54 @@ function recordToolRegistry(onExecute: () => void): ToolRegistry {
   };
 }
 
+for (const mode of ['reset', 'unlimited', 'deny'] as const) {
+  test(`Pi turn limit ${mode} preserves work and resumes only after a user decision`, async () => {
+    let calls = 0;
+    let writes = 0;
+    let prompts = 0;
+    const workspace = createMemoryWorkspaceAdapter();
+    const model = new ScriptedBrowserModel(async () => {
+      const call = ++calls;
+      return browserStreamEvents(call <= 4 ? [
+        { type: 'message_start', messageId: `turn-${call}` },
+        { type: 'tool_use_delta', index: 0, toolUseId: `write-${call}`, name: 'Write', inputDelta: JSON.stringify({ value: `write-${call}` }) },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ] : [
+        { type: 'message_start', messageId: 'done' },
+        { type: 'text_delta', text: 'done' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    });
+    const runtime = await createPiAgentRuntime({
+      maxTurns: 1,
+      adapters: { model, workspace, permissions: browserAutoPermission() },
+      toolRegistry: recordToolRegistry(() => writes++),
+    });
+    try {
+      const session = await runtime.createSession({ cwd: workspace.cwd() });
+      const events = [];
+      for await (const event of session.send('finish all four writes')) {
+        events.push(event);
+        if (event.type === 'permission_request') {
+          assert.equal(event.toolName, 'AgentTurnLimit');
+          prompts++;
+          assert.equal(writes, prompts === 1 ? 1 : 3);
+          await session.resolvePermission(event.requestId, mode === 'deny' ? { behavior: 'deny' } : {
+            behavior: 'allow', updatedInput: mode === 'unlimited' ? { mode } : { mode, additionalTurns: 2 },
+          });
+        }
+      }
+      assert.equal(prompts, mode === 'reset' ? 2 : 1);
+      assert.equal(writes, mode === 'deny' ? 1 : 4);
+      assert.equal(calls, mode === 'deny' ? 1 : 5);
+      assert.equal(events.at(-1)?.type, 'result');
+      assert.equal((events.at(-1) as { isError?: boolean }).isError, mode === 'deny');
+    } finally {
+      await runtime.dispose();
+    }
+  });
+}
+
 test('Pi keeps multiple Skill results contiguous before inline instructions', async () => {
   const workspace = createMemoryWorkspaceAdapter();
   let observed: RuntimeMessage[] = [];
@@ -1793,6 +1841,37 @@ test('Pi resumes its own transcript and supports manual compaction', async () =>
   await runtime.dispose();
 });
 
+test('Pi compaction keeps retained paths exact while discarding references at a budget cut', async () => {
+  const workspace = createMemoryWorkspaceAdapter();
+  const storage = createMemoryStorageAdapter();
+  const path = '/workspace/Design  Notes/Schema.JSON';
+  await storage.writeTranscript?.('pi_path_fidelity', [
+    { id: 'source', role: 'user', content: `Read ${path}\n/workspace/${'LongName'.repeat(120)}.md` },
+    { id: 'answer', role: 'assistant', content: 'Source inspected.' },
+    { id: 'latest', role: 'user', content: 'Continue the task.' },
+  ], { cwd: workspace.cwd(), engineId: 'pi' });
+  const runtime = await createPiAgentRuntime({
+    adapters: {
+      model: new ScriptedBrowserModel(async () => browserStreamEvents([])),
+      workspace,
+      storage,
+      permissions: browserAutoPermission(),
+    },
+  });
+  try {
+    const session = await runtime.createSession({
+      cwd: workspace.cwd(), sessionId: 'pi_path_fidelity', resume: true,
+    });
+    await session.compact({ keepLastMessages: 2 });
+    const summary = (await session.getMessages())[0];
+    assert.equal(summary?.metadata?.runtime, 'pi_compaction');
+    assert.equal(summary?.content.includes(path), true);
+    assert.equal(summary?.content.includes('LongName'), false);
+  } finally {
+    await runtime.dispose();
+  }
+});
+
 test('Pi compaction retains a complete assistant tool group across an interleaved message', async () => {
   const workspace = createMemoryWorkspaceAdapter();
   const storage = createMemoryStorageAdapter();
@@ -3269,7 +3348,7 @@ test('Pi cancels only the failed root background child and rejects its permissio
   assert.equal(childPermissionRequestId.length > 0, true);
   await assert.rejects(
     session.resolvePermission(childPermissionRequestId, { behavior: 'allow' }),
-    /No pending Pi permission request/,
+    /No pending permission request/,
   );
   assert.equal(
     traceEvents.some(
@@ -4547,3 +4626,38 @@ test('Pi resume repairs missing tool results without replaying uncertain writes'
     await runtime.dispose();
   }
 });
+
+for (const [engine, factory] of [['claude', createClaudeCodeAgentRuntime], ['pi', createPiAgentRuntime]] as const) {
+  test(`${engine} remembers similar permission across session resume`, { timeout: 5000 }, async () => {
+    const workspace = createMemoryWorkspaceAdapter();
+    const storage = createMemoryStorageAdapter();
+    let turn = 0;
+    const model = new ScriptedBrowserModel(async () => {
+      turn++;
+      return browserStreamEvents(turn % 2 === 1 ? [
+        { type: 'message_start', messageId: `message-${turn}` },
+        { type: 'tool_use_delta', index: 0, toolUseId: `write-${turn}`, name: 'Write',
+          inputDelta: JSON.stringify({ file_path: `file-${turn}.txt`, content: 'saved' }) },
+        { type: 'message_stop', stopReason: 'tool_calls' },
+      ] : [
+        { type: 'message_start', messageId: `message-${turn}` },
+        { type: 'text_delta', text: 'done' },
+        { type: 'message_stop', stopReason: 'end_turn' },
+      ]);
+    });
+    const runtime = await factory({ adapters: { model, workspace, storage,
+      permissions: { decide: async request => ({ behavior: 'ask', message: request.message }) } } });
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    for await (const event of session.send('create a file')) {
+      if (event.type === 'permission_request') {
+        await session.resolvePermission(event.requestId, { behavior: 'allow', scope: 'similar' });
+      }
+    }
+    await session.dispose();
+    const resumed = await runtime.createSession({ cwd: workspace.cwd(), sessionId: session.id, resume: true });
+    // No UI resolution is supplied for the second write.
+    await collectBrowserEvents(resumed.send('create another file'));
+    assert.equal((await workspace.readTextWithMetadata('/workspace/file-3.txt')).content, 'saved');
+    await runtime.dispose();
+  });
+}

@@ -148,11 +148,12 @@ When generating or refreshing Swagger for an existing Gateway API:
 - SQL write: `sql-run-base.md` plus update/batch recipe.
 - Business data shaping, derived/default fields, request payload assembly, max-number/next-code
   generation, property assignment, merge, append, or delete: `data-shaping-define-assignment.md`,
-  `expression-functions.md`, and the `define-data` / `assignment` node contracts.
+  `references/recipes/expression-functions.md`, and the `define-data` / `assignment` node contracts.
 - Excel/Word/file download: `excel-download.md` or `word-report-download.md` plus the
   `sql-query`, `excel-out`, `report`, and `end` node contracts.
-- Branch/script: `branch-flow.md`, `expression-functions.md`, or `script-node.md`.
-- Complex/custom expressions: `expression-functions.md` for common Gateway functions; read
+- Branch/script: `branch-flow.md`, `references/recipes/expression-functions.md`, or `script-node.md`.
+- Complex/custom expressions: `references/recipes/expression-functions.md` for common Gateway functions
+  (`skill://locode-api/references/recipes/expression-functions.md` in Web mode); read
   `references/expression-function-catalog.md` only when a task needs the full function catalog or
   edge behavior.
 

@@ -5,6 +5,10 @@ import { createMessageId } from './queryHelpers.js';
 import type { AgentTraceContext } from '../../protocol/trace.js';
 import { isRawToolInput } from '../../tools/toolInputAdmission.js';
 import { analyzeContextUsage } from '../../runtime/contextBudget.js';
+import {
+  clipCompactText,
+  COMPACT_FILE_REFERENCE_POLICY,
+} from '../../runtime/compactFileReferences.js';
 
 const COMPACT_SUMMARY_INPUT_MAX_CHARS = 80_000;
 
@@ -285,6 +289,7 @@ async function buildModelCompactSummary(input: {
     system: [
       'You summarize earlier conversation history for an agent session.',
       'Preserve user intent, decisions, constraints, completed work, tool outcomes, and open tasks.',
+      COMPACT_FILE_REFERENCE_POLICY,
       'Be concise but specific enough that the next assistant can continue without the original messages.',
       'Return only the summary.',
     ].join(' '),
@@ -352,7 +357,7 @@ function formatMessagesForModelSummary(messages: RuntimeMessage[]): string {
       continue;
     }
     const label = message.role === 'tool' && message.name ? `tool:${message.name}` : message.role;
-    const content = message.content.replace(/\s+/g, ' ').trim();
+    const content = message.content.trim();
     if (!content) continue;
     lines.push(`<${label} id="${message.id}">`);
     lines.push(content);
@@ -360,7 +365,7 @@ function formatMessagesForModelSummary(messages: RuntimeMessage[]): string {
   }
   const text = lines.join('\n');
   if (text.length <= COMPACT_SUMMARY_INPUT_MAX_CHARS) return text;
-  return `${text.slice(0, COMPACT_SUMMARY_INPUT_MAX_CHARS)}\n\n[Transcript truncated for summary input.]`;
+  return `${clipCompactText(text, COMPACT_SUMMARY_INPUT_MAX_CHARS)}\n\n[Transcript truncated for summary input.]`;
 }
 
 function buildLocalCompactSummary(input: {
@@ -391,9 +396,10 @@ function buildLocalCompactSummary(input: {
       continue;
     }
     const prefix = message.role === 'tool' && message.name ? `tool:${message.name}` : message.role;
-    const content = message.content.replace(/\s+/g, ' ').trim();
+    const content = message.content.trim();
     if (!content) continue;
-    lines.push(`- ${prefix}: ${content.slice(0, 700)}`);
+    const excerpt = clipCompactText(content, 700);
+    if (excerpt) lines.push(`- ${prefix}: ${excerpt}`);
   }
   const summary = lines.join('\n');
   return truncateSummary(summary, input.summaryMaxChars);
@@ -413,5 +419,5 @@ function rawToolCallIds(messages: RuntimeMessage[]): Set<string> {
 function truncateSummary(summary: string, maxChars: number): string {
   return summary.length <= maxChars
     ? summary
-    : `${summary.slice(0, maxChars)}\n\n[Compact summary truncated to ${maxChars} chars.]`;
+    : `${clipCompactText(summary, maxChars)}\n\n[Compact summary truncated to ${maxChars} chars.]`;
 }

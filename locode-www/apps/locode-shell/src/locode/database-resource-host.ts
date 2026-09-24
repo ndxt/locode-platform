@@ -88,6 +88,8 @@ import {
 interface FileOptionLike {
   label: string;
   rawValue: string;
+  remoteId?: string;
+  runtimeId?: string;
   fileName?: string;
   filePath?: string;
   path?: string;
@@ -252,6 +254,25 @@ function getAvailableDatabaseFileOptions(filesystem: PluginFileSystemService): F
     (item): item is FileOptionLike =>
       Boolean(item) && typeof item.label === 'string' && typeof item.rawValue === 'string',
   );
+}
+
+function resolveDatabaseWorkspaceFileId(
+  filesystem: PluginFileSystemService | undefined,
+  fileId: string,
+): string {
+  if (!filesystem) return fileId;
+  // MCP file discovery returns remote document IDs; VFS reads and draft bindings use node IDs.
+  // Resolve only advertised DB identities, never a name or a database service ID.
+  const matches = getAvailableDatabaseFileOptions(filesystem).filter(
+    (option) =>
+      option.rawValue === fileId || option.remoteId === fileId || option.runtimeId === fileId,
+  );
+  const nodeIds = [...new Set(matches.map((option) => option.rawValue))];
+  if (nodeIds.length > 1) {
+    throw new Error(`数据库文档标识 ${fileId} 对应多个工作区文件，请使用明确的工作区节点 ID。`);
+  }
+  // Hidden context files may be absent from the picker; their persisted bindings still apply.
+  return nodeIds[0] ?? fileId;
 }
 
 function requireFilesystem(context: LocodeDatabaseCommandContext): PluginFileSystemService {
@@ -1646,19 +1667,16 @@ async function resolveResourceForDraft(
     return undefined;
   }
 
+  const fileId = resolveDatabaseWorkspaceFileId(context.filesystem, input.fileId);
   const applicationId = requireApplicationId(context);
   const persistence = requirePersistence(context);
-  const binding = await findLocodeDatabaseDraftBindingByFileId(
-    persistence,
-    applicationId,
-    input.fileId,
-  );
+  const binding = await findLocodeDatabaseDraftBindingByFileId(persistence, applicationId, fileId);
 
   const filesystem = context.filesystem;
   if (
     binding &&
-    (binding.contextSnapshotFileId === input.fileId ||
-      Object.values(binding.tableContextFileIds ?? {}).includes(input.fileId))
+    (binding.contextSnapshotFileId === fileId ||
+      Object.values(binding.tableContextFileIds ?? {}).includes(fileId))
   ) {
     return buildStoredResourceSummary(binding);
   }
@@ -1667,7 +1685,7 @@ async function resolveResourceForDraft(
   }
 
   const fileOptions = getAvailableDatabaseFileOptions(filesystem);
-  const matchedOption = fileOptions.find((option) => option.rawValue === input.fileId);
+  const matchedOption = fileOptions.find((option) => option.rawValue === fileId);
   if (
     binding &&
     matchedOption &&
@@ -1681,7 +1699,7 @@ async function resolveResourceForDraft(
   }
   if (isDatabaseAiTableContextFileOption(matchedOption)) {
     const tableContext = await filesystem
-      .readFile(input.fileId)
+      .readFile(fileId)
       .then(parseAiTableContextContent)
       .catch(() => undefined);
     return tableContext ? buildResourceSummaryFromAiContext(tableContext) : undefined;
@@ -1689,7 +1707,7 @@ async function resolveResourceForDraft(
   if (!isDatabaseAiContextFileOption(matchedOption)) {
     // Shared tableDesign nodes keep their real document IDs and do not have
     // the private AI-context binding used by the original resource tabs.
-    const content = await filesystem.readFile(input.fileId);
+    const content = await filesystem.readFile(fileId);
     if (!isRecord(content)) return undefined;
 
     let serviceId: string | undefined;
@@ -1722,7 +1740,7 @@ async function resolveResourceForDraft(
     return resources.find((resource) => resource.serviceId === serviceId);
   }
   const aiContext = await filesystem
-    .readFile(input.fileId)
+    .readFile(fileId)
     .then(parseAiContextContent)
     .catch(() => undefined);
   return aiContext ? buildResourceSummaryFromAiContext(aiContext) : undefined;
@@ -1734,6 +1752,7 @@ async function resolveDraftFileId(
   fileId?: string,
 ): Promise<string | undefined> {
   if (fileId) {
+    fileId = resolveDatabaseWorkspaceFileId(context.filesystem, fileId);
     if (context.applicationId && context.persistence && context.filesystem) {
       const binding = await findLocodeDatabaseDraftBindingByFileId(
         context.persistence,

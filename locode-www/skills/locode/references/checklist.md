@@ -2,6 +2,13 @@
 
 Use this checklist before finalizing Locode JSON definition output.
 
+- For long tasks, the root plan covers the full agreed scope, stable IDs, stage results, remaining
+  items and separate semantic concerns; planned and delivered counts reconcile.
+- Each completed stage's documents and artifacts, including live table drafts, have authoritative
+  backend readback evidence; the updated plan itself was synchronized and read back.
+- For model-backed work, saved evidence maps requirements/model elements to concrete artifact
+  fields/nodes and checks; structural validation is not reported as full semantic acceptance.
+
 - Files are grouped by custom business capability folders such as `考勤申请/`, `考勤审批/`, `考勤记录/`, or `考勤设置/`.
 - Output does not use root technical-layer folders like `api/`, `pages/`, `flow/`, `menu/`, or `db/` unless the user explicitly requested that layout.
 - Each generated page/API/DB/flow file is located under the business capability folder that owns it.

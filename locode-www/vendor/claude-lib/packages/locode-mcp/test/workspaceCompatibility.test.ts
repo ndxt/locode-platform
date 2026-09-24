@@ -226,6 +226,23 @@ test('plan staging preserves explicit and existing docType while new Markdown de
   );
 });
 
+test('Markdown diff compares source text and reports new or changed checkpoints', async () => {
+  const f = fixture();
+  f.seedPlan();
+  const [same, changed, empty, fresh] = await f.service.diffArtifacts({ artifacts: [
+    { fileType: 'md', fileId: 'plan1', source: '# 开发计划\n这不是 JSON。' },
+    { fileType: 'md', fileId: 'plan1', source: '# 已完成阶段一' },
+    { fileType: 'md', fileId: 'plan1', source: '' },
+    { fileType: 'md', fileId: 'new-plan', source: '# 新计划' },
+  ] });
+  assert.equal(same?.changed, false);
+  assert.equal(changed?.changed, true);
+  assert.equal(empty?.changed, true);
+  assert.equal(fresh?.changed, true);
+  assert.match(JSON.stringify(changed?.changes), /source/);
+  assert.equal(f.writes().length, 0);
+});
+
 test('plan rename and copy retain text and docType; file operations refresh cached paths', async () => {
   const f = fixture();
   f.seedPlan();

@@ -97,6 +97,58 @@ async function withSession(
 }
 
 describe('runtime compaction request budget', () => {
+  it('allows an obsolete file reference to be discarded without normalizing a retained path', async () => {
+    const retainedPath = '/workspace/Design  Notes/仓库管理系统需求文档.md';
+    const obsoletePath = '/workspace/obsolete-reference.md';
+    const model = modelWithSummary(false, `Continue using ${retainedPath}.`);
+    await withSession(
+      [
+        {
+          id: 'source-paths',
+          role: 'user',
+          content: `Read ${retainedPath}\nEarlier: ${obsoletePath}`,
+        },
+        ...largeHistory,
+      ],
+      model,
+      async (session) => {
+        await collect(session.send(currentGoal));
+        const request = model.requests.find((r) => r.metadata?.querySource === 'compact_summary');
+        expect(request?.messages[0]?.content).toContain(retainedPath);
+        const summary = (await session.getMessages()).find(
+          (message) => message.metadata?.runtime === 'compact_summary',
+        );
+        expect(summary?.content).toContain(retainedPath);
+        expect(summary?.content).not.toContain(obsoletePath);
+      },
+    );
+  });
+
+  it('local fallback preserves exact path whitespace and drops a reference crossing its excerpt budget', async () => {
+    const retainedPath = '/workspace/Design  Notes/Schema.JSON';
+    const discardedPath = `/workspace/${'LongName'.repeat(110)}.md`;
+    const model = modelWithSummary(true);
+    await withSession(
+      [
+        { id: 'path-input', role: 'user', content: `Read ${retainedPath}\n${discardedPath}` },
+        ...largeHistory,
+      ],
+      model,
+      async (session) => {
+        await collect(session.send(currentGoal));
+        const summary = (await session.getMessages()).find(
+          (message) => message.metadata?.runtime === 'compact_summary',
+        );
+        expect(summary?.content).toContain(retainedPath);
+        expect(summary?.content).not.toContain('LongName');
+        await session.compact({ keepLastMessages: 2, summaryMode: 'local' });
+        expect((await session.getMessages()).some((m) => m.content.includes(retainedPath))).toBe(
+          true,
+        );
+      },
+    );
+  });
+
   it.each([false, true])(
     'retains the latest loaded skill instructions across repeated compaction (summary failure=%s)',
     async (failSummary) => {

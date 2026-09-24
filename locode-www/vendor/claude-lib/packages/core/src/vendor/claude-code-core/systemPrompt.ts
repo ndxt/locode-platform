@@ -3,6 +3,7 @@ import type { SkillDefinition } from '../../protocol/skills.js';
 import type { RuntimeTool } from '../../tools/types.js';
 import type { RuntimeAppState } from '../../runtime/RuntimeAppState.js';
 import { subagentDelegationGuidance } from '../../runtime/subagentDelegation.js';
+import { batchSummary } from '../../runtime/batchProgress.js';
 import type {
   ResolvedPlanModeRuntimeOptions,
   SubagentRuntimeOptions,
@@ -58,6 +59,14 @@ export function buildSystemPrompt(input: {
     '- Diff and structured patches are only used for previews and results.',
     '- Do not claim a write happened until the corresponding tool reports success.',
     '- Prefer the smallest sufficient tool call for the task.',
+    '- For batch artifact work, first enumerate ALL target paths and register them with TodoWrite.batch. Keep the scope stable. Work on 1-3 files at a time: read implementation and metadata, amend, validate, save, then request TodoWrite updates status=verify. Add JSON-pointer acceptance checks for discovered constraints before saving. Never use todo completion as evidence.',
+    '- Record semantic ambiguity with TodoWrite updates concern; accurately describe existing behavior and continue other targets. Do not change business logic to resolve ambiguity. Use blocked only for a precise external blocker. Structural validation is not proof of semantic correctness.',
+    ...(input.appState?.batchProgress
+      ? [
+          'Durable batch checkpoint (runtime-owned; continue remaining work, re-read uncertain saves before retrying mutations):',
+          batchSummary(input.appState.batchProgress),
+        ]
+      : []),
     ...(hasAgentTool
       ? [
           `- ${subagentDelegationGuidance(input.subagents?.delegationMode)}`,

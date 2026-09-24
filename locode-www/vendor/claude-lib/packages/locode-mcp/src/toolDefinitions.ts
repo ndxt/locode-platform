@@ -962,25 +962,25 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_ARTIFACT_DIFF_TOOL_NAME,
     description:
-      'Diff generated Locode page/api/flow JSON or react-page TSX source against existing backend drafts without writing data.',
+      'Diff generated Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text), or react-page TSX source against existing backend drafts without writing data.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
     description:
-      'Validate a batch of Locode page/api/flow JSON or explicitly confirmed react-page TSX without writing drafts. Returns structural issues plus contractAudit: missing API input/output descriptions, undeclared graph inputs, unresolved effects, page entry parameters and unverified state-to-form initialization. Audit findings are advisory and never invent business constraints or prove runtime prefill. Use actual graph/metadata/page evidence to amend artifacts, then validate and diff again. For PageSchema file fields, prefer FileUpload.',
+      'Validate a batch of Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text), or explicitly confirmed react-page TSX without writing drafts. Returns structural issues plus contractAudit: missing API input/output descriptions, undeclared graph inputs, unresolved effects, page entry parameters and unverified state-to-form initialization. Audit findings are advisory and never invent business constraints or prove runtime prefill. Use actual graph/metadata/page evidence to amend artifacts, then validate and diff again. For PageSchema file fields, prefer FileUpload.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_STAGE_TOOL_NAME,
     description:
-      'Stage generated Locode page/api/flow JSON or explicitly confirmed react-page TSX for review. This validates and stores a staged review record, but does not write backend drafts. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
+      'Stage generated Locode page/api/flow JSON, Markdown plans/notes (fileType: md, source text, docType: plan or requirement), or explicitly confirmed react-page TSX for review. Preserve existing fileId and docType when updating. This validates and stores a staged review record, but does not write backend drafts. For PageSchema upload fields, prefer FileUpload so no custom backend upload configuration is required.',
     inputSchema: artifactBatchInputSchema(),
   },
   {
     name: LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
     description:
-      'Commit a previously staged Locode page/api/flow/react-page artifact batch after user confirmation. This saves backend drafts and workspace files; it does not publish runtime versions. Use gateway_run with mode: draft to test an API draft.',
+      'Commit a previously staged Locode artifact batch, including Markdown plans/notes, within the user-authorized scope. This saves backend drafts/documents and workspace files; it does not publish runtime versions. Read back saved content with file_read (source for Markdown). Use gateway_run with mode: draft to test an API draft.',
     inputSchema: {
       type: 'object',
       properties: {

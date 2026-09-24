@@ -4,6 +4,7 @@ import type { SkillEffort } from '../../protocol/skills.js';
 import type { RuntimeToolCall } from '../../protocol/tools.js';
 import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js';
 import { createRuntimeSkillProvider } from '../../runtime/skills.js';
+import { persistBatch } from '../../runtime/batchProgress.js';
 import type {
   RuntimeTool,
   ToolExecutionContext,
@@ -296,6 +297,28 @@ function createToolServices(container: RuntimeContainer, trace?: AgentTraceConte
     webFetch: container.webFetch,
     webFetchClient: container.webFetchClient,
     skillsProvider,
+    checkpointFileIntent: async (path, content) => {
+      const batch = container.appState.get().batchProgress;
+      if (!batch || batch.settled) return;
+      for (const item of batch.items) {
+        const resolved = await container.adapters.workspace.resolvePath(
+          item.path,
+          container.currentDirectory,
+        );
+        if (resolved !== path) continue;
+        try {
+          item.expected = /\.md$/i.test(path) ? content : JSON.parse(content);
+        } catch {
+          item.expected = content;
+        }
+        item.status = 'in_progress';
+        item.reviewed = false;
+        if (item.verification?.unavailable) item.blocker = undefined;
+        item.verification = undefined;
+        await persistBatch(container.adapters.storage, container.sessionId, batch);
+        break;
+      }
+    },
     activateSkillsForPaths: async (paths) => {
       await skillsProvider?.activateForPaths?.(paths, {
         cwd: container.currentDirectory,

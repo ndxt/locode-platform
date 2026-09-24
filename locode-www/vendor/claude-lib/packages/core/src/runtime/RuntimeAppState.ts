@@ -1,5 +1,6 @@
 import type { PermissionMode } from '../protocol/agents.js'
 import type { SkillEffort, SkillToolDefinition } from '../protocol/skills.js'
+import type { BatchProgress } from './batchProgress.js'
 
 export interface RuntimeAppState {
   permissionMode: PermissionMode
@@ -9,6 +10,7 @@ export interface RuntimeAppState {
     planExists: boolean
   }
   todos: Array<{ content: string; status: string }>
+  batchProgress?: BatchProgress
   skillAllowedTools?: string[]
   activeSkillTools?: SkillToolDefinition[]
   skillEffort?: SkillEffort
