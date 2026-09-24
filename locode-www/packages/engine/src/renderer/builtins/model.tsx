@@ -16,6 +16,7 @@ import { NodeRenderer } from '../node-renderer';
 import type { NestedModuleInvoker } from '../../types/contracts';
 import { useShenbi, ShenbiContext } from '../shenbi-context';
 import type { CompiledNode } from '../../types/contracts';
+import type { ComponentResolver } from '../../types/contracts';
 
 export interface ModelProps {
   /** 要引用的子页面文件 ID */
@@ -26,6 +27,8 @@ export interface ModelProps {
    * 示例：{ projectId: "{{state.currentProjectId}}" }（表达式在宿主侧求值后传入）
    */
   params?: Record<string, any>;
+  /** 子页面定义加载期间的占位方式。 */
+  loadingVariant?: 'spinner' | 'skeleton';
   /**
    * 其他属性（包括 NodeRenderer 注入的事件处理器，如 onSave、onChange 等）。
    * 当子页面调用 emit('save', data) 时，会自动触发 onSave(data)。
@@ -63,7 +66,38 @@ function createDesignPlaceholder(text = '请选择页面模块'): ReactElement {
   );
 }
 
-function createModelLoading(): ReactElement {
+function createModelLoading(
+  variant: ModelProps['loadingVariant'],
+  resolver: ComponentResolver,
+): ReactElement {
+  if (variant === 'skeleton') {
+    const Skeleton = resolver.resolve('Skeleton');
+    return createElement(
+      'div',
+      {
+        'data-testid': 'shenbi-model-loading',
+        role: 'status',
+        'aria-label': '模块加载中',
+        'aria-busy': true,
+        style: { width: '100%', minHeight: 240, paddingTop: 8 },
+      },
+      Skeleton
+        ? createElement(Skeleton, { active: true, round: true, paragraph: { rows: 5 } })
+        : [38, 100, 100, 100, 100, 62].map((width, index) =>
+            createElement('div', {
+              key: index,
+              'aria-hidden': true,
+              style: {
+                width: `${width}%`,
+                height: 16,
+                marginBottom: 16,
+                borderRadius: 8,
+                background: '#f2f2f2',
+              },
+            }),
+          ),
+    );
+  }
   return createElement(
     'div',
     {
@@ -137,6 +171,7 @@ export function Model(props: ModelProps): ReactElement | null {
   const {
     fileId,
     params: hostParams,
+    loadingVariant,
     [SHENBI_NODE_ID]: shenbiNodeId,
     [SHENBI_COMPONENT_TYPE]: shenbiComponentType,
     ...restProps
@@ -238,7 +273,7 @@ export function Model(props: ModelProps): ReactElement | null {
   }
 
   if (loading || (schema && loadedFileId !== fileId)) {
-    return wrapInShell(createModelLoading());
+    return wrapInShell(createModelLoading(loadingVariant, resolver));
   }
 
   if (error) {
@@ -260,7 +295,7 @@ export function Model(props: ModelProps): ReactElement | null {
     createElement(
       Suspense,
       {
-        fallback: createModelLoading(),
+        fallback: createModelLoading(loadingVariant, resolver),
       },
       createElement(designMode ? ModelDesignContent : ModelRuntimeContent, {
         schema,

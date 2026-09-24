@@ -155,6 +155,49 @@ describe('Model builtin', () => {
     expect(screen.getByTestId('shenbi-model-loading').textContent).toContain('模块加载中...');
   });
 
+  it('骨架加载与已加载的子页面互斥，并使用宿主 Skeleton', async () => {
+    let finish!: (schema: any) => void;
+    renderModel(
+      { fileId: 'page.slow', loadingVariant: 'skeleton' },
+      {
+        mode: 'runtime',
+        components: {
+          Skeleton: () => createElement('div', { 'data-testid': 'host-skeleton' }),
+          Child: () => createElement('div', null, '子页面内容'),
+        },
+        fileLoader: () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      },
+    );
+    expect(screen.getByTestId('host-skeleton')).toBeTruthy();
+    expect(screen.queryByRole('img', { name: 'loading' })).toBeNull();
+    expect(screen.queryByText('子页面内容')).toBeNull();
+    await act(async () => finish({ id: 'page.slow', body: { component: 'Child' } }));
+    expect(await screen.findByText('子页面内容')).toBeTruthy();
+    expect(screen.queryByTestId('shenbi-model-loading')).toBeNull();
+  });
+
+  it('无宿主 Skeleton 时仍提供骨架，加载失败时显示错误而非无限骨架', async () => {
+    let fail!: (reason: Error) => void;
+    renderModel(
+      { fileId: 'page.fail', loadingVariant: 'skeleton' },
+      {
+        mode: 'runtime',
+        fileLoader: () =>
+          new Promise((_, reject) => {
+            fail = reject;
+          }),
+      },
+    );
+    expect(screen.getByRole('status', { name: '模块加载中' }).children).toHaveLength(6);
+    expect(screen.queryByRole('img', { name: 'loading' })).toBeNull();
+    await act(async () => fail(new Error('页面读取失败')));
+    expect(await screen.findByText('加载失败: 页面读取失败')).toBeTruthy();
+    expect(screen.queryByTestId('shenbi-model-loading')).toBeNull();
+  });
+
   it('运行态嵌套页面继承父级 message 适配器', async () => {
     const nestedModuleRegistry = new Map<string, any>();
     const error = vi.fn();

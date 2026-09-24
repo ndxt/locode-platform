@@ -25,6 +25,12 @@ export const modalContract: ComponentContract = {
       allowExpression: true,
       description: '支持 number 或 string',
     },
+    centered: {
+      type: 'boolean',
+      default: false,
+      allowExpression: true,
+      description: '垂直居中展示弹窗',
+    },
     destroyOnClose: {
       type: 'boolean',
       default: false,

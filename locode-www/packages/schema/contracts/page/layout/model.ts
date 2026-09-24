@@ -23,6 +23,13 @@ export const modelContract: ComponentContract = {
       allowExpression: true,
       description: '传递给子页面的参数（覆盖子页面 Context 中声明的 params 默认值）',
     },
+    loadingVariant: {
+      type: 'enum',
+      enum: ['spinner', 'skeleton'],
+      default: 'spinner',
+      allowExpression: true,
+      description: '子页面定义加载期间的占位方式；skeleton 只展示骨架，不展示转圈图标',
+    },
   }),
   events: {},
   slots: {},
