@@ -32,15 +32,21 @@ export function ChatPanel({
   snapshot,
   bus,
   headerActionSlot,
+  showContextSummary = true,
+  showEventCount = true,
 }: {
   snapshot: ChatSnapshot;
   bus: WebUiEventBus;
   headerActionSlot?: ReactNode;
+  showContextSummary?: boolean;
+  showEventCount?: boolean;
 }) {
   return (
     <ChatPanelView
       {...snapshot}
       headerActionSlot={headerActionSlot}
+      showContextSummary={showContextSummary}
+      showEventCount={showEventCount}
       onChatModeChange={(mode) => bus.publish({ type: 'chat.mode.select', mode })}
       onEngineChange={(engineId) => bus.publish({ type: 'chat.engine.select', engineId })}
       onModelSelectionChange={(selection) => bus.publish({ type: 'chat.model.select', selection })}
@@ -100,6 +106,8 @@ export function ChatPanel({
 }
 
 export function ChatPanelView({
+  showContextSummary = true,
+  showEventCount = true,
   items,
   engineId,
   engineOptions,
@@ -174,6 +182,8 @@ export function ChatPanelView({
   onDebugExport,
   onDebugClear,
 }: ChatSnapshot & {
+  showContextSummary?: boolean;
+  showEventCount?: boolean;
   onChatModeChange(mode: ChatModeOption): void;
   onEngineChange(engineId: ChatSnapshot['engineId']): void;
   onModelSelectionChange(selection: ModelSelection): void;
@@ -246,6 +256,7 @@ export function ChatPanelView({
         capabilities={capabilities}
         hostStatus={hostStatus}
         rawEventCount={rawEvents.length}
+        showEventCount={showEventCount}
         running={running || subagentBusy}
         modelOptions={modelOptions}
         modelSelection={modelSelection}
@@ -282,6 +293,7 @@ export function ChatPanelView({
         onCancelAll={onCancelAllSubagents}
       />
       <ChatTimeline
+        showContextSummary={showContextSummary}
         contextUsage={contextUsage}
         currentSessionId={currentSessionId}
         items={items}

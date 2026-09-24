@@ -3,6 +3,7 @@ import { registerTranslationNamespace } from '@shenbi/i18n';
 export const filesLocaleResources = {
   'zh-CN': {
     syncConflicts: {
+      observations: '合并展示 {{count}} 条相关记录；原始版本证据仍保留。',
       title: '同步冲突',
       search: '搜索文件名、完整路径或原因',
       filter: '冲突类型',
@@ -276,6 +277,7 @@ export const filesLocaleResources = {
   },
   'en-US': {
     syncConflicts: {
+      observations: '{{count}} related records grouped; original version evidence is retained.',
       title: 'Sync conflicts',
       search: 'Search name, full path or reason',
       filter: 'Conflict type',

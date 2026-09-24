@@ -25,6 +25,7 @@ import {
 } from '../workspace-sync';
 import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
 import { FILE_TYPE_EXTENSIONS as EXTENSIONS } from './file-storage';
+import { createWorkspaceMetadataConflict } from '../workspace-conflicts';
 import type {
   CopyNodeOptions,
   CopyNodeResult,
@@ -1575,7 +1576,19 @@ export class IndexedDBFileSystemAdapter
         code: 'FILE_CONTENT_MISSING',
       });
     return {
-      node,
+      // Bind identity and remote versions to the same transaction as the content.
+      node: {
+        ...node,
+        ...(state
+          ? {
+              syncStatus: state.status,
+              localRevision: state.localRevision,
+              remoteId: state.remoteId,
+              remoteNodeRevision: state.remoteNodeRevision,
+              remoteContentRevision: state.remoteContentRevision,
+            }
+          : {}),
+      },
       content: contentRow.content,
       localRevision: state?.localRevision ?? node.updatedAt,
     };
@@ -1717,7 +1730,15 @@ export class IndexedDBFileSystemAdapter
     const db = await this.getDB(projectId);
     const mode = options.mode ?? 'replace';
     const transaction = db.transaction(
-      ['fs_nodes', 'fs_content', SYNC_STATE_STORE, SEARCH_INDEX_STORE, WORKSPACE_META_STORE],
+      [
+        'fs_nodes',
+        'fs_content',
+        SYNC_STATE_STORE,
+        SEARCH_INDEX_STORE,
+        WORKSPACE_META_STORE,
+        CONFLICT_STORE,
+        CONFLICT_METADATA_STORE,
+      ],
       'readwrite',
     );
     const completion = waitForTransaction(transaction, 'IndexedDB remote metadata apply failed');
@@ -1931,6 +1952,47 @@ export class IndexedDBFileSystemAdapter
           invalidatedContentFileIds.push(fileId);
         }
         removedInvalidRemoteParent = true;
+      }
+    }
+
+    if (options.recordConflicts) {
+      const pathRemoteIds = new Set(pathConflicts.map((conflict) => conflict.remoteFileId));
+      const observations = [
+        ...pathConflicts.map(({ localFileId, remoteFileId }) => ({
+          kind: 'path' as const,
+          localFileId,
+          remoteFileId,
+        })),
+        ...conflictedFileIds
+          .filter((id) => !pathRemoteIds.has(id))
+          .map((id) => ({
+            kind: 'version' as const,
+            localFileId: id,
+            remoteFileId: id,
+          })),
+      ];
+      for (const { kind, localFileId, remoteFileId } of observations) {
+        const local = currentNodeById.get(localFileId);
+        const remote = remoteById.get(remoteFileId);
+        if (!local || !remote) continue;
+        const conflict = createWorkspaceMetadataConflict(
+          projectId,
+          kind,
+          local,
+          kind === 'path' ? nextStates.get(localFileId) : currentStateById.get(localFileId),
+          remote,
+          incomingRevision,
+        );
+        const store = transaction.objectStore(CONFLICT_STORE);
+        if (await getByKey<WorkspaceConflictRecord>(store, conflict.id)) continue;
+        const [content, base] = await Promise.all([
+          getByKey<{ content: FileContent }>(contentStore, localFileId),
+          getByKey<WorkspaceMetaRecord>(metaStore, `workspace-sync:base:${localFileId}`),
+        ]);
+        if (content) conflict.local = content.content;
+        if (base) conflict.base = base.value as FileContent;
+        store.put(conflict);
+        transaction.objectStore(CONFLICT_METADATA_STORE).put(conflictMetadata(conflict));
       }
     }
 
@@ -2246,9 +2308,10 @@ export class IndexedDBFileSystemAdapter
     const completed = waitForTransaction(transaction, '同步确认写入失败');
     void completed.catch(() => undefined);
     try {
-      const [states, queued] = await Promise.all([
+      const [states, queued, conflicts] = await Promise.all([
         getAll<WorkspaceFileSyncState>(transaction.objectStore(SYNC_STATE_STORE)),
         getAll<WorkspaceOutboxRecord>(transaction.objectStore(OUTBOX_STORE)),
+        getAll<WorkspaceConflictMetadata>(transaction.objectStore(CONFLICT_METADATA_STORE)),
       ]);
       const command = acknowledged.payload as {
         operations?: Array<{
@@ -2290,6 +2353,21 @@ export class IndexedDBFileSystemAdapter
           (operation) => operation.nodeId === revision.fileId,
         );
         if (!predecessor) continue;
+        // A pull can observe our successful write before its response arrives.
+        // Clear only observations of that exact receipt; later remote versions remain conflicts.
+        for (const conflict of conflicts) {
+          if (
+            conflict.fileId !== revision.fileId ||
+            conflict.observation?.kind !== 'version' ||
+            conflict.remoteNodeRevision !== revision.nodeRevision ||
+            conflict.remoteContentRevision !== revision.contentRevision ||
+            conflict.observation.baseNodeRevision !== predecessor.expectedNodeRevision ||
+            conflict.observation.baseContentRevision !== predecessor.expectedContentRevision
+          )
+            continue;
+          transaction.objectStore(CONFLICT_STORE).delete(conflict.id);
+          transaction.objectStore(CONFLICT_METADATA_STORE).delete(conflict.id);
+        }
         if (workspaceRevision) {
           const id = `metadata-version:${workspaceRevision}:${revision.fileId}`;
           transaction.objectStore(CONFLICT_STORE).delete(id);

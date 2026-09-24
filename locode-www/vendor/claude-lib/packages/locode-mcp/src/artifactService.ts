@@ -2707,6 +2707,12 @@ export class LocodeArtifactService {
         fileType: node.fileType,
         node,
         draft: this.buildArtifactDraft(effectiveArtifact, application),
+        ...(artifact.input.expectedNodeRevision !== undefined
+          ? { expectedNodeRevision: artifact.input.expectedNodeRevision }
+          : {}),
+        ...(artifact.input.expectedContentRevision !== undefined
+          ? { expectedContentRevision: artifact.input.expectedContentRevision }
+          : {}),
         publish: false,
       });
       nodes = [...nodes.filter((item) => item.id !== node.id), node];

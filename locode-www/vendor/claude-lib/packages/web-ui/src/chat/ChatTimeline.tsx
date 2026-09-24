@@ -26,6 +26,7 @@ export function ChatTimeline({
   runStartedAt,
   runElapsedOffsetMs = 0,
   contextUsage,
+  showContextSummary = true,
   currentSessionId,
   pendingPermissions,
   canRetryLastError,
@@ -38,6 +39,7 @@ export function ChatTimeline({
   runStartedAt?: number;
   runElapsedOffsetMs?: number;
   contextUsage?: ChatContextUsage;
+  showContextSummary?: boolean;
   currentSessionId?: string;
   pendingPermissions: PermissionRequestEvent[];
   canRetryLastError?: boolean;
@@ -102,7 +104,7 @@ export function ChatTimeline({
 
   return (
     <div className="chat-timeline-shell">
-      {liveContext && (
+      {showContextSummary && liveContext && (
         <div className="chat-current-context">
           <ContextUsageSummary usage={liveContext} />
         </div>

@@ -1018,6 +1018,9 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
           optionsRef.current.refreshWorkspace?.();
           await refreshWorkspaceFiles();
         },
+        prepareArtifactStage: () => workspace.prepareArtifactStage(),
+        resolveArtifactReference: (path, source, requireSynced) =>
+          workspace.resolveArtifactReference(path, source, requireSynced),
         onConfirmedWriteSuccess: async (event) => {
           if (
             activeWorkspaceRef.current !== workspace ||
@@ -3072,6 +3075,8 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
     <div className="locode-agent-panel">
       <ChatPanel
         bus={bus}
+        showContextSummary={false}
+        showEventCount={false}
         snapshot={{
           engineId: activeEngineId,
           engineOptions: [CLAUDE_AGENT_DESCRIPTOR, PI_AGENT_DESCRIPTOR]

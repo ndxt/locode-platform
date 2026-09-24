@@ -382,16 +382,10 @@ export function FloatingAuxiliaryPanelFrame({
         {floatable ? (
           <div
             data-auxiliary-panel-drag-handle={floating ? 'true' : undefined}
-            className={`h-8 shrink-0 flex items-center justify-between gap-2 border-b border-border-ide bg-bg-panel px-2 ${floating ? 'cursor-grab active:cursor-grabbing' : ''}`}
+            className={`h-8 shrink-0 flex items-center gap-2 border-b border-border-ide bg-bg-panel px-2 ${floating ? 'cursor-grab active:cursor-grabbing' : ''}`}
             style={{ touchAction: 'none' }}
             onPointerDown={(event) => startPointerInteraction(event)}
           >
-            <h2
-              id={titleId}
-              className="min-w-0 truncate text-[11px] font-semibold text-text-secondary"
-            >
-              {label}
-            </h2>
             <button
               type="button"
               className="shrink-0 rounded p-1 text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
@@ -402,6 +396,12 @@ export function FloatingAuxiliaryPanelFrame({
             >
               {floating ? <PanelRight size={14} /> : <PictureInPicture2 size={14} />}
             </button>
+            <h2
+              id={titleId}
+              className="min-w-0 truncate text-[11px] font-semibold text-text-secondary"
+            >
+              {label}
+            </h2>
           </div>
         ) : (
           <h2 id={titleId} className="sr-only">

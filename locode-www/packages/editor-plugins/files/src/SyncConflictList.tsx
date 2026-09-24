@@ -326,6 +326,9 @@ export function SyncConflictList({
               {c.reason}
               {c.localContentMissing && !isAlias(c) ? `；${t('sync.localContentMissing')}` : ''}
             </div>
+            {(c.relatedConflictIds?.length ?? 0) > 1 ? (
+              <p>{t('syncConflicts.observations', { count: c.relatedConflictIds!.length })}</p>
+            ) : null}
             {isAlias(c) && c.localContentMissing ? (
               <p>{t('reconciliation.emptyLocalCopy')}</p>
             ) : null}

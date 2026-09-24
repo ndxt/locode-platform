@@ -11,6 +11,7 @@ import {
   IndexedDBFileSystemAdapter,
   hasWorkspaceSyncPersistence,
   isPageSchemaFileType,
+  groupWorkspaceConflicts,
   readConflictMetadata,
   readConflictRecord,
   readOutboxMetadata,
@@ -1755,6 +1756,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       manifest.tombstones.map((tombstone) => tombstone.id),
       {
         mode: 'replace',
+        recordConflicts: true,
         revision: snapshot.revision,
         ...(options.expectedRevision !== undefined
           ? { expectedRevision: options.expectedRevision }
@@ -1819,32 +1821,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         .filter((fileId) => !appliedStateById.has(fileId)),
     ]);
     await this.removeDraftLinks(projectId, [...removedLinkIds]).catch(() => undefined);
-    const pathConflictRemoteIds = new Set(
-      result.pathConflicts.map((conflict) => conflict.remoteFileId),
-    );
-    for (const pathConflict of result.pathConflicts) {
-      await persistence.putWorkspaceConflict(projectId, {
-        id: `metadata-path:${snapshot.revision}:${pathConflict.remoteFileId}`,
-        projectId,
-        fileId: pathConflict.localFileId,
-        remoteFileId: pathConflict.remoteFileId,
-        operationId: `snapshot:${snapshot.revision}`,
-        reason: '远端文件路径与本地未同步文件冲突；处理时会保留本地副本',
-        createdAt: Date.now(),
-      });
-    }
-    for (const fileId of result.conflictedFileIds) {
-      if (pathConflictRemoteIds.has(fileId)) continue;
-      if (!(await this.baseVfs.getNode(projectId, fileId))) continue;
-      await persistence.putWorkspaceConflict(projectId, {
-        id: `metadata-version:${snapshot.revision}:${fileId}`,
-        projectId,
-        fileId,
-        operationId: `snapshot:${snapshot.revision}`,
-        reason: '远端文件与本地未同步修改冲突，已保留本地版本',
-        createdAt: Date.now(),
-      });
-    }
     await Promise.all([
       persistence.putWorkspaceMeta(projectId, {
         key: 'workspace-sync:mode',
@@ -2295,7 +2271,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const bootstrapError = this.workspaceSyncBootstrapErrorByProject.get(projectId);
     const reconciledSummary = {
       ...outboxSummary,
-      conflicts: conflicts.length,
+      conflicts: new Set(conflicts.map((conflict) => conflict.fileId)).size,
       recoveryRequired: fileIssues.length,
       ...(!outboxSummary.blocked && conflicts[0]
         ? {
@@ -3085,7 +3061,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       projectId,
       entries,
       Array.from(deletedIds),
-      { mode: 'merge', expectedRevision, revision },
+      { mode: 'merge', expectedRevision, revision, recordConflicts: true },
     );
     if (!result.applied) return false;
     await this.releaseRestoredFiles(
@@ -3131,32 +3107,6 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       this.saveDraftLinks(changedLinks),
       this.removeDraftLinks(projectId, result.removedFileIds).catch(() => undefined),
     ]);
-    const pathConflictRemoteIds = new Set(
-      result.pathConflicts.map((conflict) => conflict.remoteFileId),
-    );
-    for (const pathConflict of result.pathConflicts) {
-      await persistence.putWorkspaceConflict(projectId, {
-        id: `metadata-path:${revision}:${pathConflict.remoteFileId}`,
-        projectId,
-        fileId: pathConflict.localFileId,
-        remoteFileId: pathConflict.remoteFileId,
-        operationId: `changes:${revision}`,
-        reason: '远端文件路径与本地未同步文件冲突；处理时会保留本地副本',
-        createdAt: Date.now(),
-      });
-    }
-    for (const fileId of result.conflictedFileIds) {
-      if (pathConflictRemoteIds.has(fileId)) continue;
-      if (!(await this.baseVfs.getNode(projectId, fileId))) continue;
-      await persistence.putWorkspaceConflict(projectId, {
-        id: `metadata-version:${revision}:${fileId}`,
-        projectId,
-        fileId,
-        operationId: `changes:${revision}`,
-        reason: '远端文件与本地未同步修改冲突，已保留本地版本',
-        createdAt: Date.now(),
-      });
-    }
 
     const changedFileIds = Array.from(new Set([...changedIds, ...deletedIds]));
     this.notifyWorkspace(projectId, {
@@ -6019,46 +5969,48 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           ),
       ),
     );
-    return conflicts.flatMap((conflict): WorkspaceConflictRecord[] => {
-      const node = nodeById.get(conflict.fileId);
-      const localContentMissing = node?.type === 'file' && node.contentCached === false;
-      const isAlias = conflict.id.startsWith('metadata-alias:');
-      const archived = archivedByFileId.get(conflict.fileId);
-      const archivedGuard = archivedGuards.get(conflict.id);
-      // Keep the raw guard for old browser versions. Only suppress an acknowledged,
-      // still-empty copy; a late save from an old tab must become visible again.
-      if (
-        isAlias &&
-        archived?.conflictId === conflict.id &&
-        localContentMissing &&
-        archivedGuard &&
-        archivedGuard.local === undefined &&
-        !outbox.some(
-          (record) =>
-            record.aggregateIds.includes(conflict.fileId) ||
-            Object.prototype.hasOwnProperty.call(record.localRevisions, conflict.fileId),
-        ) &&
-        !conflicts.some(
-          (other) =>
-            other.id !== conflict.id &&
-            (other.fileId === conflict.fileId || other.remoteFileId === conflict.fileId),
+    return groupWorkspaceConflicts(
+      conflicts.flatMap((conflict): WorkspaceConflictRecord[] => {
+        const node = nodeById.get(conflict.fileId);
+        const localContentMissing = node?.type === 'file' && node.contentCached === false;
+        const isAlias = conflict.id.startsWith('metadata-alias:');
+        const archived = archivedByFileId.get(conflict.fileId);
+        const archivedGuard = archivedGuards.get(conflict.id);
+        // Keep the raw guard for old browser versions. Only suppress an acknowledged,
+        // still-empty copy; a late save from an old tab must become visible again.
+        if (
+          isAlias &&
+          archived?.conflictId === conflict.id &&
+          localContentMissing &&
+          archivedGuard &&
+          archivedGuard.local === undefined &&
+          !outbox.some(
+            (record) =>
+              record.aggregateIds.includes(conflict.fileId) ||
+              Object.prototype.hasOwnProperty.call(record.localRevisions, conflict.fileId),
+          ) &&
+          !conflicts.some(
+            (other) =>
+              other.id !== conflict.id &&
+              (other.fileId === conflict.fileId || other.remoteFileId === conflict.fileId),
+          )
         )
-      )
-        return [];
-      return [
-        {
-          ...conflict,
-          ...(node ? { fileName: node.name, filePath: node.path, fileType: node.fileType } : {}),
-          ...(conflict.remoteFileId && nodeById.get(conflict.remoteFileId)
-            ? { remoteFilePath: nodeById.get(conflict.remoteFileId)!.path }
-            : {}),
-          ...(localContentMissing ? { localContentMissing: true } : {}),
-          ...(isAlias && localContentMissing
-            ? { reason: `“${node.name}”的旧本地记录没有正文，可核对后台文件后清理提示` }
-            : {}),
-        },
-      ];
-    });
+          return [];
+        return [
+          {
+            ...conflict,
+            ...(node ? { fileName: node.name, filePath: node.path, fileType: node.fileType } : {}),
+            ...(conflict.remoteFileId && nodeById.get(conflict.remoteFileId)
+              ? { remoteFilePath: nodeById.get(conflict.remoteFileId)!.path }
+              : {}),
+            ...(localContentMissing ? { localContentMissing: true } : {}),
+            ...(isAlias && localContentMissing
+              ? { reason: `“${node.name}”的旧本地记录没有正文，可核对后台文件后清理提示` }
+              : {}),
+          },
+        ];
+      }),
+    );
   }
   private async quarantineManifestExternalLocalFiles(
     projectId: string,

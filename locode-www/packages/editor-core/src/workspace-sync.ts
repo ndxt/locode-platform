@@ -211,6 +211,20 @@ export interface WorkspaceConflictRecord {
   remote?: FileContent | undefined;
   remoteNodeRevision?: string | undefined;
   remoteContentRevision?: string | undefined;
+  /** File-level evidence captured atomically when metadata could not be applied. */
+  observation?:
+    | {
+        kind: 'path' | 'version';
+        localRevision: number;
+        baseNodeRevision?: string | undefined;
+        baseContentRevision?: string | undefined;
+        localPath: string;
+        remotePath: string;
+        remoteId?: string | undefined;
+      }
+    | undefined;
+  /** Display grouping only. All original records remain available to recovery transactions. */
+  relatedConflictIds?: string[] | undefined;
   reason: string;
   /**
    * Computed when conflict details are read. It is intentionally not persisted
@@ -269,6 +283,8 @@ export interface WorkspaceRemoteMetadataApplyResult {
 }
 
 export interface WorkspaceRemoteMetadataApplyOptions {
+  /** Persist file-version conflict evidence in the metadata transaction. */
+  recordConflicts?: boolean | undefined;
   /** Remote revision committed together with the metadata mutation. */
   revision?: string | undefined;
   /** Apply only when the locally committed remote revision still equals this value. */
