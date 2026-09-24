@@ -178,7 +178,7 @@ export class WorkspaceSyncOutbox {
   }
 
   /** Serialize recovery with sends in every tab; original request IDs settle uncertain sends. */
-  async recover<T>(task: () => Promise<T>): Promise<T> {
+  async recover<T>(task: () => Promise<T>, resumeSchedule = true): Promise<T> {
     if (this.recoveryDepth++ === 0) this.pausedBeforeRecovery = this.paused;
     this.paused = true;
     try {
@@ -187,7 +187,7 @@ export class WorkspaceSyncOutbox {
     } finally {
       if (--this.recoveryDepth === 0) {
         this.paused = this.pausedBeforeRecovery;
-        if (!this.paused) this.schedule(0);
+        if (!this.paused && resumeSchedule) this.schedule(0);
       }
     }
   }

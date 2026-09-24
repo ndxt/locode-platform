@@ -62,6 +62,15 @@ export interface SharedFileTreeSyncResult {
   manifestChanged: boolean;
   changedFileIds: string[];
   skippedFileIds: string[];
+  remaining?:
+    | {
+        pending: number;
+        syncing: number;
+        failed: number;
+        conflicts: number;
+        reason?: string | undefined;
+      }
+    | undefined;
 }
 
 export type SharedFileTreeDiffItemReason =
@@ -100,6 +109,8 @@ export interface RemoteFileRecoveryTarget {
   fingerprint: string;
 }
 
+export type ReconciliationAction = 'none' | 'register' | 'remove-stale' | 'recycle' | 'activate';
+
 export interface RemoteFileRecoveryItem extends RemoteFileRecoveryTarget {
   fileType: FileType;
   remoteId: string;
@@ -107,11 +118,15 @@ export interface RemoteFileRecoveryItem extends RemoteFileRecoveryTarget {
   proposedName: string;
   parentId: string | null;
   nodeId?: string | undefined;
+  action?: ReconciliationAction | undefined;
+  reasonCode?: string | undefined;
+  recycled?: boolean | undefined;
   status: 'missing' | 'local-missing' | 'registered' | 'blocked';
   reason?: string | undefined;
 }
 
 export interface RemoteFileRecoveryPreview {
+  scope?: 'consistency' | undefined;
   applicationId: string;
   applicationName?: string | undefined;
   tenantId?: string | undefined;
@@ -122,6 +137,7 @@ export interface RemoteFileRecoveryPreview {
 }
 
 export interface RemoteFileRecoveryRequest {
+  scope?: 'consistency' | undefined;
   previewRevision: string;
   parentId: string | null;
   targets: RemoteFileRecoveryTarget[];
@@ -133,6 +149,7 @@ export interface RemoteFileRecoveryResult {
   revision: string;
   items: Array<{
     identity: string;
+    action?: ReconciliationAction | undefined;
     status: 'recovered' | 'existing' | 'failed' | 'unknown' | 'skipped';
     nodeId?: string | undefined;
     message?: string | undefined;
@@ -231,9 +248,17 @@ export interface VirtualFileSystemAdapter {
     mode: SharedFileTreeSyncMode,
   ): Promise<SharedFileTreeSyncResult>;
   inspectSharedFileTree?(projectId: string): Promise<SharedFileTreeInspectionResult>;
+  registerReconciliationProtection?(
+    projectId: string,
+    read: () => Record<string, string>,
+  ): {
+    refresh(): void;
+    assertWritable(fileId: string): void;
+    dispose(): void;
+  };
   inspectRemoteFileRecovery?(
     projectId: string,
-    options?: { parentId?: string | null; signal?: AbortSignal },
+    options?: { parentId?: string | null; signal?: AbortSignal; scope?: 'consistency' },
   ): Promise<RemoteFileRecoveryPreview>;
   recoverRemoteFiles?(
     projectId: string,

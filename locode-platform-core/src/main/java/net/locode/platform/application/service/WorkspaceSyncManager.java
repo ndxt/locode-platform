@@ -21,6 +21,8 @@ public interface WorkspaceSyncManager {
 
     JSONObject previewReconciliation(String applicationId, String parentId);
 
+    JSONObject previewConsistency(String applicationId, String parentId);
+
     JSONObject reconcile(String applicationId, JSONObject command, UserInfo currentUser);
 
     JSONObject commit(String applicationId, WorkspaceSyncCommitCommand command, UserInfo currentUser);

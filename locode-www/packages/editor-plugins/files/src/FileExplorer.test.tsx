@@ -710,10 +710,10 @@ describe('FileExplorer', () => {
       onInspectRemoteFiles: inspect,
     });
     fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
-    fireEvent.click(await screen.findByText('找回后台文件'));
-    expect(await screen.findByRole('dialog', { name: '找回后台文件' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByText('检查目录与后台一致性'));
+    expect(await screen.findByRole('dialog', { name: '检查目录与后台一致性' })).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('后台版本不支持'));
-    fireEvent.click(screen.getByRole('button', { name: '关闭找回后台文件' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭一致性检查' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     fireEvent.mouseEnter(screen.getByRole('button', { name: '同步 Manifest' }));
     expect(await screen.findByText('合并同步')).toBeInTheDocument();

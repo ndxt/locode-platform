@@ -28,6 +28,7 @@ import {
   type VirtualFileSystemAdapter,
   type WorkspaceSyncDetails,
   type WorkspaceSyncRecoveryOptions,
+  type WorkspaceConflictResolutionOptions,
 } from '@shenbi/editor-core';
 import type {
   PluginDebugCommandRequest,
@@ -378,6 +379,7 @@ export interface WorkspaceHostVfsAdapter extends Pick<
   inspectSharedFileTree?: VirtualFileSystemAdapter['inspectSharedFileTree'];
   inspectRemoteFileRecovery?: VirtualFileSystemAdapter['inspectRemoteFileRecovery'];
   recoverRemoteFiles?: VirtualFileSystemAdapter['recoverRemoteFiles'];
+  registerReconciliationProtection?: VirtualFileSystemAdapter['registerReconciliationProtection'];
   subscribeWorkspace?: VirtualFileSystemAdapter['subscribeWorkspace'];
   getSyncDetails?: VirtualFileSystemAdapter['getSyncDetails'];
   /**
@@ -554,6 +556,7 @@ export interface WorkspaceHostState {
   handleResolveWorkspaceConflict: (
     conflictId: string,
     resolution: 'keep-local' | 'accept-remote',
+    options?: WorkspaceConflictResolutionOptions,
   ) => Promise<void>;
   handleImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => Promise<void>;
   handleExportProjectZip: () => Promise<void>;
@@ -725,6 +728,46 @@ export function useWorkspaceHost({
   const [rendererContentVersion, setRendererContentVersion] = useState(0);
   const savingFileIdsRef = useRef(savingFileIds);
   savingFileIdsRef.current = savingFileIds;
+  const protectionRefreshRef = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => {
+    if (!vfs.registerReconciliationProtection) return;
+    const registration = vfs.registerReconciliationProtection(activeProjectId, () => {
+      const result: Record<string, string> = {};
+      for (const tab of tabManager.getTabs()) {
+        const reason = tab.isGenerating
+          ? '文件正在生成，已跳过'
+          : tab.isDirty || fileEditor.sessions?.getSession(tab.fileId)?.dirty
+            ? '文件有未保存修改，已跳过'
+            : tab.kind === 'file' && tab.loadState === 'loading'
+              ? '文件正在加载，已跳过'
+              : undefined;
+        if (reason) {
+          result[tab.fileId] = reason;
+          if (tab.kind === 'file' && tab.openedFromFileId) result[tab.openedFromFileId] = reason;
+        }
+      }
+      for (const id of fileEditor.sessions?.getDirtyFileIds?.() ?? [])
+        result[id] = '编辑会话有未保存修改，已跳过';
+      for (const id of savingFileIdsRef.current) result[id] = '文件正在保存，已跳过';
+      return result;
+    });
+    protectionRefreshRef.current = registration.refresh;
+    tabManager.setMutationGuard(registration.assertWritable);
+    fileEditor.sessions?.setMutationGuard?.(registration.assertWritable);
+    const unsubscribeTabs = tabManager.subscribe(registration.refresh);
+    const unsubscribeSessions = fileEditor.sessions?.subscribe?.(registration.refresh);
+    return () => {
+      protectionRefreshRef.current = undefined;
+      unsubscribeTabs();
+      unsubscribeSessions?.();
+      tabManager.setMutationGuard(undefined);
+      fileEditor.sessions?.setMutationGuard?.(undefined);
+      registration.dispose();
+    };
+  }, [activeProjectId, vfs, tabManager, fileEditor.sessions]);
+  useEffect(() => {
+    protectionRefreshRef.current?.();
+  }, [savingFileIds]);
 
   const setFsTreeSnapshot = useCallback(
     (nextOrUpdater: FSTreeNode[] | ((current: FSTreeNode[]) => FSTreeNode[])) => {
@@ -1003,7 +1046,9 @@ export function useWorkspaceHost({
   refreshWorkspaceSyncRef.current = handleRefreshWorkspaceSync;
 
   const refreshChangedOpenTabs = useCallback(
-    async (changedFileIds: string[]) => {
+    async (changedFileIds: string[], unavailableIds: string[] = []) => {
+      const scope = recoveryScopeRef.current;
+      const unavailable = new Set(unavailableIds);
       const changed = new Set(changedFileIds);
       if (changed.size === 0) return;
       const openFileIds = tabManager
@@ -1022,12 +1067,23 @@ export function useWorkspaceHost({
             return;
           }
           const expectedSessionRevision = session?.revision;
-          const node = await vfs.getNode(activeProjectId, fileId);
+          const node = unavailable.has(fileId)
+            ? undefined
+            : await vfs.getNode(activeProjectId, fileId);
+          if (recoveryScopeRef.current !== scope) return;
           const latestTab = tabManager.getTab(fileId);
           if (!latestTab || latestTab.isDirty || fileEditor.sessions?.getSession(fileId)?.dirty)
             return;
           if (fileEditor.sessions?.getSession(fileId) !== session) return;
-          await fileEditor.commands.execute(node ? 'tab.reloadFromVfs' : 'tab.close', {
+          if (!node) {
+            tabManager.updateTab(fileId, {
+              loadState: 'error',
+              loadError: '资源已不存在或已移入回收站；本地内容已保留',
+              readOnlyReason: '资源已不存在或已移入回收站，请另存副本',
+            });
+            return;
+          }
+          await fileEditor.commands.execute('tab.reloadFromVfs', {
             fileId,
             ...(node ? { source: 'external' } : {}),
             ...(expectedSessionRevision !== undefined ? { expectedSessionRevision } : {}),
@@ -1934,7 +1990,7 @@ export function useWorkspaceHost({
       if (!vfsInitialized || !vfs.inspectRemoteFileRecovery) {
         throw new Error('当前工作区暂不支持找回后台文件，请确认后台版本或连接后重试。');
       }
-      return vfs.inspectRemoteFileRecovery(activeProjectId, { parentId });
+      return vfs.inspectRemoteFileRecovery(activeProjectId, { parentId, scope: 'consistency' });
     },
     [activeProjectId, vfs, vfsInitialized],
   );
@@ -1974,6 +2030,17 @@ export function useWorkspaceHost({
       })) as RemoteFileRecoveryResult;
       if (recoveryScopeRef.current === scope) {
         refreshFsTree();
+        refreshRecycleBin();
+        await refreshChangedOpenTabs(
+          result.changedFileIds,
+          result.items.flatMap((item) =>
+            item.nodeId &&
+            item.status === 'recovered' &&
+            (item.action === 'remove-stale' || item.action === 'recycle')
+              ? [item.nodeId]
+              : [],
+          ),
+        );
         void handleRefreshWorkspaceSync().catch(() => undefined);
       }
       return result;
@@ -1983,6 +2050,8 @@ export function useWorkspaceHost({
       fileEditor.commands,
       handleRefreshWorkspaceSync,
       refreshFsTree,
+      refreshRecycleBin,
+      refreshChangedOpenTabs,
       vfs,
       vfsInitialized,
     ],
@@ -2025,7 +2094,20 @@ export function useWorkspaceHost({
         if (vfs.inspectSharedFileTree) {
           void handleInspectSharedFileTree().catch(() => undefined);
         }
-        notificationsRef.current.success(formatSharedFileTreeSyncSuccessMessage(mode, result));
+        const remaining = result.remaining;
+        if (
+          remaining &&
+          (remaining.pending ||
+            remaining.syncing ||
+            remaining.failed ||
+            remaining.conflicts ||
+            remaining.reason)
+        ) {
+          notificationsRef.current.error(
+            `${getSharedFileTreeSyncModeLabel(mode)}尚未全部完成：待同步 ${remaining.pending}，同步中 ${remaining.syncing}，失败 ${remaining.failed}，冲突 ${remaining.conflicts}。${remaining.reason ?? '请查看同步详情，本地内容已保留。'}`,
+          );
+        } else
+          notificationsRef.current.success(formatSharedFileTreeSyncSuccessMessage(mode, result));
       } catch (error) {
         notificationsRef.current.error(`Manifest 同步失败: ${getErrorMessage(error)}`);
         throw error;
@@ -2104,17 +2186,78 @@ export function useWorkspaceHost({
   );
 
   const handleResolveWorkspaceConflict = useCallback(
-    async (conflictId: string, resolution: 'keep-local' | 'accept-remote'): Promise<void> => {
+    async (
+      conflictId: string,
+      resolution: 'keep-local' | 'accept-remote',
+      options?: WorkspaceConflictResolutionOptions,
+    ): Promise<void> => {
       if (!vfs.resolveConflict) throw new Error('VFS conflict resolution is not supported');
       try {
+        const scope = recoveryScopeRef.current;
+        const assertScope = () => {
+          if (
+            recoveryScopeRef.current !== scope ||
+            scope.projectId !== activeProjectId ||
+            scope.vfs !== vfs
+          )
+            throw new Error('工作区已切换，请刷新同步状态');
+        };
+        assertScope();
         const details = await vfs.getSyncDetails?.(activeProjectId);
+        assertScope();
         const targetConflict = details?.conflicts.find((item) => item.id === conflictId);
+        if (options) {
+          if (!targetConflict)
+            throw Object.assign(new Error('冲突已处理或状态已变化，请刷新查看'), {
+              code: 'WORKSPACE_BATCH_SKIPPED',
+            });
+          if (conflictId.startsWith('metadata-alias:'))
+            throw Object.assign(new Error('旧身份副本须单独核对处理'), {
+              code: 'WORKSPACE_BATCH_SKIPPED',
+            });
+          if (!vfs.resolveFileConflict) throw new Error('当前工作区不支持安全批量处理');
+          await recoverWorkspaceFile({
+            vfs,
+            projectId: activeProjectId,
+            fileId: targetConflict.fileId,
+            resolution,
+            editor: fileEditor,
+            assertScope,
+            confirm: async () => false,
+            batch: {
+              confirmedFileIds: options.confirmedFileIds,
+              assertSafe: (ids) => {
+                const protectedFile = tabManager
+                  .getTabs()
+                  .find(
+                    (tab) =>
+                      (ids.includes(tab.fileId) ||
+                        (tab.kind === 'file' &&
+                          !!tab.openedFromFileId &&
+                          ids.includes(tab.openedFromFileId))) &&
+                      (tab.isDirty ||
+                        tab.isGenerating ||
+                        (tab.kind === 'file' && tab.loadState === 'loading')),
+                  );
+                if (protectedFile || ids.some((id) => savingFileIdsRef.current.has(id)))
+                  throw Object.assign(new Error('文件正在编辑、生成或保存，请稍后单独处理'), {
+                    code: 'WORKSPACE_BATCH_SKIPPED',
+                  });
+              },
+            },
+          });
+          assertScope();
+          refreshFsTree();
+          await handleRefreshWorkspaceSync();
+          return;
+        }
         if (
           vfs.resolveFileConflict &&
           targetConflict &&
           (!conflictId.startsWith('metadata-alias:') || !targetConflict.localContentMissing)
         ) {
-          await handleResolveFileConflict(targetConflict.fileId, resolution);
+          if (!(await handleResolveFileConflict(targetConflict.fileId, resolution)))
+            throw Object.assign(new Error('已取消处理'), { code: 'WORKSPACE_BATCH_SKIPPED' });
           return;
         }
         if (conflictId.startsWith('metadata-alias:')) {
@@ -2147,6 +2290,7 @@ export function useWorkspaceHost({
       dirtyFileIds,
       handleRefreshWorkspaceSync,
       handleResolveFileConflict,
+      fileEditor,
       refreshFsTree,
       tabManager,
       vfs,

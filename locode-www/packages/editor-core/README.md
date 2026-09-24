@@ -144,3 +144,11 @@ VFS 可选提供 `inspectSyncRecovery`、`resolveFileConflict`、`listSyncRecove
 `WorkspaceRecoveryTransaction` 将节点、正文、搜索缓存、同步状态、远端基线、被替代 outbox、已处理冲突及恢复副本纳入同一 IndexedDB 事务。事务检查本地 revision 和原任务集合，并在写入前调用宿主 `beforeApply` 复核未保存会话；任一检查或备份写入失败就回滚。备份按原 workspace 缓存作用域隔离，采用远端也不得跳过正常后台下载的 clean/metadata-only 写保护。独立 DraftLink 仅作可重建镜像。
 
 结果未知的已发送请求不能换 ID 或丢弃载荷；先查询正向回执或重放完全相同的请求，`unknown` 不是“从未提交”。已拒绝的真实版本冲突由用户选择，并保留两版副本；恢复不会自动发布。`WORKSPACE_RECOVERY_PENDING` 带 `applied: true` 表示恢复事务已提交但新草稿尚未获后台确认，宿主须先刷新对应标签再显示阻塞原因，不能显示已同步。
+
+### 目录一致性维护
+
+`RemoteFileRecoveryRequest.scope = 'consistency'` 增量启用双向目录核对；省略 scope 维持旧补登记语义。候选及结果包含 `action`（register/remove-stale/recycle/activate/none）、原因码和回收状态。`registerReconciliationProtection` 是 VFS 专用能力，宿主提供全部标签、生成任务、保存中任务和脏 DocumentSession 的元数据集合，不增加 PluginContext 服务。
+
+`workspace-maintenance` 用同源 Web Locks 与 localStorage 中的 ID/原因协调编辑和维护，不存正文。维护等待 VFS 写事务，并在发送前等待各工作区标签确认保护集合；无法确认则跳过。DocumentSession、TabManager 的 mutation guard 拦截维护对象的新编辑或生成；退出工作区注销保护源，已崩溃标签通过锁状态识别。普通编辑不依赖 localStorage 可用，存储或 Web Locks 不可用时拒绝自动修复。
+
+远端移除后的干净标签保留会话和历史，标记为不可用；VFS 持久化保存阻断标记，防止迟到回调重建资源。后续服务器目录版本确认显式恢复后解除标记。未保存标签继续沿用现有远端刷新保护。

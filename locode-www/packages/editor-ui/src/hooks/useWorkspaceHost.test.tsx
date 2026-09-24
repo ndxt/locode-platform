@@ -1539,13 +1539,18 @@ describe('useWorkspaceHost', () => {
     expect(execute).toHaveBeenCalledWith('fs.copy', { nodeId: 'page-1', targetParentId: null });
   });
 
-  it('syncs the shared file tree through the core command and refreshes contexts', async () => {
+  it.each([
+    undefined,
+    { pending: 3, syncing: 0, failed: 0, conflicts: 2 },
+    { pending: 0, syncing: 0, failed: 0, conflicts: 0, reason: '权限检查失败' },
+  ])('refreshes shared tree and reports remaining state %j honestly', async (remaining) => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,
       value: {},
     });
     useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
     const syncResult = {
+      ...(remaining ? { remaining } : {}),
       localChanged: true,
       manifestChanged: true,
       changedFileIds: ['page-1'],
@@ -1624,9 +1629,13 @@ describe('useWorkspaceHost', () => {
     await waitFor(() => {
       expect(vfs.inspectSharedFileTree).toHaveBeenCalledWith('project-1');
     });
-    expect(notifications.success).toHaveBeenCalledWith(
-      '合并同步完成：本地更新 1 项，Manifest 已更新，跳过 1 项',
-    );
+    if (remaining) {
+      expect(notifications.success).not.toHaveBeenCalled();
+      expect(notifications.error).toHaveBeenCalledWith(expect.stringContaining('尚未全部完成'));
+    } else
+      expect(notifications.success).toHaveBeenCalledWith(
+        '合并同步完成：本地更新 1 项，Manifest 已更新，跳过 1 项',
+      );
   });
 
   it('检查后台文件后通过目录命令补回，不保存工作副本或清空同步队列', async () => {
@@ -1682,7 +1691,10 @@ describe('useWorkspaceHost', () => {
     expect(result.current.fileRecoveryWorkspaceId).toBe('project-1');
     expect(result.current.fileRecoveryApplicationName).toBe('当前应用');
     await expect(result.current.handleInspectRemoteFiles(null)).resolves.toEqual(preview);
-    expect(vfs.inspectRemoteFileRecovery).toHaveBeenCalledWith('project-1', { parentId: null });
+    expect(vfs.inspectRemoteFileRecovery).toHaveBeenCalledWith('project-1', {
+      parentId: null,
+      scope: 'consistency',
+    });
     await act(async () => {
       expect(await result.current.handleRecoverRemoteFiles(request)).toEqual(recovered);
     });
@@ -2474,6 +2486,74 @@ describe('useWorkspaceHost', () => {
     });
   });
 
+  it('一致性检查保护非活动生成标签和未绑定标签的脏会话，并在退出时释放', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: {} });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const tabManager = new TabManager();
+    const sessions = new DocumentSessionManager();
+    sessions.ensureSession({
+      fileId: 'orphan-session',
+      fileType: 'md',
+      content: 'unsaved',
+      dirty: true,
+    });
+    tabManager.openTab(
+      'generating-resource',
+      {
+        fileName: '生成中',
+        filePath: '/a.md',
+        fileType: 'md',
+        isDirty: false,
+        isGenerating: true,
+        openedFromFileId: 'tree-node',
+      },
+      { preview: false },
+    );
+    tabManager.openTab(
+      'active',
+      { fileName: '当前', filePath: '/b.md', fileType: 'md', isDirty: false },
+      { preview: false },
+    );
+    let readProtection!: () => Record<string, string>;
+    const refresh = vi.fn();
+    const dispose = vi.fn();
+    const assertWritable = vi.fn();
+    const register = vi.fn((_project: string, read: () => Record<string, string>) => {
+      readProtection = read;
+      return { refresh, dispose, assertWritable };
+    });
+    const vfs = { ...createVfs(), registerReconciliationProtection: register };
+    const { unmount } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn() },
+        sessions,
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: createSnapshot('shell'),
+      tabManager,
+      vfs: vfs as never,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: { warning: vi.fn(), error: vi.fn(), success: vi.fn() },
+    });
+    await waitFor(() => expect(register).toHaveBeenCalled());
+    expect(readProtection()).toMatchObject({
+      'generating-resource': expect.stringContaining('生成'),
+      'tree-node': expect.stringContaining('生成'),
+      'orphan-session': expect.stringContaining('未保存'),
+    });
+    expect(readProtection()).not.toHaveProperty('active');
+    act(() => sessions.markDirty('orphan-session', false));
+    expect(refresh).toHaveBeenCalled();
+    expect(readProtection()).not.toHaveProperty('orphan-session');
+    unmount();
+    expect(dispose).toHaveBeenCalled();
+  });
+
   it('找回后的目录快照刷新干净标签，保留未保存标签及撤销历史', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,
@@ -2598,9 +2678,13 @@ describe('useWorkspaceHost', () => {
         source: 'external',
         expectedSessionRevision: 0,
       });
-      expect(execute).toHaveBeenCalledWith('tab.close', {
-        fileId: 'removed-page',
-        expectedSessionRevision: 0,
+      expect(execute).not.toHaveBeenCalledWith(
+        'tab.close',
+        expect.objectContaining({ fileId: 'removed-page' }),
+      );
+      expect(tabManager.getTab('removed-page')).toMatchObject({
+        loadState: 'error',
+        readOnlyReason: expect.stringContaining('资源已不存在'),
       });
     });
     expect(execute).toHaveBeenCalledWith(

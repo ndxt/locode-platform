@@ -6,7 +6,14 @@ import type {
 } from '@shenbi/editor-core';
 
 export interface RecoveryEditor {
-  sessions?: { getSession(fileId: string): Readonly<DocumentSession> | undefined } | undefined;
+  sessions?:
+    | {
+        getSession(fileId: string): Readonly<DocumentSession> | undefined;
+        getDirtyFileIds?(): string[];
+        subscribe?(listener: () => void): () => void;
+        setMutationGuard?(guard?: (fileId: string) => void): void;
+      }
+    | undefined;
   commands: { execute(command: string, payload?: unknown): Promise<unknown> };
 }
 
@@ -26,6 +33,7 @@ export async function recoverWorkspaceFile(options: {
   confirm(message: string): Promise<boolean>;
   localContent?: FileContent | ((content: FileContent) => FileContent) | undefined;
   expectedRemoteRevisions?: WorkspaceSyncRecoveryOptions['expectedRemoteRevisions'];
+  batch?: { confirmedFileIds: readonly string[]; assertSafe(fileIds: string[]): void };
 }): Promise<boolean> {
   const { vfs, projectId, fileId, resolution, editor } = options;
   if (!vfs.inspectSyncRecovery || !vfs.resolveFileConflict) {
@@ -34,6 +42,19 @@ export async function recoverWorkspaceFile(options: {
   options.assertScope();
   const preview = await vfs.inspectSyncRecovery(projectId, fileId);
   options.assertScope();
+  const checkBatch = () => {
+    if (!options.batch) return;
+    if (preview.affectedFileIds.some((id) => !options.batch!.confirmedFileIds.includes(id)))
+      throw Object.assign(new Error('涉及未勾选的关联文件，请单独比较处理'), {
+        code: 'WORKSPACE_BATCH_SKIPPED',
+      });
+    if (preview.affectedFileIds.some((id) => editor.sessions?.getSession(id)?.dirty))
+      throw Object.assign(new Error('文件有未保存修改，请单独比较处理'), {
+        code: 'WORKSPACE_BATCH_SKIPPED',
+      });
+    options.batch.assertSafe(preview.affectedFileIds);
+  };
+  checkBatch();
   const captures = new Map(
     preview.affectedFileIds.map((id) => {
       const session = editor.sessions?.getSession(id);
@@ -65,6 +86,7 @@ export async function recoverWorkspaceFile(options: {
   options.assertScope();
   const choice = resolution === 'keep-local' ? '保留本地并同步到后台' : '接受远端并更新编辑器';
   if (
+    !options.batch &&
     !(await options.confirm(
       `${choice}？将先保存两版恢复副本。\n涉及文件：${affectedNames.join('、')}`,
     ))
@@ -72,6 +94,7 @@ export async function recoverWorkspaceFile(options: {
     return false;
   const check = () => {
     options.assertScope();
+    checkBatch();
     for (const [id, capture] of captures) {
       const current = editor.sessions?.getSession(id);
       if (

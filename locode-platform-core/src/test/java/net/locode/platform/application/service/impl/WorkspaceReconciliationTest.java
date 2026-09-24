@@ -326,4 +326,118 @@ class WorkspaceReconciliationTest {
         setManifest(JSONArray.of(legacy), new JSONArray());
         assertEquals("blocked", preview().getJSONArray("items").getJSONObject(0).getString("status"));
     }
+
+    private JSONObject consistency() {
+        when(inventory.listArtifactMetadata("app")).thenAnswer(call -> artifacts);
+        return manager.previewConsistency("app", null);
+    }
+
+    @Test
+    void consistencyRemovesTwoMissingDatabaseReferencesWithoutWritingArtifacts() {
+        artifact("document", "real", "tableDesign", "private-body");
+        setManifest(JSONArray.of(node("n1", "gone1", "one", "db", "tableDesign"),
+            node("n2", "gone2", "two", "db", "tableDesign"),
+            node("n3", "real", "three", "db", "tableDesign")), new JSONArray());
+        JSONObject preview = consistency();
+        assertEquals(2, preview.getJSONObject("counts").getIntValue("remove-stale"));
+        assertFalse(preview.toJSONString().contains("private-body"));
+        JSONObject command = request(preview, "repair-db"); command.put("scope", "consistency");
+        JSONObject result = manager.reconcile("app", command, user);
+        JSONObject manifest = manager.getSnapshot("app").getJSONObject("fileTree");
+        assertEquals(1, manifest.getJSONArray("nodes").size());
+        assertEquals("n3", manifest.getJSONArray("nodes").getJSONObject(0).getString("id"));
+        assertTrue(manifest.getJSONArray("tombstones").isEmpty());
+        assertEquals(result.getString("revision"), manager.reconcile("app", command, user).getString("revision"));
+        assertEquals(0, consistency().getJSONObject("counts").getIntValue("remove-stale"));
+        verify(inventory, never()).listArtifacts(anyString());
+        verify(documents, never()).deleteDocumentPermanently(anyString());
+    }
+
+    @Test
+    void consistencyRecyclesDeletedRecordsAndReactivatesOnlyDatabaseActiveRecords() {
+        artifact("document", "deleted", "tableDesign", null).put("deleted", "T");
+        artifact("document", "unregistered-deleted", "plan", null).put("deleted", "T");
+        artifact("document", "active", "requirement", "text");
+        setManifest(JSONArray.of(node("deleted-node", "deleted", "deleted", "db", "tableDesign")),
+            JSONArray.of(node("active-node", "active", "active", "md", "requirement"),
+                node("gone-tombstone", "gone", "gone", "md", "plan")));
+        JSONObject command = request(consistency(), "repair-recycle"); command.put("scope", "consistency");
+        manager.reconcile("app", command, user);
+        JSONObject manifest = manager.getSnapshot("app").getJSONObject("fileTree");
+        assertEquals(1, manifest.getJSONArray("nodes").size());
+        assertEquals("active-node", manifest.getJSONArray("nodes").getJSONObject(0).getString("id"));
+        assertEquals(2, manifest.getJSONArray("tombstones").size());
+        assertTrue(manifest.getJSONArray("tombstones").stream().allMatch(value -> ((JSONObject) value).getString("deletedAt") != null));
+        assertEquals(0, consistency().getJSONObject("counts").getIntValue("recycle"));
+    }
+
+    @Test
+    void consistencyBlocksPublishedOnlyAndUnknownIdentitiesAndChecksPreviewsAgain() {
+        artifact("page", "published", null, null).put("publishedOnly", true);
+        JSONObject ambiguous = node("local-only", null, "not-saved", "db", "tableDesign");
+        setManifest(JSONArray.of(ambiguous, node("gone-node", "gone", "gone", "db", "tableDesign")), new JSONArray());
+        JSONObject preview = consistency();
+        assertEquals(2, preview.getJSONObject("counts").getIntValue("blocked"));
+        JSONObject command = request(preview, "repair-stale"); command.put("scope", "consistency");
+        artifact("document", "gone", "tableDesign", "newly-saved");
+        assertThrows(ObjectException.class, () -> manager.reconcile("app", command, user));
+        assertEquals(2, manager.getSnapshot("app").getJSONObject("fileTree").getJSONArray("nodes").size());
+    }
+    @Test
+    void consistencyBlocksCrossFamilyIdentityCollisionsAndDoesNotLoadRegisteredBodies() {
+        artifact("document", "same-id", "tableDesign", null);
+        artifact("api", "same-id", null, null);
+        artifact("page", "page", null, null);
+        setManifest(JSONArray.of(node("page-node", "page", "Page", "react-page", null)), new JSONArray());
+        JSONObject result = consistency();
+        assertEquals(2, result.getJSONObject("counts").getIntValue("blocked"));
+        verify(inventory, never()).readPageTypeSource(anyString(), anyString());
+        verify(documents, never()).updateLockedDocument(any(), any(), any(), any());
+    }
+
+    @Test
+    void consistencyDoesNotTreatQueryFailureAsMissing() {
+        setManifest(JSONArray.of(node("node", "remote", "Keep", "db", "tableDesign")), new JSONArray());
+        when(inventory.listArtifactMetadata("app")).thenThrow(new ObjectException(403, "denied"));
+        assertThrows(ObjectException.class, () -> manager.previewConsistency("app", null));
+        verify(documents, never()).updateLockedDocument(any(), any(), any(), any());
+    }
+
+    @Test
+    void consistencyReadsOnlyNewPageSubtypeAndPreservesNestedDirectories() {
+        artifact("page", "new-page", null, null);
+        artifact("page", "existing-page", null, null);
+        when(inventory.readPageTypeSource("app", "new-page")).thenReturn(JSONObject.of("mobileContent", "{\"body\":[]}"));
+        JSONObject parent = JSONObject.of("id", "parent", "type", "directory", "name", "Design", "createdAt", 1, "updatedAt", 1);
+        JSONObject child = JSONObject.of("id", "child", "type", "directory", "name", "Pages", "parentId", "parent", "createdAt", 1, "updatedAt", 1);
+        setManifest(JSONArray.of(parent, child, node("existing-node", "existing-page", "Page", "react-page", null)), new JSONArray());
+        when(inventory.listArtifactMetadata("app")).thenAnswer(call -> artifacts);
+        JSONObject result = manager.previewConsistency("app", "child");
+        assertTrue(result.getJSONArray("directories").stream().anyMatch(value -> "Design/Pages".equals(((JSONObject)value).getString("path"))));
+        JSONObject selected = request(result, "new-mobile"); selected.put("scope", "consistency");
+        manager.reconcile("app", selected, user);
+        assertEquals(4, manager.getSnapshot("app").getJSONObject("fileTree").getJSONArray("nodes").size());
+        verify(inventory, never()).readPageTypeSource("app", "existing-page");
+        assertEquals(0, consistency().getJSONObject("counts").getIntValue("register"));
+    }
+
+    @Test
+    void consistencyRepairsIncompleteLegacyRecycleMetadataWithoutRestoringDraft() {
+        artifact("document", "deleted-doc", "tableDesign", null).put("deleted", "T");
+        JSONObject tombstone = JSONObject.of("id", "node-alias", "remoteId", "deleted-doc", "fileType", "db");
+        setManifest(new JSONArray(), JSONArray.of(tombstone));
+        JSONObject preview = consistency();
+        assertEquals(1, preview.getJSONObject("counts").getIntValue("recycle"));
+        JSONObject command = request(preview, "repair-old-tombstone"); command.put("scope", "consistency");
+        manager.reconcile("app", command, user);
+        JSONObject tree = manager.getSnapshot("app").getJSONObject("fileTree");
+        assertTrue(tree.getJSONArray("nodes").isEmpty());
+        JSONObject repaired = tree.getJSONArray("tombstones").getJSONObject(0);
+        assertEquals("node-alias", repaired.getString("id"));
+        assertEquals("file", repaired.getString("type"));
+        assertNotNull(repaired.getString("deletedAt"));
+        assertNotNull(repaired.getString("name"));
+        verify(documents, never()).restoreDocument(anyString());
+    }
+
 }

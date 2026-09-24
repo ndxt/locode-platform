@@ -18,3 +18,9 @@
 先部署兼容的后台 workspace contents/receipt/error 接口，再升级编辑器，最后发布 MCP 与 Skills 包。技能以仓库 `skills/` 为真源，用既有 bundle/installer 生成和安装，不编辑镜像文件。部署前核对 Cloud 实际构建、后台版本和历史模块，不直接重放开发库 SQL。
 
 定向验证包括 locode-shell 的 client、outbox、synced-vfs、workspace reconciliation 与 resource-publication 测试；editor-core 的保存、IndexedDB、恢复事务测试；editor-ui 恢复桥及 preview 的恢复/发布 UI。线上已有队列通过新版恢复入口处理，绝不通过清空浏览器数据库消除错误。
+
+## Workspace 与后台一致性检查
+
+文件面板第四个同步入口使用 `scope=consistency`，只修复目录和回收元数据，不发送积压正文、不发布、不恢复软删除的后台资源。VFS 每批最多 100 项，检查和提交前复核所有标签/会话、生成、保存及 Outbox/冲突关联 ID（含 nodeId 与 remoteId 别名）。结果未知时先查询原回执；仍有保护项则停止原批次重发，保留幂等请求，不改写请求载荷。
+
+完成后强制获取完整目录并通知回收站刷新；成功回执与本地刷新错误分开显示。查看 [验证记录](./workspace-consistency-validation-20260924.md)。

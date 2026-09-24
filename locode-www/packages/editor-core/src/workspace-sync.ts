@@ -170,10 +170,20 @@ export interface WorkspaceOutboxRecord {
 
 export type WorkspaceOutboxMetadata = Omit<WorkspaceOutboxRecord, 'payload'>;
 
+/** Explicit batch consent is limited to these nodes; hosts must reject dirty or additional files. */
+export interface WorkspaceConflictResolutionOptions {
+  confirmedFileIds: readonly string[];
+}
+
 export interface WorkspaceConflictRecord {
   id: string;
   projectId: string;
   fileId: string;
+  /** Display metadata only; never load document contents for the conflict list. */
+  fileName?: string | undefined;
+  filePath?: string | undefined;
+  fileType?: FileType | undefined;
+  remoteFilePath?: string | undefined;
   /** Remote node involved when a local path is occupied by a different node id. */
   remoteFileId?: string | undefined;
   operationId: string;

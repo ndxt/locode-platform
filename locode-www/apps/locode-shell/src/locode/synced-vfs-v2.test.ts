@@ -642,9 +642,9 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
   it('restores documents, pages, APIs and flows with their workspace nodes in one commit', async () => {
     const applicationId = 'restore-app';
     const projectId = 'restore-project';
-    const types = ['md', 'page', 'api', 'flow', 'ontology'] as const;
+    const types = ['md', 'page', 'mobile', 'react-page', 'api', 'flow', 'ontology', 'db'] as const;
     const deleted = types.map((fileType) => ({
-      id: fileType,
+      id: `node-${fileType}`,
       remoteId: fileType,
       type: 'file',
       fileType,
@@ -654,9 +654,11 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       deletedBy: 'author',
       ...(fileType === 'md'
         ? { docType: 'requirement' }
-        : fileType === 'ontology'
-          ? { docType: 'ontology' }
-          : {}),
+        : fileType === 'db'
+          ? { docType: 'tableDesign' }
+          : fileType === 'ontology'
+            ? { docType: 'ontology' }
+            : {}),
     }));
     let revision = '0';
     let nodes: Record<string, unknown>[] = [];
@@ -686,25 +688,38 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         throw new Error('Unexpected request: ' + path);
       }),
     } as unknown as LocodeApiClient;
+    const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: 'restore-test' });
     const adapter = new LocodeSyncedVfsAdapter({
       applicationId,
       client,
-      baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: 'restore-test' }),
+      baseVfs,
       scopeKey: 'restore-test',
     });
     try {
       await adapter.initialize(projectId);
       await adapter.getSyncSummary(projectId);
+      await baseVfs.putWorkspaceMeta(projectId, {
+        key: 'workspace-reconciliation:unavailable',
+        value: { 'node-db': '0' },
+        updatedAt: 0,
+      });
       await adapter.restoreRecycleFiles(
         projectId,
-        types.map((fileType) => ({ id: fileType, fileType })),
+        types.map((fileType) => ({
+          id: fileType,
+          fileType: fileType === 'mobile' || fileType === 'react-page' ? 'page' : fileType,
+        })),
       );
       expect(commits).toHaveLength(1);
+      expect(commits[0]?.operations.map((op) => op.fileType)).toEqual([...types]);
+      expect(
+        await baseVfs.getWorkspaceMeta(projectId, 'workspace-reconciliation:unavailable'),
+      ).toEqual({});
       expect(commits[0]?.operations.map((op) => op.kind)).toEqual(types.map(() => 'restore'));
       expect(commits[0]?.operations.every((op) => op.node?.parentId === null)).toBe(true);
       expect(commits[0]?.operations.every((op) => !('deletedAt' in op.node!))).toBe(true);
       expect((await adapter.listTree(projectId)).map((node) => node.id).sort()).toEqual(
-        [...types].sort(),
+        types.map((type) => `node-${type}`).sort(),
       );
       expect(client.request).not.toHaveBeenCalledWith(
         expect.stringContaining('/recover/'),

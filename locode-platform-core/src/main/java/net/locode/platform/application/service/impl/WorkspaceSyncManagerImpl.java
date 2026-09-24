@@ -92,8 +92,31 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public JSONObject previewConsistency(String applicationId, String parentId) {
+        assertApplicationId(applicationId);
+        JSONObject workspace = object(applicationDocumentManager.getDocumentJson(applicationId, null, ApplicationDocument.DOC_TYPE_WORKSPACE, null));
+        JSONObject result = consistencyPlan(applicationId, workspace, parentId);
+        ApplicationInfo application = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+        if (application != null) {
+            result.put("applicationName", application.getAppName());
+            result.put("tenantId", application.getTopUnit());
+        }
+        return result;
+    }
+
+    private JSONObject consistencyPlan(String applicationId, JSONObject workspace, String parentId) {
+        JSONObject result = WorkspaceConsistency.plan(applicationId, normalizeManifest(workspace.get("fileTree"), applicationId),
+            reconciliationDao.listArtifactMetadata(applicationId), parentId,
+            remoteId -> reconciliationDao.readPageTypeSource(applicationId, remoteId));
+        result.put("revision", normalizeWorkspaceSync(workspace.get("workspaceSync")).getString("revision"));
+        return result;
+    }
+
+    @Override
     public JSONObject reconcile(String applicationId, JSONObject request, UserInfo currentUser) {
-        if (request == null || StringUtils.isBlank(request.getString("operationId"))
+        if (request == null || (request.containsKey("scope") && !"consistency".equals(request.getString("scope")))
+            || StringUtils.isBlank(request.getString("operationId"))
             || StringUtils.isBlank(request.getString("clientId")) || request.getJSONArray("items") == null
             || request.getJSONArray("items").isEmpty() || request.getJSONArray("items").size() > 100) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, WorkspaceReconciliation.message("request"));
@@ -119,7 +142,9 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
         JSONObject plan;
         try {
-            plan = reconciliationPlan(applicationId, locked.workspaceDoc(), request.getString("parentId"));
+            plan = "consistency".equals(request.getString("scope"))
+                ? consistencyPlan(applicationId, locked.workspaceDoc(), request.getString("parentId"))
+                : reconciliationPlan(applicationId, locked.workspaceDoc(), request.getString("parentId"));
         } catch (ObjectException error) {
             throw conflict("WORKSPACE_RECONCILIATION_CONFLICT", WorkspaceReconciliation.message("changed"), sync, false, new JSONArray());
         }
@@ -130,6 +155,9 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
         }
         List<WorkspaceSyncOperation> operations = new ArrayList<>();
         JSONArray results = new JSONArray();
+        boolean consistency = "consistency".equals(request.getString("scope"));
+        JSONObject repairedManifest = normalizeManifest(locked.workspaceDoc().get("fileTree"), applicationId);
+        boolean repaired = false;
         Set<String> seen = new HashSet<>();
         Date now = DatetimeOpt.currentUtilDate();
         String nextRevision = String.valueOf(parseRevision(sync.getString("revision"), 0L) + 1);
@@ -143,6 +171,14 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             boolean existing = "registered".equals(item.getString("status"));
             results.add(JSONObject.of("identity", item.getString("identity"), "fileType", item.getString("fileType"),
                 "remoteId", item.getString("remoteId"), "nodeId", item.getString("nodeId"), "status", existing ? "existing" : "recovered"));
+            if (consistency) {
+                results.getJSONObject(results.size() - 1).put("action", item.getString("action"));
+                if (!existing) {
+                    WorkspaceConsistency.apply(repairedManifest, item, now.getTime(), currentUser.getUserCode());
+                    repaired = true;
+                }
+                continue;
+            }
             if (existing) continue;
             JSONObject node = JSONObject.of("id", item.getString("nodeId"), "remoteId", item.getString("remoteId"),
                 "type", "file", "fileType", item.getString("fileType"), "name", item.getString("proposedName"),
@@ -157,6 +193,12 @@ public class WorkspaceSyncManagerImpl implements WorkspaceSyncManager {
             operation.setFileType(item.getString("fileType"));
             operation.setNode(node);
             operations.add(operation);
+        }
+        if (repaired) {
+            WorkspaceSyncOperation replacement = new WorkspaceSyncOperation();
+            replacement.setKind("replaceManifest");
+            replacement.setManifest(repairedManifest);
+            operations.add(replacement);
         }
         JSONObject updatedWorkspace = locked.workspaceDoc();
         String revision = sync.getString("revision");

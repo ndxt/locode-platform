@@ -63,6 +63,7 @@ import {
   type WorkspaceReconciliationProps,
 } from './WorkspaceReconciliationDialog';
 import { LocalConflictFileDialog } from './LocalConflictFileDialog';
+import { SyncConflictList, type ConflictResolver } from './SyncConflictList';
 
 export type FileExplorerOpenTrigger = 'singleClick' | 'doubleClick' | 'manual';
 export type FileExplorerTreeLoadState = 'loading' | 'ready' | 'error';
@@ -163,9 +164,7 @@ export interface FileExplorerProps {
   onRetrySyncOperation?: ((operationId: string) => Promise<void>) | undefined;
   onDiscardSyncOperation?: ((operationId: string) => Promise<void>) | undefined;
   onOpenSyncRecovery?: ((fileId?: string) => void) | undefined;
-  onResolveWorkspaceConflict?:
-    | ((conflictId: string, resolution: 'keep-local' | 'accept-remote') => Promise<void>)
-    | undefined;
+  onResolveWorkspaceConflict?: ConflictResolver | undefined;
   confirmDelete?: ((message: string) => boolean | Promise<boolean>) | undefined;
   /**
    * 「引用来源」：提供时，右键菜单对 page/mobile/api/flow 文件展示定位入口，
@@ -702,6 +701,7 @@ function FilterSortDropdown({
 }
 
 function SharedFileTreeSyncDropdown({
+  tree,
   top,
   left,
   syncing,
@@ -725,6 +725,7 @@ function SharedFileTreeSyncDropdown({
   onMouseLeave,
   t,
 }: {
+  tree: FSTreeNode[];
   top: number;
   left: number;
   syncing: boolean;
@@ -738,9 +739,7 @@ function SharedFileTreeSyncDropdown({
   onRetrySyncOperation?: ((operationId: string) => Promise<void>) | undefined;
   onDiscardSyncOperation?: ((operationId: string) => Promise<void>) | undefined;
   onOpenSyncRecovery?: ((fileId?: string) => void) | undefined;
-  onResolveWorkspaceConflict?:
-    | ((conflictId: string, resolution: 'keep-local' | 'accept-remote') => Promise<void>)
-    | undefined;
+  onResolveWorkspaceConflict?: ConflictResolver | undefined;
   confirmAction?: ((message: string) => boolean | Promise<boolean>) | undefined;
   onSelect: (mode: SharedFileTreeSyncMode) => void;
   onRecoverFiles: () => void;
@@ -752,10 +751,11 @@ function SharedFileTreeSyncDropdown({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [syncActionId, setSyncActionId] = useState<string | undefined>();
+  const [conflictsBusy, setConflictsBusy] = useState(false);
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      if (!conflictsBusy && ref.current && !ref.current.contains(e.target as Node)) {
         onClose();
       }
     };
@@ -766,7 +766,7 @@ function SharedFileTreeSyncDropdown({
       cancelAnimationFrame(raf);
       document.removeEventListener('mousedown', handleClick);
     };
-  }, [onClose]);
+  }, [onClose, conflictsBusy]);
 
   const items: Array<{
     mode: SharedFileTreeSyncMode;
@@ -831,7 +831,7 @@ function SharedFileTreeSyncDropdown({
       .join('、');
 
   const runSyncAction = async (id: string, action: () => Promise<void>) => {
-    if (syncActionId) return;
+    if (syncActionId || conflictsBusy) return;
     setSyncActionId(id);
     try {
       await action();
@@ -855,9 +855,9 @@ function SharedFileTreeSyncDropdown({
       style={{
         position: 'fixed',
         zIndex: 50,
-        width: 420,
+        width: 680,
         maxWidth: 'calc(100vw - 24px)',
-        maxHeight: 'min(70vh, 620px)',
+        maxHeight: `calc(100dvh - ${top + 12}px)`,
         overflowY: 'auto',
         borderRadius: 5,
         border: '1px solid var(--color-border-ide)',
@@ -865,7 +865,7 @@ function SharedFileTreeSyncDropdown({
         padding: '6px 0',
         boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
         top,
-        left,
+        left: Math.max(12, Math.min(left, window.innerWidth - 692)),
       }}
     >
       {onRefreshWorkspaceSync ? (
@@ -883,7 +883,7 @@ function SharedFileTreeSyncDropdown({
             </span>
             <button
               type="button"
-              disabled={workspaceSyncLoading}
+              disabled={workspaceSyncLoading || conflictsBusy}
               onClick={() => void onRefreshWorkspaceSync().catch(() => undefined)}
               style={{ border: 0, background: 'transparent', color: 'var(--color-primary)' }}
             >
@@ -954,7 +954,7 @@ function SharedFileTreeSyncDropdown({
               <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
                 <button
                   type="button"
-                  disabled={!onRetrySyncOperation || Boolean(syncActionId)}
+                  disabled={!onRetrySyncOperation || Boolean(syncActionId) || conflictsBusy}
                   onClick={() =>
                     void runSyncAction(`retry:${operation.id}`, () =>
                       onRetrySyncOperation!(operation.id),
@@ -965,7 +965,7 @@ function SharedFileTreeSyncDropdown({
                 </button>
                 <button
                   type="button"
-                  disabled={!onDiscardSyncOperation || Boolean(syncActionId)}
+                  disabled={!onDiscardSyncOperation || Boolean(syncActionId) || conflictsBusy}
                   onClick={() =>
                     void (async () => {
                       const confirmed = await confirmAction?.(
@@ -986,116 +986,31 @@ function SharedFileTreeSyncDropdown({
               </div>
             </div>
           ))}
-          {(workspaceSyncDetails?.conflicts ?? []).map((conflict) => (
-            <div
-              key={conflict.id}
-              style={{ padding: '5px 0', borderTop: '1px solid var(--color-border-ide)' }}
-            >
-              <div title={conflict.reason} style={{ fontSize: 11, color: 'var(--color-danger)' }}>
-                {conflict.reason}
-                {conflict.localContentMissing && !conflict.id.startsWith('metadata-alias:')
-                  ? `；${t('sync.localContentMissing', '本地内容已丢失，无法保留本地版本；请接受远端恢复')}`
-                  : ''}
-              </div>
-              {conflict.id.startsWith('metadata-alias:') && conflict.localContentMissing ? (
-                <div style={{ marginTop: 3, fontSize: 11, color: 'var(--color-text-secondary)' }}>
-                  {t(
-                    'reconciliation.emptyLocalCopy',
-                    '本地旧副本已无正文。清理会核对后台文件并移除提示，不修改正文。',
-                  )}
-                </div>
-              ) : null}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
-                {onOpenSyncRecovery && !conflict.localContentMissing ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onOpenSyncRecovery(conflict.fileId);
-                      onClose();
-                    }}
-                  >
-                    比较并处理冲突
-                  </button>
-                ) : conflict.id.startsWith('metadata-alias:') ? (
-                  conflict.localContentMissing ? (
-                    <button
-                      type="button"
-                      disabled={!onResolveWorkspaceConflict || Boolean(syncActionId)}
-                      title={t('reconciliation.clearEmptyLocalCopy', '清理空副本提示')}
-                      style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                      onClick={() =>
-                        void runSyncAction(`empty-alias:${conflict.id}`, () =>
-                          onResolveWorkspaceConflict!(conflict.id, 'accept-remote'),
-                        )
-                      }
-                    >
-                      <Check size={13} aria-hidden="true" />
-                      <span>{t('reconciliation.clearEmptyLocalCopy', '清理空副本提示')}</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={!onViewLocalConflict || conflict.localContentMissing}
-                      onClick={() => {
-                        onViewLocalConflict?.(conflict.id);
-                        onClose();
-                      }}
-                    >
-                      {t('reconciliation.localCopy', '查看本地副本')}
-                    </button>
-                  )
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      disabled={
-                        !onResolveWorkspaceConflict ||
-                        Boolean(syncActionId) ||
-                        conflict.localContentMissing === true
-                      }
-                      title={
-                        conflict.localContentMissing
-                          ? t(
-                              'sync.localContentMissing',
-                              '本地内容已丢失，无法保留本地版本；请接受远端恢复',
-                            )
-                          : undefined
-                      }
-                      onClick={() =>
-                        void runSyncAction(`local:${conflict.id}`, () =>
-                          onResolveWorkspaceConflict!(conflict.id, 'keep-local'),
-                        )
-                      }
-                    >
-                      {t('sync.keepLocal', '保留本地')}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={!onResolveWorkspaceConflict || Boolean(syncActionId)}
-                      onClick={() =>
-                        void (async () => {
-                          const confirmed = await confirmAction?.(
-                            t(
-                              'sync.confirmAcceptRemote',
-                              '接受远端版本？当前本地冲突内容将被替换。',
-                            ),
-                          );
-                          if (confirmed === false) return;
-                          await runSyncAction(`remote:${conflict.id}`, () =>
-                            onResolveWorkspaceConflict!(conflict.id, 'accept-remote'),
-                          );
-                        })()
-                      }
-                    >
-                      {conflict.localContentMissing
-                        ? t('sync.acceptRemoteAndRestore', '接受远端并恢复本地内容')
-                        : t('sync.acceptRemote', '接受远端')}
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          ))}
+          <SyncConflictList
+            conflicts={workspaceSyncDetails?.conflicts ?? []}
+            tree={tree}
+            disabled={Boolean(syncActionId) || syncing}
+            onResolve={onResolveWorkspaceConflict}
+            onRefresh={onRefreshWorkspaceSync}
+            onCompare={
+              onOpenSyncRecovery
+                ? (fileId) => {
+                    onOpenSyncRecovery(fileId);
+                    onClose();
+                  }
+                : undefined
+            }
+            onViewLocal={
+              onViewLocalConflict
+                ? (id) => {
+                    onViewLocalConflict(id);
+                    onClose();
+                  }
+                : undefined
+            }
+            confirmAction={confirmAction}
+            onBusyChange={setConflictsBusy}
+          />
         </div>
       ) : null}
       <div
@@ -1183,25 +1098,30 @@ function SharedFileTreeSyncDropdown({
       {items.map((item) => (
         <MenuItemBtn
           key={item.mode}
-          disabled={syncing}
+          disabled={syncing || conflictsBusy}
           onClick={() => {
             onSelect(item.mode);
             onClose();
           }}
         >
           <item.icon size={14} style={{ color: 'var(--color-text-secondary)' }} />
-          <span>{item.label}</span>
+          <span title={t(`sync.${item.mode}Hint`, '')}>
+            {item.label}
+            <small style={{ display: 'block', whiteSpace: 'normal', opacity: 0.75 }}>
+              {t(`sync.${item.mode}Hint`, '')}
+            </small>
+          </span>
         </MenuItemBtn>
       ))}
       <MenuItemBtn
-        disabled={syncing}
+        disabled={syncing || conflictsBusy}
         onClick={() => {
           onRecoverFiles();
           onClose();
         }}
       >
         <CloudDownload size={14} style={{ color: 'var(--color-text-secondary)' }} />
-        <span>{t('reconciliation.title', '找回后台文件')}</span>
+        <span>{t('reconciliation.title', '检查目录与后台一致性')}</span>
       </MenuItemBtn>
     </div>
   );
@@ -3880,9 +3800,8 @@ export function FileExplorer({
 
   const scheduleCloseSyncDropdown = useCallback(() => {
     clearTimeout(syncDropdownCloseTimerRef.current);
-    syncDropdownCloseTimerRef.current = window.setTimeout(() => {
-      setSyncDropdownOpen(null);
-    }, 240);
+    // Keep the management panel open while selecting or confirming batches.
+    // It closes explicitly or on an outside click, not on pointer movement.
   }, []);
 
   useEffect(
@@ -4282,6 +4201,8 @@ export function FileExplorer({
       {/* ── Shared file tree manifest sync dropdown ── */}
       {!readOnly && onSyncSharedFileTree && syncDropdownOpen && (
         <SharedFileTreeSyncDropdown
+          key={recoveryWorkspaceId}
+          tree={tree}
           top={syncDropdownOpen.top}
           left={syncDropdownOpen.left}
           syncing={syncingSharedFileTree}

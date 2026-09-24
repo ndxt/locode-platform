@@ -45,6 +45,40 @@ function fixture() {
   };
 }
 describe('recoverWorkspaceFile', () => {
+  it('batch consent replaces repeated prompts only for clean, explicitly selected files', async () => {
+    const f = fixture();
+    f.session.dirty = false;
+    const assertSafe = vi.fn();
+    await expect(
+      recoverWorkspaceFile({ ...f.options, batch: { confirmedFileIds: ['file'], assertSafe } }),
+    ).resolves.toBe(true);
+    expect(f.options.confirm).not.toHaveBeenCalled();
+    expect(assertSafe).toHaveBeenCalledTimes(3);
+    expect(f.vfs.resolveFileConflict).toHaveBeenCalledTimes(1);
+  });
+  it('batch skips unsaved or unselected related files before writing', async () => {
+    const f = fixture();
+    const batch = { confirmedFileIds: ['file'], assertSafe: vi.fn() };
+    await expect(recoverWorkspaceFile({ ...f.options, batch })).rejects.toThrow('未保存');
+    f.session.dirty = false;
+    await expect(
+      recoverWorkspaceFile({ ...f.options, batch: { ...batch, confirmedFileIds: ['other'] } }),
+    ).rejects.toThrow('未勾选');
+    expect(f.vfs.resolveFileConflict).not.toHaveBeenCalled();
+  });
+  it('batch checks generating/saving protection again at the transaction boundary', async () => {
+    const f = fixture();
+    f.session.dirty = false;
+    let checks = 0;
+    const batch = {
+      confirmedFileIds: ['file'],
+      assertSafe: () => {
+        if (++checks === 3) throw new Error('文件正在生成');
+      },
+    };
+    await expect(recoverWorkspaceFile({ ...f.options, batch })).rejects.toThrow('正在生成');
+    expect(f.editor.commands.execute).not.toHaveBeenCalled();
+  });
   it('freezes unsaved working contents, awaits atomic recovery then reloads with a session guard', async () => {
     const f = fixture();
     await expect(recoverWorkspaceFile(f.options)).resolves.toBe(true);

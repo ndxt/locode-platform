@@ -86,6 +86,47 @@ class WorkspaceReconciliationTransactionTest {
         return JSONObject.of("operationId", UUID.randomUUID().toString(), "clientId", "test", "baseRevision", preview.get("revision"), "items", items);
     }
 
+
+    private JSONObject consistencyCommand() {
+        JSONObject preview = manager.previewConsistency("app", null);
+        JSONArray items = new JSONArray();
+        for (Object value : preview.getJSONArray("items")) {
+            JSONObject item = (JSONObject) value;
+            if ("missing".equals(item.getString("status"))) items.add(JSONObject.of("identity", item.get("identity"), "fingerprint", item.get("fingerprint")));
+        }
+        return JSONObject.of("scope", "consistency", "operationId", UUID.randomUUID().toString(), "clientId", "test", "baseRevision", preview.get("revision"), "items", items);
+    }
+
+    @Test
+    void consistencySqlKeepsSoftDeletedBodyAndCanRegisterItsRecycleMetadata() {
+        jdbc.update("update F_APPLICATION_DOCUMENT set IS_DELETED='T' where DOC_ID='doc'");
+        jdbc.update("insert into F_APPLICATION_DOCUMENT (DOC_ID,APPLICATION_ID,DOC_TYPE,DOC_CONTENT) values ('other','other','tableDesign','private')");
+        JSONObject request = consistencyCommand();
+        JSONObject response = manager.reconcile("app", request, user);
+        JSONObject tree = manager.getSnapshot("app").getJSONObject("fileTree");
+        assertTrue(tree.getJSONArray("nodes").isEmpty());
+        assertEquals(1, tree.getJSONArray("tombstones").size());
+        assertEquals("db", tree.getJSONArray("tombstones").getJSONObject(0).getString("fileType"));
+        assertEquals("T", jdbc.queryForObject("select IS_DELETED from F_APPLICATION_DOCUMENT where DOC_ID='doc'", String.class));
+        assertEquals("{\"tables\":[]}", jdbc.queryForObject("select DOC_CONTENT from F_APPLICATION_DOCUMENT where DOC_ID='doc'", String.class));
+        assertEquals(response.get("revision"), manager.reconcile("app", request, user).get("revision"));
+        assertEquals(0, manager.previewConsistency("app", null).getJSONObject("counts").getIntValue("recycle"));
+    }
+
+    @Test
+    void consistencyTransactionRollsBackOnReceiptFailure() {
+        JSONObject request = consistencyCommand();
+        AtomicInteger writes = new AtomicInteger();
+        doAnswer(call -> {
+            Object result = call.callRealMethod();
+            if (writes.incrementAndGet() == 2) throw new IllegalStateException("receipt failure");
+            return result;
+        }).when(documents).updateLockedDocument(any(), anyString(), anyString(), any());
+        assertThrows(IllegalStateException.class, () -> manager.reconcile("app", request, user));
+        assertTrue(manager.getSnapshot("app").getJSONObject("fileTree").getJSONArray("nodes").isEmpty());
+        assertEquals("unknown", manager.getOperationReceipt("app", request.getString("operationId")).getString("status"));
+    }
+
     @Test
     void actualInventorySeparatesApplicationsAndOnlyPublishedVersionsWithoutChangingSource() {
         jdbc.update("insert into F_APPLICATION_DOCUMENT (DOC_ID,APPLICATION_ID,DOC_TYPE,DOC_CONTENT) values ('other','other','tableDesign','invalid')");

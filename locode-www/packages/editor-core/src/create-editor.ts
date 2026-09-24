@@ -155,6 +155,7 @@ function readRemoteFileRecoveryRequest(
     return { identity: target.identity, fingerprint: target.fingerprint };
   });
   return {
+    ...(args.scope === 'consistency' ? { scope: 'consistency' as const } : {}),
     previewRevision: args.previewRevision,
     idempotencyKey: args.idempotencyKey,
     parentId: args.parentId,
