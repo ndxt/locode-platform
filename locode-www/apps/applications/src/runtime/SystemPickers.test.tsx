@@ -58,6 +58,31 @@ function optionsFetcher(options?: { fail?: boolean }): typeof fetch {
 }
 
 describe('system pickers', () => {
+  it('sends the host application and refreshes options when it changes', async () => {
+    const fetcher = optionsFetcher();
+    const picker = (applicationId: string) => (
+      <SystemPickerRuntimeProvider
+        fetcher={fetcher}
+        topUnit="tenant-a"
+        applicationId={applicationId}
+      >
+        <DictionaryPicker catalogCode="TEMPLATE_TYPE" topUnit="picker-cache" />
+      </SystemPickerRuntimeProvider>
+    );
+    const view = render(picker('app-a'));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    expect(readRequestBody(vi.mocked(fetcher).mock.calls[0]?.[1])).toMatchObject({
+      applicationId: 'app-a',
+      catalogCode: 'TEMPLATE_TYPE',
+    });
+    expect(readRequestBody(vi.mocked(fetcher).mock.calls[0]?.[1])).not.toHaveProperty('topUnit');
+    view.rerender(picker('app-b'));
+    await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+    expect(readRequestBody(vi.mocked(fetcher).mock.calls[1]?.[1])).toMatchObject({
+      applicationId: 'app-b',
+    });
+  });
+
   it('loads and returns userCode values from the unified options endpoint', async () => {
     const onChange = vi.fn();
     const fetcher = optionsFetcher();
