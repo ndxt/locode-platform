@@ -645,7 +645,8 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
     void loadSettings();
   }, [loadSettings]);
 
-  const loginPageOptions = React.useMemo(() => {
+  const [, refreshLoginPageOptions] = React.useState(0);
+  const loginPageOptions = (() => {
     const currentValue = formValues.loginPage.trim();
     const pageOptions =
       storageAccess.filesystem
@@ -677,7 +678,7 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
       });
     }
     return dedupeSelectOptions(nextOptions);
-  }, [formValues.loginPage, storageAccess.filesystem]);
+  })();
 
   const copyApplicationId = React.useCallback(async () => {
     const currentApplicationId = form.getFieldValue('applicationId') || applicationId;
@@ -1065,6 +1066,9 @@ export function SettingsWorkbenchView({ pluginContext }: { pluginContext: Plugin
                   aria-label="登录页"
                   optionFilterProp="label"
                   options={loginPageOptions}
+                  onOpenChange={(open) => {
+                    if (open) refreshLoginPageOptions((value) => value + 1);
+                  }}
                   popupMatchSelectWidth={false}
                 />
               </Form.Item>
