@@ -427,7 +427,38 @@
           "browserBoundary": true
         },
         "testLimitation": "One cold concurrent Shell test exceeded 5 seconds; its entire 28-test file passed in a serial rerun. Focused coverage only; existing unrelated full-suite failures not declared resolved.",
-        "loadedStatus": "Integration verified in isolated worktree; live zero-conflict recovery was verified on f3f5fc37. Integration not yet loaded at this observation."
+        "loadedStatus": "Merged code e49e1725f is loaded locally; rebuilt/restarted services and authenticated project/Manifest readback verified at 16:23.",
+        "deployment": {
+          "checkedAt": "2026-09-24T08:24:22.481Z",
+          "codeCommit": "e49e1725fafb3e1ac9f7c745c98956a31ccb8c79",
+          "coreInstalled": true,
+          "backendRepackaged": true,
+          "packagingSkipsTests": true,
+          "frontendFrozenInstall": true,
+          "coreNodeRuntimeBuilt": true,
+          "processes": {
+            "backend": 5412,
+            "frontend": 5928,
+            "agentApi": 12056
+          },
+          "backendStartedAt": "2026-09-24T16:21:01.623+08:00",
+          "authenticatedProjectLoaded": true,
+          "agentApiDirectAndProxyHealth": true,
+          "skillRootUnchanged": true,
+          "manifestReadback": "User interface pull at 16:23:09, followed by refreshed sync summary.",
+          "ui": {
+            "pending": 0,
+            "syncing": 0,
+            "failed": 0,
+            "conflicts": 0,
+            "recoveryRequired": 0,
+            "recoveryBackups": 6,
+            "online": true
+          },
+          "agentResumed": false,
+          "originalTrace": "trace_079bf04c-e58e-466e-9cc3-e7edf3f735eb",
+          "pendingLiveEvidence": "Observe a future authorized Agent commit; current recovery and isolated regression do not prove all future writes."
+        }
       },
       "receiptFix": {
         "symptom": "Upstream acknowledgment deletes metadata-version:<workspaceRevision>:<fileId>; stable observation IDs introduced locally survive a confirmed commit. Legacy deletion also ran before stale-receipt check.",
