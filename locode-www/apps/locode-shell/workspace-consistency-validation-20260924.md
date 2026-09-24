@@ -43,7 +43,7 @@ node node_modules/vitest/vitest.mjs run src/hooks/useWorkspaceHost.test.tsx
 
 打开 `http://localhost:5173/?id=TestOnt01` 时，当前会话显示“张凯”，页面报告该账号不是目标租户开发人员/管理员，且应用不属于当前选定租户。因此没有取得用户所说三个数据库设计文件的真实节点 ID、工件 ID 和数据库状态，也未执行现场修复。上述“三个登记中两项已删除”是隔离测试夹具，不能当作 TestOnt01 的现场证据。
 
-已请求有权限的 UserD 登录。后续须先部署兼容后台，再更新前端；后台重启须按根 AGENTS.md 的 core install → backend package → pnpm install --frozen-lockfile 顺序执行。然后只读核对三个真实 ID、预览安全项并执行、再检查活动树和回收站无重复。不得把未通过权限检查当作“没有文件”，也不得通过清空本地缓存消除差异。本轮没有重启或部署运行中的后台。
+已请求有权限的 UserD 登录。后续须先部署兼容后台，再更新前端；后台重启须按根 AGENTS.md 的 core install → backend package → pnpm install --frozen-lockfile 顺序执行。然后只读核对三个真实 ID、预览安全项并执行、再检查活动树和回收站无重复。不得把未通过权限检查当作“没有文件”，也不得通过清空本地缓存消除差异。实现阶段未重启或部署后台；后续后台镜像部署见文末。
 
 同源跨标签使用自动化模拟验证，尚未在用户真实多标签会话完成端到端验收；其他机器内存中的未保存内容不在本地协调范围内。直接 SQL 不遵守 workspace 行锁，只能基于每批事务内重查的实际状态保证，不承诺感知事务之后的任意人工数据库变更。
 
@@ -62,3 +62,21 @@ node node_modules/vitest/vitest.mjs run src/hooks/useWorkspaceHost.test.tsx
 发布脚本额外测试 10/11 通过。既有 Linux symlink/junction 回滚测试预期自定义异常文案，但当前 Git 的 `check-ignore` 先拒绝了跨符号链接路径，造成文案断言失败；未改动该脚本或降低路径保护。
 
 **本次 cloud 命令只发布前端和 Agent 服务，不发布 Java 后台。** 新的一致性检查需部署本次 Java 后台后使用；旧后台的响应缺少一致性能力标识时，前端明确提示先升级后台，不退回仅补登记并报告核对成功。TestOnt01 数据库现场验收仍未完成，不将静态资源一致或模拟界面验证等同于现场修复成功。
+
+
+## 后台 Docker / Kube 发布结果
+
+2026-09-24 按用户要求发布后台镜像 **`hub.centit.com/locode/locode-background-apis:48`**，构建提交 `a57873ac119dcaa3a2a24c146b3ccb06cf84f79a`。该提交与前端 `cloud-v0.1.59` 的差异仅为验证文档；本次前后端修复均已部署，不需要重新执行前端发布。
+
+- Harbor digest：`sha256:643fd52010d556e21b7647a987b46885067f48188e1fa250da0a4f845c7dde9a`。
+- Kube 目标：`platform-prev/locode-backgound-apis`，容器 `container-yw0bhe`，镜像从 `47` 更新为 `48`。
+- Deployment generation / observedGeneration 均为 `78`；desired / updated / total / ready / available 均为 `1`。
+- 新 Pod `locode-backgound-apis-574c57999f-nvlck` 运行镜像摘要与 Harbor 一致、重启次数 `0`；Service 就绪端点仅指向新 Pod。
+- Java 17 构建前重新安装 core，后台内嵌 core 与刚构建 core 的 SHA-256 一致：`307428a84c4a1d6412b08493e4221b00bfc441a822bcdc068e6a4b75aa417595`。后台 JAR SHA-256：`5cb9088a958cd6f862b17b4245da0dbb3513239dad16b8b0daf6b81189c844b3`。
+- 重新执行前述三组后台回归，**56 项通过**；隔离发布工作区 `pnpm install --frozen-lockfile --prefer-offline` 通过。
+
+发布后分别检查内网 Service `/apis` 和云端代理 `https://cloud.centit.com/locode/v2/api`：`/sys/auth/heartbeat` 均返回 HTTP 200、`code: 0`；`/v3/api-docs` 均返回 HTTP 200，一致性 GET 描述包含 `scope=consistency`，POST 摘要为“修复选中的目录登记”。发布前同一位置为旧描述“只读比较当前应用草稿与共享目录”和“补回选中的后台文件”，已确认新接口版本生效。
+
+启动日志确认应用约 55 秒完成启动，检查时无 ERROR 日志和启动失败。现有 Deployment 未设置 readiness/startup/liveness 探针，容器 Running 后、Java 初始化完成前入口曾短暂返回 502，随后内网及云端接口均恢复。此次仅更新镜像，未更改探针、数据库、ConfigMap 或执行数据修复；后续应单独补充就绪探针，避免滚动发布过早切流。回滚镜像保留为 `hub.centit.com/locode/locode-background-apis:47`。
+
+KubeSphere 管理员登录仅用于后台部署，不能替代 Locode 应用权限会话。TestOnt01 真实文件预览和修复仍未在本次部署中执行，不将心跳、OpenAPI 与容器就绪视为真实业务数据验收。账号、密码与会话令牌未写入本记录或仓库。
