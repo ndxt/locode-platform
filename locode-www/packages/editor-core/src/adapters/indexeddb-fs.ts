@@ -13,6 +13,8 @@ import type {
   WorkspaceSearchResult,
   WorkspaceSnapshot,
   WorkspaceSyncPersistenceCapability,
+  WorkspaceRecoveryTransaction,
+  WorkspaceSyncRecoveryBackup,
 } from '../workspace-sync';
 import {
   conflictMetadata,
@@ -71,6 +73,16 @@ function normalizeCopiedFileContent(
     };
   }
   return nextContent;
+}
+
+function clearCopiedSyncMetadata(node: FSNodeMetadata): void {
+  // A copy is a new resource, not another reference to the source artifact.
+  delete node.remoteId;
+  delete node.remoteNodeRevision;
+  delete node.remoteContentRevision;
+  delete node.localRevision;
+  delete node.syncStatus;
+  delete node.contentCached;
 }
 
 function getNodePathSegment(node: Pick<FSNodeMetadata, 'type' | 'fileType'>, name: string): string {
@@ -958,7 +970,9 @@ export class IndexedDBFileSystemAdapter
       },
     );
     if (!record) {
-      throw new Error(`File content not found: ${fileId}`);
+      throw Object.assign(new Error(`File content not found: ${fileId}`), {
+        code: 'FILE_CONTENT_MISSING',
+      });
     }
     return record.content;
   }
@@ -1153,50 +1167,39 @@ export class IndexedDBFileSystemAdapter
     options?: WorkspaceTrackedMutationOptions,
   ): Promise<FSNodeMetadata> {
     const db = await this.getDB(projectId);
-    const allNodes = await this.listTree(projectId);
-    const node = allNodes.find((n) => n.id === nodeId);
-    if (!node) {
-      throw new Error(`Node not found: ${nodeId}`);
-    }
-
-    const oldPath = node.path;
-    let newPath: string;
-
-    if (node.type === 'file' && node.fileType) {
-      const ext = EXTENSIONS[node.fileType] ?? EXTENSIONS.page;
-      const parentPath = oldPath.slice(0, oldPath.lastIndexOf('/'));
-      newPath = `${parentPath}/${newName}${ext}`;
-    } else {
-      const parentPath = oldPath.slice(0, oldPath.lastIndexOf('/'));
-      newPath = `${parentPath}/${newName}`;
-    }
-
-    const now = Date.now();
-    node.name = newName;
-    node.path = newPath;
-    node.updatedAt = now;
-
-    const transaction = db.transaction(
+    return tx(
+      db,
       options?.trackSync ? ['fs_nodes', SYNC_STATE_STORE] : 'fs_nodes',
       'readwrite',
+      async (transaction) => {
+        const store = transaction.objectStore('fs_nodes');
+        const allNodes = await getAll<FSNodeMetadata>(store);
+        const node = allNodes.find((candidate) => candidate.id === nodeId);
+        if (!node) throw new Error(`Node not found: ${nodeId}`);
+        if (node.name === newName) return node;
+
+        const oldPath = node.path;
+        const parentPath = oldPath.slice(0, oldPath.lastIndexOf('/'));
+        const newPath = `${parentPath}/${getNodePathSegment(node, newName)}`;
+        const now = Date.now();
+        node.name = newName;
+        node.path = newPath;
+        node.updatedAt = now;
+        store.put(node);
+        if (node.type === 'directory') {
+          this.updateDescendantPathsSync(store, allNodes, nodeId, oldPath, newPath);
+        }
+        if (options?.trackSync) {
+          this.markSyncStatesPending(
+            transaction,
+            [nodeId],
+            now,
+            node.type === 'file' ? 'content' : 'metadata',
+          );
+        }
+        return node;
+      },
     );
-    const store = transaction.objectStore('fs_nodes');
-    store.put(node);
-
-    // Update descendant paths if directory
-    if (node.type === 'directory') {
-      this.updateDescendantPathsSync(store, allNodes, nodeId, oldPath, newPath);
-    }
-    if (options?.trackSync) {
-      this.markSyncStatesPending(transaction, [nodeId], now);
-    }
-
-    await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-    });
-
-    return node;
   }
 
   async move(
@@ -1207,124 +1210,109 @@ export class IndexedDBFileSystemAdapter
     options?: WorkspaceTrackedMutationOptions,
   ): Promise<FSNodeMetadata> {
     const db = await this.getDB(projectId);
-    const allNodes = await this.listTree(projectId);
-    const node = allNodes.find((n) => n.id === nodeId);
-    if (!node) {
-      throw new Error(`Node not found: ${nodeId}`);
-    }
-
-    // Validate target parent exists
-    let newParentPath = '';
-    if (newParentId !== null) {
-      const parentNode = allNodes.find((n) => n.id === newParentId);
-      if (!parentNode) {
-        throw new Error(`Target parent not found: ${newParentId}`);
-      }
-      if (parentNode.type !== 'directory') {
-        throw new Error(`Target parent is not a directory: ${newParentId}`);
-      }
-      newParentPath = parentNode.path;
-    }
-
-    // Prevent circular moves (moving a directory into its own descendant)
-    if (node.type === 'directory' && newParentId !== null) {
-      let cursor: string | null = newParentId;
-      while (cursor !== null) {
-        if (cursor === nodeId) {
-          throw new Error('Cannot move a directory into its own descendant');
-        }
-        const cursorNode = allNodes.find((n) => n.id === cursor);
-        cursor = cursorNode?.parentId ?? null;
-      }
-    }
-
-    // Calculate sortOrder when afterNodeId is explicitly provided
-    const siblingNodes: FSNodeMetadata[] = [];
-    const renormalizedSiblingIds: string[] = [];
-    if (afterNodeId !== undefined) {
-      for (const n of allNodes) {
-        if (n.parentId === newParentId && n.id !== nodeId) {
-          siblingNodes.push(n);
-        }
-      }
-      siblingNodes.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
-
-      if (afterNodeId === null) {
-        // Place first
-        node.sortOrder = siblingNodes.length === 0 ? 0 : (siblingNodes[0]!.sortOrder ?? 0) - 1000;
-      } else {
-        const afterIdx = siblingNodes.findIndex((n) => n.id === afterNodeId);
-        if (afterIdx === -1) {
-          throw new Error(`afterNodeId not found among siblings: ${afterNodeId}`);
-        }
-        const afterNode = siblingNodes[afterIdx]!;
-        const nextNode = siblingNodes[afterIdx + 1] as FSNodeMetadata | undefined;
-
-        if (!nextNode) {
-          node.sortOrder = (afterNode.sortOrder ?? 0) + 1000;
-        } else {
-          const afterOrder = afterNode.sortOrder ?? 0;
-          const nextOrder = nextNode.sortOrder ?? 0;
-          const mid = (afterOrder + nextOrder) / 2;
-          if (mid === afterOrder || mid === nextOrder) {
-            // Gap exhausted — renormalize all siblings
-            for (let i = 0; i < siblingNodes.length; i++) {
-              siblingNodes[i]!.sortOrder = i * 1000;
-              renormalizedSiblingIds.push(siblingNodes[i]!.id);
-            }
-            const newAfterIdx = siblingNodes.findIndex((n) => n.id === afterNodeId);
-            const renormAfter = siblingNodes[newAfterIdx]!;
-            const renormNext = siblingNodes[newAfterIdx + 1] as FSNodeMetadata | undefined;
-            node.sortOrder = renormNext
-              ? ((renormAfter.sortOrder ?? 0) + (renormNext.sortOrder ?? 0)) / 2
-              : (renormAfter.sortOrder ?? 0) + 1000;
-          } else {
-            node.sortOrder = mid;
-          }
-        }
-      }
-    }
-
-    const oldPath = node.path;
-    const fileName =
-      node.type === 'file' && node.fileType
-        ? `${node.name}${EXTENSIONS[node.fileType] ?? EXTENSIONS.page}`
-        : node.name;
-    const newPath = `${newParentPath}/${fileName}`;
-    const now = Date.now();
-
-    node.parentId = newParentId;
-    node.path = newPath;
-    node.updatedAt = now;
-
-    const transaction = db.transaction(
+    // Read and update the tree under one lock. A snapshot read before this
+    // transaction could overwrite a concurrent rename or content-derived metadata.
+    return tx(
+      db,
       options?.trackSync ? ['fs_nodes', SYNC_STATE_STORE] : 'fs_nodes',
       'readwrite',
+      async (transaction) => {
+        const store = transaction.objectStore('fs_nodes');
+        const allNodes = await getAll<FSNodeMetadata>(store);
+        const node = allNodes.find((candidate) => candidate.id === nodeId);
+        if (!node) throw new Error(`Node not found: ${nodeId}`);
+
+        let newParentPath = '';
+        if (newParentId !== null) {
+          const parentNode = allNodes.find((candidate) => candidate.id === newParentId);
+          if (!parentNode) throw new Error(`Target parent not found: ${newParentId}`);
+          if (parentNode.type !== 'directory') {
+            throw new Error(`Target parent is not a directory: ${newParentId}`);
+          }
+          newParentPath = parentNode.path;
+        }
+        if (node.type === 'directory' && newParentId !== null) {
+          let cursor: string | null = newParentId;
+          const visited = new Set<string>();
+          while (cursor !== null) {
+            if (cursor === nodeId || visited.has(cursor)) {
+              throw new Error('Cannot move a directory into its own descendant');
+            }
+            visited.add(cursor);
+            cursor = allNodes.find((candidate) => candidate.id === cursor)?.parentId ?? null;
+          }
+        }
+
+        const previousSortOrder = node.sortOrder;
+        const changedSiblings: FSNodeMetadata[] = [];
+        if (afterNodeId !== undefined) {
+          const siblings = allNodes
+            .filter((candidate) => candidate.parentId === newParentId && candidate.id !== nodeId)
+            .sort((left, right) => (left.sortOrder ?? 0) - (right.sortOrder ?? 0));
+          if (afterNodeId === null) {
+            node.sortOrder = siblings.length === 0 ? 0 : (siblings[0]!.sortOrder ?? 0) - 1000;
+          } else {
+            const afterIndex = siblings.findIndex((candidate) => candidate.id === afterNodeId);
+            if (afterIndex === -1) {
+              throw new Error(`afterNodeId not found among siblings: ${afterNodeId}`);
+            }
+            const after = siblings[afterIndex]!;
+            const next = siblings[afterIndex + 1];
+            if (!next) {
+              node.sortOrder = (after.sortOrder ?? 0) + 1000;
+            } else {
+              const afterOrder = after.sortOrder ?? 0;
+              const nextOrder = next.sortOrder ?? 0;
+              const midpoint = (afterOrder + nextOrder) / 2;
+              if (midpoint === afterOrder || midpoint === nextOrder) {
+                for (let index = 0; index < siblings.length; index++) {
+                  const sibling = siblings[index]!;
+                  const sortOrder = index * 1000;
+                  if ((sibling.sortOrder ?? 0) === sortOrder) continue;
+                  sibling.sortOrder = sortOrder;
+                  changedSiblings.push(sibling);
+                }
+                node.sortOrder = afterIndex * 1000 + 500;
+              } else {
+                node.sortOrder = midpoint;
+              }
+            }
+          }
+        }
+
+        const oldPath = node.path;
+        const newPath = `${newParentPath}/${getNodePathSegment(node, node.name)}`;
+        const changed =
+          node.parentId !== newParentId ||
+          oldPath !== newPath ||
+          (previousSortOrder ?? 0) !== (node.sortOrder ?? 0);
+        // Preserve an absent/default order on a no-op, too.
+        if (!changed) node.sortOrder = previousSortOrder;
+        const now = Date.now();
+        if (changed) {
+          node.parentId = newParentId;
+          node.path = newPath;
+          node.updatedAt = now;
+          store.put(node);
+        }
+        for (const sibling of changedSiblings) {
+          sibling.updatedAt = now;
+          store.put(sibling);
+        }
+        if (node.type === 'directory' && oldPath !== newPath) {
+          this.updateDescendantPathsSync(store, allNodes, nodeId, oldPath, newPath);
+        }
+        if (options?.trackSync) {
+          this.markSyncStatesPending(
+            transaction,
+            [...(changed ? [nodeId] : []), ...changedSiblings.map((sibling) => sibling.id)],
+            now,
+            'metadata',
+          );
+        }
+        return node;
+      },
     );
-    const store = transaction.objectStore('fs_nodes');
-    store.put(node);
-
-    // Write renormalized siblings if any
-    if (afterNodeId !== undefined) {
-      for (const sib of siblingNodes) {
-        store.put(sib);
-      }
-    }
-
-    // Update descendant paths if directory
-    if (node.type === 'directory') {
-      this.updateDescendantPathsSync(store, allNodes, nodeId, oldPath, newPath);
-    }
-    if (options?.trackSync) {
-      this.markSyncStatesPending(transaction, [nodeId, ...renormalizedSiblingIds], now);
-    }
-
-    await new Promise<void>((resolve, reject) => {
-      transaction.oncomplete = () => resolve();
-      transaction.onerror = () => reject(transaction.error);
-    });
-
-    return node;
   }
 
   async copy(
@@ -1428,6 +1416,7 @@ export class IndexedDBFileSystemAdapter
         createdAt: now,
         updatedAt: now,
       };
+      clearCopiedSyncMetadata(copiedNode);
       copiedNodes.push(copiedNode);
       copiedNodeBySourceId.set(source.id, copiedNode);
     }
@@ -1581,7 +1570,10 @@ export class IndexedDBFileSystemAdapter
     if (!node || node.type !== 'file') {
       throw new Error(`File not found: ${fileId}`);
     }
-    if (!contentRow) throw new Error(`File content not found: ${fileId}`);
+    if (!contentRow)
+      throw Object.assign(new Error(`File content not found: ${fileId}`), {
+        code: 'FILE_CONTENT_MISSING',
+      });
     return {
       node,
       content: contentRow.content,
@@ -1609,11 +1601,12 @@ export class IndexedDBFileSystemAdapter
     fileId: string,
     content: FileContent,
     state: WorkspaceFileSyncState,
+    baseContent?: FileContent,
   ): Promise<VersionedFileContent> {
     const db = await this.getDB(projectId);
     const now = Date.now();
     const transaction = db.transaction(
-      ['fs_nodes', 'fs_content', SYNC_STATE_STORE, SEARCH_INDEX_STORE],
+      ['fs_nodes', 'fs_content', SYNC_STATE_STORE, SEARCH_INDEX_STORE, WORKSPACE_META_STORE],
       'readwrite',
     );
     const nodeStore = transaction.objectStore('fs_nodes');
@@ -1633,11 +1626,24 @@ export class IndexedDBFileSystemAdapter
         transaction.abort();
         return;
       }
+      const metadataPending =
+        currentState.pendingChange === 'metadata' &&
+        ['pending', 'syncing', 'error'].includes(currentState.status);
+      const metadataRead =
+        state.pendingChange === 'metadata' &&
+        ['pending', 'syncing', 'error'].includes(state.status);
       const revisionChanged =
-        currentState.localRevision !== state.localRevision ||
-        currentState.remoteNodeRevision !== state.remoteNodeRevision ||
+        currentState.remoteId !== state.remoteId ||
+        currentState.fileType !== state.fileType ||
+        (!metadataPending && currentState.localRevision !== state.localRevision) ||
+        (!metadataPending &&
+          !metadataRead &&
+          currentState.remoteNodeRevision !== state.remoteNodeRevision) ||
         currentState.remoteContentRevision !== state.remoteContentRevision;
-      if (revisionChanged || !['metadata-only', 'clean'].includes(currentState.status)) {
+      if (
+        revisionChanged ||
+        (!metadataPending && !['metadata-only', 'clean'].includes(currentState.status))
+      ) {
         writeBlocked = true;
         transaction.abort();
         return;
@@ -1651,13 +1657,22 @@ export class IndexedDBFileSystemAdapter
       Object.assign(updatedNode, contentDerivedMetadata(updatedNode.fileType, content));
       nodeStore.put(updatedNode);
       contentStore.put({ fileId, content, updatedAt: now });
+      transaction.objectStore(WORKSPACE_META_STORE).put({
+        key: `workspace-sync:base:${fileId}`,
+        value: baseContent ?? content,
+        updatedAt: now,
+      });
       searchStore.put({ fileId, text: searchableText(content), updatedAt: now });
       syncStore.put({
         ...currentState,
-        ...state,
+        // Hydration confirms a content base only. Directory edits can advance
+        // while the request is in flight and must retain their own sync state.
+        ...(!metadataPending ? state : {}),
         fileId,
-        status: 'clean',
+        status: metadataPending ? currentState.status : 'clean',
+        pendingChange: metadataPending ? 'metadata' : undefined,
         localRevision: currentState.localRevision,
+        remoteNodeRevision: currentState.remoteNodeRevision,
         updatedAt: now,
       } satisfies WorkspaceFileSyncState);
     };
@@ -1689,7 +1704,7 @@ export class IndexedDBFileSystemAdapter
     return {
       node: updatedNode,
       content,
-      localRevision: state.localRevision,
+      localRevision: currentState!.localRevision,
     };
   }
 
@@ -2008,6 +2023,34 @@ export class IndexedDBFileSystemAdapter
     );
   }
 
+  async setFileSyncStatusIfRevision(
+    projectId: string,
+    fileId: string,
+    expectedLocalRevision: number,
+    status: WorkspaceFileSyncState['status'],
+    lastError?: string,
+  ): Promise<void> {
+    const db = await this.getDB(projectId);
+    const transaction = db.transaction(SYNC_STATE_STORE, 'readwrite');
+    const store = transaction.objectStore(SYNC_STATE_STORE);
+    const request = store.get(fileId);
+    request.onsuccess = () => {
+      const current = request.result as WorkspaceFileSyncState | undefined;
+      if (!current || current.localRevision !== expectedLocalRevision) return;
+      if (
+        (current.status === 'conflict' || current.status === 'recovery') &&
+        status !== current.status
+      )
+        return;
+      const next = { ...current, status, updatedAt: Date.now() };
+      if (status === 'clean' || status === 'metadata-only') delete next.pendingChange;
+      if (lastError) next.lastError = lastError;
+      else delete next.lastError;
+      store.put(next);
+    };
+    await waitForTransaction(transaction, '同步状态更新失败');
+  }
+
   async deleteFileSyncState(projectId: string, fileId: string): Promise<void> {
     const db = await this.getDB(projectId);
     await tx<void>(db, SYNC_STATE_STORE, 'readwrite', (transaction) =>
@@ -2058,6 +2101,54 @@ export class IndexedDBFileSystemAdapter
         putRecord(transaction.objectStore(OUTBOX_METADATA_STORE), outboxMetadata(record)),
       ]);
     });
+  }
+
+  async putOutboxRecordIfCurrent(
+    projectId: string,
+    record: WorkspaceOutboxRecord,
+  ): Promise<boolean> {
+    const db = await this.getDB(projectId);
+    return tx(
+      db,
+      [SYNC_STATE_STORE, OUTBOX_STORE, OUTBOX_METADATA_STORE],
+      'readwrite',
+      async (transaction) => {
+        const revisions = Object.entries(record.localRevisions);
+        const [states, queued] = await Promise.all([
+          Promise.all(
+            revisions.map(([fileId]) =>
+              getByKey<WorkspaceFileSyncState>(transaction.objectStore(SYNC_STATE_STORE), fileId),
+            ),
+          ),
+          getAll<WorkspaceOutboxMetadata>(transaction.objectStore(OUTBOX_METADATA_STORE)),
+        ]);
+        if (
+          record.projectId !== projectId ||
+          revisions.some(([, revision], index) => {
+            const state = states[index];
+            return (
+              !state ||
+              state.localRevision !== revision ||
+              !['local-only', 'pending', 'syncing', 'error'].includes(state.status)
+            );
+          }) ||
+          queued.some(
+            (existing) =>
+              existing.id === record.id ||
+              revisions.some(
+                ([fileId, revision]) => (existing.localRevisions[fileId] ?? -1) >= revision,
+              ),
+          )
+        ) {
+          return false;
+        }
+        await Promise.all([
+          putRecord(transaction.objectStore(OUTBOX_STORE), record),
+          putRecord(transaction.objectStore(OUTBOX_METADATA_STORE), outboxMetadata(record)),
+        ]);
+        return true;
+      },
+    );
   }
 
   async deleteOutboxRecord(projectId: string, operationId: string): Promise<void> {
@@ -2116,6 +2207,321 @@ export class IndexedDBFileSystemAdapter
       (transaction) => getByKey(transaction.objectStore(WORKSPACE_META_STORE), key),
     );
     return record?.value as T | undefined;
+  }
+
+  async listSyncRecoveryBackups(projectId: string): Promise<WorkspaceSyncRecoveryBackup[]> {
+    const db = await this.getDB(projectId);
+    const records = await tx<WorkspaceMetaRecord[]>(
+      db,
+      WORKSPACE_META_STORE,
+      'readonly',
+      (transaction) => getAll(transaction.objectStore(WORKSPACE_META_STORE)),
+    );
+    return records
+      .filter((record) => record.key.startsWith('workspace-sync:recovery-backup:'))
+      .map((record) => record.value as WorkspaceSyncRecoveryBackup)
+      .sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  async acknowledgeWorkspaceCommit(
+    projectId: string,
+    acknowledged: WorkspaceOutboxRecord,
+    revisions: Array<{ fileId: string; nodeRevision?: string; contentRevision?: string }>,
+    bases: Record<string, FileContent>,
+    workspaceRevision?: string,
+    options?: { deletedFileIds?: string[]; modules?: Record<string, string> },
+  ): Promise<void> {
+    const db = await this.getDB(projectId);
+    const transaction = db.transaction(
+      [
+        SYNC_STATE_STORE,
+        OUTBOX_STORE,
+        OUTBOX_METADATA_STORE,
+        WORKSPACE_META_STORE,
+        CONFLICT_STORE,
+        CONFLICT_METADATA_STORE,
+      ],
+      'readwrite',
+    );
+    const completed = waitForTransaction(transaction, '同步确认写入失败');
+    void completed.catch(() => undefined);
+    try {
+      const [states, queued] = await Promise.all([
+        getAll<WorkspaceFileSyncState>(transaction.objectStore(SYNC_STATE_STORE)),
+        getAll<WorkspaceOutboxRecord>(transaction.objectStore(OUTBOX_STORE)),
+      ]);
+      const command = acknowledged.payload as {
+        operations?: Array<{
+          nodeId: string;
+          kind?: string;
+          fileType?: string;
+          draft?: Record<string, unknown>;
+          expectedNodeRevision?: string;
+          expectedContentRevision?: string;
+        }>;
+      };
+      const deleted = new Set(options?.deletedFileIds ?? []);
+      const newerRemote = (current: string | undefined, next: string | undefined) =>
+        Boolean(
+          current &&
+          next &&
+          /^\d+$/.test(current) &&
+          /^\d+$/.test(next) &&
+          BigInt(current) > BigInt(next),
+        );
+      for (const state of states) {
+        if (state.localRevision !== acknowledged.localRevisions[state.fileId]) continue;
+        const received = revisions.find((revision) => revision.fileId === state.fileId);
+        if (
+          received &&
+          (newerRemote(state.remoteNodeRevision, received.nodeRevision) ||
+            newerRemote(state.remoteContentRevision, received.contentRevision))
+        )
+          continue;
+        if (deleted.has(state.fileId))
+          transaction.objectStore(SYNC_STATE_STORE).delete(state.fileId);
+        else
+          transaction
+            .objectStore(SYNC_STATE_STORE)
+            .put({ ...state, status: 'clean', pendingChange: undefined, updatedAt: Date.now() });
+      }
+      for (const revision of revisions) {
+        const predecessor = command.operations?.find(
+          (operation) => operation.nodeId === revision.fileId,
+        );
+        if (!predecessor) continue;
+        if (workspaceRevision) {
+          const id = `metadata-version:${workspaceRevision}:${revision.fileId}`;
+          transaction.objectStore(CONFLICT_STORE).delete(id);
+          transaction.objectStore(CONFLICT_METADATA_STORE).delete(id);
+        }
+        const state = states.find((item) => item.fileId === revision.fileId);
+        // A delayed receipt must not move a later remote base backwards.
+        const staleReceipt =
+          newerRemote(state?.remoteNodeRevision, revision.nodeRevision) ||
+          newerRemote(state?.remoteContentRevision, revision.contentRevision);
+        if (state && !deleted.has(state.fileId) && !staleReceipt) {
+          // An acknowledged local predecessor is causally before newer local edits.
+          // Advance their base without marking those edits clean or replacing their body.
+          transaction.objectStore(SYNC_STATE_STORE).put({
+            ...state,
+            status:
+              state.localRevision === acknowledged.localRevisions[revision.fileId]
+                ? 'clean'
+                : state.status,
+            pendingChange:
+              state.localRevision === acknowledged.localRevisions[revision.fileId]
+                ? undefined
+                : state.pendingChange,
+            ...(revision.nodeRevision ? { remoteNodeRevision: revision.nodeRevision } : {}),
+            ...(revision.contentRevision
+              ? { remoteContentRevision: revision.contentRevision }
+              : {}),
+          });
+        }
+        const moduleId = options?.modules?.[revision.fileId];
+        const originalModuleId = String(predecessor.draft?.moduleId ?? '');
+        if (moduleId && !staleReceipt && moduleId !== originalModuleId)
+          transaction.objectStore(WORKSPACE_META_STORE).put({
+            key: `workspace-sync:module:${revision.fileId}`,
+            value: { from: originalModuleId, to: moduleId },
+            updatedAt: Date.now(),
+          });
+        if (!staleReceipt && bases[revision.fileId] !== undefined)
+          transaction.objectStore(WORKSPACE_META_STORE).put({
+            key: `workspace-sync:base:${revision.fileId}`,
+            value: bases[revision.fileId],
+            updatedAt: Date.now(),
+          });
+        if (staleReceipt) continue;
+        for (const record of queued) {
+          if (
+            record.id === acknowledged.id ||
+            record.state !== 'pending' ||
+            record.attempts !== 0 ||
+            (record.localRevisions[revision.fileId] ?? -1) <=
+              (acknowledged.localRevisions[revision.fileId] ?? -1)
+          )
+            continue;
+          const payload = record.payload as {
+            operations?: Array<{
+              nodeId: string;
+              draft?: Record<string, unknown>;
+              expectedNodeRevision?: string;
+              expectedContentRevision?: string;
+            }>;
+          };
+          let changed = false;
+          for (const operation of payload.operations ?? []) {
+            if (operation.nodeId !== revision.fileId) continue;
+            if (
+              moduleId &&
+              operation.draft &&
+              String(operation.draft.moduleId ?? '') === originalModuleId
+            ) {
+              operation.draft.moduleId = moduleId;
+              changed = true;
+            }
+            if (
+              operation.expectedNodeRevision === predecessor.expectedNodeRevision &&
+              revision.nodeRevision
+            ) {
+              operation.expectedNodeRevision = revision.nodeRevision;
+              changed = true;
+            }
+            if (
+              operation.expectedContentRevision === predecessor.expectedContentRevision &&
+              revision.contentRevision
+            ) {
+              operation.expectedContentRevision = revision.contentRevision;
+              changed = true;
+            }
+          }
+          if (changed) {
+            transaction.objectStore(OUTBOX_STORE).put(record);
+            transaction.objectStore(OUTBOX_METADATA_STORE).put(outboxMetadata(record));
+          }
+        }
+      }
+      await completed;
+    } catch (error) {
+      try {
+        transaction.abort();
+      } catch {
+        // A completed transaction cannot be aborted; preserve the original failure.
+      }
+      await completed.catch(() => undefined);
+      throw error;
+    }
+  }
+
+  async applyWorkspaceRecovery(
+    projectId: string,
+    request: WorkspaceRecoveryTransaction,
+  ): Promise<void> {
+    const db = await this.getDB(projectId);
+    const transaction = db.transaction(
+      [
+        'fs_nodes',
+        'fs_content',
+        SEARCH_INDEX_STORE,
+        SYNC_STATE_STORE,
+        OUTBOX_STORE,
+        OUTBOX_METADATA_STORE,
+        CONFLICT_STORE,
+        CONFLICT_METADATA_STORE,
+        WORKSPACE_META_STORE,
+      ],
+      'readwrite',
+    );
+    const completed = waitForTransaction(transaction, '工作区恢复事务失败');
+    void completed.catch(() => undefined);
+    try {
+      const affected = new Set(Object.keys(request.expectedLocalRevisions));
+      const [states, queued, conflicts, unavailableRecord] = await Promise.all([
+        getAll<WorkspaceFileSyncState>(transaction.objectStore(SYNC_STATE_STORE)),
+        getAll<WorkspaceOutboxRecord>(transaction.objectStore(OUTBOX_STORE)),
+        getAll<WorkspaceConflictRecord>(transaction.objectStore(CONFLICT_STORE)),
+        getByKey<WorkspaceMetaRecord>(
+          transaction.objectStore(WORKSPACE_META_STORE),
+          'workspace-reconciliation:unavailable',
+        ),
+      ]);
+      const currentStates = new Map(states.map((state) => [state.fileId, state]));
+      const changed = Object.entries(request.expectedLocalRevisions).some(
+        ([id, revision]) => (currentStates.get(id)?.localRevision ?? -1) !== revision,
+      );
+      const relevant = queued.filter((record) =>
+        record.aggregateIds.some((id) => affected.has(id)),
+      );
+      const expected = new Map(
+        request.expectedOutbox.map((record) => [record.id, JSON.stringify(record)]),
+      );
+      if (
+        changed ||
+        relevant.length !== expected.size ||
+        relevant.some((record) => JSON.stringify(record) !== expected.get(record.id))
+      ) {
+        throw Object.assign(new Error('恢复期间本地修改或同步任务发生变化，请重新核对版本'), {
+          code: 'WORKSPACE_RECOVERY_LOCAL_CHANGED',
+        });
+      }
+      request.beforeApply?.();
+      transaction.objectStore(WORKSPACE_META_STORE).put({
+        key: `workspace-sync:recovery-backup:${request.backup.id}`,
+        value: request.backup,
+        updatedAt: Date.now(),
+      });
+      const unavailable = { ...((unavailableRecord?.value as Record<string, string>) ?? {}) };
+      for (const file of request.files) {
+        if (file.remove) {
+          for (const name of ['fs_nodes', 'fs_content', SEARCH_INDEX_STORE, SYNC_STATE_STORE])
+            transaction.objectStore(name).delete(file.fileId);
+          transaction
+            .objectStore(WORKSPACE_META_STORE)
+            .delete(`workspace-sync:base:${file.fileId}`);
+          if (request.removedAtRevision !== undefined)
+            unavailable[file.fileId] = request.removedAtRevision;
+          continue;
+        }
+        if (file.node) transaction.objectStore('fs_nodes').put(file.node);
+        if (file.content !== undefined) {
+          transaction
+            .objectStore('fs_content')
+            .put({ fileId: file.fileId, content: file.content, updatedAt: Date.now() });
+          transaction.objectStore(SEARCH_INDEX_STORE).put({
+            fileId: file.fileId,
+            text: searchableText(file.content),
+            updatedAt: Date.now(),
+          });
+        }
+        if (file.state) transaction.objectStore(SYNC_STATE_STORE).put(file.state);
+        const remoteBase = request.backup.files.find(
+          (entry) => entry.fileId === file.fileId,
+        )?.remote;
+        if (remoteBase !== undefined)
+          transaction.objectStore(WORKSPACE_META_STORE).put({
+            key: `workspace-sync:base:${file.fileId}`,
+            value: remoteBase,
+            updatedAt: Date.now(),
+          });
+      }
+      if (request.removedAtRevision !== undefined)
+        transaction.objectStore(WORKSPACE_META_STORE).put({
+          key: 'workspace-reconciliation:unavailable',
+          value: unavailable,
+          updatedAt: Date.now(),
+        });
+      for (const record of request.expectedOutbox) {
+        transaction.objectStore(OUTBOX_STORE).delete(record.id);
+        transaction.objectStore(OUTBOX_METADATA_STORE).delete(record.id);
+      }
+      for (const record of request.replacementOutbox) {
+        transaction.objectStore(OUTBOX_STORE).put(record);
+        transaction.objectStore(OUTBOX_METADATA_STORE).put(outboxMetadata(record));
+      }
+      for (const conflict of conflicts) {
+        if (affected.has(conflict.fileId)) {
+          transaction.objectStore(CONFLICT_STORE).delete(conflict.id);
+          transaction.objectStore(CONFLICT_METADATA_STORE).delete(conflict.id);
+        }
+      }
+      for (const marker of request.archiveAliases ?? [])
+        transaction.objectStore(WORKSPACE_META_STORE).put({
+          key: workspaceArchivedAliasKey(marker.fileId),
+          value: marker,
+          updatedAt: Date.now(),
+        });
+      await completed;
+    } catch (error) {
+      try {
+        transaction.abort();
+      } catch {
+        /* already aborted */
+      }
+      await completed.catch(() => undefined);
+      throw error;
+    }
   }
 
   async archiveEmptyMetadataAlias(
@@ -2406,6 +2812,7 @@ export class IndexedDBFileSystemAdapter
     transaction: IDBTransaction,
     fileIds: string[],
     updatedAt: number,
+    change: NonNullable<WorkspaceFileSyncState['pendingChange']>,
   ): void {
     const store = transaction.objectStore(SYNC_STATE_STORE);
     for (const fileId of new Set(fileIds)) {
@@ -2415,7 +2822,15 @@ export class IndexedDBFileSystemAdapter
         if (!state) return;
         store.put({
           ...state,
-          status: 'pending',
+          status:
+            state.status === 'conflict' || state.status === 'recovery' ? state.status : 'pending',
+          pendingChange:
+            change === 'content' ||
+            (state.status !== 'clean' &&
+              state.status !== 'metadata-only' &&
+              state.pendingChange !== 'metadata')
+              ? 'content'
+              : 'metadata',
           localRevision: state.localRevision + 1,
           updatedAt,
         } satisfies WorkspaceFileSyncState);
@@ -2484,7 +2899,11 @@ export class IndexedDBFileSystemAdapter
           ...(existingState ?? {}),
           fileId,
           ...(existingNode.fileType ? { fileType: existingNode.fileType } : {}),
-          status: 'pending',
+          status:
+            existingState?.status === 'conflict' || existingState?.status === 'recovery'
+              ? existingState.status
+              : 'pending',
+          pendingChange: 'content',
           localRevision,
           updatedAt: now,
         } satisfies WorkspaceFileSyncState);
@@ -2621,6 +3040,7 @@ export class IndexedDBFileSystemAdapter
           id: newId,
           parentId: newParentId,
         };
+        clearCopiedSyncMetadata(newNode);
         nodeStore.put(newNode);
 
         // Copy file content if exists

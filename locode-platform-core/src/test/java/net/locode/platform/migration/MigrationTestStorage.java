@@ -15,9 +15,20 @@ import org.mockito.Mockito;
 final class MigrationTestStorage {
     record Fixture(MigrationStoreDao store, FileStore files, FileStoreInfoDao metadata, JobRunManager jobs) { }
     static MigrationStoreDao create(DataSource ds) { return fixture(ds).store(); }
+    static void createJobTable(DataSource ds) {
+        try {
+            // Use the canonical JobRun schema, with the stricter deployed business-date constraint.
+            String ddl = String.join("\n", java.nio.file.Files.readAllLines(java.nio.file.Path.of("../document/platform/sql/p8_create_f_dde_job_run.sql"))
+                    .stream().filter(line -> !line.stripLeading().startsWith("--")).toList());
+            ddl = ddl.substring(0, ddl.indexOf(") ENGINE=") + 1);
+            JdbcTemplate jdbc = new JdbcTemplate(ds);
+            jdbc.execute(ddl);
+            jdbc.execute("alter table F_DDE_JOB_RUN alter column BUSINESS_DATE set not null");
+        } catch (IOException failure) { throw new IllegalStateException(failure); }
+    }
     static Fixture fixture(DataSource ds) {
         JdbcTemplate jdbc = new JdbcTemplate(ds);
-        jdbc.execute("create table F_DDE_JOB_RUN(RUN_ID varchar(64) primary key,OPT_API_ID varchar(64),DEDUPE_KEY varchar(255),TOP_UNIT varchar(32),APPLICATION_ID varchar(32),JOB_STATE varchar(32),TRIGGER_TYPE varchar(32),PARENT_RUN_ID varchar(64),RETRY_ATTEMPT int,PROGRESS_JSON clob,PROGRESS_VERSION bigint,CREATE_TIME timestamp,LAST_UPDATE_TIME timestamp)");
+        createJobTable(ds);
         jdbc.execute("create table F_TENANT_INFO(TOP_UNIT varchar(32) primary key)");
         jdbc.update("insert into F_TENANT_INFO values (?)", MigrationPolicy.TENANT);
         jdbc.execute("create table F_FILE_INFO(FILE_ID varchar(32) primary key,FILE_MD5 varchar(32),FILE_SIZE bigint,TOP_UNIT varchar(32),LIBRARY_ID varchar(32),FOLDER_ID varchar(32),FILE_NAME varchar(200),FILE_CATALOG varchar(1),FILE_TYPE varchar(32),FILE_STATE varchar(1),MODULE_ID varchar(64),OPT_TAG varchar(200),CREATE_TIME timestamp)");

@@ -1,4 +1,5 @@
 import { resolveWorkspaceArtifactId } from './resourceIdentity.js';
+import { workspaceCommitFailure } from './workspaceCommitFailure.js';
 import { auditBusinessContracts } from './businessContractAudit.js';
 import {
   generateOntologyTransitionDraft,
@@ -525,7 +526,11 @@ export class LocodeArtifactService {
     const fragment = generate(selection.input);
     // These reads are not an atomic snapshot. Reject changes observed during generation;
     // publication must independently revalidate these receipts and storage bindings.
-    const latest = (await this.getOntologyGenerationContext(moduleId)) as Record<string, any>;
+    const latest = (await this.getOntologyGenerationContext(moduleId)) as {
+      contentHash?: unknown;
+      definition?: typeof definition;
+      draftRevisions?: unknown;
+    };
     const revisionKey = (value: unknown) =>
       JSON.stringify(
         Object.entries((value ?? {}) as Record<string, unknown>).sort(([a], [b]) =>
@@ -625,7 +630,7 @@ export class LocodeArtifactService {
       this.getApplicationInfo(),
       this.listModules(),
     ]);
-    const artifacts = await this.listArtifacts(modules, application);
+    const artifacts = await this.listArtifacts();
     const manifest = loadManifest();
     const clientKind = normalizeString(
       typeof process === 'undefined' ? undefined : process.env.LOCODE_MCP_CLIENT_KIND,
@@ -833,6 +838,134 @@ export class LocodeArtifactService {
     ).flat();
   }
 
+  private async repairLegacyArtifactModules(artifacts: LocodeArtifactInput[]): Promise<{
+    artifacts: LocodeArtifactInput[];
+    issues: LocodeArtifactValidationIssue[];
+  }> {
+    const issues: LocodeArtifactValidationIssue[] = [];
+    if (this.applicationId === '__validation__') return { artifacts, issues };
+    if (
+      artifacts.some((artifact, index) =>
+        validateArtifactInput(artifact, index).some((issue) => issue.severity === 'error'),
+      )
+    )
+      return { artifacts, issues };
+    const candidates = artifacts.filter((artifact) => {
+      if (artifact.fileType !== 'api' && artifact.fileType !== 'flow') return false;
+      const moduleId = this.resolveArtifactModule(artifact);
+      return (
+        this.isRetiredArtifactModule(moduleId) ||
+        (!artifact.moduleId &&
+          !firstString(
+            parseOptionalJsonObject(
+              artifact.fileType === 'api' ? artifact.content?.meta : artifact.content?.attrs,
+            ),
+            ['moduleId'],
+          ) &&
+          Boolean(artifact.fileId ?? artifactIdFromContent(artifact)))
+      );
+    });
+    if (!candidates.length) return { artifacts, issues };
+    const context = await this.getContext().catch(() => undefined);
+    let modules: LocodeModuleInfo[] | undefined;
+    const repaired = [...artifacts];
+    for (const artifact of candidates) {
+      const index = artifacts.indexOf(artifact);
+      const reference = normalizeString(artifact.fileId) ?? artifactIdFromContent(artifact);
+      let existing = context?.artifacts.find((item) => item.fileId === reference);
+      let moduleId = this.resolveArtifactModule(artifact, existing);
+      const originalModuleId = moduleId;
+      // Read the current draft when repairing an alias; cached inventory cannot establish
+      // the latest business ownership. A failed read must never be treated as a new file.
+      if (this.isRetiredArtifactModule(moduleId) || !context) {
+        if (reference) {
+          try {
+            const state = await this.readSharedFileTreeManifest();
+            const fileId = resolveWorkspaceArtifactId(
+              state.manifest.nodes,
+              reference,
+              artifact.fileType,
+            );
+            const draft = await this.readArtifactDraft(
+              artifact.fileType === 'api' ? '/dde/info/draft/' : '/flow/define/draft/',
+              fileId,
+            );
+            existing = isRecord(draft)
+              ? {
+                  fileId,
+                  fileType: artifact.fileType,
+                  name: fileId,
+                  moduleId: firstString(draft, ['moduleId']),
+                  raw: draft,
+                }
+              : undefined;
+          } catch (error) {
+            if (!(error instanceof LocodeBackendError && error.status === 404)) throw error;
+            existing = undefined;
+          }
+        }
+        moduleId = this.resolveArtifactModule(artifact, existing);
+      }
+      if (
+        !this.isRetiredArtifactModule(moduleId) &&
+        !this.isRetiredArtifactModule(originalModuleId)
+      )
+        continue;
+      modules ??= await this.listModules();
+      const valid = (id: string | undefined) =>
+        id &&
+        modules!.some(
+          (module) =>
+            module.moduleId === id &&
+            module.applicationId === this.applicationId &&
+            !this.isRetiredArtifactModule(id),
+        );
+      const replacement = valid(existing?.moduleId)
+        ? existing!.moduleId
+        : valid(`${this.applicationId}_common`)
+          ? `${this.applicationId}_common`
+          : undefined;
+      if (!replacement || (artifact.fileType === 'flow' && !existing)) {
+        issues.push({
+          artifactIndex: index,
+          severity: 'error',
+          target: 'moduleId',
+          code: !replacement ? 'ARTIFACT_COMMON_MODULE_MISSING' : 'ARTIFACT_MODULE_REQUIRED',
+          message: '无法确认可用的业务模块，请从当前应用选择 moduleId 后重新暂存。',
+        });
+        continue;
+      }
+      const field = artifact.fileType === 'api' ? 'meta' : 'attrs';
+      repaired[index] = {
+        ...artifact,
+        moduleId: replacement,
+        ...(artifact.content
+          ? {
+              content: {
+                ...artifact.content,
+                [field]: {
+                  ...parseOptionalJsonObject(artifact.content[field]),
+                  moduleId: replacement,
+                },
+              },
+            }
+          : {}),
+      };
+      issues.push({
+        artifactIndex: index,
+        severity: 'warning',
+        target: 'moduleId',
+        code: 'LOCODE_LEGACY_INTERNAL_MODULE_REPAIRED',
+        message: `已将停用的内部模块 ${this.isRetiredArtifactModule(originalModuleId) ? originalModuleId : moduleId} 修复为 ${replacement}；文件身份和业务内容保持不变。`,
+      });
+    }
+    return { artifacts: repaired, issues };
+  }
+
+  private isRetiredArtifactModule(moduleId: string | undefined): boolean {
+    return moduleId === `${this.applicationId}_files` || moduleId === `${this.applicationId}_flow`;
+  }
+
   private legacyModuleIssue(
     fileType: unknown,
     moduleId: string | undefined,
@@ -892,7 +1025,9 @@ export class LocodeArtifactService {
   async validateArtifactsWithContext(
     artifacts: LocodeArtifactInput[],
   ): Promise<LocodeArtifactValidationResult> {
-    const issues: LocodeArtifactValidationIssue[] = [];
+    const repaired = await this.repairLegacyArtifactModules(artifacts);
+    artifacts = repaired.artifacts;
+    const issues: LocodeArtifactValidationIssue[] = [...repaired.issues];
     artifacts.forEach((artifact, index) => {
       issues.push(...validateArtifactInput(artifact, index));
       issues.push(...this.validateArtifactModule(artifact, index));
@@ -920,7 +1055,9 @@ export class LocodeArtifactService {
         'stageArtifacts requires at least one artifact and will not create an empty stage.',
       );
     }
-    const issues: LocodeArtifactValidationIssue[] = [];
+    const repaired = await this.repairLegacyArtifactModules(artifacts);
+    artifacts = repaired.artifacts;
+    const issues: LocodeArtifactValidationIssue[] = [...repaired.issues];
     artifacts.forEach((artifact, index) => {
       issues.push(...validateArtifactInput(artifact, index));
       issues.push(...this.validateArtifactModule(artifact, index));
@@ -929,7 +1066,7 @@ export class LocodeArtifactService {
       !issues.some((issue) => issue.severity === 'error') &&
       artifacts.some((artifact) => artifact.fileId)
     ) {
-      const state = await this.readSharedFileTreeManifest({ raw: {} });
+      const state = await this.readSharedFileTreeManifest();
       artifacts = artifacts.map((artifact) => {
         if (!artifact.fileId) return artifact;
         const fileId = resolveWorkspaceArtifactId(
@@ -1026,10 +1163,7 @@ export class LocodeArtifactService {
         });
         validation.ok = false;
       }
-      const path = resolveStagedArtifactDisplayPath(
-        { input: artifact, fileId, name },
-        context?.modules,
-      );
+      const path = resolveStagedArtifactDisplayPath({ input: artifact, fileId, name });
       return {
         input: isDocumentArtifact(artifact.fileType)
           ? { ...artifact, docType: artifact.docType ?? firstString(existing?.raw, ['docType']) }
@@ -1089,19 +1223,8 @@ export class LocodeArtifactService {
         if (stage.state === 'completed' && stage.result) {
           return { ...stage.result, replayed: true };
         }
-        for (const [index, artifact] of stage.payload.entries()) {
-          this.assertSupportedArtifactModule(artifact.input.fileType, artifact.moduleId, index);
-        }
-        if (isRecord(stage.preparedRequest) && Array.isArray(stage.preparedRequest.operations)) {
-          for (const [index, operation] of stage.preparedRequest.operations.entries()) {
-            if (!isRecord(operation) || !isRecord(operation.draft)) continue;
-            this.assertSupportedArtifactModule(
-              operation.fileType,
-              firstString(operation.draft, ['moduleId']),
-              index,
-            );
-          }
-        }
+        // Old frozen requests remain byte-for-byte stable. The workspace backend repairs
+        // known historical module aliases atomically, including idempotent receipt replay.
         stage.state = 'running';
         stage.error = undefined;
         stage.updatedAt = new Date().toISOString();
@@ -1110,6 +1233,21 @@ export class LocodeArtifactService {
           const application = await this.getApplicationInfo();
 
           if (!stage.preparedRequest) {
+            const repaired = await this.repairLegacyArtifactModules(
+              stage.payload.map((artifact) => ({
+                ...artifact.input,
+                fileId: artifact.fileId,
+                moduleId: artifact.moduleId,
+              })),
+            );
+            if (repaired.issues.some((issue) => issue.severity === 'error')) {
+              throw new Error(repaired.issues.map((issue) => issue.message).join('; '));
+            }
+            stage.payload = stage.payload.map((artifact, index) => ({
+              ...artifact,
+              input: repaired.artifacts[index]!,
+              moduleId: this.resolveArtifactModule(repaired.artifacts[index]!),
+            }));
             stage.preparedRequest = await this.prepareArtifactWorkspaceCommit(
               stage.payload,
               application,
@@ -1117,30 +1255,49 @@ export class LocodeArtifactService {
             );
             await this.stageRepository.update(stage);
           }
-          const response = await this.client.request<unknown>(
-            `/app/workspace/${encodeURIComponent(this.applicationId)}/commit`,
-            { method: 'POST', body: stage.preparedRequest },
-          );
-          if (
-            !isRecord(response) ||
-            response.status !== 'committed' ||
-            !firstString(response, ['revision'])
-          ) {
-            throw new Error(
-              'Workspace commit did not return a valid receipt; retry this stage with the same request.',
+          let response: Record<string, unknown>;
+          try {
+            const receipt = await this.client.request<unknown>(
+              `/app/workspace/${encodeURIComponent(this.applicationId)}/commit`,
+              { method: 'POST', body: stage.preparedRequest },
+            );
+            if (
+              !isRecord(receipt) ||
+              receipt.status !== 'committed' ||
+              !firstString(receipt, ['revision'])
+            ) {
+              throw new Error('Workspace commit did not return a valid receipt.');
+            }
+            response = receipt;
+          } catch (error) {
+            throw workspaceCommitFailure(
+              error,
+              stage.id,
+              this.applicationId,
+              stage.preparedRequest,
             );
           }
           const committed: LocodeCommitResult['committed'] = stage.payload.map((artifact) => ({
             fileId: artifact.fileId,
             fileType: artifact.input.fileType,
             name: artifact.name,
-            moduleId: artifact.moduleId,
+            moduleId:
+              firstString(
+                (Array.isArray(response.artifacts) ? response.artifacts : [])
+                  .filter(isRecord)
+                  .find(
+                    (result) =>
+                      result.remoteId === artifact.fileId &&
+                      result.fileType === artifact.input.fileType,
+                  ),
+                ['moduleId'],
+              ) ??
+              (!this.isRetiredArtifactModule(artifact.moduleId) ? artifact.moduleId : undefined),
             operation: artifact.operation,
             result: response,
             published: false,
             publishResult: null,
           }));
-          const syncedArtifacts = stage.payload.map((artifact) => ({ artifact, result: response }));
           for (let index = 0; index < stage.steps.length; index += 1) {
             stage.steps[index]!.state = 'completed';
             stage.steps[index]!.result = committed[index];
@@ -1198,7 +1355,7 @@ export class LocodeArtifactService {
 
   async listFileTree(): Promise<LocodeFileTreeResult> {
     const application = await this.getApplicationInfo();
-    const storageState = await this.readSharedFileTreeManifest(application);
+    const storageState = await this.readSharedFileTreeManifest();
     return buildLocodeFileTreeResult(
       application,
       storageState.manifest.nodes,
@@ -1209,8 +1366,8 @@ export class LocodeArtifactService {
   async validateFileOperations(
     operations: LocodeFileOperation[],
   ): Promise<LocodeFileOperationValidationResult> {
-    const application = await this.getApplicationInfo();
-    const storageState = await this.readSharedFileTreeManifest(application);
+    await this.getApplicationInfo();
+    const storageState = await this.readSharedFileTreeManifest();
     const plannedIds = planFileOperationIds(storageState.manifest.nodes, operations);
     return evaluateFileOperationBatch(storageState.manifest.nodes, operations, plannedIds)
       .validation;
@@ -1219,8 +1376,8 @@ export class LocodeArtifactService {
   async stageFileOperations(
     operations: LocodeFileOperation[],
   ): Promise<LocodeFileOperationStageResult> {
-    const application = await this.getApplicationInfo();
-    const storageState = await this.readSharedFileTreeManifest(application);
+    await this.getApplicationInfo();
+    const storageState = await this.readSharedFileTreeManifest();
     const plannedIds = planFileOperationIds(storageState.manifest.nodes, operations);
     const evaluation = evaluateFileOperationBatch(
       storageState.manifest.nodes,
@@ -1297,7 +1454,7 @@ export class LocodeArtifactService {
           const application = await this.getApplicationInfo();
           const committed = staged.preview;
           if (!stage.preparedRequest) {
-            const state = await this.readSharedFileTreeManifest(application);
+            const state = await this.readSharedFileTreeManifest();
             if (state.workspaceRevision !== staged.baseRevision) {
               throw fileOperationStageStale('工作区版本已变化，请重新读取文件树并暂存操作。');
             }
@@ -2371,11 +2528,8 @@ export class LocodeArtifactService {
       .sort((left, right) => (left.orderInd ?? 0) - (right.orderInd ?? 0));
   }
 
-  private async listArtifacts(
-    modules: LocodeModuleInfo[],
-    application: LocodeApplicationInfo,
-  ): Promise<LocodeArtifactRef[]> {
-    const displayPathMap = await this.readSharedFileTreeManifest(application).then((state) =>
+  private async listArtifacts(): Promise<LocodeArtifactRef[]> {
+    const displayPathMap = await this.readSharedFileTreeManifest().then((state) =>
       buildSharedFileTreeDisplayPathMap(state.manifest.nodes),
     );
     const [pages, apis, flows, documents] = await Promise.all([
@@ -2451,7 +2605,7 @@ export class LocodeArtifactService {
   }): Promise<LocodeArtifactRef> {
     let fileId = normalizeString(input.fileId);
     if (fileId) {
-      const state = await this.readSharedFileTreeManifest({ raw: {} });
+      const state = await this.readSharedFileTreeManifest();
       fileId = resolveWorkspaceArtifactId(state.manifest.nodes, fileId, input.fileType);
     }
     const path = normalizeString(input.path);
@@ -2493,7 +2647,7 @@ export class LocodeArtifactService {
     application: LocodeApplicationInfo,
     stageId: string,
   ): Promise<Record<string, unknown>> {
-    const state = await this.readSharedFileTreeManifest(application);
+    const state = await this.readSharedFileTreeManifest();
     if (state.workspaceRevision === undefined) throw new Error('Workspace V2 is required.');
     let nodes = [...state.manifest.nodes];
     const operations: Record<string, unknown>[] = [];
@@ -2784,7 +2938,7 @@ export class LocodeArtifactService {
   ): Promise<SharedFileTreeCheckpoint | undefined> {
     if (artifacts.length === 0) return undefined;
 
-    const storageState = await this.readSharedFileTreeManifest(application);
+    const storageState = await this.readSharedFileTreeManifest();
     let manifest = storageState.manifest;
     const now = Date.now();
     const touchedIds = new Set(artifacts.map(({ artifact }) => artifact.fileId));
@@ -2873,9 +3027,7 @@ export class LocodeArtifactService {
     }
   }
 
-  private async readSharedFileTreeManifest(
-    _application: LocodeApplicationInfo,
-  ): Promise<SharedFileTreeStorageState> {
+  private async readSharedFileTreeManifest(): Promise<SharedFileTreeStorageState> {
     const snapshot = await this.readWorkspaceSnapshotWhenSupported();
     if (!isRecord(snapshot) || snapshot.mode !== 'v2' || !firstString(snapshot, ['revision'])) {
       throw new Error(
@@ -3113,12 +3265,6 @@ export class LocodeArtifactService {
       ...(this.mcpStatusToken ? { Authorization: `Bearer ${this.mcpStatusToken}` } : {}),
     };
   }
-}
-
-function isUnindexedDraftCreateCollision(method: string, error: unknown): boolean {
-  if (method !== 'POST') return false;
-  const message = error instanceof Error ? error.message : String(error);
-  return message.includes('Duplicate entry') && message.includes('PRIMARY');
 }
 
 function collectArtifactReferenceTargets(
@@ -5700,16 +5846,6 @@ const INTERNAL_DISPLAY_ROOT_NAMES = new Set([
   '内部资源模块（勿删）',
 ]);
 
-function buildPageModuleNameByPageId(modules: LocodeModuleInfo[]): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const module of modules) {
-    const pageCode = firstString(module.raw, ['pageCode']);
-    if (!pageCode || INTERNAL_DISPLAY_ROOT_NAMES.has(module.moduleName)) continue;
-    map.set(pageCode, module.moduleName);
-  }
-  return map;
-}
-
 function buildSharedFileTreeDisplayPathMap(nodes: SharedFileTreeNode[]): Map<string, string> {
   const directories = new Map<string, SharedFileTreeDirectoryNode>();
   for (const node of nodes) {
@@ -5773,20 +5909,8 @@ function resolveArtifactRefDisplayPath(options: {
 
 function resolveStagedArtifactDisplayPath(
   artifact: Pick<StagedArtifact, 'input' | 'fileId' | 'name'>,
-  _modules: LocodeModuleInfo[] | undefined,
 ): string | undefined {
   return normalizeArtifactDisplayPath(artifact.input.path)?.path;
-}
-
-function moduleDisplayNameForId(
-  modules: LocodeModuleInfo[] | undefined,
-  moduleId: unknown,
-): string | undefined {
-  const normalizedModuleId = normalizeString(moduleId);
-  if (!normalizedModuleId) return undefined;
-  const module = modules?.find((item) => item.moduleId === normalizedModuleId);
-  if (!module || INTERNAL_DISPLAY_ROOT_NAMES.has(module.moduleName)) return undefined;
-  return module.moduleName;
 }
 
 function normalizeArtifactDisplayPath(
@@ -5870,15 +5994,6 @@ function nameFromPath(path: string | undefined): string | undefined {
 
 function artifactKey(fileType: LocodeArtifactType, fileId: string): string {
   return `${fileType}:${fileId}`;
-}
-
-function extractSharedFileTreeManifestFromTableDesign(
-  tableDesign: unknown,
-  applicationId: string,
-): SharedFileTreeStorageState {
-  const tableDesignPayload = parseOptionalJsonObject(tableDesign) ?? {};
-  const locodeIde = parseOptionalJsonObject(tableDesignPayload.locodeIde) ?? {};
-  return normalizeSharedFileTreeManifestState(locodeIde.fileTree, applicationId);
 }
 
 function normalizeSharedFileTreeManifestState(

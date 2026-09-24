@@ -1,0 +1,212 @@
+/** Same-origin coordination for manual metadata repairs. Never stores document contents. */
+export type WorkspaceProtectedFiles = Record<string, string>;
+interface Source {
+  files: WorkspaceProtectedFiles;
+  ready: boolean;
+  repair?: string | undefined;
+  disposed?: boolean;
+}
+interface Repair {
+  id: string;
+  files: string[];
+}
+const sources = new Map<string, Map<string, () => void>>();
+const memory = new Map<string, string>();
+const prefix = (scope: string) => `locode-maintenance:${encodeURIComponent(scope)}:`;
+const lockName = (scope: string) => `${prefix(scope)}lock`;
+const locks = () => (typeof navigator === 'undefined' ? undefined : navigator.locks);
+function storage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'> {
+  if (typeof window !== 'undefined') return window.localStorage;
+  return {
+    get length() {
+      return memory.size;
+    },
+    getItem: (key) => memory.get(key) ?? null,
+    setItem: (key, value) => {
+      memory.set(key, value);
+    },
+    removeItem: (key) => {
+      memory.delete(key);
+    },
+    key: (index) => [...memory.keys()][index] ?? null,
+  };
+}
+const unknown = '无法确认其他标签的编辑状态，已跳过；请关闭无响应的工作区标签后重新检查';
+const repair = (scope: string): Repair | undefined => {
+  const value = storage().getItem(`${prefix(scope)}repair`);
+  return value ? JSON.parse(value) : undefined;
+};
+
+export function registerWorkspaceProtection(scope: string, read: () => WorkspaceProtectedFiles) {
+  const key = `${prefix(scope)}source:${crypto.randomUUID()}`;
+  const readers = sources.get(scope) ?? new Map();
+  sources.set(scope, readers);
+  let ready = !locks(),
+    disposed = false;
+  let release: (() => void) | undefined;
+  const lifetime = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  // Storage failures disable maintenance, not ordinary editing. The held source lock
+  // without a readable entry makes the maintenance reader fail closed.
+  const refresh = () => {
+    if (disposed) return;
+    try {
+      storage().setItem(
+        key,
+        JSON.stringify({ files: read(), ready, repair: repair(scope)?.id } satisfies Source),
+      );
+    } catch {
+      /* The reader reports an unconfirmed source. */
+    }
+  };
+  readers.set(key, refresh);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === `${prefix(scope)}repair`) refresh();
+  };
+  if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
+  refresh();
+  if (locks())
+    void locks()!
+      .request(key, async () => {
+        if (disposed) return;
+        ready = true;
+        refresh();
+        await lifetime;
+      })
+      .catch(() => {
+        ready = false;
+        refresh();
+      });
+  return {
+    refresh,
+    assertWritable: (fileId: string) => assertWorkspaceWritable(scope, fileId),
+    dispose: () => {
+      disposed = true;
+      release?.();
+      readers.delete(key);
+      if (!readers.size) sources.delete(scope);
+      if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage);
+      try {
+        if (locks())
+          storage().setItem(
+            key,
+            JSON.stringify({
+              files: {},
+              ready: true,
+              disposed: true,
+              repair: repair(scope)?.id,
+            } satisfies Source),
+          );
+        else storage().removeItem(key);
+      } catch {
+        /* No document data is stored here. */
+      }
+    },
+  };
+}
+
+export function assertWorkspaceWritable(scope: string, fileId: string): void {
+  let marker: Repair | undefined;
+  try {
+    marker = repair(scope);
+  } catch {
+    return;
+  }
+  if (marker?.files.includes(fileId)) {
+    // A crashed repair releases its Web Lock. Clear only that abandoned marker.
+    const observed = marker.id;
+    if (locks())
+      void locks()!
+        .request(lockName(scope), { ifAvailable: true }, (lock) => {
+          if (lock && repair(scope)?.id === observed)
+            storage().removeItem(`${prefix(scope)}repair`);
+        })
+        .catch(() => undefined);
+    throw new Error('该文件正在核对目录，请稍后重试；本地内容未被覆盖');
+  }
+}
+
+export async function readWorkspaceProtection(scope: string): Promise<WorkspaceProtectedFiles> {
+  try {
+    const store = storage();
+    const marker = repair(scope);
+    const snapshot = await locks()?.query();
+    const held = new Set(snapshot?.held?.map((lock) => lock.name));
+    const pending = new Set(snapshot?.pending?.map((lock) => lock.name));
+    for (const refresh of sources.get(scope)?.values() ?? []) refresh();
+    const keys = new Set<string>();
+    for (let index = 0; index < store.length; index++) {
+      const key = store.key(index);
+      if (key?.startsWith(`${prefix(scope)}source:`)) keys.add(key);
+    }
+    for (const key of held) if (key?.startsWith(`${prefix(scope)}source:`)) keys.add(key);
+    // Each live tab acknowledges the marker after its previous synchronous edit
+    // finishes. Frozen tabs cannot acknowledge and are conservatively skipped.
+    const collect = (): WorkspaceProtectedFiles | undefined => {
+      const result: WorkspaceProtectedFiles = {};
+      for (const key of keys) {
+        const value = store.getItem(key);
+        const source: Source | undefined = value ? JSON.parse(value) : undefined;
+        if (snapshot && !held.has(key) && !pending.has(key) && !sources.get(scope)?.has(key)) {
+          if (source?.ready) {
+            store.removeItem(key);
+            continue;
+          }
+          return { '*': unknown };
+        }
+        if (!source) return { '*': unknown };
+        if (source.disposed) continue;
+        if (marker && source.repair !== marker.id) return undefined;
+        Object.assign(result, source.files);
+      }
+      return result;
+    };
+    const initial = collect();
+    if (initial) return initial;
+    return await new Promise<WorkspaceProtectedFiles>((resolve) => {
+      const finish = (result: WorkspaceProtectedFiles) => {
+        clearTimeout(timer);
+        if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage);
+        resolve(result);
+      };
+      const onStorage = () => {
+        const value = collect();
+        if (value) finish(value);
+      };
+      const timer = setTimeout(() => finish({ '*': unknown }), 1000);
+      if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
+      onStorage();
+    });
+  } catch {
+    return { '*': unknown };
+  }
+}
+
+/** Local VFS writes share this lock; repair waits for saves already in progress. */
+export async function withWorkspaceWrite<T>(scope: string, task: () => Promise<T>): Promise<T> {
+  return locks() ? locks()!.request(lockName(scope), { mode: 'shared' }, task) : task();
+}
+
+export async function withWorkspaceMaintenance<T>(
+  scope: string,
+  fileIds: string[],
+  task: () => Promise<T>,
+): Promise<T> {
+  const run = async () => {
+    const key = `${prefix(scope)}repair`;
+    storage().setItem(
+      key,
+      JSON.stringify({ id: crypto.randomUUID(), files: fileIds } satisfies Repair),
+    );
+    try {
+      return await task();
+    } finally {
+      storage().removeItem(key);
+    }
+  };
+  if (locks()) return locks()!.request(lockName(scope), run);
+  if (typeof window !== 'undefined')
+    throw new Error('当前浏览器无法安全协调跨标签修复，请使用支持 Web Locks 的浏览器');
+  return run();
+}

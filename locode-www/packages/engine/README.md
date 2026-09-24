@@ -21,6 +21,10 @@
 
 Table 的动态 `columns` 和嵌套分组列的 `title` 支持已求值的 SchemaNode（例如 Tooltip 包裹文字）。渲染时通过 resolver 转为 ReactNode，不修改原始列数据；普通文本及 React 元素保持原样。
 
+嵌套 `Model` 可设置 `loadingVariant: "skeleton"`，在子页面定义及 Suspense 加载期间展示骨架。
+优先使用宿主 resolver 的 `Skeleton`，未注册时使用静态骨架；省略此属性保留原加载提示。
+此属性只控制模块加载阶段，子页面的数据加载状态仍由自身 Schema 管理。
+
 运行时提供异步 `utils.exportTableExcel({ columns, rows, filename, sheetName?, rowKey?, totalRowKey? })`，按传入的表格快照生成并下载 `.xlsx`。列包含文本 `title`、`dataIndex`、像素 `width` 或嵌套 `children`；自动合并分组表头并冻结表头与首列，数值使用千分位格式，合计行橙色加粗。默认通过 `rowId === 'total'` 识别合计。ExcelJS 在导出时按需加载，调用方负责等待 Promise 并处理错误。
 
 ## 对外入口
@@ -87,6 +91,9 @@ Ant Design 原生月份格。设计态重复日期格只允许一个模板实例
 - 旧的冻结说明：[`document/frontpage/Description/architecture-contract-freeze-v1.md`](../../../document/frontpage/Description/architecture-contract-freeze-v1.md)
 
 ## 编辑态与嵌套页面
+
+`PageRuntime.fetcher` 保留宿主注入的 HTTP 适配器。嵌套 Model 运行时继承它，
+使子页面的 fetch 动作和数据源沿用宿主的 URL 解析及登录鉴权；设计态仍不发起请求。
 
 设计态只挂载 `useDesignRuntime`，不创建业务运行时；默认 state 和 params 可用于布局预览，
 但生命周期、自动数据源和 watcher 不执行。嵌套 Model 同样遵守该边界。

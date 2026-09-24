@@ -10,7 +10,7 @@ import {
   readOutboxRecord,
   type WorkspaceOutboxMetadata,
 } from '@shenbi/editor-core';
-import { LocodeApiError } from './client';
+import { LocodeApiError, getLocodeSyncErrorKind, getLocodeErrorDetails } from './client';
 import {
   LocodeWorkspaceSyncClient,
   type WorkspaceSyncCommitCommand,
@@ -53,10 +53,6 @@ function compareRevision(left: string, right: string): number {
   } catch {
     return left.localeCompare(right, undefined, { numeric: true });
   }
-}
-
-function isRetryableStatus(status: number): boolean {
-  return status === 408 || status === 425 || status === 429 || status >= 500;
 }
 
 async function withCrossTabOutboxLock<T>(projectId: string, task: () => Promise<T>): Promise<T> {
@@ -104,6 +100,8 @@ export class WorkspaceSyncOutbox {
   private revision = '0';
 
   private paused = true;
+  private recoveryDepth = 0;
+  private pausedBeforeRecovery = true;
 
   private lastPulledAt: number | undefined;
 
@@ -126,7 +124,7 @@ export class WorkspaceSyncOutbox {
     if (compareRevision(revision, this.revision) >= 0) {
       this.revision = revision;
     }
-    this.paused = paused;
+    this.paused = paused || this.recoveryDepth > 0;
     this.lastPulledAt = pulledAt;
     if (!paused && schedule) this.schedule(0);
   }
@@ -135,8 +133,8 @@ export class WorkspaceSyncOutbox {
     return this.revision;
   }
 
-  async enqueue(record: WorkspaceOutboxRecord): Promise<void> {
-    await this.persistence.putOutboxRecord(this.projectId, record);
+  async enqueue(record: WorkspaceOutboxRecord, alreadyPersisted = false): Promise<void> {
+    if (!alreadyPersisted) await this.persistence.putOutboxRecord(this.projectId, record);
     this.callbacks.onChanged?.();
     if (!this.paused) this.schedule(500);
   }
@@ -179,6 +177,56 @@ export class WorkspaceSyncOutbox {
     return await this.flushPromise;
   }
 
+  /** Serialize recovery with sends in every tab; original request IDs settle uncertain sends. */
+  async recover<T>(task: () => Promise<T>, resumeSchedule = true): Promise<T> {
+    if (this.recoveryDepth++ === 0) this.pausedBeforeRecovery = this.paused;
+    this.paused = true;
+    try {
+      await this.flushPromise;
+      return await withCrossTabOutboxLock(this.projectId, task);
+    } finally {
+      if (--this.recoveryDepth === 0) {
+        this.paused = this.pausedBeforeRecovery;
+        if (!this.paused && resumeSchedule) this.schedule(0);
+      }
+    }
+  }
+
+  async settleUncertain(aggregateIds: string[]): Promise<void> {
+    for (const metadata of await readOutboxMetadata(this.persistence, this.projectId)) {
+      if (
+        !metadata.aggregateIds.some((id) => aggregateIds.includes(id)) ||
+        !(metadata.state === 'sending' || (metadata.state === 'retry' && metadata.attempts > 0))
+      )
+        continue;
+      const record = await readOutboxRecord(this.persistence, this.projectId, metadata.id);
+      if (!record) continue;
+      if (this.client.getOperationReceipt) {
+        try {
+          const receipt = await this.client.getOperationReceipt(record.id);
+          if (receipt.status === 'committed' && receipt.result) {
+            await this.callbacks.onCommitted?.(record, receipt.result);
+            await this.persistence.deleteOutboxRecord(this.projectId, record.id);
+            continue;
+          }
+        } catch (error) {
+          // Old servers have no receipt endpoint; exact replay still has idempotency.
+          if (!(error instanceof LocodeApiError && error.status === 404))
+            throw Object.assign(new Error('无法确认上次同步结果，请恢复连接后重试'), {
+              code: 'WORKSPACE_RECOVERY_UNKNOWN_OUTCOME',
+            });
+        }
+      }
+      await this.sendRecord(record);
+      const after = await readOutboxRecord(this.persistence, this.projectId, metadata.id);
+      if (after && ['sending', 'retry'].includes(after.state))
+        throw Object.assign(
+          new Error('上次同步结果尚未确认，已保留本地和远端版本。请恢复连接后重试，可先导出备份。'),
+          { code: 'WORKSPACE_RECOVERY_UNKNOWN_OUTCOME' },
+        );
+    }
+  }
+
   async getSummary(metadata?: WorkspaceOutboxMetadata[]): Promise<WorkspaceSyncSummary> {
     const records = metadata ?? (await readOutboxMetadata(this.persistence, this.projectId));
     const activeErrorRecords = records
@@ -189,6 +237,9 @@ export class WorkspaceSyncOutbox {
       this.lastError = undefined;
     }
     const activeErrorMessage = this.lastError ?? activeErrorRecords[0]?.lastError;
+    const blocker = [...records].sort(
+      (a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id),
+    )[0];
     return {
       mode: 'v2',
       revision: this.revision,
@@ -201,6 +252,22 @@ export class WorkspaceSyncOutbox {
       ...(this.lastPulledAt !== undefined ? { lastPulledAt: this.lastPulledAt } : {}),
       ...(this.lastPushedAt !== undefined ? { lastPushedAt: this.lastPushedAt } : {}),
       ...(activeErrorMessage ? { lastError: activeErrorMessage } : {}),
+      ...(blocker && ['failed', 'conflict', 'preparing'].includes(blocker.state)
+        ? {
+            blocked: {
+              code:
+                blocker.blockedCode ??
+                (blocker.state === 'preparing'
+                  ? 'LOCAL_TRANSACTION_PENDING'
+                  : blocker.state === 'conflict'
+                    ? 'WORKSPACE_CONFLICT'
+                    : 'SYNC_VALIDATION_FAILED'),
+              message: blocker.lastError ?? '同步任务尚未完成，请在同步详情处理',
+              operationId: blocker.id,
+              fileIds: blocker.blockedFileIds ?? blocker.aggregateIds,
+            },
+          }
+        : {}),
     };
   }
 
@@ -293,15 +360,20 @@ export class WorkspaceSyncOutbox {
       return true;
     } catch (error) {
       if (this.disposed || this.abortController.signal.aborted) return false;
-      if (error instanceof LocodeApiError && error.status === 409) {
+      const kind = getLocodeSyncErrorKind(error);
+      if (kind === 'conflict') {
+        const details = getLocodeErrorDetails(error);
         const payload =
-          error.payload && typeof error.payload === 'object'
+          error instanceof LocodeApiError && error.payload && typeof error.payload === 'object'
             ? (error.payload as Record<string, unknown>)
             : undefined;
         const conflict: WorkspaceConflictRecord = {
           id: `conflict:${sending.id}`,
           projectId: this.projectId,
-          fileId: sending.aggregateIds[0] ?? sending.id,
+          fileId:
+            typeof details?.nodeId === 'string'
+              ? details.nodeId
+              : (sending.aggregateIds[0] ?? sending.id),
           operationId: sending.id,
           reason: typeof payload?.message === 'string' ? payload.message : '远端工作区版本冲突',
           createdAt: Date.now(),
@@ -310,6 +382,8 @@ export class WorkspaceSyncOutbox {
         await this.persistence.putOutboxRecord(this.projectId, {
           ...sending,
           state: 'conflict',
+          ...(typeof details?.code === 'string' ? { blockedCode: details.code } : {}),
+          ...(typeof details?.nodeId === 'string' ? { blockedFileIds: [details.nodeId] } : {}),
           updatedAt: Date.now(),
           lastError: conflict.reason,
         });
@@ -319,12 +393,9 @@ export class WorkspaceSyncOutbox {
         return false;
       }
       const attempts = sending.attempts + 1;
-      const permanent =
-        error instanceof LocodeApiError &&
-        error.status >= 400 &&
-        error.status < 500 &&
-        !isRetryableStatus(error.status);
+      const permanent = kind === 'permanent' || kind === 'auth';
       const message = errorMessage(error);
+      const details = getLocodeErrorDetails(error);
       await this.persistence.putOutboxRecord(this.projectId, {
         ...sending,
         state: permanent ? 'failed' : 'retry',
@@ -332,6 +403,8 @@ export class WorkspaceSyncOutbox {
         nextAttemptAt: permanent ? Number.MAX_SAFE_INTEGER : nextRetryAt(attempts),
         updatedAt: Date.now(),
         lastError: message,
+        ...(typeof details?.code === 'string' ? { blockedCode: details.code } : {}),
+        ...(typeof details?.nodeId === 'string' ? { blockedFileIds: [details.nodeId] } : {}),
       });
       await this.markAggregateStates(
         sending,
@@ -351,6 +424,18 @@ export class WorkspaceSyncOutbox {
   ): Promise<void> {
     await Promise.all(
       record.aggregateIds.map(async (fileId) => {
+        if (this.persistence.setFileSyncStatusIfRevision) {
+          const expected = record.localRevisions[fileId];
+          if (expected !== undefined)
+            await this.persistence.setFileSyncStatusIfRevision(
+              this.projectId,
+              fileId,
+              expected,
+              status,
+              lastError,
+            );
+          return;
+        }
         const state = await this.persistence.getFileSyncState(this.projectId, fileId);
         if (!state || state.localRevision !== record.localRevisions[fileId]) return;
         const nextState = { ...state, status, updatedAt: Date.now() };

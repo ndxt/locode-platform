@@ -423,6 +423,7 @@ describe('runtime/page-runtime', () => {
 
     expect(runtimeFetcher).toHaveBeenCalledTimes(1);
     expect(globalFetch).not.toHaveBeenCalled();
+    expect(harness.getLatest().fetcher).toBe(runtimeFetcher);
 
     await harness.unmount();
   });

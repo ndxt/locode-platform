@@ -3,30 +3,36 @@ import { mergeSettingsConfiguration } from '../../../../packages/editor-plugins/
 import { readApplicationImConfig } from '../../../../packages/im/src/config';
 
 describe('application settings configuration persistence', () => {
-  it('round trips IM without losing the application entry or unknown setup/script fields', () => {
-    const original = {
-      appSetUp: { pageCode: 'home', custom: { keep: 1 }, im: { futureOption: 2 } },
-      gitConfig: { futureScriptOption: 'keep', cssCode: 'old' },
-    };
-    const enabled = mergeSettingsConfiguration(
-      original,
-      { appName: 'New title' },
-      { cssCode: 'new' },
-      true,
-    );
-    expect(enabled).toEqual({
-      appSetUp: {
-        pageCode: 'home',
-        custom: { keep: 1 },
-        appName: 'New title',
-        im: { futureOption: 2, enabled: true },
-      },
-      gitConfig: { futureScriptOption: 'keep', cssCode: 'new' },
-    });
-    expect(readApplicationImConfig(enabled.appSetUp).enabled).toBe(true);
-    const disabled = mergeSettingsConfiguration(enabled, {}, {}, false);
-    expect(disabled.appSetUp.pageCode).toBe('home');
-    expect(disabled.appSetUp.im).toEqual({ futureOption: 2, enabled: false });
-    expect(original.appSetUp.im).toEqual({ futureOption: 2 });
-  });
+  it.each(['right-bottom', 'left-bottom', 'header'] as const)(
+    'round trips %s without losing the application entry or unknown fields',
+    (placement) => {
+      const original = {
+        appSetUp: { pageCode: 'home', custom: { keep: 1 }, im: { futureOption: 2 } },
+        gitConfig: { futureScriptOption: 'keep', cssCode: 'old' },
+      };
+      const enabled = mergeSettingsConfiguration(
+        original,
+        { appName: 'New title' },
+        { cssCode: 'new' },
+        { enabled: true, placement },
+      );
+      expect(enabled).toEqual({
+        appSetUp: {
+          pageCode: 'home',
+          custom: { keep: 1 },
+          appName: 'New title',
+          im: { futureOption: 2, enabled: true, placement },
+        },
+        gitConfig: { futureScriptOption: 'keep', cssCode: 'new' },
+      });
+      expect(readApplicationImConfig(enabled.appSetUp).enabled).toBe(true);
+      const disabled = mergeSettingsConfiguration(enabled, {}, {}, { enabled: false, placement });
+      expect(disabled.appSetUp.pageCode).toBe('home');
+      expect(disabled.appSetUp.im).toEqual({ futureOption: 2, enabled: false, placement });
+      const reread = readApplicationImConfig(JSON.stringify(disabled.appSetUp));
+      const reenabled = mergeSettingsConfiguration(disabled, {}, {}, { ...reread, enabled: true });
+      expect(readApplicationImConfig(reenabled.appSetUp)).toEqual({ enabled: true, placement });
+      expect(original.appSetUp.im).toEqual({ futureOption: 2 });
+    },
+  );
 });

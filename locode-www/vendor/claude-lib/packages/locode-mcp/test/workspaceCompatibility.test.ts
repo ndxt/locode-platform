@@ -5,6 +5,20 @@ import { LocodeBackendError } from '../src/client.js';
 import { MemoryStageRepository, createStageRecord } from '../src/stageRepository.js';
 import type { LocodeArtifactInput } from '../src/types.js';
 
+interface WorkspaceTestOperation {
+  kind: string;
+  nodeId: string;
+  remoteId: string;
+  node: Record<string, unknown>;
+  draft: Record<string, unknown>;
+  publish: boolean;
+}
+interface WorkspaceTestRequest {
+  baseRevision: string;
+  operationId: string;
+  operations: WorkspaceTestOperation[];
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (error: Error) => void;
@@ -17,10 +31,10 @@ function deferred<T>() {
 
 function fixture() {
   const repository = new MemoryStageRepository();
-  let nodes: Array<Record<string, any>> = [];
-  const drafts = new Map<string, Record<string, any>>();
+  let nodes: Array<Record<string, unknown>> = [];
+  const drafts = new Map<string, Record<string, unknown>>();
   const modules = [{ moduleId: 'app1_common', applicationId: 'app1', moduleName: '通用' }];
-  const requests: Array<{ path: string; method: string; body: any }> = [];
+  const requests: Array<{ path: string; method: string; body: WorkspaceTestRequest }> = [];
   const receipts = new Map<string, { fingerprint: string; revision: string }>();
   let revision = 0;
   let loseNextReceipt = false;
@@ -54,7 +68,11 @@ function fixture() {
         if (failInventory) throw new Error('inventory unavailable');
         data = [...drafts.values()]
           .filter((draft) => draft.docId)
-          .map(({ docContent, ...row }) => ({ ...row }));
+          .map((draft) => {
+            const row = { ...draft };
+            delete row.docContent;
+            return row;
+          });
         if (blockedList) {
           const blocked = blockedList;
           blockedList = undefined;
@@ -71,7 +89,7 @@ function fixture() {
         data = drafts.get('api1') ?? null;
       } else if (path.endsWith('/contents:batch')) {
         data = {
-          items: body.map((item: any) => ({
+          items: body.map((item: { remoteId: string }) => ({
             status: drafts.has(item.remoteId) ? 'ok' : 'not_found',
             draft: drafts.get(item.remoteId),
           })),
@@ -120,6 +138,7 @@ function fixture() {
     repository,
     requests,
     drafts,
+    modules,
     writes: () =>
       requests.filter((request) => request.method === 'POST' && request.path.endsWith('/commit')),
     blockNextList() {
@@ -209,7 +228,7 @@ test('plan staging preserves explicit and existing docType while new Markdown de
   assert.equal(stage.ok, true, JSON.stringify(stage.issues));
   await f.service.commitStage(stage.stageId!);
   assert.deepEqual(
-    f.writes()[0]!.body.operations.map((op: any) => op.draft.docType),
+    f.writes()[0]!.body.operations.map((op) => op.draft.docType),
     ['plan', 'plan', 'requirement'],
   );
   assert.equal(f.drafts.get('plan1')?.docContent, '# 更新');
@@ -336,7 +355,7 @@ test('menu commits invalidate context and completed replay skips outer map bindi
   assert.equal(f.requests.length, count);
 });
 
-test('legacy module diagnostics reject exact retired IDs and preserve explicit business ownership', async () => {
+test('legacy module repair targets only exact same-application aliases and preserves explicit ownership', async () => {
   const f = fixture();
   const api: LocodeArtifactInput = apiInput();
   for (const moduleId of ['app1_files', 'app1_flow']) {
@@ -345,13 +364,15 @@ test('legacy module diagnostics reject exact retired IDs and preserve explicit b
       { ...api, content: { ...api.content, meta: { moduleId } } },
     ]) {
       const validated = await f.service.validateArtifactsWithContext([input]);
+      assert.equal(validated.ok, true, JSON.stringify(validated));
       assert.equal(
-        validated.issues.find((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE')?.severity,
-        'error',
+        validated.issues.find((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE_REPAIRED')
+          ?.severity,
+        'warning',
       );
       const stage = await f.service.stageArtifacts([input]);
-      assert.equal(stage.ok, false);
-      assert.equal(stage.stageId, undefined);
+      assert.equal(stage.ok, true, JSON.stringify(stage));
+      assert.equal(stage.artifacts[0]?.moduleId, 'app1_common');
     }
   }
   assert.equal(f.writes().length, 0);
@@ -366,9 +387,15 @@ test('legacy module diagnostics reject exact retired IDs and preserve explicit b
       .issues.some((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE'),
     false,
   );
+  const foreign = await f.service.stageArtifacts([{ ...api, moduleId: 'other_files' }]);
+  assert.equal(foreign.artifacts[0]?.moduleId, 'other_files');
+  assert.equal(
+    foreign.issues.some((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE_REPAIRED'),
+    false,
+  );
   const stageId = await f.prepare('old-stage', { ...api, moduleId: 'app1_files' });
-  await assert.rejects(f.service.commitStage(stageId), /LOCODE_LEGACY_INTERNAL_MODULE/);
-  assert.equal(f.writes().length, 0);
+  await f.service.commitStage(stageId);
+  assert.equal(f.writes()[0]?.body.operations[0].draft.moduleId, 'app1_common');
 });
 
 function apiInput(): LocodeArtifactInput {
@@ -420,7 +447,7 @@ test('plan update keeps docType when inventory discovery fails', async () => {
   assert.equal(f.writes()[0]!.body.operations[0].draft.docType, 'plan');
 });
 
-test('context validation diagnoses inherited legacy module without rewriting explicit ownership', async () => {
+test('context validation repairs inherited legacy module without rewriting explicit ownership', async () => {
   const f = fixture();
   f.drafts.set('api1', {
     optApiId: 'api1',
@@ -430,13 +457,14 @@ test('context validation diagnoses inherited legacy module without rewriting exp
   });
   const inherited = await f.service.validateArtifactsWithContext([apiInput()]);
   assert.equal(
-    inherited.issues.find((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE')?.severity,
-    'error',
+    inherited.issues.find((issue) => issue.code === 'LOCODE_LEGACY_INTERNAL_MODULE_REPAIRED')
+      ?.severity,
+    'warning',
     JSON.stringify(inherited),
   );
   const stage = await f.service.stageArtifacts([apiInput()]);
-  assert.equal(stage.ok, false);
-  assert.equal(stage.stageId, undefined);
+  assert.equal(stage.ok, true, JSON.stringify(stage));
+  assert.equal(stage.artifacts[0]?.moduleId, 'app1_common');
   const explicit = await f.service.validateArtifactsWithContext([
     { ...apiInput(), moduleId: 'business' },
   ]);
@@ -445,6 +473,96 @@ test('context validation diagnoses inherited legacy module without rewriting exp
     false,
   );
   assert.equal(f.writes().length, 0);
+});
+
+test('legacy repair prefers current remote business ownership and retains artifact content and identity', async () => {
+  const f = fixture();
+  f.modules.push({ moduleId: 'business', applicationId: 'app1', moduleName: '业务' });
+  f.drafts.set('api1', {
+    optApiId: 'api1',
+    optName: 'API',
+    applicationId: 'app1',
+    moduleId: 'business',
+  });
+  const input = { ...apiInput(), moduleId: 'app1_files' };
+  const original = structuredClone(input);
+  const stage = await f.service.stageArtifacts([input]);
+  assert.equal(stage.ok, true, JSON.stringify(stage));
+  assert.equal(stage.artifacts[0]?.moduleId, 'business');
+  assert.equal(stage.artifacts[0]?.fileId, 'api1');
+  assert.deepEqual(input, original);
+  const record = await f.repository.get(stage.stageId!);
+  const operation = (record!.preparedRequest!.operations as WorkspaceTestOperation[]).at(-1);
+  assert.equal(operation.draft.moduleId, 'business');
+  assert.equal(operation.remoteId, 'api1');
+  assert.equal(f.writes().length, 0);
+});
+
+test('legacy repair refuses missing or foreign common modules and unreadable remote ownership', async () => {
+  for (const foreign of [false, true]) {
+    const f = fixture();
+    f.modules.splice(0);
+    if (foreign)
+      f.modules.push({ moduleId: 'app1_common', applicationId: 'other', moduleName: '外部' });
+    const stage = await f.service.stageArtifacts([{ ...apiInput(), moduleId: 'app1_files' }]);
+    assert.equal(stage.ok, false);
+    assert.equal(stage.stageId, undefined);
+    assert.ok(stage.issues.some((issue) => issue.code === 'ARTIFACT_COMMON_MODULE_MISSING'));
+    assert.equal(f.writes().length, 0);
+  }
+  const f = fixture();
+  f.failDraftRead(403);
+  await assert.rejects(
+    f.service.stageArtifacts([{ ...apiInput(), moduleId: 'app1_files' }]),
+    /draft lookup failed/,
+  );
+  assert.equal(f.writes().length, 0);
+});
+
+test('legacy compatibility does not give a new flow an implicit business module', async () => {
+  const f = fixture();
+  const content = {
+    id: 'new-flow',
+    name: 'Flow',
+    type: 'workflow-flow',
+    attrs: { flowName: 'Flow' },
+    nodes: [
+      { id: 'start', type: 'start', x: 0, y: 0, properties: { nodeName: '开始' } },
+      { id: 'end', type: 'end', x: 100, y: 0, properties: { nodeName: '结束' } },
+    ],
+    edges: [
+      { id: 'edge', startNodeId: 'start', endNodeId: 'end', type: 'customLine', properties: {} },
+    ],
+  };
+  for (const moduleId of [undefined, 'app1_flow']) {
+    const stage = await f.service.stageArtifacts([
+      { fileType: 'flow', content, ...(moduleId ? { moduleId } : {}) },
+    ]);
+    assert.equal(stage.ok, false, JSON.stringify(stage));
+    assert.equal(stage.stageId, undefined);
+  }
+  assert.equal(f.writes().length, 0);
+});
+
+test('legacy repair rereads ownership instead of adopting stale cached inventory', async () => {
+  const f = fixture();
+  f.modules.push({ moduleId: 'business', applicationId: 'app1', moduleName: '业务' });
+  f.drafts.set('api1', {
+    optApiId: 'api1',
+    optName: 'API',
+    applicationId: 'app1',
+    moduleId: 'app1_files',
+  });
+  await f.service.getContext();
+  f.drafts.set('api1', {
+    optApiId: 'api1',
+    optName: 'API',
+    applicationId: 'app1',
+    moduleId: 'business',
+  });
+  const stage = await f.service.stageArtifacts([apiInput()]);
+  assert.equal(stage.ok, true, JSON.stringify(stage));
+  assert.equal(stage.artifacts[0]?.moduleId, 'business');
 });
 
 test('context validation allows a new draft ID only when fallback lookup explicitly returns 404', async () => {

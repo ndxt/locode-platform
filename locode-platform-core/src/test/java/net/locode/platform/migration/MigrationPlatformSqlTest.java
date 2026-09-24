@@ -117,6 +117,32 @@ class MigrationPlatformSqlTest {
         }
     }
 
+    @Test void explicitTopLevelRootAndChildrenUseNativePathsAndRejectInvalidParents() {
+        var units = Mockito.mock(net.locode.platform.system.service.OrganizeManager.class);
+        Mockito.when(units.getUnitByCode(Mockito.anyString())).thenAnswer(call -> {
+            String id = call.getArgument(0);
+            if ("foreign".equals(id)) { UnitInfo foreign = new UnitInfo(); foreign.setUnitCode(id); foreign.setTopUnit("another-tenant"); foreign.setUnitPath("/foreign"); return foreign; }
+            return sql.query("UNIT").stream().filter(r -> id.equals(r.getString("unitCode"))).findFirst().map(r -> { UnitInfo value = r.toJavaObject(UnitInfo.class); value.setTopUnit(MigrationPolicy.TENANT); return value; }).orElse(null);
+        });
+        var adapter = new MigrationNativeAdapter(Mockito.mock(net.locode.platform.system.service.UserInfoManager.class), units,
+                Mockito.mock(net.locode.platform.system.service.RolePowerManager.class), Mockito.mock(net.locode.platform.resource.service.DictionaryManager.class),
+                Mockito.mock(net.locode.platform.system.dao.UserUnitDao.class), Mockito.mock(net.locode.platform.application.service.ApplicationResourcesManager.class), ds);
+        org.springframework.test.util.ReflectionTestUtils.setField(adapter, "platformSql", sql);
+        org.springframework.test.util.ReflectionTestUtils.setField(adapter, "tenantManager", Mockito.mock(net.locode.platform.system.service.TenantManager.class));
+        try (var cache = Mockito.mockStatic(net.locode.platform.framework.dictionary.CodeRepositoryCache.class)) {
+            JSONObject root = JSONObject.of("unitName", "江苏省商务厅", "unitStatus", "T", "parentUnit", null);
+            tx.executeWithoutResult(status -> adapter.apply(net.locode.platform.migration.dto.MigrationObjectType.UNIT, "1", root, "admin", null));
+            tx.executeWithoutResult(status -> adapter.apply(net.locode.platform.migration.dto.MigrationObjectType.UNIT, "child", JSONObject.of("unitName", "处室", "parentUnit", "1", "unitStatus", "T"), "admin", null));
+            Assertions.assertNull(jdbc.queryForObject("select PARENT_UNIT from F_UNIT_INFO where UNIT_CODE='1'", String.class));
+            Assertions.assertEquals("/1", jdbc.queryForObject("select UNIT_PATH from F_UNIT_INFO where UNIT_CODE='1'", String.class));
+            Assertions.assertEquals("/1/child", jdbc.queryForObject("select UNIT_PATH from F_UNIT_INFO where UNIT_CODE='child'", String.class));
+            Assertions.assertEquals(MigrationPolicy.TENANT, jdbc.queryForObject("select TOP_UNIT from F_UNIT_INFO where UNIT_CODE='1'", String.class));
+            for (JSONObject invalid : List.of(JSONObject.of("unitName", "missing field"), JSONObject.of("parentUnit", "missing"), JSONObject.of("parentUnit", "foreign"), JSONObject.of("parentUnit", ""))) {
+                Assertions.assertThrows(RuntimeException.class, () -> tx.executeWithoutResult(status -> adapter.apply(net.locode.platform.migration.dto.MigrationObjectType.UNIT, "bad", invalid, "admin", null)));
+            }
+            Assertions.assertEquals(2, sql.query("UNIT").size());
+        }
+    }
     @Test void sixStagesKeepNativeCodesPathsAndMembershipsInRealSql() {
         var users = Mockito.mock(net.locode.platform.system.service.UserInfoManager.class);
         var units = Mockito.mock(net.locode.platform.system.service.OrganizeManager.class);

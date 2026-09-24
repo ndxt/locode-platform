@@ -144,7 +144,7 @@ final class WorkspaceReconciliation {
             || docType.equals(node.getString("docType")));
     }
 
-    private static String pageType(JSONObject artifact) {
+    static String pageType(JSONObject artifact) {
         if (artifact.getBooleanValue("publishedOnly")) return "page";
         JSONObject page = optionalJson(artifact.get("content"));
         boolean mobile = page == null;
@@ -210,7 +210,7 @@ final class WorkspaceReconciliation {
         return object;
     }
 
-    private static String safeName(String name, String fileType) {
+    static String safeName(String name, String fileType) {
         String value = StringUtils.defaultIfBlank(name, fileType).replaceAll("[<>:\"/\\\\|?*\\p{Cntrl}]", "_").trim().replaceAll("[. ]+$", "");
         String extension = WorkspaceFilePaths.extension(fileType);
         if (value.toLowerCase(Locale.ROOT).endsWith(extension)) value = value.substring(0, value.length() - extension.length());
@@ -223,7 +223,7 @@ final class WorkspaceReconciliation {
         return (StringUtils.defaultString(name) + ("file".equals(type) ? WorkspaceFilePaths.extension(fileType) : "")).toLowerCase(Locale.ROOT);
     }
 
-    private static String directoryPath(JSONObject node, Map<String, JSONObject> byId) {
+    static String directoryPath(JSONObject node, Map<String, JSONObject> byId) {
         Deque<String> parts = new ArrayDeque<>();
         Set<String> visited = new HashSet<>();
         JSONObject current = node;

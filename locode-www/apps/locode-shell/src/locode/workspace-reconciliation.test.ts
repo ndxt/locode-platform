@@ -27,6 +27,7 @@ const adapters = new Set<LocodeSyncedVfsAdapter>();
 function fixture() {
   const projectId = crypto.randomUUID();
   let revision = '0';
+  const receipts = new Map<string, WorkspaceReconciliationResult>();
   let nodes: WorkspaceSyncManifestNode[] = [];
   let tombstones: Array<Record<string, unknown>> = [];
   let candidates: WorkspaceReconciliationItem[] = [];
@@ -65,6 +66,10 @@ function fixture() {
     return { applicationId: projectId, operationId: command.operationId, revision, items };
   };
   const request = vi.fn(async (path: string, options?: LocodeRequestOptions): Promise<unknown> => {
+    if (path.includes('/operations/')) {
+      const result = receipts.get(decodeURIComponent(path.split('/').pop()!));
+      return result ? { status: 'committed', result } : { status: 'unknown' };
+    }
     if (path.endsWith('/snapshot'))
       return {
         applicationId: projectId,
@@ -89,6 +94,7 @@ function fixture() {
         revision,
         parentId: options?.query?.parentId ?? null,
         directories: [],
+        ...(options?.query?.scope ? { scope: options.query.scope } : {}),
         items: candidates,
       };
     throw new Error(`Unexpected request: ${path}`);
@@ -106,6 +112,10 @@ function fixture() {
     baseVfs,
     adapter,
     request,
+    setRevision: (value: string) => {
+      revision = value;
+    },
+    setReceipt: (id: string, result: WorkspaceReconciliationResult) => receipts.set(id, result),
     setCandidates: (items: WorkspaceReconciliationItem[]) => {
       candidates = items;
     },
@@ -224,6 +234,253 @@ describe('workspace directory reconciliation', () => {
     vi.unstubAllGlobals();
   });
 
+  it('finishes cold bootstrap before scoped recovery takes the outbox lock', async () => {
+    const f = fixture();
+    // Initialize storage only: the adapter bootstrap has never been started.
+    await f.baseVfs.initialize(f.projectId);
+    const item = candidate(1, 'db');
+    f.setCandidates([item]);
+    const originalRecover = WorkspaceSyncOutbox.prototype.recover;
+    let depth = 0;
+    let attemptedNestedLock = false;
+    vi.spyOn(WorkspaceSyncOutbox.prototype, 'recover').mockImplementation(async function <T>(
+      this: WorkspaceSyncOutbox,
+      task: () => Promise<T>,
+      resumeSchedule = true,
+    ): Promise<T> {
+      if (depth > 0) {
+        attemptedNestedLock = true;
+        // Fail deterministically rather than leaving the old non-reentrant lock deadlocked.
+        throw new Error('bootstrap attempted to reacquire its held outbox lock');
+      }
+      depth++;
+      try {
+        return (await originalRecover.call(this, task, resumeSchedule)) as T;
+      } finally {
+        depth--;
+      }
+    });
+
+    const result = await f.adapter.recoverRemoteFiles(f.projectId, {
+      ...command([item]),
+      scope: 'consistency',
+    });
+
+    expect(attemptedNestedLock).toBe(false);
+    expect(result.refreshError).toBeUndefined();
+    expect(result.items[0]?.status).toBe('recovered');
+    const firstSnapshot = f.request.mock.calls.findIndex(([path]) => path.endsWith('/snapshot'));
+    const firstRecoveryInspection = f.request.mock.calls.findIndex(([path]) =>
+      path.endsWith('/reconciliation'),
+    );
+    expect(firstSnapshot).toBeGreaterThanOrEqual(0);
+    expect(firstSnapshot).toBeLessThan(firstRecoveryInspection);
+    expect(await f.adapter.listTree(f.projectId)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ remoteId: item.remoteId })]),
+    );
+  });
+
+  it('consistency skips protected files and never flushes queued bodies', async () => {
+    const f = fixture();
+    await f.start();
+    const first = { ...candidate(1, 'db'), nodeId: 'node-1', action: 'remove-stale' as const };
+    const second = { ...candidate(2, 'db'), nodeId: 'node-2', action: 'remove-stale' as const };
+    f.setCandidates([first, second]);
+    const registration = f.adapter.registerReconciliationProtection(f.projectId, () => ({
+      'node-1': '正在生成，已跳过',
+    }));
+    try {
+      const preview = await f.adapter.inspectRemoteFileRecovery(f.projectId, {
+        scope: 'consistency',
+      });
+      expect(preview.items[0]).toMatchObject({ status: 'blocked', reasonCode: 'protected' });
+      const flush = vi.spyOn(f.adapter, 'flushPendingChanges');
+      const result = await f.adapter.recoverRemoteFiles(f.projectId, {
+        scope: 'consistency',
+        previewRevision: preview.revision,
+        parentId: null,
+        targets: [first, second].map(({ identity, fingerprint }) => ({ identity, fingerprint })),
+        idempotencyKey: 'repair-safe',
+      });
+      expect(result.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ identity: first.identity, status: 'skipped' }),
+        ]),
+      );
+      const posted = f.request.mock.calls.filter(([, options]) => options?.method === 'POST');
+      expect(posted).toHaveLength(1);
+      expect(
+        (posted[0]![1]!.body as WorkspaceReconciliationCommand).items.map((item) => item.identity),
+      ).toEqual([second.identity]);
+      expect(flush).not.toHaveBeenCalled();
+      expect(
+        f.request.mock.calls.some(
+          ([path]) => path.endsWith('/contents') || path.endsWith('/commit'),
+        ),
+      ).toBe(false);
+    } finally {
+      registration.dispose();
+    }
+  });
+
+  it('rechecks protection after preview and stops uncertain replay without changing request identity', async () => {
+    const f = fixture();
+    await f.start();
+    const item = { ...candidate(1, 'db'), nodeId: 'node-1', action: 'remove-stale' as const };
+    f.setCandidates([item]);
+    let dirty = false;
+    const source = f.adapter.registerReconciliationProtection(f.projectId, () =>
+      dirty ? { 'node-1': '未保存' } : {},
+    );
+    try {
+      const preview = await f.adapter.inspectRemoteFileRecovery(f.projectId, {
+        scope: 'consistency',
+      });
+      const input = {
+        ...command([item]),
+        scope: 'consistency' as const,
+        previewRevision: preview.revision,
+      };
+      f.setPost(async () => {
+        throw new Error('response lost');
+      });
+      expect((await f.adapter.recoverRemoteFiles(f.projectId, input)).items[0]?.status).toBe(
+        'unknown',
+      );
+      dirty = true;
+      source.refresh();
+      f.request.mockClear();
+      expect((await f.adapter.recoverRemoteFiles(f.projectId, input)).items[0]?.status).toBe(
+        'unknown',
+      );
+      expect(f.request.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(
+        0,
+      );
+      f.setReceipt(`${input.idempotencyKey}:0`, {
+        applicationId: f.projectId,
+        operationId: `${input.idempotencyKey}:0`,
+        revision: '1',
+        items: [
+          {
+            identity: item.identity,
+            remoteId: item.remoteId,
+            fileType: item.fileType,
+            nodeId: 'node-1',
+            action: 'remove-stale',
+            status: 'recovered',
+          },
+        ],
+      });
+      expect((await f.adapter.recoverRemoteFiles(f.projectId, input)).items[0]?.status).toBe(
+        'recovered',
+      );
+      expect(f.request.mock.calls.filter(([, options]) => options?.method === 'POST')).toHaveLength(
+        0,
+      );
+      await expect(f.adapter.writeFile(f.projectId, 'node-1', 'late save')).rejects.toThrow(
+        '不能保存',
+      );
+    } finally {
+      source.dispose();
+    }
+  });
+
+  it('does not repair a file made dirty after a safe preview', async () => {
+    const f = fixture();
+    await f.start();
+    const item = { ...candidate(1, 'db'), nodeId: 'node-1' };
+    f.setCandidates([item]);
+    const preview = await f.adapter.inspectRemoteFileRecovery(f.projectId, {
+      scope: 'consistency',
+    });
+    const source = f.adapter.registerReconciliationProtection(f.projectId, () => ({
+      'node-1': '后台标签正在生成',
+    }));
+    try {
+      const result = await f.adapter.recoverRemoteFiles(f.projectId, {
+        ...command([item]),
+        scope: 'consistency',
+        previewRevision: preview.revision,
+      });
+      expect(result.items).toEqual([
+        { identity: item.identity, status: 'skipped', message: '后台标签正在生成' },
+      ]);
+      expect(f.request.mock.calls.some(([, options]) => options?.method === 'POST')).toBe(false);
+    } finally {
+      source.dispose();
+    }
+  });
+
+  it('removes two stale database design nodes from the visible tree without sending bodies', async () => {
+    const f = fixture();
+    const nodes: WorkspaceSyncManifestNode[] = [1, 2, 3].map((index) => ({
+      id: `db-node-${index}`,
+      remoteId: `design-${index}`,
+      type: 'file',
+      fileType: 'db',
+      docType: 'tableDesign',
+      name: `设计${index}`,
+      parentId: null,
+      createdAt: 1,
+      updatedAt: 1,
+      nodeRevision: '0',
+      contentRevision: '0',
+    }));
+    f.setNodes(nodes);
+    await f.start();
+    const candidates = [1, 2].map((index) => ({
+      ...candidate(index, 'db'),
+      nodeId: `db-node-${index}`,
+      remoteId: `design-${index}`,
+      action: 'remove-stale' as const,
+    }));
+    f.setCandidates(candidates);
+    f.setPost(async (input) => {
+      f.setRevision('1');
+      f.setNodes([nodes[2]!]);
+      f.setCandidates([]);
+      return {
+        applicationId: f.projectId,
+        operationId: input.operationId,
+        revision: '1',
+        items: candidates.map((item) => ({
+          identity: item.identity,
+          nodeId: item.nodeId,
+          remoteId: item.remoteId,
+          fileType: item.fileType,
+          action: item.action,
+          status: 'recovered',
+        })),
+      };
+    });
+    expect(await f.adapter.listTree(f.projectId)).toHaveLength(3);
+    const result = await f.adapter.recoverRemoteFiles(f.projectId, {
+      ...command(candidates),
+      scope: 'consistency',
+    });
+    expect(result.items.map((item) => item.action)).toEqual(['remove-stale', 'remove-stale']);
+    expect((await f.adapter.listTree(f.projectId)).map((node) => node.id)).toEqual(['db-node-3']);
+    expect(
+      (await f.adapter.inspectRemoteFileRecovery(f.projectId, { scope: 'consistency' })).items,
+    ).toEqual([]);
+    expect(f.request.mock.calls.some(([path]) => /contents|\/commit$|publish/.test(path))).toBe(
+      false,
+    );
+    await expect(f.adapter.writeFile(f.projectId, 'db-node-1', { tables: [] })).rejects.toThrow(
+      '不能保存',
+    );
+  });
+
+  it('consistency keeps recycled registrations out of the local-missing category', async () => {
+    const f = fixture();
+    await f.start();
+    f.setCandidates([{ ...candidate(1), status: 'registered', recycled: true, action: 'none' }]);
+    const preview = await f.adapter.inspectRemoteFileRecovery(f.projectId, {
+      scope: 'consistency',
+    });
+    expect(preview.items[0]!.status).toBe('registered');
+  });
+
   it('classifies registered but locally hidden/missing nodes without loading any body', async () => {
     const f = fixture();
     await f.start();
@@ -312,40 +569,46 @@ describe('workspace directory reconciliation', () => {
     ).toMatchObject({ parentId: null });
   });
 
-  it('recovers all supported types in sequential batches of 100 and then loads one full metadata snapshot', async () => {
-    const f = fixture();
-    await f.start();
-    const fileTypes: FileType[] = [
-      'page',
-      'mobile',
-      'react-page',
-      'api',
-      'flow',
-      'db',
-      'ontology',
-      'md',
-      'document',
-    ];
-    const candidates = Array.from({ length: 205 }, (_, index) =>
-      candidate(index, fileTypes[index % fileTypes.length]!),
-    );
-    f.setCandidates(candidates);
-    const result = await f.adapter.recoverRemoteFiles(f.projectId, command(candidates));
-    const posts = f.request.mock.calls
-      .filter(([path, options]) => path.endsWith('/reconciliation') && options?.method === 'POST')
-      .map(([, options]) => options!.body as WorkspaceReconciliationCommand);
-    expect(posts.map((post) => post.items.length)).toEqual([100, 100, 5]);
-    expect(posts.map((post) => post.baseRevision)).toEqual(['0', '1', '2']);
-    expect(result.items).toHaveLength(205);
-    expect(result.items.every((item) => item.status === 'recovered')).toBe(true);
-    expect(await f.adapter.listTree(f.projectId)).toHaveLength(205);
-    expect(f.request.mock.calls.filter(([path]) => path.endsWith('/snapshot'))).toHaveLength(1);
-    expect(f.request.mock.calls.some(([path]) => /contents|\/commit$|\/draft\//.test(path))).toBe(
-      false,
-    );
-    expect(await f.baseVfs.listOutboxRecords(f.projectId)).toEqual([]);
-    f.adapter.dispose();
-  });
+  it.each([undefined, 'consistency'] as const)(
+    'recovers all supported types in batches of 100 with scope %s and one full snapshot',
+    async (scope) => {
+      const f = fixture();
+      await f.start();
+      const fileTypes: FileType[] = [
+        'page',
+        'mobile',
+        'react-page',
+        'api',
+        'flow',
+        'db',
+        'ontology',
+        'md',
+        'document',
+      ];
+      const candidates = Array.from({ length: 205 }, (_, index) =>
+        candidate(index, fileTypes[index % fileTypes.length]!),
+      );
+      f.setCandidates(candidates);
+      const result = await f.adapter.recoverRemoteFiles(f.projectId, {
+        ...command(candidates),
+        ...(scope ? { scope } : {}),
+      });
+      const posts = f.request.mock.calls
+        .filter(([path, options]) => path.endsWith('/reconciliation') && options?.method === 'POST')
+        .map(([, options]) => options!.body as WorkspaceReconciliationCommand);
+      expect(posts.map((post) => post.items.length)).toEqual([100, 100, 5]);
+      expect(posts.map((post) => post.baseRevision)).toEqual(['0', '1', '2']);
+      expect(result.items).toHaveLength(205);
+      expect(result.items.every((item) => item.status === 'recovered')).toBe(true);
+      expect(await f.adapter.listTree(f.projectId)).toHaveLength(205);
+      expect(f.request.mock.calls.filter(([path]) => path.endsWith('/snapshot'))).toHaveLength(1);
+      expect(f.request.mock.calls.some(([path]) => /contents|\/commit$|\/draft\//.test(path))).toBe(
+        false,
+      );
+      expect(await f.baseVfs.listOutboxRecords(f.projectId)).toEqual([]);
+      f.adapter.dispose();
+    },
+  );
 
   it('replays the exact durable command after an uncertain timeout and rejects changed retry targets', async () => {
     const f = fixture();
@@ -553,7 +816,9 @@ describe('workspace directory reconciliation', () => {
       name: '计划 (本地副本-old-local)',
     });
     expect(await f.baseVfs.listOutboxRecords(f.projectId)).toEqual([outbox]);
-    await f.adapter.flushPendingChanges(f.projectId);
+    await expect(f.adapter.flushPendingChanges(f.projectId)).rejects.toMatchObject({
+      code: 'WORKSPACE_SYNC_INCOMPLETE',
+    });
     expect(await f.baseVfs.listOutboxRecords(f.projectId)).toEqual([outbox]);
     const conflict = (await f.adapter.listConflicts(f.projectId)).find((item) =>
       item.id.startsWith('metadata-alias:'),
@@ -714,7 +979,9 @@ describe('workspace directory reconciliation', () => {
     };
     await f.baseVfs.putOutboxRecord(f.projectId, pending);
     f.request.mockClear();
-    await f.adapter.flushPendingChanges(f.projectId);
+    await expect(f.adapter.flushPendingChanges(f.projectId)).rejects.toMatchObject({
+      code: 'WORKSPACE_SYNC_INCOMPLETE',
+    });
     expect(await f.baseVfs.listOutboxRecords(f.projectId)).toEqual([pending]);
     expect((await f.adapter.getSyncDetails(f.projectId)).conflicts).toHaveLength(1);
     expect((await f.adapter.getSyncSummary(f.projectId)).conflicts).toBe(1);

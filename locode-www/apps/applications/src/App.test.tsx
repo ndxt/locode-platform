@@ -49,7 +49,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('./im/ApplicationIm', async () => {
   const React = await import('react');
   return {
-    default: (props: { applicationId: string; topUnit: string }) => {
+    default: (props: { applicationId: string; topUnit: string; placement?: string }) => {
       React.useEffect(() => {
         mocks.imMount();
         return () => mocks.imUnmount();
@@ -59,6 +59,7 @@ vi.mock('./im/ApplicationIm', async () => {
           data-testid="application-im"
           data-application={props.applicationId}
           data-tenant={props.topUnit}
+          data-placement={props.placement}
         />
       );
     },
@@ -528,14 +529,21 @@ describe('applications App', () => {
         applicationId: 'app-from-page',
         appName: '应用一',
         topUnit: 'app-unit',
+        appSetUp: { im: { enabled: true, placement: 'header' } },
         raw: {},
       });
       const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
       renderHashApp();
       await screen.findByTestId(react ? 'react-page-runtime' : 'runtime-page');
       if (!direct) {
+        expect(await screen.findByTestId('application-im')).toHaveAttribute(
+          'data-placement',
+          'header',
+        );
         fireEvent.click(screen.getByText('User'));
         await screen.findByText('主题设置');
+      } else {
+        expect(screen.queryByTestId('application-im')).not.toBeInTheDocument();
       }
       expect(screen.queryByText('反馈 Issue')).not.toBeInTheDocument();
       expect(
@@ -845,6 +853,53 @@ describe('applications App', () => {
       topUnit: 'page-unit',
     });
     expect(window.location.href).toBe('http://localhost:3000/applications/page/mobile-page');
+  });
+
+  it('renders mobile draft previews from hash direct-page routes without the PC shell', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/locode/v2/applications/#/page/mobile-page?applicationId=app-from-page&unit=page-unit&token=token-1&__locodePreview=draft&recordId=record-1',
+    );
+    mocks.loadLocodeRuntimePageDraftDetail.mockResolvedValue({
+      pageId: 'mobile-page',
+      pageName: '移动草稿页',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      surface: 'mobile',
+      schema: {
+        id: 'mobile-page',
+        name: '移动草稿页',
+        surface: 'mobile',
+        body: [],
+      },
+      raw: {},
+    });
+
+    renderHashApp();
+
+    const page = await screen.findByTestId('runtime-page');
+    expect(page).toHaveTextContent('移动草稿页');
+    expect(page).toHaveAttribute('data-application-id', '');
+    expect(JSON.parse(page.getAttribute('data-params')!)).toEqual({ recordId: 'record-1' });
+    expect(screen.queryByText('User')).not.toBeInTheDocument();
+    expect(screen.queryByText('父级菜单')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('breadcrumb')).not.toBeInTheDocument();
+    expect(mocks.loadLocodeRuntimePageDraftDetail).toHaveBeenCalledWith('mobile-page', undefined, {
+      applicationId: 'app-from-page',
+    });
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
+    expect(mocks.loadLocodeRuntimeApplication).not.toHaveBeenCalled();
+    expect(setLocodeBootstrapAuth).toHaveBeenCalledWith({
+      accessToken: 'token-1',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+    });
+    await waitFor(() => expect(document.title).toBe('移动草稿页'));
+    expect(window.location.pathname).toBe('/locode/v2/applications/');
+    expect(window.location.hash).toBe(
+      '#/page/mobile-page?applicationId=app-from-page&__locodePreview=draft&recordId=record-1',
+    );
   });
 
   it('provides a page file loader for nested Model components', async () => {
@@ -2082,14 +2137,18 @@ describe('applications App', () => {
       expect(screen.queryByText('网站施工中')).not.toBeInTheDocument();
     },
   );
-  it.each([undefined, 'mobile'])(
-    'mounts optional IM once across page navigation (%s), and removes it on logout',
-    async (surface) => {
+  it.each([
+    [undefined, 'right-bottom'],
+    ['mobile', 'left-bottom'],
+    [undefined, 'header'],
+  ])(
+    'mounts optional IM once across page navigation (%s, %s), and removes it on logout',
+    async (surface, placement) => {
       window.history.replaceState(null, '', '/app/app-1/page/page-1');
       mocks.loadLocodeRuntimeApplication.mockResolvedValue({
         applicationId: 'app-1',
         topUnit: 'tenant',
-        appSetUp: { im: { enabled: true } },
+        appSetUp: { im: { enabled: true, placement } },
         raw: {},
       });
       mocks.loadLocodeRuntimePageDetail.mockImplementation(async (pageId: string) => ({
@@ -2102,6 +2161,7 @@ describe('applications App', () => {
       }));
       const view = renderApp();
       expect(await screen.findByTestId('application-im')).toHaveAttribute('data-tenant', 'tenant');
+      expect(screen.getByTestId('application-im')).toHaveAttribute('data-placement', placement);
       expect(mocks.imMount).toHaveBeenCalledTimes(1);
       await act(async () => {
         window.history.pushState(null, '', '/app/app-1/page/page-2');

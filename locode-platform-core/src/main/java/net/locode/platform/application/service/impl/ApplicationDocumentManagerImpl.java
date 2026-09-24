@@ -251,6 +251,11 @@ public class ApplicationDocumentManagerImpl implements ApplicationDocumentManage
     }
 
     @Override
+    public ApplicationDocument lockExistingDocument(String applicationId, String docType) {
+        return applicationDocumentDao.getDocumentForUpdate(ApplicationDocument.buildSingletonDocId(applicationId, docType));
+    }
+
+    @Override
     public void updateLockedDocument(ApplicationDocument document, String content,
                                      String userCode, Date now) {
         fillContent(document, content, userCode,

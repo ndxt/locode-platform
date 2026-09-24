@@ -125,6 +125,7 @@ export default defineConfig(({ command, mode }) => ({
   ],
   server: {
     port: previewPort,
+    strictPort: true,
     // Allow the dev server to be opened through the host machine's LAN IP.
     // Override with VITE_DEV_HOST when a narrower bind address is preferred.
     host: process.env.VITE_DEV_HOST ?? '0.0.0.0',

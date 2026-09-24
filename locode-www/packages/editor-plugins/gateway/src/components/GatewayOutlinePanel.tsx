@@ -1,5 +1,5 @@
 import React from 'react';
-import { useDiagnosticStore } from '@shenbi/editor-ui';
+import { getPresentedFileProjection, useDiagnosticStore } from '@shenbi/editor-ui';
 import * as LucideIcons from 'lucide-react';
 import { buildGatewayOutlineProjection, type GatewayOutlineItem } from '../gateway-outline';
 import { useGatewaySidebarState } from './gateway-sidebar-state';
@@ -46,7 +46,7 @@ function OutlineRow({
   nodeFirstMessage: Record<string, string>;
   onSelectNode?: ((nodeId: string) => void) | undefined;
 }) {
-  const errorCount = item.nodeId ? nodeErrorCount[item.nodeId] ?? 0 : 0;
+  const errorCount = item.nodeId ? (nodeErrorCount[item.nodeId] ?? 0) : 0;
   const isSelected = Boolean(item.nodeId && selectedNodeId === item.nodeId);
   const isClickable = Boolean(item.nodeId && item.kind === 'node');
 
@@ -64,18 +64,16 @@ function OutlineRow({
           }
         }}
       >
-        <span className={`gateway-outline__icon${item.kind === 'reference' ? ' gateway-outline__icon--muted' : ''}`}>
+        <span
+          className={`gateway-outline__icon${item.kind === 'reference' ? ' gateway-outline__icon--muted' : ''}`}
+        >
           {renderNodeIcon(item.icon)}
         </span>
         <span className="gateway-outline__content">
           <span className="gateway-outline__label">{item.label}</span>
-          {item.typeLabel ? (
-            <span className="gateway-outline__type">{item.typeLabel}</span>
-          ) : null}
+          {item.typeLabel ? <span className="gateway-outline__type">{item.typeLabel}</span> : null}
         </span>
-        {errorCount > 0 ? (
-          <span className="gateway-outline__badge">{errorCount}</span>
-        ) : null}
+        {errorCount > 0 ? <span className="gateway-outline__badge">{errorCount}</span> : null}
       </button>
       {item.children.length > 0 ? (
         <div className="gateway-outline__children">
@@ -110,7 +108,7 @@ export function GatewayOutlinePanel() {
     return <div className="gateway-sidebar__empty">当前没有可展示的大纲。</div>;
   }
 
-  const projection = useDiagnosticStore.getState().getFileProjection(fileId);
+  const projection = getPresentedFileProjection(fileId, 'api');
   const outline = buildGatewayOutlineProjection({
     nodes: nodes.map((node) => ({
       id: node.id,

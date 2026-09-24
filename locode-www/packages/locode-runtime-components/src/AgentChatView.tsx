@@ -331,7 +331,11 @@ export function AgentChatView({
     </Tooltip>
   );
   const bottomOffset =
-    position === 'right-bottom' ? 'var(--locode-floating-right-bottom-offset, 0px)' : '0px';
+    position === 'right-bottom'
+      ? 'var(--locode-floating-right-bottom-offset, 0px)'
+      : position === 'left-bottom'
+        ? 'var(--locode-floating-left-bottom-offset, 0px)'
+        : '0px';
   const edge = {
     [position.startsWith('left') ? 'left' : 'right']: 24,
     [position.endsWith('top') ? 'top' : 'bottom']: `calc(92px + ${bottomOffset})`,

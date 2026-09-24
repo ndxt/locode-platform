@@ -708,7 +708,7 @@ export function App() {
     runtimeShellApplicationId === routeContext.applicationId
       ? applicationPreload.application
       : undefined;
-  const imEnabled = readApplicationImConfig(imApplication?.appSetUp).enabled;
+  const imConfig = readApplicationImConfig(imApplication?.appSetUp);
   const runtimeShellPageId = loadState.pageId ?? routeContext.pageId;
   const [currentMenuName, setCurrentMenuName] = useState<string>();
   const handleCurrentMenuNameChange = useCallback((menuName: string | undefined) => {
@@ -1181,6 +1181,7 @@ export function App() {
   // Checking auth
   const isApplicationPreloadPending =
     Boolean(routeContext.applicationId) &&
+    !directPageRoute &&
     !documentsRoute &&
     (applicationPreload.applicationId !== routeContext.applicationId || applicationPreload.loading);
 
@@ -1539,7 +1540,8 @@ export function App() {
 
       return (
         <ApplicationRuntimeLayout
-          imEnabled={imEnabled}
+          imEnabled={imConfig.enabled}
+          imPlacement={imConfig.placement}
           topUnit={imApplication?.topUnit}
           applicationId={runtimeShellApplicationId}
           applicationName={runtimeShellApplicationName}
@@ -1562,7 +1564,8 @@ export function App() {
 
         return (
           <ApplicationRuntimeLayout
-            imEnabled={imEnabled}
+            imEnabled={imConfig.enabled}
+            imPlacement={imConfig.placement}
             topUnit={imApplication?.topUnit}
             applicationId={runtimeShellApplicationId}
             applicationName={runtimeShellApplicationName}
@@ -1583,7 +1586,8 @@ export function App() {
 
       return (
         <ApplicationRuntimeLayout
-          imEnabled={imEnabled}
+          imEnabled={imConfig.enabled}
+          imPlacement={imConfig.placement}
           topUnit={imApplication?.topUnit}
           applicationId={runtimeShellApplicationId}
           applicationName={runtimeShellApplicationName}
@@ -1608,7 +1612,8 @@ export function App() {
 
     return (
       <ApplicationRuntimeLayout
-        imEnabled={imEnabled}
+        imEnabled={imConfig.enabled}
+        imPlacement={imConfig.placement}
         topUnit={imApplication?.topUnit}
         applicationId={runtimeShellApplicationId}
         applicationName={runtimeShellApplicationName}
@@ -1634,7 +1639,8 @@ export function App() {
 
     return (
       <ApplicationRuntimeLayout
-        imEnabled={imEnabled}
+        imEnabled={imConfig.enabled}
+        imPlacement={imConfig.placement}
         topUnit={imApplication?.topUnit}
         applicationId={runtimeShellApplicationId}
         applicationName={runtimeShellApplicationName}
@@ -1658,7 +1664,8 @@ export function App() {
 
     return (
       <ApplicationRuntimeLayout
-        imEnabled={imEnabled}
+        imEnabled={imConfig.enabled}
+        imPlacement={imConfig.placement}
         topUnit={imApplication?.topUnit}
         applicationId={runtimeShellApplicationId}
         applicationName={runtimeShellApplicationName}
@@ -1679,7 +1686,8 @@ export function App() {
 
   return (
     <ApplicationRuntimeLayout
-      imEnabled={imEnabled}
+      imEnabled={imConfig.enabled}
+      imPlacement={imConfig.placement}
       topUnit={imApplication?.topUnit}
       applicationId={runtimeShellApplicationId}
       applicationName={runtimeShellApplicationName}

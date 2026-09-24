@@ -9,6 +9,9 @@ import type {
   WorkspaceSnapshot,
   WorkspaceSyncDetails,
   WorkspaceSyncSummary,
+  WorkspaceSyncRecoveryPreview,
+  WorkspaceSyncRecoveryBackup,
+  WorkspaceSyncRecoveryOptions,
 } from '../workspace-sync';
 import type { FileContent, FileType, FSNodeMetadata } from './file-storage';
 
@@ -59,6 +62,15 @@ export interface SharedFileTreeSyncResult {
   manifestChanged: boolean;
   changedFileIds: string[];
   skippedFileIds: string[];
+  remaining?:
+    | {
+        pending: number;
+        syncing: number;
+        failed: number;
+        conflicts: number;
+        reason?: string | undefined;
+      }
+    | undefined;
 }
 
 export type SharedFileTreeDiffItemReason =
@@ -97,6 +109,8 @@ export interface RemoteFileRecoveryTarget {
   fingerprint: string;
 }
 
+export type ReconciliationAction = 'none' | 'register' | 'remove-stale' | 'recycle' | 'activate';
+
 export interface RemoteFileRecoveryItem extends RemoteFileRecoveryTarget {
   fileType: FileType;
   remoteId: string;
@@ -104,11 +118,15 @@ export interface RemoteFileRecoveryItem extends RemoteFileRecoveryTarget {
   proposedName: string;
   parentId: string | null;
   nodeId?: string | undefined;
+  action?: ReconciliationAction | undefined;
+  reasonCode?: string | undefined;
+  recycled?: boolean | undefined;
   status: 'missing' | 'local-missing' | 'registered' | 'blocked';
   reason?: string | undefined;
 }
 
 export interface RemoteFileRecoveryPreview {
+  scope?: 'consistency' | undefined;
   applicationId: string;
   applicationName?: string | undefined;
   tenantId?: string | undefined;
@@ -119,6 +137,7 @@ export interface RemoteFileRecoveryPreview {
 }
 
 export interface RemoteFileRecoveryRequest {
+  scope?: 'consistency' | undefined;
   previewRevision: string;
   parentId: string | null;
   targets: RemoteFileRecoveryTarget[];
@@ -130,6 +149,7 @@ export interface RemoteFileRecoveryResult {
   revision: string;
   items: Array<{
     identity: string;
+    action?: ReconciliationAction | undefined;
     status: 'recovered' | 'existing' | 'failed' | 'unknown' | 'skipped';
     nodeId?: string | undefined;
     message?: string | undefined;
@@ -178,7 +198,15 @@ export interface VirtualFileSystemAdapter {
   ): Promise<FSNodeMetadata>;
   readFile(projectId: string, fileId: string): Promise<FileContent>;
   /** Read the authoritative remote value without mutating local working content. */
-  readRemoteFile?(projectId: string, fileId: string): Promise<FileContent>;
+  readRemoteFile?(
+    projectId: string,
+    fileId: string,
+    options?: {
+      expectedNodeRevision?: string;
+      expectedContentRevision?: string;
+      includeProject?: boolean;
+    },
+  ): Promise<FileContent>;
   /** Replace the local cached value with the authoritative remote value without enqueueing a write. */
   acceptRemoteFile?(projectId: string, fileId: string): Promise<FileContent>;
   writeFile(projectId: string, fileId: string, content: FileContent): Promise<void>;
@@ -220,9 +248,17 @@ export interface VirtualFileSystemAdapter {
     mode: SharedFileTreeSyncMode,
   ): Promise<SharedFileTreeSyncResult>;
   inspectSharedFileTree?(projectId: string): Promise<SharedFileTreeInspectionResult>;
+  registerReconciliationProtection?(
+    projectId: string,
+    read: () => Record<string, string>,
+  ): {
+    refresh(): void;
+    assertWritable(fileId: string): void;
+    dispose(): void;
+  };
   inspectRemoteFileRecovery?(
     projectId: string,
-    options?: { parentId?: string | null; signal?: AbortSignal },
+    options?: { parentId?: string | null; signal?: AbortSignal; scope?: 'consistency' },
   ): Promise<RemoteFileRecoveryPreview>;
   recoverRemoteFiles?(
     projectId: string,
@@ -252,6 +288,21 @@ export interface VirtualFileSystemAdapter {
   getSyncSummary?(projectId: string): Promise<WorkspaceSyncSummary>;
   getSyncDetails?(projectId: string): Promise<WorkspaceSyncDetails>;
   flushPendingChanges?(projectId: string): Promise<WorkspaceSyncSummary>;
+  retryWorkspaceSync?(projectId: string): Promise<WorkspaceSyncSummary>;
+  inspectSyncRecovery?(projectId: string, fileId: string): Promise<WorkspaceSyncRecoveryPreview>;
+  resolveFileConflict?(
+    projectId: string,
+    fileId: string,
+    resolution: 'keep-local' | 'accept-remote' | 'accept-deletion' | 'merged',
+    options?: WorkspaceSyncRecoveryOptions,
+  ): Promise<void>;
+  listSyncRecoveryBackups?(projectId: string): Promise<WorkspaceSyncRecoveryBackup[]>;
+  restoreSyncRecoveryBackup?(
+    projectId: string,
+    backupId: string,
+    fileId: string,
+    version: 'local' | 'remote' | 'base',
+  ): Promise<void>;
   /** fresh waits for older pulls; fullSnapshot also repairs missing local directory metadata. */
   requestRemotePull?(
     projectId: string,

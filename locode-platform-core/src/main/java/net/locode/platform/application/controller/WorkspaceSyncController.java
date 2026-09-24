@@ -85,17 +85,29 @@ public class WorkspaceSyncController extends BaseController {
         }
     }
 
-    @Operation(summary = "检查后台文件目录登记", description = "只读比较当前应用草稿与共享目录，不返回正文")
+    @Operation(summary = "读取工作区提交回执", description = "回执不存在只代表结果未知，不能据此丢弃发送记录")
+    @GetMapping("/{applicationId}/operations/{operationId}")
+    @WrapUpResponseBody
+    public JSONObject getOperationReceipt(@PathVariable String applicationId, @PathVariable String operationId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        return workspaceSyncManager.getOperationReceipt(applicationId, operationId);
+    }
+
+    @Operation(summary = "检查后台文件目录登记", description = "scope=consistency 双向核对真实记录与目录及回收状态；省略 scope 保留补登记模式，不返回正文")
     @GetMapping("/{applicationId}/reconciliation")
     @WrapUpResponseBody
     public JSONObject previewReconciliation(@PathVariable String applicationId,
             @RequestParam(required = false) String parentId, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        String scope = request.getParameter("scope");
+        if ("consistency".equals(scope)) return workspaceSyncManager.previewConsistency(applicationId, parentId);
         return workspaceSyncManager.previewReconciliation(applicationId, parentId);
     }
 
-    @Operation(summary = "补回选中的后台文件", description = "仅登记未删除且没有目录引用的草稿，不保存或发布正文")
+    @Operation(summary = "修复选中的目录登记", description = "scope=consistency 仅修复目录及回收元数据；省略 scope 保留补登记模式，不保存、恢复或发布正文")
     @PostMapping("/{applicationId}/reconciliation")
     @WrapUpResponseBody
     public JSONObject reconcile(@PathVariable String applicationId, @RequestBody JSONObject command,

@@ -29,7 +29,9 @@ public final class MigrationProjection {
         List<JSONObject> records = new ArrayList<>();
         Map<String, JSONObject> units = new HashMap<>();
         for (JSONObject row : rows(input, LegacyMigrationReader.Table.UNIT)) { units.put(row.getString("unitcode"), row); }
-        Set<String> roots = config.getJSONObject("roots") == null ? Set.of() : config.getJSONObject("roots").keySet();
+        JSONObject placements = config.getJSONObject("rootPlacements") == null ? new JSONObject() : config.getJSONObject("rootPlacements");
+        Set<String> roots = new HashSet<>(placements.keySet());
+        if (config.getJSONObject("roots") != null) { roots.addAll(config.getJSONObject("roots").keySet()); }
         for (LegacyMigrationReader.Table table : LegacyMigrationReader.Table.values()) {
             JSONObject read = input.get(table);
             if (read == null || !"READY".equals(read.getString("status"))) {
@@ -51,7 +53,10 @@ public final class MigrationProjection {
                         problem = MigrationPolicy.hierarchyProblem(key, units, roots);
                         fields = rename(row, "unitname", "unitName", "unitshortname", "unitShortName", "unitdesc", "unitDesc",
                                 "unitorder", "unitOrder", "isvalid", "unitStatus", "depno", "depNo");
-                        if (!roots.contains(key)) {
+                        if (placements.containsKey(key)) {
+                            JSONObject placement = placements.getJSONObject(key);
+                            fields.put("parentUnit", "ROOT".equals(placement.getString("mode")) ? null : placement.getString("parentUnit"));
+                        } else if (!roots.contains(key)) {
                             fields.put("parentUnit", mapped(mappings, MigrationObjectType.UNIT, row.getString("parentunit")));
                             if (fields.get("parentUnit") == null && problem == null) { problem = "DEPENDENCY"; }
                         }
@@ -73,7 +78,7 @@ public final class MigrationProjection {
                                 .filter(r -> key.equals(r.getString("usercode"))).toList();
                         if (relations.isEmpty()) { problem = "NO_INITIAL_UNIT"; }
                         if (input.get(LegacyMigrationReader.Table.USER_UNIT) == null || !"READY".equals(input.get(LegacyMigrationReader.Table.USER_UNIT).getString("status"))) { problem = "READ_FAILED"; }
-                        if (relations.stream().filter(r -> "T".equals(r.getString("isprimary"))).count() > 1) { problem = "MULTIPLE_PRIMARY"; }
+                        if (MigrationInitialRelation.multipleProblem(relations) != null && MigrationInitialRelation.confirmed(row, relations, mappings) == null) { problem = MigrationInitialRelation.multipleProblem(relations); }
                     }
                     case ROLE -> {
                         key = row.getString("rolecode"); fields = rename(row, "rolename", "roleName", "roledesc", "roleDesc");
@@ -111,8 +116,11 @@ public final class MigrationProjection {
                         key = MigrationNativeAdapter.key(row.getString("usercode"), row.getString("unitcode"), row.getString("userstation"), row.getString("userrank"));
                         fields = relation(row, mappings);
                         if (fields.containsValue(null)) { problem = "DEPENDENCY"; }
-                        if (rows(input, table).stream().filter(r -> Objects.equals(r.get("usercode"), row.get("usercode")) && "T".equals(r.getString("isprimary"))).count() > 1) {
-                            problem = "MULTIPLE_PRIMARY";
+                        List<JSONObject> memberships = rows(input, table).stream().filter(r -> Objects.equals(r.get("usercode"), row.get("usercode"))).toList();
+                        JSONObject owner = rows(input, LegacyMigrationReader.Table.USER).stream().filter(u -> Objects.equals(u.get("usercode"), row.get("usercode"))).findFirst().orElse(null);
+                        String selected = owner == null ? null : MigrationInitialRelation.confirmed(owner, memberships, mappings);
+                        if ("T".equals(row.getString("isprimary")) && MigrationInitialRelation.multipleProblem(memberships) != null && !key.equals(selected)) {
+                            problem = MigrationInitialRelation.multipleProblem(memberships);
                         }
                     }
                     case USER_ROLE -> {
@@ -159,6 +167,7 @@ public final class MigrationProjection {
                 }
                 JSONObject record = record(type, key, fields, row); record.put("problem", problem);
                 if (dictionaryCatalog != null) { record.put("sourceFingerprint", MigrationFingerprint.of(List.of(row, dictionaryCatalog))); }
+                if (table == LegacyMigrationReader.Table.UNIT && placements.containsKey(key)) { record.put("rootPlacement", placements.getJSONObject(key)); }
                 record.put("treeDictionary", treeDictionary); record.put("semanticSourceFingerprint", MigrationFingerprint.of(row));
                 records.add(record);
             }

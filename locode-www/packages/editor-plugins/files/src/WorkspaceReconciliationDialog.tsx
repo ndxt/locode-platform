@@ -119,6 +119,7 @@ function RecoverySession({
   const recover = async (retry?: RemoteFileRecoveryRequest) => {
     if (busyRef.current || !preview || !onRecoverRemoteFiles) return;
     const request = retry ?? {
+      ...(preview.scope ? { scope: preview.scope } : {}),
       previewRevision: preview.revision,
       parentId: preview.parentId ?? null,
       targets: preview.items
@@ -164,6 +165,16 @@ function RecoverySession({
       }
     : undefined;
   const unknownCount = result?.items.filter((item) => item.status === 'unknown').length ?? 0;
+  const repairSummary =
+    result && preview?.scope === 'consistency'
+      ? ['register', 'remove-stale', 'recycle', 'activate']
+          .map(
+            (action) =>
+              `${t(`reconciliation.action.${action}`)} ${result.items.filter((item) => item.status === 'recovered' && item.action === action).length}`,
+          )
+          .join(' · ') +
+        ` · ${t('reconciliation.skipped')} ${result.items.filter((item) => item.status === 'skipped').length} · ${t('reconciliation.failed')} ${result.items.filter((item) => item.status === 'failed').length}`
+      : undefined;
 
   return (
     <div className="files-reconciliation-backdrop">
@@ -260,6 +271,24 @@ function RecoverySession({
         {phase === 'ready' && rows.length === 0 ? (
           <div className="files-reconciliation-empty">{t('reconciliation.empty')}</div>
         ) : null}
+        {phase === 'ready' && preview?.scope === 'consistency' && (
+          <div role="status" className="files-reconciliation-context">
+            {['register', 'remove-stale', 'recycle', 'activate']
+              .map(
+                (action) =>
+                  `${t(`reconciliation.action.${action}`)} ${preview.items.filter((item) => item.action === action && item.status !== 'blocked').length}`,
+              )
+              .join(' · ')}{' '}
+            · {t('reconciliation.protected')}{' '}
+            {preview.items.filter((item) => item.reasonCode === 'protected').length} ·{' '}
+            {t('reconciliation.blocked')}{' '}
+            {
+              preview.items.filter(
+                (item) => item.status === 'blocked' && item.reasonCode !== 'protected',
+              ).length
+            }
+          </div>
+        )}
         {rows.length > 0 && phase !== 'loading' && (
           <div className="files-reconciliation-table-scroll">
             <table className="files-reconciliation-table">
@@ -347,9 +376,15 @@ function RecoverySession({
                             : t('reconciliation.root'))}
                       </td>
                       <td>
-                        {t(
-                          `reconciliation.${item.status === 'local-missing' ? 'localMissing' : item.status}`,
-                        )}
+                        {item.reasonCode === 'protected'
+                          ? t('reconciliation.protected')
+                          : item.status === 'blocked'
+                            ? t('reconciliation.blocked')
+                            : item.action && item.action !== 'none'
+                              ? t(`reconciliation.action.${item.action}`)
+                              : t(
+                                  `reconciliation.${item.status === 'local-missing' ? 'localMissing' : item.status}`,
+                                )}
                       </td>
                       <td>
                         {itemResult ? (
@@ -357,7 +392,9 @@ function RecoverySession({
                             <span
                               className={`files-reconciliation-result-${outcome === 'success' || outcome === 'exists' ? 'success' : 'failed'}`}
                             >
-                              {t(`reconciliation.${outcome}`)}
+                              {itemResult.status === 'recovered' && itemResult.action
+                                ? `${t(`reconciliation.action.${itemResult.action}`)}：${t('reconciliation.success')}`
+                                : t(`reconciliation.${outcome}`)}
                             </span>
                             {itemResult.message && (
                               <div
@@ -384,7 +421,7 @@ function RecoverySession({
             {running
               ? t('reconciliation.inProgress')
               : summary
-                ? `${t('reconciliation.summary', summary)}${unknownCount ? ` · ${t('reconciliation.unconfirmedCount', { count: unknownCount })}` : ''}`
+                ? `${repairSummary ?? t('reconciliation.summary', summary)}${unknownCount ? ` · ${t('reconciliation.unconfirmedCount', { count: unknownCount })}` : ''}`
                 : t('reconciliation.selected', { count: selected.size })}
           </span>
           {retryRequest ? (

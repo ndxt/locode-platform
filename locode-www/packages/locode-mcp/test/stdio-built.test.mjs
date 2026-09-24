@@ -92,7 +92,7 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
     clientInfo: { name: 'built-stdio-test', version: '1.0.0' },
   });
   assert.equal(initialized.serverInfo?.name, 'locode');
-  assert.equal(initialized.serverInfo?.version, '2.0.0');
+  assert.equal(initialized.serverInfo?.version, '2.0.1');
   rpc.notify('notifications/initialized', {});
 
   const listedTools = await rpc.request('tools/list', {});

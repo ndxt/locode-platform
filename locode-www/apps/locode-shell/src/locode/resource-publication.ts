@@ -2,6 +2,8 @@ import type {
   FSNodeMetadata,
   VirtualFileSystemAdapter,
   WorkspaceFileSyncState,
+  WorkspaceSyncFileIssue,
+  WorkspaceSyncSummary,
 } from '@shenbi/editor-core';
 import { requireRuntimeFileId, resolveFileIdentity } from '@shenbi/editor-core';
 import { LocodeApiClient } from './client';
@@ -35,7 +37,29 @@ export interface ResourcePublicationTarget {
   status?: ResourcePublicationStatus | undefined;
   relatedFileIds: string[];
   syncStatus?: WorkspaceFileSyncState['status'] | undefined;
+  pendingChange?: WorkspaceFileSyncState['pendingChange'] | undefined;
+  syncIssue?: WorkspaceSyncFileIssue | undefined;
 }
+
+const unsyncedStatuses = ['local-only', 'pending', 'syncing', 'error', 'conflict', 'recovery'];
+
+/** Directory changes never make a synchronized draft newer than its published version. */
+export function hasUnsyncedResourceContent(
+  target?: Pick<ResourcePublicationTarget, 'syncStatus' | 'pendingChange'>,
+): boolean {
+  return (
+    target?.pendingChange !== 'metadata' && unsyncedStatuses.includes(target?.syncStatus ?? '')
+  );
+}
+
+const syncPriority: Partial<Record<WorkspaceFileSyncState['status'], number>> = {
+  conflict: 6,
+  error: 5,
+  recovery: 4,
+  'local-only': 3,
+  pending: 2,
+  syncing: 1,
+};
 
 export const isPublishableResourceType = (
   value?: string,
@@ -135,7 +159,22 @@ export async function loadResourcePublicationTargets(
   projectId: string,
   statuses: ResourcePublicationStatus[],
 ): Promise<ResourcePublicationTarget[]> {
-  const nodes = (await vfs.listTree(projectId)).filter(
+  const [tree, details] = await Promise.all([
+    vfs.listTree(projectId),
+    vfs.getSyncDetails?.(projectId).catch(() => undefined),
+  ]);
+  const issueById = new Map(details?.fileIssues?.map((issue) => [issue.fileId, issue]));
+  const nodeById = new Map(tree.map((node) => [node.id, node]));
+  const syncById = new Map<string, Promise<WorkspaceFileSyncState | undefined>>();
+  const readSync = (fileId: string) => {
+    let sync = syncById.get(fileId);
+    if (!sync) {
+      sync = Promise.resolve(vfs.getFileSyncState?.(projectId, fileId));
+      syncById.set(fileId, sync);
+    }
+    return sync;
+  };
+  const nodes = tree.filter(
     (node): node is FSNodeMetadata & { fileType: ResourcePublicationStatus['fileType'] } =>
       node.type === 'file' && isPublishableResourceType(node.fileType),
   );
@@ -153,39 +192,48 @@ export async function loadResourcePublicationTargets(
   );
   await Promise.all(
     nodes.map(async (node) => {
-      const sync = await vfs.getFileSyncState?.(projectId, node.id);
+      const sync = await readSync(node.id);
       // A local node ID is only a panel key until saveAndSync resolves the remote identity.
       const resourceId = node.remoteId ?? sync?.remoteId ?? node.id;
       const key = publicationKey({ resourceId, fileType: node.fileType });
       const remote = targets.get(key);
-      const localOnly =
-        ['local-only', 'pending', 'syncing'].includes(sync?.status ?? node.syncStatus ?? '') &&
-        !sync?.remoteContentRevision;
+      const relatedFileIds = [
+        ...new Set([
+          ...((await vfs.getResourcePublicationFileIds?.(projectId, node.id)) ?? []),
+          node.id,
+        ]),
+      ];
+      const relatedSync = await Promise.all(
+        relatedFileIds.map(async (fileId) => {
+          const state = await readSync(fileId);
+          return {
+            syncStatus: state?.status ?? nodeById.get(fileId)?.syncStatus,
+            pendingChange: state?.pendingChange,
+          };
+        }),
+      );
+      // A source module can have unsynced content while its React entry is clean or reordered.
+      const pendingSync = relatedSync
+        .filter((state) => unsyncedStatuses.includes(state.syncStatus ?? ''))
+        .sort(
+          (a, b) =>
+            Number(hasUnsyncedResourceContent(b)) - Number(hasUnsyncedResourceContent(a)) ||
+            (syncPriority[b.syncStatus!] ?? 0) - (syncPriority[a.syncStatus!] ?? 0),
+        )[0];
       targets.set(key, {
         ...remote,
         resourceId,
         name: remote?.name ?? node.name,
         fileType: node.fileType,
         fileId: node.id,
-        status:
-          remote?.status ??
-          (localOnly
-            ? {
-                resourceId,
-                name: node.name,
-                fileType: node.fileType,
-                status: 'unpublished',
-                hasPublishedVersion: false,
-                draftDigest: null,
-                publishedDigest: null,
-                publishTime: null,
-                contentRevision: null,
-              }
-            : undefined),
-        relatedFileIds: (await vfs.getResourcePublicationFileIds?.(projectId, node.id)) ?? [
-          node.id,
-        ],
-        syncStatus: sync?.status ?? node.syncStatus,
+        // Only the backend can confirm that a formal version does not exist.
+        status: remote?.status,
+        relatedFileIds,
+        syncStatus: pendingSync?.syncStatus ?? sync?.status ?? node.syncStatus,
+        pendingChange: pendingSync?.pendingChange,
+        syncIssue:
+          issueById.get(node.id) ??
+          relatedFileIds.map((id) => issueById.get(id)).find((issue) => issue !== undefined),
       });
     }),
   );
@@ -200,7 +248,7 @@ export function needsResourcePublication(
     target.status?.status === 'unpublished' ||
     target.status?.status === 'modified' ||
     target.relatedFileIds.some((id) => dirtyIds.has(id)) ||
-    ['local-only', 'pending', 'syncing', 'error', 'conflict'].includes(target.syncStatus ?? '')
+    hasUnsyncedResourceContent(target)
   );
 }
 
@@ -217,6 +265,20 @@ export interface ResourcePublicationResult {
   fileType: ResourcePublicationStatus['fileType'];
   phase: PublicationPhase;
   message?: string | undefined;
+  /** The actual blocked file can be an earlier API, rather than the selected page. */
+  recoveryFileId?: string | undefined;
+}
+
+export class ResourcePublicationSyncError extends Error {
+  constructor(
+    message: string,
+    readonly recoveryFileId?: string,
+    readonly blockedOperationId?: string,
+    readonly blockedCode?: string,
+  ) {
+    super(message);
+    this.name = 'ResourcePublicationSyncError';
+  }
 }
 export interface ResourcePublicationHost {
   vfs: PublicationVfs;
@@ -230,6 +292,46 @@ export interface ResourcePublicationHost {
 
 function assertActive(host: ResourcePublicationHost) {
   host.signal?.throwIfAborted();
+}
+
+async function resourceSyncFailure(
+  host: ResourcePublicationHost,
+  target: ResourcePublicationTarget,
+  fallback: string,
+  summary?: WorkspaceSyncSummary,
+): Promise<ResourcePublicationSyncError> {
+  assertActive(host);
+  const details = await host.vfs.getSyncDetails?.(host.projectId).catch(() => undefined);
+  assertActive(host);
+  const blocker = details?.summary.blocked ?? summary?.blocked;
+  const issue =
+    details?.fileIssues?.find((item) => item.fileId === target.fileId) ??
+    details?.fileIssues?.find((item) => target.relatedFileIds.includes(item.fileId));
+  const fileId = issue?.fileId ?? blocker?.fileIds?.[0] ?? target.fileId;
+  let message =
+    issue?.message ||
+    blocker?.message ||
+    details?.summary.lastError ||
+    summary?.lastError ||
+    fallback;
+  if ((issue || blocker) && fileId && fileId !== target.fileId) {
+    const node = await host.vfs.getNode(host.projectId, fileId).catch(() => undefined);
+    assertActive(host);
+    const kind =
+      node?.fileType === 'api'
+        ? '接口'
+        : isPublishableResourceType(node?.fileType)
+          ? '页面'
+          : '文件';
+    const relation = target.relatedFileIds.includes(fileId) ? '关联' : '前序';
+    message = `“${target.name}”尚未发布：${relation}${kind}“${node?.displayName || node?.name || fileId}”阻塞了草稿同步。${message}`;
+  }
+  return new ResourcePublicationSyncError(
+    message,
+    fileId,
+    issue ? undefined : blocker?.operationId,
+    issue?.code ?? blocker?.code,
+  );
 }
 
 /** Saving to IndexedDB alone is insufficient: the target must be acknowledged by the backend. */
@@ -246,12 +348,22 @@ export async function saveAndSyncResourceDraft(
     const related =
       (await host.vfs.getResourcePublicationFileIds?.(host.projectId, target.fileId)) ??
       target.relatedFileIds;
+    const startingRevisions = new Map(related.map((id) => [id, host.getFileRevision?.(id)]));
+    const assertUnchanged = () => {
+      if (
+        host.getFileRevision &&
+        related.some((id) => startingRevisions.get(id) !== host.getFileRevision!(id))
+      ) {
+        throw new Error('本次发布开始后又有修改，已保留，请检查后重新发布');
+      }
+    };
     report('saving');
     for (const fileId of related) {
       assertActive(host);
       if (host.getDirtyFileIds().has(fileId)) {
         await host.saveFile(fileId);
         saved = true;
+        assertUnchanged();
       }
     }
     // Recollect all saved modules once, after saving the last dirty module.
@@ -264,10 +376,56 @@ export async function saveAndSyncResourceDraft(
     if (!host.vfs.flushPendingChanges || !host.vfs.getFileSyncState) {
       throw new Error('当前工作区无法确认后台草稿同步状态');
     }
-    await host.vfs.flushPendingChanges(host.projectId);
-    syncedState = await host.vfs.getFileSyncState(host.projectId, target.fileId);
+    let summary: WorkspaceSyncSummary;
+    try {
+      summary = await host.vfs.flushPendingChanges(host.projectId);
+    } catch (error) {
+      const incomplete = error as { code?: string; summary?: WorkspaceSyncSummary } | null;
+      const remaining = incomplete?.summary;
+      // An unrelated orphan draft must not prevent an already acknowledged resource
+      // from publishing. Never bypass bootstrap, transport or active queue failures.
+      const onlyRecoveryIssues =
+        incomplete?.code === 'WORKSPACE_SYNC_INCOMPLETE' &&
+        remaining &&
+        remaining.blocked?.code !== 'WORKSPACE_BOOTSTRAP_FAILED' &&
+        (remaining.recoveryRequired ?? 0) > 0 &&
+        remaining.pending === 0 &&
+        remaining.syncing === 0 &&
+        remaining.failed === 0 &&
+        remaining.conflicts === 0;
+      const confirmed = onlyRecoveryIssues
+        ? await Promise.all(
+            [...new Set([...related, target.fileId])].map(async (id) => {
+              const state = await host.vfs.getFileSyncState!(host.projectId, id);
+              return (
+                state &&
+                ['clean', 'metadata-only'].includes(state.status) &&
+                Boolean(state.remoteId && state.remoteContentRevision)
+              );
+            }),
+          )
+        : [];
+      if (!onlyRecoveryIssues || !confirmed.every(Boolean)) {
+        throw await resourceSyncFailure(
+          host,
+          target,
+          error instanceof Error ? error.message : '草稿同步失败',
+          remaining,
+        );
+      }
+      summary = remaining;
+    }
+    assertActive(host);
+    assertUnchanged();
+    const currentState = await host.vfs.getFileSyncState(host.projectId, target.fileId);
+    syncedState = currentState ? { ...currentState } : undefined;
     if (!syncedState || !['clean', 'metadata-only'].includes(syncedState.status)) {
-      throw new Error(syncedState?.lastError || '草稿尚未同步成功，请处理同步冲突或失败后重试');
+      throw await resourceSyncFailure(
+        host,
+        target,
+        syncedState?.lastError || '草稿尚未同步成功，请处理同步冲突或失败后重试',
+        summary,
+      );
     }
     resourceId = requireRuntimeFileId(
       await resolveFileIdentity(host.vfs, host.projectId, {
@@ -314,7 +472,10 @@ export async function prepareResourcePublication(
     !saved &&
     target.status?.draftDigest &&
     target.status.draftDigest !== status.draftDigest &&
-    !['local-only', 'pending', 'syncing'].includes(target.syncStatus ?? '')
+    !(
+      hasUnsyncedResourceContent(target) &&
+      ['local-only', 'pending', 'syncing'].includes(target.syncStatus ?? '')
+    )
   ) {
     throw new Error('草稿已变化，请刷新并重新发布');
   }
@@ -330,7 +491,14 @@ export async function publishResourceBatch(
 ): Promise<ResourcePublicationResult[]> {
   const results: ResourcePublicationResult[] = [];
   const dirtyAtStart = new Set(host.getDirtyFileIds());
-  const revisions = new Map([...dirtyAtStart].map((id) => [id, host.getFileRevision?.(id)]));
+  const trackedIds = new Set([
+    ...dirtyAtStart,
+    ...targets.flatMap((target) => [
+      ...target.relatedFileIds,
+      ...(target.fileId ? [target.fileId] : []),
+    ]),
+  ]);
+  const revisions = new Map([...trackedIds].map((id) => [id, host.getFileRevision?.(id)]));
   const frozenHost: ResourcePublicationHost = {
     ...host,
     getDirtyFileIds: () => dirtyAtStart,
@@ -343,13 +511,27 @@ export async function publishResourceBatch(
   };
   for (const target of [...targets]) {
     if (host.signal?.aborted) break;
-    const report = (phase: PublicationPhase, message?: string) => {
-      const result = { resourceId: target.resourceId, fileType: target.fileType, phase, message };
+    const report = (phase: PublicationPhase, message?: string, recoveryFileId?: string) => {
+      const result: ResourcePublicationResult = {
+        resourceId: target.resourceId,
+        fileType: target.fileType,
+        phase,
+        message,
+        ...(recoveryFileId ? { recoveryFileId } : {}),
+      };
       onResult(result);
       return result;
     };
     try {
       const status = await prepareResourcePublication(frozenHost, target, (phase) => report(phase));
+      if (
+        host.getFileRevision &&
+        [...target.relatedFileIds, ...(target.fileId ? [target.fileId] : [])].some(
+          (id) => revisions.get(id) !== host.getFileRevision!(id),
+        )
+      ) {
+        throw new Error('本次发布开始后又有修改，已保留，请检查后重新发布');
+      }
       if (status.status === 'published') {
         results.push(report('skipped', '已是最新版本'));
         continue;
@@ -379,7 +561,13 @@ export async function publishResourceBatch(
       results.push(report('success', '已发布'));
     } catch (error) {
       if (host.signal?.aborted) break;
-      results.push(report('failed', error instanceof Error ? error.message : '发布失败'));
+      results.push(
+        report(
+          'failed',
+          error instanceof Error ? error.message : '发布失败',
+          error instanceof ResourcePublicationSyncError ? error.recoveryFileId : undefined,
+        ),
+      );
     }
   }
   return results;

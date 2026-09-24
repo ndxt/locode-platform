@@ -209,14 +209,14 @@ public class MigrationNativeAdapter {
                 assign(unit, patch, unitFields());
                 unit.setTopUnit(MigrationPolicy.TENANT); unit.setLastUpdator(actor);
                 if (targetKey == null) {
-                    UnitInfo parent = organizations.getUnitByCode(unit.getParentUnit());
-                    require(parent != null && MigrationPolicy.TENANT.equals(parent.getTopUnit()));
+                    UnitInfo parent = unit.getParentUnit() == null ? null : organizations.getUnitByCode(unit.getParentUnit());
+                    require(patch.containsKey("parentUnit") && (unit.getParentUnit() == null || parent != null && MigrationPolicy.TENANT.equals(parent.getTopUnit())));
                     unit.setCreator(actor); organizations.saveUnit(unit);
                 }
                 else if (!patch.containsKey("parentUnit")) { organizations.updateUnit(unit); }
                 else {
                     UnitInfo parent = unit.getParentUnit() == null ? null : organizations.getUnitByCode(unit.getParentUnit());
-                    require(parent == null || MigrationPolicy.TENANT.equals(parent.getTopUnit()));
+                    require(unit.getParentUnit() == null || parent != null && MigrationPolicy.TENANT.equals(parent.getTopUnit()));
                     String path = (parent == null ? "" : parent.getUnitPath()) + "/" + unit.getUnitCode();
                     require(previousPath == null || parent == null || !parent.getUnitPath().startsWith(previousPath + "/"));
                     require(parent == null || !Objects.equals(parent.getUnitCode(), unit.getUnitCode()));
@@ -374,11 +374,14 @@ public class MigrationNativeAdapter {
                 model = "UNIT"; entity = UnitInfo.class; row.put("unitCode", identity);
                 if (create) { tenantManager.assertCanCreateResource(MigrationPolicy.TENANT, "D"); }
                 if (create || patch.containsKey("parentUnit")) {
-                    UnitInfo parent = organizations.getUnitByCode(row.getString("parentUnit"));
-                    require(parent != null && MigrationPolicy.TENANT.equals(parent.getTopUnit()) && !identity.equals(parent.getUnitCode()));
+                    // Only an explicit null parent means top level; missing/nonexistent parents remain errors.
+                    require(row.containsKey("parentUnit"));
+                    String parentCode = row.getString("parentUnit");
+                    UnitInfo parent = parentCode == null ? null : organizations.getUnitByCode(parentCode);
+                    require(parentCode == null || parent != null && MigrationPolicy.TENANT.equals(parent.getTopUnit()) && !identity.equals(parent.getUnitCode()) && parent.getUnitPath() != null);
                     UnitInfo old = organizations.getUnitByCode(identity);
-                    require(old == null || old.getUnitPath() == null || !parent.getUnitPath().startsWith(old.getUnitPath() + "/"));
-                    String path = parent.getUnitPath() + "/" + identity; row.put("unitPath", path); if (!create) { changed.add("unitPath"); }
+                    require(parent == null || old == null || old.getUnitPath() == null || !parent.getUnitPath().startsWith(old.getUnitPath() + "/"));
+                    String path = (parent == null ? "" : parent.getUnitPath()) + "/" + identity; row.put("unitPath", path); if (!create) { changed.add("unitPath"); }
                     if (!create && old.getUnitPath() != null && !old.getUnitPath().equals(path)) {
                         for (UnitInfo child : organizations.listUnitInfosByParams(MigrationPolicy.TENANT, new HashMap<>())) {
                             if (child.getUnitPath() != null && child.getUnitPath().startsWith(old.getUnitPath() + "/")) {

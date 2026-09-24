@@ -1,5 +1,159 @@
 # CHANGELOG
 
+## cloud-v0.1.61 - 2026-09-24
+
+- Version: 0.1.61
+- Previous tag: cloud-v0.1.60
+- Source commit: f3165b8e16cf90def8b8a988c368f1f138b85c6b
+
+### Notes
+
+- 修复数据库删除后本地残留状态持续显示“待恢复”的问题。
+- 草稿同步与恢复面板增加单项“清理本地残留记录”和“清理所选残留记录”；清理前核实完整远端目录与文件身份，备份现有内容和元数据，再原子移除残留节点、同步任务、冲突与基线。
+- 保留旧标识写入防护；身份不明、远端文件仍存在、正在编辑/保存或提交结果未知的文件不清理。普通远端恢复不自动清理缺失文件。
+- 修复清理后定向入口重新显示旧文件的问题；隐藏恢复区记录显示数据库名称；同步面板入口明确标为批量处理。
+- 本次不修改后台数据库，不发布业务页面或接口，不发布 MCP/skill。
+
+### Changes
+
+- f3165b8e1 fix(workspace): clear deleted file residues with atomic backups
+
+## cloud-v0.1.60 - 2026-09-24
+
+- Version: 0.1.60
+- Previous tag: cloud-v0.1.59
+- Source commit: c048018c73f4ae5747c7edb5585e35120af905ed
+
+### Notes
+
+- 修复文件显示待同步但同步队列为空的问题，统一检查文件、正文、持久同步状态和任务，展示具体原因与待恢复数量。
+- 补全缺少本地正文时的远端恢复入口，支持选择文件批量恢复；保留可用正文、元数据及版本基线备份，继续执行版本和编辑保护。
+- 发布中心和文件树直接显示待恢复文件并定位处理入口；已确认同步的资源不再被无关的残留待恢复文件阻塞。
+- 发布状态由后台核对草稿和正式版本；缺少可靠后台结论时显示“发布状态待确认”，不再由本地待同步状态推断“未发布”。
+- 修正受保护草稿被误报为 Manifest 独有的问题。恢复草稿不自动发布页面或接口，不清空浏览器数据库或删除用户草稿。
+
+### Changes
+
+- c048018c7 fix(workspace): recover orphaned draft sync states safely
+- 9e989e6d7 fix(www): restart occupied applications port in preview launcher
+- 7ec4bdedb fix(preview): 固定开发端口并清理本工作区旧预览服务
+- 3a8334077 feat(engine): 支持嵌套页面骨架加载和弹窗居中配置
+- 2fde68af7 docs(workspace): 记录后台镜像48部署与线上验证结果
+- a57873ac1 docs(workspace): 补充云端发布与界面验证记录
+
+## cloud-v0.1.59 - 2026-09-24
+
+- Version: 0.1.59
+- Previous tag: cloud-v0.1.53
+- Source commit: 15f874234236048bc97e0d76a4f1ee8c52562c19
+
+### Notes
+
+- 同步冲突增加完整路径、搜索筛选、跨页全选及批量处理，保留版本检查、恢复副本和未保存保护。
+- 修复业务菜单及登录页的页面选项缓存，旧绑定可重新选择，继续保存工件 ID。
+- 增加 Workspace 与后台双向一致性检查；该功能需配套部署本次后台版本后使用。
+
+### Changes
+
+- 15f874234 chore: 合并主分支最新嵌套页面运行时修复
+- dfd9e0546 fix(permission): 修复菜单页面绑定选项无法刷新
+- e00d144a8 fix(workspace): 完善目录一致性检查与批量冲突处理
+- 21d5a5cbd fix(engine): inherit host fetcher in nested Model runtimes
+- c3a1099f7 fix(workspace): 修复文件排序引发的发布状态误判
+- 0a0ae3821 fix(agent): 隐藏文件引用的 workspace 前缀
+- 0c50e0e49 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 81f486323 chore: 发布 cloud-v0.1.58
+- 587930695 test: 固定同步恢复测试中的冲突前提
+- fb3f7a58f fix: 完善草稿同步冲突恢复并改造 ER 表数据编辑
+- 7997d61a4 fix(ui): lock existing dictionary codes and space chart labels
+- b5156d94a chore: 发布 cloud-v0.1.57
+- 88373d0d1 fix(迁移): 明确前置准备并支持用户初始关系选择
+- 0261ecab4 feat(编辑器): 优化静态诊断展示与应用预览导航
+- 8ebe7183d feat(IM): 支持应用内聊天入口位置配置
+- 2fd6cfb61 chore: 发布 cloud-v0.1.56
+- c1947bb82 fix(im): gate background connections behind disabled-by-default switch
+- 9037505ea merge: 同步 master 最新应用内聊天交互更新
+- e502b48f8 merge: 同步 master 的 MCP 状态上报超时修复
+- 695ebdb87 fix(助手): 修复 clear 命令未重置会话上下文
+- d4a4db26c feat(即时通讯): 支持应用内聊天按钮与窗口独立拖动
+- 591017caa fix(mcp): 为状态上报增加超时保护避免阻塞工具调用
+- ef965b048 merge: 同步 master 最新悬浮助手交互更新
+- 16b38246e merge: 同步最新 master 并保留业务助手增强
+- 2cb023952 fix(迁移): 补齐任务控制记录业务日期并覆盖启动回滚
+- 55b57f8e3 chore: 发布 cloud-v0.1.55
+- d20a1966c feat(助手): 支持悬浮聊天按钮拖动并防止误点击
+- cc7513799 fix(迁移): 支持机构直接迁入无父机构根节点
+- 6e2bdf993 chore: 发布 cloud-v0.1.54
+- 6d7bbf8e4 feat(运行端): 整理用户菜单并支持助手浮窗拖动
+- 3226fd1a2 fix(mcp): 修复浏览器加载 React 页面校验时的白屏问题
+- 2a28ba658 feat(业务助手): 增强动态能力发现与页面参数契约检查
+- 2c53da90d merge: 同步远程 master 并保留基础数据迁移功能
+- 68119c7a5 feat(engine): support tooltip headers and styled Excel table exports
+- 65edf8076 fix(migration): 按批次读取迁移明细避免历史数据耗尽内存
+- 6e9b9a044 fix(migration): 修复机构关联与迁移反馈并保护比对快照
+- 288bd7652 feat(migration): 批量处理字典规则并提供真实模拟预览
+- 90a26654d fix(migration): 修复迁移回滚状态并完善进度与任务控制
+- 17c57cf72 feat(migration): add scoped batch workspaces and before-after effects
+- b56ffebcb feat(migration): 重构租户基础数据迁移工作台与无表存储
+- d7395e16e feat(migration): add guarded basic data comparison and synchronization
+
+## cloud-v0.1.58 - 2026-09-23
+
+- Version: 0.1.58
+- Previous tag: cloud-v0.1.57
+- Source commit: 587930695b517d05b02612c273d2b2df72163780
+
+### Notes
+
+- ER 表数据支持行内编辑、多行暂存后统一保存，以及新增、删除统一暂存；记录与长文本预览改为可调整大小的详情栏。
+- 修复表格高度、横向滚动条和分页可见性，优化预览／编辑／删除按钮，并增加离开保护、部分失败和结果未知时的核对入口。
+- 修复草稿长期待同步、连续保存假冲突与冲突处理后再次冲突；明确阻塞文件和原因，提供版本比较、保留本地、接受远端及恢复副本。
+- 后台兼容历史内部模块归属，完善提交回执与正文版本校验；同步纳入 MCP／Skills 2.0.1 的恢复流程。
+- 合入字典编码锁定及图表标签间距优化。
+
+### Changes
+
+- 587930695 test: 固定同步恢复测试中的冲突前提
+- fb3f7a58f fix: 完善草稿同步冲突恢复并改造 ER 表数据编辑
+- 7997d61a4 fix(ui): lock existing dictionary codes and space chart labels
+
+## cloud-v0.1.57 - 2026-09-23
+
+- Version: 0.1.57
+- Previous tag: cloud-v0.1.56
+- Source commit: 0261ecab447545d2e077c7e572aa19ca5ccf2982
+
+### Notes
+
+- 应用内 IM 支持左下、右下与顶部入口配置；隐藏页面/API 静态诊断展示，新增应用草稿预览与返回租户工作台入口，修复移动端预览 hash 地址。
+
+### Changes
+
+- 0261ecab4 feat(编辑器): 优化静态诊断展示与应用预览导航
+- 8ebe7183d feat(IM): 支持应用内聊天入口位置配置
+
+## cloud-v0.1.56 - 2026-09-23
+
+- Version: 0.1.56
+- Previous tag: cloud-v0.1.55
+- Source commit: c1947bb823378685dafcb9fd97cc226fd8933f37
+
+### Notes
+
+- 应用内 IM 入口按钮与聊天窗口支持独立鼠标拖动，未读角标跟随移动，同一应用内保留位置，兼容手机全屏与键盘操作。
+
+### Changes
+
+- c1947bb82 fix(im): gate background connections behind disabled-by-default switch
+- 9037505ea merge: 同步 master 最新应用内聊天交互更新
+- e502b48f8 merge: 同步 master 的 MCP 状态上报超时修复
+- 695ebdb87 fix(助手): 修复 clear 命令未重置会话上下文
+- d4a4db26c feat(即时通讯): 支持应用内聊天按钮与窗口独立拖动
+- 591017caa fix(mcp): 为状态上报增加超时保护避免阻塞工具调用
+- ef965b048 merge: 同步 master 最新悬浮助手交互更新
+- 16b38246e merge: 同步最新 master 并保留业务助手增强
+- 2a28ba658 feat(业务助手): 增强动态能力发现与页面参数契约检查
+
 ## cloud-v0.1.55 - 2026-09-23
 
 - Version: 0.1.55

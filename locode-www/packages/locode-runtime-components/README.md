@@ -29,10 +29,12 @@ follow the selected submit shortcut.
 Existing AgentBubble schemas remain valid. No backend API changes or migrations
 are required. Omitted new settings use their contract defaults.
 
-Hosts can reserve space below the right-bottom floating launcher using the inherited
-CSS variable `--locode-floating-right-bottom-offset` (default `0px`). Both the launcher
-and panel honor it; other corners and inline rendering are unaffected. The applications
-host reserves `68px` while its IM entry is enabled.
+Hosts can reserve space below bottom floating launchers using the inherited CSS variables
+`--locode-floating-right-bottom-offset` and `--locode-floating-left-bottom-offset`
+(each defaults to `0px`). The launcher and panel honor only their configured corner's
+variable; top corners and inline rendering are unaffected. The applications host reserves
+`68px` plus the bottom safe area only in the corner of its enabled IM entry. Header IM
+does not reserve either bottom corner. User dragging does not move other entries.
 
 Runtime floating panels can be moved with the left mouse button on the title or
 empty header area (also when the title is hidden). Header buttons remain clickable.

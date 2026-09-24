@@ -8,6 +8,8 @@
 }
 
 .admin-header {
+  --applications-header-action-color: #374151;
+  --applications-header-action-hover: #f5f5f5;
   height: var(--applications-header-height);
   line-height: var(--applications-header-height);
   flex: 0 0 var(--applications-header-height);
@@ -61,6 +63,13 @@
   display: flex;
   align-items: center;
   gap: 12px;
+  flex: 0 0 auto;
+}
+
+.admin-header-action-slot {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
 }
 
 .admin-user-trigger {
@@ -158,6 +167,33 @@
 .admin-layout-style-dark .admin-user-name,
 .admin-layout-nav-top.admin-layout-menu-dark .admin-user-name {
   color: #e5e7eb;
+}
+
+.admin-layout-style-dark .admin-header,
+.admin-layout-nav-top.admin-layout-menu-dark .admin-header {
+  --applications-header-action-color: #e5e7eb;
+  --applications-header-action-hover: rgb(255 255 255 / 8%);
+}
+
+.admin-layout-nav-top.admin-layout-menu-light .admin-header {
+  --applications-header-action-color: #374151;
+  --applications-header-action-hover: #f5f5f5;
+}
+
+@media (max-width: 720px) {
+  .admin-header {
+    padding: 0 8px;
+  }
+  .admin-header-right {
+    gap: 6px;
+  }
+  .admin-user-name {
+    display: none;
+  }
+  .admin-header-title {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
 }
 
 .admin-layout-nav-top.admin-layout-menu-light .admin-user-name {

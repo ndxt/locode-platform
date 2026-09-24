@@ -56,6 +56,77 @@ afterEach(() => {
 });
 
 describe('page publication controls', () => {
+  it('shows unconfirmed publication separately and opens recovery before any publish attempt', async () => {
+    const page: ResourcePublicationTarget = {
+      ...target('仓库列表查询'),
+      fileType: 'api',
+      status: undefined,
+      syncStatus: 'pending',
+      syncIssue: {
+        fileId: '仓库列表查询',
+        code: 'LOCAL_CONTENT_MISSING',
+        message: '本地没有可用正文，请从远端恢复',
+        localContentAvailable: false,
+        remoteIdentityKnown: true,
+      },
+    };
+    const onRecover = vi.fn();
+    const onPublish = vi.fn();
+    render(
+      <ResourcePublicationPanel
+        open
+        targets={[page]}
+        dirtyIds={new Set()}
+        loading={false}
+        busy={false}
+        results={{}}
+        onClose={vi.fn()}
+        onRefresh={vi.fn()}
+        onPublish={onPublish}
+        onRecover={onRecover}
+      />,
+    );
+    expect(screen.getByText('发布状态待确认')).toBeInTheDocument();
+    expect(screen.queryByText('未发布')).not.toBeInTheDocument();
+    expect(screen.getByText('· 草稿待恢复')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '选择 仓库列表查询' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '处理 仓库列表查询 的同步问题' }));
+    expect(onRecover).toHaveBeenCalledExactlyOnceWith('仓库列表查询');
+    expect(onPublish).not.toHaveBeenCalled();
+  });
+
+  it('opens recovery for the actual blocker and preserves selection without publishing', async () => {
+    const page = target('业务页面');
+    const onRecover = vi.fn();
+    const onPublish = vi.fn();
+    render(
+      <ResourcePublicationPanel
+        open
+        targets={[page]}
+        dirtyIds={new Set()}
+        loading={false}
+        busy={false}
+        results={{
+          'page:业务页面': {
+            resourceId: page.resourceId,
+            fileType: page.fileType,
+            phase: 'failed',
+            message: '前序接口阻塞同步',
+            recoveryFileId: 'blocking-api',
+          },
+        }}
+        onClose={vi.fn()}
+        onRefresh={vi.fn()}
+        onPublish={onPublish}
+        onRecover={onRecover}
+      />,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: '查看 业务页面 的发布详情' }));
+    fireEvent.click(await screen.findByRole('button', { name: '处理同步问题' }));
+    expect(onRecover).toHaveBeenCalledWith('blocking-api');
+    expect(onPublish).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /发布所选（1）/ })).toBeEnabled();
+  });
   it.each(['page', 'api'] as const)(
     'uses an accessible green check only for clean published %s tree nodes',
     (fileType) => {
@@ -86,6 +157,68 @@ describe('page publication controls', () => {
       expect(view.container.textContent).toMatch(/未发布|待发布更新|状态未知/);
     },
   );
+
+  it.each(['pending', 'syncing', 'error', 'conflict'] as const)(
+    'keeps the published green check for metadata-only %s changes',
+    (syncStatus) => {
+      render(
+        <ResourcePublicationBadge
+          target={{ ...target('page', 'published'), syncStatus, pendingChange: 'metadata' }}
+          compact
+        />,
+      );
+      expect(screen.getByRole('img', { name: '已发布' })).toBeInTheDocument();
+      expect(screen.queryByText('· 草稿未同步')).not.toBeInTheDocument();
+      expect(screen.queryByText('未发布')).not.toBeInTheDocument();
+    },
+  );
+
+  it('does not offer republishing an unchanged draft after directory reordering', () => {
+    render(
+      <ResourcePublicationToolbar
+        target={{
+          ...target('page', 'published'),
+          syncStatus: 'pending',
+          pendingChange: 'metadata',
+        }}
+        dirty={false}
+        busy={false}
+        onSave={vi.fn()}
+        onPreview={vi.fn()}
+        onViewPublished={vi.fn()}
+        onPublish={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '已是最新' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '查看正式版' })).toBeEnabled();
+    expect(screen.queryByText('· 草稿未同步')).not.toBeInTheDocument();
+  });
+
+  it('shows directory synchronization failures separately without selecting a published draft', () => {
+    const page = {
+      ...target('业务页面', 'published'),
+      syncStatus: 'error' as const,
+      pendingChange: 'metadata' as const,
+    };
+    render(
+      <ResourcePublicationPanel
+        open
+        targets={[page]}
+        dirtyIds={new Set()}
+        loading={false}
+        busy={false}
+        results={{}}
+        onClose={vi.fn()}
+        onRefresh={vi.fn()}
+        onPublish={vi.fn()}
+      />,
+    );
+    expect(screen.getByText('目录同步失败')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '选择 业务页面' })).not.toBeChecked();
+    expect(screen.getByRole('button', { name: '发布所选（0）' })).toBeDisabled();
+    expect(screen.queryByText('· 草稿未同步')).not.toBeInTheDocument();
+  });
   it('shows a compact publish entry with a separate pending count', () => {
     const open = vi.fn();
     render(<PublicationEntry count={12} unknown={false} onClick={open} />);

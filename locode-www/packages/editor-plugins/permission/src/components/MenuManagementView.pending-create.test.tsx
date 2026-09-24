@@ -172,6 +172,73 @@ function isPermissionStateBootstrapRequest(path: string): boolean {
 }
 
 describe('MenuManagementView pending menu create', () => {
+  it('refreshes page choices behind a stable filesystem proxy and replaces an invalid binding with the artifact ID', async () => {
+    const request = vi.fn(async (path: string, options?: BackendRequestOptions) => {
+      if (path === '/app/module/list/app-1')
+        return [
+          { moduleId: 'first', moduleName: '业务甲', pageCode: 'old-node', isInToolbar: 'T' },
+        ];
+      if (path === '/app/module' && options?.method === 'PUT') return options.body;
+      return [];
+    });
+    const { container, context, root } = await renderMenuManagementView(request);
+    let available = false;
+    context.filesystem!.queryFileOptions = (type) =>
+      available && type === 'page'
+        ? [
+            {
+              label: '新页面',
+              rawValue: 'new-node',
+              remoteId: 'new-artifact',
+              filePath: '/订单/新页面.page.json',
+            },
+          ]
+        : [];
+    await act(async () => root.render(<MenuManagementView context={context} />));
+    expect(container.textContent).toContain('绑定无效');
+    available = true;
+    await act(async () => {
+      container
+        .querySelector('#component')!
+        .dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    });
+    await flushEffects();
+    const choice = Array.from(document.querySelectorAll('.ant-select-item-option')).find((el) =>
+      el.textContent?.includes('新页面'),
+    );
+    expect(choice?.textContent).toContain('/订单/新页面.page.json');
+    clickElement(choice!);
+    clickElement(findButtonByLabel(container, '保存'));
+    await flushEffects();
+    expect(findBackendCall(request, '/app/module', 'PUT')?.[1]?.body).toMatchObject({
+      pageCode: 'new-artifact',
+    });
+  });
+  it('reports page option errors and supports retry without changing the menu draft', async () => {
+    const request = vi.fn(async (path: string) =>
+      path === '/app/module/list/app-1'
+        ? [{ moduleId: 'first', moduleName: '业务甲', isInToolbar: 'T' }]
+        : [],
+    );
+    const { container, context, root } = await renderMenuManagementView(request);
+    context.filesystem!.queryFileOptions = () => {
+      throw new Error('目录未就绪');
+    };
+    await act(async () => root.render(<MenuManagementView context={context} />));
+    expect(container.textContent).toContain('页面列表读取失败：目录未就绪');
+    context.filesystem!.queryFileOptions = () => [];
+    clickElement(
+      Array.from(container.querySelectorAll('button')).find((el) =>
+        el.textContent?.includes('刷新页面选项'),
+      )!,
+    );
+    await flushEffects();
+    await vi.waitFor(async () => {
+      await flushEffects();
+      expect(container.textContent).not.toContain('页面列表读取失败');
+    });
+    expect(container.querySelector<HTMLInputElement>('#name')!.value).toBe('业务甲');
+  });
   it('reorders siblings immediately after saving order and keeps position after renaming', async () => {
     const request = vi.fn(async (path: string, options?: BackendRequestOptions) => {
       if (path === '/app/module/list/app-1')

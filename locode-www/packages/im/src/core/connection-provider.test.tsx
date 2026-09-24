@@ -52,6 +52,7 @@ const request = vi.fn<BackendRequest>();
 let serverUnread = 0;
 
 beforeEach(() => {
+  vi.stubEnv('VITE_IM_CONNECTION_ENABLED', 'true');
   sockets.length = 0;
   serverUnread = 0;
   Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
@@ -65,6 +66,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -87,6 +89,29 @@ async function mount() {
 }
 
 describe('IM session', () => {
+  it('defaults to disabled even when the host enables IM', () => {
+    vi.stubEnv('VITE_IM_CONNECTION_ENABLED', undefined);
+    render(session());
+    expect(connection.enabled).toBe(false);
+    expect(sockets).toHaveLength(0);
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  it('disconnects and clears the session when the global switch is turned off', async () => {
+    const view = await mount();
+    const socket = sockets[0]!;
+    vi.stubEnv('VITE_IM_CONNECTION_ENABLED', 'false');
+    view.rerender(session());
+    expect(socket.disconnect).toHaveBeenCalledTimes(1);
+    expect(sockets).toHaveLength(1);
+    expect(connection.enabled).toBe(false);
+    expect(connection.conversations).toHaveLength(0);
+    request.mockClear();
+    act(() => window.dispatchEvent(new Event('focus')));
+    await act(async () => connection.refreshConversations());
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it('does not open connections or read data when disabled', async () => {
     render(session('me', false));
     expect(sockets).toHaveLength(0);

@@ -35,6 +35,9 @@
 2. 运行时 -> 渲染层  
 `PageRuntime`（`state/dispatch/executeActions/getContext/computed/dialogPayloads/registerRef`）。
 
+可选 `fetcher` 保留宿主 HTTP 适配器并传递到嵌套 Model 的动作和数据源；
+省略时仍沿用原有默认 fetch 行为，现有页面 Schema 和 mock 无需新增字段。
+
 3. 组件解析  
 `ComponentResolver`（`resolve/register/registerAll/has`）。
 

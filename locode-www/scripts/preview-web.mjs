@@ -1,11 +1,10 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import {
-  isApplicationsRuntime,
-  resolveApplicationsPort,
-} from './applications-runtime-port-utils.mjs';
-import { canBindPort, findAvailablePort, resolvePort } from './preview-web-port-utils.mjs';
+import { fileURLToPath } from 'node:url';
+import { releaseWorkspaceVitePort } from './preview-web-cleanup.mjs';
+import { resolveApplicationsPort } from './applications-runtime-port-utils.mjs';
+import { canBindPort, resolvePort } from './preview-web-port-utils.mjs';
 
 const TARGET_PRESETS = {
   0: 'localhost',
@@ -163,39 +162,30 @@ if (preset) {
 
 const webApiPort = resolvePort(process.env.WEB_API_PORT ?? process.env.PORT, 3100);
 const applicationsPort = resolveApplicationsPort();
-const previewBasePort = resolvePort(
+const previewPort = resolvePort(
   process.env.PREVIEW_PORT ?? process.env.VITE_PREVIEW_PORT,
   5173,
 );
-const previewPort = await findAvailablePort(previewBasePort);
-const shouldStartWebApi = await canBindPort(webApiPort);
-const shouldStartApplications = await canBindPort(applicationsPort);
-
-if (!shouldStartApplications && !(await isApplicationsRuntime(applicationsPort))) {
-  console.error(
-    `[preview:web] Applications port ${applicationsPort} is occupied by another service. ` +
-      'Set APPLICATIONS_PORT to an available port.',
-  );
+try {
+  const workspaceRoot = fileURLToPath(new URL('..', import.meta.url));
+  await releaseWorkspaceVitePort(previewPort, workspaceRoot);
+  await releaseWorkspaceVitePort(applicationsPort, workspaceRoot, console.log, 'applications');
+} catch (error) {
+  console.error(`[preview:web] ${error.message}`);
   process.exit(1);
 }
+const shouldStartWebApi = await canBindPort(webApiPort);
 
-if (previewPort !== previewBasePort) {
-  console.log(`[preview:web] Preview port ${previewBasePort} is in use; using ${previewPort}.`);
-}
 if (!shouldStartWebApi) {
   console.log(`[preview:web] Reusing existing web-api on port ${webApiPort}; skip start.`);
-}
-if (!shouldStartApplications) {
-  console.log(
-    `[preview:web] Reusing existing applications runtime on port ${applicationsPort}; skip start.`,
-  );
 }
 
 const pnpmArgs = [
   '--filter',
   '@shenbi/preview',
   ...(shouldStartWebApi ? ['--filter', '@local/claude-code-agent-web-api'] : []),
-  ...(shouldStartApplications ? ['--filter', '@shenbi/applications'] : []),
+  '--filter',
+  '@shenbi/applications',
   '--parallel',
   'dev',
   ...options.passThroughArgs,

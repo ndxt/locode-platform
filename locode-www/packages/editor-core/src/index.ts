@@ -19,3 +19,5 @@ export * from './schema-tree-utils';
 export * from './workspace-sync';
 
 export * from './resource-identity';
+
+export * from './workspace-maintenance';

@@ -71,6 +71,8 @@ export interface NestedModuleInvoker {
 }
 
 export interface PageRuntime {
+  /** Host HTTP adapter inherited by nested Model runtimes. */
+  fetcher?: typeof fetch | undefined;
   state: Record<string, any>;
   dispatch: (action: StateAction) => void;
   executeActions: (

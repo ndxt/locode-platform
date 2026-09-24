@@ -371,6 +371,7 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
 
   return useMemo(
     () => ({
+      ...(options.fetcher ? { fetcher: options.fetcher } : {}),
       state,
       dispatch,
       executeActions: (actions: ActionChain, eventData?: any, extraContext?: Record<string, any>) =>
@@ -387,6 +388,15 @@ export function usePageRuntime(page: PageSchema, options: UsePageRuntimeOptions 
         refsRef.current[id] = ref;
       },
     }),
-    [computed, dialogPayloads, dispatch, dsState, getContext, runActionChain, state],
+    [
+      computed,
+      dialogPayloads,
+      dispatch,
+      dsState,
+      getContext,
+      options.fetcher,
+      runActionChain,
+      state,
+    ],
   );
 }

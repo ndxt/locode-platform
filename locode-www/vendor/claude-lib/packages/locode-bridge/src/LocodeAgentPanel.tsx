@@ -658,7 +658,11 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
             attachments: visibleAttachmentHistory,
             currentAttachments: visibleCurrentAttachments,
             query: atMatch.query,
-          })
+          }).map((suggestion) =>
+            suggestion.type === 'workspace_file' && suggestion.label.startsWith('/workspace/')
+              ? { ...suggestion, label: suggestion.label.slice('/workspace/'.length) }
+              : suggestion,
+          )
         : [],
     [atMatch, visibleAttachmentHistory, visibleCurrentAttachments, workspaceFiles],
   );

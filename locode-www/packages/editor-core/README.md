@@ -78,6 +78,12 @@
 
 ## 同步状态元数据
 
+`WorkspaceFileSyncState.pendingChange` 区分目录变更（`metadata`）与正文草稿变更（`content`）。旧版待同步记录缺少该字段时按正文处理；排序或移动不能降级已有正文修改。IndexedDB 在同一事务读取、修改目录并为真正变化的节点增加 revision，重排兄弟节点只记录排序值实际变化的节点；目录后代路径随父目录更新，不产生正文修改。文件重命名与正文保存标记为 `content`，并保留已有冲突／恢复保护；确认同步只清理与回执 revision 一致的标记，不清除并发的新修改。
+
+`putOutboxRecordIfCurrent` 将待发送任务与本地 revision 校验放入同一事务，拒绝过期或已被队列覆盖的版本，防止旧草稿晚于新草稿入队。未缓存正文可在纯目录变更期间按远端正文 revision 加载，加载只补齐正文缓存与基线，不清理待同步目录信息；正文编辑与冲突／恢复状态继续禁止远端覆盖。
+
+标签页保存会在支持版本读写的 VFS 上核对 `persistedContent` 与当前正文，再用同次读取的 `localRevision` 做原子 CAS。跨标签页更新不能仅凭最新远端版本覆盖陈旧会话；冲突保留未保存内容与历史，并发出 `file:externalConflict` 供宿主打开同步恢复。`tab.reloadFromVfs` 在异步读取前后复核会话与 dirty 状态；调用方可用 `expectedSessionRevision` 和 `expectedSessionDirty` 保护重载和关闭操作，强制重载也遵守显式守卫。dirty 守卫覆盖渲染器先报告编辑状态、尚未提交新正文而版本号未变的窗口。
+
 IndexedDB v3 为 Outbox 和冲突提供不含正文的元数据镜像，以及按 ID 读取完整记录的可选能力。
 保存/删除在同一事务维护镜像；旧数据每批最多 100 条迁移，并与断点原子提交。
 新增派生 store 追加到作用域迁移顺序末尾。数据库文件 `displayName` 与正文同事务更新，文件树无需读取设计正文。
@@ -130,3 +136,23 @@ VFS 可选提供 `inspectRemoteFileRecovery` / `recoverRemoteFiles`，由后端�
 `tab.open` 先创建带 `loadState: loading` 的标签，再读取和校验正文；成功后创建文档会话并切换为 `ready`，失败保留 `error` 标签，重新执行同一命令可重试。可选 `fileName`、`filePath`、`fileType` 使用现成目录元数据提前显示标签；`resolveFile` 可异步返回 `{ fileId, content? }`，用于资源绑定文件解析，不得自行激活标签。解析后的 `openedFromFileId` 仅记录来源树节点，保存仍使用实际文件 ID。关闭、替换和销毁会使旧请求失效，异步完成只更新仍存活的标签，不抢占当前选择。
 
 宿主可通过 `CreateEditorOptions.beforeFileLoad` 在初始化新文档前让加载状态完成绘制。加载/失败标签没有可保存文档；`tab.save`、`tab.saveFile` 和 `tab.syncState` 会跳过它们。非历史异步命令不占用历史命令嵌套层级，后台读取期间的用户编辑仍记录撤销步骤。
+
+### 原子草稿恢复
+
+VFS 可选提供 `inspectSyncRecovery`、`resolveFileConflict`、`listSyncRecoveryBackups`、`restoreSyncRecoveryBackup`、`retryWorkspaceSync`。`WorkspaceSyncSummary.blocked` 描述初始化、权限、业务校验、冲突或未完成事务的具体阻塞，包含实际文件 ID；本地保存不等于后台确认。
+
+`WorkspaceSyncDetails.fileIssues` 补充没有 outbox 或冲突记录的异常文件状态，提供文件 ID、原因、本地正文可用性和远端身份信息；`WorkspaceSyncSummary.recoveryRequired` 统计这些待恢复文件。统计以持久同步状态为准，不能只看任务数量，DraftLink 也不能覆盖已确认的 clean 状态。读取摘要不加载远端正文或自动恢复。显式重试和发布前 flush 会核对遗漏任务，只为身份及原基线明确的本地版本通过 CAS 补入队列；已有请求的 ID 和载荷保持不变。还有任务、冲突、待恢复文件或初始化阻塞时，flush 抛出带 `summary` 的 `WORKSPACE_SYNC_INCOMPLETE`，不得报告全部同步完成。
+
+`WorkspaceRecoveryTransaction` 将节点、正文、搜索缓存、同步状态、远端基线、被替代 outbox、已处理冲突及恢复副本纳入同一 IndexedDB 事务。事务检查本地 revision 和原任务集合，并在写入前调用宿主 `beforeApply` 复核未保存会话；任一检查或备份写入失败就回滚。备份按原 workspace 缓存作用域隔离，采用远端也不得跳过正常后台下载的 clean/metadata-only 写保护。独立 DraftLink 仅作可重建镜像。
+
+结果未知的已发送请求不能换 ID 或丢弃载荷；先查询正向回执或重放完全相同的请求，`unknown` 不是“从未提交”。已拒绝的真实版本冲突由用户选择，并保留两版副本；恢复不会自动发布。`WORKSPACE_RECOVERY_PENDING` 带 `applied: true` 表示恢复事务已提交但新草稿尚未获后台确认，宿主须先刷新对应标签再显示阻塞原因，不能显示已同步。
+
+`resolveFileConflict(..., 'accept-deletion')` 是用户明确选择的本地残留清理，与接受远端正文分开。适配器使用完整远端目录核对节点及业务身份均不再登记，并在提交前复核；身份不明、仍有有效目录或请求结果未知时拒绝。备份、节点/正文/基线/同步状态/已确认任务与冲突清理，以及旧标识写入防护在同一事务完成。清理不发送删除或发布请求；无本地正文时只备份真实存在的元数据和基线。`WorkspaceSyncRecoveryPreview.fileNames` 和 `WorkspaceSyncFileIssue.fileName` 供恢复区隐藏节点显示名称。
+
+### 目录一致性维护
+
+`RemoteFileRecoveryRequest.scope = 'consistency'` 增量启用双向目录核对；省略 scope 维持旧补登记语义。候选及结果包含 `action`（register/remove-stale/recycle/activate/none）、原因码和回收状态。`registerReconciliationProtection` 是 VFS 专用能力，宿主提供全部标签、生成任务、保存中任务和脏 DocumentSession 的元数据集合，不增加 PluginContext 服务。
+
+`workspace-maintenance` 用同源 Web Locks 与 localStorage 中的 ID/原因协调编辑和维护，不存正文。维护等待 VFS 写事务，并在发送前等待各工作区标签确认保护集合；无法确认则跳过。DocumentSession、TabManager 的 mutation guard 拦截维护对象的新编辑或生成；退出工作区注销保护源，已崩溃标签通过锁状态识别。普通编辑不依赖 localStorage 可用，存储或 Web Locks 不可用时拒绝自动修复。
+
+远端移除后的干净标签保留会话和历史，标记为不可用；VFS 持久化保存阻断标记，防止迟到回调重建资源。后续服务器目录版本确认显式恢复后解除标记。未保存标签继续沿用现有远端刷新保护。

@@ -1,3 +1,4 @@
+import PreparationCard, { preparationLabel, PREPARATION_ACTIONS } from "./preparation";
 import {
   Row,
   STAGES,
@@ -24,6 +25,7 @@ export default function ObjectWorkspace({
   previewBusy,
   rootConfiguration,
   configureRoot,
+  onPreparation,
   showDetail,
   showRules,
   refreshKey,
@@ -88,8 +90,9 @@ export default function ObjectWorkspace({
   const epoch = React.useRef(0);
   const ready = comparison?.state === "READY";
   const rootLinks: Row = rootConfiguration?.configuration?.data?.roots || {};
-  const rootsConfigured = Object.keys(rootLinks).length > 0;
-  const rootNames = Object.entries(rootLinks)
+  const placements: Row = rootConfiguration?.configuration?.data?.rootPlacements || {};
+  const rootsConfigured = Object.keys(rootLinks).length > 0 || Object.keys(placements).length > 0;
+  const rootNames = Object.entries({ ...rootLinks, ...Object.fromEntries(Object.entries(placements).map(([key, value]) => [key, value.mode === "ROOT" ? "根节点（无父机构）" : value.parentUnit])) })
     .map(
       ([old, target]) =>
         `${(rootConfiguration?.sourceUnits?.rows || []).find((u: Row) => u.unitcode === old)?.unitname || old} → ${rootConfiguration?.targetUnits?.[String(target)]?.unitName || target}`,
@@ -112,7 +115,8 @@ export default function ObjectWorkspace({
     setWorkspace(null);
     setCatalogSearch("");
     setTreeMode(false);
-  }, [stage, comparison?.id, comparison?.version, initialRole]);
+  }, [stage, initialRole]);
+  React.useEffect(() => { setSelected([]); }, [comparison?.id, comparison?.version]);
   React.useEffect(() => {
     if (!comparison || !ready) return;
     const version = ++epoch.current;
@@ -266,7 +270,7 @@ export default function ObjectWorkspace({
           <Text type="secondary">
             {r.data.target ? "保持当前值" : "暂不创建"}
             <div style={{ fontSize: 12 }}>
-              {REASONS[r.data.scopeBlockReason || r.data.problem] || "暂不写入"}
+              {preparationLabel(r.data)}
             </div>
           </Text>
         ) : (
@@ -287,8 +291,9 @@ export default function ObjectWorkspace({
           <Tag color={COLORS[r.data.action]}>
             {r.data.createdWithUser && r.data.action !== "SKIP"
               ? "随用户创建，本阶段不重复写入"
-              : ACTIONS[r.data.action]}
+              : r.data.action === "SKIP" ? preparationLabel(r.data) : ACTIONS[r.data.action]}
           </Tag>
+          {r.data.action === "SKIP" && r.data.preparation?.next && <Button size="small" type="link" disabled={running} onClick={() => onPreparation(r.data.preparation.next)}>{PREPARATION_ACTIONS[r.data.preparation.next.action] || "处理前置"}</Button>}
           <Button size="small" type="link" onClick={() => showDetail(r)}>
             字段详情
           </Button>
@@ -454,7 +459,7 @@ export default function ObjectWorkspace({
                     configureRoot(d.sourceKey);
                   }}
                 >
-                  关联目标机构
+                  设置迁入位置
                 </Button>
               )}
             <Button
@@ -511,6 +516,8 @@ export default function ObjectWorkspace({
             description={error}
           />
         )}
+        <PreparationCard React={React} antd={antd} value={workspace?.preparation} onAction={onPreparation} disabled={running || loading} />
+        {stage === 3 && <Alert showIcon type="info" title="用户与初始机构岗位关系一起建立" description="所需岗位、职务和机构可以随本次迁移自动补齐；业务角色不是本阶段的前置。" action={<Button disabled={running || loading} onClick={() => onPreparation({ action: "INITIAL_RULE" })}>查看与确认初始关系规则</Button>} />}
         <Spin spinning={loading}>
           {workspace && (
             <Grid gutter={[12, 12]}>
@@ -776,16 +783,16 @@ export default function ObjectWorkspace({
                       showIcon
                       title={
                         rootsConfigured
-                          ? `已关联根机构：${rootNames}`
-                          : "尚未关联根机构，机构暂不能迁移"
+                          ? `迁入位置：${rootNames}`
+                          : "尚未设置迁入位置，机构暂不能迁移"
                       }
-                      description="先确认旧根机构对应的目标机构，再迁入下级机构。保存关联后自动重新预检。"
+                      description="先设置迁入位置：可直接迁到根节点，或迁到已有机构下。旧根机构与下级按层级迁入；仅显式关联时复用已有机构。"
                       action={
                         <Button
                           disabled={running}
                           onClick={() => configureRoot()}
                         >
-                          {rootsConfigured ? "查看 / 调整关联" : "关联根机构"}
+                          {rootsConfigured ? "查看 / 调整位置" : "设置迁入位置"}
                         </Button>
                       }
                       style={{ marginBottom: 12 }}
@@ -924,14 +931,14 @@ export default function ObjectWorkspace({
                 <Text strong>当前范围：{rangeName}</Text>
                 <div>
                   <Text type="secondary" style={{ fontSize: 12 }}>
-                    {stage === 2 && !rootsConfigured ? "请先关联根机构 · " : ""}
+                    {stage === 2 && !rootsConfigured ? "请先设置迁入位置 · " : ""}
                     已选 {selected.length} 条 · 确认页会列出自动加入的前置对象
                   </Text>
                 </div>
               </div>
               <Space wrap>
                 {stage === 2 && !rootsConfigured && (
-                  <Button onClick={() => configureRoot()}>关联根机构</Button>
+                  <Button onClick={() => configureRoot()}>设置迁入位置</Button>
                 )}
                 <Button
                   loading={previewBusy}
@@ -984,7 +991,7 @@ export default function ObjectWorkspace({
                     )
                   }
                 >
-                  {stage === 1 ? "一键迁移全部字典" : "一键迁移本类全部"}
+                  {workspace?.stagePreparation?.executable === 0 && (workspace?.stagePreparation?.blocked || workspace?.stagePreparation?.needsConfirmation) ? "处理前置条件" : stage === 1 ? "一键迁移全部字典" : `预览迁移 ${workspace?.stagePreparation?.executable ?? workspace?.summary?.source ?? 0} 条` }
                 </Button>
               </Space>
             </>

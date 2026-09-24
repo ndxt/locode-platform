@@ -1774,7 +1774,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.queryByRole('option', { name: '加载选项中...' })).not.toBeInTheDocument();
   });
 
-  it('commandEnum 属性在命令失败时显示错误态', async () => {
+  it('commandEnum 属性在隐藏静态诊断时仍显示命令失败', async () => {
     const pluginContext = {
       commands: {
         execute: vi.fn(async () => {
@@ -1804,6 +1804,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(
       <SetterPanel
+        showStaticDiagnostics={false}
         selectedNode={selectedNode}
         contract={contract}
         pluginContext={pluginContext as any}
@@ -1934,7 +1935,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       props: { tableId: 'legacy-table' },
     };
 
-    render(
+    const { rerender } = render(
       <SetterPanel
         selectedNode={selectedNode}
         contract={contract}
@@ -1948,6 +1949,20 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
     expect(screen.getByText('当前选择的数据不存在或无可用数据，请重新选择')).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'tableId' })).toHaveClass('border-red-400/70');
+    rerender(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        pluginContext={pluginContext as any}
+        activeTab="props"
+        showStaticDiagnostics={false}
+      />,
+    );
+    expect(screen.getByRole('option', { name: 'legacy-table' })).toBeInTheDocument();
+    expect(
+      screen.queryByText('当前选择的数据不存在或无可用数据，请重新选择'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'tableId' })).not.toHaveClass('border-red-400/70');
   });
 
   it('必填字段显示星号，外部字段错误会显示红框和错误文案', () => {

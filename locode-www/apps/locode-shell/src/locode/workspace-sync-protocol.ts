@@ -1,3 +1,4 @@
+import type { ReconciliationAction } from '@shenbi/editor-core';
 import type { FileContent, FileType, FSNodeMetadata } from '@shenbi/editor-core';
 import { DEFAULT_LOCALE, i18n } from '@shenbi/i18n';
 import { LocodeApiClient } from './client';
@@ -98,6 +99,7 @@ export interface WorkspaceSyncCommitResponse {
   currentRevision?: string | undefined;
   resetRequired?: boolean | undefined;
   conflicts?: Array<Record<string, unknown>> | undefined;
+  artifacts?: Array<{ nodeId: string; remoteId: string; fileType: FileType; moduleId?: string }>;
 }
 
 export interface WorkspaceSyncContentRequest {
@@ -109,12 +111,16 @@ export interface WorkspaceSyncContentRequest {
 export interface WorkspaceSyncContentResult {
   remoteId: string;
   fileType: FileType;
-  status: 'ok' | 'not_found';
+  status: 'ok' | 'not_found' | 'version_changed';
+  nodeId?: string;
+  nodeRevision?: string;
+  contentRevision?: string;
   draft?: Record<string, unknown> | undefined;
 }
 
 export interface WorkspaceSyncContentsResponse {
   applicationId: string;
+  revision?: string;
   items: WorkspaceSyncContentResult[];
 }
 
@@ -126,12 +132,16 @@ export interface WorkspaceReconciliationItem {
   proposedName: string;
   parentId: string | null;
   nodeId?: string | undefined;
+  action?: ReconciliationAction | undefined;
+  reasonCode?: string | undefined;
+  recycled?: boolean | undefined;
   status: 'missing' | 'registered' | 'blocked';
   reason?: string | undefined;
   fingerprint: string;
 }
 
 export interface WorkspaceReconciliationPreview {
+  scope?: 'consistency' | undefined;
   applicationId: string;
   applicationName?: string | undefined;
   tenantId?: string | undefined;
@@ -142,6 +152,7 @@ export interface WorkspaceReconciliationPreview {
 }
 
 export interface WorkspaceReconciliationCommand {
+  scope?: 'consistency' | undefined;
   operationId: string;
   clientId: string;
   baseRevision: string;
@@ -159,6 +170,7 @@ export interface WorkspaceReconciliationResult {
     fileType: FileType;
     remoteId: string;
     nodeId: string;
+    action?: ReconciliationAction | undefined;
     status: 'recovered' | 'existing';
   }>;
 }
@@ -201,20 +213,44 @@ export class LocodeWorkspaceSyncClient {
     private readonly client: LocodeApiClient,
   ) {}
 
+  getOperationReceipt(
+    operationId: string,
+  ): Promise<{ status: 'committed' | 'unknown'; result?: WorkspaceSyncCommitResponse }> {
+    return this.client.request(
+      `/app/workspace/${encodeURIComponent(this.applicationId)}/operations/${encodeURIComponent(operationId)}`,
+      { cache: 'no-store', timeoutMs: 20_000 },
+    );
+  }
+
+  getReconciliationReceipt(operationId: string): Promise<{
+    status: 'committed' | 'unknown';
+    result?: WorkspaceReconciliationResult;
+  }> {
+    return this.client.request(
+      `/app/workspace/${encodeURIComponent(this.applicationId)}/operations/${encodeURIComponent(operationId)}`,
+      { cache: 'no-store', timeoutMs: 20_000 },
+    );
+  }
+
   async inspectReconciliation(
     parentId: string | null,
     signal?: AbortSignal,
+    scope?: 'consistency',
   ): Promise<WorkspaceReconciliationPreview> {
     const preview = await this.client.request<WorkspaceReconciliationPreview>(
       `/app/workspace/${encodeURIComponent(this.applicationId)}/reconciliation`,
       {
-        query: parentId === null ? {} : { parentId },
+        query: { ...(parentId === null ? {} : { parentId }), ...(scope ? { scope } : {}) },
         signal,
         timeoutMs: 60_000,
         cache: 'no-store',
         headers: { 'Accept-Language': i18n.resolvedLanguage ?? i18n.language ?? DEFAULT_LOCALE },
       },
     );
+    if (preview.applicationId !== this.applicationId)
+      throw new Error('后台返回了其他应用的检查结果，已停止操作');
+    if (scope && preview.scope !== scope)
+      throw new Error('后台尚不支持双向一致性检查，请先升级后台');
     // FastJSON omits null properties. Keep the domain contract explicit so a
     // root-directory preview can be passed to the strict recovery command.
     return {

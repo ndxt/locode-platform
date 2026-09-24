@@ -25,6 +25,23 @@ function defaultOwnerForFileType(fileType: FileType): DocumentOwner {
 }
 
 export class DocumentSessionManager {
+  private mutationGuard: ((fileId: string) => void) | undefined;
+  private listeners = new Set<() => void>();
+  setMutationGuard(guard?: (fileId: string) => void): void {
+    this.mutationGuard = guard;
+  }
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+  getDirtyFileIds(): string[] {
+    return [...this.sessions.values()]
+      .filter((session) => session.dirty)
+      .map((session) => session.fileId);
+  }
+  private notify(): void {
+    this.listeners.forEach((listener) => listener());
+  }
   private sessions = new Map<string, DocumentSession>();
 
   ensureSession(args: {
@@ -34,6 +51,7 @@ export class DocumentSessionManager {
     dirty?: boolean;
     owner?: DocumentOwner;
   }): DocumentSession {
+    this.mutationGuard?.(args.fileId);
     const existing = this.sessions.get(args.fileId);
     if (existing) {
       return existing;
@@ -49,6 +67,7 @@ export class DocumentSessionManager {
       savedRevision: 0,
     };
     this.sessions.set(args.fileId, session);
+    this.notify();
     return session;
   }
 
@@ -81,11 +100,13 @@ export class DocumentSessionManager {
     if (!session) {
       return undefined;
     }
+    this.mutationGuard?.(fileId);
     session.workingContent = content;
     session.revision += 1;
     if (typeof dirty === 'boolean') {
       session.dirty = dirty;
     }
+    this.notify();
     return session;
   }
 
@@ -102,6 +123,7 @@ export class DocumentSessionManager {
     session.revision += 1;
     session.savedRevision = session.revision;
     session.dirty = false;
+    this.notify();
     return session;
   }
 
@@ -110,7 +132,9 @@ export class DocumentSessionManager {
     if (!session) {
       return undefined;
     }
+    if (dirty) this.mutationGuard?.(fileId);
     session.dirty = dirty;
+    this.notify();
     return session;
   }
 
@@ -126,10 +150,12 @@ export class DocumentSessionManager {
     session.persistedContent = cloneContent(content);
     session.savedRevision = revision;
     session.dirty = true;
+    this.notify();
     return session;
   }
 
   removeSession(fileId: string): void {
     this.sessions.delete(fileId);
+    this.notify();
   }
 }

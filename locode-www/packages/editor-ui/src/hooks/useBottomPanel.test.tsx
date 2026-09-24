@@ -25,7 +25,7 @@ describe('host bottom panel lifecycle', () => {
     expect(show).toHaveBeenCalledOnce();
     expect(result.current.activeTab).toBe('fields');
     rerender({ ...props, context: { file: { id: 'b', type: 'api' } } });
-    expect(result.current.activeTab).toBe('problems');
+    expect(result.current.activeTab).toBe('debug');
     expect(result.current.tabs).toEqual([]);
     rerender(props);
     expect(result.current.activeTab).toBe('fields');
@@ -61,5 +61,28 @@ describe('host bottom panel lifecycle', () => {
     act(() => notify());
     expect(result.current.request).toBe(request);
   });
+  it.each(['page', 'mobile', 'react-page', 'api'])(
+    'does not open or restore Problems for %s files',
+    (type) => {
+      const show = vi.fn();
+      const props = {
+        workspaceId: 'w',
+        openFileIds: ['a'],
+        context: { file: { id: 'a', type: 'flow' } },
+        contributions: [],
+        visible: true,
+        show,
+      };
+      const { result, rerender } = renderHook((p) => useBottomPanel(p), { initialProps: props });
+      act(() => result.current.select('problems'));
+      rerender({ ...props, context: { file: { id: 'a', type } } });
+      expect(result.current.activeTab).toBe('debug');
+      act(() => result.current.request('problems'));
+      expect(show).not.toHaveBeenCalled();
+      act(() => result.current.select('output'));
+      act(() => result.current.select('problems'));
+      expect(result.current.activeTab).toBe('debug');
+    },
+  );
 });
 const stableShow = () => {};

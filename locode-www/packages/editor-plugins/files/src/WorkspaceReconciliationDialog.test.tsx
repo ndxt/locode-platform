@@ -75,6 +75,54 @@ function deferred<T>() {
 }
 
 describe('WorkspaceReconciliationDialog', () => {
+  it('一致性模式显示动作与保护原因，完成后按真实动作汇总', async () => {
+    const inspect = vi.fn().mockResolvedValue({
+      ...preview,
+      scope: 'consistency',
+      items: [
+        {
+          ...preview.items[0],
+          nodeId: 'node-db',
+          action: 'remove-stale',
+          reasonCode: 'remove-stale',
+          reason: '后台已不存在',
+        },
+        { ...preview.items[1], nodeId: 'node-page', action: 'recycle' },
+        { ...preview.items[2], reasonCode: 'protected', reason: '非活动标签正在生成，已跳过' },
+      ],
+    });
+    const recover = vi.fn().mockResolvedValue({
+      ...complete,
+      changedFileIds: ['node-db'],
+      items: [
+        { identity: 'doc:1', nodeId: 'node-db', action: 'remove-stale', status: 'recovered' },
+        { identity: 'page:2', status: 'skipped', message: '检查后开始编辑，已跳过' },
+      ],
+    });
+    render(
+      <WorkspaceReconciliationDialog
+        open
+        onInspectRemoteFiles={inspect}
+        onRecoverRemoteFiles={recover}
+        onClose={vi.fn()}
+      />,
+    );
+    await screen.findByText('非活动标签正在生成，已跳过');
+    expect(screen.getByText('后台已不存在')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '修复选中项目（2）' }));
+    await screen.findByText('检查后开始编辑，已跳过');
+    expect(recover).toHaveBeenCalledWith(expect.objectContaining({ scope: 'consistency' }));
+    expect(
+      screen
+        .getAllByRole('status')
+        .some(
+          (element) =>
+            element.textContent?.includes('移除失效登记 1') &&
+            element.textContent?.includes('未执行 1'),
+        ),
+    ).toBe(true);
+  });
+
   it('后台省略根目录 parentId 时仍提交显式 null', async () => {
     const { parentId: _omittedRoot, ...wirePreview } = preview;
     const recover = vi.fn().mockResolvedValue(complete);
@@ -88,7 +136,7 @@ describe('WorkspaceReconciliationDialog', () => {
       />,
     );
     await screen.findByText('审批库 (2)');
-    fireEvent.click(screen.getByRole('button', { name: '找回选中文件（2）' }));
+    fireEvent.click(screen.getByRole('button', { name: '修复选中项目（2）' }));
     await waitFor(() =>
       expect(recover).toHaveBeenCalledWith(
         expect.objectContaining({ parentId: null, previewRevision: '7' }),
@@ -115,7 +163,7 @@ describe('WorkspaceReconciliationDialog', () => {
     expect(screen.getByLabelText('选择 损坏文档')).not.toBeChecked();
     expect(screen.getByText('正文格式无法识别')).toBeInTheDocument();
     expect(screen.queryByText('已有接口')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: '找回选中文件（2）' }));
+    fireEvent.click(screen.getByRole('button', { name: '修复选中项目（2）' }));
     await screen.findByText('成功 1 · 已存在 1 · 失败 0');
     expect(recover).toHaveBeenCalledExactlyOnceWith({
       previewRevision: '7',
@@ -126,7 +174,7 @@ describe('WorkspaceReconciliationDialog', () => {
       ],
       idempotencyKey: expect.any(String),
     });
-    expect(screen.getByRole('button', { name: '找回选中文件（2）' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '修复选中项目（2）' })).toBeDisabled();
   });
 
   it('选择目录后重新检查拟定名称，并仅提交勾选项目', async () => {
@@ -156,7 +204,7 @@ describe('WorkspaceReconciliationDialog', () => {
     await screen.findByText('审批库');
     expect(inspect).toHaveBeenLastCalledWith('folder-a');
     fireEvent.click(screen.getByLabelText('选择 审批页面'));
-    fireEvent.click(screen.getByRole('button', { name: '找回选中文件（1）' }));
+    fireEvent.click(screen.getByRole('button', { name: '修复选中项目（1）' }));
     await waitFor(() =>
       expect(recover).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -169,8 +217,8 @@ describe('WorkspaceReconciliationDialog', () => {
 
   it('检查失败与不支持明确报错，不能显示为空', async () => {
     const view = render(<WorkspaceReconciliationDialog open onClose={vi.fn()} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('暂不支持找回后台文件');
-    expect(screen.queryByText('未发现需要找回的后台文件')).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('暂不支持检查目录与后台一致性');
+    expect(screen.queryByText('目录与后台数据一致，未发现待修复项')).not.toBeInTheDocument();
     const inspect = vi.fn().mockRejectedValue(new Error('HTTP 403 无权限'));
     view.rerender(
       <WorkspaceReconciliationDialog open onInspectRemoteFiles={inspect} onClose={vi.fn()} />,
@@ -190,7 +238,7 @@ describe('WorkspaceReconciliationDialog', () => {
         onClose={vi.fn()}
       />,
     );
-    const submit = await screen.findByRole('button', { name: '找回选中文件（2）' });
+    const submit = await screen.findByRole('button', { name: '修复选中项目（2）' });
     fireEvent.click(submit);
     fireEvent.click(submit);
     expect(recover).toHaveBeenCalledTimes(1);
@@ -218,7 +266,7 @@ describe('WorkspaceReconciliationDialog', () => {
         onClose={vi.fn()}
       />,
     );
-    fireEvent.click(await screen.findByRole('button', { name: '找回选中文件（2）' }));
+    fireEvent.click(await screen.findByRole('button', { name: '修复选中项目（2）' }));
     await screen.findByText('成功 1 · 已存在 0 · 失败 0 · 待确认 1');
     expect(screen.getByText('回执待核对')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('目录快照暂时不可用');
@@ -236,8 +284,8 @@ describe('WorkspaceReconciliationDialog', () => {
       onClose: vi.fn(),
     };
     const view = render(<WorkspaceReconciliationDialog {...props} open />);
-    fireEvent.click(await screen.findByRole('button', { name: '找回选中文件（2）' }));
-    expect(screen.getByText('请求已发出，关闭面板不会取消后台补登记。')).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: '修复选中项目（2）' }));
+    expect(screen.getByText('请求已发出，关闭面板不会取消本次目录修复。')).toBeInTheDocument();
     view.rerender(<WorkspaceReconciliationDialog {...props} open={false} />);
     await act(async () => pending.resolve(complete));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -270,7 +318,7 @@ describe('WorkspaceReconciliationDialog', () => {
         onClose={vi.fn()}
       />,
     );
-    await screen.findByText('未发现需要找回的后台文件');
+    await screen.findByText('目录与后台数据一致，未发现待修复项');
     await act(async () => oldInspection.resolve(preview));
     expect(within(screen.getByRole('dialog')).queryByText('审批库 (2)')).not.toBeInTheDocument();
     expect(screen.getByText(/应用：新应用/)).toBeInTheDocument();
@@ -284,7 +332,7 @@ describe('WorkspaceReconciliationDialog', () => {
       onRecoverRemoteFiles: vi.fn().mockReturnValue(pending.promise),
     };
     const view = render(<WorkspaceReconciliationDialog {...props} open workspaceId="app-a" />);
-    fireEvent.click(await screen.findByRole('button', { name: '找回选中文件（2）' }));
+    fireEvent.click(await screen.findByRole('button', { name: '修复选中项目（2）' }));
     const secondCheck = deferred<RemoteFileRecoveryPreview>();
     const nextProps = {
       ...props,

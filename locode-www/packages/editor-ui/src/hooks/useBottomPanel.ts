@@ -11,6 +11,7 @@ import type {
   BottomPanelTabContribution,
   BottomPanelTabRenderContext,
 } from '@shenbi/editor-plugin-api';
+import { isDiagnosticPresentationEnabled } from '../diagnostics/diagnostic-presentation';
 
 const builtins = new Set(['problems', 'output', 'debug', 'terminal', 'resources']);
 
@@ -52,10 +53,15 @@ export function useBottomPanel({
     [contributions, context, revision],
   );
   const savedTab = state.workspace === workspaceId ? state.tabs[key] : undefined;
+  const showProblems = isDiagnosticPresentationEnabled(context.file?.type);
   const activeTab =
-    savedTab && (builtins.has(savedTab) || tabs.some((tab) => tab.id === savedTab))
+    savedTab &&
+    (showProblems || savedTab !== 'problems') &&
+    (builtins.has(savedTab) || tabs.some((tab) => tab.id === savedTab))
       ? savedTab
-      : 'problems';
+      : showProblems
+        ? 'problems'
+        : 'debug';
   const activeContribution = tabs.find((tab) => tab.id === activeTab);
   const current = useRef({ context, activeContribution });
   current.current = { context, activeContribution };
@@ -80,9 +86,13 @@ export function useBottomPanel({
     (id: string) => {
       const owner = current.current;
       owner.activeContribution?.onDeactivate?.(owner.context);
+      const nextId =
+        id === 'problems' && !isDiagnosticPresentationEnabled(owner.context.file?.type)
+          ? 'debug'
+          : id;
       setState((previous) => ({
         workspace: workspaceId,
-        tabs: { ...(previous.workspace === workspaceId ? previous.tabs : {}), [key]: id },
+        tabs: { ...(previous.workspace === workspaceId ? previous.tabs : {}), [key]: nextId },
       }));
     },
     [workspaceId, key],
@@ -91,6 +101,8 @@ export function useBottomPanel({
   availableTabs.current = tabs;
   const request = useCallback(
     (id: string) => {
+      if (id === 'problems' && !isDiagnosticPresentationEnabled(current.current.context.file?.type))
+        return;
       if (!builtins.has(id) && !availableTabs.current.some((tab) => tab.id === id)) return;
       select(id);
       show();

@@ -1,6 +1,7 @@
 package net.locode.platform.migration.dao;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.centit.support.algorithm.DatetimeOpt;
 import net.locode.platform.migration.service.MigrationFingerprint;
 import net.locode.platform.migration.service.MigrationPolicy;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,10 +18,11 @@ public class MigrationRunControl {
     private static String id(String runId) { return MigrationFingerprint.of(List.of("migration-control", runId)).substring(0, 32); }
 
     public void create(String runId) {
+        Date now = new Date();
         JSONObject body = JSONObject.of("executorType", "tenant-migration", "kind", "CONTROL", "recordId", runId, "desired", "RUN", "commands", new JSONObject());
-        jdbc.update("insert into F_DDE_JOB_RUN (RUN_ID,OPT_API_ID,DEDUPE_KEY,TOP_UNIT,APPLICATION_ID,JOB_STATE,TRIGGER_TYPE,PARENT_RUN_ID,RETRY_ATTEMPT,PROGRESS_JSON,PROGRESS_VERSION,CREATE_TIME,LAST_UPDATE_TIME) values (?,?,?,?,?,'RUNNING','MANUAL',?,0,?,0,?,?)",
+        jdbc.update("insert into F_DDE_JOB_RUN (RUN_ID,OPT_API_ID,DEDUPE_KEY,TOP_UNIT,APPLICATION_ID,JOB_STATE,TRIGGER_TYPE,PARENT_RUN_ID,RETRY_ATTEMPT,PROGRESS_JSON,PROGRESS_VERSION,BUSINESS_DATE,CREATE_TIME,LAST_UPDATE_TIME) values (?,?,?,?,?,'RUNNING','MANUAL',?,0,?,0,?,?,?)",
                 id(runId), "0fe30eab14d738501b0f7508c3cd6ffc", "tenant-migration-control:" + runId, MigrationPolicy.TENANT, MigrationPolicy.APPLICATION,
-                MigrationFingerprint.of(List.of("migration-job", runId)).substring(0, 32), body.toJSONString(), new Date(), new Date());
+                MigrationFingerprint.of(List.of("migration-job", runId)).substring(0, 32), body.toJSONString(), DatetimeOpt.truncateToDay(now), now, now);
     }
 
     public JSONObject read(String runId) {

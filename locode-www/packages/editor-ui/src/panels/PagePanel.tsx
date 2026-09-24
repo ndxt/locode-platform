@@ -43,6 +43,7 @@ import {
 } from '@shenbi/schema';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
+import { getPresentedFileProjection } from '../diagnostics/diagnostic-presentation';
 import { createContextSchemaForKind, getContextSchemaSummary } from '../context-schema-editor';
 import { mergePageContextValueSchemaWithDefaultValue } from './page-context-schema-merge';
 import { analyzePageContextReferences } from './context-reference-count';
@@ -281,7 +282,7 @@ export function PagePanel({
     if (!diagnosticFileId) {
       return undefined;
     }
-    return useDiagnosticStore.getState().getFileProjection(diagnosticFileId);
+    return getPresentedFileProjection(diagnosticFileId, 'page');
   }, [diagnosticFileId, diagnosticFiles]);
   const methodErrorCount = diagnosticProjection?.methodErrorCount ?? {};
   const contextReferenceReport = useMemo(

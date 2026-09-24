@@ -16,6 +16,8 @@ export interface WorkspaceFileSyncState {
   fileType?: FileType | undefined;
   remoteId?: string | undefined;
   status: WorkspaceFileSyncStatus;
+  /** Pending directory edits do not change the business draft. Missing on legacy dirty states means content. */
+  pendingChange?: 'metadata' | 'content' | undefined;
   localRevision: number;
   remoteNodeRevision?: string | undefined;
   remoteContentRevision?: string | undefined;
@@ -56,10 +58,82 @@ export interface WorkspaceSyncSummary {
   syncing: number;
   conflicts: number;
   failed: number;
+  /** Files requiring recovery which are not represented by an outbox task or conflict. */
+  recoveryRequired?: number | undefined;
   online: boolean;
   lastPulledAt?: number | undefined;
   lastPushedAt?: number | undefined;
   lastError?: string | undefined;
+  blocked?: { code: string; message: string; operationId?: string; fileIds?: string[] } | undefined;
+}
+
+export interface WorkspaceSyncFileIssue {
+  fileId: string;
+  /** Also available for quarantined nodes which are hidden from the normal file tree. */
+  fileName?: string;
+  code: string;
+  message: string;
+  localContentAvailable: boolean;
+  remoteIdentityKnown: boolean;
+}
+
+export interface WorkspaceSyncRecoveryPreview {
+  fileId: string;
+  ownerFileId?: string;
+  affectedFileIds: string[];
+  expectedLocalRevisions: Record<string, number>;
+  conflicts: WorkspaceConflictRecord[];
+  unknownOperationIds: string[];
+  fileNames?: Record<string, string>;
+  /** Explicit local cleanup is separate from restoring a remote draft. */
+  deletion?: { allowed: boolean; reason: string };
+  remoteRevisions?: Record<
+    string,
+    { exists: boolean; nodeRevision?: string; contentRevision?: string }
+  >;
+}
+
+export interface WorkspaceSyncRecoveryBackup {
+  id: string;
+  createdAt: number;
+  resolution: 'keep-local' | 'accept-remote' | 'accept-deletion' | 'merged';
+  files: Array<{
+    fileId: string;
+    node?: FSNodeMetadata;
+    local?: FileContent;
+    remote?: FileContent;
+    base?: FileContent;
+  }>;
+}
+
+export interface WorkspaceSyncRecoveryOptions {
+  expectedLocalRevision?: number;
+  expectedLocalRevisions?: Record<string, number>;
+  expectedRemoteRevisions?: WorkspaceSyncRecoveryPreview['remoteRevisions'];
+  localContent?: FileContent;
+  localContents?: Record<string, FileContent>;
+  signal?: AbortSignal;
+  /** The host checks unsaved editor revisions immediately before the atomic write. */
+  beforeApply?: () => void;
+}
+
+/** One durable decision: backup, replace content/queue and clear covered conflicts together. */
+export interface WorkspaceRecoveryTransaction {
+  beforeApply?: () => void;
+  expectedLocalRevisions: Record<string, number>;
+  expectedOutbox: WorkspaceOutboxRecord[];
+  backup: WorkspaceSyncRecoveryBackup;
+  files: Array<{
+    fileId: string;
+    node?: FSNodeMetadata;
+    content?: FileContent;
+    state?: WorkspaceFileSyncState;
+    remove?: boolean;
+  }>;
+  replacementOutbox: WorkspaceOutboxRecord[];
+  archiveAliases?: WorkspaceArchivedAliasMarker[];
+  /** Persist removal guards with the cleanup, preventing stale editors from resurrecting files. */
+  removedAtRevision?: string;
 }
 
 export interface WorkspaceSyncOperationSummary {
@@ -77,6 +151,8 @@ export interface WorkspaceSyncDetails {
   summary: WorkspaceSyncSummary;
   operations: WorkspaceSyncOperationSummary[];
   conflicts: WorkspaceConflictRecord[];
+  /** Includes stranded file states even when both operations and conflicts are empty. */
+  fileIssues?: WorkspaceSyncFileIssue[] | undefined;
 }
 
 export interface WorkspaceChangeNotification {
@@ -107,14 +183,26 @@ export interface WorkspaceOutboxRecord {
   createdAt: number;
   updatedAt: number;
   lastError?: string | undefined;
+  blockedCode?: string;
+  blockedFileIds?: string[];
 }
 
 export type WorkspaceOutboxMetadata = Omit<WorkspaceOutboxRecord, 'payload'>;
+
+/** Explicit batch consent is limited to these nodes; hosts must reject dirty or additional files. */
+export interface WorkspaceConflictResolutionOptions {
+  confirmedFileIds: readonly string[];
+}
 
 export interface WorkspaceConflictRecord {
   id: string;
   projectId: string;
   fileId: string;
+  /** Display metadata only; never load document contents for the conflict list. */
+  fileName?: string | undefined;
+  filePath?: string | undefined;
+  fileType?: FileType | undefined;
+  remoteFilePath?: string | undefined;
   /** Remote node involved when a local path is occupied by a different node id. */
   remoteFileId?: string | undefined;
   operationId: string;
@@ -213,6 +301,16 @@ export interface WorkspaceSearchResult {
 }
 
 export interface WorkspaceSyncPersistenceCapability {
+  acknowledgeWorkspaceCommit?(
+    projectId: string,
+    record: WorkspaceOutboxRecord,
+    revisions: Array<{ fileId: string; nodeRevision?: string; contentRevision?: string }>,
+    bases: Record<string, FileContent>,
+    workspaceRevision?: string,
+    options?: { deletedFileIds?: string[]; modules?: Record<string, string> },
+  ): Promise<void>;
+  applyWorkspaceRecovery?(projectId: string, request: WorkspaceRecoveryTransaction): Promise<void>;
+  listSyncRecoveryBackups?(projectId: string): Promise<WorkspaceSyncRecoveryBackup[]>;
   getWorkspaceSnapshot(projectId: string): Promise<WorkspaceSnapshot>;
   readFileVersioned(projectId: string, fileId: string): Promise<VersionedFileContent>;
   writeFileAtomic(
@@ -226,6 +324,7 @@ export interface WorkspaceSyncPersistenceCapability {
     fileId: string,
     content: FileContent,
     state: WorkspaceFileSyncState,
+    baseContent?: FileContent,
   ): Promise<VersionedFileContent>;
   applyRemoteMetadataSnapshot(
     projectId: string,
@@ -237,6 +336,13 @@ export interface WorkspaceSyncPersistenceCapability {
   listFileSyncStates(projectId: string): Promise<WorkspaceFileSyncState[]>;
   getFileSyncState(projectId: string, fileId: string): Promise<WorkspaceFileSyncState | undefined>;
   putFileSyncState(projectId: string, state: WorkspaceFileSyncState): Promise<void>;
+  setFileSyncStatusIfRevision?(
+    projectId: string,
+    fileId: string,
+    expectedLocalRevision: number,
+    status: WorkspaceFileSyncStatus,
+    lastError?: string,
+  ): Promise<void>;
   deleteFileSyncState(projectId: string, fileId: string): Promise<void>;
   listOutboxMetadata?(projectId: string): Promise<WorkspaceOutboxMetadata[]>;
   getOutboxRecord?(projectId: string, id: string): Promise<WorkspaceOutboxRecord | undefined>;
@@ -247,6 +353,8 @@ export interface WorkspaceSyncPersistenceCapability {
   ): Promise<WorkspaceConflictRecord | undefined>;
   listOutboxRecords(projectId: string): Promise<WorkspaceOutboxRecord[]>;
   putOutboxRecord(projectId: string, record: WorkspaceOutboxRecord): Promise<void>;
+  /** Enqueue only if local revisions still match and no queued revision already covers them. */
+  putOutboxRecordIfCurrent?(projectId: string, record: WorkspaceOutboxRecord): Promise<boolean>;
   deleteOutboxRecord(projectId: string, operationId: string): Promise<void>;
   listWorkspaceConflicts(projectId: string): Promise<WorkspaceConflictRecord[]>;
   putWorkspaceConflict(projectId: string, conflict: WorkspaceConflictRecord): Promise<void>;

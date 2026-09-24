@@ -129,6 +129,22 @@ explicitly requested database operation through `locode-db` and its own preview/
 
 ## Failure And Resume
 
+- Distinguish synchronization failures from content conflicts. A rejected module or malformed
+  draft is not resolved by choosing "keep local" or "accept remote" alone. Read the returned
+  file identity, error code and recovery guidance before retrying; retain both local and remote
+  content until the user has chosen how to resolve an actual content difference.
+- For `WORKSPACE_COMMIT_UNCERTAIN` / `recovery: "retry-same-stage"`, the server may already
+  have committed. Retry the same `stageId` with its original frozen request. Do not allocate a
+  replacement file or stage merely because the receipt was lost.
+- For `WORKSPACE_STAGE_STALE` / `recovery: "read-diff-restage"`, the rejection is confirmed.
+  Read the latest tree and remote draft, compare with the retained staged content, and resolve
+  the difference before validating, diffing and staging again with the original `fileId`.
+  Repeating the old stage cannot repair a confirmed version conflict.
+- Same-application historical `_files` / `_flow` module aliases are repaired to the existing
+  valid remote business module, or the application's verified `_common` module. Inspect the
+  repair warning and committed module receipt. Do not generalize this to arbitrary, foreign,
+  missing or invalid module IDs; select a valid module when the tool requires action. New flows
+  still require an explicit business module. A business folder path is not module ownership.
 - Stop the failed dependency branch immediately; do not stage or commit artifacts that reference a
   failed or missing dependency.
 - Treat a missing/mismatched revision, tree node, `published` flag, or `file_read` content as a

@@ -16,6 +16,7 @@ async function mockImBackend(page: Page) {
     let data: unknown = {};
     if (path === '/ws/info')
       data = { websocket: true, cookie_needed: false, origins: ['*:*'], entropy: 1 };
+    else if (path.startsWith('/sys/auth/modules/')) data = [];
     else if (path === '/sys/user')
       data = [
         { userCode: 'alice', userName: '小李' },
@@ -337,4 +338,163 @@ test('application/identity changes and remount reset positions', async ({ page }
   await expect(launcher(page)).toHaveCount(0);
   await page.getByRole('button', { name: '切换 IM 挂载' }).click();
   expect(await bounds(launcher(page))).toEqual(original);
+});
+
+test('left placement mirrors the default anchor and reserves only the left AI slot', async ({
+  page,
+}) => {
+  const backend = await mockImBackend(page);
+  await page.goto('/e2e/fixtures/application-im.html?placement=left-bottom');
+  await expect(launcher(page)).toHaveAccessibleName('打开聊天，101 条未读');
+  const button = await bounds(launcher(page));
+  expect(button.x).toBe(24);
+  expect(button.y + button.height).toBe(876);
+  const ai = await bounds(page.getByRole('button', { name: '打开 AI 助手' }));
+  expect(ai.x).toBe(24);
+  expect(ai.y + ai.height).toBeLessThan(button.y);
+  await open(page);
+  expect((await bounds(surface(page))).x).toBe(24);
+  await drag(page, launcher(page), 150, -80);
+  expect((await bounds(surface(page))).x).toBe(24);
+  await drag(page, header(page), 140, -40);
+  const moved = await bounds(surface(page));
+  await page.getByRole('button', { name: /close|关闭/i }).click();
+  await open(page);
+  expect(await bounds(surface(page))).toEqual(moved);
+  await page.setViewportSize({ width: 780, height: 330 });
+  await insideViewport(page, surface(page));
+  await expect(page.getByRole('button', { name: /close|关闭/i })).toBeInViewport();
+  expect(backend.connections).toBe(1);
+});
+
+for (const [navigationMode, pageStyle] of [
+  ['side', 'light'],
+  ['top', 'dark'],
+]) {
+  test(`header entry fits ${navigationMode}/${pageStyle}, opens below header and keeps one connection`, async ({
+    page,
+  }, testInfo) => {
+    const backend = await mockImBackend(page);
+    await page.addInitScript(
+      ({ navigationMode, pageStyle }) => {
+        localStorage.setItem(
+          'locode:applications:layout-settings',
+          JSON.stringify({ navigationMode, pageStyle }),
+        );
+      },
+      { navigationMode, pageStyle },
+    );
+    await page.goto('/e2e/fixtures/application-im.html?placement=header');
+    await expect(launcher(page)).toHaveAccessibleName('打开聊天，101 条未读');
+    await expect(launcher(page)).toHaveCount(1);
+    await expect(
+      page.locator('.admin-header-right').getByRole('button', { name: /打开聊天/ }),
+    ).toBeVisible();
+    await expect(page.locator('.application-im-launcher')).toHaveCount(0);
+    const entry = await bounds(launcher(page));
+    const shellHeader = await bounds(page.locator('.admin-header'));
+    expect(entry.width).toBe(36);
+    expect(entry.height).toBe(36);
+    await expect(launcher(page)).toHaveCSS(
+      'color',
+      pageStyle === 'dark' ? 'rgb(229, 231, 235)' : 'rgb(55, 65, 81)',
+    );
+    const badge = await bounds(page.locator('.application-im-header-launcher .ant-badge-count'));
+    expect(badge.y).toBeGreaterThanOrEqual(shellHeader.y);
+    expect(badge.y + badge.height).toBeLessThanOrEqual(shellHeader.y + shellHeader.height);
+    const ai = await bounds(page.getByRole('button', { name: '打开 AI 助手' }));
+    expect(ai.y + ai.height).toBe(876);
+    await launcher(page).focus();
+    await page.keyboard.press('Enter');
+    await expect(header(page)).toHaveCSS('cursor', 'move');
+    const initial = await bounds(surface(page));
+    expect(initial.y).toBeCloseTo(shellHeader.y + shellHeader.height + 8, 0);
+    expect(initial.x + initial.width).toBeCloseTo(1336, 0);
+    await page.getByRole('button', { name: '打开小李的会话' }).click();
+    await expect(page.getByPlaceholder('输入消息')).toBeVisible();
+    await page.getByPlaceholder('输入消息').fill('保留当前输入');
+    await drag(page, header(page), -140, 60);
+    const moved = await bounds(surface(page));
+    expect(await bounds(launcher(page))).toEqual(entry);
+    await page.screenshot({
+      path: testInfo.outputPath(`im-header-${navigationMode}-${pageStyle}.png`),
+    });
+    await page.getByRole('button', { name: /close|关闭/i }).click();
+    await expect(launcher(page)).toBeFocused();
+    await page.getByRole('button', { name: '切换业务页面' }).click();
+    await open(page);
+    expect(await bounds(surface(page))).toEqual(moved);
+    await page.getByLabel('入口位置', { exact: true }).selectOption('left-bottom');
+    await expect(launcher(page)).toHaveCount(1);
+    await expect(page.locator('.application-im-header-launcher')).toHaveCount(0);
+    await expect.poll(async () => (await bounds(surface(page))).x).toBe(24);
+    await expect(
+      page.locator('.chat-panel').getByText('之前的单聊消息', { exact: true }),
+    ).toBeVisible();
+    await page.getByPlaceholder('输入消息').fill('位置切换后的消息');
+    await page.getByRole('button', { name: '发送', exact: true }).click();
+    await expect
+      .poll(() => backend.sent.some((item) => item.content === '位置切换后的消息'))
+      .toBe(true);
+    await page.getByLabel('入口位置', { exact: true }).selectOption('header');
+    await expect(
+      page.locator('.admin-header-right').getByRole('button', { name: /打开聊天/ }),
+    ).toBeVisible();
+    await expect.poll(async () => (await bounds(surface(page))).y).toBe(initial.y);
+    expect(backend.connections).toBe(1);
+    await page.setViewportSize({ width: 780, height: 300 });
+    await insideViewport(page, surface(page));
+  });
+}
+
+test('mobile follows header placement and restores focus after full-screen chat', async ({
+  page,
+}, testInfo) => {
+  const backend = await mockImBackend(page);
+  await page.setViewportSize({ width: 390, height: 740 });
+  await page.goto('/e2e/fixtures/application-im.html?placement=header');
+  await expect(launcher(page)).toBeInViewport();
+  await expect(
+    page.locator('.admin-header-right').getByRole('button', { name: /打开聊天/ }),
+  ).toBeVisible();
+  await launcher(page).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(launcher(page)).toBeHidden();
+  await expect.poll(async () => Math.round((await bounds(surface(page))).height)).toBe(740);
+  await page.getByRole('button', { name: '打开小李的会话' }).click();
+  await page.getByPlaceholder('输入消息').fill('手机顶部入口');
+  await page.setViewportSize({ width: 390, height: 420 });
+  await expect(page.getByPlaceholder('输入消息')).toBeInViewport();
+  await page.getByRole('button', { name: '返回会话列表' }).click();
+  await expect(page.getByRole('button', { name: '打开业务协作群的会话' })).toBeVisible();
+  await page.getByRole('button', { name: /close|关闭/i }).click();
+  await expect(launcher(page)).toBeFocused();
+  await expect(launcher(page)).toBeInViewport();
+  await page.screenshot({ path: testInfo.outputPath('im-header-mobile.png') });
+  expect(backend.connections).toBe(1);
+});
+
+test('header icon follows live theme/navigation changes including a light menu on a dark page', async ({
+  page,
+}) => {
+  const backend = await mockImBackend(page);
+  await page.goto('/e2e/fixtures/application-im.html?placement=header');
+  await expect(launcher(page)).toHaveAccessibleName('打开聊天，101 条未读');
+  await page.getByText('测试用户', { exact: true }).click();
+  await page.getByText('主题设置', { exact: true }).click();
+  await page.getByRole('button', { name: '使用暗色页面风格' }).click();
+  await expect(launcher(page)).toHaveCSS('color', 'rgb(229, 231, 235)');
+  await page.getByText('顶部导航', { exact: true }).click();
+  await page.getByRole('button', { name: '使用亮白菜单背景' }).click();
+  await expect(launcher(page)).toHaveCSS('color', 'rgb(55, 65, 81)');
+  await expect(launcher(page)).toHaveCount(1);
+  await page.locator('.ant-drawer-close').click();
+  await expect(page.locator('.ant-drawer-body')).toBeHidden();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect(launcher(page)).toBeInViewport();
+  const badge = await bounds(page.locator('.application-im-header-launcher .ant-badge-count'));
+  expect(badge.x).toBeGreaterThanOrEqual(0);
+  expect(badge.x + badge.width).toBeLessThanOrEqual(320);
+  expect(badge.y).toBeGreaterThanOrEqual(0);
+  expect(backend.connections).toBe(1);
 });

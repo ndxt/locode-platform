@@ -9,7 +9,8 @@
     "requestBodyType": "obj",
     "exitWhenError": true,
     "transactionErrorPolicy": "rollbackOnError",
-    "logLevel": 1
+    "logLevel": 1,
+    "optDesc": "只读模拟迁移规则。兼容字典 presets/decisions；支持 initialRelationRule 布尔值。请求须含 comparisonId/comparisonVersion；返回 receipt 和 byStage 的处理前后统计，不写入正式数据。"
   },
   "params": {},
   "nodes": [

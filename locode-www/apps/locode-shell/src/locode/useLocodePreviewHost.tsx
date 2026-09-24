@@ -864,10 +864,15 @@ export function useLocodePreviewHost({
         context.bootstrapTopUnit && context.bootstrapTopUnit !== 'system'
           ? context.bootstrapTopUnit
           : undefined;
+      const workbenchTopUnit =
+        !context.applicationId?.trim() && !context.projectId?.trim()
+          ? context.bootstrapTopUnit
+          : undefined;
       const preferredTenantCandidates =
         appSetTopUnit === 'system'
           ? [postLoginTopUnit, lastSelectedTopUnit, loginTopUnit, bootstrapTopUnit, appSetTopUnit]
           : [postLoginTopUnit, lastSelectedTopUnit, appSetTopUnit, loginTopUnit, bootstrapTopUnit];
+      if (workbenchTopUnit) preferredTenantCandidates.unshift(workbenchTopUnit);
       const fallbackTopUnit =
         selectAvailableTopUnit(preferredTenantCandidates, tenants, {
           allowUnknownWhenNoTenants: tenantsResult.status !== 'fulfilled',
@@ -894,7 +899,9 @@ export function useLocodePreviewHost({
     auth.state.loginInfo?.topUnit,
     auth.state.status,
     auth.state.user?.userCode,
+    context.applicationId,
     context.bootstrapTopUnit,
+    context.projectId,
     locodeClient,
     notifyWarning,
   ]);

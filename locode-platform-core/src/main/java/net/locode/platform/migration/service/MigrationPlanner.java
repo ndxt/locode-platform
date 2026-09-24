@@ -69,14 +69,30 @@ public final class MigrationPlanner {
                 record.put("initialRelations", relations);
                 if (map != null && map.getJSONObject("data").getBooleanValue("planned")) {
                     JSONObject data = map.getJSONObject("data");
-                    String chosen = data.getString("initialRelationKey");
-                    if (chosen == null && config.getBooleanValue("initialRelationRule")) {
+                    List<JSONObject> raw = relations.stream().map(r -> r.getJSONObject("extra")).toList();
+                    String chosen = MigrationInitialRelation.confirmed(record.getJSONObject("extra"), raw, planned);
+                    boolean staleChoice = data.getString("initialRelationSourceFingerprint") != null && chosen == null;
+                    if (staleChoice) { record.put("problem", "INITIAL_RELATION_STALE"); }
+                    if (chosen == null && !staleChoice && config.getBooleanValue("initialRelationRule")) {
                         List<JSONObject> primary = relations.stream().filter(r -> "T".equals(r.getJSONObject("extra").getString("isprimary"))).toList();
+                        // Never discard a blocked primary membership in favour of a secondary department.
                         if (primary.size() == 1) { chosen = primary.get(0).getString("sourceKey"); }
-                        else if (primary.isEmpty() && relations.size() == 1) { chosen = relations.get(0).getString("sourceKey"); }
+                        else if (primary.isEmpty()) {
+                            List<JSONObject> usable = new ArrayList<>();
+                            for (JSONObject relation : relations) {
+                                if (MigrationInitialRelation.available(relation, records, planned, targets)) { usable.add(relation); }
+                            }
+                            if (usable.size() == 1) { chosen = usable.get(0).getString("sourceKey"); }
+                            else if (record.getString("problem") == null) { record.put("problem", usable.isEmpty() ? "INITIAL_RELATION_DEPENDENCY" : "INITIAL_RELATION_REQUIRED"); }
+                        }
                     }
                     if (chosen == null && record.getString("problem") == null) { record.put("problem", "INITIAL_UNIT_CONFIRMATION"); }
-                    data.put("initialRelationKey", chosen); record.put("initialRelationKey", chosen);
+                    if (chosen != null) {
+                        data.put("initialRelationKey", chosen);
+                        data.put("initialRelationSourceFingerprint", MigrationInitialRelation.fingerprint(record.getJSONObject("extra"), raw));
+                    }
+                    record.put("initialRelationKey", chosen);
+                    record.put("initialRelationSourceFingerprint", MigrationInitialRelation.fingerprint(record.getJSONObject("extra"), raw));
                 }
                 if (nativeTarget.isForeignLogin(record.getJSONObject("source").getString("loginName"))) { record.put("problem", "CROSS_TENANT_LOGIN"); }
             }

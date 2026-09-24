@@ -1464,7 +1464,7 @@ export function buildPageFileOptions(rawOptions: unknown[]): PageFileOption[] {
         value,
         nodeId: rawValue || undefined,
         filePath: filePath || path || rawValue || value,
-        searchText: [label, filePath, rawValue, path].filter(Boolean).join(' ').toLowerCase(),
+        searchText: [label, filePath, rawValue, path, value].filter(Boolean).join(' ').toLowerCase(),
       };
     })
     .filter((option): option is PageFileOption => Boolean(option));
@@ -1606,10 +1606,17 @@ export function MenuManagementView({
     () => buildParentOptions(menus, selectedMenu?.id),
     [menus, selectedMenu?.id],
   );
-  const pageFileOptions = useMemo(() => {
-    const rawOptions = queryPermissionPageFileOptions(storageAccess.filesystem);
-    return buildPageFileOptions(rawOptions ?? []);
-  }, [storageAccess]);
+  const [, refreshPageOptions] = useState(0);
+  // The filesystem is a stable host proxy; its identity does not track tree updates.
+  let pageFileOptions: PageFileOption[] = [];
+  let pageOptionsError: string | undefined;
+  try {
+    pageFileOptions = buildPageFileOptions(
+      queryPermissionPageFileOptions(storageAccess.filesystem) ?? [],
+    );
+  } catch (error) {
+    pageOptionsError = `页面列表读取失败：${error instanceof Error ? error.message : String(error)}`;
+  }
   const pageFileOptionMap = useMemo(
     () => new Map(pageFileOptions.flatMap((option) => [
       [option.value, option] as const,
@@ -2628,7 +2635,12 @@ export function MenuManagementView({
                           validateStatus={
                             getMenuPageBindingError(draft.component, pageFileOptions) ? 'error' : ''
                           }
-                          help={getMenuPageBindingError(draft.component, pageFileOptions)}
+                          help={pageOptionsError ?? getMenuPageBindingError(draft.component, pageFileOptions)}
+                          extra={
+                            <Button type="link" size="small" onClick={() => refreshPageOptions(value => value + 1)}>
+                              刷新页面选项
+                            </Button>
+                          }
                           rules={[
                             {
                               validator: async (_, value) => {
@@ -2642,9 +2654,18 @@ export function MenuManagementView({
                             showSearch
                             allowClear
                             options={componentFileOptions}
+                            onOpenChange={open => { if (open) refreshPageOptions(value => value + 1); }}
+                            optionRender={option => (
+                              <div>
+                                <div>{option.label}</div>
+                                <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', overflowWrap: 'anywhere', whiteSpace: 'normal' }}>
+                                  {option.data.filePath}
+                                </div>
+                              </div>
+                            )}
                             optionFilterProp="searchText"
                             placeholder="请选择页面文件"
-                            notFoundContent="暂无已同步页面，请先保存并同步页面"
+                            notFoundContent={pageOptionsError ?? "暂无已同步页面，请先保存并同步页面，再点击刷新页面选项"}
                           />
                         </Form.Item>
                         <Form.Item

@@ -642,9 +642,9 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
   it('restores documents, pages, APIs and flows with their workspace nodes in one commit', async () => {
     const applicationId = 'restore-app';
     const projectId = 'restore-project';
-    const types = ['md', 'page', 'api', 'flow', 'ontology'] as const;
+    const types = ['md', 'page', 'mobile', 'react-page', 'api', 'flow', 'ontology', 'db'] as const;
     const deleted = types.map((fileType) => ({
-      id: fileType,
+      id: `node-${fileType}`,
       remoteId: fileType,
       type: 'file',
       fileType,
@@ -654,9 +654,11 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       deletedBy: 'author',
       ...(fileType === 'md'
         ? { docType: 'requirement' }
-        : fileType === 'ontology'
-          ? { docType: 'ontology' }
-          : {}),
+        : fileType === 'db'
+          ? { docType: 'tableDesign' }
+          : fileType === 'ontology'
+            ? { docType: 'ontology' }
+            : {}),
     }));
     let revision = '0';
     let nodes: Record<string, unknown>[] = [];
@@ -686,25 +688,38 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         throw new Error('Unexpected request: ' + path);
       }),
     } as unknown as LocodeApiClient;
+    const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: 'restore-test' });
     const adapter = new LocodeSyncedVfsAdapter({
       applicationId,
       client,
-      baseVfs: new IndexedDBFileSystemAdapter({ scopeKey: 'restore-test' }),
+      baseVfs,
       scopeKey: 'restore-test',
     });
     try {
       await adapter.initialize(projectId);
       await adapter.getSyncSummary(projectId);
+      await baseVfs.putWorkspaceMeta(projectId, {
+        key: 'workspace-reconciliation:unavailable',
+        value: { 'node-db': '0' },
+        updatedAt: 0,
+      });
       await adapter.restoreRecycleFiles(
         projectId,
-        types.map((fileType) => ({ id: fileType, fileType })),
+        types.map((fileType) => ({
+          id: fileType,
+          fileType: fileType === 'mobile' || fileType === 'react-page' ? 'page' : fileType,
+        })),
       );
       expect(commits).toHaveLength(1);
+      expect(commits[0]?.operations.map((op) => op.fileType)).toEqual([...types]);
+      expect(
+        await baseVfs.getWorkspaceMeta(projectId, 'workspace-reconciliation:unavailable'),
+      ).toEqual({});
       expect(commits[0]?.operations.map((op) => op.kind)).toEqual(types.map(() => 'restore'));
       expect(commits[0]?.operations.every((op) => op.node?.parentId === null)).toBe(true);
       expect(commits[0]?.operations.every((op) => !('deletedAt' in op.node!))).toBe(true);
       expect((await adapter.listTree(projectId)).map((node) => node.id).sort()).toEqual(
-        [...types].sort(),
+        types.map((type) => `node-${type}`).sort(),
       );
       expect(client.request).not.toHaveBeenCalledWith(
         expect.stringContaining('/recover/'),
@@ -1131,6 +1146,18 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
               revision: '2',
               nodes: node ? [{ ...node, nodeRevision: '2', contentRevision: '2' }] : [],
               deletedNodeIds: [],
+              ...(fileType === 'api'
+                ? {
+                    artifacts: [
+                      {
+                        nodeId: remoteNode.id,
+                        fileType,
+                        remoteId: remoteNode.remoteId,
+                        moduleId: `${applicationId}_common`,
+                      },
+                    ],
+                  }
+                : {}),
             };
           }
           throw new Error(`unexpected request: ${path}`);
@@ -1156,6 +1183,22 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
               name: remoteNode.name,
               body: [],
               marker: 'updated locally',
+              ...(fileType === 'api'
+                ? {
+                    type: 'api-gateway',
+                    nodes: [
+                      {
+                        id: 'start',
+                        kind: 'start',
+                        label: 'Start',
+                        position: { x: 0, y: 0 },
+                        config: { path: '/', httpMethod: 'GET' },
+                      },
+                    ],
+                    edges: [],
+                    meta: { moduleId: `${applicationId}_files` },
+                  }
+                : {}),
             },
       );
       await adapter.flushPendingChanges(projectId);
@@ -1205,6 +1248,28 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
         ).rejects.toThrow();
       }
       if (fileType === 'api') {
+        const previousBody = (await baseVfs.readFile(projectId, remoteNode.id)) as Record<
+          string,
+          unknown
+        >;
+        expect(previousBody.meta).toEqual({ moduleId: `${applicationId}_files` });
+        await adapter.writeFileAtomic(
+          projectId,
+          remoteNode.id,
+          { ...previousBody, marker: 'continued edit' },
+          {
+            expectedLocalRevision: (await adapter.readFileVersioned(projectId, remoteNode.id))
+              .localRevision,
+          },
+        );
+        await adapter.flushPendingChanges(projectId);
+        expect(committed?.operations[0]?.draft?.moduleId).toBe(`${applicationId}_common`);
+        await adapter.writeFile(projectId, remoteNode.id, {
+          ...previousBody,
+          meta: { moduleId: 'selected-business-module' },
+        });
+        await adapter.flushPendingChanges(projectId);
+        expect(committed?.operations[0]?.draft?.moduleId).toBe('selected-business-module');
         await expect(
           adapter.getResourcePublicationFileIds(projectId, remoteNode.id),
         ).resolves.toEqual([remoteNode.id]);
@@ -1360,7 +1425,7 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     adapter.dispose();
   });
 
-  it('preserves a local file under a deterministic backup name when resolving a remote path conflict', async () => {
+  it('preserves both versions in recovery history when accepting a remote path conflict', async () => {
     const projectId = 'project-path-conflict';
     const applicationId = 'app-path-conflict';
     const now = Date.now();
@@ -1417,6 +1482,24 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             },
           };
         }
+        if (path.endsWith('/contents:batch'))
+          return {
+            applicationId,
+            items: [
+              {
+                remoteId: remoteNode.remoteId,
+                fileType: 'page',
+                status: 'ok',
+                contentRevision: remoteNode.contentRevision,
+                draft: {
+                  pageId: remoteNode.remoteId,
+                  pageName: remoteNode.name,
+                  pageDefinition: { body: [], marker: 'remote' },
+                  dataStructure: {},
+                },
+              },
+            ],
+          };
         if (path === `/app/workspace/${applicationId}/commit`) {
           const command = structuredClone(options?.body) as WorkspaceSyncCommitCommand;
           revision += 1;
@@ -1494,13 +1577,16 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
 
     const nodes = await adapter.listTree(projectId);
     expect(nodes).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({ id: 'remote-page', name: '同名页面' }),
-        expect.objectContaining({ id: 'local-page', name: '同名页面 (本地冲突)' }),
-      ]),
+      expect.arrayContaining([expect.objectContaining({ id: 'remote-page', name: '同名页面' })]),
     );
-    await expect(adapter.readFile(projectId, 'local-page')).resolves.toEqual(
-      expect.objectContaining({ marker: 'keep-me' }),
+    expect(nodes.some((node) => node.id === 'local-page')).toBe(false);
+    expect((await adapter.listSyncRecoveryBackups(projectId))[0]?.files).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          fileId: 'local-page',
+          local: expect.objectContaining({ marker: 'keep-me' }),
+        }),
+      ]),
     );
     await expect(adapter.getSyncDetails(projectId)).resolves.toEqual(
       expect.objectContaining({
@@ -1773,6 +1859,22 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
             },
           };
         }
+        if (path.endsWith('/contents:batch'))
+          return {
+            applicationId,
+            items: nodesForRevision(snapshotRevision).map((node) => ({
+              remoteId: node.remoteId,
+              fileType: 'page',
+              status: 'ok',
+              contentRevision: node.contentRevision,
+              draft: {
+                pageId: node.remoteId,
+                pageName: node.name,
+                pageDefinition: { body: [] },
+                dataStructure: {},
+              },
+            })),
+          };
         if (path === `/app/workspace/${applicationId}/commit`) {
           const command = structuredClone(options?.body) as WorkspaceSyncCommitCommand;
           commits.push(command);
@@ -1807,7 +1909,10 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
       projectId,
       nodesForRevision('1').map((node) => node.id),
     );
-    await adapter.flushPendingChanges(projectId);
+    await expect(adapter.flushPendingChanges(projectId)).rejects.toMatchObject({
+      code: 'WORKSPACE_SYNC_INCOMPLETE',
+      summary: { conflicts: 1 },
+    });
     const conflicted = await adapter.getSyncDetails(projectId);
 
     expect(conflicted.conflicts).toHaveLength(1);

@@ -15,10 +15,12 @@ function renderModel(
     nestedModuleRegistry?: Map<string, any>;
     message?: Record<string, any>;
     router?: Record<string, any>;
+    fetcher?: typeof fetch;
     components?: Record<string, any>;
   } = {},
 ) {
   const runtime = createMockRuntime();
+  if (options.fetcher) runtime.fetcher = options.fetcher;
   const resolver = createMockResolver(options.components ?? {});
   return render(
     createElement(
@@ -54,6 +56,57 @@ function createOverlayStub(name: string) {
 }
 
 describe('Model builtin', () => {
+  it.each([1, 2])('%i 层嵌套页面的动作与数据源继承宿主 HTTP 适配器', async (depth) => {
+    const response = () =>
+      new Response(JSON.stringify([]), {
+        headers: { 'Content-Type': 'application/json' },
+      });
+    const rawFetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => response());
+    const fetcher = vi.fn<typeof fetch>(async () => response());
+    const nestedModuleRegistry = new Map<string, any>();
+    const view = renderModel(
+      { fileId: depth === 1 ? 'page.leaf' : 'page.middle', 'data-shenbi-node-id': 'outer' },
+      {
+        mode: 'runtime',
+        fetcher,
+        nestedModuleRegistry,
+        components: { Model },
+        fileLoader: async (fileId) =>
+          fileId === 'page.middle'
+            ? {
+                id: fileId,
+                body: { id: 'inner', component: 'Model', props: { fileId: 'page.leaf' } },
+              }
+            : {
+                id: fileId,
+                body: [],
+                dataSources: {
+                  flows: { auto: true, api: { method: 'GET', url: '/flow/options' } },
+                },
+                methods: {
+                  refresh: { body: [{ type: 'fetch', method: 'GET', url: '/flow/selected' }] },
+                },
+              },
+      },
+    );
+    try {
+      const nodeId = depth === 1 ? 'outer' : 'inner';
+      await waitFor(() => expect(nestedModuleRegistry.has(nodeId)).toBe(true));
+      await act(async () => {
+        await nestedModuleRegistry.get(nodeId).invokeMethod('refresh');
+      });
+      await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(2));
+      expect(fetcher.mock.calls.map((args) => args[0])).toEqual([
+        '/flow/options',
+        '/flow/selected',
+      ]);
+      expect(rawFetch).not.toHaveBeenCalled();
+    } finally {
+      view.unmount();
+      rawFetch.mockRestore();
+    }
+  });
+
   it('设计态未选择页面时显示占位并保留节点标记', () => {
     renderModel({
       'data-shenbi-node-id': 'model-1',
@@ -100,6 +153,49 @@ describe('Model builtin', () => {
     );
 
     expect(screen.getByTestId('shenbi-model-loading').textContent).toContain('模块加载中...');
+  });
+
+  it('骨架加载与已加载的子页面互斥，并使用宿主 Skeleton', async () => {
+    let finish!: (schema: any) => void;
+    renderModel(
+      { fileId: 'page.slow', loadingVariant: 'skeleton' },
+      {
+        mode: 'runtime',
+        components: {
+          Skeleton: () => createElement('div', { 'data-testid': 'host-skeleton' }),
+          Child: () => createElement('div', null, '子页面内容'),
+        },
+        fileLoader: () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+      },
+    );
+    expect(screen.getByTestId('host-skeleton')).toBeTruthy();
+    expect(screen.queryByRole('img', { name: 'loading' })).toBeNull();
+    expect(screen.queryByText('子页面内容')).toBeNull();
+    await act(async () => finish({ id: 'page.slow', body: { component: 'Child' } }));
+    expect(await screen.findByText('子页面内容')).toBeTruthy();
+    expect(screen.queryByTestId('shenbi-model-loading')).toBeNull();
+  });
+
+  it('无宿主 Skeleton 时仍提供骨架，加载失败时显示错误而非无限骨架', async () => {
+    let fail!: (reason: Error) => void;
+    renderModel(
+      { fileId: 'page.fail', loadingVariant: 'skeleton' },
+      {
+        mode: 'runtime',
+        fileLoader: () =>
+          new Promise((_, reject) => {
+            fail = reject;
+          }),
+      },
+    );
+    expect(screen.getByRole('status', { name: '模块加载中' }).children).toHaveLength(6);
+    expect(screen.queryByRole('img', { name: 'loading' })).toBeNull();
+    await act(async () => fail(new Error('页面读取失败')));
+    expect(await screen.findByText('加载失败: 页面读取失败')).toBeTruthy();
+    expect(screen.queryByTestId('shenbi-model-loading')).toBeNull();
   });
 
   it('运行态嵌套页面继承父级 message 适配器', async () => {

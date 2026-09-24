@@ -55,7 +55,7 @@ describe('Sidebar', () => {
     expect(screen.getByText('Assets Panel')).toBeInTheDocument();
   });
 
-  it('会把组件错误显示在 outline，把非组件错误显示在 context，且 components 不显示错误 badge', () => {
+  it('页面静态诊断不显示侧栏数字、节点红框，原始诊断仍保留', () => {
     useDiagnosticStore.getState().replaceFileDiagnostics('page-1', {
       'provider.page': [
         {
@@ -131,17 +131,18 @@ describe('Sidebar', () => {
     const contextTab = screen.getByText(contextLabel ?? 'Context').closest('div');
     const componentsTab = screen.getByText(componentsLabel ?? 'Components').closest('div');
 
-    expect(outlineTab).toHaveTextContent('1');
-    expect(contextTab).toHaveTextContent('2');
+    expect(outlineTab).not.toHaveTextContent('1');
+    expect(contextTab).not.toHaveTextContent('2');
     expect(componentsTab).not.toHaveTextContent('1');
     expect(componentsTab).not.toHaveTextContent('2');
 
     fireEvent.click(screen.getByText(outlineLabel ?? 'Outline'));
     const outlineNodeRow = screen.getByText('考勤表格').closest('div');
-    expect(outlineNodeRow?.className).toContain('border-red-500/');
+    expect(outlineNodeRow?.className).not.toContain('border-red-500/');
+    expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')).toHaveLength(3);
   });
 
-  it('在缺少 activeFile 时也会回退到 schema.id 计算 Outline 和 Context badge', () => {
+  it('在缺少 activeFile 时也会隐藏页面 Outline 和 Context badge', () => {
     useDiagnosticStore.getState().replaceFileDiagnostics('page-schema-1', {
       'provider.page': [
         {
@@ -190,15 +191,17 @@ describe('Sidebar', () => {
       <Sidebar
         tabs={tabs}
         treeNodes={[{ id: 'body.0', type: 'Table', name: '考勤表格' }]}
-        pluginContext={{
-          document: {
-            getSchema: () => ({ id: 'page-schema-1', name: 'Page 1', body: [] }),
-          },
-        } as any}
+        pluginContext={
+          {
+            document: {
+              getSchema: () => ({ id: 'page-schema-1', name: 'Page 1', body: [] }),
+            },
+          } as any
+        }
       />,
     );
 
-    expect(screen.getByText(outlineLabel ?? 'Outline').closest('div')).toHaveTextContent('1');
-    expect(screen.getByText(contextLabel ?? 'Context').closest('div')).toHaveTextContent('1');
+    expect(screen.getByText(outlineLabel ?? 'Outline').closest('div')).not.toHaveTextContent('1');
+    expect(screen.getByText(contextLabel ?? 'Context').closest('div')).not.toHaveTextContent('1');
   });
 });

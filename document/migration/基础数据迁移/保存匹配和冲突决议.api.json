@@ -8,7 +8,8 @@
     "routeUrl": "/basic-data-migration/decide",
     "requestBodyType": "obj",
     "exitWhenError": true,
-    "transactionErrorPolicy": "rollbackOnError"
+    "transactionErrorPolicy": "rollbackOnError",
+    "optDesc": "兼容绑定、忽略和字段决议。decisionType=INITIAL_RELATION 时使用 itemId/version/initialRelationKey 选择本用户初始机构岗位关系，校验来源快照和依赖；允许目标用户尚未建立，保留账号编码及其他关系，保存后重新预检。"
   },
   "params": {},
   "nodes": [

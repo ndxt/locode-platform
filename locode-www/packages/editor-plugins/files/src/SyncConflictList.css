@@ -1,0 +1,93 @@
+.files-sync-conflicts {
+  font-size: 12px;
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  border-top: 1px solid var(--color-border-ide);
+  padding-top: 10px;
+}
+.files-sync-conflicts-toolbar,
+.files-sync-conflicts-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.files-sync-conflicts-toolbar input {
+  flex: 1;
+  min-width: 140px;
+}
+.files-sync-conflicts :is(button, input[type='search'], select) {
+  border: 1px solid var(--color-border-ide);
+  border-radius: 4px;
+  padding: 5px 8px;
+  color: inherit;
+  background: var(--color-bg-panel);
+  font: inherit;
+}
+.files-sync-conflicts button {
+  cursor: pointer;
+}
+.files-sync-conflicts button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.files-sync-conflicts :is(button, input, select):focus-visible {
+  outline: 2px solid var(--color-primary, #2563eb);
+  outline-offset: 2px;
+}
+.files-sync-conflicts-actions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.files-sync-conflicts-hint {
+  margin: 0;
+  color: var(--color-text-secondary);
+  line-height: 1.5;
+}
+.files-sync-conflicts-list {
+  max-height: min(42vh, 400px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.files-sync-conflict {
+  border-top: 1px solid var(--color-border-ide);
+  padding: 10px 2px;
+  display: grid;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.files-sync-conflict-heading {
+  display: flex;
+  align-items: start;
+  gap: 7px;
+}
+.files-sync-conflict-heading strong {
+  flex: 1;
+}
+.files-sync-conflict-heading span,
+.files-sync-conflict details {
+  color: var(--color-text-secondary);
+  font-size: 11px;
+}
+.files-sync-conflict-path {
+  user-select: text;
+  line-height: 1.5;
+}
+.files-sync-conflict-reason {
+  color: var(--color-danger, #dc2626);
+}
+.files-sync-conflict p {
+  margin: 0;
+}
+.files-sync-conflicts-results {
+  padding: 8px;
+  border-radius: 4px;
+  background: var(--color-bg-hover, #8881);
+  overflow-wrap: anywhere;
+}
+.files-sync-conflicts-results details {
+  max-height: 140px;
+  overflow-y: auto;
+}

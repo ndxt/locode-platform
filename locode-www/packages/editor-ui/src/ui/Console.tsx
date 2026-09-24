@@ -7,6 +7,10 @@ import type {
 import { Maximize, Minimize, X } from 'lucide-react';
 import { useExecutionStore } from '../store/executionStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
+import {
+  getPresentedFileDiagnostics,
+  isDiagnosticPresentationEnabled,
+} from '../diagnostics/diagnostic-presentation';
 import { ApiLogsPanel, type JobStatusController } from './ApiLogsPanel';
 import { ExecutionOutput } from './ExecutionOutput';
 import { PageDebugPanel } from './PageDebugPanel';
@@ -46,13 +50,15 @@ export function Console({
   debugFocusTick?: number;
   problemFocusTick?: number;
   resourceCommandExecutor?:
-  | ((commandId: string, payload?: unknown) => Promise<unknown>)
-  | undefined;
+    | ((commandId: string, payload?: unknown) => Promise<unknown>)
+    | undefined;
   /** 作业控制接口，透传给接口日志面板的任务状态区 */
   jobController?: JobStatusController;
 }) {
+  const showProblems = isDiagnosticPresentationEnabled(activeFile?.fileType);
   const [localTab, setLocalTab] = useState<ConsoleTabId>('problems');
-  const activeTab = selectedTab ?? localTab;
+  const requestedTab = selectedTab ?? localTab;
+  const activeTab = requestedTab === 'problems' && !showProblems ? 'debug' : requestedTab;
   const setActiveTab = React.useCallback(
     (id: string) => {
       setLocalTab(id);
@@ -69,18 +75,8 @@ export function Console({
     if (!activeFile?.fileId) {
       return [];
     }
-    const fileState = diagnosticFiles[activeFile.fileId];
-    if (!fileState) {
-      return [];
-    }
-    const deduped = new Map<string, EditorDiagnostic>();
-    for (const providerState of Object.values(fileState.providers)) {
-      for (const diagnostic of providerState.diagnostics) {
-        deduped.set(diagnostic.id, diagnostic);
-      }
-    }
-    return [...deduped.values()].sort((left, right) => left.id.localeCompare(right.id));
-  }, [activeFile?.fileId, diagnosticFiles]);
+    return getPresentedFileDiagnostics(activeFile.fileId, activeFile.fileType);
+  }, [activeFile?.fileId, activeFile?.fileType, diagnosticFiles]);
   const problemCount = currentFileDiagnostics.length;
 
   // Auto-switch to Debug tab when a result arrives or execution starts
@@ -97,10 +93,10 @@ export function Console({
   }, [debugFocusTick]);
 
   useEffect(() => {
-    if (problemFocusTick > 0) {
+    if (problemFocusTick > 0 && showProblems) {
       setActiveTab('problems');
     }
-  }, [problemFocusTick]);
+  }, [problemFocusTick, showProblems]);
 
   const handleToggleMaximize = React.useCallback(() => {
     setLocalMaximized(!isMaximized);
@@ -120,12 +116,14 @@ export function Console({
           role="tablist"
           aria-label="底部面板"
         >
-          <ConsoleTab
-            label={i18n.t('console.problems', { ns: 'editorUi', defaultValue: 'Problems' })}
-            count={problemCount}
-            active={activeTab === 'problems'}
-            onClick={() => setActiveTab('problems')}
-          />
+          {showProblems ? (
+            <ConsoleTab
+              label={i18n.t('console.problems', { ns: 'editorUi', defaultValue: 'Problems' })}
+              count={problemCount}
+              active={activeTab === 'problems'}
+              onClick={() => setActiveTab('problems')}
+            />
+          ) : null}
           <ConsoleTab
             label={i18n.t('console.output', { ns: 'editorUi', defaultValue: 'API Logs' })}
             active={activeTab === 'output'}

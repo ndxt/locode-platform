@@ -16,6 +16,7 @@ import { CloudUpload, ExternalLink, Eye, Loader2, RefreshCw, Save, Search } from
 import './resource-publication.css';
 import { useEffect, useState } from 'react';
 import {
+  hasUnsyncedResourceContent,
   needsResourcePublication,
   publicationKey,
   type ResourcePublicationTarget,
@@ -54,17 +55,19 @@ export function ResourcePublicationBadge({
   onRefresh?: (() => void) | undefined;
 }) {
   const state = target?.status?.status ?? 'unknown';
-  const unsynced = ['local-only', 'pending', 'syncing', 'error', 'conflict'].includes(
-    target?.syncStatus ?? '',
-  );
-  const text =
-    state === 'published' && (dirty || unsynced) ? '正式版已发布' : publicationLabels[state];
+  const unsynced = hasUnsyncedResourceContent(target);
+  const text = !target?.status
+    ? '发布状态待确认'
+    : state === 'published' && (dirty || unsynced)
+      ? '正式版已发布'
+      : publicationLabels[state];
   const showPublishedIcon = compact && state === 'published' && !dirty && !unsynced;
-  const detail = `${text}${dirty ? ' · 本地未保存' : unsynced ? ' · 草稿未同步' : ''}`;
+  const draftLabel = target?.syncIssue ? '草稿待恢复' : '草稿未同步';
+  const detail = `${text}${dirty ? ' · 本地未保存' : unsynced ? ` · ${draftLabel}` : ''}`;
   return (
     <span
       className="inline-flex items-center gap-1 text-[11px]"
-      title={`${detail}；${target?.status?.message ?? '发布状态与云图标的草稿同步状态独立'}`}
+      title={`${detail}；${target?.syncIssue?.message ?? target?.status?.message ?? '发布状态与云图标的草稿同步状态独立'}`}
     >
       <span
         style={{
@@ -92,7 +95,7 @@ export function ResourcePublicationBadge({
           text
         )}
       </span>
-      {dirty ? <span>· 本地未保存</span> : unsynced ? <span>· 草稿未同步</span> : null}
+      {dirty ? <span>· 本地未保存</span> : unsynced ? <span>· {draftLabel}</span> : null}
       {state === 'unknown' && onRefresh ? (
         <TooltipButton
           label="刷新"
@@ -246,6 +249,7 @@ export function ResourcePublicationPanel({
   onClose,
   onRefresh,
   onPublish,
+  onRecover,
 }: {
   open: boolean;
   targets: ResourcePublicationTarget[];
@@ -257,12 +261,17 @@ export function ResourcePublicationPanel({
   onClose(): void;
   onRefresh(): void;
   onPublish(targets: ResourcePublicationTarget[]): void;
+  onRecover?: ((fileId?: string) => void) | undefined;
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [edited, setEdited] = useState(false);
   const [kind, setKind] = useState('all');
   const [query, setQuery] = useState('');
-  const [detail, setDetail] = useState<{ name: string; message?: string | undefined }>();
+  const [detail, setDetail] = useState<{
+    name: string;
+    message?: string | undefined;
+    fileId?: string | undefined;
+  }>();
   const selectable = targets.filter(
     (target) => target.status && target.status.status !== 'unknown',
   );
@@ -317,13 +326,26 @@ export function ResourcePublicationPanel({
   const syncText = (target: ResourcePublicationTarget) =>
     target.relatedFileIds.some((id) => dirtyIds.has(id))
       ? '本地未保存'
-      : target.syncStatus === 'conflict'
-        ? '同步冲突'
-        : target.syncStatus === 'error'
-          ? '同步失败'
-          : !target.fileId || ['clean', 'metadata-only'].includes(target.syncStatus ?? '')
-            ? '已同步'
-            : '待同步';
+      : target.syncIssue
+        ? target.pendingChange === 'metadata'
+          ? '目录待恢复'
+          : '待恢复'
+        : target.pendingChange === 'metadata' &&
+            !['clean', 'metadata-only'].includes(target.syncStatus ?? '')
+          ? target.syncStatus === 'conflict'
+            ? '目录同步冲突'
+            : target.syncStatus === 'error'
+              ? '目录同步失败'
+              : '目录待同步'
+          : target.syncStatus === 'conflict'
+            ? '同步冲突'
+            : target.syncStatus === 'error'
+              ? '同步失败'
+              : target.syncStatus === 'recovery'
+                ? '待恢复'
+                : !target.fileId || ['clean', 'metadata-only'].includes(target.syncStatus ?? '')
+                  ? '已同步'
+                  : '待同步';
   return (
     <>
       <Modal
@@ -525,12 +547,24 @@ export function ResourcePublicationPanel({
               render: (_, target) => (
                 <span
                   title={
-                    target.syncStatus === 'metadata-only'
+                    target.syncIssue?.message ??
+                    (target.syncStatus === 'metadata-only'
                       ? '草稿存于后台，打开文件时加载正文'
-                      : undefined
+                      : undefined)
                   }
                 >
                   {syncText(target)}
+                  {target.syncIssue && onRecover ? (
+                    <Button
+                      type="link"
+                      size="small"
+                      disabled={busy}
+                      aria-label={`处理 ${target.name} 的同步问题`}
+                      onClick={() => onRecover(target.syncIssue!.fileId)}
+                    >
+                      处理
+                    </Button>
+                  ) : null}
                 </span>
               ),
             },
@@ -569,7 +603,13 @@ export function ResourcePublicationPanel({
                           type="link"
                           size="small"
                           aria-label={`查看 ${target.name} 的发布详情`}
-                          onClick={() => setDetail({ name: target.name, message: result.message })}
+                          onClick={() =>
+                            setDetail({
+                              name: target.name,
+                              message: result.message,
+                              fileId: result.recoveryFileId ?? target.fileId,
+                            })
+                          }
                         >
                           查看详情
                         </Button>
@@ -595,7 +635,21 @@ export function ResourcePublicationPanel({
         centered
         width={620}
         onCancel={() => setDetail(undefined)}
-        footer={<Button onClick={() => setDetail(undefined)}>关闭详情</Button>}
+        footer={
+          <Space>
+            {onRecover && (
+              <Button
+                onClick={() => {
+                  onRecover(detail?.fileId);
+                  setDetail(undefined);
+                }}
+              >
+                处理同步问题
+              </Button>
+            )}
+            <Button onClick={() => setDetail(undefined)}>关闭详情</Button>
+          </Space>
+        }
       >
         <Typography.Paragraph strong>{detail?.name}</Typography.Paragraph>
         <Typography.Paragraph type="secondary">请修正以下问题后重试发布。</Typography.Paragraph>

@@ -66,7 +66,7 @@ describe('Console', () => {
     expect(screen.getByText(/No action trace yet.|暂无动作轨迹/)).toBeInTheDocument();
   });
 
-  it('Problems 页会展示当前文件诊断链路与计数', () => {
+  it('页面静态诊断列表隐藏，旧 Problems 选中状态回退调试且原始诊断保留', () => {
     useDiagnosticStore.getState().replaceFileDiagnostics('page-1', {
       'provider.page': [
         {
@@ -89,12 +89,19 @@ describe('Console', () => {
       ],
     });
 
-    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+    render(
+      <Console
+        selectedTab="problems"
+        problemFocusTick={1}
+        activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }}
+      />,
+    );
 
-    expect(screen.getByText('问题')).toBeInTheDocument();
-    expect(screen.getByText('state.loadingX -> method:query -> Page 1')).toBeInTheDocument();
-    expect(screen.getByText('setState key does not exist: loadingX')).toBeInTheDocument();
-    expect(screen.getByText('methods.query.body[0].key')).toBeInTheDocument();
+    expect(screen.queryByText('问题')).not.toBeInTheDocument();
+    expect(screen.queryByText('setState key does not exist: loadingX')).not.toBeInTheDocument();
+    expect(screen.queryByText('methods.query.body[0].key')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '调试' })).toHaveAttribute('aria-selected', 'true');
+    expect(useDiagnosticStore.getState().getFileDiagnostics('page-1')).toHaveLength(1);
   });
 
   it('日志与状态页会展示默认错误记录详情', () => {

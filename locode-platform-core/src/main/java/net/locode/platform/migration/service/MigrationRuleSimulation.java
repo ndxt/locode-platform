@@ -65,6 +65,17 @@ public final class MigrationRuleSimulation {
             direct.addAll(affected);
             previews.add(JSONObject.of("preset", preset, "count", affected.size()));
         }
+        if (request.containsKey("initialRelationRule")) {
+            if (!(request.get("initialRelationRule") instanceof Boolean)) { throw MigrationPolicy.error("invalid_request"); }
+            config.put("initialRelationRule", request.getBooleanValue("initialRelationRule"));
+            config.put("initialRelationRulesOperator", actor);
+            Set<String> affected = new HashSet<>();
+            rows.stream().filter(r -> "USER".equals(r.getJSONObject("data").getString("objectType"))
+                    && "INITIAL_UNIT_CONFIRMATION".equals(r.getJSONObject("data").getString("problem")))
+                    .forEach(r -> affected.add(r.getString("id")));
+            direct.addAll(affected);
+            previews.add(JSONObject.of("rule", "INITIAL_RELATION_RULE", "count", affected.size()));
+        }
         var decisions = request.getJSONArray("decisions");
         if (decisions != null) {
             if (decisions.size() > 500) { throw MigrationPolicy.error("invalid_request"); }
@@ -78,7 +89,7 @@ public final class MigrationRuleSimulation {
                 previews.add(JSONObject.of("groupId", group, "decision", action, "count", selected.size()));
             }
         }
-        if (presets.isEmpty() && (decisions == null || decisions.isEmpty())) { throw MigrationPolicy.error("invalid_request"); }
+        if (!request.containsKey("initialRelationRule") && presets.isEmpty() && (decisions == null || decisions.isEmpty())) { throw MigrationPolicy.error("invalid_request"); }
         config.put("dictionaryRulesOperator", actor);
         return new Result(config, maps, touched, direct, previews);
     }

@@ -1386,7 +1386,7 @@ describe('GatewayConfigPanel', () => {
     expect(screen.queryByText('LOGIC JSON')).not.toBeInTheDocument();
   });
 
-  it('节点真实诊断会落到具体字段，并显示必填星号与错误文案', () => {
+  it('节点静态诊断不显示字段错误，必填星号和原始诊断保留', async () => {
     useDiagnosticStore.getState().replaceFileDiagnostics('gateway-api-1', {
       gateway: [
         {
@@ -1407,6 +1407,7 @@ describe('GatewayConfigPanel', () => {
     render(
       <GatewayConfigPanel
         fileId="gateway-api-1"
+        pluginContext={{ commands: { execute: vi.fn(async () => ({ options: [] })) } } as any}
         selectedNode={createGatewayNode('query', {
           queryType: 'get',
           tableId: '',
@@ -1416,7 +1417,12 @@ describe('GatewayConfigPanel', () => {
     );
 
     expect(screen.getByTitle('tableId')).toHaveTextContent('元数据表 *');
-    expect(screen.getByRole('combobox', { name: 'tableId' })).toHaveClass('border-red-400/70');
-    expect(screen.getByText('query 缺少必填配置：tableId')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: 'tableId' })).not.toHaveClass(
+        'border-red-400/70',
+      );
+    });
+    expect(screen.queryByText('query 缺少必填配置：tableId')).not.toBeInTheDocument();
+    expect(useDiagnosticStore.getState().getFileDiagnostics('gateway-api-1')).toHaveLength(1);
   });
 });

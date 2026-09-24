@@ -13,10 +13,42 @@ import {
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
-  LOCODE_APPLICATION_MAP_PLAN_APPLY_PATCH_TOOL_NAME,
   LOCODE_INTERNAL_TOOLS,
 } from '../src/toolDefinitions.js';
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
+import { workspaceCommitFailure } from '../src/workspaceCommitFailure.js';
+
+test('embedded commit preserves the same structured recovery as the external MCP server', async () => {
+  const failure = workspaceCommitFailure(new Error('receipt lost'), 'stage1', 'app1', {
+    operationId: 'stage1',
+    baseRevision: '4',
+  });
+  let refreshes = 0;
+  const tools = createLocodeArtifactRuntimeTools(
+    {
+      applicationId: 'app1',
+      commitStage: async () => {
+        throw failure;
+      },
+    } as never,
+    {
+      refreshWorkspace: async () => {
+        refreshes += 1;
+      },
+    },
+  );
+  const commit = tools.find((tool) => tool.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME)!;
+  const result = await finishRuntimeDictionaryTool(
+    commit,
+    { stageId: 'stage1' },
+    'allow',
+    () => {},
+  );
+  assert.equal(result.isError, true);
+  assert.deepEqual(result.data, { error: failure.diagnostic });
+  assert.deepEqual(JSON.parse(result.content), failure.diagnostic);
+  assert.equal(refreshes, 0);
+});
 
 test('browser runtime excludes filesystem-backed skill tools', () => {
   const tools = createLocodeArtifactRuntimeTools({} as never);

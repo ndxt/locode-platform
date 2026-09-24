@@ -13,7 +13,7 @@ import { ComponentPanel } from '../panels/ComponentPanel';
 import { PagePanel } from '../panels/PagePanel';
 import { SchemaTree } from '../panels/SchemaTree';
 import { ModulePanel } from '../panels/ModulePanel';
-import { useDiagnosticStore } from '../store/diagnosticStore';
+import { getPresentedFileProjection } from '../diagnostics/diagnostic-presentation';
 
 export type { SidebarTabContribution, SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 export type { CreateFilesSidebarTabOptions } from '@shenbi/editor-plugin-files';
@@ -35,7 +35,7 @@ function getComponentErrorCount(context: SidebarTabRenderContext): number {
   if (!fileId) {
     return 0;
   }
-  const projection = useDiagnosticStore.getState().getFileProjection(fileId);
+  const projection = getPresentedFileProjection(fileId, 'page');
   return Object.values(projection.nodeErrorCount).reduce((sum, count) => sum + count, 0);
 }
 
@@ -44,7 +44,7 @@ function getContextErrorCount(context: SidebarTabRenderContext): number {
   if (!fileId) {
     return 0;
   }
-  const projection = useDiagnosticStore.getState().getFileProjection(fileId);
+  const projection = getPresentedFileProjection(fileId, 'page');
   const componentErrors = getComponentErrorCount(context);
   return Math.max(0, projection.fileErrorCount - componentErrors);
 }

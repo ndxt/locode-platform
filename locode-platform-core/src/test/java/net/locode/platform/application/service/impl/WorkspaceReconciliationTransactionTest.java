@@ -38,6 +38,7 @@ class WorkspaceReconciliationTransactionTest {
     private ApplicationDocumentManager documents;
     private TransactionTemplate transaction;
     private UserInfo user;
+    private WorkspaceSyncManagerImpl sync;
 
     @BeforeEach
     void setup() {
@@ -57,7 +58,7 @@ class WorkspaceReconciliationTransactionTest {
         documents = spy(implementation);
         WorkspaceReconciliationDao inventory = new WorkspaceReconciliationDao();
         ReflectionTestUtils.setField(inventory, "documents", dao);
-        WorkspaceSyncManagerImpl sync = new WorkspaceSyncManagerImpl();
+        sync = new WorkspaceSyncManagerImpl();
         ReflectionTestUtils.setField(sync, "applicationDocumentManager", documents);
         ReflectionTestUtils.setField(sync, "reconciliationDao", inventory);
         ApplicationInfoDao apps = mock(ApplicationInfoDao.class);
@@ -83,6 +84,47 @@ class WorkspaceReconciliationTransactionTest {
             if ("missing".equals(item.getString("status"))) items.add(JSONObject.of("identity", item.get("identity"), "fingerprint", item.get("fingerprint")));
         }
         return JSONObject.of("operationId", UUID.randomUUID().toString(), "clientId", "test", "baseRevision", preview.get("revision"), "items", items);
+    }
+
+
+    private JSONObject consistencyCommand() {
+        JSONObject preview = manager.previewConsistency("app", null);
+        JSONArray items = new JSONArray();
+        for (Object value : preview.getJSONArray("items")) {
+            JSONObject item = (JSONObject) value;
+            if ("missing".equals(item.getString("status"))) items.add(JSONObject.of("identity", item.get("identity"), "fingerprint", item.get("fingerprint")));
+        }
+        return JSONObject.of("scope", "consistency", "operationId", UUID.randomUUID().toString(), "clientId", "test", "baseRevision", preview.get("revision"), "items", items);
+    }
+
+    @Test
+    void consistencySqlKeepsSoftDeletedBodyAndCanRegisterItsRecycleMetadata() {
+        jdbc.update("update F_APPLICATION_DOCUMENT set IS_DELETED='T' where DOC_ID='doc'");
+        jdbc.update("insert into F_APPLICATION_DOCUMENT (DOC_ID,APPLICATION_ID,DOC_TYPE,DOC_CONTENT) values ('other','other','tableDesign','private')");
+        JSONObject request = consistencyCommand();
+        JSONObject response = manager.reconcile("app", request, user);
+        JSONObject tree = manager.getSnapshot("app").getJSONObject("fileTree");
+        assertTrue(tree.getJSONArray("nodes").isEmpty());
+        assertEquals(1, tree.getJSONArray("tombstones").size());
+        assertEquals("db", tree.getJSONArray("tombstones").getJSONObject(0).getString("fileType"));
+        assertEquals("T", jdbc.queryForObject("select IS_DELETED from F_APPLICATION_DOCUMENT where DOC_ID='doc'", String.class));
+        assertEquals("{\"tables\":[]}", jdbc.queryForObject("select DOC_CONTENT from F_APPLICATION_DOCUMENT where DOC_ID='doc'", String.class));
+        assertEquals(response.get("revision"), manager.reconcile("app", request, user).get("revision"));
+        assertEquals(0, manager.previewConsistency("app", null).getJSONObject("counts").getIntValue("recycle"));
+    }
+
+    @Test
+    void consistencyTransactionRollsBackOnReceiptFailure() {
+        JSONObject request = consistencyCommand();
+        AtomicInteger writes = new AtomicInteger();
+        doAnswer(call -> {
+            Object result = call.callRealMethod();
+            if (writes.incrementAndGet() == 2) throw new IllegalStateException("receipt failure");
+            return result;
+        }).when(documents).updateLockedDocument(any(), anyString(), anyString(), any());
+        assertThrows(IllegalStateException.class, () -> manager.reconcile("app", request, user));
+        assertTrue(manager.getSnapshot("app").getJSONObject("fileTree").getJSONArray("nodes").isEmpty());
+        assertEquals("unknown", manager.getOperationReceipt("app", request.getString("operationId")).getString("status"));
     }
 
     @Test
@@ -148,6 +190,85 @@ class WorkspaceReconciliationTransactionTest {
             assertEquals(409, ((ObjectException) error.getCause()).getExceptionCode());
             assertEquals("0", manager.getChanges("app", "0").getString("revision"));
             assertEquals("T", jdbc.queryForObject("select IS_DELETED from F_APPLICATION_DOCUMENT where DOC_ID='doc'", String.class));
+        } finally {
+            release.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void invalidApiInMixedCommitIdentifiesBlockerAndRollsBackEarlierDraftWrite() {
+        var apis = mock(net.locode.platform.dde.service.OptApiInfoManager.class);
+        ReflectionTestUtils.setField(sync, "optApiInfoManager", apis);
+        doThrow(new ObjectException(JSONObject.of("code", "ARTIFACT_MODULE_INVALID", "moduleId", "other-module", "field", "moduleId"),
+            ObjectException.DATA_VALIDATE_ERROR, "invalid module"))
+            .when(apis).createOptApiDraft(any());
+        String docId = "0123456789abcdef0123456789abcdef";
+        var document = net.locode.platform.application.dto.WorkspaceSyncOperation.document("create",
+            documentDraft(docId, "new content"), null);
+        document.setKind("upsert");
+        document.setNodeId(docId);
+        document.setNode(JSONObject.of("id", docId, "remoteId", docId, "type", "file", "fileType", "md", "docType", "requirement", "name", "Design", "createdAt", 1, "updatedAt", 1));
+        var api = net.locode.platform.application.dto.WorkspaceSyncOperation.artifact("upsert", "api", "api-blocked", "Blocked API", JSONObject.of("moduleId", "other-module"));
+        api.setNodeId("api-node");
+        api.setNode(JSONObject.of("id", "api-node", "remoteId", "api-blocked", "type", "file", "fileType", "api", "name", "Blocked API", "createdAt", 1, "updatedAt", 1));
+        var request = new net.locode.platform.application.dto.WorkspaceSyncCommitCommand();
+        request.setOperationId("mixed-op"); request.setTransactionId("mixed-tx"); request.setClientId("test"); request.setBaseRevision("0");
+        request.setOperations(java.util.List.of(document, api));
+        ObjectException failure = assertThrows(ObjectException.class, () -> manager.commit("app", request, user));
+        JSONObject details = (JSONObject) failure.getObjectData();
+        assertEquals("WORKSPACE_ARTIFACT_VALIDATION_FAILED", details.getString("code"));
+        assertEquals("api-node", details.getString("nodeId"));
+        assertEquals("api-blocked", details.getString("remoteId"));
+        assertEquals("other-module", details.getString("moduleId"));
+        assertEquals(611, details.getIntValue("businessCode"));
+        assertFalse(details.getBooleanValue("retryable"));
+        assertEquals(0, jdbc.queryForObject("select count(*) from F_APPLICATION_DOCUMENT where DOC_ID=?", Integer.class, docId));
+        JSONObject workspace = documents.getDocumentJson("app", null, "workspace", null);
+        assertEquals("0", workspace.getJSONObject("workspaceSync").getString("revision"));
+        assertTrue(workspace.getJSONObject("fileTree").getJSONArray("nodes").isEmpty());
+        assertEquals("unknown", manager.getOperationReceipt("app", "mixed-op").getString("status"));
+    }
+
+    private net.locode.platform.application.po.ApplicationDocument documentDraft(String id, String content) {
+        var draft = new net.locode.platform.application.po.ApplicationDocument();
+        draft.setDocId(id); draft.setApplicationId("app"); draft.setDocType("requirement"); draft.setDocName("Design"); draft.setDocContent(content);
+        return draft;
+    }
+
+    @Test
+    void contentReadWaitsForWorkspaceWriterAndRejectsTheRequestedOldRevision() throws Exception {
+        String docId = "0123456789abcdef0123456789abcdef";
+        var executor = Executors.newFixedThreadPool(2);
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            var writer = executor.submit(() -> transaction.execute(status -> {
+                var workspace = documents.lockDocument("app", null, "workspace", null);
+                locked.countDown();
+                try { if (!release.await(5, TimeUnit.SECONDS)) throw new IllegalStateException("timeout"); }
+                catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new IllegalStateException(e); }
+                documents.saveWorkspaceDocument(documentDraft(docId, "new body"), "tester");
+                documents.updateLockedDocument(workspace, JSONObject.of("workspaceSync", JSONObject.of("revision", "2"),
+                    "fileTree", JSONObject.of("nodes", JSONArray.of(JSONObject.of("id", docId, "remoteId", docId,
+                    "type", "file", "fileType", "md", "docType", "requirement", "name", "Design", "nodeRevision", "2", "contentRevision", "2")))).toJSONString(), "tester", new java.util.Date());
+                return null;
+            }));
+            assertTrue(locked.await(5, TimeUnit.SECONDS));
+            var read = executor.submit(() -> manager.getContents("app", JSONArray.of(JSONObject.of("remoteId", docId, "fileType", "md", "contentRevision", "1"))));
+            assertThrows(java.util.concurrent.TimeoutException.class, () -> read.get(150, TimeUnit.MILLISECONDS));
+            release.countDown();
+            writer.get(5, TimeUnit.SECONDS);
+            JSONObject response = read.get(5, TimeUnit.SECONDS);
+            assertEquals("2", response.getString("revision"));
+            JSONObject item = response.getJSONArray("items").getJSONObject(0);
+            assertEquals("version_changed", item.getString("status"));
+            assertEquals("2", item.getString("contentRevision"));
+            assertFalse(item.containsKey("draft"));
+            item = manager.getContents("app", JSONArray.of(JSONObject.of("remoteId", docId, "fileType", "md", "contentRevision", "2")))
+                .getJSONArray("items").getJSONObject(0);
+            assertEquals("new body", item.getJSONObject("draft").getString("docContent"));
+            assertEquals("2", item.getString("contentRevision"));
         } finally {
             release.countDown();
             executor.shutdownNow();

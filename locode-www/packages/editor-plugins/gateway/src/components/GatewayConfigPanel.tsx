@@ -14,7 +14,11 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
 import type { EditorDiagnostic, PluginContext } from '@shenbi/editor-plugin-api';
-import { useDiagnosticStore } from '@shenbi/editor-ui';
+import {
+  getPresentedFileDiagnostics,
+  isDiagnosticPresentationEnabled,
+  useDiagnosticStore,
+} from '@shenbi/editor-ui';
 import type { SchemaNode } from '@shenbi/schema';
 import type { GatewayNode, GatewayNodeKind } from '../types';
 import { getBranchConditions, NODE_CONTRACTS } from '../types';
@@ -242,7 +246,7 @@ export function GatewayConfigPanel({
     fileId ? (state.files[fileId]?.updatedAt ?? 0) : 0,
   );
   const diagnostics = useMemo(
-    () => (fileId ? useDiagnosticStore.getState().getFileDiagnostics(fileId) : []),
+    () => (fileId ? getPresentedFileDiagnostics(fileId, 'api') : []),
     [diagnosticsVersion, fileId],
   );
   const fieldErrors = useMemo(() => buildFieldErrors(diagnostics, nodeId), [diagnostics, nodeId]);
@@ -321,6 +325,7 @@ export function GatewayConfigPanel({
           selectedNode={setterNode}
           contract={contract}
           fieldErrors={fieldErrors}
+          showStaticDiagnostics={isDiagnosticPresentationEnabled('api')}
           onPatchProps={handlePatchProps}
           activeTab="props"
           {...(pluginContext ? { pluginContext } : {})}

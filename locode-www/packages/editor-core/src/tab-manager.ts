@@ -76,6 +76,10 @@ export function isFileTabUnavailable(tab: TabState | undefined): boolean {
 }
 
 export class TabManager {
+  private mutationGuard: ((fileId: string) => void) | undefined;
+  setMutationGuard(guard?: (fileId: string) => void): void {
+    this.mutationGuard = guard;
+  }
   private tabs = new Map<string, TabState>();
   private tabOrder: string[] = [];
   private activeTabId: string | undefined;
@@ -86,6 +90,7 @@ export class TabManager {
     state: Omit<FileTabState, 'fileId' | 'kind'>,
     options?: OpenTabOptions,
   ): OpenTabResult {
+    this.mutationGuard?.(fileId);
     const activate = options?.activate ?? true;
     const preview = options?.preview ?? true;
     const existingTab = this.tabs.get(fileId);
@@ -256,6 +261,7 @@ export class TabManager {
 
   /** Resolve a loading tree-node tab to its resource file in one notification. */
   resolveLoadingTab(fileId: string, target: FileTabState): void {
+    this.mutationGuard?.(target.fileId);
     const source = this.tabs.get(fileId);
     if (!isFileTabState(source) || source.loadState !== 'loading') return;
     const existing = this.tabs.get(target.fileId);
@@ -274,6 +280,7 @@ export class TabManager {
   }
 
   updateTab(fileId: string, patch: TabStatePatch): void {
+    if (patch.isDirty || patch.isGenerating) this.mutationGuard?.(fileId);
     const tab = this.tabs.get(fileId);
     if (!tab) return;
     const normalizedPatch =
@@ -289,6 +296,7 @@ export class TabManager {
   }
 
   markDirty(fileId: string, dirty: boolean): void {
+    if (dirty) this.mutationGuard?.(fileId);
     const tab = this.tabs.get(fileId);
     if (!tab) return;
     const currentPreview = tab.isPreview;
@@ -335,6 +343,7 @@ export class TabManager {
   }
 
   restoreSnapshot(snapshot: TabManagerSnapshot): void {
+    for (const tab of snapshot.tabs) if (isFileTabState(tab)) this.mutationGuard?.(tab.fileId);
     this.tabs.clear();
     this.tabOrder = [];
 

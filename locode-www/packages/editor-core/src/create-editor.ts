@@ -155,6 +155,7 @@ function readRemoteFileRecoveryRequest(
     return { identity: target.identity, fingerprint: target.fingerprint };
   });
   return {
+    ...(args.scope === 'consistency' ? { scope: 'consistency' as const } : {}),
     previewRevision: args.previewRevision,
     idempotencyKey: args.idempotencyKey,
     parentId: args.parentId,
@@ -599,6 +600,8 @@ function extractTabReloadFromVfsArgs(args: unknown): {
   content?: FileContent;
   source?: 'agent' | 'external';
   force: boolean;
+  expectedSessionRevision?: number;
+  expectedSessionDirty?: boolean;
 } {
   const fileId = extractFileIdFromArgs(args);
   if (!isRecord(args)) {
@@ -614,6 +617,10 @@ function extractTabReloadFromVfsArgs(args: unknown): {
   if (Object.prototype.hasOwnProperty.call(args, 'force') && typeof args.force !== 'boolean') {
     throw new Error('tab.reloadFromVfs force must be a boolean');
   }
+  if (args.expectedSessionRevision !== undefined && !Number.isFinite(args.expectedSessionRevision))
+    throw new Error('expectedSessionRevision must be a finite number');
+  if (args.expectedSessionDirty !== undefined && typeof args.expectedSessionDirty !== 'boolean')
+    throw new Error('expectedSessionDirty must be a boolean');
   return {
     fileId,
     ...(isRecord(args.content) || typeof args.content === 'string'
@@ -621,6 +628,12 @@ function extractTabReloadFromVfsArgs(args: unknown): {
       : {}),
     ...(args.source === 'agent' || args.source === 'external' ? { source: args.source } : {}),
     force: args.force === true,
+    ...(typeof args.expectedSessionRevision === 'number'
+      ? { expectedSessionRevision: args.expectedSessionRevision }
+      : {}),
+    ...(typeof args.expectedSessionDirty === 'boolean'
+      ? { expectedSessionDirty: args.expectedSessionDirty }
+      : {}),
   };
 }
 
@@ -1779,6 +1792,34 @@ function registerTabCommands(
     { promise: Promise<unknown>; version: number; activate: boolean; preview: boolean }
   >();
   const resolvers = new Map<string, () => Promise<{ fileId: string; content?: FileContent }>>();
+  const writingContent = new Map<string, FileContent>();
+  const saves = new Map<string, Promise<{ saved: boolean; fileId?: string }>>();
+  const sameContent = (left: unknown, right: unknown): boolean => {
+    if (Object.is(left, right)) return true;
+    if (Array.isArray(left) || Array.isArray(right)) {
+      return (
+        Array.isArray(left) &&
+        Array.isArray(right) &&
+        left.length === right.length &&
+        left.every((value, index) => sameContent(value, right[index]))
+      );
+    }
+    if (!isRecord(left) || !isRecord(right)) return false;
+    const keys = Object.keys(left).filter((key) => left[key] !== undefined);
+    return (
+      keys.length === Object.keys(right).filter((key) => right[key] !== undefined).length &&
+      keys.every(
+        (key) =>
+          Object.prototype.hasOwnProperty.call(right, key) && sameContent(left[key], right[key]),
+      )
+    );
+  };
+  const externalConflict = (fileId: string): Error & { code: string; fileId: string } => {
+    const message =
+      '此文件已被其他标签页或编辑器更新，未保存修改已保留。请在同步恢复中比较版本后处理。';
+    eventBus.emit('file:externalConflict', { fileId, message });
+    return Object.assign(new Error(message), { code: 'WORKSPACE_SESSION_STALE', fileId });
+  };
   const releaseClosedFile = (fileId: string): void => {
     loads.delete(fileId);
     resolvers.delete(fileId);
@@ -2292,6 +2333,23 @@ function registerTabCommands(
         throw new Error('tab.close expects args: { fileId }');
       }
       const fileId = args.fileId;
+      if (args.expectedSessionRevision !== undefined) {
+        if (!Number.isFinite(args.expectedSessionRevision))
+          throw new Error('expectedSessionRevision must be a finite number');
+        if (sessions.getSession(fileId)?.revision !== args.expectedSessionRevision)
+          return { closed: false, reason: 'session-changed' };
+      }
+      if (args.expectedSessionDirty !== undefined) {
+        if (typeof args.expectedSessionDirty !== 'boolean')
+          throw new Error('expectedSessionDirty must be a boolean');
+        const dirty = Boolean(
+          sessions.getSession(fileId)?.dirty ||
+          tabManager.getTab(fileId)?.isDirty ||
+          (currentState.getCurrentFileId() === fileId && currentState.getIsDirty()),
+        );
+        if (dirty !== args.expectedSessionDirty)
+          return { closed: false, reason: 'session-changed' };
+      }
       const wasActive = tabManager.getActiveTabId() === fileId;
       if (wasActive) activationVersion += 1;
 
@@ -2307,6 +2365,8 @@ function registerTabCommands(
           await restoreEmptyEditor();
         }
       }
+      if (args.expectedSessionRevision !== undefined || args.expectedSessionDirty !== undefined)
+        return { closed: true };
     },
   });
 
@@ -2436,25 +2496,75 @@ function registerTabCommands(
     label: 'Reload Tab From VFS',
     recordHistory: false,
     async execute(currentState, args) {
-      const { fileId, content: suppliedContent, source, force } = extractTabReloadFromVfsArgs(args);
+      const {
+        fileId,
+        content: suppliedContent,
+        source,
+        force,
+        expectedSessionRevision,
+        expectedSessionDirty,
+      } = extractTabReloadFromVfsArgs(args);
       const existingTab = tabManager.getTab(fileId);
       if (!existingTab || !isFileTabState(existingTab)) {
         return { reloaded: false, reason: 'not-open' };
       }
-      if (existingTab.isDirty && !force) {
-        return { reloaded: false, reason: 'dirty' };
-      }
       if (!vfs || !projectId) {
         throw new Error('VFS not configured, cannot reload tab');
       }
-
+      const initialSession = sessions.getSession(fileId);
+      const initialRevision = initialSession?.revision;
+      const isDirty = () =>
+        Boolean(
+          tabManager.getTab(fileId)?.isDirty ||
+          sessions.getSession(fileId)?.dirty ||
+          (state.getCurrentFileId() === fileId && state.getIsDirty()),
+        );
+      if (
+        (expectedSessionRevision !== undefined && initialRevision !== expectedSessionRevision) ||
+        (expectedSessionDirty !== undefined && isDirty() !== expectedSessionDirty)
+      ) {
+        return { reloaded: false, reason: 'session-changed' };
+      }
       const node = await vfs.getNode(projectId, fileId);
       if (!node || node.type !== 'file') {
+        if (!force && isDirty()) {
+          externalConflict(fileId);
+          return { reloaded: false, reason: 'external-conflict' };
+        }
         throw new Error(`File node not found: ${fileId}`);
       }
       const fileType = node.fileType ?? existingTab.fileType ?? 'page';
       const content = suppliedContent ?? (await vfs.readFile(projectId, fileId));
       validateFileContent(fileType, content);
+
+      if (
+        !tabManager.getTab(fileId) ||
+        sessions.getSession(fileId) !== initialSession ||
+        (expectedSessionDirty !== undefined && isDirty() !== expectedSessionDirty) ||
+        (expectedSessionRevision !== undefined &&
+          sessions.getSession(fileId)?.revision !== expectedSessionRevision)
+      ) {
+        return { reloaded: false, reason: 'session-changed' };
+      }
+      if (!force) {
+        if (isDirty()) {
+          // A save can broadcast before its local session acknowledgement. Its echo
+          // must not be mistaken for a competing edit or replace newer typing.
+          const pendingContent = writingContent.get(fileId);
+          if (
+            initialSession &&
+            !sameContent(content, initialSession.persistedContent) &&
+            !(pendingContent !== undefined && sameContent(content, pendingContent))
+          ) {
+            externalConflict(fileId);
+            return { reloaded: false, reason: 'external-conflict' };
+          }
+          return { reloaded: false, reason: 'dirty' };
+        }
+        if (sessions.getSession(fileId)?.revision !== initialRevision) {
+          return { reloaded: false, reason: 'session-changed' };
+        }
+      }
 
       const currentTab = tabManager.getActiveTab();
       if (currentTab && currentTab.fileId !== fileId) {
@@ -2589,7 +2699,7 @@ function registerTabCommands(
     },
   });
 
-  const saveFileTab = async (
+  const persistFileTab = async (
     currentState: EditorState,
     fileId: string,
     source: NonNullable<EditorEventMap['file:saved']['source']>,
@@ -2616,7 +2726,50 @@ function registerTabCommands(
     }
 
     const savingRevision = session.revision;
-    await vfs.writeFile(projectId, tab.fileId, content);
+    const savingSavedRevision = session.savedRevision;
+    if (vfs.readFileVersioned && vfs.writeFileAtomic) {
+      // Read the body and revision together. A fresh remote revision alone is
+      // not a valid baseline for a session still showing an older draft.
+      let before;
+      try {
+        before = await vfs.readFileVersioned(projectId, tab.fileId);
+      } catch (error) {
+        if (error instanceof Error && /^File (?:content )?not found:/i.test(error.message)) {
+          throw externalConflict(tab.fileId);
+        }
+        throw error;
+      }
+      if (sessions.getSession(tab.fileId) !== session) return { saved: false };
+      if (
+        session.savedRevision !== savingSavedRevision ||
+        !sameContent(before.content, session.persistedContent)
+      ) {
+        throw externalConflict(tab.fileId);
+      }
+      writingContent.set(tab.fileId, content);
+      try {
+        await vfs.writeFileAtomic(projectId, tab.fileId, content, {
+          expectedLocalRevision: before.localRevision,
+        });
+      } catch (error) {
+        // CAS rejection must expose a recovery entry even when save callers
+        // consume the exception. Other persistence failures keep their details.
+        if (
+          (isRecord(error) &&
+            (error.code === 'AGENT_WRITE_CONFLICT' ||
+              error.code === 'WORKSPACE_LOCAL_REVISION_CHANGED')) ||
+          (error instanceof Error &&
+            /(?:File revision changed|local revision changed)/i.test(error.message))
+        ) {
+          throw externalConflict(tab.fileId);
+        }
+        throw error;
+      } finally {
+        writingContent.delete(tab.fileId);
+      }
+    } else {
+      await vfs.writeFile(projectId, tab.fileId, content);
+    }
     if (sessions.getSession(tab.fileId) !== session) return { saved: true, fileId: tab.fileId };
     const acknowledged = sessions.acknowledgeSavedContent(tab.fileId, content, savingRevision);
     const remainsDirty = acknowledged?.dirty ?? true;
@@ -2628,6 +2781,24 @@ function registerTabCommands(
     eventBus.emit('tab:dirtyChanged', { fileId: tab.fileId, isDirty: remainsDirty });
     eventBus.emit('file:saved', { fileId: tab.fileId, source });
     return { saved: true, fileId: tab.fileId };
+  };
+
+  const saveFileTab = (
+    currentState: EditorState,
+    fileId: string,
+    source: NonNullable<EditorEventMap['file:saved']['source']>,
+  ): Promise<{ saved: boolean; fileId?: string }> => {
+    const previous = saves.get(fileId);
+    const saving = previous
+      ? previous.catch(() => undefined).then(() => persistFileTab(currentState, fileId, source))
+      : persistFileTab(currentState, fileId, source);
+    saves.set(fileId, saving);
+    void saving
+      .finally(() => {
+        if (saves.get(fileId) === saving) saves.delete(fileId);
+      })
+      .catch(() => undefined);
+    return saving;
   };
 
   commands.register({
