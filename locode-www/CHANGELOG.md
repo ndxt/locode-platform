@@ -1,5 +1,61 @@
 # CHANGELOG
 
+## cloud-v0.1.59 - 2026-09-24
+
+- Version: 0.1.59
+- Previous tag: cloud-v0.1.53
+- Source commit: 15f874234236048bc97e0d76a4f1ee8c52562c19
+
+### Notes
+
+- 同步冲突增加完整路径、搜索筛选、跨页全选及批量处理，保留版本检查、恢复副本和未保存保护。
+- 修复业务菜单及登录页的页面选项缓存，旧绑定可重新选择，继续保存工件 ID。
+- 增加 Workspace 与后台双向一致性检查；该功能需配套部署本次后台版本后使用。
+
+### Changes
+
+- 15f874234 chore: 合并主分支最新嵌套页面运行时修复
+- dfd9e0546 fix(permission): 修复菜单页面绑定选项无法刷新
+- e00d144a8 fix(workspace): 完善目录一致性检查与批量冲突处理
+- 21d5a5cbd fix(engine): inherit host fetcher in nested Model runtimes
+- c3a1099f7 fix(workspace): 修复文件排序引发的发布状态误判
+- 0a0ae3821 fix(agent): 隐藏文件引用的 workspace 前缀
+- 0c50e0e49 Merge branch 'master' of gitlab.centit.com:ctm/products/locode-platform
+- 81f486323 chore: 发布 cloud-v0.1.58
+- 587930695 test: 固定同步恢复测试中的冲突前提
+- fb3f7a58f fix: 完善草稿同步冲突恢复并改造 ER 表数据编辑
+- 7997d61a4 fix(ui): lock existing dictionary codes and space chart labels
+- b5156d94a chore: 发布 cloud-v0.1.57
+- 88373d0d1 fix(迁移): 明确前置准备并支持用户初始关系选择
+- 0261ecab4 feat(编辑器): 优化静态诊断展示与应用预览导航
+- 8ebe7183d feat(IM): 支持应用内聊天入口位置配置
+- 2fd6cfb61 chore: 发布 cloud-v0.1.56
+- c1947bb82 fix(im): gate background connections behind disabled-by-default switch
+- 9037505ea merge: 同步 master 最新应用内聊天交互更新
+- e502b48f8 merge: 同步 master 的 MCP 状态上报超时修复
+- 695ebdb87 fix(助手): 修复 clear 命令未重置会话上下文
+- d4a4db26c feat(即时通讯): 支持应用内聊天按钮与窗口独立拖动
+- 591017caa fix(mcp): 为状态上报增加超时保护避免阻塞工具调用
+- ef965b048 merge: 同步 master 最新悬浮助手交互更新
+- 16b38246e merge: 同步最新 master 并保留业务助手增强
+- 2cb023952 fix(迁移): 补齐任务控制记录业务日期并覆盖启动回滚
+- 55b57f8e3 chore: 发布 cloud-v0.1.55
+- d20a1966c feat(助手): 支持悬浮聊天按钮拖动并防止误点击
+- cc7513799 fix(迁移): 支持机构直接迁入无父机构根节点
+- 6e2bdf993 chore: 发布 cloud-v0.1.54
+- 6d7bbf8e4 feat(运行端): 整理用户菜单并支持助手浮窗拖动
+- 3226fd1a2 fix(mcp): 修复浏览器加载 React 页面校验时的白屏问题
+- 2a28ba658 feat(业务助手): 增强动态能力发现与页面参数契约检查
+- 2c53da90d merge: 同步远程 master 并保留基础数据迁移功能
+- 68119c7a5 feat(engine): support tooltip headers and styled Excel table exports
+- 65edf8076 fix(migration): 按批次读取迁移明细避免历史数据耗尽内存
+- 6e9b9a044 fix(migration): 修复机构关联与迁移反馈并保护比对快照
+- 288bd7652 feat(migration): 批量处理字典规则并提供真实模拟预览
+- 90a26654d fix(migration): 修复迁移回滚状态并完善进度与任务控制
+- 17c57cf72 feat(migration): add scoped batch workspaces and before-after effects
+- b56ffebcb feat(migration): 重构租户基础数据迁移工作台与无表存储
+- d7395e16e feat(migration): add guarded basic data comparison and synchronization
+
 ## cloud-v0.1.58 - 2026-09-23
 
 - Version: 0.1.58
