@@ -457,6 +457,7 @@ export interface ScenarioRuntimeViewProps {
   forcedOpenDialogId?: string;
   mockParams?: Record<string, unknown>;
   systemPickerFetcher?: typeof fetch | undefined;
+  applicationId?: string | undefined;
   topUnit?: string | undefined;
   /** 编辑画布模式：使用惰性 runtime，不执行副作用 */
   designMode?: boolean;
@@ -474,6 +475,7 @@ export function ScenarioRuntimeView({
   forcedOpenDialogId,
   mockParams,
   systemPickerFetcher = globalThis.fetch,
+  applicationId,
   topUnit,
   designMode = false,
 }: ScenarioRuntimeViewProps) {
@@ -554,6 +556,7 @@ export function ScenarioRuntimeView({
             activeSubviewTreeId,
             forcedOpenDialogId,
             systemPickerFetcher,
+            applicationId,
             topUnit,
             designMode,
           }}
@@ -597,6 +600,7 @@ function ScenarioRuntimeContent({
   activeSubviewTreeId,
   forcedOpenDialogId,
   systemPickerFetcher = globalThis.fetch,
+  applicationId,
   topUnit,
   designMode,
   runtime,
@@ -694,7 +698,11 @@ function ScenarioRuntimeContent({
       : { minHeight: '100vh', width: '100%' };
 
   const pageElement = (
-    <SystemPickerRuntimeProvider fetcher={systemPickerFetcher} topUnit={topUnit}>
+    <SystemPickerRuntimeProvider
+      fetcher={systemPickerFetcher}
+      topUnit={topUnit}
+      applicationId={applicationId}
+    >
       <ShenbiPage
         schema={schema}
         fileId={fileId}

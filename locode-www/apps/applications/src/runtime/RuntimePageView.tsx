@@ -191,7 +191,11 @@ function RuntimePageViewContent({
 
   const pageElement = (
     <AgentRuntimeContext.Provider value={agentRuntimeContextValue}>
-      <SystemPickerRuntimeProvider fetcher={fetcher} topUnit={topUnit}>
+      <SystemPickerRuntimeProvider
+        fetcher={fetcher}
+        topUnit={topUnit}
+        applicationId={applicationId}
+      >
         <FileUploadRuntimeContext.Provider
           value={{
             ...(fileApiPrefix ? { apiPrefix: fileApiPrefix } : {}),

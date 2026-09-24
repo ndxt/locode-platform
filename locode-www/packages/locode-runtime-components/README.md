@@ -2,6 +2,14 @@
 
 Shared React presentation components used by the preview and application runtime.
 
+## System pickers
+
+Application hosts pass `applicationId` to `SystemPickerRuntimeProvider`. The unified
+options request includes this application identity so the server resolves and
+authorizes its tenant, instead of relying on a possibly different login tenant.
+`topUnit` remains a cache namespace and is not sent as a trusted tenant override.
+Changing the application replaces the option cache, including for nested pages.
+
 ## AgentChatView
 
 `AgentChatView` owns the chat layout, responsive conversation sidebar, file

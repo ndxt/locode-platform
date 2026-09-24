@@ -20,6 +20,7 @@ interface PreviewCanvasStageProps {
   activeSubviewTreeId?: string;
   forcedOpenDialogId?: string;
   systemPickerFetcher?: typeof fetch;
+  applicationId?: string;
   topUnit?: string;
 }
 
@@ -40,6 +41,7 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
     activeSubviewTreeId,
     forcedOpenDialogId,
     systemPickerFetcher,
+    applicationId,
     topUnit,
   } = props;
   const runtimeDebugContext = usePageDebugRuntimeContext();
@@ -88,6 +90,7 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
           {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
           {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
           {...(systemPickerFetcher ? { systemPickerFetcher } : {})}
+          {...(applicationId ? { applicationId } : {})}
           {...(topUnit ? { topUnit } : {})}
           {...(mockParams ? { mockParams } : {})}
         />

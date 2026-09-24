@@ -3546,6 +3546,9 @@ function PreviewShellAppContent({
           fileId={activeDocumentTab?.fileId ?? shellSnapshot.currentFileId ?? activeScenario}
           gatewayLoader={gatewayLoader}
           systemPickerFetcher={systemPickerFetcher}
+          {...(locodeDatabaseHost?.applicationId
+            ? { applicationId: locodeDatabaseHost.applicationId }
+            : {})}
           {...(locodeDatabaseHost?.topUnit ? { topUnit: locodeDatabaseHost.topUnit } : {})}
           {...(gatewayExecutor ? { gatewayExecutor } : {})}
           fileLoader={fileLoader}
