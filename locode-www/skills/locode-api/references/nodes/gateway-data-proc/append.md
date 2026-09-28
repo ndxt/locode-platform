@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `targetData`: object; required; expression; default={"**type**":"leftValue","value":""}; setter=leftValue - 目标数据集，指向需要添加派生字段的数据集
+- `targetData`: object; required; expression; default={"__type__":"leftValue","value":""}; setter=leftValue - 目标数据集，指向需要添加派生字段的数据集
 - `fieldMap`: object; default={}; setter=mapTable, valueKinds=constant|template - 派生字段映射关系，key 为字段名，value 为计算表达式
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
@@ -29,7 +29,3 @@ Source: `packages/schema/contracts/gateway`
 ### Outputs
 
 - `output`: 输出; array
-
-数据字典派生字段可写为 `dict("<catalogCode>", <codeField>)`；例如把 `status` 转成
-`statusDesc`，或用系统目录 `userCode` / `unitCode` 转为姓名/机构名。目标数据保留原 code，
-派生显示字段不应进入 metadata update 请求。

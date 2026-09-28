@@ -12,14 +12,14 @@
 
 - Read this file only when the generated mobile page actually uses this component.
 - For detailed API examples, open the official document link above and inspect its Demos/API sections on demand.
-- Keep Locode behavior in `events` and ActionChains; do not generate React callback functions in `props.onXxx`.
+- Use `events` and ActionChains for declared events. Only contract-declared function props may bind page methods; do not invent callback props or events.
 
 ## Props
 
 - `value`: array; expression - 已上传文件列表
 - `defaultValue`: array; expression - 默认已上传文件列表
 - `upload`: function; required; expression - 上传方法，返回上传结果
-- `accept`: string; expression; default=image/\* - 文件类型
+- `accept`: string; expression; default=image/* - 文件类型
 - `multiple`: boolean; expression; default=false - 是否支持选择多张图片
 - `maxCount`: number; expression; default=0 - 最多上传数量，0 表示不限制
 - `columns`: number; expression - 列数
@@ -38,7 +38,7 @@
 
 - `onChange`: 已上传文件列表变化时触发 Params: items:ImageUploadItem[].
 - `onCountExceed`: 用户选择图片数量超出限制时触发 Params: exceed:number.
-- `onPreview`: 点击预览图片时触发 Params: index:number, item:ImageUploadItem.
+- `onPreview`: 点击预览图片时触发 Params: index:number, item:ImageUploadItem. ActionChain event array: event[0]=index, event[1]=item.
 - `onUploadQueueChange`: 图片上传队列变化时触发 Params: tasks:UploadTask[].
 
 ## Children

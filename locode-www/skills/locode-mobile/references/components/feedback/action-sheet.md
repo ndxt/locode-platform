@@ -12,7 +12,7 @@
 
 - Read this file only when the generated mobile page actually uses this component.
 - For detailed API examples, open the official document link above and inspect its Demos/API sections on demand.
-- Keep Locode behavior in `events` and ActionChains; do not generate React callback functions in `props.onXxx`.
+- Use `events` and ActionChains for declared events. Only contract-declared function props may bind page methods; do not invent callback props or events.
 
 ## Props
 
@@ -31,14 +31,10 @@
 
 ## Events
 
-- `onAction`: 点击选项时触发 Params: action:Action, index:number.
+- `onAction`: 点击选项时触发 Params: action:Action, index:number. ActionChain event array: event[0]=action, event[1]=index. Use event[0].key for the action key, not event.action.key.
 - `onMaskClick`: 点击背景蒙层时触发
 - `onClose`: 关闭时触发
 - `afterClose`: 完全关闭后触发
-
-Locode ActionChain note: `onAction` has multiple runtime arguments, so `event` is an array. Use
-`event[0]` for the action object and `event[0].key` for the clicked action key; do not use
-`event.action.key`.
 
 ## Children
 

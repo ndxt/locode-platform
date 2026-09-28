@@ -8,12 +8,13 @@
 - usageScenario: 移动端列表和页面需要符合用户习惯的刷新交互时使用。
 - description: 下拉手势触发内容刷新。
 
+Before generating with this contract, read [Usage rules](skill://locode-mobile/references/usage/feedback/pull-to-refresh.md).
+
 ## Progressive Usage
 
 - Read this file only when the generated mobile page actually uses this component.
 - For detailed API examples, open the official document link above and inspect its Demos/API sections on demand.
-- `onRefresh` is a contract-declared function prop, not an event. Bind it to a Promise-safe page
-  method expression such as `"{{ handleRefresh }}"`; do not generate `events.onRefresh`.
+- Use `events` and ActionChains for declared events. Only contract-declared function props may bind page methods; do not invent callback props or events.
 
 ## Props
 

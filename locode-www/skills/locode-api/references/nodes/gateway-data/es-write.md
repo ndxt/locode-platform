@@ -14,7 +14,7 @@ Source: `packages/schema/contracts/gateway`
 - `index`: string; required; setter=typedValue, valueKinds=constant|template - 索引名
 - `optType`: enum; enum=insert | update | delete | merge; setter=enum - 操作方式 insert | update | delete | merge
 - `documentId`: string; required; setter=typedValue, valueKinds=constant|template - 主键字段名，所有操作类型都需要：insert/update/merge时为数据中的主键字段名，delete时为要删除的文档ID
-- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template; dependsOn={"field":"optType","op":"ne","value":"delete"} - 写入的数据
+- `data`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template; dependsOn={"field":"optType","op":"ne","value":"delete"} - 写入的数据
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。

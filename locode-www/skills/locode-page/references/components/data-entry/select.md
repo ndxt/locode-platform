@@ -5,6 +5,8 @@ Source: `packages/schema/contracts/page`
 - category: `data-entry`
 - runtimeType: `antd.Select`
 
+Before generating with this contract, read [Usage rules](skill://locode-page/references/usage/data-entry/select.md).
+
 ## Props
 
 - `value`: any; expression
@@ -22,29 +24,6 @@ Source: `packages/schema/contracts/page`
 - `onChange` Params: value:any, option:any.
 - `onSearch` Params: value:string.
 - `onClear`
-
-## Children
-
-- type: `none`
-
-## Options and values
-
-- `options[].value` should be a primitive string, number, or boolean by default. Do not use objects
-  as values; table cells and text renderers will try to render the selected value and React rejects
-  raw objects as children.
-- If backend rows are objects, normalize them into `{ label, value }` objects and keep extra fields
-  in state or look them up by primitive id.
-- Only use object values when `labelInValue` is intentionally enabled and every submit/render path
-  handles the object shape.
-
-## Events
-
-- `onChange` Params: value:any, option:any.
-- `onSearch` Params: value:string.
-- `onClear`
-
-In ActionChain context, `onChange` is a multi-argument event and is exposed as an array:
-use `event[0]` for the selected value and `event[1]` for the option. Do not use `event.value`.
 
 ## Children
 

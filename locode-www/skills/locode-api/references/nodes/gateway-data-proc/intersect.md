@@ -10,8 +10,8 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量1
-- `data2`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量2
+- `data`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量1
+- `data2`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量2
 - `unionData`: boolean; default=false - true|false，false:用data2中的数据过滤data中的数据，默认false
 - `primaryKeyMap`: object; default={}; setter=mapTable, valueKinds=constant|template - 主键映射，用于比较两个数据集的主键
 - `name`: string; default= - 节点名称，用于生成后台节点 name。

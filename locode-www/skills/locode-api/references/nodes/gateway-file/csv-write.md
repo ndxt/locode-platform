@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `data`: object; required; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template - 数据集名.变量名
+- `data`: object; required; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template - 数据集名.变量名
 - `fileName`: string; required; setter=typedValue, valueKinds=constant|template - CSV 文件名（可选，支持模板变量）
 - `charset`: enum; default=UTF-8; enum=UTF-8 | GBK | GB2312 | ISO-8859-1 | US-ASCII; setter=enum - UTF-8 | GBK | GB2312 CSV 文件编码
 - `firstRowAsHeader`: boolean; default=false - true | false 是否第一行是标题行

@@ -10,9 +10,9 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `optType`: enum; enum=create | update | delete; setter=enum - 操作类型：create(创建用户) | update(更新用户) | delete(删除用户)
-- `userInfo`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量名
-- `userUnit`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template; dependsOn={"field":"optType","value":"create"} - 用户机构关系（unitCode, topUnit等）
+- `optType`: enum; enum=create | update | delete | changeStatus | resetPassword | changePassword; setter=enum - 操作类型：create(创建用户) | update(更新用户) | delete(删除用户) | changeStatus(启用/禁用用户) | resetPassword(重置密码) | changePassword(修改密码)
+- `userInfo`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 用户信息JSON：各 optType 均通过此变量传入对应用户字段（userCode、userName、userStatus[T正常/F禁用]、userPin[新密码明文]、oldUserPin[旧密码明文] 等）
+- `userUnit`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template; dependsOn={"field":"optType","value":"create"} - 用户机构关系（unitCode, topUnit等）
 - `force`: boolean; default=false; dependsOn={"field":"optType","value":"delete"} - true | false 删除类型：true 物理删除 | false 逻辑删除，默认false，仅 optType=delete 时有效
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。

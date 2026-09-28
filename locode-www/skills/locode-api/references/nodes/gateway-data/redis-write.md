@@ -14,7 +14,7 @@ Source: `packages/schema/contracts/gateway`
 - `key`: string; required; default=; setter=typedValue, valueKinds=template|constant - 数据的key
 - `expireTime`: number; default=0 - 数据有效期
 - `expireTimeUnit`: enum; enum=S | M | H | D | N; setter=enum - 数据有效期单位，可选值：秒（S） | 分钟（M） | 小时（H） | 天（D） | 永不过期（N）
-- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template - 写入的数据
+- `data`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template|variable-template - 写入的数据
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。

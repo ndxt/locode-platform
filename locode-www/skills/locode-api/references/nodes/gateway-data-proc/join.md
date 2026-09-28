@@ -10,8 +10,8 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量1
-- `data2`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量2
+- `data`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量1
+- `data2`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量2
 - `joinType`: enum; default=inner; enum=inner | left | right | outer | append; setter=enum - 连接类型：inner|left|right|outer|append，默认inner
 - `primaryKeyMap`: object; default={}; setter=mapTable, valueKinds=constant|template - 主键映射
 - `name`: string; default= - 节点名称，用于生成后台节点 name。

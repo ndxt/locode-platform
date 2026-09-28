@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量名
+- `data`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量名
 - `groupBy`: array; default=[]; setter=stringList - fieldName，fieldName2，fieldName3
 - `sortBy`: array; default=[]; setter=stringList - fieldName，fieldName2，fieldName3
 - `calcFields`: array; default=[]; setter=objectList - calcFields 列表

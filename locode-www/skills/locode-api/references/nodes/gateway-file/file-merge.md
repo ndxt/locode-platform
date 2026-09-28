@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `file`: object; default={"**type**":"variable","value":""}; setter=variable - 文件数据源，可以是一个文件，也可以是多个文件
+- `file`: object; default={"__type__":"variable","value":""}; setter=variable - 文件数据源，可以是一个文件，也可以是多个文件
 - `fileType`: string; default=pdf - 文件类型，pdf、txt、jpeg 等 String 目前支持 pdf
 - `fileName`: string; setter=typedValue, valueKinds=constant|template - 合并后的文件名 String
 - `name`: string; default= - 节点名称，用于生成后台节点 name。

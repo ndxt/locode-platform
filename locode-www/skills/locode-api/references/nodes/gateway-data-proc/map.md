@@ -6,13 +6,15 @@ Source: `packages/schema/contracts/gateway`
 - kind: `map`
 - nodeType: `map`
 - category: `gateway-data-proc`
-- description: 将数据集中的内容通过表达式映射生成新的数据集
+- description: 将对象或数组中的内容通过表达式映射生成新对象或数组
+
+Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-data-proc/map.md).
 
 ## Config Props
 
-- `data`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量名
+- `data`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量名
 - `fieldMap`: object; default={}; setter=mapTable, valueKinds=constant|template - 字段映射关系，key为字段名，value为计算表达式
-- `normalize`: object; default={}; setter=mapTable, valueKinds=constant|template - 可选标准化规则，key为字段名，value为受限函数（见下方说明）
+- `normalize`: object; default={}; setter=mapTable, valueKinds=constant|template - 可选标准化规则：trim、lower、upper、collapseWhitespace、nullIfBlank、string、number、coalesce:默认值；仅允许受限函数
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
@@ -25,27 +27,8 @@ Source: `packages/schema/contracts/gateway`
 
 ### Inputs
 
-- `input`: 输入; array
+- `input`: 输入; any
 
 ### Outputs
 
-- `output`: 输出; array
-
-## Normalize
-
-`normalize` 对 `fieldMap` 产出的字段值做轻量标准化，key 为字段名，value 仅允许以下八种受限
-函数（无脚本、网络、文件或反射调用）：
-
-- `trim`：去除首尾空白
-- `lower` / `upper`：转小写 / 大写
-- `collapseWhitespace`：连续空白压缩为单个空格
-- `nullIfBlank`：空白转为 null
-- `string` / `number`：强制转为字符串 / 数值
-- `coalesce:默认值`：值为空时回退到默认值（冒号后给出）
-
-`fieldMap` 与 `normalize` 均可绑定上游数据集作为规则来源。输入/输出行数受执行上下文限额
-（`checkInputRows` / `checkOutputRows`）约束。
-
-数据字典派生字段可在 `fieldMap` 中使用二元表达式
-`dict("<catalogCode>", <codeField>)`；`userCode`、`unitCode` 是系统目录。表达式读取当前行
-字段，不要把认证租户作为第三个客户端参数传入。
+- `output`: 输出; any

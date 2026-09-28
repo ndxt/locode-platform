@@ -5,6 +5,8 @@ Source: `packages/schema/contracts/page`
 - category: `data-entry`
 - runtimeType: `antd.Form.Item`
 
+Before generating with this contract, read [Usage rules](skill://locode-page/references/usage/data-entry/form-item.md).
+
 ## Props
 
 - `name`: any; expression - 字段路径，支持 string 或 string[]。包含 Input/Select/DatePicker 等需要由 Form 收集值的控件时必须设置；只有按钮区、说明文案或外层布局 Form.Item 才可省略。
@@ -41,27 +43,6 @@ Source: `packages/schema/contracts/page`
 - `className`: string; expression - 表单项类名
 - `rootClassName`: string; expression - 根节点类名
 - `style`: object; expression - 表单项样式对象
-
-## Events
-
-- none
-
-## Children
-
-- type: `mixed` - 通常为 Input/Select 等单个子组件
-
-## Editable Table cells
-
-- In a Table column `render`, wrap editable controls with a named `Form.Item`; otherwise AntD Form
-  cannot collect, validate, reset, or submit the cell value.
-- Use array paths for row-scoped values, for example
-  `["details", "{{ index }}", "applyBlankCertNum"]`.
-- Set `preserve: false` for removable detail rows so deleted rows do not leave stale form values.
-- Set `style: { "marginBottom": 0 }` in table cells so validation help text does not add extra row
-  spacing.
-- If `rules` contains `{ "required": true }`, custom validators should return
-  `Promise.resolve()` for empty values and only validate cross-field constraints. Do not reject the
-  same empty value with the same message twice unless `validateFirst: true` is intentionally set.
 
 ## Events
 

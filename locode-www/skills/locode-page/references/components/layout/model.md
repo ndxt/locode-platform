@@ -10,6 +10,7 @@ Source: `packages/schema/contracts/page`
 
 - `fileId`: string; required; expression - 子页面文件 ID
 - `params`: object; expression - 传递给子页面的参数（覆盖子页面 Context 中声明的 params 默认值）
+- `loadingVariant`: enum; expression; default=spinner; enum=spinner | skeleton - 子页面定义加载期间的占位方式；skeleton 只展示骨架，不展示转圈图标
 
 ## Events
 

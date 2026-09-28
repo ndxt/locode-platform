@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `data`: object; required; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量名
+- `data`: object; required; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量名
 - `rowFields`: array; required; default=[]; setter=typedValue, valueKinds=constant|template - fieldName，fieldName2，fieldName3
 - `columnFields`: array; required; default=[]; setter=typedValue, valueKinds=constant|template - fieldName，fieldName2，fieldName3
 - `filedConcatChar`: string; default=： - : 字段名之间的连接字符，默认值为 ：

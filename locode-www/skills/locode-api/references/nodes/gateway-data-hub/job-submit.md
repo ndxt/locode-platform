@@ -6,15 +6,24 @@ Source: `packages/schema/contracts/gateway`
 - kind: `job-submit`
 - nodeType: `job-submit`
 - category: `gateway-data-hub`
-- description: 只在平台主库创建 PENDING JobRun，立即返回 runId；由单 agent 的 JobRunPoller 异步消费。
+- description: 只创建平台 JobRun 的 PENDING 实例并立即返回 runId，由 agent 异步执行
+
+Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-data-hub/job-submit.md).
 
 ## Config Props
 
-- `optApiId`: string; required - 目标作业 API ID，必须属于当前租户且可运行
-- `businessDate`: string - `yyyy-MM-dd`；省略时按目标 `extProps.job.businessDateExpr` 和共享时区解析
-- `triggerType`: enum(MANUAL/UPSTREAM); default=MANUAL - DDE 节点不产生 CRON/BACKFILL/RETRY
-- `variables`: object - 初始 `progress_json.variables`，最多 50 个键、8KiB，不得放凭据
-- `requestKey`: string - 可选显式幂等键，和租户/API组合后参与 dedupe，最长 128 字符
+- `optApiId`: string; required - 目标作业 API ID，必须是当前租户可运行的 API
+- `businessDate`: string; setter=text - 业务日期，可填 yyyy-MM-dd；省略时按目标作业配置和共享时区解析
+- `triggerType`: enum; default=MANUAL; enum=MANUAL | UPSTREAM; setter=enum - 触发类型；DDE 节点只允许手动或上游触发
+- `variables`: object; default={}; setter=typedValue, valueKinds=constant|template|variable|json-string|json-string-template - 初始作业变量对象；最多 50 个键、总大小 8KiB，不放凭据
+- `requestKey`: string; setter=text - 显式幂等请求键；与租户/API组合后参与 dedupe，最长 128 字符
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+- `retryCount`: number; default=0 - 失败重试次数，0表示不重试，默认0
+- `retryInterval`: number; default=1000 - 首次重试间隔(毫秒)，默认1000
+- `retryBackoff`: number; default=2 - 指数退避系数，重试间隔=retryInterval×系数^次数，默认2
 
 ## Ports
 
@@ -24,10 +33,4 @@ Source: `packages/schema/contracts/gateway`
 
 ### Outputs
 
-- `run`: PENDING 运行实例（含 runId、业务日期、触发类型）; object
-
-## 说明
-
-- 算子不调用 `/dde/job` HTTP，不注入 agent `JobExecutor`，不等待目标 API 完成。
-- 当前 DDE 作业 runId 会作为 `UPSTREAM` 的 parentRunId；无当前 JobRun 时拒绝 UPSTREAM。
-- 重复 dedupe 返回原实例并将 `deduplicated=true`，不制造第二个逻辑实例。
+- `run`: 作业运行实例; object

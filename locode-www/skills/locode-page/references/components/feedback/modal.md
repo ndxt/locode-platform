@@ -10,6 +10,7 @@ Source: `packages/schema/contracts/page`
 - `open`: boolean; required; expression
 - `title`: any; expression
 - `width`: any; expression - 支持 number 或 string
+- `centered`: boolean; expression; default=false - 垂直居中展示弹窗
 - `destroyOnHidden`: boolean; expression; default=false - 关闭时销毁 Modal 里的子元素（隐藏时）
 - `maskClosable`: boolean; expression; default=true
 - `footer`: any; expression - 支持 null/ReactNode

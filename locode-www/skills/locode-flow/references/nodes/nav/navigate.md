@@ -8,6 +8,8 @@ Source: `packages/schema/contracts/action-contracts.ts`
 - async: false
 - description: 页面路由跳转
 
+Before generating with this contract, read [Usage rules](skill://locode-flow/references/usage/nav/navigate.md).
+
 ## Params
 
 - `to`: PropValue; expression - 跳转目标
@@ -27,24 +29,3 @@ Source: `packages/schema/contracts/action-contracts.ts`
   "to": ""
 }
 ```
-
-## Applications Runtime Page Jump
-
-For a visible page-to-page jump inside the applications runtime, use an object target:
-
-```json
-{
-  "type": "navigate",
-  "to": {
-    "pageId": "target8id",
-    "query": {
-      "id": "{{ state.currentId }}"
-    }
-  }
-}
-```
-
-- `pageId` / `fileId` must be the target page document's real 12-character id.
-- `query` / `params` are merged into the URL query.
-- Use `replace: true` to replace the current history entry.
-- Use `{ "type": "navigate", "back": true }` to go back.

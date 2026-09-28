@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `data`: object; default={"**type**":"variable","value":""}; setter=variable - 变量， 数据集就用这个
+- `data`: object; default={"__type__":"variable","value":""}; setter=variable - 变量， 数据集就用这个
 - `title`: string; default= - 图表标题 String
 - `chartType`: enum; default=bar; enum=bar | pie | line; setter=enum - 图表类型：柱状图 bar, 饼状图 pie, 折线图 line
 - `width`: number; default=400; setter=typedValue, valueKinds=constant|template - 图片宽度 int 默认400

@@ -6,6 +6,8 @@ Source: `packages/schema/contracts/page`
 - runtimeType: `antd.Table`
 - usageScenario: 展示多行结构化数据列表，支持分页、排序、筛选
 
+Before generating with this contract, read [Usage rules](skill://locode-page/references/usage/data-display/table.md).
+
 ## Props
 
 - `rowKey`: any; expression - 行主键，支持字符串字段名或函数
@@ -35,25 +37,6 @@ Source: `packages/schema/contracts/page`
 - `rowClassName`: function - 行 className 函数
 - `getPopupContainer`: function - 设置表格内浮层渲染父节点
 - `editable`: object; expression - 扩展字段：editingKey 等
-
-## Events
-
-- `onChange` Params: pagination:any, filters:any, sorter:any, extra:any.
-- `rowSelection.onChange` Params: selectedRowKeys:any[], selectedRows:any[], info:any.
-
-## Children
-
-- type: `none`
-
-## Column render
-
-- `props.columns[].render` must be a PageSchema node object such as `{ "component": "Space", ... }`.
-  Do not generate stringified render functions like `"{{ function(text, record) { ... } }}"`; the
-  engine strips non-node column renders.
-- Render context exposes `text`, `record`, `item`, and `index`.
-- Editable cell controls inside column renderers must be wrapped by `Form.Item` with a concrete
-  `props.name` path, for example `["details", "{{ index }}", "applyBlankCertNum"]`.
-- Operation columns titled `操作` must include a render node, `fixed: "right"`, and a stable `width`.
 
 ## Events
 

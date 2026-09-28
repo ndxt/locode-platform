@@ -50,6 +50,21 @@ SHA-256 摘要共用同一实现，因此构建不会改写受版本控制的文
 插件只向 `virtual:locode-skills-manifest` 注入清单 JSON，并监听 canonical Skill 源文件，
 不会把完整 Skill 内容打入浏览器产物。
 
+## 生成契约参考的维护
+
+在 `locode-www` 运行 `pnpm skills:check-contracts`。检查器在临时目录按当前 schema
+重新生成 Page、Gateway、Action 与 Mobile 参考，逐文件比较内容和路径，结束后清理临时目录。
+检查不写回工作区；字段、默认值、事件或路径变化不能再靠“数量相同”通过。
+
+需要更新参考时，在仓库内运行对应 Skill 的 `scripts/generate-*-refs.mjs`。
+生成器支持 `--output-dir <directory>` 以便先审阅；这些维护脚本需要本仓库的 schema 和依赖。
+不要手工编辑 `references/components` 或 `references/nodes`。用法规则放到
+`references/usage/<同分类>/<同文件名>.md`，生成器会提供精确 `skill://` 链接，只有选用
+该契约时才读取。新增规则后也要运行生成器，包测试会核对规则与契约的双向可达性。
+
+Mobile 组件生成器维护本地示例索引链接；网络示例采集器只更新示例资料，不再改写生成的
+组件契约。新增/删除示例后重新生成组件参考，无需为日常内容检查访问网络。
+
 ## Live MCP 逐文件工作流
 
 canonical `locode` Skill 默认按业务实体渐进交付：先预分配当前确认范围内的稳定 ID，独立

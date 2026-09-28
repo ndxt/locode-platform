@@ -11,7 +11,7 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `optType`: enum; enum=create | delete; setter=enum - 操作类型：create(创建用户角色关系) | delete(删除用户角色关系)
-- `userRole`: object; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 创建用户角色关系时必须包含： - userRole: 用户角色关系信息（userCode, roleCode）
+- `userRole`: object; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 创建用户角色关系时必须包含： - userRole: 用户角色关系信息（userCode, roleCode）
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
 - `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。

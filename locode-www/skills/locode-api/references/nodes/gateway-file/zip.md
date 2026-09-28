@@ -11,7 +11,7 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `optType`: enum; enum=zip | unzip; setter=enum - zip | unzip
-- `fileData`: object; required; default={"**type**":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable - 待解压或者压缩的文件(S)， optType = zip 时，可能是多个文件
+- `fileData`: object; required; default={"__type__":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable - 待解压或者压缩的文件(S)， optType = zip 时，可能是多个文件
 - `fileName`: string; setter=typedValue, valueKinds=template|constant; dependsOn={"field":"optType","value":"zip"} - 压缩后文件名 optType = zip
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。

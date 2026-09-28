@@ -12,7 +12,7 @@
 
 - Read this file only when the generated mobile page actually uses this component.
 - For detailed API examples, open the official document link above and inspect its Demos/API sections on demand.
-- Keep Locode behavior in `events` and ActionChains; do not generate React callback functions in `props.onXxx`.
+- Use `events` and ActionChains for declared events. Only contract-declared function props may bind page methods; do not invent callback props or events.
 
 ## Props
 
@@ -37,14 +37,14 @@
 
 ## Events
 
-- `onConfirm`: 确认时触发 Params: value:PickerValue[], extend:PickerValueExtend.
-- `onSelect`: 选项改变时触发 Params: value:PickerValue[], extend:PickerValueExtend.
+- `onConfirm`: 确认时触发 Params: value:PickerValue[], extend:PickerValueExtend. ActionChain event array: event[0]=value, event[1]=extend.
+- `onSelect`: 选项改变时触发 Params: value:PickerValue[], extend:PickerValueExtend. ActionChain event array: event[0]=value, event[1]=extend.
 - `onCancel`: 取消时触发
 - `onClose`: 确认和取消时都会触发关闭事件
 
 ## Children
 
-- type: `mixed` - 所选项渲染内容，可配置函数或展示节点
+- type: `none` - Picker children 是运行时渲染函数；PageSchema 不使用普通 children 承载文本
 
 ## Example Index
 

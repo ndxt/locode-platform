@@ -5,6 +5,8 @@ Source: `packages/schema/contracts/page`
 - category: `general`
 - runtimeType: `antd.Button`
 
+Before generating with this contract, read [Usage rules](skill://locode-page/references/usage/general/button.md).
+
 ## Props
 
 - `type`: enum; expression; default=default; enum=primary | default | dashed | text | link - 按钮类型
@@ -19,7 +21,7 @@ Source: `packages/schema/contracts/page`
 - `shape`: enum; expression; default=default; enum=default | circle | round | square - 按钮形状
 - `htmlType`: enum; default=button; enum=button | submit | reset - 原生 button 的 type 属性
 - `href`: string; expression - 点击后跳转的链接地址
-- `target`: enum; expression; enum=\_self | \_blank | \_parent | \_top - 链接打开方式
+- `target`: enum; expression; enum=_self | _blank | _parent | _top - 链接打开方式
 - `icon`: SchemaNode - 按钮图标节点
 - `iconPlacement`: enum; expression; default=start; enum=start | end - 按钮图标位置
 - `autoInsertSpace`: boolean; expression; default=true - 两个中文字符之间是否自动插入空格
@@ -36,26 +38,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `mixed` - 按钮文本或子节点
-
-## Icon
-
-`props.icon` is a SchemaNode, not a string. Use the `Icon` component with an Ant Design icon name:
-
-```json
-{
-  "id": "btn-add",
-  "component": "Button",
-  "props": {
-    "type": "primary",
-    "icon": {
-      "id": "icon-add",
-      "component": "Icon",
-      "props": { "name": "PlusOutlined" }
-    }
-  },
-  "children": "添加"
-}
-```
-
-Do not write `"icon": "PlusOutlined"`; the runtime treats it as plain text and renders
-`PlusOutlined 添加`.

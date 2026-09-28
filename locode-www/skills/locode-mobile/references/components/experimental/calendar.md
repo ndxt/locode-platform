@@ -12,7 +12,7 @@
 
 - Read this file only when the generated mobile page actually uses this component.
 - For detailed API examples, open the official document link above and inspect its Demos/API sections on demand.
-- Keep Locode behavior in `events` and ActionChains; do not generate React callback functions in `props.onXxx`.
+- Use `events` and ActionChains for declared events. Only contract-declared function props may bind page methods; do not invent callback props or events.
 
 ## Props
 
@@ -39,7 +39,7 @@
 ## Events
 
 - `onChange`: 选择日期变化时触发 Params: value:Date | [Date, Date] | null.
-- `onPageChange`: 切换月或年时触发 Params: year:number, month:number.
+- `onPageChange`: 切换月或年时触发 Params: year:number, month:number. ActionChain event array: event[0]=year, event[1]=month.
 
 ## Children
 

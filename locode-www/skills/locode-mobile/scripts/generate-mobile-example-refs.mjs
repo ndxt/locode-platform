@@ -7,7 +7,6 @@ const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const skillDir = path.resolve(scriptDir, '..');
 const componentsIndexPath = path.join(skillDir, 'references', 'components', 'index.md');
 const examplesRoot = path.join(skillDir, 'references', 'examples');
-const componentsRoot = path.join(skillDir, 'references', 'components');
 const componentStatusPath = path.join(skillDir, 'references', 'component-status.md');
 
 const repoBase = 'https://github.com/ant-design/ant-design-mobile/blob/master/src/components';
@@ -226,22 +225,6 @@ async function buildExample(entry) {
   };
 }
 
-function updateComponentFile(entry, exampleRelative) {
-  const filePath = path.join(componentsRoot, entry.componentRef);
-  if (!fs.existsSync(filePath)) return;
-  const relFromComponent = path
-    .relative(path.dirname(filePath), path.join(examplesRoot, exampleRelative))
-    .replace(/\\/g, '/');
-  let content = fs.readFileSync(filePath, 'utf8').replace(/\r\n?/g, '\n');
-  const exampleLine = `- Local progressive example index: \`${relFromComponent}\`.`;
-  if (content.includes('Local progressive example index:')) {
-    content = content.replace(/- Local progressive example index: `[^`]+`\./, exampleLine);
-  } else {
-    content = content.replace(/## Example Index\r?\n\r?\n/, `## Example Index\n\n${exampleLine}\n`);
-  }
-  fs.writeFileSync(filePath, content, 'utf8');
-}
-
 function writeExampleFile(entry, info) {
   const relative = relativeExamplePath(entry);
   const filePath = path.join(examplesRoot, relative);
@@ -287,7 +270,6 @@ function writeExampleFile(entry, info) {
     lines.push('- none detected');
   }
   writeMarkdown(filePath, lines);
-  updateComponentFile(entry, relative);
   return relative;
 }
 

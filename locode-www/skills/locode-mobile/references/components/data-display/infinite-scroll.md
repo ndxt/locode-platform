@@ -8,12 +8,13 @@
 - usageScenario: 用户想看到新的数据时，可以上滑页面自动加载数据。
 - description: 列表滚动到底部自动加载更多数据。
 
+Before generating with this contract, read [Usage rules](skill://locode-mobile/references/usage/data-display/infinite-scroll.md).
+
 ## Progressive Usage
 
 - Read this file only when the generated mobile page actually uses this component.
 - For detailed API examples, open the official document link above and inspect its Demos/API sections on demand.
-- `loadMore` is a contract-declared function prop, not an event. Bind it to a Promise-safe page
-  method expression such as `"{{ loadMore }}"`; do not generate `events.loadMore`.
+- Use `events` and ActionChains for declared events. Only contract-declared function props may bind page methods; do not invent callback props or events.
 
 ## Props
 

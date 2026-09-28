@@ -3,7 +3,44 @@ import test from 'node:test';
 import { readSkillFile } from '../src/index.mjs';
 import { createSkillsBundle, SKILL_NAMES } from '../src/manifest.mjs';
 
-const entrySkills = ['locode', 'locode-api', 'locode-page', 'locode-db', 'locode-flow', 'locode-ontology'];
+const entrySkills = [
+  'locode',
+  'locode-api',
+  'locode-page',
+  'locode-db',
+  'locode-flow',
+  'locode-ontology',
+];
+
+test('authored usage guidance remains reachable from its generated contract as an exact skill resource', () => {
+  const bundle = createSkillsBundle();
+  const directories = {
+    'locode-page': 'components',
+    'locode-api': 'nodes',
+    'locode-flow': 'nodes',
+    'locode-mobile': 'components',
+  };
+  let visited = 0;
+  for (const [skillName, directory] of Object.entries(directories)) {
+    const files = bundle.filesBySkill.get(skillName);
+    for (const file of files.filter((file) => file.relativePath.startsWith('references/usage/'))) {
+      const relative = file.relativePath.slice('references/usage/'.length);
+      const contract = assertReadableResource(
+        bundle,
+        skillName,
+        `references/${directory}/${relative}`,
+      );
+      assert.ok(
+        contract.includes(`skill://${skillName}/${file.relativePath}`),
+        `${relative} must link its usage rules`,
+      );
+      const guidance = assertReadableResource(bundle, skillName, file.relativePath);
+      assert.ok(guidance.length > 80, `${relative} must preserve substantive guidance`);
+      visited++;
+    }
+  }
+  assert.ok(visited > 0);
+});
 
 // Representative current domain references must be bundled; obsolete paths are not a compatibility contract.
 const domainReferences = {

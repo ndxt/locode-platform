@@ -12,7 +12,7 @@
 
 - Read this file only when the generated mobile page actually uses this component.
 - For detailed API examples, open the official document link above and inspect its Demos/API sections on demand.
-- Keep Locode behavior in `events` and ActionChains; do not generate React callback functions in `props.onXxx`.
+- Use `events` and ActionChains for declared events. Only contract-declared function props may bind page methods; do not invent callback props or events.
 
 ## Props
 
@@ -29,7 +29,7 @@
 ## Events
 
 - `onContentClick`: 点击文本内容时触发 Params: event:React.MouseEvent<HTMLDivElement>.
-- `onExpand`: 展开或收起的回调 Params: expanded:boolean, info:{ event: React.MouseEvent<HTMLAnchorElement> }.
+- `onExpand`: 展开或收起的回调 Params: expanded:boolean, info:{ event: React.MouseEvent<HTMLAnchorElement> }. ActionChain event array: event[0]=expanded, event[1]=info.
 
 ## Children
 

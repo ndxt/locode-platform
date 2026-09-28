@@ -12,7 +12,7 @@
 
 - Read this file only when the generated mobile page actually uses this component.
 - For detailed API examples, open the official document link above and inspect its Demos/API sections on demand.
-- Keep Locode behavior in `events` and ActionChains; do not generate React callback functions in `props.onXxx`.
+- Use `events` and ActionChains for declared events. Only contract-declared function props may bind page methods; do not invent callback props or events.
 
 ## Props
 
@@ -34,8 +34,8 @@
 
 ## Events
 
-- `onConfirm`: 确认时触发 Params: value:CascaderValue[], extend:CascaderValueExtend.
-- `onSelect`: 选项改变时触发 Params: value:CascaderValue[], extend:CascaderValueExtend.
+- `onConfirm`: 确认时触发 Params: value:CascaderValue[], extend:CascaderValueExtend. ActionChain event array: event[0]=value, event[1]=extend.
+- `onSelect`: 选项改变时触发 Params: value:CascaderValue[], extend:CascaderValueExtend. ActionChain event array: event[0]=value, event[1]=extend.
 - `onTabsChange`: 切换面板时触发 Params: index:number.
 - `onCancel`: 取消时触发
 - `onClose`: 确认和取消时都会触发关闭事件

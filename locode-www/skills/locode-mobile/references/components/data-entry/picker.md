@@ -8,17 +8,13 @@
 - usageScenario: 选项较多且适合移动端滚动选择时使用。
 - description: 滚轮式选择一个或多个选项。
 
+Before generating with this contract, read [Usage rules](skill://locode-mobile/references/usage/data-entry/picker.md).
+
 ## Progressive Usage
 
 - Read this file only when the generated mobile page actually uses this component.
 - For detailed API examples, open the official document link above and inspect its Demos/API sections on demand.
-- Keep Locode behavior in `events` and ActionChains; do not generate React callback functions in `props.onXxx`.
-- `Picker.children` is a render function in Ant Design Mobile, not a plain display slot. Do not put
-  scalar text, `{{ valueLabel }}`, or ordinary SchemaNode content in `children`.
-- For small enum form fields such as status, yes/no, or 2-5 fixed options, use `Selector` or
-  `Radio.Group` instead of `Picker`.
-- If `Picker` is truly needed, either omit `children` and control `props.visible` from state, or use
-  a valid render-function expression only when the runtime explicitly supports it.
+- Use `events` and ActionChains for declared events. Only contract-declared function props may bind page methods; do not invent callback props or events.
 
 ## Props
 
@@ -42,16 +38,14 @@
 
 ## Events
 
-- `onConfirm`: 确认时触发 Params: value:PickerValue[], extend:PickerValueExtend.
-- `onSelect`: 选项改变时触发 Params: value:PickerValue[], extend:PickerValueExtend.
+- `onConfirm`: 确认时触发 Params: value:PickerValue[], extend:PickerValueExtend. ActionChain event array: event[0]=value, event[1]=extend.
+- `onSelect`: 选项改变时触发 Params: value:PickerValue[], extend:PickerValueExtend. ActionChain event array: event[0]=value, event[1]=extend.
 - `onCancel`: 取消时触发
 - `onClose`: 确认和取消时都会触发关闭事件
 
 ## Children
 
-- type: `none` - PageSchema 不使用普通 children 承载 Picker 展示文本。Ant Design Mobile
-  的 Picker children 是运行时渲染函数；普通展示文本无效，会导致 `Picker.children` 被当作函数
-  调用时报错。
+- type: `none` - Picker children 是运行时渲染函数；PageSchema 不使用普通 children 承载文本
 
 ## Example Index
 

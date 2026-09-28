@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `file`: object; required; default={"**type**":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable - CSV 文件数据源
+- `file`: object; required; default={"__type__":"fileId","value":""}; setter=file, valueKinds=fileId|filePath|variable - CSV 文件数据源
 - `firstRowAsHeader`: boolean; default=true - true | false 是否第一行是标题行
 - `header`: number; default=1; dependsOn={"field":"firstRowAsHeader","op":"truthy"} - column1,column2,column3 CSV 文件的列名，多个列用逗号分隔
 - `charset`: enum; default=UTF-8; enum=UTF-8 | GBK | GB2312 | ISO-8859-1 | US-ASCII; setter=enum - UTF-8 | GBK | GB2312 CSV 文件编码

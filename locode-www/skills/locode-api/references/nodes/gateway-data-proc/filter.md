@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `data`: object; required; default={"**type**":"variable","value":""}; setter=variable - 原始数据集变量
+- `data`: object; required; default={"__type__":"variable","value":""}; setter=variable - 原始数据集变量
 - `filters`: array; default=[]; setter=objectList - 过滤规则列表
 - `name`: string; default= - 节点名称，用于生成后台节点 name。
 - `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import { appendUsageLink } from '../../../scripts/skill-reference-notes.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
@@ -11,9 +12,32 @@ const skillDir = path.resolve(scriptDir, '..');
 const repoRoot = path.resolve(skillDir, '..', '..');
 const schemaRoot = path.join(repoRoot, 'packages', 'schema');
 const typeScriptPath = path.join(repoRoot, 'node_modules', 'typescript');
-const nodesRoot = path.join(skillDir, 'references', 'nodes');
+const outputIndex = process.argv.indexOf('--output-dir');
+if (
+  outputIndex >= 0 &&
+  (!process.argv[outputIndex + 1] || process.argv[outputIndex + 1].startsWith('--'))
+) {
+  throw new Error('--output-dir requires a directory');
+}
+const nodesRoot =
+  outputIndex >= 0
+    ? path.resolve(process.argv[outputIndex + 1])
+    : path.join(skillDir, 'references', 'nodes');
 
 const ts = require(typeScriptPath);
+
+function walkMarkdownFiles(root, current = root) {
+  if (!fs.existsSync(current)) return [];
+  return fs.readdirSync(current, { withFileTypes: true }).flatMap((entry) => {
+    const fullPath = path.join(current, entry.name);
+    if (entry.isSymbolicLink())
+      throw new Error('Symbolic links are not supported in generated references');
+    if (entry.isDirectory()) return walkMarkdownFiles(root, fullPath);
+    return entry.isFile() && entry.name.endsWith('.md')
+      ? [path.relative(root, fullPath).replaceAll('\\', '/')]
+      : [];
+  });
+}
 
 function rmDir(dir) {
   fs.rmSync(dir, { recursive: true, force: true });
@@ -22,7 +46,8 @@ function rmDir(dir) {
 function walkTsFiles(dir) {
   const files = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.name === 'dist') continue;
+    if (entry.name.startsWith('.') || entry.name === 'node_modules' || entry.name === 'dist')
+      continue;
     const fullPath = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       files.push(...walkTsFiles(fullPath));
@@ -80,7 +105,7 @@ function jsonSummary(value) {
 function enumSummary(values) {
   if (!Array.isArray(values) || values.length === 0) return '';
   return values
-    .map(item => {
+    .map((item) => {
       if (item && typeof item === 'object' && 'value' in item) return String(item.value);
       return String(item);
     })
@@ -99,9 +124,10 @@ function paramLine(param) {
 }
 
 function subChainLine(subChain) {
-  const injections = Array.isArray(subChain.contextInjections) && subChain.contextInjections.length > 0
-    ? ` Context: ${subChain.contextInjections.map(item => `${item.name}:${item.type}`).join(', ')}.`
-    : '';
+  const injections =
+    Array.isArray(subChain.contextInjections) && subChain.contextInjections.length > 0
+      ? ` Context: ${subChain.contextInjections.map((item) => `${item.name}:${item.type}`).join(', ')}.`
+      : '';
   return `- \`${subChain.name}\`${subChain.description ? `: ${subChain.description}` : ''}${injections}`;
 }
 
@@ -122,6 +148,7 @@ function writeNodeFile(contract) {
   lines.push(`- displayNameEn: ${contract.displayNameEn}`);
   lines.push(`- async: ${contract.async ? 'true' : 'false'}`);
   if (contract.description) lines.push(`- description: ${contract.description}`);
+  appendUsageLink(lines, skillDir, relative);
   lines.push('');
   lines.push('## Params');
   lines.push('');
@@ -179,9 +206,13 @@ function writeIndex(contracts, fileByType) {
   const lines = [];
   lines.push('# Flow Action Node Index');
   lines.push('');
-  lines.push('Read this index first. After deciding which Action nodes a workflow needs, read only the listed node contract files for those action types.');
+  lines.push(
+    'Read this index first. After deciding which Action nodes a workflow needs, read only the listed node contract files for those action types.',
+  );
   lines.push('');
-  lines.push(`Generated from \`packages/schema/contracts/action-contracts.ts\`. Total action contracts: ${contracts.length}.`);
+  lines.push(
+    `Generated from \`packages/schema/contracts/action-contracts.ts\`. Total action contracts: ${contracts.length}.`,
+  );
   lines.push('');
   for (const group of sortedGroups) {
     const groupContracts = byGroup.get(group) ?? [];
@@ -189,29 +220,42 @@ function writeIndex(contracts, fileByType) {
     lines.push('');
     for (const contract of groupContracts.sort((a, b) => a.type.localeCompare(b.type))) {
       const file = fileByType.get(contract.type);
-      const subChains = Array.isArray(contract.subChains) && contract.subChains.length > 0
-        ? `; subChains: ${contract.subChains.map(item => item.name).join(', ')}`
-        : '';
+      const subChains =
+        Array.isArray(contract.subChains) && contract.subChains.length > 0
+          ? `; subChains: ${contract.subChains.map((item) => item.name).join(', ')}`
+          : '';
       const async = contract.async ? '; async' : '';
-      lines.push(`- \`${contract.type}\` -> \`${file}\` - ${contract.description}${async}${subChains}`);
+      lines.push(
+        `- \`${contract.type}\` -> \`${file}\` - ${contract.description}${async}${subChains}`,
+      );
     }
     lines.push('');
   }
-  fs.writeFileSync(path.join(nodesRoot, 'index.md'), `${lines.join('\n').replace(/\n+$/, '')}\n`, 'utf8');
+  fs.writeFileSync(
+    path.join(nodesRoot, 'index.md'),
+    `${lines.join('\n').replace(/\n+$/, '')}\n`,
+    'utf8',
+  );
 }
 
 function main() {
   const tempRoot = compileActionContractsToTemp();
   try {
     const actionContracts = require(path.join(tempRoot, 'contracts', 'action-contracts.js'));
-    const contracts = Object.values(actionContracts.ACTION_CONTRACTS).filter(contract => contract?.type);
-    rmDir(nodesRoot);
+    const contracts = Object.values(actionContracts.ACTION_CONTRACTS).filter(
+      (contract) => contract?.type,
+    );
     fs.mkdirSync(nodesRoot, { recursive: true });
+    const staleFiles = new Set(walkMarkdownFiles(nodesRoot));
     const fileByType = new Map();
     for (const contract of contracts.sort((a, b) => a.type.localeCompare(b.type))) {
       fileByType.set(contract.type, writeNodeFile(contract));
     }
     writeIndex(contracts, fileByType);
+    for (const file of staleFiles) {
+      if (file === 'index.md' || [...fileByType.values()].includes(file)) continue;
+      fs.rmSync(path.join(nodesRoot, file), { force: true });
+    }
     console.log(`Generated ${contracts.length} Flow action node references in ${nodesRoot}`);
   } finally {
     rmDir(tempRoot);

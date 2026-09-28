@@ -6,12 +6,21 @@ Source: `packages/schema/contracts/gateway`
 - kind: `job-run-control`
 - nodeType: `job-run-control`
 - category: `gateway-data-hub`
-- description: 对当前租户 JobRun 执行可靠 cancel/rerun；当前没有 PAUSED 状态。
+- description: 取消活动 JobRun 或重跑终态 JobRun；pause/resume 当前不支持
+
+Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-data-hub/job-run-control.md).
 
 ## Config Props
 
-- `runId`: string; required - 目标运行实例
-- `action`: enum(cancel/rerun); required - cancel 取消活动实例，rerun 重跑终态实例
+- `runId`: string; required - 目标 JobRun ID，必填
+- `action`: enum; required; enum=cancel | rerun; setter=enum - 控制动作；当前只支持取消和重跑
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+- `retryCount`: number; default=0 - 失败重试次数，0表示不重试，默认0
+- `retryInterval`: number; default=1000 - 首次重试间隔(毫秒)，默认1000
+- `retryBackoff`: number; default=2 - 指数退避系数，重试间隔=retryInterval×系数^次数，默认2
 
 ## Ports
 
@@ -21,10 +30,4 @@ Source: `packages/schema/contracts/gateway`
 
 ### Outputs
 
-- `result`: action、runId、状态和 alreadyTerminal; object
-
-## 说明
-
-- `cancel` 对 PENDING/RUNNING 原子写 CANCELLED；agent scanner/token 在既有 DDE 检查点协作停止。终态重复取消是幂等 no-op。
-- `rerun` 只接受 SUCCESS/FAILED/CANCELLED，活动实例会拒绝；新实例使用新 runId/dedupe，不复制旧 progress。
-- `pause`/`resume` 明确不支持，不改状态、不在 contract 中提供选项，也没有假 UI。
+- `result`: 控制结果; object

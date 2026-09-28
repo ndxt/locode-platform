@@ -6,6 +6,8 @@ Source: `packages/schema/contracts/page`
 - runtimeType: `locode.UnitPicker`
 - usageScenario: 从当前租户的系统机构树中选择部门或机构，值为 unitCode
 
+Before generating with this contract, read [Usage rules](skill://locode-page/references/usage/data-entry/unit-picker.md).
+
 ## Props
 
 - `value`: any; expression - 当前系统编码；单选为 string，多选为 string[]
@@ -19,13 +21,13 @@ Source: `packages/schema/contracts/page`
 - `className`: string; expression - 自定义类名
 - `style`: object; expression - 自定义样式
 - `keyword`: string; expression - 后端选项查询关键字
-- `unitCode`: string; expression - 限定机构编码
-- `includeSubUnits`: boolean; expression; default=false - 限定机构时是否包含下级机构
-- `formula`: string; expression - 服务端权限表达式；与 formulaCode 互斥
-- `formulaCode`: string; expression - 已保存的权限表达式编码；与 formula 互斥
-- `calcParams`: object; expression - 权限表达式计算参数
 - `pageNo`: number; expression; default=1 - 选项查询页码
 - `pageSize`: number; expression; default=200 - 选项查询每页数量
+- `unitCode`: string; expression - 限定机构编码；人员选择时仅返回该机构范围内的人员
+- `includeSubUnits`: boolean; expression; default=false - 限定机构时是否包含下级机构
+- `formula`: string; expression - 服务端权限表达式；与 formulaCode 按后端约定选择其一
+- `formulaCode`: string; expression - 已保存的权限表达式编码
+- `calcParams`: object; expression - 权限表达式计算参数
 
 ## Events
 
@@ -34,38 +36,3 @@ Source: `packages/schema/contracts/page`
 ## Children
 
 - type: `none`
-
-## 值
-
-- 单选：`unitCode` 字符串。
-- `mode: "multiple"`：`unitCode[]`。
-- 展示机构名称，可按名称或编码搜索。
-- 系统接口失败时显示错误并禁用选择，不允许自由输入。
-
-## 常用属性
-
-- `value`, `defaultValue`
-- `mode`: 仅支持 `"multiple"`；留空为单选。
-- `allowClear`, `showSearch`, `disabled`, `placeholder`
-- `topUnit`: 通常留空；仅用于旧页面/缓存兼容，不能切换认证租户。
-- 数据范围按需使用 `unitCode` / `includeSubUnits` 与 `formula` 或 `formulaCode`；机构范围和权限表达式结果取交集。
-
-## 事件
-
-`onChange` 的 `event[0]` 是 `string | string[]`。表单字段必须放在带
-`props.name` 的 `Form.Item` 中。
-
-## 示例
-
-```json
-{
-  "component": "Form.Item",
-  "props": { "name": "departmentCode", "label": "责任部门" },
-  "children": [
-    {
-      "component": "UnitPicker",
-      "props": { "placeholder": "请选择部门", "allowClear": true, "showSearch": true }
-    }
-  ]
-}
-```

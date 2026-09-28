@@ -12,7 +12,7 @@
 
 - Read this file only when the generated mobile page actually uses this component.
 - For detailed API examples, open the official document link above and inspect its Demos/API sections on demand.
-- Keep Locode behavior in `events` and ActionChains; do not generate React callback functions in `props.onXxx`.
+- Use `events` and ActionChains for declared events. Only contract-declared function props may bind page methods; do not invent callback props or events.
 
 ## Props
 
@@ -25,8 +25,8 @@
 
 ## Events
 
-- `onChipClick`: 点击底部标签触发，仅在标签 type 为 'link' 时生效 Params: item:ChipItem, index:number.
-- `onLinkClick`: 点击链接触发，拦截 a 标签的 href 跳转 Params: item:LinkItem, index:number.
+- `onChipClick`: 点击底部标签触发，仅在标签 type 为 'link' 时生效 Params: item:ChipItem, index:number. ActionChain event array: event[0]=item, event[1]=index.
+- `onLinkClick`: 点击链接触发，拦截 a 标签的 href 跳转 Params: item:LinkItem, index:number. ActionChain event array: event[0]=item, event[1]=index.
 
 ## Children
 

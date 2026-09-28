@@ -12,7 +12,7 @@
 
 - Read this file only when the generated mobile page actually uses this component.
 - For detailed API examples, open the official document link above and inspect its Demos/API sections on demand.
-- Keep Locode behavior in `events` and ActionChains; do not generate React callback functions in `props.onXxx`.
+- Use `events` and ActionChains for declared events. Only contract-declared function props may bind page methods; do not invent callback props or events.
 
 ## Props
 
@@ -34,8 +34,8 @@
 
 - `onFinish`: 提交表单且数据验证成功后触发 Params: values:Record<string, any>.
 - `onFinishFailed`: 提交表单且数据验证失败后触发 Params: info:{ values: any; errorFields: any[]; outOfDate: boolean }.
-- `onValuesChange`: 字段值更新时触发 Params: changedValues:Record<string, any>, allValues:Record<string, any>.
-- `onFieldsChange`: 字段更新时触发 Params: changedFields:FieldData[], allFields:FieldData[].
+- `onValuesChange`: 字段值更新时触发 Params: changedValues:Record<string, any>, allValues:Record<string, any>. ActionChain event array: event[0]=changedValues, event[1]=allValues.
+- `onFieldsChange`: 字段更新时触发 Params: changedFields:FieldData[], allFields:FieldData[]. ActionChain event array: event[0]=changedFields, event[1]=allFields.
 
 ## Children
 

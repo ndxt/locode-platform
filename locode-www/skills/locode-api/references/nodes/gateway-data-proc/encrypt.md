@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `data`: object; required; default={"**type**":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量名
+- `data`: object; required; default={"__type__":"variable","value":""}; setter=typedValue, valueKinds=variable|template - 数据集名.变量名
 - `encryptObject`: enum; enum=data | file | field; setter=enum - 加密对象：field ｜ file ｜ data ： 字段｜文件｜数据
 - `plainField`: string; required; dependsOn={"field":"encryptObject","value":"field"} - 待加密的字段
 - `cipherField`: string; required; dependsOn={"field":"encryptObject","value":"field"} - 加密后的添加的密文字段

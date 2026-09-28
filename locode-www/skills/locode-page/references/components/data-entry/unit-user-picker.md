@@ -19,13 +19,13 @@ Source: `packages/schema/contracts/page`
 - `className`: string; expression - 自定义类名
 - `style`: object; expression - 自定义样式
 - `keyword`: string; expression - 后端选项查询关键字
+- `pageNo`: number; expression; default=1 - 选项查询页码
+- `pageSize`: number; expression; default=200 - 选项查询每页数量
 - `unitCode`: string; expression - 可选所属机构编码；也可仅使用权限表达式过滤
 - `includeSubUnits`: boolean; expression; default=false - 限定机构时是否包含下级机构
 - `formula`: string; expression - 服务端权限表达式；与 formulaCode 按后端约定选择其一
 - `formulaCode`: string; expression - 已保存的权限表达式编码
 - `calcParams`: object; expression - 权限表达式计算参数
-- `pageNo`: number; expression; default=1 - 选项查询页码
-- `pageSize`: number; expression; default=200 - 选项查询每页数量
 
 ## Events
 

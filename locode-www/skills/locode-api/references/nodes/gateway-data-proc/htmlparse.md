@@ -11,8 +11,8 @@ Source: `packages/schema/contracts/gateway`
 ## Config Props
 
 - `htmlType`: enum; default=string; enum=string | file; setter=enum - HTML来源类型:string(字符串)|file(文件)
-- `htmlString`: object; required; default={"**type**":"variable","value":""}; setter=variable; dependsOn={"field":"htmlType","op":"in","values":["string"]} - HTML字符串数据集,通常为http节点respondType=string的输出
-- `htmlFile`: object; default={"**type**":"fileId","value":""}; setter=file; dependsOn={"field":"htmlType","op":"in","values":["file"]} - HTML文件
+- `htmlString`: object; required; default={"__type__":"variable","value":""}; setter=variable; dependsOn={"field":"htmlType","op":"in","values":["string"]} - HTML字符串数据集,通常为http节点respondType=string的输出
+- `htmlFile`: object; default={"__type__":"fileId","value":""}; setter=file; dependsOn={"field":"htmlType","op":"in","values":["file"]} - HTML文件
 - `itemSelector`: string - 列表项选择器,匹配多个item每个抽一条;留空则整篇抽一条
 - `fields`: array; default=[]; setter=objectList - 字段抽取规则列表
 - `nextPageSelector`: string; default= - 下一页元素选择器(可选),配合cycle实现翻页

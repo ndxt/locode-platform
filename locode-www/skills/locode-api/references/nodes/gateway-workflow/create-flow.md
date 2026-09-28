@@ -10,7 +10,7 @@ Source: `packages/schema/contracts/gateway`
 
 ## Config Props
 
-- `flowCode`: string; required; setter=typedValue, valueKinds=constant|template - 要创建的流程代码，必填
+- `flowCode`: string; required; setter=commandEnum, command=locode.flow.listInternalFlowOptions - 要创建的流程，必填，从内部流程模块（勿删）中选择
 - `flowOptName`: string; expression; default==; setter=expression - 业务名称，用于显示在待办列表中，非必填
 - `flowOptId`: string; required; expression; default==; setter=expression - 业务主键，必填
 - `flowOptTag`: string; expression; default==; setter=expression - 业务标签，用于查询，非必填

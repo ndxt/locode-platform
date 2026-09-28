@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 import fs from 'node:fs';
+import { appendUsageLink } from '../../../scripts/skill-reference-notes.mjs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +12,17 @@ const skillDir = path.resolve(scriptDir, '..');
 const repoRoot = path.resolve(skillDir, '..', '..');
 const schemaRoot = path.join(repoRoot, 'packages', 'schema');
 const typeScriptPath = path.join(repoRoot, 'node_modules', 'typescript');
-const componentsRoot = path.join(skillDir, 'references', 'components');
+const outputIndex = process.argv.indexOf('--output-dir');
+if (
+  outputIndex >= 0 &&
+  (!process.argv[outputIndex + 1] || process.argv[outputIndex + 1].startsWith('--'))
+) {
+  throw new Error('--output-dir requires a directory');
+}
+const componentsRoot =
+  outputIndex >= 0
+    ? path.resolve(process.argv[outputIndex + 1])
+    : path.join(skillDir, 'references', 'components');
 
 const ts = require(typeScriptPath);
 
@@ -206,7 +218,11 @@ function eventLine([name, event]) {
     Array.isArray(event?.params) && event.params.length > 0
       ? ` Params: ${event.params.map((param) => `${param.name}:${param.type}`).join(', ')}.`
       : '';
-  return `- \`${name}\`${event?.description ? `: ${event.description}` : ''}${params}`;
+  const context =
+    event?.params?.length > 1
+      ? ` ActionChain event array: ${event.params.map((param, index) => `event[${index}]=${param.name}`).join(', ')}.${event.params[0].name === 'action' ? ' Use event[0].key for the action key, not event.action.key.' : ''}`
+      : '';
+  return `- \`${name}\`${event?.description ? `: ${event.description}` : ''}${params}${context}`;
 }
 
 function childrenLine(children) {
@@ -258,6 +274,7 @@ function writeContractFile(contract) {
   if (contract.runtimeType) lines.push(`- runtimeType: \`${contract.runtimeType}\``);
   if (contract.usageScenario) lines.push(`- usageScenario: ${contract.usageScenario}`);
   if (contract.description) lines.push(`- description: ${contract.description}`);
+  appendUsageLink(lines, skillDir, relative);
   lines.push('');
   lines.push('## Progressive Usage');
   lines.push('');
@@ -266,7 +283,7 @@ function writeContractFile(contract) {
     '- For detailed API examples, open the official document link above and inspect its Demos/API sections on demand.',
   );
   lines.push(
-    '- Keep Locode behavior in `events` and ActionChains; do not generate React callback functions in `props.onXxx`.',
+    '- Use `events` and ActionChains for declared events. Only contract-declared function props may bind page methods; do not invent callback props or events.',
   );
   lines.push('');
   lines.push('## Props');
@@ -301,6 +318,10 @@ function writeContractFile(contract) {
   lines.push('');
   lines.push('## Example Index');
   lines.push('');
+  const examplePath = path.join(skillDir, 'references', 'examples', relative);
+  if (fs.existsSync(examplePath)) {
+    lines.push(`- Local progressive example index: \`../../examples/${relative}\`.`);
+  }
   lines.push(`- Official demos/API: <${docUrl(contract.componentType)}>.`);
   lines.push(
     '- Locode node shape: use `component`, stable `id`, `props`, `events`, and `children` only.',
@@ -392,6 +413,7 @@ function writeIconResourceFile() {
     '',
     '## Example Index',
     '',
+    '- Local progressive example index: `../../examples/general/icon.md`.',
     '- Official icon docs and icon names: <https://mobile.ant.design/zh/components/icon/>.',
     '- Use icons through component props such as `Button.props.loadingIcon`, `List.Item.props.prefix`, `NavBar.props.backIcon`, or contract-specific icon fields when supported.',
   ]);

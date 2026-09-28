@@ -6,14 +6,22 @@ Source: `packages/schema/contracts/gateway`
 - kind: `job-context`
 - nodeType: `job-context`
 - category: `gateway-data-hub`
-- description: 读写作业运行上下文（businessDate/runId/watermark/progress/variables）；仅在作业运行中可用（callApiForJob 注入 `__job_run_id`）
+- description: 读写作业运行上下文（businessDate/runId/watermark/progress/variables）；仅在作业运行中可用
+
+Before generating with this contract, read [Usage rules](skill://locode-api/references/usage/gateway-data-hub/job-context.md).
 
 ## Config Props
 
-- `action`: enum(get/set); default=get - 操作类型：get 读取 / set 写入，默认 get
-- `key`: string; required - 上下文键：`businessDate` | `runId` | `watermark` | `progress` | `variables.<name>`
-- `value`: string - 写入值（表达式），仅 set 时必填；get 时忽略
-- `name`/`description`/`exceptionAsError`/`logLevel`/`retryCount`/`retryInterval`/`retryBackoff`: 节点公共属性
+- `action`: enum; default=get; enum=get | set; setter=enum - 操作类型：get 读取 / set 写入，默认 get
+- `key`: string; required; setter=text - 上下文键：businessDate | runId | watermark | progress | variables.<name>，必填
+- `value`: string; setter=text - 写入值（表达式），仅 set 时必填
+- `name`: string; default= - 节点名称，用于生成后台节点 name。
+- `description`: string; default=; setter=textarea - 节点说明，用于生成后台节点 description。
+- `exceptionAsError`: boolean; default=true - 执行节点异常时，是否将异常视为错误并中断流程。
+- `logLevel`: enum; default=info; enum=error | info | debug; setter=enum - 节点日志级别：error|info|debug，默认info。
+- `retryCount`: number; default=0 - 失败重试次数，0表示不重试，默认0
+- `retryInterval`: number; default=1000 - 首次重试间隔(毫秒)，默认1000
+- `retryBackoff`: number; default=2 - 指数退避系数，重试间隔=retryInterval×系数^次数，默认2
 
 ## Ports
 
@@ -23,20 +31,4 @@ Source: `packages/schema/contracts/gateway`
 
 ### Outputs
 
-- `value`: 读取值（get 时返回对应键的值；set 返回 true）; any
-
-## key 语义
-
-| key                | get                                      | set                                    |
-| ------------------ | ---------------------------------------- | -------------------------------------- |
-| `businessDate`     | 从作业上下文读（业务日期）               | 只读，忽略                             |
-| `runId`            | 从作业上下文读（当前作业运行实例ID）     | 只读，忽略                             |
-| `watermark`        | 从 `JobRun.progress_json` 读（增量水位） | 写入 `progress_json`（持久）           |
-| `progress`         | 从 `progress_json` 读（批次进度/断点）   | 写入 `progress_json`（持久）           |
-| `variables.<name>` | 从 `progress_json.variables` 读          | 写入 `progress_json.variables`（持久） |
-
-## 说明
-
-- 仅在作业运行中可用（`callApiForJob` 注入了 `__job_run_id`）；普通 API 调用（HTTP 触发）返回错误。
-- 数据中台作业内部步骤与作业执行器交互的桥梁：例如 `dataSync` 用 `jobContext get watermark` 取增量水位，同步完成后 `jobContext set watermark` 推进水位；批处理用 `jobContext set progress` 记录断点，失败重试时 `jobContext get progress` 跳过已完成批次。
-- `set` 的 watermark/progress/variables 持久化到 `f_dde_job_run.progress_json`，作业重启/重试后可读。
+- `value`: 读取值; any

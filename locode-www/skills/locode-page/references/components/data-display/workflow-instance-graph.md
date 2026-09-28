@@ -5,11 +5,13 @@ Source: `packages/schema/contracts/page`
 - category: `data-display`
 - runtimeType: `locode.WorkflowInstanceGraph`
 - usageScenario: 在业务页面的弹窗或抽屉中只读展示流程实例节点、连线和运行状态
-- description: 读取 Gateway view-flow(flowGraph) 返回的 { flow, nodes } 并渲染只读流程实例图。
+- description: 按 flowInstId 自加载真实实例图，或读取 { flow, nodes } 数据并渲染只读流程实例图。
 
 ## Props
 
-- `data`: any; required; expression - 流程图数据，支持 { flow, nodes }、Gateway data 包装或对应 JSON 字符串。
+- `data`: any; expression - 流程图数据，支持 { flow, nodes }、Gateway data 包装或对应 JSON 字符串。
+- `flowInstId`: string; expression - 流程实例 ID；未提供 data 时，组件据此调用 Locode 实例图接口自加载。
+- `flowCode`: string; expression - 流程代码，可选；与 flowInstId 一起提供可增强实例图定义识别。
 - `height`: number; expression; default=520 - 组件高度，最小按 240px 渲染。
 - `fitView`: boolean; expression; default=true - 首次渲染时是否自动缩放以完整显示全部节点。
 - `showMinimap`: boolean; expression; default=false - 是否显示右下角流程缩略图。
