@@ -192,7 +192,6 @@ describe('dual-agent IndexedDB storage', () => {
             resourceReads: 3,
             uniqueResourceReads: 2,
             duplicateResourceReads: 1,
-            resourceCacheHits: 1,
             writeCalls: 1,
             editCalls: 0,
             validateCalls: 1,

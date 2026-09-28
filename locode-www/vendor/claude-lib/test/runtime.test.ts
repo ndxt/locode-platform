@@ -1454,7 +1454,6 @@ describe('ClaudeCodeAgentRuntime', () => {
           resourceReads: 5,
           uniqueResourceReads: 1,
           duplicateResourceReads: 4,
-          resourceCacheHits: 0,
           writeCalls: 0,
         },
       });

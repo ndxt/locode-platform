@@ -2474,7 +2474,6 @@ function createSubagentRunMetrics(): SubagentRunMetrics {
     resourceReads: 0,
     uniqueResourceReads: 0,
     duplicateResourceReads: 0,
-    resourceCacheHits: 0,
     contextPackResources: 0,
     contextLoads: 0,
     writeCalls: 0,

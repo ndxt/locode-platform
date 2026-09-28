@@ -121,7 +121,6 @@ export interface AgentSubagentRunView {
   resourceReads?: number;
   uniqueResourceReads?: number;
   duplicateResourceReads?: number;
-  resourceCacheHits?: number;
   contextPackResources?: number;
   contextLoads?: number;
   writeCalls?: number;
