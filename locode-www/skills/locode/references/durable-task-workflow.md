@@ -27,13 +27,19 @@ Reconcile discovered targets with the agreed scope, append missing in-scope item
 existing IDs and successful checkpoints. Never silently shrink the denominator to report success.
 Root plan/supporting documents are an exception to business-folder placement of generated artifacts.
 
-Inspect the actual TodoWrite schema. When it supports `batch`/`updates`, register the complete
-supported artifact target set, then use `in_progress` and `verify` updates (at most three at a time)
-with JSON-pointer acceptance checks. The runtime assigns completion from tool evidence. In runtimes
-supporting append-only phase scopes, a later phase uses its own stable batch ID while preserving all
-earlier targets and evidence; adding a phase never removes unfinished work from the denominator.
-If an older runtime refuses a new scope, inspect the existing checkpoint and report that capability
-gap rather than falsely completing old targets or falling back to unchecked todos.
+Register the complete supported artifact target set with TodoWrite `batch`, then use `in_progress`
+and `verify` updates (at most three at a time) with JSON-pointer acceptance checks. The runtime
+assigns completion from tool evidence. A later phase uses its own stable batch ID while preserving
+all earlier targets and evidence; adding a phase never removes unfinished work from the denominator.
+Checkpoint scope errors require inspecting the preserved record, never resetting it or replacing
+unfinished targets with unchecked todos.
+
+Runtime context contains a summary, not the full ledger. Use TodoWrite `list` with `kind:"targets"`
+or `kind:"scopes"`, `offset` and `limit` to page registered identities; use `nextOffset` and keep the
+same filters. Targets can filter by `scopeId` or `status` (including `needs_decision`). Counts always
+retain the complete denominator. Before relying on a summarized predicate, decision or diagnostic,
+use `inspect:<exact target path>` to read its full checks, frozen intent and evidence. Do not infer
+completion from omitted bodies or preview text. List/inspect are separate calls from updates.
 
 Acceptance predicates must come from the actual saved structure and requirements. `checks`
 appends constraints; a new batch ID does not reset a target's checks or frozen content. If a
@@ -55,8 +61,6 @@ Live DB records without a verifier stay in the plan with their complete remote c
 be discarded; continue independent supported targets and retry verification when the host gains
 support. Keep genuine business/access blockers until resolved. A settled registered phase does not
 mean the entire agreed task is complete: reconcile the root plan and register remaining phases.
-Older runtimes still require the document workflow, but do not promise automatic continuation or
-restart capabilities they do not expose.
 
 ## Complete a small batch, then checkpoint
 
