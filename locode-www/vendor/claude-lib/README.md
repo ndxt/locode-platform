@@ -59,6 +59,14 @@ result、reasoning、image。`sourceBreakdown` 进一步分摊 message + tool re
 同一个 modelRequestId 的估算事件与后续 provider usage 更新应合并，不能累加成两个请求。
 Pi 引擎有独立测量链，尚未接入这项来源统计；旧记录没有来源字段时是未采集，不代表零。
 
+### MCP 资源正文去重（Claude / Max 引擎）
+
+`ReadMcpResource` 每次真实读取。运行时只在当前模型请求的完整相邻工具组中，对相同URI/server且
+成功、完整、相同的字符串正文使用短确认；存储仍保留原预算后的结果。正文更新、错误、裁剪、
+参数不同或压缩后前文缺失时重新提供正文，不依据“本run曾经读过”跳过执行。
+上下文估算与实际出站使用同一投影；这不减少读取IO、不替代权限或distinct资源预算。
+对象资源和Pi的ReadSkillResource不在该规则范围内。
+
 ### 持久化批量任务（Claude 引擎）
 
 批量工件任务先通过 `TodoWrite.batch` 登记完整目标：

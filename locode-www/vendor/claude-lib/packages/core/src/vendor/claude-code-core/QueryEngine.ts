@@ -18,6 +18,7 @@ import { requestTurnLimitExtension } from '../../runtime/turnLimit.js';
 import { randomUUID } from '../../runtime/ids.js';
 import { createRuntimeSkillProvider, listRuntimeSkills } from '../../runtime/skills.js';
 import { hasSkillInstructions, skillInstructionMetadata } from '../../runtime/skillInstructions.js';
+import { projectMcpResourceMessages } from '../../runtime/mcpResourceProjection.js';
 import type { LoadedSkill, SkillEffort, SkillToolDefinition } from '../../protocol/skills.js';
 import { skillToolRuntimeName } from '../../skills/skillToolManifest.js';
 import type { CompactSessionOptions } from '../../runtime/types.js';
@@ -123,7 +124,6 @@ export interface QueryEngineOptions {
   executionPolicy?: Pick<
     AgentDefinition,
     | 'resourceReadLimit'
-    | 'dedupeResourceReads'
     | 'firstWriteReminderTurn'
     | 'stallWithoutWriteTurn'
     | 'noProgressReminderTurns'
@@ -1590,13 +1590,6 @@ export class QueryEngine {
         executionMetrics.phase = 'loading_context';
         if (resourceReadKeys.has(key)) {
           executionMetrics.duplicateResourceReads += 1;
-          executionMetrics.resourceCacheHits += 1;
-          if (executionPolicy?.dedupeResourceReads) {
-            return {
-              content: `Resource already loaded in this sub-agent run (${resourceReadLabel(input)}). Reuse the earlier content; it was not injected again.`,
-              data: { cached: true },
-            };
-          }
         } else {
           const limit = executionPolicy?.resourceReadLimit;
           if (limit !== undefined && resourceReadKeys.size >= limit) {
@@ -2098,7 +2091,7 @@ export class QueryEngine {
                 sessionId: this.container.sessionId,
                 model: this.container.model,
                 system,
-                messages,
+                messages: projectMcpResourceMessages(messages),
                 tools: tools.map(({ name, description, inputSchema }) => ({
                   name,
                   description,
@@ -2514,13 +2507,6 @@ function resourceReadKey(toolName: string, input: unknown): string {
   const uri = typeof source.uri === 'string' ? source.uri.trim() : 'unknown';
   const server = typeof source.server === 'string' ? source.server.trim() : '';
   return `${toolName}:${server}:${uri}`;
-}
-
-function resourceReadLabel(input: unknown): string {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return 'unknown resource';
-  const uri = (input as Record<string, unknown>).uri;
-  if (typeof uri !== 'string') return 'unknown resource';
-  return uri.length <= 120 ? uri : `${uri.slice(0, 117)}...`;
 }
 
 function firstNumericUsageValue(...values: unknown[]): number | undefined {

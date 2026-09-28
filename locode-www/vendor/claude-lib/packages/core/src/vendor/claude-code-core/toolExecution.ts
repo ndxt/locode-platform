@@ -247,6 +247,7 @@ export function toolResultMetadata(
   result: ToolExecutionResult,
 ): Record<string, unknown> | undefined {
   const metadata: Record<string, unknown> = {};
+  if (result.isError) metadata.isError = true;
   if (result.data !== undefined) metadata.data = result.data;
   if (result.fullResult !== undefined) metadata.fullResult = result.fullResult;
   if (result.modelVisibleContent !== undefined && result.modelVisibleContent !== result.content) {
