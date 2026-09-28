@@ -802,6 +802,48 @@ describe('durable batch completion', () => {
       await f.workspace.cleanup();
     }
   });
+  it('accepts a recorded decision in a later send and freshly verifies before completing', async () => {
+    const concern = 'Which rule should be described?';
+    let reads = 0;
+    const f = await fixture(
+      [
+        call({ batch: scope, updates: [{ ...update('a.json'), concern }, update('b.json')] }),
+        done(),
+        call({
+          updates: [
+            {
+              ...update('a.json'),
+              resolveConcern: { previous: concern, resolution: 'User chose the implemented rule.' },
+            },
+          ],
+        }),
+        done(),
+      ],
+      undefined,
+      verifier(() => {
+        reads++;
+        return document;
+      }),
+    );
+    try {
+      const first = await collect(f.session.send('Review both targets'));
+      expect(first.filter((event) => event.type === 'result').at(-1)).toMatchObject({
+        stopReason: 'needs_decision',
+      });
+      const previousReads = reads;
+      const second = await collect(f.session.send('Use the implemented rule; verify it.'));
+      expect(second.filter((event) => event.type === 'result').at(-1)).toMatchObject({
+        stopReason: 'task_verified',
+      });
+      expect(reads).toBeGreaterThan(previousReads);
+      const saved = await ledger(f.storage);
+      expect(saved.items).toHaveLength(2);
+      expect(saved.items[0]!.concern).toBeUndefined();
+      expect(saved.items[0]!.concernResolutions).toHaveLength(1);
+    } finally {
+      await f.workspace.cleanup();
+    }
+  });
   it('reports external blockers without counting them as completed', async () => {
     const f = await fixture([
       call({

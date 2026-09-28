@@ -24,6 +24,13 @@ export interface BatchItem {
   /** Frozen before a remote save; never injected into model context. */
   expected?: unknown;
   concern?: string;
+  /** A decision/evidence citation, not proof that the resulting implementation passed verification. */
+  concernResolutions?: Array<{
+    at: number;
+    concern: string;
+    resolution: string;
+    priorFingerprint?: string;
+  }>;
   blocker?: string;
   /** Historical evidence only; a failed fresh read never counts as completion. */
   lastSuccessfulVerification?: BatchItem['verification'];

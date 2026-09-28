@@ -19,7 +19,7 @@ export function createTodoWriteTool(): RuntimeTool {
   return {
     name: 'TodoWrite',
     description:
-      'Updates todos and durable batch progress. Register every target path for the agreed task scope; adding a phase with another batch id preserves all earlier targets and evidence. Process 1-3 targets through read, edit, validate, save and verification. Use updates with status=in_progress before work and verify after saving. Completion is assigned only by runtime readback; todos marked completed are not evidence. checks appends JSON-pointer constraints. To correct a mistaken predicate, inspect the target and actual structure, then use reviseChecks with exact previous/replacement checks and an evidence-based reason. Revisions retain an audit trail and never reset frozen content or waive readback. concern records semantic ambiguity without stopping other work; blocked requires a precise external blocker. Targets without a host verifier remain explicitly unverified; do not invent pseudo-paths or drop them to claim completion.',
+      'Updates todos and durable batch progress. Register every target path for the agreed task scope; adding a phase with another batch id preserves all earlier targets and evidence. Process 1-3 targets through read, edit, validate, save and verification. Use updates with status=in_progress before work and verify after saving. Completion is assigned only by runtime readback; todos marked completed are not evidence. checks appends JSON-pointer constraints. To correct a mistaken predicate, inspect the target and actual structure, then use reviseChecks with exact previous/replacement checks and an evidence-based reason. Revisions retain an audit trail and never reset frozen content or waive readback. concern records semantic ambiguity without stopping other work; resolveConcern requires the exact previous concern and a user decision or authoritative evidence citation, retains an audit and requires fresh review/verification. blocked requires a precise external blocker. Targets without a host verifier remain explicitly unverified; do not invent pseudo-paths or drop them to claim completion.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -63,6 +63,15 @@ export function createTodoWriteTool(): RuntimeTool {
               status: { type: 'string', enum: ['in_progress', 'verify', 'blocked'] },
               reason: { type: 'string', minLength: 1 },
               concern: { type: 'string', minLength: 1 },
+              resolveConcern: {
+                type: 'object',
+                properties: {
+                  previous: { type: 'string', minLength: 1 },
+                  resolution: { type: 'string', minLength: 1 },
+                },
+                required: ['previous', 'resolution'],
+                additionalProperties: false,
+              },
               checks: { type: 'array', items: checkSchema },
               reviseChecks: {
                 type: 'array',
@@ -100,6 +109,7 @@ export function createTodoWriteTool(): RuntimeTool {
           status?: 'in_progress' | 'verify' | 'blocked';
           reason?: string;
           concern?: string;
+          resolveConcern?: { previous: string; resolution: string };
           checks?: BatchCheck[];
           reviseChecks?: Array<{ previous: BatchCheck; replacement: BatchCheck }>;
         }>;
@@ -150,7 +160,34 @@ export function createTodoWriteTool(): RuntimeTool {
         if (!item) return toolError(`Target is outside the registered batch: ${update.path}`);
         if (update.status === 'blocked' && !update.reason?.trim())
           return toolError('A blocked target requires a precise reason.');
-        if (update.concern) item.concern = update.concern;
+        if (update.resolveConcern) {
+          if (!item.concern || update.resolveConcern.previous !== item.concern)
+            return toolError(
+              'Concern changed or is absent; inspect the current checkpoint before resolving it.',
+            );
+          if (!update.resolveConcern.resolution?.trim())
+            return toolError(
+              'Resolving a concern requires a user decision or authoritative evidence citation.',
+            );
+          item.concernResolutions ??= [];
+          item.concernResolutions.push({
+            at: Date.now(),
+            concern: item.concern,
+            resolution: update.resolveConcern.resolution.trim(),
+            priorFingerprint: item.verification?.fingerprint,
+          });
+          item.concern = undefined;
+          item.reviewed = false;
+          // A genuine external blocker is independent of this semantic decision.
+          if (item.status !== 'blocked') item.status = 'in_progress';
+        }
+        if (update.concern) {
+          if (item.concern && item.concern !== update.concern)
+            return toolError(
+              'Resolve the recorded concern before replacing it; unresolved decisions must not be discarded.',
+            );
+          item.concern = update.concern;
+        }
         if (update.reviseChecks?.length) {
           if (!update.reason?.trim())
             return toolError('Revising acceptance checks requires an evidence-based reason.');

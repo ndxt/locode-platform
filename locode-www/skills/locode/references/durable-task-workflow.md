@@ -158,6 +158,12 @@ continue. A semantic ambiguity blocks only the dependent decision. For descripti
 accurately describe the current implementation, record the ambiguity and continue other targets;
 do not alter business logic to force consistency.
 
+After a user decision or authoritative evidence resolves a recorded concern, inspect its current
+checkpoint and use `updates.resolveConcern` with the exact `previous` concern and a concise
+`resolution` citing that decision/evidence. This retains the history, preserves frozen content and
+checks, and requires fresh review/`verify`. It does not clear an independent external blocker.
+Never overwrite an unresolved concern or use resolution text as implementation acceptance.
+
 ## Final evidence
 
 Reconcile planned and delivered counts by artifact type. Check names, types, required flags,

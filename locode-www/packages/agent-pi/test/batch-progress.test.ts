@@ -228,6 +228,43 @@ test('Pi bounds repeated premature stops and retains an explicitly unfinished ch
   }
 });
 
+test('Pi resolves a user decision in a later send and freshly verifies the preserved scope', async () => {
+  const concern = 'Which rule should be described?';
+  const f = await fixture([
+    () => call({ batch: scope, updates: [{ ...verify('a.json'), concern }, verify('b.json')] }),
+    done,
+    () =>
+      call({
+        updates: [
+          {
+            ...verify('a.json'),
+            resolveConcern: { previous: concern, resolution: 'User chose the implemented rule.' },
+          },
+        ],
+      }),
+    done,
+  ]);
+  try {
+    assert.equal(
+      result(await collectBrowserEvents(f.session.send('Review both targets')))?.stopReason,
+      'needs_decision',
+    );
+    const reads = f.reads.length;
+    assert.equal(
+      result(await collectBrowserEvents(f.session.send('Use the implemented rule; verify it.')))
+        ?.stopReason,
+      'task_verified',
+    );
+    assert(f.reads.length > reads);
+    const saved = (await f.ledger())!;
+    assert.equal(saved.items.length, 2);
+    assert.equal(saved.items[0]!.concern, undefined);
+    assert.equal(saved.items[0]!.concernResolutions?.length, 1);
+  } finally {
+    await f.runtime.dispose();
+  }
+});
+
 test('Pi reports unsupported targets and explicit blockers while verifying independent work', async () => {
   const f = await fixture([
     () =>
