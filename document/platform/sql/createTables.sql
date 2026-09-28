@@ -812,7 +812,6 @@ CREATE TABLE `f_meta_table` (
                                 `object_title` varchar(200) DEFAULT NULL COMMENT '对象名称',
                                 `table_state` varchar(1) DEFAULT NULL COMMENT '待发布W、已发布S',
                                 `DELETE_TAG_FIELD` varchar(100) DEFAULT NULL COMMENT '删除标志字段名',
-                                `UPDATE_CHECK_TIMESTAMP` varchar(1) DEFAULT NULL COMMENT '更新前校验时间戳',
                                 `CHECK_VERSION_FIELD` varchar(100) DEFAULT NULL COMMENT '校验版本字段',
                                 `TABLE_SUMMARY` varchar(2000) DEFAULT NULL,
                                 PRIMARY KEY (`TABLE_ID`)

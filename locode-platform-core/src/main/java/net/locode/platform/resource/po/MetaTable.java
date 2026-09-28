@@ -86,10 +86,6 @@ public class MetaTable implements TableInfo {
     @Schema(title = "删除标志字段名")
     private String deleteTagField;
 
-    @Column(name = "UPDATE_CHECK_TIMESTAMP")
-    @Schema(title = "更新前校验时间戳")
-    private String updateCheckTimestamp;
-
     @Column(name = "CHECK_VERSION_FIELD")
     @Schema(title = "校验版本字段")
     private String checkVersionField;

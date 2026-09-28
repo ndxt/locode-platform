@@ -48,7 +48,7 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
         String sql = " SELECT A.DATABASE_NAME, A.SERVICE_TYPE, B.TABLE_ID, B.TABLE_LABEL_NAME, B.SERVICE_ID, " +
                 " B.TABLE_NAME, B.TABLE_TYPE, B.ACCESS_TYPE," +
                 " B.TABLE_COMMENT, B.WORKFLOW_OPT_TYPE AS WORK_FLOW_OPT_TYPE, B.RECORD_DATE, " +
-                " B.RECORDER, B.UPDATE_CHECK_TIMESTAMP, B.FULLTEXT_SEARCH, B.WRITE_OPT_LOG, B.OBJECT_TITLE " +
+                " B.RECORDER, B.FULLTEXT_SEARCH, B.WRITE_OPT_LOG, B.OBJECT_TITLE " +
                 "  FROM f_data_service A JOIN F_META_TABLE B ON A.SERVICE_ID = B.SERVICE_ID " +
                 "  WHERE  1 = 1 [ :topUnit | AND A.TOP_UNIT = :topUnit ] " +
                 " [ :serviceId | AND A.SERVICE_ID = :serviceId ] " +
@@ -74,7 +74,7 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
 
     public void updateOrmConfigField(MetaTable metaTable){
         this.updateObject(new String[]{"tableLabelName", "tableComment", "accessType", "writeOptLog", "objectTitle",
-                "deleteTagField", "updateCheckTimestamp", "checkVersionField"},
+                "deleteTagField", "checkVersionField"},
                 metaTable);
         this.saveObjectReference(metaTable, "relations");
         if(metaTable.getColumns()!=null) {

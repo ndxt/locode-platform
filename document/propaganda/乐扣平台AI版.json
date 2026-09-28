@@ -7763,19 +7763,6 @@
           "index": 10
         },
         {
-          "columnName": "UPDATE_CHECK_TIMESTAMP",
-          "columnType": "varchar(1)",
-          "fieldType": "string",
-          "javaType": "java.lang.String",
-          "lazyFetch": false,
-          "mandatory": false,
-          "maxLength": 1,
-          "primaryKey": false,
-          "scale": 0,
-          "key": 11,
-          "index": 11
-        },
-        {
           "columnName": "FULLTEXT_SEARCH",
           "columnType": "varchar(1)",
           "fieldType": "string",

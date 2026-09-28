@@ -325,7 +325,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
         json.put("objectTitle", metaTable.getObjectTitle());
         json.put("tableState", metaTable.getTableState());
         json.put("deleteTagField", metaTable.getDeleteTagField());
-        json.put("updateCheckTimestamp", metaTable.getUpdateCheckTimestamp());
         json.put("checkVersionField", metaTable.getCheckVersionField());
         json.put("tableSummary", metaTable.getTableSummary());
         json.put("columns", JSON.toJSON(metaColumnDao.listObjectsByProperties(
