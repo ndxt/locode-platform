@@ -5,11 +5,7 @@ export {
   piAgentEngineFactory,
   piAgentEngineRegistration,
 } from './runtime.js';
-export {
-  createReadSkillResourceTool,
-  createToolSearchTool,
-  PI_ALWAYS_ACTIVE_TOOL_NAMES,
-} from './tools.js';
+export { createReadSkillResourceTool, PI_ALWAYS_ACTIVE_TOOL_NAMES } from './tools.js';
 export { PiModelProvider } from './modelProvider.js';
 export { PiAgentHarness, streamAssistantTurn } from './upstream/agentHarness.js';
 export type {

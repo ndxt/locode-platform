@@ -41,6 +41,11 @@ export function buildSystemPrompt(input: {
     '- Keep code identifiers, API names, file paths, commands, and framework names in their technically correct form.',
     '',
     'Tool rules:',
+    ...(input.tools.some((tool) => tool.name === 'ToolSearch')
+      ? [
+          '- Specialized tools are omitted from the initial schema. Use ToolSearch with the needed capability or exact tool names to discover them before calling. Discovery does not grant permission.',
+        ]
+      : []),
     hasAgentTool
       ? '- You can call multiple tools in one assistant response. When several Agent calls are independent, place them in the same response so they can run in parallel. Keep dependent work sequential.'
       : '- Subagents are disabled for this session. Do not try to delegate to sub-agents or describe work as being handled by sub-agents.',

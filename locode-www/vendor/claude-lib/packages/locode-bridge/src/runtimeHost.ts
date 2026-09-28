@@ -581,10 +581,14 @@ export function createLocodeRuntimeToolRegistry(
         }),
         ...artifactTools,
       ]);
+      const coreNames = new Set(coreTools.map((tool) => tool.name));
+      const discoverableTools = tools.map((tool) =>
+        coreNames.has(tool.name) ? tool : { ...tool, deferLoading: true },
+      );
       if (registryOptions.chatMode !== 'design') {
-        return tools;
+        return discoverableTools;
       }
-      return tools.filter((tool) => DESIGN_MODE_ALLOWED_TOOL_NAMES.has(tool.name));
+      return discoverableTools.filter((tool) => DESIGN_MODE_ALLOWED_TOOL_NAMES.has(tool.name));
     },
   };
 }

@@ -1,3 +1,4 @@
+import { createToolSearchTool } from '@local/claude-code-agent-runtime/browser';
 import {
   MODEL_MALFORMED_TOOL_CALL_CODE,
   MODEL_PROVIDER_INCOMPLETE_CODE,
@@ -99,11 +100,7 @@ import {
   type PiToolCall,
   PiToolStreamError,
 } from './upstream/agentHarness.js';
-import {
-  PI_ALWAYS_ACTIVE_TOOL_NAMES,
-  createReadSkillResourceTool,
-  createToolSearchTool,
-} from './tools.js';
+import { PI_ALWAYS_ACTIVE_TOOL_NAMES, createReadSkillResourceTool } from './tools.js';
 
 export interface PiToolActivationOptions {
   maxActivatedTools?: number;
@@ -2584,7 +2581,7 @@ export class PiAgentSession implements AgentSession {
       this.createContinueToolResultTool(),
     ]);
     const toolSearch = createToolSearchTool({
-      tools: () => allTools,
+      tools: () => allTools.filter((tool) => !PI_ALWAYS_ACTIVE_TOOL_NAMES.has(tool.name)),
       activate: (names) => {
         for (const name of names) state.activatedToolNames.add(name);
       },

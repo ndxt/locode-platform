@@ -16,6 +16,7 @@ import { RuntimeEventBus } from '../../runtime/RuntimeEventBus.js';
 import { FileStateCache } from '../../runtime/fileState.js';
 import { requestTurnLimitExtension } from '../../runtime/turnLimit.js';
 import { randomUUID } from '../../runtime/ids.js';
+import { createToolSearchTool } from '../../tools/toolSearch.js';
 import { ToolFailureGuard } from '../../runtime/toolFailureGuard.js';
 import { createRuntimeSkillProvider, listRuntimeSkills } from '../../runtime/skills.js';
 import { hasSkillInstructions, skillInstructionMetadata } from '../../runtime/skillInstructions.js';
@@ -136,6 +137,7 @@ export interface QueryEngineOptions {
 export class QueryEngine {
   private readonly container: RuntimeContainer;
   private tools: RuntimeTool[];
+  private readonly activatedToolNames = new Set<string>();
   private readonly messages: RuntimeMessage[];
   private readonly agentId?: string;
   private readonly parentToolUseId?: string;
@@ -165,9 +167,9 @@ export class QueryEngine {
     const filteredTools = options.toolFilter
       ? options.tools.filter(options.toolFilter)
       : options.tools;
-    this.tools = filteredTools.map((tool) => this.wrapResourceReadTool(tool));
-    this.messages = options.messages ?? [];
     this.agentId = options.agentId;
+    this.tools = this.withToolSearch(filteredTools);
+    this.messages = options.messages ?? [];
     this.parentToolUseId = options.parentToolUseId;
     this.agentPrompt = options.agentPrompt;
     this.writerScopes = options.writerScopes ?? [];
@@ -196,6 +198,7 @@ export class QueryEngine {
     this.runStartedAt = startedAt;
     this.clearToolInputRecovery();
     this.toolFailureGuard = new ToolFailureGuard();
+    this.activatedToolNames.clear();
     for (const key of Object.keys(this.executionUsage)) delete this.executionUsage[key];
     const suppliedTrace = typeof input === 'string' ? undefined : input.trace;
     const runTrace = createAgentTraceContext({
@@ -1537,19 +1540,38 @@ export class QueryEngine {
     return result.summary;
   }
 
+  private policyTools(): RuntimeTool[] {
+    return this.transientAllowedTools === undefined
+      ? this.tools
+      : this.tools.filter((tool) =>
+          this.transientAllowedTools!.some((allowed) =>
+            executionPolicyToolNameMatches(allowed, tool.name),
+          ),
+        );
+  }
+
   private visibleTools(): RuntimeTool[] {
     const recoveryToolName = this.currentToolInputRecovery()?.toolName;
-    const policyVisible =
-      this.transientAllowedTools === undefined
-        ? this.tools
-        : this.tools.filter((tool) =>
-            this.transientAllowedTools!.some((allowed) =>
-              executionPolicyToolNameMatches(allowed, tool.name),
-            ),
-          );
-    return recoveryToolName
-      ? policyVisible.filter((tool) => tool.name === recoveryToolName)
-      : policyVisible;
+    const policyVisible = this.policyTools();
+    if (recoveryToolName) return policyVisible.filter((tool) => tool.name === recoveryToolName);
+    // Explicit task/child tool selections already bound the schema and must remain usable.
+    if (this.agentId || this.transientAllowedTools !== undefined) return policyVisible;
+    return policyVisible.filter(
+      (tool) => !tool.deferLoading || this.activatedToolNames.has(tool.name),
+    );
+  }
+
+  private withToolSearch(tools: RuntimeTool[]): RuntimeTool[] {
+    const wrapped = tools.map((tool) => this.wrapResourceReadTool(tool));
+    if (!wrapped.some((tool) => tool.deferLoading) || this.agentId) return wrapped;
+    return [
+      ...wrapped.filter((tool) => tool.name !== 'ToolSearch'),
+      createToolSearchTool({
+        tools: () => this.policyTools().filter((tool) => tool.deferLoading),
+        activate: (names) => names.forEach((name) => this.activatedToolNames.add(name)),
+        maxActivatedTools: 8,
+      }),
+    ];
   }
 
   private applyPreloadedSkill(skill: LoadedSkill): void {
@@ -1888,8 +1910,9 @@ export class QueryEngine {
     error: ToolInputAdmissionError,
   ): Promise<DirectedToolInputRecovery | undefined> {
     if (this.currentToolInputRecovery()) return undefined;
-    const target = resolveToolInputRecoveryTarget(error, this.tools);
+    const target = resolveToolInputRecoveryTarget(error, this.policyTools());
     if (!target) return undefined;
+    this.activatedToolNames.add(target.name);
     const recovery: DirectedToolInputRecovery = {
       groupId: `tool_recovery_${randomUUID()}`,
       toolName: target.name,
@@ -1959,7 +1982,7 @@ export class QueryEngine {
     if (!batch || batch.settled || this.agentId) return;
     await verifyBatchTargets(
       batch,
-      this.visibleTools(),
+      this.policyTools(),
       {
         workspace: this.container.adapters.workspace,
         currentDirectory: this.container.currentDirectory,
@@ -2130,7 +2153,7 @@ export class QueryEngine {
   private refreshToolPool(): void {
     const tools = this.container.createToolsForSession(createToolRegistryContext(this.container));
     const filtered = this.toolFilter ? tools.filter(this.toolFilter) : tools;
-    this.tools = filtered.map((tool) => this.wrapResourceReadTool(tool));
+    this.tools = this.withToolSearch(filtered);
   }
 
   async refreshSkills(): Promise<void> {

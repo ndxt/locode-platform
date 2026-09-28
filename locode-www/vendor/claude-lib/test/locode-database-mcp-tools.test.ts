@@ -137,6 +137,9 @@ describe('locode database MCP metadata sync tool', () => {
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PUBLISH_TABLE_TOOL_NAME);
+    expect(tools.find((tool) => tool.name === LOCODE_DB_PUBLISH_TABLE_TOOL_NAME)?.deferLoading).toBe(true);
+    expect(tools.find((tool) => tool.name === 'Skill')?.deferLoading).not.toBe(true);
+    expect(tools.find((tool) => tool.name === 'TodoWrite')?.deferLoading).not.toBe(true);
   });
 
   it('exposes dictionary writes to normal agents but keeps design mode read-only', async () => {

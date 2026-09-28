@@ -125,6 +125,8 @@ export interface ToolRegistryContext {
 }
 
 export interface RuntimeTool extends RuntimeToolSchema {
+  /** Keep this schema out of normal model requests until discovered; never an authorization. */
+  deferLoading?: boolean;
   /** Prepare freezes intended content before save; save triggers automatic readback. */
   taskEffect?: 'prepare' | 'save';
   /** Host-owned affected paths from this successful call. Empty means no verifiable targets. */

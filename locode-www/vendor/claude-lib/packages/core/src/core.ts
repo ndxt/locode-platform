@@ -309,3 +309,5 @@ export {
 export type { BatchProgress } from './runtime/batchProgress.js';
 export { ToolFailureGuard } from './runtime/toolFailureGuard.js';
 export type { ToolFailureDiagnostic } from './runtime/toolFailureGuard.js';
+
+export { createToolSearchTool } from './tools/toolSearch.js';

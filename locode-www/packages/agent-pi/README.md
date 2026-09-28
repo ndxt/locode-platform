@@ -12,6 +12,10 @@ for one user turn, with at most eight matches. Context compaction starts at 70%
 of the configured input window, and Fork Skills run in isolated internal Pi
 sessions linked to their parent.
 
+`ToolSearch` is provided by the shared browser-safe core. Pi owns its tool selection
+and activation lifetime; the core factory only ranks the supplied candidates and
+reports selected names. Discovery never replaces execution permissions.
+
 Repeated `ReadSkillResource` calls always invoke the resource provider, including
 after a previous failure or content update. The per-role limit counts distinct
 resources; repeated calls still count as reads and remain subject to the existing
