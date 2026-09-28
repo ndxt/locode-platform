@@ -34,8 +34,12 @@ exclude volatile audit fields. They expose `locode-db://<layer>/<resource>/<id>`
 encoded identities. The runtime resource verifier bypasses workspace path resolution and requires
 complete `/columns` equality checks plus metadata `/relations` checks before completion. It
 compares requirements/approved intent against the fresh snapshot, not the snapshot against itself.
-No data/DDL/sync writes occur. Physical indexes/foreign keys absent from the source and runtime
-constraints remain unverified. These multi-request reads are not an atomic database snapshot.
+Physical targets use `/res/meta/database/{resource}/{name}/verification` with no ordinary-table
+fallback. They also require complete `/primaryKeys`, `/indexes`, `/importedKeys`, `/exportedKeys`
+checks. The JDBC reader preserves constraint names, composite order, index direction and unique
+flags, native column types/precision and `defaultDefinition.present/expression`, and propagates
+partial read failures. No data/DDL/sync writes occur. CHECK constraints, triggers, driver fields
+listed as unknown and runtime behavior remain unverified; these reads are not atomic DDL snapshots.
 
 Gateway runtime results retain actual HTTP `status`, a separate `businessCode`, and the original
 response body in `data` exactly once. `failureKind` distinguishes HTTP, business, protocol and

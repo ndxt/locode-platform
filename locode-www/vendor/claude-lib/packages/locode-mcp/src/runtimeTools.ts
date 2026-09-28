@@ -103,7 +103,11 @@ export function createLocodeArtifactRuntimeTools(
                 const actual = await service.readDatabaseVerification(target, services.abortSignal);
                 services.abortSignal.throwIfAborted();
                 const required =
-                  target.layer === 'metadata' ? ['/columns', '/relations'] : ['/columns'];
+                  target.layer === 'metadata'
+                    ? ['/columns', '/relations']
+                    : target.layer === 'physical'
+                      ? ['/columns', '/primaryKeys', '/indexes', '/importedKeys', '/exportedKeys']
+                      : ['/columns'];
                 const missing = required.filter(
                   (pointer) =>
                     !checks.some(

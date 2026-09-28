@@ -22,6 +22,7 @@ import net.locode.platform.resource.service.DictionaryManager;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
+import net.locode.platform.resource.utils.JdbcTableVerification;
 import net.locode.platform.resource.vo.MetaTableCascade;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -160,6 +161,30 @@ public class MetaDataManagerImpl implements MetaDataManager {
         } catch (SQLException  e) {
             logger.error("连接数据库【{}】出错", sourceInfo.getDatabaseName());
             throw new ObjectException(I18nSupport.getMessage("error.500.db_connect_failed", e.getMessage()), e);
+        }
+    }
+
+    @Override
+    public JSONObject verifyRealTable(String databaseCode, String tableName) {
+        DataService sourceInfo = metaDataCache.getDataService(databaseCode);
+        try (Connection connection = AbstractDBConnectPools.getDbcpConnect(sourceInfo)) {
+            String schema;
+            if (sourceInfo.getExtProps() != null && sourceInfo.getExtProps().containsKey(CONTAIN_SCHEMA)) {
+                schema = sourceInfo.getExtProps().getString(CONTAIN_SCHEMA);
+            } else if (Strings.CI.contains(sourceInfo.getDatabaseUrl(), CONTAIN_ORACLE)) {
+                schema = sourceInfo.getUsername().toUpperCase(Locale.ROOT);
+            } else {
+                schema = connection.getSchema();
+            }
+            JSONObject result = JdbcTableVerification.read(connection, schema, tableName);
+            if (!connection.getAutoCommit()) {
+                connection.commit();
+            }
+            return result;
+        } catch (SQLException e) {
+            logger.warn("Physical table verification failed for {}.{}", databaseCode, tableName, e);
+            throw new ObjectException(ObjectException.DATABASE_OPERATE_EXCEPTION,
+                    I18nSupport.getMessage("error.500.table_verification_failed", tableName), e);
         }
     }
 

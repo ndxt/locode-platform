@@ -233,6 +233,18 @@ public class MetaDataController extends BaseController {
         return metaDataManager.getRealTableWithColumns(databaseId, tableName);
     }
 
+    @Operation(summary = "只读核验物理表字段、主键、索引和外键，读取失败不返回部分结构")
+    @GetMapping("/database/{databaseId}/{tableName}/verification")
+    @WrapUpResponseBody
+    public JSONObject verifyDatabaseTable(
+            @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId,
+            @Parameter(description = "实际表名", required = true) @PathVariable String tableName,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertDataServicePower(databaseId, currentUser.getUserCode());
+        return metaDataManager.verifyRealTable(databaseId, tableName);
+    }
+
     @Operation(summary = "查询表的SQL向导元数据")
     @GetMapping("/sqlWizard/{tableId}/{aliasName}")
     @WrapUpResponseBody

@@ -329,7 +329,8 @@ P0 先保存已有基线和测量上下文，再完成可独立回归的正文�
 | API-AUDIT-2 / P0-2、P1-2 | 已完成，379d6b338已推送 | 每项响应的结构/嵌套描述/状态码类型及重复身份、效果声明格式与值域；无兼容转换或业务改写。新增7项修前6失败、修后审计11/11、MCP324通过1跳过、评测器13/13、vendor843/843及check/browser/build通过；热更新中止单列干预，不冒充模型失败，见[交付记录](2026-09-28-api-response-contract-audit.md) |
 | UI-BASELINE-1 / P0-1 | 已完成，800cffb49已推送 | 对齐当前fixture并修复真实的折叠思考滚动签名问题；Web UI38/38及包check通过，原14项失败全部解除，不为旧测试添加产品兼容 |
 | DB-VERIFY-1 / P0-2、P1-2 | 草稿回读修复已完成，5c581e02b已推送 | 删除提交体冒充回读；严格检查身份、完整字段和提交值，保留字符串元数据中的索引。8项修前全失败、修后97/97，vendor843/843和check/browser/build通过；不是原生适配器或物理验收完成，见[交付记录](2026-09-28-database-draft-readback.md) |
-| DB-VERIFY-2 / P0-3、P1-2 | 原生分层验证已完成 | 复用read_context，草稿/元数据/物理分别使用原生身份和只读快照；完整分页与字段/关系验收，通用resource目标不经文件路径解析。新增MCP18/18、核心2/2；MCP350通过1跳过、Skills29/29、Pi122/122、vendor845/845及check/browser/build/exports通过。物理索引/外键及业务约束、跨层差异、现场验收仍未完成，见[交付记录](2026-09-28-database-native-verification.md) |
+| DB-VERIFY-2 / P0-3、P1-2 | 原生分层验证已完成，42ec7e310已推送 | 复用read_context，草稿/元数据/物理分别使用原生身份和只读快照；完整分页与字段/关系验收，通用resource目标不经文件路径解析。新增MCP18/18、核心2/2；MCP350通过1跳过、Skills29/29、Pi122/122、vendor845/845及check/browser/build/exports通过。物理索引/外键及业务约束、跨层差异、现场验收仍未完成，见[交付记录](2026-09-28-database-native-verification.md) |
+| DB-VERIFY-3 / P0-2/3、P1-2 | 严格物理结构验证已完成 | 专用JDBC只读端点及资源权限；完整主键/索引/双向外键、精度与默认表达式；禁止部分读取降级成功，Agent要求完整约束条件。后端9/9、MCP351通过1跳过、Skills29/29、vendor845/845及check/browser/build通过。跨层差异与现场读回继续，见[交付记录](2026-09-28-database-physical-evidence.md) |
 
 此前入口整理保留了旧Swagger快照写入说明，属于本次查明的设计偏差；旧静态字节测量仍是当时版本的结果，不作为本批正确性或token收益的证明。正式 `PUT /dde/meta/{id}` 会同时更新正式和草稿元数据，另列边界审计；本批草稿工具不调用该端点。
 

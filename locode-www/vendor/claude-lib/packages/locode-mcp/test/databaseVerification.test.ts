@@ -19,6 +19,16 @@ const relation = {
   childTableId: 'other',
   relationDetail: { ID: 'OWNER_ID' },
 };
+const physical = {
+  tableName: 'EXAMPLE',
+  source: 'jdbc-verification',
+  columns: [column],
+  primaryKeys: [{ columnName: 'ID', name: 'PK_EXAMPLE', sequence: 1 }],
+  indexes: [],
+  importedKeys: [],
+  exportedKeys: [],
+  unverified: ['check constraints, triggers and runtime behavior'],
+};
 
 function fixture(overrides: Record<string, unknown | ((page: number) => unknown)> = {}) {
   const requests: { path: string; page: number; method: string }[] = [];
@@ -29,7 +39,7 @@ function fixture(overrides: Record<string, unknown | ((page: number) => unknown)
     '/res/table/draft-1': draft,
     '/res/meta/columns/meta-1': [{ tableId: 'meta-1', ...column }],
     '/res/meta/relations/meta-1': [relation],
-    '/res/meta/database/db/EXAMPLE': { tableName: 'EXAMPLE', tableType: 'T', columns: [column] },
+    '/res/meta/database/db/EXAMPLE/verification': physical,
     ...overrides,
   } as Record<string, unknown | ((page: number) => unknown)>;
   const service = new LocodeArtifactService({
@@ -139,17 +149,57 @@ test('an overlapping next page cannot satisfy the full denominator', async () =>
   );
 });
 
-test('physical placeholder or malformed columns cannot prove DDL succeeded', async () => {
-  for (const physical of [
+test('physical placeholder, legacy projection or incomplete constraints cannot prove DDL succeeded', async () => {
+  for (const value of [
     null,
     { tableName: 'EXAMPLE', tableType: 'Z', columns: [column] },
     { tableName: 'EXAMPLE' },
+    { ...physical, source: undefined },
+    { ...physical, importedKeys: undefined },
+    { ...physical, exportedKeys: {} },
+    { ...physical, primaryKeys: null },
+    { ...physical, unverified: null },
   ]) {
-    const { service } = fixture({ '/res/meta/database/db/EXAMPLE': physical });
+    const { service } = fixture({ '/res/meta/database/db/EXAMPLE/verification': value });
     await assert.rejects(
       service.readDatabaseVerification({ resourceId: 'db', tableId: 'meta-1', layer: 'physical' }),
     );
   }
+});
+
+test('physical evidence preserves default expressions and all constraint rows, and requires full checks', async () => {
+  const completeColumn = {
+    ...column,
+    defaultDefinition: { present: true, expression: '0' },
+    jdbcType: 4,
+  };
+  const expected = {
+    ...physical,
+    columns: [completeColumn],
+    indexes: [{ name: 'IX', columnName: 'ID', unique: true, sequence: 1, direction: 'A' }],
+  };
+  const { service } = fixture({ '/res/meta/database/db/EXAMPLE/verification': expected });
+  const verifier = createLocodeArtifactRuntimeTools(service).find(
+    (tool) => tool.name === LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+  )!.taskVerification!;
+  const services = { abortSignal: new AbortController().signal } as never;
+  const path = 'locode-db://physical/db/meta-1';
+  const partial = await verifier.read(path, services, [
+    { pointer: '/columns', equals: [completeColumn] },
+  ]);
+  assert.equal(partial.valid, false);
+  assert.match(partial.details?.join(' ') ?? '', /complete intended \/indexes/);
+  const checks = ['columns', 'primaryKeys', 'indexes', 'importedKeys', 'exportedKeys'].map(
+    (key) => ({
+      pointer: `/${key}`,
+      equals: expected[key as keyof typeof expected],
+    }),
+  );
+  const result = await verifier.read(path, services, checks);
+  assert.equal(result.valid, true);
+  assert.deepEqual((result.actual as { columns: unknown[] }).columns, [completeColumn]);
+  assert.deepEqual((result.actual as { indexes: unknown[] }).indexes, expected.indexes);
+  assert.match(result.details?.join(' ') ?? '', /Unverified: check constraints/);
 });
 
 test('invalid resource targets and invalid verification inputs fail before IO', async () => {

@@ -49,6 +49,10 @@ const columnFields = [
   'autoCreateParam',
   'autoCreateCondition',
   'sensitiveType',
+  'jdbcType',
+  'defaultDefinition',
+  'autoIncrement',
+  'generatedColumn',
 ];
 const relationFields = [
   'relationId',
@@ -154,6 +158,8 @@ export async function readDatabaseVerificationSnapshot(
   let source: Record<string, unknown> = table;
   let columns: Record<string, unknown>[];
   let relations: Record<string, unknown>[] | undefined;
+  let physicalConstraints: Record<string, Record<string, unknown>[]> | undefined;
+  let physicalUnverified: string[] | undefined;
   if (layer === 'draft') {
     source = parseOptionalJsonObject(table.metadataJson) ?? {};
     columns = records(source.columns, 'Draft columns');
@@ -179,13 +185,29 @@ export async function readDatabaseVerificationSnapshot(
       throw new Error('Database columns or relations belong to a different table.');
   } else {
     const physical = await client.request<unknown>(
-      `/res/meta/database/${encodeURIComponent(resourceId)}/${encodeURIComponent(table.tableName)}`,
+      `/res/meta/database/${encodeURIComponent(resourceId)}/${encodeURIComponent(table.tableName)}/verification`,
     );
     signal?.throwIfAborted();
-    if (!isRecord(physical) || physical.tableName !== table.tableName || physical.tableType === 'Z')
+    if (
+      !isRecord(physical) ||
+      physical.tableName !== table.tableName ||
+      physical.source !== 'jdbc-verification'
+    )
       throw new Error('Physical table readback is absent or has a different identity.');
     source = physical;
     columns = records(source.columns, 'Physical columns');
+    physicalConstraints = Object.fromEntries(
+      ['primaryKeys', 'indexes', 'importedKeys', 'exportedKeys'].map((key) => [
+        key,
+        records(source[key], `Physical ${key}`),
+      ]),
+    );
+    if (
+      !Array.isArray(source.unverified) ||
+      source.unverified.some((value) => typeof value !== 'string')
+    )
+      throw new Error('Physical verification coverage is missing.');
+    physicalUnverified = source.unverified as string[];
   }
   if (
     columns.length === 0 ||
@@ -211,14 +233,19 @@ export async function readDatabaseVerificationSnapshot(
     target: databaseVerificationTarget(target),
     ...target,
     tableName: table.tableName,
+    ...(layer === 'physical'
+      ? { physicalIdentity: pick(source, ['catalog', 'schema', 'tableType']) }
+      : {}),
     columns: normalizedColumns,
     ...(normalizedRelations ? { relations: normalizedRelations } : {}),
-    ...(Object.hasOwn(source, 'indexes') ? { indexes: records(source.indexes, 'Indexes') } : {}),
+    ...(physicalConstraints ??
+      (Object.hasOwn(source, 'indexes') ? { indexes: records(source.indexes, 'Indexes') } : {})),
     unverified:
       layer === 'physical'
         ? [
-            'physical indexes and foreign keys unless explicitly returned',
+            ...physicalUnverified!,
             'runtime constraints and business behavior',
+            'concurrent DDL snapshot isolation',
           ]
         : ['physical structure and constraints', 'runtime behavior'],
   };
