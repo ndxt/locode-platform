@@ -1,6 +1,17 @@
+import { canonical, fingerprint, valueAtPointer } from './batchValues.js';
+export { sameBatchCheck } from './batchValues.js';
 import type { StorageAdapter } from '../adapters/types.js';
 import type { RuntimeTool, ToolServices } from '../tools/types.js';
 import { assertBatchScope } from './batchScope.js';
+import {
+  captureRequirements,
+  requirementBindings,
+  requirementChecks,
+  requirementCoverage,
+  requirementSourceReady,
+  reconcileRequirementVersions,
+  type BatchRequirements,
+} from './batchRequirements.js';
 import {
   dependencyFingerprints,
   orderedBatchItems,
@@ -55,6 +66,7 @@ export interface BatchItem {
     fingerprint?: string;
     /** Host-observed content revisions used for this verification. */
     dependencies?: Record<string, string>;
+    requirements?: Record<string, string>;
     checkedAt: number;
     details: string[];
   };
@@ -66,6 +78,7 @@ export interface BatchProgress {
   /** Append-only phase scopes; id/objective identify the currently active phase. */
   scopes: Array<{ id: string; objective: string; targets: string[] }>;
   items: BatchItem[];
+  requirements?: BatchRequirements;
   settled?: boolean;
   /** A rate-limited read defers the entire sweep, including explicit verify requests. */
   verificationRetryAt?: number;
@@ -85,6 +98,22 @@ export function batchDisposition(
     )
   )
     return 'continue';
+  const requirements = requirementCoverage(batch);
+  if (requirements && (!requirements.sourceReady || requirements.unresolved > 0)) {
+    const source = batch.items.find((item) => item.path === requirements.source);
+    if (source?.status === 'blocked' || source?.concern) return 'needs_decision';
+    if (
+      !requirements.sourceReady ||
+      requirements.items.some(
+        (row) =>
+          !row.revision ||
+          !row.checkCount ||
+          row.targets.some((path) => !batch.items.some((item) => item.path === path)),
+      )
+    )
+      return 'continue';
+    return 'needs_decision';
+  }
   return batch.items.some((item) => item.status !== 'completed' || item.concern)
     ? 'needs_decision'
     : 'task_verified';
@@ -145,6 +174,7 @@ export async function verifyBatchTargets(
   } = {},
 ): Promise<void> {
   if (!batch || batch.settled) return;
+  reconcileRequirementVersions(batch);
   reconcileBatchDependencies(batch);
   const { workspace, currentDirectory } = services;
   const resolveTarget = (path: string, directory: string) =>
@@ -173,7 +203,7 @@ export async function verifyBatchTargets(
           .filter(
             (item) =>
               (item.status === 'in_progress' || item.verification?.unavailable) &&
-              !item.dependencyWait?.length,
+              (options.captureExpected || !item.dependencyWait?.length),
           )
           .filter((item) => options.captureExpected || verificationReadyAt(batch, item) <= now)
           .filter(
@@ -221,43 +251,6 @@ export function missingBatchFields(expected: unknown, actual: unknown, pointer =
   return Object.is(expected, actual) ? [] : [pointer || '/'];
 }
 
-function valueAtPointer(document: unknown, pointer: string): unknown {
-  if (!pointer) return document;
-  if (!pointer.startsWith('/')) throw new Error(`Invalid JSON pointer: ${pointer}`);
-  return pointer
-    .slice(1)
-    .split('/')
-    .reduce<unknown>((value, segment) => {
-      const key = segment.replaceAll('~1', '/').replaceAll('~0', '~');
-      return value && typeof value === 'object' && Object.hasOwn(value, key)
-        ? (value as Record<string, unknown>)[key]
-        : undefined;
-    }, document);
-}
-
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (value && typeof value === 'object') {
-    return `{${Object.keys(value)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(value) ?? 'undefined';
-}
-
-export function sameBatchCheck(left: BatchCheck, right: BatchCheck): boolean {
-  return canonical(left) === canonical(right);
-}
-
-async function fingerprint(value: unknown): Promise<string> {
-  const hash = await globalThis.crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(canonical(value)),
-  );
-  return Array.from(new Uint8Array(hash), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
-
 export async function verifyBatchItems(
   batch: BatchProgress,
   tools: RuntimeTool[],
@@ -270,12 +263,26 @@ export async function verifyBatchItems(
   if (sweepDeferred && !captureExpected) return;
   if (!sweepDeferred) batch.verificationRetryAt = undefined;
   reconcileBatchDependencies(batch);
-  for (const item of orderedBatchItems(batch, items)) {
+  reconcileRequirementVersions(batch);
+  const requirementSource =
+    batch.requirements && batch.items.find((item) => item.path === batch.requirements!.source);
+  const ordered = orderedBatchItems(batch, items);
+  if (requirementSource && items.length) {
+    const index = ordered.indexOf(requirementSource);
+    if (index >= 0) ordered.splice(index, 1);
+    ordered.unshift(requirementSource);
+  }
+  for (const item of ordered) {
     services.abortSignal.throwIfAborted();
     const readDeferred = sweepDeferred || (item.verificationRetry?.nextAttemptAt ?? 0) > Date.now();
     if (readDeferred && !captureExpected) continue;
     if (item.status === 'blocked' && !item.verification?.unavailable) continue;
-    if (item.dependencyWait?.length) continue;
+    const waiting =
+      !!item.dependencyWait?.length ||
+      (item !== requirementSource &&
+        requirementChecks(batch, item.path).length > 0 &&
+        !requirementSourceReady(batch));
+    if (waiting && !captureExpected) continue;
     const verifier = taskVerifier(tools, item.path);
     try {
       if (!verifier) {
@@ -319,8 +326,12 @@ export async function verifyBatchItems(
         }
         item.expected = prepared;
       }
-      if (readDeferred) continue;
-      const evidence = await verifier.read(item.path, services, item.checks);
+      if (readDeferred || waiting) continue;
+      const checks = [...item.checks, ...requirementChecks(batch, item.path)].filter(
+        (check, index, all) =>
+          all.findIndex((value) => canonical(value) === canonical(check)) === index,
+      );
+      const evidence = await verifier.read(item.path, services, checks);
       services.abortSignal.throwIfAborted();
       item.verificationRetry = undefined;
       if (captureExpected || item.expected === undefined)
@@ -331,7 +342,7 @@ export async function verifyBatchItems(
           ...missingBatchFields(evidence.expected, evidence.actual),
         ]),
       ];
-      const failedChecks = item.checks.filter((check) => {
+      const failedChecks = checks.filter((check) => {
         const actual = valueAtPointer(evidence.actual, check.pointer);
         return (
           ('equals' in check && canonical(actual) !== canonical(check.equals)) ||
@@ -346,11 +357,14 @@ export async function verifyBatchItems(
         readback: mismatches.length === 0 ? 'matched' : 'mismatch',
         fingerprint: await fingerprint(evidence.actual),
         ...(item.dependencies?.length ? { dependencies: dependencyFingerprints(batch, item) } : {}),
+        ...(batch.requirements && item !== requirementSource
+          ? { requirements: requirementBindings(batch, item.path) }
+          : {}),
         checkedAt: Date.now(),
         details: [
           ...evidence.details.slice(0, 20),
           ...(!item.reviewed ? ['Request verify after reviewing implementation evidence.'] : []),
-          ...(item.checks.length === 0
+          ...(checks.length === 0
             ? ['Register acceptance checks before completing this target.']
             : []),
           ...mismatches.slice(0, 20).map((path) => `Saved content differs at ${path}`),
@@ -361,7 +375,7 @@ export async function verifyBatchItems(
       };
       item.status =
         item.reviewed &&
-        item.checks.length > 0 &&
+        checks.length > 0 &&
         item.verification.saved &&
         item.verification.valid &&
         item.verification.checksPassed
@@ -370,6 +384,7 @@ export async function verifyBatchItems(
       if (item.status === 'completed') {
         item.lastSuccessfulVerification = structuredClone(item.verification);
       }
+      await captureRequirements(batch, item, evidence.actual);
     } catch (error) {
       services.abortSignal.throwIfAborted();
       if (item.status === 'completed' && item.verification) {
@@ -400,6 +415,7 @@ export async function verifyBatchItems(
         break;
       }
     } finally {
+      reconcileRequirementVersions(batch);
       reconcileBatchDependencies(batch);
     }
   }
@@ -409,10 +425,21 @@ export function batchReport(batch: BatchProgress, chinese: boolean): string {
   const completed = batch.items.filter((item) => item.status === 'completed');
   const unfinished = batch.items.filter((item) => item.status !== 'completed');
   const concerns = batch.items.filter((item) => item.concern);
+  const requirements = requirementCoverage(batch);
   return [
     chinese
       ? `批量复核：共 ${batch.items.length} 项，已完成 ${completed.length} 项，未完成 ${unfinished.length} 项。`
       : `Batch verification: ${batch.items.length} targets, ${completed.length} completed, ${unfinished.length} unfinished.`,
+    ...(requirements
+      ? [
+          `Requirements: ${requirements.total ?? 'unknown'} total, ${requirements.covered} covered, ${requirements.unresolved} unresolved; source ${requirements.sourceReady ? 'verified' : 'unverified'}.`,
+          ...requirements.items
+            .filter((row) => row.status === 'unresolved')
+            .slice(0, 20)
+            .map((row) => `- ${row.id}: ${row.reason}`),
+          ...(requirements.error ? [requirements.error] : []),
+        ]
+      : []),
     ...(completed.length
       ? [
           chinese

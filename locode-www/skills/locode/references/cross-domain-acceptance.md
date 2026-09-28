@@ -51,6 +51,22 @@ modify, validate, save, independent readback and plan synchronization/readback. 
 host-supported paths in the ledger; keep unsupported DB/runtime checks in the existing plan.
 A plan document alone does not implement an automatic completion gate.
 
+For an executable requirement denominator, add exactly one `task-requirements` JSON fenced block
+to the existing authoritative plan, save/read it back, and bind its registered path with
+`TodoWrite.batch.requirementSource`. The block has `requirements: [{id, criterion, checks}]`;
+each check is `{target, pointer, equals}` or `{target, pointer, contains}` using actual registered
+target paths/native URIs. Use the intended values, including exact null/default/state values.
+`checks: []` keeps an unallocated requirement unresolved. The runtime reads this source independently
+and applies its checks in addition to target checks; no second model-provided completion list is
+needed. An existing JSON source may expose the same root `requirements` array.
+
+Every observed requirement ID stays in the denominator after compaction, omitted rows and phase
+changes. Source errors, unknown targets and missing checks cannot produce completion. `TodoWrite.list`
+with `kind:"requirements"` pages the inventory; resident context contains counts and three unresolved
+IDs only. Changed requirement rows invalidate mapped evidence; unrelated plan wording does not.
+Source binding cannot be replaced to make the denominator smaller. This checks the explicit source
+inventory, not the completeness of natural-language extraction or unobserved runtime behavior.
+
 Handoff retains the full goal/denominator summary, unresolved requirement keys, source/target
 versions, next batch and exact evidence references. Load only that batch's source clauses, model
 elements and artifact details; retain full mapping and older output in saved evidence instead of

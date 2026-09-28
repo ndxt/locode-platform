@@ -333,7 +333,8 @@ P0 先保存已有基线和测量上下文，再完成可独立回归的正文�
 | DB-VERIFY-3 / P0-2/3、P1-2 | 严格物理结构适配器已交付，93a43bb5c已推送 | 专用JDBC只读端点及资源权限；完整主键/索引/双向外键、精度与默认表达式；禁止部分读取降级成功，Agent要求完整约束条件。后端9/9、MCP351通过1跳过、Skills29/29、vendor845/845及check/browser/build通过。首轮现场发现大小写解析缺口，见下一行和[交付记录](2026-09-28-database-physical-evidence.md) |
 | DB-VERIFY-4 / P0-2/3、P1-2 | 已完成，a1c44ee4e 已推送 | 驱动规则解析、真实表名证据、歧义拒绝；后端15/15、MCP352通过1跳过、vendor845/845及check/browser通过。新后端同目标物理回读成功；完整摘要值与独立原始语义审计分开记录，见[交付记录](2026-09-28-database-identity-readback.md) |
 | DB-VERIFY-5 / P0-2/3、P1-2 | 已完成，9dcc2cc9f 已推送 | 三层内容摘要/完整字段分母/有界差异、默认值和字典规则、表行为完整谓词；MCP363通过1跳过、Skills29/29、vendor845/845、check/browser/build通过，真实只读联调成功。保留模型无关工具文本和状态转述反例，运行验收留待五域闭环，见[交付记录](2026-09-28-database-layer-comparison.md) |
-| CROSS-EVIDENCE-1 / P0-3、P1-1 | 版本依赖与局部失效已完成 | 共用账本保存上游指纹、按依赖顺序回读、局部传递失效、等待项不挤占增量名额，Max/Pi 共用决策停止；vendor859/859、Pi123/123、Skills29/29、check/browser/build/exports通过。需求分母与字段语义检查继续推进，见[交付记录](2026-09-28-cross-domain-version-dependencies.md) |
+| CROSS-EVIDENCE-1 / P0-3、P1-1 | 已完成，cb1a275b5 已推送 | 共用账本保存上游指纹、按依赖顺序回读、局部传递失效、等待项不挤占增量名额，Max/Pi 共用决策停止；vendor859/859、Pi123/123、Skills29/29、check/browser/build/exports通过。需求分母与字段语义检查继续推进，见[交付记录](2026-09-28-cross-domain-version-dependencies.md) |
+| CROSS-EVIDENCE-2 / P0-3、P1-1 | 已完成 | 来源独立回读、检查自动执行、遗漏/删除/未分配不缩分母、局部需求版本失效、分页；vendor876/876、Pi125/125、Skills29/29、check/browser/build/exports通过。自然语言范围仍须独立核对，见[交付记录](2026-09-28-requirement-denominator.md) |
 
 此前入口整理保留了旧Swagger快照写入说明，属于本次查明的设计偏差；旧静态字节测量仍是当时版本的结果，不作为本批正确性或token收益的证明。正式 `PUT /dde/meta/{id}` 会同时更新正式和草稿元数据，另列边界审计；本批草稿工具不调用该端点。
 

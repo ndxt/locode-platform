@@ -79,6 +79,71 @@ const document = {
   description: 'value is required',
   fields: [{ name: 'value', type: 'string', required: true, dictionary: 'D01' }],
 };
+
+it.each([false, true])(
+  'Max enforces a read-back requirement denominator (missing target: %s)',
+  async (missing) => {
+    const manifest = {
+      approved: true,
+      requirements: [
+        {
+          id: 'REQ-1',
+          criterion: 'Required description',
+          checks: [{ target: 'a.json', pointer: '/description', contains: 'required' }],
+        },
+        ...(missing
+          ? [
+              {
+                id: 'REQ-2',
+                criterion: 'Unregistered work',
+                checks: [{ target: 'omitted.json', pointer: '/ok', equals: true }],
+              },
+            ]
+          : []),
+      ],
+    };
+    const reader = verifier();
+    reader.taskVerification!.read = async (path) => ({
+      expected: path === 'plan.json' ? manifest : document,
+      actual: path === 'plan.json' ? manifest : document,
+      valid: true,
+      details: [],
+    });
+    const f = await fixture(
+      [
+        call({
+          batch: {
+            id: 'requirements',
+            objective: 'Full denominator',
+            targets: ['a.json', 'plan.json'],
+            requirementSource: 'plan.json',
+          },
+          updates: [
+            {
+              path: 'plan.json',
+              status: 'verify',
+              checks: [{ pointer: '/approved', equals: true }],
+            },
+            { path: 'a.json', status: 'verify' },
+          ],
+        }),
+        done(),
+      ],
+      createMemoryStorageAdapter(),
+      reader,
+    );
+    try {
+      const events = await collect(f.session.send('Complete all requirements'));
+      expect(events.findLast((event) => event.type === 'result')).toMatchObject({
+        stopReason: missing ? 'task_stalled' : 'task_verified',
+      });
+      expect((await ledger(f.storage)).requirements!.knownIds).toHaveLength(missing ? 2 : 1);
+    } finally {
+      await f.runtime.dispose();
+      await f.workspace.cleanup();
+    }
+  },
+);
 function verifier(actual: () => unknown = () => document): RuntimeTool {
   return {
     name: 'VerifyArtifact',

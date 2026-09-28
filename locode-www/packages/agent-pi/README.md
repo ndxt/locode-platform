@@ -58,5 +58,10 @@ change or unreadable evidence, and rereads ancestors for explicit verification. 
 dangling identities are rejected before replacing state. Dependency waits retain the full
 denominator; an upstream decision stops both engines without false completion or repeated stalls.
 
+`batch.requirementSource` binds the authoritative plan inventory through the same host readback.
+Its explicit requirement IDs and checks survive compaction and omission, contribute to the shared
+completion gate and are paged through `TodoWrite.list kind:requirements`. Unallocated requirements
+and unknown targets remain unresolved; requirement changes invalidate only mapped target evidence.
+
 See [UPSTREAM.md](./UPSTREAM.md) for the pinned Pi source provenance and local
 adaptation boundary.

@@ -315,6 +315,58 @@ test('Pi retains waiting dependents and reports the upstream decision without st
   }
 });
 
+for (const missing of [false, true])
+  test(`Pi enforces the read-back requirement denominator (missing target: ${missing})`, async () => {
+    const manifest = {
+      approved: true,
+      requirements: [
+        {
+          id: 'REQ-1',
+          criterion: 'Required description',
+          checks: [{ target: 'a.json', pointer: '/description', contains: 'required' }],
+        },
+        ...(missing
+          ? [
+              {
+                id: 'REQ-2',
+                criterion: 'Unregistered work',
+                checks: [{ target: 'omitted.json', pointer: '/ok', equals: true }],
+              },
+            ]
+          : []),
+      ],
+    };
+    const f = await fixture([
+      () =>
+        call({
+          batch: {
+            id: 'requirements',
+            objective: 'Full denominator',
+            targets: ['a.json', 'plan.json'],
+            requirementSource: 'plan.json',
+          },
+          updates: [
+            {
+              path: 'plan.json',
+              status: 'verify',
+              checks: [{ pointer: '/approved', equals: true }],
+            },
+            { path: 'a.json', status: 'verify' },
+          ],
+        }),
+      done,
+    ]);
+    f.actual.set('plan.json', manifest);
+    f.expected.set('plan.json', manifest);
+    try {
+      const events = await collectBrowserEvents(f.session.send('Complete all requirements'));
+      assert.equal(result(events)?.stopReason, missing ? 'task_stalled' : 'task_verified');
+      assert.equal((await f.ledger())!.requirements!.knownIds.length, missing ? 2 : 1);
+    } finally {
+      await f.runtime.dispose();
+    }
+  });
+
 test('Pi reports unsupported targets and explicit blockers while verifying independent work', async () => {
   const f = await fixture([
     () =>

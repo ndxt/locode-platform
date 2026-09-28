@@ -2,6 +2,10 @@ import type { BatchCheck, BatchProgress } from '../../runtime/batchProgress.js';
 import { batchSummary, sameBatchCheck } from '../../runtime/batchProgress.js';
 import { listBatchCheckpoints, type BatchListQuery } from '../../runtime/batchContext.js';
 import { reconcileBatchDependencies } from '../../runtime/batchDependencies.js';
+import {
+  assertRequirements,
+  reconcileRequirementVersions,
+} from '../../runtime/batchRequirements.js';
 import type { RuntimeTool } from '../types.js';
 import { toolError, toolResult } from '../types.js';
 
@@ -28,9 +32,9 @@ export function createTodoWriteTool(): RuntimeTool {
         list: {
           type: 'object',
           description:
-            'Page registered targets or phase scopes without changing progress. Target filters combine; use inspect for full evidence.',
+            'Page registered targets, phase scopes or source requirements. Target filters combine; use inspect for full evidence.',
           properties: {
-            kind: { type: 'string', enum: ['targets', 'scopes'] },
+            kind: { type: 'string', enum: ['targets', 'scopes', 'requirements'] },
             offset: { type: 'integer', minimum: 0, default: 0 },
             limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
             scopeId: { type: 'string', minLength: 1 },
@@ -61,6 +65,12 @@ export function createTodoWriteTool(): RuntimeTool {
           properties: {
             id: { type: 'string', minLength: 1 },
             objective: { type: 'string', minLength: 1 },
+            requirementSource: {
+              type: 'string',
+              minLength: 1,
+              description:
+                'Registered authoritative plan path. Read its task-requirements JSON block for the complete requirement denominator; cannot switch sources to shrink scope.',
+            },
             targets: {
               type: 'array',
               minItems: 1,
@@ -131,7 +141,7 @@ export function createTodoWriteTool(): RuntimeTool {
         list?: BatchListQuery;
         inspect?: string;
         todos?: Array<{ content: string; status: string }>;
-        batch?: { id: string; objective: string; targets: string[] };
+        batch?: { id: string; objective: string; targets: string[]; requirementSource?: string };
         updates?: Array<{
           path: string;
           dependencies?: string[];
@@ -181,6 +191,13 @@ export function createTodoWriteTool(): RuntimeTool {
           if (!batch.items.some((item) => item.path === path)) {
             batch.items.push({ path, status: 'pending', checks: [] });
           }
+        }
+        if (parsed.batch.requirementSource) {
+          if (batch.requirements && batch.requirements.source !== parsed.batch.requirementSource)
+            return toolError(
+              'Requirement source is already bound; changing batch ID cannot replace the denominator.',
+            );
+          batch.requirements ??= { source: parsed.batch.requirementSource, knownIds: [], rows: [] };
         }
       }
       if (parsed.updates?.length && !batch)
@@ -265,7 +282,11 @@ export function createTodoWriteTool(): RuntimeTool {
         }
       }
       try {
-        if (batch) reconcileBatchDependencies(batch);
+        if (batch) {
+          assertRequirements(batch);
+          reconcileRequirementVersions(batch);
+          reconcileBatchDependencies(batch);
+        }
       } catch (error) {
         return toolError(error instanceof Error ? error.message : String(error));
       }

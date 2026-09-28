@@ -144,6 +144,21 @@ it('persists dependency identities and their exact evidence across session recov
   expect(await restoreBatch(storage, 'session')).toEqual(f.batch);
 });
 
+it('freezes a dependent write intent while an upstream decision prevents readback', async () => {
+  const f = fixture();
+  f.batch.items[2]!.status = 'blocked';
+  f.batch.items[2]!.blocker = 'Need decision';
+  const staged = { requiredFields: ['a', 'b'] };
+  f.tools[0]!.taskVerification!.prepare = async () => staged;
+  await verifyBatchTargets(f.batch, f.tools, f.services, {
+    requestedPaths: [paths[0]!],
+    captureExpected: true,
+  });
+  expect(f.batch.items[0]!.expected).toEqual(staged);
+  expect(f.calls).toEqual([]);
+  expect(f.batch.items[0]!.status).toBe('in_progress');
+});
+
 it.each(['cycle', 'missing', 'duplicate', 'self'])(
   'rejects a %s dependency checkpoint',
   async (kind) => {
