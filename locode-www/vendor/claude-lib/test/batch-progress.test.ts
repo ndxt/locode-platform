@@ -44,6 +44,11 @@ const scope = {
   objective: 'Document every artifact',
   targets: ['a.json', 'b.json'],
 };
+const progressScope = (targets = scope.targets) => ({
+  id: scope.id,
+  objective: scope.objective,
+  scopes: [{ ...scope, targets }],
+});
 const document = {
   description: 'value is required',
   fields: [{ name: 'value', type: 'string', required: true, dictionary: 'D01' }],
@@ -111,6 +116,13 @@ describe('durable batch completion', () => {
       await persistBatch(storage, 'batch-session', {
         id: 'feedback',
         objective: 'Verify requested target',
+        scopes: [
+          {
+            id: 'feedback',
+            objective: 'Verify requested target',
+            targets: ['a.json', 'b.json', 'c.json', 'requested.json'],
+          },
+        ],
         verificationRetryAt: mode === 'backoff' ? retryAt : undefined,
         items: ['a.json', 'b.json', 'c.json', 'requested.json'].map((path) => ({
           path,
@@ -175,6 +187,7 @@ describe('durable batch completion', () => {
       await persistBatch(storage, 'batch-session', {
         id: 'large-batch',
         objective: 'Save all five artifacts',
+        scopes: [{ id: 'large-batch', objective: 'Save all five artifacts', targets: paths }],
         items: paths.map((path) => ({
           path,
           status: 'in_progress',
@@ -236,7 +249,7 @@ describe('durable batch completion', () => {
         abortSignal: new AbortController().signal,
       };
       const batch: BatchProgress = {
-        ...scope,
+        ...progressScope(),
         items: ['a.json', 'b.json'].map((path) => ({
           path,
           status: 'in_progress',
@@ -316,7 +329,7 @@ describe('durable batch completion', () => {
       abortSignal: new AbortController().signal,
     };
     const batch: BatchProgress = {
-      ...scope,
+      ...progressScope(),
       items: ['a.json', 'b.json'].map((path) => ({
         path,
         status: 'in_progress',
@@ -373,7 +386,7 @@ describe('durable batch completion', () => {
       abortSignal: new AbortController().signal,
     };
     const batch: BatchProgress = {
-      ...scope,
+      ...progressScope(),
       items: ['a.json', 'b.json'].map((path) => ({
         path,
         status: 'in_progress',
@@ -641,7 +654,7 @@ describe('durable batch completion', () => {
       const saved = await ledger(f.storage);
       expect(saved.items.map((item) => item.path)).toEqual(['a.json', 'b.json', 'c.json']);
       expect(saved.items.every((item) => item.status === 'completed')).toBe(true);
-      expect(saved.scopes?.map((item) => item.id)).toEqual(['batch-1', 'phase-2']);
+      expect(saved.scopes.map((item) => item.id)).toEqual(['batch-1', 'phase-2']);
       expect(saved.items[0]!.checks).toEqual([check]);
       expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
         stopReason: 'task_verified',
@@ -875,6 +888,7 @@ describe('saved-content evidence', () => {
     const batch: BatchProgress = {
       id: 'batch',
       objective: 'Verify',
+      scopes: [{ id: 'batch', objective: 'Verify', targets: ['a.json', 'b.json'] }],
       items: [
         { path: 'a.json', status: 'in_progress', reviewed: true, checks: [check] },
         { path: 'b.json', status: 'blocked', blocker: 'Needs user decision', checks: [] },
@@ -906,7 +920,7 @@ describe('saved-content evidence', () => {
     const workspace = await createTempWorkspace();
     let actual: unknown = document;
     const batch: BatchProgress = {
-      ...scope,
+      ...progressScope(['a.json']),
       items: [{ path: 'a.json', status: 'in_progress', reviewed: true, checks: [check] }],
     };
     const services = {
@@ -932,7 +946,7 @@ describe('saved-content evidence', () => {
   it('preserves pre-save intent when refresh replaces the local copy with lossy saved content', async () => {
     const workspace = await createTempWorkspace();
     const batch: BatchProgress = {
-      ...scope,
+      ...progressScope(['a.json']),
       items: [{ path: 'a.json', status: 'in_progress', reviewed: true, checks: [check] }],
     };
     const services = {
@@ -960,7 +974,7 @@ describe('saved-content evidence', () => {
   it('does not complete untouched or unreviewed targets', async () => {
     const workspace = await createTempWorkspace();
     const batch: BatchProgress = {
-      ...scope,
+      ...progressScope(),
       items: [
         { path: 'a.json', status: 'pending', checks: [] },
         { path: 'b.json', status: 'in_progress', checks: [] },
@@ -1032,7 +1046,7 @@ describe('batch interruptions', () => {
     const workspace = await createTempWorkspace();
     const controller = new AbortController();
     const batch: BatchProgress = {
-      ...scope,
+      ...progressScope(['a.json']),
       items: [{ path: 'a.json', status: 'in_progress', reviewed: true, checks: [check] }],
     };
     const tool = verifier();

@@ -127,15 +127,8 @@ export function createTodoWriteTool(): RuntimeTool {
         previous.batchProgress && structuredClone(previous.batchProgress);
       if (parsed.batch) {
         if (!batch) {
-          batch = { id: parsed.batch.id, objective: parsed.batch.objective, items: [] };
+          batch = { id: parsed.batch.id, objective: parsed.batch.objective, scopes: [], items: [] };
         }
-        batch.scopes ??= [
-          {
-            id: batch.id,
-            objective: batch.objective,
-            targets: batch.items.map((item) => item.path),
-          },
-        ];
         let scope = batch.scopes.find((candidate) => candidate.id === parsed.batch!.id);
         if (!scope) {
           scope = { id: parsed.batch.id, objective: parsed.batch.objective, targets: [] };

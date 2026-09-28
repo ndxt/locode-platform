@@ -1,5 +1,6 @@
 import type { StorageAdapter } from '../adapters/types.js';
 import type { RuntimeTool, ToolServices } from '../tools/types.js';
+import { assertBatchScope } from './batchScope.js';
 
 export interface BatchCheck {
   /** JSON pointer into the saved document. Empty pointer means the entire document. */
@@ -52,7 +53,7 @@ export interface BatchProgress {
   id: string;
   objective: string;
   /** Append-only phase scopes; id/objective identify the currently active phase. */
-  scopes?: Array<{ id: string; objective: string; targets: string[] }>;
+  scopes: Array<{ id: string; objective: string; targets: string[] }>;
   items: BatchItem[];
   settled?: boolean;
   /** A rate-limited read defers the entire sweep, including explicit verify requests. */
@@ -71,6 +72,7 @@ export async function persistBatch(
 ): Promise<void> {
   if (!batch) return;
   if (!storage) throw new Error('Batch progress requires session storage.');
+  assertBatchScope(batch);
   await storage.writeAgentMetadata(
     batchCheckpointKey(sessionId),
     { version: 1, batch: structuredClone(batch) },
@@ -87,7 +89,8 @@ export async function restoreBatch(
   if (saved.version !== 1 || !saved.batch || typeof saved.batch !== 'object') {
     throw new Error('Unsupported batch checkpoint; refusing to discard unfinished progress.');
   }
-  return structuredClone(saved.batch as BatchProgress);
+  assertBatchScope(saved.batch);
+  return structuredClone(saved.batch);
 }
 
 /** Select the same target scope for all engines before using the host's verifier. */
@@ -358,7 +361,7 @@ export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): s
   const pending = batch.items.filter(
     (item) => item.status !== 'completed' && item.status !== 'blocked',
   );
-  const activeTargets = new Set(batch.scopes?.find((scope) => scope.id === batch.id)?.targets);
+  const activeTargets = new Set(batch.scopes.find((scope) => scope.id === batch.id)?.targets);
   pending.sort(
     (left, right) =>
       Number(activeTargets.has(right.path)) - Number(activeTargets.has(left.path)) ||
@@ -374,7 +377,7 @@ export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): s
     id: batch.id,
     settled: batch.settled === true,
     objective: batch.objective,
-    scopes: batch.scopes?.map((scope) => ({
+    scopes: batch.scopes.map((scope) => ({
       id: scope.id,
       objective: scope.objective,
       total: scope.targets.length,

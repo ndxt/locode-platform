@@ -17,6 +17,29 @@ import {
 import { createPiAgentRuntime } from '../src/index.ts';
 
 const document = { id: 'stable-id', description: 'required value', revision: 1 };
+test('Pi refuses incomplete scope checkpoints before model execution and preserves saved data', async () => {
+  const storage = createMemoryStorageAdapter();
+  const saved = {
+    version: 1,
+    batch: {
+      id: 'old',
+      objective: 'Keep all work',
+      items: [{ path: 'a.json', status: 'pending', checks: [] }],
+    },
+  };
+  await storage.writeAgentMetadata('batch-progress-pi-batch', saved, 'pi-batch');
+  const model = new ScriptedBrowserModel(async () => {
+    throw new Error('Must not invoke model');
+  });
+  const workspace = createMemoryWorkspaceAdapter();
+  const runtime = await createPiAgentRuntime({ adapters: { storage, model, workspace } });
+  await assert.rejects(
+    runtime.createSession({ sessionId: 'pi-batch', cwd: workspace.cwd(), resume: true }),
+    /Invalid batch checkpoint/,
+  );
+  assert.equal(model.requests.length, 0);
+  assert.deepEqual(await storage.readAgentMetadata('batch-progress-pi-batch'), saved);
+});
 const check = { pointer: '/description', contains: 'required' };
 const scope = {
   id: 'full-scope',

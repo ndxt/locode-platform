@@ -15,6 +15,7 @@ const value = { rule: 'A' };
 const initial = (): BatchProgress => ({
   id: 'scope',
   objective: 'Implement approved rule',
+  scopes: [{ id: 'scope', objective: 'Implement approved rule', targets: ['a.json'] }],
   settled: true,
   items: [
     {

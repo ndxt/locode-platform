@@ -33,6 +33,13 @@ function fixture() {
   const batch: BatchProgress = {
     id: 'full',
     objective: 'Verify every target without shrinking scope',
+    scopes: [
+      {
+        id: 'full',
+        objective: 'Verify every target without shrinking scope',
+        targets: ['a.json', 'b.json', 'c.json', 'd.json', 'e.json', 'f.json', 'g.json'],
+      },
+    ],
     items: ['a.json', 'b.json', 'c.json', 'd.json', 'e.json', 'f.json', 'g.json'].map((path) => ({
       path,
       status: 'in_progress',
