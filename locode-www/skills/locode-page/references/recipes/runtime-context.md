@@ -28,6 +28,8 @@ Use row buttons like:
 - Multi-argument events expose an array as `event`.
 - Table `onChange` uses `event[0]` pagination, `event[1]` filters, `event[2]` sorter, and `event[3]` extra.
 - `rowSelection.onChange` uses `event[0]` selected row keys and `event[1]` selected rows.
+- Select `onChange` uses `event[0]` for the selected value and `event[1]` for the option, not
+  `event.value`; read its component contract before choosing option value shapes.
 
 ## Calendar date-cell template context
 
@@ -70,6 +72,15 @@ Pass nested page params with:
   payload intentionally contains a nested `data` field.
 - `callGateway.onError` can read `error`.
 - `callGateway.onFinally` runs after success or error.
+
+### Gateway file responses
+
+Use `callGateway` for JSON API calls and `downloadGateway` for file APIs such as Excel export.
+Both reference the actual Gateway document ID. Declare the real non-GET method. For downloads,
+put query-string parameters in `params`; body filters require `method: "POST"` or `"PUT"` with
+the payload in `data`. Do not generate browser-only data-uri/HTML table Excel downloads when a
+Gateway file API exists or is requested. Verify the response is a usable file, not merely a
+successful HTTP request.
 
 ## Watcher context
 

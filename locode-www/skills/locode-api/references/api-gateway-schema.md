@@ -116,7 +116,9 @@ Common processing nodes:
 - `script`: transforms Gateway context roots such as `__request_params`, `__request_body`, or previous node variables.
 - `query`, `update`, `sql-query`, `sql-write`: use when the business API should bind real metadata or database logic.
 
-Read `references/nodes/index.md` before choosing processing nodes. After choosing a node kind, read that node's contract file and make its `config` follow the listed props, port ids, and max-instance limits.
+Use the exact node-contract links in `SKILL.md` for common nodes. If the node kind or path is
+unknown, select it from `references/nodes/index.md`. Read each selected node's contract and make
+its `config` follow the listed props, port ids, and max-instance limits; do not load unused contracts.
 
 ## Edge Rules
 

@@ -90,3 +90,32 @@ Required behavior:
 - Do not call save APIs directly from list page add/edit buttons.
 - Do not put row-specific API calls in every table button when a page method can centralize the logic.
 - Do not reference pages by file name, file path, or temporary alias when `Model.props.fileId` should use the target page's actual id.
+
+## Template and writer handoff
+
+For standard backend list/form/detail generation, prepare a compact spec for
+`scripts/generate-page-template.mjs`. Select actual fields, APIs, operations, primary key and
+route/dialog mode; let the script own the canonical shell and common behavior. Extend it with
+only the recipes needed for the requested page. Complete examples are final comparison anchors.
+
+In Web mode, use the platform's existing `mcp__locode_page__delegate` and `locode-page-writer`
+when available. The parent supplies one typed work order from real requirements, APIs and the
+selected model if any. The writer consumes its bound context, submits one page, validates and
+diffs; the parent reviews and commits through the existing artifact/workspace workflow. Report
+unavailable delegation as a chain-acceptance limitation; ordinary non-delegated page work may
+still use the same output pattern.
+
+Standalone creation and local editing remain supported without delegation or a model. When using
+the writer for an edit, use edit mode with the current target as baseline and preserve unrelated
+manual changes. An explicit writer request applies to local edits too: after failure or timeout,
+do not substitute parent Write/Edit, and respect the user's retry limit.
+
+### Reviewed model basis
+
+For a task using a reviewed ontology, the parent reads the current model and supplies `modelBasis`
+using its real module, review ID, content hash, draft revisions and relevant element IDs. Map each
+model-derived field with `modelElementRef` (`objectId.propertyId`); its `name` remains the form/API
+data path. The runtime resolves model facts for the existing writer; do not duplicate or invent
+approved business rules. Report unknowns and conflicts, preserve unrelated manual edits, and
+recheck model/API evidence before stage/commit. No model is required for ordinary page work.
+Model approval does not publish the generated page or authorize API execution.

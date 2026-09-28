@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { readSkillFile } from '../src/index.mjs';
 
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const repositoryRoot = resolve(packageRoot, '..', '..');
@@ -29,13 +30,17 @@ test('Locode skill routes live multi-file creation to the progressive workflow',
   ]);
 
   assert.match(entry, /read `references\/live-mcp-progressive-workflow\.md`/);
-  assert.match(entry, /Preallocate stable ids[\s\S]+before the first write/);
-  assert.match(entry, /standing[\s\n]+authorization/);
-  assert.match(entry, /deletion, overwriting an existing target, expanding the[\s\n]+scope/);
-  assert.match(
-    entry,
-    /multi-artifact batch only for an explicitly[\s\n]+requested batch or migration/,
+  // The entry routes to these rules; they need not also be inlined into every Skill call.
+  assert.equal(
+    readSkillFile('locode', 'references/live-mcp-progressive-workflow.md'),
+    workflow.replaceAll('\r\n', '\n'),
   );
+  assert.match(workflow, /key-to-id map before the first commit/);
+  assert.match(workflow, /standing[\s\n]+authorization/);
+  assert.match(workflow, /delete a file, folder, menu/);
+  assert.match(workflow, /overwrite or replace an existing target id\/path/);
+  assert.match(workflow, /expand to a capability, artifact, menu, or application/);
+  assert.match(workflow, /When the user explicitly requests a batch, bulk migration/);
 
   assertOrdered(workflow, [
     '## 1. Freeze Scope And Stable Ids',
@@ -79,10 +84,7 @@ test('progressive workflow verifies commit results and authoritative read-back',
   assert.match(workflow, /non-empty `revision`[\s\S]+`file_tree_list`/);
   assert.match(workflow, /find the directory[\s\n]+node at the expected path/);
   assert.match(workflow, /`committed` contains exactly the current preallocated `fileId`/);
-  assert.match(
-    workflow,
-    /`published: false`; this is a successful draft commit, not a release/,
-  );
+  assert.match(workflow, /`published: false`; this is a successful draft commit, not a release/);
   assert.doesNotMatch(workflow, /`published: false` for a React Page/);
   assertOrdered(workflow, [
     'After every `artifact_commit`',

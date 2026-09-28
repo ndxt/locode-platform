@@ -34,7 +34,7 @@ Required edges:
 [
   {
     "source": "node_script",
-    "sourceHandle": "result",
+    "sourceHandle": "output",
     "target": "node_report",
     "targetHandle": "data"
   },

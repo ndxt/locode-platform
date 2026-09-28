@@ -2,6 +2,38 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { app } from '../src/server.ts';
 import { createProxyMcpAdapter } from '../../../packages/web/src/proxyMcp.ts';
+import { readFile } from 'node:fs/promises';
+
+test('conditional skill references are listed and read back from the canonical source', async () => {
+  const selectedPaths = [
+    'locode-api/references/batch-contract-audit.md',
+    'locode-api/references/swagger-workflow.md',
+    'locode-api/references/nodes/gateway-system/basic-data-migration.md',
+    'locode-page/references/recipes/context-schema.md',
+    'locode-page/references/metadata-reference-fields.md',
+    'locode/references/live-mcp-progressive-workflow.md',
+  ];
+  const listed = await app.request('/api/agent/skill-resources');
+  assert.equal(listed.status, 200);
+  const { resources } = (await listed.json()) as { resources: Array<{ uri: string }> };
+  const uris = new Set(resources.map(({ uri }) => uri));
+  for (const path of selectedPaths) {
+    const uri = `skill://${path}`;
+    assert.ok(uris.has(uri), `Missing advertised resource: ${uri}`);
+    const response = await app.request('/api/agent/skill-resource', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ uri }),
+    });
+    assert.equal(response.status, 200);
+    const payload = (await response.json()) as { resource: string };
+    const source = await readFile(
+      new URL(`../../../../../skills/${path}`, import.meta.url),
+      'utf8',
+    );
+    assert.equal(payload.resource.replaceAll('\r\n', '\n'), source.replaceAll('\r\n', '\n'));
+  }
+});
 
 test('agent MCP resources include generated Web skill resources', async () => {
   const response = await app.request('/api/agent/mcp/resources');

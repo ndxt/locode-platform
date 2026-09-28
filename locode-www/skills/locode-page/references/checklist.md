@@ -10,7 +10,8 @@ Use this checklist before finalizing page JSON.
 - Page has `body` as an object or array.
 - Page root layout has appropriate padding: standard backend templates usually use `24`, compact embedded pages may use `0`, and minimal custom pages may use `8`.
 - Every component node has a stable page-local `id`, including nodes inside table column renderers, and no two component nodes share the same `id` in the page.
-- Component choices were made from `references/components/index.md`.
+- Component choices match registered contracts. Use `references/components/index.md` when the
+  exact contract path is not already known from the catalog or bound context; never guess it.
 - Detailed component contracts were read only for the components actually used.
 - Standard backend list/form/detail pages were generated from, or manually matched to, `scripts/generate-page-template.mjs`.
 - Page field keys from DB metadata use column `propertyName`; raw physical names such as `USER_NAME` or `user_name` do not appear in `Form.Item.props.name`, `Table` `dataIndex` / `rowKey`, detail expressions, or `callGateway` payload fields.

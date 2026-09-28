@@ -1,7 +1,10 @@
 # Page Recipes
 
-Read this index after `page-schema.md` and `page-patterns.md`. For standard backend
-list/form/detail pages, prefer `scripts/generate-page-template.mjs` and use recipes
+Use this index to choose recipes when the applicable path is not already known. New page
+structures first use `page-schema.md`; new/restructured list/form/detail roles also use
+`page-patterns.md`. A local repair can read its matching recipe directly without loading every
+role or recipe. For standard backend list/form/detail pages, prefer
+`scripts/generate-page-template.mjs` and use recipes
 only to extend or customize the generated output. Recipes are small PageSchema fragments
 for common page capabilities. Load only the recipes needed for the page being generated,
 then assemble one complete PageSchema JSON file.
@@ -34,8 +37,8 @@ then assemble one complete PageSchema JSON file.
 
 ## Context and schema helpers
 
-- `runtime-context.md`: runtime variables available in events, Table renders, dialogs, methods, Gateway callbacks, and watchers.
-- `context-schema.md`: minimum `paramsSchema`, `state.*.schema`, method `paramSchema`, and `returnSchema` guidance.
+- `runtime-context.md`: runtime variables available in events, Table renders, dialogs, methods, Gateway callbacks, and watchers; JSON versus file-download actions.
+- `context-schema.md`: existing-page input audits/prefill repair, minimum `paramsSchema`, `state.*.schema`, method `paramSchema`, and `returnSchema` guidance.
 
 ## Selection guide
 
@@ -44,7 +47,7 @@ then assemble one complete PageSchema JSON file.
 - Searchable list: add `list-search-form.md`.
 - Row operations: add `table-row-actions.md`; add dialog recipes for each operation.
 - Add/edit through an embedded child page: add `dialog-model-form.md` and `form-submit.md`.
-- Add/edit/detail through visible page route jumps: use `navigate` with the real primary key query param and read `form-submit.md` / `detail-load.md`.
+- Add/edit/detail through visible page route jumps: pass the same real primary key in both `navigate.to.query` and `navigate.to.params`, and read `form-submit.md` / `detail-load.md`.
 - Detail through an embedded child page: add `drawer-model-detail.md` and `detail-load.md`.
 - Form pages with editable detail rows, line items, child-table rows, or "新增明细/申请详情":
   add `editable-detail-table.md`.

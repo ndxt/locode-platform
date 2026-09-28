@@ -1,7 +1,9 @@
 # Metadata Reference Fields
 
-Read this when DB metadata exposes reference behavior. The response label is presentation data;
-the stored/request value remains the code.
+Read this when DB metadata exposes reference behavior or a field means a dictionary, platform
+person or organization. The response label is presentation data; the stored/request value remains
+the code. Platform identities use `UserPicker` / `UnitPicker`, not free-text person inputs or
+locally maintained user/organization option tables.
 
 ## Normalized Contract
 

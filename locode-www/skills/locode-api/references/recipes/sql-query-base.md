@@ -18,8 +18,9 @@ Use this before generating or reviewing a Gateway `sql-query` node.
 - SQL text references only parameter map names, such as `userName` or `:userName`; do not write
   `__request_params.userName`, `__request_body.userName`, `request.query`, or `request.body` inside
   SQL text.
-- `isAppendRequestParams: true` merges all HTTP request params into the SQL parameter map. Default
-  to `false` and bind only required params explicitly.
+- `isAppendRequestParams: true` merges HTTP request params into the SQL parameter map. For simple
+  GET/DELETE lookups with exact same-name bindings, prefer `true` and omit duplicate `queryParams`.
+  Otherwise use `false` and explicitly bind required params, including paging, defaults or renaming.
 - `extraFilters` is a Gateway node map that replaces `{condition}` with filters built by
   `GeneralJsonObjectDao.buildFilterSql`. It is not the same syntax as the parameter-driven SQL
   permission anchor `{table alias}`.
@@ -31,6 +32,8 @@ Use this before generating or reviewing a Gateway `sql-query` node.
   instead of `select u.user_code as userCode, u.user_name as userName`.
 - Use `AS snake_case` only when SQL needs a stable name for an expression, aggregate, or duplicate
   column; the backend will still expose it as camelCase.
+- For computed single-row results returned directly to pages, a quoted Oracle camelCase alias such
+  as `AS "nextCertNumber"` is allowed to preserve the response shape without a script node.
 - When mapping SQL results into a later `sql-run.runParams`, reference the camelCase dataset field,
   for example `node_query_stock.stockId` or `node_query_stock.stockNum`.
 - Use semantic API request params in `params`, then map them to SQL params in `queryParams`.
@@ -40,6 +43,15 @@ Use this before generating or reviewing a Gateway `sql-query` node.
   map. Add `queryParams.pageNo` and `queryParams.pageSize` explicitly.
 - Use Gateway template syntax only in `queryParams` values, for example
   `{ "__type__": "template", "value": "${__request_params.userName}" }`.
+- `queryParams` accepts raw constants or `template`, not `variable`, according to the editor
+  contract. For POST/PUT fields, first extract them from `__request_body` in an upstream `script`
+  following [script-node.md](script-node.md), then use a template such as
+  `{ "__type__": "template", "value": "=node_body.applyId" }`.
+  Do not bind `queryParams` directly to `__request_body`; `isAppendRequestParams` only appends
+  `__request_params`. Check the raw submitted body type before changing the extraction graph.
+- When a same-name URL value should pass through, do not mask it with an empty or constant
+  `queryParams` value. For unclear SQL bindings, `__debugSql=true` prints merged/translated params
+  in backend error-level logs; inspect only the authorized diagnostic scope.
 - When a branch reads a default SQL query result, treat it as an array: use `node_sql.size > 0` for
   existence, `node_sql[0].fieldName` for the first row, and `node_sql.objList` only for paged page
   info results.
@@ -49,8 +61,8 @@ Use this before generating or reviewing a Gateway `sql-query` node.
 - Do not put Gateway roots in SQL: `where u.user_name = :__request_params.userName`.
 - Do not use PageSchema `{{ ... }}` in SQL or `queryParams`.
 - Do not use metadata filter keys such as `(like)userName_lk` in SQL `queryParams`.
-- Do not generate `AS camelCase` result aliases such as `goods_id AS goodsId`; they are redundant
-  and can break the automatic result-name normalization expectations.
+- Do not generate redundant `AS camelCase` aliases for ordinary columns such as `goods_id AS goodsId`;
+  the computed single-row Oracle exception above does not apply to ordinary physical columns.
 - Do not write branch expressions like `node_sql.stockId` for a default SQL query. Use
   `node_sql[0].stockId` with a size guard, or set `firstRowAsObject: true` for one-row queries.
 - Do not bind raw user input into `order by` through `inplace`; use fixed ordering unless the

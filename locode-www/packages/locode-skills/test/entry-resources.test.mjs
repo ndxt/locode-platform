@@ -1,0 +1,110 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readSkillFile } from '../src/index.mjs';
+import { createSkillsBundle, SKILL_NAMES } from '../src/manifest.mjs';
+
+const entrySkills = ['locode', 'locode-api', 'locode-page'];
+
+// Representative public resource paths used before the entrypoint split. Keep these
+// stable for existing agents; this is not a snapshot of every bundled reference.
+const establishedReferences = {
+  locode: [
+    'references/minimal-dsl.md',
+    'references/durable-task-workflow.md',
+    'references/live-mcp-progressive-workflow.md',
+    'references/file-relationships.md',
+    'references/dictionary-writes.md',
+    'references/checklist.md',
+    'references/validation-rules.md',
+  ],
+  'locode-api': [
+    'references/api-gateway-schema.md',
+    'references/value-expressions.md',
+    'references/metadata-reference-fields.md',
+    'references/nodes/index.md',
+    'references/recipes/index.md',
+    'references/recipes/crud-api-set.md',
+    'references/recipes/page-callgateway-map.md',
+    'references/recipes/expression-functions.md',
+    'references/checklist.md',
+    'references/validation-rules.md',
+  ],
+  'locode-page': [
+    'references/page-schema.md',
+    'references/page-patterns.md',
+    'references/metadata-reference-fields.md',
+    'references/components/index.md',
+    'references/components/other/agent-bubble.md',
+    'references/recipes/index.md',
+    'references/recipes/runtime-context.md',
+    'references/recipes/context-schema.md',
+    'references/recipes/editable-detail-table.md',
+    'references/recipes/agent-bubble.md',
+    'references/checklist.md',
+    'references/validation-rules.md',
+  ],
+};
+
+test('entrypoint reference paths are bundled and readable through the skill package', () => {
+  const bundle = createSkillsBundle();
+  for (const skillName of entrySkills) {
+    const entry = assertReadableResource(bundle, skillName, 'SKILL.md');
+    const paths = literalReferencePaths(entry);
+    const qualified = [...entry.matchAll(/`skill:\/\/([^/`]+)\/(references\/[^`\s]+)`/g)].map(
+      (match) => ({ skillName: match[1], path: match[2] }),
+    );
+    assert.ok(paths.length > 0, `${skillName} must route to concrete references`);
+    for (const path of paths) {
+      const local = bundle.filesBySkill.get(skillName)?.some((file) => file.relativePath === path);
+      // Cross-skill prose may use a relative path alongside its exact qualified
+      // Web URI. Resolve that declared owner, rather than guessing from filenames.
+      const owners = new Set(
+        qualified.filter((item) => item.path === path).map((item) => item.skillName),
+      );
+      if (!local)
+        assert.equal(owners.size, 1, `${skillName}/${path} needs an explicit resource owner`);
+      assertReadableResource(bundle, local ? skillName : [...owners][0], path);
+    }
+    for (const resource of qualified) {
+      assertReadableResource(bundle, resource.skillName, resource.path);
+    }
+  }
+});
+
+test('registered entries and established public reference paths remain readable', () => {
+  const bundle = createSkillsBundle();
+  for (const skillName of SKILL_NAMES) {
+    assertReadableResource(bundle, skillName, 'SKILL.md');
+  }
+  for (const [skillName, paths] of Object.entries(establishedReferences)) {
+    for (const path of paths) assertReadableResource(bundle, skillName, path);
+  }
+});
+
+function literalReferencePaths(content) {
+  const paths = [
+    ...content.matchAll(/`(references\/[^`\s]+)`/g),
+    ...content.matchAll(/\]\((references\/[^)\s]+)\)/g),
+  ].map((match) => match[1]);
+  // A notation placeholder or example glob is not a literal resource URI.
+  return [...new Set(paths.filter((path) => path !== 'references/...' && !path.includes('*')))];
+}
+
+function assertReadableResource(bundle, skillName, path) {
+  const webUri = `skill://${skillName}/${path}`;
+  assert.ok(
+    path === 'SKILL.md' || path.startsWith('references/'),
+    `${webUri} is outside the Web sidecar's published resource directories`,
+  );
+  assert.ok(!/[?#]/.test(path), `${webUri} must identify a whole resource file`);
+  assert.ok(
+    !path.split('/').some((segment) => !segment || segment === '.' || segment === '..'),
+    `${webUri} must use a complete relative path`,
+  );
+  const file = bundle.filesBySkill.get(skillName)?.find((item) => item.relativePath === path);
+  assert.ok(file, `${webUri} is missing from the portable skill bundle`);
+  const content = readSkillFile(skillName, path);
+  assert.equal(content, file.content.toString('utf8'), `${webUri} differs from bundled source`);
+  assert.ok(content.trim().length > 0, `${webUri} must not be empty`);
+  return content;
+}
