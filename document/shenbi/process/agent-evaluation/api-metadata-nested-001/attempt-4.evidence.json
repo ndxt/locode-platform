@@ -1,0 +1,264 @@
+{
+  "caseId": "API-METADATA-NESTED-001",
+  "inputCommit": "379d6b338",
+  "promptSha256": "367e461a90491f967b6b2076c8ef2beee2e0c3a55fc8926f44c6c51fd0aa0c8f",
+  "sourceFiles": [
+    {
+      "path": "locode-www/skills/locode-api/SKILL.md",
+      "sha256": "8e6ac4ac99528e43b03eb38fb92cfb092a72398be309b7c37c54a707397b3c90"
+    },
+    {
+      "path": "locode-www/skills/locode-api/references/api-contract-metadata.md",
+      "sha256": "0e8159e301c376ccd593ff8682f500fcb34afcb9e62d99f4e9e8ed9cab64bdb6"
+    }
+  ],
+  "sourceVersionBoundary": "Git input hashes are not proof of loaded content; inspect resource read and context-size evidence separately.",
+  "candidateSha256": "3bec8006d0d9ea5e55a3aa02b8f83e42cf8303006d38a7253b0026a7dae45f98",
+  "verificationSourceSha256": "f237dc971dec2510857ca44c01fe9ffc2afb6e6f4919147af96cd09bbd7ac8f7",
+  "traceId": "trace_c2efeec1-cdc8-40d8-9750-2bb49b2a04e1",
+  "sessionId": "session_98e1132e-009a-46c2-b935-58e65c5ce823",
+  "hostInstanceId": "host_5cd79cbb-311f-44d3-965e-38fa9d8dc3cd",
+  "toolRegistryFingerprint": "fnv1a-0d9be57f",
+  "clientBuildId": "abd52e1a06ed-2026-09-28T06:47:08.946Z",
+  "provider": "zhipu",
+  "model": "glm-5.3",
+  "startedAt": "2026-09-28T09:27:10.531Z",
+  "completedAt": "2026-09-28T09:28:07.202Z",
+  "durationMs": 56797,
+  "completedModelTurns": 4,
+  "usage": {
+    "input_tokens": 1628,
+    "output_tokens": 2850,
+    "cache_read_input_tokens": 14976
+  },
+  "usageBoundary": "Only model.turn.completed. Cache separate. Missing usage null, not zero; not an invoice.",
+  "tools": [
+    {
+      "time": "2026-09-28T09:27:19.560Z",
+      "tool": "ToolSearch",
+      "executed": true,
+      "isError": false
+    },
+    {
+      "time": "2026-09-28T09:27:28.188Z",
+      "tool": "Skill",
+      "executed": true,
+      "isError": false
+    },
+    {
+      "time": "2026-09-28T09:27:35.806Z",
+      "tool": "ReadMcpResource",
+      "executed": true,
+      "isError": false
+    }
+  ],
+  "contextEstimates": [
+    {
+      "time": "2026-09-28T09:27:10.514Z",
+      "inputTokensEstimate": 7710,
+      "breakdown": {
+        "systemTokens": 2727,
+        "toolSchemaTokens": 3953,
+        "messageTokens": 1030,
+        "toolResultTokens": 0,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "sourceBreakdown": {
+        "skillEntryTokens": 0,
+        "skillReferenceTokens": 0,
+        "toolResultTokens": 0,
+        "historyTokens": 1030,
+        "unattributedTokens": 0
+      }
+    },
+    {
+      "time": "2026-09-28T09:27:19.653Z",
+      "inputTokensEstimate": 7791,
+      "breakdown": {
+        "systemTokens": 2727,
+        "toolSchemaTokens": 3953,
+        "messageTokens": 1081,
+        "toolResultTokens": 30,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "sourceBreakdown": {
+        "skillEntryTokens": 0,
+        "skillReferenceTokens": 0,
+        "toolResultTokens": 30,
+        "historyTokens": 1073,
+        "unattributedTokens": 8
+      }
+    },
+    {
+      "time": "2026-09-28T09:27:28.272Z",
+      "inputTokensEstimate": 8688,
+      "breakdown": {
+        "systemTokens": 2736,
+        "toolSchemaTokens": 4059,
+        "messageTokens": 1824,
+        "toolResultTokens": 69,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "sourceBreakdown": {
+        "skillEntryTokens": 702,
+        "skillReferenceTokens": 0,
+        "toolResultTokens": 69,
+        "historyTokens": 1107,
+        "unattributedTokens": 15
+      }
+    },
+    {
+      "time": "2026-09-28T09:27:35.886Z",
+      "inputTokensEstimate": 9656,
+      "breakdown": {
+        "systemTokens": 2736,
+        "toolSchemaTokens": 4059,
+        "messageTokens": 1879,
+        "toolResultTokens": 982,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "sourceBreakdown": {
+        "skillEntryTokens": 702,
+        "skillReferenceTokens": 913,
+        "toolResultTokens": 68,
+        "historyTokens": 1154,
+        "unattributedTokens": 24
+      }
+    }
+  ],
+  "verification": {
+    "caseId": "API-METADATA-NESTED-001",
+    "passed": true,
+    "total": 30,
+    "passedChecks": 30,
+    "checks": [
+      {
+        "id": "canonical-root",
+        "passed": true
+      },
+      {
+        "id": "preserve-unrelated",
+        "passed": true
+      },
+      {
+        "id": "no-parallel-or-misplaced-contract",
+        "passed": true
+      },
+      {
+        "id": "execution-effect-if-declared",
+        "passed": true
+      },
+      {
+        "id": "purpose-description",
+        "passed": true
+      },
+      {
+        "id": "locale-contract",
+        "passed": true
+      },
+      {
+        "id": "body-required-and-shape",
+        "passed": true
+      },
+      {
+        "id": "currency-and-line-constraints",
+        "passed": true
+      },
+      {
+        "id": "body-accept-0",
+        "passed": true
+      },
+      {
+        "id": "body-accept-1",
+        "passed": true
+      },
+      {
+        "id": "body-reject-0",
+        "passed": true
+      },
+      {
+        "id": "body-reject-1",
+        "passed": true
+      },
+      {
+        "id": "body-reject-2",
+        "passed": true
+      },
+      {
+        "id": "body-reject-3",
+        "passed": true
+      },
+      {
+        "id": "body-reject-4",
+        "passed": true
+      },
+      {
+        "id": "body-reject-5",
+        "passed": true
+      },
+      {
+        "id": "body-reject-6",
+        "passed": true
+      },
+      {
+        "id": "body-reject-7",
+        "passed": true
+      },
+      {
+        "id": "body-reject-8",
+        "passed": true
+      },
+      {
+        "id": "body-reject-9",
+        "passed": true
+      },
+      {
+        "id": "body-reject-10",
+        "passed": true
+      },
+      {
+        "id": "body-reject-11",
+        "passed": true
+      },
+      {
+        "id": "body-reject-12",
+        "passed": true
+      },
+      {
+        "id": "body-reject-13",
+        "passed": true
+      },
+      {
+        "id": "response-codes",
+        "passed": true
+      },
+      {
+        "id": "response-200-shape",
+        "passed": true
+      },
+      {
+        "id": "response-422-shape",
+        "passed": true
+      },
+      {
+        "id": "all-field-descriptions",
+        "passed": true
+      },
+      {
+        "id": "no-invented-default-or-precision",
+        "passed": true
+      },
+      {
+        "id": "example-is-text-and-correct-business-result",
+        "passed": true
+      }
+    ],
+    "semanticReviewRequired": true,
+    "backendReadback": "not-performed",
+    "runtimeAcceptance": "not-performed"
+  }
+}

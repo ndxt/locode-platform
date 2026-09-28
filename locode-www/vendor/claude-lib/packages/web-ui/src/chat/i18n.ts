@@ -32,6 +32,8 @@ const STATUS_KEYS: Record<string, string> = {
   ask: 'status.ask',
   completed: 'status.completed',
   succeeded: 'status.succeeded',
+  deferred: 'status.deferred',
+  incomplete: 'status.incomplete',
   allow: 'status.allow',
   allow_similar: 'status.allowSimilar',
   allow_all: 'status.allowAll',

@@ -1,5 +1,6 @@
 import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser';
 import type { TimelineItem, ToolTimelineItem } from './types.js';
+import { isFinishedToolStatus } from './toolResultStatus.js';
 
 export function permissionDisplayStatus(
   decision: PermissionDecision | undefined,
@@ -16,7 +17,7 @@ export function applyToolPermissionDecision(
   decision: PermissionDecision,
   updatedAt: number,
 ): ToolTimelineItem {
-  const finished = item.status === 'succeeded' || item.status === 'error';
+  const finished = isFinishedToolStatus(item.status);
   return {
     ...item,
     permissionDecision: decision,
@@ -33,7 +34,7 @@ export function applyToolPermissionDecision(
 
 export function toolDisplayStatus(item: ToolTimelineItem): string {
   if (item.permissionDecision?.behavior === 'deny') return 'deny';
-  if (item.status === 'succeeded' || item.status === 'error') return item.status;
+  if (isFinishedToolStatus(item.status)) return item.status;
   return permissionDisplayStatus(item.permissionDecision, item.status);
 }
 

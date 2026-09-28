@@ -1,5 +1,6 @@
 import type { BatchCheck, BatchProgress } from '../../runtime/batchProgress.js';
 import { batchSummary, sameBatchCheck } from '../../runtime/batchProgress.js';
+import { listBatchCheckpoints, type BatchListQuery } from '../../runtime/batchContext.js';
 import type { RuntimeTool } from '../types.js';
 import { toolError, toolResult } from '../types.js';
 
@@ -23,6 +24,23 @@ export function createTodoWriteTool(): RuntimeTool {
     inputSchema: {
       type: 'object',
       properties: {
+        list: {
+          type: 'object',
+          description:
+            'Page registered targets or phase scopes without changing progress. Target filters combine; use inspect for full evidence.',
+          properties: {
+            kind: { type: 'string', enum: ['targets', 'scopes'] },
+            offset: { type: 'integer', minimum: 0, default: 0 },
+            limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
+            scopeId: { type: 'string', minLength: 1 },
+            status: {
+              type: 'string',
+              enum: ['pending', 'in_progress', 'completed', 'blocked', 'needs_decision'],
+            },
+          },
+          required: ['kind'],
+          additionalProperties: false,
+        },
         inspect: {
           type: 'string',
           minLength: 1,
@@ -89,11 +107,13 @@ export function createTodoWriteTool(): RuntimeTool {
           },
         },
       },
-      anyOf: [
-        { required: ['todos'] },
-        { required: ['batch'] },
-        { required: ['updates'] },
-        { required: ['inspect'] },
+      oneOf: [
+        { required: ['inspect'], maxProperties: 1 },
+        { required: ['list'], maxProperties: 1 },
+        {
+          anyOf: [{ required: ['todos'] }, { required: ['batch'] }, { required: ['updates'] }],
+          not: { anyOf: [{ required: ['inspect'] }, { required: ['list'] }] },
+        },
       ],
       additionalProperties: false,
     },
@@ -101,6 +121,7 @@ export function createTodoWriteTool(): RuntimeTool {
     // eslint-disable-next-line require-yield
     async *execute(input, context) {
       const parsed = input as {
+        list?: BatchListQuery;
         inspect?: string;
         todos?: Array<{ content: string; status: string }>;
         batch?: { id: string; objective: string; targets: string[] };
@@ -115,6 +136,15 @@ export function createTodoWriteTool(): RuntimeTool {
         }>;
       };
       const previous = context.services.appState.get();
+      if (parsed.list) {
+        if (!previous.batchProgress) return toolError('No batch scope is registered.');
+        try {
+          const result = listBatchCheckpoints(previous.batchProgress, parsed.list);
+          return toolResult(JSON.stringify(result), result);
+        } catch (error) {
+          return toolError(error instanceof Error ? error.message : String(error));
+        }
+      }
       if (parsed.inspect) {
         const item = previous.batchProgress?.items.find(
           (candidate) => candidate.path === parsed.inspect,

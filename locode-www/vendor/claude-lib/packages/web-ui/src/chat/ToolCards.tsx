@@ -8,6 +8,7 @@ import type { FileReadTimelineItem, ToolTimelineItem } from './types.js';
 import { formatUnknown } from './format.js';
 import { displayToolName } from './i18n.js';
 import { toolDisplayStatus } from './toolPermissionStatus.js';
+import { statusText as localizedStatusText } from './i18n.js';
 
 export const ToolCallCard = memo(function ToolCallCard({ item }: { item: ToolTimelineItem }) {
   const { t } = useTranslation('agentChat');
@@ -60,15 +61,18 @@ const WebSearchCard = memo(function WebSearchCard({ item }: { item: ToolTimeline
     numberField(result, 'resultCount') ?? numberField(latestProgress, 'resultCount');
   const resultSources = sourceList(result?.sources) ?? [];
   const progressSources = sourceList(latestProgress?.sources) ?? [];
-  const sources = resultSources.length > 0 ? resultSources : progressSources;
+  const successful = item.status === 'succeeded';
+  const sources = successful ? (resultSources.length > 0 ? resultSources : progressSources) : [];
   const statusText =
     item.status === 'running'
       ? query
         ? t('tools.searching', { query })
         : t('tools.searchingWeb')
-      : resultCount !== undefined
-        ? t('tools.foundResults', { count: resultCount })
-        : t('tools.webSearchCompleted');
+      : !successful
+        ? localizedStatusText(toolDisplayStatus(item), t)
+        : resultCount !== undefined
+          ? t('tools.foundResults', { count: resultCount })
+          : t('tools.webSearchCompleted');
   return (
     <details
       className={`timeline-card tool-card web-search-card ${statusClass(item.status)}`}
@@ -78,7 +82,7 @@ const WebSearchCard = memo(function WebSearchCard({ item }: { item: ToolTimeline
         <Search size={15} />
         <span>{displayToolName('WebSearch', t)}</span>
         <span className="tool-summary">{query ?? statusText}</span>
-        <StatusPill status={item.status} />
+        <StatusPill status={toolDisplayStatus(item)} />
       </summary>
       <div className="card-grid">
         {query && (
@@ -89,6 +93,12 @@ const WebSearchCard = memo(function WebSearchCard({ item }: { item: ToolTimeline
         )}
         <span>{t('tools.status')}</span>
         <pre>{statusText}</pre>
+        {item.isError && (
+          <>
+            <span>{t('tools.result')}</span>
+            <pre>{summarizeToolResult(item, t)}</pre>
+          </>
+        )}
         {sources.length > 0 && (
           <>
             <span>{t('tools.sources')}</span>
@@ -113,6 +123,10 @@ export const ToolGroupCard = memo(function ToolGroupCard({ items }: { items: Com
       item.type === 'tool' && ['running', 'preview', 'waiting_permission'].includes(item.status),
   );
   const errors = items.filter((item) => item.type === 'tool' && item.status === 'error').length;
+  const unresolved = items.find(
+    (item) => item.type === 'tool' && ['deferred', 'incomplete'].includes(item.status),
+  );
+  const unresolvedStatus = unresolved?.type === 'tool' ? unresolved.status : undefined;
   return (
     <div className="tool-group-timed">
       <MessageMeta createdAt={items[0]?.createdAt ?? 0} />
@@ -122,6 +136,8 @@ export const ToolGroupCard = memo(function ToolGroupCard({ items }: { items: Com
             <Loader2 className="spin" size={15} />
           ) : errors > 0 ? (
             <XCircle size={15} />
+          ) : unresolvedStatus ? (
+            <StatusIcon status={unresolvedStatus} />
           ) : (
             <CheckCircle2 size={15} />
           )}
@@ -129,6 +145,7 @@ export const ToolGroupCard = memo(function ToolGroupCard({ items }: { items: Com
           {errors > 0 && (
             <span className="status-pill error">{t('tools.errors', { count: errors })}</span>
           )}
+          {unresolvedStatus && <StatusPill status={unresolvedStatus} />}
         </summary>
         <div className="tool-group-list">
           {items.map((item) =>
@@ -147,13 +164,13 @@ export const ToolGroupCard = memo(function ToolGroupCard({ items }: { items: Com
 const CompactToolRow = memo(function CompactToolRow({ item }: { item: ToolTimelineItem }) {
   const { t } = useTranslation('agentChat');
   const inputSummary = summarizeToolInput(item, t);
-  const errorSummary = item.status === 'error' ? summarizeToolResult(item, t) : '';
+  const errorSummary = item.isError || item.status === 'error' ? summarizeToolResult(item, t) : '';
   return (
     <div
       className={`compact-tool-row ${statusClass(item.status)}${errorSummary ? ' has-detail' : ''}`}
       title={errorSummary || inputSummary}
     >
-      {item.permissionDecision ? (
+      {item.permissionDecision || ['deferred', 'incomplete'].includes(item.status) ? (
         <StatusPill status={toolDisplayStatus(item)} />
       ) : (
         <StatusIcon status={item.status} />

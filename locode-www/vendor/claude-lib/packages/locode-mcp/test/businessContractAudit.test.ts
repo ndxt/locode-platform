@@ -4,6 +4,121 @@ import { auditBusinessContracts } from '../src/businessContractAudit.js';
 import { LocodeArtifactService } from '../src/artifactService.js';
 import type { LocodeArtifactInput } from '../src/types.js';
 
+const responseAudit = (
+  responses: unknown,
+  effect: Record<string, unknown> = {
+    'x-agent': { execution: { effect: 'read' } },
+  },
+) =>
+  auditBusinessContracts([
+    {
+      fileType: 'api',
+      content: { meta: { optDesc: 'Preview calculation' }, extProps: { responses, ...effect } },
+    },
+  ])[0]!;
+
+test('every response is audited, including nested error fields after a valid success schema', () => {
+  const responses = [
+    { statusCode: '200', schema: { type: 'string' } },
+    {
+      statusCode: '422',
+      schema: {
+        type: 'object',
+        properties: {
+          reasons: {
+            type: 'array',
+            description: 'Validation failures',
+            items: {
+              type: 'object',
+              description: 'Failure',
+              properties: { message: { type: 'string' } },
+            },
+          },
+        },
+      },
+    },
+  ];
+  const before = JSON.stringify(responses);
+  const audit = responseAudit(responses);
+  assert.ok(
+    audit.findings.some(
+      (f) =>
+        f.code === 'CONTRACT_FIELD_DESCRIPTION' &&
+        f.path === 'extProps.responses[1].schema.properties.reasons.items.item.properties.message',
+    ),
+  );
+  assert.equal(JSON.stringify(responses), before);
+});
+
+test('a valid success response cannot hide a missing error schema or invalid descriptor', () => {
+  const audit = responseAudit([
+    { statusCode: '200', schema: { type: 'string' } },
+    { statusCode: '422' },
+    null,
+  ]);
+  assert.ok(
+    audit.findings.some(
+      (f) => f.code === 'API_OUTPUT_CONTRACT' && f.path === 'extProps.responses[1].schema',
+    ),
+  );
+  assert.ok(
+    audit.findings.some(
+      (f) => f.code === 'API_OUTPUT_CONTRACT' && f.path === 'extProps.responses[2]',
+    ),
+  );
+});
+
+test('response audit diagnoses canonical status strings and duplicate identities', () => {
+  const audit = responseAudit([
+    { statusCode: 200, schema: { type: 'string' } },
+    { statusCode: '422', schema: { type: 'string' } },
+    { statusCode: '422', schema: { type: 'string' } },
+  ]);
+  assert.ok(
+    audit.findings.some(
+      (f) => f.code === 'API_RESPONSE_STATUS' && f.path === 'extProps.responses[0].statusCode',
+    ),
+  );
+  assert.ok(
+    audit.findings.some(
+      (f) =>
+        f.code === 'API_RESPONSE_STATUS_DUPLICATE' && f.path === 'extProps.responses[2].statusCode',
+    ),
+  );
+});
+
+test('response audit accepts described nested, primitive and binary payloads without inventing root descriptions', () => {
+  const audit = responseAudit([
+    {
+      statusCode: '200',
+      schema: {
+        type: 'array',
+        items: {
+          type: 'object',
+          description: 'Item',
+          properties: {
+            id: { type: 'string', description: 'Stable identifier' },
+          },
+        },
+      },
+    },
+    { statusCode: '206', schema: { type: 'string', format: 'binary' } },
+  ]);
+  assert.deepEqual(audit.findings, []);
+  assert.ok(audit.runtimeVerification.length > 0);
+});
+
+for (const [effect, code] of [
+  [{ 'x-agent.execution.effect': 'read' }, 'API_EFFECT_SHAPE'],
+  [{ 'x-agent': { execution: 'read' } }, 'API_EFFECT_SHAPE'],
+  [{ 'x-agent': { execution: { effect: 'none' } } }, 'API_EFFECT_VALUE'],
+] as const) {
+  test(`effect declaration reports ${JSON.stringify(effect)} without coercion`, () => {
+    const audit = responseAudit([{ statusCode: '200', schema: { type: 'string' } }], effect);
+    assert.ok(audit.findings.some((f) => f.code === code));
+  });
+}
+
 test('batch audit identifies canonical API gaps without rewriting business definitions', () => {
   const artifacts: LocodeArtifactInput[] = [
     {

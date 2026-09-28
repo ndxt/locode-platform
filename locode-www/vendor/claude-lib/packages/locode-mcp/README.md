@@ -82,7 +82,11 @@ Neither endpoint proves unpublished draft changes. The metadata save tool does n
 
 `artifact_validate` audits API/page batches through `contractAudit`, alongside structural `issues`.
 It identifies canonical metadata gaps and unverified parameter-to-form bindings without altering
-artifacts or inventing business rules. Agents repair only evidence-supported fields using existing
+artifacts or inventing business rules. API audits inspect every response descriptor and nested
+field/item, require canonical string status codes, identify duplicate statuses, and distinguish
+malformed/invalid execution declarations from unknown effects. One valid success response cannot
+hide a missing error response schema. No coercion, saved-metadata rewrite or runtime proof is implied.
+Agents repair only evidence-supported fields using existing
 read/context/diff/stage/commit tools. Runtime verification remains explicit: metadata alone cannot
 prove prefill. Page defaults enter existing initialization actions and state/props flow once per
 opening; user events, Form field collection and submission retain their original ownership.

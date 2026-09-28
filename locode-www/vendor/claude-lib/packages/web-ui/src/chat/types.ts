@@ -72,7 +72,14 @@ export interface ToolTimelineItem extends BaseTimelineItem {
   toolUseId: string;
   toolName: string;
   input: unknown;
-  status: 'running' | 'preview' | 'waiting_permission' | 'succeeded' | 'error';
+  status:
+    | 'running'
+    | 'preview'
+    | 'waiting_permission'
+    | 'succeeded'
+    | 'error'
+    | 'deferred'
+    | 'incomplete';
   progress: unknown[];
   preview?: unknown;
   result?: unknown;

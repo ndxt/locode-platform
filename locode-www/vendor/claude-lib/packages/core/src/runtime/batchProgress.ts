@@ -1,6 +1,7 @@
 import type { StorageAdapter } from '../adapters/types.js';
 import type { RuntimeTool, ToolServices } from '../tools/types.js';
 import { assertBatchScope } from './batchScope.js';
+export { batchSummary } from './batchContext.js';
 
 export interface BatchCheck {
   /** JSON pointer into the saved document. Empty pointer means the entire document. */
@@ -354,91 +355,6 @@ export async function verifyBatchItems(
       }
     }
   }
-}
-
-export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): string {
-  const completed = batch.items.filter((item) => item.status === 'completed').length;
-  const pending = batch.items.filter(
-    (item) => item.status !== 'completed' && item.status !== 'blocked',
-  );
-  const activeTargets = new Set(batch.scopes.find((scope) => scope.id === batch.id)?.targets);
-  pending.sort(
-    (left, right) =>
-      Number(activeTargets.has(right.path)) - Number(activeTargets.has(left.path)) ||
-      oldestVerificationFirst(left, right),
-  );
-  const now = Date.now();
-  const deferred = pending.filter(
-    (item) => item.status !== 'pending' && verificationReadyAt(batch, item) > now,
-  );
-  const deferredTargets = new Set(deferred);
-  const concerns = batch.items.filter((item) => item.concern || item.blocker);
-  return JSON.stringify({
-    id: batch.id,
-    settled: batch.settled === true,
-    objective: batch.objective,
-    scopes: batch.scopes.map((scope) => ({
-      id: scope.id,
-      objective: scope.objective,
-      total: scope.targets.length,
-      completed: scope.targets.filter((path) =>
-        batch.items.some((item) => item.path === path && item.status === 'completed'),
-      ).length,
-    })),
-    total: batch.items.length,
-    completed,
-    remaining: pending.length,
-    verificationRetryAt: batch.verificationRetryAt,
-    ...(deferred.length
-      ? {
-          deferredVerification: {
-            total: deferred.length,
-            nextAttemptAt: deferred.reduce(
-              (earliest, item) => Math.min(earliest, verificationReadyAt(batch, item)),
-              Infinity,
-            ),
-          },
-        }
-      : {}),
-    ...(requestedPaths?.length
-      ? {
-          verificationProcessing:
-            'Synchronous: requested target checkpoints are below. Deferred reads are not queued; respect verificationRetryAt and verificationRetry.nextAttemptAt before retrying. Old checkedAt values are historical evidence.',
-          requestedVerification: [...new Set(requestedPaths)].map((path) => {
-            const item = batch.items.find((candidate) => candidate.path === path);
-            return {
-              path,
-              status: item?.status,
-              verification: item?.verification,
-              verificationRetry: item?.verificationRetry,
-              blocker: item?.blocker,
-            };
-          }),
-        }
-      : {}),
-    ...(pending.some((item) => item.verification?.checksPassed === false)
-      ? {
-          checkRepair:
-            'Inspect the target and actual structure. checks appends constraints; changing batch IDs preserves them. Correct a mistaken predicate with updates.reviseChecks [{previous, replacement}] and an evidence-based reason, then request status=verify. This does not reset saved-content evidence.',
-        }
-      : {}),
-    nextBatch: pending
-      .filter((item) => !deferredTargets.has(item))
-      .slice(0, 3)
-      .map((item) => ({
-        path: item.path,
-        checks: item.checks,
-        verification: item.verification,
-        verificationRetry: item.verificationRetry,
-        lastSuccessfulVerification: item.lastSuccessfulVerification,
-      })),
-    needsDecision: concerns.map((item) => ({
-      path: item.path,
-      status: item.status,
-      concern: item.concern,
-      blocker: item.blocker,
-    })),
-  });
 }
 
 export function batchReport(batch: BatchProgress, chinese: boolean): string {

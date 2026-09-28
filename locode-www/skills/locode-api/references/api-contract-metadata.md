@@ -15,11 +15,22 @@ sufficient for a conceptual explanation; read graph or save recipes only when do
 constraints; authentication headers are platform-owned. Top-level Gateway `params` contains
 debug/default values, not descriptors. `requestBody` is `{ required, schema }`; body properties
 belong in that schema. MCP exposes it as `inputSchema.properties.body`, with no second body wrapper.
-`responses` uses statusCode and schema for actual business output; preserve record IDs, enums,
+`responses` is an array, for example `[{"statusCode":"200","schema":{"type":"string"}}]`,
+not an OpenAPI map keyed by status. Each descriptor uses a string `statusCode` and the actual
+business payload `schema`; preserve record IDs, enums,
 units, pagination, binary results and errors, without inventing a transport envelope.
 Use evidence for requiredness, bounds and execution effects, never names or example values.
+Optional means the field may be absent; it does not establish a default, locale fallback or other
+missing-value behavior. Describe only confirmed behavior, leaving unspecified rules unresolved.
 JSON fakeData is encoded as text;
 examples neither define missing constraints nor prove behavior. Never nest optDesc/fakeData in extProps.
+
+Execution classification is the nested object `"x-agent": { "execution": { "effect": "read" } }`
+inside extProps, never a dotted key such as `"x-agent.execution.effect"`. Its only declared values
+are `read` (verified side-effect-free reads or pure calculation, including callees) and `write`
+(state changes, notifications or other effects). Do not invent `none`; omit unknown classification
+and report the gap. HTTP method and API name do not prove effect. This metadata is a declaration,
+not permission or runtime verification.
 
 `GET /dde/meta/{optApiId}` renders an `ApiDocView` dynamically from formal `OptApiInfo`; MCP
 descriptions use that same canonical metadata. Do not store separate Swagger/OpenAPI snapshots.

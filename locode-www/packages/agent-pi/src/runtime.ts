@@ -2722,7 +2722,7 @@ export class PiAgentSession implements AgentSession {
       '',
       'Use the smallest relevant tool. Read before editing and verify after writing.',
       'For batch artifact work register every agreed target with TodoWrite.batch. Process 1-3 targets at a time, use in_progress before changes, then verify with acceptance checks after saving. Todo completion is not evidence; preserve incomplete targets and read uncertain saves before retrying.',
-      state.appState?.batchProgress && !state.appState.batchProgress.settled
+      state.appState?.batchProgress
         ? `Durable batch checkpoint (runtime-owned):\n${batchSummary(state.appState.batchProgress)}`
         : undefined,
       'Specialized Locode tools are intentionally absent from the initial schema. Call ToolSearch with the needed capability before using them.',
