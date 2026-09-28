@@ -18,6 +18,96 @@ import {
 } from './helpers.js';
 
 describe('file tools', () => {
+  it.each(['Edit', 'Write'])(
+    'permits %s when an explicit line limit returns the entire file',
+    async (name) => {
+      const workspace = await createTempWorkspace({ 'a.txt': 'one\ntwo\nthree' });
+      try {
+        const container = createTestContainer({
+          cwd: workspace.cwd,
+          permissions: autoPermission(),
+        });
+        await runTool(createReadTool(), { file_path: 'a.txt', offset: 1, limit: 100 }, container);
+        const { result } = await runTool(
+          name === 'Edit' ? createEditTool() : createWriteTool(),
+          name === 'Edit'
+            ? { file_path: 'a.txt', old_string: 'two', new_string: 'TWO' }
+            : { file_path: 'a.txt', content: 'one\nTWO\nthree' },
+          container,
+        );
+        expect(result.isError).not.toBe(true);
+        await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe(
+          'one\nTWO\nthree',
+        );
+      } finally {
+        await workspace.cleanup();
+      }
+    },
+  );
+
+  it('does not treat an adapter-truncated whole-range response as a complete read', async () => {
+    const workspace = await createTempWorkspace({ 'a.txt': 'one\ntwo\nthree' });
+    try {
+      const container = createTestContainer({ cwd: workspace.cwd, permissions: autoPermission() });
+      const read = container.adapters.workspace.readTextRange.bind(container.adapters.workspace);
+      container.adapters.workspace.readTextRange = async (...args) => ({
+        ...(await read(...args)),
+        truncated: true,
+      });
+      await runTool(createReadTool(), { file_path: 'a.txt', offset: 1, limit: 100 }, container);
+      const { result } = await runTool(
+        createWriteTool(),
+        { file_path: 'a.txt', content: 'changed' },
+        container,
+      );
+      expect(result.isError).toBe(true);
+      await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe(
+        'one\ntwo\nthree',
+      );
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+
+  it.each(['Edit', 'Write'])(
+    'recovers %s from disjoint reads through the advertised full Read call',
+    async (name) => {
+      const workspace = await createTempWorkspace({ 'a.txt': 'one\ntwo\nthree' });
+      try {
+        const container = createTestContainer({
+          cwd: workspace.cwd,
+          permissions: autoPermission(),
+        });
+        await runTool(createReadTool(), { file_path: 'a.txt', offset: 1, limit: 2 }, container);
+        await runTool(createReadTool(), { file_path: 'a.txt', offset: 3, limit: 1 }, container);
+        const tool = name === 'Edit' ? createEditTool() : createWriteTool();
+        const input =
+          name === 'Edit'
+            ? { file_path: 'a.txt', old_string: 'two', new_string: 'TWO' }
+            : { file_path: 'a.txt', content: 'one\nTWO\nthree' };
+        const denied = await runTool(tool, input, container);
+        expect(denied.result.errorCode).toBe('AGENT_FILE_READ_INCOMPLETE');
+        expect(denied.result.content).toContain('omitting offset and limit');
+        const recovery = denied.result.data as {
+          nextRead: { toolName: string; input: { file_path: string } };
+          writeAttempted: boolean;
+        };
+        expect(recovery.writeAttempted).toBe(false);
+        expect(recovery.nextRead.toolName).toBe('Read');
+        await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe(
+          'one\ntwo\nthree',
+        );
+        await runTool(createReadTool(), recovery.nextRead.input, container);
+        expect((await runTool(tool, input, container)).result.isError).not.toBe(true);
+        await expect(readFile(path.join(workspace.cwd, 'a.txt'), 'utf8')).resolves.toBe(
+          'one\nTWO\nthree',
+        );
+      } finally {
+        await workspace.cleanup();
+      }
+    },
+  );
+
   it('reads offset and limit with line-numbered output', async () => {
     const workspace = await createTempWorkspace({ 'a.txt': 'one\ntwo\nthree\n' });
     try {

@@ -34,6 +34,10 @@ all earlier targets and evidence; adding a phase never removes unfinished work f
 Checkpoint scope errors require inspecting the preserved record, never resetting it or replacing
 unfinished targets with unchecked todos.
 
+For numbered requirements, bind the authoritative machine denominator before claiming coverage:
+read `references/cross-domain-acceptance.md` for the `task-requirements` block contract. Keep
+unallocated checks empty; do not guess field names or equate a readable table with machine coverage.
+
 Runtime context contains a summary, not the full ledger. Use TodoWrite `list` with `kind:"targets"`
 or `kind:"scopes"`, `offset` and `limit` to page registered identities; use `nextOffset` and keep the
 same filters. Targets can filter by `scopeId` or `status` (including `needs_decision`). Counts always

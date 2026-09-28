@@ -5,6 +5,7 @@ import type { RuntimeTool } from '../types.js';
 import { toolError, toolResult } from '../types.js';
 import { commitAtomicTextWrite } from './atomicTextWrite.js';
 import { structuredPatch } from './diff.js';
+import { incompleteReadError } from './incompleteReadError.js';
 
 type WriteInput = {
   file_path?: string;
@@ -47,9 +48,7 @@ export function createWriteTool(): RuntimeTool {
         return toolError('File exists and has not been read yet. Read it before overwriting.');
       }
       if (current.exists && priorRead?.isPartialView) {
-        return toolError(
-          'File exists and has only been partially read. Read the full file before overwriting.',
-        );
+        return incompleteReadError(fullPath);
       }
       if (current.exists && priorRead && fileChangedSincePriorRead(current, priorRead)) {
         return toolError(

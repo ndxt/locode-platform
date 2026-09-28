@@ -61,3 +61,11 @@ Trace `trace_30dafd21-c695-4b72-a948-217a003788a2`。20:24:58后界面等待file
 20:58～20:59空闲页重载一次加载417ade4e4构建，20:59:38同一会话发送一次接续。真实发现了新模块工具；21:00:29和21:00:42两次输入因moduleId的22位pattern被拒，定向恢复耗尽后停止，未执行创建。两次inputHash分别d639995ea5875476、5b4133f011e89b42，不能称同参数重复调用。Trace `trace_36ed794e-587f-41b3-9a38-1886e056d2a3`，3个完成轮input411,326/output3,698/cache_read0，见 `attempt-5.evidence.json`；0是该usage明确返回值，不用于缺失项。21:01:16后台目录仍无VE模块，计划hash未变、需求JSON块为0，见 `snapshot-after-invalid-module.json`。21:01:36监控定向接续，要求使用当前ID分配工具的实际22位结果；没有放宽schema、手工提供生成的业务ID或伪造写入。
 
 后续Trace `trace_3738f85f-a117-4299-80aa-25269482b2f9`：Agent重新分配未保存的成果ID（多次分配参数不同，暂不记为同参数重复），违背接续的复用建议，列恢复返工；已保存计划和DB不改变身份。约21:04:40第一次普通模块单次“允许”后进入技能就绪恢复，21:04:54模块目录仍为空；约21:05:50同一输入再次请求，核对后单次“允许”。两次授权仅创建模块9608a7606877b2452a1cdc，不涉及权限扩展。21:06:04独立后台回读确认模块ID及名称正确，见 `snapshot-module-created.json`。这是新工具真实加载及后台保留稳定ID的行为证据；不证明本体或完整五域验收。UI输入中名称、描述、moduleId、confirmWrite均一致，但第一次未进入后台写入，不将第二次认定为重放已确认提交。
+
+## VERTICAL-READ-001：分段读取后连续改写失败
+
+同一Trace21:06:23先读计划1～40/116，Edit被拒；21:06:37读40～116/116，21:08:19首次Write被拒。随后Read1～5/116、Read1～10/116后再发两个整文件Write仍被拒。UI给出“File exists and has only been partially read. Read the full file before overwriting.”；21:10:20后台独立回读hash仍为67f10b3c13839d4f93b05ca65d13c4f2bcac787adabd8b0f7d13f16f746eacb2，机器分母块0，证据 `snapshot-plan-rewrite-rejected.json`。这些写入内容不能因UI预览出现而视作后台已保存；参数未逐字核对的三次Write不标同参数重复。
+
+候选源码 `core/src/tools/file/createReadTool.ts`、`createEditTool.ts`、`createWriteTool.ts`。现场分段读取对应运行时最近视图为partial；错误缺少实际恢复调用，使模型继续短读/长写。额外源码反例：显式limit覆盖全文仍被判partial，两个测试修前全失败，归因高；不把这个额外反例冒充现场已使用完整单次limit读取。修复实际范围判定和可执行恢复反馈，保留分段/截断保护，见 [交付记录](../../2026-09-28-file-read-recovery.md)。
+
+21:11:29监控主动停止，检查点13:11:29.848Z，非用户暂停。23个完成模型轮，input573,905/output22,434/cache_read2,692,992，失败/未完成usage不补零，见 `attempt-6.evidence.json`。当前计划仍未保存，模型待写的机器块使用text/targets而非criterion/checks，作为契约发现问题继续关联VERTICAL-PLAN-001；本批只补工具字段说明和权威参考路由，不手工修改样本。

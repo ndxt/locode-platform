@@ -91,7 +91,7 @@ export function createTodoWriteTool(): RuntimeTool {
               type: 'string',
               minLength: 1,
               description:
-                'Registered authoritative plan path. Read its task-requirements JSON block for the complete requirement denominator; cannot switch sources to shrink scope.',
+                'Registered authoritative plan path. Exactly one task-requirements JSON block must contain {"requirements":[{"id":"stable-id","criterion":"full acceptance requirement","checks":[]}]}. Keep checks empty until allocated; a check uses target, pointer and equals/contains/equalsFrom. Never substitute text/targets for criterion/checks or switch sources to shrink scope.',
             },
             targets: {
               type: 'array',
