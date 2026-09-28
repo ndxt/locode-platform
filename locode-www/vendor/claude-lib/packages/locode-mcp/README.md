@@ -20,6 +20,12 @@ targets, never an unrelated prefix of the task ledger. Failed staging does not r
 missing target identity keeps verification incomplete. A later explicit verify still compares
 saved content and acceptance checks; it cannot reset mismatches or waive readback.
 
+Database draft column saves preserve parsed metadata (including indexes), then independently
+GET the saved draft. Missing/malformed columns, a different draft identity or changed submitted
+fields raise a partial-write error. Its payload is the intent, never substituted as `draftTable`
+readback. The confirmed write is not replayed. This establishes draft persistence only, not DDL,
+physical constraints or business behavior.
+
 Gateway runtime results retain actual HTTP `status`, a separate `businessCode`, and the original
 response body in `data` exactly once. `failureKind` distinguishes HTTP, business, protocol and
 transport errors; failures are marked `isError` in embedded and stdio responses. No request is
