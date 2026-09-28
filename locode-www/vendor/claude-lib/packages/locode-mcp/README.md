@@ -26,6 +26,17 @@ fields raise a partial-write error. Its payload is the intent, never substituted
 readback. The confirmed write is not replayed. This establishes draft persistence only, not DDL,
 physical constraints or business behavior.
 
+`db__read_context` accepts `verificationLayer: draft | metadata | physical` with explicit
+resourceId and native tableId (draft ID for draft, metadata ID for metadata/physical). Strict
+snapshots independently read native sources, traverse bounded complete column/relation pages,
+reject malformed/overlapping/truncated responses, preserve native null/default/type values and
+exclude volatile audit fields. They expose `locode-db://<layer>/<resource>/<id>` targets with
+encoded identities. The runtime resource verifier bypasses workspace path resolution and requires
+complete `/columns` equality checks plus metadata `/relations` checks before completion. It
+compares requirements/approved intent against the fresh snapshot, not the snapshot against itself.
+No data/DDL/sync writes occur. Physical indexes/foreign keys absent from the source and runtime
+constraints remain unverified. These multi-request reads are not an atomic database snapshot.
+
 Gateway runtime results retain actual HTTP `status`, a separate `businessCode`, and the original
 response body in `data` exactly once. `failureKind` distinguishes HTTP, business, protocol and
 transport errors; failures are marked `isError` in embedded and stdio responses. No request is

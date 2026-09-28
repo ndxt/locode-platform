@@ -487,6 +487,22 @@ async function executeLocodeArtifactToolInternal(
   if (name === LOCODE_DB_LIST_RESOURCES_TOOL_NAME) return await service.listDatabaseResources();
   if (name === LOCODE_DB_READ_CONTEXT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
+    if (parsed.verificationLayer !== undefined) {
+      if (
+        !['draft', 'metadata', 'physical'].includes(String(parsed.verificationLayer)) ||
+        typeof parsed.resourceId !== 'string' ||
+        !parsed.resourceId.trim() ||
+        typeof parsed.tableId !== 'string' ||
+        !parsed.tableId.trim()
+      ) {
+        throw new Error('verificationLayer requires a valid layer, resourceId and native tableId.');
+      }
+      return await service.readDatabaseVerification({
+        layer: parsed.verificationLayer as 'draft' | 'metadata' | 'physical',
+        resourceId: parsed.resourceId,
+        tableId: parsed.tableId,
+      });
+    }
     return await service.readDatabaseContext({
       ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
       ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),

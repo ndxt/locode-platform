@@ -19,6 +19,7 @@ import {
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+  LOCODE_DB_READ_CONTEXT_TOOL_NAME,
   LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
 } from './toolDefinitions.js';
@@ -27,6 +28,7 @@ export type { LocodeSkillToolProvider } from './toolHandlers.js';
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
 import { LocodeToolInputValidationError } from './toolInputValidation.js';
+import { parseDatabaseVerificationTarget } from './databaseVerification.js';
 
 export interface LocodeSavedTestCaseRunInput {
   targetIds: string[];
@@ -90,6 +92,41 @@ export function createLocodeArtifactRuntimeTools(
         options.allowReactPageFiles === true,
       ),
       effects: locodeToolEffects(definition.name),
+      ...(definition.name === LOCODE_DB_READ_CONTEXT_TOOL_NAME
+        ? {
+            taskVerification: {
+              targetKind: 'resource' as const,
+              supports: (path: string) => path.startsWith('locode-db://'),
+              async read(path, services, checks = []) {
+                services.abortSignal.throwIfAborted();
+                const target = parseDatabaseVerificationTarget(path);
+                const actual = await service.readDatabaseVerification(target, services.abortSignal);
+                services.abortSignal.throwIfAborted();
+                const required =
+                  target.layer === 'metadata' ? ['/columns', '/relations'] : ['/columns'];
+                const missing = required.filter(
+                  (pointer) =>
+                    !checks.some(
+                      (check) => check.pointer === pointer && Array.isArray(check.equals),
+                    ),
+                );
+                return {
+                  expected: target,
+                  actual,
+                  valid: missing.length === 0,
+                  details: [
+                    `Fresh ${target.layer} structure for ${target.tableId}; other layers are not verified.`,
+                    ...missing.map(
+                      (pointer) =>
+                        `Register the complete intended ${pointer} equality check; count-only or sampled checks cannot complete this target.`,
+                    ),
+                    ...actual.unverified.map((limit) => `Unverified: ${limit}`),
+                  ],
+                };
+              },
+            } satisfies NonNullable<RuntimeTool['taskVerification']>,
+          }
+        : {}),
       ...(definition.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME
         ? {
             taskEffect: 'prepare' as const,
