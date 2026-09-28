@@ -24,51 +24,29 @@ public class TableIndexInfo {
     List<String> indexFields;
 
     public String buildCreateIndexSql(String tableName, final DBType dbType){
-        StringBuilder sqlBuilder = new StringBuilder();
-        //TODO case indexType
-        String it = StringUtils.isBlank(indexType)? "NORMAL" : indexType.toUpperCase();
-        switch (it) {
-            case "UNIQUE" ->
-                sqlBuilder.append("create unique index ").append(indexName).append(" on \r\n  ")
-                        .append(tableName).append(" (").append(
-                                StringBaseOpt.objectToString(indexFields)).append(" )");
-            case "BITMAP" -> {
-                if(dbType == DBType.Oracle) {
-                    sqlBuilder.append("create bitmap index ").append(indexName).append(" on \r\n  ")
-                            .append(tableName).append(" (").append(
-                                    StringBaseOpt.objectToString(indexFields)).append(" )");
-                } else {
-                    sqlBuilder.append("-- 仅Oracle 支持 BITMAP 索引");
-                }
-            }
-            case "HASH" -> {
-                if(dbType == DBType.MySql) {
-                    sqlBuilder.append("create index ").append(indexName).append(" using hash on \r\n  ")
-                            .append(tableName).append(" (").append(
-                                    StringBaseOpt.objectToString(indexFields)).append(" )");
-                } else {
-                    sqlBuilder.append("-- 仅MySQL 支持 HASH 索引");
-                }
-            }
-            case "FULLTEXT" -> {
-                if(dbType == DBType.MySql) {
-                    sqlBuilder.append("create fulltext index ").append(indexName).append(" on \r\n  ")
-                            .append(tableName).append(" (").append(
-                                    StringBaseOpt.objectToString(indexFields)).append(" ) WITH PARSER ngram");
-                } else {
-                    sqlBuilder.append("-- 仅MySQL 支持 FULLTEXT 索引");
-                }
-            }
-            case "NORMAL" ->
-                sqlBuilder.append("create index ").append(indexName).append(" on \r\n  ")
-                    .append(tableName).append(" (").append(
-                            StringBaseOpt.objectToString(indexFields)).append(" )");
-            default ->
-                sqlBuilder.append("create index ").append(indexName).append(" on \r\n  ")
-                    .append(tableName).append(" (").append(
-                            StringBaseOpt.objectToString(indexFields)).append(" )");
+        if (indexName == null || !indexName.matches("[\\p{L}_][\\p{L}\\p{N}_$]*")
+                || indexFields == null || indexFields.isEmpty()
+                || indexFields.stream().anyMatch(f -> f == null || !f.matches("[\\p{L}_][\\p{L}\\p{N}_$]*")))
+            throw new com.centit.support.common.ObjectException(com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                    net.locode.platform.framework.common.I18nSupport.getMessage("error.metadata.invalid_patch", "index"));
+        String kind = StringUtils.defaultIfBlank(indexType, "NORMAL").toUpperCase(java.util.Locale.ROOT);
+        if (!java.util.Set.of("NORMAL", "UNIQUE", "BITMAP", "HASH").contains(kind)
+                || "BITMAP".equals(kind) && dbType != DBType.Oracle
+                || "HASH".equals(kind) && dbType != DBType.MySql)
+            throw new com.centit.support.common.ObjectException(com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                    net.locode.platform.framework.common.I18nSupport.getMessage("error.metadata.invalid_patch", "indexType=" + kind));
+        StringBuilder sqlBuilder = new StringBuilder("create ");
+        if ("UNIQUE".equals(kind)) sqlBuilder.append("unique ");
+        if ("BITMAP".equals(kind)) sqlBuilder.append("bitmap ");
+        sqlBuilder.append("index ").append(indexName);
+        if ("HASH".equals(kind)) sqlBuilder.append(" using hash");
+        sqlBuilder.append(" on ").append(tableName).append(" (").append(String.join(", ", indexFields)).append(")");
+        if (StringUtils.isNotBlank(indexComment)) {
+            if (dbType != DBType.MySql) throw new com.centit.support.common.ObjectException(
+                    com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                    net.locode.platform.framework.common.I18nSupport.getMessage("error.metadata.invalid_patch", "indexComment"));
+            sqlBuilder.append(" comment '").append(indexComment.replace("'", "''")).append("'");
         }
-
         return sqlBuilder.toString();
     }
 }

@@ -25,6 +25,10 @@ public interface TableStructManager {
 
     List<String> makePublishSqlList(String tableId);
 
+    com.alibaba.fastjson2.JSONObject previewPublish(String tableId);
+
+    ResponseData publishReviewed(String tableId, String fingerprint, UserInfo recorder);
+
     TableStruct getTableStruct(String tableId);
 
     TableStruct retrieveTableStruct(String tableId);
@@ -33,7 +37,7 @@ public interface TableStructManager {
 
     ResponseData publishTable(TableStruct struct, UserInfo recorder);
 
-    ResponseData publishDatabaseTables(String databaseId, UserInfo recorder);
+    ResponseData publishDatabaseTables(String databaseId, com.alibaba.fastjson2.JSONArray targets, UserInfo recorder);
 
     void batchCreateColumns(TableStruct existingStruct, TableStruct newStruct);
 

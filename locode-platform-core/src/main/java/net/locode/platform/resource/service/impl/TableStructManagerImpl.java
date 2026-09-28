@@ -1,6 +1,10 @@
 package net.locode.platform.resource.service.impl;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONArray;
+import net.locode.platform.resource.utils.TableStructureState;
+import net.locode.platform.resource.vo.TableIndexInfo;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
@@ -71,13 +75,19 @@ public class TableStructManagerImpl implements TableStructManager {
     @Autowired
     protected MetaPublishLogDao metaPublishLogDao;
 
+    @Autowired
+    protected net.locode.platform.resource.service.TablePublishAttemptManager attempts;
+
+    @Autowired
+    protected net.locode.platform.resource.service.TableBaselineManager tableBaselineManager;
+
     @Override
     public void saveTableStruct(TableStruct tableStruct) {
         if(tableStructDao.isTableNameExist(tableStruct.getServiceId(), tableStruct.getTableName())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.702.table_already_exists", tableStruct.getTableName()));
         }
-        tableStruct.setPublishStatus("N");
+        tableStruct.setPublishStatus(tableBaselineManager.status(tableStruct));
         tableStructDao.saveNewObject(tableStruct);
     }
 
@@ -99,12 +109,7 @@ public class TableStructManagerImpl implements TableStructManager {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                     I18nSupport.getMessage("error.702.table_cannot_change_database", tableStruct.getTableName()));
         }
-        if("N".equals(dbStruct.getPublishStatus())){
-            tableStruct.setPublishStatus("N");
-        }else {
-            // ORM 配置也属于待发布内容，不能仅凭没有 DDL 差异就标记已发布。
-            tableStruct.setPublishStatus("W");
-        }
+        tableStruct.setPublishStatus(tableBaselineManager.status(tableStruct));
         tableStructDao.updateObject(tableStruct);
     }
 
@@ -256,17 +261,16 @@ public class TableStructManagerImpl implements TableStructManager {
 
     @Override
     public TableStruct retrieveTableStruct(String tableId) {
-        MetaTable metaTable = metaTableDao.getMetaTableWithColumnsById(tableId);
-        TableStruct tableStruct = tableStructDao.getObjectById(tableId);
-        if(tableStruct != null){
-            return tableStruct;
-        }
-        tableStruct = new TableStruct();
-        if(metaTable!=null) {
-            tableStruct.copyMetaTable(metaTable);
-            tableStruct.setPublishStatus("S");
-        }
-        return tableStruct;
+        TableStruct existing = tableStructDao.getObjectById(tableId);
+        if (existing != null) return existing;
+        MetaTable meta = metaTableDao.getObjectWithReferences(tableId);
+        if (meta == null) return null;
+        TableStruct byName = tableStructDao.getTableByName(meta.getServiceId(), meta.getTableName());
+        if (byName != null) return tableStructDao.getObjectById(byName.getTableId());
+        MetaTableBaseline baseline = tableBaselineManager.get(meta.getTableId());
+        if (!net.locode.platform.resource.utils.TableStructureState.complete(meta, baseline))
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.baseline_missing"));
+        return net.locode.platform.resource.utils.TableStructureState.restore(meta, baseline, null);
     }
 
     @Override
@@ -304,47 +308,59 @@ public class TableStructManagerImpl implements TableStructManager {
      * @param pendingTable 表结构中的字段信息
      */
     private void savePendingToMeta(UserInfo currentUser, MetaTable pendingTable) {
-        MetaTable metaTable = metaTableDao.getMetaTableByName(pendingTable.getServiceId(), pendingTable.getTableName());
-        if (metaTable != null) {
-            metaTable = metaTableDao.getMetaTableWithColumnsById(metaTable.getTableId());
-            metaTable.setLastUpdator(currentUser.getUserCode());
-            metaTable.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-            final Triple<List<MetaColumn>, List<Pair<MetaColumn, MetaColumn>>, List<MetaColumn>> listListListTriple
-                    = CollectionsOpt.compareTwoList(metaTable.getColumns(), pendingTable.getColumns(),
-                            Comparator.comparing(MetaColumn::getColumnName));
-            for (Pair<MetaColumn, MetaColumn> colPair : listListListTriple.getMiddle()) {
-                MetaColumn dbCol = colPair.getLeft();
-                MetaColumn pendingCol = colPair.getRight();
-                dbCol.setColumnLength(pendingCol.getMaxLength());
-                dbCol.setFieldLabelName(pendingCol.getFieldLabelName());
-                dbCol.setColumnOrder(pendingCol.getColumnOrder());
-                dbCol.setPrimaryKey(pendingCol.isPrimaryKey());
-                dbCol.setFieldType(pendingCol.getFieldType());
-                dbCol.setColumnType(FieldType.mapToDatabaseType(pendingCol.getFieldType(), dbCol.getDatabaseType()));
-                dbCol.setScale(pendingCol.getScale());
-                dbCol.setMandatory(pendingCol.isMandatory());
-                dbCol.setDefaultValue(pendingCol.getDefaultValue());
-                metaColumnDao.updateObject(dbCol);
-            }
-            for (MetaColumn newCol : listListListTriple.getLeft()) {
-                metaColumnDao.saveNewObject(newCol);
-            }
-            for (MetaColumn del : listListListTriple.getRight()) {
-                metaColumnDao.deleteObject(del);
-            }
-            metaTable.setColumns(pendingTable.getColumns());
-            metaTable.makeTableSummary();
-            metaTableDao.mergeObject(metaTable);
-        } else {
-            pendingTable.makeTableSummary();
-            metaTableDao.saveNewObject(pendingTable);
-            for (MetaColumn p : pendingTable.getColumns()) {
-                metaColumnDao.saveNewObject(p);
-            }
-       }
+        MetaTable meta = metaTableDao.getMetaTableByName(pendingTable.getServiceId(), pendingTable.getTableName());
+        if (meta == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.target_missing"));
+        pendingTable.setTableId(meta.getTableId());
+        if (pendingTable.getColumns() != null) for (MetaColumn column : pendingTable.getColumns()) column.setTableId(meta.getTableId());
+        if (pendingTable.getRelations() != null) for (MetaRelation relation : pendingTable.getRelations()) relation.setParentTableId(meta.getTableId());
         metaTableDao.updateOrmConfigField(pendingTable);
-        // 发布 TableStruct 到 MetaTable 后失效元数据缓存，使新结构即时生效
-        metaDataCache.evictTableInfo(pendingTable.getTableId());
+        metaDataCache.evictTableInfo(meta.getTableId());
+    }
+
+    @Override
+    public JSONObject previewPublish(String tableId) {
+        TableStruct draft = tableStructDao.getObjectById(tableId);
+        if (draft == null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.target_missing"));
+        MetaTable meta = metaTableDao.getMetaTableByName(draft.getServiceId(), draft.getTableName());
+        if (meta != null) meta = metaTableDao.getObjectWithReferences(meta.getTableId());
+        MetaTableBaseline baseline = meta == null ? null : tableBaselineManager.get(meta.getTableId());
+        if (meta != null && !TableStructureState.complete(meta, baseline))
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.baseline_missing"));
+        SimpleTableInfo physical = metaDataManager.getRealTableWithColumns(draft.getServiceId(), draft.getTableName());
+        JSONObject actual = physical == null ? null : tableBaselineManager.capture(draft.getServiceId(), List.of(physical)).get(TableStructureState.key(draft.getTableName()));
+        if ((meta == null) != (physical == null) || (baseline != null && !TableStructureState.hash(actual).equals(baseline.getBaselineHash())))
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.physical_changed"));
+        Map<String, Object> state = new LinkedHashMap<>();
+        state.put("draft", draft); state.put("metadata", TableStructureState.snapshot(meta)); state.put("baseline", baseline); state.put("physical", actual);
+        JSONObject result = JSONObject.of("resourceId", draft.getServiceId(), "draftTableId", draft.getTableId(),
+                "metadataTableId", meta == null ? null : meta.getTableId(), "tableName", draft.getTableName(),
+                "fingerprint", TableStructureState.hash(state));
+        result.put("sql", makePublishSqlList(tableId));
+        result.put("metadataBefore", TableStructureState.snapshot(meta));
+        result.put("metadataAfter", TableStructureState.snapshot(draft.toTableInfo(metaDataCache.getDataService(draft.getServiceId()).getDBType())));
+        return result;
+    }
+
+    @Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactionManager;
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    public ResponseData publishReviewed(String tableId, String fingerprint, UserInfo recorder) {
+        try {
+            return new org.springframework.transaction.support.TransactionTemplate(transactionManager).execute(transaction -> {
+                TableStruct draft = tableStructDao.lockById(tableId);
+                JSONObject current = previewPublish(tableId);
+                if (fingerprint == null || !fingerprint.equals(current.getString("fingerprint")))
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.preview_expired"));
+                return publishTable(draft, recorder);
+            });
+        } catch (org.springframework.transaction.UnexpectedRollbackException error) {
+            // The independent attempt receipt survives even when readback rolls back platform metadata.
+            return ResponseData.makeErrorMessageWithData(JSONObject.of("status", "unknown", "automaticRetryAllowed", false,
+                    "attemptId", fingerprint == null ? null : fingerprint.substring(0, 32)), 1,
+                    I18nSupport.getMessage("error.metadata.publish_unverified"));
+        }
     }
 
     public List<String> makeAlterTableSqlList(DataService databaseInfo, TableStruct struct, MetaTable pendingMetaTable) {
@@ -357,14 +373,48 @@ public class TableStructManagerImpl implements TableStructManager {
         List<String> sqlList;
         if (VIEW.equals(struct.getTableType())) {
             sqlList = new ArrayList<>();
-            if(StringUtils.isNotBlank(struct.getViewSql())) {
-                sqlList.add(ddlOpt.makeCreateViewSql(struct.getViewSql(), pendingMetaTable.getTableName()));
-            }
+            MetaTableBaseline baseline = metaTable == null ? null : tableBaselineManager.get(metaTable.getTableId());
+            if (metaTable != null && !TableStructureState.complete(metaTable, baseline))
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.baseline_missing"));
+            if (StringUtils.isBlank(struct.extraViewSql()))
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.view_sql_not_defined", struct.getTableName()));
+            if (baseline == null || !StringUtils.trimToEmpty(struct.extraViewSql()).equals(StringUtils.trimToEmpty(baseline.getBaselineJson().getString("viewSql"))))
+                sqlList.add(ddlOpt.makeCreateViewSql(struct.extraViewSql(), pendingMetaTable.getTableName()));
         } else {
             sqlList = DDLUtils.makeAlterTableSqlList(pendingMetaTable, metaTable, dbType, ddlOpt);
             appendDefaultValueChangeSqls(sqlList, pendingMetaTable, metaTable, ddlOpt);
         }
-        //ddlOpt.makeCreateTableSql(pendingMetaTable)
+        if (!VIEW.equals(struct.getTableType())) {
+            MetaTableBaseline baseline = metaTable == null ? null : tableBaselineManager.get(metaTable.getTableId());
+            if (metaTable != null && !TableStructureState.complete(metaTable, baseline))
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.baseline_missing"));
+            JSONArray current = baseline == null ? new JSONArray() : baseline.getBaselineJson().getJSONArray("indexes");
+            List<TableIndexInfo> desired = struct.fetchIndexes();
+            Map<String, TableIndexInfo> oldIndexes = new LinkedHashMap<>(), newIndexes = new LinkedHashMap<>();
+            for (Object value : current) { TableIndexInfo index = ((JSONObject)value).toJavaObject(TableIndexInfo.class); oldIndexes.put(TableStructureState.key(index.getIndexName()), index); }
+            if (desired != null) for (TableIndexInfo index : desired) {
+                String key = TableStructureState.key(index.getIndexName());
+                if (key.isEmpty() || newIndexes.put(key, index) != null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.invalid_patch", "indexName"));
+            }
+            List<String> drops = new ArrayList<>(), creates = new ArrayList<>();
+            // A column alteration may invalidate an unchanged index. Rebuild around the column DDL.
+            Set<String> changedColumns = new java.util.HashSet<>();
+            if (metaTable != null && metaTable.getColumns() != null) for (MetaColumn column : metaTable.getColumns()) {
+                TableField next = pendingMetaTable.findFieldByColumn(column.getColumnName());
+                if (next == null || !java.util.Objects.equals(column.getFieldType(), next.getFieldType())
+                        || !java.util.Objects.equals(column.getMaxLength(), next.getMaxLength()) || !java.util.Objects.equals(column.getScale(), next.getScale())
+                        || column.isPrimaryKey() != next.isPrimaryKey() || column.isMandatory() != next.isMandatory())
+                    changedColumns.add(TableStructureState.key(column.getColumnName()));
+            }
+            java.util.function.Predicate<TableIndexInfo> affected = index -> index.getIndexFields() != null
+                    && index.getIndexFields().stream().anyMatch(field -> changedColumns.contains(TableStructureState.key(field)));
+            for (var entry : oldIndexes.entrySet()) if (affected.test(entry.getValue()) || !TableStructureState.hash(TableStructureState.canonicalIndex(entry.getValue())).equals(TableStructureState.hash(TableStructureState.canonicalIndex(newIndexes.get(entry.getKey()))))) {
+                drops.add("drop index " + entry.getValue().getIndexName() + (dbType == DBType.MySql || dbType == DBType.SqlServer ? " on " + struct.getTableName() : ""));
+            }
+            for (var entry : newIndexes.entrySet()) if (affected.test(entry.getValue()) || !TableStructureState.hash(TableStructureState.canonicalIndex(entry.getValue())).equals(TableStructureState.hash(TableStructureState.canonicalIndex(oldIndexes.get(entry.getKey())))))
+                creates.add(entry.getValue().buildCreateIndexSql(struct.getTableName(), dbType));
+            drops.addAll(sqlList); drops.addAll(creates); sqlList = drops;
+        }
         return sqlList;
     }
 
@@ -564,6 +614,7 @@ public class TableStructManagerImpl implements TableStructManager {
             } catch (SQLException se) {
                 errors.add(se.getMessage());
                 logger.error("执行sql失败:{}", sql, se);
+                break;
             }
         }
         return n;
@@ -575,91 +626,114 @@ public class TableStructManagerImpl implements TableStructManager {
      * @param recorder 操作者
      * @return 发布结果
      */
-    @Override
-    public ResponseData publishTable(TableStruct struct, UserInfo recorder) {
-        if("S".equals(struct.getPublishStatus())){
-            String noChangeMsg = I18nSupport.getMessage("info.200.publish_no_change");
-            return ResponseData.makeErrorMessageWithData(noChangeMsg, 2, noChangeMsg);
+    private void finishPublishAttempt(String attemptId, JSONObject execution) {
+        JSONObject receipt = JSON.parseObject(execution.toJSONString());
+        if (!org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive()) {
+            attempts.finish(attemptId, receipt);
+            return;
         }
-        DataService databaseInfo = metaDataCache.getDataService(struct.getServiceId());
-        MetaTable pTable = struct.toTableInfo(databaseInfo.getDBType());
-        try {
-            Pair<Integer, String> ret;
-            if (VIEW.equals(pTable.getTableType())) {
-                ret = GeneralDDLOperations.checkViewWellDefined(pTable);
-                if (StringBaseOpt.isNvl(struct.getViewSql())) {
-                    ret = new ImmutablePair<>(-1, I18nSupport.getMessage("error.611.view_sql_not_defined", pTable.getTableName()));
-                }
-            } else {
-                ret = GeneralDDLOperations.checkTableWellDefined(pTable);
-            }
-            if (ret.getLeft() != 0) {
-                return ResponseData.makeErrorMessageWithData(ret.getRight() ,ret.getLeft(), ret.getRight());
-            }
-            List<String> errors = new ArrayList<>();
-            DataSourceDescription dbc = DataSourceDescription.valueOf(databaseInfo);
-
-            List<String> sqlList = makeAlterTableSqlList(databaseInfo, struct, pTable);
-            if (sqlList.isEmpty()) {
-                savePendingToMeta(recorder, pTable);
-                struct.setPublishStatus("S");
-                tableStructDao.updateObject(struct);
-                String noChangeMsg = I18nSupport.getMessage("info.200.publish_no_change");
-                return ResponseData.makeErrorMessageWithData(noChangeMsg, 2, noChangeMsg);
-            }
-            //检查字段定义一致性，包括：检查是否有时间戳、是否和工作流关联
-            TransactionHandler.executeInTransaction(dbc,
-                    (conn) -> runDdlSql(sqlList, errors, conn));
-            //记录日志
-            TablePublishLog chgLog = new TablePublishLog();
-            chgLog.setServiceId(struct.getServiceId());
-            chgLog.setChangeScript(JSON.toJSONString(sqlList));
-            chgLog.setPublishComment(JSON.toJSONString(errors));
-            chgLog.setTableId(struct.getTableId());
-            chgLog.setPublisher(recorder.getUserCode());
-            metaPublishLogDao.saveNewObject(chgLog);
-
-            if (errors.isEmpty()) {
-                struct.setLastUpdator(recorder.getUserCode());
-                struct.setPublishStatus("S");//已发布
-                struct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-                tableStructDao.mergeObject(struct);
-                if (!sqlList.isEmpty()) {
-                    if (VIEW.equals(pTable.getTableType())) {
-                        metaDataManager.syncSingleTable(struct.getServiceId(), recorder.getUserCode(), pTable.getTableName(), struct.getTableId());
-                    } else {
-                        savePendingToMeta(recorder, pTable);
+        org.springframework.transaction.support.TransactionSynchronizationManager.registerSynchronization(
+            new org.springframework.transaction.support.TransactionSynchronization() {
+                @Override public void afterCompletion(int status) {
+                    if (status != STATUS_COMMITTED) {
+                        receipt.put("status", "unknown");
+                        receipt.put("automaticRetryAllowed", false);
                     }
+                    attempts.finish(attemptId, receipt);
                 }
-                return ResponseData.makeErrorMessageWithData(chgLog.getPublishId(), 0, I18nSupport.getMessage("info.200.publish_success"));
-            } else {
-                return ResponseData.makeErrorMessageWithData(errors, 1, I18nSupport.getMessage("error.704.publish_failed"));
-            }
-        } catch (Exception e) {
-            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
-            logger.error(e.getMessage());
-            return ResponseData.makeErrorMessageWithData(e.getMessage(), 1, I18nSupport.getMessage("error.704.publish_failed") + e.getMessage());
-        }
+            });
     }
 
     @Override
-    public ResponseData publishDatabaseTables(String databaseId, UserInfo recorder) {
-        List<TableStruct>  tables = tableStructDao.listNeedPublishedTables(databaseId);
-        int successTable =0, failTable =0;
-        for (TableStruct struct : tables) {
-            ResponseData res = publishTable(struct, recorder);
-            if(res.getCode()==0){
-                successTable++;
-            } else if(res.getCode() !=2) {
-                failTable++;
+    public ResponseData publishTable(TableStruct struct, UserInfo recorder) {
+        // Never trust the cached N/W/S flag to authorize DDL or to skip drift checks.
+        JSONObject reviewed = previewPublish(struct.getTableId());
+        DataService database = metaDataCache.getDataService(struct.getServiceId());
+        MetaTable pending = struct.toTableInfo(database.getDBType());
+        if (VIEW.equals(pending.getTableType())) struct.setViewSql(struct.extraViewSql());
+        Pair<Integer, String> validation = VIEW.equals(pending.getTableType())
+                ? GeneralDDLOperations.checkViewWellDefined(pending) : GeneralDDLOperations.checkTableWellDefined(pending);
+        if (validation.getLeft() != 0) return ResponseData.makeErrorMessageWithData(validation.getRight(), validation.getLeft(), validation.getRight());
+        List<String> sql = makeAlterTableSqlList(database, struct, pending);
+        List<String> errors = new ArrayList<>();
+        JSONObject execution = JSONObject.of("resourceId", struct.getServiceId(), "draftTableId", struct.getTableId(),
+                "executed", new JSONArray(), "remaining", sql, "automaticRetryAllowed", false);
+        String attemptId = attempts.begin(reviewed.getString("fingerprint"), struct, recorder.getUserCode(), JSON.toJSONString(sql));
+        execution.put("attemptId", attemptId);
+        try {
+            int completed = sql.isEmpty() ? 0 : TransactionHandler.executeInTransaction(DataSourceDescription.valueOf(database),
+                    connection -> runDdlSql(sql, errors, connection));
+            execution.put("executed", new ArrayList<>(sql.subList(0, completed)));
+            execution.put("remaining", new ArrayList<>(sql.subList(completed, sql.size())));
+            execution.put("errors", errors);
+            if (!errors.isEmpty()) {
+                execution.put("status", "failed");
+                tableStructDao.updatePublishStatus(struct.getTableId(), "W");
+                finishPublishAttempt(attemptId, execution);
+                return ResponseData.makeErrorMessageWithData(execution, 1, I18nSupport.getMessage("error.704.publish_failed"));
+            }
+            // Actual readback is authoritative, including the no-DDL ORM-only case.
+            metaDataManager.syncDb(struct.getServiceId(), recorder.getUserCode(), new String[]{struct.getTableName()});
+            savePendingToMeta(recorder, pending);
+            // A successful view DDL may be rewritten by the database (qualification/aliases).
+            // Accept only its actual readback after this reviewed execution; reverse never edits drafts.
+            if (VIEW.equals(struct.getTableType()) && !sql.isEmpty()) {
+                MetaTableBaseline actualBaseline = tableBaselineManager.get(pending.getTableId());
+                if (!TableStructureState.complete(pending, actualBaseline))
+                    throw new IllegalStateException("View readback baseline is incomplete");
+                String actualSql = actualBaseline.getBaselineJson().getString("viewSql");
+                struct.setViewSql(actualSql);
+                struct.getMetadataJson().put("viewSql", actualSql);
+                tableStructDao.updateObject(struct);
+            }
+            String status = tableBaselineManager.status(struct);
+            tableStructDao.updatePublishStatus(struct.getTableId(), status);
+            execution.put("status", "S".equals(status) ? "published" : "unverified");
+            execution.put("metadataTableId", pending.getTableId());
+            finishPublishAttempt(attemptId, execution);
+            if (!"S".equals(status)) return ResponseData.makeErrorMessageWithData(execution, 1, I18nSupport.getMessage("error.metadata.publish_unverified"));
+            struct.setPublishStatus(status);
+            return ResponseData.makeErrorMessageWithData(execution, 0, I18nSupport.getMessage("info.200.publish_success"));
+        } catch (Exception e) {
+            logger.error("Publish readback failed for database {}, table {}", struct.getServiceId(), struct.getTableName(), e);
+            execution.put("status", "unknown"); execution.put("error", e.getMessage());
+            finishPublishAttempt(attemptId, execution);
+            // External DDL cannot be rolled back by the platform transaction. A new preview must inspect it.
+            return ResponseData.makeErrorMessageWithData(execution, 1, I18nSupport.getMessage("error.metadata.publish_unverified"));
+        }
+    }
+
+    @Autowired
+    private org.springframework.beans.factory.ObjectProvider<TableStructManager> publisher;
+
+    @Override
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
+    public ResponseData publishDatabaseTables(String databaseId, JSONArray targets, UserInfo recorder) {
+        if (targets == null || targets.isEmpty() || targets.size() > 100) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.review_required"));
+        }
+        Set<String> seen = new java.util.HashSet<>();
+        for (int i = 0; i < targets.size(); i++) {
+            JSONObject target = targets.getJSONObject(i);
+            TableStruct draft = tableStructDao.getObjectById(target.getString("draftTableId"));
+            if (draft == null || !databaseId.equals(draft.getServiceId()) || !seen.add(draft.getTableId())
+                    || StringUtils.isBlank(target.getString("fingerprint"))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.review_required"));
             }
         }
-        return  ResponseData.makeErrorMessageWithData(
-                CollectionsOpt.createHashMap("successTables", successTable,
-                        "failTables", failTable
-                ), 0,
-                I18nSupport.getMessage("info.200.publish_database_summary",
-                        successTable, failTable));
+        JSONArray results = new JSONArray();
+        int success = 0;
+        for (int i = 0; i < targets.size(); i++) {
+            JSONObject target = targets.getJSONObject(i);
+            // Each table has its own platform transaction; one failed DDL stops the batch.
+            ResponseData result = publisher.getObject().publishReviewed(target.getString("draftTableId"), target.getString("fingerprint"), recorder);
+            results.add(JSONObject.of("draftTableId", target.getString("draftTableId"), "result", result));
+            if (result.getCode() != 0) break;
+            success++;
+        }
+        return ResponseData.makeErrorMessageWithData(JSONObject.of("results", results, "successTables", success,
+                "remainingTables", targets.size() - results.size()), success == targets.size() ? 0 : 1,
+                I18nSupport.getMessage("info.200.publish_database_summary", success, results.size() - success));
     }
 
     @Override
@@ -689,8 +763,7 @@ public class TableStructManagerImpl implements TableStructManager {
                 for (int i = 0; i < existingColumns.size(); i++) {
                     Object existingColObj = existingColumns.get(i);
                     if (existingColObj instanceof com.alibaba.fastjson2.JSONObject existingCol) {
-                        if (newColumnName.equals(existingCol.getString("columnName"))) {
-                            existingColumns.set(i, newCol);
+                        if (newColumnName.equalsIgnoreCase(existingCol.getString("columnName"))) {
                             found = true;
                             break;
                         }
@@ -698,7 +771,7 @@ public class TableStructManagerImpl implements TableStructManager {
                 }
 
                 if (!found) {
-                    existingColumns.add(newCol);
+                    existingColumns.add(com.alibaba.fastjson2.JSON.parseObject(newCol.toJSONString()));
                 }
             }
         }

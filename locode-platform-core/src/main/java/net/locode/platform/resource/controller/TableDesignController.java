@@ -52,6 +52,25 @@ public class TableDesignController extends BaseController {
     @Autowired
     private MetaDataCache metaDataCache;
 
+    @Autowired
+    private net.locode.platform.resource.service.TableBaselineManager tableBaselineManager;
+
+    @Operation(summary = "预览从正式元数据完整恢复设计草稿", description = "仅预览，不执行 DDL；缺少基线和仅有草稿的表跳过")
+    @PostMapping("/revert/preview")
+    @WrapUpResponseBody
+    public JSONArray previewRevert(@RequestBody JSONObject form, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        return tableBaselineManager.previewRevert(form.getJSONArray("targets"), user.getUserCode());
+    }
+
+    @Operation(summary = "撤销表设计变更", description = "提交预览返回的目标及 fingerprint；正文和正式基线变化后必须重新预览")
+    @PostMapping("/revert")
+    @WrapUpResponseBody
+    public JSONArray revert(@RequestBody JSONObject form, HttpServletRequest request) {
+        UserInfo user = SessionDataUtils.assertGetSessionUser(request);
+        return tableBaselineManager.revert(form.getJSONArray("targets"), user.getUserCode());
+    }
+
     @Operation(summary = "根据中文名称翻译表名或者字段名", description = "查询所有字典目录列表。")
     @RequestMapping(value = "/translate", method = RequestMethod.GET)
     @WrapUpResponseBody
@@ -175,49 +194,21 @@ public class TableDesignController extends BaseController {
         return ResponseData.makeSuccessResponse();
     }
 
-    @Operation(summary = "批量创建或更新字段", description = "在多个表中批量添加或覆盖字段，字段信息在metadataJson中")
+    @Autowired
+    private net.locode.platform.resource.service.TableBatchManager tableBatchManager;
+
+    @Operation(summary = "批量添加草稿字段", description = "tableIds 为草稿 ID；同名字段跳过，不覆盖，不发布")
     @PostMapping("/batchCreateColumns")
     @WrapUpResponseBody
-    public ResponseData batchCreateColumns(
-            @Parameter(description = "批量操作参数，包含tableIds和字段信息", required = true) @RequestBody JSONObject formJson,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        JSONArray tableIds = formJson.getJSONArray("tableIds");
-        if (tableIds == null || tableIds.isEmpty()) {
-            return ResponseData.makeErrorMessage(611, I18nSupport.getMessage("error.611.table_id_required"));
-        }
+    public JSONArray batchCreateColumns(@RequestBody JSONObject form, HttpServletRequest request) {
+        return tableBatchManager.changeDraftColumns(form, SessionDataUtils.assertGetSessionUser(request).getUserCode(), false);
+    }
 
-        JSONObject columns = formJson.getJSONObject("columns");
-        if (columns == null || !columns.containsKey("columns")) {
-            return ResponseData.makeErrorMessage(611, I18nSupport.getMessage("error.611.columns_required"));
-        }
-
-        int successCount = 0;
-        for (Object tableIdObj : tableIds) {
-            String tableId = tableIdObj.toString();
-            TableStruct existingStruct = tableStructManager.getTableStruct(tableId);
-            if (existingStruct == null) {
-                continue;
-            }
-            applicationResourcesManager.assertDataServicePower(existingStruct.getServiceId(), currentUser.getUserCode());
-            TableStruct newStruct = new TableStruct();
-            newStruct.setMetadataJson(columns);
-            tableStructManager.batchCreateColumns(existingStruct, newStruct);
-            existingStruct.setLastUpdator(currentUser.getUserCode());
-            existingStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-            tableStructManager.updateTableStruct(existingStruct);
-            DataService dataService = metaDataCache.getDataService(existingStruct.getServiceId());
-            OperationLogCenter.log(OperationLog.create()
-                .module("tableDesign").method("batchCreateColumns")
-                .user(currentUser.getUserCode())
-                .topUnit(dataService != null ? dataService.getTopUnit() : null)
-                .loginIp(WebOptUtils.getRequestAddr(request))
-                .content("批量创建或更新字段：" + existingStruct.getTableName()));
-
-            successCount++;
-        }
-
-        return ResponseData.makeSuccessResponse("成功处理 " + successCount + " 个表");
+    @Operation(summary = "批量删除草稿字段", description = "tableIds + columnName；不存在的字段跳过，不修改正式元数据或数据库")
+    @PutMapping("/batchDeleteColumn")
+    @WrapUpResponseBody
+    public JSONArray batchDeleteColumns(@RequestBody JSONObject form, HttpServletRequest request) {
+        return tableBatchManager.changeDraftColumns(form, SessionDataUtils.assertGetSessionUser(request).getUserCode(), true);
     }
 
     @Operation(summary = "根据创建表SQL导入字段")
@@ -259,16 +250,16 @@ public class TableDesignController extends BaseController {
     @Operation(summary = "预览发布表结构SQL", description = "生成发布表结构时将执行的SQL，不执行、不修改发布状态")
     @GetMapping("/publish/sql/{tableId}")
     @WrapUpResponseBody
-    public List<String> previewPublishSql(
+    public JSONObject previewPublishSql(
             @Parameter(description = "表结构ID", required = true) @PathVariable String tableId,
             HttpServletRequest request) {
         TableStruct tableStruct = tableStructManager.getTableStruct(tableId);
         if (tableStruct == null) {
-            return List.of();
+            return null;
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.assertDataServicePower(tableStruct.getServiceId(), currentUser.getUserCode());
-        return tableStructManager.makePublishSqlList(tableId);
+        return tableStructManager.previewPublish(tableId);
     }
 
     @Operation(summary = "发布表结构")
@@ -276,6 +267,7 @@ public class TableDesignController extends BaseController {
     @WrapUpResponseBody
     public ResponseData publishSingleTable(
             @Parameter(description = "表结构ID", required = true) @PathVariable String tableId,
+            @RequestBody JSONObject preview,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         TableStruct tableStruct = tableStructManager.getTableStruct(tableId);
@@ -291,7 +283,7 @@ public class TableDesignController extends BaseController {
             .topUnit(dataService != null ? dataService.getTopUnit() : null)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("发布表结构：" + tableStruct.getTableName() + "(" + tableId + ")"));
-        return tableStructManager.publishTable(tableStruct, currentUser);
+        return tableStructManager.publishReviewed(tableId, preview.getString("fingerprint"), currentUser);
     }
 
     @Operation(summary = "发布数据库表结构", description = "发布数据库下所有待发布表结构")
@@ -299,7 +291,7 @@ public class TableDesignController extends BaseController {
     @WrapUpResponseBody
     public ResponseData publishDatabaseTables(
             @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId,
-            HttpServletRequest request) {
+            @RequestBody JSONObject body, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.assertDataServicePower(databaseId, currentUser.getUserCode());
         DataService dataService = metaDataCache.getDataService(databaseId);
@@ -309,6 +301,6 @@ public class TableDesignController extends BaseController {
             .topUnit(dataService != null ? dataService.getTopUnit() : null)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("发布数据库表结构：" + databaseId));
-        return tableStructManager.publishDatabaseTables(databaseId, currentUser);
+        return tableStructManager.publishDatabaseTables(databaseId, body.getJSONArray("targets"), currentUser);
     }
 }

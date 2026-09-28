@@ -69,6 +69,9 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Autowired
     private DictionaryManager dictionaryManager;
 
+    @Autowired
+    private net.locode.platform.resource.service.TableBaselineManager tableBaselineManager;
+
 
     public MetaDataManagerImpl(){
     }
@@ -94,15 +97,21 @@ public class MetaDataManagerImpl implements MetaDataManager {
         List<MetaTable> metaTables;
         if (tableNames != null) {
             dbTables = getJdbcMetadata(databaseCode, true, tableNames);
-            metaTables = metaTableDao.listMetaTableByNames(databaseCode, tableNames);
+            Set<String> selected = new HashSet<>();
+            for (String name : tableNames) selected.add(net.locode.platform.resource.utils.TableStructureState.key(name));
+            metaTables = new ArrayList<>(metaTableDao.listObjectsByProperties(Map.of("serviceId", databaseCode)));
+            metaTables.removeIf(t -> !selected.contains(net.locode.platform.resource.utils.TableStructureState.key(t.getTableName())));
         } else {
             dbTables = getJdbcMetadata(databaseCode, true, null);
             metaTables = metaTableDao.listObjectsByProperties(Map.of("serviceId", databaseCode));
         }
 
+        // Read the complete selected scope before making any platform writes.
+        Map<String, JSONObject> baselines = tableBaselineManager.capture(databaseCode, dbTables);
         Triple<List<SimpleTableInfo>, List<Pair<MetaTable, SimpleTableInfo>>, List<MetaTable>> triple =
             compareMetaBetweenDbTables(metaTables, dbTables,  (o1, o2) ->
                     Strings.CS.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase()));
+        tableBaselineManager.confirmMissing(databaseCode, triple.getRight());
         if (triple.getLeft() != null && !triple.getLeft().isEmpty()) {
             addSyncData(databaseCode, recorder, triple.getLeft());
         }
@@ -113,33 +122,20 @@ public class MetaDataManagerImpl implements MetaDataManager {
             updateSyncData(recorder, triple.getMiddle());
         }
         // 批量反向工程同步涉及多表增删改，整体 evict 最稳妥（sync 是低频管理操作）
+        tableBaselineManager.record(databaseCode, recorder, baselines, tableNames);
         metaDataCache.evictAll();
         if (tableNames == null) {
-            return new JSONArray();
+            Set<String> names = new java.util.LinkedHashSet<>();
+            dbTables.forEach(table -> names.add(table.getTableName()));
+            metaTables.forEach(table -> names.add(table.getTableName()));
+            tableNames = names.toArray(String[]::new);
         }
         return buildSyncDbResult(databaseCode, tableNames, dbTables);
     }
 
     @Override
     public void syncSingleTable(String databaseCode, String recorder, String tableName, String tableId){
-        List<SimpleTableInfo> dbTables = getJdbcMetadata(databaseCode, true, new String[] {tableName});
-        List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap(
-            "serviceId", databaseCode, "tableName_eq", tableName));
-        if (dbTables != null && !dbTables.isEmpty()) {
-            if(metaTables != null && !metaTables.isEmpty()){
-                updateSyncData(recorder, CollectionsOpt.createList(new MutablePair<>(metaTables.get(0), dbTables.get(0))));
-            } else {
-                addSyncSingleTable(databaseCode, recorder, dbTables.get(0), tableId);
-            }
-        } else {
-            if(metaTables != null && !metaTables.isEmpty()){
-                deleteSyncData(metaTables);
-            }
-        }
-        // 同步后失效该表元数据缓存，使变更即时生效
-        if(StringUtils.isNotBlank(tableId)) {
-            metaDataCache.evictTableInfo(tableId);
-        }
+        syncDb(databaseCode, recorder, new String[]{tableName});
     }
 
     private List<SimpleTableInfo> getJdbcMetadata(String databaseCode, boolean withColumn, String[] tableNames) {
@@ -449,19 +445,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         }
         metaTable.setLastUpdator(recorder);
 
-        // 3. 确定 tableId（优先级：外部传入 > 草稿TableStruct的ID > 确定性ID）
-        //    确定性ID = MD5(service_id + ":" + table_name.toUpperCase) → Base64URLSafe 22位
-        //    保证同一张表反向工程生成的 tableId 一致，使主键约束成为天然防重防线
-        if (tableId != null) {
-            metaTable.setTableId(tableId);
-        } else {
-            TableStruct tableStruct = tableStructDao.getTableByName(metaTable.getServiceId(), metaTable.getTableName());
-            if (tableStruct != null) {
-                metaTable.setTableId(tableStruct.getTableId());
-            } else {
-                metaTable.setTableId(MetaTable.deterministicTableId(databaseCode, insertNewTable.getTableName()));
-            }
-        }
+        metaTable.setTableId(MetaTable.deterministicTableId(databaseCode, insertNewTable.getTableName()));
 
         // 4. 列
         List<SimpleTableField> columns = insertNewTable.getColumns();
@@ -473,7 +457,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         metaTable.makeTableSummary();
         metaTable.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         metaTableDao.saveNewObject(metaTable);
-        tableStructDao.mergeMetaTable(metaTable);
+
     }
 
     private void addSyncData(String databaseCode, String recorder, List<SimpleTableInfo> insertNewTables) {
@@ -505,7 +489,9 @@ public class MetaDataManagerImpl implements MetaDataManager {
             metaTableDao.deleteObjectReferences(table);
             metaTableDao.deleteObjectById(table.getTableId());
             //将对应的设计表格设置为 新建，这样保留的结构也可以在页面上删除
-            tableStructDao.resetTableStruct2New(table.getTableId());
+            tableBaselineManager.remove(table);
+            TableStruct draft = tableStructDao.getTableByName(table.getServiceId(), table.getTableName());
+            if (draft != null) tableStructDao.updatePublishStatus(draft.getTableId(), "N");
         }
     }
 
@@ -549,7 +535,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             }
             metaTable.makeTableSummary();
             metaTableDao.updateObject(metaTable);
-            tableStructDao.mergeMetaTable(metaTable);
+    
         }
     }
 
@@ -557,6 +543,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
     public void updateMetaTable(MetaTable metaTable) {
         metaTableDao.updateObject(metaTable);
         metaDataCache.evictTableInfo(metaTable.getTableId());
+        tableBaselineManager.refreshDraftStatus(metaTable.getTableId());
     }
 
     @Override
@@ -656,14 +643,16 @@ public class MetaDataManagerImpl implements MetaDataManager {
         validateMetaColumnBehavior(metaColumn);
         metaColumnDao.updateObject(metaColumn);
         metaDataCache.evictTableInfo(metaColumn.getTableId());
+        tableBaselineManager.refreshDraftStatus(metaColumn.getTableId());
     }
 
     @Override
     public void updateMetaColumnWithNullField(MetaColumn metaColumn) {
         normalizeMetaColumnBehavior(metaColumn);
-        validateMetaColumnBehavior(metaColumn);
+        validateMetaColumnBehavior(metaColumn, true);
         metaColumnDao.updateObjectWithNullField(metaColumn);
         metaDataCache.evictTableInfo(metaColumn.getTableId());
+        tableBaselineManager.refreshDraftStatus(metaColumn.getTableId());
     }
 
     private void normalizeMetaColumnBehavior(MetaColumn metaColumn) {
@@ -681,7 +670,9 @@ public class MetaDataManagerImpl implements MetaDataManager {
         }
     }
 
-    private void validateMetaColumnBehavior(MetaColumn submitted) {
+    private void validateMetaColumnBehavior(MetaColumn submitted) { validateMetaColumnBehavior(submitted, false); }
+
+    private void validateMetaColumnBehavior(MetaColumn submitted, boolean complete) {
         if (submitted == null || StringUtils.isAnyBlank(
                 submitted.getTableId(), submitted.getColumnName())) {
             throw validationError("字段元数据标识不能为空");
@@ -703,15 +694,15 @@ public class MetaDataManagerImpl implements MetaDataManager {
             throw validationError("字段所属数据源不存在");
         }
 
-        String autoCreateRule = firstNonNull(
+        String autoCreateRule = complete ? submitted.getAutoCreateRule() : firstNonNull(
                 submitted.getAutoCreateRule(), persisted.getAutoCreateRule());
-        String autoCreateCondition = firstNonNull(
+        String autoCreateCondition = complete ? submitted.getAutoCreateCondition() : firstNonNull(
                 submitted.getAutoCreateCondition(), persisted.getAutoCreateCondition());
-        String autoCreateParam = firstNonNull(
+        String autoCreateParam = complete ? submitted.getAutoCreateParam() : firstNonNull(
                 submitted.getAutoCreateParam(), persisted.getAutoCreateParam());
-        String referenceType = firstNonNull(
+        String referenceType = complete ? submitted.getReferenceType() : firstNonNull(
                 submitted.getReferenceType(), persisted.getReferenceType());
-        String referenceData = firstNonNull(
+        String referenceData = complete ? submitted.getReferenceData() : firstNonNull(
                 submitted.getReferenceData(), persisted.getReferenceData());
 
         validateAutoCreateBehavior(submitted, persisted, table, dataService,

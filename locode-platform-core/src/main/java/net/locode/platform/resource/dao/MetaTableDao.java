@@ -17,8 +17,14 @@ import java.util.Map;
 public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
 
     public MetaTable getMetaTableByName(String serviceId, String tableName) {
-        return this.getObjectByProperties(CollectionsOpt.createHashMap(
-                "serviceId", serviceId, "tableName", tableName));
+        List<MetaTable> tables = listObjectsByFilter(
+                "where SERVICE_ID = :serviceId and lower(TABLE_NAME) = lower(:tableName)",
+                Map.of("serviceId", serviceId, "tableName", tableName));
+        if (tables.isEmpty()) return null;
+        if (tables.size() != 1) throw new com.centit.support.common.ObjectException(
+                com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                net.locode.platform.framework.common.I18nSupport.getMessage("error.metadata.ambiguous", serviceId, tableName));
+        return tables.get(0);
     }
 
     /**
@@ -40,7 +46,7 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
 
     public MetaTable getMetaTableWithColumnsById(String tableId) {
         MetaTable metaTable = this.getObjectById(tableId);
-        this.fetchObjectReference(metaTable, "columns");
+        if (metaTable != null) this.fetchObjectReference(metaTable, "columns");
         return metaTable;
     }
 
@@ -73,7 +79,7 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
     }
 
     public void updateOrmConfigField(MetaTable metaTable){
-        this.updateObject(new String[]{"tableLabelName", "tableComment", "accessType", "writeOptLog", "objectTitle",
+        this.updateObject(new String[]{"tableLabelName", "tableComment", "accessType", "fulltextSearch", "writeOptLog", "objectTitle",
                 "deleteTagField", "checkVersionField"},
                 metaTable);
         this.saveObjectReference(metaTable, "relations");
@@ -81,12 +87,12 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
             for (MetaColumn col : metaTable.getColumns()){
                 DatabaseOptUtils.doExecuteSql(this,
                         "update f_meta_column set " +
-                                "LAZY_FETCH = ?, COLUMN_COMMENT = ?, COLUMN_ORDER = ?, " +
+                                "FIELD_LABEL_NAME = ?, LAZY_FETCH = ?, COLUMN_COMMENT = ?, COLUMN_ORDER = ?, " +
                                 "REFERENCE_TYPE = ?, REFERENCE_DATA = ?, CHECK_RULE_ID = ?, " +
                                 "CHECK_RULE_PARAMS = ?, AUTO_CREATE_RULE = ?, AUTO_CREATE_PARAM = ?, " +
                                 "AUTO_CREATE_CONDITION= ?, SENSITIVE_TYPE = ? " +
                                 "where TABLE_ID = ? and COLUMN_NAME = ? ",
-                        new Object[]{col.getLazyFetch(), col.getColumnComment(), col.getColumnOrder(),
+                        new Object[]{col.getFieldLabelName(), col.getLazyFetch(), col.getColumnComment(), col.getColumnOrder(),
                                 col.getReferenceType(), col.getReferenceData(), col.getCheckRuleId(),
                                         col.getCheckRuleParams(), col.getAutoCreateRule(), col.getAutoCreateParam(),
                                         col.getAutoCreateCondition(), col.getSensitiveType(),
@@ -107,7 +113,7 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
         if(tableIds!=null) {
             for (String tableId : tableIds) {
                 MetaTable metaTable = this.getObjectById(tableId);
-                this.fetchObjectReference(metaTable, "columns");
+                if (metaTable != null) this.fetchObjectReference(metaTable, "columns");
                 JSONObject json = new JSONObject();
                 json.put("tableName", metaTable.getTableName());
                 json.put("tableDesc", metaTable.getTableLabelName() + " " + metaTable.getTableComment());

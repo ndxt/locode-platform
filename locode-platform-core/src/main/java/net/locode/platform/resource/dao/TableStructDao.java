@@ -62,6 +62,9 @@ public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
                 new Object[] {serviceId, tableName.toLowerCase()});
         if(tables==null || tables.isEmpty())
             return null;
+        if (tables.size() != 1) throw new com.centit.support.common.ObjectException(
+                com.centit.support.common.ObjectException.DATA_VALIDATE_ERROR,
+                net.locode.platform.framework.common.I18nSupport.getMessage("error.metadata.ambiguous", serviceId, tableName));
         return tables.get(0);
     }
 
@@ -79,16 +82,13 @@ public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
                 new Object[]{tableId});
     }
 
-    public void mergeMetaTable(MetaTable metaTable){
-        TableStruct tableStruct = this.getObjectById(metaTable.getTableId());
-        if(tableStruct==null) {
-            tableStruct = new TableStruct();
-            tableStruct.copyMetaTable(metaTable);
-            this.saveNewObject(tableStruct);
-        }
-        tableStruct.copyMetaTable(metaTable);
-        // 物理表反向同步到元数据后，表结构草稿与真实库已经一致。
-        tableStruct.setPublishStatus("S");
-        this.updateObject(tableStruct);
+    public void updatePublishStatus(String tableId, String status) {
+        DatabaseOptUtils.doExecuteSql(this,
+                "update F_TABLE_STRUCT set PUBLISH_STATUS = ? where TABLE_ID = ?", new Object[]{status, tableId});
+    }
+
+    public TableStruct lockById(String id) {
+        List<TableStruct> rows = listObjectsBySql("select * from F_TABLE_STRUCT where TABLE_ID = ? for update", new Object[]{id});
+        return rows.isEmpty() ? null : rows.get(0);
     }
 }

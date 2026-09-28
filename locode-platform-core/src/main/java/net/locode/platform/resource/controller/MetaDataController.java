@@ -175,7 +175,7 @@ public class MetaDataController extends BaseController {
             description = "请求体 tablesDesc 包含以下字段：\n" +
                     "- databaseId (String): 数据库资源ID，必填\n" +
                     "- tableNames (String[]): 要同步的表名数组，必填\n" +
-                    "返回同步后的 physical、metadata、draft 数据和对应表ID。")
+                    "只更新正式元数据和结构基线；保留草稿正文，仅重新计算发布状态。返回两类 ID。")
     @PostMapping("/syncTables")
     @WrapUpResponseBody
     public JSONObject syncTablesMateData(@RequestBody JSONObject tablesDesc, HttpServletRequest request) {
@@ -206,12 +206,12 @@ public class MetaDataController extends BaseController {
     @Operation(summary = "反向工程接口，反向工程数据库中所有的表")
     @PostMapping("/syncDatabase/{databaseId}")
     @WrapUpResponseBody
-    public void syncDatabaseMateData(
+    public JSONObject syncDatabaseMateData(
             @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.assertDataServicePower(databaseId, currentUser.getUserCode());
-        metaDataManager.syncDb(databaseId, currentUser.getUserCode(), null);
+        JSONArray tables = metaDataManager.syncDb(databaseId, currentUser.getUserCode(), null);
         DataService dataService = metaDataCache.getDataService(databaseId);
         OperationLogCenter.log(OperationLog.create()
             .module("metadata").method("syncDatabase")
@@ -219,6 +219,7 @@ public class MetaDataController extends BaseController {
             .topUnit(dataService != null ? dataService.getTopUnit() : null)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("反向工程同步数据库：" + databaseId));
+        return JSONObject.of("databaseId", databaseId, "tables", tables);
     }
 
     @Operation(summary = "获取数据库中指定表的元数据（含字段）")
@@ -409,105 +410,21 @@ public class MetaDataController extends BaseController {
             .content("删除关联关系：" + relationId));
     }
 
-    @Operation(summary = "批量修改表的属性", description = "可修改：fulltextSearch、writeOptLog、deleteTagField、checkVersionField")
+    @Autowired
+    private net.locode.platform.resource.service.TableBatchManager tableBatchManager;
+
+    @Operation(summary = "按明确元数据 ID 批量修改表属性", description = "tableIds + props；未提交字段不修改，显式 null 清空")
     @PutMapping("/batchUpdateTable")
     @WrapUpResponseBody
-    public void batchUpdateTableProps(@RequestBody JSONObject formJson, HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        JSONObject filter = formJson.getJSONObject("filter");
-        if (filter == null) {
-            return;
-        }
-
-        JSONObject props = formJson.getJSONObject("props");
-        if (props == null || props.isEmpty()) {
-            return;
-        }
-
-        List<MetaTable> tables = metaDataManager.searchMateTable(filter);
-        if (tables == null || tables.isEmpty()) {
-            return;
-        }
-        assertTableListPower(tables, currentUser);
-
-        MetaTable tableInfo = new MetaTable();
-        Object fulltextSearch = props.get("fulltextSearch");
-        if (fulltextSearch != null) {
-            tableInfo.setFulltextSearch(BooleanBaseOpt.castObjectToBoolean(fulltextSearch, false) ? "T" : "F");
-        }
-
-        Object writeOptLog = props.get("writeOptLog");
-        if (writeOptLog != null) {
-            tableInfo.setWriteOptLog(BooleanBaseOpt.castObjectToBoolean(writeOptLog, false) ? "T" : "F");
-        }
-
-        tableInfo.setDeleteTagField(StringRegularOpt.trimStringBlankAsNull(props.getString("deleteTagField")));
-        tableInfo.setCheckVersionField(StringRegularOpt.trimStringBlankAsNull(props.getString("checkVersionField")));
-
-        for (MetaTable metaTable : tables) {
-            tableInfo.setTableId(metaTable.getTableId());
-            metaDataManager.updateMetaTable(tableInfo);
-        }
+    public JSONArray batchUpdateTableProps(@RequestBody JSONObject form, HttpServletRequest request) {
+        return tableBatchManager.patchMetadata(form, SessionDataUtils.assertGetSessionUser(request).getUserCode(), false);
     }
 
-    @Operation(summary = "批量修改表的字段属性", description = "可修改：生成规则、脱敏、校验、延时加载、必填等")
+    @Operation(summary = "按明确元数据 ID 批量修改同名字段属性")
     @PutMapping("/batchUpdateColumn")
     @WrapUpResponseBody
-    public int batchUpdateTableColumns(@RequestBody JSONObject formJson, HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        JSONObject filter = formJson.getJSONObject("filter");
-        if (filter == null) {
-            return 0;
-        }
-
-        JSONObject props = formJson.getJSONObject("props");
-        if (props == null || props.isEmpty()) {
-            return 0;
-        }
-        String columnName = props.getString("columnName");
-        if (StringUtils.isBlank(columnName)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                I18nSupport.getMessage("error.611.column_name_required"));
-        }
-
-        List<MetaTable> tables = metaDataManager.searchMateTable(filter);
-        if (tables == null || tables.isEmpty()) {
-            return 0;
-        }
-        assertTableListPower(tables, currentUser);
-        MetaColumn columnInfo = new MetaColumn();
-
-        columnInfo.setColumnName(columnName);
-        Object mandatory = props.get("mandatory");
-        if (mandatory != null) {
-            columnInfo.setMandatory(BooleanBaseOpt.castObjectToBoolean(mandatory, null));
-        }
-        Object lazyFetch = props.get("lazyFetch");
-        if (lazyFetch != null) {
-            columnInfo.setLazyFetch(BooleanBaseOpt.castObjectToBoolean(lazyFetch, null));
-        }
-        columnInfo.setReferenceType(StringRegularOpt.trimStringBlankAsNull(props.getString("referenceType")));
-        columnInfo.setReferenceData(StringRegularOpt.trimStringBlankAsNull(props.getString("referenceData")));
-        columnInfo.setCheckRuleId(StringRegularOpt.trimStringBlankAsNull(props.getString("checkRuleId")));
-        JSONObject checkRuleParams = props.getJSONObject("checkRuleParams");
-        if (checkRuleParams != null) {
-            columnInfo.setCheckRuleParams(checkRuleParams);
-        }
-
-        columnInfo.setAutoCreateCondition(StringRegularOpt.trimStringBlankAsNull(props.getString("autoCreateCondition")));
-        columnInfo.setAutoCreateRule(StringRegularOpt.trimStringBlankAsNull(props.getString("autoCreateRule")));
-        columnInfo.setAutoCreateParam(StringRegularOpt.trimStringBlankAsNull(props.getString("autoCreateParam")));
-        columnInfo.setSensitiveType(StringRegularOpt.trimStringBlankAsNull(props.getString("sensitiveType")));
-        int updated = 0;
-        for (MetaTable metaTable : tables) {
-            MetaColumn column = metaDataManager.getMetaColumn(metaTable.getTableId(), columnName);
-            if (column != null) {
-                columnInfo.setTableId(metaTable.getTableId());
-                metaDataManager.updateMetaColumn(columnInfo);
-                updated++;
-            }
-        }
-        return updated;
+    public JSONArray batchUpdateTableColumns(@RequestBody JSONObject form, HttpServletRequest request) {
+        return tableBatchManager.patchMetadata(form, SessionDataUtils.assertGetSessionUser(request).getUserCode(), true);
     }
 
     private String getTopUnitByTableId(String tableId) {

@@ -1515,3 +1515,15 @@ CREATE TABLE `F_ONTOLOGY_DEPENDENCY` (
                                 KEY `ind_to` (`TO_TYPE`, `TO_ID`),
                                 KEY `ind_from` (`FROM_TYPE`, `FROM_ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- Metadata design refactor: no business database changes and no draft-derived backfill.
+CREATE TABLE IF NOT EXISTS F_META_TABLE_BASELINE (
+  TABLE_ID varchar(64) NOT NULL,
+  SERVICE_ID varchar(32) NOT NULL,
+  TABLE_NAME varchar(128) NOT NULL,
+  BASELINE_JSON longtext NOT NULL,
+  BASELINE_HASH varchar(64) NOT NULL,
+  CAPTURE_TIME datetime NOT NULL,
+  CAPTURE_USER varchar(32),
+  PRIMARY KEY (TABLE_ID)
+);

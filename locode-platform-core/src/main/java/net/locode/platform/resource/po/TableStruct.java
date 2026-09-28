@@ -92,8 +92,11 @@ public class TableStruct {
         metadataJson.remove("createSql");
     }
 
+    public String getViewSql() { return extraViewSql(); }
+
     public String extraViewSql(){
-        return StringBaseOpt.castObjectToString(metadataJson.get("viewSql"));
+        return StringUtils.isNotBlank(viewSql) ? viewSql :
+                metadataJson == null ? null : metadataJson.getString("viewSql");
     }
 
     public List<TableIndexInfo> fetchIndexes(){
@@ -159,7 +162,9 @@ public class TableStruct {
         if(metadataJson==null){
             metadataJson = new JSONObject();
         }
-        metadataJson.put("columns", JSON.toJSON(columns));
+        JSONArray values = new JSONArray();
+        for (MetaColumn column : columns) values.add(net.locode.platform.resource.utils.TableStructureState.columnSnapshot(column));
+        metadataJson.put("columns", values);
     }
 
     public JSONObject toTableJson(){
@@ -259,7 +264,7 @@ public class TableStruct {
         this.setLastUpdator(metaTable.getLastUpdator());
         this.setLastUpdateTime(metaTable.getLastUpdateTime());
         // 草稿保留 ORM 属性和表关系；字段正文只保留一份。
-        JSONObject orm = (JSONObject) JSON.toJSON(metaTable);
+        JSONObject orm = net.locode.platform.resource.utils.TableStructureState.snapshot(metaTable);
         orm.remove("columns"); orm.remove("parents");
         this.metadataJson.put("orm", orm);
         this.setTableColumns(metaTable.getColumns() == null ? List.of() : metaTable.getColumns());
