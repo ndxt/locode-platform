@@ -146,6 +146,8 @@ export type {
   WorkspaceTextFile,
   ModelAdapter,
   ModelContextProjection,
+  ModelContextMessageSource,
+  ModelContextSource,
   ModelRequest,
   ModelStreamEvent,
   ModelThinkingEffort,

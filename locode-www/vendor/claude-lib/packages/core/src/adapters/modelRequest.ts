@@ -1,4 +1,5 @@
-import type { ModelRequest } from './types.js';
+import type { ModelContextMessageSource, ModelRequest } from './types.js';
+import { runtimeMessageContextSource } from './contextSource.js';
 import type { ModelProviderProfile } from './modelProfiles/types.js';
 import type { RuntimeContentBlock, RuntimeMessage } from '../protocol/events.js';
 import type { RuntimeToolSchema } from '../protocol/tools.js';
@@ -143,8 +144,14 @@ export function toOpenAIMessages(
     profile: ModelProviderProfile;
     replayReasoningContent?: boolean;
   },
+  messageSources?: ModelContextMessageSource[],
 ): unknown[] {
   const out: unknown[] = [{ role: 'system', content: system }];
+  messageSources?.push({ source: 'unattributed' });
+  const append = (value: unknown, source: RuntimeMessage) => {
+    out.push(value);
+    messageSources?.push({ source: runtimeMessageContextSource(source) });
+  };
 
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index];
@@ -168,10 +175,13 @@ export function toOpenAIMessages(
           : undefined;
       if (toolCalls.length > 0 && !toolResultGroup?.complete) {
         if (hasText) {
-          out.push({
-            role: 'assistant',
-            content: message.content,
-          });
+          append(
+            {
+              role: 'assistant',
+              content: message.content,
+            },
+            message,
+          );
         }
         continue;
       }
@@ -205,14 +215,17 @@ export function toOpenAIMessages(
           };
         });
       }
-      out.push(openAIMessage);
+      append(openAIMessage, message);
       if (toolResultGroup?.complete) {
         for (const toolMessage of toolResultGroup.messages) {
-          out.push({
-            role: 'tool',
-            tool_call_id: toolMessage.toolCallId,
-            content: toolMessage.content,
-          });
+          append(
+            {
+              role: 'tool',
+              tool_call_id: toolMessage.toolCallId,
+              content: toolMessage.content,
+            },
+            toolMessage,
+          );
         }
         index = toolResultGroup.endIndex;
       }
@@ -223,12 +236,15 @@ export function toOpenAIMessages(
       continue;
     }
 
-    out.push({
-      role: message.role,
-      content: message.contentBlocks?.length
-        ? toOpenAIContentBlocks(message.contentBlocks)
-        : message.content,
-    });
+    append(
+      {
+        role: message.role,
+        content: message.contentBlocks?.length
+          ? toOpenAIContentBlocks(message.contentBlocks)
+          : message.content,
+      },
+      message,
+    );
   }
 
   return out;

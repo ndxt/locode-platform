@@ -32,7 +32,7 @@
 | 编辑器 workspace-sync-recovery | 34/34 通过，含新4种文本输入场景 |
 | MCP 新合同、部分写入与全包回归 | 275通过/1跳过/0失败，包类型检查通过 |
 | Skills 发布/引用及 Web 资源测试 | 包15/15、Web 7/7通过；契约page113/gateway99/flow30与内容校验通过 |
-| vendor 类型、浏览器边界、根测试/导出 | 待最终记录 |
+| vendor 类型、浏览器边界、构建/导出 | 全工作区check/build、browser、构建后exports通过；根测试735项721通过/14项既有Web UI失败，详见来源归因交付记录 |
 | 应用文档页转换与读取链 | API-META-2 进行中 |
 
 后端命令需显式 `-DskipTests=false`，父 POM 默认跳过测试。第一次命令只构建成功，第二次因 Maven 继承 JDK8 未执行用例；将该进程 JAVA_HOME 指向已安装 JDK17 后实际运行46项通过。前两次不算测试通过。

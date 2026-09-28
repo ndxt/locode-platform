@@ -131,6 +131,21 @@ export interface ModelContextProjection {
   messages: unknown[];
   tools: unknown[];
   reasoningFields?: string[];
+  /** Measurement-only provenance, aligned with messages; never sent to the provider. */
+  messageSources?: ModelContextMessageSource[];
+}
+
+export type ModelContextSource =
+  | 'skill_entry'
+  | 'skill_reference'
+  | 'tool_result'
+  | 'history'
+  | 'unattributed';
+
+export interface ModelContextMessageSource {
+  source: ModelContextSource;
+  /** Per-block provenance for providers that merge multiple tool results. */
+  contentSources?: ModelContextSource[];
 }
 
 export interface FileStat {

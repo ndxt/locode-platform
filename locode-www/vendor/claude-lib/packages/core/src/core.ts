@@ -220,6 +220,8 @@ export type {
   ModelStreamEvent,
   ModelAdapter,
   ModelContextProjection,
+  ModelContextMessageSource,
+  ModelContextSource,
   RuntimeAdapters,
   ThinkingRuntimeOptions,
   PermissionAdapter,

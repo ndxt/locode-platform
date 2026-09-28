@@ -23,6 +23,8 @@ export interface ToolExecutionResult {
   data?: unknown;
   modelVisibleContent?: string;
   fullResult?: unknown;
+  /** Host-owned attribution only; never included in model-visible tool content. */
+  contextSource?: 'skill_reference';
   newMessages?: RuntimeMessage[];
   contextPatch?: ToolContextPatch;
 }

@@ -254,6 +254,9 @@ export function toolResultMetadata(
   }
   if (result.contextPatch !== undefined) metadata.contextPatch = result.contextPatch;
   if (result.errorCode !== undefined) metadata.errorCode = result.errorCode;
+  if (!result.isError && result.contextSource === 'skill_reference') {
+    metadata.contextSource = result.contextSource;
+  }
   if (result.newMessages?.length) metadata.newMessages = result.newMessages.length;
   return Object.keys(metadata).length > 0 ? metadata : undefined;
 }

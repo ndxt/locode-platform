@@ -1,4 +1,11 @@
-import type { ModelAdapter, ModelRequest, ModelStreamEvent, WebSearchSource } from './types.js';
+import type {
+  ModelAdapter,
+  ModelContextMessageSource,
+  ModelRequest,
+  ModelStreamEvent,
+  WebSearchSource,
+} from './types.js';
+import { runtimeMessageContextSource } from './contextSource.js';
 import type { RuntimeContentBlock, RuntimeMessage } from '../protocol/events.js';
 import type { RuntimeToolSchema } from '../protocol/tools.js';
 import { isRawToolInput } from '../tools/toolInputAdmission.js';
@@ -110,10 +117,17 @@ export function createAnthropicCompatibleModelAdapter(
 
   return {
     contextProjection(request) {
-      const body = buildAnthropicRequestBody(options, request, request.model ?? options.model);
+      const messageSources: ModelContextMessageSource[] = [];
+      const body = buildAnthropicRequestBody(
+        options,
+        request,
+        request.model ?? options.model,
+        messageSources,
+      );
       return {
         system: body.system,
         messages: body.messages as unknown[],
+        messageSources,
         tools: (body.tools as unknown[] | undefined) ?? [],
       };
     },
@@ -331,6 +345,7 @@ export function buildAnthropicRequestBody(
   options: AnthropicCompatibleModelAdapterOptions,
   request: ModelRequest,
   model: string,
+  messageSources?: ModelContextMessageSource[],
 ): Record<string, unknown> {
   const webSearchTools = anthropicWebSearchTools(options.webSearch);
   const tools = [...webSearchTools, ...request.tools.map(toAnthropicTool)];
@@ -344,7 +359,7 @@ export function buildAnthropicRequestBody(
       request.system,
       webSearchTools.length > 0 ? { mode: 'responses_web_search' } : undefined,
     ),
-    messages: toAnthropicMessages(request.messages),
+    messages: toAnthropicMessages(request.messages, messageSources),
     max_tokens: maxTokens,
     ...(thinking ? { thinking } : {}),
     ...(effort ? { output_config: { effort } } : {}),
@@ -357,7 +372,10 @@ export function buildAnthropicRequestBody(
   };
 }
 
-export function toAnthropicMessages(messages: RuntimeMessage[]): unknown[] {
+export function toAnthropicMessages(
+  messages: RuntimeMessage[],
+  messageSources?: ModelContextMessageSource[],
+): unknown[] {
   const out: unknown[] = [];
 
   for (let index = 0; index < messages.length; index += 1) {
@@ -392,6 +410,7 @@ export function toAnthropicMessages(messages: RuntimeMessage[]): unknown[] {
       }
       if (content.length > 0) {
         out.push({ role: 'assistant', content });
+        messageSources?.push({ source: runtimeMessageContextSource(message) });
       }
       if (toolResultGroup?.complete) {
         out.push({
@@ -401,6 +420,10 @@ export function toAnthropicMessages(messages: RuntimeMessage[]): unknown[] {
             tool_use_id: toolMessage.toolCallId,
             content: toolMessage.content,
           })),
+        });
+        messageSources?.push({
+          source: 'unattributed',
+          contentSources: toolResultGroup.messages.map(runtimeMessageContextSource),
         });
         index = toolResultGroup.endIndex;
       }
@@ -415,6 +438,7 @@ export function toAnthropicMessages(messages: RuntimeMessage[]): unknown[] {
         ? message.contentBlocks.map(toAnthropicContentBlock)
         : [{ type: 'text', text: message.content }],
     });
+    messageSources?.push({ source: runtimeMessageContextSource(message) });
   }
 
   return out;
