@@ -69,6 +69,19 @@ function pick(record: Record<string, unknown>, keys: string[]) {
   );
 }
 
+function matchesPhysicalIdentity(physical: Record<string, unknown>, requested: string) {
+  const rule = physical.unquotedIdentifierCase;
+  if (
+    physical.requestedTableName !== requested ||
+    !['upper', 'lower', 'preserved'].includes(String(rule))
+  )
+    return false;
+  if (physical.identityResolution === 'exact') return physical.tableName === requested;
+  if (physical.identityResolution !== 'unquoted-case-fold' || rule === 'preserved') return false;
+  const normalized = rule === 'upper' ? requested.toUpperCase() : requested.toLowerCase();
+  return normalized !== requested && physical.tableName === normalized;
+}
+
 function records(value: unknown, label: string): Record<string, unknown>[] {
   if (!Array.isArray(value) || !value.every(isRecord))
     throw new Error(`${label} readback is incomplete.`);
@@ -190,7 +203,7 @@ export async function readDatabaseVerificationSnapshot(
     signal?.throwIfAborted();
     if (
       !isRecord(physical) ||
-      physical.tableName !== table.tableName ||
+      !matchesPhysicalIdentity(physical, table.tableName) ||
       physical.source !== 'jdbc-verification'
     )
       throw new Error('Physical table readback is absent or has a different identity.');
@@ -234,7 +247,17 @@ export async function readDatabaseVerificationSnapshot(
     ...target,
     tableName: table.tableName,
     ...(layer === 'physical'
-      ? { physicalIdentity: pick(source, ['catalog', 'schema', 'tableType']) }
+      ? {
+          physicalIdentity: pick(source, [
+            'catalog',
+            'schema',
+            'tableName',
+            'tableType',
+            'requestedTableName',
+            'identityResolution',
+            'unquotedIdentifierCase',
+          ]),
+        }
       : {}),
     columns: normalizedColumns,
     ...(normalizedRelations ? { relations: normalizedRelations } : {}),

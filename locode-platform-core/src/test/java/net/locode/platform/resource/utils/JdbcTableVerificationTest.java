@@ -60,7 +60,7 @@ class JdbcTableVerificationTest {
     }
 
     @Test
-    void doesNotResolvePatternCharactersOrDifferentCaseToAnotherTable() throws Exception {
+    void resolvesDriverIdentifierCaseWithoutConfusingPatternsOrQuotedTables() throws Exception {
         try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:strict_identity");
              Statement statement = connection.createStatement()) {
             statement.execute("create table A_B(ID int)");
@@ -69,8 +69,34 @@ class JdbcTableVerificationTest {
             JSONObject table = JdbcTableVerification.read(connection, "PUBLIC", "A_B");
             Assertions.assertEquals("ID", table.getJSONArray("columns").getJSONObject(0).getString("columnName"));
             Assertions.assertEquals("a%b", JdbcTableVerification.read(connection, "PUBLIC", "a%b").getString("tableName"));
-            Assertions.assertThrows(SQLException.class, () -> JdbcTableVerification.read(connection, "PUBLIC", "a_b"));
+            JSONObject folded = JdbcTableVerification.read(connection, "PUBLIC", "a_b");
+            Assertions.assertEquals("A_B", folded.getString("tableName"));
+            Assertions.assertEquals("a_b", folded.getString("requestedTableName"));
+            Assertions.assertEquals("upper", folded.getString("unquotedIdentifierCase"));
+            Assertions.assertEquals("unquoted-case-fold", folded.getString("identityResolution"));
             Assertions.assertThrows(SQLException.class, () -> JdbcTableVerification.read(connection, "PUBLIC", "MISSING"));
+            statement.execute("create table \"a_b\" (QUOTED_ID int)");
+            Assertions.assertThrows(SQLException.class, () -> JdbcTableVerification.read(connection, "PUBLIC", "a_b"),
+                    "When exact and folded identities both exist, binding metadata must disambiguate them");
+            statement.execute("create table \"MixedCase\" (QUOTED_ID int)");
+            Assertions.assertEquals("exact", JdbcTableVerification.read(connection, "PUBLIC", "MixedCase")
+                    .getString("identityResolution"));
+            Assertions.assertThrows(SQLException.class, () -> JdbcTableVerification.read(connection, "PUBLIC", "mixedcase"));
+            statement.execute("create schema OTHER_SCHEMA");
+            statement.execute("create table OTHER_SCHEMA.A_B(ID int)");
+            Assertions.assertThrows(SQLException.class, () -> JdbcTableVerification.read(connection, null, "A_B"));
+        }
+    }
+
+    @Test
+    void followsLowerCaseStorageOnlyWhenDeclaredByTheDriver() throws Exception {
+        try (Connection connection = DriverManager.getConnection("jdbc:h2:mem:lower_identifiers;DATABASE_TO_LOWER=TRUE");
+             Statement statement = connection.createStatement()) {
+            statement.execute("create table EXAMPLE(ID int)");
+            JSONObject result = JdbcTableVerification.read(connection, "public", "EXAMPLE");
+            Assertions.assertEquals("example", result.getString("tableName"));
+            Assertions.assertEquals("lower", result.getString("unquotedIdentifierCase"));
+            Assertions.assertEquals("id", column(result, "id").getString("columnName"));
         }
     }
 

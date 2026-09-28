@@ -21,6 +21,9 @@ const relation = {
 };
 const physical = {
   tableName: 'EXAMPLE',
+  requestedTableName: 'EXAMPLE',
+  unquotedIdentifierCase: 'upper',
+  identityResolution: 'exact',
   source: 'jdbc-verification',
   columns: [column],
   primaryKeys: [{ columnName: 'ID', name: 'PK_EXAMPLE', sequence: 1 }],
@@ -159,11 +162,49 @@ test('physical placeholder, legacy projection or incomplete constraints cannot p
     { ...physical, exportedKeys: {} },
     { ...physical, primaryKeys: null },
     { ...physical, unverified: null },
+    { ...physical, requestedTableName: 'OTHER' },
+    { ...physical, identityResolution: undefined },
+    { ...physical, unquotedIdentifierCase: 'unknown' },
   ]) {
     const { service } = fixture({ '/res/meta/database/db/EXAMPLE/verification': value });
     await assert.rejects(
       service.readDatabaseVerification({ resourceId: 'db', tableId: 'meta-1', layer: 'physical' }),
     );
+  }
+});
+
+test('physical identity permits only a driver-declared case fold and preserves the actual name', async () => {
+  const values = [
+    { requested: 'example', actual: 'EXAMPLE', rule: 'upper', valid: true },
+    { requested: 'EXAMPLE', actual: 'example', rule: 'lower', valid: true },
+    { requested: 'example', actual: 'EXAMPLE', rule: 'preserved', valid: false },
+    { requested: 'example', actual: 'OTHER', rule: 'upper', valid: false },
+    { requested: 'example', actual: 'Example', rule: 'upper', valid: false },
+  ];
+  for (const value of values) {
+    const { service } = fixture({
+      '/res/meta/table/meta-1': { ...meta, tableName: value.requested },
+      [`/res/meta/database/db/${value.requested}/verification`]: {
+        ...physical,
+        requestedTableName: value.requested,
+        tableName: value.actual,
+        identityResolution: 'unquoted-case-fold',
+        unquotedIdentifierCase: value.rule,
+      },
+    });
+    const result = service.readDatabaseVerification({
+      resourceId: 'db',
+      tableId: 'meta-1',
+      layer: 'physical',
+    });
+    if (!value.valid) {
+      await assert.rejects(result, /identity/);
+      continue;
+    }
+    const snapshot = await result;
+    assert.equal(snapshot.tableName, value.requested);
+    assert.equal(snapshot.physicalIdentity?.tableName, value.actual);
+    assert.equal(snapshot.physicalIdentity?.unquotedIdentifierCase, value.rule);
   }
 });
 

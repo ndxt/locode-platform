@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 
@@ -29,33 +30,32 @@ public final class JdbcTableVerification {
         }
         DatabaseMetaData metadata = connection.getMetaData();
         String catalog = connection.getCatalog();
-        JSONObject table = null;
-        // JDBC schema/table arguments are patterns. Filter exact identities after escaping them.
-        try (ResultSet rows = metadata.getTables(catalog, pattern(metadata, schema),
-                pattern(metadata, tableName), null)) {
-            while (rows.next()) {
-                if (!tableName.equals(rows.getString("TABLE_NAME"))) {
-                    continue;
-                }
-                String actualSchema = rows.getString("TABLE_SCHEM");
-                String actualCatalog = rows.getString("TABLE_CAT");
-                if ((schema != null && !schema.equals(actualSchema))
-                        || (catalog != null && !catalog.equals(actualCatalog))) {
-                    continue;
-                }
-                if (table != null) {
-                    throw new SQLException("Ambiguous native table identity");
-                }
-                table = new JSONObject();
-                table.put("tableName", tableName);
-                table.put("schema", actualSchema);
-                table.put("catalog", actualCatalog);
-                table.put("tableType", required(rows, "TABLE_TYPE"));
+        boolean upper = metadata.storesUpperCaseIdentifiers();
+        boolean lower = metadata.storesLowerCaseIdentifiers();
+        if (upper && lower) {
+            throw new SQLException("Conflicting JDBC identifier case rules");
+        }
+        String identifierCase = upper ? "upper" : lower ? "lower" : "preserved";
+        String normalizedName = upper ? tableName.toUpperCase(Locale.ROOT)
+                : lower ? tableName.toLowerCase(Locale.ROOT) : tableName;
+        JSONObject table = findTable(metadata, catalog, schema, tableName);
+        if (!tableName.equals(normalizedName)) {
+            JSONObject normalizedTable = findTable(metadata, catalog, schema, normalizedName);
+            if (table != null && normalizedTable != null) {
+                throw new SQLException("Ambiguous exact and unquoted native table identities");
+            }
+            if (table == null) {
+                table = normalizedTable;
             }
         }
         if (table == null) {
             throw new SQLException("Native table identity was not found");
         }
+        table.put("requestedTableName", tableName);
+        table.put("unquotedIdentifierCase", identifierCase);
+        table.put("identityResolution", tableName.equals(table.getString("tableName"))
+                ? "exact" : "unquoted-case-fold");
+        tableName = table.getString("tableName");
         schema = table.getString("schema");
         catalog = table.getString("catalog");
         List<String> unverified = new ArrayList<>();
@@ -129,6 +129,33 @@ public final class JdbcTableVerification {
         table.put("unverified", unverified);
         table.put("source", "jdbc-verification");
         // All cursors completed on one connection; this is not a transactional DDL snapshot.
+        return table;
+    }
+
+    private static JSONObject findTable(DatabaseMetaData metadata, String catalog, String schema,
+                                        String name) throws SQLException {
+        JSONObject table = null;
+        // JDBC arguments are patterns; escaped lookup and exact filtering preserve native identity.
+        try (ResultSet rows = metadata.getTables(catalog, pattern(metadata, schema),
+                pattern(metadata, name), null)) {
+            while (rows.next()) {
+                String actualSchema = rows.getString("TABLE_SCHEM");
+                String actualCatalog = rows.getString("TABLE_CAT");
+                if (!name.equals(rows.getString("TABLE_NAME"))
+                        || (schema != null && !schema.equals(actualSchema))
+                        || (catalog != null && !catalog.equals(actualCatalog))) {
+                    continue;
+                }
+                if (table != null) {
+                    throw new SQLException("Ambiguous native table identity");
+                }
+                table = new JSONObject();
+                table.put("tableName", name);
+                table.put("schema", actualSchema);
+                table.put("catalog", actualCatalog);
+                table.put("tableType", required(rows, "TABLE_TYPE"));
+            }
+        }
         return table;
     }
 

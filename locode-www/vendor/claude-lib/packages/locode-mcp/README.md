@@ -34,6 +34,8 @@ exclude volatile audit fields. They expose `locode-db://<layer>/<resource>/<id>`
 encoded identities. The runtime resource verifier bypasses workspace path resolution and requires
 complete `/columns` equality checks plus metadata `/relations` checks before completion. It
 compares requirements/approved intent against the fresh snapshot, not the snapshot against itself.
+Physical targets preserve requested and native table names, the JDBC identifier case rule and
+resolution mode. Only exact or driver-declared folding is accepted; ambiguous native identities fail.
 Physical targets use `/res/meta/database/{resource}/{name}/verification` with no ordinary-table
 fallback. They also require complete `/primaryKeys`, `/indexes`, `/importedKeys`, `/exportedKeys`
 checks. The JDBC reader preserves constraint names, composite order, index direction and unique

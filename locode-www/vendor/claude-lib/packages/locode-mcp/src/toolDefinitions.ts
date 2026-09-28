@@ -440,7 +440,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_READ_CONTEXT_TOOL_NAME,
     description:
-      'Read database ER metadata context. For strict fresh native structure evidence, set verificationLayer plus resourceId and tableId (draft ID for draft; metadataTableId for metadata/physical). Returns a layer-specific target for TodoWrite and complete sorted columns; metadata includes relations. Register exact /columns (and metadata /relations) equality checks from requirements before verify. No DDL, sync or data writes; physical structure does not prove runtime behavior.',
+      'Read database ER metadata context. For strict fresh native structure evidence, set verificationLayer plus resourceId and tableId (draft ID for draft; metadataTableId for metadata/physical). Returns a layer-specific target for TodoWrite and complete sorted columns; metadata includes relations. Register exact /columns equality checks from requirements, plus /relations for metadata or /primaryKeys, /indexes, /importedKeys, /exportedKeys for physical. Physical identity retains the native name and driver case rule. No DDL, sync or data writes; physical structure does not prove runtime behavior.',
     inputSchema: {
       type: 'object',
       properties: {
