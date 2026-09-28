@@ -807,7 +807,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FILE_READ_TOOL_NAME,
     description:
-      'Read a Locode page/api/flow draft as editor JSON, or a react-page draft as TSX source, by fileId or path.',
+      'Read a complete draft by fileId or path. Documents return source (Markdown) or parsed content (JSON); page/api/flow return editor JSON, react-page returns TSX and modules. ref retains identity/version metadata without a duplicate docContent body. A draft read is not publication or runtime acceptance evidence.',
     inputSchema: {
       type: 'object',
       properties: {

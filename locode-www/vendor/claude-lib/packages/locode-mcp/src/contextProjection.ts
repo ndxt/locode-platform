@@ -30,6 +30,14 @@ export function artifactSummary(ref: LocodeArtifactRef): LocodeArtifactSummary {
   };
 }
 
+/** The public read already carries the full document in source or parsed content. */
+export function projectFileRead(read: Awaited<ReturnType<LocodeArtifactService['readFile']>>) {
+  const raw = { ...read.ref.raw };
+  // Keep identity/version metadata and the internal read intact for verification.
+  delete raw.docContent;
+  return { ...read, ref: { ...read.ref, raw } };
+}
+
 export function projectApplicationContext(
   context: Awaited<ReturnType<LocodeArtifactService['getContext']>>,
   options: { offset: number; limit: number; moduleId?: string; includeDescriptions?: boolean },

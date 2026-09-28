@@ -1,0 +1,18 @@
+{
+  "caseId": "VERTICAL-CONTEXT-002",
+  "capturedAt": "2026-09-28T13:50:04.196Z",
+  "fileId": "65ddb66874cc4e62a28f9018efb565b5",
+  "contentSha256": "aa5fb8f7e0833cc7dd5d1d1ed5dcf1f3addbc2d53ba3e8a04aff1e0905bbd5ab",
+  "lastUpdateTime": "2026-09-28 21:40:21",
+  "internalChars": 24946,
+  "publicChars": 12742,
+  "reductionPercent": 48.92,
+  "contentIdentical": true,
+  "remainingMetadataIdentical": true,
+  "internalReadUnmodified": true,
+  "boundaries": [
+    "Two independent backend reads of the same stable version; public production tool projection.",
+    "Character measurement is not model token/cost savings or semantic acceptance.",
+    "Does not establish the browser has loaded this build."
+  ]
+}

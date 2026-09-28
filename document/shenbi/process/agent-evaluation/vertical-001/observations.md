@@ -81,3 +81,17 @@ READ-RECOVERY-1以72978d9cb提交并推送。21:21空闲页重载一次；21:22:
 21:33再次出现无关Z.ai Built-in Tool图片/网页探测文本，使用多个不同占位地址及127.0.0.1:9；该轮Locode工具记录没有对应调用，不能凭服务端文本确认网络执行。本地注册及渲染源码检索未发现这些工具名/文案。核对官方[Claude配置](https://docs.z.ai/devpack/tool/claude)、[Vision MCP](https://docs.z.ai/devpack/mcp/vision-mcp-server)、[Web Reader MCP](https://docs.z.ai/devpack/mcp/reader-mcp-server)后，未取得可据以关闭本次文本来源的配置证据；不猜造请求字段或删除平台权限控制。继续关联VERTICAL-PROTOCOL-001，来源可能在提供方或长历史生成行为，根因未定。
 
 21:34:51监控停止无关探测，21:34:53检查点落盘、CLIENT_ABORTED；这是监控干预，UI“Stopped by user”不归为用户暂停。完成轮11，input402,460/output6,221/cache_read996,480，最后未完成轮usage null。21:35:03独立后台快照revision935、计划hashd3965bbddf90052ab7fd552a2a1a7fc9159bcd21e3fac3d9683a5428f848b2fc，9次Edit均已同步，勿重放；模块/表身份未改变，尚无新本体/API/页面/流程。计划把机器块更新写在21:00～21:11且称服务端随机生成“保证”数据库唯一性，均未获对应证据；真实时间和唯一约束缺口以本记录/三层快照为准。
+
+21:37:28同会话定向接续，Trace `trace_0c8fe55f-3a4f-464e-b82c-3bbe7bc3269b`。监控要求回读既有提交、保留ID、补全R03/R08/R09子条款并绑定需求源；不得使用无关外部工具。三次计划Edit经展开diff逐项审阅后单次允许，21:40:21已保存；准确授权区间在 `attempt-8.evidence.json.permissions`。21:49独立快照revision938、hashaa5fb8f7e0833cc7dd5d1d1ed5dcf1f3addbc2d53ba3e8a04aff1e0905bbd5ab，12项checks仍为空，本体/API/页面/流程未保存。`requirements-review-1.json`保留此前子条款缺口，不能以修订后的文档抹去失败。
+
+## VERTICAL-PLAN-002：未验证来源被误判为解析失败
+
+该Trace两次TodoWrite仅登记batch与requirementSource，未提交源目标的checks/status=verify。公开返回sourceReady=false；模型先猜测同步未完成，回读后又猜测额外顶层字段违反严格schema，准备删除source/moduleId/applicationId。源码 `core/src/runtime/batchRequirements.ts` 并无该顶层字段限制；`batchProgress.ts` 不自动读取/完成pending目标。页面输入与源码共同支持“尚未发起验证”的判断，不能将模型猜测当工具转换错误。候选增强是源状态及下一次验收动作的紧凑反馈，保留pending门禁、完整分母及错误诊断。回归标准：登记不冒充已验证，未请求/读取失败/解析失败/缺检查可区分，模型能进入验证而非反复登记或删要求。
+
+21:44:34监控停止，检查点Trace时间为13:44:34.248Z，监控主动停止待授权的第四次Edit，未批准该删除；为下一项通用上下文修复进入维护。完成模型轮9，input284,631/output3,281/cache_read937,152；中断不归用户或网络，缺失usage仍null。
+
+## VERTICAL-CONTEXT-002：文件读取同一正文重复两份
+
+21:39:43只读诊断确认计划source与ref.raw.docContent完全一致；原JSONpretty24,871字符，去掉整份raw的诊断值12,299字符。该诊断未直接作为实现：版本及身份元数据必须保留。证据 `file-read-duplication.evidence.json`，候选源码 `locode-mcp/src/artifactService.ts` 的readFile、toolHandlers公共入口和contextProjection；重复事实归因高，不将字符估算说成提供方token账单。
+
+停止后实现只去掉公共返回的docContent重复体，内部readFile不变。6项新增回归修前5失败，修后全部通过；全MCP401通过/1既有跳过、vendor897/897、check/browser/build通过。MCP全量初跑另发现已新增module_create漏列旧清单断言，已修正并复验，不改产品兼容行为。21:50同版本两次独立后台回读，24,946→12,742字符（48.92%）；正文和其余metadata一致，内部raw未变。证据 `file-read-projection.evidence.json`，详见[交付](../../2026-09-28-file-read-context-projection.md)。回归还需浏览器实际使用新投影后继续原计划；单响应缩减不证明端到端费用或质量改善。

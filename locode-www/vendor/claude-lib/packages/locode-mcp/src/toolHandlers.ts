@@ -1,5 +1,5 @@
 import type { LocodeArtifactService } from './artifactService.js';
-import { contextPage, projectApplicationContext } from './contextProjection.js';
+import { contextPage, projectApplicationContext, projectFileRead } from './contextProjection.js';
 import type {
   LocodeApiTestCaseInput,
   LocodeArtifactInput,
@@ -744,11 +744,13 @@ async function executeLocodeArtifactToolInternal(
   }
   if (name === LOCODE_FILE_READ_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
-    return await service.readFile({
-      fileId: typeof parsed.fileId === 'string' ? parsed.fileId : undefined,
-      path: typeof parsed.path === 'string' ? parsed.path : undefined,
-      fileType: isArtifactType(parsed.fileType) ? parsed.fileType : undefined,
-    });
+    return projectFileRead(
+      await service.readFile({
+        fileId: typeof parsed.fileId === 'string' ? parsed.fileId : undefined,
+        path: typeof parsed.path === 'string' ? parsed.path : undefined,
+        fileType: isArtifactType(parsed.fileType) ? parsed.fileType : undefined,
+      }),
+    );
   }
   if (name === LOCODE_FILE_SEARCH_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
