@@ -11,6 +11,7 @@ import { ToolGroupCard } from './ToolCards.js';
 import {
   buildTimelineAutoFollowSignature,
   buildTimelineBlocks,
+  getActiveThinkingItemId,
   isEmptyTimelineItem,
 } from './timelineBlocks.js';
 import { useTailFollow } from './useTailFollow.js';
@@ -71,11 +72,10 @@ export function ChatTimeline({
   );
   const blocks = useMemo(() => buildTimelineBlocks(renderItems), [renderItems]);
   const working = running && pendingPermissions.length === 0;
-  const activeThinkingItemId = useMemo(() => {
-    if (!working) return undefined;
-    const lastItem = renderItems.at(-1);
-    return lastItem?.type === 'thinking' ? lastItem.id : undefined;
-  }, [renderItems, working]);
+  const activeThinkingItemId = useMemo(
+    () => getActiveThinkingItemId(renderItems, working),
+    [renderItems, working],
+  );
   const retryableErrorItemId = useMemo(() => {
     if (!canRetryLastError) return undefined;
     return [...renderItems]

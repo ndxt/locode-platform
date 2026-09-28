@@ -37,6 +37,20 @@ beforeEach(async () => {
   await changeLanguage('en-US');
 });
 
+function timelineProps(
+  overrides: Partial<React.ComponentProps<typeof ChatTimeline>>,
+): React.ComponentProps<typeof ChatTimeline> {
+  return {
+    items: [],
+    running: false,
+    pendingPermissions: [],
+    onResolvePermission: vi.fn(),
+    onRetryLastError: vi.fn(),
+    onOpenFile: vi.fn(),
+    ...overrides,
+  };
+}
+
 describe('web-ui event bus', () => {
   it('publishes and unsubscribes events', () => {
     const bus = createWebUiEventBus();
@@ -177,26 +191,74 @@ describe('web-ui chat timeline', () => {
     ).toBe(true);
   });
 
-  it('keeps auto-follow stable for hidden thinking text updates', () => {
-    const base = [
-      {
-        type: 'thinking',
-        id: 'thinking_1',
-        messageId: 'm1',
-        text: 'first chunk',
-        redacted: false,
-        createdAt: 1700000000000,
-        updatedAt: 1700000000000,
-      },
-    ] satisfies TimelineItem[];
-    const updated = [
-      { ...base[0], text: 'first chunk plus more hidden thinking text' },
-    ] satisfies TimelineItem[];
+  it.each([
+    { name: 'idle', running: false, trailingAssistant: false, waitingPermission: false },
+    { name: 'active tail', running: true, trailingAssistant: false, waitingPermission: false },
+    { name: 'non-tail', running: true, trailingAssistant: true, waitingPermission: false },
+    { name: 'permission wait', running: true, trailingAssistant: false, waitingPermission: true },
+  ])(
+    'aligns thinking visibility and auto-follow for $name',
+    ({ running, trailingAssistant, waitingPermission }) => {
+      const base: TimelineItem[] = [
+        {
+          type: 'thinking',
+          id: 'thinking_1',
+          messageId: 'm1',
+          text: 'first chunk',
+          redacted: false,
+          createdAt: 1700000000000,
+          updatedAt: 1700000000000,
+        },
+      ];
+      if (trailingAssistant) {
+        base.push({
+          type: 'assistant',
+          id: 'assistant_1',
+          messageId: 'm2',
+          text: 'The model is answering.',
+          streaming: true,
+          createdAt: 1700000000001,
+          updatedAt: 1700000000001,
+        });
+      }
+      const updated = base.map((item) =>
+        item.type === 'thinking' ? { ...item, text: 'first chunk plus more thinking text' } : item,
+      );
+      const pendingPermissions: PermissionRequestEvent[] = waitingPermission
+        ? [
+            {
+              type: 'permission_request',
+              requestId: 'permission_1',
+              toolName: 'Read',
+              input: {},
+              message: 'Allow reading the file?',
+            },
+          ]
+        : [];
+      const working = running && pendingPermissions.length === 0;
 
-    expect(buildTimelineAutoFollowSignature(updated, true)).toBe(
-      buildTimelineAutoFollowSignature(base, true),
-    );
-  });
+      const render = (items: TimelineItem[]) =>
+        renderToString(
+          React.createElement(ChatTimeline, timelineProps({ items, running, pendingPermissions })),
+        );
+      const before = render(base);
+      const after = render(updated);
+      if (working && !trailingAssistant) {
+        expect(before).toContain('first chunk');
+        expect(after).toContain('first chunk plus more thinking text');
+        expect(buildTimelineAutoFollowSignature(updated, working)).not.toBe(
+          buildTimelineAutoFollowSignature(base, working),
+        );
+      } else {
+        expect(before).not.toContain('first chunk');
+        expect(after).not.toContain('first chunk');
+        expect(after).toBe(before);
+        expect(buildTimelineAutoFollowSignature(updated, working)).toBe(
+          buildTimelineAutoFollowSignature(base, working),
+        );
+      }
+    },
+  );
 
   it('changes auto-follow when visible assistant text grows', () => {
     const base = [
@@ -230,13 +292,16 @@ describe('web-ui chat timeline', () => {
       },
     ] satisfies TimelineItem[];
     const timeline = renderToString(
-      React.createElement(ChatTimeline, {
-        items,
-        running: true,
-        runStartedAt: 1700000000000,
-        onResolvePermission: vi.fn(),
-        onOpenFile: vi.fn(),
-      }),
+      React.createElement(
+        ChatTimeline,
+        timelineProps({
+          items,
+          running: true,
+          runStartedAt: 1700000000000,
+          onResolvePermission: vi.fn(),
+          onOpenFile: vi.fn(),
+        }),
+      ),
     );
 
     expect(timeline).toContain('chat-timeline');
@@ -270,14 +335,17 @@ describe('web-ui chat timeline', () => {
       updatedAt: 1700000000100,
     });
     const timeline = renderToString(
-      React.createElement(ChatTimeline, {
-        items,
-        running: false,
-        pendingPermissions: [],
-        onResolvePermission: vi.fn(),
-        onRetryLastError: vi.fn(),
-        onOpenFile: vi.fn(),
-      }),
+      React.createElement(
+        ChatTimeline,
+        timelineProps({
+          items,
+          running: false,
+          pendingPermissions: [],
+          onResolvePermission: vi.fn(),
+          onRetryLastError: vi.fn(),
+          onOpenFile: vi.fn(),
+        }),
+      ),
     );
 
     for (const [, label] of codes) expect(timeline).toContain(label);
@@ -304,12 +372,15 @@ describe('web-ui chat timeline', () => {
       },
     ] satisfies TimelineItem[];
     const timeline = renderToString(
-      React.createElement(ChatTimeline, {
-        items,
-        running: false,
-        onResolvePermission: vi.fn(),
-        onOpenFile: vi.fn(),
-      }),
+      React.createElement(
+        ChatTimeline,
+        timelineProps({
+          items,
+          running: false,
+          onResolvePermission: vi.fn(),
+          onOpenFile: vi.fn(),
+        }),
+      ),
     );
 
     expect(timeline).toContain('WebSearch');
@@ -358,13 +429,16 @@ describe('web-ui chat timeline', () => {
       message: 'Answer questions?',
     } satisfies PermissionRequestEvent;
     const timeline = renderToString(
-      React.createElement(ChatTimeline, {
-        items,
-        running: false,
-        pendingPermission,
-        onResolvePermission: vi.fn(),
-        onOpenFile: vi.fn(),
-      }),
+      React.createElement(
+        ChatTimeline,
+        timelineProps({
+          items,
+          running: false,
+          pendingPermissions: [pendingPermission],
+          onResolvePermission: vi.fn(),
+          onOpenFile: vi.fn(),
+        }),
+      ),
     );
 
     expect(timeline).toContain('Which API surface should be added?');
@@ -397,13 +471,16 @@ describe('web-ui chat timeline', () => {
         message: `${toolName} file?`,
       } satisfies PermissionRequestEvent;
       return renderToString(
-        React.createElement(ChatTimeline, {
-          items,
-          running: false,
-          pendingPermissions: [pendingPermission],
-          onResolvePermission: vi.fn(),
-          onOpenFile: vi.fn(),
-        }),
+        React.createElement(
+          ChatTimeline,
+          timelineProps({
+            items,
+            running: false,
+            pendingPermissions: [pendingPermission],
+            onResolvePermission: vi.fn(),
+            onOpenFile: vi.fn(),
+          }),
+        ),
       );
     };
 
@@ -459,14 +536,17 @@ describe('web-ui chat timeline', () => {
       message: 'Answer questions?',
     } satisfies PermissionRequestEvent;
     const timeline = renderToString(
-      React.createElement(ChatTimeline, {
-        items,
-        running: true,
-        runStartedAt: 1700000000000,
-        pendingPermission,
-        onResolvePermission: vi.fn(),
-        onOpenFile: vi.fn(),
-      }),
+      React.createElement(
+        ChatTimeline,
+        timelineProps({
+          items,
+          running: true,
+          runStartedAt: 1700000000000,
+          pendingPermissions: [pendingPermission],
+          onResolvePermission: vi.fn(),
+          onOpenFile: vi.fn(),
+        }),
+      ),
     );
 
     expect(timeline).toContain('Which option?');
@@ -493,12 +573,15 @@ describe('web-ui chat timeline', () => {
       },
     ] satisfies TimelineItem[];
     const timeline = renderToString(
-      React.createElement(ChatTimeline, {
-        items,
-        running: false,
-        onResolvePermission: vi.fn(),
-        onOpenFile: vi.fn(),
-      }),
+      React.createElement(
+        ChatTimeline,
+        timelineProps({
+          items,
+          running: false,
+          onResolvePermission: vi.fn(),
+          onOpenFile: vi.fn(),
+        }),
+      ),
     );
 
     expect(timeline).toContain('Read file');
@@ -535,12 +618,15 @@ describe('web-ui chat timeline', () => {
       },
     ] satisfies TimelineItem[];
     const timeline = renderToString(
-      React.createElement(ChatTimeline, {
-        items,
-        running: false,
-        onResolvePermission: vi.fn(),
-        onOpenFile: vi.fn(),
-      }),
+      React.createElement(
+        ChatTimeline,
+        timelineProps({
+          items,
+          running: false,
+          onResolvePermission: vi.fn(),
+          onOpenFile: vi.fn(),
+        }),
+      ),
     );
 
     expect(timeline).toContain('status-pill error');
@@ -577,12 +663,15 @@ describe('web-ui chat timeline', () => {
       },
     ] satisfies TimelineItem[];
     const timeline = renderToString(
-      React.createElement(ChatTimeline, {
-        items,
-        running: true,
-        onResolvePermission: vi.fn(),
-        onOpenFile: vi.fn(),
-      }),
+      React.createElement(
+        ChatTimeline,
+        timelineProps({
+          items,
+          running: true,
+          onResolvePermission: vi.fn(),
+          onOpenFile: vi.fn(),
+        }),
+      ),
     );
 
     expect(timeline).toContain('workspace operations');
@@ -627,12 +716,15 @@ describe('web-ui chat timeline', () => {
       },
     ] satisfies TimelineItem[];
     const timeline = renderToString(
-      React.createElement(ChatTimeline, {
-        items,
-        running: false,
-        onResolvePermission: vi.fn(),
-        onOpenFile: vi.fn(),
-      }),
+      React.createElement(
+        ChatTimeline,
+        timelineProps({
+          items,
+          running: false,
+          onResolvePermission: vi.fn(),
+          onOpenFile: vi.fn(),
+        }),
+      ),
     );
 
     expect(timeline).toContain('page-worker');
@@ -658,12 +750,15 @@ describe('web-ui chat timeline', () => {
       },
     ] satisfies TimelineItem[];
     const timeline = renderToString(
-      React.createElement(ChatTimeline, {
-        items,
-        running: false,
-        onResolvePermission: vi.fn(),
-        onOpenFile: vi.fn(),
-      }),
+      React.createElement(
+        ChatTimeline,
+        timelineProps({
+          items,
+          running: false,
+          onResolvePermission: vi.fn(),
+          onOpenFile: vi.fn(),
+        }),
+      ),
     );
 
     expect(timeline).toContain('chat-timeline-list');
@@ -731,16 +826,20 @@ describe('web-ui chat timeline', () => {
       },
     ] satisfies TimelineItem[];
     const timeline = renderToString(
-      React.createElement(ChatTimeline, {
-        items,
-        running: false,
-        onResolvePermission: vi.fn(),
-        onOpenFile: vi.fn(),
-      }),
+      React.createElement(
+        ChatTimeline,
+        timelineProps({
+          items,
+          running: false,
+          onResolvePermission: vi.fn(),
+          onOpenFile: vi.fn(),
+        }),
+      ),
     );
 
     expect(timeline).toContain('文件已创建');
-    expect(timeline).toContain('4 个工作区操作');
+    // Only the adjacent Read and ReadAttachment entries form a compact group.
+    expect(timeline).toContain('2 个工作区操作');
     expect(timeline).toContain('读取');
     expect(timeline).toContain('读取附件');
     expect(timeline).toContain('技能工具');
@@ -762,13 +861,16 @@ describe('web-ui chat timeline', () => {
       1700000000000,
     );
     const timeline = renderToString(
-      React.createElement(ChatTimeline, {
-        items: timelineItemsFromState(state),
-        running: true,
-        runStartedAt: 1700000000000,
-        onResolvePermission: vi.fn(),
-        onOpenFile: vi.fn(),
-      }),
+      React.createElement(
+        ChatTimeline,
+        timelineProps({
+          items: timelineItemsFromState(state),
+          running: true,
+          runStartedAt: 1700000000000,
+          onResolvePermission: vi.fn(),
+          onOpenFile: vi.fn(),
+        }),
+      ),
     );
 
     expect(timeline).toContain('会话就绪');
@@ -783,6 +885,7 @@ describe('web-ui chat timeline', () => {
     const composer = renderToString(
       React.createElement(Composer, {
         engineLabel: 'ShenBi Max',
+        chatMode: 'assistant',
         prompt: '',
         attachments: [],
         atSuggestions: [],
@@ -790,6 +893,7 @@ describe('web-ui chat timeline', () => {
         statusItems: [],
         running: false,
         canSend: false,
+        onChatModeChange: vi.fn(),
         onPromptChange: vi.fn(),
         onAtQueryChange: vi.fn(),
         onSelectAtSuggestion: vi.fn(),
@@ -811,6 +915,8 @@ describe('web-ui chat timeline', () => {
     const composer = renderToString(
       React.createElement(Composer, {
         prompt: '/',
+        engineLabel: 'ShenBi Max',
+        chatMode: 'assistant',
         attachments: [],
         atSuggestions: [],
         commandQuery: '',
@@ -818,6 +924,7 @@ describe('web-ui chat timeline', () => {
         statusItems: [],
         running: true,
         canSend: false,
+        onChatModeChange: vi.fn(),
         onPromptChange: vi.fn(),
         onAtQueryChange: vi.fn(),
         onSelectAtSuggestion: vi.fn(),
@@ -831,7 +938,7 @@ describe('web-ui chat timeline', () => {
       }),
     );
 
-    expect(composer).toContain('助手正在运行；可使用 /context');
+    expect(composer).toContain('ShenBi Max 正在运行；可使用 /context');
     expect(composer).toContain('/help');
     expect(composer).toContain('显示可用的 Web 聊天命令。');
     expect(composer).toContain('助手运行时不可用');
@@ -970,160 +1077,198 @@ describe('web-ui file tree flattening', () => {
 });
 
 describe('web-ui components', () => {
-  it('renders ChatPanel, FileSidebar, SkillSidebar, InstructionsSidebar, and WorkbenchLayout without app-private imports', () => {
-    const bus = createWebUiEventBus();
-    const chat = renderToString(
-      React.createElement(ChatPanel, {
-        bus,
-        snapshot: {
-          engineId: 'claude',
-          engineOptions: [{ id: 'claude', label: 'ShenBi Max' }],
-          capabilities: {
-            mcp: true,
-            skills: true,
-            forkSkills: true,
-            subagents: true,
-            planMode: true,
-            designMode: true,
-            thinking: true,
-            attachments: true,
-            permissions: true,
-            compaction: true,
-            lsp: true,
-            webFetch: true,
-          },
-          items: [],
-          rawEvents: [],
-          running: false,
-          hostStatus: 'ready',
-          modelOptions: {
-            defaultProvider: 'openai',
-            defaultModel: 'gpt-test',
-            providers: [{ provider: 'openai', models: ['gpt-test'], defaultModel: 'gpt-test' }],
-          },
-          modelSelection: { provider: 'openai', model: 'gpt-test' },
-          modelSelectorFocusToken: 0,
-          chatMode: 'assistant',
-          subagentsEnabled: false,
-          thinkingEnabled: true,
-          thinkingEffort: 'medium',
-          prompt: '',
-          attachments: [],
-          atSuggestions: [],
-          commandSuggestions: [],
-          statusItems: [],
-          contextUsage: {
-            status: 'ok',
-            messageCount: 2,
-            inputTokensEstimate: 1234,
-            maxInputTokens: 40000,
-            compactAt: 36000,
-            blockAt: 39000,
-            mode: 'compact',
-          },
-          canSend: false,
-          canClearSessionHistory: true,
-          currentSessionId: 's1',
-          currentSessionTitle: 'Workspace setup',
-          sessions: [
-            {
-              sessionId: 's1',
-              title: 'Workspace setup',
-              updatedAt: '2026-01-01T00:00:00.000Z',
+  it.each([
+    { subagentsEnabled: false, hasRun: false },
+    { subagentsEnabled: true, hasRun: false },
+    { subagentsEnabled: false, hasRun: true },
+  ])(
+    'renders public components with subagents enabled=$subagentsEnabled and run=$hasRun',
+    ({ subagentsEnabled, hasRun }) => {
+      const bus = createWebUiEventBus();
+      const chat = renderToString(
+        React.createElement(ChatPanel, {
+          bus,
+          snapshot: {
+            engineId: 'claude',
+            engineOptions: [{ id: 'claude', label: 'ShenBi Max' }],
+            capabilities: {
+              mcp: true,
+              skills: true,
+              forkSkills: true,
+              subagents: true,
+              planMode: true,
+              designMode: true,
+              thinking: true,
+              attachments: true,
+              permissions: true,
+              compaction: true,
+              lsp: true,
+              webFetch: true,
+            },
+            items: [],
+            rawEvents: [],
+            running: false,
+            hostStatus: 'ready',
+            modelOptions: {
+              defaultProvider: 'openai',
+              defaultModel: 'gpt-test',
+              providers: [{ provider: 'openai', models: ['gpt-test'], defaultModel: 'gpt-test' }],
+            },
+            modelSelection: { provider: 'openai', model: 'gpt-test' },
+            modelSelectorFocusToken: 0,
+            chatMode: 'assistant',
+            subagentsEnabled,
+            subagentSquad: hasRun
+              ? {
+                  availableModels: [],
+                  primaryModel: 'gpt-test',
+                  roleModels: {},
+                  runs: [
+                    {
+                      runId: 'review_1',
+                      rootRunId: 'main_1',
+                      traceId: 'trace_1',
+                      agentId: 'reviewer',
+                      displayName: 'UI reviewer',
+                      colorIndex: 0,
+                      role: 'reviewer',
+                      description: 'Review the page',
+                      access: 'read',
+                      writeScopes: [],
+                      state: 'completed',
+                      background: false,
+                      createdAt: '2026-01-01T00:00:00.000Z',
+                      updatedAt: '2026-01-01T00:01:00.000Z',
+                    },
+                  ],
+                }
+              : undefined,
+            thinkingEnabled: true,
+            thinkingEffort: 'medium',
+            prompt: '',
+            attachments: [],
+            atSuggestions: [],
+            commandSuggestions: [],
+            statusItems: [],
+            contextUsage: {
+              status: 'ok',
               messageCount: 2,
-              active: true,
+              inputTokensEstimate: 1234,
+              maxInputTokens: 40000,
+              compactAt: 36000,
+              blockAt: 39000,
+              mode: 'compact',
             },
-          ],
-          canManageSessions: true,
-        },
-      }),
-    );
-    const files = renderToString(
-      React.createElement(FileSidebar, {
-        bus,
-        snapshot: {
-          tree: [],
-          filter: '',
-          loading: false,
-          canClear: false,
-        },
-      }),
-    );
-    const skills = renderToString(
-      React.createElement(SkillSidebar, {
-        bus,
-        snapshot: {
-          skills: [
-            {
-              name: 'reviewer',
-              description: 'Review workspace files',
-              relativePath: '.claude/skills/reviewer/SKILL.md',
-              skillFilePath: '/workspace/.claude/skills/reviewer/SKILL.md',
-              deletePath: '/workspace/.claude/skills/reviewer',
-              deleteIsDirectory: true,
-              hidden: true,
-              userInvocable: false,
-              paths: ['src/**'],
-              frontmatterErrors: ['Invalid frontmatter line 1: nope'],
-            },
-          ],
-          filter: '',
-          loading: false,
-          importing: false,
-        },
-      }),
-    );
-    const instructions = renderToString(
-      React.createElement(InstructionsSidebar, {
-        bus,
-        snapshot: {
-          content: 'Always use the locode Skill for lowcode definitions.',
-          status: 'dirty',
-        },
-      }),
-    );
-    const layout = renderToString(
-      React.createElement(WorkbenchLayout, {
-        layoutRef: React.createRef<HTMLElement>(),
-        layoutStyle: {},
-        activeActivity: 'instructions',
-        bus,
-        fileSidebar: React.createElement('aside', null, 'Files pane'),
-        skillSidebar: React.createElement('aside', null, 'Skills pane'),
-        instructionsSidebar: React.createElement('aside', null, 'Instructions pane'),
-        editorPane: React.createElement('section', null, 'Editor'),
-        chatPanel: React.createElement('section', null, 'Chat'),
-      }),
-    );
+            canSend: false,
+            canClearSessionHistory: true,
+            currentSessionId: 's1',
+            currentSessionTitle: 'Workspace setup',
+            sessions: [
+              {
+                sessionId: 's1',
+                title: 'Workspace setup',
+                updatedAt: '2026-01-01T00:00:00.000Z',
+                messageCount: 2,
+                active: true,
+              },
+            ],
+            canManageSessions: true,
+          },
+        }),
+      );
+      const files = renderToString(
+        React.createElement(FileSidebar, {
+          bus,
+          snapshot: {
+            tree: [],
+            filter: '',
+            loading: false,
+            canClear: false,
+          },
+        }),
+      );
+      const skills = renderToString(
+        React.createElement(SkillSidebar, {
+          bus,
+          snapshot: {
+            skills: [
+              {
+                name: 'reviewer',
+                description: 'Review workspace files',
+                relativePath: '.claude/skills/reviewer/SKILL.md',
+                skillFilePath: '/workspace/.claude/skills/reviewer/SKILL.md',
+                deletePath: '/workspace/.claude/skills/reviewer',
+                deleteIsDirectory: true,
+                hidden: true,
+                userInvocable: false,
+                paths: ['src/**'],
+                frontmatterErrors: ['Invalid frontmatter line 1: nope'],
+              },
+            ],
+            filter: '',
+            loading: false,
+            importing: false,
+          },
+        }),
+      );
+      const instructions = renderToString(
+        React.createElement(InstructionsSidebar, {
+          bus,
+          snapshot: {
+            content: 'Always use the locode Skill for lowcode definitions.',
+            status: 'dirty',
+          },
+        }),
+      );
+      const layout = renderToString(
+        React.createElement(WorkbenchLayout, {
+          layoutRef: React.createRef<HTMLElement>(),
+          layoutStyle: {},
+          activeActivity: 'instructions',
+          bus,
+          fileSidebar: React.createElement('aside', null, 'Files pane'),
+          skillSidebar: React.createElement('aside', null, 'Skills pane'),
+          instructionsSidebar: React.createElement('aside', null, 'Instructions pane'),
+          editorPane: React.createElement('section', null, 'Editor'),
+          chatPanel: React.createElement('section', null, 'Chat'),
+        }),
+      );
 
-    expect(chat).toContain('Workspace setup');
-    expect(chat).toContain('New session');
-    expect(chat).toContain('Session history');
-    expect(chat).toContain('openai/gpt-test');
-    expect(chat).toContain('role="switch"');
-    expect(chat).toContain('aria-checked="false"');
-    expect(chat).toContain('Subagents');
-    expect(chat).toContain('Think');
-    expect(chat).toContain('aria-pressed="true"');
-    expect(chat).toContain('context-ring');
-    expect(chat).toContain('Auto-compact at: 36,000');
-    const headerIndex = chat.indexOf('class="chat-header"');
-    const squadIndex = chat.indexOf('class="agent-squad');
-    const timelineIndex = chat.indexOf('class="chat-timeline-shell"');
-    const composerIndex = chat.indexOf('class="composer');
-    expect(headerIndex).toBeGreaterThanOrEqual(0);
-    expect(squadIndex).toBeGreaterThan(headerIndex);
-    expect(timelineIndex).toBeGreaterThan(squadIndex);
-    expect(composerIndex).toBeGreaterThan(timelineIndex);
-    expect(files).toContain('Files');
-    expect(skills).toContain('reviewer');
-    expect(skills).toContain('frontmatter error');
-    expect(instructions).toContain('AGENTS.md');
-    expect(instructions).toContain('/workspace/.claude/AGENTS.md');
-    expect(instructions).toContain('unsaved');
-    expect(layout).toContain('Instructions pane');
-    expect(layout).toContain('aria-pressed="true"');
-  });
+      expect(chat).toContain('Workspace setup');
+      expect(chat).toContain('New session');
+      expect(chat).toContain('Session history');
+      expect(chat).toContain('openai/gpt-test');
+      expect(chat).toContain('role="switch"');
+      expect(chat).toContain(`aria-checked="${subagentsEnabled}"`);
+      expect(chat).toContain('Subagents');
+      expect(chat).toContain('Think');
+      expect(chat).toContain('aria-pressed="true"');
+      expect(chat).toContain('context-ring');
+      expect(chat).toContain('Auto-compact at: 36,000');
+      const headerIndex = chat.indexOf('class="chat-header"');
+      const squadIndex = chat.indexOf('class="agent-squad');
+      const timelineIndex = chat.indexOf('class="chat-timeline-shell"');
+      const composerIndex = chat.indexOf('class="composer');
+      expect(headerIndex).toBeGreaterThanOrEqual(0);
+      if (subagentsEnabled || hasRun) {
+        expect(squadIndex).toBeGreaterThan(headerIndex);
+        expect(timelineIndex).toBeGreaterThan(squadIndex);
+        if (hasRun) expect(chat).toContain('UI reviewer');
+      } else {
+        expect(squadIndex).toBe(-1);
+        expect(timelineIndex).toBeGreaterThan(headerIndex);
+      }
+      expect(composerIndex).toBeGreaterThan(timelineIndex);
+      expect(files).toContain('Files');
+      expect(skills).toContain('reviewer');
+      expect(skills).toContain('frontmatter error');
+      expect(instructions).toContain('AGENTS.md');
+      expect(instructions).toContain('/workspace/.claude/AGENTS.md');
+      expect(instructions).toContain('unsaved');
+      expect(layout).toContain('Instructions pane');
+      expect(layout).toContain('aria-pressed="true"');
+    },
+  );
 
   it('formats result duration next to the stop reason', () => {
     expect(

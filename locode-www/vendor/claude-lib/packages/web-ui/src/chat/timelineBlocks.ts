@@ -28,24 +28,40 @@ export function buildTimelineBlocks(items: TimelineItem[]): TimelineBlock[] {
   return blocks;
 }
 
+export function getActiveThinkingItemId(
+  renderItems: TimelineItem[],
+  working: boolean,
+): string | undefined {
+  if (!working) return undefined;
+  const lastItem = renderItems.at(-1);
+  return lastItem?.type === 'thinking' ? lastItem.id : undefined;
+}
+
 export function buildTimelineAutoFollowSignature(items: TimelineItem[], running: boolean): string {
-  const blocks = buildTimelineBlocks(items.filter((item) => !isEmptyTimelineItem(item)));
+  const renderItems = items.filter((item) => !isEmptyTimelineItem(item));
+  const activeThinkingItemId = getActiveThinkingItemId(renderItems, running);
+  const blocks = buildTimelineBlocks(renderItems);
+  const itemSignature = (item: TimelineItem) =>
+    timelineItemAutoFollowSignature(item, activeThinkingItemId);
   return [
     running ? 'running' : 'idle',
     ...blocks.map((block) =>
       block.type === 'tool_group'
-        ? `group:${block.id}:${block.items.map(timelineItemAutoFollowSignature).join(',')}`
-        : timelineItemAutoFollowSignature(block.item),
+        ? `group:${block.id}:${block.items.map(itemSignature).join(',')}`
+        : itemSignature(block.item),
     ),
   ].join('|');
 }
 
-function timelineItemAutoFollowSignature(item: TimelineItem): string {
+function timelineItemAutoFollowSignature(
+  item: TimelineItem,
+  activeThinkingItemId?: string,
+): string {
   switch (item.type) {
     case 'assistant':
       return `assistant:${item.id}:${item.text.length}:${item.streaming ? 1 : 0}`;
     case 'thinking':
-      return `thinking:${item.id}:${item.text.length}:${item.redacted ? 1 : 0}`;
+      return `thinking:${item.id}:${item.id === activeThinkingItemId ? item.text.length : 0}:${item.redacted ? 1 : 0}`;
     case 'user':
       return `user:${item.id}:${item.text.length}:${item.attachments.length}`;
     case 'tool':
