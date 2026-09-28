@@ -247,6 +247,7 @@ export function toolResultMetadata(
   result: ToolExecutionResult,
 ): Record<string, unknown> | undefined {
   const metadata: Record<string, unknown> = {};
+  if (result.isError) metadata.isError = true;
   if (result.data !== undefined) metadata.data = result.data;
   if (result.fullResult !== undefined) metadata.fullResult = result.fullResult;
   if (result.modelVisibleContent !== undefined && result.modelVisibleContent !== result.content) {
@@ -254,6 +255,9 @@ export function toolResultMetadata(
   }
   if (result.contextPatch !== undefined) metadata.contextPatch = result.contextPatch;
   if (result.errorCode !== undefined) metadata.errorCode = result.errorCode;
+  if (!result.isError && result.contextSource === 'skill_reference') {
+    metadata.contextSource = result.contextSource;
+  }
   if (result.newMessages?.length) metadata.newMessages = result.newMessages.length;
   return Object.keys(metadata).length > 0 ? metadata : undefined;
 }

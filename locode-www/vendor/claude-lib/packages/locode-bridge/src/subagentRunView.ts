@@ -46,7 +46,6 @@ export function subagentRunView(record: WebSubagentRunRecord): AgentSubagentRunV
     resourceReads: record.resourceReads,
     uniqueResourceReads: record.uniqueResourceReads,
     duplicateResourceReads: record.duplicateResourceReads,
-    resourceCacheHits: record.resourceCacheHits,
     contextPackResources: record.contextPackResources,
     contextLoads: record.contextLoads,
     writeCalls: record.writeCalls,

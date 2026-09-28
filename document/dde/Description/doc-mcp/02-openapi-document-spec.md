@@ -3,7 +3,18 @@
 > 版本：v1.3（草案）
 > 关联：`ApiMetaController.getApiDocument`（重写）、新增按应用聚合端点
 > 依赖：`01-extprops-spec.md`
-> 状态：**规范制定完成，待评审；暂不落地实现。**
+> 状态：**设计要求与实现核对并存，不能把下列全部条目视为已交付。**
+
+> **2026-09-28 实现核对**：后端 `ApiDocAssembler` / `ApiMetaController` 已从正式
+> `OptApiInfo` 的 `extProps.params/requestBody/responses`、`optDesc`、`fakeData` 动态构造
+> `ApiDocView`，MCP 也读取同源契约。接口编辑和生成维护这些字段，不保存独立 Swagger/OpenAPI
+> 快照。应用文档页的纯前端展示/导出转换同样只取动态元数据；未声明的 schema、状态码、媒体类型
+> 保持缺失并提示，不依据示例补造。此前静态快照工具与读取路径已移除，不保留兼容入口。
+>
+> 实现与本草案仍有差异：现有应用文档目录尚未按 `publish_time` 过滤，因此 UI 准确称“正式元数据”，
+> 不将目录收录直接视为已发布证据；当前 `PUT /dde/meta/{id}` 会同时改正式与草稿元数据，草稿工具
+> 不走该端点。发布过滤、缓存及其它导出/试调要求按实际代码与后续验收单独确认。
+> 本轮交付和测试见 [接口契约统一记录](../../../shenbi/process/2026-09-28-api-contract-unification.md)。
 
 > **v1.3 定位（重要）**：
 > - 本规范产出的是**前端接口文档展示**，目标是达到类似 Swagger 的展示水平（分组、参数表、请求体、响应、在线试调）。

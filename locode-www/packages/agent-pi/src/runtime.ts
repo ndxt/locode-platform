@@ -138,7 +138,6 @@ type PiLoopState = {
   executionPolicy?: Pick<
     AgentDefinition,
     | 'resourceReadLimit'
-    | 'dedupeResourceReads'
     | 'firstWriteReminderTurn'
     | 'stallWithoutWriteTurn'
     | 'noProgressReminderTurns'
@@ -3373,7 +3372,6 @@ function createPiSubagentMetrics(): SubagentRunMetrics {
     resourceReads: 0,
     uniqueResourceReads: 0,
     duplicateResourceReads: 0,
-    resourceCacheHits: 0,
     contextPackResources: 0,
     contextLoads: 0,
     writeCalls: 0,
@@ -3410,14 +3408,6 @@ function wrapPiResourceReadTool(tool: RuntimeTool, state: PiLoopState): RuntimeT
       const key = piResourceReadKey(tool.name, input);
       if (state.resourceReadKeys.has(key)) {
         metrics.duplicateResourceReads += 1;
-        metrics.resourceCacheHits += 1;
-        if (state.executionPolicy?.dedupeResourceReads) {
-          return {
-            content:
-              'Resource already loaded in this sub-agent run. Reuse the earlier content; it was not injected again.',
-            data: { cached: true },
-          };
-        }
       } else {
         const limit = state.executionPolicy?.resourceReadLimit;
         if (limit !== undefined && state.resourceReadKeys.size >= limit) {

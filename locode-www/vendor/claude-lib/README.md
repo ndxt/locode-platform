@@ -44,6 +44,29 @@ Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导�
 - `@local/claude-code-agent-runtime/node`：Node convenience layer，包含 `createNodeWorkspaceAdapter`、`createLocalStorageAdapter`、文件系统 Agents/Skills provider，以及按需加载的附件、memory、WebFetch Node 实现。
 - 根入口 `@local/claude-code-agent-runtime`：保持 Node 兼容，等价于 Node convenience layer；浏览器代码不要依赖根入口。
 
+### 上下文来源观测（Claude / Max 引擎）
+
+`context_usage.breakdown` 仍是实际出站投影的六类估算：system、tool schema、message、tool
+result、reasoning、image。`sourceBreakdown` 进一步分摊 message + tool result 两类，含
+`skillEntryTokens`、`skillReferenceTokens`、`toolResultTokens`、`historyTokens` 和
+`unattributedTokens`；五项之和等于这两个父桶，不能再加到原总量。它们是估算分摊，不是
+供应商逐来源计费或实测 token。
+
+来源只来自宿主标记及已成功读取的 `skill://.../references/...`，不从正文猜测。工具结果只
+计入实际投影的内容；合并的外壳、缺少来源的自定义投影等归未归因。来源标记不进入提供方请求，
+观测事件不新增正文、资源路径或凭据。系统/工具 schema 等仍使用原六桶，压缩阈值和计数调用不变。
+
+同一个 modelRequestId 的估算事件与后续 provider usage 更新应合并，不能累加成两个请求。
+Pi 引擎有独立测量链，尚未接入这项来源统计；旧记录没有来源字段时是未采集，不代表零。
+
+### MCP 资源正文去重（Claude / Max 引擎）
+
+`ReadMcpResource` 每次真实读取。运行时只在当前模型请求的完整相邻工具组中，对相同URI/server且
+成功、完整、相同的字符串正文使用短确认；存储仍保留原预算后的结果。正文更新、错误、裁剪、
+参数不同或压缩后前文缺失时重新提供正文，不依据“本run曾经读过”跳过执行。
+上下文估算与实际出站使用同一投影；这不减少读取IO、不替代权限或distinct资源预算。
+对象资源和Pi的ReadSkillResource不在该规则范围内。
+
 ### 持久化批量任务（Claude 引擎）
 
 批量工件任务先通过 `TodoWrite.batch` 登记完整目标：

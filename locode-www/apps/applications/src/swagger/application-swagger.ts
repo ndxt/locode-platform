@@ -1,3 +1,5 @@
+import { presentApiDocView } from './api-doc-view';
+
 export interface ApplicationSwaggerRequestOptions {
   query?: Record<string, unknown>;
 }
@@ -66,36 +68,24 @@ interface FileTreeReadResult {
   warnings: string[];
 }
 
-interface ApiDraftCandidate {
+interface ApiDocCandidate {
   id: string;
   name: string;
-  row: Record<string, unknown>;
+  moduleName?: string;
 }
 
-interface ResolvedApiDraft {
-  candidate: ApiDraftCandidate;
-  draft?: Record<string, unknown>;
+interface ResolvedApiDoc {
+  candidate: ApiDocCandidate;
+  view?: Record<string, unknown>;
   error?: string;
 }
 
-interface SwaggerExtractionResult {
-  spec?: OpenApiDocument;
-  invalid: boolean;
-  warnings: string[];
-}
-
-const API_DRAFT_PAGE_SIZE = 500;
-const API_DRAFT_MAX_PAGES = 20;
 const API_DETAIL_CONCURRENCY = 6;
 const UNCATEGORIZED_FOLDER = '未分类';
-const FILE_TREE_WARNING = '文件树读取失败，接口将归入“未分类”';
+const FILE_TREE_WARNING = '文件树读取失败，接口按正式元数据中的模块分组';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function hasOwnKey(value: Record<string, unknown>, key: string): boolean {
-  return Object.prototype.hasOwnProperty.call(value, key);
 }
 
 function parseOptionalJsonRecord(value: unknown): Record<string, unknown> | undefined {
@@ -137,10 +127,6 @@ function firstNumber(value: Record<string, unknown>, keys: string[]): number | u
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : String(error);
-}
-
-function getApplicationFileModuleId(applicationId: string): string {
-  return `${applicationId}_files`;
 }
 
 function normalizeFileTreeNodes(value: unknown): FileTreeNode[] {
@@ -189,66 +175,57 @@ async function readSharedFileTreeNodes(
   applicationId: string,
 ): Promise<FileTreeReadResult> {
   try {
-    const manifest = await client.request<unknown>(`/app/workspace/${applicationId}/fileTree`);
+    const manifest = await client.request<unknown>(
+      `/app/workspace/${encodeURIComponent(applicationId)}/fileTree`,
+    );
     return { nodes: normalizeFileTreeNodes(manifest), warnings: [] };
   } catch {
     return { nodes: [], warnings: [FILE_TREE_WARNING] };
   }
 }
 
-function extractRows(payload: unknown): Record<string, unknown>[] {
-  if (Array.isArray(payload)) {
-    return payload.filter(isRecord);
-  }
-  const raw = parseOptionalJsonRecord(payload);
-  if (!raw) return [];
-  for (const key of ['list', 'rows', 'content']) {
-    if (Array.isArray(raw[key])) {
-      return raw[key].filter(isRecord);
-    }
-  }
-  const data = parseOptionalJsonRecord(raw.data);
-  if (data) {
-    return extractRows(data);
-  }
-  return [];
-}
-
-function extractTotalRows(payload: unknown): number | undefined {
-  const raw = parseOptionalJsonRecord(payload);
-  if (!raw) return undefined;
-  const direct = firstNumber(raw, ['totalRows', 'total', 'totalElements']);
-  if (direct !== undefined) return direct;
-  const data = parseOptionalJsonRecord(raw.data);
-  return data ? extractTotalRows(data) : undefined;
-}
-
-async function readApplicationApiDraftRows(
+async function readApplicationApiDocCandidates(
   client: ApplicationSwaggerClient,
   applicationId: string,
-): Promise<Record<string, unknown>[]> {
-  const fileModuleId = getApplicationFileModuleId(applicationId);
-  const rows: Record<string, unknown>[] = [];
-  for (let pageNo = 1; pageNo <= API_DRAFT_MAX_PAGES; pageNo += 1) {
-    let payload: unknown;
-    try {
-      payload = await client.request<unknown>(`/dde/info/draft/module/${fileModuleId}`, {
-        query: { pageNo, pageSize: API_DRAFT_PAGE_SIZE },
-      });
-    } catch (error) {
-      throw new Error(`API 草稿列表读取失败：${getErrorMessage(error)}`, { cause: error });
+): Promise<ApiDocCandidate[]> {
+  let payload: unknown;
+  try {
+    payload = await client.request<unknown>(
+      `/dde/meta/applications/${encodeURIComponent(applicationId)}/doc`,
+    );
+  } catch (error) {
+    throw new Error(`正式接口文档目录读取失败：${getErrorMessage(error)}`, { cause: error });
+  }
+  if (
+    !isRecord(payload) ||
+    !Array.isArray(payload.modules) ||
+    !isRecord(payload.application) ||
+    payload.application.applicationId !== applicationId
+  ) {
+    throw new Error('正式接口文档目录返回格式无效');
+  }
+  const seen = new Set<string>();
+  const candidates: ApiDocCandidate[] = [];
+  for (const module of payload.modules) {
+    if (!isRecord(module) || !Array.isArray(module.apis)) {
+      throw new Error('正式接口文档目录中的模块格式无效');
     }
-    const pageRows = extractRows(payload);
-    rows.push(...pageRows);
-    const totalRows = extractTotalRows(payload);
-    if (
-      (totalRows !== undefined && rows.length >= totalRows) ||
-      (totalRows === undefined && pageRows.length < API_DRAFT_PAGE_SIZE)
-    ) {
-      return rows;
+    for (const row of module.apis) {
+      if (!isRecord(row) || !firstString(row, ['optApiId'])) {
+        throw new Error('正式接口文档目录中的接口缺少 ID');
+      }
+      const id = firstString(row, ['optApiId'])!;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const moduleName = firstString(row, ['moduleName']) ?? firstString(module, ['moduleName']);
+      candidates.push({
+        id,
+        name: firstString(row, ['optName']) ?? id,
+        ...(moduleName ? { moduleName } : {}),
+      });
     }
   }
-  throw new Error(`API 草稿列表超过 ${API_DRAFT_MAX_PAGES * API_DRAFT_PAGE_SIZE} 条读取上限`);
+  return candidates;
 }
 
 function compareNodes(left: FileTreeNode, right: FileTreeNode): number {
@@ -280,44 +257,6 @@ function getFolderPath(
   return segments.join('/') || UNCATEGORIZED_FOLDER;
 }
 
-function extractSwaggerSpec(extPropsValue: unknown): SwaggerExtractionResult {
-  const extProps = parseOptionalJsonRecord(extPropsValue);
-  if (!extProps) {
-    return {
-      invalid: typeof extPropsValue === 'string' && Boolean(extPropsValue.trim()),
-      warnings: [],
-    };
-  }
-  if (!hasOwnKey(extProps, 'swagger')) {
-    return { invalid: false, warnings: [] };
-  }
-  const swagger = parseOptionalJsonRecord(extProps.swagger);
-  const spec = parseOptionalJsonRecord(swagger?.spec);
-  const swaggerWarnings = Array.isArray(swagger?.warnings)
-    ? swagger.warnings.filter(
-        (warning): warning is string => typeof warning === 'string' && Boolean(warning.trim()),
-      )
-    : [];
-  if (spec?.openapi !== '3.0.3' || !isRecord(spec.info) || !isRecord(spec.paths)) {
-    return { invalid: true, warnings: swaggerWarnings };
-  }
-  return { spec: spec as unknown as OpenApiDocument, invalid: false, warnings: swaggerWarnings };
-}
-
-function getDraftName(draft: Record<string, unknown>, fallback: string): string {
-  return firstString(draft, ['optName', 'apiName', 'name']) ?? fallback;
-}
-
-function normalizeApiDraftCandidates(rows: Record<string, unknown>[]): ApiDraftCandidate[] {
-  const seen = new Set<string>();
-  return rows.flatMap((row): ApiDraftCandidate[] => {
-    const id = firstString(row, ['optApiId']);
-    if (!id || seen.has(id)) return [];
-    seen.add(id);
-    return [{ id, name: firstString(row, ['optName', 'name']) ?? id, row }];
-  });
-}
-
 async function mapWithConcurrency<T, R>(
   items: readonly T[],
   concurrency: number,
@@ -342,22 +281,24 @@ async function mapWithConcurrency<T, R>(
   return results;
 }
 
-async function resolveApiDrafts(
+async function resolveApiDocs(
   client: ApplicationSwaggerClient,
-  candidates: ApiDraftCandidate[],
-): Promise<ResolvedApiDraft[]> {
+  candidates: ApiDocCandidate[],
+  applicationId: string,
+): Promise<ResolvedApiDoc[]> {
   return await mapWithConcurrency(candidates, API_DETAIL_CONCURRENCY, async (candidate) => {
-    if (hasOwnKey(candidate.row, 'extProps')) {
-      return { candidate, draft: candidate.row };
-    }
     try {
-      const detail = await client.request<unknown>(`/dde/info/draft/${candidate.id}`);
-      if (!isRecord(detail)) {
-        return { candidate, error: '返回格式无效' };
+      const detail = await client.request<unknown>(`/dde/meta/${encodeURIComponent(candidate.id)}`);
+      if (
+        !isRecord(detail) ||
+        detail.optApiId !== candidate.id ||
+        detail.applicationId !== applicationId
+      ) {
+        return { candidate, error: '返回格式或接口归属无效' };
       }
       return {
         candidate,
-        draft: detail,
+        view: detail,
       };
     } catch (error) {
       return { candidate, error: getErrorMessage(error) };
@@ -380,9 +321,9 @@ export async function loadApplicationSwaggerGroups(
     };
   }
 
-  const [fileTreeResult, draftRows] = await Promise.all([
+  const [fileTreeResult, candidates] = await Promise.all([
     readSharedFileTreeNodes(client, normalizedApplicationId),
-    readApplicationApiDraftRows(client, normalizedApplicationId),
+    readApplicationApiDocCandidates(client, normalizedApplicationId),
   ]);
   const directoryById = new Map(
     fileTreeResult.nodes.flatMap((node) =>
@@ -394,45 +335,59 @@ export async function loadApplicationSwaggerGroups(
       node.type === 'file' && node.fileType === 'api' ? ([[node.remoteId, node]] as const) : [],
     ),
   );
-  const candidates = normalizeApiDraftCandidates(draftRows).sort((left, right) => {
+  candidates.sort((left, right) => {
     const leftNode = apiNodeByRemoteId.get(left.id);
     const rightNode = apiNodeByRemoteId.get(right.id);
     if (leftNode && rightNode) return compareNodes(leftNode, rightNode);
     if (leftNode || rightNode) return leftNode ? -1 : 1;
     return left.name.localeCompare(right.name, 'zh-Hans-CN');
   });
-  const resolvedDrafts = await resolveApiDrafts(client, candidates);
+  const resolvedDocs = await resolveApiDocs(client, candidates, normalizedApplicationId);
   const warnings = [...fileTreeResult.warnings];
   const groupsByPath = new Map<string, ApplicationSwaggerApi[]>();
   let failedApiCount = 0;
 
-  for (const resolved of resolvedDrafts) {
+  for (const resolved of resolvedDocs) {
     const { candidate } = resolved;
     if (resolved.error) {
       failedApiCount += 1;
-      warnings.push(`接口“${candidate.name}”（${candidate.id}）详情读取失败：${resolved.error}`);
+      warnings.push(
+        `接口“${candidate.name}”（${candidate.id}）正式元数据读取失败：${resolved.error}`,
+      );
       continue;
     }
-    const draft = resolved.draft ?? candidate.row;
-    const swagger = extractSwaggerSpec(draft.extProps);
-    if (swagger.invalid) {
+    const view = resolved.view!;
+    if (
+      typeof view.taskType === 'string' &&
+      ['T', 'M', 'S'].includes(view.taskType.toUpperCase())
+    ) {
+      warnings.push(
+        `接口“${candidate.name}”（${candidate.id}）为非 HTTP 类型 ${view.taskType}，不展示操作文档`,
+      );
+      continue;
+    }
+    let presented: ReturnType<typeof presentApiDocView>;
+    try {
+      presented = presentApiDocView(view);
+    } catch (error) {
       failedApiCount += 1;
-      warnings.push(`接口“${candidate.name}”（${candidate.id}）的 Swagger 文档结构无效`);
-      continue;
-    }
-    if (!swagger.spec) {
+      warnings.push(
+        `接口“${candidate.name}”（${candidate.id}）无法展示：${getErrorMessage(error)}`,
+      );
       continue;
     }
     const fileNode = apiNodeByRemoteId.get(candidate.id);
-    const folderPath = fileNode ? getFolderPath(fileNode, directoryById) : UNCATEGORIZED_FOLDER;
+    const folderPath = fileNode
+      ? getFolderPath(fileNode, directoryById)
+      : (firstString(view, ['moduleName']) ?? candidate.moduleName ?? UNCATEGORIZED_FOLDER);
     groupsByPath.set(folderPath, [
       ...(groupsByPath.get(folderPath) ?? []),
       {
         id: candidate.id,
-        name: getDraftName(draft, candidate.name),
+        name: firstString(view, ['optName']) ?? candidate.name,
         folderPath,
-        spec: swagger.spec,
-        warnings: swagger.warnings,
+        spec: presented.spec,
+        warnings: presented.warnings,
       },
     ]);
   }

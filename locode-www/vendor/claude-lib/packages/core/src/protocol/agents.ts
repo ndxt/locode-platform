@@ -18,8 +18,6 @@ export interface AgentDefinition {
   maxRunMs?: number;
   /** Maximum number of distinct external resources that this role may load. */
   resourceReadLimit?: number;
-  /** Return a compact cache marker instead of injecting the same resource twice. */
-  dedupeResourceReads?: boolean;
   /** Model turn that receives a one-time reminder when no workspace write has started. */
   firstWriteReminderTurn?: number;
   /** Stop before this model turn when the role still has not attempted a workspace write. */

@@ -226,7 +226,6 @@ export class BrowserSubagentRunStore {
           numberValue(metrics?.uniqueResourceReads) ?? existing?.uniqueResourceReads,
         duplicateResourceReads:
           numberValue(metrics?.duplicateResourceReads) ?? existing?.duplicateResourceReads,
-        resourceCacheHits: numberValue(metrics?.resourceCacheHits) ?? existing?.resourceCacheHits,
         contextPackResources:
           numberValue(metrics?.contextPackResources) ?? existing?.contextPackResources,
         contextLoads: numberValue(metrics?.contextLoads) ?? existing?.contextLoads,

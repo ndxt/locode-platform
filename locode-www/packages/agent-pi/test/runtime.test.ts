@@ -2789,7 +2789,7 @@ test('Pi runs a typed sub-agent with isolated context and exposes session contro
   await runtime.dispose();
 });
 
-test('Pi stops a Locode page writer before turn 6 and deduplicates repeated resources', async () => {
+test('Pi stops a Locode page writer before turn 6 while rereading repeated resources', async () => {
   const workspace = createMemoryWorkspaceAdapter();
   let foregroundTurns = 0;
   let childTurns = 0;
@@ -2868,7 +2868,6 @@ test('Pi stops a Locode page writer before turn 6 and deduplicates repeated reso
               maxTurns: 10,
               maxRunMs: 360_000,
               resourceReadLimit: 8,
-              dedupeResourceReads: true,
               firstWriteReminderTurn: 4,
               stallWithoutWriteTurn: 6,
             },
@@ -2882,7 +2881,7 @@ test('Pi stops a Locode page writer before turn 6 and deduplicates repeated reso
   const [run] = session.listSubagents();
 
   assert.equal(childTurns, 5, JSON.stringify({ run, events }, null, 2));
-  assert.equal(resourceLoads, 1);
+  assert.equal(resourceLoads, 5);
   assert.equal(run?.state, 'incomplete');
   assert.equal(run?.result?.errorCode, 'AGENT_STALLED_BEFORE_WRITE');
   assert.deepEqual(run?.result?.metrics, {
@@ -2892,7 +2891,6 @@ test('Pi stops a Locode page writer before turn 6 and deduplicates repeated reso
     resourceReads: 5,
     uniqueResourceReads: 1,
     duplicateResourceReads: 4,
-    resourceCacheHits: 4,
     contextPackResources: 0,
     contextLoads: 0,
     writeCalls: 0,
@@ -2924,6 +2922,140 @@ test('Pi stops a Locode page writer before turn 6 and deduplicates repeated reso
   );
   await runtime.dispose();
 });
+
+for (const scenario of [
+  {
+    name: 'retries a failed resource read successfully',
+    versions: [new Error('temporary failure'), 'recovered body'],
+  },
+  {
+    name: 'observes resource versions A to B to A',
+    versions: ['version A', 'version B', 'version A'],
+  },
+]) {
+  test(`Pi ${scenario.name} while enforcing the distinct-resource budget`, async () => {
+    const workspace = createMemoryWorkspaceAdapter();
+    const uri = 'skill://sample/references/rules.md';
+    const otherUri = 'skill://sample/references/other.md';
+    const readUris = [...scenario.versions.map(() => uri), otherUri, uri];
+    const lastBody = scenario.versions.at(-1) as string;
+    const expectedBodies = [
+      ...scenario.versions.map((value) =>
+        value instanceof Error ? `Skill resource read failed: ${value.message}` : value,
+      ),
+      'Resource read budget exhausted (1 distinct resources). Write the target file now.',
+      lastBody,
+    ];
+    let foregroundTurns = 0;
+    let childTurns = 0;
+    const providerUris: string[] = [];
+    const model = new ScriptedBrowserModel(async (request) => {
+      if (request.metadata?.subagent === true) {
+        childTurns += 1;
+        if (childTurns > 1) {
+          const previous = request.messages.filter((message) => message.role === 'tool').at(-1);
+          assert.equal(previous?.toolCallId, `resource-${childTurns - 1}`);
+          assert.equal(previous?.content, expectedBodies[childTurns - 2]);
+          assert.equal(
+            previous?.metadata?.isError,
+            previous?.content.startsWith('Resource read budget') ||
+              previous?.content.startsWith('Skill resource read failed'),
+          );
+        }
+        if (childTurns <= readUris.length) {
+          return browserStreamEvents([
+            { type: 'message_start', messageId: `reader-turn-${childTurns}` },
+            {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: `resource-${childTurns}`,
+              name: 'ReadSkillResource',
+              inputDelta: JSON.stringify({ uri: readUris[childTurns - 1] }),
+            },
+            { type: 'message_stop', stopReason: 'tool_calls' },
+          ]);
+        }
+      } else if (++foregroundTurns === 1) {
+        return browserStreamEvents([
+          { type: 'message_start', messageId: 'delegate-reader' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'reader',
+            name: 'Agent',
+            inputDelta: JSON.stringify({
+              subagent_type: 'resource-reader',
+              description: 'read current references',
+              prompt: 'Read the requested reference versions.',
+              access: 'read',
+            }),
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ]);
+      }
+      return browserStreamEvents([
+        { type: 'message_start', messageId: 'reader-done' },
+        { type: 'text_delta', text: 'reference reads complete' },
+        { type: 'message_stop', stopReason: 'stop' },
+      ]);
+    });
+    const runtime = await createPiAgentRuntime({
+      subagents: { enabled: true },
+      skillResources: {
+        async listResources() {
+          return [{ uri }, { uri: otherUri }];
+        },
+        async readResource(requestedUri) {
+          providerUris.push(requestedUri);
+          const value = scenario.versions[providerUris.length - 1] ?? lastBody;
+          if (value instanceof Error) throw value;
+          return { uri: requestedUri, resource: value };
+        },
+      },
+      adapters: {
+        model,
+        workspace,
+        permissions: browserAutoPermission(),
+        storage: createMemoryStorageAdapter(),
+        agents: {
+          async listAgents() {
+            return [
+              {
+                name: 'resource-reader',
+                description: 'Read current reference contents.',
+                prompt: 'Read references.',
+                tools: ['ReadSkillResource'],
+                access: 'read',
+                source: 'managed',
+                maxTurns: 10,
+                resourceReadLimit: 1,
+              },
+            ];
+          },
+        },
+      },
+    });
+    try {
+      const session = await runtime.createSession({ cwd: workspace.cwd() });
+      await collectBrowserEvents(session.send('delegate reference reads'));
+      const [run] = session.listSubagents();
+      assert.equal(run?.state, 'completed', JSON.stringify(run?.result));
+      assert.deepEqual(providerUris, Array(scenario.versions.length + 1).fill(uri));
+      assert.equal(run?.result?.metrics?.resourceReads, readUris.length);
+      assert.equal(run?.result?.metrics?.uniqueResourceReads, 1);
+      assert.equal(run?.result?.metrics?.duplicateResourceReads, scenario.versions.length);
+      const transcript = await session.readSubagentTranscript(run!.agentId);
+      assert.deepEqual(
+        transcript
+          .filter((message) => message.role === 'tool' && message.name === 'ReadSkillResource')
+          .map((message) => message.content),
+        expectedBodies,
+      );
+    } finally {
+      await runtime.dispose();
+    }
+  });
+}
 
 test('Pi checkpoints a child assistant and tool batch before the next model turn blocks', async () => {
   const workspace = createMemoryWorkspaceAdapter({

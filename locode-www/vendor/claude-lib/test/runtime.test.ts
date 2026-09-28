@@ -1415,7 +1415,6 @@ describe('ClaudeCodeAgentRuntime', () => {
                   maxTurns: 10,
                   maxRunMs: 6 * 60_000,
                   resourceReadLimit: 8,
-                  dedupeResourceReads: true,
                   firstWriteReminderTurn: 4,
                   stallWithoutWriteTurn: 6,
                 },
@@ -1445,7 +1444,7 @@ describe('ClaudeCodeAgentRuntime', () => {
           2,
         ),
       ).toBe(5);
-      expect(resourceLoads).toBe(1);
+      expect(resourceLoads).toBe(5);
       expect(run?.state).toBe('incomplete');
       expect(run?.result).toMatchObject({
         status: 'incomplete',
@@ -1455,7 +1454,6 @@ describe('ClaudeCodeAgentRuntime', () => {
           resourceReads: 5,
           uniqueResourceReads: 1,
           duplicateResourceReads: 4,
-          resourceCacheHits: 4,
           writeCalls: 0,
         },
       });
@@ -1557,7 +1555,6 @@ describe('ClaudeCodeAgentRuntime', () => {
                   access: 'write',
                   maxTurns: 10,
                   resourceReadLimit: 8,
-                  dedupeResourceReads: true,
                   firstWriteReminderTurn: 4,
                   stallWithoutWriteTurn: 6,
                 },

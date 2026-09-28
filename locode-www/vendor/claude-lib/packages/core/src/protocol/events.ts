@@ -108,6 +108,18 @@ export interface ContextUsageEvent {
     reasoningTokens: number;
     imageTokens: number;
   };
+  /**
+   * Attribution of the messageTokens + toolResultTokens estimates only. The integer
+   * fields sum to those two parent buckets; these are not provider-reported tokens.
+   * Missing provenance and standalone serialization overhead remain unattributed.
+   */
+  sourceBreakdown?: {
+    skillEntryTokens: number;
+    skillReferenceTokens: number;
+    toolResultTokens: number;
+    historyTokens: number;
+    unattributedTokens: number;
+  };
   estimateSource?: 'local' | 'adapter';
   /** Observed input usage for modelRequestId; never added to the local estimate. */
   providerInputTokens?: number;
