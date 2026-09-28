@@ -6,7 +6,7 @@ import {
   MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   ToolInputAdmissionError,
-  ToolFailureGuard,
+  ToolLoopGuard,
   admitRuntimeToolCall,
   assertDirectedToolInputRecoveryCalls,
   createAgentTraceContext,
@@ -160,7 +160,7 @@ type PiLoopState = {
   observedProgressVersion?: number;
   noProgressTurns?: number;
   noProgressReminderSent?: boolean;
-  toolFailureGuard?: ToolFailureGuard;
+  toolLoopGuard?: ToolLoopGuard;
 };
 
 type PiLoopResult = {
@@ -538,7 +538,7 @@ export class PiAgentSession implements AgentSession {
     if (this.sending) throw new Error('Pi session already has an active send() stream.');
     this.sending = true;
     this.runAbortController = new AbortController();
-    this.loopState.toolFailureGuard = new ToolFailureGuard();
+    this.loopState.toolLoopGuard = new ToolLoopGuard();
     const requestedTrace = typeof input === 'string' ? undefined : input.trace;
     const trace = createAgentTraceContext({
       ...(requestedTrace ?? {}),
@@ -1871,8 +1871,8 @@ export class PiAgentSession implements AgentSession {
     let result: ToolExecutionResult;
     let releaseWriter: (() => void) | undefined;
     const permissionTraces = new Map<string, AgentTraceContext>();
-    const failureGuard = (state.toolFailureGuard ??= new ToolFailureGuard());
-    const deferred = failureGuard.before(call);
+    const loopGuard = (state.toolLoopGuard ??= new ToolLoopGuard());
+    const deferred = loopGuard.before(call, tool);
     try {
       if (
         !deferred &&
@@ -1954,7 +1954,7 @@ export class PiAgentSession implements AgentSession {
     if (options.depth === 0) {
       result = await this.finalizeBatchToolResult(call, tool, result, state, options.signal);
     }
-    const guarded = deferred ?? failureGuard.after(call, result);
+    const guarded = deferred ?? loopGuard.after(call, result, tool);
     result = guarded.result;
     if (guarded.diagnostic) {
       this.emitTrace(toolTrace, {
