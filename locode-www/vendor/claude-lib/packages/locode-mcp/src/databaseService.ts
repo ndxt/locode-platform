@@ -49,6 +49,7 @@ import {
   parseOptionalJsonObject,
 } from './utils.js';
 import { LocodePartialWriteError } from './partialWrite.js';
+import { assertDatabaseDraftReadback } from './databaseReadback.js';
 
 export class LocodeDatabaseService {
   private readonly metadataTableContextCache = new Map<
@@ -1056,9 +1057,9 @@ export class LocodeDatabaseService {
     if (!isRecord(currentPayload)) {
       throw new Error('表结构草稿读取失败。');
     }
-    const metadataJson = isRecord(currentPayload.metadataJson)
-      ? { ...currentPayload.metadataJson }
-      : {};
+    const currentDefinition = parseOptionalJsonObject(currentPayload.metadataJson);
+    if (!currentDefinition) throw new Error('Database draft metadataJson is unavailable.');
+    const metadataJson = { ...currentDefinition };
     metadataJson.columns = columns;
     const body = {
       ...currentPayload,
@@ -1088,6 +1089,7 @@ export class LocodeDatabaseService {
       nextPayload = await this.options.client.request<unknown>(
         `/res/table/${encodeURIComponent(draftTable.tableId)}`,
       );
+      assertDatabaseDraftReadback(body, nextPayload);
     } catch (error) {
       throw new LocodePartialWriteError(error, {
         result: createDraftMutationResult({
@@ -1103,13 +1105,12 @@ export class LocodeDatabaseService {
           endpoint: '/res/table',
           method: 'PUT',
           payload: body,
-          draftTable: body,
         }),
         completedCount: 1,
         failureTarget: '表结构草稿回读',
       });
     }
-    const nextDraft = isRecord(nextPayload) ? { ...nextPayload } : body;
+    const nextDraft = { ...nextPayload };
     return createDraftMutationResult({
       operation: 'save_draft_table_columns',
       confirmed: true,
