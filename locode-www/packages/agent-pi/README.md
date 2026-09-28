@@ -14,7 +14,11 @@ sessions linked to their parent.
 
 `ToolSearch` is provided by the shared browser-safe core. Pi owns its tool selection
 and activation lifetime; the core factory only ranks the supplied candidates and
-reports selected names. Discovery never replaces execution permissions.
+reports selected names. Exact `names`, or exact registered identifiers in a query,
+select only those tools; known visible tools are reported as already available.
+Broad queries rank inactive candidates without filling an exact selection with
+unrelated matches. Candidates obey the same per-task access and workspace policy
+as execution. Discovery never replaces execution permissions.
 
 Repeated `ReadSkillResource` calls always invoke the resource provider, including
 after a previous failure or content update. The per-role limit counts distinct

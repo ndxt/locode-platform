@@ -57,7 +57,7 @@ function runtimeFor(model: ScriptedBrowserModel, tools: RuntimeTool[]) {
   });
 }
 
-it('keeps deferred schemas absent, activates at most eight and resets at a new user run', async () => {
+it('keeps deferred schemas absent, activates exact names only and resets at a new user run', async () => {
   const tools = Array.from({ length: 20 }, (_, i) => tool(`Operation${i}`));
   let step = 0;
   const model = new ScriptedBrowserModel(async (request) => {
@@ -72,17 +72,74 @@ it('keeps deferred schemas absent, activates at most eight and resets at a new u
       }));
       expect(JSON.stringify(request.tools).length).toBeLessThan(JSON.stringify(full).length * 0.6);
     } else {
-      expect(names(request)).toHaveLength(9);
-      expect(names(request)).toContain('Operation19');
+      expect(names(request)).toEqual(['Operation19', 'ToolSearch']);
     }
     return step === 1 ? call('ToolSearch', { query: 'Special', names: ['Operation19'] }) : done();
   });
   const runtime = runtimeFor(model, tools);
   const session = await runtime.createSession({ cwd: '/workspace' });
   try {
-    await collectBrowserEvents(session.send('Discover'));
-    await collectBrowserEvents(session.send('New task'));
+    for (const message of ['Discover', 'New task']) {
+      const events = await collectBrowserEvents(session.send(message));
+      expect(events.filter((event) => event.type === 'result' && event.isError)).toEqual([]);
+    }
     expect(step).toBe(3);
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+it('does not activate unrelated MCP tools when a query names already visible resource readers', async () => {
+  const visible = ['Skill', 'ReadMcpResource', 'ListMcpResources'].map((name) => ({
+    ...tool(name),
+    deferLoading: false,
+  }));
+  const tools = [
+    ...visible,
+    ...Array.from({ length: 12 }, (_, i) => ({
+      ...tool(`mcp__domain__operation${i}`),
+      description: 'MCP skill resource operation',
+    })),
+  ];
+  let step = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    step++;
+    expect(names(request)).toEqual(['Skill', 'ReadMcpResource', 'ListMcpResources', 'ToolSearch']);
+    if (step === 2) {
+      const result = request.messages.find((message) => message.role === 'tool');
+      expect(result?.content).toContain('Already available');
+    }
+    return step === 1
+      ? call('ToolSearch', { query: 'Skill 与 MCP 资源读取（ReadMcpResource/ListMcpResources）' })
+      : done();
+  });
+  const runtime = runtimeFor(model, tools);
+  try {
+    const session = await runtime.createSession({ cwd: '/workspace' });
+    const events = await collectBrowserEvents(session.send('Inspect skill'));
+    expect(events.filter((event) => event.type === 'result' && event.isError)).toEqual([]);
+    expect(step).toBe(2);
+  } finally {
+    await runtime.dispose();
+  }
+});
+
+it('still bounds broad capability discovery to eight without an exact name', async () => {
+  let step = 0;
+  const model = new ScriptedBrowserModel(async (request) => {
+    step++;
+    if (step === 2) expect(names(request)).toHaveLength(9);
+    return step === 1 ? call('ToolSearch', { query: 'Special operation' }) : done();
+  });
+  const runtime = runtimeFor(
+    model,
+    Array.from({ length: 20 }, (_, i) => tool(`Operation${i}`)),
+  );
+  try {
+    const session = await runtime.createSession({ cwd: '/workspace' });
+    const events = await collectBrowserEvents(session.send('Find capability'));
+    expect(events.filter((event) => event.type === 'result' && event.isError)).toEqual([]);
+    expect(step).toBe(2);
   } finally {
     await runtime.dispose();
   }
@@ -182,9 +239,10 @@ it('keeps explicit tool selections usable without an extra discovery call', asyn
   const runtime = runtimeFor(model, [tool('Inspect')]);
   try {
     const session = await runtime.createSession({ cwd: '/workspace' });
-    await collectBrowserEvents(
+    const events = await collectBrowserEvents(
       session.send({ text: 'Inspect', executionPolicy: { allowedTools: ['Inspect'] } }),
     );
+    expect(events.filter((event) => event.type === 'result' && event.isError)).toEqual([]);
   } finally {
     await runtime.dispose();
   }

@@ -1467,6 +1467,70 @@ test('Pi does not retry a malformed tool stream whose tool identity is missing',
   await runtime.dispose();
 });
 
+test('ToolSearch recognizes visible Pi tools without activating unrelated schemas', async () => {
+  const model = new ScriptedBrowserModel(async () =>
+    browserStreamEvents(
+      model.requests.length === 1
+        ? [
+            {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: 'search-visible',
+              name: 'ToolSearch',
+              inputDelta: JSON.stringify({ query: 'Read、Glob（MCP workspace）' }),
+            },
+            { type: 'message_stop', stopReason: 'tool_calls' },
+          ]
+        : [
+            { type: 'text_delta', text: 'Done' },
+            { type: 'message_stop', stopReason: 'end_turn' },
+          ],
+    ),
+  );
+  const runtime = await createPiAgentRuntime({
+    adapters: {
+      model,
+      workspace: createMemoryWorkspaceAdapter(),
+      permissions: browserAutoPermission(),
+    },
+    toolRegistry: {
+      createTools: (context) => [
+        ...createToolPool(context),
+        {
+          name: 'mcp__workspace__write',
+          description: 'MCP workspace operation',
+          inputSchema: { type: 'object' },
+          effects: { workspace: 'write' },
+          async *execute() {
+            yield* [];
+            throw new Error('Must not execute');
+          },
+        },
+      ],
+    },
+  });
+  try {
+    const session = await runtime.createSession({ cwd: '/workspace' });
+    const events = await collectBrowserEvents(session.send('Discover visible tools'));
+    assert.deepEqual(
+      events.filter((event) => event.type === 'result' && event.isError),
+      [],
+    );
+    assert.equal(model.requests.length, 2);
+    const names = model.requests.map((request) => request.tools.map((tool) => tool.name));
+    assert.deepEqual(names[1], names[0]);
+    assert.ok(!names[1].includes('mcp__workspace__write'));
+    assert.ok(
+      model.requests[1].messages.some(
+        (message) =>
+          message.role === 'tool' && String(message.content).includes('Already available'),
+      ),
+    );
+  } finally {
+    await runtime.dispose();
+  }
+});
+
 test('ToolSearch keeps specialized schemas out of the initial Pi request and activates at most eight', async () => {
   let specializedExecutionCount = 0;
   const specializedTools = Array.from(
@@ -1513,7 +1577,7 @@ test('ToolSearch keeps specialized schemas out of the initial Pi request and act
     }
     if (model.requests.length === 2) {
       const activated = request.tools.filter((tool) => tool.name.startsWith('LocodeSpecialized'));
-      assert.equal(activated.length <= 8, true);
+      assert.equal(activated.length, 1);
       assert.equal(
         activated.some((tool) => tool.name === 'LocodeSpecialized0'),
         true,

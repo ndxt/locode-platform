@@ -1567,7 +1567,11 @@ export class QueryEngine {
     return [
       ...wrapped.filter((tool) => tool.name !== 'ToolSearch'),
       createToolSearchTool({
-        tools: () => this.policyTools().filter((tool) => tool.deferLoading),
+        tools: () => this.policyTools(),
+        isActive: (tool) =>
+          !tool.deferLoading ||
+          this.activatedToolNames.has(tool.name) ||
+          this.transientAllowedTools !== undefined,
         activate: (names) => names.forEach((name) => this.activatedToolNames.add(name)),
         maxActivatedTools: 8,
       }),

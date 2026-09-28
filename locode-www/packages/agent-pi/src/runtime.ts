@@ -2580,31 +2580,36 @@ export class PiAgentSession implements AgentSession {
         : []),
       this.createContinueToolResultTool(),
     ]);
+    const eligibleTools = () =>
+      allTools
+        .filter((tool) => this.isToolActive(tool, state, true))
+        .filter(
+          (tool) =>
+            !state.access ||
+            (Boolean(tool.effects) &&
+              (state.access === 'write' ||
+                (tool.effects?.workspace !== 'write' && tool.effects?.external !== 'write'))),
+        )
+        .filter(
+          (tool) =>
+            !state.access ||
+            toolAllowedForWorkspaceCapabilities(
+              tool.name,
+              state.workspace ?? this.runtimeOptions.adapters.workspace,
+            ),
+        );
     const toolSearch = createToolSearchTool({
-      tools: () => allTools.filter((tool) => !PI_ALWAYS_ACTIVE_TOOL_NAMES.has(tool.name)),
+      tools: eligibleTools,
+      isActive: (tool) => this.isToolActive(tool, state),
       activate: (names) => {
         for (const name of names) state.activatedToolNames.add(name);
       },
       maxActivatedTools: this.runtimeOptions.toolActivation?.maxActivatedTools ?? 8,
     });
     allTools = dedupeTools([...allTools, toolSearch]);
-    const visible = allTools
-      .filter((tool) => this.isToolActive(tool, state, includeInactive))
-      .filter(
-        (tool) =>
-          !state.access ||
-          (Boolean(tool.effects) &&
-            (state.access === 'write' ||
-              (tool.effects?.workspace !== 'write' && tool.effects?.external !== 'write'))),
-      )
-      .filter(
-        (tool) =>
-          !state.access ||
-          toolAllowedForWorkspaceCapabilities(
-            tool.name,
-            state.workspace ?? this.runtimeOptions.adapters.workspace,
-          ),
-      );
+    const visible = eligibleTools().filter((tool) =>
+      this.isToolActive(tool, state, includeInactive),
+    );
     const workflowVisible = recoveryToolName
       ? visible.filter((tool) => tool.name === recoveryToolName)
       : visible;
