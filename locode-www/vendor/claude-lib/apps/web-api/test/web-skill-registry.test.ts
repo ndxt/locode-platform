@@ -73,7 +73,7 @@ test('agent MCP resources include generated Web skill resources', async () => {
   assert.ok(uris.has('skill://locode-api/references/api-gateway-schema.md'));
 });
 
-test('engine-neutral Skill routes preserve the legacy MCP Skill payloads', async () => {
+test('active engine Skill routes share resources and provide their own reader instructions', async () => {
   const [genericSkills, legacySkills, genericResources, legacyResources] = await Promise.all([
     app.request('/api/agent/skills'),
     app.request('/api/agent/mcp/skills'),
@@ -102,6 +102,27 @@ test('engine-neutral Skill routes preserve the legacy MCP Skill payloads', async
   assert.match(genericSkill.content ?? '', /ReadSkillResource/);
   assert.doesNotMatch(genericSkill.content ?? '', /exposed as MCP resources/);
   assert.match(legacySkill.content ?? '', /exposed as MCP resources/);
+  for (const skill of [genericSkill, legacySkill]) {
+    assert.match(skill.content ?? '', /only when that route does not identify the needed file/);
+    assert.doesNotMatch(skill.content ?? '', /compatibility fallback|_index\.md first/);
+  }
+  assert.match(legacySkill.content ?? '', /exact URI and omit server/);
+});
+
+test('MCP references resolve with omitted or advertised server and reject invented Skill servers', async () => {
+  const uri = 'skill://locode-api/references/api-contract-workflow.md';
+  const payloads: unknown[] = [];
+  for (const server of [undefined, 'locode-skills', 'locode-api']) {
+    const response = await app.request('/api/agent/mcp/resource', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ uri, server }),
+    });
+    assert.equal(response.status, server === 'locode-api' ? 404 : 200);
+    payloads.push(await response.json());
+  }
+  assert.deepEqual(payloads[0], payloads[1]);
+  assert.match((payloads[2] as { error: string }).error, /Unsupported MCP server/);
 });
 
 test('agent MCP resource can read catalog, index, real files, and directories', async () => {

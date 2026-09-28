@@ -159,6 +159,8 @@ export interface FileStat {
 }
 
 export interface WorkspaceTextRange {
+  /** Trusted adapter provenance, never inferred from file contents by the model. */
+  contextSource?: 'skill_reference';
   content: string;
   startLine: number;
   numLines: number;
@@ -173,6 +175,7 @@ export interface WorkspaceTextRange {
 export type WorkspaceTextEncoding = 'utf8' | 'utf16le';
 
 export interface WorkspaceTextFile {
+  contextSource?: 'skill_reference';
   exists: boolean;
   content: string;
   encoding: WorkspaceTextEncoding;
@@ -330,13 +333,15 @@ export interface SessionStateAdapter<TState> {
   list(
     applicationId: string,
     page?: { limit: number; beforeTime?: number; beforeId?: string },
-  ): Promise<Array<{
-    sessionId: string;
-    title: string;
-    revision: string;
-    profileId?: string;
-    cursorTime?: number;
-  }>>;
+  ): Promise<
+    Array<{
+      sessionId: string;
+      title: string;
+      revision: string;
+      profileId?: string;
+      cursorTime?: number;
+    }>
+  >;
   load(sessionId: string): Promise<{ state: TState; revision: string }>;
   save(sessionId: string, applicationId: string, state: TState, revision?: string): Promise<string>;
   delete(sessionId: string, revision: string): Promise<void>;

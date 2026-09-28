@@ -550,7 +550,26 @@ export function createLocodeRuntimeToolRegistry(
   });
   return {
     createTools(context) {
-      const coreTools = createToolPool(context);
+      const coreTools = createToolPool(context).map((tool) => {
+        if (!['ListMcpResources', 'ReadMcpResource'].includes(tool.name)) return tool;
+        // This host exposes one resource server. Skill names are not server identities.
+        // Keep this platform contract out of the generic MCP runtime.
+        return {
+          ...tool,
+          description: `${tool.description} This host serves skill:// resources; omit server (the only explicit server is locode-skills).`,
+          inputSchema: {
+            ...tool.inputSchema,
+            properties: {
+              ...(tool.inputSchema.properties as Record<string, unknown>),
+              server: {
+                type: 'string',
+                enum: ['locode-skills'],
+                description: 'Normally omit. Skill names such as locode-api are not MCP servers.',
+              },
+            },
+          },
+        };
+      });
       const artifactTools = createLocodeArtifactRuntimeTools(
         registryOptions.locodeArtifactService,
         {

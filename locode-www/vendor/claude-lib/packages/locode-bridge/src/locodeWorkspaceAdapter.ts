@@ -4,7 +4,9 @@ import type {
   GrepMatch,
   WorkspaceAdapter,
   WorkspaceTextEncoding,
+  WorkspaceTextFile,
 } from '@local/claude-code-agent-runtime/browser';
+import { isSkillReferenceUri } from '@local/claude-code-agent-runtime/browser';
 import type {
   FileContent,
   FileType,
@@ -190,7 +192,7 @@ export function createLocodeWorkspaceAdapter({
     return normalizeHiddenDatabaseSnapshotNode(await vfs.getNode(projectId, fileId));
   }
 
-  async function readTextWithMetadata(path: string) {
+  async function readTextWithMetadata(path: string): Promise<WorkspaceTextFile> {
     if (isSkillResourceUri(path)) return readSkillResourceWithMetadata(path);
     const fullPath = resolveWorkspacePath(path, workspaceRoot, workspaceRoot);
     const node = await findNodeByWorkspacePath(fullPath);
@@ -424,6 +426,7 @@ export function createLocodeWorkspaceAdapter({
         mtimeMs: file.mtimeMs,
         version: file.version,
         truncated,
+        ...(file.contextSource ? { contextSource: file.contextSource } : {}),
       };
     },
     readTextWithMetadata,
@@ -875,6 +878,9 @@ async function readSkillResourceWithMetadata(uri: string) {
     mtimeMs: 0,
     contentHash: hashText(content),
     version: `skill:${hashText(content)}`,
+    ...(typeof payload.resource === 'string' && isSkillReferenceUri(uri)
+      ? { contextSource: 'skill_reference' as const }
+      : {}),
   };
 }
 

@@ -3523,9 +3523,9 @@ function sanitizeLoadedSkillContent(skill: LoadedSkill, resourceMode: 'generic' 
     resourceMode === 'mcp'
       ? 'Sidecar skill files are exposed as MCP resources, not files in `/workspace`.'
       : 'Sidecar skill files are exposed as skill:// resources, not files in `/workspace`.',
-    `Read ${skillResourceUri(skill.name, 'references/_index.md')} first, then read exact reference URIs from that index.`,
+    `Read only the references linked by the selected task route. Use ${skillResourceUri(skill.name, 'references/_index.md')} only when that route does not identify the needed file.`,
     resourceMode === 'mcp'
-      ? `If using Read as a compatibility fallback, pass a ${SKILL_RESOURCE_PREFIX}<skill>/<path> URI and never use a local filesystem path.`
+      ? 'Use ReadMcpResource with the exact URI and omit server. Skill names are not MCP server names; known URIs need no ListMcpResources call.'
       : `Use ReadSkillResource with an exact ${SKILL_RESOURCE_PREFIX}<skill>/<path> URI and never use a local filesystem path.`,
     '',
     content,

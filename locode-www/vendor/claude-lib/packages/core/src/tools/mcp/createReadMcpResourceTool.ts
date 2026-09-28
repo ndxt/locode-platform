@@ -5,12 +5,16 @@ import { isSkillReferenceUri } from '../../adapters/contextSource.js';
 export function createReadMcpResourceTool(): RuntimeTool {
   return {
     name: 'ReadMcpResource',
-    description: 'Reads one MCP resource by URI.',
+    description:
+      'Reads one MCP resource by exact URI. Read known URIs directly; no listing is needed. Never infer a server name from a Skill name or URI.',
     inputSchema: {
       type: 'object',
       properties: {
         uri: { type: 'string' },
-        server: { type: 'string', description: 'Optional MCP server name' },
+        server: {
+          type: 'string',
+          description: 'Omit unless a resource listing explicitly provides its server name.',
+        },
       },
       required: ['uri'],
       additionalProperties: false,

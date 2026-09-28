@@ -314,7 +314,8 @@ P0 先保存已有基线和测量上下文，再完成可独立回归的正文�
 | LONGTASK-4 / P0-3、P0-4 | 语义疑点恢复已完成，27571c625已推送 | exact previous与决策/证据说明解除concern，保留审计及完整分母，重新复核且不解除外部阻碍；5项修前失败修后通过，新8项、vendor776/776、Pi118/118、Skills29/29通过；详见[交付记录](2026-09-28-concern-resolution.md) |
 | TOOL-BASELINE-1 / P0-0、P0-1 | 已完成，2d76f0918已推送 | 保持60%阈值，以相同registry的两份真实ModelRequest.tools修正ToolSearch测试分母，Pi81/81；权限超时测试用受控时序覆盖真实等待后的20 ms边界；不为评测增加生产开关 |
 | TOOL-DISCOVERY-1 / P0-0、P0-1 | 按需 schema 已完成，274d90acc已推送 | Max 复用公共 ToolSearch，删除 Mini 重复实现；新7项、vendor783/783、Mini118/118及完整构建/check/browser/exports通过。真实只读样本工具定义估算下降58.43%，但额外context_get导致总上下文和input增加，不计总体收益；见[现场记录](2026-09-28-max-tool-discovery.md) |
-| CONTEXT-6 / API-GUIDANCE-1 | 概要投影与语义指导已完成（本批提交） | context_get与file_search采用完整总数/稳定ID分页及按需正文，删除raw全量输出；MCP317通过1跳过、Skills29/29、Mini118/118及构建/check通过。真实概念探针未再读取应用正文，发现资源server臆测和来源归因缺口继续处理；见[交付记录](2026-09-28-context-discovery-projection.md) |
+| CONTEXT-6 / API-GUIDANCE-1 | 概要投影与语义指导已完成，abd52e1a0已推送 | context_get与file_search采用完整总数/稳定ID分页及按需正文，删除raw全量输出；MCP317通过1跳过、Skills29/29、Mini118/118及构建/check通过。真实概念探针未再读取应用正文，发现资源server臆测和来源归因缺口继续处理；见[交付记录](2026-09-28-context-discovery-projection.md) |
+| RESOURCE-ROUTE-1 / P0-0、P0-5 | 资源路由与来源标记已完成（本批提交） | 限定Locode实际资源server，删除强制索引与兼容回退指导，Read参考来源来自真实适配器；新7项、vendor790/790、Mini118/118、Web资源8/8及check/browser/build通过；见[交付记录](2026-09-28-skill-resource-routing.md) |
 | UI-BASELINE-1 / P0-1 | 已完成，800cffb49已推送 | 对齐当前fixture并修复真实的折叠思考滚动签名问题；Web UI38/38及包check通过，原14项失败全部解除，不为旧测试添加产品兼容 |
 
 此前入口整理保留了旧Swagger快照写入说明，属于本次查明的设计偏差；旧静态字节测量仍是当时版本的结果，不作为本批正确性或token收益的证明。正式 `PUT /dde/meta/{id}` 会同时更新正式和草稿元数据，另列边界审计；本批草稿工具不调用该端点。
