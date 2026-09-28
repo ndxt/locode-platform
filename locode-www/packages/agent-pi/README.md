@@ -16,8 +16,12 @@ Repeated `ReadSkillResource` calls always invoke the resource provider, includin
 after a previous failure or content update. The per-role limit counts distinct
 resources; repeated calls still count as reads and remain subject to the existing
 turn/stall limits. There is no execution-skipping deduplication switch or resource
-cache-hit metric. Pi does not yet deduplicate repeated Skill/reference bodies in
-the model context; budget-clipped text must not count as retained full content.
+cache-hit metric. Inline Skill calls, slash invocations and preloads share the
+core retained-instruction identity (name, version, source, loaded path and args).
+Repeated calls still load the provider and apply the current context patch; only
+identical retained instructions are omitted. Compaction summaries never count as
+full instructions, and fork Skills always execute in isolated children. Reference
+result bodies are not yet deduplicated; clipped text is not retained full content.
 
 See [UPSTREAM.md](./UPSTREAM.md) for the pinned Pi source provenance and local
 adaptation boundary.

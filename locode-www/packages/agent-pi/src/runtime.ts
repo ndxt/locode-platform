@@ -73,6 +73,8 @@ import {
   subagentDelegationGuidance,
   toolAllowedForWorkspaceCapabilities,
   toolInputRecoveryMessage,
+  hasSkillInstructions,
+  skillInstructionMetadata,
 } from '@local/claude-code-agent-runtime/browser';
 import {
   PI_AGENT_CAPABILITIES,
@@ -666,7 +668,7 @@ export class PiAgentSession implements AgentSession {
           };
           return;
         }
-        this.applyLoadedSkill(slashSkill.skill);
+        this.applyLoadedSkill(slashSkill.skill, slashSkill.args);
         if (executionPolicy?.allowedTools) this.loopState.allowedTools = policyAllowedTools;
         yield {
           type: 'skill_result',
@@ -1533,6 +1535,8 @@ export class PiAgentSession implements AgentSession {
           agentId: options.agentId,
           trace: modelTrace,
           signal: options.signal,
+          hasSkillInstructions: (skill, args) =>
+            hasSkillInstructions(harness.getMessages(), skill, args, pendingNewMessages),
         });
         for (let index = 0; index < batch.length; index += 1) {
           const call = batch[index]!;
@@ -1571,7 +1575,13 @@ export class PiAgentSession implements AgentSession {
     call: PiToolCall,
     tools: RuntimeTool[],
     state: PiLoopState,
-    options: { depth: number; agentId?: string; trace: AgentTraceContext; signal?: AbortSignal },
+    options: {
+      depth: number;
+      agentId?: string;
+      trace: AgentTraceContext;
+      signal?: AbortSignal;
+      hasSkillInstructions: ToolExecutionContext['hasSkillInstructions'];
+    },
   ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
     const toolTrace = createAgentTraceContext({
       ...options.trace,
@@ -1620,6 +1630,7 @@ export class PiAgentSession implements AgentSession {
       return missing;
     }
     const context: ToolExecutionContext = {
+      hasSkillInstructions: options.hasSkillInstructions,
       services: this.createToolServices(state, options.signal, options.trace, options.agentId),
       toolUseId: call.id,
       agentId: options.agentId,
@@ -1781,7 +1792,13 @@ export class PiAgentSession implements AgentSession {
     calls: PiToolCall[],
     tools: RuntimeTool[],
     state: PiLoopState,
-    options: { depth: number; agentId?: string; trace: AgentTraceContext; signal?: AbortSignal },
+    options: {
+      depth: number;
+      agentId?: string;
+      trace: AgentTraceContext;
+      signal?: AbortSignal;
+      hasSkillInstructions: ToolExecutionContext['hasSkillInstructions'];
+    },
   ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult[]> {
     if (calls.length === 1) {
       const result = yield* this.executeTool(calls[0]!, tools, state, options);
@@ -2670,21 +2687,18 @@ export class PiAgentSession implements AgentSession {
     return loaded ? { skill: loaded, args } : undefined;
   }
 
-  private applyLoadedSkill(skill: LoadedSkill): void {
+  private applyLoadedSkill(skill: LoadedSkill, args?: string): void {
     this.assertToolPolicyCompatible(skill.allowedTools, this.loopState, skill.name);
-    this.harness.appendMessages([
-      {
-        id: `pi_skill_${randomId()}`,
-        engineId: 'pi',
-        role: 'user',
-        content: skill.content,
-        metadata: {
-          runtime: 'skill',
-          skill: skill.name,
-          isMeta: true,
+    if (!hasSkillInstructions(this.harness.getMessages(), skill, args))
+      this.harness.appendMessages([
+        {
+          id: `pi_skill_${randomId()}`,
+          engineId: 'pi',
+          role: 'user',
+          content: skill.content,
+          metadata: skillInstructionMetadata(skill, args),
         },
-      },
-    ]);
+      ]);
     this.loopState.allowedTools = skill.allowedTools;
     this.loopState.activeSkillTools = skill.tools;
     this.loopState.model = skill.model ?? this.loopState.model;

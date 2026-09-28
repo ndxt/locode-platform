@@ -294,6 +294,7 @@ P0 先保存已有基线和测量上下文，再完成可独立回归的正文�
 | CONTEXT-2 / P0-0 | 已完成，e1847d53d已推送 | 在现有core六类出站估算中增加Skill入口/参考/历史/普通工具结果来源归因；五项来源之和守恒于message与tool result父桶；保持总量、阈值和真实usage不变；Pi覆盖另行验证 |
 | CONTEXT-3A / P0-5 | 已完成，2733b562a已推送 | Max/core MCP成功完整字符串仅在当前出站请求内去重；删除执行前Set短路，真实重读/版本变化/预算/压缩/413恢复162项通过 |
 | CONTEXT-3B / P0-5 | 已完成，87ef431c2已推送 | 删除Pi默认ReadSkillResource的执行前短路和无用去重开关/缓存指标；3项重读、协调器26/桥接12/存储6回归及相关类型检查通过；Pi技能正文去重与可见性合同仍显式待办 |
+| CONTEXT-3C / P0-5 | 已完成（独立提交） | Pi模型Skill、slash、preload共用当前完整正文身份；始终真实加载及应用contextPatch，fork隔离；新9项、Pi90/90与类型检查通过；vendor754/754及check/browser/build/exports通过，详见[交付记录](2026-09-28-pi-skill-context.md) |
 | TOOL-BASELINE-1 / P0-0、P0-1 | 已完成（本批提交） | 保持60%阈值，以相同registry的两份真实ModelRequest.tools修正ToolSearch测试分母，Pi81/81；权限超时测试用受控时序覆盖真实等待后的20 ms边界；不为评测增加生产开关 |
 | UI-BASELINE-1 / P0-1 | 已完成，800cffb49已推送 | 对齐当前fixture并修复真实的折叠思考滚动签名问题；Web UI38/38及包check通过，原14项失败全部解除，不为旧测试添加产品兼容 |
 
@@ -317,7 +318,7 @@ CONTEXT-3B已完成Pi真实资源重读和跨引擎旧开关/错误缓存统计�
 
 ### 9.7 本轮之后的明确未完成项
 
-1. Pi Skill入口、slash/preload及ReadSkillResource正文去重：先补齐名称/版本/来源/args身份与当前可见完整性，继续真实加载并应用contextPatch；压缩、裁剪、fork隔离分别验收，不直接复用“曾读过”标记。当前Pi仅重读正确性已修。
+1. Pi ReadSkillResource正文去重仍待完成：明确当前请求中完整结果可见性，预算裁剪与压缩后重新投影分别验收。Skill入口、slash/preload当前正文身份与去重已由CONTEXT-3C实现；不直接复用“曾读过”标记。
 2. 本体、数据库、流程及其余技能入口/参考整理，跨域稳定ID映射与语义验收配方；本轮API和三个入口的交付不能代表全部技能库完成。
 3. 长任务完整分母、版本绑定验收、未决写入恢复与反循环的OBS夹具及前向评测；已有局部修复和样本完成不代替通用能力验收。
 4. 同模型、同任务、同验收条件下的真实usage/缓存/时延与生成质量比较；固定正文或schema字符数不代表整体token收益。Pi来源归因、UI来源图表及长期运行内存/worker隔离也未在本轮交付。
