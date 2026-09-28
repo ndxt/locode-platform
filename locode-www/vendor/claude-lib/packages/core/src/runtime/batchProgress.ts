@@ -113,6 +113,7 @@ export async function verifyBatchTargets(
   const itemPaths = resolvedPaths
     ? await Promise.all(items.map((item) => workspace.resolvePath(item.path, currentDirectory)))
     : [];
+  const now = Date.now();
   await verifyBatchItems(
     batch,
     tools,
@@ -123,9 +124,24 @@ export async function verifyBatchTargets(
         ? items
         : items
             .filter((item) => item.status === 'in_progress' || item.verification?.unavailable)
+            .filter((item) => options.captureExpected || verificationReadyAt(batch, item) <= now)
+            .filter(
+              (item) =>
+                !item.verification?.unavailable ||
+                tools.some((tool) => tool.taskVerification?.supports(item.path)),
+            )
+            .sort(oldestVerificationFirst)
             .slice(0, 3),
     options.captureExpected,
   );
+}
+
+function verificationReadyAt(batch: BatchProgress, item: BatchItem): number {
+  return Math.max(batch.verificationRetryAt ?? 0, item.verificationRetry?.nextAttemptAt ?? 0);
+}
+
+function oldestVerificationFirst(left: BatchItem, right: BatchItem): number {
+  return (left.verification?.checkedAt ?? 0) - (right.verification?.checkedAt ?? 0);
 }
 
 /** Compare every intended field. Arrays are exact, including their length and order. */
@@ -337,8 +353,15 @@ export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): s
   );
   const activeTargets = new Set(batch.scopes?.find((scope) => scope.id === batch.id)?.targets);
   pending.sort(
-    (left, right) => Number(activeTargets.has(right.path)) - Number(activeTargets.has(left.path)),
+    (left, right) =>
+      Number(activeTargets.has(right.path)) - Number(activeTargets.has(left.path)) ||
+      oldestVerificationFirst(left, right),
   );
+  const now = Date.now();
+  const deferred = pending.filter(
+    (item) => item.status !== 'pending' && verificationReadyAt(batch, item) > now,
+  );
+  const deferredTargets = new Set(deferred);
   const concerns = batch.items.filter((item) => item.concern || item.blocker);
   return JSON.stringify({
     id: batch.id,
@@ -356,6 +379,17 @@ export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): s
     completed,
     remaining: pending.length,
     verificationRetryAt: batch.verificationRetryAt,
+    ...(deferred.length
+      ? {
+          deferredVerification: {
+            total: deferred.length,
+            nextAttemptAt: deferred.reduce(
+              (earliest, item) => Math.min(earliest, verificationReadyAt(batch, item)),
+              Infinity,
+            ),
+          },
+        }
+      : {}),
     ...(requestedPaths?.length
       ? {
           verificationProcessing:
@@ -378,13 +412,16 @@ export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): s
             'Inspect the target and actual structure. checks appends constraints; changing batch IDs preserves them. Correct a mistaken predicate with updates.reviseChecks [{previous, replacement}] and an evidence-based reason, then request status=verify. This does not reset saved-content evidence.',
         }
       : {}),
-    nextBatch: pending.slice(0, 3).map((item) => ({
-      path: item.path,
-      checks: item.checks,
-      verification: item.verification,
-      verificationRetry: item.verificationRetry,
-      lastSuccessfulVerification: item.lastSuccessfulVerification,
-    })),
+    nextBatch: pending
+      .filter((item) => !deferredTargets.has(item))
+      .slice(0, 3)
+      .map((item) => ({
+        path: item.path,
+        checks: item.checks,
+        verification: item.verification,
+        verificationRetry: item.verificationRetry,
+        lastSuccessfulVerification: item.lastSuccessfulVerification,
+      })),
     needsDecision: concerns.map((item) => ({
       path: item.path,
       status: item.status,

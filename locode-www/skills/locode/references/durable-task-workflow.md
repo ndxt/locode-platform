@@ -143,6 +143,12 @@ publication blindly. Retry transient failures with a bounded policy. Quota exhau
 HTTP 402), authentication/access failures and user cancellation require a saved checkpoint and
 clear status; do not endlessly retry or claim completion.
 
+For verification backoff, respect both the batch-wide and per-target retry timestamps. A deferred
+read is not queued work and an old `checkedAt` is not fresh evidence. `deferredVerification` retains
+the count/earliest retry; `nextBatch` omits cooling reads without removing them from the denominator.
+Continue dependency-ready work; inspect a particular target when its full checkpoint is needed.
+Do not shorten a cooldown by repeatedly calling verify or changing batch IDs.
+
 If executable items remain, continue the next batch without waiting for the user to say “continue”.
 A model stop, successful tool call, completed todo or passed structural validator is not task
 completion. If the runtime pauses at a turn-limit authorization, preserve the checkpoint and wait
