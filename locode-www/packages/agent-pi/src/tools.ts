@@ -138,7 +138,11 @@ export function createReadSkillResourceTool(provider: SkillResourceProvider): Ru
             : JSON.stringify(result.resource, null, 2);
         return {
           content,
-          data: { uri: result.uri, suggestions: result.suggestions },
+          data: {
+            uri: result.uri,
+            suggestions: result.suggestions,
+            ...(typeof result.resource === 'string' ? { resourceTextLength: content.length } : {}),
+          },
         };
       } catch (error) {
         return {

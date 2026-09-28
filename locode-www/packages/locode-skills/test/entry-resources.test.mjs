@@ -3,10 +3,22 @@ import test from 'node:test';
 import { readSkillFile } from '../src/index.mjs';
 import { createSkillsBundle, SKILL_NAMES } from '../src/manifest.mjs';
 
-const entrySkills = ['locode', 'locode-api', 'locode-page'];
+const entrySkills = ['locode', 'locode-api', 'locode-page', 'locode-db', 'locode-flow', 'locode-ontology'];
 
 // Representative current domain references must be bundled; obsolete paths are not a compatibility contract.
 const domainReferences = {
+  'locode-db': ['references/offline-workflow.md', 'references/metadata-column-behavior.md'],
+  'locode-flow': [
+    'references/action-workflow.md',
+    'references/definition-workflow.md',
+    'references/instance-workflow.md',
+  ],
+  'locode-ontology': [
+    'references/objects-actions.md',
+    'references/context-generation.md',
+    'references/reviewed-generation.md',
+    'references/validation-security.md',
+  ],
   locode: [
     'references/minimal-dsl.md',
     'references/durable-task-workflow.md',
@@ -76,7 +88,12 @@ test('registered entries and current domain references are readable', () => {
     assertReadableResource(bundle, skillName, 'SKILL.md');
   }
   for (const [skillName, paths] of Object.entries(domainReferences)) {
-    for (const path of paths) assertReadableResource(bundle, skillName, path);
+    for (const path of paths) {
+      const content = assertReadableResource(bundle, skillName, path);
+      for (const match of content.matchAll(/`skill:\/\/([^/`]+)\/(references\/[^`\s]+)`/g)) {
+        assertReadableResource(bundle, match[1], match[2]);
+      }
+    }
   }
 });
 

@@ -237,3 +237,14 @@ export {
 } from './runtime/turnLimit.js';
 export type { TurnLimitExtension } from './runtime/turnLimit.js';
 export { clipCompactText, COMPACT_FILE_REFERENCE_POLICY } from './runtime/compactFileReferences.js';
+export { hasSkillInstructions, skillInstructionMetadata } from './runtime/skillInstructions.js';
+export { projectResourceMessages } from './runtime/resourceProjection.js';
+
+export {
+  batchReport,
+  batchSummary,
+  persistBatch,
+  restoreBatch,
+  verifyBatchTargets,
+} from './runtime/batchProgress.js';
+export type { BatchProgress } from './runtime/batchProgress.js';

@@ -73,6 +73,14 @@ import {
   subagentDelegationGuidance,
   toolAllowedForWorkspaceCapabilities,
   toolInputRecoveryMessage,
+  hasSkillInstructions,
+  skillInstructionMetadata,
+  batchReport,
+  batchSummary,
+  persistBatch,
+  restoreBatch,
+  verifyBatchTargets,
+  type BatchProgress,
 } from '@local/claude-code-agent-runtime/browser';
 import {
   PI_AGENT_CAPABILITIES,
@@ -173,6 +181,7 @@ type MutableAppState = {
   prePlanMode?: PermissionMode;
   planModeExitNotice?: RuntimeAppState['planModeExitNotice'];
   todos: RuntimeAppState['todos'];
+  batchProgress?: BatchProgress;
 };
 
 type PiResolvedPlanMode = {
@@ -319,6 +328,7 @@ export class PiAgentRuntime implements AgentRuntime {
       skills,
       agents,
       initialMessages,
+      batchProgress: options.resume ? await restoreBatch(this.storage, sessionId) : undefined,
       planMode,
       attachmentStore,
       memoryLoader,
@@ -437,6 +447,7 @@ export class PiAgentSession implements AgentSession {
     skills: SkillDefinition[];
     agents: AgentDefinition[];
     initialMessages: RuntimeMessage[];
+    batchProgress?: BatchProgress;
     planMode: PiResolvedPlanMode;
     attachmentStore?: RuntimeAttachmentService;
     memoryLoader?: RuntimeMemoryService;
@@ -480,6 +491,7 @@ export class PiAgentSession implements AgentSession {
       permissionMode:
         input.sessionOptions.permissionMode ?? input.runtimeOptions.permissionMode ?? 'default',
       todos: [],
+      batchProgress: input.batchProgress,
     };
     this.loopState = {
       activatedToolNames: new Set(),
@@ -666,7 +678,7 @@ export class PiAgentSession implements AgentSession {
           };
           return;
         }
-        this.applyLoadedSkill(slashSkill.skill);
+        this.applyLoadedSkill(slashSkill.skill, slashSkill.args);
         if (executionPolicy?.allowedTools) this.loopState.allowedTools = policyAllowedTools;
         yield {
           type: 'skill_result',
@@ -677,6 +689,9 @@ export class PiAgentSession implements AgentSession {
         };
       }
 
+      // Restore current evidence before resuming mutations; the ledger is not conversation history.
+      await this.verifyBatchProgress(this.loopState);
+      await this.persist('message', trace);
       const loop = this.runLoop(this.harness, this.loopState, {
         maxTurns: this.runtimeOptions.maxTurns ?? 80,
         depth: 0,
@@ -766,7 +781,7 @@ export class PiAgentSession implements AgentSession {
       yield {
         type: 'result',
         sessionId: this.id,
-        text: finalResult.text,
+        text: this.withBatchReport(finalResult.text, input, finalResult.stopReason),
         isError: false,
         stopReason: finalResult.stopReason ?? 'end_turn',
         traceId: trace.traceId,
@@ -778,7 +793,7 @@ export class PiAgentSession implements AgentSession {
         `Parent ShenBi Mini failed: ${errorMessage(error)}`,
       );
       const originalError = error instanceof PiPartialTurnError ? error.originalError : error;
-      const aborted = isAbortError(error);
+      const aborted = isAbortError(error) || this.runAbortController.signal.aborted;
       const incomplete =
         !aborted &&
         ((isStructuredModelError(originalError) &&
@@ -833,12 +848,20 @@ export class PiAgentSession implements AgentSession {
       yield {
         type: 'result',
         sessionId: this.id,
-        text:
+        text: this.withBatchReport(
           error instanceof PiPartialTurnError && error.partialTurn.text
             ? error.partialTurn.text
             : message,
+          input,
+        ),
         isError: true,
-        stopReason: aborted ? 'aborted' : incomplete ? 'incomplete' : 'error',
+        stopReason: aborted
+          ? 'aborted'
+          : incomplete
+            ? 'incomplete'
+            : code === 'AGENT_TASK_STALLED'
+              ? 'task_stalled'
+              : 'error',
         errors: [message],
         traceId: trace.traceId,
         runId: trace.runId,
@@ -988,6 +1011,7 @@ export class PiAgentSession implements AgentSession {
     }
     const messages = this.harness.getMessages();
     try {
+      await persistBatch(this.storage, this.id, this.appState.batchProgress);
       await this.storage.writeTranscript?.(this.id, messages, {
         ...this.metadata,
         cwd: this.currentDirectory,
@@ -1034,6 +1058,87 @@ export class PiAgentSession implements AgentSession {
     }
   }
 
+  private withBatchReport(
+    text: string,
+    input: string | UserInput,
+    stopReason?: string | null,
+  ): string {
+    const batch = this.appState.batchProgress;
+    if (
+      !batch ||
+      (batch.settled && stopReason !== 'task_verified' && stopReason !== 'needs_decision')
+    )
+      return text;
+    return `${text}\n\n${batchReport(batch, /[\u3400-\u9fff]/.test(typeof input === 'string' ? input : input.text))}`;
+  }
+
+  private async verifyBatchProgress(
+    state: PiLoopState,
+    options: Parameters<typeof verifyBatchTargets>[3] = {},
+    signal?: AbortSignal,
+  ): Promise<void> {
+    if (this.appState.permissionMode === 'plan') return;
+    const batch = this.appState.batchProgress;
+    if (!batch || batch.settled) return;
+    // Discovery activation controls model schemas, not host verification support.
+    // Skill/per-send permissions still filter the complete verifier pool.
+    await verifyBatchTargets(
+      batch,
+      this.buildTools(state, false, undefined, true),
+      {
+        workspace: this.runtimeOptions.adapters.workspace,
+        currentDirectory: this.currentDirectory,
+        abortSignal: signal ?? this.currentAbortSignal(),
+      },
+      options,
+    );
+    await persistBatch(this.storage, this.id, batch);
+  }
+
+  private async finalizeBatchToolResult(
+    call: PiToolCall,
+    tool: RuntimeTool,
+    result: ToolExecutionResult,
+    state: PiLoopState,
+    signal?: AbortSignal,
+  ): Promise<ToolExecutionResult> {
+    if (!this.appState.batchProgress) return result;
+    // Save intent before any readback, including an uncertain save response.
+    await persistBatch(this.storage, this.id, this.appState.batchProgress);
+    if (call.name === 'TodoWrite' && piToolResultSucceeded(result)) {
+      const paths = (call.input as { updates?: Array<{ path: string; status?: string }> }).updates
+        ?.filter((update) => update.status === 'verify')
+        .map((update) => update.path);
+      if (!paths?.length) return result;
+      await this.verifyBatchProgress(state, { finalSweep: false, requestedPaths: paths }, signal);
+      const summary = batchSummary(this.appState.batchProgress, paths);
+      return {
+        ...result,
+        content: summary,
+        data: {
+          ...(isRecord(result.data) ? result.data : {}),
+          batchProgress: JSON.parse(summary),
+        },
+      };
+    }
+    if (tool.taskEffect && (piToolResultSucceeded(result) || tool.taskEffect === 'save')) {
+      const paths = tool.taskTargets?.(call.input, result);
+      if (paths?.length || (!tool.taskTargets && tool.taskEffect === 'save')) {
+        await this.verifyBatchProgress(
+          state,
+          {
+            finalSweep: false,
+            captureExpected: tool.taskEffect === 'prepare',
+            requestedPaths: paths,
+            pathsFromWorkspaceRoot: true,
+          },
+          signal,
+        );
+      }
+    }
+    return result;
+  }
+
   private async *runLoop(
     harness: PiAgentHarness,
     state: PiLoopState,
@@ -1053,6 +1158,8 @@ export class PiAgentSession implements AgentSession {
     let outputTokenRecoveryAttempts = 0;
     let turnLimit = options.maxTurns;
     let segmentTurns = options.maxTurns;
+    let lastBatchState = '';
+    let stalledBatchStops = 0;
     for (let turnIndex = 0; ; turnIndex += 1) {
       if (turnIndex >= turnLimit) {
         if (options.agentId) break;
@@ -1140,7 +1247,12 @@ export class PiAgentSession implements AgentSession {
       });
       const tools = this.buildTools(state, options.depth === 0, activeToolInputRecovery?.toolName);
       const system = await this.buildSystemPrompt(tools, state);
-      const usage = await this.contextUsage(system, harness.getMessages(), tools, options.agentId);
+      const usage = await this.contextUsage(
+        system,
+        harness.getModelMessages(),
+        tools,
+        options.agentId,
+      );
       this.emitTrace(turnTrace, {
         level: usage.status === 'ok' ? 'debug' : 'warn',
         category: 'context',
@@ -1214,11 +1326,11 @@ export class PiAgentSession implements AgentSession {
               })),
             ).length,
             historyChars: harness
-              .getMessages()
+              .getModelMessages()
               .filter((message) => message.role !== 'tool')
               .reduce((sum, message) => sum + message.content.length, 0),
             toolResultChars: harness
-              .getMessages()
+              .getModelMessages()
               .filter((message) => message.role === 'tool')
               .reduce((sum, message) => sum + message.content.length, 0),
           },
@@ -1512,6 +1624,54 @@ export class PiAgentSession implements AgentSession {
         throw new PiPartialTurnError(error, completed, modelTrace);
       }
       if (completed.toolCalls.length === 0) {
+        if (options.depth === 0 && this.appState.permissionMode !== 'plan') {
+          await this.verifyBatchProgress(state);
+          const batch = this.appState.batchProgress;
+          if (batch && !batch.settled) {
+            if (
+              batch.items.some((item) => item.status !== 'completed' && item.status !== 'blocked')
+            ) {
+              const signature = JSON.stringify(
+                batch.items.map((item) => ({
+                  path: item.path,
+                  status: item.status,
+                  checks: item.checks,
+                  fingerprint: item.verification?.fingerprint,
+                  saved: item.verification?.saved,
+                  valid: item.verification?.valid,
+                  checksPassed: item.verification?.checksPassed,
+                })),
+              );
+              stalledBatchStops = signature === lastBatchState ? stalledBatchStops + 1 : 0;
+              lastBatchState = signature;
+              if (stalledBatchStops >= 3)
+                throw Object.assign(
+                  new Error(
+                    'Batch remains incomplete after repeated stops without progress. Checkpoint retained.',
+                  ),
+                  { code: 'AGENT_TASK_STALLED' },
+                );
+              harness.appendMessages([
+                {
+                  id: `pi_batch_continue_${randomId()}`,
+                  engineId: 'pi',
+                  role: 'user',
+                  content:
+                    'Runtime completion check: the batch is NOT complete. Continue the next 1-3 targets with tools. Read uncertain saves before retrying; add acceptance checks and request TodoWrite status=verify.',
+                  metadata: { runtime: 'batch_continuation', isMeta: true },
+                },
+              ]);
+              await this.persist('message', turnTrace);
+              continue;
+            }
+            batch.settled = true;
+            completed.stopReason = batch.items.some(
+              (item) => item.status === 'blocked' || item.concern,
+            )
+              ? 'needs_decision'
+              : 'task_verified';
+          }
+        }
         this.emitTrace(turnTrace, {
           level: 'info',
           category: 'turn',
@@ -1533,6 +1693,8 @@ export class PiAgentSession implements AgentSession {
           agentId: options.agentId,
           trace: modelTrace,
           signal: options.signal,
+          hasSkillInstructions: (skill, args) =>
+            hasSkillInstructions(harness.getMessages(), skill, args, pendingNewMessages),
         });
         for (let index = 0; index < batch.length; index += 1) {
           const call = batch[index]!;
@@ -1571,7 +1733,13 @@ export class PiAgentSession implements AgentSession {
     call: PiToolCall,
     tools: RuntimeTool[],
     state: PiLoopState,
-    options: { depth: number; agentId?: string; trace: AgentTraceContext; signal?: AbortSignal },
+    options: {
+      depth: number;
+      agentId?: string;
+      trace: AgentTraceContext;
+      signal?: AbortSignal;
+      hasSkillInstructions: ToolExecutionContext['hasSkillInstructions'];
+    },
   ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
     const toolTrace = createAgentTraceContext({
       ...options.trace,
@@ -1620,6 +1788,7 @@ export class PiAgentSession implements AgentSession {
       return missing;
     }
     const context: ToolExecutionContext = {
+      hasSkillInstructions: options.hasSkillInstructions,
       services: this.createToolServices(state, options.signal, options.trace, options.agentId),
       toolUseId: call.id,
       agentId: options.agentId,
@@ -1746,6 +1915,9 @@ export class PiAgentSession implements AgentSession {
     } finally {
       releaseWriter?.();
     }
+    if (options.depth === 0) {
+      result = await this.finalizeBatchToolResult(call, tool, result, state, options.signal);
+    }
     result = this.applyToolResultBudget(
       result,
       this.runtimeOptions.context?.toolResultBudget?.maxModelChars,
@@ -1781,7 +1953,13 @@ export class PiAgentSession implements AgentSession {
     calls: PiToolCall[],
     tools: RuntimeTool[],
     state: PiLoopState,
-    options: { depth: number; agentId?: string; trace: AgentTraceContext; signal?: AbortSignal },
+    options: {
+      depth: number;
+      agentId?: string;
+      trace: AgentTraceContext;
+      signal?: AbortSignal;
+      hasSkillInstructions: ToolExecutionContext['hasSkillInstructions'];
+    },
   ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult[]> {
     if (calls.length === 1) {
       const result = yield* this.executeTool(calls[0]!, tools, state, options);
@@ -2332,6 +2510,7 @@ export class PiAgentSession implements AgentSession {
     state: PiLoopState,
     subagentsEnabled = false,
     recoveryToolName?: string,
+    includeInactive = false,
   ): RuntimeTool[] {
     let allTools: RuntimeTool[] = [];
     const registry: ToolRegistry = this.runtimeOptions.toolRegistry ?? {
@@ -2363,7 +2542,7 @@ export class PiAgentSession implements AgentSession {
     });
     allTools = dedupeTools([...allTools, toolSearch]);
     const visible = allTools
-      .filter((tool) => this.isToolActive(tool, state))
+      .filter((tool) => this.isToolActive(tool, state, includeInactive))
       .filter(
         (tool) =>
           !state.access ||
@@ -2447,7 +2626,7 @@ export class PiAgentSession implements AgentSession {
     return [...visibleTools, candidate];
   }
 
-  private isToolActive(tool: RuntimeTool, state: PiLoopState): boolean {
+  private isToolActive(tool: RuntimeTool, state: PiLoopState, includeInactive = false): boolean {
     if (state.strictAllowedTools) {
       return Boolean(state.allowedTools?.some((allowed) => toolNameMatches(allowed, tool.name)));
     }
@@ -2460,7 +2639,11 @@ export class PiAgentSession implements AgentSession {
     if (state.allowedTools?.length) {
       return state.allowedTools.some((allowed) => toolNameMatches(allowed, tool.name));
     }
-    return PI_ALWAYS_ACTIVE_TOOL_NAMES.has(tool.name) || state.activatedToolNames.has(tool.name);
+    return (
+      includeInactive ||
+      PI_ALWAYS_ACTIVE_TOOL_NAMES.has(tool.name) ||
+      state.activatedToolNames.has(tool.name)
+    );
   }
 
   private async buildSystemPrompt(tools: RuntimeTool[], state: PiLoopState): Promise<string> {
@@ -2486,6 +2669,10 @@ export class PiAgentSession implements AgentSession {
       `Workspace: ${this.currentDirectory}`,
       '',
       'Use the smallest relevant tool. Read before editing and verify after writing.',
+      'For batch artifact work register every agreed target with TodoWrite.batch. Process 1-3 targets at a time, use in_progress before changes, then verify with acceptance checks after saving. Todo completion is not evidence; preserve incomplete targets and read uncertain saves before retrying.',
+      state.appState?.batchProgress && !state.appState.batchProgress.settled
+        ? `Durable batch checkpoint (runtime-owned):\n${batchSummary(state.appState.batchProgress)}`
+        : undefined,
       'Specialized Locode tools are intentionally absent from the initial schema. Call ToolSearch with the needed capability before using them.',
       'Use Skill when a listed Skill matches the request. Read skill:// references only through ReadSkillResource using exact URIs.',
       'External MCP resources are not available in Pi sessions. Do not invent MCP tool names.',
@@ -2670,21 +2857,18 @@ export class PiAgentSession implements AgentSession {
     return loaded ? { skill: loaded, args } : undefined;
   }
 
-  private applyLoadedSkill(skill: LoadedSkill): void {
+  private applyLoadedSkill(skill: LoadedSkill, args?: string): void {
     this.assertToolPolicyCompatible(skill.allowedTools, this.loopState, skill.name);
-    this.harness.appendMessages([
-      {
-        id: `pi_skill_${randomId()}`,
-        engineId: 'pi',
-        role: 'user',
-        content: skill.content,
-        metadata: {
-          runtime: 'skill',
-          skill: skill.name,
-          isMeta: true,
+    if (!hasSkillInstructions(this.harness.getMessages(), skill, args))
+      this.harness.appendMessages([
+        {
+          id: `pi_skill_${randomId()}`,
+          engineId: 'pi',
+          role: 'user',
+          content: skill.content,
+          metadata: skillInstructionMetadata(skill, args),
         },
-      },
-    ]);
+      ]);
     this.loopState.allowedTools = skill.allowedTools;
     this.loopState.activeSkillTools = skill.tools;
     this.loopState.model = skill.model ?? this.loopState.model;
@@ -3124,6 +3308,7 @@ function createAppStateStore(appState: MutableAppState, loopState: PiLoopState) 
       appState.prePlanMode = next.prePlanMode;
       appState.planModeExitNotice = next.planModeExitNotice;
       appState.todos = next.todos;
+      appState.batchProgress = next.batchProgress;
       loopState.allowedTools = next.skillAllowedTools;
       loopState.activeSkillTools = next.activeSkillTools;
       loopState.effort = next.skillEffort;

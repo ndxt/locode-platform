@@ -16,8 +16,24 @@ Repeated `ReadSkillResource` calls always invoke the resource provider, includin
 after a previous failure or content update. The per-role limit counts distinct
 resources; repeated calls still count as reads and remain subject to the existing
 turn/stall limits. There is no execution-skipping deduplication switch or resource
-cache-hit metric. Pi does not yet deduplicate repeated Skill/reference bodies in
-the model context; budget-clipped text must not count as retained full content.
+cache-hit metric. Inline Skill calls, slash invocations and preloads share the
+core retained-instruction identity (name, version, source, loaded path and args).
+Repeated calls still load the provider and apply the current context patch; only
+identical retained instructions are omitted. Compaction summaries never count as
+full instructions, and fork Skills always execute in isolated children. Complete
+string references use the shared request-only resource projection: repeated bodies
+refer to an earlier full tool result in the same request. Stored results remain
+intact, so compaction can promote a retained copy to the full source. Clipped text,
+errors, objects, URI mismatches and incomplete tool groups cannot provide that proof.
+
+Batch work uses the shared durable ledger independently of transcript compaction.
+Register the complete scope with `TodoWrite.batch`, then request `verify` after
+saving each small group. Host verifiers reread actual saved content; todo ticks do
+not establish completion. Resumed runs restore the ledger before more mutations,
+and uncertain save responses are reread without automatically replaying writes.
+Premature answers continue while work remains; repeated stops without progress
+retain an unfinished checkpoint. Unsupported verification and explicit blockers
+stay visible, and structural checks do not prove full business acceptance.
 
 See [UPSTREAM.md](./UPSTREAM.md) for the pinned Pi source provenance and local
 adaptation boundary.

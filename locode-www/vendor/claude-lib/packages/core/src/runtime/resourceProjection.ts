@@ -7,7 +7,7 @@ import { isRawToolInput } from '../tools/toolInputAdmission.js';
  * Rebuild resource references for this request only. Persisted results remain intact,
  * so a retained duplicate can become the full source after the earlier read is compacted.
  */
-export function projectMcpResourceMessages(messages: RuntimeMessage[]): RuntimeMessage[] {
+export function projectResourceMessages(messages: RuntimeMessage[]): RuntimeMessage[] {
   let projected: RuntimeMessage[] | undefined;
   const latest = new Map<string, { content: string; toolCallId: string }>();
   for (let index = 0; index < messages.length; index += 1) {
@@ -59,35 +59,45 @@ export function projectMcpResourceMessages(messages: RuntimeMessage[]): RuntimeM
 }
 
 function resourceKey(call: RuntimeToolCall): string | undefined {
-  if (call.name !== 'ReadMcpResource' || !isRecord(call.input)) return undefined;
+  if (!['ReadMcpResource', 'ReadSkillResource'].includes(call.name) || !isRecord(call.input))
+    return undefined;
   const { uri, server } = call.input;
   if (
     typeof uri !== 'string' ||
     !uri ||
     (server !== undefined && typeof server !== 'string') ||
-    Object.keys(call.input).some((key) => key !== 'uri' && key !== 'server')
+    Object.keys(call.input).some(
+      (key) => key !== 'uri' && (call.name !== 'ReadMcpResource' || key !== 'server'),
+    )
   ) {
     return undefined;
   }
-  return JSON.stringify([uri, server ?? null]);
+  return JSON.stringify([call.name, uri, server ?? null]);
 }
 
 function completeResourceBody(message: RuntimeMessage, call: RuntimeToolCall): string | undefined {
   const data = message.metadata?.data;
   if (
-    message.name !== 'ReadMcpResource' ||
+    message.name !== call.name ||
     message.metadata?.isError === true ||
     message.metadata?.errorCode !== undefined ||
     !isRecord(data) ||
     !isRecord(call.input) ||
     data.uri !== call.input.uri ||
-    typeof data.resource !== 'string' ||
-    !data.resource ||
-    message.content !== data.resource
+    !message.content
   ) {
     return undefined;
   }
-  return data.resource;
+  if (call.name === 'ReadMcpResource') {
+    return typeof data.resource === 'string' && message.content === data.resource
+      ? data.resource
+      : undefined;
+  }
+  // Pi records the original text length without another copy of the body.
+  // Budget-clipped results and continuation chunks are never full references.
+  return data.resourceTextLength === message.content.length && data.continuation === undefined
+    ? message.content
+    : undefined;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

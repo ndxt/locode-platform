@@ -9,3 +9,12 @@ For each action, identify its target, input/output, preconditions, effects, risk
 Example: stage5 has flowInfo keyed by FLOW_INST_ID, flowTask keyed by NODE_INST_ID and operationLog keyed by LOG_ID. Tasks and logs reference the flow projection; an operation may have no NODE_INST_ID. These are integration projections, not invented application/leave entities. The three sync/append templates perform writes and do not establish a formal approval lifecycle.
 
 The authoritative machine-readable format is `locode-platform-core/src/main/resources/ontology/ontology-schema-v1.json` in the platform repository, served by the backend as `/ontology/ontology-schema-v1.json`. Retrieve the exact server-side copy with `ontology_schema`; its HTTP source is `/app/ontology/meta/schema`. Do not maintain a second handwritten schema here. If the schema is unavailable, report structural validation pending.
+
+## Incremental model editing
+
+When creating or updating an ontology document from a requirement document, do not emit the
+whole model in one huge Write/Edit call. Write the document skeleton (objects with identifiers
+and key fields) first, then add properties, actions, relations, and states through several
+targeted edits. Keep each tool call payload small: streamed JSON arguments of many thousands of
+characters are frequently corrupted before they reach the platform, and a corrupted call is
+rejected without executing.

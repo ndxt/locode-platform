@@ -8,7 +8,7 @@ import type { RuntimeMessage } from '../packages/core/src/protocol/events.js';
 import { createOpenAICompatibleModelAdapter } from '../packages/core/src/adapters/model.js';
 import { createAnthropicCompatibleModelAdapter } from '../packages/core/src/adapters/anthropicModel.js';
 import { createMemoryStorageAdapter } from '../packages/core/src/adapters/memoryStorage.js';
-import { projectMcpResourceMessages } from '../packages/core/src/runtime/mcpResourceProjection.js';
+import { projectResourceMessages } from '../packages/core/src/runtime/resourceProjection.js';
 import { createClaudeCodeAgentRuntime } from '../packages/core/src/runtime/createRuntime.js';
 import { createNodeWorkspaceAdapter } from '../packages/node/src/adapters/workspace.js';
 import { toolResultMetadata } from '../packages/core/src/vendor/claude-code-core/toolExecution.js';
@@ -72,26 +72,26 @@ describe('MCP resource request projection', () => {
   it('omits repeated full strings without changing history or creating metadata copies', () => {
     const messages = [...group('a'), ...group('b'), ...group('c')];
     const before = structuredClone(messages);
-    const projected = projectMcpResourceMessages(messages);
+    const projected = projectResourceMessages(messages);
     expect(resourceBodies(projected).filter((body) => body === bodyA)).toHaveLength(1);
     expect(projected[3]!.content).toContain('tool result a');
     expect(projected[5]!.content).toContain('tool result a');
     expect(projected[3]!.metadata).toBe(messages[3]!.metadata);
     expect(projected[0]).toBe(messages[0]);
     expect(messages).toEqual(before);
-    expect(projectMcpResourceMessages(messages)).toEqual(projected);
+    expect(projectResourceMessages(messages)).toEqual(projected);
   });
 
   it('keeps A -> B -> A and scopes matching by the exact URI and server arguments', () => {
     const versions = [...group('a'), ...group('b', bodyB), ...group('c')];
-    expect(projectMcpResourceMessages(versions)).toBe(versions);
+    expect(projectResourceMessages(versions)).toBe(versions);
     const parameters = [
       ...group('a'),
       ...group('b', bodyA, { uri, server: 'second' }),
       ...group('c', bodyA, { uri, server: '' }),
       ...group('d', bodyA, { uri: `${uri}?revision=2` }),
     ];
-    expect(projectMcpResourceMessages(parameters)).toBe(parameters);
+    expect(projectResourceMessages(parameters)).toBe(parameters);
   });
 
   it('does not use a clipped result, fullResult, or a compaction summary as full-body evidence', () => {
@@ -103,9 +103,9 @@ describe('MCP resource request projection', () => {
       ...clipped,
       ...group('full'),
     ];
-    expect(projectMcpResourceMessages(messages)).toBe(messages);
+    expect(projectResourceMessages(messages)).toBe(messages);
     const changed = [...group('a'), ...clipped, ...group('again')];
-    expect(projectMcpResourceMessages(changed)).toBe(changed);
+    expect(projectResourceMessages(changed)).toBe(changed);
   });
 
   it('invalidates an earlier match after a failed or unknown newer resource read', () => {
@@ -118,7 +118,7 @@ describe('MCP resource request projection', () => {
       const middle = group('uncertain');
       middle[1]!.metadata = metadata;
       const messages = [...group('a'), ...middle, ...group('b')];
-      expect(projectMcpResourceMessages(messages)).toBe(messages);
+      expect(projectResourceMessages(messages)).toBe(messages);
     }
   });
 
@@ -135,7 +135,7 @@ describe('MCP resource request projection', () => {
       ],
     ]) {
       const messages = [...prefix, ...group('b')];
-      expect(projectMcpResourceMessages(messages)).toBe(messages);
+      expect(projectResourceMessages(messages)).toBe(messages);
     }
   });
 
@@ -144,24 +144,24 @@ describe('MCP resource request projection', () => {
     const second = group('b');
     first[0]!.toolCalls!.push(second[0]!.toolCalls![0]!);
     const messages = [first[0]!, first[1]!, second[1]!];
-    expect(resourceBodies(projectMcpResourceMessages(messages))).toHaveLength(2);
-    expect(projectMcpResourceMessages(messages)[2]!.content).not.toBe(bodyA);
+    expect(resourceBodies(projectResourceMessages(messages))).toHaveLength(2);
+    expect(projectResourceMessages(messages)[2]!.content).not.toBe(bodyA);
     // The original stored second result remains a usable full source in a later request.
     const retained = [second[0]!, second[1]!, ...group('c')];
     expect(
-      resourceBodies(projectMcpResourceMessages(retained)).filter((body) => body === bodyA),
+      resourceBodies(projectResourceMessages(retained)).filter((body) => body === bodyA),
     ).toHaveLength(1);
-    expect(projectMcpResourceMessages(retained)[1]!.content).toBe(bodyA);
+    expect(projectResourceMessages(retained)[1]!.content).toBe(bodyA);
   });
 
   it('does not grow small results or infer support for unrecognized input fields', () => {
     const small = [...group('a', 'short'), ...group('b', 'short')];
-    expect(projectMcpResourceMessages(small)).toBe(small);
+    expect(projectResourceMessages(small)).toBe(small);
     const unknown = [
       ...group('a', bodyA, { uri, offset: 0 }),
       ...group('b', bodyA, { uri, offset: 0 }),
     ];
-    expect(projectMcpResourceMessages(unknown)).toBe(unknown);
+    expect(projectResourceMessages(unknown)).toBe(unknown);
   });
 });
 
