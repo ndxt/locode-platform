@@ -61,6 +61,13 @@ Pi 引擎有独立测量链，尚未接入这项来源统计；旧记录没有�
 
 ### MCP 资源正文去重（Claude / Max 引擎）
 
+资源发现 `ListMcpResources` 默认每页 25 项，`limit` 最多 100；可用 `uriPrefix` 精确前缀、
+`query` 忽略大小写的全部关键词筛选 URI/name/description。返回当前 server 范围的完整 `total`、
+`matchedTotal`、`offset/limit/hasMore/nextOffset` 和当页 URI/name/server/mimeType；描述参与搜索，
+不随目录自动加载。翻页须保留筛选条件；已知 URI 可直接 `ReadMcpResource`，无需先列目录。
+每次重新枚举并按稳定身份排序；目录在翻页期间发生变化时应重新查询，这不是冻结快照。
+该限制作用于模型工具返回及 metadata；适配器仍读取完整目录，不宣称减少网络或宿主内存用量。
+
 `ReadMcpResource` 每次真实读取。运行时只在当前模型请求的完整相邻工具组中，对相同URI/server且
 成功、完整、相同的字符串正文使用短确认；存储仍保留原预算后的结果。正文更新、错误、裁剪、
 参数不同或压缩后前文缺失时重新提供正文，不依据“本run曾经读过”跳过执行。
