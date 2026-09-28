@@ -4,7 +4,7 @@
 >
 > 责任人：张凯（文档治理 DRI，负责讲解、归属仲裁和定期复核）
 >
-> 最后复核：2026-09-16（本次复核：Skill 清单 9→11、docs/ 目录迁移至 document/、§13 入口链接重定向；§12 条 1/2/5/6 经复核仍属实）
+> 最后复核：2026-09-28（本次仅核对§3.3技能清单：manifest现有10个，移除已不存在的application-map条目；其他历史治理项仍待逐项复核）
 >
 > 适用范围：Locode Agent 运行时、Locode Skills、Locode MCP 及其关联文档
 
@@ -111,7 +111,7 @@ document/<领域>/process/
 
 ### 3.3 Skill 文档
 
-【现状】前端 monorepo 的 `locode-www/skills/` 是十一个 Locode Skill 的唯一内容真源（2026-08-10 新增 `locode-application-map`，2026-09-11 新增 `locode-ontology`）：
+【现状】前端 monorepo 的 `locode-www/skills/` 是十个 Locode Skill 的唯一内容真源（2026-09-28按`packages/locode-skills/src/manifest.mjs`核对；历史`locode-application-map`已不在当前清单）：
 
 | Skill                  | 主要职责                                           |
 | ---------------------- | -------------------------------------------------- |
@@ -124,7 +124,6 @@ document/<领域>/process/
 | `locode-flow`          | 页面 ActionChain、工作流和审批流                   |
 | `locode-menu`          | 菜单定义、同步和权限入口                           |
 | `locode-db`            | 数据库 ER 元数据                                   |
-| `locode-application-map` | 应用能力地图（applicationmap.json，2026-08-10 加入） |
 | `locode-ontology`      | 本体模型文件（.ontology.json，2026-09-11 加入）    |
 
 `packages/locode-skills` 读取上述真源，负责校验、构建、安装和分发。其 `dist/skills/**` 和 manifest 是构建产物，不应手工维护。
