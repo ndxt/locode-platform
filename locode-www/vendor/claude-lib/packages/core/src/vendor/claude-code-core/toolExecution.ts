@@ -45,6 +45,7 @@ export async function* executeToolCall(input: {
   }): AsyncGenerator<AgentStreamEvent, string>;
   trace?: AgentTraceContext;
   writerScopes?: string[];
+  hasSkillInstructions?: ToolExecutionContext['hasSkillInstructions'];
   /** Finalize runtime-owned evidence before budgeting, emitting or recording the result. */
   finalizeResult?(result: ToolExecutionResult): Promise<ToolExecutionResult>;
 }): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
@@ -109,6 +110,7 @@ export async function* executeToolCall(input: {
     rootRunId: trace?.rootRunId,
     trace,
     traceSink: container.adapters.trace,
+    hasSkillInstructions: input.hasSkillInstructions,
     runSubagent: (subagentInput) => input.runSubagent(subagentInput),
     subagents: container.subagentCoordinator,
     acquireWorkspaceWriter: async (targets) => {

@@ -1,6 +1,6 @@
 import type { AgentStreamEvent } from '../protocol/events.js';
 import type { RuntimeMessage } from '../protocol/events.js';
-import type { SkillEffort, SkillToolDefinition } from '../protocol/skills.js';
+import type { LoadedSkill, SkillEffort, SkillToolDefinition } from '../protocol/skills.js';
 import type { RuntimeToolSchema } from '../protocol/tools.js';
 import type { LspAdapter, McpAdapter, SkillProvider, WorkspaceAdapter } from '../adapters/types.js';
 import type { RuntimeAppState } from '../runtime/RuntimeAppState.js';
@@ -42,6 +42,8 @@ export interface ToolExecutionContext {
   rootRunId?: string;
   trace?: AgentTraceContext;
   traceSink?: AgentTraceSinkLike;
+  /** True only when the latest retained instructions contain this exact invocation in full. */
+  hasSkillInstructions?(skill: LoadedSkill, args?: string): boolean;
   runSubagent(input: {
     agentType: string;
     description: string;

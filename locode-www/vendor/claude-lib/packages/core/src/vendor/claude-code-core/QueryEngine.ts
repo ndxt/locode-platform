@@ -17,6 +17,7 @@ import { FileStateCache } from '../../runtime/fileState.js';
 import { requestTurnLimitExtension } from '../../runtime/turnLimit.js';
 import { randomUUID } from '../../runtime/ids.js';
 import { createRuntimeSkillProvider, listRuntimeSkills } from '../../runtime/skills.js';
+import { hasSkillInstructions, skillInstructionMetadata } from '../../runtime/skillInstructions.js';
 import type { LoadedSkill, SkillEffort, SkillToolDefinition } from '../../protocol/skills.js';
 import { skillToolRuntimeName } from '../../skills/skillToolManifest.js';
 import type { CompactSessionOptions } from '../../runtime/types.js';
@@ -1549,13 +1550,14 @@ export class QueryEngine {
   }
 
   private applyPreloadedSkill(skill: LoadedSkill): void {
-    this.messages.push({
-      id: createMessageId('skill'),
-      createdAt: Date.now(),
-      role: 'user',
-      content: skill.content,
-      metadata: { runtime: 'skill', skill: skill.name, isMeta: true, preloaded: true },
-    });
+    if (!hasSkillInstructions(this.messages, skill))
+      this.messages.push({
+        id: createMessageId('skill'),
+        createdAt: Date.now(),
+        role: 'user',
+        content: skill.content,
+        metadata: { ...skillInstructionMetadata(skill), preloaded: true },
+      });
     this.container.appState.set((prev) => ({
       ...prev,
       ...(skill.allowedTools?.length
@@ -1691,17 +1693,18 @@ export class QueryEngine {
     pendingNewMessages: RuntimeMessage[],
   ): AsyncGenerator<AgentStreamEvent, void> {
     for (const batch of partitionToolCalls(toolCalls)) {
-      const executed = yield* this.executeToolCallBatch(batch);
+      const executed = yield* this.executeToolCallBatch(batch, pendingNewMessages);
       await this.recordToolResults(executed, pendingNewMessages);
     }
   }
 
   private async *executeToolCallBatch(
     toolCalls: RuntimeToolCall[],
+    pendingNewMessages: readonly RuntimeMessage[],
   ): AsyncGenerator<AgentStreamEvent, ExecutedToolCall[]> {
     if (toolCalls.length === 1) {
       const toolCall = toolCalls[0]!;
-      const result = yield* this.executeSingleToolCall(toolCall);
+      const result = yield* this.executeSingleToolCall(toolCall, pendingNewMessages);
       return [{ toolCall, result }];
     }
     return yield* this.executeParallelToolCalls(toolCalls);
@@ -1709,6 +1712,7 @@ export class QueryEngine {
 
   private executeSingleToolCall(
     toolCall: RuntimeToolCall,
+    pendingNewMessages: readonly RuntimeMessage[] = [],
   ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
     return executeToolCall({
       toolCall,
@@ -1718,6 +1722,9 @@ export class QueryEngine {
       runSubagent: (subagentInput) => this.runSubagent(subagentInput),
       trace: this.activeTrace,
       writerScopes: this.writerScopes,
+      // Include queued instructions without interleaving user messages in a tool-call group.
+      hasSkillInstructions: (skill, args) =>
+        hasSkillInstructions(this.messages, skill, args, pendingNewMessages),
       finalizeResult: async (result) => {
         if (this.agentId || toolCall.name !== 'TodoWrite' || !toolResultSucceeded(result))
           return result;
