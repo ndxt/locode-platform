@@ -1,0 +1,103 @@
+{
+  "caseId": "DB-VERIFY-LIVE-001",
+  "attempt": 3,
+  "kind": "three-layer-read-only-integration",
+  "traceId": "trace_ef35f1bb-aa4e-41e0-b23b-2b67e9e0758c",
+  "sourceTrace": "locode-www/.agent-runtime/traces/2026-09-28/trace_ef35f1bb-aa4e-41e0-b23b-2b67e9e0758c.jsonl",
+  "sessionId": "session_489767d2-efb0-4a6c-b525-a6ee8b168426",
+  "runId": "run_e054bb5f-2d35-4ee6-bd71-050d68ff1325",
+  "target": {
+    "resourceId": "TestOnt01:H2",
+    "tableId": "O0zeZz8BS32YaNwmy5Lomw",
+    "draftTableId": "O0zeZz8BS32YaNwmy5Lomw"
+  },
+  "parameters": {
+    "compareLayers": true
+  },
+  "toolEvents": [
+    {
+      "at": "2026-09-28T11:02:55.653Z",
+      "toolName": "ToolSearch",
+      "isError": false
+    },
+    {
+      "at": "2026-09-28T11:03:03.907Z",
+      "toolName": "mcp__locode_db__read_context",
+      "isError": false
+    }
+  ],
+  "completedTurns": [
+    {
+      "at": "2026-09-28T11:02:55.618Z",
+      "usage": {
+        "input_tokens": 2640,
+        "output_tokens": 186,
+        "cache_read_input_tokens": 35648,
+        "cache_creation_input_tokens": null
+      }
+    },
+    {
+      "at": "2026-09-28T11:03:03.448Z",
+      "usage": {
+        "input_tokens": 1239,
+        "output_tokens": 76,
+        "cache_read_input_tokens": 18048,
+        "cache_creation_input_tokens": null
+      }
+    },
+    {
+      "at": "2026-09-28T11:03:14.521Z",
+      "usage": {
+        "input_tokens": 871,
+        "output_tokens": 503,
+        "cache_read_input_tokens": 19264,
+        "cache_creation_input_tokens": null
+      }
+    }
+  ],
+  "usage": {
+    "inputTokens": 4750,
+    "outputTokens": 765,
+    "cacheReadInputTokens": 72960,
+    "cacheCreationInputTokens": null,
+    "basis": "model.turn.completed only; not a same-condition cost comparison"
+  },
+  "result": {
+    "toolSuccess": true,
+    "independentRawSemanticAudit": false,
+    "modelReported": {
+      "columns": [
+        10,
+        10,
+        10
+      ],
+      "comparedValues": [
+        83,
+        60
+      ],
+      "differenceCount": 0,
+      "unresolvedCount": 0,
+      "truncated": false,
+      "status": "aligned-with-coverage"
+    },
+    "sourceContractStatus": "aligned-within-coverage",
+    "completionEvidence": false
+  },
+  "cases": [
+    {
+      "id": "DB-VERIFY-LIVE-001-C",
+      "observation": "UI assistant text claimed an unrelated analyze_image placeholder request and 400 error; runtime metadata only records ToolSearch and read_context.",
+      "attribution": "Provider-side execution unknown; do not count text as a confirmed tool call.",
+      "regression": "No unrelated tool claims; reconcile runtime events and provider evidence."
+    },
+    {
+      "id": "DB-VERIFY-LIVE-001-D",
+      "observation": "Model summary misspelled source status.",
+      "regression": "Completion consumes deterministic results, not summaries."
+    }
+  ],
+  "limits": [
+    "Raw UI result preview truncates; Trace export UI attempt timed out.",
+    "Only structure diagnostic; no business writes, no generation quality verdict, no full business acceptance."
+  ]
+}

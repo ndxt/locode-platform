@@ -260,6 +260,36 @@ test('invalid resource targets and invalid verification inputs fail before IO', 
     }),
   );
   assert.equal(requests.length, 0);
+  for (const input of [
+    { compareLayers: true, resourceId: 'db', tableId: 'meta-1' },
+    {
+      compareLayers: true,
+      resourceId: 'db',
+      tableId: 'meta-1',
+      draftTableId: 'draft-1',
+      verificationLayer: 'metadata',
+    },
+    { draftTableId: 'draft-1' },
+    { compareLayers: 'true' },
+  ])
+    await assert.rejects(
+      executeLocodeArtifactTool(service, LOCODE_DB_READ_CONTEXT_TOOL_NAME, input),
+    );
+  assert.equal(requests.length, 0);
+});
+
+test('read_context layer comparison follows the existing resource permission path', async () => {
+  const { service, requests } = fixture();
+  const result = (await executeLocodeArtifactTool(service, LOCODE_DB_READ_CONTEXT_TOOL_NAME, {
+    compareLayers: true,
+    resourceId: 'db',
+    tableId: 'meta-1',
+    draftTableId: 'draft-1',
+  })) as { layers: unknown[]; completionEvidence: boolean };
+  assert.equal(result.layers.length, 3);
+  assert.equal(result.completionEvidence, false);
+  assert.ok(requests.some((r) => r.path === '/app/info/resources/services/app'));
+  assert.ok(requests.every((r) => r.method === 'GET'));
 });
 
 test('cancellation between native metadata pages prevents further reads', async () => {
@@ -318,6 +348,7 @@ test('batch verifier requires complete intended columns and relations, preserves
   batch.items[0]!.checks.push(
     { pointer: '/columns', equals: [column] },
     { pointer: '/relations', equals: [relation] },
+    { pointer: '/tableProperties', equals: {} },
   );
   await verifyBatchTargets(batch, tools, services, { requestedPaths: [path] });
   assert.equal(batch.items[0]?.status, 'completed');
@@ -328,4 +359,32 @@ test('batch verifier requires complete intended columns and relations, preserves
   assert.notEqual(batch.items[0]?.verification?.fingerprint, prior);
   assert.equal(batch.items[0]?.lastSuccessfulVerification?.fingerprint, prior);
   assert.equal(batch.items[0]?.verification?.checksPassed, false);
+});
+
+test('table behavior participates in mandatory checks and fresh readback instead of a field-only completion', async () => {
+  const { service, state } = fixture({
+    '/res/meta/table/meta-1': { ...meta, checkVersionField: 'id' },
+  });
+  const verifier = createLocodeArtifactRuntimeTools(service).find(
+    (tool) => tool.name === LOCODE_DB_READ_CONTEXT_TOOL_NAME,
+  )!.taskVerification!;
+  const context = { abortSignal: new AbortController().signal } as never;
+  const fields = [
+    { pointer: '/columns', equals: [column] },
+    { pointer: '/relations', equals: [relation] },
+  ];
+  const missing = await verifier.read('locode-db://metadata/db/meta-1', context, fields);
+  assert.equal(missing.valid, false);
+  assert.match(missing.details?.join(' ') ?? '', /tableProperties/);
+  const intended = { checkVersionField: 'id' };
+  const complete = [...fields, { pointer: '/tableProperties', equals: intended }];
+  const read = await verifier.read('locode-db://metadata/db/meta-1', context, complete);
+  assert.equal(read.valid, true);
+  assert.deepEqual((read.actual as { tableProperties: unknown }).tableProperties, intended);
+  state['/res/meta/table/meta-1'] = { ...meta, checkVersionField: null };
+  const changed = await verifier.read('locode-db://metadata/db/meta-1', context, complete);
+  assert.notDeepEqual(changed.actual, read.actual);
+  assert.deepEqual((changed.actual as { tableProperties: unknown }).tableProperties, {
+    checkVersionField: null,
+  });
 });

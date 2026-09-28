@@ -56,6 +56,7 @@ import {
 } from './apiDocumentation.js';
 import { LocodeDatabaseService } from './databaseService.js';
 import type { DatabaseVerificationTarget } from './databaseVerification.js';
+import type { DatabaseComparisonInput } from './databaseComparison.js';
 import { LocodeFlowRuntimeService } from './flowRuntimeService.js';
 import { LocodeGatewayRuntimeService } from './gatewayRuntimeService.js';
 import { LocodeMenuService } from './menuService.js';
@@ -2404,6 +2405,10 @@ export class LocodeArtifactService {
 
   async readDatabaseVerification(input: DatabaseVerificationTarget, signal?: AbortSignal) {
     return await this.databaseService.readVerification(input, signal);
+  }
+
+  async compareDatabaseLayers(input: DatabaseComparisonInput, signal?: AbortSignal) {
+    return await this.databaseService.compareLayers(input, signal);
   }
 
   async listDictionaries(

@@ -440,7 +440,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_READ_CONTEXT_TOOL_NAME,
     description:
-      'Read database ER metadata context. For strict fresh native structure evidence, set verificationLayer plus resourceId and tableId (draft ID for draft; metadataTableId for metadata/physical). Returns a layer-specific target for TodoWrite and complete sorted columns; metadata includes relations. Register exact /columns equality checks from requirements, plus /relations for metadata or /primaryKeys, /indexes, /importedKeys, /exportedKeys for physical. Physical identity retains the native name and driver case rule. No DDL, sync or data writes; physical structure does not prove runtime behavior.',
+      'Read database metadata or fresh native verificationLayer: draft (draft tableId), metadata/physical (metadata tableId), with resourceId. Register complete intended /columns, draft/metadata /tableProperties, metadata /relations or physical /primaryKeys,/indexes,/importedKeys,/exportedKeys checks against the returned native target. Physical identity preserves the driver case rule. For bounded three-layer differences and content digests, use compareLayers=true with resourceId, metadata tableId and draftTableId, without verificationLayer. Comparison is diagnostic, not completion evidence. No writes; structure does not prove business behavior.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -449,6 +449,8 @@ const LOCODE_BASE_TOOLS: Array<{
         tableName: { type: 'string' },
         tableKey: { type: 'string' },
         verificationLayer: { type: 'string', enum: ['draft', 'metadata', 'physical'] },
+        compareLayers: { type: 'boolean' },
+        draftTableId: { type: 'string' },
       },
       additionalProperties: false,
     },

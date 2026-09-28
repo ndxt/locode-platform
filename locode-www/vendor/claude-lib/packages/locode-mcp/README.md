@@ -36,6 +36,11 @@ complete `/columns` equality checks plus metadata `/relations` checks before com
 compares requirements/approved intent against the fresh snapshot, not the snapshot against itself.
 Physical targets preserve requested and native table names, the JDBC identifier case rule and
 resolution mode. Only exact or driver-declared folding is accepted; ambiguous native identities fail.
+Draft/metadata targets also require full `/tableProperties` equality. Content changes in dictionary,
+validation or ORM behavior invalidate the snapshot just as structural column changes do.
+`read_context` with `compareLayers=true`, `resourceId`, metadata `tableId` and `draftTableId`
+returns bounded differences, full field counts and content SHA-256 for fresh independent layer reads.
+It is diagnostic, not completion evidence; unavailable layers keep null counts and digests.
 Physical targets use `/res/meta/database/{resource}/{name}/verification` with no ordinary-table
 fallback. They also require complete `/primaryKeys`, `/indexes`, `/importedKeys`, `/exportedKeys`
 checks. The JDBC reader preserves constraint names, composite order, index direction and unique

@@ -62,6 +62,14 @@ const relationFields = [
   'relationDetail',
   'relationComment',
 ];
+const tableBehaviorFields = [
+  'accessType',
+  'fulltextSearch',
+  'writeOptLog',
+  'objectTitle',
+  'deleteTagField',
+  'checkVersionField',
+];
 
 function pick(record: Record<string, unknown>, keys: string[]) {
   return Object.fromEntries(
@@ -246,6 +254,17 @@ export async function readDatabaseVerificationSnapshot(
     target: databaseVerificationTarget(target),
     ...target,
     tableName: table.tableName,
+    ...(layer !== 'physical'
+      ? {
+          tableProperties: {
+            ...pick(table, ['tableLabelName', 'tableComment', 'tableType']),
+            ...pick(
+              layer === 'draft' ? (parseOptionalJsonObject(source.orm) ?? {}) : table,
+              tableBehaviorFields,
+            ),
+          },
+        }
+      : {}),
     ...(layer === 'physical'
       ? {
           physicalIdentity: pick(source, [

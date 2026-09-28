@@ -17,8 +17,16 @@ MCP 同时核对请求名、驱动规则和返回的原生名，将真实物理�
 ## 验证与边界
 
 - 修前新增 H2 上下大小写场景 2 项失败，MCP 2 项失败；修后后端相关 15/15、MCP 352 通过/1 既有跳过。
-- vendor check、browser check、845/845 根测试和全工作区构建通过；现场修后回读待本批后续记录。
+- vendor check、browser check、845/845 根测试和全工作区构建通过。
 - 测试返工：测试 schema 使用 H2 保留字 SECOND，改为 OTHER_SCHEMA；最初定向命令写错两个测试类名，发现实际执行仅 8 项后纠正并确认 15 项完整执行。未把这些测试执行问题算作 Agent 故障。
-- 本批不证明跨层结构一致或业务完成；现场是否由大小写遗漏导致，须新后端对相同目标实际回读后确认。clientBuildId 是旧 Vite 启动时标记，不能当作全部热更新模块的当前版本。
+- 本批不证明跨层结构一致或业务完成。clientBuildId 是旧 Vite 启动时标记，不能当作全部热更新模块的当前版本。
+
+## 修后现场复测
+
+提交 `a1c44ee4e` 已推送；按仓库流程重新安装 core、打包后端、冻结安装前端依赖后，后端在 18:45:56.069（Asia/Shanghai）就绪。18:46:48—18:47:16 对同一资源和 metadataTableId 单次 physical 回读成功，没有 DDL、同步或业务写入。Trace `trace_4c890525-672b-405e-b494-6dcd094044dd`，见 [attempt-2.evidence.json](agent-evaluation/database-verification-001/attempt-2.evidence.json)。
+
+模型报告实际表为 PUBLIC.PRODUCT、请求名 product、规则 upper、解析方式 unquoted-case-fold，10 列、1 条主键、1 条索引、双向外键各 0 条。工具成功由当前 UI/Trace 确认；上述完整字段值来自模型摘要，工具卡片原始结果被截断，尚未作为独立原始语义审计。隔离反例、已加载修复和同目标成功共同支持大小写根因，置信度高。
+
+3 个完成模型轮 input=30,618、output=771、cache_read=20,800，cache_creation 未提供。历史上下文不同且目的为修复复测，不能与首轮据此计算 token 节省。
 
 后续：跨层字段/表行为差异、完整需求分母和版本证据继续按主计划推进；只读结果不具备运行验收含义。

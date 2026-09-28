@@ -50,6 +50,7 @@ import {
 } from './utils.js';
 import { LocodePartialWriteError } from './partialWrite.js';
 import { assertDatabaseDraftReadback } from './databaseReadback.js';
+import { readDatabaseLayerComparison, type DatabaseComparisonInput } from './databaseComparison.js';
 import {
   readDatabaseVerificationSnapshot,
   parseDatabaseVerificationTarget,
@@ -201,6 +202,12 @@ export class LocodeDatabaseService {
     const target = parseDatabaseVerificationTarget(databaseVerificationTarget(input));
     await this.resolveResource(target.resourceId);
     return await readDatabaseVerificationSnapshot(this.options.client, target, signal);
+  }
+
+  async compareLayers(input: DatabaseComparisonInput, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    await this.resolveResource(input.resourceId);
+    return await readDatabaseLayerComparison(this.options.client, input, signal);
   }
 
   async listDictionaries(

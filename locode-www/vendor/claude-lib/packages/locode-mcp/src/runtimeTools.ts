@@ -104,14 +104,18 @@ export function createLocodeArtifactRuntimeTools(
                 services.abortSignal.throwIfAborted();
                 const required =
                   target.layer === 'metadata'
-                    ? ['/columns', '/relations']
+                    ? ['/columns', '/relations', '/tableProperties']
                     : target.layer === 'physical'
                       ? ['/columns', '/primaryKeys', '/indexes', '/importedKeys', '/exportedKeys']
-                      : ['/columns'];
+                      : ['/columns', '/tableProperties'];
                 const missing = required.filter(
                   (pointer) =>
                     !checks.some(
-                      (check) => check.pointer === pointer && Array.isArray(check.equals),
+                      (check) =>
+                        check.pointer === pointer &&
+                        (pointer === '/tableProperties'
+                          ? isRecord(check.equals)
+                          : Array.isArray(check.equals)),
                     ),
                 );
                 return {

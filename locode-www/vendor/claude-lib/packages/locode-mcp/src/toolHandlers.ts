@@ -487,6 +487,28 @@ async function executeLocodeArtifactToolInternal(
   if (name === LOCODE_DB_LIST_RESOURCES_TOOL_NAME) return await service.listDatabaseResources();
   if (name === LOCODE_DB_READ_CONTEXT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
+    if (parsed.compareLayers !== undefined && typeof parsed.compareLayers !== 'boolean')
+      throw new Error('compareLayers must be a boolean.');
+    if (parsed.compareLayers === true) {
+      if (
+        parsed.verificationLayer !== undefined ||
+        parsed.tableName !== undefined ||
+        parsed.tableKey !== undefined ||
+        [parsed.resourceId, parsed.tableId, parsed.draftTableId].some(
+          (value) => typeof value !== 'string' || !value.trim(),
+        )
+      )
+        throw new Error(
+          'compareLayers requires resourceId, metadata tableId and draftTableId, without other selectors.',
+        );
+      return await service.compareDatabaseLayers({
+        resourceId: parsed.resourceId as string,
+        tableId: parsed.tableId as string,
+        draftTableId: parsed.draftTableId as string,
+      });
+    }
+    if (parsed.draftTableId !== undefined)
+      throw new Error('draftTableId requires compareLayers=true.');
     if (parsed.verificationLayer !== undefined) {
       if (
         !['draft', 'metadata', 'physical'].includes(String(parsed.verificationLayer)) ||
