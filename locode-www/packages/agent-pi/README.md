@@ -26,5 +26,14 @@ refer to an earlier full tool result in the same request. Stored results remain
 intact, so compaction can promote a retained copy to the full source. Clipped text,
 errors, objects, URI mismatches and incomplete tool groups cannot provide that proof.
 
+Batch work uses the shared durable ledger independently of transcript compaction.
+Register the complete scope with `TodoWrite.batch`, then request `verify` after
+saving each small group. Host verifiers reread actual saved content; todo ticks do
+not establish completion. Resumed runs restore the ledger before more mutations,
+and uncertain save responses are reread without automatically replaying writes.
+Premature answers continue while work remains; repeated stops without progress
+retain an unfinished checkpoint. Unsupported verification and explicit blockers
+stay visible, and structural checks do not prove full business acceptance.
+
 See [UPSTREAM.md](./UPSTREAM.md) for the pinned Pi source provenance and local
 adaptation boundary.

@@ -296,7 +296,8 @@ P0 先保存已有基线和测量上下文，再完成可独立回归的正文�
 | CONTEXT-3B / P0-5 | 已完成，87ef431c2已推送 | 删除Pi默认ReadSkillResource的执行前短路和无用去重开关/缓存指标；3项重读、协调器26/桥接12/存储6回归及相关类型检查通过；Pi技能正文去重与可见性合同仍显式待办 |
 | CONTEXT-3C / P0-5 | 已完成，ee048a283已推送 | Pi模型Skill、slash、preload共用当前完整正文身份；始终真实加载及应用contextPatch，fork隔离；新9项、Pi90/90与类型检查通过；vendor754/754及check/browser/build/exports通过，详见[交付记录](2026-09-28-pi-skill-context.md) |
 | CONTEXT-3D / P0-5 | 已完成，38ce2f792已推送 | 共享当前请求的完整资源投影，Pi统计和模型输入同步；新9项，Pi99/99与类型检查通过；vendor754/754及check/browser/build/exports通过，自动/手动压缩后恢复全文；详见[交付记录](2026-09-28-pi-resource-context.md) |
-| SKILLS-2 / P0-6 | 已完成（独立提交） | DB/Flow/Ontology入口及条件资料整理；9条含必要资料的静态场景减少3.07%–35.23%，包15/15、Web7/7及内容/注册/契约数量检查通过；真实模型前向评测未执行，详见[交付记录](2026-09-28-domain-skills-refactor.md) |
+| SKILLS-2 / P0-6 | 已完成，e32229244已推送 | DB/Flow/Ontology入口及条件资料整理；9条含必要资料的静态场景减少3.07%–35.23%，包15/15、Web7/7及内容/注册/契约数量检查通过；真实模型前向评测未执行，详见[交付记录](2026-09-28-domain-skills-refactor.md) |
+| LONGTASK-1 / P0-3、P0-4 | 已完成（独立提交） | 修复Pi丢弃batchProgress，接入共享持久账本、定向回读及完成门禁；新增11项，Pi110/110、vendor754/754和check/browser/build/exports通过；真实业务分母及运行验收仍待评测，详见[交付记录](2026-09-28-pi-durable-batch.md) |
 | TOOL-BASELINE-1 / P0-0、P0-1 | 已完成（本批提交） | 保持60%阈值，以相同registry的两份真实ModelRequest.tools修正ToolSearch测试分母，Pi81/81；权限超时测试用受控时序覆盖真实等待后的20 ms边界；不为评测增加生产开关 |
 | UI-BASELINE-1 / P0-1 | 已完成，800cffb49已推送 | 对齐当前fixture并修复真实的折叠思考滚动签名问题；Web UI38/38及包check通过，原14项失败全部解除，不为旧测试添加产品兼容 |
 
@@ -322,5 +323,5 @@ CONTEXT-3B已完成Pi真实资源重读和跨引擎旧开关/错误缓存统计�
 
 1. Pi Skill入口、slash/preload及ReadSkillResource已分别由CONTEXT-3C/3D实现当前可见正文去重；跨引擎真实任务收益和前向评测仍待完成，不能以脚本模型通过替代。
 2. DB/Flow/Ontology入口与条件资料已由SKILLS-2整理；其余4个技能、跨域稳定ID映射与语义验收配方、独立前向评测仍待完成。六个入口的交付不能代表全部技能库完成。
-3. 长任务完整分母、版本绑定验收、未决写入恢复与反循环的OBS夹具及前向评测；已有局部修复和样本完成不代替通用能力验收。
+3. LONGTASK-1补齐Pi已登记分母的持久化与完成门禁；需求到分母的完整性、跨域版本绑定/运行验收、OBS反循环夹具及前向评测仍待推进，不能用局部修复和样本完成代替通用能力验收。
 4. 同模型、同任务、同验收条件下的真实usage/缓存/时延与生成质量比较；固定正文或schema字符数不代表整体token收益。Pi来源归因、UI来源图表及长期运行内存/worker隔离也未在本轮交付。

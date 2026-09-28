@@ -10,7 +10,7 @@ import {
   batchReport,
   batchSummary,
   persistBatch,
-  verifyBatchItems,
+  verifyBatchTargets,
 } from '../../runtime/batchProgress.js';
 import { RuntimeEventBus } from '../../runtime/RuntimeEventBus.js';
 import { FileStateCache } from '../../runtime/fileState.js';
@@ -1953,25 +1953,7 @@ export class QueryEngine {
   ): Promise<void> {
     const batch = this.container.appState.get().batchProgress;
     if (!batch || batch.settled || this.agentId) return;
-    const workspace = this.container.adapters.workspace;
-    const currentDirectory = this.container.currentDirectory;
-    const resolvedPaths = requestedPaths
-      ? await Promise.all(
-          requestedPaths.map((path) =>
-            workspace.resolvePath(
-              path,
-              pathsFromWorkspaceRoot ? workspace.cwd() : currentDirectory,
-            ),
-          ),
-        )
-      : undefined;
-    const items = batch.items.filter(
-      (item) => item.status !== 'blocked' || item.verification?.unavailable,
-    );
-    const itemPaths = resolvedPaths
-      ? await Promise.all(items.map((item) => workspace.resolvePath(item.path, currentDirectory)))
-      : [];
-    await verifyBatchItems(
+    await verifyBatchTargets(
       batch,
       this.visibleTools(),
       {
@@ -1979,14 +1961,7 @@ export class QueryEngine {
         currentDirectory: this.container.currentDirectory,
         abortSignal: this.container.abortController.signal,
       },
-      resolvedPaths
-        ? items.filter((_, index) => resolvedPaths.includes(itemPaths[index]!))
-        : finalSweep
-          ? items
-          : items
-              .filter((item) => item.status === 'in_progress' || item.verification?.unavailable)
-              .slice(0, 3),
-      captureExpected,
+      { finalSweep, captureExpected, requestedPaths, pathsFromWorkspaceRoot },
     );
     await persistBatch(this.container.adapters.storage, this.container.sessionId, batch);
   }

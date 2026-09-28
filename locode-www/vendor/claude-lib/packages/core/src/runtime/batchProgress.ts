@@ -83,6 +83,51 @@ export async function restoreBatch(
   return structuredClone(saved.batch as BatchProgress);
 }
 
+/** Select the same target scope for all engines before using the host's verifier. */
+export async function verifyBatchTargets(
+  batch: BatchProgress | undefined,
+  tools: RuntimeTool[],
+  services: Pick<ToolServices, 'workspace' | 'currentDirectory' | 'abortSignal'>,
+  options: {
+    finalSweep?: boolean;
+    captureExpected?: boolean;
+    requestedPaths?: string[];
+    pathsFromWorkspaceRoot?: boolean;
+  } = {},
+): Promise<void> {
+  if (!batch || batch.settled) return;
+  const { workspace, currentDirectory } = services;
+  const resolvedPaths = options.requestedPaths
+    ? await Promise.all(
+        options.requestedPaths.map((path) =>
+          workspace.resolvePath(
+            path,
+            options.pathsFromWorkspaceRoot ? workspace.cwd() : currentDirectory,
+          ),
+        ),
+      )
+    : undefined;
+  const items = batch.items.filter(
+    (item) => item.status !== 'blocked' || item.verification?.unavailable,
+  );
+  const itemPaths = resolvedPaths
+    ? await Promise.all(items.map((item) => workspace.resolvePath(item.path, currentDirectory)))
+    : [];
+  await verifyBatchItems(
+    batch,
+    tools,
+    services,
+    resolvedPaths
+      ? items.filter((_, index) => resolvedPaths.includes(itemPaths[index]!))
+      : options.finalSweep !== false
+        ? items
+        : items
+            .filter((item) => item.status === 'in_progress' || item.verification?.unavailable)
+            .slice(0, 3),
+    options.captureExpected,
+  );
+}
+
 /** Compare every intended field. Arrays are exact, including their length and order. */
 export function missingBatchFields(expected: unknown, actual: unknown, pointer = ''): string[] {
   if (Array.isArray(expected)) {
