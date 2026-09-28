@@ -90,7 +90,7 @@ DDE 数据更新算子 updateType="softDelete"（MetadataUpdateOperation）
 |---|---|---|
 | 分隔符 | 仅逗号（不支持 `&`） | `StringUtils.split(this.checkVersionField, ",")` |
 | 空白 | 每段自动 trim；空白段跳过 | 解析循环 |
-| **必须填 Java 属性名（propertyName）** | 不接受数据库列名，原因见 3.3 | 消费处 `object.get(field)` 直接以 field 为 key 取值 |
+| 字段名形态 | **属性名与列名（忽略大小写）均可**，统一规范化为属性名后取值（与 deleteTagField 行为一致） | 解析处经 `findFieldByName` 归一化，见 §3.3 |
 
 **解析结果**：`List<String> 属性名列表>`（配置为空返回 null）。
 
@@ -102,31 +102,31 @@ DDE 数据更新算子 updateType="softDelete"（MetadataUpdateOperation）
 DDE 数据更新算子 updateType="updateWithVersion"（MetadataUpdateOperation）
   → MetaObjectServiceImpl.updateObjectWithChildrenCheckVersion
      ├─ 未配置 checkVersionField → 抛 error.613（SYSTEM_CONFIG_ERROR，表未配置版本字段）
-     ├─ expectedVersionValues[field] = object.get(field)
-     |    ↑ 从"本次提交的数据对象"中取版本字段的旧值（读取时值）
+     ├─ buildExpectedVersionValues(tableInfo, object)
+     |    字段名规范化为属性名（属性名/列名均可）→ 从提交数据取旧值
+     |    字段不存在 → error.613 / 未携带旧值 → error.611（fail-fast，见 §3.3）
      └─ innerSaveObject(带 expectedVersionValues 分支)
         filter = 主键字段 + 版本字段期望值
         UPDATE ... SET(数据对象中出现的字段) WHERE 主键=? AND 版本字段=旧值
         影响行数 == 0 → 抛 error.611（DATA_VALIDATE_ERROR，版本校验失败）
 ```
 
-### 3.3 关键差异：为什么必须填属性名（与 deleteTagField 最易混淆的点）
+### 3.3 字段名双向兼容与 fail-fast 校验（2026-09-28 起统一）
 
-两个解析器的输出用途不同，导致对字段名形态的要求不同：
+历史上 checkVersionField 只认属性名（填列名会因取不到旧值导致校验异常），与 deleteTagField（列名/属性名均可）行为不一致。现已统一：`MetaObjectServiceImpl.buildExpectedVersionValues` 解析时经 `findFieldByName`（属性名精确优先、列名忽略大小写兜底）将每个字段规范化为属性名后，再从提交数据取旧值——两种写法完全等价。
 
-| | deleteTagField | checkVersionField |
+| | deleteTagField | checkVersionField（统一后） |
 |---|---|---|
-| 解析器对字段名的处理 | 经 `findFieldByColumn` 做**列名→属性名转换**，输出属性名 | **不做任何转换**，field 原文直接使用 |
-| 填列名 `IS_VALID` | ✅ 可以（自动转成 `isValid`） | ❌ 不行 |
-| 填属性名 `isValid` | ✅ 可以（兜底匹配） | ✅ 正确写法 |
+| 接受列名（如 `IS_VALID`） | ✅（忽略大小写优先匹配） | ✅（忽略大小写兜底匹配） |
+| 接受属性名（如 `isValid`） | ✅（兜底匹配） | ✅（精确优先匹配） |
+| 字段名拼错时 | **静默忽略**（softDelete 空打标，无报错） | **抛 error.613.version_field_not_exist** |
+| 旧值缺失时 | 不适用 | **抛 error.611.version_value_missing** |
 
-`checkVersionField` 消费的第一步是 `object.get(field)`——业务数据对象的 key 是**属性名**。若误填数据库列名（如 `LAST_UPDATE_DATE`），取值为 null，null 进入 WHERE 条件后几乎恒不匹配，**每次更新都抛 error.611**，且表象是"数据明明没变也报版本冲突"。
-
-（框架层 `GeneralJsonObjectDao` 的 filter key 经 `MetaTable.findFieldByName`（属性名优先/列名兜底）本可兼容两种写法，但取旧值这一步在 locode 侧已经失败，兜底无从生效。）
+**fail-fast 的原因**：底层过滤逻辑（`GeneralJsonObjectDao.buildFilterSqlPieces`）对 null 值条件是**直接丢弃**的——旧机制下"填列名 / 拼错字段 / 漏带旧值"都会让版本条件静默消失、乐观锁静默失效（更新照常成功，无任何告警）。统一改造后在进入 SQL 前显式报错，消除这一静默失效路径。
 
 ### 3.4 隐含契约与已知坑
 
-1. **更新请求必须携带版本字段的旧值**（如列表页回显的 `lastUpdateDate` 原样随编辑数据提交）。缺带 → null 进 WHERE → 恒抛 error.611。
+1. **更新请求必须携带版本字段的旧值**（如列表页回显的 `lastUpdateDate` 原样随编辑数据提交）。缺带 → 进入 SQL 前即抛 `error.611.version_value_missing`（fail-fast，不会静默跳过校验）。
 2. **版本字段若同时出现在本次提交数据中，也会被 SET 更新**（updateFields 收集数据对象中出现的所有属性）。典型用法是配合取值生成器或数据库侧维护的 `LAST_UPDATE_DATE`/`DATA_VERSION`，先比对旧值再刷新新值。
 3. 版本比对是**值相等**判断（拼 SQL WHERE），非版本号递增检查；任意可比较字段均可充当版本字段。
 4. 配置多个字段时是 AND 关系，全部匹配才能更新。
@@ -137,20 +137,21 @@ AI / 代码生成器（含提示词、Skill、模板）产出这两个配置时�
 
 | 配置 | 规范格式 | 正确示例 | 禁止输出 |
 |---|---|---|---|
-| `deleteTagField` | `列名=值` 多段用 `,` 连接，无空格；纯数字/字母值不加引号 | `IS_VALID=0,REC_STATUS='D'` | `isValid= "1", delFlag= "1"`（多余空格+引号） |
+| `deleteTagField` | `列名=值` 多段用 `,` 连接，无空格；纯数字/字母值不加引号 | `IS_VALID=0,REC_STATUS=D` | `isValid= "1", delFlag= "1"`（多余空格+引号）、`REC_STATUS='D'`（纯字母值多余引号） |
 | `checkVersionField` | `属性名` 多个用 `,` 连接，无空格 | `lastUpdateDate,versionId` | `lastUpdateDate, versionId`（逗号后空格） |
 
-字段名形态判断规则：
-- `deleteTagField` 写**列名**（如 `IS_VALID`）或属性名均可（列名忽略大小写优先、属性名精确兜底）——生成时优先写列名（与 DDL 一致、可读性最好）
-- `checkVersionField` **只能写属性名**（驼峰，如 `lastUpdateDate`），写列名会导致乐观锁恒失败（见 §3.3）
+字段名形态规则（两字段 2026-09-28 起已统一）：
+- 两者均接受**列名（忽略大小写）与属性名**，统一规范化为属性名处理
+- 生成时统一**优先写列名**（如 `IS_VALID`、`LAST_UPDATE_DATE`），与 DDL 一致、可读性最好
+- 行为差异仅在错误处理：deleteTagField 拼错静默忽略；checkVersionField 拼错或漏带旧值显式报错（§3.3）
 
 注：规范形式与人类宽松写法解析结果完全一致（见 §2.2 等价形式表）；"禁止输出"列的写法解析层虽容忍，但生成物必须统一为规范形式。
 
 配置示例（假设业务表列 `IS_VALID char(1)`、`LAST_UPDATE_DATE datetime`，属性名 `isValid`、`lastUpdateDate`）：
 
 ```
-deleteTagField    = IS_VALID=0        -- 软删时置 0；查询记得过滤 isValid='1'
-checkVersionField = lastUpdateDate    -- 注意：属性名驼峰，不是 LAST_UPDATE_DATE
+deleteTagField    = IS_VALID=0          -- 软删时置 0；查询记得过滤 IS_VALID='1'
+checkVersionField = LAST_UPDATE_DATE    -- 列名/属性名均可，统一规范为属性名取值
 ```
 
 前端"批量修改表属性"弹窗要求两字段至少填一项才允许提交（无批量清空入口）；单表编辑弹窗可清空保存。
@@ -165,6 +166,7 @@ checkVersionField = lastUpdateDate    -- 注意：属性名驼峰，不是 LAST_
 | 列名/属性名查找（deleteTag 用） | `MetaTable.findFieldByColumn()`：列名忽略大小写优先，属性名兜底 |
 | 属性名/列名查找（框架 DAO 用） | `MetaTable.findFieldByName()`：属性名优先，列名兜底 |
 | 乐观锁更新实现 | `MetaObjectServiceImpl.innerSaveObject(…, expectedVersionValues)` |
+| 版本字段期望值解析（含属性名/列名归一化与 fail-fast） | `MetaObjectServiceImpl.buildExpectedVersionValues` |
 | 逻辑删除实现 | `MetaObjectServiceImpl.innerSoftDeleteObject` / `softDeleteObjectWithRelations` |
 | DDE 入口分支 | `dde/engine/bizopt/data/MetadataUpdateOperation`（`softDelete` / `updateWithVersion`） |
 | 批量配置接口 | `MetaDataController#batchUpdateTableAttrs` |
@@ -176,6 +178,4 @@ checkVersionField = lastUpdateDate    -- 注意：属性名驼峰，不是 LAST_
 
 ## 6. 与帮助文档的已知出入
 
-`document/help-doc/chapter2-database/2.2-metadata.md` §2.5 称"字段值为一个或多个**列名**"，与代码实际行为不符：
-`checkVersionField` 必须填 **Java 属性名**（见本文 §3.3）。§2.4 的 deleteTagField 说明与代码一致。
-后续修订帮助文档时请以本文为准。
+`document/help-doc/chapter2-database/2.2-metadata.md` §2.5 称"字段值为一个或多个**列名**"——2026-09-28 统一改造后该说法与代码行为一致（列名/属性名均可）；改造前仅属性名可用。§2.4 的 deleteTagField 说明与代码一致。后续修订帮助文档时请以本文为准。
