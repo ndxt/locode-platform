@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { createClaudeCodeAgentRuntime } from '../packages/node/src/index.js';
@@ -1257,6 +1257,7 @@ describe('ClaudeCodeAgentRuntime', () => {
     const workspace = await createTempWorkspace();
     const traces: AgentTraceEvent[] = [];
     let parentTurns = 0;
+    let runtime: Awaited<ReturnType<typeof createClaudeCodeAgentRuntime>> | undefined;
     try {
       const model = new ScriptedModel(async (request) => {
         if (request.metadata?.agentType === 'writer') {
@@ -1302,7 +1303,7 @@ describe('ClaudeCodeAgentRuntime', () => {
         typeof createNodeWorkspaceAdapter
       > & { capabilities?: { atomicWriteCas?: boolean } };
       workspaceAdapter.capabilities = { atomicWriteCas: true };
-      const runtime = await createClaudeCodeAgentRuntime({
+      runtime = await createClaudeCodeAgentRuntime({
         subagents: { enabled: true, maxRunMs: 20 },
         adapters: {
           model,
@@ -1319,7 +1320,22 @@ describe('ClaudeCodeAgentRuntime', () => {
         },
       });
       const session = await runtime.createSession({ cwd: workspace.cwd });
-      await collect(session.send('delegate a permission-blocked write'));
+      // Child initialization must not consume the execution deadline under suite load.
+      // Advance only after the real permission event has armed the separate lease.
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+      let permissionObserved = false;
+      for await (const event of session.send('delegate a permission-blocked write')) {
+        const leaf = event.type === 'subagent_event' ? event.event : event;
+        if (leaf.type !== 'permission_request') continue;
+        expect(permissionObserved).toBe(false);
+        permissionObserved = true;
+        expect(leaf.toolName).toBe('Write');
+        expect(session.listSubagents()[0]?.state).toBe('waiting_permission');
+        await vi.advanceTimersByTimeAsync(19);
+        expect(session.listSubagents()[0]?.state).toBe('waiting_permission');
+        await vi.advanceTimersByTimeAsync(1);
+      }
+      expect(permissionObserved).toBe(true);
       const [run] = session.listSubagents();
 
       expect(run?.state).toBe('incomplete');
@@ -1343,6 +1359,8 @@ describe('ClaudeCodeAgentRuntime', () => {
         },
       });
     } finally {
+      vi.useRealTimers();
+      await runtime?.dispose();
       await workspace.cleanup();
     }
   });

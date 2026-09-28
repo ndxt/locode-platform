@@ -1537,23 +1537,71 @@ test('ToolSearch keeps specialized schemas out of the initial Pi request and act
     ]);
   });
   const workspace = createMemoryWorkspaceAdapter();
-  const runtime = await createPiAgentRuntime({
-    adapters: {
-      model,
-      workspace,
-      permissions: browserAutoPermission(),
-    },
-    toolRegistry: registry,
-    toolActivation: { maxActivatedTools: 8 },
-  });
-  const session = await runtime.createSession({ cwd: workspace.cwd() });
-  await collectBrowserEvents(session.send('use the specialized Locode tool'));
+  const createTestRuntime = (requestModel: ModelAdapter) =>
+    createPiAgentRuntime({
+      adapters: {
+        model: requestModel,
+        workspace,
+        permissions: browserAutoPermission(),
+      },
+      toolRegistry: registry,
+      toolActivation: { maxActivatedTools: 8 },
+    });
+  const allVisibleModel = new ScriptedBrowserModel(async () =>
+    browserStreamEvents([
+      { type: 'text_delta', text: 'complete' },
+      { type: 'message_stop', stopReason: 'stop' },
+    ]),
+  );
+  const runtime = await createTestRuntime(model);
+  const allVisibleRuntime = await createTestRuntime(allVisibleModel);
+  try {
+    const text = 'use the specialized Locode tool';
+    const session = await runtime.createSession({ cwd: workspace.cwd() });
+    await collectBrowserEvents(session.send(text));
+    const allVisibleSession = await allVisibleRuntime.createSession({ cwd: workspace.cwd() });
+    await collectBrowserEvents(
+      allVisibleSession.send({ text, executionPolicy: { allowedTools: ['*'] } }),
+    );
 
-  const initialSchemaChars = JSON.stringify(model.requests[0]?.tools ?? []).length;
-  const completeSpecializedSchemaChars = JSON.stringify(specializedTools).length;
-  assert.equal(initialSchemaChars < completeSpecializedSchemaChars * 0.6, true);
-  assert.equal(specializedExecutionCount, 1);
-  await runtime.dispose();
+    assert.equal(allVisibleModel.requests.length, 1);
+    const initialTools = model.requests[0]!.tools;
+    const completeTools = allVisibleModel.requests[0]!.tools;
+    const specializedNames = new Set(specializedTools.map((tool) => tool.name));
+    assert.equal(
+      initialTools.some((tool) => specializedNames.has(tool.name)),
+      false,
+    );
+    assert.equal(new Set(initialTools.map((tool) => tool.name)).size, initialTools.length);
+    assert.equal(new Set(completeTools.map((tool) => tool.name)).size, completeTools.length);
+    assert.deepEqual(
+      completeTools.filter((tool) => !specializedNames.has(tool.name)),
+      initialTools,
+    );
+    assert.deepEqual(
+      completeTools.filter((tool) => specializedNames.has(tool.name)),
+      specializedTools.map(({ name, description, inputSchema }) => ({
+        name,
+        description,
+        inputSchema,
+      })),
+    );
+    assert.equal(completeTools.length, initialTools.length + specializedTools.length);
+
+    // Compare the same complete request field; the baseline includes the same
+    // common tools and ToolSearch overhead, rather than only specialized definitions.
+    const initialSchemaChars = JSON.stringify(initialTools).length;
+    const completeSchemaChars = JSON.stringify(completeTools).length;
+    assert.equal(
+      initialSchemaChars < completeSchemaChars * 0.6,
+      true,
+      JSON.stringify({ initialSchemaChars, completeSchemaChars }),
+    );
+    assert.equal(specializedExecutionCount, 1);
+  } finally {
+    await runtime.dispose();
+    await allVisibleRuntime.dispose();
+  }
 });
 
 test('Pi loads the real schema and retries an exact registered tool called before activation', async () => {
