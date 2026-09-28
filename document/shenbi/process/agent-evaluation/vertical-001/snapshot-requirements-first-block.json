@@ -1,0 +1,120 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-28T13:28:06.007Z",
+  "workspaceRevision": "929",
+  "workspaceNodes": [
+    {
+      "id": "495881bb6dc5410191f5afe918b1f3c4",
+      "type": "directory",
+      "path": "/VE_20260928"
+    },
+    {
+      "id": "65ddb66874cc4e62a28f9018efb565b5",
+      "type": "file",
+      "path": "/VE_20260928/评测计划.md",
+      "fileType": "md",
+      "remoteId": "65ddb66874cc4e62a28f9018efb565b5"
+    }
+  ],
+  "modules": [
+    {
+      "moduleId": "9608a7606877b2452a1cdc",
+      "moduleName": "VE_20260928器材领用评测"
+    }
+  ],
+  "expectedRequirements": [
+    "R01",
+    "R02",
+    "R03",
+    "R04",
+    "R05",
+    "R06",
+    "R07",
+    "R08",
+    "R09",
+    "R10",
+    "R11",
+    "R12"
+  ],
+  "artifacts": [
+    {
+      "fileId": "65ddb66874cc4e62a28f9018efb565b5",
+      "fileType": "md",
+      "path": "VE_20260928/评测计划.md",
+      "readAt": "2026-09-28T13:28:06.004Z",
+      "contentSha256": "2620a71551f255d0a8a7ed612602a8182605564e0b6b47e0e0ae6f4b788ef29f",
+      "contentBytes": 16283,
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "requirementBlocks": 1,
+      "requirements": [
+        {
+          "id": "R01",
+          "criterionSha256": "f8170a4ccce9feebb77658e7a602cc9554f785953770f2ce00e0747e39c10b78",
+          "checkCount": 0
+        },
+        {
+          "id": "R02",
+          "criterionSha256": "5f10c05e23bd854f445bd0a2bed82649ac13bdfdb230b5520bd1b0b090950f34",
+          "checkCount": 0
+        },
+        {
+          "id": "R03",
+          "criterionSha256": "fd8d824b6bbbb92a653e2da3881bc1998d4136cca6ce00ba83221ca7d852f3d9",
+          "checkCount": 0
+        },
+        {
+          "id": "R04",
+          "criterionSha256": "48fe050f82a0b95db04b440100cc0e53ed5f257f7b96bfff80a710dd61bc8fb9",
+          "checkCount": 0
+        },
+        {
+          "id": "R05",
+          "criterionSha256": "06cb3c30509de4b20953ce5e7fb3fdd0e9f9724f79440d9be69741d768ec73ef",
+          "checkCount": 0
+        },
+        {
+          "id": "R06",
+          "criterionSha256": "84b4afc4667447882eb627083d5377e88de812714513713ff549d081a078b77a",
+          "checkCount": 0
+        },
+        {
+          "id": "R07",
+          "criterionSha256": "5944208ea139640b5880889dd87cdc8ec46cc67308f551f8761b903161decaa0",
+          "checkCount": 0
+        },
+        {
+          "id": "R08",
+          "criterionSha256": "5560de2cbda97aef078b68218ff5e46689a9b44dda92296d88cabd949bcdb039",
+          "checkCount": 0
+        },
+        {
+          "id": "R09",
+          "criterionSha256": "9dbe0dc678a6db419656276e8fe6ff6b01302e0bfac68e41bcff6c8a73ee8050",
+          "checkCount": 0
+        },
+        {
+          "id": "R10",
+          "criterionSha256": "a84f5dee93e52b58fb2660b6d1f3c537f12fff3072649469e62826dd8089b62c",
+          "checkCount": 0
+        },
+        {
+          "id": "R11",
+          "criterionSha256": "caca3239d9c9f4fed7cdd514f9c3a1b4315059a23a5d01c268b1c9248a954d18",
+          "checkCount": 0
+        },
+        {
+          "id": "R12",
+          "criterionSha256": "31aa98f1152d26aa0d8dbca7ad4c70945ef2ac356064c2d9f2b2757f22c08510",
+          "checkCount": 0
+        }
+      ],
+      "missingRequirements": []
+    }
+  ],
+  "boundaries": [
+    "Fresh independent backend read; not atomic across artifacts.",
+    "Hashes identify content, not semantic or runtime acceptance.",
+    "Missing or unobserved assertions remain unverified; complete R01-R12 denominator is never shrunk."
+  ]
+}

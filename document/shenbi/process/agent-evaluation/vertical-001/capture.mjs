@@ -28,11 +28,15 @@ const report = {
   incompleteTurns: openTurns.map(r => ({ at: r.timestamp, modelRequestId: r.context?.modelRequestId, usage: null })),
   transportFailures: events(['model.request.failed']).map(r => ({ at:r.timestamp, modelRequestId:r.context?.modelRequestId, transportEnd:r.data?.diagnostics?.transportEnd, protocolOutcome:r.data?.diagnostics?.protocolOutcome, sawProtocolTerminal:r.data?.diagnostics?.sawProtocolTerminal })),
   engineUsage: end?.data?.usage ?? null,
+  permissions: events(['permission.requested']).map(request => {
+    const resolved = rows.find(r => r.name === 'permission.resolved' && r.data?.requestId === request.data?.requestId && r.context?.toolUseId === request.context?.toolUseId);
+    return { requestedAt:request.timestamp, resolvedAt:resolved?.timestamp??null, requestId:request.data?.requestId, toolUseId:request.context?.toolUseId, tool:request.data?.toolName, choice:resolved?.data?.behavior??null, waitMs:resolved ? Date.parse(resolved.timestamp)-Date.parse(request.timestamp) : null };
+  }),
   tools: events(['tool.execution.completed','tool.execution.failed']).map(r => ({ at:r.timestamp, tool:r.data?.toolName, durationMs:r.durationMs??null, isError:r.data?.isError??null, executed:r.data?.executed??null, parametersEvidence:null })),
   contexts: events(['context.analyzed']).map(safeContext),
   checkpointAt: rows.findLast(r=>r.name==='session.checkpoint.persisted')?.timestamp ?? null,
   quality: null,
-  boundaries: ['Completed-model usage only; engine cumulative usage and cache separate, not an invoice.', 'Tool names alone do not establish identical parameters.', 'Missing/incomplete usage and unobserved quality stay null.', 'Client build ID and source commit do not prove every loaded module; require behavior evidence.'],
+  boundaries: ['Completed-model usage only; engine cumulative usage and cache separate, not an invoice.', 'Tool names alone do not establish identical parameters.', 'Missing/incomplete usage and unobserved quality stay null.', 'Permission intervals are raw correlated waits; they can overlap tool durations and must not be added to them.', 'Client build ID and source commit do not prove every loaded module; require behavior evidence.'],
 };
 await writeFile(outputPath, JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify({traceId:report.traceId,endEvent:report.endEvent,completedModelTurns:report.completedModelTurns,completedUsage:report.completedUsage,toolCount:report.tools.length,checkpointAt:report.checkpointAt,lastContext:report.contexts.at(-1)},null,2));

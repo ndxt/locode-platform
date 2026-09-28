@@ -69,3 +69,15 @@ Trace `trace_30dafd21-c695-4b72-a948-217a003788a2`。20:24:58后界面等待file
 候选源码 `core/src/tools/file/createReadTool.ts`、`createEditTool.ts`、`createWriteTool.ts`。现场分段读取对应运行时最近视图为partial；错误缺少实际恢复调用，使模型继续短读/长写。额外源码反例：显式limit覆盖全文仍被判partial，两个测试修前全失败，归因高；不把这个额外反例冒充现场已使用完整单次limit读取。修复实际范围判定和可执行恢复反馈，保留分段/截断保护，见 [交付记录](../../2026-09-28-file-read-recovery.md)。
 
 21:11:29监控主动停止，检查点13:11:29.848Z，非用户暂停。23个完成模型轮，input573,905/output22,434/cache_read2,692,992，失败/未完成usage不补零，见 `attempt-6.evidence.json`。当前计划仍未保存，模型待写的机器块使用text/targets而非criterion/checks，作为契约发现问题继续关联VERTICAL-PLAN-001；本批只补工具字段说明和权威参考路由，不手工修改样本。
+
+READ-RECOVERY-1以72978d9cb提交并推送。21:21空闲页重载一次；21:22:03同一会话接续，Trace `trace_b747fa10-5691-469f-b7c8-25570d7e1374`，要求单次完整Read、不合并部分视图，引用canonical需求块规范并建议定向Edit，复用已保存/已分配身份。这是明确的监控提示干预，不计作无提示自恢复；未重新提交原始任务、未重放commit、未改写样本业务。新工具的实际反馈和保存效果另行采集。
+
+21:22:33触发自然压缩，21:25:01界面显示189,563→130,993本地估算tokens，不是提供方usage或故障注入验收。随后约21:25～21:27监控依次审阅并单次允许三次评测计划Edit（身份/范围、标题、机器需求块），范围仅本合成计划，准确tool结束时间见Trace。第一次Edit已后台保存，21:26:06快照revision927、hash8f68ac51f53169d2f6bb3551e7cf00630307d610bbc9eb2f3c0656f154f908f3；这证明提示干预后完成读取→定向编辑→后台回读，不将单独工具成功当作全计划完成。
+
+21:28:06机器块独立回读为唯一块、R01～R12均存在且checks为空，revision929、hash2620a71551f255d0a8a7ed612602a8182605564e0b6b47e0e0ae6f4b788ef29f，见 `snapshot-requirements-first-block.json`。逐条与冻结prompt比较，R03 criterion漏掉“唯一requestNo”和字段类型到本体映射，R08未写MCP消费同源/禁止静态Swagger，R09未保留服务端校验约束；人工表中的原条款还在，因此不能把12个编号视为语义完整。仍关联VERTICAL-PLAN-001，回归需由Agent对照原条款修复映射并重新回读；程序保持空checks未完成门禁，监控不代写样本。
+
+本Trace共单次允许9个Edit，均为同一个评测计划的定向文字修订，范围不含权限/账号/旧业务数据。请求、允许及等待时长由 `attempt-7.evidence.json.permissions` 按requestId和toolUseId关联；原始等待区间可能包含于工具耗时，禁止相加重复计时。9次编辑涉及不同old/new正文，不能称为同参数重复；粒度、授权往返和历史增长作为效率证据。监控先前建议定向Edit属于共同影响因素，不能把全部成本归于模型。
+
+21:33再次出现无关Z.ai Built-in Tool图片/网页探测文本，使用多个不同占位地址及127.0.0.1:9；该轮Locode工具记录没有对应调用，不能凭服务端文本确认网络执行。本地注册及渲染源码检索未发现这些工具名/文案。核对官方[Claude配置](https://docs.z.ai/devpack/tool/claude)、[Vision MCP](https://docs.z.ai/devpack/mcp/vision-mcp-server)、[Web Reader MCP](https://docs.z.ai/devpack/mcp/reader-mcp-server)后，未取得可据以关闭本次文本来源的配置证据；不猜造请求字段或删除平台权限控制。继续关联VERTICAL-PROTOCOL-001，来源可能在提供方或长历史生成行为，根因未定。
+
+21:34:51监控停止无关探测，21:34:53检查点落盘、CLIENT_ABORTED；这是监控干预，UI“Stopped by user”不归为用户暂停。完成轮11，input402,460/output6,221/cache_read996,480，最后未完成轮usage null。21:35:03独立后台快照revision935、计划hashd3965bbddf90052ab7fd552a2a1a7fc9159bcd21e3fac3d9683a5428f848b2fc，9次Edit均已同步，勿重放；模块/表身份未改变，尚无新本体/API/页面/流程。计划把机器块更新写在21:00～21:11且称服务端随机生成“保证”数据库唯一性，均未获对应证据；真实时间和唯一约束缺口以本记录/三层快照为准。
