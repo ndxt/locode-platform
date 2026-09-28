@@ -1,0 +1,222 @@
+[
+  {
+    "name": "locode-menu入口正文",
+    "scope": "仅比较入口正文；不把条件资料的移动计为整条任务收益。",
+    "before": [
+      "locode-menu/SKILL.md"
+    ],
+    "after": [
+      "locode-menu/SKILL.md"
+    ]
+  },
+  {
+    "name": "locode-page-theme入口正文",
+    "scope": "仅比较入口正文；不把条件资料的移动计为整条任务收益。",
+    "before": [
+      "locode-page-theme/SKILL.md"
+    ],
+    "after": [
+      "locode-page-theme/SKILL.md"
+    ]
+  },
+  {
+    "name": "locode-mobile入口正文",
+    "scope": "仅比较入口正文；不把条件资料的移动计为整条任务收益。",
+    "before": [
+      "locode-mobile/SKILL.md"
+    ],
+    "after": [
+      "locode-mobile/SKILL.md"
+    ]
+  },
+  {
+    "name": "locode-react-page入口正文",
+    "scope": "仅比较入口正文；不把条件资料的移动计为整条任务收益。",
+    "before": [
+      "locode-react-page/SKILL.md"
+    ],
+    "after": [
+      "locode-react-page/SKILL.md"
+    ]
+  },
+  {
+    "name": "在线菜单变更",
+    "scope": "ModuleInfo操作，真实pageCode及授权已提供；包括全部菜单检查，无页面生成。",
+    "before": [
+      "locode-menu/SKILL.md",
+      "locode-menu/references/menu-contract.md",
+      "locode-menu/references/menu-patterns.md",
+      "locode-menu/references/checklist.md",
+      "locode-menu/references/validation-rules.md"
+    ],
+    "after": [
+      "locode-menu/SKILL.md",
+      "locode-menu/references/menu-contract.md",
+      "locode-menu/references/menu-patterns.md",
+      "locode-menu/references/checklist.md",
+      "locode-menu/references/validation-rules.md"
+    ]
+  },
+  {
+    "name": "列表页面视觉调整",
+    "scope": "现有PageSchema及行为已读，仅调整现有Table/Card布局；保留行为及所选组件契约、用法。",
+    "before": [
+      "locode-page-theme/SKILL.md",
+      "locode-page-theme/references/theme-principles.md",
+      "locode-page-theme/references/component-style-map.md",
+      "locode-page-theme/references/scenarios/index.md",
+      "locode-page-theme/references/scenarios/list-page.md",
+      "locode-page/references/components/index.md",
+      "locode-page/references/components/data-display/table.md",
+      "locode-page/references/components/data-display/card.md",
+      "locode-page/references/checklist.md",
+      "locode-page/references/validation-rules.md",
+      "locode-page/references/usage/data-display/table.md"
+    ],
+    "after": [
+      "locode-page-theme/SKILL.md",
+      "locode-page-theme/references/theme-principles.md",
+      "locode-page-theme/references/component-style-map.md",
+      "locode-page-theme/references/scenarios/index.md",
+      "locode-page-theme/references/scenarios/list-page.md",
+      "locode-page/references/components/index.md",
+      "locode-page/references/components/data-display/table.md",
+      "locode-page/references/components/data-display/card.md",
+      "locode-page/references/checklist.md",
+      "locode-page/references/validation-rules.md",
+      "locode-page/references/usage/data-display/table.md"
+    ]
+  },
+  {
+    "name": "移动列表布局修复",
+    "scope": "已读现有页面，仅修正固定导航、列表滚动、下拉及加载更多布局；保留既有API/事件/路由，不新建动作。",
+    "before": [
+      "locode-mobile/SKILL.md",
+      "locode-mobile/references/mobile-page-schema.md",
+      "locode-mobile/references/mobile-patterns.md",
+      "locode-mobile/references/components/index.md",
+      "locode-mobile/references/checklist.md",
+      "locode-mobile/references/validation-rules.md",
+      "locode-mobile/references/recipes/golden-list.md",
+      "locode-mobile/references/recipes/mobile-list.md",
+      "locode-mobile/references/recipes/mobile-infinite-scroll.md",
+      "locode-mobile/references/components/navigation/nav-bar.md",
+      "locode-mobile/references/components/layout/safe-area.md",
+      "locode-mobile/references/components/feedback/pull-to-refresh.md",
+      "locode-mobile/references/components/data-display/list.md",
+      "locode-mobile/references/components/data-display/list-item.md",
+      "locode-mobile/references/components/data-display/infinite-scroll.md",
+      "locode-mobile/references/usage/feedback/pull-to-refresh.md",
+      "locode-mobile/references/usage/data-display/infinite-scroll.md"
+    ],
+    "after": [
+      "locode-mobile/SKILL.md",
+      "locode-mobile/references/mobile-page-schema.md",
+      "locode-mobile/references/mobile-patterns.md",
+      "locode-mobile/references/components/index.md",
+      "locode-mobile/references/checklist.md",
+      "locode-mobile/references/validation-rules.md",
+      "locode-mobile/references/recipes/golden-list.md",
+      "locode-mobile/references/recipes/mobile-list.md",
+      "locode-mobile/references/recipes/mobile-infinite-scroll.md",
+      "locode-mobile/references/components/navigation/nav-bar.md",
+      "locode-mobile/references/components/layout/safe-area.md",
+      "locode-mobile/references/components/feedback/pull-to-refresh.md",
+      "locode-mobile/references/components/data-display/list.md",
+      "locode-mobile/references/components/data-display/list-item.md",
+      "locode-mobile/references/components/data-display/infinite-scroll.md",
+      "locode-mobile/references/runtime-rules.md",
+      "locode-mobile/references/list-rules.md",
+      "locode-mobile/references/usage/feedback/pull-to-refresh.md",
+      "locode-mobile/references/usage/data-display/infinite-scroll.md"
+    ]
+  },
+  {
+    "name": "移动表单控件绑定修复",
+    "scope": "已读现有Form及提交动作，仅修复Input控件父子结构与固定底部按钮；保留API、路由及原输入合同。",
+    "before": [
+      "locode-mobile/SKILL.md",
+      "locode-mobile/references/mobile-page-schema.md",
+      "locode-mobile/references/mobile-patterns.md",
+      "locode-mobile/references/components/index.md",
+      "locode-mobile/references/checklist.md",
+      "locode-mobile/references/validation-rules.md",
+      "locode-mobile/references/recipes/golden-form.md",
+      "locode-mobile/references/recipes/mobile-form.md",
+      "locode-mobile/references/recipes/mobile-submit.md",
+      "locode-mobile/references/recipes/runtime-context.md",
+      "locode-mobile/references/components/navigation/nav-bar.md",
+      "locode-mobile/references/components/layout/safe-area.md",
+      "locode-mobile/references/components/general/button.md",
+      "locode-mobile/references/components/data-entry/form.md",
+      "locode-mobile/references/components/data-entry/form-item.md",
+      "locode-mobile/references/components/data-entry/input.md"
+    ],
+    "after": [
+      "locode-mobile/SKILL.md",
+      "locode-mobile/references/mobile-page-schema.md",
+      "locode-mobile/references/mobile-patterns.md",
+      "locode-mobile/references/components/index.md",
+      "locode-mobile/references/checklist.md",
+      "locode-mobile/references/validation-rules.md",
+      "locode-mobile/references/recipes/golden-form.md",
+      "locode-mobile/references/recipes/mobile-form.md",
+      "locode-mobile/references/recipes/mobile-submit.md",
+      "locode-mobile/references/recipes/runtime-context.md",
+      "locode-mobile/references/components/navigation/nav-bar.md",
+      "locode-mobile/references/components/layout/safe-area.md",
+      "locode-mobile/references/components/general/button.md",
+      "locode-mobile/references/components/data-entry/form.md",
+      "locode-mobile/references/components/data-entry/form-item.md",
+      "locode-mobile/references/components/data-entry/input.md",
+      "locode-mobile/references/runtime-rules.md",
+      "locode-mobile/references/form-rules.md"
+    ]
+  },
+  {
+    "name": "React现有小修改并保存",
+    "scope": "已读现有单文件TSX、真实数据合同及输入元数据；修改展示并保存，无新增输入、模块或外部资源。",
+    "before": [
+      "locode-react-page/SKILL.md",
+      "locode/references/live-mcp-progressive-workflow.md"
+    ],
+    "after": [
+      "locode-react-page/SKILL.md",
+      "locode/references/live-mcp-progressive-workflow.md",
+      "locode-react-page/references/runtime-bridge.md",
+      "locode-react-page/references/live-workflow.md"
+    ]
+  },
+  {
+    "name": "React新建带输入表单",
+    "scope": "宿主支持TSX且用户明确要求；加载模板、输入及保存说明；跨域API合同作为相同既有输入，不计入比较。",
+    "before": [
+      "locode-react-page/SKILL.md",
+      "locode/references/live-mcp-progressive-workflow.md"
+    ],
+    "after": [
+      "locode-react-page/SKILL.md",
+      "locode/references/live-mcp-progressive-workflow.md",
+      "locode-react-page/references/runtime-bridge.md",
+      "locode-react-page/references/page-input.md",
+      "locode-react-page/references/live-workflow.md",
+      "locode-react-page/references/examples/basic.page.tsx"
+    ]
+  },
+  {
+    "name": "React现有多模块外部资产页面",
+    "scope": "已读现有项目，更新模块和白名单SDK/文件资产并保存；不新建模板或改变输入。",
+    "before": [
+      "locode-react-page/SKILL.md",
+      "locode/references/live-mcp-progressive-workflow.md"
+    ],
+    "after": [
+      "locode-react-page/SKILL.md",
+      "locode/references/live-mcp-progressive-workflow.md",
+      "locode-react-page/references/runtime-bridge.md",
+      "locode-react-page/references/project-modules.md",
+      "locode-react-page/references/external-assets.md",
+      "locode-react-page/references/live-workflow.md"
+    ]
+  }
+]

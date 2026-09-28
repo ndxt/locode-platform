@@ -46,7 +46,7 @@ Use route paths based on business slugs:
 - Child list: `/attendance/approval`
 - Todo list: `/attendance/approval/todo`
 
-Set `component` to the target page id. In live backend sync, use the target page document id so the backend ModuleInfo `pageCode` points at the page. For generated offline JSON, also use the target page document id unless an existing offline menu file already uses a different legacy convention.
+Set `component` to the target page id. In live backend sync, use the target page document id so the backend ModuleInfo `pageCode` points at the page. Generated offline JSON also uses the target page document id.
 
 ## Permission Key
 

@@ -1,0 +1,878 @@
+{
+  "baseline": "12190714de93436939e24015ee88b245f234a02d",
+  "measurement": "LF, SKILL frontmatter removed, trim, distinct resources once per scenario",
+  "limitation": "Selected-resource static bytes/code points only; excludes host wrappers, tools, history and model usage. Route quality must be reviewed separately.",
+  "bundleVersion": "2.0.1",
+  "skillDigests": {
+    "locode": "2c820b7b4a021d1987c1066f963ebda36b2ad18b5e0a07bf6f19cf42e77ae2bc",
+    "locode-api": "5ef43a2d65beb0ca895c83d300cf4ef0f9efbc9674514bfcb802f35773de27bc",
+    "locode-db": "ae2b578c710d19499b87689f49af9cf1a0e1827b43986f47cb177498d659a18d",
+    "locode-flow": "f0a1a816b24aae4bf8fb3f6543e5861a4837bca642f0b6ce508f523cab2fe45b",
+    "locode-menu": "04d598b6f22bf05e84aecf7da6552b87bbc5536de30246c532d8b6df5485e253",
+    "locode-mobile": "56cc1a53f219903a38c0e1b3806e7799f4f9f5d1f2cc030a49c75f0c58d94879",
+    "locode-ontology": "6be0dea1d6f2eec86198be4b959bda350a6f5db61b066e70d78eb34316e39090",
+    "locode-page": "2ea8d6e5d7a46efd593387dbadb37c683cd464229a16f4c6947db36e3b1570b1",
+    "locode-page-theme": "50137269b38dfda89f1d5a1e0ab727425c59e3afededa06342fd4970bb3ebe4b",
+    "locode-react-page": "953570f85b99236703a28aac2cf790a810723d62e8cd4a3c4a4d54de57dd67a1"
+  },
+  "results": [
+    {
+      "name": "locode-menu入口正文",
+      "scope": "仅比较入口正文；不把条件资料的移动计为整条任务收益。",
+      "before": {
+        "bytes": 6911,
+        "codePoints": 6887,
+        "resources": [
+          {
+            "path": "locode-menu/SKILL.md",
+            "bytes": 6911,
+            "codePoints": 6887
+          }
+        ]
+      },
+      "after": {
+        "bytes": 2595,
+        "codePoints": 2587,
+        "resources": [
+          {
+            "path": "locode-menu/SKILL.md",
+            "bytes": 2595,
+            "codePoints": 2587
+          }
+        ]
+      },
+      "savedBytes": 4316,
+      "reductionPercent": 62.45
+    },
+    {
+      "name": "locode-page-theme入口正文",
+      "scope": "仅比较入口正文；不把条件资料的移动计为整条任务收益。",
+      "before": {
+        "bytes": 5738,
+        "codePoints": 5738,
+        "resources": [
+          {
+            "path": "locode-page-theme/SKILL.md",
+            "bytes": 5738,
+            "codePoints": 5738
+          }
+        ]
+      },
+      "after": {
+        "bytes": 2040,
+        "codePoints": 2040,
+        "resources": [
+          {
+            "path": "locode-page-theme/SKILL.md",
+            "bytes": 2040,
+            "codePoints": 2040
+          }
+        ]
+      },
+      "savedBytes": 3698,
+      "reductionPercent": 64.45
+    },
+    {
+      "name": "locode-mobile入口正文",
+      "scope": "仅比较入口正文；不把条件资料的移动计为整条任务收益。",
+      "before": {
+        "bytes": 15702,
+        "codePoints": 15702,
+        "resources": [
+          {
+            "path": "locode-mobile/SKILL.md",
+            "bytes": 15702,
+            "codePoints": 15702
+          }
+        ]
+      },
+      "after": {
+        "bytes": 3514,
+        "codePoints": 3514,
+        "resources": [
+          {
+            "path": "locode-mobile/SKILL.md",
+            "bytes": 3514,
+            "codePoints": 3514
+          }
+        ]
+      },
+      "savedBytes": 12188,
+      "reductionPercent": 77.62
+    },
+    {
+      "name": "locode-react-page入口正文",
+      "scope": "仅比较入口正文；不把条件资料的移动计为整条任务收益。",
+      "before": {
+        "bytes": 11030,
+        "codePoints": 11004,
+        "resources": [
+          {
+            "path": "locode-react-page/SKILL.md",
+            "bytes": 11030,
+            "codePoints": 11004
+          }
+        ]
+      },
+      "after": {
+        "bytes": 2417,
+        "codePoints": 2417,
+        "resources": [
+          {
+            "path": "locode-react-page/SKILL.md",
+            "bytes": 2417,
+            "codePoints": 2417
+          }
+        ]
+      },
+      "savedBytes": 8613,
+      "reductionPercent": 78.09
+    },
+    {
+      "name": "在线菜单变更",
+      "scope": "ModuleInfo操作，真实pageCode及授权已提供；包括全部菜单检查，无页面生成。",
+      "before": {
+        "bytes": 18442,
+        "codePoints": 18334,
+        "resources": [
+          {
+            "path": "locode-menu/SKILL.md",
+            "bytes": 6911,
+            "codePoints": 6887
+          },
+          {
+            "path": "locode-menu/references/menu-contract.md",
+            "bytes": 4027,
+            "codePoints": 4007
+          },
+          {
+            "path": "locode-menu/references/menu-patterns.md",
+            "bytes": 3429,
+            "codePoints": 3393
+          },
+          {
+            "path": "locode-menu/references/checklist.md",
+            "bytes": 1697,
+            "codePoints": 1669
+          },
+          {
+            "path": "locode-menu/references/validation-rules.md",
+            "bytes": 2378,
+            "codePoints": 2378
+          }
+        ]
+      },
+      "after": {
+        "bytes": 14042,
+        "codePoints": 13950,
+        "resources": [
+          {
+            "path": "locode-menu/SKILL.md",
+            "bytes": 2595,
+            "codePoints": 2587
+          },
+          {
+            "path": "locode-menu/references/menu-contract.md",
+            "bytes": 4027,
+            "codePoints": 4007
+          },
+          {
+            "path": "locode-menu/references/menu-patterns.md",
+            "bytes": 3345,
+            "codePoints": 3309
+          },
+          {
+            "path": "locode-menu/references/checklist.md",
+            "bytes": 1697,
+            "codePoints": 1669
+          },
+          {
+            "path": "locode-menu/references/validation-rules.md",
+            "bytes": 2378,
+            "codePoints": 2378
+          }
+        ]
+      },
+      "savedBytes": 4400,
+      "reductionPercent": 23.86
+    },
+    {
+      "name": "列表页面视觉调整",
+      "scope": "现有PageSchema及行为已读，仅调整现有Table/Card布局；保留行为及所选组件契约、用法。",
+      "before": {
+        "bytes": 56837,
+        "codePoints": 54754,
+        "resources": [
+          {
+            "path": "locode-page-theme/SKILL.md",
+            "bytes": 5738,
+            "codePoints": 5738
+          },
+          {
+            "path": "locode-page-theme/references/theme-principles.md",
+            "bytes": 3013,
+            "codePoints": 3013
+          },
+          {
+            "path": "locode-page-theme/references/component-style-map.md",
+            "bytes": 2815,
+            "codePoints": 2815
+          },
+          {
+            "path": "locode-page-theme/references/scenarios/index.md",
+            "bytes": 1120,
+            "codePoints": 1120
+          },
+          {
+            "path": "locode-page-theme/references/scenarios/list-page.md",
+            "bytes": 6307,
+            "codePoints": 6303
+          },
+          {
+            "path": "locode-page/references/components/index.md",
+            "bytes": 8904,
+            "codePoints": 7642
+          },
+          {
+            "path": "locode-page/references/components/data-display/table.md",
+            "bytes": 2782,
+            "codePoints": 2040
+          },
+          {
+            "path": "locode-page/references/components/data-display/card.md",
+            "bytes": 768,
+            "codePoints": 734
+          },
+          {
+            "path": "locode-page/references/checklist.md",
+            "bytes": 11904,
+            "codePoints": 11878
+          },
+          {
+            "path": "locode-page/references/validation-rules.md",
+            "bytes": 12862,
+            "codePoints": 12853
+          },
+          {
+            "path": "locode-page/references/usage/data-display/table.md",
+            "bytes": 624,
+            "codePoints": 618
+          }
+        ]
+      },
+      "after": {
+        "bytes": 53289,
+        "codePoints": 51206,
+        "resources": [
+          {
+            "path": "locode-page-theme/SKILL.md",
+            "bytes": 2040,
+            "codePoints": 2040
+          },
+          {
+            "path": "locode-page-theme/references/theme-principles.md",
+            "bytes": 3043,
+            "codePoints": 3043
+          },
+          {
+            "path": "locode-page-theme/references/component-style-map.md",
+            "bytes": 2935,
+            "codePoints": 2935
+          },
+          {
+            "path": "locode-page-theme/references/scenarios/index.md",
+            "bytes": 1120,
+            "codePoints": 1120
+          },
+          {
+            "path": "locode-page-theme/references/scenarios/list-page.md",
+            "bytes": 6307,
+            "codePoints": 6303
+          },
+          {
+            "path": "locode-page/references/components/index.md",
+            "bytes": 8904,
+            "codePoints": 7642
+          },
+          {
+            "path": "locode-page/references/components/data-display/table.md",
+            "bytes": 2782,
+            "codePoints": 2040
+          },
+          {
+            "path": "locode-page/references/components/data-display/card.md",
+            "bytes": 768,
+            "codePoints": 734
+          },
+          {
+            "path": "locode-page/references/checklist.md",
+            "bytes": 11904,
+            "codePoints": 11878
+          },
+          {
+            "path": "locode-page/references/validation-rules.md",
+            "bytes": 12862,
+            "codePoints": 12853
+          },
+          {
+            "path": "locode-page/references/usage/data-display/table.md",
+            "bytes": 624,
+            "codePoints": 618
+          }
+        ]
+      },
+      "savedBytes": 3548,
+      "reductionPercent": 6.24
+    },
+    {
+      "name": "移动列表布局修复",
+      "scope": "已读现有页面，仅修正固定导航、列表滚动、下拉及加载更多布局；保留既有API/事件/路由，不新建动作。",
+      "before": {
+        "bytes": 88059,
+        "codePoints": 82003,
+        "resources": [
+          {
+            "path": "locode-mobile/SKILL.md",
+            "bytes": 15702,
+            "codePoints": 15702
+          },
+          {
+            "path": "locode-mobile/references/mobile-page-schema.md",
+            "bytes": 3992,
+            "codePoints": 3992
+          },
+          {
+            "path": "locode-mobile/references/mobile-patterns.md",
+            "bytes": 2592,
+            "codePoints": 2592
+          },
+          {
+            "path": "locode-mobile/references/components/index.md",
+            "bytes": 17620,
+            "codePoints": 13038
+          },
+          {
+            "path": "locode-mobile/references/checklist.md",
+            "bytes": 6613,
+            "codePoints": 6613
+          },
+          {
+            "path": "locode-mobile/references/validation-rules.md",
+            "bytes": 9444,
+            "codePoints": 9444
+          },
+          {
+            "path": "locode-mobile/references/recipes/golden-list.md",
+            "bytes": 7440,
+            "codePoints": 7440
+          },
+          {
+            "path": "locode-mobile/references/recipes/mobile-list.md",
+            "bytes": 11326,
+            "codePoints": 11302
+          },
+          {
+            "path": "locode-mobile/references/recipes/mobile-infinite-scroll.md",
+            "bytes": 2368,
+            "codePoints": 2368
+          },
+          {
+            "path": "locode-mobile/references/components/navigation/nav-bar.md",
+            "bytes": 1691,
+            "codePoints": 1441
+          },
+          {
+            "path": "locode-mobile/references/components/layout/safe-area.md",
+            "bytes": 1496,
+            "codePoints": 1314
+          },
+          {
+            "path": "locode-mobile/references/components/feedback/pull-to-refresh.md",
+            "bytes": 2201,
+            "codePoints": 1871
+          },
+          {
+            "path": "locode-mobile/references/components/data-display/list.md",
+            "bytes": 1454,
+            "codePoints": 1300
+          },
+          {
+            "path": "locode-mobile/references/components/data-display/list-item.md",
+            "bytes": 1891,
+            "codePoints": 1601
+          },
+          {
+            "path": "locode-mobile/references/components/data-display/infinite-scroll.md",
+            "bytes": 1819,
+            "codePoints": 1579
+          },
+          {
+            "path": "locode-mobile/references/usage/feedback/pull-to-refresh.md",
+            "bytes": 208,
+            "codePoints": 206
+          },
+          {
+            "path": "locode-mobile/references/usage/data-display/infinite-scroll.md",
+            "bytes": 202,
+            "codePoints": 200
+          }
+        ]
+      },
+      "after": {
+        "bytes": 80659,
+        "codePoints": 74603,
+        "resources": [
+          {
+            "path": "locode-mobile/SKILL.md",
+            "bytes": 3514,
+            "codePoints": 3514
+          },
+          {
+            "path": "locode-mobile/references/mobile-page-schema.md",
+            "bytes": 3992,
+            "codePoints": 3992
+          },
+          {
+            "path": "locode-mobile/references/mobile-patterns.md",
+            "bytes": 2592,
+            "codePoints": 2592
+          },
+          {
+            "path": "locode-mobile/references/components/index.md",
+            "bytes": 17620,
+            "codePoints": 13038
+          },
+          {
+            "path": "locode-mobile/references/checklist.md",
+            "bytes": 6613,
+            "codePoints": 6613
+          },
+          {
+            "path": "locode-mobile/references/validation-rules.md",
+            "bytes": 9444,
+            "codePoints": 9444
+          },
+          {
+            "path": "locode-mobile/references/recipes/golden-list.md",
+            "bytes": 7440,
+            "codePoints": 7440
+          },
+          {
+            "path": "locode-mobile/references/recipes/mobile-list.md",
+            "bytes": 11326,
+            "codePoints": 11302
+          },
+          {
+            "path": "locode-mobile/references/recipes/mobile-infinite-scroll.md",
+            "bytes": 2368,
+            "codePoints": 2368
+          },
+          {
+            "path": "locode-mobile/references/components/navigation/nav-bar.md",
+            "bytes": 1691,
+            "codePoints": 1441
+          },
+          {
+            "path": "locode-mobile/references/components/layout/safe-area.md",
+            "bytes": 1496,
+            "codePoints": 1314
+          },
+          {
+            "path": "locode-mobile/references/components/feedback/pull-to-refresh.md",
+            "bytes": 2201,
+            "codePoints": 1871
+          },
+          {
+            "path": "locode-mobile/references/components/data-display/list.md",
+            "bytes": 1454,
+            "codePoints": 1300
+          },
+          {
+            "path": "locode-mobile/references/components/data-display/list-item.md",
+            "bytes": 1891,
+            "codePoints": 1601
+          },
+          {
+            "path": "locode-mobile/references/components/data-display/infinite-scroll.md",
+            "bytes": 1819,
+            "codePoints": 1579
+          },
+          {
+            "path": "locode-mobile/references/runtime-rules.md",
+            "bytes": 2656,
+            "codePoints": 2656
+          },
+          {
+            "path": "locode-mobile/references/list-rules.md",
+            "bytes": 2132,
+            "codePoints": 2132
+          },
+          {
+            "path": "locode-mobile/references/usage/feedback/pull-to-refresh.md",
+            "bytes": 208,
+            "codePoints": 206
+          },
+          {
+            "path": "locode-mobile/references/usage/data-display/infinite-scroll.md",
+            "bytes": 202,
+            "codePoints": 200
+          }
+        ]
+      },
+      "savedBytes": 7400,
+      "reductionPercent": 8.4
+    },
+    {
+      "name": "移动表单控件绑定修复",
+      "scope": "已读现有Form及提交动作，仅修复Input控件父子结构与固定底部按钮；保留API、路由及原输入合同。",
+      "before": {
+        "bytes": 80575,
+        "codePoints": 73879,
+        "resources": [
+          {
+            "path": "locode-mobile/SKILL.md",
+            "bytes": 15702,
+            "codePoints": 15702
+          },
+          {
+            "path": "locode-mobile/references/mobile-page-schema.md",
+            "bytes": 3992,
+            "codePoints": 3992
+          },
+          {
+            "path": "locode-mobile/references/mobile-patterns.md",
+            "bytes": 2592,
+            "codePoints": 2592
+          },
+          {
+            "path": "locode-mobile/references/components/index.md",
+            "bytes": 17620,
+            "codePoints": 13038
+          },
+          {
+            "path": "locode-mobile/references/checklist.md",
+            "bytes": 6613,
+            "codePoints": 6613
+          },
+          {
+            "path": "locode-mobile/references/validation-rules.md",
+            "bytes": 9444,
+            "codePoints": 9444
+          },
+          {
+            "path": "locode-mobile/references/recipes/golden-form.md",
+            "bytes": 3431,
+            "codePoints": 3431
+          },
+          {
+            "path": "locode-mobile/references/recipes/mobile-form.md",
+            "bytes": 3598,
+            "codePoints": 3590
+          },
+          {
+            "path": "locode-mobile/references/recipes/mobile-submit.md",
+            "bytes": 1750,
+            "codePoints": 1750
+          },
+          {
+            "path": "locode-mobile/references/recipes/runtime-context.md",
+            "bytes": 1630,
+            "codePoints": 1630
+          },
+          {
+            "path": "locode-mobile/references/components/navigation/nav-bar.md",
+            "bytes": 1691,
+            "codePoints": 1441
+          },
+          {
+            "path": "locode-mobile/references/components/layout/safe-area.md",
+            "bytes": 1496,
+            "codePoints": 1314
+          },
+          {
+            "path": "locode-mobile/references/components/general/button.md",
+            "bytes": 2850,
+            "codePoints": 2486
+          },
+          {
+            "path": "locode-mobile/references/components/data-entry/form.md",
+            "bytes": 2921,
+            "codePoints": 2463
+          },
+          {
+            "path": "locode-mobile/references/components/data-entry/form-item.md",
+            "bytes": 3057,
+            "codePoints": 2503
+          },
+          {
+            "path": "locode-mobile/references/components/data-entry/input.md",
+            "bytes": 2188,
+            "codePoints": 1890
+          }
+        ]
+      },
+      "after": {
+        "bytes": 72561,
+        "codePoints": 65865,
+        "resources": [
+          {
+            "path": "locode-mobile/SKILL.md",
+            "bytes": 3514,
+            "codePoints": 3514
+          },
+          {
+            "path": "locode-mobile/references/mobile-page-schema.md",
+            "bytes": 3992,
+            "codePoints": 3992
+          },
+          {
+            "path": "locode-mobile/references/mobile-patterns.md",
+            "bytes": 2592,
+            "codePoints": 2592
+          },
+          {
+            "path": "locode-mobile/references/components/index.md",
+            "bytes": 17620,
+            "codePoints": 13038
+          },
+          {
+            "path": "locode-mobile/references/checklist.md",
+            "bytes": 6613,
+            "codePoints": 6613
+          },
+          {
+            "path": "locode-mobile/references/validation-rules.md",
+            "bytes": 9444,
+            "codePoints": 9444
+          },
+          {
+            "path": "locode-mobile/references/recipes/golden-form.md",
+            "bytes": 3431,
+            "codePoints": 3431
+          },
+          {
+            "path": "locode-mobile/references/recipes/mobile-form.md",
+            "bytes": 3598,
+            "codePoints": 3590
+          },
+          {
+            "path": "locode-mobile/references/recipes/mobile-submit.md",
+            "bytes": 1750,
+            "codePoints": 1750
+          },
+          {
+            "path": "locode-mobile/references/recipes/runtime-context.md",
+            "bytes": 1630,
+            "codePoints": 1630
+          },
+          {
+            "path": "locode-mobile/references/components/navigation/nav-bar.md",
+            "bytes": 1691,
+            "codePoints": 1441
+          },
+          {
+            "path": "locode-mobile/references/components/layout/safe-area.md",
+            "bytes": 1496,
+            "codePoints": 1314
+          },
+          {
+            "path": "locode-mobile/references/components/general/button.md",
+            "bytes": 2850,
+            "codePoints": 2486
+          },
+          {
+            "path": "locode-mobile/references/components/data-entry/form.md",
+            "bytes": 2921,
+            "codePoints": 2463
+          },
+          {
+            "path": "locode-mobile/references/components/data-entry/form-item.md",
+            "bytes": 3057,
+            "codePoints": 2503
+          },
+          {
+            "path": "locode-mobile/references/components/data-entry/input.md",
+            "bytes": 2188,
+            "codePoints": 1890
+          },
+          {
+            "path": "locode-mobile/references/runtime-rules.md",
+            "bytes": 2656,
+            "codePoints": 2656
+          },
+          {
+            "path": "locode-mobile/references/form-rules.md",
+            "bytes": 1518,
+            "codePoints": 1518
+          }
+        ]
+      },
+      "savedBytes": 8014,
+      "reductionPercent": 9.95
+    },
+    {
+      "name": "React现有小修改并保存",
+      "scope": "已读现有单文件TSX、真实数据合同及输入元数据；修改展示并保存，无新增输入、模块或外部资源。",
+      "before": {
+        "bytes": 21086,
+        "codePoints": 21056,
+        "resources": [
+          {
+            "path": "locode-react-page/SKILL.md",
+            "bytes": 11030,
+            "codePoints": 11004
+          },
+          {
+            "path": "locode/references/live-mcp-progressive-workflow.md",
+            "bytes": 10056,
+            "codePoints": 10052
+          }
+        ]
+      },
+      "after": {
+        "bytes": 16297,
+        "codePoints": 16293,
+        "resources": [
+          {
+            "path": "locode-react-page/SKILL.md",
+            "bytes": 2417,
+            "codePoints": 2417
+          },
+          {
+            "path": "locode/references/live-mcp-progressive-workflow.md",
+            "bytes": 10056,
+            "codePoints": 10052
+          },
+          {
+            "path": "locode-react-page/references/runtime-bridge.md",
+            "bytes": 2101,
+            "codePoints": 2101
+          },
+          {
+            "path": "locode-react-page/references/live-workflow.md",
+            "bytes": 1723,
+            "codePoints": 1723
+          }
+        ]
+      },
+      "savedBytes": 4789,
+      "reductionPercent": 22.71
+    },
+    {
+      "name": "React新建带输入表单",
+      "scope": "宿主支持TSX且用户明确要求；加载模板、输入及保存说明；跨域API合同作为相同既有输入，不计入比较。",
+      "before": {
+        "bytes": 21086,
+        "codePoints": 21056,
+        "resources": [
+          {
+            "path": "locode-react-page/SKILL.md",
+            "bytes": 11030,
+            "codePoints": 11004
+          },
+          {
+            "path": "locode/references/live-mcp-progressive-workflow.md",
+            "bytes": 10056,
+            "codePoints": 10052
+          }
+        ]
+      },
+      "after": {
+        "bytes": 20080,
+        "codePoints": 20050,
+        "resources": [
+          {
+            "path": "locode-react-page/SKILL.md",
+            "bytes": 2417,
+            "codePoints": 2417
+          },
+          {
+            "path": "locode/references/live-mcp-progressive-workflow.md",
+            "bytes": 10056,
+            "codePoints": 10052
+          },
+          {
+            "path": "locode-react-page/references/runtime-bridge.md",
+            "bytes": 2101,
+            "codePoints": 2101
+          },
+          {
+            "path": "locode-react-page/references/page-input.md",
+            "bytes": 1426,
+            "codePoints": 1426
+          },
+          {
+            "path": "locode-react-page/references/live-workflow.md",
+            "bytes": 1723,
+            "codePoints": 1723
+          },
+          {
+            "path": "locode-react-page/references/examples/basic.page.tsx",
+            "bytes": 2357,
+            "codePoints": 2331
+          }
+        ]
+      },
+      "savedBytes": 1006,
+      "reductionPercent": 4.77
+    },
+    {
+      "name": "React现有多模块外部资产页面",
+      "scope": "已读现有项目，更新模块和白名单SDK/文件资产并保存；不新建模板或改变输入。",
+      "before": {
+        "bytes": 21086,
+        "codePoints": 21056,
+        "resources": [
+          {
+            "path": "locode-react-page/SKILL.md",
+            "bytes": 11030,
+            "codePoints": 11004
+          },
+          {
+            "path": "locode/references/live-mcp-progressive-workflow.md",
+            "bytes": 10056,
+            "codePoints": 10052
+          }
+        ]
+      },
+      "after": {
+        "bytes": 18682,
+        "codePoints": 18678,
+        "resources": [
+          {
+            "path": "locode-react-page/SKILL.md",
+            "bytes": 2417,
+            "codePoints": 2417
+          },
+          {
+            "path": "locode/references/live-mcp-progressive-workflow.md",
+            "bytes": 10056,
+            "codePoints": 10052
+          },
+          {
+            "path": "locode-react-page/references/runtime-bridge.md",
+            "bytes": 2101,
+            "codePoints": 2101
+          },
+          {
+            "path": "locode-react-page/references/project-modules.md",
+            "bytes": 1330,
+            "codePoints": 1330
+          },
+          {
+            "path": "locode-react-page/references/external-assets.md",
+            "bytes": 1055,
+            "codePoints": 1055
+          },
+          {
+            "path": "locode-react-page/references/live-workflow.md",
+            "bytes": 1723,
+            "codePoints": 1723
+          }
+        ]
+      },
+      "savedBytes": 2404,
+      "reductionPercent": 11.4
+    }
+  ]
+}

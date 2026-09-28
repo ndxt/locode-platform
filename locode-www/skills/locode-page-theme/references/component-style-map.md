@@ -18,7 +18,8 @@ Use this map to choose visual components that already exist in Locode page contr
 - `Statistic`: numeric KPI, count, amount, rate, completion value.
 - `Descriptions` / `Descriptions.Item`: read-only detail fields and object summaries.
 - `Tag` / `Badge`: status, category, priority, lightweight labels.
-- `Timeline` / `Timeline.Item`: approval history, operation log, recent activity.
+- `Timeline` / `Timeline.Item`: default for approval opinions/history, operation logs, recent activity,
+  update/progress records and other time sequences, unless a tabular log is explicitly requested.
 - `Progress`: completion, quota, SLA, capacity.
 - `Empty` / `Result` / `Alert`: no data, exception, partial error, important feedback.
 

@@ -3,14 +3,7 @@ import test from 'node:test';
 import { readSkillFile } from '../src/index.mjs';
 import { createSkillsBundle, SKILL_NAMES } from '../src/manifest.mjs';
 
-const entrySkills = [
-  'locode',
-  'locode-api',
-  'locode-page',
-  'locode-db',
-  'locode-flow',
-  'locode-ontology',
-];
+const entrySkills = SKILL_NAMES;
 
 test('authored usage guidance remains reachable from its generated contract as an exact skill resource', () => {
   const bundle = createSkillsBundle();
@@ -44,6 +37,22 @@ test('authored usage guidance remains reachable from its generated contract as a
 
 // Representative current domain references must be bundled; obsolete paths are not a compatibility contract.
 const domainReferences = {
+  'locode-mobile': [
+    'references/runtime-rules.md',
+    'references/list-rules.md',
+    'references/form-rules.md',
+    'references/overlay-rules.md',
+    'references/page-input.md',
+    'references/route-workflow.md',
+  ],
+  'locode-react-page': [
+    'references/runtime-bridge.md',
+    'references/page-input.md',
+    'references/project-modules.md',
+    'references/external-assets.md',
+    'references/live-workflow.md',
+    'references/examples/basic.page.tsx',
+  ],
   'locode-db': ['references/offline-workflow.md', 'references/metadata-column-behavior.md'],
   'locode-flow': [
     'references/action-workflow.md',

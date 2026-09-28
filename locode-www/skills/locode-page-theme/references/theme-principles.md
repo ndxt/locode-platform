@@ -46,3 +46,4 @@ Use these rules after `locode-page` has already fixed the PageSchema shape and b
 - Use grid spans that degrade cleanly: four KPIs can become two columns, and chart panels can become full width on narrow screens.
 - Give chart or table panels stable minimum heights so loading, empty, and populated states do not shift the page.
 - Avoid viewport-based font sizes. Use fixed font sizes and responsive containers.
+- Keep letter spacing at `0`.
