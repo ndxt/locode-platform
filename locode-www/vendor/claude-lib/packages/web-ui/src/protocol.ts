@@ -56,6 +56,7 @@ export type WebUiEvent =
   | { type: 'chat.retryLastError' }
   | { type: 'chat.stop' }
   | { type: 'chat.debug.open' }
+  | { type: 'chat.debug.visibility'; open: boolean }
   | { type: 'chat.debug.level'; level: AgentTraceCaptureLevel }
   | { type: 'chat.debug.consoleMirror'; enabled: boolean }
   | { type: 'chat.debug.trace.select'; traceId: string; runId?: string }

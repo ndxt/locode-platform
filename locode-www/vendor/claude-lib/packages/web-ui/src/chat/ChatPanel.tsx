@@ -1,5 +1,5 @@
 import type { PermissionDecision } from '@local/claude-code-agent-runtime/browser';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import type { AtMentionMatch, AtSuggestion } from './atSuggestions.js';
 import { ChatHeader } from './ChatHeader.js';
 import { ChatTimeline } from './ChatTimeline.js';
@@ -41,6 +41,10 @@ export function ChatPanel({
   showContextSummary?: boolean;
   showEventCount?: boolean;
 }) {
+  const onDebugVisibilityChange = useCallback(
+    (open: boolean) => bus.publish({ type: 'chat.debug.visibility', open }),
+    [bus],
+  );
   return (
     <ChatPanelView
       {...snapshot}
@@ -86,6 +90,7 @@ export function ChatPanel({
       onSend={() => bus.publish({ type: 'chat.send' })}
       onRetryLastError={() => bus.publish({ type: 'chat.retryLastError' })}
       onStop={() => bus.publish({ type: 'chat.stop' })}
+      onDebugVisibilityChange={onDebugVisibilityChange}
       onDebugLevelChange={(level) => bus.publish({ type: 'chat.debug.level', level })}
       onDebugConsoleMirrorChange={(enabled) =>
         bus.publish({ type: 'chat.debug.consoleMirror', enabled })
@@ -177,6 +182,7 @@ export function ChatPanelView({
   onOpenFile,
   headerActionSlot,
   onDebugLevelChange,
+  onDebugVisibilityChange,
   onDebugConsoleMirrorChange,
   onDebugTraceSelect,
   onDebugExport,
@@ -222,12 +228,17 @@ export function ChatPanelView({
   onOpenFile(path: string): void;
   headerActionSlot?: ReactNode;
   onDebugLevelChange(level: NonNullable<ChatSnapshot['agentDebug']>['level']): void;
+  onDebugVisibilityChange?(open: boolean): void;
   onDebugConsoleMirrorChange(enabled: boolean): void;
   onDebugTraceSelect(traceId: string, runId?: string): void;
   onDebugExport(traceId?: string): void;
   onDebugClear(traceId?: string): void;
 }) {
   const [debugOpen, setDebugOpen] = useState(false);
+  useEffect(() => {
+    onDebugVisibilityChange?.(debugOpen);
+    return () => onDebugVisibilityChange?.(false);
+  }, [debugOpen, onDebugVisibilityChange]);
 
   useEffect(() => {
     if ((agentDebug?.openToken ?? 0) > 0) setDebugOpen(true);

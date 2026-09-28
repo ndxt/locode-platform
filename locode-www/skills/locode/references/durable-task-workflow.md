@@ -35,6 +35,19 @@ earlier targets and evidence; adding a phase never removes unfinished work from 
 If an older runtime refuses a new scope, inspect the existing checkpoint and report that capability
 gap rather than falsely completing old targets or falling back to unchecked todos.
 
+Acceptance predicates must come from the actual saved structure and requirements. `checks`
+appends constraints; a new batch ID does not reset a target's checks or frozen content. If a
+predicate has a wrong pointer, type or literal, first `inspect` that target and read its actual
+implementation. When the tool schema supports it, use `updates.reviseChecks` with the exact
+`previous` check, its nonempty `replacement` check, and an evidence-based `reason`, then request
+`status: "verify"`. This records the correction history and re-runs normal saved-content checks.
+Correct only mistaken predicates, preserve unrelated constraints and do not weaken a requirement
+to make it pass. `contains` requires a string at the pointer; use field pointers with `equals` for
+JSON objects instead of applying text search to the root object. For a content mismatch, read the
+existing remote ID and inspect frozen intent before any retry; predicate revision does not reset
+that intent or authorize another business write. Report an unavailable correction capability
+instead of cycling through new batch IDs or claiming that a successful TodoWrite verified work.
+
 Use actual workspace paths supported by the host verifier. Locode supports API/page/mobile/flow
 JSON and Markdown source readback; for Markdown use pointer `""` to check the complete source.
 Live DB records without a verifier stay in the plan with their complete remote checks. Do not invent

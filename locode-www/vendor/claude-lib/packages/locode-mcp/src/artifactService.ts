@@ -1281,6 +1281,7 @@ export class LocodeArtifactService {
           }
           const committed: LocodeCommitResult['committed'] = stage.payload.map((artifact) => ({
             fileId: artifact.fileId,
+            ...(artifact.path ? { path: artifact.path } : {}),
             fileType: artifact.input.fileType,
             name: artifact.name,
             moduleId:

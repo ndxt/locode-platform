@@ -123,6 +123,8 @@ export interface ToolRegistryContext {
 export interface RuntimeTool extends RuntimeToolSchema {
   /** Prepare freezes intended content before save; save triggers automatic readback. */
   taskEffect?: 'prepare' | 'save';
+  /** Host-owned affected paths from this successful call. Empty means no verifiable targets. */
+  taskTargets?(input: unknown, result: ToolExecutionResult): string[];
   /** Host-supplied, read-only verification. Never supplied by model tool arguments. */
   taskVerification?: {
     supports(path: string): boolean;

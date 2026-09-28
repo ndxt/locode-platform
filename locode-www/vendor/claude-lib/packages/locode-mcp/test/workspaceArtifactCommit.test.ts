@@ -143,6 +143,7 @@ test('workspace artifact commit writes directories and drafts together without p
   assert.equal('moduleId' in operations[1].draft, false);
   assert.equal(operations[1].publish, false);
   assert.equal(result.committed[0]!.published, false);
+  assert.equal(result.committed[0]!.path, 'Design/Page.page.json');
   assert.equal(result.revision, '6');
   const count = requests.length;
   assert.equal((await service.commitStage('stage1')).replayed, true);

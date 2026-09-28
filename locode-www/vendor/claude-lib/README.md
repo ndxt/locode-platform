@@ -63,6 +63,14 @@ Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导�
 `status: "verify"` 请求核对。目标集合只追加，不会因为一次更新遗漏目标而缩小。
 后续阶段可以登记不同的稳定 batch ID；`scopes` 保留各阶段范围，旧目标的状态、约束、预期内容和
 回读证据继续保留。旧版单范围检查点在下一次登记时兼容迁移。活跃阶段优先提示，不会缩小总范围。
+`verify` 同步返回 `requestedVerification`，逐项列出本次请求目标的状态、回读与重试时间，
+即使目标不在 `nextBatch` 前三项中也不会省略。退避的读取不会在后台排队；旧 `checkedAt`
+仅是历史证据，须遵守批次与目标的重试时间，不能把工具成功当作验收通过。
+`checks` 默认追加。写错指针、类型或字面值时，先 `inspect` 并核对实际结构，再通过
+`updates.reviseChecks: [{previous: <原检查>, replacement: <修正检查>}]` 和必填 `reason`
+逐条修订；旧检查及原因保存在 `checkRevisions`，不会清空其他约束、目标或冻结内容。
+不存在的原检查会拒绝整次更新。修订后仍须 `status: "verify"` 请求正常后台回读与校验，
+不能用改批次 ID、删除目标或改验收条件掩盖实际内容缺失。
 `concern` 单独记录语义疑点，不妨碍当前描述任务和其他目标；`blocked` 必须写明 `reason`，
 在最终报告中仍计为未完成。不要为解决描述中的疑点而修改业务逻辑。
 

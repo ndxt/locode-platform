@@ -460,6 +460,7 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   const [traceLevel, setTraceLevel] = useState<AgentTraceLevel>(() => defaultAgentTraceLevel());
   const [traceConsoleMirror, setTraceConsoleMirror] = useState(false);
   const [agentDebugOpenToken, setAgentDebugOpenToken] = useState(0);
+  const [agentDebugVisible, setAgentDebugVisible] = useState(false);
   const [agentDebugRuns, setAgentDebugRuns] = useState<AgentTraceRunView[]>([]);
   const [agentDebugEvents, setAgentDebugEvents] = useState<AgentTraceEventView[]>([]);
   const [agentDebugSelectedTraceId, setAgentDebugSelectedTraceId] = useState<string>();
@@ -550,12 +551,19 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
   }, []);
 
   useEffect(() => {
-    if (!running || !host) return;
-    const timer = window.setInterval(() => {
-      void refreshAgentDebug(host);
-    }, 2_000);
-    return () => window.clearInterval(timer);
-  }, [host, running]);
+    if (!running || !host || !agentDebugVisible) return;
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      await refreshAgentDebug(host);
+      if (!disposed) timer = setTimeout(() => void poll(), 2_000);
+    };
+    timer = setTimeout(() => void poll(), 2_000);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
+  }, [host, running, agentDebugVisible]);
 
   useEffect(() => {
     if (hostCacheProjectIdRef.current !== projectId) {
@@ -2189,7 +2197,10 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         return;
       case 'chat.debug.open':
         setAgentDebugOpenToken((value) => value + 1);
-        await refreshAgentDebug();
+        return;
+      case 'chat.debug.visibility':
+        setAgentDebugVisible(event.open);
+        if (event.open) await refreshAgentDebug();
         return;
       case 'chat.debug.level':
         hostRef.current?.traceRecorder.setLevel(event.level);

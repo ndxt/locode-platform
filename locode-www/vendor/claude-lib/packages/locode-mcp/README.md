@@ -5,6 +5,17 @@ external agents. The agent chooses and assembles artifacts using the `locode`, `
 `locode-api`, and `locode-flow` skills, then uses these tools for context, validation, staging, and
 confirmed atomic workspace draft commits. Publishing is a separate explicit operation.
 
+Embedded artifact staging and commit results carry the affected workspace paths. The runtime
+captures intended content only for a successful stage's targets and reads back the committed
+targets, never an unrelated prefix of the task ledger. Failed staging does not refresh intent;
+missing target identity keeps verification incomplete. A later explicit verify still compares
+saved content and acceptance checks; it cannot reset mismatches or waive readback.
+
+Gateway runtime failures retain their status, backend payload, and error message and are marked
+`isError` in both embedded and stdio tool responses. No request is replayed to classify a result.
+The `body` argument is a raw JSON value serialized once; object-shaped JSON text remains a string.
+Inspect the submitted value type before attributing missing request fields to an API graph defect.
+
 The `./browser` entry is also loaded by the embedded IDE agent. Its local runtime dependency
 graph must not import Node builtins, including in shared React source validators. Virtual module
 paths are resolved without filesystem APIs. `test/browserEntry.test.ts` checks this boundary;

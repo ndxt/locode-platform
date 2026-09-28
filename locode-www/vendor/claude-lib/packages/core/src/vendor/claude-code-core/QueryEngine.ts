@@ -1718,6 +1718,34 @@ export class QueryEngine {
       runSubagent: (subagentInput) => this.runSubagent(subagentInput),
       trace: this.activeTrace,
       writerScopes: this.writerScopes,
+      finalizeResult: async (result) => {
+        if (this.agentId || toolCall.name !== 'TodoWrite' || !toolResultSucceeded(result))
+          return result;
+        const updates = (toolCall.input as { updates?: Array<{ path: string; status?: string }> })
+          ?.updates;
+        const paths = updates
+          ?.filter((update) => update.status === 'verify')
+          .map((update) => update.path);
+        if (!paths?.length) return result;
+        // Save intent first so an interrupted readback cannot silently lose the request.
+        await persistBatch(
+          this.container.adapters.storage,
+          this.container.sessionId,
+          this.container.appState.get().batchProgress,
+        );
+        await this.verifyBatchProgress(false, false, paths);
+        const batch = this.container.appState.get().batchProgress;
+        if (!batch) return result;
+        const summary = batchSummary(batch, paths);
+        return {
+          ...result,
+          content: summary,
+          data: {
+            ...(result.data && typeof result.data === 'object' ? result.data : {}),
+            batchProgress: JSON.parse(summary),
+          },
+        };
+      },
     });
   }
 
@@ -1809,12 +1837,12 @@ export class QueryEngine {
           this.container.appState.get().batchProgress,
         );
         const tool = this.tools.find((candidate) => candidate.name === toolCall.name);
-        const updates =
-          toolCall.name === 'TodoWrite' && toolCall.input && typeof toolCall.input === 'object'
-            ? (toolCall.input as { updates?: Array<{ status?: string }> }).updates
-            : undefined;
-        if (updates?.some((update) => update.status === 'verify') || tool?.taskEffect) {
-          await this.verifyBatchProgress(false, tool?.taskEffect === 'prepare');
+        if (tool?.taskEffect && toolResultSucceeded(result)) {
+          const paths = tool.taskTargets?.(toolCall.input, result);
+          // Never freeze unrelated targets when the prepare call cannot identify its scope.
+          if (paths?.length || (!tool.taskTargets && tool.taskEffect === 'save')) {
+            await this.verifyBatchProgress(false, tool.taskEffect === 'prepare', paths, true);
+          }
         }
       }
     }
@@ -1917,12 +1945,32 @@ export class QueryEngine {
     return this.container.agents.find((agent) => agent.name === name);
   }
 
-  private async verifyBatchProgress(finalSweep = true, captureExpected = false): Promise<void> {
+  private async verifyBatchProgress(
+    finalSweep = true,
+    captureExpected = false,
+    requestedPaths?: string[],
+    pathsFromWorkspaceRoot = false,
+  ): Promise<void> {
     const batch = this.container.appState.get().batchProgress;
     if (!batch || batch.settled || this.agentId) return;
+    const workspace = this.container.adapters.workspace;
+    const currentDirectory = this.container.currentDirectory;
+    const resolvedPaths = requestedPaths
+      ? await Promise.all(
+          requestedPaths.map((path) =>
+            workspace.resolvePath(
+              path,
+              pathsFromWorkspaceRoot ? workspace.cwd() : currentDirectory,
+            ),
+          ),
+        )
+      : undefined;
     const items = batch.items.filter(
       (item) => item.status !== 'blocked' || item.verification?.unavailable,
     );
+    const itemPaths = resolvedPaths
+      ? await Promise.all(items.map((item) => workspace.resolvePath(item.path, currentDirectory)))
+      : [];
     await verifyBatchItems(
       batch,
       this.visibleTools(),
@@ -1931,11 +1979,13 @@ export class QueryEngine {
         currentDirectory: this.container.currentDirectory,
         abortSignal: this.container.abortController.signal,
       },
-      finalSweep
-        ? items
-        : items
-            .filter((item) => item.status === 'in_progress' || item.verification?.unavailable)
-            .slice(0, 3),
+      resolvedPaths
+        ? items.filter((_, index) => resolvedPaths.includes(itemPaths[index]!))
+        : finalSweep
+          ? items
+          : items
+              .filter((item) => item.status === 'in_progress' || item.verification?.unavailable)
+              .slice(0, 3),
       captureExpected,
     );
     await persistBatch(this.container.adapters.storage, this.container.sessionId, batch);

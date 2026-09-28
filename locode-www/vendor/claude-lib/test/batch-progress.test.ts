@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ClaudeCodeRuntime } from '../packages/core/src/runtime/ClaudeCodeRuntime.js';
 import { createMemoryStorageAdapter } from '../packages/core/src/adapters/memoryStorage.js';
 import { createNodeWorkspaceAdapter } from '../packages/node/src/adapters/workspace.js';
@@ -7,6 +7,8 @@ import { createWriteTool } from '../packages/core/src/tools/file/createWriteTool
 import {
   batchCheckpointKey,
   missingBatchFields,
+  persistBatch,
+  restoreBatch,
   verifyBatchItems,
   type BatchProgress,
 } from '../packages/core/src/runtime/batchProgress.js';
@@ -101,6 +103,417 @@ async function ledger(
     .batch as BatchProgress;
 }
 describe('durable batch completion', () => {
+  it.each(['mismatch', 'backoff'] as const)(
+    'reports the requested later target without inventing completion or queued work (%s)',
+    async (mode) => {
+      const storage = createMemoryStorageAdapter();
+      const retryAt = Date.now() + 300_000;
+      await persistBatch(storage, 'batch-session', {
+        id: 'feedback',
+        objective: 'Verify requested target',
+        verificationRetryAt: mode === 'backoff' ? retryAt : undefined,
+        items: ['a.json', 'b.json', 'c.json', 'requested.json'].map((path) => ({
+          path,
+          status: 'in_progress',
+          checks: [check],
+          expected: document,
+        })),
+      });
+      const tool = verifier(() => ({ ...document, description: 'changed required value' }));
+      const read = vi.fn(tool.taskVerification!.read);
+      tool.taskVerification!.read = read;
+      const f = await fixture(
+        [
+          call({ updates: [update('requested.json')] }),
+          [{ type: 'error', error: new Error('Provider interrupted after verification') }],
+        ],
+        storage,
+        tool,
+      );
+      try {
+        await collect(f.session.send('Verify the fourth target'));
+        const result = f.model.requests[1]!.messages.filter(
+          (message) => message.role === 'tool',
+        ).at(-1)!;
+        const summary = JSON.parse(result.content as string);
+        expect(summary.nextBatch.map((item: { path: string }) => item.path)).not.toContain(
+          'requested.json',
+        );
+        expect(summary.requestedVerification).toHaveLength(1);
+        expect(summary.requestedVerification[0]).toMatchObject({
+          path: 'requested.json',
+          status: 'in_progress',
+        });
+        expect(summary.requestedVerification[0]).not.toHaveProperty('expected');
+        expect(summary.verificationProcessing).toContain('not queued');
+        if (mode === 'backoff') {
+          expect(read).not.toHaveBeenCalled();
+          expect(summary.verificationRetryAt).toBe(retryAt);
+          expect(summary.requestedVerification[0]).not.toHaveProperty('verification');
+        } else {
+          // Resume also verifies the restored batch before processing this request.
+          expect(read.mock.calls.some(([path]) => path === 'requested.json')).toBe(true);
+          expect(summary.requestedVerification[0].verification).toMatchObject({
+            readback: 'mismatch',
+            checksPassed: true,
+          });
+        }
+        expect((await ledger(storage)).items[3]!.expected).toEqual(document);
+      } finally {
+        await f.workspace.cleanup();
+      }
+    },
+  );
+
+  it.each(['success', 'failed', 'unscoped'] as const)(
+    'refreshes only the staged fourth target and preserves unrelated intent (%s)',
+    async (outcome) => {
+      const storage = createMemoryStorageAdapter();
+      const paths = ['a.json', 'b.json', 'c.json', './d.json', 'e.json'];
+      const oldIntent = { ...document, revision: 1 };
+      const newIntent = { ...document, revision: 2 };
+      await persistBatch(storage, 'batch-session', {
+        id: 'large-batch',
+        objective: 'Save all five artifacts',
+        items: paths.map((path) => ({
+          path,
+          status: 'in_progress',
+          reviewed: false,
+          checks: [check],
+          expected: oldIntent,
+        })),
+      });
+      const prepared: string[] = [];
+      const stage: RuntimeTool = {
+        ...verifier(),
+        name: 'StageArtifact',
+        taskEffect: 'prepare',
+        ...(outcome === 'unscoped' ? {} : { taskTargets: () => ['d.json'] }),
+        taskVerification: {
+          supports: () => true,
+          prepare: async (path) => {
+            prepared.push(path);
+            return newIntent;
+          },
+          read: async () => ({ expected: newIntent, actual: newIntent, valid: true, details: [] }),
+        },
+        async *execute() {
+          return { content: 'stage result', isError: outcome === 'failed' };
+        },
+      };
+      const f = await fixture(
+        [
+          call({ paths: ['d.json'] }, 'StageArtifact'),
+          [{ type: 'error', error: new Error('Provider interrupted after stage') }],
+        ],
+        storage,
+        stage,
+      );
+      try {
+        await collect(f.session.send('Stage the fourth target'));
+        const saved = await ledger(storage);
+        expect(prepared).toEqual(outcome === 'success' ? ['./d.json'] : []);
+        expect(saved.items.map((item) => item.expected)).toEqual(
+          paths.map((path) =>
+            outcome === 'success' && path === './d.json' ? newIntent : oldIntent,
+          ),
+        );
+        expect(saved.settled).not.toBe(true);
+      } finally {
+        await f.workspace.cleanup();
+      }
+    },
+  );
+
+  it('retains historical success but defers the whole rate-limited sweep across restart', async () => {
+    const workspace = await createTempWorkspace();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    const services = {
+      workspace: createNodeWorkspaceAdapter(workspace.cwd),
+      currentDirectory: workspace.cwd,
+      abortSignal: new AbortController().signal,
+    };
+    const batch: BatchProgress = {
+      ...scope,
+      items: ['a.json', 'b.json'].map((path) => ({
+        path,
+        status: 'in_progress',
+        reviewed: true,
+        checks: [check],
+      })),
+    };
+    const tool = verifier();
+    const read = tool.taskVerification!.read;
+    try {
+      await verifyBatchItems(batch, [tool], services);
+      const success = structuredClone(batch.items[0]!.verification);
+      const failingRead = vi.fn(async () => {
+        throw new Error('HTTP 429 Too Many Requests');
+      });
+      tool.taskVerification!.read = failingRead;
+      await verifyBatchItems(batch, [tool], services);
+      expect(failingRead).toHaveBeenCalledTimes(1);
+      expect(batch.items[0]).toMatchObject({
+        status: 'in_progress',
+        lastSuccessfulVerification: success,
+        verification: { saved: false, readback: 'unknown' },
+      });
+      expect(batch.items[1]!.status).toBe('completed');
+      const storage = createMemoryStorageAdapter();
+      await persistBatch(storage, 'retry', batch);
+      const restored = (await restoreBatch(storage, 'retry'))!;
+      await verifyBatchItems(restored, [tool], services, [restored.items[1]!]);
+      expect(failingRead).toHaveBeenCalledTimes(1);
+      expect(restored.items[0]!.lastSuccessfulVerification).toEqual(success);
+      const revisedIntent = { ...document, revision: 2 };
+      tool.taskVerification!.prepare = async () => revisedIntent;
+      await verifyBatchItems(restored, [tool], services, [restored.items[0]!], true);
+      expect(restored.items[0]!.expected).toEqual(revisedIntent);
+      expect(failingRead).toHaveBeenCalledTimes(1);
+      restored.items[0]!.expected = document;
+      clock.mockReturnValue(61_000);
+      tool.taskVerification!.read = read;
+      await verifyBatchItems(restored, [tool], services);
+      expect(restored.items.every((item) => item.status === 'completed')).toBe(true);
+      expect(restored.items[0]!.verificationRetry).toBeUndefined();
+      expect(restored.verificationRetryAt).toBeUndefined();
+    } finally {
+      clock.mockRestore();
+      await workspace.cleanup();
+    }
+  });
+  it('bounds repeated read failures without blocking other artifacts or replacing frozen intent', async () => {
+    const workspace = await createTempWorkspace();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+    const services = {
+      workspace: createNodeWorkspaceAdapter(workspace.cwd),
+      currentDirectory: workspace.cwd,
+      abortSignal: new AbortController().signal,
+    };
+    const batch: BatchProgress = {
+      ...scope,
+      items: ['a.json', 'b.json'].map((path) => ({
+        path,
+        status: 'in_progress',
+        reviewed: true,
+        checks: [check],
+        expected: document,
+      })),
+    };
+    const tool = verifier();
+    const read = tool.taskVerification!.read;
+    const failingRead = vi.fn(async (path: string, context: typeof services) => {
+      if (path === 'a.json') throw new Error('Read timed out');
+      return read(path, context);
+    });
+    tool.taskVerification!.read = failingRead;
+    try {
+      await verifyBatchItems(batch, [tool], services);
+      expect(batch.items[1]!.status).toBe('completed');
+      await verifyBatchItems(batch, [tool], services, [batch.items[0]!]);
+      expect(failingRead).toHaveBeenCalledTimes(2);
+      clock.mockReturnValue(31_000);
+      await verifyBatchItems(batch, [tool], services, [batch.items[0]!]);
+      expect(batch.items[0]!.verificationRetry).toMatchObject({
+        failures: 2,
+        nextAttemptAt: 91_000,
+      });
+      expect(batch.items[0]!.expected).toEqual(document);
+      expect(batch.items[0]!.status).toBe('in_progress');
+    } finally {
+      clock.mockRestore();
+      await workspace.cleanup();
+    }
+  });
+  it.each(['unsupported', 'failing'])(
+    'verifies the requested later target before reporting, past %s earlier targets',
+    async (kind) => {
+      const tool = verifier();
+      const read = tool.taskVerification!.read;
+      tool.taskVerification!.supports = (path) =>
+        kind !== 'unsupported' || path === 'requested.json';
+      tool.taskVerification!.read = async (path, services) => {
+        if (path !== 'requested.json') throw new Error('429: earlier target unavailable');
+        return read(path, services);
+      };
+      const earlier = ['earlier-0.json', 'earlier-1.json', 'earlier-2.json'];
+      const f = await fixture(
+        [
+          call({
+            batch: {
+              id: 'selection',
+              objective: 'Verify explicit target',
+              targets: [...earlier, 'requested.json'],
+            },
+            updates: earlier.map((path) => ({ path, status: 'in_progress', checks: [check] })),
+          }),
+          call({ updates: [update('requested.json')] }),
+          done(),
+        ],
+        createMemoryStorageAdapter(),
+        tool,
+      );
+      try {
+        const events = await collect(f.session.send('Verify the requested target'));
+        const nextRequest = f.model.requests[2]!;
+        const result = nextRequest.messages.filter((message) => message.role === 'tool').at(-1)!;
+        expect(JSON.parse(result.content as string).completed).toBe(1);
+        expect(JSON.parse(result.content as string).requestedVerification).toEqual([
+          expect.objectContaining({
+            path: 'requested.json',
+            status: 'completed',
+            verification: expect.objectContaining({ readback: 'matched', checksPassed: true }),
+          }),
+        ]);
+        const visible = events.filter(
+          (event) => event.type === 'tool_result' && event.toolName === 'TodoWrite',
+        )[1]!;
+        expect(visible).toMatchObject({ result: { batchProgress: { completed: 1 } } });
+        expect(visible).toMatchObject({
+          result: {
+            batchProgress: {
+              requestedVerification: [expect.objectContaining({ path: 'requested.json' })],
+            },
+          },
+        });
+        expect(
+          (await ledger(f.storage)).items.find((item) => item.path === 'requested.json')?.status,
+        ).toBe('completed');
+      } finally {
+        await f.workspace.cleanup();
+      }
+    },
+  );
+
+  it.each(['missing reason', 'stale predicate'])(
+    'rejects %s revisions atomically',
+    async (mode) => {
+      const typo = { pointer: '/description', contains: 'requird' };
+      const f = await fixture([
+        call({
+          batch: { ...scope, targets: ['a.json'] },
+          updates: [{ ...update('a.json'), checks: [typo] }],
+        }),
+        call({
+          updates: [
+            {
+              path: 'a.json',
+              status: 'verify',
+              ...(mode === 'stale predicate' ? { reason: 'Correct reviewed spelling' } : {}),
+              reviseChecks: [
+                { previous: typo, replacement: check },
+                ...(mode === 'stale predicate'
+                  ? [{ previous: { pointer: '/missing', equals: 1 }, replacement: check }]
+                  : []),
+              ],
+            },
+          ],
+        }),
+        done(),
+      ]);
+      try {
+        await collect(f.session.send('Try invalid correction'));
+        const item = (await ledger(f.storage)).items[0]!;
+        expect(item.checks).toEqual([typo]);
+        expect(item.checkRevisions).toBeUndefined();
+        expect(item.status).toBe('in_progress');
+      } finally {
+        await f.workspace.cleanup();
+      }
+    },
+  );
+
+  it('repairs a mistaken check without replacing scope, frozen content, or other checks', async () => {
+    const typo = { pointer: '/fields/0/required', equals: 'true' };
+    const corrected = { pointer: '/fields/0/required', equals: true };
+    const f = await fixture([
+      call({
+        batch: scope,
+        updates: [{ ...update('a.json'), checks: [check, typo] }, update('b.json')],
+      }),
+      call({ batch: { ...scope, id: 'retry-phase' } }),
+      call({
+        updates: [
+          {
+            path: 'a.json',
+            status: 'verify',
+            reason: 'The field is boolean, not a string; inspected saved schema.',
+            reviseChecks: [{ previous: typo, replacement: corrected }],
+          },
+        ],
+      }),
+      done(),
+    ]);
+    try {
+      const events = await collect(f.session.send('Correct the acceptance type'));
+      const saved = await ledger(f.storage);
+      expect(saved.items.map((item) => item.path)).toEqual(scope.targets);
+      expect(saved.items.every((item) => item.status === 'completed')).toBe(true);
+      expect(saved.items[0]!.checks).toEqual([check, corrected]);
+      expect(saved.items[0]!.expected).toEqual(document);
+      expect(saved.items[0]!.checkRevisions).toMatchObject([
+        {
+          previous: typo,
+          replacement: corrected,
+          reason: 'The field is boolean, not a string; inspected saved schema.',
+        },
+      ]);
+      expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
+        stopReason: 'task_verified',
+      });
+      const resumed = await fixture([done()], f.storage);
+      try {
+        await collect(resumed.session.send('Recheck after restart'));
+        expect((await ledger(f.storage)).items[0]!.checkRevisions).toEqual(
+          saved.items[0]!.checkRevisions,
+        );
+      } finally {
+        await resumed.workspace.cleanup();
+      }
+    } finally {
+      await f.workspace.cleanup();
+    }
+  });
+
+  it('does not let a corrected check conceal lost saved fields', async () => {
+    const typo = { pointer: '/description', contains: 'requird' };
+    const f = await fixture(
+      [
+        call({
+          batch: { ...scope, targets: ['a.json'] },
+          updates: [{ ...update('a.json'), checks: [typo] }],
+        }),
+        call({
+          updates: [
+            {
+              path: 'a.json',
+              status: 'verify',
+              reason: 'Correct spelling from the reviewed requirement.',
+              reviseChecks: [{ previous: typo, replacement: check }],
+            },
+          ],
+        }),
+        done(),
+      ],
+      createMemoryStorageAdapter(),
+      verifier(() => ({ ...document, fields: [] })),
+    );
+    try {
+      await collect(f.session.send('Repair predicate only'));
+      const item = (await ledger(f.storage)).items[0]!;
+      expect(item.checks).toEqual([check]);
+      expect(item.status).toBe('in_progress');
+      expect(item.verification).toMatchObject({
+        saved: false,
+        checksPassed: true,
+        readback: 'mismatch',
+      });
+      expect(item.expected).toEqual(document);
+    } finally {
+      await f.workspace.cleanup();
+    }
+  });
+
   it('reports unsupported untouched targets without reading supported pending work or looping', async () => {
     const tool = verifier(() => {
       throw new Error('Pending work must not be read');

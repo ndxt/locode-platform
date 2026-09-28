@@ -12,11 +12,22 @@ export interface BatchItem {
   path: string;
   status: 'pending' | 'in_progress' | 'completed' | 'blocked';
   checks: BatchCheck[];
+  /** Explicit predicate corrections, retained across compaction and session restarts. */
+  checkRevisions?: Array<{
+    at: number;
+    reason: string;
+    previous: BatchCheck;
+    replacement: BatchCheck;
+    verification?: BatchItem['verification'];
+  }>;
   reviewed?: boolean;
   /** Frozen before a remote save; never injected into model context. */
   expected?: unknown;
   concern?: string;
   blocker?: string;
+  /** Historical evidence only; a failed fresh read never counts as completion. */
+  lastSuccessfulVerification?: BatchItem['verification'];
+  verificationRetry?: { failures: number; nextAttemptAt: number; error: string };
   verification?: {
     saved: boolean;
     valid: boolean;
@@ -37,6 +48,8 @@ export interface BatchProgress {
   scopes?: Array<{ id: string; objective: string; targets: string[] }>;
   items: BatchItem[];
   settled?: boolean;
+  /** A rate-limited read defers the entire sweep, including explicit verify requests. */
+  verificationRetryAt?: number;
 }
 
 // Separate from conversation history: compaction cannot summarize away the ledger.
@@ -116,6 +129,10 @@ function canonical(value: unknown): string {
   return JSON.stringify(value) ?? 'undefined';
 }
 
+export function sameBatchCheck(left: BatchCheck, right: BatchCheck): boolean {
+  return canonical(left) === canonical(right);
+}
+
 async function fingerprint(value: unknown): Promise<string> {
   const hash = await globalThis.crypto.subtle.digest(
     'SHA-256',
@@ -131,8 +148,14 @@ export async function verifyBatchItems(
   items = batch.items.filter((item) => item.status !== 'blocked' || item.verification?.unavailable),
   captureExpected = false,
 ): Promise<void> {
+  services.abortSignal.throwIfAborted();
+  const sweepDeferred = (batch.verificationRetryAt ?? 0) > Date.now();
+  if (sweepDeferred && !captureExpected) return;
+  if (!sweepDeferred) batch.verificationRetryAt = undefined;
   for (const item of items) {
     services.abortSignal.throwIfAborted();
+    const readDeferred = sweepDeferred || (item.verificationRetry?.nextAttemptAt ?? 0) > Date.now();
+    if (readDeferred && !captureExpected) continue;
     if (item.status === 'blocked' && !item.verification?.unavailable) continue;
     const verifier = tools.find((tool) =>
       tool.taskVerification?.supports(item.path),
@@ -160,8 +183,10 @@ export async function verifyBatchItems(
       if (captureExpected && verifier.prepare) {
         item.expected = structuredClone(await verifier.prepare(item.path, services));
       }
+      if (readDeferred) continue;
       const evidence = await verifier.read(item.path, services);
       services.abortSignal.throwIfAborted();
+      item.verificationRetry = undefined;
       if (captureExpected || item.expected === undefined)
         item.expected = structuredClone(evidence.expected);
       const mismatches = [
@@ -205,8 +230,22 @@ export async function verifyBatchItems(
         item.verification.checksPassed
           ? 'completed'
           : 'in_progress';
+      if (item.status === 'completed') {
+        item.lastSuccessfulVerification = structuredClone(item.verification);
+      }
     } catch (error) {
       services.abortSignal.throwIfAborted();
+      if (item.status === 'completed' && item.verification) {
+        item.lastSuccessfulVerification = structuredClone(item.verification);
+      }
+      const message = error instanceof Error ? error.message : String(error);
+      const failures = (item.verificationRetry?.failures ?? 0) + 1;
+      const rateLimited = /\b429\b|too many requests|rate.?limit|请求过于频繁/i.test(message);
+      const delay = Math.min(
+        300_000,
+        (rateLimited ? 60_000 : 30_000) * 2 ** Math.min(failures - 1, 4),
+      );
+      item.verificationRetry = { failures, nextAttemptAt: Date.now() + delay, error: message };
       item.status = 'in_progress';
       item.verification = {
         saved: false,
@@ -214,13 +253,20 @@ export async function verifyBatchItems(
         checksPassed: false,
         readback: 'unknown',
         checkedAt: Date.now(),
-        details: [error instanceof Error ? error.message : String(error)],
+        details: [
+          message,
+          `Readback unavailable; retry no earlier than ${new Date(item.verificationRetry.nextAttemptAt).toISOString()}. Historical success is not current verification.`,
+        ],
       };
+      if (rateLimited) {
+        batch.verificationRetryAt = item.verificationRetry.nextAttemptAt;
+        break;
+      }
     }
   }
 }
 
-export function batchSummary(batch: BatchProgress): string {
+export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): string {
   const completed = batch.items.filter((item) => item.status === 'completed').length;
   const pending = batch.items.filter(
     (item) => item.status !== 'completed' && item.status !== 'blocked',
@@ -245,9 +291,36 @@ export function batchSummary(batch: BatchProgress): string {
     total: batch.items.length,
     completed,
     remaining: pending.length,
-    nextBatch: pending
-      .slice(0, 3)
-      .map((item) => ({ path: item.path, checks: item.checks, verification: item.verification })),
+    verificationRetryAt: batch.verificationRetryAt,
+    ...(requestedPaths?.length
+      ? {
+          verificationProcessing:
+            'Synchronous: requested target checkpoints are below. Deferred reads are not queued; respect verificationRetryAt and verificationRetry.nextAttemptAt before retrying. Old checkedAt values are historical evidence.',
+          requestedVerification: [...new Set(requestedPaths)].map((path) => {
+            const item = batch.items.find((candidate) => candidate.path === path);
+            return {
+              path,
+              status: item?.status,
+              verification: item?.verification,
+              verificationRetry: item?.verificationRetry,
+              blocker: item?.blocker,
+            };
+          }),
+        }
+      : {}),
+    ...(pending.some((item) => item.verification?.checksPassed === false)
+      ? {
+          checkRepair:
+            'Inspect the target and actual structure. checks appends constraints; changing batch IDs preserves them. Correct a mistaken predicate with updates.reviseChecks [{previous, replacement}] and an evidence-based reason, then request status=verify. This does not reset saved-content evidence.',
+        }
+      : {}),
+    nextBatch: pending.slice(0, 3).map((item) => ({
+      path: item.path,
+      checks: item.checks,
+      verification: item.verification,
+      verificationRetry: item.verificationRetry,
+      lastSuccessfulVerification: item.lastSuccessfulVerification,
+    })),
     needsDecision: concerns.map((item) => ({
       path: item.path,
       status: item.status,

@@ -45,6 +45,8 @@ export async function* executeToolCall(input: {
   }): AsyncGenerator<AgentStreamEvent, string>;
   trace?: AgentTraceContext;
   writerScopes?: string[];
+  /** Finalize runtime-owned evidence before budgeting, emitting or recording the result. */
+  finalizeResult?(result: ToolExecutionResult): Promise<ToolExecutionResult>;
 }): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
   const { toolCall, tools, container, agentId } = input;
   const trace = input.trace
@@ -172,6 +174,7 @@ export async function* executeToolCall(input: {
   } finally {
     releaseWriter?.();
   }
+  if (input.finalizeResult && !result.isError) result = await input.finalizeResult(result);
   const modelContent = applyToolResultBudget(result, container.context?.toolResultBudget);
   const eventResult =
     result.isError || modelContent.truncated ? result.content : (result.data ?? result.content);

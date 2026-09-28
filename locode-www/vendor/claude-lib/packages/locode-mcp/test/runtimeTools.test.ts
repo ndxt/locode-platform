@@ -18,6 +18,45 @@ import {
 import { executeLocodeArtifactTool } from '../src/toolHandlers.js';
 import { workspaceCommitFailure } from '../src/workspaceCommitFailure.js';
 
+test('artifact verification targets come only from successful stage and committed results', () => {
+  const tools = createLocodeArtifactRuntimeTools({} as never);
+  const stage = tools.find((tool) => tool.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME)!;
+  const commit = tools.find((tool) => tool.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME)!;
+  const input = { paths: ['/workspace/unrelated.page.json'] };
+  assert.deepEqual(
+    stage.taskTargets!(input, {
+      content: '',
+      data: {
+        ok: true,
+        stageId: 'stage1',
+        artifacts: [{ path: '/workspace/fourth.page.json' }],
+      },
+    }),
+    ['/workspace/fourth.page.json'],
+  );
+  assert.deepEqual(
+    stage.taskTargets!(input, {
+      content: '',
+      data: {
+        ok: false,
+        artifacts: [{ path: '/workspace/fourth.page.json' }],
+      },
+    }),
+    [],
+  );
+  assert.deepEqual(
+    commit.taskTargets!(input, {
+      content: '',
+      data: {
+        stageId: 'stage1',
+        committed: [{ path: '/workspace/fourth.page.json' }, { fileId: 'unknown' }],
+      },
+    }),
+    ['/workspace/fourth.page.json'],
+  );
+  assert.deepEqual(commit.taskTargets!(input, { content: '', data: { error: 'uncertain' } }), []);
+});
+
 test('embedded commit preserves the same structured recovery as the external MCP server', async () => {
   const failure = workspaceCommitFailure(new Error('receipt lost'), 'stage1', 'app1', {
     operationId: 'stage1',

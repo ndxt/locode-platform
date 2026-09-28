@@ -872,8 +872,25 @@ export async function listAgentTraceEvents(
   db: ClaudeWebDatabase,
   query: AgentTraceEventQuery = {},
 ): Promise<WebAgentTraceEventRecord[]> {
-  let records = await db.agentTraceEvents.toArray();
-  records = records.filter((record) => {
+  const scope = query.traceId
+    ? ['traceId', query.traceId]
+    : query.runId
+      ? ['runId', query.runId]
+      : query.sessionId
+        ? ['sessionId', query.sessionId]
+        : query.projectId
+          ? ['projectId', query.projectId]
+          : undefined;
+  const collection = scope
+    ? db.agentTraceEvents.where(scope[0]!).equals(scope[1]!)
+    : db.agentTraceEvents.toCollection();
+  const compare = query.newestFirst
+    ? (left: WebAgentTraceEventRecord, right: WebAgentTraceEventRecord) =>
+        compareTraceEvents(right, left)
+    : compareTraceEvents;
+  const limit = positiveInteger(query.limit);
+  const records: WebAgentTraceEventRecord[] = [];
+  await collection.each((record) => {
     if (query.traceId && record.traceId !== query.traceId) return false;
     if (query.runId && record.runId !== query.runId) return false;
     if (query.projectId && record.projectId !== query.projectId) return false;
@@ -882,11 +899,42 @@ export async function listAgentTraceEvents(
     if (query.level && record.level !== query.level) return false;
     if (query.event && record.event !== query.event) return false;
     if (!query.includeDetail && record.detail) return false;
-    return inDateRange(record.timestamp, query.since, query.until);
+    if (!inDateRange(record.timestamp, query.since, query.until)) return;
+    if (limit === undefined) records.push(record);
+    else retainTraceWindow(records, record, limit, compare);
   });
-  records.sort(compareTraceEvents);
-  if (query.newestFirst) records.reverse();
-  return records.slice(0, positiveInteger(query.limit) ?? records.length);
+  return records.sort(compare);
+}
+
+// Keep only the requested window while walking the IndexedDB cursor. The root
+// is the last record in result order, so memory is O(limit), including details.
+function retainTraceWindow(
+  heap: WebAgentTraceEventRecord[],
+  record: WebAgentTraceEventRecord,
+  limit: number,
+  compare: (left: WebAgentTraceEventRecord, right: WebAgentTraceEventRecord) => number,
+): void {
+  if (heap.length < limit) {
+    heap.push(record);
+    let index = heap.length - 1;
+    while (index > 0) {
+      const parent = Math.floor((index - 1) / 2);
+      if (compare(heap[parent]!, heap[index]!) >= 0) break;
+      [heap[parent], heap[index]] = [heap[index]!, heap[parent]!];
+      index = parent;
+    }
+    return;
+  }
+  if (compare(record, heap[0]!) >= 0) return;
+  heap[0] = record;
+  let index = 0;
+  while (index * 2 + 1 < heap.length) {
+    let child = index * 2 + 1;
+    if (child + 1 < heap.length && compare(heap[child + 1]!, heap[child]!) > 0) child++;
+    if (compare(heap[index]!, heap[child]!) >= 0) break;
+    [heap[index], heap[child]] = [heap[child]!, heap[index]!];
+    index = child;
+  }
 }
 
 export async function clearAgentTraces(

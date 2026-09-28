@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { toolCallDiagnosticHash, type AgentTraceEvent } from '../packages/core/src/browser.js';
 import {
   BoundedTraceDetailBuffer,
@@ -14,7 +14,14 @@ import {
 
 const databases: ClaudeWebDatabase[] = [];
 
+beforeEach(() => {
+  // Retention fixtures must not expire as the machine's calendar advances.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-08-11T12:00:00.000Z'));
+});
+
 afterEach(async () => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   for (const db of databases.splice(0)) {
     db.close();
@@ -23,6 +30,50 @@ afterEach(async () => {
 });
 
 describe('browser agent trace recorder', () => {
+  it('reads a bounded trace window without materializing the event table', async () => {
+    const db = createDb();
+    const rows = Array.from({ length: 80 }, (_, index) => ({
+      ...traceRecord(
+        `event-${index}`,
+        `2026-08-11T00:00:${String(index % 20).padStart(2, '0')}.000Z`,
+        128,
+      ),
+      traceId: index % 3 === 0 ? 'other-trace' : 'trace-1',
+      detail: index % 5 === 0,
+    }));
+    await db.agentTraceEvents.bulkPut(rows);
+    const eagerRead = vi
+      .spyOn(db.agentTraceEvents, 'toArray')
+      .mockRejectedValue(new Error('Full-table hydration is forbidden for a bounded trace query'));
+    const expected = rows
+      .filter((row) => row.traceId === 'trace-1' && !row.detail)
+      .sort(
+        (left, right) =>
+          Date.parse(right.timestamp) - Date.parse(left.timestamp) ||
+          right.sourceSequence - left.sourceSequence,
+      );
+    const result = await listAgentTraceEvents(db, {
+      traceId: 'trace-1',
+      newestFirst: true,
+      limit: 7,
+    });
+    expect(result.map((row) => row.id)).toEqual(expected.slice(0, 7).map((row) => row.id));
+    expect(eagerRead).not.toHaveBeenCalled();
+    const oldest = await listAgentTraceEvents(db, { traceId: 'trace-1', limit: 4 });
+    expect(oldest.map((row) => row.id)).toEqual(
+      expected
+        .slice()
+        .reverse()
+        .slice(0, 4)
+        .map((row) => row.id),
+    );
+    const detailed = await listAgentTraceEvents(db, {
+      traceId: 'other-trace',
+      includeDetail: true,
+    });
+    expect(detailed).toHaveLength(rows.filter((row) => row.traceId === 'other-trace').length);
+  });
+
   it('clamps to the sidecar maximum and reports the effective level', async () => {
     const db = createDb();
     const effectiveLevels: string[] = [];

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { isGatewayRunFailure } from './gatewayRunFeedback.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
   CallToolRequestSchema,
@@ -105,6 +106,7 @@ export function createLocodeMcpServer(runtime: LocodeServerRuntime = getEnvRunti
           : await executeSingleApplicationTool(runtime, request.params.name, input, skillProvider);
       await notifyProgress(1, '乐扣变更已持久化，编辑器活动已通知。');
       return {
+        ...(isGatewayRunFailure(request.params.name, execution.result) ? { isError: true } : {}),
         content: [{ type: 'text', text: JSON.stringify(execution.result, null, 2) }],
         structuredContent: {
           result: execution.result,

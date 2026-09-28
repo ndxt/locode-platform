@@ -95,6 +95,7 @@ export interface LocodeCommitResult {
   revision?: string;
   committed: Array<{
     fileId: string;
+    path?: string;
     fileType: LocodeArtifactType;
     name: string;
     moduleId?: string;

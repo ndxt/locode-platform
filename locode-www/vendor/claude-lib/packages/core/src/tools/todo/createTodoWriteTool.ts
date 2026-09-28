@@ -1,5 +1,5 @@
 import type { BatchCheck, BatchProgress } from '../../runtime/batchProgress.js';
-import { batchSummary } from '../../runtime/batchProgress.js';
+import { batchSummary, sameBatchCheck } from '../../runtime/batchProgress.js';
 import type { RuntimeTool } from '../types.js';
 import { toolError, toolResult } from '../types.js';
 
@@ -19,7 +19,7 @@ export function createTodoWriteTool(): RuntimeTool {
   return {
     name: 'TodoWrite',
     description:
-      'Updates todos and durable batch progress. Register every target path for the agreed task scope; adding a phase with another batch id preserves all earlier targets and evidence. Process 1-3 targets through read, edit, validate, save and verification. Use updates with status=in_progress before work and verify after saving. Completion is assigned only by runtime readback; todos marked completed are not evidence. Add JSON-pointer checks for field names, types, required flags, dictionary codes and discovered constraints. concern records semantic ambiguity without stopping other work; blocked requires a precise external blocker. Targets without a host verifier remain explicitly unverified; do not invent pseudo-paths or drop them to claim completion.',
+      'Updates todos and durable batch progress. Register every target path for the agreed task scope; adding a phase with another batch id preserves all earlier targets and evidence. Process 1-3 targets through read, edit, validate, save and verification. Use updates with status=in_progress before work and verify after saving. Completion is assigned only by runtime readback; todos marked completed are not evidence. checks appends JSON-pointer constraints. To correct a mistaken predicate, inspect the target and actual structure, then use reviseChecks with exact previous/replacement checks and an evidence-based reason. Revisions retain an audit trail and never reset frozen content or waive readback. concern records semantic ambiguity without stopping other work; blocked requires a precise external blocker. Targets without a host verifier remain explicitly unverified; do not invent pseudo-paths or drop them to claim completion.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -64,6 +64,16 @@ export function createTodoWriteTool(): RuntimeTool {
               reason: { type: 'string', minLength: 1 },
               concern: { type: 'string', minLength: 1 },
               checks: { type: 'array', items: checkSchema },
+              reviseChecks: {
+                type: 'array',
+                minItems: 1,
+                items: {
+                  type: 'object',
+                  properties: { previous: checkSchema, replacement: checkSchema },
+                  required: ['previous', 'replacement'],
+                  additionalProperties: false,
+                },
+              },
             },
             required: ['path'],
             additionalProperties: false,
@@ -91,6 +101,7 @@ export function createTodoWriteTool(): RuntimeTool {
           reason?: string;
           concern?: string;
           checks?: BatchCheck[];
+          reviseChecks?: Array<{ previous: BatchCheck; replacement: BatchCheck }>;
         }>;
       };
       const previous = context.services.appState.get();
@@ -140,9 +151,36 @@ export function createTodoWriteTool(): RuntimeTool {
         if (update.status === 'blocked' && !update.reason?.trim())
           return toolError('A blocked target requires a precise reason.');
         if (update.concern) item.concern = update.concern;
+        if (update.reviseChecks?.length) {
+          if (!update.reason?.trim())
+            return toolError('Revising acceptance checks requires an evidence-based reason.');
+          for (const revision of update.reviseChecks) {
+            const index = item.checks.findIndex((check) =>
+              sameBatchCheck(check, revision.previous),
+            );
+            if (index < 0)
+              return toolError(
+                `Previous check not found for ${item.path}; inspect the current checkpoint before revising it.`,
+              );
+            if (sameBatchCheck(revision.previous, revision.replacement)) continue;
+            item.checkRevisions ??= [];
+            item.checkRevisions.push({
+              at: Date.now(),
+              reason: update.reason.trim(),
+              previous: structuredClone(item.checks[index]!),
+              replacement: structuredClone(revision.replacement),
+              verification: item.verification && structuredClone(item.verification),
+            });
+            item.checks.splice(index, 1);
+            if (!item.checks.some((check) => sameBatchCheck(check, revision.replacement)))
+              item.checks.splice(index, 0, structuredClone(revision.replacement));
+          }
+          item.status = 'in_progress';
+          item.reviewed = false;
+        }
         if (update.checks?.length) {
           for (const check of update.checks) {
-            if (!item.checks.some((existing) => JSON.stringify(existing) === JSON.stringify(check)))
+            if (!item.checks.some((existing) => sameBatchCheck(existing, check)))
               item.checks.push(check);
           }
           item.status = 'in_progress';

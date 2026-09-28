@@ -1,6 +1,7 @@
 import type { RuntimeTool, ToolExecutionResult } from '@local/claude-code-agent-runtime/browser';
 import type { LocodeArtifactService } from './artifactService.js';
 import type { LocodeReactPageCodeUseCase, LocodeArtifactInput } from './types.js';
+import { isGatewayRunFailure } from './gatewayRunFeedback.js';
 import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
@@ -89,10 +90,18 @@ export function createLocodeArtifactRuntimeTools(
       ),
       effects: locodeToolEffects(definition.name),
       ...(definition.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME
-        ? { taskEffect: 'prepare' as const }
+        ? {
+            taskEffect: 'prepare' as const,
+            taskTargets: (_input: unknown, result: { data?: unknown }) =>
+              artifactVerificationPaths(result.data, 'artifacts'),
+          }
         : {}),
       ...(definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME
-        ? { taskEffect: 'save' as const }
+        ? {
+            taskEffect: 'save' as const,
+            taskTargets: (_input: unknown, result: { data?: unknown }) =>
+              artifactVerificationPaths(result.data, 'committed'),
+          }
         : {}),
       ...(definition.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME
         ? {
@@ -271,7 +280,9 @@ export function createLocodeArtifactRuntimeTools(
           ) {
             output = await appendSavedTestRunResult(input, output, options);
           }
-          return toolResult(JSON.stringify(output, null, 2), output);
+          return isGatewayRunFailure(definition.name, output)
+            ? toolError(JSON.stringify(output, null, 2), output)
+            : toolResult(JSON.stringify(output, null, 2), output);
         } catch (error) {
           if (error instanceof LocodeWorkspaceCommitError) {
             return toolError(JSON.stringify(error.diagnostic, null, 2), {
@@ -283,6 +294,21 @@ export function createLocodeArtifactRuntimeTools(
       },
     }),
   );
+}
+
+function artifactVerificationPaths(data: unknown, key: 'artifacts' | 'committed'): string[] {
+  if (!isRecord(data) || data.ok === false || typeof data.stageId !== 'string') return [];
+  const entries = data[key];
+  if (!Array.isArray(entries)) return [];
+  return [
+    ...new Set(
+      entries
+        .filter(isRecord)
+        .flatMap((entry) =>
+          typeof entry.path === 'string' && entry.path.length > 0 ? [entry.path] : [],
+        ),
+    ),
+  ];
 }
 
 function withPostWriteWarning(result: unknown, message: string, error: unknown): unknown {

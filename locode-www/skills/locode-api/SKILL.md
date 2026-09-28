@@ -68,7 +68,13 @@ document ids in model text.
     of an API authorized for testing, call `gateway_run` with `mode: "draft"` and a representative
     request. Draft execution can write real data and requires development permission. Use the
     default `published` mode only for an already published API; draft tests do not prove runtime
-    access permissions.
+    access permissions. Pass `body` as the raw JSON value: an object payload must be an object,
+    not a string containing JSON text. The tool serializes once; strings remain strings. If
+    required fields appear missing or a node receives a scalar instead of an object, inspect the
+    actual submitted body type and request contract before changing the graph. A failed probe
+    alone does not prove that draft mode omits body/session context or that an entire API batch
+    is invalid. Inspect the returned `status`, `error`, and backend code independently of the tool
+    badge. For an uncertain write result, read back by stable identity before any retry.
 16. Use complete examples only as final comparison anchors.
 17. Validate according to the Environment Rule.
 

@@ -1006,7 +1006,10 @@ const LOCODE_BASE_TOOLS: Array<{
             'Default published. Use draft after committing an unpublished API; draft supports GET, POST, PUT and DELETE.',
         },
         query: { type: 'object' },
-        body: {},
+        body: {
+          description:
+            'Raw JSON request value, serialized exactly once. For an object payload pass an object, not JSON text in a string. Strings are sent as JSON strings and are never automatically parsed. Check the submitted body type before changing the API when required fields appear missing.',
+        },
       },
       required: ['fileId'],
       additionalProperties: false,
