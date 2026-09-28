@@ -12,7 +12,6 @@ Source: `packages/schema/contracts/gateway`
 
 - `cycleType`: enum; default=forEach; enum=forEach | range | traverseTree; setter=enum - 循环方式：forEach|range|traverseTree，默认forEach
 - `loopObject`: string; expression; default=; setter=expression; dependsOn={"field":"cycleType","op":"in","values":["forEach","traverseTree"]} - forEach/traverseTree 的遍历对象，通常为数据集引用
-- `source`: string; expression; default=; setter=expression; dependsOn={"field":"cycleType","op":"in","values":["forEach","traverseTree"]} - 兼容旧字段，等同 loopObject
 - `rangeBegin`: number; default=0; dependsOn={"field":"cycleType","value":"range"} - range 起始值，默认0
 - `rangeEnd`: number; default=0; dependsOn={"field":"cycleType","value":"range"} - range 结束值（不包含），默认0
 - `rangeStep`: number; default=1; dependsOn={"field":"cycleType","value":"range"} - range 步长，默认1

@@ -270,15 +270,6 @@ function normalizeCurrentGatewayNodeConfig(
     delete nextConfig.variableName;
   }
 
-  if (kind === 'loop-start') {
-    if (typeof nextConfig.loopObject !== 'string' && typeof nextConfig.source === 'string') {
-      nextConfig.loopObject = nextConfig.source;
-    }
-    if (typeof nextConfig.source !== 'string' && typeof nextConfig.loopObject === 'string') {
-      nextConfig.source = nextConfig.loopObject;
-    }
-  }
-
   if (
     (kind === 'update' || kind === 'filter') &&
     typeof nextConfig.data === 'string' &&

@@ -650,6 +650,7 @@ describe('gateway contracts align with backend templates', () => {
     });
 
     const loopProps = contractPropsToRecord(getGatewayContractByKind('loop-start')?.props);
+    expect(loopProps).not.toHaveProperty('source');
     expect(loopProps.loopObject?.dependsOn).toEqual({
       field: 'cycleType',
       op: 'in',

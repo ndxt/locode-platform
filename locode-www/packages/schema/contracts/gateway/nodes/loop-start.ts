@@ -26,11 +26,6 @@ export const loopStartProps: ContractProps = [
     dependsOn: { field: 'cycleType', op: 'in', values: ['forEach', 'traverseTree'] },
     resetOnHidden: 'default',
   }),
-  propEntry('source', {
-    ...expressionStringProp('兼容旧字段，等同 loopObject'),
-    dependsOn: { field: 'cycleType', op: 'in', values: ['forEach', 'traverseTree'] },
-    resetOnHidden: 'default',
-  }),
   propEntry(
     'rangeBegin',
     numberProp('range 起始值，默认0', {

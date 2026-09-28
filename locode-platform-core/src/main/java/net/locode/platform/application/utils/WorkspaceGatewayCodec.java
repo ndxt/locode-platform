@@ -227,7 +227,6 @@ final class WorkspaceGatewayCodec {
         if ("end".equals(kind)) { if (!(config.get("returnData") instanceof String) && config.get("resultDataName") instanceof String text && !text.isBlank()) config.put("returnData", text.trim()); config.remove("resultDataName"); }
         if ("script".equals(kind)) { alias(config, "code", "scriptText"); if (StringUtils.isBlank(config.getString("scriptType"))) config.put("scriptType", "js"); config.remove("code"); config.remove("variableName"); }
         if ("define-data".equals(kind)) { alias(config, "value", "jsonValue"); config.remove("value"); config.remove("variableName"); }
-        if ("loop-start".equals(kind)) { alias(config, "source", "loopObject"); alias(config, "loopObject", "source"); }
         if ("call-module".equals(kind)) { alias(config, "moduleOptId", "optApiId"); alias(config, "paramsData", "requestParams"); config.remove("moduleOptId"); config.remove("paramsData"); }
         String valueField = List.of("update", "filter").contains(kind) ? "data" : List.of("append", "check").contains(kind) ? "targetData" : null;
         if (valueField != null && config.get(valueField) instanceof String text && !text.isBlank()) config.put(valueField, JSONObject.of("__type__", "data".equals(valueField) ? "variable" : "leftValue", "value", text.trim()));

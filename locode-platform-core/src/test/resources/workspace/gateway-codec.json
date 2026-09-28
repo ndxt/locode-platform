@@ -96,7 +96,6 @@
           "exceptionAsError": false,
           "logLevel": "debug",
           "callParams": {
-            "source": "items",
             "loopObject": "items"
           },
           "position": {
@@ -902,7 +901,6 @@
           "y": 120
         },
         "config": {
-          "source": "items",
           "loopObject": "items",
           "exceptionAsError": false,
           "logLevel": "debug"
@@ -1384,7 +1382,6 @@
         "exceptionAsError": false,
         "logLevel": "debug",
         "callParams": {
-          "source": "items",
           "loopObject": "items"
         },
         "position": {
@@ -2233,7 +2230,6 @@
               "y": 120
             },
             "config": {
-              "source": "items",
               "loopObject": "items"
             }
           },
@@ -2666,7 +2662,6 @@
           "exceptionAsError": false,
           "logLevel": "debug",
           "callParams": {
-            "source": "items",
             "loopObject": "items"
           },
           "position": {
@@ -3464,7 +3459,6 @@
           "y": 120
         },
         "config": {
-          "source": "items",
           "loopObject": "items"
         }
       },
@@ -3917,7 +3911,6 @@
         "exceptionAsError": false,
         "logLevel": "debug",
         "callParams": {
-          "source": "items",
           "loopObject": "items"
         },
         "position": {

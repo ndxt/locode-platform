@@ -1057,7 +1057,6 @@ describe('GatewayConfigPanel', () => {
         createGatewayNode('loop-start', {
           cycleType: 'forEach',
           loopObject: 'items',
-          source: 'items',
           rangeBegin: 1,
           rangeEnd: 10,
           rangeStep: 2,
@@ -1087,7 +1086,7 @@ describe('GatewayConfigPanel', () => {
     render(<Host />);
 
     expect(screen.getByLabelText('loopObject')).toBeInTheDocument();
-    expect(screen.getByLabelText('source')).toBeInTheDocument();
+    expect(screen.queryByLabelText('source')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('rangeBegin')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('childrenField')).not.toBeInTheDocument();
 
@@ -1112,7 +1111,6 @@ describe('GatewayConfigPanel', () => {
         expect.objectContaining({
           cycleType: 'range',
           loopObject: '',
-          source: '',
           traverseType: 'depthFirst',
           childrenField: 'children',
         }),

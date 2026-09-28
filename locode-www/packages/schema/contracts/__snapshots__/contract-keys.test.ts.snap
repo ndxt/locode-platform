@@ -1470,6 +1470,7 @@ exports[`contract-keys snapshot > Modal keys snapshot 1`] = `
     "onOk",
   ],
   "propKeys": [
+    "centered",
     "destroyOnClose",
     "destroyOnHidden",
     "footer",
@@ -1492,6 +1493,7 @@ exports[`contract-keys snapshot > Model keys snapshot 1`] = `
   "eventKeys": [],
   "propKeys": [
     "fileId",
+    "loadingVariant",
     "params",
   ],
   "slotKeys": [],
