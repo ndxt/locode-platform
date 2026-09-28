@@ -12,6 +12,13 @@ test('conditional skill references are listed and read back from the canonical s
     'locode-page/references/recipes/context-schema.md',
     'locode-page/references/metadata-reference-fields.md',
     'locode/references/live-mcp-progressive-workflow.md',
+    'locode-db/references/offline-workflow.md',
+    'locode-flow/references/action-workflow.md',
+    'locode-flow/references/definition-workflow.md',
+    'locode-flow/references/instance-workflow.md',
+    'locode-ontology/references/objects-actions.md',
+    'locode-ontology/references/context-generation.md',
+    'locode-ontology/references/reviewed-generation.md',
   ];
   const listed = await app.request('/api/agent/skill-resources');
   assert.equal(listed.status, 200);

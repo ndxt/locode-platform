@@ -1,0 +1,721 @@
+{
+  "baseline": "38ce2f792e27758a0f6e39b662b6ef0b282d308f",
+  "measurement": "LF, SKILL frontmatter removed, trim, distinct resources once per scenario",
+  "limitation": "Selected-resource static bytes/code points only; excludes host wrappers, tools, history and model usage. Route quality must be reviewed separately.",
+  "bundleVersion": "2.0.1",
+  "skillDigests": {
+    "locode": "2c820b7b4a021d1987c1066f963ebda36b2ad18b5e0a07bf6f19cf42e77ae2bc",
+    "locode-api": "413164642acab5395a787f37c64fea1b371b825665c0ce1aecfc5b64c191202b",
+    "locode-db": "ae2b578c710d19499b87689f49af9cf1a0e1827b43986f47cb177498d659a18d",
+    "locode-flow": "e92f5315cdffd498b97abe3f5dd3bcd701e59e7d22414ea7fb4924ea64f1cd52",
+    "locode-menu": "132d2eeee0e9a03ddf9179564364b2eaedf9c1f0a781671447a02678a8eac815",
+    "locode-mobile": "0865bf90d12864d35675b6ba8d228369a2f4c79607d037007044d45e823519d4",
+    "locode-ontology": "6be0dea1d6f2eec86198be4b959bda350a6f5db61b066e70d78eb34316e39090",
+    "locode-page": "f190c529277e465b9a9fb2bb4467acefcdac3daa47e1819869b60b4ff6114ca5",
+    "locode-page-theme": "0844a6f82d6584625e76a5c2835aab3beed280323da0d4f344679afbeae61a9b",
+    "locode-react-page": "d53da54b8f83a2ec7a096a08d819362f580f0ad3991944ebe3edeb24e2de4d45"
+  },
+  "results": [
+    {
+      "name": "locode-db入口正文",
+      "scope": "只衡量调用Skill时的正文，不包含后续资料。",
+      "before": {
+        "bytes": 9834,
+        "codePoints": 9824,
+        "resources": [
+          {
+            "path": "locode-db/SKILL.md",
+            "bytes": 9834,
+            "codePoints": 9824
+          }
+        ]
+      },
+      "after": {
+        "bytes": 3930,
+        "codePoints": 3930,
+        "resources": [
+          {
+            "path": "locode-db/SKILL.md",
+            "bytes": 3930,
+            "codePoints": 3930
+          }
+        ]
+      },
+      "savedBytes": 5904,
+      "reductionPercent": 60.04
+    },
+    {
+      "name": "locode-flow入口正文",
+      "scope": "只衡量调用Skill时的正文，不包含后续资料。",
+      "before": {
+        "bytes": 10716,
+        "codePoints": 10708,
+        "resources": [
+          {
+            "path": "locode-flow/SKILL.md",
+            "bytes": 10716,
+            "codePoints": 10708
+          }
+        ]
+      },
+      "after": {
+        "bytes": 2438,
+        "codePoints": 2438,
+        "resources": [
+          {
+            "path": "locode-flow/SKILL.md",
+            "bytes": 2438,
+            "codePoints": 2438
+          }
+        ]
+      },
+      "savedBytes": 8278,
+      "reductionPercent": 77.25
+    },
+    {
+      "name": "locode-ontology入口正文",
+      "scope": "只衡量调用Skill时的正文，不包含后续资料。",
+      "before": {
+        "bytes": 5720,
+        "codePoints": 5720,
+        "resources": [
+          {
+            "path": "locode-ontology/SKILL.md",
+            "bytes": 5720,
+            "codePoints": 5720
+          }
+        ]
+      },
+      "after": {
+        "bytes": 3629,
+        "codePoints": 3629,
+        "resources": [
+          {
+            "path": "locode-ontology/SKILL.md",
+            "bytes": 3629,
+            "codePoints": 3629
+          }
+        ]
+      },
+      "savedBytes": 2091,
+      "reductionPercent": 36.56
+    },
+    {
+      "name": "页面查询动作",
+      "scope": "单个已读取页面、真实API ID及输入/返回合同已提供；生成query-flow模式，无额外提交/删除或跨域规划。",
+      "before": {
+        "bytes": 34177,
+        "codePoints": 32791,
+        "resources": [
+          {
+            "path": "locode-flow/SKILL.md",
+            "bytes": 10716,
+            "codePoints": 10708
+          },
+          {
+            "path": "locode-flow/references/flow-schema.md",
+            "bytes": 2046,
+            "codePoints": 2046
+          },
+          {
+            "path": "locode-flow/references/flow-patterns.md",
+            "bytes": 2811,
+            "codePoints": 2811
+          },
+          {
+            "path": "locode-flow/references/nodes/index.md",
+            "bytes": 5423,
+            "codePoints": 4321
+          },
+          {
+            "path": "locode-flow/references/nodes/data/callgateway.md",
+            "bytes": 747,
+            "codePoints": 659
+          },
+          {
+            "path": "locode-flow/references/nodes/state/setstate.md",
+            "bytes": 438,
+            "codePoints": 380
+          },
+          {
+            "path": "locode-flow/references/examples/query-flow.json",
+            "bytes": 1108,
+            "codePoints": 1100
+          },
+          {
+            "path": "locode-flow/references/checklist.md",
+            "bytes": 5009,
+            "codePoints": 4997
+          },
+          {
+            "path": "locode-flow/references/validation-rules.md",
+            "bytes": 4945,
+            "codePoints": 4941
+          },
+          {
+            "path": "locode-flow/references/nodes/flow/trycatch.md",
+            "bytes": 457,
+            "codePoints": 387
+          },
+          {
+            "path": "locode-flow/references/nodes/feedback/message.md",
+            "bytes": 477,
+            "codePoints": 441
+          }
+        ]
+      },
+      "after": {
+        "bytes": 27503,
+        "codePoints": 26125,
+        "resources": [
+          {
+            "path": "locode-flow/SKILL.md",
+            "bytes": 2438,
+            "codePoints": 2438
+          },
+          {
+            "path": "locode-flow/references/flow-schema.md",
+            "bytes": 2046,
+            "codePoints": 2046
+          },
+          {
+            "path": "locode-flow/references/flow-patterns.md",
+            "bytes": 2811,
+            "codePoints": 2811
+          },
+          {
+            "path": "locode-flow/references/nodes/index.md",
+            "bytes": 5423,
+            "codePoints": 4321
+          },
+          {
+            "path": "locode-flow/references/nodes/data/callgateway.md",
+            "bytes": 747,
+            "codePoints": 659
+          },
+          {
+            "path": "locode-flow/references/nodes/state/setstate.md",
+            "bytes": 438,
+            "codePoints": 380
+          },
+          {
+            "path": "locode-flow/references/examples/query-flow.json",
+            "bytes": 1108,
+            "codePoints": 1100
+          },
+          {
+            "path": "locode-flow/references/checklist.md",
+            "bytes": 5009,
+            "codePoints": 4997
+          },
+          {
+            "path": "locode-flow/references/validation-rules.md",
+            "bytes": 4945,
+            "codePoints": 4941
+          },
+          {
+            "path": "locode-flow/references/action-workflow.md",
+            "bytes": 1604,
+            "codePoints": 1604
+          },
+          {
+            "path": "locode-flow/references/nodes/flow/trycatch.md",
+            "bytes": 457,
+            "codePoints": 387
+          },
+          {
+            "path": "locode-flow/references/nodes/feedback/message.md",
+            "bytes": 477,
+            "codePoints": 441
+          }
+        ]
+      },
+      "savedBytes": 6674,
+      "reductionPercent": 19.53
+    },
+    {
+      "name": "审批流程定义",
+      "scope": "单个流程、已确认分配规则与处理页；使用基础节点及审批示例，无额外分支/实例诊断。",
+      "before": {
+        "bytes": 50386,
+        "codePoints": 49956,
+        "resources": [
+          {
+            "path": "locode-flow/SKILL.md",
+            "bytes": 10716,
+            "codePoints": 10708
+          },
+          {
+            "path": "locode-flow/references/flow-document-schema.md",
+            "bytes": 4292,
+            "codePoints": 4228
+          },
+          {
+            "path": "locode-flow/references/approval-flow-patterns.md",
+            "bytes": 16068,
+            "codePoints": 15942
+          },
+          {
+            "path": "locode-flow/references/workflow-nodes/index.md",
+            "bytes": 1176,
+            "codePoints": 1176
+          },
+          {
+            "path": "locode-flow/references/workflow-nodes/base.md",
+            "bytes": 3265,
+            "codePoints": 3265
+          },
+          {
+            "path": "locode-flow/references/examples/approval-flow.flow.json",
+            "bytes": 4915,
+            "codePoints": 4699
+          },
+          {
+            "path": "locode-flow/references/checklist.md",
+            "bytes": 5009,
+            "codePoints": 4997
+          },
+          {
+            "path": "locode-flow/references/validation-rules.md",
+            "bytes": 4945,
+            "codePoints": 4941
+          }
+        ]
+      },
+      "after": {
+        "bytes": 44305,
+        "codePoints": 43871,
+        "resources": [
+          {
+            "path": "locode-flow/SKILL.md",
+            "bytes": 2438,
+            "codePoints": 2438
+          },
+          {
+            "path": "locode-flow/references/flow-document-schema.md",
+            "bytes": 4292,
+            "codePoints": 4228
+          },
+          {
+            "path": "locode-flow/references/approval-flow-patterns.md",
+            "bytes": 16068,
+            "codePoints": 15942
+          },
+          {
+            "path": "locode-flow/references/workflow-nodes/index.md",
+            "bytes": 1176,
+            "codePoints": 1176
+          },
+          {
+            "path": "locode-flow/references/workflow-nodes/base.md",
+            "bytes": 3265,
+            "codePoints": 3265
+          },
+          {
+            "path": "locode-flow/references/examples/approval-flow.flow.json",
+            "bytes": 4915,
+            "codePoints": 4699
+          },
+          {
+            "path": "locode-flow/references/checklist.md",
+            "bytes": 5009,
+            "codePoints": 4997
+          },
+          {
+            "path": "locode-flow/references/validation-rules.md",
+            "bytes": 4945,
+            "codePoints": 4941
+          },
+          {
+            "path": "locode-flow/references/definition-workflow.md",
+            "bytes": 2197,
+            "codePoints": 2185
+          }
+        ]
+      },
+      "savedBytes": 6081,
+      "reductionPercent": 12.07
+    },
+    {
+      "name": "实例图日志诊断",
+      "scope": "已知flowInstId、只读图与日志，无新建实例或自定义列表。",
+      "before": {
+        "bytes": 20254,
+        "codePoints": 20054,
+        "resources": [
+          {
+            "path": "locode-flow/SKILL.md",
+            "bytes": 10716,
+            "codePoints": 10708
+          },
+          {
+            "path": "locode-flow/references/flow-instance-graph.md",
+            "bytes": 9538,
+            "codePoints": 9346
+          }
+        ]
+      },
+      "after": {
+        "bytes": 13284,
+        "codePoints": 13092,
+        "resources": [
+          {
+            "path": "locode-flow/SKILL.md",
+            "bytes": 2438,
+            "codePoints": 2438
+          },
+          {
+            "path": "locode-flow/references/flow-instance-graph.md",
+            "bytes": 9538,
+            "codePoints": 9346
+          },
+          {
+            "path": "locode-flow/references/instance-workflow.md",
+            "bytes": 1308,
+            "codePoints": 1308
+          }
+        ]
+      },
+      "savedBytes": 6970,
+      "reductionPercent": 34.41
+    },
+    {
+      "name": "在线表结构草稿",
+      "scope": "单表结构调整，资源与当前目标上下文经工具提供；无额外字典/列行为变更或发布。",
+      "before": {
+        "bytes": 21754,
+        "codePoints": 21724,
+        "resources": [
+          {
+            "path": "locode-db/SKILL.md",
+            "bytes": 9834,
+            "codePoints": 9824
+          },
+          {
+            "path": "locode-db/references/metadata-patterns.md",
+            "bytes": 9270,
+            "codePoints": 9260
+          },
+          {
+            "path": "locode-db/references/checklist.md",
+            "bytes": 2650,
+            "codePoints": 2640
+          }
+        ]
+      },
+      "after": {
+        "bytes": 15850,
+        "codePoints": 15830,
+        "resources": [
+          {
+            "path": "locode-db/SKILL.md",
+            "bytes": 3930,
+            "codePoints": 3930
+          },
+          {
+            "path": "locode-db/references/metadata-patterns.md",
+            "bytes": 9270,
+            "codePoints": 9260
+          },
+          {
+            "path": "locode-db/references/checklist.md",
+            "bytes": 2650,
+            "codePoints": 2640
+          }
+        ]
+      },
+      "savedBytes": 5904,
+      "reductionPercent": 27.14
+    },
+    {
+      "name": "元数据列行为",
+      "scope": "单表生成/引用规则，字典已存在；预览、授权写入及回读，未涉及结构DDL。",
+      "before": {
+        "bytes": 26644,
+        "codePoints": 26606,
+        "resources": [
+          {
+            "path": "locode-db/SKILL.md",
+            "bytes": 9834,
+            "codePoints": 9824
+          },
+          {
+            "path": "locode-db/references/metadata-patterns.md",
+            "bytes": 9270,
+            "codePoints": 9260
+          },
+          {
+            "path": "locode-db/references/metadata-column-behavior.md",
+            "bytes": 4890,
+            "codePoints": 4882
+          },
+          {
+            "path": "locode-db/references/checklist.md",
+            "bytes": 2650,
+            "codePoints": 2640
+          }
+        ]
+      },
+      "after": {
+        "bytes": 20740,
+        "codePoints": 20712,
+        "resources": [
+          {
+            "path": "locode-db/SKILL.md",
+            "bytes": 3930,
+            "codePoints": 3930
+          },
+          {
+            "path": "locode-db/references/metadata-patterns.md",
+            "bytes": 9270,
+            "codePoints": 9260
+          },
+          {
+            "path": "locode-db/references/metadata-column-behavior.md",
+            "bytes": 4890,
+            "codePoints": 4882
+          },
+          {
+            "path": "locode-db/references/checklist.md",
+            "bytes": 2650,
+            "codePoints": 2640
+          }
+        ]
+      },
+      "savedBytes": 5904,
+      "reductionPercent": 22.16
+    },
+    {
+      "name": "离线表结构导出",
+      "scope": "明确请求单个本地db.json，含最小示例和校验资料。",
+      "before": {
+        "bytes": 31420,
+        "codePoints": 31216,
+        "resources": [
+          {
+            "path": "locode-db/SKILL.md",
+            "bytes": 9834,
+            "codePoints": 9824
+          },
+          {
+            "path": "locode-db/references/db-document-schema.md",
+            "bytes": 5162,
+            "codePoints": 5154
+          },
+          {
+            "path": "locode-db/references/metadata-patterns.md",
+            "bytes": 9270,
+            "codePoints": 9260
+          },
+          {
+            "path": "locode-db/references/examples/attendance-approval.db.json",
+            "bytes": 2078,
+            "codePoints": 1912
+          },
+          {
+            "path": "locode-db/references/checklist.md",
+            "bytes": 2650,
+            "codePoints": 2640
+          },
+          {
+            "path": "locode-db/references/validation-rules.md",
+            "bytes": 2426,
+            "codePoints": 2426
+          }
+        ]
+      },
+      "after": {
+        "bytes": 26528,
+        "codePoints": 26334,
+        "resources": [
+          {
+            "path": "locode-db/SKILL.md",
+            "bytes": 3930,
+            "codePoints": 3930
+          },
+          {
+            "path": "locode-db/references/db-document-schema.md",
+            "bytes": 5162,
+            "codePoints": 5154
+          },
+          {
+            "path": "locode-db/references/metadata-patterns.md",
+            "bytes": 9270,
+            "codePoints": 9260
+          },
+          {
+            "path": "locode-db/references/examples/attendance-approval.db.json",
+            "bytes": 2078,
+            "codePoints": 1912
+          },
+          {
+            "path": "locode-db/references/checklist.md",
+            "bytes": 2650,
+            "codePoints": 2640
+          },
+          {
+            "path": "locode-db/references/validation-rules.md",
+            "bytes": 2426,
+            "codePoints": 2426
+          },
+          {
+            "path": "locode-db/references/offline-workflow.md",
+            "bytes": 1012,
+            "codePoints": 1012
+          }
+        ]
+      },
+      "savedBytes": 4892,
+      "reductionPercent": 15.57
+    },
+    {
+      "name": "本体设计评审",
+      "scope": "已读取单个草稿及来源需求，工具提供当前schema和diagnostics；本体语义、增量编辑及评审资料，无工件生成。",
+      "before": {
+        "bytes": 9580,
+        "codePoints": 9580,
+        "resources": [
+          {
+            "path": "locode-ontology/SKILL.md",
+            "bytes": 5720,
+            "codePoints": 5720
+          },
+          {
+            "path": "locode-ontology/references/objects-actions.md",
+            "bytes": 2059,
+            "codePoints": 2059
+          },
+          {
+            "path": "locode-ontology/references/validation-security.md",
+            "bytes": 1801,
+            "codePoints": 1801
+          }
+        ]
+      },
+      "after": {
+        "bytes": 8014,
+        "codePoints": 8014,
+        "resources": [
+          {
+            "path": "locode-ontology/SKILL.md",
+            "bytes": 3629,
+            "codePoints": 3629
+          },
+          {
+            "path": "locode-ontology/references/objects-actions.md",
+            "bytes": 2584,
+            "codePoints": 2584
+          },
+          {
+            "path": "locode-ontology/references/validation-security.md",
+            "bytes": 1801,
+            "codePoints": 1801
+          }
+        ]
+      },
+      "savedBytes": 1566,
+      "reductionPercent": 16.35
+    },
+    {
+      "name": "本体工件交接",
+      "scope": "已提供实际模型版本及目标工件，当前只核对模型到工件映射；消费方领域技能是两侧相同的外部前提，不计入。",
+      "before": {
+        "bytes": 14948,
+        "codePoints": 14128,
+        "resources": [
+          {
+            "path": "locode-ontology/SKILL.md",
+            "bytes": 5720,
+            "codePoints": 5720
+          },
+          {
+            "path": "locode-ontology/references/context-generation.md",
+            "bytes": 9228,
+            "codePoints": 8408
+          }
+        ]
+      },
+      "after": {
+        "bytes": 9682,
+        "codePoints": 9678,
+        "resources": [
+          {
+            "path": "locode-ontology/SKILL.md",
+            "bytes": 3629,
+            "codePoints": 3629
+          },
+          {
+            "path": "locode-ontology/references/context-generation.md",
+            "bytes": 6053,
+            "codePoints": 6049
+          }
+        ]
+      },
+      "savedBytes": 5266,
+      "reductionPercent": 35.23
+    },
+    {
+      "name": "本体已评审草稿生成",
+      "scope": "读取当前模型、来源、schema、评审和绑定后使用一个支持的草稿生成工具；包括确认权限与handoff资料，不含消费方组装技能。",
+      "before": {
+        "bytes": 18808,
+        "codePoints": 17988,
+        "resources": [
+          {
+            "path": "locode-ontology/SKILL.md",
+            "bytes": 5720,
+            "codePoints": 5720
+          },
+          {
+            "path": "locode-ontology/references/objects-actions.md",
+            "bytes": 2059,
+            "codePoints": 2059
+          },
+          {
+            "path": "locode-ontology/references/context-generation.md",
+            "bytes": 9228,
+            "codePoints": 8408
+          },
+          {
+            "path": "locode-ontology/references/validation-security.md",
+            "bytes": 1801,
+            "codePoints": 1801
+          }
+        ]
+      },
+      "after": {
+        "bytes": 18231,
+        "codePoints": 17411,
+        "resources": [
+          {
+            "path": "locode-ontology/SKILL.md",
+            "bytes": 3629,
+            "codePoints": 3629
+          },
+          {
+            "path": "locode-ontology/references/objects-actions.md",
+            "bytes": 2584,
+            "codePoints": 2584
+          },
+          {
+            "path": "locode-ontology/references/context-generation.md",
+            "bytes": 6053,
+            "codePoints": 6049
+          },
+          {
+            "path": "locode-ontology/references/validation-security.md",
+            "bytes": 1801,
+            "codePoints": 1801
+          },
+          {
+            "path": "locode-ontology/references/reviewed-generation.md",
+            "bytes": 4164,
+            "codePoints": 3348
+          }
+        ]
+      },
+      "savedBytes": 577,
+      "reductionPercent": 3.07
+    }
+  ]
+}
