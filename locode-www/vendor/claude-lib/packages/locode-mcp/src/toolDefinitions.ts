@@ -1026,7 +1026,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_GATEWAY_RUN_TOOL_NAME,
     description:
-      'Run a Locode Gateway API for representative request/response validation. Default mode published calls /dde/run/{fileId}; explicit mode draft calls /dde/runDraft/{fileId} without publishing and requires backend development permission. Both can mutate business data and ask for confirmation in app runtime. Draft tests do not prove published runtime permissions.',
+      "Run a Locode Gateway API for representative validation. Default published calls /dde/run/{fileId}; draft calls /dde/runDraft/{fileId} without publishing and requires development permission. Both can mutate data and ask for confirmation. Body methods first read that version's canonical contract and check root type/required body; this is not full schema or business validation. executionAttempted and failurePhase distinguish a rejected request from an attempted execution. Never replay an uncertain mutation blindly. Draft tests do not prove published permissions.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -1039,6 +1039,12 @@ const LOCODE_BASE_TOOLS: Array<{
             'Default published. Use draft after committing an unpublished API; draft supports GET, POST, PUT and DELETE.',
         },
         query: { type: 'object' },
+        requestValidation: {
+          type: 'string',
+          enum: ['contract', 'negative-test'],
+          description:
+            'Default contract rejects a declared root body type mismatch before execution. Use negative-test only for an intentional invalid-input probe; diagnostics remain failed and authorization still applies. Missing declarations remain not-declared, never a passed check.',
+        },
         body: {
           description:
             'Raw JSON request value, serialized exactly once. For an object payload pass an object, not JSON text in a string. Strings are sent as JSON strings and are never automatically parsed. Check the submitted body type before changing the API when required fields appear missing.',

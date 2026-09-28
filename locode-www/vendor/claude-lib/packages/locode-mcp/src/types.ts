@@ -736,6 +736,16 @@ export interface LocodeGatewayRunInput {
   method?: string;
   query?: Record<string, unknown>;
   body?: unknown;
+  requestValidation?: 'contract' | 'negative-test';
+}
+
+export interface LocodeGatewayRequestValidation {
+  policy: 'contract' | 'negative-test';
+  source: 'draft' | 'published';
+  bodyType: string;
+  expectedTypes: string[];
+  outcome: 'passed' | 'failed' | 'not-declared';
+  issues: string[];
 }
 
 export interface LocodeGatewayRunResult {
@@ -746,6 +756,10 @@ export interface LocodeGatewayRunResult {
   data: unknown;
   duration: number;
   error?: unknown;
+  /** True once execution was attempted; does not prove delivery or side effects. */
+  executionAttempted: boolean;
+  failurePhase?: 'input-validation' | 'contract-read' | 'execution';
+  requestValidation?: LocodeGatewayRequestValidation;
 }
 
 export type LocodeApiTestAssertionOperator =

@@ -791,7 +791,7 @@ async function executeLocodeArtifactToolInternal(
     return await service.commitStage(parsed.stageId.trim());
   }
   if (name === LOCODE_GATEWAY_RUN_TOOL_NAME) {
-    const parsed = isRecord(input) ? input : {};
+    const parsed = validateLocodeToolInput(name, input);
     if (typeof parsed.fileId !== 'string' || !parsed.fileId.trim()) {
       throw new Error('fileId is required.');
     }
@@ -803,6 +803,9 @@ async function executeLocodeArtifactToolInternal(
       ...(parsed.mode !== undefined ? { mode: parsed.mode } : {}),
       ...(typeof parsed.method === 'string' ? { method: parsed.method } : {}),
       ...(isRecord(parsed.query) ? { query: parsed.query } : {}),
+      ...(parsed.requestValidation !== undefined
+        ? { requestValidation: parsed.requestValidation as 'contract' | 'negative-test' }
+        : {}),
       ...(Object.prototype.hasOwnProperty.call(parsed, 'body') ? { body: parsed.body } : {}),
     });
   }

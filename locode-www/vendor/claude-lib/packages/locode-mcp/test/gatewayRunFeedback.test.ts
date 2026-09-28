@@ -85,7 +85,16 @@ test('gateway serializes raw JSON once and preserves deliberate scalar bodies', 
   for (const body of values) {
     let received: unknown;
     const client = new LocodeBackendClient({
-      fetchImpl: (async (_url, init) => {
+      fetchImpl: (async (url, init) => {
+        if (String(url).includes('/dde/info/draft/')) {
+          const type = body === null ? 'null' : Array.isArray(body) ? 'array' : typeof body;
+          return new Response(
+            JSON.stringify({
+              code: 0,
+              data: { optApiId: 'fixture-api', extProps: { requestBody: { schema: { type } } } },
+            }),
+          );
+        }
         received = JSON.parse(String(init?.body));
         return new Response(JSON.stringify({ code: 0, data: {} }), { status: 200 });
       }) as typeof fetch,

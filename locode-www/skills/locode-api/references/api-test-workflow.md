@@ -44,3 +44,13 @@ Read back the saved draft and case IDs before running it; after an uncertain wri
 Sandbox results establish only simulated behavior. Static validation, saved cases, and tool success
 do not establish live execution, side-effect correctness, cleanup, or published permissions.
 Keep these separate in the task ledger, with version and actual run evidence.
+
+For direct `gateway_run` probes, POST/PUT/PATCH read the selected draft/formal canonical request
+contract before execution. `requestValidation` defaults to `contract`: declared root type or
+required-body mismatches stop before sending. Set `requestValidation: "negative-test"` only when
+the invalid payload is intentional; the failure diagnostic stays visible and execution permission
+still applies. Saved error cases select this probe policy from their explicit error assertions.
+Check `executionAttempted` and `failurePhase`; a contract-read or local validation failure cannot
+prove backend rejection. A transport failure after an execution attempt requires readback before
+any mutation retry. `not-declared` means no usable root type, not contract conformance; nested field,
+business, side-effect and authorization checks still require their own evidence.

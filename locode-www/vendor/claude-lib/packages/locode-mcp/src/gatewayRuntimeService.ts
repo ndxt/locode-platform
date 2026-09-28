@@ -1,6 +1,8 @@
 import { LocodeBackendError, type LocodeBackendClient } from './client.js';
 import type { LocodeGatewayRunInput, LocodeGatewayRunResult } from './types.js';
 import { isRecord, normalizeString } from './utils.js';
+import { readApiExtProps } from './apiDocumentation.js';
+import { validateGatewayRequestBody } from './gatewayRequestValidation.js';
 
 export class LocodeGatewayRuntimeService {
   constructor(
@@ -17,7 +19,22 @@ export class LocodeGatewayRuntimeService {
     const method = normalizeMethod(input.method);
     if (mode === 'draft' && method === 'PATCH')
       throw new Error('Draft execution does not support PATCH.');
+    const policy = input.requestValidation ?? 'contract';
+    if (policy !== 'contract' && policy !== 'negative-test')
+      throw new Error('requestValidation must be contract or negative-test.');
     const startedAt = Date.now();
+    const base = { fileId, mode, method };
+    if ((method === 'GET' || method === 'DELETE') && input.body !== undefined) {
+      return {
+        ...base,
+        status: 422,
+        data: undefined,
+        duration: Date.now() - startedAt,
+        executionAttempted: false,
+        failurePhase: 'input-validation',
+        error: `${method} does not send body; use query. The supplied body was not discarded or sent.`,
+      };
+    }
     const requestOptions = {
       method,
       ...(this.applicationId
@@ -29,9 +46,48 @@ export class LocodeGatewayRuntimeService {
         : {}),
     };
 
+    let requestValidation: LocodeGatewayRunResult['requestValidation'];
+    let phase: 'contract-read' | 'execution' = 'contract-read';
     try {
+      if (method !== 'GET' && method !== 'DELETE') {
+        const contract = await this.client.request<unknown>(
+          `/dde/${mode === 'draft' ? 'info/draft' : 'meta'}/${encodeURIComponent(fileId)}`,
+          {
+            ...(requestOptions.resourceScope
+              ? { resourceScope: requestOptions.resourceScope }
+              : {}),
+          },
+        );
+        if (
+          !isRecord(contract) ||
+          contract.optApiId !== fileId ||
+          (this.applicationId &&
+            contract.applicationId !== undefined &&
+            contract.applicationId !== this.applicationId)
+        ) {
+          throw new Error(
+            'API contract identity does not match the execution target. No execution was attempted.',
+          );
+        }
+        const requestBody =
+          mode === 'draft' ? readApiExtProps(contract).requestBody : contract.requestBody;
+        requestValidation = validateGatewayRequestBody(input.body, requestBody, mode, policy);
+        if (requestValidation.outcome === 'failed' && policy === 'contract') {
+          return {
+            ...base,
+            status: 422,
+            data: undefined,
+            duration: Date.now() - startedAt,
+            executionAttempted: false,
+            failurePhase: 'input-validation',
+            requestValidation,
+            error: requestValidation.issues.join(' '),
+          };
+        }
+      }
+      phase = 'execution';
       const data = await this.client.request<unknown>(
-        `/dde/${mode === 'draft' ? 'runDraft' : 'run'}/${fileId}`,
+        `/dde/${mode === 'draft' ? 'runDraft' : 'run'}/${encodeURIComponent(fileId)}`,
         requestOptions,
       );
       return {
@@ -41,6 +97,8 @@ export class LocodeGatewayRuntimeService {
         status: 200,
         data,
         duration: Date.now() - startedAt,
+        executionAttempted: true,
+        ...(requestValidation ? { requestValidation } : {}),
       };
     } catch (error) {
       return {
@@ -48,8 +106,12 @@ export class LocodeGatewayRuntimeService {
         mode,
         method,
         status: error instanceof LocodeBackendError && error.status ? error.status : 500,
-        data: error instanceof LocodeBackendError ? error.payload : undefined,
+        data:
+          phase === 'execution' && error instanceof LocodeBackendError ? error.payload : undefined,
         duration: Date.now() - startedAt,
+        executionAttempted: phase === 'execution',
+        failurePhase: phase,
+        ...(requestValidation ? { requestValidation } : {}),
         error: error instanceof Error ? error.message : String(error),
       };
     }

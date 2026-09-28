@@ -2032,6 +2032,12 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
     if (parsed.pathname.endsWith('/dde/run/api1')) {
       return jsonResponse({ code: 0, data: { success: true, body } });
     }
+    if (parsed.pathname.endsWith('/dde/meta/api1')) {
+      return jsonResponse({
+        code: 0,
+        data: { optApiId: 'api1', requestBody: { schema: { type: 'object' } } },
+      });
+    }
     return jsonResponse({ code: 0, data: [] });
   };
   const service = new LocodeArtifactService({
@@ -2097,6 +2103,13 @@ test('Gateway run explicitly selects draft execution without publishing or chang
         method: init?.method ?? 'GET',
         body: init?.body ? JSON.parse(String(init.body)) : undefined,
       });
+      if (path.endsWith('/dde/info/draft/api1') || path.endsWith('/dde/meta/api1')) {
+        const requestBody = { schema: { type: 'object' } };
+        return jsonResponse({
+          code: 0,
+          data: { optApiId: 'api1', requestBody, extProps: { requestBody } },
+        });
+      }
       return jsonResponse({ code: 0, data: { requestId: 'request-1' } });
     },
   });
@@ -2113,7 +2126,9 @@ test('Gateway run explicitly selects draft execution without publishing or chang
     body,
   })) as { mode?: string; status: number };
   assert.deepEqual(requests, [
+    { path: '/apis/dde/info/draft/api1', method: 'GET', body: undefined },
     { path: '/apis/dde/runDraft/api1', method: 'POST', body },
+    { path: '/apis/dde/meta/api1', method: 'GET', body: undefined },
     { path: '/apis/dde/run/api1', method: 'POST', body },
   ]);
   assert.equal(draft.mode, 'draft');
@@ -2126,7 +2141,7 @@ test('Gateway run explicitly selects draft execution without publishing or chang
       }),
     /mode/,
   );
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 4);
 });
 
 test('Locode flow runtime tools list instances, instance graph, and logs', async () => {
@@ -3461,7 +3476,6 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
   });
 });
 
-
 test('LocodeArtifactService submits unindexed flow drafts through workspace upsert', async () => {
   const workspaceBackend = workspaceFixture();
   const requests: Array<{ path: string; body: any }> = [];
@@ -3556,7 +3570,12 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
           pageDefinition: {
             paramsSchema: { recordId: { kind: 'string', required: true } },
             body: { id: 'root', component: 'Container', children: [] },
-            config: { type: 'react-page', version: 1, source: reactPageSource, modules: projectModules },
+            config: {
+              type: 'react-page',
+              version: 1,
+              source: reactPageSource,
+              modules: projectModules,
+            },
           },
         },
       });
@@ -3614,7 +3633,9 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
   assert.equal(pageWrite?.method, 'POST');
   const pageDefinition = (pageWrite?.body as { pageDefinition?: Record<string, unknown> })
     .pageDefinition;
-  const config = pageDefinition?.config as { type?: string; source?: string; modules?: Record<string, string> } | undefined;
+  const config = pageDefinition?.config as
+    | { type?: string; source?: string; modules?: Record<string, string> }
+    | undefined;
   assert.equal(config?.type, 'react-page');
   assert.equal(config?.source, reactPageSource);
   assert.deepEqual(config?.modules, projectModules);
@@ -5185,6 +5206,12 @@ test('Locode MCP run_saved_test_cases resolves lifecycle captures in cleanup req
     if (parsed.pathname.endsWith('/dde/run/save-api')) {
       return jsonResponse({ code: 0, data: { code: 0, data: { id: 101 } } });
     }
+    if (parsed.pathname.endsWith('/dde/meta/save-api')) {
+      return jsonResponse({
+        code: 0,
+        data: { optApiId: 'save-api', requestBody: { schema: { type: 'object' } } },
+      });
+    }
     if (parsed.pathname.endsWith('/dde/run/delete-api')) {
       return jsonResponse({ code: 0, data: { code: 0, data: null } });
     }
@@ -5212,6 +5239,67 @@ test('Locode MCP run_saved_test_cases resolves lifecycle captures in cleanup req
     request.pathname.endsWith('/dde/run/delete-api'),
   );
   assert.equal(new URLSearchParams(cleanupRequest?.search).get('certNo'), 'AI_TEST_101');
+});
+
+test('saved negative API cases cannot pass on a contract-read failure without execution', async () => {
+  let executed = 0;
+  const document = {
+    ...apiDoc,
+    id: 'api1',
+    tests: [
+      {
+        caseId: 'negative',
+        name: 'Expected backend denial',
+        source: 'manual',
+        enabled: true,
+        content: {
+          kind: 'api',
+          method: 'POST',
+          executionMode: 'remoteDebug',
+          body: 'bad-object',
+          assertions: [{ target: 'status', operator: 'equals', expected: 403 }],
+        },
+      },
+    ],
+  };
+  const service = new LocodeArtifactService({
+    applicationId: 'app1',
+    baseUrl: 'https://locode.example',
+    fetchImpl: async (url, init) => {
+      const path = new URL(String(url)).pathname;
+      if (path.endsWith('/snapshot')) return workspaceFixture()(path)!;
+      if (path.endsWith('/dde/info/draft/api1'))
+        return jsonResponse({
+          code: 0,
+          data: {
+            optApiId: 'api1',
+            taskType: 'P',
+            requestBodyType: 'obj',
+            schemaProps: { gatewayEditorDocument: document },
+          },
+        });
+      if (path.endsWith('/dde/meta/api1'))
+        return jsonResponse({ code: 403, message: 'Contract unreadable' }, 403);
+      if (path.endsWith('/dde/run/api1')) {
+        executed++;
+        return jsonResponse({ code: 403 });
+      }
+      if (path.endsWith('/app/info/app1'))
+        return jsonResponse({ code: 0, data: { applicationId: 'app1' } });
+      if (path.endsWith('/dde/info/draft'))
+        return jsonResponse({ code: 0, data: JSON.parse(String(init?.body)) });
+      return jsonResponse({ code: 0, data: [] });
+    },
+  });
+  const result = await service.runSavedTestCases({ fileId: 'api1' });
+  assert.equal(executed, 0);
+  assert.equal(result.totals.passed, 0);
+  assert.equal(result.totals.failed, 1);
+  assert.ok(
+    result.failures[0]?.assertionResults?.some(
+      (entry) => entry.name === 'Remote execution attempted' && !entry.passed,
+    ),
+  );
 });
 
 test('Locode page test tools read context, validate static checks, and save page tests', async () => {

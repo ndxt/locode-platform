@@ -15,6 +15,14 @@ Gateway runtime failures retain their status, backend payload, and error message
 `isError` in both embedded and stdio tool responses. No request is replayed to classify a result.
 The `body` argument is a raw JSON value serialized once; object-shaped JSON text remains a string.
 Inspect the submitted value type before attributing missing request fields to an API graph defect.
+POST/PUT/PATCH first read the selected version's canonical request contract (draft metadata or
+formal `/dde/meta/{id}`) and check the declared root type/required body. Failed or wrong-identity
+contract reads never execute the API. An absent type is explicitly `not-declared`, not passed;
+nested fields and business semantics are outside this preflight. Deliberate invalid-input probes
+use `requestValidation: negative-test` and retain failed diagnostics. GET/DELETE bodies are rejected
+instead of silently discarded. `executionAttempted` and `failurePhase` distinguish local rejection,
+contract read and execution; an attempted request does not prove delivery or committed side effects.
+Saved cases require an actual execution attempt before a remote assertion can pass.
 
 `test_save_api_test_cases` advertises its runtime/static content contract, including nested request,
 assertion and setup/cleanup step schemas. Input validation uses that same schema before backend IO;

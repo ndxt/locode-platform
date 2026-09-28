@@ -4984,6 +4984,7 @@ async function runSavedApiRuntimeTestCase(
   const remoteResult = await runGateway({
     fileId: testCase.targetFileId,
     method: content.method,
+    ...(isExpectedErrorCase(content) ? { requestValidation: 'negative-test' } : {}),
     ...(isRecord(content.query) || isRecord(content.params)
       ? { query: { ...(content.params ?? {}), ...(content.query ?? {}) } }
       : {}),
@@ -4998,6 +4999,7 @@ async function runSavedApiRuntimeTestCase(
     duration: remoteResult.duration ?? Date.now() - remoteStartedAt,
   });
   assertionResults.push(
+    ...gatewayExecutionAssertions(remoteResult),
     ...evaluateTestAssertions(content.assertions, remoteResult.status, remoteResult.data),
   );
   return buildTestRunResult(
@@ -5097,6 +5099,9 @@ async function runSavedApiStep(
     const remoteResult = await options.runGateway({
       fileId,
       method: input.method,
+      ...(isExpectedErrorCase({ kind: 'api', assertions: input.assertions })
+        ? { requestValidation: 'negative-test' }
+        : {}),
       ...(isRecord(input.query) || isRecord(input.params)
         ? { query: { ...(input.params ?? {}), ...(input.query ?? {}) } }
         : {}),
@@ -5110,10 +5115,10 @@ async function runSavedApiStep(
       response: remoteResult.data,
       duration: remoteResult.duration ?? Date.now() - startedAt,
     });
-    const assertions = prefixAssertionResults(
-      stepName,
-      evaluateTestAssertions(input.assertions, remoteResult.status, remoteResult.data),
-    );
+    const assertions = prefixAssertionResults(stepName, [
+      ...gatewayExecutionAssertions(remoteResult),
+      ...evaluateTestAssertions(input.assertions, remoteResult.status, remoteResult.data),
+    ]);
     options.assertionResults.push(...assertions);
     captureApiStepValues(step, remoteResult.status, remoteResult.data, options.context);
     return !remoteResult.error && !assertions.some((item) => !item.passed);
@@ -5129,6 +5134,20 @@ async function runSavedApiStep(
     });
     return false;
   }
+}
+
+function gatewayExecutionAssertions(result: LocodeGatewayRunResult): LocodeTestAssertionResult[] {
+  return result.executionAttempted
+    ? []
+    : [
+        {
+          name: 'Remote execution attempted',
+          passed: false,
+          actual: result.failurePhase,
+          expected: 'execution',
+          message: 'A local validation or contract read failure is not a live API test result.',
+        },
+      ];
 }
 
 function runSavedPageTestCase(
