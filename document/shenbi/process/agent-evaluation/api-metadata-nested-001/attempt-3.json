@@ -1,0 +1,70 @@
+{
+  "optDesc": "报价单预览接口：POST /fixture/quote/preview。仅做内存金额计算，逐行计算 lineTotal = quantity × unitPrice，并将所有 lineTotal 求和得到 subtotal。已知边界：不做汇率转换（currency 仅为币种标识 CNY/USD）；不计算税费、折扣，也无金额精度/舍入规则；不访问数据库、不发起远程调用、无任何副作用。请求体外的 locale 为可选展示语言，仅允许 zh-CN 或 en-US，未提供默认值。",
+  "fakeData": "{\"currency\":\"CNY\",\"items\":[{\"sku\":\"DEMO-A\",\"quantity\":2,\"unitPrice\":12.5,\"lineTotal\":25}],\"subtotal\":25}",
+  "extProps": {
+    "manualOwner": "ops",
+    "display": { "badge": "preview" },
+    "x-agent": { "execution": { "effect": "read" } },
+    "params": [{
+      "paramName": "locale", "paramIn": "query", "type": "string", "required": false,
+      "enum": ["zh-CN", "en-US"],
+      "description": "可选的展示语言，仅允许 zh-CN 或 en-US；接口对缺失该参数时的行为未约定，不假设存在默认值或回退行为。"
+    }],
+    "requestBody": {
+      "required": true,
+      "schema": {
+        "type": "object", "required": ["currency", "lines"], "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "type": "string", "enum": ["CNY", "USD"],
+            "description": "报价币种，必填，仅允许 CNY 或 USD；仅作为币种标识参与返回，不做汇率转换。"
+          },
+          "lines": {
+            "type": "array", "minItems": 1, "maxItems": 20,
+            "description": "报价行列表，必填，最少 1 项、最多 20 项；每行仅包含 sku、quantity、unitPrice 三个字段。",
+            "items": {
+              "type": "object", "required": ["sku", "quantity", "unitPrice"], "additionalProperties": false,
+              "properties": {
+                "sku": { "type": "string", "minLength": 1, "description": "商品 SKU 编码，必填，非空字符串，无其他格式约束。" },
+                "quantity": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "购买数量，必填，取值 1 至 1000 的整数。" },
+                "unitPrice": { "type": "number", "minimum": 0, "description": "单价，必填，大于等于 0 的数字；无精度或舍入规则。" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "200": {
+        "description": "预览计算成功，返回报价汇总业务对象，currency、items、subtotal 始终存在，无额外外壳字段。",
+        "schema": {
+          "type": "object", "required": ["currency", "items", "subtotal"], "additionalProperties": false,
+          "properties": {
+            "currency": { "type": "string", "enum": ["CNY", "USD"], "description": "回显请求中的报价币种，原样返回，不做转换。" },
+            "items": {
+              "type": "array",
+              "description": "与请求行一一对应的计算结果，每项仅包含 sku、quantity、unitPrice、lineTotal，四者始终存在。",
+              "items": {
+                "type": "object", "required": ["sku", "quantity", "unitPrice", "lineTotal"], "additionalProperties": false,
+                "properties": {
+                  "sku": { "type": "string", "description": "回显该行的商品 SKU 编码。" },
+                  "quantity": { "type": "integer", "description": "回显该行的购买数量。" },
+                  "unitPrice": { "type": "number", "description": "回显该行的单价。" },
+                  "lineTotal": { "type": "number", "description": "该行小计金额，等于 quantity × unitPrice。" }
+                }
+              }
+            },
+            "subtotal": { "type": "number", "description": "所有行的 lineTotal 之和，即本次报价预览的合计金额。" }
+          }
+        }
+      },
+      "422": {
+        "description": "请求校验失败时返回的业务对象，仅包含 reason 字段且必有。",
+        "schema": {
+          "type": "object", "required": ["reason"], "additionalProperties": false,
+          "properties": { "reason": { "type": "string", "description": "校验失败的原因说明，例如币种非法、行数量越界或字段缺失，始终存在。" } }
+        }
+      }
+    }
+  }
+}

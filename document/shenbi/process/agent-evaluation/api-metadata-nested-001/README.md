@@ -7,6 +7,8 @@
   哈希和 30 项自动结果。只累计 model.turn.completed，缓存独列，缺失留 null。
 - `attempt-2.json` / `attempt-2.evidence.json`：相同提示的新会话复测，原两项问题消失，
   但 statusCode 使用数字，现有 canonical 工具要求字符串，26/30，仍不通过。
+- `attempt-3.json` / `attempt-3.evidence.json`：原样保留响应容器错误（OpenAPI 对象），
+  25/30，不通过；没有将它改成平台数组。
 - `verify.mjs`：固定需求的结构、边界正反例和 fakeData 检查；不推断自然语言、保存或运行成功。
 - `verify.test.mjs`：11 项检查器回归。validControl 只用于测试，不是模型生成或业务成果。
 - `capture.mjs`：从显式指定的 metadata Trace 汇总证据；拒绝 detail 日志，使用指定输入

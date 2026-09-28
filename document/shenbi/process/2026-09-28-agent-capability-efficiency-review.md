@@ -325,7 +325,7 @@ P0 先保存已有基线和测量上下文，再完成可独立回归的正文�
 | LONGTASK-6 / P0-3、P0-4 | 已完成，720ecfbbe已推送 | 删除旧账本范围推断，保存/恢复核对范围完整并保留错误检查点；定向61/61、vendor825/825、Pi121/121及check/browser/build通过，详见[交付记录](2026-09-28-batch-scope-integrity.md) |
 | CONTEXT-9 / P0-1、P0-3 | 已完成，ebd34ad3f已推送 | 每轮账本工作集投影、完整分母与按需分页/inspect；显式验收回执保留完整诊断，修正Pi隐藏已收束但有阻碍的账本。vendor830/830、Pi122/122、Skills29/29、check/browser/build/exports通过。压力夹具242,392→4,917字符，单目标237→390，schema增加674字符，未作整体token收益结论；见[交付记录](2026-09-28-batch-context-projection.md) |
 | UI-EVIDENCE-1 / P0-1、P0-3 | 已完成，8ea141bf9已推送 | 修复历史工具卡片丢弃错误及无结果冒充成功；统一实时/历史退避、失败和未确认状态，普通/分组/WebSearch一致；定向79/79、vendor843/843和check/browser/build通过，现场原只读探针第六次已显示退避未执行，见[交付记录](2026-09-28-tool-history-evidence.md) |
-| EVAL-1 / SKILLS-6 / P1-2 | 8990a23e8已推送；第二轮26/30，第三轮待验 | 固定嵌套接口契约题：首轮29/30及locale语义错误已保留；第二轮同题新会话未再出现原两项问题，但响应状态码类型错误造成4项失败，补canonical字符串说明。两轮均只读两次工具；实际input 7,695→7,842，不能称节省token；见[交付记录](2026-09-28-api-generation-forward-eval.md) |
+| EVAL-1 / SKILLS-6 / P1-2 | 8990a23e8、667ce8e2a已推送；第三轮25/30，第四轮待验 | 固定嵌套接口契约题：原效果/locale问题未复现；第二轮数字状态码、第三轮OpenAPI响应对象均不合canonical，已保留全部失败并补最短数组示例。每轮只读两次工具；usage与缓存分开，不能称节省token；见[交付记录](2026-09-28-api-generation-forward-eval.md) |
 | UI-BASELINE-1 / P0-1 | 已完成，800cffb49已推送 | 对齐当前fixture并修复真实的折叠思考滚动签名问题；Web UI38/38及包check通过，原14项失败全部解除，不为旧测试添加产品兼容 |
 
 此前入口整理保留了旧Swagger快照写入说明，属于本次查明的设计偏差；旧静态字节测量仍是当时版本的结果，不作为本批正确性或token收益的证明。正式 `PUT /dde/meta/{id}` 会同时更新正式和草稿元数据，另列边界审计；本批草稿工具不调用该端点。
