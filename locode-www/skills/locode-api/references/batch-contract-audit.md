@@ -1,7 +1,8 @@
 # Batch business-contract audit and repair
 
 Read only when auditing or repairing an existing API batch, rather than creating one API.
-Read [api-gateway-schema.md](api-gateway-schema.md) for canonical runtime contract fields.
+Read [api-contract-metadata.md](api-contract-metadata.md) for canonical contract fields;
+load the Gateway graph schema only when reviewing or changing graph structure.
 
 For existing API batches, inventory only the requested application's paths/IDs first, using
 `file_search` or the embedded workspace's file listing. Do not read every complete document before
@@ -32,12 +33,9 @@ effect. Never fabricate required fields, enum codes, business constraints or rea
 make the audit pass; report unresolved evidence precisely. API documentation and MCP consume the
 same canonical metadata; do not maintain a separate Swagger snapshot.
 
-Use the canonical contract from `api-gateway-schema.md`: `extProps.params` is a descriptor array
-for query/path/cookie/header inputs (excluding platform authentication); POST/PUT JSON body fields belong in `extProps.requestBody.schema`,
-including its `properties` and `required` list. Legacy object-form parameter descriptions are
+Follow the shared canonical contract. Obsolete object-form parameter descriptions are
 evidence to reconcile with actual request reads, not a reason to copy body fields into query
-parameters. Top-level `params` are request defaults/debug values, not field descriptions; do not
-add descriptor objects there or rewrite unrelated defaults during a metadata-only task.
+parameters. Do not rewrite unrelated defaults during a metadata-only task.
 
 Include the purpose in `meta.optDesc` and confirmed mock examples in `meta.fakeData` where relevant.
 Return a per-file before/after summary with evidence and unresolved items. Apply evidence-supported

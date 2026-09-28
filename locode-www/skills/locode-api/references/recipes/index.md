@@ -1,6 +1,6 @@
 # API Recipes
 
-Use this index when `SKILL.md` does not already identify the operation recipe. Read only the
+Use this index when `api-authoring-workflow.md` does not identify the operation recipe. Read only the
 matching recipes. Use `api-patterns.md` for unresolved node/metadata choices, not as a prerequisite
 for every recipe; graph authoring still follows `api-gateway-schema.md` and selected node contracts.
 

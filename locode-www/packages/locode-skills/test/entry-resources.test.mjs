@@ -78,6 +78,9 @@ const domainReferences = {
     'references/validation-rules.md',
   ],
   'locode-api': [
+    'references/api-authoring-workflow.md',
+    'references/api-contract-metadata.md',
+    'references/api-contract-workflow.md',
     'references/api-gateway-schema.md',
     'references/value-expressions.md',
     'references/metadata-reference-fields.md',

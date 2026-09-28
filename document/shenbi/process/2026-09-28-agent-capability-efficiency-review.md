@@ -318,7 +318,8 @@ P0 先保存已有基线和测量上下文，再完成可独立回归的正文�
 | RESOURCE-ROUTE-1 / P0-0、P0-5 | 资源路由与来源标记已完成，561838bfe已推送 | 限定Locode实际资源server，删除强制索引与兼容回退指导，Read参考来源来自真实适配器；新7项、vendor790/790、Mini118/118、Web资源8/8及check/browser/build通过；见[交付记录](2026-09-28-skill-resource-routing.md) |
 | CONTEXT-7 / P0-0、P0-6 | 每轮上下文精简已完成，cb8b9fc28已推送 | 删除重复工具配方和引擎分支，保留当前身份/数据库/设计/授权边界；vendor793/793、Mini118/118、Skills29/29、Web8/8及check/browser/build通过。实际同条件首轮message估算减少50.46%；最终更多工具激活导致总量上升，约束遵循仍未通过；见[交付记录](2026-09-28-turn-context-trimming.md) |
 | TOOL-DISCOVERY-2 / P0-0、P0-1 | 已完成，737275f90已推送 | names或完整工具名不再用泛词补满；可见工具报告已可用；vendor798/798、Mini119/119及check/browser/build/exports通过。现场直接使用可见工具、无搜索扩张，但多读参考，简洁和只读确认约束仍未通过；见[交付记录](2026-09-28-exact-tool-discovery.md) |
-| IDENTITY-2 / P1-1、P0-6 | 分配指导遗留错误已清理 | 删除流程固定12位、DB文档/图节点混淆及count-only配方，统一引用当前分配参数和重试映射；Skills29/29、注册/内容/342参考检查通过；见[交付记录](2026-09-28-identity-guidance-cleanup.md) |
+| IDENTITY-2 / P1-1、P0-6 | 已完成，41aed49ae已推送 | 删除流程固定12位、DB文档/图节点混淆及count-only配方，统一引用当前分配参数和重试映射；Skills29/29、注册/内容/342参考检查通过；见[交付记录](2026-09-28-identity-guidance-cleanup.md) |
+| SKILLS-5 / P0-0、P0-6 | 接口任务路由与独立复测已完成 | 概念/维护/生成/测试资料分离、canonical语义合并；Skills29/29、Web8/8及注册/内容/342参考通过。现场入口/参考减少，但全量资源发现导致总上下文升至40,078；分页发现与简洁约束继续待办，见[交付记录](2026-09-28-api-skill-task-routing.md) |
 | UI-BASELINE-1 / P0-1 | 已完成，800cffb49已推送 | 对齐当前fixture并修复真实的折叠思考滚动签名问题；Web UI38/38及包check通过，原14项失败全部解除，不为旧测试添加产品兼容 |
 
 此前入口整理保留了旧Swagger快照写入说明，属于本次查明的设计偏差；旧静态字节测量仍是当时版本的结果，不作为本批正确性或token收益的证明。正式 `PUT /dde/meta/{id}` 会同时更新正式和草稿元数据，另列边界审计；本批草稿工具不调用该端点。

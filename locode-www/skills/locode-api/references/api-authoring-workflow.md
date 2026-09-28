@@ -1,0 +1,104 @@
+# Gateway authoring and draft verification
+
+Read for concrete graph creation or editing. For metadata-only enrichment, use
+[api-contract-workflow.md](api-contract-workflow.md) instead. Inspect existing targets before edits.
+
+## Live workflow
+
+1. For a concrete live API task, call `context_get`; use `file_search` / `file_read` to inspect the target
+   draft and related page/API/flow evidence before replacing anything. Keep existing document IDs,
+   permission modules, behavior and unrelated `extProps`; allocate new API IDs using
+   `skill://locode/references/artifact-identity.md`. Do not regenerate an API to evade a save error.
+   Context is a compact index, not the drafts or proof of permission. Request includeDescriptions:true
+   for requirements and optionally moduleId; follow nextOffset for complete module/file discovery.
+   New common APIs use the live context's API default module; preserve valid existing ownership.
+2. For database APIs, resolve the resource and target table through `locode-db` tools
+   `db_list_resources` / `db_read_context` and derived `database-er-ai-context` /
+   `database-er-ai-table-context`. Use the real `metadataTableId` and public `propertyName` fields;
+   physical table/column names belong in SQL. Raw ER graphs, screenshots and file-search misses do
+   not establish metadata state. Use metadata `query` / `update` when metadata exists; read
+   [api-patterns.md](api-patterns.md) only for unresolved metadata classification,
+   physical-only SQL-vs-sync choice, or operation-selection details.
+3. Read [api-gateway-schema.md](api-gateway-schema.md) and its canonical metadata reference,
+   the matching recipe below, and only used node contracts. Follow their Ports, context roots,
+   execution/transaction policy and expression-safe IDs; do not infer handles from memory.
+   For typed values or context expressions, read [value-expressions.md](value-expressions.md).
+   Update affected contract fields with the graph using actual behavior and confirmed requirements.
+4. Validate the complete changed graph and business contract against the actual request, metadata
+   and consumer. In live mode use `artifact_validate` → `artifact_diff` → `artifact_stage` → commit
+   with the returned current `stageId`. Embedded tools take workspace `paths`; external MCP clients
+   take the advertised `artifacts` shape. Follow the current tool schema. Independently read back
+   the saved draft by stable ID/path and compare the graph and contract, then update the task plan.
+   An uncertain write requires readback before retry. For module/version/receipt failures, load
+   `locode` and its `references/live-mcp-progressive-workflow.md` through the current host
+   (Web URI: `skill://locode/references/live-mcp-progressive-workflow.md`); do not reuse a stale stage.
+5. Commit saves a **backend draft, not a published version**. When testing is authorized, follow
+   [api-test-workflow.md](api-test-workflow.md) for direct probes or saved tests, actual response
+   semantics and readback after uncertain execution. Otherwise retain runtime acceptance as pending.
+
+## Choose one route
+
+Common node contracts are [start](nodes/gateway-endpoints/start.md),
+[end](nodes/gateway-endpoints/end.md), [query](nodes/gateway-database/query.md),
+[update](nodes/gateway-database/update.md),
+[sql-query](nodes/gateway-database/sql-query.md), and
+[sql-run](nodes/gateway-database/sql-run.md). Read only those used. For another node kind
+or an unknown contract path, select its exact category/path in
+[nodes/index.md](nodes/index.md); never construct `nodes/<nodeType>.md`.
+
+- **Metadata list:** [metadata-query-base.md](recipes/metadata-query-base.md),
+  [metadata-query-list.md](recipes/metadata-query-list.md), and the
+  [basic](recipes/metadata-query-list-basic.md),
+  [like](recipes/metadata-query-list-like.md),
+  [range](recipes/metadata-query-list-range.md),
+  [group](recipes/metadata-query-list-group.md), or
+  [sort](recipes/metadata-query-list-sort.md) recipe needed by the request.
+- **Metadata detail:** [metadata-query-base.md](recipes/metadata-query-base.md) plus
+  [basic](recipes/metadata-query-detail-basic.md) or
+  [cascade](recipes/metadata-query-detail-cascade.md).
+- **Metadata save/delete:** read the `update` contract. Save normally uses `merge` and object
+  `__request_body`; delete uses a raw primary-key map from `__request_params` for DELETE (body only
+  for an explicitly body-based API). Use actual metadata primary-key names, without `_eq` suffixes.
+  Batch deletion is only for a requested batch operation. For a page's whole CRUD set, also read
+  [crud-api-set.md](recipes/crud-api-set.md),
+  [page-callgateway-map.md](recipes/page-callgateway-map.md), and
+  [response-shapes.md](recipes/response-shapes.md).
+- **SQL query/write:** read [sql-query-base.md](recipes/sql-query-base.md) plus
+  [list](recipes/sql-query-list.md) or [detail](recipes/sql-query-detail.md);
+  for writes, [sql-run-base.md](recipes/sql-run-base.md) plus
+  [update](recipes/sql-run-update.md) or [batch](recipes/sql-run-batch.md).
+- **Derived/default fields, payload assembly or next-code:** read
+  [data-shaping-define-assignment.md](recipes/data-shaping-define-assignment.md) before
+  considering `script`. Prefer `define-data` / `assignment` for these operations.
+- **Dictionary/user/unit/JSON/SQL references:** read
+  [metadata-reference-fields.md](metadata-reference-fields.md) when those columns affect
+  responses, save payloads or Swagger; labels are response-only, and dictionary codes need evidence.
+- **Branch, validation gate or script:** read [branch-flow.md](recipes/branch-flow.md)
+  or [script-node.md](recipes/script-node.md), as used. For a `check` node, also read
+  `api-patterns.md`'s check behavior: failed rows are data, not an execution-stopping error.
+- **Nested templates/dynamic keys/loops:** read
+  [expression-templates.md](expression-templates.md). For unfamiliar functions, read
+  [expression-functions.md](recipes/expression-functions.md); use the
+  [full catalog](expression-function-catalog.md) only for missing coverage or edge behavior.
+- **Excel or Word/file download:** read [excel-download.md](recipes/excel-download.md)
+  or [word-report-download.md](recipes/word-report-download.md), then only its selected
+  file-producing node contracts. These recipes own file-return and template details.
+Use [recipes/index.md](recipes/index.md) only when the operation above does not identify
+the needed recipe. Existing `references/examples/*.api.json` are optional final comparison anchors.
+
+## Invariants and validation
+
+- Apply the schema's complete node/edge and canonical metadata rules. Chinese business outputs
+  use the business name plus operation suffix unless project/user naming differs. Use backend
+  expressions, not PageSchema `{{...}}` or JS ternaries.
+- Local real files: run `node <skill-dir>/scripts/validate-api-json.mjs <output-root>`.
+  Web/IndexedDB/virtual `/workspace`: never run local validators. Use available artifact validation;
+  for manual review or unresolved diagnostics, read the relevant rules in
+  [checklist.md](checklist.md) and [validation-rules.md](validation-rules.md).
+  If the environment is uncertain, use Web mode. Validation does not replace independent readback.
+
+When the application uses an ontology, load `locode-ontology`, search published context with
+`ontology_summary`, then retrieve selected contracts with `ontology_full`. Preserve version and
+visibility constraints through that skill's `references/context-generation.md`
+(Web URI: `skill://locode-ontology/references/context-generation.md`). Otherwise continue without
+creating an ontology. Definition discovery does not authorize business execution.
