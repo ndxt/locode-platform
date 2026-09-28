@@ -55,6 +55,7 @@ import {
   verifyApiMetadataReadback,
 } from './apiDocumentation.js';
 import { LocodeDatabaseService } from './databaseService.js';
+import type { DatabaseVerificationTarget } from './databaseVerification.js';
 import { LocodeFlowRuntimeService } from './flowRuntimeService.js';
 import { LocodeGatewayRuntimeService } from './gatewayRuntimeService.js';
 import { LocodeMenuService } from './menuService.js';
@@ -2399,6 +2400,10 @@ export class LocodeArtifactService {
     input: LocodeDatabaseReadContextInput = {},
   ): Promise<LocodeDatabaseReadContextResult> {
     return await this.databaseService.readContext(input);
+  }
+
+  async readDatabaseVerification(input: DatabaseVerificationTarget, signal?: AbortSignal) {
+    return await this.databaseService.readVerification(input, signal);
   }
 
   async listDictionaries(

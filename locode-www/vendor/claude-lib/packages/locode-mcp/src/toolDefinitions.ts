@@ -440,7 +440,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_READ_CONTEXT_TOOL_NAME,
     description:
-      'Read database ER metadata context for the current application, optionally focused on one table by resourceId, tableId, tableName, or tableKey.',
+      'Read database ER metadata context. For strict fresh native structure evidence, set verificationLayer plus resourceId and tableId (draft ID for draft; metadataTableId for metadata/physical). Returns a layer-specific target for TodoWrite and complete sorted columns; metadata includes relations. Register exact /columns (and metadata /relations) equality checks from requirements before verify. No DDL, sync or data writes; physical structure does not prove runtime behavior.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -448,6 +448,7 @@ const LOCODE_BASE_TOOLS: Array<{
         tableId: { type: 'string' },
         tableName: { type: 'string' },
         tableKey: { type: 'string' },
+        verificationLayer: { type: 'string', enum: ['draft', 'metadata', 'physical'] },
       },
       additionalProperties: false,
     },

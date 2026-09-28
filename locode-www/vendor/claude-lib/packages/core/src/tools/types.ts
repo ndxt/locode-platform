@@ -133,6 +133,8 @@ export interface RuntimeTool extends RuntimeToolSchema {
   taskTargets?(input: unknown, result: ToolExecutionResult): string[];
   /** Host-supplied, read-only verification. Never supplied by model tool arguments. */
   taskVerification?: {
+    /** Resource identities are compared verbatim and never resolved as workspace paths. */
+    targetKind?: 'resource';
     supports(path: string): boolean;
     prepare?(
       path: string,
@@ -141,6 +143,7 @@ export interface RuntimeTool extends RuntimeToolSchema {
     read(
       path: string,
       services: Pick<ToolServices, 'workspace' | 'currentDirectory' | 'abortSignal'>,
+      checks?: readonly { pointer: string; equals?: unknown; contains?: string }[],
     ): Promise<{
       expected: unknown;
       actual: unknown;

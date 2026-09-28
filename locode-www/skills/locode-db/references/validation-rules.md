@@ -4,12 +4,13 @@ Use these rules to interpret live tool results or to manually validate offline f
 
 ## Live Locode Validation
 
-Live create/save/sync/publish work is validated by:
+Tool success alone is not verification. Read `db_read_context` with explicit `resourceId`, `tableId` and `verificationLayer: "draft" | "metadata" | "physical"` for fresh native structure. Draft uses draftTableId; metadata and physical use metadataTableId. Physical resolves the real table name from that metadata identity, then reads JDBC structure; never substitutes a SELECT or a synchronization write.
 
-- Successful MCP tool result.
-- Refreshed hidden `database-er-ai-context`.
-- Refreshed target `database-er-ai-table-context`.
-- Correct classification and ids after the operation.
+Register the returned `locode-db://<layer>/<encoded-resource>/<encoded-native-id>` target in TodoWrite. This host-supported resource target is not a workspace file; never pass it to file read/write/stage tools. Register exact `/columns` equality against the complete intended sorted column array; metadata also requires `/relations` equality, including `[]` when no relations are required. Compare the full contract from requirements and approved design, not a copied read result or count-only checks. Fix an incorrect check using audited reviseChecks with its source/reason; never weaken it merely to finish.
+
+Snapshots preserve native field types, explicit null/default/false and stable column/relation identities. A changed structure changes the evidence fingerprint and must pass current checks again. Read errors, duplicate identities, missing pages or changed totals leave the target unverified; continue independent targets. No cross-layer equality is inferred from a single successful target. If physical-only tables have no metadataTableId, report that dependency and use the existing authorized synchronization workflow; do not invent a metadata identity.
+
+Physical indexes/foreign keys not returned by the endpoint and business/runtime constraints remain explicitly unverified. Draft persistence, metadata configuration and physical structure need separate targets when required. Fixture or manual structure checks do not establish business inserts/updates or transaction behavior.
 
 Expected live outcomes:
 
@@ -32,7 +33,7 @@ Offline validation applies only to explicit `.db.json` file output.
 ## Offline Structural Rules
 
 - DB documents are JSON objects, usually stored as `.db.json`.
-- DB document ids must match `/^(?:[0-9a-f]{12}|[0-9a-f]{8})$/`.
+- DB document ids follow `skill://locode/references/artifact-identity.md` (UUID32); graph-local table ids do not substitute for metadataTableId.
 - `nodes`, `edges`, and `groups` must be arrays.
 - Table nodes must have a non-empty graph-local `id`, `type: "table"`, numeric `position.x`, numeric `position.y`, and `data.tableName`.
 - `data.columns` must be a non-empty array.

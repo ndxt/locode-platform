@@ -61,6 +61,15 @@ export interface BatchProgress {
   verificationRetryAt?: number;
 }
 
+function taskVerifier(tools: RuntimeTool[], target: string) {
+  return (
+    tools.find(
+      (tool) =>
+        tool.taskVerification?.targetKind === 'resource' && tool.taskVerification.supports(target),
+    ) ?? tools.find((tool) => tool.taskVerification?.supports(target))
+  )?.taskVerification;
+}
+
 // Separate from conversation history: compaction cannot summarize away the ledger.
 export function batchCheckpointKey(sessionId: string): string {
   return `batch-progress-${sessionId}`;
@@ -108,13 +117,14 @@ export async function verifyBatchTargets(
 ): Promise<void> {
   if (!batch || batch.settled) return;
   const { workspace, currentDirectory } = services;
+  const resolveTarget = (path: string, directory: string) =>
+    taskVerifier(tools, path)?.targetKind === 'resource'
+      ? Promise.resolve(path)
+      : workspace.resolvePath(path, directory);
   const resolvedPaths = options.requestedPaths
     ? await Promise.all(
         options.requestedPaths.map((path) =>
-          workspace.resolvePath(
-            path,
-            options.pathsFromWorkspaceRoot ? workspace.cwd() : currentDirectory,
-          ),
+          resolveTarget(path, options.pathsFromWorkspaceRoot ? workspace.cwd() : currentDirectory),
         ),
       )
     : undefined;
@@ -122,7 +132,7 @@ export async function verifyBatchTargets(
     (item) => item.status !== 'blocked' || item.verification?.unavailable,
   );
   const itemPaths = resolvedPaths
-    ? await Promise.all(items.map((item) => workspace.resolvePath(item.path, currentDirectory)))
+    ? await Promise.all(items.map((item) => resolveTarget(item.path, currentDirectory)))
     : [];
   const now = Date.now();
   await verifyBatchItems(
@@ -229,9 +239,7 @@ export async function verifyBatchItems(
     const readDeferred = sweepDeferred || (item.verificationRetry?.nextAttemptAt ?? 0) > Date.now();
     if (readDeferred && !captureExpected) continue;
     if (item.status === 'blocked' && !item.verification?.unavailable) continue;
-    const verifier = tools.find((tool) =>
-      tool.taskVerification?.supports(item.path),
-    )?.taskVerification;
+    const verifier = taskVerifier(tools, item.path);
     try {
       if (!verifier) {
         item.status = 'blocked';
@@ -275,7 +283,7 @@ export async function verifyBatchItems(
         item.expected = prepared;
       }
       if (readDeferred) continue;
-      const evidence = await verifier.read(item.path, services);
+      const evidence = await verifier.read(item.path, services, item.checks);
       services.abortSignal.throwIfAborted();
       item.verificationRetry = undefined;
       if (captureExpected || item.expected === undefined)

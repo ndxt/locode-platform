@@ -50,6 +50,12 @@ import {
 } from './utils.js';
 import { LocodePartialWriteError } from './partialWrite.js';
 import { assertDatabaseDraftReadback } from './databaseReadback.js';
+import {
+  readDatabaseVerificationSnapshot,
+  parseDatabaseVerificationTarget,
+  databaseVerificationTarget,
+  type DatabaseVerificationTarget,
+} from './databaseVerification.js';
 
 export class LocodeDatabaseService {
   private readonly metadataTableContextCache = new Map<
@@ -188,6 +194,13 @@ export class LocodeDatabaseService {
       ...(tableContext ? { tableContext } : {}),
       issues,
     };
+  }
+
+  async readVerification(input: DatabaseVerificationTarget, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const target = parseDatabaseVerificationTarget(databaseVerificationTarget(input));
+    await this.resolveResource(target.resourceId);
+    return await readDatabaseVerificationSnapshot(this.options.client, target, signal);
   }
 
   async listDictionaries(
