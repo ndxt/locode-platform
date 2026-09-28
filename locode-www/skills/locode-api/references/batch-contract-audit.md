@@ -24,12 +24,13 @@ completeness. In the embedded editor, edit the workspace file first, then pass t
 to artifact tools; do not put full artifact JSON into those tool arguments. External MCP clients
 use the advertised `artifacts` schema instead. Follow the actual tool schema for the current host.
 
-Use `swagger_read_api_context` and real database metadata for each affected API. Reconcile actual
+Use `api_read_contract_context` and real database metadata for each affected API. Reconcile actual
 request reads/validation nodes and page submit payloads with canonical `extProps.params` or
 `requestBody.schema`: meaning, type, requiredness, nesting, enum code vs label, dictionary/query
 source, verified bounds/units/conditional rules. Describe actual outputs and verified execution
 effect. Never fabricate required fields, enum codes, business constraints or read-only effects to
-make the audit pass; report unresolved evidence precisely. Swagger-only edits do not repair MCP.
+make the audit pass; report unresolved evidence precisely. API documentation and MCP consume the
+same canonical metadata; do not maintain a separate Swagger snapshot.
 
 Use the canonical contract from `api-gateway-schema.md`: `extProps.params` is a descriptor array
 for query/path/cookie inputs; POST/PUT JSON body fields belong in `extProps.requestBody.schema`,
@@ -38,9 +39,12 @@ evidence to reconcile with actual request reads, not a reason to copy body field
 parameters. Top-level `params` are request defaults/debug values, not field descriptions; do not
 add descriptor objects there or rewrite unrelated defaults during a metadata-only task.
 
+Include the purpose in `meta.optDesc` and confirmed mock examples in `meta.fakeData` where relevant.
 Return a per-file before/after summary with evidence and unresolved items. Apply evidence-supported
 changes through existing `artifact_validate` -> `artifact_diff` -> `artifact_stage` -> commit workflow.
-Read back saved metadata. Publishing remains a separate action within the user's authorized scope.
+For metadata-only changes, the reviewed-field save workflow in [api-contract-workflow.md](api-contract-workflow.md)
+is also available; do not replay both save paths for the same edit. Read back saved metadata.
+Publishing remains a separate action within the user's authorized scope.
 No business writes are needed to audit or enrich descriptions.
 The completion list must reflect the read-back descriptions, not intended edits or facts found only
 in the script: explicitly check that verified bounds, aliases and conditional rules were saved.

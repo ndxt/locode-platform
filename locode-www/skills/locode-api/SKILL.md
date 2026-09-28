@@ -1,13 +1,13 @@
 ---
 name: locode-api
-description: Creates, reviews, validates, and documents Locode api-gateway JSON files when an AI agent needs Gateway API documents, Swagger generation, nodes, edges, request params, query/detail/save/delete flows, business data shaping with define-data/assignment, derived fields, next code generation, or page callGateway targets.
+description: Creates, reviews, validates, and documents Locode api-gateway JSON files, including canonical API descriptions, request/response contracts and mock examples, Swagger metadata enrichment, nodes, edges, query/detail/save/delete flows, business data shaping, derived fields, next code generation, and page callGateway targets.
 ---
 
 # Locode API
 
 Create or change Gateway `.api.json` documents with this skill. Use `locode-page` for page JSON,
 `locode-flow` for approval workflows, and `locode-db` for table metadata. Load only the route needed
-below; a single API does not require batch audit, Swagger, download, or all-node documentation.
+below; a single API needs its contract, but not batch audit, advanced inference, download, or all-node documentation.
 
 In Web/virtual `/workspace`, references are resources: use `ReadMcpResource` with
 `skill://locode-api/` followed by the exact `references/...` path linked below. Do not use local
@@ -31,8 +31,10 @@ filesystem paths or guess node filenames. On a 404, use the matching suggested U
    matching route below, and only the contracts for used nodes. Before writing edges, inspect each
    selected contract's `Ports`; handles differ by node and must not be inferred from memory.
    Read [value-expressions.md](references/value-expressions.md) when writing typed values or context
-   expressions. Update runtime discovery inputs, outputs and execution effect in `extProps` with
-   the graph; Swagger alone does not update that contract.
+   expressions. Maintain `extProps.params/requestBody/responses`, `meta.optDesc`, and relevant
+   `meta.fakeData` examples with the graph, using confirmed requirements and actual behavior.
+   These are the shared source for dynamic documentation and MCP discovery; never persist a
+   separate Swagger/OpenAPI snapshot. Preserve unrelated metadata and evidence-based execution effect.
 4. Validate the complete changed graph and business contract against the actual request, metadata
    and consumer. In live mode use `artifact_validate` → `artifact_diff` → `artifact_stage` → commit
    with the returned current `stageId`. Embedded tools take workspace `paths`; external MCP clients
@@ -98,7 +100,8 @@ or an unknown contract path, select its exact category/path in
   or [word-report-download.md](references/recipes/word-report-download.md), then only its selected
   file-producing node contracts. These recipes own file-return and template details.
 - **Existing batch audit/repair:** read [batch-contract-audit.md](references/batch-contract-audit.md).
-- **Swagger generation/refresh:** read [swagger-workflow.md](references/swagger-workflow.md).
+- **Existing API descriptions/contracts, Swagger metadata enrichment, or complex inference:**
+  read [api-contract-workflow.md](references/api-contract-workflow.md).
   Do not execute business writes to infer documentation.
 
 Use [recipes/index.md](references/recipes/index.md) only when the operation above does not identify
@@ -120,7 +123,8 @@ the needed recipe. Existing `references/examples/*.api.json` are optional final 
   evidence. Do not fabricate requiredness, enum codes, constraints or read-only effects.
 - Keep the contract separate from defaults: `extProps.params` describes query/path/cookie inputs;
   POST/PUT JSON fields belong in `extProps.requestBody.schema`. Top-level `params` are debug/default
-  values. Structural success is not semantic validation or completion; saved graph/metadata,
+  values. `meta.fakeData` is mock/example text, not evidence of real output or a schema source.
+  Structural success is not semantic validation or completion; saved graph/metadata,
   runtime outcome and publication remain separately evidenced.
 - Local real files: run `node <skill-dir>/scripts/validate-api-json.mjs <output-root>`.
   Web/IndexedDB/virtual `/workspace`: never run local validators. Use available artifact validation;

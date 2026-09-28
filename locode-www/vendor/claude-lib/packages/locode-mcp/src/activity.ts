@@ -25,7 +25,7 @@ import {
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
-  LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
+  LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
   resolveLegacyLocodeToolName,
@@ -65,7 +65,7 @@ const WRITE_TOOLS = new Set([
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
-  LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
+  LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
 ]);
 
 export function createMcpWriteActivityContext(
@@ -267,8 +267,8 @@ function buildActivityTargets(name: string, input: unknown, result: unknown): Mc
     const surface: McpFileSurface = stats?.targetFileType === 'mobile' ? 'mobile' : 'page';
     return fileTarget(parsedInput.fileId, surface, 'test-saved');
   }
-  if (name === LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME) {
-    return fileTarget(parsedInput.fileId, 'api', 'swagger-saved');
+  if (name === LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME) {
+    return fileTarget(parsedResult.workspaceNodeId ?? parsedInput.fileId, 'api', 'updated');
   }
   if (name === LOCODE_MENU_COMMIT_TOOL_NAME) {
     const committed = Array.isArray(parsedResult.committed) ? parsedResult.committed : [];
@@ -491,7 +491,7 @@ function buildWorkspaceCheckpoint(name: string, result: unknown) {
       resolvedName !== LOCODE_ARTIFACT_COMMIT_TOOL_NAME &&
       resolvedName !== LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME &&
       resolvedName !== LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME &&
-      resolvedName !== LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME) ||
+      resolvedName !== LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME) ||
     !isRecord(result)
   )
     return undefined;

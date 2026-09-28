@@ -117,7 +117,7 @@ export function auditBusinessContracts(artifacts: LocodeArtifactInput[]): Busine
         issue(
           'API_OUTPUT_CONTRACT',
           'extProps.responses',
-          'Describe the actual business response using graph/metadata evidence; Swagger alone is not the runtime contract.',
+          'Populate canonical extProps.responses from confirmed graph/metadata evidence; inferred candidates are not saved contracts.',
         );
       if (!['read', 'write'].includes(ext['x-agent']?.execution?.effect))
         issue(

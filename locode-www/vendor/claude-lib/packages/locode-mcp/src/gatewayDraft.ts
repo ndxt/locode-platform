@@ -1,5 +1,5 @@
 import { firstString, isRecord } from './utils.js';
-import type { GatewaySwaggerInferenceResult } from './gatewaySwaggerInference.js';
+import type { GatewayContractInferenceResult } from './gatewayContractInference.js';
 
 export interface LocodeGatewayDocument {
   id: string;
@@ -12,16 +12,6 @@ export interface LocodeGatewayDocument {
   viewport?: unknown;
   meta?: Record<string, unknown>;
   [key: string]: unknown;
-}
-
-export interface GatewaySwaggerPayload {
-  openapi: '3.0.3';
-  source: 'locode-gateway';
-  generatedAt: string;
-  spec: Record<string, unknown>;
-  requestSchema: Record<string, unknown>;
-  responseSchema: Record<string, unknown>;
-  warnings?: string[];
 }
 
 const FRONTEND_TO_BACKEND_KIND: Record<string, string> = {
@@ -225,104 +215,27 @@ export function buildGatewayExtProps(
   };
 }
 
-export function buildGatewaySwaggerDocument(
+export function buildGatewayContractSchemas(
   document: LocodeGatewayDocument,
-  options: {
-    fileId: string;
-    name: string;
-    method: string;
-    path: string;
-    generatedAt?: string;
-    inference?: GatewaySwaggerInferenceResult;
-  },
-): GatewaySwaggerPayload {
-  const warnings: string[] = [...(options.inference?.warnings ?? [])];
-  const method = normalizeHttpMethod(options.method) ?? 'GET';
-  const requestRoot = inferRequestRoot(method, firstString(document.meta, ['requestBodyType']));
+  inference?: GatewayContractInferenceResult,
+): {
+  requestSchema: Record<string, unknown>;
+  responseSchema: Record<string, unknown>;
+  warnings: string[];
+} {
   const requestSchema = hasExplicitRequestSchema(document)
     ? buildGatewayRequestSchema(document)
-    : (options.inference?.requestSchema ?? buildGatewayRequestSchema(document));
+    : (inference?.requestSchema ?? buildGatewayRequestSchema(document));
   const responseSchema = hasExplicitResponseSchema(document)
     ? buildGatewayResponseSchema(document)
-    : (options.inference?.responseSchema ?? buildGatewayResponseSchema(document));
+    : (inference?.responseSchema ?? buildGatewayResponseSchema(document));
+  const warnings = [...(inference?.warnings ?? [])];
   if (!hasExplicitResponseSchema(document) && !hasMeaningfulOpenApiSchema(responseSchema)) {
     warnings.push(
-      '响应字段结构未能推导，Swagger 使用通用 object 占位；接口运行不受影响，但文档无法展示返回字段。',
+      'Response schema could not be inferred reliably; the generic object is advisory, not an approved contract.',
     );
   }
-  const responseContentType = options.inference?.responseContentType ?? 'application/json';
-  const normalizedWarnings = [...new Set(warnings)];
-  const operation: Record<string, unknown> = {
-    operationId: options.fileId,
-    summary: options.name,
-    'x-locode-file-id': options.fileId,
-    'x-locode-route-url': normalizeRoutePath(options.path),
-    ...(normalizedWarnings.length > 0 ? { 'x-locode-warnings': normalizedWarnings } : {}),
-    responses: {
-      '200': {
-        description: '成功',
-        ...(options.inference?.responseHeaders
-          ? { headers: options.inference.responseHeaders }
-          : {}),
-        content: {
-          [responseContentType]: {
-            schema: responseSchema,
-          },
-        },
-      },
-    },
-  };
-  if (requestRoot === 'query') {
-    const properties = isRecord(requestSchema.properties) ? requestSchema.properties : {};
-    const required = Array.isArray(requestSchema.required) ? requestSchema.required : [];
-    operation.parameters = Object.entries(properties).map(([name, schema]) => ({
-      name,
-      in: 'query',
-      required: required.includes(name),
-      schema,
-    }));
-  } else {
-    operation.requestBody = {
-      required: true,
-      content: {
-        'application/json': {
-          schema: requestSchema,
-        },
-      },
-    };
-  }
-  const normalizedPath = `/dde/run/${encodeURIComponent(options.fileId)}`;
-  const spec = {
-    openapi: '3.0.3',
-    info: {
-      title: options.name,
-      version: '1.0.0',
-    },
-    paths: {
-      [normalizedPath]: {
-        [method.toLowerCase()]: operation,
-      },
-    },
-  };
-  return {
-    openapi: '3.0.3',
-    source: 'locode-gateway',
-    generatedAt: options.generatedAt ?? new Date().toISOString(),
-    spec,
-    requestSchema,
-    responseSchema,
-    ...(normalizedWarnings.length > 0 ? { warnings: normalizedWarnings } : {}),
-  };
-}
-
-export function mergeGatewaySwaggerExtProps(
-  existingExtProps: Record<string, unknown> | undefined,
-  swagger: GatewaySwaggerPayload | Record<string, unknown>,
-): Record<string, unknown> {
-  return {
-    ...(existingExtProps ?? {}),
-    swagger,
-  };
+  return { requestSchema, responseSchema, warnings: [...new Set(warnings)] };
 }
 
 export function getGatewayRouteUrl(document: LocodeGatewayDocument): string {
@@ -337,22 +250,6 @@ function parseJsonLike(value: unknown): unknown {
   } catch {
     return {};
   }
-}
-
-function normalizeHttpMethod(value: unknown): string | undefined {
-  const normalized = typeof value === 'string' ? value.trim().toUpperCase() : '';
-  return ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].includes(normalized) ? normalized : undefined;
-}
-
-function normalizeRoutePath(value: string): string {
-  const trimmed = value.trim() || '/';
-  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
-}
-
-function inferRequestRoot(method: string, requestBodyType: string | undefined): 'query' | 'body' {
-  if (method === 'GET' || method === 'DELETE') return 'query';
-  if (requestBodyType?.toLowerCase() === 'query') return 'query';
-  return 'body';
 }
 
 function buildGatewayRequestSchema(document: LocodeGatewayDocument): Record<string, unknown> {

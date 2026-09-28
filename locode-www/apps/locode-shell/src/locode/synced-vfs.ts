@@ -7087,7 +7087,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ...(gatewayDocument?.meta?.requestBodyType
           ? { requestBodyType: gatewayDocument.meta.requestBodyType }
           : {}),
-        ...(gatewayDocument?.meta?.optDesc ? { optDesc: gatewayDocument.meta.optDesc } : {}),
+        ...(Object.prototype.hasOwnProperty.call(gatewayDocument?.meta ?? {}, 'optDesc') &&
+        typeof gatewayDocument?.meta?.optDesc === 'string'
+          ? { optDesc: gatewayDocument.meta.optDesc }
+          : {}),
         ...(typeof gatewayDocument?.meta?.exitWhenError === 'boolean'
           ? { exitWhenError: gatewayDocument.meta.exitWhenError }
           : {}),
@@ -7095,7 +7098,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
           ? { logLevel: gatewayDocument.meta.logLevel }
           : {}),
         ...(gatewayDocument?.meta?.apiTag ? { apiTag: gatewayDocument.meta.apiTag } : {}),
-        ...(gatewayDocument?.meta?.fakeData ? { fakeData: gatewayDocument.meta.fakeData } : {}),
+        ...(Object.prototype.hasOwnProperty.call(gatewayDocument?.meta ?? {}, 'fakeData') &&
+        typeof gatewayDocument?.meta?.fakeData === 'string'
+          ? { fakeData: gatewayDocument.meta.fakeData }
+          : {}),
         ...(hasRemoteDraft(existingLink)
           ? {}
           : {

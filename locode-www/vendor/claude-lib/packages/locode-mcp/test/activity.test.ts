@@ -26,7 +26,7 @@ import {
   LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
   LOCODE_MENU_COMMIT_TOOL_NAME,
-  LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
+  LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
   LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
@@ -251,11 +251,11 @@ test('page test save uses the persisted mobile target type for navigation', asyn
   assert.equal(activity.workspace?.revision, 'revision-mobile-tests');
 });
 
-test('API test and Swagger saves include workspace checkpoints', async () => {
+test('API test and contract metadata saves include workspace checkpoints', async () => {
   const service = createService();
   for (const [toolName, revision] of [
     [LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME, 'revision-api-tests'],
-    [LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME, 'revision-swagger'],
+    [LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME, 'revision-swagger'],
   ] as const) {
     const input = { fileId: 'api-workspace-1' };
     const context = createMcpWriteActivityContext(service, toolName, input);
@@ -290,7 +290,7 @@ test('persistent write coverage excludes previews, runs, and unconfirmed databas
     LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME,
     LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
     LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME,
-    LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
+    LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   ];
   for (const toolName of alwaysPersistent) {
     assert.equal(isMcpPersistentWriteToolCall(toolName, {}), true, toolName);
@@ -571,7 +571,7 @@ test('direct draft partial failure navigates the persisted resource but not the 
       activities.push(activity);
       return activity;
     },
-    saveApiSwaggerDocument: async () => {
+    saveApiContractMetadata: async () => {
       throw new LocodePartialWriteError(new Error('workspace revision conflict'), {
         result: { fileId: 'api-persisted' },
         completedCount: 1,
@@ -583,8 +583,8 @@ test('direct draft partial failure navigates the persisted resource but not the 
   await assert.rejects(
     executeLocodeArtifactToolWithActivity(
       service as never,
-      LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
-      { fileId: 'api-persisted' },
+      LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
+      { fileId: 'api-persisted', reviewedMetadata: { optDesc: 'Reviewed description' } },
     ),
     /workspace revision conflict/,
   );

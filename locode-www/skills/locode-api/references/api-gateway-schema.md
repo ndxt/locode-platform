@@ -17,13 +17,15 @@ An API document is a JSON object:
 
 ## Runtime Meta
 
-### Runtime discovery metadata
+### Shared API documentation and discovery metadata
 
 Generate these fields from the actual graph, resolved table metadata and confirmed requirements.
 On edits, update affected members and retain all unrelated extProps members: saving a non-null
 JSON column replaces the entire column.
 
 - `meta.optDesc`: business purpose, applicable situations, known synonyms and limitations.
+- `meta.fakeData`: mock/example text matching the confirmed response; encode JSON examples as a
+  JSON string in this field. Examples do not prove actual behavior or define missing constraints.
 - `extProps.params`: query/path/cookie descriptor array with `paramName`, `paramIn`, `type`,
   `description`, `required` and supported JSON Schema constraints. Auth headers are platform-owned,
   never business parameters. Do not overwrite descriptors with top-level debug `params`.
@@ -36,8 +38,11 @@ JSON column replaces the entire column.
 - `extProps['x-agent'].execution.effect`: `read` only for verified reads including callees/remote
   work; `write` for save, approval, workflow transition, notification or other effects. If
   unresolved, omit and report uncertainty. HTTP method/name cannot prove effect or idempotency.
-- `extProps.swagger`: documentation from the existing Swagger workflow. MCP reads the canonical
-  fields above, not this nested Swagger document.
+
+Documentation and MCP share these canonical fields. `/dde/meta/{optApiId}` dynamically builds an
+`ApiDocView` from the formal API version; it is not a persisted OpenAPI document and does not read
+unpublished draft changes. Do not create or refresh `extProps.swagger/openapi` snapshots. Temporary
+OpenAPI inference/export is a derived view only; review its candidates before changing the contract.
 
 Example extProps body contract (replace fields with the actual application contract):
 
@@ -57,7 +62,7 @@ Example extProps body contract (replace fields with the actual application contr
 }
 ```
 
-Read back the saved draft and compare complete extProps. Publishing and role authorization follow
+Read back the saved draft and compare complete extProps, optDesc and fakeData. Publishing and role authorization follow
 the existing lifecycle; do not auto-publish for this check. After legitimate publication, verify
 `/dde/meta/mcp-tools/{optApiId}` with the intended business user. Missing metadata is an explicit
 unresolved item, never a reason to invent fields. Business assistants operate through DDE APIs,

@@ -7,7 +7,7 @@ import { readFile } from 'node:fs/promises';
 test('conditional skill references are listed and read back from the canonical source', async () => {
   const selectedPaths = [
     'locode-api/references/batch-contract-audit.md',
-    'locode-api/references/swagger-workflow.md',
+    'locode-api/references/api-contract-workflow.md',
     'locode-api/references/nodes/gateway-system/basic-data-migration.md',
     'locode-page/references/recipes/context-schema.md',
     'locode-page/references/metadata-reference-fields.md',

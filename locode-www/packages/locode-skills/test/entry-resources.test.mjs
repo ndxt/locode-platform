@@ -5,9 +5,8 @@ import { createSkillsBundle, SKILL_NAMES } from '../src/manifest.mjs';
 
 const entrySkills = ['locode', 'locode-api', 'locode-page'];
 
-// Representative public resource paths used before the entrypoint split. Keep these
-// stable for existing agents; this is not a snapshot of every bundled reference.
-const establishedReferences = {
+// Representative current domain references must be bundled; obsolete paths are not a compatibility contract.
+const domainReferences = {
   locode: [
     'references/minimal-dsl.md',
     'references/durable-task-workflow.md',
@@ -71,12 +70,12 @@ test('entrypoint reference paths are bundled and readable through the skill pack
   }
 });
 
-test('registered entries and established public reference paths remain readable', () => {
+test('registered entries and current domain references are readable', () => {
   const bundle = createSkillsBundle();
   for (const skillName of SKILL_NAMES) {
     assertReadableResource(bundle, skillName, 'SKILL.md');
   }
-  for (const [skillName, paths] of Object.entries(establishedReferences)) {
+  for (const [skillName, paths] of Object.entries(domainReferences)) {
     for (const path of paths) assertReadableResource(bundle, skillName, path);
   }
 });

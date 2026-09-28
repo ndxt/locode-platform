@@ -3,9 +3,9 @@ import test from 'node:test';
 import {
   backendDraftToGatewayDocument,
   buildGatewayExtProps,
-  mergeGatewaySwaggerExtProps,
   type LocodeGatewayDocument,
 } from '../src/gatewayDraft.js';
+import { mergeReviewedApiMetadata } from '../src/apiDocumentation.js';
 import { mergeLocodePageDraftToSchema, splitPageSchemaForDraft } from '../src/pageDraft.js';
 
 const document: LocodeGatewayDocument = {
@@ -59,12 +59,13 @@ test('API editing reads authoritative extProps and preserves it across save, inc
   }
 });
 
-test('explicit metadata edits and Swagger refresh preserve unrelated contract fields', () => {
+test('explicit metadata edits and documentation updates preserve unrelated contract fields', () => {
   const saved = buildGatewayExtProps({ ...document, extProps: { responses: [] } }, contract);
   assert.deepEqual(saved.responses, []);
   assert.deepEqual(saved.params, contract.params);
   assert.deepEqual(saved.custom, contract.custom);
-  const refreshed = mergeGatewaySwaggerExtProps(saved, { spec: { info: { title: 'updated' } } });
+  const refreshed = mergeReviewedApiMetadata({ extProps: saved }, { optDesc: 'updated' })
+    .extProps as Record<string, unknown>;
   assert.deepEqual(refreshed['x-agent'], contract['x-agent']);
   assert.deepEqual(refreshed.params, contract.params);
   assert.equal(refreshed.openapi, undefined);

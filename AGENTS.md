@@ -2,6 +2,13 @@
 
 Guidance for AI coding agents operating in this repository.
 
+## Pre-release Simplification
+
+This system has not launched. Do not add code, aliases, fallback branches, or resource copies solely
+for compatibility with earlier versions. When replacing a tool or contract, remove the obsolete
+implementation and update all active callers, skills, docs, and tests together. Preserve current
+required behavior and user data; historical compatibility alone is not a reason to retain code.
+
 ## Build / Lint / Test Commands
 
 ### Required restart workflow after pulling or syncing code

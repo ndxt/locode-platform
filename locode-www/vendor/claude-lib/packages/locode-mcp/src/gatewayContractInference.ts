@@ -1,20 +1,20 @@
 import type { LocodeGatewayDocument } from './gatewayDraft.js';
 import { firstString, isRecord } from './utils.js';
 
-export interface GatewaySwaggerMetadataTableSelector {
+export interface GatewayContractMetadataTableSelector {
   tableId?: string;
   tableName?: string;
   resourceId?: string;
 }
 
-export interface GatewaySwaggerMetadataTableContext {
+export interface GatewayContractMetadataTableContext {
   tableId: string;
   tableName: string;
   tableLabelName?: string;
   columns: Record<string, unknown>[];
 }
 
-export interface GatewaySwaggerSchemaSource {
+export interface GatewayContractSchemaSource {
   nodeId: string;
   kind: string;
   source: string;
@@ -22,27 +22,27 @@ export interface GatewaySwaggerSchemaSource {
   tableName?: string;
 }
 
-export interface GatewaySwaggerUnresolvedNode {
+export interface GatewayContractUnresolvedNode {
   nodeId: string;
   kind: string;
   reason: string;
 }
 
-export interface GatewaySwaggerInferenceResult {
+export interface GatewayContractInferenceResult {
   requestSchema: Record<string, unknown>;
   responseSchema: Record<string, unknown>;
   nodeSchemas: Record<string, Record<string, unknown>>;
-  schemaSources: GatewaySwaggerSchemaSource[];
-  unresolvedNodes: GatewaySwaggerUnresolvedNode[];
+  schemaSources: GatewayContractSchemaSource[];
+  unresolvedNodes: GatewayContractUnresolvedNode[];
   warnings: string[];
   responseContentType?: string;
   responseHeaders?: Record<string, unknown>;
 }
 
-export interface GatewaySwaggerInferenceOptions {
+export interface GatewayContractInferenceOptions {
   resolveMetadataTable?: (
-    selector: GatewaySwaggerMetadataTableSelector,
-  ) => Promise<GatewaySwaggerMetadataTableContext | undefined>;
+    selector: GatewayContractMetadataTableSelector,
+  ) => Promise<GatewayContractMetadataTableContext | undefined>;
 }
 
 interface GatewayNodeRecord extends Record<string, unknown> {
@@ -52,7 +52,7 @@ interface GatewayNodeRecord extends Record<string, unknown> {
 }
 
 interface MetadataTableSchema {
-  context: GatewaySwaggerMetadataTableContext;
+  context: GatewayContractMetadataTableContext;
   schema: Record<string, unknown>;
   propertyByAlias: Map<string, Record<string, unknown>>;
   primaryKeys: string[];
@@ -64,14 +64,14 @@ const REQUEST_REFERENCE_PATTERN = /__(request_params|request_body)\.([A-Za-z_$][
 const DYNAMIC_SQL_PATTERN = /\$\{|\{\{?|\[\[|<if\b|\bif\s*\(/i;
 const UNSUPPORTED_RESULT_KINDS = new Set(['script', 'http', 'call-module', 'sql-run', 'sql-write']);
 
-export async function inferGatewaySwaggerSchemas(
+export async function inferGatewayContractSchemas(
   document: LocodeGatewayDocument,
-  options: GatewaySwaggerInferenceOptions = {},
-): Promise<GatewaySwaggerInferenceResult> {
+  options: GatewayContractInferenceOptions = {},
+): Promise<GatewayContractInferenceResult> {
   const nodes = normalizeNodes(document.nodes);
   const warnings: string[] = [];
-  const schemaSources: GatewaySwaggerSchemaSource[] = [];
-  const unresolvedNodes: GatewaySwaggerUnresolvedNode[] = [];
+  const schemaSources: GatewayContractSchemaSource[] = [];
+  const unresolvedNodes: GatewayContractUnresolvedNode[] = [];
   const metadataByNodeId = await resolveNodeMetadata(
     nodes,
     options.resolveMetadataTable,
@@ -151,7 +151,7 @@ export async function inferGatewaySwaggerSchemas(
   } else if (!hasExplicitResponseSchema) {
     responseSchema = genericObjectSchema();
     warnings.push(
-      '未能从 Gateway 返回节点推导 response 结构，Swagger 响应使用通用 object schema。',
+      '未能从 Gateway 返回节点推导 response 结构，响应推断使用通用 object schema，尚非已审核契约。',
     );
   } else {
     responseSchema = genericObjectSchema();
@@ -188,13 +188,13 @@ function normalizeNodes(value: unknown): GatewayNodeRecord[] {
 
 async function resolveNodeMetadata(
   nodes: GatewayNodeRecord[],
-  resolver: GatewaySwaggerInferenceOptions['resolveMetadataTable'],
-  schemaSources: GatewaySwaggerSchemaSource[],
-  unresolvedNodes: GatewaySwaggerUnresolvedNode[],
+  resolver: GatewayContractInferenceOptions['resolveMetadataTable'],
+  schemaSources: GatewayContractSchemaSource[],
+  unresolvedNodes: GatewayContractUnresolvedNode[],
   warnings: string[],
 ): Promise<Map<string, MetadataTableSchema>> {
   const result = new Map<string, MetadataTableSchema>();
-  const cache = new Map<string, Promise<GatewaySwaggerMetadataTableContext | undefined>>();
+  const cache = new Map<string, Promise<GatewayContractMetadataTableContext | undefined>>();
 
   await Promise.all(
     nodes.map(async (node) => {
@@ -237,7 +237,7 @@ async function resolveNodeMetadata(
 
 function getNodeMetadataSelector(
   node: GatewayNodeRecord,
-): GatewaySwaggerMetadataTableSelector | undefined {
+): GatewayContractMetadataTableSelector | undefined {
   if (node.kind === 'query' || node.kind === 'update') {
     const tableId = firstString(node.config, ['tableId']);
     return tableId ? { tableId } : undefined;
@@ -249,7 +249,9 @@ function getNodeMetadataSelector(
   return { tableName, ...(resourceId ? { resourceId } : {}) };
 }
 
-function metadataContextToSchema(context: GatewaySwaggerMetadataTableContext): MetadataTableSchema {
+function metadataContextToSchema(
+  context: GatewayContractMetadataTableContext,
+): MetadataTableSchema {
   const properties: Record<string, unknown> = {};
   const required: string[] = [];
   const primaryKeys: string[] = [];
@@ -497,7 +499,7 @@ function inferNodeSchema(
   roots: Record<string, Record<string, unknown>>,
   metadata: MetadataTableSchema | undefined,
   warnings: string[],
-  unresolvedNodes: GatewaySwaggerUnresolvedNode[],
+  unresolvedNodes: GatewayContractUnresolvedNode[],
 ): Record<string, unknown> | undefined {
   switch (node.kind) {
     case 'start':
@@ -542,7 +544,7 @@ function inferNodeSchema(
 function inferMetadataQuerySchema(
   node: GatewayNodeRecord,
   metadata: MetadataTableSchema | undefined,
-  unresolvedNodes: GatewaySwaggerUnresolvedNode[],
+  unresolvedNodes: GatewayContractUnresolvedNode[],
 ): Record<string, unknown> {
   if (!metadata) {
     addUnresolved(unresolvedNodes, node, '元数据查询缺少可用表结构。');
@@ -559,7 +561,7 @@ function inferMetadataUpdateSchema(
   node: GatewayNodeRecord,
   metadata: MetadataTableSchema | undefined,
   roots: Record<string, Record<string, unknown>>,
-  unresolvedNodes: GatewaySwaggerUnresolvedNode[],
+  unresolvedNodes: GatewayContractUnresolvedNode[],
 ): Record<string, unknown> {
   const updateType = firstString(node.config, ['updateType']) ?? 'update';
   if (updateType === 'delete' || updateType === 'softDelete') {
@@ -587,14 +589,14 @@ function inferSqlQuerySchema(
   node: GatewayNodeRecord,
   metadata: MetadataTableSchema | undefined,
   warnings: string[],
-  unresolvedNodes: GatewaySwaggerUnresolvedNode[],
+  unresolvedNodes: GatewayContractUnresolvedNode[],
 ): Record<string, unknown> {
   const sql = firstString(node.config, ['querySql', 'sql']) ?? '';
   if (!sql) {
     addUnresolved(unresolvedNodes, node, 'SQL 查询文本为空。');
   }
   if (DYNAMIC_SQL_PATTERN.test(sql)) {
-    warnings.push(`节点 ${node.id} 包含动态 SQL，Swagger 只按可静态识别的 SELECT 字段生成。`);
+    warnings.push(`节点 ${node.id} 包含动态 SQL，契约仅推断可静态识别的 SELECT 字段。`);
   }
   const rowSchema = inferSqlSelectRowSchema(sql, metadata);
   if (!hasSchemaProperties(rowSchema)) {
@@ -1094,7 +1096,7 @@ function readBoolean(
 }
 
 function addUnresolved(
-  unresolvedNodes: GatewaySwaggerUnresolvedNode[],
+  unresolvedNodes: GatewayContractUnresolvedNode[],
   node: GatewayNodeRecord,
   reason: string,
 ): void {

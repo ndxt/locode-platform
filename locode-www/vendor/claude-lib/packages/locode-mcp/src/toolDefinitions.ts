@@ -41,8 +41,9 @@ export const LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME =
   'mcp__locode_test__read_api_test_context';
 export const LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME = 'mcp__locode_test__validate_api_static';
 export const LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME = 'mcp__locode_test__save_api_test_cases';
-export const LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME = 'mcp__locode_swagger__read_api_context';
-export const LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME = 'mcp__locode_swagger__save_api_document';
+export const LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME = 'mcp__locode_api__read_contract_context';
+export const LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME =
+  'mcp__locode_api__save_contract_metadata';
 export const LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME =
   'mcp__locode_test__read_page_test_context';
 export const LOCODE_TEST_VALIDATE_PAGE_STATIC_TOOL_NAME = 'mcp__locode_test__validate_page_static';
@@ -862,9 +863,9 @@ const LOCODE_BASE_TOOLS: Array<{
     },
   },
   {
-    name: LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME,
+    name: LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME,
     description:
-      'Read one Locode Gateway API draft and derive OpenAPI 3.0 Swagger context from its route, Gateway nodes, request references, SQL projection, and database metadata. This read-only tool returns nodeSchemas, schemaSources, unresolvedNodes, and warnings for structures that cannot be inferred reliably.',
+      'Read one Locode Gateway API draft with canonicalMetadata and infer request/response schemas from its nodes, request references, SQL, and database metadata. Inference is advisory, not a saved contract: review nodeSchemas, schemaSources, unresolvedNodes, and warnings before submitting explicit reviewedMetadata. Published documentation is derived by the backend from canonical fields.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -875,15 +876,59 @@ const LOCODE_BASE_TOOLS: Array<{
     },
   },
   {
-    name: LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
+    name: LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
     description:
-      'After reviewing read_api_context, generate and save node- and metadata-aware OpenAPI 3.0 Swagger into OptApiDraft.extProps.swagger, preserving existing extProps fields such as params and never writing extProps.openapi.',
+      'Save explicitly reviewed canonical API contract metadata to the existing draft only, then independently read it back. Supply reviewedMetadata with at least one field. Omitted fields are preserved; supplied arrays/objects replace that complete field, []/{} or empty text clear it, and requestBody:null removes the request-body field. Preserves graph, identity, permissions, and other extProps. Does not publish, generate OpenAPI snapshots, or automatically accept inference/fakeData guesses. After a partial-write error, read the draft before retrying.',
     inputSchema: {
       type: 'object',
       properties: {
         fileId: { type: 'string' },
+        reviewedMetadata: {
+          type: 'object',
+          minProperties: 1,
+          properties: {
+            params: {
+              type: 'array',
+              description:
+                'Reviewed canonical parameter descriptors, not debug defaults. Each item uses paramName, optional paramIn (query/path/cookie/header), type, required, description, etc.',
+              items: {
+                type: 'object',
+                properties: {
+                  paramName: { type: 'string', minLength: 1 },
+                  paramIn: { type: 'string', enum: ['query', 'path', 'cookie', 'header'] },
+                },
+                required: ['paramName'],
+                additionalProperties: true,
+              },
+            },
+            requestBody: {
+              type: ['object', 'null'],
+              description:
+                'Canonical request-body metadata such as contentType, schema, example; null explicitly clears it.',
+              additionalProperties: true,
+            },
+            responses: {
+              type: 'array',
+              description:
+                'Reviewed canonical response descriptors with string statusCode and optional contentType, schema, example, description.',
+              items: {
+                type: 'object',
+                properties: { statusCode: { type: 'string', minLength: 1 } },
+                required: ['statusCode'],
+                additionalProperties: true,
+              },
+            },
+            optDesc: { type: 'string' },
+            fakeData: {
+              type: 'string',
+              description:
+                'Explicit backend text value; supply JSON examples as JSON text. Empty text clears it. Never inferred into a contract.',
+            },
+          },
+          additionalProperties: false,
+        },
       },
-      required: ['fileId'],
+      required: ['fileId', 'reviewedMetadata'],
       additionalProperties: false,
     },
   },

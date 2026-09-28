@@ -235,6 +235,34 @@ async function fixture(react = false, api = false) {
   };
 }
 
+describe('API documentation metadata writes', () => {
+  it.each([
+    { name: 'changed text', metadata: { optDesc: 'Revised description', fakeData: '{"ok":true}' } },
+    { name: 'explicit empty text', metadata: { optDesc: '', fakeData: '' } },
+    { name: 'omitted text', metadata: {} },
+    { name: 'null text', metadata: { optDesc: null, fakeData: null } },
+  ])('preserves the save semantics for $name', async ({ metadata }) => {
+    const f = await fixture(false, true);
+    await f.adapter.writeFile(f.project, 'page', {
+      ...f.gatewayDocument,
+      meta: { taskType: 'G', routeUrl: '/list', ...metadata },
+    });
+    await f.adapter.flushPendingChanges(f.project);
+
+    expect(f.commits).toHaveLength(1);
+    const operation = f.commits[0]!.operations[0]!;
+    expect(operation.publish).toBe(false);
+    expect(operation.draft?.extProps).toMatchObject({ customContract: { required: true } });
+    for (const key of ['optDesc', 'fakeData'] as const) {
+      if (typeof metadata[key] === 'string') {
+        expect(operation.draft).toHaveProperty(key, metadata[key]);
+      } else {
+        expect(operation.draft).not.toHaveProperty(key);
+      }
+    }
+  });
+});
+
 describe('equivalent external saves', () => {
   it('confirms the MCP wire representation without discarding different contracts', async () => {
     const f = await fixture(false, true);

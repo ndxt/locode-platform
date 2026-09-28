@@ -39,14 +39,19 @@ import {
   backendDraftToGatewayDocument,
   buildGatewayExtProps,
   buildGatewaySchemaProps,
-  buildGatewaySwaggerDocument,
+  buildGatewayContractSchemas,
   gatewayDocumentToBackendFlow,
   gatewayDocumentToDraftFields,
   getGatewayRouteUrl,
-  mergeGatewaySwaggerExtProps,
   type LocodeGatewayDocument,
 } from './gatewayDraft.js';
-import { inferGatewaySwaggerSchemas } from './gatewaySwaggerInference.js';
+import { inferGatewayContractSchemas } from './gatewayContractInference.js';
+import {
+  mergeReviewedApiMetadata,
+  readCanonicalApiMetadata,
+  readReviewedApiMetadata,
+  verifyApiMetadataReadback,
+} from './apiDocumentation.js';
 import { LocodeDatabaseService } from './databaseService.js';
 import { LocodeFlowRuntimeService } from './flowRuntimeService.js';
 import { LocodeGatewayRuntimeService } from './gatewayRuntimeService.js';
@@ -87,10 +92,10 @@ import type {
   LocodeApiTestCasesSaveResult,
   LocodeApiTestContextInput,
   LocodeApiTestContextResult,
-  LocodeApiSwaggerContextInput,
-  LocodeApiSwaggerContextResult,
-  LocodeApiSwaggerSaveInput,
-  LocodeApiSwaggerSaveResult,
+  LocodeApiContractContextInput,
+  LocodeApiContractContextResult,
+  LocodeApiContractSaveInput,
+  LocodeApiContractSaveResult,
   LocodeApiTestStep,
   LocodePageStaticCheckCategory,
   LocodePageStaticValidationResult,
@@ -1707,15 +1712,15 @@ export class LocodeArtifactService {
     };
   }
 
-  async readApiSwaggerContext(
-    input: LocodeApiSwaggerContextInput,
-  ): Promise<LocodeApiSwaggerContextResult> {
+  async readApiContractContext(
+    input: LocodeApiContractContextInput,
+  ): Promise<LocodeApiContractContextResult> {
     const ref = await this.resolveArtifactRef({
       ...input,
       fileType: 'api',
     });
     if (ref.fileType !== 'api') {
-      throw new Error('API swagger context only supports api drafts.');
+      throw new Error('API contract context only supports api drafts.');
     }
     const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
     const document = backendDraftToGatewayDocument(draft, {
@@ -1723,7 +1728,7 @@ export class LocodeArtifactService {
       name: ref.name,
     });
     const api = describeGatewayApi(ref, document);
-    const inference = await inferGatewaySwaggerSchemas(document, {
+    const inference = await inferGatewayContractSchemas(document, {
       resolveMetadataTable: async (selector) => {
         const context = await this.databaseService.findMetadataTableContext(selector);
         return context
@@ -1736,127 +1741,140 @@ export class LocodeArtifactService {
           : undefined;
       },
     });
-    const swagger = buildGatewaySwaggerDocument(document, {
-      fileId: ref.fileId,
-      name: ref.name,
-      method: api.method,
-      path: api.path,
-      inference,
-    });
-    const extProps = isRecord(draft) ? parseOptionalJsonObject(draft.extProps) : undefined;
+    const schemas = buildGatewayContractSchemas(document, inference);
     return {
       ref,
       api,
       requestRoot: inferApiRequestRoot(api.method, api.requestBodyType),
       requestParams: extractGatewayRequestParams(document),
-      requestSchema: swagger.requestSchema,
-      responseSchema: swagger.responseSchema,
-      swagger: swagger as unknown as Record<string, unknown>,
-      ...(extProps && Object.prototype.hasOwnProperty.call(extProps, 'swagger')
-        ? { existingSwagger: extProps.swagger }
-        : {}),
-      warnings: swagger.warnings ?? [],
+      requestSchema: schemas.requestSchema,
+      responseSchema: schemas.responseSchema,
+      canonicalMetadata: readCanonicalApiMetadata(isRecord(draft) ? draft : {}),
+      warnings: schemas.warnings,
       nodeSchemas: inference.nodeSchemas,
       schemaSources: inference.schemaSources,
       unresolvedNodes: inference.unresolvedNodes,
     };
   }
 
-  async saveApiSwaggerDocument(
-    input: LocodeApiSwaggerSaveInput,
-  ): Promise<LocodeApiSwaggerSaveResult> {
+  async saveApiContractMetadata(
+    input: LocodeApiContractSaveInput,
+  ): Promise<LocodeApiContractSaveResult> {
     const fileId = normalizeString(input.fileId);
     if (!fileId) throw new Error('fileId is required.');
+    const reviewedMetadata = readReviewedApiMetadata(input.reviewedMetadata);
     const ref = await this.resolveArtifactRef({ fileId, fileType: 'api' });
     if (ref.fileType !== 'api') {
-      throw new Error('Swagger can only be saved to api drafts.');
+      throw new Error('API documentation metadata can only be saved to api drafts.');
     }
     const draft = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
-    const document = backendDraftToGatewayDocument(draft, {
+    if (!isRecord(draft) || draft.optApiId !== ref.fileId) {
+      throw new Error('API metadata save requires the existing draft with the requested identity.');
+    }
+    const updatedDraft = mergeReviewedApiMetadata(draft, reviewedMetadata);
+    const document = backendDraftToGatewayDocument(updatedDraft, {
       id: ref.fileId,
       name: ref.name,
     });
     const api = describeGatewayApi(ref, document);
-    const inference = await inferGatewaySwaggerSchemas(document, {
-      resolveMetadataTable: async (selector) => {
-        const context = await this.databaseService.findMetadataTableContext(selector);
-        return context
-          ? {
-              tableId: context.tableId,
-              tableName: context.tableName,
-              ...(context.tableLabelName ? { tableLabelName: context.tableLabelName } : {}),
-              columns: context.columns,
-            }
-          : undefined;
-      },
-    });
-    const swagger = buildGatewaySwaggerDocument(document, {
-      fileId: ref.fileId,
-      name: ref.name,
-      method: api.method,
-      path: api.path,
-      inference,
-    });
-    const rawDraft = isRecord(draft) ? draft : {};
-    const extProps = parseOptionalJsonObject(rawDraft.extProps) ?? {};
-    const application = await this.getApplicationInfo();
-    const moduleId = ref.moduleId ?? firstString(rawDraft, ['moduleId']);
+    const moduleId = ref.moduleId ?? firstString(draft, ['moduleId']);
     this.assertSupportedArtifactModule('api', moduleId, 0);
-    const artifact: StagedArtifact = {
-      input: {
-        fileType: 'api',
-        fileId: ref.fileId,
-        name: ref.name,
-        content: document as unknown as Record<string, unknown>,
-      },
-      fileId: ref.fileId,
-      name: ref.name,
-      moduleId,
-      path: ref.path,
-      operation: 'update',
-    };
-    const result = await this.client
-      .request('/dde/info/draft', {
+    let result: unknown;
+    let writeAcknowledged = false;
+    let writeError: unknown;
+    try {
+      result = await this.client.request('/dde/info/draft', {
         method: 'PUT',
-        body: {
-          ...rawDraft,
-          optApiId: ref.fileId,
-          applicationId: this.applicationId,
-          moduleId,
-          optName: ref.name,
-          dataOptDescJson: gatewayDocumentToBackendFlow(document, rawDraft.dataOptDescJson),
-          schemaProps: buildGatewaySchemaProps(document),
-          extProps: mergeGatewaySwaggerExtProps(buildGatewayExtProps(document, extProps), swagger),
-          routeUrl: getGatewayRouteUrl(document),
-          taskType: document.meta?.taskType ?? 'G',
-          taskCron: document.meta?.taskCron,
-          requestBodyType: document.meta?.requestBodyType,
-          optDesc: document.meta?.optDesc,
-          exitWhenError: document.meta?.exitWhenError,
-          logLevel: document.meta?.logLevel,
-          apiTag: document.meta?.apiTag,
-          fakeData: document.meta?.fakeData,
-          ...(application.topUnit ? { topUnit: application.topUnit } : {}),
-          ...(application.appName ? { appName: application.appName } : {}),
+        body: updatedDraft,
+      });
+      writeAcknowledged = true;
+    } catch (error) {
+      // A lost response does not establish whether the write took effect. Never
+      // replay this PUT; use the independent GET below to establish saved state.
+      writeError = error;
+    } finally {
+      this.invalidateApplicationContext();
+    }
+    let readback: unknown;
+    try {
+      readback = await this.readArtifactDraft('/dde/info/draft/', ref.fileId);
+      verifyApiMetadataReadback(updatedDraft, readback);
+    } catch (error) {
+      throw new LocodePartialWriteError(
+        new Error(
+          `API draft write may already have taken effect, but independent metadata readback was not confirmed. Read the draft before retrying. ${error instanceof Error ? error.message : String(error)}`,
+          { cause: error },
+        ),
+        {
+          result: {
+            fileId: ref.fileId,
+            savedTo: 'draft',
+            verified: false,
+            workspaceSynced: false,
+            writeAcknowledged,
+            result,
+          },
+          completedCount: writeAcknowledged ? 1 : 0,
+          failureTarget: 'API documentation metadata readback',
         },
-      })
-      .finally(() => this.invalidateApplicationContext());
-    const persistedResult: LocodeApiSwaggerSaveResult = {
+      );
+    }
+    const persistedResult: LocodeApiContractSaveResult = {
       fileId: ref.fileId,
       ...(ref.path ? { path: ref.path } : {}),
       method: api.method,
       routePath: api.path,
-      swagger: swagger as unknown as Record<string, unknown>,
-      warnings: swagger.warnings ?? [],
+      canonicalMetadata: readCanonicalApiMetadata(readback),
+      savedTo: 'draft',
+      verified: true,
+      workspaceSynced: false,
+      warnings:
+        writeError === undefined
+          ? []
+          : [
+              'The draft PUT response was unavailable or unsuccessful; the intended canonical metadata was independently confirmed by GET. The PUT was not repeated.',
+            ],
       result,
     };
-    const revision = await this.syncPersistedArtifactWorkspace(
-      artifact,
-      result,
-      application,
-      persistedResult,
-    );
-    return { ...persistedResult, ...(revision ? { revision } : {}) };
+    let revision: string | undefined;
+    let workspaceNodeId: string | undefined;
+    try {
+      // The draft PUT already commits through the backend workspace manager.
+      // Observe its real node and revision; never reconstruct or replace a manifest.
+      const state = await this.readSharedFileTreeManifest();
+      const nodes = state.manifest.nodes.filter(
+        (node) =>
+          node.type === 'file' &&
+          node.fileType === 'api' &&
+          (node.remoteId === ref.fileId || (!node.remoteId && node.id === ref.fileId)),
+      );
+      if (nodes.length !== 1 || !state.workspaceRevision) {
+        throw new Error(
+          'The saved API draft does not have one confirmed workspace node and revision.',
+        );
+      }
+      revision = state.workspaceRevision;
+      workspaceNodeId = nodes[0]!.id;
+      await this.writeMcpWorkspaceChange({ revision, updatedAt: state.manifest.updatedAt });
+    } catch (error) {
+      throw new LocodePartialWriteError(
+        new Error(
+          `API draft metadata was saved and independently verified, but workspace synchronization failed. Read the draft and workspace before retrying; do not repeat the metadata write blindly. ${error instanceof Error ? error.message : String(error)}`,
+          { cause: error },
+        ),
+        {
+          result: persistedResult,
+          completedCount: 1,
+          failureTarget: 'API documentation workspace synchronization',
+        },
+      );
+    }
+    return {
+      ...persistedResult,
+      workspaceSynced: true,
+      workspaceNodeId,
+      ...(revision ? { revision } : {}),
+    };
   }
 
   async validateApiStatic(

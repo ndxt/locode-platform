@@ -993,12 +993,12 @@ export interface LocodeApiTestContextResult {
   existingTests: LocodeApiTestCaseDraft[];
 }
 
-export interface LocodeApiSwaggerContextInput {
+export interface LocodeApiContractContextInput {
   fileId?: string;
   path?: string;
 }
 
-export interface LocodeApiSwaggerContextResult {
+export interface LocodeApiContractContextResult {
   ref: LocodeArtifactRef;
   api: {
     fileId: string;
@@ -1012,8 +1012,7 @@ export interface LocodeApiSwaggerContextResult {
   requestParams: Record<string, unknown>;
   requestSchema: Record<string, unknown>;
   responseSchema: Record<string, unknown>;
-  swagger: Record<string, unknown>;
-  existingSwagger?: unknown;
+  canonicalMetadata: Record<string, unknown>;
   warnings: string[];
   nodeSchemas: Record<string, Record<string, unknown>>;
   schemaSources: Array<{
@@ -1030,17 +1029,31 @@ export interface LocodeApiSwaggerContextResult {
   }>;
 }
 
-export interface LocodeApiSwaggerSaveInput {
+export interface LocodeApiContractSaveInput {
   fileId: string;
+  reviewedMetadata: LocodeApiReviewedMetadata;
 }
 
-export interface LocodeApiSwaggerSaveResult {
+export interface LocodeApiReviewedMetadata {
+  params?: Array<Record<string, unknown>>;
+  requestBody?: Record<string, unknown> | null;
+  responses?: Array<Record<string, unknown>>;
+  optDesc?: string;
+  /** Backend text column; JSON examples must be supplied as JSON text. */
+  fakeData?: string;
+}
+
+export interface LocodeApiContractSaveResult {
   fileId: string;
   path?: string;
   revision?: string;
   method: string;
   routePath: string;
-  swagger: Record<string, unknown>;
+  canonicalMetadata: Record<string, unknown>;
+  savedTo: 'draft';
+  verified: true;
+  workspaceSynced: boolean;
+  workspaceNodeId?: string;
   warnings: string[];
   result: unknown;
 }

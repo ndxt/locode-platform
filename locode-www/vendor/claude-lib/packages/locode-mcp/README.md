@@ -23,12 +23,30 @@ the ordinary Node test runtime alone cannot detect Vite browser externalization 
 
 API read/edit/save carries the complete `extProps` through `gatewayDraft.ts`, including MCP
 input/output schemas and effect. Descriptor arrays are not overwritten by debug defaults;
-Swagger refresh remains documentation-only. Page input contracts reuse `params/paramsSchema`,
+API documentation and MCP discovery share canonical `params/requestBody/responses`, `optDesc`
+and response examples in `fakeData`. Page input contracts reuse `params/paramsSchema`,
 with optional `description/aliases` for discovery, preserved by the existing page split/merge.
 No additional page database column or business-assistant registry is required.
 When saving existing APIs, Gateway serialization preserves stored node exception/logging settings
 that are absent from the editor document. Explicit editor changes take precedence; new APIs retain
 their existing defaults. Omitting a stored `exceptionAsError: false` would change Java's behavior.
+
+`api_read_contract_context` / `api_save_contract_metadata` manage the shared API contract.
+Read returns current canonical metadata plus inference candidates for review. Save requires explicit
+`reviewedMetadata` fields: omitted fields are preserved; `params: []`, `responses: []`,
+`requestBody: null`, and empty `optDesc` / `fakeData` strings explicitly clear those fields.
+`fakeData` is text (JSON examples are JSON text). Saving requires at least one reviewed field
+and does not automatically adopt inferred schemas. The tool merges only the selected metadata
+into the latest draft and independently reads back the draft before reporting verification.
+No separate Swagger/OpenAPI snapshot is persisted. On an uncertain save/readback, inspect the
+current draft before retrying. Graphs, ownership and unrelated extension fields are preserved.
+The old Swagger tools, aliases and duplicate OpenAPI response have been removed; clients use
+the current tool schema directly. There is no legacy tool or snapshot migration path.
+
+This saves a draft only. `/dde/meta/{optApiId}` dynamically returns a custom `ApiDocView` from the
+formal API, while the MCP catalogue derives its schemas from the same formal canonical fields.
+Neither endpoint proves unpublished draft changes. The metadata save tool does not call the formal
+`PUT /dde/meta/{id}` path, publish APIs, or execute business operations to infer response schemas.
 
 `artifact_validate` audits API/page batches through `contractAudit`, alongside structural `issues`.
 It identifies canonical metadata gaps and unverified parameter-to-form bindings without altering

@@ -1,81 +1,58 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME,
-  LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
+  LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME,
+  LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   LOCODE_ARTIFACT_TOOLS,
   LocodeArtifactService,
   executeLocodeArtifactTool,
 } from '../src/index.js';
-import { buildGatewaySwaggerDocument, mergeGatewaySwaggerExtProps } from '../src/gatewayDraft.js';
-import { inferGatewaySwaggerSchemas } from '../src/gatewaySwaggerInference.js';
+import { buildGatewayContractSchemas } from '../src/gatewayDraft.js';
+import { mergeReviewedApiMetadata } from '../src/apiDocumentation.js';
+import { inferGatewayContractSchemas } from '../src/gatewayContractInference.js';
 
-test('Gateway swagger helper builds OpenAPI 3.0 from params and response schemas', () => {
-  const payload = buildGatewaySwaggerDocument(
-    {
-      id: 'api-save',
-      name: '企业主体保存',
-      type: 'api-gateway',
-      meta: { routeUrl: '/enterprise-entity/save', taskType: 'P', requestBodyType: 'obj' },
-      params: { entName: '', enabled: true },
-      contextSchema: {
-        params: {
-          entName: { kind: 'string', required: true, description: '企业名称' },
-          enabled: { kind: 'boolean' },
-        },
-        response: {
-          kind: 'object',
-          properties: {
-            id: { kind: 'string', required: true },
-            saved: { kind: 'boolean' },
-          },
-        },
+test('Gateway contract context exposes parameter and response schemas without a derived document', () => {
+  const payload = buildGatewayContractSchemas({
+    id: 'api-save',
+    name: '企业主体保存',
+    type: 'api-gateway',
+    meta: { routeUrl: '/enterprise-entity/save', taskType: 'P', requestBodyType: 'obj' },
+    params: { entName: '', enabled: true },
+    contextSchema: {
+      params: {
+        entName: { kind: 'string', required: true, description: '企业名称' },
+        enabled: { kind: 'boolean' },
       },
-      nodes: [{ id: 'start', kind: 'start', label: '开始', config: {} }],
-      edges: [],
-    },
-    { fileId: 'api-save', name: '企业主体保存', method: 'POST', path: '/enterprise-entity/save' },
-  );
-
-  assert.equal(payload.openapi, '3.0.3');
-  assert.equal(payload.source, 'locode-gateway');
-  assert.equal(payload.spec.openapi, '3.0.3');
-  assert.equal(payload.spec.paths['/dde/run/api-save']?.post?.operationId, 'api-save');
-  assert.equal(
-    payload.spec.paths['/dde/run/api-save']?.post?.['x-locode-route-url'],
-    '/enterprise-entity/save',
-  );
-  assert.deepEqual(payload.spec.paths['/dde/run/api-save']?.post?.requestBody, {
-    required: true,
-    content: {
-      'application/json': {
-        schema: {
-          type: 'object',
-          properties: {
-            entName: { type: 'string', description: '企业名称' },
-            enabled: { type: 'boolean' },
-          },
-          required: ['entName'],
+      response: {
+        kind: 'object',
+        properties: {
+          id: { kind: 'string', required: true },
+          saved: { kind: 'boolean' },
         },
       },
     },
+    nodes: [{ id: 'start', kind: 'start', label: '开始', config: {} }],
+    edges: [],
   });
-  assert.deepEqual(
-    payload.spec.paths['/dde/run/api-save']?.post?.responses?.['200']?.content?.['application/json']
-      ?.schema,
-    {
-      type: 'object',
-      properties: {
-        id: { type: 'string' },
-        saved: { type: 'boolean' },
-      },
-      required: ['id'],
+
+  assert.deepEqual(payload.requestSchema, {
+    type: 'object',
+    properties: {
+      entName: { type: 'string', description: '企业名称' },
+      enabled: { type: 'boolean' },
     },
-  );
+    required: ['entName'],
+  });
+  assert.deepEqual(payload.responseSchema, {
+    type: 'object',
+    properties: { id: { type: 'string' }, saved: { type: 'boolean' } },
+    required: ['id'],
+  });
+  assert.equal(Object.hasOwn(payload, 'spec'), false);
 });
 
-test('explicit response schema keeps unresolved node diagnostics out of Swagger warnings', async () => {
-  const inference = await inferGatewaySwaggerSchemas({
+test('explicit response schema keeps unresolved node diagnostics out of contract warnings', async () => {
+  const inference = await inferGatewayContractSchemas({
     id: 'api-script-result',
     name: '脚本结果接口',
     type: 'api-gateway',
@@ -106,31 +83,22 @@ test('explicit response schema keeps unresolved node diagnostics out of Swagger 
   assert.deepEqual(inference.warnings, []);
 });
 
-test('Gateway swagger helper falls back when response schema is missing', () => {
-  const payload = buildGatewaySwaggerDocument(
-    {
-      id: 'api-list',
-      name: '列表查询',
-      type: 'api-gateway',
-      meta: { routeUrl: '/list', taskType: 'G' },
-      params: { pageNo: 1 },
-      nodes: [],
-      edges: [],
-    },
-    { fileId: 'api-list', name: '列表查询', method: 'GET', path: '/list' },
-  );
+test('Gateway contract helper falls back when response schema is missing', () => {
+  const payload = buildGatewayContractSchemas({
+    id: 'api-list',
+    name: '列表查询',
+    type: 'api-gateway',
+    meta: { routeUrl: '/list', taskType: 'G' },
+    params: { pageNo: 1 },
+    nodes: [],
+    edges: [],
+  });
 
-  assert.deepEqual(payload.warnings, [
-    '响应字段结构未能推导，Swagger 使用通用 object 占位；接口运行不受影响，但文档无法展示返回字段。',
-  ]);
-  assert.deepEqual(
-    payload.spec.paths['/dde/run/api-list']?.get?.responses?.['200']?.content?.['application/json']
-      ?.schema,
-    { type: 'object', additionalProperties: true },
-  );
+  assert.match(payload.warnings.join(' '), /could not be inferred reliably/);
+  assert.deepEqual(payload.responseSchema, { type: 'object', additionalProperties: true });
 });
 
-test('Gateway swagger inference builds metadata-backed list request and response fields', async () => {
+test('Gateway contract inference builds metadata-backed list request and response fields', async () => {
   const document = {
     id: 'api-list',
     name: '空白证入库查询',
@@ -161,16 +129,10 @@ test('Gateway swagger inference builds metadata-backed list request and response
       { id: 'e2', source: 'stock_query', target: 'end' },
     ],
   };
-  const inference = await inferGatewaySwaggerSchemas(document, {
+  const inference = await inferGatewayContractSchemas(document, {
     resolveMetadataTable: async () => metadataTableContext(),
   });
-  const payload = buildGatewaySwaggerDocument(document, {
-    fileId: 'api-list',
-    name: document.name,
-    method: 'GET',
-    path: '/blank-cert-stock/query',
-    inference,
-  });
+  const payload = buildGatewayContractSchemas(document, inference);
 
   assert.deepEqual(inference.requestSchema.properties?.certNo, {
     type: 'string',
@@ -181,15 +143,10 @@ test('Gateway swagger inference builds metadata-backed list request and response
     inference.responseSchema.properties?.objList?.items?.properties?.stockId?.description,
     '入库记录ID',
   );
-  assert.equal(
-    payload.spec.paths['/dde/run/api-list']?.get?.parameters?.some(
-      (parameter: { name?: string }) => parameter.name === 'certNo',
-    ),
-    true,
-  );
+  assert.deepEqual(payload.requestSchema.properties, inference.requestSchema.properties);
 });
 
-test('Gateway swagger inference uses metadata fields for save and delete APIs', async () => {
+test('Gateway contract inference uses metadata fields for save and delete APIs', async () => {
   const saveDocument = {
     id: 'api-save',
     name: '空白证入库保存',
@@ -213,7 +170,7 @@ test('Gateway swagger inference uses metadata fields for save and delete APIs', 
     ],
     edges: [{ id: 'e1', source: 'save', target: 'end' }],
   };
-  const saveInference = await inferGatewaySwaggerSchemas(saveDocument, {
+  const saveInference = await inferGatewayContractSchemas(saveDocument, {
     resolveMetadataTable: async () => metadataTableContext(),
   });
   assert.equal(saveInference.requestSchema.properties?.certNo?.description, '证号');
@@ -241,7 +198,7 @@ test('Gateway swagger inference uses metadata fields for save and delete APIs', 
       },
     ],
   };
-  const deleteInference = await inferGatewaySwaggerSchemas(deleteDocument, {
+  const deleteInference = await inferGatewayContractSchemas(deleteDocument, {
     resolveMetadataTable: async () => metadataTableContext(),
   });
   assert.deepEqual(Object.keys(deleteInference.requestSchema.properties ?? {}), ['stockId']);
@@ -331,7 +288,7 @@ test('metadata references add read-only Desc fields to responses but never write
     ],
     edges: [{ id: 'e1', source: 'save', target: 'end' }],
   };
-  const inference = await inferGatewaySwaggerSchemas(document, {
+  const inference = await inferGatewayContractSchemas(document, {
     resolveMetadataTable: async () => context,
   });
 
@@ -367,7 +324,7 @@ test('metadata references add read-only Desc fields to responses but never write
   assert.equal(inference.responseSchema.properties?.categoryDesc, undefined);
 });
 
-test('Gateway swagger inference parses SQL aliases and propagates assignment fields', async () => {
+test('Gateway contract inference parses SQL aliases and propagates assignment fields', async () => {
   const document = {
     id: 'api-sql',
     name: '空白证统计',
@@ -408,7 +365,7 @@ test('Gateway swagger inference parses SQL aliases and propagates assignment fie
       { id: 'e2', source: 'shape', target: 'end' },
     ],
   };
-  const inference = await inferGatewaySwaggerSchemas(document, {
+  const inference = await inferGatewayContractSchemas(document, {
     resolveMetadataTable: async () => metadataTableContext(),
   });
 
@@ -417,7 +374,7 @@ test('Gateway swagger inference parses SQL aliases and propagates assignment fie
   assert.equal(inference.responseSchema.properties?.checked?.type, 'boolean');
 });
 
-test('Gateway swagger inference supports file responses and multiple exits', async () => {
+test('Gateway contract inference supports file responses and multiple exits', async () => {
   const fileDocument = {
     id: 'api-export',
     name: '导出',
@@ -439,7 +396,7 @@ test('Gateway swagger inference supports file responses and multiple exits', asy
       { id: 'e2', source: 'export_file', target: 'end_file' },
     ],
   };
-  const fileInference = await inferGatewaySwaggerSchemas(fileDocument);
+  const fileInference = await inferGatewayContractSchemas(fileDocument);
   assert.equal(fileInference.responseSchema.format, 'binary');
   assert.equal(fileInference.responseContentType, 'application/octet-stream');
   assert.equal(fileInference.unresolvedNodes.length, 1);
@@ -463,27 +420,23 @@ test('Gateway swagger inference supports file responses and multiple exits', asy
     ],
     edges: [],
   };
-  const multiExitInference = await inferGatewaySwaggerSchemas(multiExitDocument);
+  const multiExitInference = await inferGatewayContractSchemas(multiExitDocument);
   assert.equal(multiExitInference.responseSchema.oneOf?.length, 2);
 });
 
-test('Gateway swagger extProps merge preserves existing params and custom fields', () => {
-  const merged = mergeGatewaySwaggerExtProps(
-    { params: { pageNo: 1 }, customFlag: true, swagger: { stale: true } },
-    {
-      openapi: '3.0.3',
-      source: 'locode-gateway',
-      generatedAt: '2026-07-10T00:00:00.000Z',
-      spec: { openapi: '3.0.3', info: { title: 'A', version: '1.0.0' }, paths: {} },
-    },
+test('canonical metadata merge preserves existing params and custom fields without interpreting unknown extensions', () => {
+  const merged = mergeReviewedApiMetadata(
+    { extProps: { params: { pageNo: 1 }, customFlag: true, swagger: { stale: true } } },
+    { optDesc: 'Updated API description' },
   );
-
-  assert.deepEqual(merged.params, { pageNo: 1 });
-  assert.equal(merged.customFlag, true);
-  assert.equal((merged.swagger as { source?: string }).source, 'locode-gateway');
+  const extProps = merged.extProps as Record<string, unknown>;
+  assert.deepEqual(extProps.params, { pageNo: 1 });
+  assert.equal(extProps.customFlag, true);
+  assert.deepEqual(extProps.swagger, { stale: true });
+  assert.equal(merged.optDesc, 'Updated API description');
 });
 
-test('Locode swagger MCP tools read context and save extProps.swagger', async () => {
+test('Locode contract MCP tools expose inference but save and independently read canonical draft metadata', async () => {
   const requests: Array<{ method: string; pathname: string; body?: Record<string, unknown> }> = [];
   const apiDoc = {
     id: 'api-save',
@@ -497,6 +450,14 @@ test('Locode swagger MCP tools read context and save extProps.swagger', async ()
     },
     nodes: [{ id: 'start', kind: 'start', label: '开始', config: { httpMethod: 'POST' } }],
     edges: [],
+  };
+  let storedDraft: Record<string, unknown> = {
+    optApiId: 'api-save',
+    optName: '保存接口',
+    moduleId: 'mod1',
+    routeUrl: '/save',
+    extProps: { params: { name: '' }, customFlag: true, swagger: { stale: true } },
+    schemaProps: { gatewayEditorDocument: apiDoc },
   };
   const fetchImpl: typeof fetch = async (url, init) => {
     const parsed = new URL(String(url));
@@ -528,17 +489,11 @@ test('Locode swagger MCP tools read context and save extProps.swagger', async ()
     if (parsed.pathname.endsWith('/dde/info/draft/api-save')) {
       return jsonResponse({
         code: 0,
-        data: {
-          optApiId: 'api-save',
-          optName: '保存接口',
-          moduleId: 'mod1',
-          routeUrl: '/save',
-          extProps: { params: { name: '' }, customFlag: true },
-          schemaProps: { gatewayEditorDocument: apiDoc },
-        },
+        data: storedDraft,
       });
     }
     if (parsed.pathname.endsWith('/dde/info/draft')) {
+      storedDraft = structuredClone(body);
       return jsonResponse({ code: 0, data: body });
     }
     if (parsed.pathname.endsWith('/app/workspace/app1/snapshot')) {
@@ -560,25 +515,34 @@ test('Locode swagger MCP tools read context and save extProps.swagger', async ()
   });
 
   const toolNames = LOCODE_ARTIFACT_TOOLS.map((tool) => tool.name);
-  assert.equal(toolNames.includes('swagger_read_api_context'), true);
-  assert.equal(toolNames.includes('swagger_save_api_document'), true);
+  assert.equal(toolNames.includes('api_read_contract_context'), true);
+  assert.equal(toolNames.includes('api_save_contract_metadata'), true);
 
   const context = (await executeLocodeArtifactTool(
     service,
-    LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME,
+    LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME,
     { fileId: 'api-save' },
-  )) as Awaited<ReturnType<LocodeArtifactService['readApiSwaggerContext']>>;
+  )) as Awaited<ReturnType<LocodeArtifactService['readApiContractContext']>>;
   assert.equal(context.api.method, 'POST');
   assert.equal(context.api.path, '/save');
   assert.equal(context.requestSchema.required?.includes('name'), true);
+  assert.deepEqual(context.canonicalMetadata, { params: { name: '' } });
+  assert.equal(Object.hasOwn(context, 'swagger'), false);
+  assert.equal(Object.hasOwn(context, 'existingSwagger'), false);
 
   const saved = (await executeLocodeArtifactTool(
     service,
-    LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
-    { fileId: 'api-save' },
-  )) as Awaited<ReturnType<LocodeArtifactService['saveApiSwaggerDocument']>>;
+    LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
+    {
+      fileId: 'api-save',
+      reviewedMetadata: {
+        requestBody: { contentType: 'application/json', schema: context.requestSchema },
+      },
+    },
+  )) as Awaited<ReturnType<LocodeArtifactService['saveApiContractMetadata']>>;
   assert.equal(saved.fileId, 'api-save');
-  assert.equal(saved.swagger.openapi, '3.0.3');
+  assert.equal(saved.savedTo, 'draft');
+  assert.equal(saved.verified, true);
 
   const write = requests.find(
     (request) => request.method === 'PUT' && request.pathname.endsWith('/dde/info/draft'),
@@ -591,8 +555,15 @@ test('Locode swagger MCP tools read context and save extProps.swagger', async ()
       }
     | undefined;
   assert.equal(extProps?.customFlag, true);
-  assert.equal(extProps?.swagger?.openapi, '3.0.3');
+  assert.deepEqual(extProps?.swagger, { stale: true });
   assert.deepEqual(extProps?.params, { name: '' });
+  assert.deepEqual(saved.canonicalMetadata.requestBody, {
+    contentType: 'application/json',
+    schema: context.requestSchema,
+  });
+  const writeIndex = requests.indexOf(write!);
+  assert.equal(requests[writeIndex + 1]?.pathname.endsWith('/dde/info/draft/api-save'), true);
+  assert.equal(requests[writeIndex + 1]?.method, 'GET');
 });
 
 function emptyFileTree(): Record<string, unknown> {
@@ -600,7 +571,18 @@ function emptyFileTree(): Record<string, unknown> {
     version: 1,
     applicationId: 'app1',
     updatedAt: '2026-07-10T00:00:00.000Z',
-    nodes: [],
+    nodes: [
+      {
+        id: 'local-api-node',
+        remoteId: 'api-save',
+        type: 'file',
+        fileType: 'api',
+        name: '保存接口.api.json',
+        parentId: null,
+        createdAt: 1,
+        updatedAt: 1,
+      },
+    ],
     tombstones: [],
   };
 }

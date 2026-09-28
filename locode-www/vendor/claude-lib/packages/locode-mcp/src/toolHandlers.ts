@@ -63,8 +63,8 @@ import {
   LOCODE_MENU_VALIDATE_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
-  LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME,
-  LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME,
+  LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME,
+  LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME,
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
@@ -75,6 +75,7 @@ import {
   resolveLegacyLocodeToolName,
 } from './toolDefinitions.js';
 import { isRecord } from './utils.js';
+import { readReviewedApiMetadata } from './apiDocumentation.js';
 import { sha256Hex } from './sha256.js';
 import { sanitizeLocodeMcpOutput } from './outputSanitizer.js';
 import { LocodeArtifactsRequiredError } from './artifactInputError.js';
@@ -707,19 +708,22 @@ async function executeLocodeArtifactToolInternal(
         : {}),
     });
   }
-  if (name === LOCODE_SWAGGER_READ_API_CONTEXT_TOOL_NAME) {
+  if (name === LOCODE_API_READ_CONTRACT_CONTEXT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
-    return await service.readApiSwaggerContext({
+    return await service.readApiContractContext({
       ...(typeof parsed.fileId === 'string' ? { fileId: parsed.fileId } : {}),
       ...(typeof parsed.path === 'string' ? { path: parsed.path } : {}),
     });
   }
-  if (name === LOCODE_SWAGGER_SAVE_API_DOCUMENT_TOOL_NAME) {
+  if (name === LOCODE_API_SAVE_CONTRACT_METADATA_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
     if (typeof parsed.fileId !== 'string' || !parsed.fileId.trim()) {
       throw new Error('fileId is required.');
     }
-    return await service.saveApiSwaggerDocument({ fileId: parsed.fileId.trim() });
+    return await service.saveApiContractMetadata({
+      fileId: parsed.fileId.trim(),
+      reviewedMetadata: readReviewedApiMetadata(parsed.reviewedMetadata),
+    });
   }
   if (name === LOCODE_TEST_READ_PAGE_TEST_CONTEXT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
