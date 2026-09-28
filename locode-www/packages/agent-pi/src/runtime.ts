@@ -75,6 +75,7 @@ import {
   toolInputRecoveryMessage,
   hasSkillInstructions,
   skillInstructionMetadata,
+  measureModelContext,
   batchReport,
   batchSummary,
   persistBatch,
@@ -1247,24 +1248,14 @@ export class PiAgentSession implements AgentSession {
       });
       const tools = this.buildTools(state, options.depth === 0, activeToolInputRecovery?.toolName);
       const system = await this.buildSystemPrompt(tools, state);
-      const usage = await this.contextUsage(
+      let usage = await this.contextUsage(
         system,
         harness.getModelMessages(),
         tools,
+        state,
+        modelRequestId,
         options.agentId,
       );
-      this.emitTrace(turnTrace, {
-        level: usage.status === 'ok' ? 'debug' : 'warn',
-        category: 'context',
-        name: 'measured',
-        data: {
-          status: usage.status,
-          messageCount: usage.messageCount,
-          inputTokensEstimate: usage.inputTokensEstimate,
-          maxInputTokens: usage.maxInputTokens,
-          toolCount: tools.length,
-        },
-      });
       if (usage.status === 'compact' && options.depth === 0) {
         this.emitTrace(turnTrace, {
           level: 'info',
@@ -1272,10 +1263,27 @@ export class PiAgentSession implements AgentSession {
           name: 'started',
           data: { reason: 'auto' },
         });
-        yield this.compactHarness(harness, {
+        const boundary = this.compactHarness(harness, {
           reason: 'auto',
           ...this.runtimeOptions.context?.compact,
         });
+        yield boundary;
+        if (
+          boundary.type === 'compact_boundary' &&
+          isRecord(boundary.metadata) && boundary.metadata.compacted === true
+        ) {
+          usage = {
+            ...(await this.contextUsage(
+              system,
+              harness.getModelMessages(),
+              tools,
+              state,
+              modelRequestId,
+              options.agentId,
+            )),
+            compacted: true,
+          };
+        }
         this.emitTrace(turnTrace, {
           level: 'info',
           category: 'compaction',
@@ -1283,6 +1291,23 @@ export class PiAgentSession implements AgentSession {
           data: { reason: 'auto', compactionCount: this.compactionCount },
         });
       }
+      this.emitTrace(turnTrace, {
+        level: usage.status === 'ok' ? 'debug' : 'warn',
+        category: 'context',
+        name: 'measured',
+        data: {
+          modelRequestId,
+          status: usage.status,
+          messageCount: usage.messageCount,
+          inputTokensEstimate: usage.inputTokensEstimate,
+          breakdown: usage.breakdown,
+          sourceBreakdown: usage.sourceBreakdown,
+          estimateSource: usage.estimateSource,
+          compacted: usage.compacted,
+          maxInputTokens: usage.maxInputTokens,
+          toolCount: tools.length,
+        },
+      });
       yield usage;
 
       const modelTrace = createAgentTraceContext({
@@ -2703,21 +2728,23 @@ export class PiAgentSession implements AgentSession {
     system: string,
     messages: RuntimeMessage[],
     tools: RuntimeTool[],
+    state: PiLoopState,
+    modelRequestId: string,
     agentId?: string,
   ): Promise<Extract<AgentStreamEvent, { type: 'context_usage' }>> {
-    const toolText = JSON.stringify(
-      tools.map((tool) => ({
+    const measurement = await measureModelContext(this.modelProvider, {
+      system,
+      messages,
+      model: state.model,
+      thinking: state.thinking ?? thinkingForEffort(this.runtimeOptions.thinking, state.effort),
+      metadata: this.metadata,
+      tools: tools.map((tool) => ({
         name: tool.name,
         description: tool.description,
         inputSchema: tool.inputSchema,
       })),
-    );
-    const bodyText = messages.map((message) => message.content).join('\n');
-    const inputTokensEstimate = await countTokens(
-      this.modelProvider,
-      `${system}\n${toolText}\n${bodyText}`,
-      this.loopState.model,
-    );
+    });
+    const { inputTokensEstimate } = measurement;
     const maxInputTokens = this.runtimeOptions.context?.maxInputTokens;
     const compactAt =
       this.runtimeOptions.context?.compactAt ??
@@ -2743,11 +2770,9 @@ export class PiAgentSession implements AgentSession {
       type: 'context_usage',
       sessionId: this.id,
       messageCount: messages.length,
-      bodyChars: bodyText.length,
-      toolResultChars: messages
-        .filter((message) => message.role === 'tool')
-        .reduce((total, message) => total + message.content.length, 0),
-      inputTokensEstimate,
+      ...measurement,
+      modelRequestId,
+      measuredAt: Date.now(),
       maxInputTokens,
       warnAt,
       compactAt,
@@ -3288,6 +3313,7 @@ function toolRuntimeMessage(
       data: result?.data,
       fullResult: result?.fullResult,
       errorCode: result?.errorCode,
+      contextSource: isError ? undefined : result?.contextSource,
     },
   };
 }
@@ -3357,14 +3383,6 @@ function thinkingForEffort(
     return { ...(base ?? {}), enabled: true, mode: 'provider-blocks', effort };
   }
   return base;
-}
-
-async function countTokens(
-  model: PiModelProvider,
-  text: string,
-  modelName?: string,
-): Promise<number> {
-  return (await model.countTokens?.({ text, model: modelName })) ?? Math.ceil(text.length / 4);
 }
 
 function summarizeMessages(messages: RuntimeMessage[], maxChars: number): string {

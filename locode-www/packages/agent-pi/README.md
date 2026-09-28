@@ -26,6 +26,15 @@ refer to an earlier full tool result in the same request. Stored results remain
 intact, so compaction can promote a retained copy to the full source. Clipped text,
 errors, objects, URI mismatches and incomplete tool groups cannot provide that proof.
 
+Context estimates use the same provider-visible projection and source attribution as
+the shared runtime. Pi preserves the configured adapter's projection and optional
+token counter; local fallback is labeled explicitly. Tool arguments, replayed reasoning
+and images are included, while UI metadata and stored duplicate bodies are excluded.
+Inline Skill entries and successful exact Skill reference reads have separate source
+buckets. Compacted summaries count as history, and automatic compaction remeasures
+the outgoing request before emitting its request-linked context event. Source buckets
+partition message/tool-result estimates; they are not additional tokens or billed usage.
+
 Batch work uses the shared durable ledger independently of transcript compaction.
 Register the complete scope with `TodoWrite.batch`, then request `verify` after
 saving each small group. Host verifiers reread actual saved content; todo ticks do

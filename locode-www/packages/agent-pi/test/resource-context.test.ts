@@ -77,6 +77,16 @@ for (const scenario of [
       assert.equal(reads, values.length);
       const last = model.requests.at(-1)!;
       const stored = bodies(await session.getMessages());
+      const storedTools = (await session.getMessages()).filter(
+        (message) => message.name === 'ReadSkillResource',
+      );
+      for (const [index, message] of storedTools.entries()) {
+        const reference =
+          scenario !== 'object' &&
+          scenario !== 'redirect' &&
+          !(scenario === 'failure' && index === 1);
+        assert.equal(message.metadata?.contextSource, reference ? 'skill_reference' : undefined);
+      }
       const visible = bodies(last.messages);
       if (scenario === 'unchanged') {
         assert.deepEqual(stored, [body, body]);

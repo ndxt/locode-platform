@@ -3,6 +3,7 @@ import type {
   SkillResourceProvider,
   ToolExecutionResult,
 } from '@shenbi/agent-runtime';
+import { isSkillReferenceUri } from '@local/claude-code-agent-runtime/browser';
 
 export const PI_ALWAYS_ACTIVE_TOOL_NAMES = new Set([
   'Read',
@@ -138,6 +139,9 @@ export function createReadSkillResourceTool(provider: SkillResourceProvider): Ru
             : JSON.stringify(result.resource, null, 2);
         return {
           content,
+          ...(typeof result.resource === 'string' && result.uri === uri && isSkillReferenceUri(uri)
+            ? { contextSource: 'skill_reference' as const }
+            : {}),
           data: {
             uri: result.uri,
             suggestions: result.suggestions,

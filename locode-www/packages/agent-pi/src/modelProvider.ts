@@ -5,22 +5,27 @@ import type { ModelAdapter, ModelRequest, ModelStreamEvent } from '@shenbi/agent
  * No provider keys or OAuth state are handled in the browser runtime.
  */
 export class PiModelProvider implements ModelAdapter {
-  constructor(private readonly delegate: ModelAdapter) {}
+  readonly countTokens?: ModelAdapter['countTokens'];
+  readonly contextProjection?: ModelAdapter['contextProjection'];
+
+  constructor(private readonly delegate: ModelAdapter) {
+    this.countTokens = delegate.countTokens?.bind(delegate);
+    if (delegate.contextProjection) {
+      this.contextProjection = (request) => delegate.contextProjection!(this.withMetadata(request));
+    }
+  }
 
   stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
-    return this.delegate.stream({
+    return this.delegate.stream(this.withMetadata(request));
+  }
+
+  private withMetadata(request: ModelRequest): ModelRequest {
+    return {
       ...request,
       metadata: {
         ...(request.metadata ?? {}),
         engineId: 'pi',
       },
-    });
-  }
-
-  async countTokens(request: { text: string; model?: string }): Promise<number> {
-    if (this.delegate.countTokens) {
-      return this.delegate.countTokens(request);
-    }
-    return Math.ceil(request.text.length / 4);
+    };
   }
 }
