@@ -5,6 +5,15 @@ external agents. The agent chooses and assembles artifacts using the `locode`, `
 `locode-api`, and `locode-flow` skills, then uses these tools for context, validation, staging, and
 confirmed atomic workspace draft commits. Publishing is a separate explicit operation.
 
+`context_get` returns a compact application/module index, complete artifact counts and default
+module IDs. It does not return all draft bodies or raw backend records. Module pages and
+`file_search` use offset/limit (default 50, maximum 100), stable ID order, total/hasMore/nextOffset;
+follow every page for full-scope discovery. Search returns identity, path, route and document type;
+use `file_read` for content. Request `includeDescriptions:true`, optionally `moduleId`, when
+application/module requirements are needed. These are live catalog pages, not a frozen snapshot.
+Internal backend context caching remains unchanged; this reduces model-visible output, not
+backend fetch count or proven memory allocation. Discovery never proves runtime authorization.
+
 Embedded artifact staging and commit results carry the affected workspace paths. The runtime
 captures intended content only for a successful stage's targets and reads back the committed
 targets, never an unrelated prefix of the task ledger. Failed staging does not refresh intent;

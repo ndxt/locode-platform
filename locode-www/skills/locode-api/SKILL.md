@@ -8,6 +8,8 @@ description: Creates, reviews, validates, and documents Locode api-gateway JSON 
 Create or change Gateway `.api.json` documents with this skill. Use `locode-page` for page JSON,
 `locode-flow` for approval workflows, and `locode-db` for table metadata. Load only the route needed
 below; a single API needs its contract, but not batch audit, advanced inference, download, or all-node documentation.
+For conceptual explanations or Skill review without a concrete backend target, load only the
+relevant reference; skip application discovery, file reads and generation/write steps.
 
 In Web/virtual `/workspace`, references are resources: use `ReadMcpResource` with
 `skill://locode-api/` followed by the exact `references/...` path linked below. Do not use local
@@ -15,10 +17,12 @@ filesystem paths or guess node filenames. On a 404, use the matching suggested U
 
 ## Short workflow
 
-1. In live backend mode, call `context_get`; use `file_search` / `file_read` to inspect the target
+1. For a concrete live API task, call `context_get`; use `file_search` / `file_read` to inspect the target
    draft and related page/API/flow evidence before replacing anything. Keep existing document IDs,
    permission modules, behavior and unrelated `extProps`; generate new API IDs with `id_generate`
    (`count` supports batches). Do not invent IDs or regenerate an existing API to evade a save error.
+   Context is a compact index, not the drafts or proof of permission. Request includeDescriptions:true
+   for requirements and optionally moduleId; follow nextOffset for complete module/file discovery.
    New common APIs use the live context's API default module; preserve valid existing ownership.
 2. For database APIs, resolve the resource and target table through `locode-db` tools
    `db_list_resources` / `db_read_context` and derived `database-er-ai-context` /
@@ -122,7 +126,7 @@ the needed recipe. Existing `references/examples/*.api.json` are optional final 
 - Mutating APIs set `meta.exitWhenError: true` unless explicit best-effort behavior is intended.
   Atomic writes also follow the schema's transaction policy; an error response alone is not rollback
   evidence. Do not fabricate requiredness, enum codes, constraints or read-only effects.
-- Keep the contract separate from defaults: `extProps.params` describes query/path/cookie inputs;
+- Keep the contract separate from defaults: `extProps.params` describes query/path/cookie/header inputs;
   POST/PUT JSON fields belong in `extProps.requestBody.schema`. Top-level `params` are debug/default
   values. `meta.fakeData` is mock/example text, not evidence of real output or a schema source.
   Structural success is not semantic validation or completion; saved graph/metadata,

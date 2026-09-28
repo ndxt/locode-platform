@@ -128,8 +128,17 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_CONTEXT_GET_TOOL_NAME,
     description:
-      'Read Locode application context, modules, current page/api/flow/react-page drafts, default module ids, and available locode skills.',
-    inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+      'Read a compact application/module index, full artifact counts, default module IDs and available skills. No draft bodies. Follow modulePage.nextOffset; use file_search then file_read for artifacts. Request includeDescriptions:true only for requirements, optionally one moduleId. Context discovery does not prove runtime permissions or publication.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        offset: { type: 'integer', minimum: 0 },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+        moduleId: { type: 'string', minLength: 1 },
+        includeDescriptions: { type: 'boolean' },
+      },
+      additionalProperties: false,
+    },
   },
   {
     name: LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
@@ -794,7 +803,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FILE_SEARCH_TOOL_NAME,
     description:
-      'Search Locode page/api/flow/react-page drafts by id, name, path, route, module id, or file type before reading a specific file.',
+      'Search the complete workspace artifact catalog by id, name, path, route, module id or file type. Returns compact references without draft bodies; file_read retrieves content. Default 50, max 100; follow nextOffset while hasMore. Stable ID order; restart if this live catalog changes. A partial page is not a complete task denominator.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -803,7 +812,8 @@ const LOCODE_BASE_TOOLS: Array<{
           type: 'string',
           enum: ['page', 'mobile', 'api', 'flow', 'react-page', 'md', 'db', 'ontology', 'document'],
         },
-        limit: { type: 'number' },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
+        offset: { type: 'integer', minimum: 0 },
       },
       additionalProperties: false,
     },

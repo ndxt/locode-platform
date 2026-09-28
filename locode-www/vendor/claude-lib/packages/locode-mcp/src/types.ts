@@ -40,6 +40,10 @@ export interface LocodeArtifactRef {
   raw: Record<string, unknown>;
 }
 
+export interface LocodeArtifactSummary extends Omit<LocodeArtifactRef, 'raw'> {
+  docType?: string;
+}
+
 export interface LocodeArtifactInput {
   /** Embedded VFS read baseline, retained through staging and commit. */
   expectedNodeRevision?: string;
@@ -256,13 +260,18 @@ export interface LocodeFileSearchInput {
   query?: string;
   fileType?: LocodeArtifactType;
   limit?: number;
+  offset?: number;
 }
 
 export interface LocodeFileSearchResult {
   query?: string;
   fileType?: LocodeArtifactType;
   total: number;
-  results: LocodeArtifactRef[];
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+  nextOffset: number | null;
+  results: LocodeArtifactSummary[];
 }
 
 export interface LocodeArtifactDiffInput {

@@ -1,5 +1,6 @@
 import { workspaceDirectoryId as directoryIdFor } from './workspaceDirectoryIdentity.js';
 import { resolveWorkspaceArtifactId } from './resourceIdentity.js';
+import { artifactSummary, contextPage } from './contextProjection.js';
 import { workspaceCommitFailure } from './workspaceCommitFailure.js';
 import { validateLocodeToolInput } from './toolInputValidation.js';
 import { auditBusinessContracts } from './businessContractAudit.js';
@@ -1614,28 +1615,36 @@ export class LocodeArtifactService {
   }
 
   async searchFiles(input: LocodeFileSearchInput = {}): Promise<LocodeFileSearchResult> {
+    const { offset, limit } = contextPage(input);
     const context = await this.getContext();
     const query = normalizeString(input.query)?.toLowerCase();
-    const limit = normalizePositiveLimit(input.limit, 50);
-    const results = context.artifacts.filter((artifact) => {
-      if (input.fileType && artifact.fileType !== input.fileType) return false;
-      if (!query) return true;
-      return [
-        artifact.fileId,
-        artifact.fileType,
-        artifact.name,
-        artifact.path,
-        artifact.routeUrl,
-        artifact.moduleId,
-      ]
-        .filter((value): value is string => Boolean(value))
-        .some((value) => value.toLowerCase().includes(query));
-    });
+    const results = context.artifacts
+      .filter((artifact) => {
+        if (input.fileType && artifact.fileType !== input.fileType) return false;
+        if (!query) return true;
+        return [
+          artifact.fileId,
+          artifact.fileType,
+          artifact.name,
+          artifact.path,
+          artifact.routeUrl,
+          artifact.moduleId,
+        ]
+          .filter((value): value is string => Boolean(value))
+          .some((value) => value.toLowerCase().includes(query));
+      })
+      .sort((a, b) => a.fileId.localeCompare(b.fileId) || a.fileType.localeCompare(b.fileType));
+    const page = results.slice(offset, offset + limit);
+    const nextOffset = offset + page.length;
     return {
       ...(query ? { query } : {}),
       ...(input.fileType ? { fileType: input.fileType } : {}),
       total: results.length,
-      results: results.slice(0, limit),
+      offset,
+      limit,
+      hasMore: nextOffset < results.length,
+      nextOffset: nextOffset < results.length ? nextOffset : null,
+      results: page.map(artifactSummary),
     };
   }
 
@@ -5595,15 +5604,6 @@ function createPageTestCaseId(ref: LocodeArtifactRef, name: string, index = 0): 
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '') || `case-${index + 1}`;
   return `ai-${ref.fileId}-${slug}`;
-}
-
-function normalizePositiveLimit(value: unknown, fallback: number): number {
-  if (typeof value === 'number' && Number.isInteger(value) && value > 0) return value;
-  if (typeof value === 'string' && value.trim()) {
-    const parsed = Number(value);
-    if (Number.isInteger(parsed) && parsed > 0) return parsed;
-  }
-  return fallback;
 }
 
 function diffJson(

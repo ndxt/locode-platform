@@ -65,6 +65,9 @@ small edits, subject to an explicit user request to use a writer. Standard CRUD 
 
 When `context_get`, `file_read` or artifact tools are available, call `context_get` before
 generating page/API/flow files. Skills guide generation; tools provide backend context and draft IO.
+Context is a compact module index and full artifact counts; use file_search pages (nextOffset
+while hasMore) then file_read for target content. Request includeDescriptions:true, optionally
+moduleId, for application/module requirements. A first page never defines the full task scope.
 Before live artifact writes, read `references/live-mcp-progressive-workflow.md` for transport,
 authorization, receipts and recovery. For multi-file creation, commit the capability folder, APIs,
 form/detail pages, list page and menu in dependency order, one file per successful checkpoint.

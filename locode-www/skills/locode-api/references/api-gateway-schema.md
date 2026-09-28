@@ -26,7 +26,7 @@ JSON column replaces the entire column.
 - `meta.optDesc`: business purpose, applicable situations, known synonyms and limitations.
 - `meta.fakeData`: mock/example text matching the confirmed response; encode JSON examples as a
   JSON string in this field. Examples do not prove actual behavior or define missing constraints.
-- `extProps.params`: query/path/cookie descriptor array with `paramName`, `paramIn`, `type`,
+- `extProps.params`: query/path/cookie/header descriptor array with `paramName`, `paramIn`, `type`,
   `description`, `required` and supported JSON Schema constraints. Auth headers are platform-owned,
   never business parameters. Do not overwrite descriptors with top-level debug `params`.
 - `extProps.requestBody`: `{ required, schema }` for an object body. MCP exposes this as
@@ -41,7 +41,9 @@ JSON column replaces the entire column.
 
 Documentation and MCP share these canonical fields. `/dde/meta/{optApiId}` dynamically builds an
 `ApiDocView` from the formal API version; it is not a persisted OpenAPI document and does not read
-unpublished draft changes. Do not create or refresh `extProps.swagger/openapi` snapshots. Temporary
+draft-only changes. Formal records are not proof of publication: this GET does not filter by
+publishTime. Reading documentation does not require a new publication. Do not create or refresh
+`extProps.swagger/openapi` snapshots. Temporary
 OpenAPI inference/export is a derived view only; review its candidates before changing the contract.
 
 Example extProps body contract (replace fields with the actual application contract):

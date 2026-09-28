@@ -10,8 +10,10 @@ with authoritative backend readback. The file-level receipts below feed that dur
 
 ## 1. Freeze Scope And Stable Ids
 
-1. Call `context_get`, inspect the current file tree, and record the user-confirmed capability
-   scope before writing.
+1. Call `context_get` for the module index and full artifact counts. Load application/module
+   requirements with includeDescriptions:true, optionally moduleId. Enumerate file_search pages
+   using nextOffset while hasMore; read selected files with file_read. Neither a compact index nor
+   its first page is the complete task denominator. Record user-confirmed capability scope before writing.
 2. Generate all new document ids, DB table node ids, and other required static cross-file target
    ids for that complete scope with one `id_generate` allocation plan. Follow the workspace
    identity contract: ordinary documents require UUID32 remote ids; preserve existing page/API/flow

@@ -285,7 +285,8 @@ test('plan rename and copy retain text and docType; file operations refresh cach
   await f.service.commitFileOperationStage(copy.stageId!);
   const copied = (await f.service.searchFiles({ query: '副本' })).results[0]!;
   assert.notEqual(copied.fileId, 'plan1');
-  assert.equal(copied.raw.docType, 'plan');
+  assert.equal(copied.docType, 'plan');
+  assert.equal((await f.service.readFile({ fileId: copied.fileId })).ref.raw.docType, 'plan');
   assert.equal(
     (await f.service.readFile({ path: copied.path })).source,
     '# 开发计划\n这不是 JSON。',

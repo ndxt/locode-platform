@@ -1,4 +1,5 @@
 import type { LocodeArtifactService } from './artifactService.js';
+import { contextPage, projectApplicationContext } from './contextProjection.js';
 import type {
   LocodeApiTestCaseInput,
   LocodeArtifactInput,
@@ -238,7 +239,27 @@ async function executeLocodeArtifactToolInternal(
       defaultApplicationId: service.applicationId,
     };
   }
-  if (name === LOCODE_CONTEXT_GET_TOOL_NAME) return await service.getContext();
+  if (name === LOCODE_CONTEXT_GET_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    const page = contextPage(parsed);
+    if (
+      parsed.includeDescriptions !== undefined &&
+      typeof parsed.includeDescriptions !== 'boolean'
+    ) {
+      throw new Error('includeDescriptions must be a boolean.');
+    }
+    if (
+      parsed.moduleId !== undefined &&
+      (typeof parsed.moduleId !== 'string' || !parsed.moduleId.trim())
+    ) {
+      throw new Error('moduleId must be a nonempty string.');
+    }
+    return projectApplicationContext(await service.getContext(), {
+      ...page,
+      ...(typeof parsed.moduleId === 'string' ? { moduleId: parsed.moduleId.trim() } : {}),
+      includeDescriptions: parsed.includeDescriptions === true,
+    });
+  }
   // Ontology 本体只读工具（M3-003）：已发布版本上下文 + 草稿校验/漂移诊断，均无写副作用
   if (name === LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME) return await service.getOntologySchema();
   if (name === LOCODE_ONTOLOGY_QUERY_DRAFT_TOOL_NAME) {
@@ -678,10 +699,11 @@ async function executeLocodeArtifactToolInternal(
   }
   if (name === LOCODE_FILE_SEARCH_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
+    const page = contextPage(parsed);
     return await service.searchFiles({
       ...(typeof parsed.query === 'string' ? { query: parsed.query } : {}),
       ...(isArtifactType(parsed.fileType) ? { fileType: parsed.fileType } : {}),
-      ...(typeof parsed.limit === 'number' ? { limit: parsed.limit } : {}),
+      ...page,
     });
   }
   if (name === LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME) {

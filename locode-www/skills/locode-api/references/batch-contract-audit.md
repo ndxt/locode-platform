@@ -33,7 +33,7 @@ make the audit pass; report unresolved evidence precisely. API documentation and
 same canonical metadata; do not maintain a separate Swagger snapshot.
 
 Use the canonical contract from `api-gateway-schema.md`: `extProps.params` is a descriptor array
-for query/path/cookie inputs; POST/PUT JSON body fields belong in `extProps.requestBody.schema`,
+for query/path/cookie/header inputs (excluding platform authentication); POST/PUT JSON body fields belong in `extProps.requestBody.schema`,
 including its `properties` and `required` list. Legacy object-form parameter descriptions are
 evidence to reconcile with actual request reads, not a reason to copy body fields into query
 parameters. Top-level `params` are request defaults/debug values, not field descriptions; do not

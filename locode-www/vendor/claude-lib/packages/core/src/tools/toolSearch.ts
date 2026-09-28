@@ -11,7 +11,7 @@ export function createToolSearchTool(options: ToolSearchOptions): RuntimeTool {
     name: 'ToolSearch',
     effects: { workspace: 'none' },
     description:
-      'Find and activate specialized tools without loading every tool schema into context. Call this before a specialized database, menu, gateway, workflow, test, artifact, LSP, or web operation.',
+      'Find and activate specialized tools absent from the current tool schema. Use already visible tools directly, including Skill and resource readers; do not search for them. Discovery never grants execution permission.',
     inputSchema: {
       type: 'object',
       properties: {
