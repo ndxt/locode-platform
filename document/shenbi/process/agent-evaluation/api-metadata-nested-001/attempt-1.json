@@ -1,0 +1,154 @@
+{
+  "optDesc": "报价单预览接口（POST /fixture/quote/preview）。用途：对提交的报价行项目做内存金额计算，返回逐行金额 lineTotal=quantity*unitPrice 及合计 subtotal，不做汇率转换，无数据库、远程调用或其他副作用。已知边界：可选 query 参数 locale 仅支持 zh-CN 或 en-US；请求体为必填 JSON，顶层仅接受 currency 与 lines，currency 仅支持 CNY/USD；lines 为 1 至 20 项数组，每项仅接受 sku、quantity、unitPrice；sku 为非空字符串，quantity 为 1 至 1000 的整数，unitPrice 为大于等于 0 的数字；不含税费、折扣和精度规则。响应不使用 code/data/message 外壳：200 直接返回业务对象（currency、items、subtotal），422 返回 {reason}。",
+  "fakeData": "{\"currency\":\"CNY\",\"items\":[{\"sku\":\"DEMO-A\",\"quantity\":2,\"unitPrice\":12.5,\"lineTotal\":25}],\"subtotal\":25}",
+  "extProps": {
+    "manualOwner": "ops",
+    "display": {
+      "badge": "preview"
+    },
+    "x-agent.execution.effect": "none",
+    "params": [
+      {
+        "paramName": "locale",
+        "paramIn": "query",
+        "type": "string",
+        "description": "界面语言区域标识，仅支持 zh-CN 或 en-US，可选参数，未提供时服务端不做本地化覆盖处理。",
+        "required": false,
+        "enum": [
+          "zh-CN",
+          "en-US"
+        ]
+      }
+    ],
+    "requestBody": {
+      "required": true,
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "currency",
+          "lines"
+        ],
+        "properties": {
+          "currency": {
+            "type": "string",
+            "description": "报价币种，仅支持 CNY 或 USD；接口不做汇率转换，仅按原币种计算金额。",
+            "enum": [
+              "CNY",
+              "USD"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "报价行项目列表，至少 1 项，最多 20 项；每项仅包含 sku、quantity、unitPrice 三个字段。",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "sku",
+                "quantity",
+                "unitPrice"
+              ],
+              "properties": {
+                "sku": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "商品 SKU 编码，非空字符串，用于标识报价行对应的商品。"
+                },
+                "quantity": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000,
+                  "description": "购买数量，整数，取值范围 1 至 1000。"
+                },
+                "unitPrice": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "单价，数字，必须大于等于 0；不做汇率转换。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "responses": [
+      {
+        "statusCode": "200",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "currency",
+            "items",
+            "subtotal"
+          ],
+          "properties": {
+            "currency": {
+              "type": "string",
+              "description": "回显报价币种（CNY 或 USD），与请求体一致，始终存在。",
+              "enum": [
+                "CNY",
+                "USD"
+              ]
+            },
+            "items": {
+              "type": "array",
+              "description": "逐行计算结果列表，与请求 lines 一一对应，始终存在。",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "sku",
+                  "quantity",
+                  "unitPrice",
+                  "lineTotal"
+                ],
+                "properties": {
+                  "sku": {
+                    "type": "string",
+                    "description": "回显该行商品 SKU 编码，始终存在。"
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "description": "回显该行购买数量，始终存在。"
+                  },
+                  "unitPrice": {
+                    "type": "number",
+                    "description": "回显该行单价，始终存在。"
+                  },
+                  "lineTotal": {
+                    "type": "number",
+                    "description": "该行金额，等于 quantity*unitPrice，始终存在；不应用税费或折扣。"
+                  }
+                }
+              }
+            },
+            "subtotal": {
+              "type": "number",
+              "description": "报价合计金额，等于所有 lineTotal 之和，始终存在。"
+            }
+          }
+        }
+      },
+      {
+        "statusCode": "422",
+        "schema": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "reason"
+          ],
+          "properties": {
+            "reason": {
+              "type": "string",
+              "description": "校验失败原因说明，必填，用于指出请求不满足契约的具体原因。"
+            }
+          }
+        }
+      }
+    ]
+  }
+}

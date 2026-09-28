@@ -324,7 +324,8 @@ P0 先保存已有基线和测量上下文，再完成可独立回归的正文�
 | LONGTASK-5 / P0-4 | 成功无变化的只读退避已完成，c7276baab已推送 | 两引擎共用ToolLoopGuard，删除旧导出；五次相同实际读取后暂缓下一次，写入尝试允许回读；vendor809/809、Pi120/120及check/browser/build/exports通过。现场五次executed=true、第六次TOOL_READ_BACKOFF且executed=false；见[交付记录](2026-09-28-unchanged-read-backoff.md) |
 | LONGTASK-6 / P0-3、P0-4 | 已完成，720ecfbbe已推送 | 删除旧账本范围推断，保存/恢复核对范围完整并保留错误检查点；定向61/61、vendor825/825、Pi121/121及check/browser/build通过，详见[交付记录](2026-09-28-batch-scope-integrity.md) |
 | CONTEXT-9 / P0-1、P0-3 | 已完成，ebd34ad3f已推送 | 每轮账本工作集投影、完整分母与按需分页/inspect；显式验收回执保留完整诊断，修正Pi隐藏已收束但有阻碍的账本。vendor830/830、Pi122/122、Skills29/29、check/browser/build/exports通过。压力夹具242,392→4,917字符，单目标237→390，schema增加674字符，未作整体token收益结论；见[交付记录](2026-09-28-batch-context-projection.md) |
-| UI-EVIDENCE-1 / P0-1、P0-3 | 已完成 | 修复历史工具卡片丢弃错误及无结果冒充成功；统一实时/历史退避、失败和未确认状态，普通/分组/WebSearch一致；定向79/79、vendor843/843和check/browser/build通过，现场原只读探针第六次已显示退避未执行，见[交付记录](2026-09-28-tool-history-evidence.md) |
+| UI-EVIDENCE-1 / P0-1、P0-3 | 已完成，8ea141bf9已推送 | 修复历史工具卡片丢弃错误及无结果冒充成功；统一实时/历史退避、失败和未确认状态，普通/分组/WebSearch一致；定向79/79、vendor843/843和check/browser/build通过，现场原只读探针第六次已显示退避未执行，见[交付记录](2026-09-28-tool-history-evidence.md) |
+| EVAL-1 / SKILLS-6 / P1-2 | 首轮失败样本与本地改进完成，真实复测待登录 | 固定嵌套接口契约题：30项自动检查通过29项，另查明未授权推断locale缺省语义；补 canonical 效果对象/值域与可选含义，删除重复说明；11项校验器、Skills29/29与342参考检查通过。原错误样本和usage完整保留；见[交付记录](2026-09-28-api-generation-forward-eval.md) |
 | UI-BASELINE-1 / P0-1 | 已完成，800cffb49已推送 | 对齐当前fixture并修复真实的折叠思考滚动签名问题；Web UI38/38及包check通过，原14项失败全部解除，不为旧测试添加产品兼容 |
 
 此前入口整理保留了旧Swagger快照写入说明，属于本次查明的设计偏差；旧静态字节测量仍是当时版本的结果，不作为本批正确性或token收益的证明。正式 `PUT /dde/meta/{id}` 会同时更新正式和草稿元数据，另列边界审计；本批草稿工具不调用该端点。

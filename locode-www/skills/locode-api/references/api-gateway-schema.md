@@ -24,9 +24,8 @@ documentation and authorization boundaries. Generate fields from the actual grap
 metadata and confirmed requirements. Retain unrelated extProps members: saving a non-null JSON
 column replaces the entire column.
 
-- `extProps['x-agent'].execution.effect`: `read` only for verified reads including callees/remote
-  work; `write` for save, approval, workflow transition, notification or other effects. If
-  unresolved, omit and report uncertainty. HTTP method/name cannot prove effect or idempotency.
+The linked canonical metadata reference owns execution classification, including nested shape,
+allowed values and evidence requirements. Preserve unrelated members of `x-agent` when editing.
 
 Example extProps body contract (replace fields with the actual application contract):
 
