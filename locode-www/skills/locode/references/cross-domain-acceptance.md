@@ -1,0 +1,58 @@
+# Cross-domain acceptance
+
+Use for requirement-to-artifact mapping and semantic acceptance, with or without ontology. Reuse
+the existing plan/design notes and runtime batch ledger; do not create another task list or force
+an ontology/full application into a single-artifact edit.
+
+## A compact evidence row per requirement
+
+| Record | Required facts |
+| --- | --- |
+| Source | Stable requirement key, source ID/path/section and observed revision/hash; when model-backed, actual selected draft ID/revision/hash or published ontology ID/version and element IDs. Missing versions stay unknown. |
+| Intended effect | Confirmed behavior, acceptance condition and adoption/reuse reason; distinguish inference and optional improvements. |
+| Targets | Actual artifact IDs, fields/nodes/pointers, current versions and dependencies. Unallocated IDs remain pending. One requirement can map to several targets and vice versa. |
+| Evidence | Layer checked, version/readback time, tool/test/trace reference, expected/observed result, status and recovery point. Link bulky output rather than copying it into checkpoints. |
+
+Reconcile both requirement coverage and per-domain target counts. Unknown/discovered work stays
+pending in the denominator. Each relevant requirement/model element is implemented/reused with
+evidence, pending/unverified, dependency-blocked, or explicitly excluded with its agreed reason.
+A name in JSON or an object count is not coverage; missing evidence is not an absent implementation.
+Inspect existing detail/form artifacts before proposing replacements. Preserve IDs and manual work.
+Requirements absent from the ontology keep their source/model gap; conflicts block only dependent
+decisions. Do not strengthen rules without evidence (fixed value does not imply NOT NULL).
+
+Separate local generation/structure, backend draft save/readback, metadata/publication/DDL and
+semantic/runtime acceptance. A receipt, todo or hash proves only its own layer. Check latest source
+and target versions; reopen affected mappings/dependents after change without restarting unrelated
+work. When allocating/resolving identities, read `artifact-identity.md`; an ER node is not metadata.
+
+## Runtime checks, only when needed
+
+For a vertical slice, carry actual IDs/values through storage → API → page → optional workflow.
+Read only the acceptance recipe for the domains being verified; their existing schema/checklists
+still own structural rules. Mapping-only handoff does not need every runtime recipe.
+
+| Domain | Semantic/runtime recipe |
+| --- | --- |
+| DB | `skill://locode-db/references/semantic-acceptance.md` |
+| API | `skill://locode-api/references/semantic-acceptance.md` |
+| Page | `skill://locode-page/references/semantic-acceptance.md` |
+| Workflow | `skill://locode-flow/references/semantic-acceptance.md` |
+| Ontology | `skill://locode-ontology/references/validation-security.md` |
+
+Use authorized isolated test data and track cleanup IDs. Read uncertain writes before retrying.
+If the host cannot observe a behavior, leave it unverified; do not report zero defects or block
+independent work because one decision/runtime is unavailable.
+
+## Compact recovery
+
+For long tasks use `durable-task-workflow.md`: process 1–3 dependency-ready targets through read,
+modify, validate, save, independent readback and plan synchronization/readback. Register only
+host-supported paths in the ledger; keep unsupported DB/runtime checks in the existing plan.
+A plan document alone does not implement an automatic completion gate.
+
+Handoff retains the full goal/denominator summary, unresolved requirement keys, source/target
+versions, next batch and exact evidence references. Load only that batch's source clauses, model
+elements and artifact details; retain full mapping and older output in saved evidence instead of
+every prompt. Final completion needs all agreed checks and the synchronized plan; unresolved
+layers retain their concrete recovery point.

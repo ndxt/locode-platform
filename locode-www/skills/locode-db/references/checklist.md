@@ -1,5 +1,7 @@
 # Locode DB Checklist
 
+For required runtime/semantic acceptance, also use `semantic-acceptance.md`.
+
 Use this checklist before finalizing DB metadata, draft-table, or offline `.db.json` work.
 
 ## Live Locode Checklist

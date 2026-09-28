@@ -1,5 +1,7 @@
 # Locode Flow Checklist
 
+For required runtime/semantic acceptance, also use `semantic-acceptance.md`.
+
 Use this checklist before finalizing workflow JSON.
 
 ## Page ActionChain

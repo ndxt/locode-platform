@@ -164,9 +164,8 @@ Reconcile planned and delivered counts by artifact type. Check names, types, req
 dictionary codes, references, and discovered constraints against saved results. Inspect SQL,
 scripts and workflow branches for semantics that structural validation cannot establish.
 
-For model-backed work, use `skill://locode-ontology/references/context-generation.md` to retain a
-requirement/model element → artifact field/node → validation/readback evidence mapping. Record
-intentional exclusions and requirements absent from the model instead of assuming every model
-property belongs on every page. Summarize verified completed items, unresolved checks, decisions
-requiring a person and the exact recovery point separately. Claim complete only when the agreed
-deliverables and plan are durably synchronized and verified; otherwise state the remaining scope.
+Use `cross-domain-acceptance.md` for requirement coverage, optional model mappings, version-bound
+semantic checks and compact handoff. This applies with or without ontology. Summarize verified
+completed items, unresolved checks, decisions requiring a person and the exact recovery point
+separately. Claim complete only when agreed deliverables and the plan are durably synchronized
+and verified; otherwise retain the remaining scope.

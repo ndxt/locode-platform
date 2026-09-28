@@ -1,5 +1,7 @@
 # Locode API Checklist
 
+For required runtime/semantic acceptance, also use `semantic-acceptance.md`.
+
 Use this checklist before finalizing Gateway API JSON.
 
 - Purpose and canonical `extProps.params/requestBody/responses` match the graph; Swagger alone is

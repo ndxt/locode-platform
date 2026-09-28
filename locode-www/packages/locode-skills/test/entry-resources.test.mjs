@@ -67,6 +67,8 @@ const domainReferences = {
   ],
   locode: [
     'references/minimal-dsl.md',
+    'references/artifact-identity.md',
+    'references/cross-domain-acceptance.md',
     'references/durable-task-workflow.md',
     'references/live-mcp-progressive-workflow.md',
     'references/file-relationships.md',

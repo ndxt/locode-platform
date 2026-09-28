@@ -1,5 +1,7 @@
 # Locode Page Checklist
 
+For required runtime/semantic acceptance, also use `semantic-acceptance.md`.
+
 Use this checklist before finalizing page JSON.
 
 - Page has stable actual `id` and user-facing `name`.

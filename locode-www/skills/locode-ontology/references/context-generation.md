@@ -18,36 +18,10 @@ The ontology tools provide definition discovery, draft diagnostics and explicit 
 
 ## Persist evidence of the model's effect
 
-For model-backed generation, keep a compact mapping in the task plan or a linked design document
-and update it with each delivered stage. Include the selected draft file ID/revision/hash or
-published ontology ID/version as actually observed, the requirement source, model element ID,
-target artifact ID and field/node, design decision, and validation/backend readback result.
-Do not invent missing versions or mark an inferred constraint as approved.
-
-| Model input                                   | Check its actual effect on the saved artifact                                                                                                                                                          |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Objects, properties and relationships         | DB storage bindings, physical/runtime name mapping, types, keys, cardinality, required/default/reference fields and dictionaries. Distinguish a relation from an approved physical foreign-key design. |
-| Properties, actions and visibility            | Page form/list/detail fields as appropriate to that page, code/display bindings, API references, validation, visible actions and role-dependent behavior.                                              |
-| Action inputs, outputs, rules and permissions | DDE API parameters/results, validation and authorization nodes, SQL/script conditions, metadata IDs, dictionary codes and error/transaction handling required by the action.                           |
-| States, transitions, actors and permissions   | Flow nodes, branches, actor resolution, state writeback, rejection/cancellation and consistency/recovery behavior supported by the reviewed lifecycle.                                                 |
-
-Classify each relevant element as implemented/reused and verified, pending/unverified, or requiring
-a decision. Record why an element is intentionally outside a target's purpose. Do not claim
-coverage because an object name occurs in generated JSON. If requirements add semantics absent
-from the ontology, record their source and the model gap; do not silently treat them as model facts.
-If sources conflict, retain both pieces of evidence, defer only dependent decisions and continue
-independent work. Structural validation and draft readback do not establish runtime semantic
-correctness; report which behavior checks were actually performed and which remain outstanding.
-
-When source revisions change, reassess the affected mappings and dependent artifacts before
-reusing earlier completion evidence. For multi-stage tasks, synchronize this mapping document and
-the root plan with the backend using `skill://locode/references/durable-task-workflow.md`.
+Use `skill://locode/references/cross-domain-acceptance.md` for the shared requirement/element →
+artifact field/node → version-bound evidence mapping and domain semantic checks. Keep the actual
+selected draft ID/revision/hash or published ontology ID/version; never invent missing versions
+or promote inferred constraints to approved rules. Record effects on the saved downstream artifacts,
+not merely that the model was read. Persist this in the existing plan/design notes, not a second ledger.
 
 For supported reviewed draft generators (lifecycle/approval/query), read `skill://locode-ontology/references/reviewed-generation.md` only when using those tools.
-
-## Compare the agreed scope
-
-- Every required change needs a confirmed requirement/model rule, the affected artifact and property/node, and an observed mismatch. Separate verified gaps, checks still pending, and optional improvements.
-- Check each artifact's purpose. A master-record query page need not show every detail property; inspect an existing detail/form artifact before claiming it is missing or proposing another one.
-- A fixed business value does not by itself require a non-null database column. Compare the actual write contract and confirmed model constraints; do not silently strengthen required fields or other rules.
-- Preserve existing IDs and unrelated manual layout/labels. A rule already implemented should be reused. If evidence is missing or access is denied, report it as unverified rather than absent.
