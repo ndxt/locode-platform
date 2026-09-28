@@ -47,6 +47,15 @@
 | `IS_VALID=0,REC_STATUS='D'` | `{ isValid: "0", recStatus: "D" }` |
 | `IS_VALID&DEL_FLAG` | `{ isValid: "1", delFlag: "1" }` |
 
+**空白与引号均可省（等价形式）**：解析基于词法器（`Lexer.getARawWord` 显式跳过空格/Tab/换行），等号两侧、逗号之后的空白全部无影响；值的引号（单/双/反引号）会被 `trimString` 去除。以下写法与简写**完全等价**：
+
+| 人类写法 | 等价简写（规范形式） |
+|---|---|
+| `isValid= "1", delFlag= "1"` | `isValid=1,delFlag=1` |
+| `IS_VALID = 0 , REC_STATUS = 'D'` | `IS_VALID=0,REC_STATUS='D'` |
+
+引号仅在值本身**包含逗号/`&`等分隔字符**时必须；纯数字、字母值直接写。
+
 ### 2.3 消费链路（仅写路径）
 
 ```
@@ -85,6 +94,8 @@ DDE 数据更新算子 updateType="softDelete"（MetadataUpdateOperation）
 
 **解析结果**：`List<String> 属性名列表>`（配置为空返回 null）。
 
+逗号两侧空白会被逐段 trim：`lastUpdateDate, versionId` 与 `lastUpdateDate,versionId` 完全等价；规范形式不带空格。
+
 ### 3.2 消费链路（乐观锁更新）
 
 ```
@@ -120,13 +131,26 @@ DDE 数据更新算子 updateType="updateWithVersion"（MetadataUpdateOperation�
 3. 版本比对是**值相等**判断（拼 SQL WHERE），非版本号递增检查；任意可比较字段均可充当版本字段。
 4. 配置多个字段时是 AND 关系，全部匹配才能更新。
 
-## 4. 配置示例（推荐实践）
+## 4. 标准书写格式（AI 生成配置时必须遵循）
 
-假设业务表列：`IS_VALID char(1)`、`LAST_UPDATE_DATE datetime`（属性名 `isValid`、`lastUpdateDate`）：
+AI / 代码生成器（含提示词、Skill、模板）产出这两个配置时，一律使用**无空格、最小引号**的规范形式：
+
+| 配置 | 规范格式 | 正确示例 | 禁止输出 |
+|---|---|---|---|
+| `deleteTagField` | `列名=值` 多段用 `,` 连接，无空格；纯数字/字母值不加引号 | `IS_VALID=0,REC_STATUS='D'` | `isValid= "1", delFlag= "1"`（多余空格+引号） |
+| `checkVersionField` | `属性名` 多个用 `,` 连接，无空格 | `lastUpdateDate,versionId` | `lastUpdateDate, versionId`（逗号后空格） |
+
+字段名形态判断规则：
+- `deleteTagField` 写**列名**（如 `IS_VALID`）或属性名均可（列名忽略大小写优先、属性名精确兜底）——生成时优先写列名（与 DDL 一致、可读性最好）
+- `checkVersionField` **只能写属性名**（驼峰，如 `lastUpdateDate`），写列名会导致乐观锁恒失败（见 §3.3）
+
+注：规范形式与人类宽松写法解析结果完全一致（见 §2.2 等价形式表）；"禁止输出"列的写法解析层虽容忍，但生成物必须统一为规范形式。
+
+配置示例（假设业务表列 `IS_VALID char(1)`、`LAST_UPDATE_DATE datetime`，属性名 `isValid`、`lastUpdateDate`）：
 
 ```
-deleteTagField   = IS_VALID=0                        -- 软删时置 0；查询记得过滤 isValid='1'
-checkVersionField = lastUpdateDate                    -- 注意：属性名驼峰，不是 LAST_UPDATE_DATE
+deleteTagField    = IS_VALID=0        -- 软删时置 0；查询记得过滤 isValid='1'
+checkVersionField = lastUpdateDate    -- 注意：属性名驼峰，不是 LAST_UPDATE_DATE
 ```
 
 前端"批量修改表属性"弹窗要求两字段至少填一项才允许提交（无批量清空入口）；单表编辑弹窗可清空保存。
