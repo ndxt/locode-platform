@@ -62,6 +62,20 @@ be discarded; continue independent supported targets and retry verification when
 support. Keep genuine business/access blockers until resolved. A settled registered phase does not
 mean the entire agreed task is complete: reconcile the root plan and register remaining phases.
 
+## Bind dependent evidence
+
+Use `updates.dependencies` to append actual registered upstream target paths, including native
+database verification URIs when supported. Register both ends first; cycles, unknown identities
+and self references are rejected. Omission never removes an existing dependency. Do not use
+display names or graph-local IDs as native targets.
+
+Verification records upstream content fingerprints and runs in dependency order. A changed,
+unavailable or unresolved upstream reopens its dependent closure for review; unrelated targets
+retain their evidence. Explicit verification of a downstream target rereads its ancestors once;
+the final sweep rereads the whole scope. Historical success is retained only as history. After
+reviewing the changed contract and implementation, request `verify` again; do not merely repeat
+a completion claim. Dependency binding proves revision consistency, not semantic correctness.
+
 ## Complete a small batch, then checkpoint
 
 Choose 1–3 dependency-ready targets. Read their actual implementations and relevant requirements,

@@ -52,5 +52,11 @@ Premature answers continue while work remains; repeated stops without progress
 retain an unfinished checkpoint. Unsupported verification and explicit blockers
 stay visible, and structural checks do not prove full business acceptance.
 
+`TodoWrite.updates.dependencies` appends registered upstream identities. The shared verifier
+binds downstream evidence to their content fingerprints, reopens only affected dependents after
+change or unreadable evidence, and rereads ancestors for explicit verification. Cycles and
+dangling identities are rejected before replacing state. Dependency waits retain the full
+denominator; an upstream decision stops both engines without false completion or repeated stalls.
+
 See [UPSTREAM.md](./UPSTREAM.md) for the pinned Pi source provenance and local
 adaptation boundary.

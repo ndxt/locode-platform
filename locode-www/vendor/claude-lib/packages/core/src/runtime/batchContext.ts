@@ -31,6 +31,13 @@ function targetSummary(item: BatchItem) {
   return {
     ...decision(item),
     checkCount: item.checks.length,
+    ...(item.dependencies?.length
+      ? {
+          dependencyCount: item.dependencies.length,
+          dependencyWait: item.dependencyWait?.slice(0, 3),
+          dependencyWaitTotal: item.dependencyWait?.length ?? 0,
+        }
+      : {}),
     verification: item.verification && {
       saved: item.verification.saved,
       valid: item.verification.valid,
@@ -131,6 +138,7 @@ export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): s
     completed,
     remaining: pending.length,
     blocked: batch.items.filter((item) => item.status === 'blocked').length,
+    dependencyWaiting: batch.items.filter((item) => item.dependencyWait?.length).length,
     verificationRetryAt: batch.verificationRetryAt,
     ...(deferred.length
       ? {
@@ -167,7 +175,7 @@ export function batchSummary(batch: BatchProgress, requestedPaths?: string[]): s
         }
       : {}),
     nextBatch: pending
-      .filter((item) => !deferredTargets.has(item))
+      .filter((item) => !deferredTargets.has(item) && !item.dependencyWait?.length)
       .slice(0, 3)
       .map(targetSummary),
     needsDecisionTotal: concerns.length,

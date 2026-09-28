@@ -1,6 +1,7 @@
 import type { BatchCheck, BatchProgress } from '../../runtime/batchProgress.js';
 import { batchSummary, sameBatchCheck } from '../../runtime/batchProgress.js';
 import { listBatchCheckpoints, type BatchListQuery } from '../../runtime/batchContext.js';
+import { reconcileBatchDependencies } from '../../runtime/batchDependencies.js';
 import type { RuntimeTool } from '../types.js';
 import { toolError, toolResult } from '../types.js';
 
@@ -20,7 +21,7 @@ export function createTodoWriteTool(): RuntimeTool {
   return {
     name: 'TodoWrite',
     description:
-      'Updates todos and durable batch progress. Register every target path for the agreed task scope; adding a phase with another batch id preserves all earlier targets and evidence. Process 1-3 targets through read, edit, validate, save and verification. Use updates with status=in_progress before work and verify after saving. Completion is assigned only by runtime readback; todos marked completed are not evidence. checks appends JSON-pointer constraints. To correct a mistaken predicate, inspect the target and actual structure, then use reviseChecks with exact previous/replacement checks and an evidence-based reason. Revisions retain an audit trail and never reset frozen content or waive readback. concern records semantic ambiguity without stopping other work; resolveConcern requires the exact previous concern and a user decision or authoritative evidence citation, retains an audit and requires fresh review/verification. blocked requires a precise external blocker. Targets without a host verifier remain explicitly unverified; do not invent pseudo-paths or drop them to claim completion.',
+      'Updates todos and durable batch progress. Register every target path for the agreed task scope; adding a phase with another batch id preserves all earlier targets and evidence. dependencies appends registered upstream paths; changed or unavailable upstream evidence reopens affected targets for fresh review. Process 1-3 targets through read, edit, validate, save and verification. Use updates with status=in_progress before work and verify after saving. Completion is assigned only by runtime readback; todos marked completed are not evidence. checks appends JSON-pointer constraints. To correct a mistaken predicate, inspect the target and actual structure, then use reviseChecks with exact previous/replacement checks and an evidence-based reason. Revisions retain an audit trail and never reset frozen content or waive readback. concern records semantic ambiguity without stopping other work; resolveConcern requires the exact previous concern and a user decision or authoritative evidence citation, retains an audit and requires fresh review/verification. blocked requires a precise external blocker. Targets without a host verifier remain explicitly unverified; do not invent pseudo-paths or drop them to claim completion.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -78,6 +79,12 @@ export function createTodoWriteTool(): RuntimeTool {
             type: 'object',
             properties: {
               path: { type: 'string', minLength: 1 },
+              dependencies: {
+                type: 'array',
+                uniqueItems: true,
+                maxItems: 1000,
+                items: { type: 'string', minLength: 1 },
+              },
               status: { type: 'string', enum: ['in_progress', 'verify', 'blocked'] },
               reason: { type: 'string', minLength: 1 },
               concern: { type: 'string', minLength: 1 },
@@ -127,6 +134,7 @@ export function createTodoWriteTool(): RuntimeTool {
         batch?: { id: string; objective: string; targets: string[] };
         updates?: Array<{
           path: string;
+          dependencies?: string[];
           status?: 'in_progress' | 'verify' | 'blocked';
           reason?: string;
           concern?: string;
@@ -181,6 +189,9 @@ export function createTodoWriteTool(): RuntimeTool {
       for (const update of parsed.updates ?? []) {
         const item = batch!.items.find((candidate) => candidate.path === update.path);
         if (!item) return toolError(`Target is outside the registered batch: ${update.path}`);
+        if (update.dependencies) {
+          item.dependencies = [...new Set([...(item.dependencies ?? []), ...update.dependencies])];
+        }
         if (update.status === 'blocked' && !update.reason?.trim())
           return toolError('A blocked target requires a precise reason.');
         if (update.resolveConcern) {
@@ -252,6 +263,11 @@ export function createTodoWriteTool(): RuntimeTool {
           if (update.status === 'blocked' && item.verification)
             item.verification.unavailable = false;
         }
+      }
+      try {
+        if (batch) reconcileBatchDependencies(batch);
+      } catch (error) {
+        return toolError(error instanceof Error ? error.message : String(error));
       }
       context.services.appState.set({
         ...previous,

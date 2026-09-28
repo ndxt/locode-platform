@@ -44,6 +44,32 @@ const scope = {
   objective: 'Document every artifact',
   targets: ['a.json', 'b.json'],
 };
+
+it('Max stops at the upstream decision with dependent identities retained, without false completion or stall', async () => {
+  const f = await fixture([
+    call({
+      batch: scope,
+      updates: [
+        { ...update('a.json'), dependencies: ['b.json'] },
+        { path: 'b.json', status: 'blocked', reason: 'User must select an assignment rule' },
+      ],
+    }),
+    done(),
+  ]);
+  try {
+    const events = await collect(f.session.send('Complete the full scope'));
+    expect(events.findLast((event) => event.type === 'result')).toMatchObject({
+      stopReason: 'needs_decision',
+    });
+    const batch = await ledger(f.storage);
+    expect(batch.items.map((item) => item.status)).toEqual(['in_progress', 'blocked']);
+    expect(batch.items[0]!.dependencyWait).toEqual(['b.json']);
+    expect(f.model.requests.length).toBe(2);
+  } finally {
+    await f.runtime.dispose();
+    await f.workspace.cleanup();
+  }
+});
 const progressScope = (targets = scope.targets) => ({
   id: scope.id,
   objective: scope.objective,

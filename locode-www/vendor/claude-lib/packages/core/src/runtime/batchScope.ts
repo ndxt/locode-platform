@@ -1,4 +1,5 @@
 import type { BatchProgress } from './batchProgress.js';
+import { orderedBatchItems } from './batchDependencies.js';
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -67,4 +68,5 @@ export function assertBatchScope(batch: unknown): asserts batch is BatchProgress
   }
   if (!active) return reject('active phase is absent');
   if (scopedPaths.size !== paths.size) return reject('items are absent from all phase scopes');
+  orderedBatchItems(batch as unknown as BatchProgress);
 }

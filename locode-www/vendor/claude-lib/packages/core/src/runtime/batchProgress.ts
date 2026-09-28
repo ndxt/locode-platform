@@ -1,6 +1,11 @@
 import type { StorageAdapter } from '../adapters/types.js';
 import type { RuntimeTool, ToolServices } from '../tools/types.js';
 import { assertBatchScope } from './batchScope.js';
+import {
+  dependencyFingerprints,
+  orderedBatchItems,
+  reconcileBatchDependencies,
+} from './batchDependencies.js';
 export { batchSummary } from './batchContext.js';
 
 export interface BatchCheck {
@@ -14,6 +19,9 @@ export interface BatchItem {
   path: string;
   status: 'pending' | 'in_progress' | 'completed' | 'blocked';
   checks: BatchCheck[];
+  /** Registered upstream identities, append-only; no display names or implicit file aliases. */
+  dependencies?: string[];
+  dependencyWait?: string[];
   /** Explicit predicate corrections, retained across compaction and session restarts. */
   checkRevisions?: Array<{
     at: number;
@@ -45,6 +53,8 @@ export interface BatchItem {
     /** A missing host capability, not an artifact failure or a user decision. */
     unavailable?: boolean;
     fingerprint?: string;
+    /** Host-observed content revisions used for this verification. */
+    dependencies?: Record<string, string>;
     checkedAt: number;
     details: string[];
   };
@@ -59,6 +69,25 @@ export interface BatchProgress {
   settled?: boolean;
   /** A rate-limited read defers the entire sweep, including explicit verify requests. */
   verificationRetryAt?: number;
+}
+
+/** Shared completion disposition; waiting dependencies never shrink the denominator. */
+export function batchDisposition(
+  batch: BatchProgress,
+): 'continue' | 'needs_decision' | 'task_verified' {
+  if (
+    batch.items.some(
+      (item) =>
+        item.status !== 'completed' &&
+        item.status !== 'blocked' &&
+        !item.concern &&
+        !item.dependencyWait?.length,
+    )
+  )
+    return 'continue';
+  return batch.items.some((item) => item.status !== 'completed' || item.concern)
+    ? 'needs_decision'
+    : 'task_verified';
 }
 
 function taskVerifier(tools: RuntimeTool[], target: string) {
@@ -116,6 +145,7 @@ export async function verifyBatchTargets(
   } = {},
 ): Promise<void> {
   if (!batch || batch.settled) return;
+  reconcileBatchDependencies(batch);
   const { workspace, currentDirectory } = services;
   const resolveTarget = (path: string, directory: string) =>
     taskVerifier(tools, path)?.targetKind === 'resource'
@@ -135,24 +165,29 @@ export async function verifyBatchTargets(
     ? await Promise.all(items.map((item) => resolveTarget(item.path, currentDirectory)))
     : [];
   const now = Date.now();
+  const selected = resolvedPaths
+    ? items.filter((_, index) => resolvedPaths.includes(itemPaths[index]!))
+    : options.finalSweep !== false
+      ? items
+      : items
+          .filter(
+            (item) =>
+              (item.status === 'in_progress' || item.verification?.unavailable) &&
+              !item.dependencyWait?.length,
+          )
+          .filter((item) => options.captureExpected || verificationReadyAt(batch, item) <= now)
+          .filter(
+            (item) =>
+              !item.verification?.unavailable ||
+              tools.some((tool) => tool.taskVerification?.supports(item.path)),
+          )
+          .sort(oldestVerificationFirst)
+          .slice(0, 3);
   await verifyBatchItems(
     batch,
     tools,
     services,
-    resolvedPaths
-      ? items.filter((_, index) => resolvedPaths.includes(itemPaths[index]!))
-      : options.finalSweep !== false
-        ? items
-        : items
-            .filter((item) => item.status === 'in_progress' || item.verification?.unavailable)
-            .filter((item) => options.captureExpected || verificationReadyAt(batch, item) <= now)
-            .filter(
-              (item) =>
-                !item.verification?.unavailable ||
-                tools.some((tool) => tool.taskVerification?.supports(item.path)),
-            )
-            .sort(oldestVerificationFirst)
-            .slice(0, 3),
+    orderedBatchItems(batch, selected, !!resolvedPaths),
     options.captureExpected,
   );
 }
@@ -234,11 +269,13 @@ export async function verifyBatchItems(
   const sweepDeferred = (batch.verificationRetryAt ?? 0) > Date.now();
   if (sweepDeferred && !captureExpected) return;
   if (!sweepDeferred) batch.verificationRetryAt = undefined;
-  for (const item of items) {
+  reconcileBatchDependencies(batch);
+  for (const item of orderedBatchItems(batch, items)) {
     services.abortSignal.throwIfAborted();
     const readDeferred = sweepDeferred || (item.verificationRetry?.nextAttemptAt ?? 0) > Date.now();
     if (readDeferred && !captureExpected) continue;
     if (item.status === 'blocked' && !item.verification?.unavailable) continue;
+    if (item.dependencyWait?.length) continue;
     const verifier = taskVerifier(tools, item.path);
     try {
       if (!verifier) {
@@ -308,6 +345,7 @@ export async function verifyBatchItems(
         checksPassed: failedChecks.length === 0,
         readback: mismatches.length === 0 ? 'matched' : 'mismatch',
         fingerprint: await fingerprint(evidence.actual),
+        ...(item.dependencies?.length ? { dependencies: dependencyFingerprints(batch, item) } : {}),
         checkedAt: Date.now(),
         details: [
           ...evidence.details.slice(0, 20),
@@ -361,6 +399,8 @@ export async function verifyBatchItems(
         batch.verificationRetryAt = item.verificationRetry.nextAttemptAt;
         break;
       }
+    } finally {
+      reconcileBatchDependencies(batch);
     }
   }
 }
@@ -386,7 +426,7 @@ export function batchReport(batch: BatchProgress, chinese: boolean): string {
           chinese ? '未完成（进度已保留）：' : 'Unfinished (checkpoint retained):',
           ...unfinished.map(
             (item) =>
-              `- ${item.path}: ${(item.blocker ?? item.verification?.details.join('; ')) || (chinese ? '待处理或待复核' : 'pending work or review')}`,
+              `- ${item.path}: ${(item.blocker ?? (item.dependencyWait?.length ? `Waiting for: ${item.dependencyWait.join(', ')}` : item.verification?.details.join('; '))) || (chinese ? '待处理或待复核' : 'pending work or review')}`,
           ),
         ]
       : []),

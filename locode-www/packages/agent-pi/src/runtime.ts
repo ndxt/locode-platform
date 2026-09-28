@@ -80,6 +80,7 @@ import {
   measureModelContext,
   batchReport,
   batchSummary,
+  batchDisposition,
   persistBatch,
   restoreBatch,
   verifyBatchTargets,
@@ -1654,9 +1655,8 @@ export class PiAgentSession implements AgentSession {
           await this.verifyBatchProgress(state);
           const batch = this.appState.batchProgress;
           if (batch && !batch.settled) {
-            if (
-              batch.items.some((item) => item.status !== 'completed' && item.status !== 'blocked')
-            ) {
+            const disposition = batchDisposition(batch);
+            if (disposition === 'continue') {
               const signature = JSON.stringify(
                 batch.items.map((item) => ({
                   path: item.path,
@@ -1691,11 +1691,7 @@ export class PiAgentSession implements AgentSession {
               continue;
             }
             batch.settled = true;
-            completed.stopReason = batch.items.some(
-              (item) => item.status === 'blocked' || item.concern,
-            )
-              ? 'needs_decision'
-              : 'task_verified';
+            completed.stopReason = disposition;
           }
         }
         this.emitTrace(turnTrace, {

@@ -288,6 +288,33 @@ test('Pi resolves a user decision in a later send and freshly verifies the prese
   }
 });
 
+test('Pi retains waiting dependents and reports the upstream decision without stalling', async () => {
+  const f = await fixture([
+    () =>
+      call({
+        batch: scope,
+        updates: [
+          { ...verify('a.json'), dependencies: ['b.json'] },
+          { path: 'b.json', status: 'blocked', reason: 'User must select an assignment rule' },
+        ],
+      }),
+    done,
+  ]);
+  try {
+    const events = await collectBrowserEvents(f.session.send('Complete the full scope'));
+    assert.equal(result(events)?.stopReason, 'needs_decision');
+    const batch = (await f.ledger())!;
+    assert.deepEqual(
+      batch.items.map((item) => item.status),
+      ['in_progress', 'blocked'],
+    );
+    assert.deepEqual(batch.items[0]!.dependencyWait, ['b.json']);
+    assert.equal(f.reads.length, 0);
+  } finally {
+    await f.runtime.dispose();
+  }
+});
+
 test('Pi reports unsupported targets and explicit blockers while verifying independent work', async () => {
   const f = await fixture([
     () =>

@@ -305,6 +305,7 @@ export {
   persistBatch,
   restoreBatch,
   verifyBatchTargets,
+  batchDisposition,
 } from './runtime/batchProgress.js';
 export type { BatchProgress } from './runtime/batchProgress.js';
 export { ToolLoopGuard } from './runtime/toolLoopGuard.js';

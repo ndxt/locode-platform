@@ -8,6 +8,7 @@ import {
 import { RuntimeAppStateStore } from '../../runtime/RuntimeAppState.js';
 import {
   batchReport,
+  batchDisposition,
   batchSummary,
   persistBatch,
   verifyBatchTargets,
@@ -812,10 +813,8 @@ export class QueryEngine {
             const batch = this.container.appState.get().batchProgress;
             if (batch && !batch.settled) {
               const summary = batchSummary(batch);
-              const remaining = batch.items.some(
-                (item) => item.status !== 'completed' && item.status !== 'blocked',
-              );
-              if (remaining) {
+              const disposition = batchDisposition(batch);
+              if (disposition === 'continue') {
                 const state = JSON.stringify(
                   batch.items.map((item) => ({
                     path: item.path,
@@ -849,16 +848,8 @@ export class QueryEngine {
               finalText = assistant.text;
               batch.settled = true;
               completedNormally = true;
-              const needsDecision = batch.items.some(
-                (item) => item.status === 'blocked' || item.concern,
-              );
               await this.persistTranscript();
-              yield makeFinalResult(
-                finalText,
-                false,
-                needsDecision ? 'needs_decision' : 'task_verified',
-                aggregateUsage,
-              );
+              yield makeFinalResult(finalText, false, disposition, aggregateUsage);
               await this.persistTranscript();
               return finalText;
             }
