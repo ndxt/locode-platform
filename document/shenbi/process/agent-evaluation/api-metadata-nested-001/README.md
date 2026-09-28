@@ -11,6 +11,9 @@
   25/30，不通过；没有将它改成平台数组。
 - `interruption-4a.evidence.json`：开发热更新导致的中止，没有完整候选和质量评分；
   被中止轮 usage 未知，不记零，不归因模型/网络。
+- `attempt-4.json` / `attempt-4.evidence.json`：构建结束后新会话生成，30/30；现有
+  canonical 元数据解析器接受，契约审计无 findings，人工语义检查通过。单次成功，
+  没有后台保存或运行验收；额外一次 ToolSearch 和缓存变化使效率结论仍受限。
 - `verify.mjs`：固定需求的结构、边界正反例和 fakeData 检查；不推断自然语言、保存或运行成功。
 - `verify.test.mjs`：13 项检查器回归，包括响应身份/缺schema不能掩盖字段描述的反例。
   validControl 只用于测试，不是模型生成或业务成果。
