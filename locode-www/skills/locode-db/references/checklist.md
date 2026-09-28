@@ -10,13 +10,13 @@ Use this checklist before finalizing DB metadata, draft-table, or offline `.db.j
 - Existing metadata state was checked only through `database-er-ai-context` and the target `database-er-ai-table-context`.
 - ER raw graph JSON, module `table-design`, old sidecars, screenshots, file-search misses, and non-target table files were not used to infer metadata state.
 - Page/Gateway/API generation used runtime `columns`; ER table-structure design used `draftColumns` plus `metadataColumns` / `physicalColumns`.
-- New live tables were created with `db_create_draft_table`, not local directories or `.db.json`.
-- Existing table changes were saved with `db_save_draft_table_columns`, sending the complete replacement column list.
+- New live tables were created with `mcp__locode_db__create_draft_table`, not local directories or `.db.json`.
+- Existing table changes were saved with `mcp__locode_db__save_draft_table_columns`, sending the complete replacement column list.
 - Draft save was treated as `/res/table` only, not as real physical table publish.
 - Column `defaultValue` entries were treated as SQL default expressions; string defaults are quoted SQL literals.
-- Publish used SQL preview first, then confirmed `db_publish_table`.
+- Publish used SQL preview first, then confirmed `mcp__locode_db__publish_table`.
 - After create/save/sync/publish, the hidden index and target table context were re-read before downstream work.
-- `physical_only` tables used `db_sync_metadata` before metadata nodes, or SQL nodes if the user chose SQL.
+- `physical_only` tables used `mcp__locode_db__sync_metadata` before metadata nodes, or SQL nodes if the user chose SQL.
 - Gateway metadata node `tableId` uses target context `metadataTableId`.
 - No `draftTableId`, `physicalTableId`, `table:<NAME>`, graph id, generated short id, Gateway node id, or API id was used as metadata `tableId`.
 - Built-in user, organization, role, permission, and approval runtime metadata were not duplicated.
@@ -36,3 +36,5 @@ Use this section only for explicit file output/offline fallback.
 - `data.groupId` values match existing `groups`.
 - Relation edges reference existing table node ids and use a valid relation type.
 - Single-table APIs can use generated metadata through `query` and `update` nodes only after a usable metadata id is available.
+
+- Require explicit database identity for multi-database work. Reverse engineering preserves drafts; restore requires a complete formal baseline; publication uses a reviewed fingerprint. Never infer metadataTableId from a canvas or draft ID.

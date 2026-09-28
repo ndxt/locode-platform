@@ -102,3 +102,7 @@ Each offline column follows `ColumnDef`:
 Use relation edges only for real relationships. Edge endpoints must reference existing table node ids. Allowed `relationType` values are `1:1`, `1:N`, `N:1`, and `N:N`.
 
 Groups are lightweight objects such as `{ "id": "group-attendance", "name": "考勤管理", "order": 10 }`. Keep groups business-oriented.
+
+## Persisted design V2
+
+A `database-er-module-table-design` document uses `version: 2`, `format: "unified"`, `resources[]`, per-table `resourceId`, and `sources.draft` / `sources.metadata` with independent IDs. The table `id` and graph node ID describe the canvas. `docId` selects the file; resourceId does not select a unique file. Existing V1 is migrated without replacing source or extension data, using VFS revision checks and a recoverable migration journal.

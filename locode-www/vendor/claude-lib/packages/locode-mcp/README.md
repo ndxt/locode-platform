@@ -321,3 +321,9 @@ permission ownership. Validation without an application does not guess module id
 
 Test statistics are patched per target through `/app/document/test-stats/{applicationId}/{targetId}`;
 the backend merges the target under a lock on the application singleton, preserving other targets.
+
+### Database structure layers (V2)
+
+Database writes require explicit `resourceId` for multi-resource applications. A canvas node ID, a draft table ID and a metadata table ID are independent. Reverse engineering (`mcp__locode_db__sync_metadata`) updates metadata and its formal baseline without creating or replacing draft bodies. `mcp__locode_db__revert_table` previews and restores a draft from the full baseline; execute with the returned fingerprint and write authorization. Missing baselines and new draft-only tables are skipped.
+
+Publication previews include SQL, metadata before/after and a fingerprint; `mcp__locode_db__publish_table` requires that fingerprint and separate publish confirmation. Unknown DDL results must not be replayed automatically. Successful writes with failed context refresh return a warning; retry the read. Design files use explicit docId and V2 per-table database references; file save/delete does not publish or delete shared tables. Deploy the platform baseline migration and backend before updating these clients. No npm release is implied by this source change.

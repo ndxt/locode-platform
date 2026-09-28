@@ -27,17 +27,10 @@
 - Agent 文件检索返回的后台文档 ID 可能与 VFS 节点 ID 不同。数据库 host 命令先通过
   当前 DB 文件选项的 `rawValue` / `remoteId` / `runtimeId` 解析本地节点，再读取文档并
   校验当前应用的资源绑定；同一标识映射多个节点时明确报错，不按名称猜测资源。
-- ER 设计文档（`docType=tableDesign`）与资源的关联方式**新旧并存**（不迁移存量数据）：
-  - 新方式（收口后的默认）：后端 `configureApplicationResources` 绑定时自动建**应用级文档**
-    （`moduleId === applicationId`），解绑时级联删除；`docContent.resourceId` 是权威关联；
-  - 旧方式（存量）：`{appId}_{serviceId}` 模块下的文档继续原地生效，读写兼容；
-  - IDE 侧不再维护资源模块同步机制（不再新建 `{appId}_db` / `{appId}_{serviceId}` 模块）；
-  - 所有 tableDesign 文档（应用级/模块级/无资源空白设计）都可在面板打开，见 §3.3。
-- host 层负责：
-  - 打开隐藏 `.db` 草稿文件
-  - 复用 shallow / authoritative 缓存
-  - 发起后台权威扫描
-  - 暴露数据预览和 `syncTables` 命令
+- ER 设计文档采用 V2：`resources[]`、每表 `resourceId`、独立节点/草稿/元数据 ID。按明确 `docId` 经 VFS 打开和保存，允许多个文件引用同一数据库。
+- 旧 V1 由纯迁移器读入 V2，保存时校验本地版本并记录迁移进度；不批量覆盖未保存内容。
+- 数据库资源上下文使用 `readResourceSchemaSnapshot`；它不选择任何设计文档。画布打开只读取文档成员表。
+- Shell 专用 host 负责三层数据读取、写入保护、缓存代次、反向工程、撤销、发布与批量操作。
 - adapter 层负责把后端返回体归一成三层快照：
   - `DraftDatabaseSnapshot`
   - `MetadataDatabaseSnapshot`
@@ -147,54 +140,13 @@ sequenceDiagram
 - `refreshSchemaBundle=true` 或 `force=true` 时，会按 `resourceId` 清除元数据表清单与字段 schema 缓存，确保外部 MCP 发布/同步后重新读取后端权威状态。
 - 任一阶段失败，整次 authoritative scan 失败，不用半成品覆盖旧缓存。
 
-### 3.3 tableDesign 文档寻址（docId 化）
+### 3.3 按文档寻址与共享草稿
 
-打开/保存资源设计时，host 通过 `readResourceTableDesign` / `writeResourceTableDesign` 读写文档，
-两者内部都先做 docId 解析（`resolveApplicationTableDesignDocId`）：
+`openTableDesignDocument({docId})` 在 VFS 元数据中解析节点 ID，读取该文件及其本地版本。仅逐表读取文档成员的共享草稿/元数据；不可用资源保留原布局并显示不可用。普通打开不扫描所有设计文件，也不按 resourceId 任取文件。
 
-```mermaid
-sequenceDiagram
-  participant Host as database-resource-host
-  participant API as database-resources
-  participant Doc as /app/document
+`persistResourceTableDesign` 经 `writeDesignFile` 做 CAS 保存，只修改该文件的包含表集合、资源、布局、关系与来源快照。表草稿保存使用独立接口。非活动标签通过相同 V2 序列化器保存，不落盘 renderer 临时数据。旧文档保存前写 prepared 迁移记录，成功后写 complete；中断后读取有效 V2 只补记完成，不重放写入。
 
-  Host->>API: readResourceTableDesign / writeResourceTableDesign({applicationId, resource})
-  API->>API: applicationTableDesignDocIdCache 命中则直接返回 docId
-  API->>Doc: GET /app/document/list/{appId}?docType=tableDesign（摘要列表，无内容）
-  loop 每份文档
-    API->>Doc: GET /app/document/{docId}
-    API->>API: 解析 docContent.resourceId 并匹配
-  end
-  Note over API: 匹配顺序：应用级 resourceId（新）→ 模块级 resourceId（存量）→ docId 直配
-  alt 读
-    API->>Doc: GET /app/document/{matchedDocId}
-    API-->>Host: LocodeDatabaseModuleTableDesignSnapshot | undefined
-  else 写（resolve 到 docId）
-    API->>Doc: PUT /app/document {docId, docContent}
-  else 写（resolve 不到，兜底）
-    API->>Doc: PUT /app/document {applicationId, moduleId: applicationId, docType, docName: serviceName, docContent}
-  end
-```
-
-关键点：
-
-- 列表端点不含文档内容，因此按 resourceId 反查必须逐份读取文档；
-  文档数与绑定库数同量级，量小，且解析结果进缓存（`{appId}::{resourceId} -> docId`）。
-- 同一资源在应用级与旧模块级都有文档时**应用级优先**；旧模块级文档继续作为兜底生效（存量不迁移）。
-- 写侧 resolve 不到时按应用级元组 upsert 兜底，命名规则与后端绑定建文档一致，避免画布保存被静默丢弃。
-- 面板文档列表命令 `locode.database.listTableDesignDocuments` 同样基于列表端点 +
-  逐份读取 resourceId 关联绑定资源（应用级与模块级文档都参与关联）。
-
-### 3.4 按文档打开（docId 画布）
-
-模块级文档与无资源关联的空白设计文档没有数据库资源身份，打开走独立命令
-`locode.database.openTableDesignDocument({docId})`（host `openLocodeTableDesignDocumentDraft`）：
-
-- 以 **docId 作为草稿定位键**：伪 resource `{serviceId: docId, serviceName: resourceName}`，
-  AI context 文件（`__db_resource__{docId}__context`）、draft binding 均按 docId 组织；
-- 画布保存链路不变（`persistResourceTableDesign` → `writeResourceTableDesign`），
-  resolve 的 docId 直配兜底使命令自然回写原文档；
-- 解绑资源画布与文档画布互不干扰：资源绑定列表的孤儿清理会保留以 docId 为键的 binding。
+资源扫描的快照只用于共享表数据与按数据库组织的 AI 上下文。扫描不创建、覆盖或自动选取布局文件。设计文档增删使用 VFS 和标签生命周期，不删除数据库资源、共享表草稿或物理表。
 
 ## 4. 请求目录
 
@@ -257,17 +209,17 @@ CRUD 复用 `GET /res/data/{tableId}/list`、`POST/PUT/DELETE /res/data/{tableId
 - 只要选中表没有元数据 `tableId`，不读数据预览。
 - `physical_only` 灰表和 `metadata_only` 灰表都不会进入“数据”页签。
 
-### 4.5 同步到元数据
+### 4.5 反向工程、撤销与发布
 
-| 请求                        | 触发阶段                           | 用途                             | 前提                             |
-| --------------------------- | ---------------------------------- | -------------------------------- | -------------------------------- |
-| `POST /res/meta/syncTables` | 选中存在真实库表的节点后点击“同步” | 反向工程指定表，更新或新建元数据 | 需要 `databaseId + tableNames[]` |
+| 请求                        | 触发阶段                     | 用途                               | 前提                             |
+| --------------------------- | ---------------------------- | ---------------------------------- | -------------------------------- |
+| `POST /res/meta/syncTables` | 选择冻结范围后点击“反向工程” | 更新元数据与正式基线，保留草稿正文 | 需要 `databaseId + tableNames[]` |
 
 当前前端约束：
 
 - 只对 `schemaStatus in ('synced', 'different', 'physical_only')` 的表开放同步入口。
 - `metadata_only` 表不能调用这个接口。
-- 同步成功后会强制重新扫描 schema bundle，再刷新 compare。
+- 反向工程后仅刷新实际执行的表；受保护目标返回跳过原因。确认写入后刷新失败保留成功语义。
 
 ## 5. 三层模型与 compare 语义
 
@@ -531,3 +483,11 @@ CRUD 复用 `GET /res/data/{tableId}/list`、`POST/PUT/DELETE /res/data/{tableId
 普通 LocodeApiClient 后台请求默认等待 120 秒（包括资源解析、文档回读和 SQL 预览），表结构发布至少等待 180 秒。可通过 VITE_LOCODE_REQUEST_TIMEOUT_MS 配置普通请求超时；非法值回退 120 秒，发布取配置值与 180 秒的较大值。显式传入 timeoutMs 的调用保留自己的设置，用户主动取消仍立即生效。流式接口的独立等待策略保持原值。更改环境配置需要按原有方式重新启动 Vite，源码默认值更新只需加载新前端。
 
 前端超时不代表后台事务已回滚，发布或草稿写入不自动重试。超时后先读取原表 ID 的草稿、发布状态与元数据，再决定恢复步骤；连接存在、TCP 建连成功均不能证明数据库查询正常。
+
+## V2 写入与编辑保护
+
+顶部使用新建、反向工程、撤销变更、发布；批量属性显式提交字段补丁，增删字段只修改草稿。撤销与发布必须先预览并提交指纹。正式基线独立存储，普通元数据列表及 Gateway 查询不读取基线正文。
+
+工作区专用 `DatabaseEditSessions` 保留非活动标签的结构/数据编辑缓冲，真实关闭释放。未保存、生成、保存中目标加入同源保护集合；维护锁包含文件及数据库/表身份，保存中的请求持有临时保护。切换工作区使旧请求失效。跨机器的内存编辑不在本地保护集合内，执行仍受服务端身份、权限与指纹校验约束。
+
+完整接口及上线顺序见 `document/metadata/process/20260928-table-design-refactor-validation.md`（仓库根目录）。

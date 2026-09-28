@@ -4,15 +4,15 @@ Use this reference before creating, modifying, synchronizing, or publishing Loco
 
 ## Live Locode Mode
 
-When a live Locode DB resource or hidden DB AI context is available, treat the ER "全部" canvas and hidden context files as the working surface. Do not create a new folder or `.db.json` file for generated metadata.
+When a live Locode DB resource or hidden DB AI context is available, select the explicit resourceId and design docId, and use the hidden per-database context files as the working surface. Do not create a new folder or `.db.json` file for generated metadata.
 
 Use these Agent tools when available:
 
-- `db_create_draft_table`: create a `/res/table` table-structure draft for a new ER table.
-- `db_save_draft_table_columns`: replace the saved draft column list for one table.
-- `db_preview_publish_table_sql`: read the SQL that backend would execute for a saved draft.
-- `db_publish_table`: preview SQL, request confirmation, publish the draft to the real table, and refresh current table context.
-- `db_sync_metadata`: synchronize an existing `physical_only` physical table into platform metadata.
+- `mcp__locode_db__create_draft_table`: create a `/res/table` table-structure draft for a new ER table.
+- `mcp__locode_db__save_draft_table_columns`: replace the saved draft column list for one table.
+- `mcp__locode_db__preview_publish_table_sql`: read the SQL that backend would execute for a saved draft.
+- `mcp__locode_db__publish_table`: preview SQL, request confirmation, publish the draft to the real table, and refresh current table context.
+- `mcp__locode_db__sync_metadata`: synchronize an existing `physical_only` physical table into platform metadata.
 - `mcp__locode_dictionary__list` / `mcp__locode_dictionary__read`: inspect tenant-visible catalog
   metadata and exact entries before configuring a reference.
 - `mcp__locode_db__update_metadata_columns`: preview and explicitly confirm allowlisted behavior
@@ -25,7 +25,7 @@ After any create/save/sync/publish operation, re-read `database-er-ai-context` a
 DB metadata work requires an application-bound database resource.
 
 1. Check already bound database resources for the current application.
-2. If one exists, use it as the DB context and inspect its hidden AI metadata.
+2. Select the required resourceId explicitly. When several resources exist, do not silently use the default database.
 3. If none is bound, inspect referenceable database resources and ask the user to choose.
 4. If no bound or referenceable resource exists, stop DB metadata work for this turn. Do not invent `.db.json`, `tableId`, or table structure state.
 
@@ -35,7 +35,7 @@ Relevant host commands/endpoints include:
 - `locode.database.listReferenceableResources`
 - `locode.database.bindResource`
 - `GET /res/meta/tables/{resourceId}`
-- Module `table-design` snapshot, which the shell uses to generate hidden AI context.
+- Live resource schema snapshot, used for hidden AI context; it does not select or overwrite a design file.
 
 ## Existing Metadata Discovery
 
@@ -75,15 +75,15 @@ Never use `draftTableId`, `physicalTableId`, `table:<NAME>`, graph/layout ids, g
 For a new business table in live Locode:
 
 1. Build the complete draft column list.
-2. Call `db_create_draft_table` with `fileId`, `tableName`, `tableLabelName`, optional `tableComment`, `columns`, and optional `position`.
+2. Call `mcp__locode_db__create_draft_table` with `resourceId`, `fileId`, `tableName`, `tableLabelName`, optional `tableComment`, `columns`, and optional `position`.
 3. Re-read hidden context before using the table in downstream work.
 
 For modifying an existing table:
 
 1. Read the target table context to get `draftTableId`/state and source-specific columns.
-   Use `draftColumns` as the complete replacement baseline when present; otherwise start from runtime `columns`.
+   Use `draftColumns` as the complete replacement baseline when present; if no saved draft exists, preview and confirm a complete baseline restore; if an existing draft cannot be read, refresh and stop instead of substituting runtime columns.
 2. Build the complete replacement `columns` list, including unchanged columns.
-3. Call `db_save_draft_table_columns` with `fileId`, `tableName`, and `columns`.
+3. Call `mcp__locode_db__save_draft_table_columns` with `resourceId`, `fileId`, `tableName`, and `columns`.
 4. Re-read hidden context.
 
 Column payloads should use the backend draft structure: `columnName`, `fieldLabelName`, `fieldType`, `maxLength`, `scale`, `primaryKey`, `mandatory`, `defaultValue`, `columnComment`, and `index`.
@@ -98,9 +98,9 @@ After saving a draft, Page/Gateway/API generation still uses runtime `columns` u
 Publishing is a separate, confirmed operation:
 
 1. Ensure the draft is saved and there are no unsaved local edits.
-2. Call `db_preview_publish_table_sql` with `fileId` and either `tableId` or `tableName`.
-3. Present or inspect the SQL.
-4. Call `db_publish_table` only after confirmation. The tool previews SQL again before requesting permission.
+2. Call `mcp__locode_db__preview_publish_table_sql` with `resourceId`, `fileId` and either `tableId` or `tableName`.
+3. Inspect SQL, metadata before/after values, and the returned fingerprint. Supply that fingerprint when confirming publication.
+4. Call `mcp__locode_db__publish_table` only after confirmation. The tool previews SQL again before requesting permission.
 5. Re-read the hidden DB context and target table context. After successful publish, use the refreshed `metadataTableId` for Gateway metadata nodes.
 
 ## Physical Table Without Metadata
@@ -112,7 +112,7 @@ Ask the user whether to:
 1. Run metadata sync, then use metadata `query` / `update` nodes.
 2. Skip metadata sync and use `locode-api` SQL nodes.
 
-If the user chooses sync, call `db_sync_metadata` with the current DB context `fileId` and `tableNames`. If the tool is unavailable, use the ER canvas sync action or host commands `locode.database.syncSingleTableMetadata` / `locode.database.syncTables`, backed by `POST /res/meta/syncTables`.
+If the user chooses sync, call `mcp__locode_db__sync_metadata` with the current DB context `resourceId`, `fileId` and `tableNames`. If the tool is unavailable, use the ER canvas reverse-engineering action or host commands `locode.database.syncSingleTableMetadata` / `locode.database.syncTables`, backed by `POST /res/meta/syncTables`.
 
 Only after synchronization succeeds and refreshed context provides a real `metadataTableId` should metadata-backed Gateway nodes use that table.
 
@@ -142,3 +142,11 @@ Use `propertyName` as the page/API payload field key. Keep physical names for DB
 ## Offline `.db.json` Fallback
 
 Use one `.db.json` document per business capability only when live Locode DB tools/context are unavailable or the user explicitly requests file output. In offline mode, allocate stable document IDs and separate graph-local table node IDs and validate with the bundled checklist/validator.
+
+## Reverse Engineering, Restore And Multi-Database Designs
+
+Reverse engineering updates only metadata and the independently captured formal baseline; it never creates or overwrites draft bodies. `mcp__locode_db__revert_table` previews and restores fields, ORM, indexes and view SQL into the draft, without DDL. Missing baselines and draft-only tables are skipped. Revert uses write authorization; publication requires separate publish authorization.
+
+V2 design files contain `resources[]` and per-table `resourceId`. Canvas node ID, draftTableId and metadataTableId are distinct. Saving/deleting a design file affects only its membership/layout; shared drafts and physical databases remain separate. Current-view batch scope follows database/group/search filters. Existing cross-database lines are display-only.
+
+A successful write followed by a failed refresh remains a successful write with a warning: retry the read, not the write. Unknown DDL outcomes prohibit automatic replay. MySQL may normalize view SQL; after a successful reviewed view publication, the saved draft adopts the actual readback SQL.

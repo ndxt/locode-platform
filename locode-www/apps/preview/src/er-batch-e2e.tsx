@@ -9,9 +9,11 @@ import { ERCanvasRenderer } from '../../../packages/editor-plugins/database-er/s
 import { compareDatabaseSchemas } from '../../../packages/editor-plugins/database-er/src/compare';
 import { useDatabaseErStore } from '../../../packages/editor-plugins/database-er/src/store';
 import type { CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
-import { erBatchFixture } from '../e2e/fixtures/er-batch-data';
+import { erBatchFixture, erMultiBatchFixture } from '../e2e/fixtures/er-batch-data';
 
-const { document: initialDocument, bundle } = erBatchFixture();
+const { document: initialDocument, bundle } = new URLSearchParams(location.search).has('multi')
+  ? erMultiBatchFixture()
+  : erBatchFixture();
 useDatabaseErStore.getState().setDocument('local-db-file', initialDocument);
 useDatabaseErStore.getState().setCompareResult(
   'local-db-file',

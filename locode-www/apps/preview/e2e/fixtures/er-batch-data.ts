@@ -97,3 +97,68 @@ export function updateFixtureDrift(bundle: DatabaseSchemaBundle) {
     };
   });
 }
+
+export function erMultiBatchFixture() {
+  const original = erBatchFixture();
+  const byResource = Object.fromEntries(
+    ['db-a', 'db-b'].map((resourceId, i) => {
+      const draft = {
+        ...original.bundle.draft.tables[0]!,
+        id: `draft-${resourceId}`,
+        resourceId,
+        publishStatus: 'W' as const,
+        groupId: 'group-1',
+        position: { x: 60 + i * 420, y: 170 },
+      };
+      const metadata = { ...draft, id: `meta-${resourceId}` };
+      const part: DatabaseSchemaBundle = {
+        scannedAt: original.bundle.scannedAt,
+        draft: { id: resourceId, name: resourceId, tables: [draft] },
+        metadata: { id: resourceId, name: resourceId, tables: [metadata] },
+        physical: {
+          id: resourceId,
+          name: resourceId,
+          tables: [{ ...metadata, id: `physical-${resourceId}` }],
+        },
+        physicalDrift: { ...original.bundle.physicalDrift, tables: [] },
+      };
+      updateFixtureDrift(part);
+      part.physicalDrift.tables = part.physicalDrift.tables.map((t) => ({ ...t, resourceId }));
+      return [resourceId, part];
+    }),
+  );
+  const parts = Object.values(byResource);
+  const bundle: DatabaseSchemaBundle = {
+    ...original.bundle,
+    byResource,
+    draft: { ...original.bundle.draft, tables: parts.flatMap((p) => p.draft.tables) },
+    metadata: { ...original.bundle.metadata, tables: parts.flatMap((p) => p.metadata.tables) },
+    physical: { ...original.bundle.physical, tables: parts.flatMap((p) => p.physical.tables) },
+    physicalDrift: {
+      ...original.bundle.physicalDrift,
+      tables: parts.flatMap((p) => p.physicalDrift.tables),
+    },
+  };
+  const document: DatabaseERDocument = {
+    ...original.document,
+    docId: 'remote-multi-design',
+    resources: [
+      { resourceId: 'db-a', resourceName: '数据库 A' },
+      { resourceId: 'db-b', resourceName: '数据库 B' },
+    ],
+    nodes: bundle.draft.tables.map((t) => ({
+      id: `node-${t.resourceId}`,
+      type: 'table',
+      position: t.position,
+      data: {
+        resourceId: t.resourceId!,
+        tableName: t.tableName,
+        columns: t.columns,
+        draftTableId: t.id,
+        metadataTableId: `meta-${t.resourceId}`,
+        groupId: 'group-1',
+      },
+    })),
+  };
+  return { document, bundle };
+}

@@ -13,11 +13,11 @@ Live create/save/sync/publish work is validated by:
 
 Expected live outcomes:
 
-- `db_create_draft_table`: target table appears with draft state/`draftTableId`.
-- `db_save_draft_table_columns`: target table draft columns reflect the saved list.
-- `db_preview_publish_table_sql`: SQL is returned and no publish mutation occurs.
-- `db_publish_table`: target table refreshes from real physical/metadata state and provides a usable `metadataTableId` when metadata is available.
-- `db_sync_metadata`: `physical_only` table refreshes to metadata-backed state with a real `metadataTableId`.
+- `mcp__locode_db__create_draft_table`: target table appears with draft state/`draftTableId`.
+- `mcp__locode_db__save_draft_table_columns`: target table draft columns reflect the saved list.
+- `mcp__locode_db__preview_publish_table_sql`: SQL is returned and no publish mutation occurs.
+- `mcp__locode_db__publish_table`: target table refreshes from real physical/metadata state and provides a usable `metadataTableId` when metadata is available.
+- `mcp__locode_db__sync_metadata`: `physical_only` table refreshes to metadata-backed state with a real `metadataTableId`.
 
 Do not use the offline `.db.json` validator to validate live ER state.
 
@@ -44,3 +44,5 @@ Offline validation applies only to explicit `.db.json` file output.
 ## Known Limits
 
 The offline validator checks JSON shape and common relationship mistakes. It does not prove DDL correctness, backend metadata publication, database connectivity, or migration safety.
+
+- Require explicit database identity for multi-database work. Reverse engineering preserves drafts; restore requires a complete formal baseline; publication uses a reviewed fingerprint. Never infer metadataTableId from a canvas or draft ID.
