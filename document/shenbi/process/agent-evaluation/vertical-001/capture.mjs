@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import { readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+
+const [tracePath, outputPath] = process.argv.slice(2);
+assert.ok(/(?:^|[\\/])trace_[^\\/]+\.jsonl$/.test(tracePath ?? '') && !/detail/i.test(tracePath), 'Explicit metadata Trace path required');
+assert.ok(outputPath, 'Output path required');
+const rows = (await readFile(tracePath, 'utf8')).trim().split(/\r?\n/).map(JSON.parse);
+const completed = rows.filter(r => r.name === 'model.turn.completed');
+const start = rows.find(r => r.name === 'model.proxy.started');
+const end = rows.findLast(r => /^agent\.run\.(completed|failed)$/.test(r.name));
+const events = names => rows.filter(r => names.includes(r.name));
+const safeContext = ({ timestamp, data }) => ({ timestamp, inputTokensEstimate: data?.inputTokensEstimate, sourceBreakdown: data?.sourceBreakdown, breakdown: data?.breakdown });
+const report = {
+  caseId: 'VERTICAL-001', capturedAt: new Date().toISOString(),
+  promptSha256: createHash('sha256').update((await readFile(new URL('./prompt.md', import.meta.url), 'utf8')).trim()).digest('hex'),
+  traceId: start?.context?.traceId, sessionId: start?.context?.sessionId,
+  runId: start?.context?.runId, provider: start?.data?.provider, model: start?.data?.model,
+  observedClientBuildId: start?.context?.clientBuildId, toolRegistryFingerprint: start?.context?.toolRegistryFingerprint,
+  hostInstanceId: start?.context?.hostInstanceId, startedAt: start?.timestamp, endedAt: end?.timestamp ?? null,
+  endEvent: end?.name ?? null, completedModelTurns: completed.length,
+  completedUsage: Object.fromEntries(['input_tokens', 'output_tokens', 'cache_read_input_tokens'].map(key => [key,
+    completed.length && completed.every(r => typeof r.data?.usage?.[key] === 'number')
+      ? completed.reduce((n,r) => n + r.data.usage[key], 0) : null,
+  ])),
+  incompleteTurns: events(['model.turn.failed']).map(r => ({ at: r.timestamp, usage: null })),
+  engineUsage: end?.data?.usage ?? null,
+  tools: events(['tool.execution.completed','tool.execution.failed']).map(r => ({ at:r.timestamp, tool:r.data?.toolName, durationMs:r.durationMs??null, isError:r.data?.isError??null, executed:r.data?.executed??null, parametersEvidence:null })),
+  contexts: events(['context.analyzed']).map(safeContext),
+  checkpointAt: rows.findLast(r=>r.name==='session.checkpoint.persisted')?.timestamp ?? null,
+  quality: null,
+  boundaries: ['Completed-model usage only; engine cumulative usage and cache separate, not an invoice.', 'Tool names alone do not establish identical parameters.', 'Missing/incomplete usage and unobserved quality stay null.', 'Client build ID and source commit do not prove every loaded module; require behavior evidence.'],
+};
+await writeFile(outputPath, JSON.stringify(report,null,2)+'\n');
+console.log(JSON.stringify({traceId:report.traceId,endEvent:report.endEvent,completedModelTurns:report.completedModelTurns,completedUsage:report.completedUsage,toolCount:report.tools.length,checkpointAt:report.checkpointAt,lastContext:report.contexts.at(-1)},null,2));

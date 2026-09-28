@@ -702,8 +702,17 @@ export class LocodeArtifactService {
       });
       const draft = result.items[0]?.draft;
       if (!draft || result.items[0]?.status !== 'ok') throw new Error('Document not found.');
+      const documentType = documentArtifactType(firstString(draft, ['docType']));
+      if (
+        firstString(draft, ['docId']) !== ref.fileId ||
+        firstString(draft, ['applicationId']) !== this.applicationId ||
+        documentType !== ref.fileType
+      )
+        throw new Error(
+          'Document identity, application scope or type differs from the requested artifact.',
+        );
       ref.raw = { ...ref.raw, ...draft };
-      ref.fileType = documentArtifactType(firstString(draft, ['docType'])) ?? ref.fileType;
+      ref.moduleId = firstString(draft, ['moduleId']);
       return ref.fileType === 'md'
         ? { ref, source: String(draft.docContent ?? '') }
         : {

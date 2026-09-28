@@ -55,7 +55,20 @@ function fixture(unsupported = false) {
       if (path.endsWith('/app/document/list/app1'))
         data = [{ docId, docName: '订单模型', docType: 'ontology' }];
       if (path.endsWith('/app/workspace/app1/contents:batch'))
-        data = { items: [{ status: 'ok', draft: { docContent: '{"ontologyId":"order"}' } }] };
+        data = {
+          items: [
+            {
+              status: 'ok',
+              draft: {
+                docId,
+                applicationId: 'app1',
+                moduleId: 'mod1',
+                docType: 'ontology',
+                docContent: '{"ontologyId":"order"}',
+              },
+            },
+          ],
+        };
       return new Response(JSON.stringify({ code: 0, data }), {
         headers: { 'Content-Type': 'application/json' },
       });

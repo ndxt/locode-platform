@@ -4,6 +4,75 @@ import { LocodeArtifactService } from '../src/artifactService.js';
 import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
 import { LOCODE_ARTIFACT_VALIDATE_TOOL_NAME } from '../src/toolDefinitions.js';
 
+function backendFixture(overrides: Record<string, unknown> = {}) {
+  const definition = {
+    $schema: 'locode.business-ontology/v1',
+    ontologyId: 'sample',
+    displayName: 'Sample',
+    scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'mod' },
+    version: { number: 1, baseVersion: 0, state: 'draft' },
+    objects: [],
+  };
+  return new LocodeArtifactService({
+    applicationId: 'app',
+    baseUrl: 'https://example.test',
+    fetchImpl: async (url) => {
+      const path = new URL(String(url)).pathname;
+      let data: unknown;
+      if (path.endsWith('/snapshot'))
+        data = {
+          mode: 'v2',
+          revision: '1',
+          fileTree: { version: 1, applicationId: 'app', nodes: [] },
+        };
+      else if (path.endsWith('/contents:batch'))
+        data = {
+          items: [
+            {
+              status: 'ok',
+              draft: {
+                docId: 'native-doc',
+                applicationId: 'app',
+                moduleId: 'mod',
+                docType: 'ontology',
+                docContent: JSON.stringify(definition),
+                ...overrides,
+              },
+            },
+          ],
+        };
+      else if (path.includes('/draft/revisions/')) data = { '': 1 };
+      else if (path.includes('/draft/validate/')) data = [];
+      else if (path.endsWith('/draft/app/mod')) data = definition;
+      else throw new Error('Unexpected endpoint: ' + path);
+      return Response.json({ code: 0, data });
+    },
+  });
+}
+
+test('native document HTTP read carries authoritative module identity into ontology verification', async () => {
+  const result = await backendFixture().readOntologyVerification({ fileId: 'native-doc' });
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.identity, {
+    fileId: 'native-doc',
+    fileType: 'ontology',
+    moduleId: 'mod',
+  });
+});
+
+for (const [field, value] of [
+  ['docId', 'other-doc'],
+  ['applicationId', 'other-app'],
+  ['docType', 'md'],
+]) {
+  test(`document HTTP read rejects wrong ${field}`, async () => {
+    await assert.rejects(
+      backendFixture({ [field!]: value }).readFile({ fileId: 'native-doc', fileType: 'ontology' }),
+      /identity|scope|type/i,
+    );
+  });
+}
+
 function fixture(options: Parameters<typeof createLocodeArtifactRuntimeTools>[1] = {}) {
   let definition: Record<string, unknown> = {
     $schema: 'locode.business-ontology/v1',
