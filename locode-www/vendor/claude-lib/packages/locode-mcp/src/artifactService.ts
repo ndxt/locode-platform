@@ -56,6 +56,7 @@ import {
 } from './apiDocumentation.js';
 import { LocodeDatabaseService } from './databaseService.js';
 import type { DatabaseVerificationTarget } from './databaseVerification.js';
+import { readOntologyVerification } from './ontologyVerification.js';
 import type { DatabaseComparisonInput } from './databaseComparison.js';
 import { LocodeFlowRuntimeService } from './flowRuntimeService.js';
 import { LocodeGatewayRuntimeService } from './gatewayRuntimeService.js';
@@ -2401,6 +2402,16 @@ export class LocodeArtifactService {
     input: LocodeDatabaseReadContextInput = {},
   ): Promise<LocodeDatabaseReadContextResult> {
     return await this.databaseService.readContext(input);
+  }
+
+  async readOntologyVerification(input: { fileId?: string; path?: string }, signal?: AbortSignal) {
+    return readOntologyVerification(
+      this.client,
+      this.applicationId,
+      (value) => this.readFile(value),
+      input,
+      signal,
+    );
   }
 
   async readDatabaseVerification(input: DatabaseVerificationTarget, signal?: AbortSignal) {

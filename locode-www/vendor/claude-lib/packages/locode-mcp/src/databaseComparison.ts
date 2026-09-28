@@ -4,7 +4,7 @@ import {
   readDatabaseVerificationSnapshot,
 } from './databaseVerification.js';
 import { sha256Hex } from './sha256.js';
-import { isRecord } from './utils.js';
+import { isRecord, canonicalJson as canonical } from './utils.js';
 
 export interface DatabaseComparisonInput {
   resourceId: string;
@@ -37,17 +37,6 @@ const behaviorFields = [
   'autoCreateCondition',
   'sensitiveType',
 ];
-
-// Content revision, distinct from checkVersionField (a business-row concurrency rule).
-function canonical(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (isRecord(value))
-    return `{${Object.keys(value)
-      .sort()
-      .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
-      .join(',')}}`;
-  return JSON.stringify(value) ?? 'null';
-}
 
 function field(row: Row, key: string) {
   return Object.hasOwn(row, key) ? { present: true, value: row[key] } : { present: false };

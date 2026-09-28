@@ -79,6 +79,15 @@ two absent fields are not equality. Only referenced values are held during the v
 and native identity plus content determines the bound version. A replaced identity needs fresh
 review even when content is identical. Separate reads do not provide a cross-resource transaction.
 
+For module-scoped `.ontology.json` targets, the host verifies the actual saved document plus
+the module's merged draft diagnostics and revision map. Content checks use `/definition/...`;
+`/revisions`, `/mergedContentSha256` and `/diagnostics` describe the inspected context. Identity
+`/fileId` is the native document ID, distinct from `/definition/ontologyId`. Backend-managed
+revision/state/review fields are not frozen write intent, but remain in actual evidence and can
+be checked explicitly. Error diagnostics or observed changes during collection cannot pass.
+Warnings stay visible; draft verification does not approve or publish the model, or verify its
+implementations and runtime behavior. Application-shared scope needs its own supported adapter.
+
 Handoff retains the full goal/denominator summary, unresolved requirement keys, source/target
 versions, next batch and exact evidence references. Load only that batch's source clauses, model
 elements and artifact details; retain full mapping and older output in saved evidence instead of

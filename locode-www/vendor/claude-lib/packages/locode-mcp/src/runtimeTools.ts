@@ -33,6 +33,7 @@ import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
 import { LocodeToolInputValidationError } from './toolInputValidation.js';
 import { parseDatabaseVerificationTarget } from './databaseVerification.js';
+import { ontologyWriteIntent } from './ontologyVerification.js';
 
 function artifactReadIdentity(
   ref: LocodeArtifactRef,
@@ -181,10 +182,18 @@ export function createLocodeArtifactRuntimeTools(
       ...(definition.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME
         ? {
             taskVerification: {
-              supports: (path: string) => /\.(api|page|mobile|flow)\.json$|\.md$/i.test(path),
+              supports: (path: string) =>
+                /\.(api|page|mobile|flow|ontology)\.json$|\.md$/i.test(path),
               async prepare(path, services) {
+                if (/\.ontology\.json$/i.test(path)) {
+                  const file = await readWorkspaceDocumentSource(path, services);
+                  const definition: unknown = JSON.parse(file.source);
+                  if (!isRecord(definition))
+                    throw new Error('Ontology document root must be an object.');
+                  return ontologyWriteIntent(definition);
+                }
                 if (/\.md$/i.test(path))
-                  return (await readMarkdownCheckpoint(path, services)).source;
+                  return (await readWorkspaceDocumentSource(path, services)).source;
                 const hydrated = (await hydrateRuntimeArtifactsFromPaths(
                   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
                   { paths: [path] },
@@ -198,8 +207,26 @@ export function createLocodeArtifactRuntimeTools(
               },
               async read(path, services) {
                 services.abortSignal.throwIfAborted();
+                if (/\.ontology\.json$/i.test(path)) {
+                  const file = await readWorkspaceDocumentSource(path, services);
+                  const definition: unknown = JSON.parse(file.source);
+                  if (!isRecord(definition))
+                    throw new Error('Ontology document root must be an object.');
+                  // A logical ontologyId is not the workspace/backend document ID.
+                  const resolved =
+                    options.resolveArtifactReference &&
+                    (await options.resolveArtifactReference(file.resolvedPath, {
+                      content: file.source,
+                      version: file.version,
+                    }));
+                  const evidence = await service.readOntologyVerification(
+                    resolved ? { fileId: resolved.fileId } : { path: file.path },
+                    services.abortSignal,
+                  );
+                  return { expected: ontologyWriteIntent(definition), ...evidence };
+                }
                 if (/\.md$/i.test(path)) {
-                  const expected = await readMarkdownCheckpoint(path, services);
+                  const expected = await readWorkspaceDocumentSource(path, services);
                   const saved = await service.readFile({ path: expected.path, fileType: 'md' });
                   services.abortSignal.throwIfAborted();
                   if (typeof saved.source !== 'string')
@@ -844,18 +871,18 @@ function supportsWorkspaceApiReference(name: string): boolean {
   ].includes(name);
 }
 
-async function readMarkdownCheckpoint(
+async function readWorkspaceDocumentSource(
   path: string,
   services: Parameters<NonNullable<RuntimeTool['taskVerification']>['read']>[1],
-): Promise<{ path: string; source: string }> {
+): Promise<{ path: string; resolvedPath: string; source: string; version?: string | undefined }> {
   services.abortSignal.throwIfAborted();
   const workspace = services.workspace;
-  if (!workspace) throw new Error('Markdown verification requires a workspace.');
+  if (!workspace) throw new Error('Document verification requires a workspace.');
   const resolved = await workspace.resolvePath(path, services.currentDirectory);
   const projectPath = workspaceRelativeArtifactPath(workspace.cwd(), resolved);
   const file = await workspace.readTextWithMetadata(resolved);
   if (!file.exists) throw new Error(`Workspace artifact does not exist: ${path}`);
-  return { path: projectPath, source: file.content };
+  return { path: projectPath, resolvedPath: resolved, source: file.content, version: file.version };
 }
 
 function workspaceRelativeArtifactPath(workspaceRoot: string, resolved: string): string {
