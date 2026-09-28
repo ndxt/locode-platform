@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,19 @@ import test from 'node:test';
 import { join, resolve } from 'node:path';
 
 const packageRoot = resolve(process.cwd());
+
+test('setup and skills reject removed migration flags before installing', () => {
+  for (const args of [['setup'], ['skills', 'update']]) {
+    const result = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', 'src/cli.ts', ...args, '--migrate-known-legacy'],
+      { cwd: packageRoot, encoding: 'utf8' },
+    );
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /Unknown option/);
+    assert.equal(result.stdout, '');
+  }
+});
 
 function runDoctor(
   env: Record<string, string>,

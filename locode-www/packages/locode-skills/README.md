@@ -5,11 +5,11 @@ Locode 的 10 个官方 Agent Skills，支持 Codex、OpenCode 和 Claude Code�
 安装并校验 2.0.1：
 
 ```powershell
-npx --yes @locode2/skills@2.0.1 install --client codex --migrate-known-legacy
-npx --yes @locode2/skills@2.0.1 doctor --client codex --strict
+npx --yes @locode2/skills@2.0.1 install --client codex
+npx --yes @locode2/skills@2.0.1 doctor --client codex
 ```
 
-Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/skills`。安装器会记录所有权、原子更新，并在迁移已知旧副本前创建备份。`serve` 不会自动修改本地文件。
+Codex 和 OpenCode 使用 `~/.agents/skills`，Claude Code 使用 `~/.claude/skills`。安装器按实际目标目录、技能名称及当前摘要记录所有权，只更新未被修改的受管副本。其他目录的重复副本、未知或用户修改过的目录会报告冲突，不再自动迁移；缺少 SKILL.md 的同名目录也受保护。`serve` 不会自动修改本地文件。
 
 `@locode2/mcp` 使用同一份包提供 MCP resources 和 `skill_read` 后备能力。
 
@@ -44,7 +44,7 @@ SHA-256 摘要共用同一实现，因此构建不会改写受版本控制的文
 `pnpm skills:check` 是只读校验，可在提交或发布前验证全部已注册 Skill、摘要确定性以及旧生成
 目录已移除。Node 源码模式下 `loadManifest()` 直接从根 `skills/` 在内存中生成清单；
 发布包运行时读取 `dist/skills-manifest.json`。`loadManifest`、`listSkills`、
-`resolveBundledSkillsRoot`、CLI 和 `./manifest` export 均保持兼容。
+`resolveBundledSkillsRoot`、CLI 和 `./manifest` export 使用同一内容源与当前摘要算法。
 
 浏览器构建应注册 `locodeSkillsManifestPlugin()`（从 `@locode2/skills/vite-plugin` 导入）；
 插件只向 `virtual:locode-skills-manifest` 注入清单 JSON，并监听 canonical Skill 源文件，

@@ -16,7 +16,6 @@ import {
   SKILL_NAMES,
 } from '../src/index.mjs';
 import {
-  computeLegacyDirectoryDigestSync,
   createSkillsBundle,
   createSkillsManifest,
   readSkillSourceFiles,
@@ -145,60 +144,6 @@ test('digest normalizes CRLF and ignores non-source garbage', async () => {
     );
   } finally {
     await rm(tempRoot, { recursive: true, force: true });
-  }
-});
-
-test('legacy locale-sorted digests allow official migration/removal but reject edits', async () => {
-  const sourceRoot = resolveCanonicalSkillsRoot();
-  const bundle = createSkillsBundle(sourceRoot);
-  const locodeFiles = bundle.filesBySkill.get('locode');
-  assert.ok(locodeFiles);
-
-  const migrationHome = await mkdtemp(join(tmpdir(), 'locode-skills-legacy-migrate-'));
-  const removalHome = await mkdtemp(join(tmpdir(), 'locode-skills-legacy-remove-'));
-  const modifiedHome = await mkdtemp(join(tmpdir(), 'locode-skills-legacy-modified-'));
-  try {
-    const legacyPath = join(migrationHome, '.codex', 'skills', 'locode');
-    await writeLegacyFixture(locodeFiles, legacyPath);
-    const legacyDigest = computeLegacyDirectoryDigestSync(legacyPath);
-    const byteOrderedLegacyContentDigest = await computeDirectoryDigest(legacyPath);
-    assert.notEqual(
-      byteOrderedLegacyContentDigest,
-      bundle.manifest.skills.find((skill) => skill.name === 'locode').digest,
-    );
-    assert.notEqual(legacyDigest, byteOrderedLegacyContentDigest);
-    await writeLegacyState(migrationHome, legacyDigest, 'historical', '');
-    await assert.rejects(
-      () => installSkills({ client: 'codex', home: migrationHome, cwd: migrationHome }),
-      /官方旧版 Locode Skill/,
-    );
-    await installSkills({
-      client: 'codex',
-      home: migrationHome,
-      cwd: migrationHome,
-      migrateKnownLegacy: true,
-    });
-    assert.equal(existsSync(legacyPath), false);
-
-    const removalTarget = join(removalHome, '.agents', 'skills');
-    await writeLegacyFixture(locodeFiles, join(removalTarget, 'locode'));
-    await writeLegacyState(removalHome, legacyDigest, 'codex', removalTarget);
-    await removeSkills({ client: 'codex', home: removalHome });
-    assert.equal(existsSync(join(removalTarget, 'locode')), false);
-
-    const modifiedTarget = join(modifiedHome, '.agents', 'skills');
-    const modifiedSkill = join(modifiedTarget, 'locode');
-    await writeLegacyFixture(locodeFiles, modifiedSkill);
-    await writeFile(join(modifiedSkill, 'SKILL.md'), 'user-modified\n');
-    await writeLegacyState(modifiedHome, legacyDigest, 'codex', modifiedTarget);
-    await assert.rejects(
-      () => removeSkills({ client: 'codex', home: modifiedHome }),
-      /拒绝删除已被修改的 Skill/,
-    );
-  } finally {
-    await rm(migrationHome, { recursive: true, force: true });
-    await rm(removalHome, { recursive: true, force: true });
-    await rm(modifiedHome, { recursive: true, force: true });
   }
 });
 
@@ -337,7 +282,7 @@ test('ZIP packaging, local sync, and npm dist use the identical selected file se
   }
 });
 
-test('install refuses unknown or modified copies and migrates known official copies', async () => {
+test('install refuses foreign copies and reports duplicate directories without migration', async () => {
   const home = await mkdtemp(join(tmpdir(), 'locode-skills-install-'));
   try {
     const targetSkill = join(home, '.agents', 'skills', 'locode');
@@ -365,10 +310,9 @@ test('install refuses unknown or modified copies and migrates known official cop
     });
     await assert.rejects(
       () => installSkills({ client: 'codex', home, cwd: home }),
-      /官方旧版 Locode Skill/,
+      /其他目录的同名 Locode Skill/,
     );
-    await installSkills({ client: 'codex', home, cwd: home, migrateKnownLegacy: true });
-    assert.equal(existsSync(join(home, '.codex', 'skills', 'locode', 'SKILL.md')), false);
+    assert.equal(existsSync(join(home, '.codex', 'skills', 'locode', 'SKILL.md')), true);
 
     await removeSkills({ client: 'codex', home });
     assert.equal(existsSync(join(home, '.agents', 'skills', 'locode')), false);
@@ -380,36 +324,6 @@ test('install refuses unknown or modified copies and migrates known official cop
     await rm(home, { recursive: true, force: true });
   }
 });
-
-async function writeLegacyState(home, digest, client, target) {
-  const stateRoot = join(home, '.locode2', 'skills');
-  await mkdir(stateRoot, { recursive: true });
-  await writeFile(
-    join(stateRoot, 'state.json'),
-    `${JSON.stringify(
-      {
-        schemaVersion: 1,
-        installations: [
-          {
-            client,
-            target,
-            bundleVersion: '1.0.0',
-            skills: [{ name: 'locode', digest }],
-          },
-        ],
-      },
-      null,
-      2,
-    )}\n`,
-  );
-}
-
-async function writeLegacyFixture(files, target) {
-  writeSkillFiles(files, target);
-  const skillPath = join(target, 'SKILL.md');
-  const content = await readFile(skillPath, 'utf8');
-  await writeFile(skillPath, `${content}\n<!-- legacy official fixture -->\n`);
-}
 
 async function listAllRelativeFiles(root, current = root) {
   const files = [];

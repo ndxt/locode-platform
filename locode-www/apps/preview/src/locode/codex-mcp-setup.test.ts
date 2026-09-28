@@ -137,7 +137,7 @@ describe('codex-mcp-setup', () => {
     expect(command).toContain("--application-id 'Ppyd01tq'");
     expect(command).toContain(`npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client codex`);
     expect(command).toContain(
-      `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client codex --strict`,
+      `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client codex`,
     );
     expect(command).not.toContain('codex mcp');
     expect(command).toContain("$env:LOCODE_BASE_URL = 'http://localhost:5173'");
@@ -185,7 +185,7 @@ describe('codex-mcp-setup', () => {
       `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client claude-code`,
     );
     expect(command).toContain(
-      `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client claude-code --strict`,
+      `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client claude-code`,
     );
     expect(command).toContain('"type":"stdio"');
     expect(command).toContain('"LOCODE_AUTH_TOKEN":"token-secret-1234"');
@@ -223,7 +223,7 @@ describe('codex-mcp-setup', () => {
     expect(parsed.mcp.locode.timeout).toBe(120000);
     expect(command).toContain(`npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client opencode`);
     expect(command).toContain(
-      `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client opencode --strict`,
+      `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client opencode`,
     );
   });
 
@@ -255,10 +255,10 @@ describe('codex-mcp-setup', () => {
 
       expect(prompt).toContain(`请为当前用户的 ${client.name} 完成 Locode MCP`);
       expect(prompt).toContain(
-        `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client ${client.kind} --migrate-known-legacy`,
+        `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} install --client ${client.kind}`,
       );
       expect(prompt).toContain(
-        `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client ${client.kind} --strict`,
+        `npx --yes ${LOCODE_SKILLS_NPM_PACKAGE} doctor --client ${client.kind}`,
       );
       expect(prompt).toContain(`npx --yes ${LOCODE_MCP_NPM_PACKAGE} doctor`);
       expect(prompt).toContain(client.strategy);

@@ -99,8 +99,8 @@ The MCP server exposes the same bundle as MCP resources, prompts, and the
 an external agent:
 
 ```bash
-npx --yes @locode2/skills@2.0.1 install --client codex --migrate-known-legacy
-npx --yes @locode2/skills@2.0.1 doctor --client codex --strict
+npx --yes @locode2/skills@2.0.1 install --client codex
+npx --yes @locode2/skills@2.0.1 doctor --client codex
 ```
 
 Codex and OpenCode use `~/.agents/skills`; Claude Code uses

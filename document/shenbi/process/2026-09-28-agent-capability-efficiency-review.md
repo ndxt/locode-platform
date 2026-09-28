@@ -300,7 +300,8 @@ P0 先保存已有基线和测量上下文，再完成可独立回归的正文�
 | LONGTASK-1 / P0-3、P0-4 | 已完成，802d752ba已推送 | 修复Pi丢弃batchProgress，接入共享持久账本、定向回读及完成门禁；新增11项，Pi110/110、vendor754/754和check/browser/build/exports通过；真实业务分母及运行验收仍待评测，详见[交付记录](2026-09-28-pi-durable-batch.md) |
 | CONTRACT-1 / P0-6 | 已完成，c2772a07d已推送 | 四域342个生成参考逐文件比较，移除旧数量脚本；44份用法资料按需链接，三个完整索引减少41.33%–48.14%；Skills18/18、Web7/7及注册/内容/契约检查通过。仅证明可重现，后端语义与前向评测仍待办，详见[交付记录](2026-09-28-skill-contract-content-check.md) |
 | CONTRACT-2 / P0-6 | 已完成，12190714d已推送 | 删除loop-start.source契约及前后端双向别名，统一loopObject；Schema3492/3492、Gateway206/206、后端6/6、两包类型检查及四源/342参考检查通过；同步已有两行键快照，详见[交付记录](2026-09-28-loop-contract-cleanup.md) |
-| SKILLS-3 / P0-6 | 已完成（独立提交） | menu/theme/mobile/react-page入口及条件资料整理，修正React source/content矛盾；7条含必要资料的场景减少4.77%–23.86%，Skills18/18、Web7/7及注册/内容/342参考检查通过；10个入口首轮整理完成，语义与真实评测仍待办，详见[交付记录](2026-09-28-remaining-skills-refactor.md) |
+| SKILLS-3 / P0-6 | 已完成，1485b318a已推送 | menu/theme/mobile/react-page入口及条件资料整理，修正React source/content矛盾；7条含必要资料的场景减少4.77%–23.86%，Skills18/18、Web7/7及注册/内容/342参考检查通过；10个入口首轮整理完成，语义与真实评测仍待办，详见[交付记录](2026-09-28-remaining-skills-refactor.md) |
+| SKILLS-4 / P0-6 | 已完成（独立提交） | 删除旧安装器摘要/迁移/状态回退及全部活动调用参数，修复残缺目录、非包文件及删除预检保护；Skills22/22、Preview19/19、MCP13+1项与类型/构建通过，未操作真实主目录，详见[交付记录](2026-09-28-skill-installer-cleanup.md) |
 | TOOL-BASELINE-1 / P0-0、P0-1 | 已完成（本批提交） | 保持60%阈值，以相同registry的两份真实ModelRequest.tools修正ToolSearch测试分母，Pi81/81；权限超时测试用受控时序覆盖真实等待后的20 ms边界；不为评测增加生产开关 |
 | UI-BASELINE-1 / P0-1 | 已完成，800cffb49已推送 | 对齐当前fixture并修复真实的折叠思考滚动签名问题；Web UI38/38及包check通过，原14项失败全部解除，不为旧测试添加产品兼容 |
 
@@ -325,6 +326,6 @@ CONTEXT-3B已完成Pi真实资源重读和跨引擎旧开关/错误缓存统计�
 ### 9.7 本轮之后的明确未完成项
 
 1. Pi Skill入口、slash/preload及ReadSkillResource已分别由CONTEXT-3C/3D实现当前可见正文去重；跨引擎真实任务收益和前向评测仍待完成，不能以脚本模型通过替代。
-2. SKILLS-1/2/3已整理全部10个技能入口及条件资料；CONTRACT-1补齐四域参考内容检查及重复段落清理，CONTRACT-2删除loop-start.source别名。跨域稳定ID映射与语义验收配方、独立前向评测仍待完成，入口整理不代表全部技能库完成。旧安装器迁移逻辑及其他明确废弃入口应按未上线规则清理。
+2. SKILLS-1/2/3已整理全部10个技能入口及条件资料；CONTRACT-1补齐四域参考内容检查及重复段落清理，CONTRACT-2删除loop-start.source别名；SKILLS-4删除旧安装器迁移逻辑。跨域稳定ID映射与语义验收配方、独立前向评测仍待完成，入口整理不代表全部技能库完成；其他明确废弃入口继续按未上线规则清理。
 3. LONGTASK-1补齐Pi已登记分母的持久化与完成门禁；需求到分母的完整性、跨域版本绑定/运行验收、OBS反循环夹具及前向评测仍待推进，不能用局部修复和样本完成代替通用能力验收。
 4. 同模型、同任务、同验收条件下的真实usage/缓存/时延与生成质量比较；固定正文或schema字符数不代表整体token收益。Pi来源归因、UI来源图表及长期运行内存/worker隔离也未在本轮交付。

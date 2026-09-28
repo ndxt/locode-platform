@@ -125,18 +125,6 @@ export function computeDirectoryDigestSync(root) {
 }
 
 /**
- * Compatibility digest for bundles installed before paths switched from localeCompare to
- * byte-order sorting. Never use this value in a newly generated manifest.
- */
-export function computeLegacyDirectoryDigestSync(root) {
-  assertDirectoryIsNotSymlink(root);
-  const files = [];
-  collectLegacyDigestFiles(root, root, files);
-  files.sort((left, right) => left.relativePath.localeCompare(right.relativePath));
-  return digestSkillFiles(files);
-}
-
-/**
  * Load all canonical content once so the manifest digest and copied files cannot diverge.
  */
 export function createSkillsBundle(sourceRoot = resolveCanonicalSkillsRoot()) {
@@ -217,28 +205,6 @@ function collectSourceFiles(root, current, result) {
     }
     if (!entry.isFile()) throw new Error(`Unsupported Locode skill entry: ${fullPath}`);
     if (!isBundledSkillPath(relativePath)) continue;
-    result.push({
-      fullPath,
-      relativePath,
-      content: normalizeLineEndings(readFileSync(fullPath)),
-    });
-  }
-}
-
-function collectLegacyDigestFiles(root, current, result) {
-  const entries = readdirSync(current, { withFileTypes: true });
-  for (const entry of entries) {
-    const fullPath = join(current, entry.name);
-    const relativePath = relative(root, fullPath).replaceAll('\\', '/');
-    if (entry.isSymbolicLink()) {
-      throw new Error(`Symbolic links are not allowed in Locode skills: ${fullPath}`);
-    }
-    if (entry.isDirectory()) {
-      if (entry.name !== 'node_modules') collectLegacyDigestFiles(root, fullPath, result);
-      continue;
-    }
-    if (!entry.isFile()) throw new Error(`Unsupported Locode skill entry: ${fullPath}`);
-    if (entry.name === '.DS_Store') continue;
     result.push({
       fullPath,
       relativePath,

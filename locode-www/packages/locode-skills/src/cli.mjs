@@ -1,17 +1,16 @@
 #!/usr/bin/env node
 import { inspectInstallation, installSkills, loadManifest, removeSkills } from './index.mjs';
+import { parseArgs } from 'node:util';
 
 const [command = 'status', ...args] = process.argv.slice(2);
-const valueAfter = (name) => {
-  const index = args.indexOf(name);
-  return index >= 0 ? args[index + 1] : undefined;
-};
-const client = valueAfter('--client') ?? 'codex';
-const json = args.includes('--json');
-const migrateKnownLegacy = args.includes('--migrate-known-legacy');
 try {
+  const { values } = parseArgs({
+    args,
+    options: { client: { type: 'string', default: 'codex' }, json: { type: 'boolean' } },
+  });
+  const { client, json } = values;
   if (command === 'install' || command === 'update') {
-    console.log(JSON.stringify(await installSkills({ client, migrateKnownLegacy }), null, 2));
+    console.log(JSON.stringify(await installSkills({ client }), null, 2));
   } else if (command === 'status' || command === 'doctor') {
     const result = await inspectInstallation({ client });
     if (json) console.log(JSON.stringify(result, null, 2));

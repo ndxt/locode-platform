@@ -37,7 +37,6 @@ export declare function readSkillSourceFiles(skillRoot: string): SkillSourceFile
 export declare function normalizeLineEndings(buffer: Buffer | string): Buffer;
 export declare function digestSkillFiles(files: SkillSourceFile[]): string;
 export declare function computeDirectoryDigestSync(root: string): string;
-export declare function computeLegacyDirectoryDigestSync(root: string): string;
 export declare function createSkillsBundle(sourceRoot?: string): SkillsBundle;
 export declare function createSkillsManifest(sourceRoot?: string): SkillsManifest;
 export declare function serializeSkillsManifest(manifest: SkillsManifest): string;

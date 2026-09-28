@@ -1,13 +1,13 @@
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   BUNDLE_VERSION,
   computeDirectoryDigestSync,
-  computeLegacyDirectoryDigestSync,
   createSkillsBundle,
+  isBundledSkillPath,
   readSkillSourceFiles,
   resolveCanonicalSkillsRoot,
   SKILL_NAMES,
@@ -123,15 +123,14 @@ export async function inspectInstallation({
 
 export async function installSkills({
   client = 'codex',
-  migrateKnownLegacy = false,
   home = homedir(),
   cwd = process.cwd(),
   dryRun = false,
 } = {}) {
   if (client === 'all') {
     const results = [];
-    for (const name of ['codex', 'opencode', 'claude-code']) {
-      results.push(await installSkills({ client: name, migrateKnownLegacy, home, cwd, dryRun }));
+    for (const name of ['codex', 'claude-code']) {
+      results.push(await installSkills({ client: name, home, cwd, dryRun }));
     }
     return {
       client,
@@ -141,83 +140,27 @@ export async function installSkills({
   const target = targetForClient(client, home);
   const manifest = loadManifest();
   const stateRoot = join(home, '.locode2', 'skills');
-  const backupRoot = join(stateRoot, 'backups', new Date().toISOString().replaceAll(':', '-'));
   const previousState = readInstallState(stateRoot);
-  const knownOfficialDigests = collectKnownOfficialDigests(previousState, manifest);
+  const managedInstallation = findManagedInstallation(previousState, target);
   const conflicts = (await inspectInstallation({ client, home, cwd })).conflicts;
-  const legacyConflicts = await knownUserConflicts(client, home, cwd, target);
-  const legacyDetails = [];
-  for (const conflict of legacyConflicts) {
-    legacyDetails.push({
-      ...conflict,
-      digest: await computeDirectoryDigest(conflict.path),
-      legacyDigest: computeLegacyDirectoryDigestSync(conflict.path),
-    });
+  if (conflicts.length > 0) {
+    throw new Error(
+      `发现其他目录的同名 Locode Skill，拒绝覆盖或迁移：${conflicts.map((item) => item.path).join(', ')}。请先手工处理重复副本。`,
+    );
   }
-  const unmanagedLegacy = legacyDetails.filter(
-    (conflict) =>
-      !knownOfficialDigests.has(conflict.digest) &&
-      !knownOfficialDigests.has(conflict.legacyDigest),
-  );
-  const managedLegacy = legacyDetails.filter(
-    (conflict) =>
-      knownOfficialDigests.has(conflict.digest) || knownOfficialDigests.has(conflict.legacyDigest),
-  );
-  const projectConflicts = conflicts.filter(
-    (conflict) =>
-      !legacyConflicts.some((legacy) => resolve(legacy.path) === resolve(conflict.path)),
-  );
-  const targetEntries = [];
   for (const name of SKILL_NAMES) {
     const path = join(target, name);
-    if (!existsSync(join(path, 'SKILL.md'))) continue;
-    const digest = await computeDirectoryDigest(path);
-    const legacyDigest = computeLegacyDirectoryDigestSync(path);
+    if (!existsSync(path)) continue;
+    // A partial or foreign directory is not an empty installation target.
     const currentDigest = manifest.skills.find((skill) => skill.name === name)?.digest;
-    targetEntries.push({
-      name,
-      path,
-      digest,
-      legacyDigest,
-      current: digest === currentDigest,
-    });
-  }
-  const unmanagedTarget = targetEntries.filter(
-    (entry) =>
-      !entry.current &&
-      !knownOfficialDigests.has(entry.digest) &&
-      !knownOfficialDigests.has(entry.legacyDigest),
-  );
-  const managedTarget = targetEntries
-    .filter(
-      (entry) =>
-        !entry.current &&
-        (knownOfficialDigests.has(entry.digest) || knownOfficialDigests.has(entry.legacyDigest)),
-    )
-    .map((entry) => ({
-      ...entry,
-      rootName: target.replaceAll(':', '').replaceAll('\\', '_').replaceAll('/', '_'),
-    }));
-  if (projectConflicts.length > 0) {
-    throw new Error(
-      `发现项目级同名 Locode Skill，拒绝覆盖：${projectConflicts.map((item) => item.path).join(', ')}。请先手工处理项目副本。`,
-    );
-  }
-  if (unmanagedLegacy.length > 0 || unmanagedTarget.length > 0) {
-    throw new Error(
-      `发现用户修改过或来源未知的 Locode Skill，拒绝覆盖：${[
-        ...unmanagedLegacy.map((item) => item.path),
-        ...unmanagedTarget.map((item) => item.path),
-      ].join(', ')}。请先手工处理，或删除后重试。`,
-    );
-  }
-  if ((managedLegacy.length > 0 || managedTarget.length > 0) && !migrateKnownLegacy) {
-    throw new Error(
-      `发现官方旧版 Locode Skill，需使用 --migrate-known-legacy 自动备份迁移：${[
-        ...managedLegacy.map((item) => item.path),
-        ...managedTarget.map((item) => item.path),
-      ].join(', ')}`,
-    );
+    const managedDigest = managedInstallation?.skills.find((skill) => skill.name === name)?.digest;
+    const digest = existsSync(join(path, 'SKILL.md'))
+      ? await computeDirectoryDigest(path)
+      : undefined;
+    if (!digest || (digest !== currentDigest && digest !== managedDigest)) {
+      throw new Error(`发现用户修改过或来源未知的 Locode Skill，拒绝覆盖：${path}。请先手工处理。`);
+    }
+    assertNoUnmanagedFiles(path);
   }
   const sourceRoot = resolveBundledSkillsRoot();
   const sourceBundle = isPackagedBuild ? createSkillsBundle(sourceRoot) : loadSourceBundle();
@@ -236,13 +179,6 @@ export async function installSkills({
   }
   if (!dryRun) {
     await mkdir(target, { recursive: true });
-    if (migrateKnownLegacy) {
-      for (const conflict of [...managedLegacy, ...managedTarget]) {
-        const backup = join(backupRoot, conflict.rootName, conflict.name);
-        await mkdir(dirname(backup), { recursive: true });
-        await rename(conflict.path, backup);
-      }
-    }
     for (const action of actions) {
       const staged = join(stageRoot, action.name);
       const previous = `${action.destination}.locode2-old-${process.pid}-${stageSession}`;
@@ -253,17 +189,17 @@ export async function installSkills({
           movedPrevious = true;
         }
         await rename(staged, action.destination);
-        if (movedPrevious) await rm(previous, { recursive: true, force: true });
       } catch (error) {
-        if (existsSync(action.destination))
-          await rm(action.destination, { recursive: true, force: true }).catch(() => undefined);
         if (movedPrevious && existsSync(previous))
           await rename(previous, action.destination).catch(() => undefined);
         throw error;
       }
+      if (movedPrevious) await rm(previous, { recursive: true, force: true });
     }
     const installations = Array.isArray(previousState.installations)
-      ? previousState.installations.filter((item) => item && item.client !== client)
+      ? previousState.installations.filter(
+          (item) => item && resolve(item.target) !== resolve(target),
+        )
       : [];
     installations.push({
       client,
@@ -285,7 +221,7 @@ export async function installSkills({
 export async function removeSkills({ client = 'codex', home = homedir() } = {}) {
   if (client === 'all') {
     const results = [];
-    for (const name of ['codex', 'opencode', 'claude-code']) {
+    for (const name of ['codex', 'claude-code']) {
       results.push(await removeSkills({ client: name, home }));
     }
     return {
@@ -295,39 +231,27 @@ export async function removeSkills({ client = 'codex', home = homedir() } = {}) 
   }
   const target = targetForClient(client, home);
   const statePath = join(home, '.locode2', 'skills', 'state.json');
-  let state;
-  try {
-    state = JSON.parse(readFileSync(statePath, 'utf8'));
-  } catch {
-    state = undefined;
-  }
-  const managedInstallation = Array.isArray(state?.installations)
-    ? state.installations.find(
-        (item) => item?.client === client && resolve(item.target) === resolve(target),
-      )
-    : state?.client === client && resolve(state.target) === resolve(target)
-      ? state
-      : undefined;
+  const state = readInstallState(dirname(statePath));
+  const managedInstallation = findManagedInstallation(state, target);
   if (!managedInstallation) {
     throw new Error(`拒绝删除非本包管理的 Skill 目录：${target}`);
   }
   const removed = [];
-  const managedSkills = Array.isArray(managedInstallation.skills)
-    ? managedInstallation.skills
-    : loadManifest().skills;
+  const managedSkills = managedInstallation.skills;
   for (const skill of managedSkills) {
     const path = join(target, skill.name);
     if (!existsSync(path)) continue;
     const digest = await computeDirectoryDigest(path);
-    const legacyDigest = computeLegacyDirectoryDigestSync(path);
-    if (digest !== skill.digest && legacyDigest !== skill.digest) {
+    if (digest !== skill.digest) {
       throw new Error(`拒绝删除已被修改的 Skill：${path}`);
     }
-    await rm(path, { recursive: true, force: true });
+    assertNoUnmanagedFiles(path);
     removed.push(skill.name);
   }
+  // Validate the complete selection before deleting any managed directory.
+  for (const name of removed) await rm(join(target, name), { recursive: true, force: true });
   const remainingInstallations = Array.isArray(state?.installations)
-    ? state.installations.filter((item) => item?.client !== client)
+    ? state.installations.filter((item) => resolve(item.target) !== resolve(target))
     : [];
   if (remainingInstallations.length > 0) {
     await writeFile(
@@ -361,56 +285,48 @@ function discoveryRoots(client, home, cwd) {
 
 function readInstallState(stateRoot) {
   try {
-    return JSON.parse(readFileSync(join(stateRoot, 'state.json'), 'utf8')) ?? {};
+    const state = JSON.parse(readFileSync(join(stateRoot, 'state.json'), 'utf8'));
+    return state?.schemaVersion === 1 && Array.isArray(state.installations)
+      ? {
+          ...state,
+          installations: state.installations.filter((item) => typeof item?.target === 'string'),
+        }
+      : {};
   } catch {
     return {};
   }
 }
 
-function collectKnownOfficialDigests(state, manifest) {
-  const digests = new Set(manifest.skills.map((skill) => skill.digest).filter(Boolean));
-  for (const installation of Array.isArray(state?.installations) ? state.installations : []) {
-    for (const skill of Array.isArray(installation?.skills) ? installation.skills : []) {
-      if (skill?.digest) digests.add(skill.digest);
-    }
-  }
-  return digests;
-}
-
-async function knownUserConflicts(client, home, cwd, target) {
-  const homeRoot = resolve(home);
-  const legacyRoots = new Set(
-    [
-      join(home, '.codex', 'skills'),
-      join(home, '.opencode', 'skills'),
-      join(home, '.claude', 'skills'),
-      join(home, '.agents', 'skills'),
-    ].map((root) => resolve(root)),
+// Codex and OpenCode share a physical target; ownership belongs to that directory.
+function findManagedInstallation(state, target) {
+  if (state?.schemaVersion !== 1 || !Array.isArray(state.installations)) return undefined;
+  return state.installations.find(
+    (item) =>
+      typeof item?.target === 'string' &&
+      resolve(item.target) === resolve(target) &&
+      Array.isArray(item.skills) &&
+      item.skills.length > 0 &&
+      item.skills.every(
+        (skill) => SKILL_NAMES.includes(skill?.name) && typeof skill.digest === 'string',
+      ),
   );
-  const roots = discoveryRoots(client, home, cwd).filter(
-    (root) =>
-      resolve(root) !== resolve(target) &&
-      resolve(root).startsWith(homeRoot) &&
-      legacyRoots.has(resolve(root)),
-  );
-  const result = [];
-  for (const root of roots) {
-    for (const name of SKILL_NAMES) {
-      const path = join(root, name);
-      if (existsSync(join(path, 'SKILL.md')))
-        result.push({
-          path,
-          name,
-          rootName: root.replaceAll(':', '').replaceAll('\\', '_').replaceAll('/', '_'),
-        });
-    }
-  }
-  return result;
 }
 
 function loadSourceBundle() {
   cachedSourceBundle ??= createSkillsBundle(resolveCanonicalSkillsRoot());
   return cachedSourceBundle;
+}
+
+// Source hashing excludes caches/notes; that exclusion never authorizes deleting them.
+function assertNoUnmanagedFiles(root, directory = root) {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    const local = relative(root, path).replaceAll('\\', '/');
+    if (!isBundledSkillPath(local, { directory: entry.isDirectory() })) {
+      throw new Error(`拒绝覆盖或删除包含非包文件的 Skill：${path}。请先手工处理。`);
+    }
+    if (entry.isDirectory()) assertNoUnmanagedFiles(root, path);
+  }
 }
 
 function cloneManifest(manifest) {

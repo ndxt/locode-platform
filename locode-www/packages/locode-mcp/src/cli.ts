@@ -1,6 +1,7 @@
 import { inspectInstallation, installSkills, loadManifest, removeSkills } from '@locode2/skills';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
 import {
   LocodeBackendClient,
   LocodeBackendError,
@@ -38,16 +39,23 @@ async function main(argv = process.argv.slice(2)): Promise<void> {
     await doctor(argv);
     return;
   }
+  if (command === 'setup' || command === 'skills') {
+    parseArgs({
+      args: argv.slice(1),
+      options: { client: { type: 'string' } },
+      allowPositionals: true,
+    });
+  }
   if (command === 'setup') {
     const client = readClient(argv);
-    await installNativeSkills(client, argv.includes('--migrate-known-legacy'));
+    await installSkills({ client });
     printSetup(argv, client);
     return;
   }
   if (command === 'skills') {
     const client = readClient(argv);
     if (subcommand === 'update' || subcommand === 'install') {
-      await installNativeSkills(client, argv.includes('--migrate-known-legacy'));
+      await installSkills({ client });
       process.stdout.write(`Locode skills installed for ${client}.\n`);
       return;
     }
@@ -184,13 +192,6 @@ async function doctor(argv: string[]): Promise<void> {
       );
     }
   }
-}
-
-async function installNativeSkills(
-  client: SkillClient,
-  migrateKnownLegacy: boolean,
-): Promise<void> {
-  await installSkills({ client, migrateKnownLegacy });
 }
 
 async function printSkillStatus(client: SkillClient): Promise<void> {

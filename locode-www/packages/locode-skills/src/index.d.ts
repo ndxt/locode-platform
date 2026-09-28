@@ -86,7 +86,6 @@ export interface InstallResult {
 
 export function installSkills(options?: {
   client?: string;
-  migrateKnownLegacy?: boolean;
   home?: string;
   cwd?: string;
   dryRun?: boolean;
