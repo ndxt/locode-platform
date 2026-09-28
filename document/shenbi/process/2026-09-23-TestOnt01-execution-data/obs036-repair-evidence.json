@@ -1,0 +1,422 @@
+{
+  "caseId": "OBS-036",
+  "recordedAt": "2026-09-25T16:45:33.311Z",
+  "before": [
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/runtime/batchProgress.ts",
+      "sha256": "72d5733a47ffbeacea5a533e24aad801449ae3634cb565a14d7d5001f9270a70"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/QueryEngine.ts",
+      "sha256": "7a887bf22bba6cdc83c6e284298a5aae9bc4159328ab203edcdf925187c9acd1"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/test/batch-progress.test.ts",
+      "sha256": "f0de94afe2cdb06432dac15cb0a2b93dd6ce1f3f58398959f4b37c3342c3cc0f"
+    }
+  ],
+  "after": [
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/runtime/batchProgress.ts",
+      "sha256": "d76b6e2a71e372f96d1e9f4bbfde635b0c8f4097c4413ae324610e587e805cbd"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/QueryEngine.ts",
+      "sha256": "8f6c9b7ff491ca80fba4f5a007473f9a9827838ae3bbc75c032cd2518af71d2a"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/test/batch-progress.test.ts",
+      "sha256": "2aa00cc7629f9d12da01cc7db05c5c7f159c72b7f97e3ff0734fe824cb684d23"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/README.md",
+      "sha256": "e70e7a6bcf094d659c923aab68b28b67dcce05a52f54fefd5b4fb7602367a9e9"
+    }
+  ],
+  "validation": {
+    "targetedTests": 31,
+    "preFixFeedbackRegressionFailures": 2,
+    "coreBuild": "passed",
+    "browserBoundary": "passed",
+    "shellTypeCheck": "passed",
+    "recursiveCheck": "existing cwd terminalRenderer249 SchedulerStatusEvent->never",
+    "fullSuiteLog": "obs036-tests-sequential.log",
+    "initialFullSuiteIssue": "parallel check rebuilt schema dist while tests read it; six module load suites failed; rerun serially, avoid treating build race as Agent failure",
+    "fullSuite": {
+      "passed": 673,
+      "failed": 14,
+      "total": 687,
+      "passedFiles": 57,
+      "failedFiles": 1,
+      "failures": "Existing WebUI test failures remain unresolved; no all-green claim",
+      "execution": "Serial rerun after dependency build completed"
+    },
+    "targetedFailed": 0
+  },
+  "intervention": {
+    "id": "MONITOR-20260925-163359-OBS036",
+    "at": "2026-09-25T16:33:59.736Z",
+    "actor": "monitor",
+    "kind": "necessary_generic_feedback_repair",
+    "caseId": "OBS-036",
+    "sessionId": "session_b30b13db-b563-451d-b567-dbe98da92ab4",
+    "priorTraceId": "trace_c0c1928c-1010-4ff1-a04c-5736d7191a17",
+    "stopReason": "aborted",
+    "classification": "monitor_intervention_not_user_or_network",
+    "resumedAt": "2026-09-25T16:40:12.870Z",
+    "durationMs": 373134,
+    "traceId": "trace_7bf29d03-197f-4057-a937-567e04e64948",
+    "runId": "run_4a8bf63b-1aaa-411a-8ca1-6ed81c621d22",
+    "hostInstanceId": "host_62a5e934-eeb9-4429-91b4-9f199ebf5d71",
+    "messagesSent": 1,
+    "promptScope": "Read uncertain root plan rev868 before any replay; requested verification is synchronous; use normal save/capture only after full requirements/local/remote comparison; preserve complete acceptance scope; avoid repeated restoration/log loops; native-body and21-API quality claims remain unproven.",
+    "businessArtifactsEditedByMonitor": false,
+    "vpnOperations": 0
+  },
+  "loaded": {
+    "method": "Core build+browser boundary+shell typecheck; explicit idle browser reload about16:37Z",
+    "hostInstanceId": "host_62a5e934-eeb9-4429-91b4-9f199ebf5d71",
+    "traceId": "trace_7bf29d03-197f-4057-a937-567e04e64948",
+    "runId": "run_4a8bf63b-1aaa-411a-8ca1-6ed81c621d22",
+    "at": "2026-09-25T16:40:12.870Z",
+    "clientBuildId": "015d40aff7d2-2026-09-25T01:01:01.685Z",
+    "toolRegistryFingerprint": "fnv1a-3aa8814f",
+    "caveat": "Source hashes/build ID alone do not prove loaded code; build, explicit idle reload and new host establish loading chain; full live feedback still independently uninspected"
+  },
+  "recoveryChecks": {
+    "at": "2026-09-25T16:39:30.424Z",
+    "login": "authenticated original project",
+    "syncQueue": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "online": true,
+    "backendConsistency": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "liveObservation": {
+    "at": "2026-09-25T16:45:33.311Z",
+    "status": "running",
+    "modelClaim": "rev869 saved both inbound pages; status verify returns requestedVerification saved/valid/checksPassed true and readback matched at1790354576533/1790354578040; proceeds next2 APIs",
+    "independentObservation": "UI actual verify input confirms two paths/status verify; output preview truncated. New branch initially in_progress did not include requestedVerification, then model corrected status verify.",
+    "evidenceLevel": "Actual tool execution and model readback interpretation; full independent response comparison pending",
+    "calls": [
+      {
+        "at": "2026-09-25T16:41:43.177Z",
+        "name": "tool.execution.started",
+        "tool": "mcp__locode_artifact__validate",
+        "callId": "call_82d82624cc234d27bd363603"
+      },
+      {
+        "at": "2026-09-25T16:41:43.210Z",
+        "name": "tool.execution.completed",
+        "tool": "mcp__locode_artifact__validate",
+        "callId": "call_82d82624cc234d27bd363603"
+      },
+      {
+        "at": "2026-09-25T16:41:46.316Z",
+        "name": "tool.execution.started",
+        "tool": "Skill",
+        "callId": "call_9f51b901ef1149eab70c1721"
+      },
+      {
+        "at": "2026-09-25T16:41:46.710Z",
+        "name": "tool.execution.completed",
+        "tool": "Skill",
+        "callId": "call_9f51b901ef1149eab70c1721"
+      },
+      {
+        "at": "2026-09-25T16:41:52.351Z",
+        "name": "tool.execution.started",
+        "tool": "Skill",
+        "callId": "call_80feb72907ed4b29bae8e696"
+      },
+      {
+        "at": "2026-09-25T16:41:52.760Z",
+        "name": "tool.execution.completed",
+        "tool": "Skill",
+        "callId": "call_80feb72907ed4b29bae8e696"
+      },
+      {
+        "at": "2026-09-25T16:41:59.632Z",
+        "name": "tool.execution.started",
+        "tool": "Skill",
+        "callId": "call_4b8a3cc1f18b41de9a7e9624"
+      },
+      {
+        "at": "2026-09-25T16:42:00.012Z",
+        "name": "tool.execution.completed",
+        "tool": "Skill",
+        "callId": "call_4b8a3cc1f18b41de9a7e9624"
+      },
+      {
+        "at": "2026-09-25T16:42:03.719Z",
+        "name": "tool.execution.started",
+        "tool": "mcp__locode_artifact__validate",
+        "callId": "call_12434d694b204d57bcfc11b8"
+      },
+      {
+        "at": "2026-09-25T16:42:05.243Z",
+        "name": "tool.execution.completed",
+        "tool": "mcp__locode_artifact__validate",
+        "callId": "call_12434d694b204d57bcfc11b8"
+      },
+      {
+        "at": "2026-09-25T16:42:09.246Z",
+        "name": "tool.execution.started",
+        "tool": "mcp__locode_artifact__diff",
+        "callId": "call_3b818f3d9567421190919964"
+      },
+      {
+        "at": "2026-09-25T16:42:09.800Z",
+        "name": "tool.execution.completed",
+        "tool": "mcp__locode_artifact__diff",
+        "callId": "call_3b818f3d9567421190919964"
+      },
+      {
+        "at": "2026-09-25T16:42:16.896Z",
+        "name": "tool.execution.started",
+        "tool": "mcp__locode_artifact__stage",
+        "callId": "call_968387b28c0f429f877644ec"
+      },
+      {
+        "at": "2026-09-25T16:42:20.224Z",
+        "name": "tool.execution.completed",
+        "tool": "mcp__locode_artifact__stage",
+        "callId": "call_968387b28c0f429f877644ec"
+      },
+      {
+        "at": "2026-09-25T16:42:31.139Z",
+        "name": "tool.execution.started",
+        "tool": "mcp__locode_artifact__commit",
+        "callId": "call_680dadbeb66a4192a13ec34e"
+      },
+      {
+        "at": "2026-09-25T16:42:33.113Z",
+        "name": "tool.execution.completed",
+        "tool": "mcp__locode_artifact__commit",
+        "callId": "call_680dadbeb66a4192a13ec34e"
+      },
+      {
+        "at": "2026-09-25T16:42:48.264Z",
+        "name": "tool.execution.started",
+        "tool": "TodoWrite",
+        "callId": "call_b2d4a5cf410a477a9de300da"
+      },
+      {
+        "at": "2026-09-25T16:42:48.271Z",
+        "name": "tool.execution.completed",
+        "tool": "TodoWrite",
+        "callId": "call_b2d4a5cf410a477a9de300da"
+      },
+      {
+        "at": "2026-09-25T16:42:55.040Z",
+        "name": "tool.execution.started",
+        "tool": "TodoWrite",
+        "callId": "call_81593ef8dd9b44a18cef2010"
+      },
+      {
+        "at": "2026-09-25T16:42:58.066Z",
+        "name": "tool.execution.completed",
+        "tool": "TodoWrite",
+        "callId": "call_81593ef8dd9b44a18cef2010"
+      },
+      {
+        "at": "2026-09-25T16:43:17.834Z",
+        "name": "tool.execution.started",
+        "tool": "mcp__locode_artifact__validate",
+        "callId": "call_624cf02726454b5dbdf242be"
+      },
+      {
+        "at": "2026-09-25T16:43:17.879Z",
+        "name": "tool.execution.completed",
+        "tool": "mcp__locode_artifact__validate",
+        "callId": "call_624cf02726454b5dbdf242be"
+      },
+      {
+        "at": "2026-09-25T16:43:20.732Z",
+        "name": "tool.execution.started",
+        "tool": "Skill",
+        "callId": "call_e022323c1c104b68a35e8689"
+      },
+      {
+        "at": "2026-09-25T16:43:21.114Z",
+        "name": "tool.execution.completed",
+        "tool": "Skill",
+        "callId": "call_e022323c1c104b68a35e8689"
+      },
+      {
+        "at": "2026-09-25T16:43:32.242Z",
+        "name": "tool.execution.started",
+        "tool": "mcp__locode_artifact__validate",
+        "callId": "call_d002b62da90c43219b4b9ef0"
+      },
+      {
+        "at": "2026-09-25T16:43:32.282Z",
+        "name": "tool.execution.completed",
+        "tool": "mcp__locode_artifact__validate",
+        "callId": "call_d002b62da90c43219b4b9ef0"
+      },
+      {
+        "at": "2026-09-25T16:43:39.164Z",
+        "name": "tool.execution.started",
+        "tool": "mcp__locode_artifact__diff",
+        "callId": "call_94bb51b72c65407299770b98"
+      },
+      {
+        "at": "2026-09-25T16:43:39.771Z",
+        "name": "tool.execution.completed",
+        "tool": "mcp__locode_artifact__diff",
+        "callId": "call_94bb51b72c65407299770b98"
+      },
+      {
+        "at": "2026-09-25T16:44:04.296Z",
+        "name": "tool.execution.started",
+        "tool": "Read",
+        "callId": "call_721b9d2273ca4fc98b2e9ba1"
+      },
+      {
+        "at": "2026-09-25T16:44:04.319Z",
+        "name": "tool.execution.completed",
+        "tool": "Read",
+        "callId": "call_721b9d2273ca4fc98b2e9ba1"
+      },
+      {
+        "at": "2026-09-25T16:44:21.638Z",
+        "name": "tool.execution.started",
+        "tool": "Read",
+        "callId": "call_2bc826bda72b4fe985ba028f"
+      },
+      {
+        "at": "2026-09-25T16:44:21.659Z",
+        "name": "tool.execution.completed",
+        "tool": "Read",
+        "callId": "call_2bc826bda72b4fe985ba028f"
+      },
+      {
+        "at": "2026-09-25T16:44:28.297Z",
+        "name": "tool.execution.started",
+        "tool": "Edit",
+        "callId": "call_d54450d19b5045cbb635e2b1"
+      },
+      {
+        "at": "2026-09-25T16:44:31.104Z",
+        "name": "tool.execution.started",
+        "tool": "Read",
+        "callId": "call_c3af4c2e72da47daa559c467"
+      },
+      {
+        "at": "2026-09-25T16:44:31.131Z",
+        "name": "tool.execution.completed",
+        "tool": "Read",
+        "callId": "call_c3af4c2e72da47daa559c467"
+      },
+      {
+        "at": "2026-09-25T16:44:34.593Z",
+        "name": "tool.execution.started",
+        "tool": "Edit",
+        "callId": "call_4b94794a96f344a496eb20c3"
+      },
+      {
+        "at": "2026-09-25T16:44:35.187Z",
+        "name": "tool.execution.completed",
+        "tool": "Edit",
+        "callId": "call_4b94794a96f344a496eb20c3"
+      },
+      {
+        "at": "2026-09-25T16:44:42.891Z",
+        "name": "tool.execution.started",
+        "tool": "Read",
+        "callId": "call_edecdb7c6d0a4dba857f6cfb"
+      },
+      {
+        "at": "2026-09-25T16:44:42.921Z",
+        "name": "tool.execution.completed",
+        "tool": "Read",
+        "callId": "call_edecdb7c6d0a4dba857f6cfb"
+      },
+      {
+        "at": "2026-09-25T16:44:49.150Z",
+        "name": "tool.execution.started",
+        "tool": "Edit",
+        "callId": "call_4c5b3c47991045de96e9db26"
+      },
+      {
+        "at": "2026-09-25T16:44:50.352Z",
+        "name": "tool.execution.completed",
+        "tool": "Edit",
+        "callId": "call_4c5b3c47991045de96e9db26"
+      },
+      {
+        "at": "2026-09-25T16:44:57.086Z",
+        "name": "tool.execution.started",
+        "tool": "mcp__locode_artifact__validate",
+        "callId": "call_e8f4c02b4c1541b58c020019"
+      },
+      {
+        "at": "2026-09-25T16:44:57.151Z",
+        "name": "tool.execution.completed",
+        "tool": "mcp__locode_artifact__validate",
+        "callId": "call_e8f4c02b4c1541b58c020019"
+      },
+      {
+        "at": "2026-09-25T16:45:04.395Z",
+        "name": "tool.execution.started",
+        "tool": "mcp__locode_artifact__diff",
+        "callId": "call_b57957b15d3849fb8003ccc5"
+      },
+      {
+        "at": "2026-09-25T16:45:05.064Z",
+        "name": "tool.execution.completed",
+        "tool": "mcp__locode_artifact__diff",
+        "callId": "call_b57957b15d3849fb8003ccc5"
+      },
+      {
+        "at": "2026-09-25T16:45:42.706Z",
+        "name": "tool.execution.started",
+        "tool": "mcp__locode_artifact__stage",
+        "callId": "call_4cd5a554bb2e43c4a3094a3a"
+      },
+      {
+        "at": "2026-09-25T16:45:44.501Z",
+        "name": "tool.execution.completed",
+        "tool": "mcp__locode_artifact__stage",
+        "callId": "call_4cd5a554bb2e43c4a3094a3a"
+      },
+      {
+        "at": "2026-09-25T16:45:55.593Z",
+        "name": "tool.execution.started",
+        "tool": "mcp__locode_artifact__commit",
+        "callId": "call_5d6da7dcf6b64716b3574b63"
+      },
+      {
+        "at": "2026-09-25T16:45:57.284Z",
+        "name": "tool.execution.completed",
+        "tool": "mcp__locode_artifact__commit",
+        "callId": "call_5d6da7dcf6b64716b3574b63"
+      },
+      {
+        "at": "2026-09-25T16:46:11.379Z",
+        "name": "tool.execution.started",
+        "tool": "TodoWrite",
+        "callId": "call_4ab46cdc23df4b2db21a4fc5"
+      },
+      {
+        "at": "2026-09-25T16:46:12.120Z",
+        "name": "tool.execution.completed",
+        "tool": "TodoWrite",
+        "callId": "call_4ab46cdc23df4b2db21a4fc5"
+      }
+    ]
+  },
+  "allWorkVerified": false
+}

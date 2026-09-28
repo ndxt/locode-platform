@@ -1,0 +1,18 @@
+{
+  "at": "2026-09-25T14:55:18.398Z",
+  "hashes": [
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/runtime/batchProgress.ts",
+      "sha256": "72d5733a47ffbeacea5a533e24aad801449ae3634cb565a14d7d5001f9270a70"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/dist/runtime/batchProgress.js",
+      "sha256": "63205914611f79d0371708fe20f713e05b8f383cac2c1db2c311982919165a3a"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/test/batch-progress.test.ts",
+      "sha256": "72f1e668475d98f8c3c33120057d5fbb5085a30b96441216f29aa592993cdc7a"
+    }
+  ],
+  "loadedEvidence": "Build success and explicit idle reload; new host and live behavior pending"
+}

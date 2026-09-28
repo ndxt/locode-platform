@@ -1,0 +1,142 @@
+{
+  "at": "2026-09-25T16:01:02.933Z",
+  "before": [
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/QueryEngine.ts",
+      "sha256": "c0d8aed48f46e18f71fe2f8fbcdca9c2643490c3cdfc0fcb95163743eda132aa"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/runtime/batchProgress.ts",
+      "sha256": "72d5733a47ffbeacea5a533e24aad801449ae3634cb565a14d7d5001f9270a70"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts",
+      "sha256": "2e4418ef871c730d32118c0f75c8441e0ebea71bc938137ad2f8984318fe68ed"
+    }
+  ],
+  "after": [
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/tools/types.ts",
+      "sha256": "b0da2cce6a58b0e9863474e8fda03410126cf807c8a7167a1e5e06cc0842cea3"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/QueryEngine.ts",
+      "sha256": "7a887bf22bba6cdc83c6e284298a5aae9bc4159328ab203edcdf925187c9acd1"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts",
+      "sha256": "e4b8646d00ffcf33f7e147feed78ab356f780ee8eeecdd9cc89d6ce3fcbab910"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts",
+      "sha256": "4cb164739df625df79396976855e253de106f47e72a381bea96c8e59e2c1cba9"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/types.ts",
+      "sha256": "38a681ab23e321b64d5e01ab0ad0f31fd958e915f66e10e6ba3027d11f54881c"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/test/batch-progress.test.ts",
+      "sha256": "f0de94afe2cdb06432dac15cb0a2b93dd6ce1f3f58398959f4b37c3342c3cc0f"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/test/runtimeTools.test.ts",
+      "sha256": "de42af36d71003cdbc9c216078fbe1db07eb672d42461a810c4f997c5df6da3b"
+    },
+    {
+      "path": "locode-www/vendor/claude-lib/packages/locode-mcp/test/workspaceArtifactCommit.test.ts",
+      "sha256": "463dbf044b3ade1a7427bd0bb2515313023cc9990044f655b777f37ce1d6f8fc"
+    }
+  ],
+  "intervention": {
+    "id": "MONITOR-20260925-154245-OBS033",
+    "at": "2026-09-25T15:42:45.791Z",
+    "actor": "monitor",
+    "kind": "safe_checkpoint_repair_and_resume",
+    "caseId": "OBS-033",
+    "sessionId": "session_b30b13db-b563-451d-b567-dbe98da92ab4",
+    "stoppedTraceId": "trace_baa567dc-3f97-4ccb-b8aa-610cc6cb1694",
+    "resumeAt": "2026-09-25T15:59:29.156Z",
+    "traceId": "trace_c0c1928c-1010-4ff1-a04c-5736d7191a17",
+    "runId": "run_a0ce445f-75c0-4097-b710-707e5768589a",
+    "stopClassification": "monitor_intervention_client_abort",
+    "elapsedStopToResumeMs": 1003365,
+    "validation": {
+      "targetedTests": 29,
+      "mcpTests": 21,
+      "coreBuild": "passed",
+      "mcpBuild": "passed",
+      "browserBoundary": "passed",
+      "shellTypeCheck": "passed",
+      "fullSuite": {
+        "passed": 671,
+        "failed": 14,
+        "total": 685,
+        "failures": "WebUI; unresolved, no attribution to this patch"
+      },
+      "recursiveCheck": "cwd terminalRenderer.ts(249,26) SchedulerStatusEvent->never unresolved; core/node/mcp checks passed"
+    },
+    "recoveryChecks": {
+      "at": "2026-09-25T15:59:12.182Z",
+      "login": "authenticated original project",
+      "syncQueue": [
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "online": true,
+      "backendConsistency": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "vfsManifestTombstones": 4
+    },
+    "sourceHashes": [
+      {
+        "path": "locode-www/vendor/claude-lib/packages/core/src/tools/types.ts",
+        "sha256": "b0da2cce6a58b0e9863474e8fda03410126cf807c8a7167a1e5e06cc0842cea3"
+      },
+      {
+        "path": "locode-www/vendor/claude-lib/packages/core/src/vendor/claude-code-core/QueryEngine.ts",
+        "sha256": "7a887bf22bba6cdc83c6e284298a5aae9bc4159328ab203edcdf925187c9acd1"
+      },
+      {
+        "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/runtimeTools.ts",
+        "sha256": "e4b8646d00ffcf33f7e147feed78ab356f780ee8eeecdd9cc89d6ce3fcbab910"
+      },
+      {
+        "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/artifactService.ts",
+        "sha256": "4cb164739df625df79396976855e253de106f47e72a381bea96c8e59e2c1cba9"
+      },
+      {
+        "path": "locode-www/vendor/claude-lib/packages/locode-mcp/src/types.ts",
+        "sha256": "38a681ab23e321b64d5e01ab0ad0f31fd958e915f66e10e6ba3027d11f54881c"
+      },
+      {
+        "path": "locode-www/vendor/claude-lib/test/batch-progress.test.ts",
+        "sha256": "f0de94afe2cdb06432dac15cb0a2b93dd6ce1f3f58398959f4b37c3342c3cc0f"
+      },
+      {
+        "path": "locode-www/vendor/claude-lib/packages/locode-mcp/test/runtimeTools.test.ts",
+        "sha256": "de42af36d71003cdbc9c216078fbe1db07eb672d42461a810c4f997c5df6da3b"
+      },
+      {
+        "path": "locode-www/vendor/claude-lib/packages/locode-mcp/test/workspaceArtifactCommit.test.ts",
+        "sha256": "463dbf044b3ade1a7427bd0bb2515313023cc9990044f655b777f37ce1d6f8fc"
+      }
+    ],
+    "loadedVia": "Build core and locode-mcp then one idle browser reload about15:54Z; no backend restart or pull",
+    "hostInstanceId": "host_c47952c7-9f86-46ae-b855-b46ed3d264ca",
+    "clientBuildId": "015d40aff7d2-2026-09-25T01:01:01.685Z",
+    "toolRegistryFingerprint": "fnv1a-3aa8814f",
+    "versionCaveat": "Build ID and registry fingerprint unchanged; hashes plus successful build, explicit idle reload and new host establish reload chain, full live regression pending",
+    "scope": "No business edits by monitor; readback-first continuation once; no VPN operations"
+  },
+  "limits": "Normal write/Edit already checkpoints intent; this defect is not proven cause of every frozen mismatch. Reintroduced GET requestBodyType and expected/local/backend exact differences require independent audit. No ledger reset."
+}

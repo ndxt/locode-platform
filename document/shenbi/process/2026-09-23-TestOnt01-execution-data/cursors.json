@@ -678,5 +678,77 @@
   "2026-09-24/trace_fd083bfa-3aae-4a56-8de0-31bd1f5a6a3c.jsonl": {
     "offset": 33347,
     "capturedAt": "2026-09-24T06:24:48.813Z"
+  },
+  "2026-09-25/trace_14a17626-55d9-4bd4-ada9-c9084687a78a.jsonl": {
+    "offset": 11479335,
+    "capturedAt": "2026-09-25T03:00:30.367Z"
+  },
+  "2026-09-25/trace_43e857528c0c4e71ae381560fec96625.jsonl": {
+    "offset": 525,
+    "capturedAt": "2026-09-25T03:00:30.367Z"
+  },
+  "2026-09-25/trace_7bd4b4bd-5317-4973-a0ef-e93da6b0dde7.jsonl": {
+    "offset": 4096450,
+    "capturedAt": "2026-09-25T03:33:22.385Z"
+  },
+  "2026-09-25/trace_887c2e01-1048-4dde-bc26-70b0781f709d.jsonl": {
+    "offset": 6564644,
+    "capturedAt": "2026-09-25T09:01:39.668Z"
+  },
+  "2026-09-25/trace_d8adb7bb-c183-4345-bdaa-a157d4bbb9cf.jsonl": {
+    "offset": 1151343,
+    "capturedAt": "2026-09-25T09:16:37.879Z"
+  },
+  "2026-09-25/trace_01320640-2604-4d3b-816d-d394f773fc9a.jsonl": {
+    "offset": 3004528,
+    "capturedAt": "2026-09-25T10:03:02.059Z"
+  },
+  "2026-09-25/trace_da62376d-6724-42ee-b03c-950f9be2e608.jsonl": {
+    "offset": 7550158,
+    "capturedAt": "2026-09-25T12:54:44.585Z"
+  },
+  "2026-09-25/trace_fb21f9e1-97d1-4d51-b2c2-9ceaf8b27ad9.jsonl": {
+    "offset": 64839,
+    "capturedAt": "2026-09-25T12:54:44.585Z"
+  },
+  "2026-09-25/trace_279335a9-9f03-40a1-9fad-5391969deb68.jsonl": {
+    "offset": 6316452,
+    "capturedAt": "2026-09-25T13:54:25.607Z"
+  },
+  "2026-09-25/trace_994466ac-f746-4adc-b3fe-bd0e435ef2b4.jsonl": {
+    "offset": 3402865,
+    "capturedAt": "2026-09-25T14:54:28.330Z"
+  },
+  "2026-09-25/trace_afc2a76eadf44519b1a0e6ceb232376b.jsonl": {
+    "offset": 8090,
+    "capturedAt": "2026-09-25T14:54:28.330Z"
+  },
+  "2026-09-25/trace_baa567dc-3f97-4ccb-b8aa-610cc6cb1694.jsonl": {
+    "offset": 5799624,
+    "capturedAt": "2026-09-25T15:59:43.320Z"
+  },
+  "2026-09-25/trace_72a4ff6783a1443cb4fc424f47170615.jsonl": {
+    "offset": 8849,
+    "capturedAt": "2026-09-25T15:59:43.320Z"
+  },
+  "2026-09-25/trace_c0c1928c-1010-4ff1-a04c-5736d7191a17.jsonl": {
+    "offset": 3929222,
+    "capturedAt": "2026-09-25T16:38:37.021Z"
+  },
+  "2026-09-25/trace_7bf29d03-197f-4057-a937-567e04e64948.jsonl": {
+    "offset": 962123,
+    "capturedAt": "2026-09-25T16:47:42.734Z"
+  },
+  "2026-09-25/trace_fa1a015004914399a2db05e0f9246f9b.jsonl": {
+    "offset": 8849,
+    "capturedAt": "2026-09-25T16:40:28.795Z"
+  },
+  "2026-09-25/trace_4a141847-d60c-4b13-8d80-3fddc10f62d0.jsonl": {
+    "offset": 4673709,
+    "capturedAt": "2026-09-25T17:45:50.564Z"
+  },
+  "2026-09-25/trace_8398c8a0-6c9e-43b4-bf48-94c88cd07685.jsonl": {
+    "offset": 3059539,
+    "capturedAt": "2026-09-25T17:58:36.719Z"
   }
 }
