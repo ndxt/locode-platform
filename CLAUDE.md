@@ -160,7 +160,6 @@ locode-platform/
 │   │   ├── preview/            # 预览与集成宿主
 │   │   ├── applications/       # 最终用户运行门户
 │   │   ├── documents/          # 文档应用
-│   │   ├── im/                 # IM 应用
 │   │   └── mobile-agent/       # 移动端 Agent
 │   ├── packages/               # 子包
 │   │   ├── schema/             # PageSchema/组件契约源头
@@ -169,6 +168,7 @@ locode-platform/
 │   │   ├── editor-ui/          # 编辑器宿主外壳
 │   │   ├── editor-plugins/     # 领域插件（协议在 editor-plugins/api）
 │   │   ├── i18n/               # 共享语言资源
+│   │   ├── im/                 # 共享聊天能力（编辑器插件与 applications 运行期 IM 共用）
 │   │   └── ...                 # materials、locode-mcp 等
 │   ├── package.json            # pnpm workspace配置
 │   └── .husky/                 # Git hooks
@@ -423,7 +423,7 @@ locode-timed-task-agent
 - `locode-www/.husky/` - Git hooks for pre-commit checks
 - `locode-www/AGENTS.md` - 前端 monorepo 详细指引（改前端前先读）
 - `locode-www/packages/` - Frontend packages (schema, engine, editor-core, editor-ui, editor-plugins, i18n, materials, ...)
-- `locode-www/apps/` - Frontend apps (locode-shell, preview, applications, documents, im, mobile-agent)
+- `locode-www/apps/` - Frontend apps (locode-shell, preview, applications, documents, mobile-agent)
 
 ## Module Startup
 
