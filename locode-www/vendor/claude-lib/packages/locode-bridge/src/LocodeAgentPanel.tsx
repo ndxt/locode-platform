@@ -72,29 +72,7 @@ import type {
   WebSessionRecord,
   WebSubagentRunRecord,
 } from '@local/claude-code-agent-web';
-import {
-  LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
-  LOCODE_ARTIFACT_DIFF_TOOL_NAME,
-  LOCODE_ARTIFACT_STAGE_TOOL_NAME,
-  LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
-  LOCODE_CONTEXT_GET_TOOL_NAME,
-  LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
-  LOCODE_DB_READ_CONTEXT_TOOL_NAME,
-  LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
-  LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
-  LOCODE_DICTIONARY_CREATE_TOOL_NAME,
-  LOCODE_DICTIONARY_LIST_TOOL_NAME,
-  LOCODE_DICTIONARY_READ_TOOL_NAME,
-  LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
-  LOCODE_FILE_READ_TOOL_NAME,
-  LOCODE_FILE_SEARCH_TOOL_NAME,
-  LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
-  LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
-  LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
-  LOCODE_GATEWAY_RUN_TOOL_NAME,
-  LOCODE_ID_GENERATE_TOOL_NAME,
-  LocodeArtifactService,
-} from '@local/claude-code-agent-locode-mcp/browser';
+import { LocodeArtifactService } from '@local/claude-code-agent-locode-mcp/browser';
 import {
   createLocodeWorkspaceAdapter,
   type LocodeWorkspaceAdapter,
@@ -137,21 +115,7 @@ import {
 import type { CreateLocodeAgentPluginOptions } from './plugin.js';
 import { subscribeLocodeAgentCompose, type LocodeAgentComposeRequest } from './composeBridge.js';
 import { IndexedDbStageRepository } from './indexedDbStageRepository.js';
-import {
-  LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
-  LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
-  LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
-  LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
-  LOCODE_DB_SYNC_METADATA_TOOL_NAME,
-} from './locodeDatabaseMcpTools.js';
-import {
-  LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME,
-  LOCODE_MENU_SYNC_GENERATED_MENUS_TOOL_NAME,
-} from './locodeMenuMcpTools.js';
-import {
-  LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
-  type LocodeSavedTestCaseRunInput,
-} from './locodeTestRuntimeTools.js';
+import type { LocodeSavedTestCaseRunInput } from './locodeTestRuntimeTools.js';
 import {
   autoHydrateLocodeDatabaseContext,
   isLocodeDatabaseActiveFile,
@@ -200,55 +164,8 @@ const SUBAGENT_ROLES: AgentSubagentRole[] = [
 const SESSION_TITLE_ENDPOINT = resolveAgentApiPath('/api/agent/session/title');
 const HIDDEN_DATABASE_CONTEXT_PROMPT_HINT =
   'activeFileDbContext: DB resource or hidden DB AI context; read by activeFilePath or activeFileId even if workspace listings omit hidden DB files';
-const DATABASE_METADATA_TOOL_PROMPT_HINT =
-  `dbMetadataTools: use ${LOCODE_DB_LIST_RESOURCES_TOOL_NAME} and ` +
-  `${LOCODE_DB_READ_CONTEXT_TOOL_NAME} before generating APIs/pages that depend on tables, ` +
-  `${LOCODE_DB_READ_TABLE_DATA_TOOL_NAME} only for small sample validation, ` +
-  `${LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME} to preview and then explicitly confirm metadata field behavior changes, ` +
-  `${LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME} for new ER draft tables, ` +
-  `${LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME} to save draft columns, ` +
-  `${LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME} before publishing SQL, ` +
-  `${LOCODE_DB_PUBLISH_TABLE_TOOL_NAME} to publish confirmed drafts, and ` +
-  `${LOCODE_DB_SYNC_METADATA_TOOL_NAME} only for physical_only metadata sync`;
-const MENU_SYNC_TOOL_PROMPT_HINT =
-  `menuSyncTools: in live backend mode, use ${LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME} before ` +
-  `menu changes and ${LOCODE_MENU_SYNC_GENERATED_MENUS_TOOL_NAME} to sync ModuleInfo/RolePower; ` +
-  'do not write a .menu.json file for live backend menus';
-const DESIGN_DATABASE_CONTEXT_TOOL_PROMPT_HINT =
-  `dbMetadataTools: design mode may read hidden DB context, use ` +
-  `${LOCODE_DB_LIST_RESOURCES_TOOL_NAME}/${LOCODE_DB_READ_CONTEXT_TOOL_NAME}, and use ` +
-  `${LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME} for SQL preview only; do not sync metadata, ` +
-  'read table data samples, create drafts, save draft columns, or publish tables';
-const DICTIONARY_TOOL_PROMPT_HINT =
-  `dictionaryTools: use ${LOCODE_DICTIONARY_LIST_TOOL_NAME}/${LOCODE_DICTIONARY_READ_TOOL_NAME} ` +
-  `to inspect catalogs and entries; use ${LOCODE_DICTIONARY_CREATE_TOOL_NAME}/` +
-  `${LOCODE_DICTIONARY_UPDATE_TOOL_NAME} to preview changes first and write only after explicit confirmation`;
-const DESIGN_DICTIONARY_TOOL_PROMPT_HINT =
-  `dictionaryTools: design mode may use ${LOCODE_DICTIONARY_LIST_TOOL_NAME}/` +
-  `${LOCODE_DICTIONARY_READ_TOOL_NAME} for read-only dictionary context; do not create or update dictionaries`;
-const DESIGN_MENU_CONTEXT_TOOL_PROMPT_HINT =
-  `menuContextTools: design mode may use ${LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME} to read live ` +
-  'menu context only; do not sync generated menus or write backend menu resources';
-const LOCODE_ARTIFACT_TOOL_PROMPT_HINT =
-  `artifactTools: use ${LOCODE_CONTEXT_GET_TOOL_NAME}, ${LOCODE_FILE_SEARCH_TOOL_NAME}, and ` +
-  `${LOCODE_FILE_READ_TOOL_NAME} to inspect existing page/api/flow drafts; use ` +
-  `${LOCODE_ARTIFACT_VALIDATE_TOOL_NAME} and ${LOCODE_ARTIFACT_DIFF_TOOL_NAME} before ` +
-  `${LOCODE_ARTIFACT_STAGE_TOOL_NAME}; only after confirmation use ${LOCODE_ARTIFACT_COMMIT_TOOL_NAME}; ` +
-  `use ${LOCODE_GATEWAY_RUN_TOOL_NAME} for confirmed Gateway runtime validation, and ` +
-  `${LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME}/${LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME}/` +
-  `${LOCODE_FLOW_LIST_LOGS_TOOL_NAME} for workflow diagnosis`;
-const LOCODE_TEST_GENERATION_PROMPT_HINT =
-  'testCaseGeneration: for API tests cover static structure, normal request, request parameter ' +
-  'placement, list/detail response shape, negative parameter validation, and write lifecycle with ' +
-  'AI_TEST cleanup; for page tests cover static structure, visibility, query/reset, table ' +
-  'pagination/sorting, modal/drawer, form validation/submission, delete confirmation, and Gateway ' +
-  'payload. Save page behavior cases with concrete locators, values for fill/select/check, and ' +
-  'expected data for key assertions';
-const LOCODE_TEST_RUN_PROMPT_HINT =
-  `testRunWorkflow: after saving Locode API/page test cases, inspect the returned testRun; ` +
-  `if failures remain, read the related page/API and failure details, fix the draft, then call ` +
-  `${LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME} to rerun saved cases. Continue repair/rerun for ` +
-  `最多 3 轮, then report any remaining failures explicitly instead of stopping silently`;
+const LOCODE_WORKFLOW_PROMPT_HINT =
+  'workflow: use visible tools directly; ToolSearch discovers missing capabilities. Before artifact work, load locode and matching domain Skills; read only applicable references. Read-only discovery within the task needs no additional user confirmation. Reuse existing scope authorization; honor tool previews, permission gates and action-specific confirmation. Ask only for missing authorization or unresolved decisions. Follow the requested answer format and length.';
 const TEST_CENTER_RUN_TARGETS_COMMAND_ID = 'testCenter.runTargets';
 const DEFAULT_CHAT_MODE: LocodeChatMode = 'assistant';
 const DEFAULT_THINKING_EFFORT = 'medium';
@@ -2437,7 +2354,6 @@ export function LocodeAgentPanel({ options, pluginContext }: LocodeAgentPanelPro
         autoHydratedDatabaseContextRef.current,
         runtimeChatMode,
         designPlanFilePath,
-        nextHost.engineId,
       );
       const locodePrompt = structuredTask
         ? `${baseLocodePrompt}\n\n<locode_structured_task>\n${JSON.stringify(structuredTask)}\n</locode_structured_task>`
@@ -3647,12 +3563,10 @@ export function buildLocodePrompt(
   defaultDatabaseContext?: LocodeAutoHydratedDatabaseContext | undefined,
   chatMode: ChatModeOption = DEFAULT_CHAT_MODE,
   designPlanFilePath?: string | undefined,
-  engineId: AgentEngineId = 'claude',
 ): string {
   const locode = options.getLocodeContext?.();
   const activeFile = options.getActiveFile?.();
   const designMode = chatMode === 'design';
-  const leanPiContext = engineId === 'pi';
   const shouldIncludeDefaultDatabaseContext =
     Boolean(defaultDatabaseContext) && !isLocodeDatabaseActiveFile(activeFile);
   const selectedNodeId = pluginContext.selection?.getSelectedNodeId?.();
@@ -3669,29 +3583,8 @@ export function buildLocodePrompt(
     activeFile?.fileName ? `activeFileName: ${activeFile.fileName}` : undefined,
     activeFile?.filePath ? `activeFilePath: ${activeFile.filePath}` : undefined,
     activeFile?.fileType ? `activeFileType: ${activeFile.fileType}` : undefined,
-    locode?.applicationId
-      ? designMode
-        ? DESIGN_DICTIONARY_TOOL_PROMPT_HINT
-        : DICTIONARY_TOOL_PROMPT_HINT
-      : undefined,
-    !leanPiContext && pluginContext.commands?.execute
-      ? designMode
-        ? DESIGN_MENU_CONTEXT_TOOL_PROMPT_HINT
-        : MENU_SYNC_TOOL_PROMPT_HINT
-      : undefined,
-    !leanPiContext && locode?.applicationId ? LOCODE_ARTIFACT_TOOL_PROMPT_HINT : undefined,
-    !leanPiContext && locode?.applicationId ? LOCODE_TEST_GENERATION_PROMPT_HINT : undefined,
-    !leanPiContext && locode?.applicationId && pluginContext.commands?.execute
-      ? LOCODE_TEST_RUN_PROMPT_HINT
-      : undefined,
-    !leanPiContext && isLocodeDatabaseActiveFile(activeFile)
-      ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT
-      : undefined,
-    !leanPiContext && isLocodeDatabaseActiveFile(activeFile) && pluginContext.commands?.execute
-      ? designMode
-        ? DESIGN_DATABASE_CONTEXT_TOOL_PROMPT_HINT
-        : DATABASE_METADATA_TOOL_PROMPT_HINT
-      : undefined,
+    LOCODE_WORKFLOW_PROMPT_HINT,
+    isLocodeDatabaseActiveFile(activeFile) ? HIDDEN_DATABASE_CONTEXT_PROMPT_HINT : undefined,
     shouldIncludeDefaultDatabaseContext && defaultDatabaseContext?.fileId
       ? `defaultDatabaseContextFileId: ${defaultDatabaseContext.fileId}`
       : undefined,
@@ -3701,20 +3594,12 @@ export function buildLocodePrompt(
     shouldIncludeDefaultDatabaseContext && defaultDatabaseContext?.filePath
       ? `defaultDatabaseContextFilePath: ${defaultDatabaseContext.filePath}`
       : undefined,
-    !leanPiContext && shouldIncludeDefaultDatabaseContext
+    shouldIncludeDefaultDatabaseContext
       ? 'defaultDatabaseContext: hidden DB AI context; read it when DB metadata is needed and the active file is not DB'
-      : undefined,
-    !leanPiContext && shouldIncludeDefaultDatabaseContext && pluginContext.commands?.execute
-      ? designMode
-        ? DESIGN_DATABASE_CONTEXT_TOOL_PROMPT_HINT
-        : DATABASE_METADATA_TOOL_PROMPT_HINT
       : undefined,
     selectedNodeId ? `selectedNodeId: ${selectedNodeId}` : undefined,
     selectedNode && typeof selectedNode === 'object' && 'type' in selectedNode
       ? `selectedNodeType: ${String((selectedNode as { type?: unknown }).type ?? '')}`
-      : undefined,
-    leanPiContext
-      ? 'specializedTools: use ToolSearch only when database, menu, gateway, workflow, test, or artifact capabilities are needed'
       : undefined,
     '</locode-context>',
   ].filter(Boolean);
@@ -3735,7 +3620,7 @@ function buildLocodeDesignModeInstructions(planFilePath?: string | undefined): s
     planFilePath ? `planFilePath: ${planFilePath}` : undefined,
     '计划文件会写入根目录的 runtime 当前 plan file；必须只生成或更新该 Markdown 计划文档。',
     '禁止生成实现代码，禁止修改源码、JSON、配置、页面、接口、菜单、数据库草稿或任何后台资源。',
-    '禁止调用会写后台状态的工具，包括菜单同步、元数据同步、建表、保存草稿、发布表等。',
+    '禁止调用会写后台状态的工具，包括字典创建/更新、菜单同步、元数据同步、建表、保存草稿、发布表等；也不读取业务表样本。',
     '可以读取当前 Locode 上下文、工作区文件目录、相关页面/接口/菜单文件、隐藏 DB 上下文、菜单同步上下文，以及只读 SQL 预览。',
     '计划文档必须结合当前系统上下文，覆盖：目标与边界、系统现状（应用信息、租户、元数据/数据库、菜单、文件目录）、页面功能点、接口调用说明、接口实现方式、实施步骤、验收标准。',
     '不要输出可直接落地的代码片段；如需表达实现方式，只写接口契约、数据流或伪代码级说明。',

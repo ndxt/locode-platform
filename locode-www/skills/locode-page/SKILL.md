@@ -106,6 +106,9 @@ Web uses `skill://locode-page/...`, not local filesystem paths or guessed resour
 
 ## Validation and delivery
 
+For saved Test Center cases, read `skill://locode/references/saved-test-workflow.md` for coverage,
+versioned readback and the bounded repair/rerun loop.
+
 Use `references/checklist.md` and `references/validation-rules.md` to review the affected output,
 including deprecated props. Validate the actual current document, not only a template or a tool's
 success message. Check rendered labels, visible form echo, search/reset/paging, actual request and

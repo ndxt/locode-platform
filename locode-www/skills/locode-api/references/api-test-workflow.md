@@ -1,5 +1,8 @@
 # API test cases
 
+For coverage and the bounded repair/rerun loop, read
+`skill://locode/references/saved-test-workflow.md`; the API-specific input and result contract follows.
+
 Use `test_read_api_test_context` for the current draft identity, method, path, request root and
 existing cases. Use the advertised `test_save_api_test_cases` schema; it is the parameter authority.
 Every case needs `name` and `content.kind`. Do not invent `request`, `input`, `expect`, `url`, or
