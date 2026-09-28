@@ -7,6 +7,8 @@ assert.ok(/(?:^|[\\/])trace_[^\\/]+\.jsonl$/.test(tracePath ?? '') && !/detail/i
 assert.ok(outputPath, 'Output path required');
 const rows = (await readFile(tracePath, 'utf8')).trim().split(/\r?\n/).map(JSON.parse);
 const completed = rows.filter(r => r.name === 'model.turn.completed');
+const completedRequests = new Set(completed.map(r => r.context?.modelRequestId));
+const openTurns = rows.filter(r => r.name === 'model.turn.started' && !completedRequests.has(r.context?.modelRequestId));
 const start = rows.find(r => r.name === 'model.proxy.started');
 const end = rows.findLast(r => /^agent\.run\.(completed|failed)$/.test(r.name));
 const events = names => rows.filter(r => names.includes(r.name));
@@ -23,7 +25,8 @@ const report = {
     completed.length && completed.every(r => typeof r.data?.usage?.[key] === 'number')
       ? completed.reduce((n,r) => n + r.data.usage[key], 0) : null,
   ])),
-  incompleteTurns: events(['model.turn.failed']).map(r => ({ at: r.timestamp, usage: null })),
+  incompleteTurns: openTurns.map(r => ({ at: r.timestamp, modelRequestId: r.context?.modelRequestId, usage: null })),
+  transportFailures: events(['model.request.failed']).map(r => ({ at:r.timestamp, modelRequestId:r.context?.modelRequestId, transportEnd:r.data?.diagnostics?.transportEnd, protocolOutcome:r.data?.diagnostics?.protocolOutcome, sawProtocolTerminal:r.data?.diagnostics?.sawProtocolTerminal })),
   engineUsage: end?.data?.usage ?? null,
   tools: events(['tool.execution.completed','tool.execution.failed']).map(r => ({ at:r.timestamp, tool:r.data?.toolName, durationMs:r.durationMs??null, isError:r.data?.isError??null, executed:r.data?.executed??null, parametersEvidence:null })),
   contexts: events(['context.analyzed']).map(safeContext),

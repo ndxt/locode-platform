@@ -336,8 +336,8 @@ P0 先保存已有基线和测量上下文，再完成可独立回归的正文�
 | CROSS-EVIDENCE-1 / P0-3、P1-1 | 已完成，cb1a275b5 已推送 | 共用账本保存上游指纹、按依赖顺序回读、局部传递失效、等待项不挤占增量名额，Max/Pi 共用决策停止；vendor859/859、Pi123/123、Skills29/29、check/browser/build/exports通过。需求分母与字段语义检查继续推进，见[交付记录](2026-09-28-cross-domain-version-dependencies.md) |
 | CROSS-EVIDENCE-2 / P0-3、P1-1 | 已完成，626d14d17 已推送 | 来源独立回读、检查自动执行、遗漏/删除/未分配不缩分母、局部需求版本失效、分页；vendor876/876、Pi125/125、Skills29/29、check/browser/build/exports通过。自然语言范围仍须独立核对，见[交付记录](2026-09-28-requirement-denominator.md) |
 | CROSS-EVIDENCE-3 / P0-3、P1-1 | 已完成，4d635075c 已推送 | 后台真实身份绑定内容版本、身份替换重开审阅、跨成果本轮字段等值检查、只保留引用投影；专项16/16、vendor892/892、Pi125/125、MCP366通过1跳过、Skills29/29、check/browser/build/exports通过，见[交付记录](2026-09-28-cross-domain-reference-evidence.md) |
-| CROSS-EVIDENCE-4 / P0-3、P1-1 | 已完成 | 模块本体真实文档、合并草稿及组版本诊断绑定；MCP381通过1跳过、vendor892/892、Skills29/29、check/browser/build/exports通过。真实模型现场、发布/执行、共享本体另验，见[交付记录](2026-09-28-ontology-draft-verification.md) |
-| CROSS-EVIDENCE-4A / P0-2/3、P1-1 | 已完成 | 真实HTTP暴露公共文档读取丢失moduleId；补齐后台身份并严格核对docId/applicationId/docType。4项新增链路反例修前全失败，修后MCP385通过1跳过，包check/build及后台诊断回读通过；五域首轮主动中断与恢复单列，见[现场记录](agent-evaluation/vertical-001/observations.md) |
+| CROSS-EVIDENCE-4 / P0-3、P1-1 | 已完成，cb6354b0b 已推送 | 模块本体真实文档、合并草稿及组版本诊断绑定；MCP381通过1跳过、vendor892/892、Skills29/29、check/browser/build/exports通过。真实模型现场、发布/执行、共享本体另验，见[交付记录](2026-09-28-ontology-draft-verification.md) |
+| CROSS-EVIDENCE-4A / P0-2/3、P1-1 | 已完成，06cc7613c 已推送 | 真实HTTP暴露公共文档读取丢失moduleId；补齐后台身份并严格核对docId/applicationId/docType。4项新增链路反例修前全失败，修后MCP385通过1跳过，包check/build及后台诊断回读通过；五域首轮主动中断与恢复单列，见[现场记录](agent-evaluation/vertical-001/observations.md) |
 
 此前入口整理保留了旧Swagger快照写入说明，属于本次查明的设计偏差；旧静态字节测量仍是当时版本的结果，不作为本批正确性或token收益的证明。正式 `PUT /dde/meta/{id}` 会同时更新正式和草稿元数据，另列边界审计；本批草稿工具不调用该端点。
 
@@ -378,7 +378,7 @@ CONTEXT-3B已完成Pi真实资源重读和跨引擎旧开关/错误缓存统计�
 | --- | --- | --- | --- |
 | 1 | DB-VERIFY：数据库原生验证适配器 | P0-2/3、P1-2 | 结构适配器与三层诊断已交付（DB-VERIFY-1～5）；现场完成草稿/元数据/物理读取及差异工具联调。驱动未知语义、CHECK/触发器及业务插入/更新边界保持未验证，随第3批真实运行验收；不据此关闭 P1-2 |
 | 2 | CROSS-EVIDENCE：跨域版本证据与完整分母 | P0-3、P1-1 | 依赖图、权威需求分母、真实身份与跨成果字段引用、本体草稿适配器已交付（1～4）。通用谓词精确比较 null/default/状态值，变更局部失效；自然语言范围和字段业务含义仍由固定五域切片独立核对，不以谓词通过代替运行验收 |
-| 3 | VERTICAL-EVAL：一个五域纵向闭环 | P0-1/2/2A/5/6、P1-1/2 | 输入已固定，即将现场生成。[VERTICAL-001](agent-evaluation/vertical-001/README.md) 以12项独立合成需求贯穿本体→数据库→接口→页面→流程，保留原业务。按后台版本及正反例验收，包含动态文档/MCP同源联调；未预填完成数，现有API候选30/30仍仅是单项前向结果 |
+| 3 | VERTICAL-EVAL：一个五域纵向闭环 | P0-1/2/2A/5/6、P1-1/2 | 20:03开始真实模型执行；20:06为修复4A主动中断，20:11恢复后出现原因待核的客户端中断，20:17同检查点再接续。[VERTICAL-001](agent-evaluation/vertical-001/README.md) 保持12项独立合成需求及后台版本/正反例验收，含动态文档/MCP同源联调；当前尚无五域闭环通过证据，异常和上下文增长见现场记录，原业务未重放 |
 | 4 | RECOVERY-EVAL：恢复故障注入 | P0-4、P2-2 前置 | 待执行。覆盖压缩、断连、限流、保存响应丢失、明确暂停与恢复；确认不丢 ID、不重放已确认写入、不缩范围。继续处理动态/超大结果及跨参数循环和全局有效进展预算 |
 | 5 | COST-QUALITY-EVAL：同条件 token/质量评测 | P0-0/1/5/6、P2-1 前置 | 待执行。同模型、任务、验收和加载版本，覆盖 Max/Pi；分别统计真实完成轮 usage、缓存、工具/模型/等待耗时、返工与通过率。局部字符缩减或缓存命中不冒充整体节省；质量门槛先于成本比较 |
 | 6 | ROUTING-PARALLEL：模型路由、缓存与受控并行 | P2-1 | 待执行。依据上一批结果选择歧义/设计与确定性操作的执行路径；保持范围、权限与验收质量，以真实成本、耗时和成功率验证 |
