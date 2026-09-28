@@ -1,6 +1,5 @@
 import type { LocodeArtifactService } from './artifactService.js';
 import type {
-  LocodeApiTestCaseContent,
   LocodeApiTestCaseInput,
   LocodeArtifactInput,
   LocodeFileOperation,
@@ -76,6 +75,7 @@ import {
 } from './toolDefinitions.js';
 import { isRecord } from './utils.js';
 import { readReviewedApiMetadata } from './apiDocumentation.js';
+import { validateLocodeToolInput } from './toolInputValidation.js';
 import { sha256Hex } from './sha256.js';
 import { sanitizeLocodeMcpOutput } from './outputSanitizer.js';
 import { LocodeArtifactsRequiredError } from './artifactInputError.js';
@@ -115,6 +115,9 @@ export async function executeLocodeArtifactToolWithActivity(
   input: unknown,
   skillProvider?: LocodeSkillToolProvider,
 ): Promise<LocodeToolExecutionResult> {
+  if (resolveLegacyLocodeToolName(name) === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME) {
+    validateLocodeToolInput(name, input);
+  }
   const activityContext = createMcpWriteActivityContext(service, name, input);
   if (activityContext) await reportMcpActivityStarted(service, activityContext);
   try {
@@ -696,13 +699,10 @@ async function executeLocodeArtifactToolInternal(
     });
   }
   if (name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME) {
-    const parsed = isRecord(input) ? input : {};
-    if (typeof parsed.fileId !== 'string' || !parsed.fileId.trim()) {
-      throw new Error('fileId is required.');
-    }
+    const parsed = validateLocodeToolInput(name, input);
     return await service.saveApiTestCases({
-      fileId: parsed.fileId.trim(),
-      cases: readApiTestCases(parsed.cases),
+      fileId: (parsed.fileId as string).trim(),
+      cases: parsed.cases as LocodeApiTestCaseInput[],
       ...(typeof parsed.replaceAiGenerated === 'boolean'
         ? { replaceAiGenerated: parsed.replaceAiGenerated }
         : {}),
@@ -1081,30 +1081,6 @@ function readSeedTables(value: unknown): Array<{
     ...(typeof table.tableKey === 'string' ? { tableKey: table.tableKey } : {}),
     rows: readRecordArray(table.rows),
   }));
-}
-
-function readApiTestCases(value: unknown): LocodeApiTestCaseInput[] {
-  if (!Array.isArray(value)) return [];
-  return value.filter(isRecord).map((item) => {
-    if (typeof item.name !== 'string' || !item.name.trim()) {
-      throw new Error('每个测试用例都必须提供 name。');
-    }
-    if (
-      !isRecord(item.content) ||
-      (item.content.kind !== 'api' && item.content.kind !== 'api-static')
-    ) {
-      throw new Error(`测试用例 ${item.name} 的 content.kind 必须是 api 或 api-static。`);
-    }
-    return {
-      ...(typeof item.caseId === 'string' ? { caseId: item.caseId } : {}),
-      name: item.name.trim(),
-      ...(typeof item.enabled === 'boolean' ? { enabled: item.enabled } : {}),
-      ...(Array.isArray(item.tags)
-        ? { tags: item.tags.filter((tag): tag is string => typeof tag === 'string') }
-        : {}),
-      content: item.content as unknown as LocodeApiTestCaseContent,
-    };
-  });
 }
 
 function readPageTestCases(value: unknown): LocodePageTestCaseInput[] {

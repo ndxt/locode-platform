@@ -1,6 +1,7 @@
 import { workspaceDirectoryId as directoryIdFor } from './workspaceDirectoryIdentity.js';
 import { resolveWorkspaceArtifactId } from './resourceIdentity.js';
 import { workspaceCommitFailure } from './workspaceCommitFailure.js';
+import { validateLocodeToolInput } from './toolInputValidation.js';
 import { auditBusinessContracts } from './businessContractAudit.js';
 import {
   generateOntologyTransitionDraft,
@@ -186,7 +187,10 @@ import {
   parseOptionalJsonObject,
 } from './utils.js';
 import { isTruthyEnv } from './debugLog.js';
-import { resolveLocodeToolWireName } from './toolDefinitions.js';
+import {
+  LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
+  resolveLocodeToolWireName,
+} from './toolDefinitions.js';
 import { LocodePartialWriteError, type LocodePartialWriteDetails } from './partialWrite.js';
 import { LocodeArtifactsRequiredError } from './artifactInputError.js';
 
@@ -1916,6 +1920,7 @@ export class LocodeArtifactService {
   async saveApiTestCases(
     input: LocodeApiTestCasesSaveInput,
   ): Promise<LocodeApiTestCasesSaveResult> {
+    validateLocodeToolInput(LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME, input);
     const fileId = normalizeString(input.fileId);
     if (!fileId) throw new Error('fileId is required.');
     if (!Array.isArray(input.cases) || input.cases.length === 0) {

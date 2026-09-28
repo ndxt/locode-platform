@@ -26,6 +26,7 @@ import { executeLocodeArtifactTool, type LocodeSkillToolProvider } from './toolH
 export type { LocodeSkillToolProvider } from './toolHandlers.js';
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
+import { LocodeToolInputValidationError } from './toolInputValidation.js';
 
 export interface LocodeSavedTestCaseRunInput {
   targetIds: string[];
@@ -284,6 +285,9 @@ export function createLocodeArtifactRuntimeTools(
             ? toolError(JSON.stringify(output, null, 2), output)
             : toolResult(JSON.stringify(output, null, 2), output);
         } catch (error) {
+          if (error instanceof LocodeToolInputValidationError) {
+            return toolError(error.message, { code: error.code, issues: error.issues });
+          }
           if (error instanceof LocodeWorkspaceCommitError) {
             return toolError(JSON.stringify(error.diagnostic, null, 2), {
               error: error.diagnostic,

@@ -100,6 +100,7 @@ or an unknown contract path, select its exact category/path in
   or [word-report-download.md](references/recipes/word-report-download.md), then only its selected
   file-producing node contracts. These recipes own file-return and template details.
 - **Existing batch audit/repair:** read [batch-contract-audit.md](references/batch-contract-audit.md).
+- **Save or run API test cases:** read [api-test-workflow.md](references/api-test-workflow.md).
 - **Existing API descriptions/contracts, Swagger metadata enrichment, or complex inference:**
   read [api-contract-workflow.md](references/api-contract-workflow.md).
   Do not execute business writes to infer documentation.

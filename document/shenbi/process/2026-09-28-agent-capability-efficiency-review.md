@@ -303,7 +303,8 @@ P0 先保存已有基线和测量上下文，再完成可独立回归的正文�
 | SKILLS-3 / P0-6 | 已完成，1485b318a已推送 | menu/theme/mobile/react-page入口及条件资料整理，修正React source/content矛盾；7条含必要资料的场景减少4.77%–23.86%，Skills18/18、Web7/7及注册/内容/342参考检查通过；10个入口首轮整理完成，语义与真实评测仍待办，详见[交付记录](2026-09-28-remaining-skills-refactor.md) |
 | SKILLS-4 / P0-6 | 已完成，82cb86c52已推送 | 删除旧安装器摘要/迁移/状态回退及全部活动调用参数，修复残缺目录、非包文件及删除预检保护；Skills22/22、Preview19/19、MCP13+1项与类型/构建通过，未操作真实主目录，详见[交付记录](2026-09-28-skill-installer-cleanup.md) |
 | CONTEXT-4 / P0-0 | 已完成，e3ee32173已推送 | Pi复用实际出站投影计量器，补齐六类估算/五类来源与压缩后重测；Pi115/115、vendor754/754、check/browser/build/exports通过；无真实模型调用，详见[交付记录](2026-09-28-pi-context-measurement.md) |
-| CONTEXT-5 / P0-0 | 已完成（独立提交） | 面板/圆环显示五类来源，明确父桶及未测量状态，较新事件清除旧来源；定向74/74、类型与构建通过，最后标签修改复验19/19；未进行浏览器视觉及真实模型验收，详见[交付记录](2026-09-28-context-source-panel.md) |
+| CONTEXT-5 / P0-0 | 已完成，55ca7f422已推送 | 面板/圆环显示五类来源，明确父桶及未测量状态，较新事件清除旧来源；定向74/74、类型与构建通过，最后标签修改复验19/19；未进行浏览器视觉及真实模型验收，详见[交付记录](2026-09-28-context-source-panel.md) |
+| API-INPUT-1 / P0-2 | 已完成（独立提交） | 公开并复用API测试content完整schema，删除输入过滤、在IO前拒绝错误字段/断言/步骤；MCP279通过1跳过、Skills22/22和类型/构建通过；Gateway body预检另批，详见[交付记录](2026-09-28-api-test-input-contract.md) |
 | TOOL-BASELINE-1 / P0-0、P0-1 | 已完成（本批提交） | 保持60%阈值，以相同registry的两份真实ModelRequest.tools修正ToolSearch测试分母，Pi81/81；权限超时测试用受控时序覆盖真实等待后的20 ms边界；不为评测增加生产开关 |
 | UI-BASELINE-1 / P0-1 | 已完成，800cffb49已推送 | 对齐当前fixture并修复真实的折叠思考滚动签名问题；Web UI38/38及包check通过，原14项失败全部解除，不为旧测试添加产品兼容 |
 

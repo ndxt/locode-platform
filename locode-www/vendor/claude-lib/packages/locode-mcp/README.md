@@ -16,6 +16,13 @@ Gateway runtime failures retain their status, backend payload, and error message
 The `body` argument is a raw JSON value serialized once; object-shaped JSON text remains a string.
 Inspect the submitted value type before attributing missing request fields to an API graph defect.
 
+`test_save_api_test_cases` advertises its runtime/static content contract, including nested request,
+assertion and setup/cleanup step schemas. Input validation uses that same schema before backend IO;
+malformed cases or assertions are rejected with field paths instead of silently being discarded.
+Schema definitions share repeated structures through references. Method/path matching, mutation
+test isolation and cleanup rules still apply after reading the current API draft. Saving tests
+does not prove they were run or passed.
+
 The `./browser` entry is also loaded by the embedded IDE agent. Its local runtime dependency
 graph must not import Node builtins, including in shared React source validators. Virtual module
 paths are resolved without filesystem APIs. `test/browserEntry.test.ts` checks this boundary;

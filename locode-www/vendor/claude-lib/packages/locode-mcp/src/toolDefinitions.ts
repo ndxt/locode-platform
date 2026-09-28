@@ -1,3 +1,5 @@
+import { apiTestCaseDefinitions, apiTestCasesSchema } from './apiTestCaseSchema.js';
+
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
 export const LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME = 'mcp__locode_ontology__schema';
 export const LOCODE_ONTOLOGY_SCOPE_TOOL_NAME = 'mcp__locode_ontology__scope';
@@ -835,28 +837,14 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME,
     description:
-      'Save AI-generated API test cases into schemaProps.gatewayEditorDocument.tests for a Gateway API draft. By default replaces older source:ai cases and preserves manual/preset cases. Requires method/path to match the API, GET parameters to stay out of body, body-root POST/PUT/PATCH parameters to use body, enabled mutation success cases to use AI_TEST data plus cleanupSteps, and valid negative cases to assert an error status or non-zero business code.',
+      'Save API test cases into an existing draft. content.kind is api (runtime) or api-static (graph checks); read_api_test_context supplies the actual method/path. Replaces source:ai cases of submitted kinds by default and preserves manual/preset cases. GET uses query, body-root POST/PUT/PATCH uses raw JSON body. Enabled mutation success cases require AI_TEST data and cleanupSteps. Negative cases must assert an error status or non-zero business code. Unknown fields and malformed nested values are rejected before backend IO.',
     inputSchema: {
       type: 'object',
+      $defs: apiTestCaseDefinitions,
       properties: {
         fileId: { type: 'string' },
         replaceAiGenerated: { type: 'boolean' },
-        cases: {
-          type: 'array',
-          minItems: 1,
-          items: {
-            type: 'object',
-            properties: {
-              caseId: { type: 'string' },
-              name: { type: 'string' },
-              enabled: { type: 'boolean' },
-              tags: { type: 'array', items: { type: 'string' } },
-              content: { type: 'object', additionalProperties: true },
-            },
-            required: ['name', 'content'],
-            additionalProperties: false,
-          },
-        },
+        cases: apiTestCasesSchema,
       },
       required: ['fileId', 'cases'],
       additionalProperties: false,
