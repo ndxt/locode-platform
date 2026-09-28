@@ -1,4 +1,5 @@
 import { apiTestCaseDefinitions, apiTestCasesSchema } from './apiTestCaseSchema.js';
+import { DATABASE_DRAFT_INDEXES_SCHEMA } from '@shenbi/schema';
 
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
 export const LOCODE_MODULE_CREATE_TOOL_NAME = 'mcp__locode_module__create';
@@ -690,7 +691,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
     description:
-      'Preview or create a Locode ER table-structure draft. Requires confirmWrite:true to write /res/table.',
+      'Preview or create a Locode ER table-structure draft, including optional NORMAL/UNIQUE indexes. Requires confirmWrite:true; independently reads saved intent. Draft save does not prove publication or constraint enforcement.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -699,6 +700,7 @@ const LOCODE_BASE_TOOLS: Array<{
         tableLabelName: { type: 'string' },
         tableComment: { type: 'string' },
         columns: draftColumnsSchema(),
+        indexes: DATABASE_DRAFT_INDEXES_SCHEMA,
         position: positionSchema(),
         confirmWrite: { type: 'boolean' },
       },
@@ -709,7 +711,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
     description:
-      'Preview or replace columns on an existing Locode ER table-structure draft. Requires confirmWrite:true to write /res/table.',
+      'Preview or replace complete columns and optional index definitions on an existing table draft. Omitted indexes are preserved. Requires confirmWrite:true and independent readback. Publish preview adds missing indexes; conflicts fail without dropping physical indexes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -718,6 +720,7 @@ const LOCODE_BASE_TOOLS: Array<{
         tableName: { type: 'string' },
         tableKey: { type: 'string' },
         columns: draftColumnsSchema(),
+        indexes: DATABASE_DRAFT_INDEXES_SCHEMA,
         confirmWrite: { type: 'boolean' },
       },
       required: ['columns'],

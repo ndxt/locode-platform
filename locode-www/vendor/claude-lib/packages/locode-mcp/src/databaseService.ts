@@ -1,4 +1,5 @@
 import { type LocodeBackendClient } from './client.js';
+import { normalizeDatabaseDraftIndexes } from '@shenbi/schema';
 import type {
   LocodeApplicationInfo,
   LocodeDatabaseDeleteTableRowsInput,
@@ -49,7 +50,7 @@ import {
   parseOptionalJsonObject,
 } from './utils.js';
 import { LocodePartialWriteError } from './partialWrite.js';
-import { assertDatabaseDraftReadback } from './databaseReadback.js';
+import { assertDatabaseDraftReadback } from '@shenbi/schema';
 import { readDatabaseLayerComparison, type DatabaseComparisonInput } from './databaseComparison.js';
 import {
   readDatabaseVerificationSnapshot,
@@ -1021,13 +1022,17 @@ export class LocodeDatabaseService {
     const tableName = requireNonEmptyString(input.tableName, 'tableName');
     const tableLabelName = requireNonEmptyString(input.tableLabelName, 'tableLabelName');
     const columns = normalizeDraftColumns(input.columns);
+    const indexes = normalizeDatabaseDraftIndexes(
+      input.indexes,
+      columns.map((column) => column.columnName ?? ''),
+    );
     const body: Record<string, unknown> = {
       serviceId: resource.serviceId,
       tableName,
       tableLabelName,
       tableComment: normalizeString(input.tableComment) ?? '',
       tableType: 'T',
-      metadataJson: { columns },
+      metadataJson: { columns, ...(indexes !== undefined ? { indexes } : {}) },
     };
     if (input.confirmWrite !== true) {
       return createDraftMutationResult({
@@ -1048,6 +1053,31 @@ export class LocodeDatabaseService {
     });
     const draftTable = isRecord(payload) ? { ...payload } : {};
     const tableId = firstString(draftTable, ['tableId', 'id']);
+    let readback: unknown;
+    try {
+      if (!tableId)
+        throw new Error(
+          'Database draft creation receipt has no stable tableId. Read the draft catalog before retrying.',
+        );
+      readback = await this.options.client.request(`/res/table/${encodeURIComponent(tableId)}`);
+      assertDatabaseDraftReadback({ ...body, tableId }, readback);
+    } catch (error) {
+      throw new LocodePartialWriteError(error, {
+        result: createDraftMutationResult({
+          operation: 'create_draft_table',
+          confirmed: true,
+          resourceId: resource.serviceId,
+          tableId,
+          tableName,
+          tableLabelName,
+          endpoint: '/res/table',
+          method: 'POST',
+          payload: body,
+        }),
+        completedCount: 1,
+        failureTarget: 'Database draft creation readback',
+      });
+    }
     return createDraftMutationResult({
       operation: 'create_draft_table',
       confirmed: true,
@@ -1059,7 +1089,7 @@ export class LocodeDatabaseService {
       method: 'POST',
       payload: body,
       draftTable: {
-        ...draftTable,
+        ...readback,
         ...(input.position ? { position: { ...input.position } } : {}),
       },
     });
@@ -1081,6 +1111,12 @@ export class LocodeDatabaseService {
     if (!currentDefinition) throw new Error('Database draft metadataJson is unavailable.');
     const metadataJson = { ...currentDefinition };
     metadataJson.columns = columns;
+    if (input.indexes !== undefined) {
+      metadataJson.indexes = normalizeDatabaseDraftIndexes(
+        input.indexes,
+        columns.map((column) => column.columnName ?? ''),
+      );
+    }
     const body = {
       ...currentPayload,
       tableId: draftTable.tableId,

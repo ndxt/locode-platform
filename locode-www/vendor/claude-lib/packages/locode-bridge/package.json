@@ -23,6 +23,7 @@
     "@shenbi/agent-runtime": "workspace:*",
     "@shenbi/editor-core": "workspace:*",
     "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/schema": "workspace:*",
     "lucide-react": "^0.575.0",
     "qrcode": "^1.5.4",
     "react": "^19.0.0"

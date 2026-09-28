@@ -75,7 +75,7 @@ Never use `draftTableId`, `physicalTableId`, `table:<NAME>`, graph/layout ids, g
 For a new business table in live Locode:
 
 1. Build the complete draft column list.
-2. Call `db_create_draft_table` with `fileId`, `tableName`, `tableLabelName`, optional `tableComment`, `columns`, and optional `position`.
+2. Call `db_create_draft_table` with the current tool's identity fields, `tableName`, `tableLabelName`, optional `tableComment`, `columns`, optional `indexes`, and optional `position`.
 3. Re-read hidden context before using the table in downstream work.
 
 For modifying an existing table:
@@ -83,7 +83,7 @@ For modifying an existing table:
 1. Read the target table context to get `draftTableId`/state and source-specific columns.
    Use `draftColumns` as the complete replacement baseline when present; otherwise start from runtime `columns`.
 2. Build the complete replacement `columns` list, including unchanged columns.
-3. Call `db_save_draft_table_columns` with `fileId`, `tableName`, and `columns`.
+3. Call `db_save_draft_table_columns` with the current tool's identity fields and complete `columns`. If changing indexes, follow `index-publication.md`; omitted indexes preserve current definitions.
 4. Re-read hidden context.
 
 Column payloads should use the backend draft structure: `columnName`, `fieldLabelName`, `fieldType`, `maxLength`, `scale`, `primaryKey`, `mandatory`, `defaultValue`, `columnComment`, and `index`.

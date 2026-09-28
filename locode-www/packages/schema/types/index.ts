@@ -2,6 +2,7 @@ export * from './expression';
 export * from './context';
 export * from './context-type-registry';
 export * from './metadata-column-behavior';
+export * from './database-draft-index';
 export * from './action';
 export * from './action-contract';
 export * from './agent-form';
@@ -22,3 +23,5 @@ export {
   getActionContract,
   buildActionPromptSummary,
 } from '../contracts/action-contracts';
+
+export * from './database-draft-readback';

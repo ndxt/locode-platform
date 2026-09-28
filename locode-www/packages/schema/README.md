@@ -4,6 +4,8 @@
 
 ## 这个包负责什么
 
+数据库草稿跨包契约也集中于本包：`DatabaseDraftIndex` / `DATABASE_DRAFT_INDEXES_SCHEMA` / `normalizeDatabaseDraftIndexes` 定义普通及唯一索引输入；`assertDatabaseDraftReadback` 检查独立回读的身份与完整保存意图。MCP与编辑器共用，不包含网络请求或DDL执行。
+
 - 定义页面 Schema 类型：
   - `PageSchema`
   - `SchemaNode`

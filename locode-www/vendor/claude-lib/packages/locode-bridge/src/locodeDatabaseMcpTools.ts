@@ -1,4 +1,5 @@
 import type { RuntimeTool, ToolExecutionResult } from '@local/claude-code-agent-runtime/browser';
+import { DATABASE_DRAFT_INDEXES_SCHEMA, normalizeDatabaseDraftIndexes } from '@shenbi/schema';
 import type { LocodeAgentActiveFile } from './plugin.js';
 
 export const LOCODE_DB_SYNC_METADATA_TOOL_NAME = 'mcp__locode_db__sync_metadata';
@@ -46,6 +47,7 @@ type CreateDraftTableInput = {
   tableLabelName?: unknown;
   tableComment?: unknown;
   columns?: unknown;
+  indexes?: unknown;
   position?: unknown;
 };
 
@@ -53,6 +55,7 @@ type SaveDraftTableColumnsInput = {
   fileId?: unknown;
   tableName?: unknown;
   columns?: unknown;
+  indexes?: unknown;
 };
 
 type SaveMetadataRelationInput = {
@@ -198,6 +201,7 @@ function createCreateDraftTableTool(bridge: LocodeDatabaseMcpToolBridge): Runtim
           type: 'string',
           description: 'Optional table remark/comment.',
         },
+        indexes: DATABASE_DRAFT_INDEXES_SCHEMA,
         columns: {
           type: 'array',
           minItems: 1,
@@ -243,6 +247,14 @@ function createCreateDraftTableTool(bridge: LocodeDatabaseMcpToolBridge): Runtim
         tableLabelName,
         ...(tableComment ? { tableComment } : {}),
         columns,
+        ...(parsed.indexes !== undefined
+          ? {
+              indexes: normalizeDatabaseDraftIndexes(
+                parsed.indexes,
+                columns.map((column) => String(column.columnName ?? column.name ?? '')),
+              ),
+            }
+          : {}),
         ...(position ? { position } : {}),
       };
       const permission = yield* context.services.permissionChannel.request({
@@ -299,7 +311,7 @@ function createSaveDraftTableColumnsTool(bridge: LocodeDatabaseMcpToolBridge): R
   return {
     name: LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
     description:
-      'Save columns to an existing Locode ER table-structure draft through the editor host. This writes the /res/table draft only; it does not publish the real physical table.',
+      'Save complete columns and optional NORMAL/UNIQUE index definitions to an existing Locode ER table draft. Omitted indexes are preserved; publishing never drops omitted physical indexes. This writes the /res/table draft only; it does not publish the real physical table.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -312,6 +324,7 @@ function createSaveDraftTableColumnsTool(bridge: LocodeDatabaseMcpToolBridge): R
           type: 'string',
           description: 'Physical table name whose draft columns should be replaced.',
         },
+        indexes: DATABASE_DRAFT_INDEXES_SCHEMA,
         columns: {
           type: 'array',
           minItems: 1,
@@ -338,7 +351,19 @@ function createSaveDraftTableColumnsTool(bridge: LocodeDatabaseMcpToolBridge): R
         );
       }
 
-      const payload = { fileId, tableName, columns };
+      const payload = {
+        fileId,
+        tableName,
+        columns,
+        ...(parsed.indexes !== undefined
+          ? {
+              indexes: normalizeDatabaseDraftIndexes(
+                parsed.indexes,
+                columns.map((column) => String(column.columnName ?? column.name ?? '')),
+              ),
+            }
+          : {}),
+      };
       const permission = yield* context.services.permissionChannel.request({
         requestId: createRequestId(),
         toolUseId: context.toolUseId,

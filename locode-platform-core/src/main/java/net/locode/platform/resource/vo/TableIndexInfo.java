@@ -1,74 +1,58 @@
 package net.locode.platform.resource.vo;
 
-import com.centit.support.algorithm.StringBaseOpt;
-import com.centit.support.database.utils.DBType;
+import com.centit.support.common.ObjectException;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
-import org.apache.commons.lang3.StringUtils;
+import net.locode.platform.framework.common.I18nSupport;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 @Data
-@Schema(title = "表索引信息", description = "数据库表的索引定义")
+@Schema(title = "表索引信息", description = "数据库表的普通索引或唯一索引定义")
 public class TableIndexInfo {
-    @Schema(title = "索引名称", description = "数据库中的索引名")
+    @Schema(title = "索引名称", description = "不带引号的索引标识符")
     String indexName;
 
-    @Schema(title = "索引类型", description = "索引类型：NORMAL-普通索引 UNIQUE-唯一索引 BITMAP-位图索引(仅Oracle) HASH-哈希索引(仅MySQL) FULLTEXT-全文索引(仅MySQL)")
+    @Schema(title = "索引类型", description = "NORMAL-普通索引 UNIQUE-唯一索引")
     String indexType;
 
-    @Schema(title = "索引说明", description = "索引的备注或说明")
+    @Schema(title = "索引说明", description = "草稿说明，不作为物理索引注释发布")
     String indexComment;
 
-    @Schema(title = "索引字段", description = "组成该索引的字段名列表")
+    @Schema(title = "索引字段", description = "按升序组成索引的有序字段名列表，不接受表达式")
     List<String> indexFields;
 
-    public String buildCreateIndexSql(String tableName, final DBType dbType){
-        StringBuilder sqlBuilder = new StringBuilder();
-        //TODO case indexType
-        String it = StringUtils.isBlank(indexType)? "NORMAL" : indexType.toUpperCase();
-        switch (it) {
-            case "UNIQUE" ->
-                sqlBuilder.append("create unique index ").append(indexName).append(" on \r\n  ")
-                        .append(tableName).append(" (").append(
-                                StringBaseOpt.objectToString(indexFields)).append(" )");
-            case "BITMAP" -> {
-                if(dbType == DBType.Oracle) {
-                    sqlBuilder.append("create bitmap index ").append(indexName).append(" on \r\n  ")
-                            .append(tableName).append(" (").append(
-                                    StringBaseOpt.objectToString(indexFields)).append(" )");
-                } else {
-                    sqlBuilder.append("-- 仅Oracle 支持 BITMAP 索引");
-                }
-            }
-            case "HASH" -> {
-                if(dbType == DBType.MySql) {
-                    sqlBuilder.append("create index ").append(indexName).append(" using hash on \r\n  ")
-                            .append(tableName).append(" (").append(
-                                    StringBaseOpt.objectToString(indexFields)).append(" )");
-                } else {
-                    sqlBuilder.append("-- 仅MySQL 支持 HASH 索引");
-                }
-            }
-            case "FULLTEXT" -> {
-                if(dbType == DBType.MySql) {
-                    sqlBuilder.append("create fulltext index ").append(indexName).append(" on \r\n  ")
-                            .append(tableName).append(" (").append(
-                                    StringBaseOpt.objectToString(indexFields)).append(" ) WITH PARSER ngram");
-                } else {
-                    sqlBuilder.append("-- 仅MySQL 支持 FULLTEXT 索引");
-                }
-            }
-            case "NORMAL" ->
-                sqlBuilder.append("create index ").append(indexName).append(" on \r\n  ")
-                    .append(tableName).append(" (").append(
-                            StringBaseOpt.objectToString(indexFields)).append(" )");
-            default ->
-                sqlBuilder.append("create index ").append(indexName).append(" on \r\n  ")
-                    .append(tableName).append(" (").append(
-                            StringBaseOpt.objectToString(indexFields)).append(" )");
+    public static void requireIdentifier(String value) {
+        if (value == null || !value.matches("[A-Za-z_][A-Za-z0-9_]*")) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.index_identifier_invalid", value));
         }
+    }
 
-        return sqlBuilder.toString();
+    public String buildCreateIndexSql(String tableName) {
+        requireIdentifier(tableName);
+        requireIdentifier(indexName);
+        if (!"NORMAL".equals(indexType) && !"UNIQUE".equals(indexType)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.index_type_unsupported", indexName, indexType));
+        }
+        if (indexFields == null || indexFields.isEmpty()) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.index_fields_invalid", indexName));
+        }
+        Set<String> seen = new HashSet<>();
+        for (String field : indexFields) {
+            requireIdentifier(field);
+            if (!seen.add(field.toLowerCase(Locale.ROOT))) {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.611.index_fields_invalid", indexName));
+            }
+        }
+        // Only portable ordinary/unique indexes are supported. Never downgrade another kind.
+        return "create " + ("UNIQUE".equals(indexType) ? "unique " : "") + "index "
+                + indexName + " on " + tableName + " (" + String.join(", ", indexFields) + ")";
     }
 }

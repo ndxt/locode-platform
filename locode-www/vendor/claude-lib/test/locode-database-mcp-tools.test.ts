@@ -137,7 +137,9 @@ describe('locode database MCP metadata sync tool', () => {
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PUBLISH_TABLE_TOOL_NAME);
-    expect(tools.find((tool) => tool.name === LOCODE_DB_PUBLISH_TABLE_TOOL_NAME)?.deferLoading).toBe(true);
+    expect(
+      tools.find((tool) => tool.name === LOCODE_DB_PUBLISH_TABLE_TOOL_NAME)?.deferLoading,
+    ).toBe(true);
     expect(tools.find((tool) => tool.name === 'Skill')?.deferLoading).not.toBe(true);
     expect(tools.find((tool) => tool.name === 'TodoWrite')?.deferLoading).not.toBe(true);
   });
@@ -786,13 +788,17 @@ describe('locode database MCP draft table tools', () => {
           index: 1,
         },
       ];
+      const indexes = [
+        { indexName: 'uq_user_code', indexType: 'UNIQUE', indexFields: ['user_code'] },
+      ];
       const { result } = await runTool(
         tool,
-        { fileId: 'db-file-1', tableName: 'users', columns },
+        { fileId: 'db-file-1', tableName: 'users', columns, indexes },
         createTestContainer({ cwd: workspace.cwd }),
       );
 
       expect(executeCommand).toHaveBeenCalledWith('locode.database.saveDraftTableColumns', {
+        indexes,
         fileId: 'db-file-1',
         tableName: 'users',
         columns: [

@@ -1,3 +1,5 @@
+import type { DatabaseDraftIndex } from '@shenbi/schema';
+import { normalizeDatabaseDraftIndexes, assertDatabaseDraftReadback } from '@shenbi/schema';
 import {
   cloneDatabaseSchemaBundle,
   cloneDraftDatabaseSnapshot,
@@ -1336,6 +1338,7 @@ export interface PublishLocodeDatabaseTableInput {
 export interface SaveLocodeDatabaseDraftTableColumnsInput {
   tableId: string;
   columns: ColumnDef[];
+  indexes?: DatabaseDraftIndex[];
 }
 
 export interface UpdateLocodeDatabaseMetadataColumnInput {
@@ -1360,6 +1363,7 @@ export interface CreateLocodeDatabaseDraftTableInput {
   tableComment?: string;
   columns: ColumnDef[];
   position?: { x: number; y: number };
+  indexes?: DatabaseDraftIndex[];
 }
 
 export interface LocodeExpressionCalculateVariable {
@@ -3332,6 +3336,24 @@ function serializeDraftColumnForTableStruct(
   };
 }
 
+async function readSavedDatabaseDraft(
+  client: LocodeApiClient,
+  expected: Record<string, unknown> & { tableId: string },
+): Promise<Record<string, unknown>> {
+  try {
+    const result = await client.request<unknown>(
+      `/res/table/${encodeURIComponent(expected.tableId)}`,
+    );
+    assertDatabaseDraftReadback(expected, result);
+    return result;
+  } catch (error) {
+    throw new Error(
+      'Database draft write completed but its independent readback failed. Read the draft before retrying; do not replay the write.',
+      { cause: error },
+    );
+  }
+}
+
 export async function createLocodeDatabaseDraftTable(
   client: LocodeApiClient,
   input: CreateLocodeDatabaseDraftTableInput,
@@ -3353,6 +3375,14 @@ export async function createLocodeDatabaseDraftTable(
     columns: input.columns.map((column, index) =>
       serializeDraftColumnForTableStruct(column, index),
     ),
+    ...(input.indexes !== undefined
+      ? {
+          indexes: normalizeDatabaseDraftIndexes(
+            input.indexes,
+            input.columns.map((column) => column.name),
+          ),
+        }
+      : {}),
   };
   const createBody = {
     serviceId: databaseId,
@@ -3369,25 +3399,18 @@ export async function createLocodeDatabaseDraftTable(
   const createdRecord = isRecord(createdPayload) ? createdPayload : {};
   const tableId = pickString(createdRecord, ['tableId', 'id']);
   if (!tableId) {
-    throw new Error('表结构草稿创建成功但缺少表ID');
+    throw new Error(
+      'Database draft creation receipt has no tableId. Read the draft catalog before retrying; do not replay creation.',
+    );
   }
 
-  const normalized = normalizeTableStructDetail(
-    {
-      ...createBody,
-      ...createdRecord,
-      metadataJson: isRecord(createdRecord.metadataJson)
-        ? createdRecord.metadataJson
-        : metadataJson,
-    },
-    0,
-    {
-      tableId,
-      tableName,
-      tableLabelName,
-      publishStatus: 'N',
-    },
-  );
+  const savedPayload = await readSavedDatabaseDraft(client, { ...createBody, tableId });
+  const normalized = normalizeTableStructDetail(savedPayload, 0, {
+    tableId,
+    tableName,
+    tableLabelName,
+    publishStatus: 'N',
+  });
   if (!normalized) {
     return undefined;
   }
@@ -3416,12 +3439,21 @@ export async function saveLocodeDatabaseDraftTableColumns(
     throw new Error('表结构草稿缺少表名');
   }
 
-  const metadataJson = isRecord(currentPayload.metadataJson)
-    ? { ...currentPayload.metadataJson }
-    : {};
+  const definition =
+    typeof currentPayload.metadataJson === 'string'
+      ? JSON.parse(currentPayload.metadataJson)
+      : currentPayload.metadataJson;
+  if (!isRecord(definition)) throw new Error('Database draft metadataJson is unavailable.');
+  const metadataJson = { ...definition };
   metadataJson.columns = input.columns.map((column, index) =>
     serializeDraftColumnForTableStruct(column, index),
   );
+  if (input.indexes !== undefined) {
+    metadataJson.indexes = normalizeDatabaseDraftIndexes(
+      input.indexes,
+      input.columns.map((column) => column.name),
+    );
+  }
 
   await client.request('/res/table', {
     method: 'PUT',
@@ -3432,7 +3464,11 @@ export async function saveLocodeDatabaseDraftTableColumns(
     },
   });
 
-  const nextPayload = await client.request<unknown>(`/res/table/${tableId}`);
+  const nextPayload = await readSavedDatabaseDraft(client, {
+    ...currentPayload,
+    tableId,
+    metadataJson,
+  });
   const nextRecord = isRecord(nextPayload) ? nextPayload : undefined;
   const tableLabelName =
     (nextRecord ? pickString(nextRecord, ['tableLabelName']) : undefined) ??

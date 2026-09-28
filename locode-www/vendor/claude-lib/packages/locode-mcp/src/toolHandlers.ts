@@ -679,6 +679,9 @@ async function executeLocodeArtifactToolInternal(
       tableLabelName: typeof parsed.tableLabelName === 'string' ? parsed.tableLabelName : '',
       ...(typeof parsed.tableComment === 'string' ? { tableComment: parsed.tableComment } : {}),
       columns: readRecordArray(parsed.columns),
+      ...(Object.hasOwn(parsed, 'indexes')
+        ? { indexes: parsed.indexes as DatabaseDraftIndex[] }
+        : {}),
       ...(isPosition(parsed.position) ? { position: parsed.position } : {}),
       ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
     });
@@ -691,6 +694,9 @@ async function executeLocodeArtifactToolInternal(
       ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
       ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
       columns: readRecordArray(parsed.columns),
+      ...(Object.hasOwn(parsed, 'indexes')
+        ? { indexes: parsed.indexes as DatabaseDraftIndex[] }
+        : {}),
       ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
     });
   }
@@ -1274,3 +1280,4 @@ function ontologyIntegerOption(
   }
   return { [field]: value };
 }
+import type { DatabaseDraftIndex } from '@shenbi/schema';

@@ -3297,6 +3297,7 @@ describe('database resource host helpers', () => {
     const result = await saveLocodeDatabaseDraftTableColumns(context, api, {
       fileId: opened!.fileId,
       tableName: 'users',
+      indexes: [{ indexName: 'uq_user_name', indexType: 'UNIQUE', indexFields: ['user_name'] }],
       columns: [
         {
           columnName: 'id',
@@ -3317,6 +3318,7 @@ describe('database resource host helpers', () => {
 
     expect(api.saveDraftTableColumns).toHaveBeenCalledWith({
       tableId: 'draft-users',
+      indexes: [{ indexName: 'uq_user_name', indexType: 'UNIQUE', indexFields: ['user_name'] }],
       columns: [
         expect.objectContaining({
           name: 'id',

@@ -1,6 +1,7 @@
 package net.locode.platform.resource.service.impl;
 
 import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
@@ -22,6 +23,7 @@ import net.locode.platform.resource.po.*;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.service.TableStructManager;
+import net.locode.platform.resource.utils.TableIndexPlanner;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -364,7 +366,11 @@ public class TableStructManagerImpl implements TableStructManager {
             sqlList = DDLUtils.makeAlterTableSqlList(pendingMetaTable, metaTable, dbType, ddlOpt);
             appendDefaultValueChangeSqls(sqlList, pendingMetaTable, metaTable, ddlOpt);
         }
-        //ddlOpt.makeCreateTableSql(pendingMetaTable)
+        if (struct.fetchIndexes() != null && !struct.fetchIndexes().isEmpty()) {
+            JSONObject physical = metaTable == null ? null
+                    : metaDataManager.verifyRealTable(struct.getServiceId(), struct.getTableName());
+            sqlList.addAll(TableIndexPlanner.plan(struct, dbType, physical, metaTable != null));
+        }
         return sqlList;
     }
 
@@ -577,7 +583,8 @@ public class TableStructManagerImpl implements TableStructManager {
      */
     @Override
     public ResponseData publishTable(TableStruct struct, UserInfo recorder) {
-        if("S".equals(struct.getPublishStatus())){
+        if("S".equals(struct.getPublishStatus())
+                && (struct.fetchIndexes() == null || struct.fetchIndexes().isEmpty())) {
             String noChangeMsg = I18nSupport.getMessage("info.200.publish_no_change");
             return ResponseData.makeErrorMessageWithData(noChangeMsg, 2, noChangeMsg);
         }
@@ -610,6 +617,13 @@ public class TableStructManagerImpl implements TableStructManager {
             //检查字段定义一致性，包括：检查是否有时间戳、是否和工作流关联
             TransactionHandler.executeInTransaction(dbc,
                     (conn) -> runDdlSql(sqlList, errors, conn));
+            if (errors.isEmpty() && struct.fetchIndexes() != null && !struct.fetchIndexes().isEmpty()) {
+                // A DDL receipt alone does not prove the requested constraints are present.
+                JSONObject physical = metaDataManager.verifyRealTable(struct.getServiceId(), struct.getTableName());
+                if (!TableIndexPlanner.plan(struct, databaseInfo.getDBType(), physical, true).isEmpty()) {
+                    errors.add(I18nSupport.getMessage("error.611.index_evidence_unavailable"));
+                }
+            }
             //记录日志
             TablePublishLog chgLog = new TablePublishLog();
             chgLog.setServiceId(struct.getServiceId());

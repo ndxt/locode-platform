@@ -21,6 +21,7 @@ Keep cross-artifact coordination in `locode`, pages in `locode-page`, and APIs i
 
 ## Conditional paths
 
+- Ordinary or unique indexes: read `references/index-publication.md`. Supply explicit index definitions with the draft tools; column `index` is display order, not an index constraint. Verify physical indexes and relevant rejection behavior after publication.
 - Existing metadata column generation/validation/desensitization, required/lazy flags, labels or reference behavior: read `references/metadata-column-behavior.md`. Preview `mcp__locode_db__update_metadata_columns` without confirmWrite, review its diff, then apply confirmWrite only within the confirmed task scope and Skill readiness. It cannot alter table/column identity, physical type/length/scale or primary keys.
 - Dictionary references: inspect `mcp__locode_dictionary__list` / `mcp__locode_dictionary__read`; create a missing catalog through the `locode` dictionary workflow, including application association and readback. Follow the column-behavior reference for simple catalogs, userCode/unitCode, compound/JSON mappings and read-only derived `*Desc`; do not write display fields as physical columns.
 - Ordinary CRUD after resolving metadataTableId: use `locode-api` metadata query/update; prefer one merge save API when requirements do not need separate create/update.

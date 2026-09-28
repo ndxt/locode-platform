@@ -48,6 +48,8 @@ for (const [label, readback] of Object.entries({
   missingColumns: { ...draft, metadataJson: {} },
   malformedColumn: { ...draft, metadataJson: { columns: [null] } },
   wrongIdentity: { ...draft, tableId: 'another' },
+  wrongResource: { ...draft, serviceId: 'another' },
+  wrongTable: { ...draft, tableName: 'another' },
   missingColumn: { ...draft, metadataJson: { columns: [] } },
   staleColumn: { ...draft, metadataJson: { columns: [{ ...columns[0], mandatory: false }] } },
 })) {

@@ -3444,6 +3444,7 @@ export async function createLocodeDatabaseDraftTable(
     tableLabelName,
     ...(input.tableComment?.trim() ? { tableComment: input.tableComment.trim() } : {}),
     columns,
+    ...(input.indexes !== undefined ? { indexes: input.indexes } : {}),
     ...(input.position ? { position: input.position } : {}),
   });
   if (!createdDraftTable) {
@@ -3521,6 +3522,7 @@ export async function saveLocodeDatabaseDraftTableColumns(
   const savedDraftTable = await api.saveDraftTableColumns({
     tableId: draftTable.id,
     columns,
+    ...(input.indexes !== undefined ? { indexes: input.indexes } : {}),
   });
 
   bumpSchemaVersion(resource.serviceId);

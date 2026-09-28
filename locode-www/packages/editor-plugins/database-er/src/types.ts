@@ -1,3 +1,4 @@
+import type { DatabaseDraftIndex } from '@shenbi/schema';
 import type { Edge, Node } from '@xyflow/react';
 import type {
   MetadataColumnAutoCreateCondition,
@@ -622,11 +623,13 @@ export interface DatabaseDraftTableCreateInput extends DatabaseSchemaBundleReadI
   tableComment?: string;
   columns: ColumnDef[];
   position?: { x: number; y: number };
+  indexes?: DatabaseDraftIndex[];
 }
 
 export interface DatabaseDraftTableColumnsSaveInput extends DatabaseSchemaBundleReadInput {
   tableName: string;
   columns: ColumnDef[];
+  indexes?: DatabaseDraftIndex[];
 }
 
 export interface DatabaseMetadataRelationSaveInput extends DatabaseSchemaBundleReadInput {

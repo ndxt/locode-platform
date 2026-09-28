@@ -95,3 +95,23 @@ READ-RECOVERY-1以72978d9cb提交并推送。21:21空闲页重载一次；21:22:
 21:39:43只读诊断确认计划source与ref.raw.docContent完全一致；原JSONpretty24,871字符，去掉整份raw的诊断值12,299字符。该诊断未直接作为实现：版本及身份元数据必须保留。证据 `file-read-duplication.evidence.json`，候选源码 `locode-mcp/src/artifactService.ts` 的readFile、toolHandlers公共入口和contextProjection；重复事实归因高，不将字符估算说成提供方token账单。
 
 停止后实现只去掉公共返回的docContent重复体，内部readFile不变。6项新增回归修前5失败，修后全部通过；全MCP401通过/1既有跳过、vendor897/897、check/browser/build通过。MCP全量初跑另发现已新增module_create漏列旧清单断言，已修正并复验，不改产品兼容行为。21:50同版本两次独立后台回读，24,946→12,742字符（48.92%）；正文和其余metadata一致，内部raw未变。证据 `file-read-projection.evidence.json`，详见[交付](../../2026-09-28-file-read-context-projection.md)。回归还需浏览器实际使用新投影后继续原计划；单响应缩减不证明端到端费用或质量改善。
+
+CONTEXT-10 已以 0df2ac114 提交推送，21:53 空闲页重载一次后接续。Trace `trace_2fcd05dd-171f-4ff9-93b7-f4e4d07b2335`（attempt-9）完成19个模型轮，input761,444/output3,762/cache_read2,147,904，15次工具。模型把 TodoWrite.inspect 的字符串路径写成 JSON 对象的字符串；其中两次含前导斜杠的相同输入在 UI 展开核对，后来去掉斜杠、增加kind的输入不同，不能合计为同参数重复。对 Markdown 正文使用 /ref/raw/docType、/ref/fileId 等对象路径，失败检查仍保留；追加checks未替换旧错误谓词。21:57:12监控停止，检查点13:57:12.481Z，属于监控干预，不是用户暂停或网络失败。
+
+## VERTICAL-DISCOVERY-001：精简恢复上下文仍反复发现已可用工具
+
+21:59在原应用内创建新的 ShenBi 恢复会话「检查点恢复：评测计划回读与余项推进」，session `session_78ed1e95-7915-4adf-a9ea-c9e42e903df2`。原会话、失败记录及成果未删除。交接包含完整R01～R12、已保存及已分配ID、版本和未完成状态；没有复制全部长历史，也没有人工补写本体/API/页面/流程。这属于监控交接与评测条件变化，不是同条件token优化对照或故障恢复验收完成。
+
+Trace `trace_f99e3190-d10e-457a-a0c5-916d74ea2d6c`（attempt-10）21:59:14开始，21:59:58调用公共file_read成功。22:02:20展开工具输入为 `{"names":["TodoWrite"],"query":"todo list kind targets offset limit inspect"}`，结果available明确列出TodoWrite、activated为空。此后仍多次ToolSearch，未登记新账本或保存新业务成果。其他查询文本不同，不认定同参数重复；技能调用的一张工具卡加一张资源卡也不重复计数。工具卡的query摘要不等于完整输入，不能据此推断未传names。
+
+22:05:47监控停止无进展运行，检查点14:05:47.895Z。完成33轮，input192,533/output7,908/cache_read729,088，35次工具；最后未完成轮usage为null。上下文本地估算从约10,212增至77,121，不能当账单。attempt-9/10-progress仅为同Trace中间快照，汇总使用各Trace最终文件，禁止重复累计。
+
+源码核对：QueryEngine将当前可见工具交给模型适配器，TodoWrite是非延迟工具；Anthropic适配器把tool.inputSchema映射到input_schema。metadata Trace请求体仅有脱敏摘要，未读取detail，故不能确认具体提供方收到的schema，也不能将模型自述“schema不可用”定为适配器缺陷。行为复现归因高，模型/提供方协议根因仍未定。候选源码：core工具发现、QueryEngine、anthropicModel和TodoWrite。回归标准：同一能力已available后进入真实操作，有界处理无进展，保存完整范围/身份/失败证据，不靠删除历史错误宣告完成。
+
+已请求用户决定是否把当前切片改用已配置的qwen3.6-plus；未收到选择前不切换。若切换，另列模型条件并保留glm-5.3失败，不作为同模型节省对照。等待期间继续数据库通用修复。22:20:34独立后台快照 `snapshot-after-attempt-10.json` 仍为revision938、同一计划hash和12项空checks；评测目录无新增本体/API/页面/流程。
+
+## VERTICAL-DB-001：索引定义未进入实际发布链路
+
+现场11列物理表缺少要求的唯一索引；Agent未实际提交索引定义，不能把现场缺失全部归于后端。但源码独立反例确认：TableStruct支持metadataJson.indexes，TableStructManagerImpl.makeAlterTableSqlList却忽略它；首次6项回归有5项失败。MCP/编辑器草稿工具也没有索引输入。候选源码为resource的TableStructManagerImpl/TableIndexInfo、locode-mcp databaseService和locodeDatabaseMcpTools，缺口归因高。
+
+通用修复补齐NORMAL/UNIQUE发布、同名冲突拒绝、发布前后JDBC回读和共享草稿校验，不写入VE样本。移除旧索引类型静默降级/注释代替执行分支。回归要求：新表/已有表真实唯一性、复合顺序、未知/冲突拒绝、遗漏不删除、DDL回执不冒充约束生效、读后再恢复不重放。进度见 [DB-VERIFY-6](../../2026-09-28-database-index-publication.md)。
