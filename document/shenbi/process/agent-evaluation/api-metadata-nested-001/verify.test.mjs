@@ -14,6 +14,21 @@ function validControl() {
   return value;
 }
 
+test("invalid response identity cannot conceal a missing nested field description", () => {
+  const value = validControl();
+  value.extProps.responses[0].statusCode = 200;
+  delete value.extProps.responses[0].schema.properties.items.items.properties.sku.description;
+  const result = verify(value);
+  assert.equal(result.checks.find(c => c.id === "all-field-descriptions").passed, false);
+});
+
+test("missing response schemas cannot receive a passing description check", () => {
+  const value = validControl();
+  delete value.extProps.responses[1].schema;
+  const result = verify(value);
+  assert.equal(result.checks.find(c => c.id === "all-field-descriptions").passed, false);
+});
+
 test("retains the observed failure and accepts the structural control without mutating either", () => {
   const before = JSON.stringify(observed);
   assert.equal(verify(observed).passed, false);

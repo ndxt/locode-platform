@@ -1,0 +1,59 @@
+{
+  "caseId": "API-METADATA-NESTED-001",
+  "traceId": "trace_05042a72-1f1b-4c88-8661-c1f6860a0389",
+  "sessionId": "session_0c258c46-b7fa-4f33-8938-74e913c146d1",
+  "inputCommit": "a56e493ff",
+  "classification": "development-intervention",
+  "candidate": null,
+  "qualityScore": null,
+  "interruptedTurnUsage": null,
+  "cause": "Editing businessContractAudit.ts during a live model run triggered Vite Fast Refresh invalidation at 2026-09-28T09:19:20.629Z; request_aborted followed at 09:19:20.992Z. Do not classify as model or network failure.",
+  "completedModelTurns": 2,
+  "completedTurnUsage": [
+    {
+      "time": "2026-09-28T09:18:44.237Z",
+      "usage": {
+        "input_tokens": 44,
+        "output_tokens": 236,
+        "cache_read_input_tokens": 3584
+      }
+    },
+    {
+      "time": "2026-09-28T09:18:50.515Z",
+      "usage": {
+        "input_tokens": 20,
+        "output_tokens": 25,
+        "cache_read_input_tokens": 4224
+      }
+    }
+  ],
+  "tools": [
+    {
+      "time": "2026-09-28T09:18:45.019Z",
+      "tool": "Skill",
+      "executed": true,
+      "isError": false
+    },
+    {
+      "time": "2026-09-28T09:18:52.216Z",
+      "tool": "ReadMcpResource",
+      "executed": true,
+      "isError": false
+    }
+  ],
+  "terminalEvents": [
+    {
+      "time": "2026-09-28T09:19:21.485Z",
+      "name": "model.request.failed"
+    },
+    {
+      "time": "2026-09-28T09:19:21.491Z",
+      "name": "model.proxy.aborted"
+    },
+    {
+      "time": "2026-09-28T09:19:20.992Z",
+      "name": "request_aborted"
+    }
+  ],
+  "boundary": "Only successful model.turn.completed usage retained; interrupted turn unknown. Not an invoice. No detail logs or business data."
+}

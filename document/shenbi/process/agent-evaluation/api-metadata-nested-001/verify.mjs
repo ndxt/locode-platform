@@ -176,7 +176,9 @@ export function verify(candidate) {
     assert.equal(validate({}), false);
   });
   check("all-field-descriptions", () => {
+    assert.ok(body && Array.isArray(ext.responses) && ext.responses.length > 0);
     const walk = (schema) => {
+      assert.ok(schema && typeof schema === "object" && !Array.isArray(schema));
       for (const field of Object.values(schema?.properties ?? {})) {
         assert.equal(typeof field.description, "string");
         assert.match(field.description, /[\u4e00-\u9fff]/);
@@ -184,7 +186,8 @@ export function verify(candidate) {
       }
       if (schema?.items) walk(schema.items);
     };
-    [body, response("200"), response("422")].forEach(walk);
+    // Inspect supplied schemas even when their statusCode is invalid; do not silently skip them.
+    [body, ...ext.responses.map((item) => item?.schema)].forEach(walk);
   });
   check("no-invented-default-or-precision", () => {
     const visit = (value) => {

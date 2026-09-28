@@ -9,10 +9,13 @@
   但 statusCode 使用数字，现有 canonical 工具要求字符串，26/30，仍不通过。
 - `attempt-3.json` / `attempt-3.evidence.json`：原样保留响应容器错误（OpenAPI 对象），
   25/30，不通过；没有将它改成平台数组。
+- `interruption-4a.evidence.json`：开发热更新导致的中止，没有完整候选和质量评分；
+  被中止轮 usage 未知，不记零，不归因模型/网络。
 - `verify.mjs`：固定需求的结构、边界正反例和 fakeData 检查；不推断自然语言、保存或运行成功。
-- `verify.test.mjs`：11 项检查器回归。validControl 只用于测试，不是模型生成或业务成果。
+- `verify.test.mjs`：13 项检查器回归，包括响应身份/缺schema不能掩盖字段描述的反例。
+  validControl 只用于测试，不是模型生成或业务成果。
 - `capture.mjs`：从显式指定的 metadata Trace 汇总证据；拒绝 detail 日志，使用指定输入
-  commit 的技能哈希。不将 Git 版本自动等同现场版本。
+  commit 的技能哈希。新证据另记实际校验器源哈希，不将 Git 版本自动等同现场版本。
 
 在仓库根目录运行：
 

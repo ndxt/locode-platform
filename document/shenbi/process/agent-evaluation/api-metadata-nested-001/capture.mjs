@@ -62,6 +62,7 @@ const evidence = {
   sourceVersionBoundary:
     "Git input hashes are not proof of loaded content; inspect resource read and context-size evidence separately.",
   candidateSha256: hash(candidate),
+  verificationSourceSha256: hash(readFileSync(new URL("./verify.mjs", import.meta.url))),
   traceId: start?.context?.traceId,
   sessionId: start?.context?.sessionId,
   hostInstanceId: start?.context?.hostInstanceId,
