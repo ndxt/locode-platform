@@ -51,6 +51,23 @@ export async function renderEvent(
         `~${event.inputTokensEstimate} tokens, ${event.messageCount} messages, ${event.status}`,
       );
       return false;
+    case 'scheduler_status': {
+      const detail = [
+        event.state,
+        event.limitingDimension ? `limit=${event.limitingDimension}` : undefined,
+        event.attempt !== undefined ? `attempt=${event.attempt}` : undefined,
+        event.retryAt ? `retryAt=${event.retryAt}` : undefined,
+        event.queueWaitMs !== undefined ? `queued=${formatDuration(event.queueWaitMs)}` : undefined,
+        event.errorCode ? `error=${event.errorCode}` : undefined,
+      ]
+        .filter(Boolean)
+        .join(', ');
+      output.ensureNewline();
+      console.log(`${indent}[scheduler] ${event.phase}: ${detail}`);
+      if (event.phase === 'released' || event.phase === 'failed') activity.stop();
+      else activity.update(`Scheduler ${event.phase}`, detail);
+      return false;
+    }
     case 'thinking_delta':
       if (event.text) {
         thinking.append(event.text, indent);

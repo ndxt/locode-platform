@@ -1474,12 +1474,14 @@ export function WebAppShell() {
         return
       case 'chat.retryLastError':
       case 'chat.debug.open':
+      case 'chat.debug.visibility':
       case 'chat.debug.level':
       case 'chat.debug.consoleMirror':
       case 'chat.debug.trace.select':
       case 'chat.debug.export':
       case 'chat.debug.clear':
         // Optional diagnostics/retry integrations are not enabled by this host.
+        // ChatPanel owns drawer visibility; this host has no external trace loader to notify.
         return
       case 'chat.stop':
         stopCurrentRun()
