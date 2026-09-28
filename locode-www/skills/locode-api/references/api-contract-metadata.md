@@ -15,7 +15,8 @@ sufficient for a conceptual explanation; read graph or save recipes only when do
 constraints; authentication headers are platform-owned. Top-level Gateway `params` contains
 debug/default values, not descriptors. `requestBody` is `{ required, schema }`; body properties
 belong in that schema. MCP exposes it as `inputSchema.properties.body`, with no second body wrapper.
-`responses` uses statusCode and schema for actual business output; preserve record IDs, enums,
+`responses` uses string `statusCode` (for example `"200"`, not numeric `200`) and `schema` for actual
+business output; preserve record IDs, enums,
 units, pagination, binary results and errors, without inventing a transport envelope.
 Use evidence for requiredness, bounds and execution effects, never names or example values.
 Optional means the field may be absent; it does not establish a default, locale fallback or other
