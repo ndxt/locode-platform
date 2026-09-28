@@ -11,6 +11,7 @@ import type {
   LocodeDictionaryEntryInput,
 } from './types.js';
 import {
+  LOCODE_MODULE_CREATE_TOOL_NAME,
   LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
@@ -168,6 +169,20 @@ async function executeLocodeArtifactToolInternal(
   skillProvider?: LocodeSkillToolProvider,
 ): Promise<unknown> {
   name = resolveLegacyLocodeToolName(name);
+  if (name === LOCODE_MODULE_CREATE_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    if (parsed.confirmWrite === true) {
+      const gate = await validateRequiredSkillReadiness(['locode'], skillProvider, true);
+      if (gate) return gate;
+    }
+    return await service.createBusinessModule({
+      moduleId: parsed.moduleId as string,
+      moduleName: parsed.moduleName as string,
+      ...(typeof parsed.moduleDesc === 'string' ? { moduleDesc: parsed.moduleDesc } : {}),
+      ...(typeof parsed.preModuleId === 'string' ? { preModuleId: parsed.preModuleId } : {}),
+      confirmWrite: parsed.confirmWrite === true,
+    });
+  }
   if (name === LOCODE_SKILL_LIST_TOOL_NAME) {
     if (!skillProvider) throw new Error('Locode skill tools are unavailable in this runtime.');
     return {

@@ -338,6 +338,7 @@ P0 先保存已有基线和测量上下文，再完成可独立回归的正文�
 | CROSS-EVIDENCE-3 / P0-3、P1-1 | 已完成，4d635075c 已推送 | 后台真实身份绑定内容版本、身份替换重开审阅、跨成果本轮字段等值检查、只保留引用投影；专项16/16、vendor892/892、Pi125/125、MCP366通过1跳过、Skills29/29、check/browser/build/exports通过，见[交付记录](2026-09-28-cross-domain-reference-evidence.md) |
 | CROSS-EVIDENCE-4 / P0-3、P1-1 | 已完成，cb6354b0b 已推送 | 模块本体真实文档、合并草稿及组版本诊断绑定；MCP381通过1跳过、vendor892/892、Skills29/29、check/browser/build/exports通过。真实模型现场、发布/执行、共享本体另验，见[交付记录](2026-09-28-ontology-draft-verification.md) |
 | CROSS-EVIDENCE-4A / P0-2/3、P1-1 | 已完成，06cc7613c 已推送 | 真实HTTP暴露公共文档读取丢失moduleId；补齐后台身份并严格核对docId/applicationId/docType。4项新增链路反例修前全失败，修后MCP385通过1跳过，包check/build及后台诊断回读通过；五域首轮主动中断与恢复单列，见[现场记录](agent-evaluation/vertical-001/observations.md) |
+| VERTICAL-TOOLS-1 / P0-2、P1-1 | 通用能力已实现并通过本地回归，现场继续 | 普通模块稳定ID预览/确认/独立回读、无回执不重放、意图冲突拒绝；MCP395通过1跳过、Skills29/29、vendor892/892及check/browser/build/exports通过。已有本体后台scope保护直接复用；没有手工创建样本成果。见[交付记录](2026-09-28-business-module-tool.md)；前批文档类型预检975830f18已推送 |
 
 此前入口整理保留了旧Swagger快照写入说明，属于本次查明的设计偏差；旧静态字节测量仍是当时版本的结果，不作为本批正确性或token收益的证明。正式 `PUT /dde/meta/{id}` 会同时更新正式和草稿元数据，另列边界审计；本批草稿工具不调用该端点。
 

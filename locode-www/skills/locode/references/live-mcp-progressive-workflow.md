@@ -10,7 +10,11 @@ with authoritative backend readback. The file-level receipts below feed that dur
 
 ## 1. Freeze Scope And Stable Ids
 
-1. Call `context_get` for the module index and full artifact counts. Load application/module
+1. Call `context_get` for the module index and full artifact counts. A business folder is not a
+   business module. When the authorized scope needs a new module, allocate one stable 22-character
+   ID, preview `module_create`, then confirm creation with exactly that ID and independently read
+   the returned module. This creates an ordinary module only, not a menu or permission grant.
+   Resolve uncertain writes by the same ID; never allocate another ID to retry. Load application/module
    requirements with includeDescriptions:true, optionally moduleId. Enumerate file_search pages
    using nextOffset while hasMore; read selected files with file_read. Neither a compact index nor
    its first page is the complete task denominator. Record user-confirmed capability scope before writing.

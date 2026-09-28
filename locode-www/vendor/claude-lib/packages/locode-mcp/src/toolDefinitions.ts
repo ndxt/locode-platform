@@ -1,6 +1,7 @@
 import { apiTestCaseDefinitions, apiTestCasesSchema } from './apiTestCaseSchema.js';
 
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
+export const LOCODE_MODULE_CREATE_TOOL_NAME = 'mcp__locode_module__create';
 export const LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME = 'mcp__locode_ontology__schema';
 export const LOCODE_ONTOLOGY_SCOPE_TOOL_NAME = 'mcp__locode_ontology__scope';
 export const LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME = 'mcp__locode_ontology__candidates';
@@ -137,6 +138,23 @@ const LOCODE_BASE_TOOLS: Array<{
         moduleId: { type: 'string', minLength: 1 },
         includeDescriptions: { type: 'boolean' },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_MODULE_CREATE_TOOL_NAME,
+    description:
+      'Preview or create one ordinary business module in the current application. Allocate a stable 22-character moduleId first; default is read-only preview, confirmWrite:true creates and independently reads back. Retries reuse the same ID and never overwrite an existing different module. A workspace directory is not a module. Does not create menus, users or permission grants. Use the returned moduleId for ontology/API/flow ownership.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        moduleId: { type: 'string', pattern: '^[A-Za-z0-9_-]{22}$' },
+        moduleName: { type: 'string', minLength: 1 },
+        moduleDesc: { type: 'string' },
+        preModuleId: { type: 'string', minLength: 1 },
+        confirmWrite: { type: 'boolean', default: false },
+      },
+      required: ['moduleId', 'moduleName'],
       additionalProperties: false,
     },
   },
@@ -1180,6 +1198,7 @@ const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
 // integration. Keep their complete MCP identifiers instead of applying the
 // historical short-wire-name compatibility transform.
 const EXACT_PUBLIC_TOOL_NAMES = new Set<string>([
+  LOCODE_MODULE_CREATE_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_DICTIONARY_LIST_TOOL_NAME,
   LOCODE_DICTIONARY_READ_TOOL_NAME,

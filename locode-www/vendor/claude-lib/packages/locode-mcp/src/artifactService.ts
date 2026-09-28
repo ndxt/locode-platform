@@ -55,6 +55,7 @@ import {
   verifyApiMetadataReadback,
 } from './apiDocumentation.js';
 import { LocodeDatabaseService } from './databaseService.js';
+import { createBusinessModule, type LocodeModuleCreateInput } from './moduleService.js';
 import type { DatabaseVerificationTarget } from './databaseVerification.js';
 import { readOntologyVerification } from './ontologyVerification.js';
 import type { DatabaseComparisonInput } from './databaseComparison.js';
@@ -441,6 +442,12 @@ export class LocodeArtifactService {
     this.applicationContextCache = undefined;
     // Do not let a context load started before a write repopulate the new cache.
     this.applicationContextPromise = undefined;
+  }
+
+  async createBusinessModule(input: LocodeModuleCreateInput) {
+    return await createBusinessModule(this.client, this.applicationId, input).finally(() => {
+      if (input.confirmWrite) this.invalidateApplicationContext();
+    });
   }
 
   // ---- Ontology（本体层只读工具，M3-003；全部只读已发布版本或草稿诊断，不产生副作用）----

@@ -49,3 +49,11 @@ Trace `trace_30dafd21-c695-4b72-a948-217a003788a2`。20:24:58后界面等待file
 20:38:50监控主动停止以修复类型预检与模块能力缺口，检查点已保存；不归用户暂停或网络失败。此段37个完成模型轮，input 1,993,217、output 9,037、cache_read 2,841,536，失败/压缩缺失usage保持未知，详见 `attempt-4.evidence.json`。20:35:54发生自然压缩196,009→138,008（本地估算），不是恢复故障注入结果。数据库三层回读均11列，requestNo唯一约束缺失，类型映射比较仍incomplete；不判业务验收通过。
 
 类型预检修复的两个有效输入反例修前返回ok=true，修后返回DOCUMENT_TYPE_IMMUTABLE；相关27项及完整MCP387通过/1既有跳过，check/build通过。`doctype-preflight-fixed.json` 在同一个后台文档上验证了只读拒绝，未写入或改变样本。浏览器新运行加载另验。
+
+## VERTICAL-MODULE-001：业务模块创建能力缺口
+
+20:42:33后台快照 `snapshot-before-module-fix.json` 的VE模块为0，已有评测目录及计划不等于业务模块；源码工具注册没有创建普通模块入口。候选路径 `locode-mcp/src/toolDefinitions.ts`、`moduleService.ts`、`toolHandlers.ts` 和locode渐进工作流参考，缺口归因高。新增稳定ID、预览/确认、单次POST及独立目录回读工具；无回执先回读，不重放或分配另一个ID。普通模块创建不附带菜单/账户/角色权限。
+
+原先担心本体保存链路丢失模块归属，经查现有后台 `OntologyDocumentWriteGuard` 已按 `scope.moduleId` 校验并保存；该推断撤回，不新增重复本体保存实现。当前批次不更改样本成果。模块专项8/8，MCP395通过/1既有跳过、Skills29/29、vendor892/892、check/browser/build/exports通过；后台实际创建和新浏览器加载另验。回归标准：真实模块ID不偏离调用方稳定ID，回执丢失不重复POST，跨应用/意图冲突/额外安全字段拒绝，后续本体和API/流程引用实际模块，完整R01～R12不缩减。
+
+补记数据库发布的单次授权：同一Trace约20:36～20:37允许 `VE_20260928_REQUEST` 的发布；精确点击秒未采集，不补造。20:37后草稿、元数据、物理表独立回读均11列，仅PK索引、无request_no唯一索引；本次授权范围为该隔离评测表，不涉及旧业务或权限配置。
