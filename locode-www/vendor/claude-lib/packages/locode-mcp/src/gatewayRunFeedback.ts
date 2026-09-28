@@ -7,6 +7,9 @@ export function isGatewayRunFailure(toolName: string, result: unknown): boolean 
     return false;
   }
   return (
-    typeof result.error === 'string' || (typeof result.status === 'number' && result.status >= 400)
+    typeof result.error === 'string' ||
+    result.executionAttempted === false ||
+    (typeof result.status === 'number' && result.status >= 400) ||
+    (typeof result.businessCode === 'number' && result.businessCode !== 0)
   );
 }

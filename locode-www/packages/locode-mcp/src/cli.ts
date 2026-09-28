@@ -144,11 +144,17 @@ async function doctor(argv: string[]): Promise<void> {
     process.stdout.write('ok  tenant access verified\n');
   } catch (error) {
     process.exitCode = 1;
-    if (error instanceof LocodeBackendError && error.status === 401) {
+    if (
+      error instanceof LocodeBackendError &&
+      (error.httpStatus === 401 || (error.failureKind === 'business' && error.businessCode === 401))
+    ) {
       process.stdout.write('failed  authentication token is invalid, expired, or revoked (401)\n');
       return;
     }
-    if (error instanceof LocodeBackendError && error.status === 403) {
+    if (
+      error instanceof LocodeBackendError &&
+      (error.httpStatus === 403 || (error.failureKind === 'business' && error.businessCode === 403))
+    ) {
       process.stdout.write(
         'failed  authentication scope or user permission is insufficient (403)\n',
       );
@@ -175,13 +181,21 @@ async function doctor(argv: string[]): Promise<void> {
       );
     } catch (error) {
       process.exitCode = 1;
-      if (error instanceof LocodeBackendError && error.status === 403) {
+      if (
+        error instanceof LocodeBackendError &&
+        (error.httpStatus === 403 ||
+          (error.failureKind === 'business' && error.businessCode === 403))
+      ) {
         process.stdout.write(
           `failed  workspace access for ${applicationId}: backend PAT scope does not allow Workspace V2 or the user lacks developer permission (403)\n`,
         );
         return;
       }
-      if (error instanceof LocodeBackendError && error.status === 401) {
+      if (
+        error instanceof LocodeBackendError &&
+        (error.httpStatus === 401 ||
+          (error.failureKind === 'business' && error.businessCode === 401))
+      ) {
         process.stdout.write(
           `failed  workspace access for ${applicationId}: authentication token is invalid, expired, or revoked (401)\n`,
         );

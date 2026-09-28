@@ -47,7 +47,7 @@ filesystem paths or guess node filenames. On a 404, use the matching suggested U
    representative request with `gateway_run`, `mode: "draft"`; draft execution can write real data
    and requires development permission. Use `published` only for an already published API; draft
    success does not prove runtime access permissions. Pass `body` as the raw JSON value, never a
-   JSON-encoded string for an object payload. Check returned `status`, `error` and backend code,
+   JSON-encoded string for an object payload. Check HTTP `status`, `error` and `businessCode`,
    not just the tool badge. A scalar/missing-field failure calls for checking the submitted body
    type and request contract before changing the graph or condemning the whole batch.
    A failed probe alone does not establish that draft mode omits body or session context.

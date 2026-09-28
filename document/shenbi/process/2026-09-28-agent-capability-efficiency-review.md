@@ -305,7 +305,8 @@ P0 先保存已有基线和测量上下文，再完成可独立回归的正文�
 | CONTEXT-4 / P0-0 | 已完成，e3ee32173已推送 | Pi复用实际出站投影计量器，补齐六类估算/五类来源与压缩后重测；Pi115/115、vendor754/754、check/browser/build/exports通过；无真实模型调用，详见[交付记录](2026-09-28-pi-context-measurement.md) |
 | CONTEXT-5 / P0-0 | 已完成，55ca7f422已推送 | 面板/圆环显示五类来源，明确父桶及未测量状态，较新事件清除旧来源；定向74/74、类型与构建通过，最后标签修改复验19/19；未进行浏览器视觉及真实模型验收，详见[交付记录](2026-09-28-context-source-panel.md) |
 | API-INPUT-1 / P0-2 | 已完成，606ebd367已推送 | 公开并复用API测试content完整schema，删除输入过滤、在IO前拒绝错误字段/断言/步骤；MCP279通过1跳过、Skills22/22和类型/构建通过；Gateway body预检另批，详见[交付记录](2026-09-28-api-test-input-contract.md) |
-| API-INPUT-2 / P0-2 | 已完成（独立提交） | 所选版本canonical根类型/必需body预检，失败阶段与执行尝试标记、显式负例及测试门禁；9项新增与1项集成测试、类型/构建通过；完整业务结果分层与前向评测仍待办，详见[交付记录](2026-09-28-gateway-request-preflight.md) |
+| API-INPUT-2 / P0-2 | 已完成，90bfd3aea已推送 | 所选版本canonical根类型/必需body预检，失败阶段与执行尝试标记、显式负例及测试门禁；MCP289通过1跳过、类型/构建通过；前向评测仍待办，详见[交付记录](2026-09-28-gateway-request-preflight.md) |
+| API-RESULT-1 / P0-2 | 已完成（独立提交） | 分离HTTP/业务/协议/传输结果，真实响应负例与保存—回读—执行闭环；删除伪造成功封套、臆测列表断言及旧混合status；MCP313通过1跳过、CLI14/14、Skills22/22及构建/类型/导出通过；现场业务与模型评测待办，详见[交付记录](2026-09-28-api-result-semantics.md) |
 | TOOL-BASELINE-1 / P0-0、P0-1 | 已完成（本批提交） | 保持60%阈值，以相同registry的两份真实ModelRequest.tools修正ToolSearch测试分母，Pi81/81；权限超时测试用受控时序覆盖真实等待后的20 ms边界；不为评测增加生产开关 |
 | UI-BASELINE-1 / P0-1 | 已完成，800cffb49已推送 | 对齐当前fixture并修复真实的折叠思考滚动签名问题；Web UI38/38及包check通过，原14项失败全部解除，不为旧测试添加产品兼容 |
 

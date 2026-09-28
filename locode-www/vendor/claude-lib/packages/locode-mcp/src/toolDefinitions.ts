@@ -1026,7 +1026,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_GATEWAY_RUN_TOOL_NAME,
     description:
-      "Run a Locode Gateway API for representative validation. Default published calls /dde/run/{fileId}; draft calls /dde/runDraft/{fileId} without publishing and requires development permission. Both can mutate data and ask for confirmation. Body methods first read that version's canonical contract and check root type/required body; this is not full schema or business validation. executionAttempted and failurePhase distinguish a rejected request from an attempted execution. Never replay an uncertain mutation blindly. Draft tests do not prove published permissions.",
+      "Run a Locode Gateway API for representative validation. Default published calls /dde/run/{fileId}; draft calls /dde/runDraft/{fileId} without publishing and requires development permission. Both can mutate data and ask for confirmation. Body methods first read that version's canonical contract and check root type/required body; this is not full schema or business validation. executionAttempted/failurePhase distinguish preflight from execution. status is actual HTTP status or null without a response; businessCode/failureKind are separate. data is the original response body, not an invented success envelope. Never replay an uncertain mutation blindly. Draft tests do not prove published permissions.",
     inputSchema: {
       type: 'object',
       properties: {

@@ -9,9 +9,10 @@ import { LocodeGatewayRuntimeService } from '../src/gatewayRuntimeService.js';
 import { LOCODE_GATEWAY_RUN_TOOL_NAME } from '../src/toolDefinitions.js';
 
 const outcomes = [
-  { status: 800, error: 'invalid target', data: { code: 800 }, failed: true },
-  { status: 701, error: 'required field', data: { code: 701 }, failed: true },
-  { status: 500, error: 'connection lost', failed: true },
+  { status: 200, businessCode: 800, error: 'invalid target', data: { code: 800 }, failed: true },
+  { status: 200, businessCode: 701, error: 'required field', data: { code: 701 }, failed: true },
+  { status: 200, businessCode: 701, data: { code: 701 }, failed: true },
+  { status: null, error: 'connection lost', failureKind: 'transport', failed: true },
   { status: 200, data: { ok: true }, failed: false },
 ];
 

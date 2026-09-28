@@ -22,20 +22,30 @@ import { workspaceCommitFailure } from '../src/workspaceCommitFailure.js';
 
 test('artifact commit exposes structured recovery without leaking backend draft payloads', async () => {
   const failure = workspaceCommitFailure(
-    new LocodeBackendError('module invalid', 611, {
-      code: 611,
-      data: {
-        object: {
-          status: 'rejected',
-          code: 'WORKSPACE_ARTIFACT_VALIDATION_FAILED',
-          nodeId: 'n1',
-          remoteId: 'api1',
-          fileType: 'api',
-          currentRevision: '8',
-          cause: { code: 'ARTIFACT_MODULE_INVALID', moduleId: 'foreign', draft: 'private-content' },
+    new LocodeBackendError(
+      'module invalid',
+      200,
+      {
+        code: 611,
+        data: {
+          object: {
+            status: 'rejected',
+            code: 'WORKSPACE_ARTIFACT_VALIDATION_FAILED',
+            nodeId: 'n1',
+            remoteId: 'api1',
+            fileType: 'api',
+            currentRevision: '8',
+            cause: {
+              code: 'ARTIFACT_MODULE_INVALID',
+              moduleId: 'foreign',
+              draft: 'private-content',
+            },
+          },
         },
       },
-    }),
+      611,
+      'business',
+    ),
     'stage1',
     'app1',
     { operationId: 'stage1', baseRevision: '7' },

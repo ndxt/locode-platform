@@ -61,6 +61,7 @@ for (const mode of ['draft', 'published'] as const) {
     const f = fixture({ mode });
     const result = await f.run('{"secret":"sensitive-value"}');
     assert.equal(result.executionAttempted, false);
+    assert.equal(result.status, null);
     assert.equal(result.failurePhase, 'input-validation');
     assert.equal(result.requestValidation?.bodyType, 'string');
     assert.deepEqual(result.requestValidation?.expectedTypes, ['object']);
@@ -150,7 +151,9 @@ test('deliberate negative probes retain failed diagnostics and execute exactly o
   assert.equal(result.requestValidation?.policy, 'negative-test');
   assert.equal(result.executionAttempted, true);
   assert.equal(result.failurePhase, 'execution');
-  assert.equal(result.status, 701);
+  assert.equal(result.status, 200);
+  assert.equal(result.businessCode, 701);
+  assert.equal(result.failureKind, 'business');
   assert.equal(f.requests.length, 2);
   assert.equal(f.requests[1]!.body, 'bad-body');
 });

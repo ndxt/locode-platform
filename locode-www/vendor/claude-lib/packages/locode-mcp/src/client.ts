@@ -44,12 +44,21 @@ export function resolveLocodeFetch(fetchImpl?: typeof fetch): typeof fetch {
 export class LocodeBackendError extends Error {
   constructor(
     message: string,
-    readonly status?: number,
+    readonly httpStatus: number,
     readonly payload?: unknown,
+    readonly businessCode?: number,
+    readonly failureKind: 'http' | 'business' | 'protocol' = 'http',
   ) {
     super(message);
     this.name = 'LocodeBackendError';
   }
+}
+
+export interface LocodeBackendResponse<T> {
+  status: number;
+  businessCode?: number;
+  data: T;
+  payload: unknown;
 }
 
 export class LocodeBackendClient {
@@ -64,6 +73,13 @@ export class LocodeBackendClient {
   }
 
   async request<T>(path: string, options: LocodeRequestOptions = {}): Promise<T> {
+    return (await this.requestWithResponse<T>(path, options)).data;
+  }
+
+  async requestWithResponse<T>(
+    path: string,
+    options: LocodeRequestOptions = {},
+  ): Promise<LocodeBackendResponse<T>> {
     const method = (options.method ?? 'GET').toUpperCase();
     const url = new URL(this.resolvePath(path));
     appendQuery(url, options.query);
@@ -111,9 +127,18 @@ export class LocodeBackendClient {
           extractErrorMessage(payload, response.status),
           response.status,
           payload,
+          isRecord(payload) ? normalizeResponseCode(payload.code) : undefined,
         );
       }
-      return unwrapResponseBody(payload) as T;
+      const data = unwrapResponseBody(payload, response.status) as T;
+      const businessCode =
+        isRecord(payload) && hasOwnCode(payload) ? normalizeResponseCode(payload.code) : undefined;
+      return {
+        status: response.status,
+        ...(businessCode !== undefined ? { businessCode } : {}),
+        data,
+        payload,
+      };
     } catch (error) {
       this.logger.log('request:error', {
         method,
@@ -216,11 +241,17 @@ function normalizeResponseCode(code: unknown): number | undefined {
   return undefined;
 }
 
-function unwrapResponseBody(payload: unknown): unknown {
+function unwrapResponseBody(payload: unknown, httpStatus: number): unknown {
   if (!isRecord(payload) || !hasOwnCode(payload)) return payload;
   const code = normalizeResponseCode(payload.code);
   if (code !== 0) {
-    throw new LocodeBackendError(extractErrorMessage(payload, code), code, payload);
+    throw new LocodeBackendError(
+      extractErrorMessage(payload, code),
+      httpStatus,
+      payload,
+      code,
+      code === undefined ? 'protocol' : 'business',
+    );
   }
   return payload.data;
 }

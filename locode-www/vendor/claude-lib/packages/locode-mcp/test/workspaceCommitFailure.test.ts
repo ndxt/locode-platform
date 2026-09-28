@@ -43,26 +43,32 @@ test('confirmed CAS rejection instructs restaging and preserves revision and con
 
 test('wrapped business rejection preserves file/module identity and gives module recovery', () => {
   const error = workspaceCommitFailure(
-    new LocodeBackendError('模块无效', 611, {
-      code: 611,
-      data: {
-        object: {
-          status: 'rejected',
-          code: 'WORKSPACE_ARTIFACT_VALIDATION_FAILED',
-          nodeId: 'node-api',
-          remoteId: 'api1',
-          fileType: 'api',
-          currentRevision: '5',
-          businessCode: 611,
-          cause: {
-            code: 'ARTIFACT_MODULE_INVALID',
-            moduleId: 'foreign',
-            field: 'moduleId',
-            sql: 'private',
+    new LocodeBackendError(
+      '模块无效',
+      200,
+      {
+        code: 611,
+        data: {
+          object: {
+            status: 'rejected',
+            code: 'WORKSPACE_ARTIFACT_VALIDATION_FAILED',
+            nodeId: 'node-api',
+            remoteId: 'api1',
+            fileType: 'api',
+            currentRevision: '5',
+            businessCode: 611,
+            cause: {
+              code: 'ARTIFACT_MODULE_INVALID',
+              moduleId: 'foreign',
+              field: 'moduleId',
+              sql: 'private',
+            },
           },
         },
       },
-    }),
+      611,
+      'business',
+    ),
     'stage1',
     'app1',
     request,
@@ -79,6 +85,7 @@ test('lost transport and server failure never claim rollback and retry the same 
   for (const failure of [
     new Error('connection lost'),
     new LocodeBackendError('Bad gateway', 502),
+    new LocodeBackendError('Upstream failure with a business code', 502, { code: 611 }, 611),
   ]) {
     const error = workspaceCommitFailure(failure, 'stage1', 'app1', request);
     assert.equal(error.diagnostic.code, 'WORKSPACE_COMMIT_UNCERTAIN');
@@ -87,6 +94,18 @@ test('lost transport and server failure never claim rollback and retry the same 
     assert.equal(error.diagnostic.operationId, 'op1');
     assert.equal(error.diagnostic.stageId, 'stage1');
   }
+});
+
+test('HTTP 200 business conflict keeps the original stage identity and requires fresh readback', () => {
+  const error = workspaceCommitFailure(
+    new LocodeBackendError('Conflict', 200, { code: 409 }, 409, 'business'),
+    'stage1',
+    'app1',
+    request,
+  );
+  assert.equal(error.diagnostic.code, 'WORKSPACE_STAGE_STALE');
+  assert.equal(error.diagnostic.recovery, 'read-diff-restage');
+  assert.equal(error.diagnostic.stageId, 'stage1');
 });
 
 test('idempotency mismatch is not reported as an ordinary stale content stage', () => {

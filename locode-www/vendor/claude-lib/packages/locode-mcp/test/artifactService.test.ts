@@ -2077,7 +2077,7 @@ test('Locode file search, artifact diff, and Gateway run tools use backend draft
     requests.some((request) => request.pathname.endsWith('/dde/run/api-node')),
     false,
   );
-  assert.deepEqual(run.data, { success: true, body: { certNo: 'ORD0001' } });
+  assert.deepEqual(run.data, { code: 0, data: { success: true, body: { certNo: 'ORD0001' } } });
   assert.equal(
     requests.some(
       (request) =>
@@ -4408,13 +4408,9 @@ test('Locode API test tools read node context and save AI test cases', async () 
   const newAiCase = writtenTests?.find((testCase) => testCase.source === 'ai');
   assert.equal(Array.isArray(newAiCase?.tags) && newAiCase.tags.includes('node-derived'), true);
   const assertions = (newAiCase?.content as { assertions?: Array<{ target?: string }> }).assertions;
-  assert.equal(
-    assertions?.some((assertion) => assertion.target === '$.data.objList'),
-    true,
-  );
-  assert.equal(
-    assertions?.some((assertion) => assertion.target === '$.data.pageDesc.totalRows'),
-    true,
+  assert.deepEqual(
+    assertions?.map((assertion) => assertion.target),
+    ['status', '$.code'],
   );
 
   const statsWrite = requests.find(
@@ -5051,7 +5047,7 @@ test('Locode MCP run_saved_test_cases executes saved API cases and persists last
     if (parsed.pathname.endsWith('/dde/run/api1')) {
       return jsonResponse({
         code: 0,
-        data: { code: 0, data: { objList: [], pageDesc: { totalRows: 0 } } },
+        data: { objList: [], pageDesc: { totalRows: 0 } },
       });
     }
     if (parsed.pathname.endsWith('/dde/info/draft')) {
@@ -5116,130 +5112,139 @@ test('Locode MCP run_saved_test_cases executes saved API cases and persists last
   assert.equal(stats.failed, 1);
 });
 
-test('Locode MCP run_saved_test_cases resolves lifecycle captures in cleanup requests', async () => {
-  const requests: Array<{ method: string; pathname: string; search: string; body?: unknown }> = [];
-  const apiWithTests = {
-    ...apiDoc,
-    id: 'save-api',
-    name: '保存接口',
-    meta: { taskType: 'P', routeUrl: '/test/save', requestBodyType: 'obj' },
-    nodes: [
-      {
-        id: 'node_start',
-        kind: 'start',
-        label: '开始',
-        config: { httpMethod: 'POST', path: '/test/save' },
-      },
-      ...apiDoc.nodes.slice(1),
-    ],
-    tests: [
-      {
-        caseId: 'lifecycle-case',
-        applicationId: 'app1',
-        targetFileId: 'save-api',
-        targetFileType: 'api',
-        name: '生命周期写入清理',
-        enabled: true,
-        source: 'ai',
-        tags: ['ai', 'mutation'],
-        content: {
-          kind: 'api',
-          executionMode: 'remoteDebug',
-          method: 'POST',
-          path: '/test/save',
-          steps: [
-            {
-              id: 'create',
-              name: '创建',
-              fileId: 'save-api',
-              method: 'POST',
-              path: '/test/save',
-              body: { name: 'AI_TEST_NAME' },
-              capture: { createdId: '$.data.id' },
-              assertions: [{ target: '$.code', operator: 'equals', expected: 0 }],
-            },
-          ],
-          cleanupSteps: [
-            {
-              id: 'cleanup',
-              name: '清理',
-              fileId: 'delete-api',
-              method: 'DELETE',
-              path: '/test/delete',
-              query: { certNo: 'AI_TEST_{{createdId}}' },
-              assertions: [{ target: '$.code', operator: 'equals', expected: 0 }],
-            },
-          ],
+for (const acceptancePassed of [true, false]) {
+  test(`lifecycle captures actual write identity for cleanup when acceptance passed=${acceptancePassed}`, async () => {
+    const requests: Array<{ method: string; pathname: string; search: string; body?: unknown }> =
+      [];
+    const apiWithTests = {
+      ...apiDoc,
+      id: 'save-api',
+      name: '保存接口',
+      meta: { taskType: 'P', routeUrl: '/test/save', requestBodyType: 'obj' },
+      nodes: [
+        {
+          id: 'node_start',
+          kind: 'start',
+          label: '开始',
+          config: { httpMethod: 'POST', path: '/test/save' },
         },
-      },
-    ],
-  };
-  const fetchImpl: typeof fetch = async (url, init) => {
-    const parsed = new URL(String(url));
-    if (parsed.pathname.endsWith('/snapshot')) return workspaceFixture()(parsed.pathname)!;
-    const method = init?.method ?? 'GET';
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-    requests.push({ method, pathname: parsed.pathname, search: parsed.search, body });
+        ...apiDoc.nodes.slice(1),
+      ],
+      tests: [
+        {
+          caseId: 'lifecycle-case',
+          applicationId: 'app1',
+          targetFileId: 'save-api',
+          targetFileType: 'api',
+          name: '生命周期写入清理',
+          enabled: true,
+          source: 'ai',
+          tags: ['ai', 'mutation'],
+          content: {
+            kind: 'api',
+            executionMode: 'remoteDebug',
+            method: 'POST',
+            path: '/test/save',
+            steps: [
+              {
+                id: 'create',
+                name: '创建',
+                fileId: 'save-api',
+                method: 'POST',
+                path: '/test/save',
+                body: { name: 'AI_TEST_NAME' },
+                capture: { createdId: '$.data.id' },
+                assertions: [
+                  {
+                    target: '$.data.id',
+                    operator: 'equals',
+                    expected: acceptancePassed ? 101 : 999,
+                  },
+                ],
+              },
+            ],
+            cleanupSteps: [
+              {
+                id: 'cleanup',
+                name: '清理',
+                fileId: 'delete-api',
+                method: 'DELETE',
+                path: '/test/delete',
+                query: { certNo: 'AI_TEST_{{createdId}}' },
+                assertions: [{ target: '$.code', operator: 'equals', expected: 0 }],
+              },
+            ],
+          },
+        },
+      ],
+    };
+    const fetchImpl: typeof fetch = async (url, init) => {
+      const parsed = new URL(String(url));
+      if (parsed.pathname.endsWith('/snapshot')) return workspaceFixture()(parsed.pathname)!;
+      const method = init?.method ?? 'GET';
+      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+      requests.push({ method, pathname: parsed.pathname, search: parsed.search, body });
 
-    if (parsed.pathname.endsWith('/app/info/app1')) {
-      return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
-    }
-    if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
-      return jsonResponse({ code: 0, data: { locodeIde: { testCenterStats: {} } } });
-    }
-    if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
-      return jsonResponse({ code: 0, data: body });
-    }
-    if (parsed.pathname.endsWith('/dde/info/draft/save-api')) {
-      return jsonResponse({
-        code: 0,
-        data: {
-          optApiId: 'save-api',
-          optName: '保存接口',
-          routeUrl: '/test/save',
-          taskType: 'P',
-          requestBodyType: 'obj',
-          schemaProps: { gatewayEditorDocument: apiWithTests },
-        },
-      });
-    }
-    if (parsed.pathname.endsWith('/dde/run/save-api')) {
-      return jsonResponse({ code: 0, data: { code: 0, data: { id: 101 } } });
-    }
-    if (parsed.pathname.endsWith('/dde/meta/save-api')) {
-      return jsonResponse({
-        code: 0,
-        data: { optApiId: 'save-api', requestBody: { schema: { type: 'object' } } },
-      });
-    }
-    if (parsed.pathname.endsWith('/dde/run/delete-api')) {
-      return jsonResponse({ code: 0, data: { code: 0, data: null } });
-    }
-    if (parsed.pathname.endsWith('/dde/info/draft')) {
-      return jsonResponse({ code: 0, data: { ...(body as Record<string, unknown>) } });
-    }
-    return jsonResponse({ code: 0, data: [] });
-  };
-  const service = new LocodeArtifactService({
-    applicationId: 'app1',
-    baseUrl: 'https://locode.example',
-    apiPrefix: '/apis/locode',
-    fetchImpl,
+      if (parsed.pathname.endsWith('/app/info/app1')) {
+        return jsonResponse({ code: 0, data: { applicationId: 'app1', appName: '测试应用' } });
+      }
+      if (method === 'GET' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+        return jsonResponse({ code: 0, data: { locodeIde: { testCenterStats: {} } } });
+      }
+      if (method === 'PUT' && parsed.pathname.endsWith('/app/module/tableDesign/app1_files')) {
+        return jsonResponse({ code: 0, data: body });
+      }
+      if (parsed.pathname.endsWith('/dde/info/draft/save-api')) {
+        return jsonResponse({
+          code: 0,
+          data: {
+            optApiId: 'save-api',
+            optName: '保存接口',
+            routeUrl: '/test/save',
+            taskType: 'P',
+            requestBodyType: 'obj',
+            schemaProps: { gatewayEditorDocument: apiWithTests },
+          },
+        });
+      }
+      if (parsed.pathname.endsWith('/dde/run/save-api')) {
+        return jsonResponse({ code: 0, data: { id: 101 } });
+      }
+      if (parsed.pathname.endsWith('/dde/meta/save-api')) {
+        return jsonResponse({
+          code: 0,
+          data: { optApiId: 'save-api', requestBody: { schema: { type: 'object' } } },
+        });
+      }
+      if (parsed.pathname.endsWith('/dde/run/delete-api')) {
+        return jsonResponse({ code: 0, data: null });
+      }
+      if (parsed.pathname.endsWith('/dde/info/draft')) {
+        return jsonResponse({ code: 0, data: { ...(body as Record<string, unknown>) } });
+      }
+      return jsonResponse({ code: 0, data: [] });
+    };
+    const service = new LocodeArtifactService({
+      applicationId: 'app1',
+      baseUrl: 'https://locode.example',
+      apiPrefix: '/apis/locode',
+      fetchImpl,
+    });
+
+    const result = (await executeLocodeArtifactTool(
+      service,
+      LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
+      { fileId: 'save-api' },
+    )) as LocodeSavedTestCasesRunResult;
+
+    assert.equal(result.totals.passed, acceptancePassed ? 1 : 0);
+    assert.equal(result.failures.length, acceptancePassed ? 0 : 1);
+    const cleanupRequest = requests.find((request) =>
+      request.pathname.endsWith('/dde/run/delete-api'),
+    );
+    assert.equal(new URLSearchParams(cleanupRequest?.search).get('certNo'), 'AI_TEST_101');
   });
-
-  const result = (await executeLocodeArtifactTool(
-    service,
-    LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME,
-    { fileId: 'save-api' },
-  )) as LocodeSavedTestCasesRunResult;
-
-  assert.equal(result.totals.passed, 1);
-  assert.equal(result.failures.length, 0);
-  const cleanupRequest = requests.find((request) =>
-    request.pathname.endsWith('/dde/run/delete-api'),
-  );
-  assert.equal(new URLSearchParams(cleanupRequest?.search).get('certNo'), 'AI_TEST_101');
-});
+}
 
 test('saved negative API cases cannot pass on a contract-read failure without execution', async () => {
   let executed = 0;
@@ -5297,10 +5302,174 @@ test('saved negative API cases cannot pass on a contract-read failure without ex
   assert.equal(result.totals.failed, 1);
   assert.ok(
     result.failures[0]?.assertionResults?.some(
-      (entry) => entry.name === 'Remote execution attempted' && !entry.passed,
+      (entry) => entry.name === 'Remote execution response received' && !entry.passed,
     ),
   );
 });
+
+for (const scenario of [
+  {
+    name: 'HTTP denial',
+    payload: { message: 'Denied' },
+    status: 403,
+    target: 'status',
+    expected: 403,
+    passed: true,
+  },
+  {
+    name: 'business denial',
+    payload: { code: 701 },
+    status: 200,
+    target: '$.code',
+    expected: 701,
+    passed: true,
+  },
+  {
+    name: 'wrong denial',
+    payload: { code: 702 },
+    status: 200,
+    target: '$.code',
+    expected: 701,
+    passed: false,
+  },
+  {
+    name: 'transport failure',
+    payload: undefined,
+    status: 500,
+    target: 'status',
+    expected: 500,
+    transport: true,
+    passed: false,
+  },
+  {
+    name: 'protocol failure',
+    payload: { code: 'invalid' },
+    status: 200,
+    target: '$.code',
+    expected: 0,
+    notEquals: true,
+    passed: false,
+  },
+  {
+    name: 'missing business code',
+    payload: { ok: true },
+    status: 200,
+    target: '$.code',
+    expected: 0,
+    notEquals: true,
+    passed: false,
+  },
+  {
+    name: 'actual created status',
+    payload: { id: 'new-id' },
+    status: 201,
+    target: 'status',
+    expected: 201,
+    passed: true,
+  },
+  {
+    name: 'raw response path',
+    payload: { id: 'new-id' },
+    status: 200,
+    target: '$.id',
+    expected: 'new-id',
+    passed: true,
+  },
+  {
+    name: 'no fabricated code',
+    payload: { id: 'new-id' },
+    status: 200,
+    target: '$.code',
+    expected: 0,
+    passed: false,
+  },
+  {
+    name: 'lifecycle business denial',
+    payload: { code: 701 },
+    status: 200,
+    target: '$.code',
+    expected: 701,
+    lifecycle: true,
+    passed: true,
+  },
+  {
+    name: 'lifecycle wrong denial',
+    payload: { code: 702 },
+    status: 200,
+    target: '$.code',
+    expected: 701,
+    lifecycle: true,
+    passed: false,
+  },
+]) {
+  test(`saved API assertions preserve ${scenario.name}`, async () => {
+    let executed = 0;
+    const workspaceBackend = workspaceFixture();
+    const assertions = [
+      {
+        target: scenario.target,
+        operator: scenario.notEquals ? 'notEquals' : 'equals',
+        expected: scenario.expected,
+      },
+    ];
+    const content = scenario.lifecycle
+      ? {
+          kind: 'api',
+          executionMode: 'remoteDebug',
+          method: 'GET',
+          steps: [{ method: 'GET', path: '/fixture', assertions }],
+        }
+      : { kind: 'api', executionMode: 'remoteDebug', method: 'GET', assertions };
+    let document: Record<string, unknown> = { ...apiDoc, id: 'api1', tests: [] };
+    const service = new LocodeArtifactService({
+      applicationId: 'app1',
+      baseUrl: 'https://fixture.example',
+      fetchImpl: async (url, init) => {
+        const path = new URL(String(url)).pathname;
+        const workspaceResponse = workspaceBackend(
+          path,
+          init?.body ? JSON.parse(String(init.body)) : undefined,
+        );
+        if (workspaceResponse) return workspaceResponse;
+        if (path.endsWith('/dde/info/draft/api1'))
+          return jsonResponse({
+            code: 0,
+            data: {
+              optApiId: 'api1',
+              taskType: 'G',
+              schemaProps: { gatewayEditorDocument: document },
+            },
+          });
+        if (path.endsWith('/dde/run/api1')) {
+          executed++;
+          if (scenario.transport) throw new Error('Response lost');
+          return jsonResponse(scenario.payload, scenario.status);
+        }
+        if (path.endsWith('/app/info/app1'))
+          return jsonResponse({ code: 0, data: { applicationId: 'app1' } });
+        if (path.endsWith('/dde/info/draft')) {
+          const body = JSON.parse(String(init?.body));
+          document = body.schemaProps.gatewayEditorDocument;
+          return jsonResponse({ code: 0, data: body });
+        }
+        return jsonResponse({ code: 0, data: [] });
+      },
+    });
+    await service.saveApiTestCases({
+      fileId: 'api1',
+      cases: [{ caseId: 'case1', name: scenario.name, content: content as never }],
+    });
+    const result = await service.runSavedTestCases({ fileId: 'api1' });
+    assert.equal(executed, 1, 'the runner never retries the executed request');
+    assert.equal(result.totals.passed, scenario.passed ? 1 : 0);
+    assert.equal(result.totals.failed, scenario.passed ? 0 : 1);
+    if (!scenario.passed) {
+      const log = result.failures[0]?.requestLogs?.[0];
+      assert.deepEqual(log?.response, scenario.payload);
+      assert.equal(log?.status, scenario.transport ? undefined : scenario.status);
+    }
+  });
+}
 
 test('Locode page test tools read context, validate static checks, and save page tests', async () => {
   const workspaceBackend = workspaceFixture();
@@ -6027,9 +6196,9 @@ function emptyFileTree(): Record<string, unknown> {
   };
 }
 
-function jsonResponse(payload: unknown): Response {
+function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), {
-    status: 200,
+    status,
     headers: { 'content-type': 'application/json' },
   });
 }

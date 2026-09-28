@@ -67,8 +67,10 @@ export function workspaceCommitFailure(
   const rejected =
     detail?.status === 'rejected' ||
     detail?.status === 'conflict' ||
-    (backend?.status !== undefined && backend.status >= 400 && backend.status < 500) ||
-    (backend?.status !== undefined && backend.status >= 600);
+    (backend?.httpStatus !== undefined && backend.httpStatus >= 400 && backend.httpStatus < 500) ||
+    (backend?.failureKind === 'business' &&
+      backend.businessCode !== undefined &&
+      ((backend.businessCode >= 400 && backend.businessCode < 500) || backend.businessCode >= 600));
   const stale =
     rejected &&
     (backendCode
@@ -79,7 +81,7 @@ export function workspaceCommitFailure(
           'WORKSPACE_HISTORY_EXPIRED',
           'WORKSPACE_RECONCILIATION_CONFLICT',
         ].includes(backendCode)
-      : backend?.status === 409);
+      : backend?.httpStatus === 409 || backend?.businessCode === 409);
   const moduleFailure = rejected && /MODULE/.test(causeCode ?? backendCode ?? '');
   const recovery = !rejected
     ? 'retry-same-stage'

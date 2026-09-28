@@ -11,8 +11,11 @@ targets, never an unrelated prefix of the task ledger. Failed staging does not r
 missing target identity keeps verification incomplete. A later explicit verify still compares
 saved content and acceptance checks; it cannot reset mismatches or waive readback.
 
-Gateway runtime failures retain their status, backend payload, and error message and are marked
-`isError` in both embedded and stdio tool responses. No request is replayed to classify a result.
+Gateway runtime results retain actual HTTP `status`, a separate `businessCode`, and the original
+response body in `data` exactly once. `failureKind` distinguishes HTTP, business, protocol and
+transport errors; failures are marked `isError` in embedded and stdio responses. No request is
+replayed to classify a result. No HTTP response means `status: null`, never a fabricated 500/422;
+metadata-read status is separate (`contractReadStatus`) and is not an execution status.
 The `body` argument is a raw JSON value serialized once; object-shaped JSON text remains a string.
 Inspect the submitted value type before attributing missing request fields to an API graph defect.
 POST/PUT/PATCH first read the selected version's canonical request contract (draft metadata or
@@ -22,7 +25,12 @@ nested fields and business semantics are outside this preflight. Deliberate inva
 use `requestValidation: negative-test` and retain failed diagnostics. GET/DELETE bodies are rejected
 instead of silently discarded. `executionAttempted` and `failurePhase` distinguish local rejection,
 contract read and execution; an attempted request does not prove delivery or committed side effects.
-Saved cases require an actual execution attempt before a remote assertion can pass.
+Saved cases require an actual execution response before a remote assertion can pass. Explicit
+negative cases may pass only when HTTP/business rejection and every assertion match; a network,
+protocol, metadata or local validation failure cannot stand in for expected rejection. Assertion
+JSON paths address the original response body; no success envelope is invented. Saving supplies
+only a missing HTTP-status assertion, never guesses a code/list shape from the API name. The
+agent must supply business/shape assertions from the canonical contract and confirmed behavior.
 
 `test_save_api_test_cases` advertises its runtime/static content contract, including nested request,
 assertion and setup/cleanup step schemas. Input validation uses that same schema before backend IO;

@@ -15,6 +15,7 @@ export {
   type LocodeAuthCredential,
   type LocodeAuthKind,
   type LocodeBackendClientOptions,
+  type LocodeBackendResponse,
 } from './client.js';
 export {
   LocodeMultiApplicationRuntime,

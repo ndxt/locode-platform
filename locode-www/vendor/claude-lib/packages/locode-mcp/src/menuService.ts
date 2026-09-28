@@ -152,9 +152,7 @@ export class LocodeMenuService {
       this.options.applicationId,
       issues,
     );
-    const preview = options.includeCascade
-      ? applied.preview
-      : applied.preview;
+    const preview = options.includeCascade ? applied.preview : applied.preview;
     return {
       ok: !issues.some((issue) => issue.severity === 'error'),
       issues,
@@ -239,7 +237,6 @@ export class LocodeMenuService {
       method: 'DELETE',
     });
   }
-
 }
 
 function validateMenuOperationShapes(
@@ -285,8 +282,7 @@ function validateMenuOperationShapes(
     if (
       (operation.action === 'create' || operation.action === 'update') &&
       normalizeString(operation.moduleId) &&
-      (normalizeString(operation.moduleId) ?? '').length >
-        MAX_MODULE_ID_LENGTH
+      (normalizeString(operation.moduleId) ?? '').length > MAX_MODULE_ID_LENGTH
     ) {
       issues.push({
         operationIndex,
@@ -748,7 +744,11 @@ function diffSiblingOrder(currentIds: string[], orderedIds: string[]): string | 
 }
 
 function isMissingResourceError(error: unknown): boolean {
-  if (error instanceof LocodeBackendError && error.status === 404) return true;
+  if (
+    error instanceof LocodeBackendError &&
+    (error.httpStatus === 404 || (error.failureKind === 'business' && error.businessCode === 404))
+  )
+    return true;
   const message =
     error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
   return (

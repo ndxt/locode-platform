@@ -27,7 +27,7 @@ export class LocodeGatewayRuntimeService {
     if ((method === 'GET' || method === 'DELETE') && input.body !== undefined) {
       return {
         ...base,
-        status: 422,
+        status: null,
         data: undefined,
         duration: Date.now() - startedAt,
         executionAttempted: false,
@@ -75,7 +75,7 @@ export class LocodeGatewayRuntimeService {
         if (requestValidation.outcome === 'failed' && policy === 'contract') {
           return {
             ...base,
-            status: 422,
+            status: null,
             data: undefined,
             duration: Date.now() - startedAt,
             executionAttempted: false,
@@ -86,7 +86,7 @@ export class LocodeGatewayRuntimeService {
         }
       }
       phase = 'execution';
-      const data = await this.client.request<unknown>(
+      const response = await this.client.requestWithResponse<unknown>(
         `/dde/${mode === 'draft' ? 'runDraft' : 'run'}/${encodeURIComponent(fileId)}`,
         requestOptions,
       );
@@ -94,8 +94,9 @@ export class LocodeGatewayRuntimeService {
         fileId,
         mode,
         method,
-        status: 200,
-        data,
+        status: response.status,
+        ...(response.businessCode !== undefined ? { businessCode: response.businessCode } : {}),
+        data: response.payload,
         duration: Date.now() - startedAt,
         executionAttempted: true,
         ...(requestValidation ? { requestValidation } : {}),
@@ -105,7 +106,19 @@ export class LocodeGatewayRuntimeService {
         fileId,
         mode,
         method,
-        status: error instanceof LocodeBackendError && error.status ? error.status : 500,
+        status:
+          phase === 'execution' && error instanceof LocodeBackendError ? error.httpStatus : null,
+        ...(error instanceof LocodeBackendError
+          ? {
+              ...(phase === 'contract-read' ? { contractReadStatus: error.httpStatus } : {}),
+              ...(phase === 'execution' && error.businessCode !== undefined
+                ? { businessCode: error.businessCode }
+                : {}),
+              failureKind: error.failureKind,
+            }
+          : phase === 'execution'
+            ? { failureKind: 'transport' as const }
+            : {}),
         data:
           phase === 'execution' && error instanceof LocodeBackendError ? error.payload : undefined,
         duration: Date.now() - startedAt,

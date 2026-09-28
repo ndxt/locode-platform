@@ -586,7 +586,7 @@ for (const failure of [403, 'network'] as const) {
     f.failDraftRead(failure);
     await assert.rejects(f.service.validateArtifactsWithContext([apiInput()]), (error: unknown) =>
       failure === 403
-        ? error instanceof LocodeBackendError && error.status === 403
+        ? error instanceof LocodeBackendError && error.httpStatus === 403
         : error instanceof Error && error.message === 'draft lookup unavailable',
     );
     assert.equal(f.writes().length, 0);

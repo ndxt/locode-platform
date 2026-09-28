@@ -835,7 +835,12 @@ export class LocodeArtifactService {
             .catch((error: unknown) => {
               // A caller may supply the ID of a new draft. Only an explicit absence is safe
               // to treat as new; authorization and transport failures cannot prove that.
-              if (error instanceof LocodeBackendError && error.status === 404) return undefined;
+              if (
+                error instanceof LocodeBackendError &&
+                (error.httpStatus === 404 ||
+                  (error.failureKind === 'business' && error.businessCode === 404))
+              )
+                return undefined;
               throw error;
             });
           const issue = this.legacyModuleIssue(
@@ -911,7 +916,14 @@ export class LocodeArtifactService {
                 }
               : undefined;
           } catch (error) {
-            if (!(error instanceof LocodeBackendError && error.status === 404)) throw error;
+            if (
+              !(
+                error instanceof LocodeBackendError &&
+                (error.httpStatus === 404 ||
+                  (error.failureKind === 'business' && error.businessCode === 404))
+              )
+            )
+              throw error;
             existing = undefined;
           }
         }
@@ -1559,7 +1571,11 @@ export class LocodeArtifactService {
               idempotentReplay: response.idempotentReplay === true,
             };
           } catch (error) {
-            if (error instanceof LocodeBackendError && error.status === 409)
+            if (
+              error instanceof LocodeBackendError &&
+              (error.httpStatus === 409 ||
+                (error.failureKind === 'business' && error.businessCode === 409))
+            )
               throw fileOperationStageStale(error.message);
             throw error;
           }
@@ -4405,7 +4421,6 @@ function normalizeIncomingApiContent(
   const cleanupSteps = normalizeApiTestSteps(input.cleanupSteps, caseName, 'cleanupSteps');
   const assertions = ensureRequiredAssertions(
     normalizeAssertions(input.assertions),
-    api,
     input.expected,
   );
   return {
@@ -4484,7 +4499,7 @@ function normalizeApiTestSteps(
       ...(isRecord(step.requestSchema)
         ? { requestSchema: normalizeRequestSchema(step.requestSchema) }
         : {}),
-      assertions: ensureStepRequiredAssertions(normalizeAssertions(step.assertions)),
+      assertions: ensureRequiredAssertions(normalizeAssertions(step.assertions)),
       ...(isRecord(step.capture) ? { capture: normalizeCaptureMap(step.capture) } : {}),
     };
   });
@@ -4550,8 +4565,7 @@ function normalizeAssertions(value: unknown): ApiTestAssertions {
 
 function ensureRequiredAssertions(
   assertions: ApiTestAssertions,
-  api: ApiDescriptor,
-  expected: ApiRuntimeTestCaseContent['expected'],
+  expected?: ApiRuntimeTestCaseContent['expected'],
 ): ApiTestAssertions {
   const next = [...assertions];
   if (!next.some((assertion) => assertion.target === 'status')) {
@@ -4560,28 +4574,6 @@ function ensureRequiredAssertions(
       operator: 'equals',
       expected: expected?.status ?? 200,
     });
-  }
-  if (!next.some((assertion) => assertion.target === '$.code')) {
-    next.push({ target: '$.code', operator: 'exists' });
-  }
-  if (isLikelyListApi(api) && !hasListShapeAssertions(next)) {
-    if (!next.some((assertion) => assertion.target === '$.data.objList')) {
-      next.push({ target: '$.data.objList', operator: 'typeOf', expected: 'array' });
-    }
-    if (!next.some((assertion) => assertion.target === '$.data.pageDesc.totalRows')) {
-      next.push({ target: '$.data.pageDesc.totalRows', operator: 'typeOf', expected: 'number' });
-    }
-  }
-  return next;
-}
-
-function ensureStepRequiredAssertions(assertions: ApiTestAssertions): ApiTestAssertions {
-  const next = [...assertions];
-  if (!next.some((assertion) => assertion.target === 'status')) {
-    next.unshift({ target: 'status', operator: 'equals', expected: 200 });
-  }
-  if (!next.some((assertion) => assertion.target === '$.code')) {
-    next.push({ target: '$.code', operator: 'exists' });
   }
   return next;
 }
@@ -4621,14 +4613,24 @@ function isMutatingMethod(method: unknown): boolean {
 }
 
 function isExpectedErrorCase(content: ApiRuntimeTestCaseContent): boolean {
-  if (typeof content.expected?.status === 'number' && content.expected.status >= 400) return true;
+  if (
+    typeof content.expected?.status === 'number' &&
+    content.expected.status >= 400 &&
+    content.expected.status < 600
+  )
+    return true;
   return (content.assertions ?? []).some((assertion) => {
     if (assertion.target === 'status') {
-      if (assertion.operator === 'equals') return assertion.expected !== 200;
-      if (assertion.operator === 'notEquals') return assertion.expected === 200;
+      return (
+        assertion.operator === 'equals' &&
+        typeof assertion.expected === 'number' &&
+        assertion.expected >= 400 &&
+        assertion.expected < 600
+      );
     }
     if (assertion.target === '$.code') {
-      if (assertion.operator === 'equals') return assertion.expected !== 0;
+      if (assertion.operator === 'equals')
+        return typeof assertion.expected === 'number' && assertion.expected !== 0;
       if (assertion.operator === 'notEquals') return assertion.expected === 0;
     }
     return false;
@@ -4640,16 +4642,6 @@ function containsAiTestMarker(value: unknown): boolean {
   if (Array.isArray(value)) return value.some((item) => containsAiTestMarker(item));
   if (!isRecord(value)) return false;
   return Object.values(value).some((item) => containsAiTestMarker(item));
-}
-
-function hasListShapeAssertions(assertions: ApiTestAssertions): boolean {
-  return assertions.some((assertion) =>
-    /(\.list|\[\]|objList|records|pageDesc|totalRows|\btotal\b)/.test(assertion.target),
-  );
-}
-
-function isLikelyListApi(api: ApiDescriptor): boolean {
-  return /(^|\/)(list|query|search)(\/|$)/i.test(api.path) || /查询|列表/.test(api.name);
 }
 
 function upsertApiTestCases(
@@ -4993,7 +4985,7 @@ async function runSavedApiRuntimeTestCase(
   requestLogs.push({
     method: content.method,
     path: content.path,
-    status: remoteResult.status,
+    ...(remoteResult.status !== null ? { status: remoteResult.status } : {}),
     request: content,
     response: remoteResult.data,
     duration: remoteResult.duration ?? Date.now() - remoteStartedAt,
@@ -5008,7 +5000,7 @@ async function runSavedApiRuntimeTestCase(
     requestLogs,
     assertionResults,
     remoteResult.data,
-    remoteResult.error ? String(remoteResult.error) : undefined,
+    savedGatewayError(remoteResult, content),
   );
 }
 
@@ -5110,7 +5102,7 @@ async function runSavedApiStep(
     options.requestLogs.push({
       method: input.method,
       path: input.path,
-      status: remoteResult.status,
+      ...(remoteResult.status !== null ? { status: remoteResult.status } : {}),
       request: input,
       response: remoteResult.data,
       duration: remoteResult.duration ?? Date.now() - startedAt,
@@ -5120,8 +5112,13 @@ async function runSavedApiStep(
       ...evaluateTestAssertions(input.assertions, remoteResult.status, remoteResult.data),
     ]);
     options.assertionResults.push(...assertions);
-    captureApiStepValues(step, remoteResult.status, remoteResult.data, options.context);
-    return !remoteResult.error && !assertions.some((item) => !item.passed);
+    const error = savedGatewayError(remoteResult, { kind: 'api', assertions: input.assertions });
+    const passed = !error && !assertions.some((item) => !item.passed);
+    // A successful write can fail an acceptance assertion; keep its returned identity for cleanup.
+    if (!remoteResult.error && remoteResult.executionAttempted && remoteResult.status !== null) {
+      captureApiStepValues(step, remoteResult.data, options.context);
+    }
+    return passed;
   } catch (error) {
     const message = errorToMessage(error);
     options.logs.push(testLog('error', `${stepName} 执行失败：${message}`));
@@ -5137,17 +5134,46 @@ async function runSavedApiStep(
 }
 
 function gatewayExecutionAssertions(result: LocodeGatewayRunResult): LocodeTestAssertionResult[] {
-  return result.executionAttempted
+  return result.executionAttempted &&
+    result.status !== null &&
+    result.failurePhase !== 'contract-read'
     ? []
     : [
         {
-          name: 'Remote execution attempted',
+          name: 'Remote execution response received',
           passed: false,
           actual: result.failurePhase,
           expected: 'execution',
-          message: 'A local validation or contract read failure is not a live API test result.',
+          message:
+            'Local validation, metadata failures and missing transport responses are not live API results.',
         },
       ];
+}
+
+function savedGatewayError(
+  result: LocodeGatewayRunResult,
+  content: ApiRuntimeTestCaseContent,
+): string | undefined {
+  if (
+    isExpectedErrorCase(content) &&
+    !result.error &&
+    !(
+      (result.status !== null && result.status >= 400) ||
+      (result.businessCode !== undefined && result.businessCode !== 0)
+    )
+  ) {
+    return 'Expected an API rejection, but no HTTP or business error was received.';
+  }
+  if (!result.error) return undefined;
+  if (
+    result.executionAttempted &&
+    result.failurePhase === 'execution' &&
+    result.status !== null &&
+    (result.failureKind === 'http' || result.failureKind === 'business') &&
+    isExpectedErrorCase(content)
+  )
+    return undefined;
+  return String(result.error);
 }
 
 function runSavedPageTestCase(
@@ -5309,10 +5335,10 @@ function getApiRequestField(content: ApiRequestInput, key: string): unknown {
 
 function evaluateTestAssertions(
   assertions: LocodeApiTestAssertion[] | undefined,
-  responseStatus: number,
+  responseStatus: number | null,
   responseData: unknown,
 ): LocodeTestAssertionResult[] {
-  const assertionData = buildAssertionResponseData(responseStatus, responseData);
+  const assertionData = responseData;
   return (assertions ?? []).map((assertion) => {
     const actualValue =
       assertion.target === 'status'
@@ -5330,19 +5356,6 @@ function evaluateTestAssertions(
       ...(passed ? {} : { message: getAssertionFailureMessage(assertion, actualValue) }),
     };
   });
-}
-
-function buildAssertionResponseData(responseStatus: number, responseData: unknown): unknown {
-  if (isRecord(responseData) && Object.prototype.hasOwnProperty.call(responseData, 'code')) {
-    return responseData;
-  }
-  if (isRecord(responseData) && Object.prototype.hasOwnProperty.call(responseData, 'data')) {
-    return responseData;
-  }
-  if (responseStatus >= 200 && responseStatus < 300) {
-    return { code: 0, data: responseData };
-  }
-  return responseData;
 }
 
 function getJsonPathValue(source: unknown, path: string): unknown {
@@ -5482,12 +5495,11 @@ function resolveTemplates<T>(value: T, context: Record<string, unknown>, missing
 
 function captureApiStepValues(
   step: LocodeApiTestStep,
-  responseStatus: number,
   responseData: unknown,
   context: Record<string, unknown>,
 ): void {
   if (!step.capture) return;
-  const assertionData = buildAssertionResponseData(responseStatus, responseData);
+  const assertionData = responseData;
   for (const [key, path] of Object.entries(step.capture)) {
     context[key] = getJsonPathValue(assertionData, path);
   }

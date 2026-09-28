@@ -27,6 +27,10 @@ method/path. A minimal read case is:
 ```
 
 Replace the path/parameters using evidence and add response-shape and business assertions.
+`status` is the actual HTTP status, not a business code. JSON paths address the original response:
+use `$.code` only when the API actually returns that field; a plain object/array/empty response is
+not wrapped for assertions. Saving adds a missing status assertion only and does not infer output
+fields from the API name. HTTP status alone is not business acceptance.
 GET uses query; object-body APIs take a raw JSON object, never JSON text. `expected` is an object
 with `status`, `response` and/or `template`; assertions use `target`, `operator`, and `expected`
 (only `exists`/`notExists` may omit the expected value).
@@ -36,8 +40,10 @@ variable names to response paths, for example `{"createdId":"$.data.id"}`. Later
 `"{{createdId}}"` to retain the captured value's type; this test-runner syntax is not a Gateway
 node expression. Never invent IDs for cleanup. Successful mutation cases require isolated
 `AI_TEST` data and `cleanupSteps`.
-Negative cases assert the actual expected error status or non-zero business code; do not turn
-failed writes into success assertions. Do not run mutations without task authorization.
+Negative cases assert the actual expected error status or non-zero business code. Matching HTTP
+or business rejection can pass the negative test; wrong errors, missing codes, protocol failures
+and transport failures cannot. Do not turn failed writes into success assertions. Do not run
+mutations without task authorization.
 
 Saving replaces AI cases of the submitted kind by default and preserves manual/preset cases.
 Read back the saved draft and case IDs before running it; after an uncertain write, read first.
@@ -51,6 +57,8 @@ required-body mismatches stop before sending. Set `requestValidation: "negative-
 the invalid payload is intentional; the failure diagnostic stays visible and execution permission
 still applies. Saved error cases select this probe policy from their explicit error assertions.
 Check `executionAttempted` and `failurePhase`; a contract-read or local validation failure cannot
-prove backend rejection. A transport failure after an execution attempt requires readback before
+prove backend rejection. `status: null` means no execution HTTP response; `businessCode` and
+`failureKind` are separate. The direct probe remains an error even if a saved negative test would
+accept that response. A transport failure after an execution attempt requires readback before
 any mutation retry. `not-declared` means no usable root type, not contract conformance; nested field,
 business, side-effect and authorization checks still require their own evidence.

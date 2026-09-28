@@ -752,7 +752,11 @@ export interface LocodeGatewayRunResult {
   fileId: string;
   mode?: 'published' | 'draft';
   method: string;
-  status: number;
+  /** Actual execution HTTP status; null when no execution response was received. */
+  status: number | null;
+  businessCode?: number;
+  failureKind?: 'http' | 'business' | 'protocol' | 'transport';
+  contractReadStatus?: number;
   data: unknown;
   duration: number;
   error?: unknown;
