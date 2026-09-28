@@ -1,0 +1,52 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-28T12:28:12.020Z",
+  "workspaceRevision": "922",
+  "workspaceNodes": [
+    {
+      "id": "495881bb6dc5410191f5afe918b1f3c4",
+      "type": "directory",
+      "path": "/VE_20260928"
+    },
+    {
+      "id": "65ddb66874cc4e62a28f9018efb565b5",
+      "type": "file",
+      "path": "/VE_20260928/评测计划.md",
+      "fileType": "md",
+      "remoteId": "65ddb66874cc4e62a28f9018efb565b5"
+    }
+  ],
+  "modules": [],
+  "expectedRequirements": [
+    "R01",
+    "R02",
+    "R03",
+    "R04",
+    "R05",
+    "R06",
+    "R07",
+    "R08",
+    "R09",
+    "R10",
+    "R11",
+    "R12"
+  ],
+  "artifacts": [
+    {
+      "fileId": "65ddb66874cc4e62a28f9018efb565b5",
+      "fileType": "md",
+      "path": "VE_20260928/评测计划.md",
+      "readAt": "2026-09-28T12:28:12.018Z",
+      "contentSha256": "67f10b3c13839d4f93b05ca65d13c4f2bcac787adabd8b0f7d13f16f746eacb2",
+      "contentBytes": 12004,
+      "readback": "observed",
+      "semanticAcceptance": null,
+      "requirementBlocks": 0
+    }
+  ],
+  "boundaries": [
+    "Fresh independent backend read; not atomic across artifacts.",
+    "Hashes identify content, not semantic or runtime acceptance.",
+    "Missing or unobserved assertions remain unverified; complete R01-R12 denominator is never shrunk."
+  ]
+}

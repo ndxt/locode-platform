@@ -1,0 +1,21 @@
+{
+  "observedAt": "2026-09-28T12:43:06.046Z",
+  "fileId": "65ddb66874cc4e62a28f9018efb565b5",
+  "storedDocType": "requirement",
+  "requestedDocType": "plan",
+  "result": {
+    "ok": false,
+    "issues": [
+      {
+        "artifactIndex": 0,
+        "severity": "error",
+        "code": "DOCUMENT_TYPE_IMMUTABLE",
+        "target": "docType",
+        "message": "Document 65ddb66874cc4e62a28f9018efb565b5 already has docType=requirement; requested plan. Omit docType or retain the stored type when updating. Do not replay the rejected commit or create a duplicate to bypass identity."
+      }
+    ],
+    "contractAudit": []
+  },
+  "operation": "read-only validation",
+  "writeAttempted": false
+}

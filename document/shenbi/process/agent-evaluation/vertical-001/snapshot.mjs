@@ -7,6 +7,8 @@ const hash = v => createHash('sha256').update(typeof v === 'string' ? v : JSON.s
 const expectedRequirements = Array.from({length:12}, (_,i)=>`R${String(i+1).padStart(2,'0')}`);
 const { service } = await connect();
 const context = await service.getContext();
+const tree = await service.listFileTree();
+const workspaceNodes=tree.flatNodes.filter(n=>n.path==='/VE_20260928' || n.path.startsWith('/VE_20260928/')).map(({id,type,path,fileType,remoteId})=>({id,type,path,fileType,remoteId}));
 const modules = context.modules.filter(m=>/VE_20260928|器材领用评测/.test(m.moduleName));
 const moduleIds = new Set(modules.map(m=>m.moduleId));
 const selected = context.artifacts.filter(a=>moduleIds.has(a.moduleId) || /VE_20260928|器材领用评测/.test(`${a.path??''} ${a.name}`));
@@ -36,7 +38,7 @@ for (let offset=0; offset<selected.length; offset+=3) {
   }));
   artifacts.push(...part);
 }
-const report={caseId:'VERTICAL-001',observedAt:new Date().toISOString(),modules:modules.map(m=>({moduleId:m.moduleId,moduleName:m.moduleName})),expectedRequirements,artifacts,boundaries:['Fresh independent backend read; not atomic across artifacts.','Hashes identify content, not semantic or runtime acceptance.','Missing or unobserved assertions remain unverified; complete R01-R12 denominator is never shrunk.']};
+const report={caseId:'VERTICAL-001',observedAt:new Date().toISOString(),workspaceRevision:tree.workspaceSync.revision,workspaceNodes,modules:modules.map(m=>({moduleId:m.moduleId,moduleName:m.moduleName})),expectedRequirements,artifacts,boundaries:['Fresh independent backend read; not atomic across artifacts.','Hashes identify content, not semantic or runtime acceptance.','Missing or unobserved assertions remain unverified; complete R01-R12 denominator is never shrunk.']};
 if(!process.argv[2]) throw new Error('Explicit output path required');
 await writeFile(process.argv[2],JSON.stringify(report,null,2)+'\n');
 console.log(JSON.stringify(report,null,2));

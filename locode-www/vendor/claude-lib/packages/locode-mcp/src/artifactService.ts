@@ -1058,6 +1058,39 @@ export class LocodeArtifactService {
     };
   }
 
+  private async validateExistingDocumentTypes(
+    artifacts: LocodeArtifactInput[],
+  ): Promise<LocodeArtifactValidationIssue[]> {
+    const candidates = artifacts.flatMap((artifact, artifactIndex) =>
+      isDocumentArtifact(artifact.fileType) && artifact.fileId && artifact.docType
+        ? [{ artifact, artifactIndex }]
+        : [],
+    );
+    if (!candidates.length || this.applicationId === '__validation__') return [];
+    const { manifest } = await this.readSharedFileTreeManifest();
+    return candidates.flatMap(({ artifact, artifactIndex }) => {
+      const fileId = resolveWorkspaceArtifactId(
+        manifest.nodes,
+        artifact.fileId!,
+        artifact.fileType,
+      );
+      const existing = manifest.nodes.find(
+        (node): node is SharedFileTreeFileNode => node.type === 'file' && node.remoteId === fileId,
+      );
+      return existing && existing.docType !== artifact.docType
+        ? [
+            {
+              artifactIndex,
+              severity: 'error' as const,
+              code: 'DOCUMENT_TYPE_IMMUTABLE',
+              target: 'docType',
+              message: `Document ${fileId} already has docType=${existing.docType}; requested ${artifact.docType}. Omit docType or retain the stored type when updating. Do not replay the rejected commit or create a duplicate to bypass identity.`,
+            },
+          ]
+        : [];
+    });
+  }
+
   async validateArtifactsWithContext(
     artifacts: LocodeArtifactInput[],
   ): Promise<LocodeArtifactValidationResult> {
@@ -1069,6 +1102,7 @@ export class LocodeArtifactService {
       issues.push(...this.validateArtifactModule(artifact, index));
     });
     if (!issues.some((issue) => issue.severity === 'error')) {
+      issues.push(...(await this.validateExistingDocumentTypes(artifacts)));
       issues.push(...(await this.validateExistingArtifactModules(artifacts)));
     }
     const referencedArtifacts = !issues.some((issue) => issue.severity === 'error')
@@ -1098,6 +1132,9 @@ export class LocodeArtifactService {
       issues.push(...validateArtifactInput(artifact, index));
       issues.push(...this.validateArtifactModule(artifact, index));
     });
+    if (!issues.some((issue) => issue.severity === 'error')) {
+      issues.push(...(await this.validateExistingDocumentTypes(artifacts)));
+    }
     if (
       !issues.some((issue) => issue.severity === 'error') &&
       artifacts.some((artifact) => artifact.fileId)

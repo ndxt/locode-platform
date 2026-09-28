@@ -264,6 +264,47 @@ test('Markdown diff compares source text and reports new or changed checkpoints'
   assert.equal(f.writes().length, 0);
 });
 
+test('existing document type conflicts fail validation and staging before writes', async () => {
+  const f = fixture();
+  f.seedPlan();
+  const input: LocodeArtifactInput = {
+    fileType: 'md',
+    fileId: 'plan1',
+    name: 'Plan',
+    docType: 'requirement',
+    source: '# Updated',
+  };
+  for (const result of [
+    await f.service.validateArtifactsWithContext([input]),
+    await f.service.stageArtifacts([input]),
+  ]) {
+    assert.equal(result.ok, false);
+    assert.ok(
+      result.issues.some(
+        (issue) =>
+          issue.code === 'DOCUMENT_TYPE_IMMUTABLE' &&
+          issue.message.includes('plan') &&
+          issue.message.includes('requirement'),
+      ),
+    );
+    assert.equal('stageId' in result, false);
+  }
+  assert.equal(f.writes().length, 0);
+  assert.equal(f.drafts.get('plan1')?.docType, 'plan');
+});
+
+test('existing document type guard uses the workspace identity when inventory fails', async () => {
+  const f = fixture();
+  f.seedPlan();
+  f.failInventory();
+  const result = await f.service.stageArtifacts([
+    { fileType: 'md', fileId: 'plan1', name: 'Plan', docType: 'requirement', source: '# Updated' },
+  ]);
+  assert.equal(result.ok, false);
+  assert.ok(result.issues.some((issue) => issue.code === 'DOCUMENT_TYPE_IMMUTABLE'));
+  assert.equal(f.writes().length, 0);
+});
+
 test('plan rename and copy retain text and docType; file operations refresh cached paths', async () => {
   const f = fixture();
   f.seedPlan();

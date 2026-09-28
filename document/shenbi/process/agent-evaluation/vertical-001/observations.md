@@ -35,3 +35,17 @@ Trace `trace_30a79c6d-e684-4cda-96d6-bec16b58f3d3` 自20:17:56开始。页面出
 ## VERTICAL-PERMISSION-001：隔离目录提交授权
 
 Trace `trace_30dafd21-c695-4b72-a948-217a003788a2`。20:24:58后界面等待file_operation_commit授权；20:25～20:26监控展开暂存操作，确认仅 `mkdir` 根目录下 `VE_20260928`，stageId `locode-file-op-stage-mul7zmxh-5926ad33b7e6e`。20:26前选择单次“允许”，范围仅本次评测目录创建，未更改用户、角色、凭据或全局权限。第一次validate参数缺少newName，Agent第二次按合同修正后stage；这是不同参数的编辑返工。授权等待单列，不归入模型推理或后台工具耗时。后台getContext不枚举纯VFS目录，随后空目录快照不能证明mkdir未落盘，需文件树回读核验。
+
+后续同一Trace单次授权：20:27:57创建隔离评测计划；20:29:51提交该计划的artifact暂存（stageId `locode-stage-mul851eo-380e99e8aee3b`，后台拒绝）；约20:34允许创建 `TestOnt01:H2` 的 `VE_20260928_REQUEST` 草稿。范围均为本次合成评测的普通开发写入，未选本会话全部允许，未授权新增账户或扩展安全权限。准确工具结束/检查点时间以Trace为准，未采集到精确点击时间的项不补造秒级时间。
+
+## VERTICAL-PLAN-001：可读计划尚未成为机器可核对的完整分母
+
+20:28:12独立回读 `/VE_20260928/评测计划.md`，后台真实ID `65ddb66874cc4e62a28f9018efb565b5`，工作区revision 922，正文SHA256 `67f10b3c13839d4f93b05ca65d13c4f2bcac787adabd8b0f7d13f16f746eacb2`。正文列有R01～R12，但缺少所要求的唯一 `task-requirements` JSON代码块；接口数量及成果表行数也与其摘要不一致。TodoWrite登记15个目标不能证明覆盖完整需求。证据 `snapshot-plan-initial.json`，候选路径 `core/src/runtime/batchRequirements.ts`、TodoWrite需求源绑定及计划技能说明；本次缺块事实归因高，生成原因待核。恢复/回归标准：由Agent修正源文档，独立回读12项需求及每项检查映射；任何无检查、未执行的运行验收继续未完成，不能手工勾选或缩小分母。
+
+## VERTICAL-DOCTYPE-001：已有文档类型冲突直到提交才暴露
+
+同一Trace 20:28～20:29，Agent对已由Write同步为 `docType=requirement` 的计划，显式指定 `docType=plan` 暂存；validate/stage没有提前拒绝，commit在20:29:51返回 `WORKSPACE_COMMIT_REJECTED`，原因是目录节点不能改变已有对象标识或类型。宿主实际将请求中的预分配ID替换为真实文件ID，后台回读也确认该ID；不能采用模型所述“ID不同”直接作为根因。源码 `locode-mcp/src/artifactService.ts` 的prepareArtifactWorkspaceCommit保留显式类型，后台 `WorkspaceSyncManagerImpl.assertNodeIdentity` 明确拒绝该类型变化，归因置信度高。未重放失败commit。回归标准：已有文档类型冲突在只读预检/暂存前提供明确现有值、请求值及恢复方式；不弱化后台身份保护，不静默改写请求，不增加旧类型兼容层。
+
+20:38:50监控主动停止以修复类型预检与模块能力缺口，检查点已保存；不归用户暂停或网络失败。此段37个完成模型轮，input 1,993,217、output 9,037、cache_read 2,841,536，失败/压缩缺失usage保持未知，详见 `attempt-4.evidence.json`。20:35:54发生自然压缩196,009→138,008（本地估算），不是恢复故障注入结果。数据库三层回读均11列，requestNo唯一约束缺失，类型映射比较仍incomplete；不判业务验收通过。
+
+类型预检修复的两个有效输入反例修前返回ok=true，修后返回DOCUMENT_TYPE_IMMUTABLE；相关27项及完整MCP387通过/1既有跳过，check/build通过。`doctype-preflight-fixed.json` 在同一个后台文档上验证了只读拒绝，未写入或改变样本。浏览器新运行加载另验。
