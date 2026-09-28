@@ -1,6 +1,7 @@
 import type { BatchProgress } from './batchProgress.js';
 import { orderedBatchItems } from './batchDependencies.js';
 import { assertRequirements } from './batchRequirements.js';
+import { validBatchReference } from './batchValues.js';
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
@@ -38,6 +39,14 @@ export function assertBatchScope(batch: unknown): asserts batch is BatchProgress
       return reject('target identity, status or checks are invalid');
     }
     paths.add(item.path);
+    for (const check of item.checks) {
+      if (!record(check)) return reject('invalid acceptance predicate');
+      if (
+        'equalsFrom' in check &&
+        (!validBatchReference(check.equalsFrom) || 'equals' in check || 'contains' in check)
+      )
+        return reject('invalid reference predicate');
+    }
   }
   const ids = new Set<string>();
   const scopedPaths = new Set<string>();

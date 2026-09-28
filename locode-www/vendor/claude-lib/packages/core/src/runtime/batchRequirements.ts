@@ -1,5 +1,5 @@
 import type { BatchCheck, BatchItem, BatchProgress } from './batchProgress.js';
-import { canonical, fingerprint } from './batchValues.js';
+import { canonical, fingerprint, validBatchReference } from './batchValues.js';
 
 export interface BatchRequirement {
   id: string;
@@ -57,9 +57,17 @@ async function parseRequirements(actual: unknown, source: string): Promise<Batch
         check.target === source ||
         typeof check.pointer !== 'string' ||
         !/^(\/.*)?$/.test(check.pointer) ||
-        (!Object.hasOwn(check, 'equals') && !Object.hasOwn(check, 'contains')) ||
+        (!Object.hasOwn(check, 'equals') &&
+          !Object.hasOwn(check, 'contains') &&
+          !Object.hasOwn(check, 'equalsFrom')) ||
+        (Object.hasOwn(check, 'equalsFrom') &&
+          (!validBatchReference(check.equalsFrom) ||
+            Object.hasOwn(check, 'equals') ||
+            Object.hasOwn(check, 'contains'))) ||
         (Object.hasOwn(check, 'contains') && !text(check.contains)) ||
-        Object.keys(check).some((key) => !['target', 'pointer', 'equals', 'contains'].includes(key))
+        Object.keys(check).some(
+          (key) => !['target', 'pointer', 'equals', 'contains', 'equalsFrom'].includes(key),
+        )
       )
         throw new Error(
           'Invalid requirement check; use a registered target and an exact JSON-pointer predicate.',

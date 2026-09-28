@@ -380,6 +380,7 @@ test('table behavior participates in mandatory checks and fresh readback instead
   const complete = [...fields, { pointer: '/tableProperties', equals: intended }];
   const read = await verifier.read('locode-db://metadata/db/meta-1', context, complete);
   assert.equal(read.valid, true);
+  assert.deepEqual(read.identity, { resourceId: 'db', tableId: 'meta-1', layer: 'metadata' });
   assert.deepEqual((read.actual as { tableProperties: unknown }).tableProperties, intended);
   state['/res/meta/table/meta-1'] = { ...meta, checkVersionField: null };
   const changed = await verifier.read('locode-db://metadata/db/meta-1', context, complete);

@@ -67,6 +67,18 @@ IDs only. Changed requirement rows invalidate mapped evidence; unrelated plan wo
 Source binding cannot be replaced to make the denominator smaller. This checks the explicit source
 inventory, not the completeness of natural-language extraction or unobserved runtime behavior.
 
+For cross-artifact values, use `{pointer, equalsFrom: {target, pointer, source}}` in a target check
+or add its destination `target` in a source requirement check. Declare the upstream path in the
+destination's `dependencies`; `source` defaults to `actual` (saved document), while `identity`
+selects native identity fields returned by the host. Locode artifact identities expose `fileId`,
+`fileType` and available `moduleId`; DB identities expose `resourceId`, `tableId` and `layer`.
+Compare a page's API reference to upstream `identity` `/fileId`, or null/default/state fields to
+upstream `actual` pointers. Do not copy a display name or invent an ID. Reference checks cannot
+mix with literal predicates. Missing values, absent dependencies or failed fresh reads cannot pass;
+two absent fields are not equality. Only referenced values are held during the verification pass,
+and native identity plus content determines the bound version. A replaced identity needs fresh
+review even when content is identical. Separate reads do not provide a cross-resource transaction.
+
 Handoff retains the full goal/denominator summary, unresolved requirement keys, source/target
 versions, next batch and exact evidence references. Load only that batch's source clauses, model
 elements and artifact details; retain full mapping and older output in saved evidence instead of

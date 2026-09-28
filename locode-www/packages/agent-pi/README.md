@@ -62,6 +62,9 @@ denominator; an upstream decision stops both engines without false completion or
 Its explicit requirement IDs and checks survive compaction and omission, contribute to the shared
 completion gate and are paged through `TodoWrite.list kind:requirements`. Unallocated requirements
 and unknown targets remain unresolved; requirement changes invalidate only mapped target evidence.
+The shared `equalsFrom` checks compare fresh upstream document or native identity fields. Declared
+dependencies order the reads; missing values cannot pass and changed native identities reopen
+review even with identical content. Only referenced values live within the verification pass.
 
 See [UPSTREAM.md](./UPSTREAM.md) for the pinned Pi source provenance and local
 adaptation boundary.

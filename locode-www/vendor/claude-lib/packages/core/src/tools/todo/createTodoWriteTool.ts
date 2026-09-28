@@ -2,6 +2,7 @@ import type { BatchCheck, BatchProgress } from '../../runtime/batchProgress.js';
 import { batchSummary, sameBatchCheck } from '../../runtime/batchProgress.js';
 import { listBatchCheckpoints, type BatchListQuery } from '../../runtime/batchContext.js';
 import { reconcileBatchDependencies } from '../../runtime/batchDependencies.js';
+import { validBatchReference } from '../../runtime/batchValues.js';
 import {
   assertRequirements,
   reconcileRequirementVersions,
@@ -15,9 +16,30 @@ const checkSchema = {
     pointer: { type: 'string', pattern: '^(/.*)?$' },
     equals: {},
     contains: { type: 'string', minLength: 1 },
+    equalsFrom: {
+      type: 'object',
+      description:
+        'Compare with a fresh upstream read. Declare target in dependencies. source=identity selects backend identity fields; default actual selects document fields.',
+      properties: {
+        target: { type: 'string', minLength: 1 },
+        pointer: { type: 'string', pattern: '^(/.*)?$' },
+        source: { type: 'string', enum: ['actual', 'identity'] },
+      },
+      required: ['target', 'pointer'],
+      additionalProperties: false,
+    },
   },
   required: ['pointer'],
-  anyOf: [{ required: ['equals'] }, { required: ['contains'] }],
+  oneOf: [
+    {
+      required: ['equalsFrom'],
+      not: { anyOf: [{ required: ['equals'] }, { required: ['contains'] }] },
+    },
+    {
+      anyOf: [{ required: ['equals'] }, { required: ['contains'] }],
+      not: { required: ['equalsFrom'] },
+    },
+  ],
   additionalProperties: false,
 };
 
@@ -283,6 +305,19 @@ export function createTodoWriteTool(): RuntimeTool {
       }
       try {
         if (batch) {
+          for (const item of batch.items)
+            for (const check of item.checks) {
+              if (
+                check.equalsFrom &&
+                (!validBatchReference(check.equalsFrom) ||
+                  !item.dependencies?.includes(check.equalsFrom.target) ||
+                  'equals' in check ||
+                  'contains' in check)
+              )
+                throw new Error(
+                  'Reference checks require an exact upstream dependency and cannot mix literal predicates.',
+                );
+            }
           assertRequirements(batch);
           reconcileRequirementVersions(batch);
           reconcileBatchDependencies(batch);

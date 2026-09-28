@@ -1,4 +1,11 @@
 import { canonical, fingerprint, valueAtPointer } from './batchValues.js';
+import {
+  batchChecks,
+  captureReferenceValues,
+  referenceReadOrder,
+  resolveReferenceChecks,
+  type ReferenceValues,
+} from './batchReferences.js';
 export { sameBatchCheck } from './batchValues.js';
 import type { StorageAdapter } from '../adapters/types.js';
 import type { RuntimeTool, ToolServices } from '../tools/types.js';
@@ -24,6 +31,8 @@ export interface BatchCheck {
   pointer: string;
   equals?: unknown;
   contains?: string;
+  /** Exact equality to a fresh upstream value, with no model-copied literal. */
+  equalsFrom?: { target: string; pointer: string; source?: 'actual' | 'identity' };
 }
 
 export interface BatchItem {
@@ -64,6 +73,7 @@ export interface BatchItem {
     /** A missing host capability, not an artifact failure or a user decision. */
     unavailable?: boolean;
     fingerprint?: string;
+    identity?: Record<string, string>;
     /** Host-observed content revisions used for this verification. */
     dependencies?: Record<string, string>;
     requirements?: Record<string, string>;
@@ -266,13 +276,19 @@ export async function verifyBatchItems(
   reconcileRequirementVersions(batch);
   const requirementSource =
     batch.requirements && batch.items.find((item) => item.path === batch.requirements!.source);
-  const ordered = orderedBatchItems(batch, items);
-  if (requirementSource && items.length) {
-    const index = ordered.indexOf(requirementSource);
-    if (index >= 0) ordered.splice(index, 1);
-    ordered.unshift(requirementSource);
-  }
-  for (const item of ordered) {
+  const processed = new Set<string>();
+  const values: ReferenceValues = new Map();
+  let remaining: BatchItem[] | undefined;
+  // Recompute after reading the root source: it can introduce new reference predicates.
+  while (true) {
+    const item =
+      requirementSource && items.length && !processed.has(requirementSource.path)
+        ? requirementSource
+        : (remaining ??= referenceReadOrder(batch, items).filter(
+            (candidate) => !processed.has(candidate.path),
+          )).shift();
+    if (!item) break;
+    processed.add(item.path);
     services.abortSignal.throwIfAborted();
     const readDeferred = sweepDeferred || (item.verificationRetry?.nextAttemptAt ?? 0) > Date.now();
     if (readDeferred && !captureExpected) continue;
@@ -327,12 +343,17 @@ export async function verifyBatchItems(
         item.expected = prepared;
       }
       if (readDeferred || waiting) continue;
-      const checks = [...item.checks, ...requirementChecks(batch, item.path)].filter(
-        (check, index, all) =>
-          all.findIndex((value) => canonical(value) === canonical(check)) === index,
-      );
-      const evidence = await verifier.read(item.path, services, checks);
+      const checks = batchChecks(batch, item);
+      const resolved = resolveReferenceChecks(batch, item, checks, values);
+      const evidence = await verifier.read(item.path, services, resolved.checks);
       services.abortSignal.throwIfAborted();
+      const priorIdentity =
+        item.verification?.identity ?? item.lastSuccessfulVerification?.identity;
+      if (priorIdentity && canonical(priorIdentity) !== canonical(evidence.identity)) {
+        if (item.status === 'completed')
+          item.lastSuccessfulVerification = structuredClone(item.verification);
+        item.reviewed = false;
+      }
       item.verificationRetry = undefined;
       if (captureExpected || item.expected === undefined)
         item.expected = structuredClone(evidence.expected);
@@ -342,7 +363,7 @@ export async function verifyBatchItems(
           ...missingBatchFields(evidence.expected, evidence.actual),
         ]),
       ];
-      const failedChecks = checks.filter((check) => {
+      const failedChecks = resolved.checks.filter((check) => {
         const actual = valueAtPointer(evidence.actual, check.pointer);
         return (
           ('equals' in check && canonical(actual) !== canonical(check.equals)) ||
@@ -353,9 +374,14 @@ export async function verifyBatchItems(
       item.verification = {
         saved: mismatches.length === 0,
         valid: evidence.valid,
-        checksPassed: failedChecks.length === 0,
+        checksPassed: failedChecks.length === 0 && resolved.errors.length === 0,
         readback: mismatches.length === 0 ? 'matched' : 'mismatch',
-        fingerprint: await fingerprint(evidence.actual),
+        fingerprint: await fingerprint(
+          evidence.identity
+            ? { identity: evidence.identity, actual: evidence.actual }
+            : evidence.actual,
+        ),
+        ...(evidence.identity ? { identity: structuredClone(evidence.identity) } : {}),
         ...(item.dependencies?.length ? { dependencies: dependencyFingerprints(batch, item) } : {}),
         ...(batch.requirements && item !== requirementSource
           ? { requirements: requirementBindings(batch, item.path) }
@@ -363,6 +389,7 @@ export async function verifyBatchItems(
         checkedAt: Date.now(),
         details: [
           ...evidence.details.slice(0, 20),
+          ...resolved.errors.slice(0, 20),
           ...(!item.reviewed ? ['Request verify after reviewing implementation evidence.'] : []),
           ...(checks.length === 0
             ? ['Register acceptance checks before completing this target.']
@@ -385,6 +412,7 @@ export async function verifyBatchItems(
         item.lastSuccessfulVerification = structuredClone(item.verification);
       }
       await captureRequirements(batch, item, evidence.actual);
+      captureReferenceValues(batch, item, evidence, values);
     } catch (error) {
       services.abortSignal.throwIfAborted();
       if (item.status === 'completed' && item.verification) {

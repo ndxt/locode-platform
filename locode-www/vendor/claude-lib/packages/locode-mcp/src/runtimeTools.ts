@@ -1,6 +1,10 @@
 import type { RuntimeTool, ToolExecutionResult } from '@local/claude-code-agent-runtime/browser';
 import type { LocodeArtifactService } from './artifactService.js';
-import type { LocodeReactPageCodeUseCase, LocodeArtifactInput } from './types.js';
+import type {
+  LocodeReactPageCodeUseCase,
+  LocodeArtifactInput,
+  LocodeArtifactRef,
+} from './types.js';
 import { isGatewayRunFailure } from './gatewayRunFeedback.js';
 import {
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
@@ -29,6 +33,26 @@ import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
 import { LocodeToolInputValidationError } from './toolInputValidation.js';
 import { parseDatabaseVerificationTarget } from './databaseVerification.js';
+
+function artifactReadIdentity(
+  ref: LocodeArtifactRef,
+  type: string,
+  expectedId?: string,
+): Record<string, string> {
+  if (
+    !ref ||
+    typeof ref.fileId !== 'string' ||
+    !ref.fileId.trim() ||
+    ref.fileType !== type ||
+    (expectedId && ref.fileId !== expectedId)
+  )
+    throw new Error('Backend artifact identity is missing or does not match the requested target.');
+  return {
+    fileId: ref.fileId,
+    fileType: ref.fileType,
+    ...(ref.moduleId ? { moduleId: ref.moduleId } : {}),
+  };
+}
 
 export interface LocodeSavedTestCaseRunInput {
   targetIds: string[];
@@ -121,6 +145,11 @@ export function createLocodeArtifactRuntimeTools(
                 return {
                   expected: target,
                   actual,
+                  identity: {
+                    resourceId: target.resourceId,
+                    tableId: target.tableId,
+                    layer: target.layer,
+                  },
                   valid: missing.length === 0,
                   details: [
                     `Fresh ${target.layer} structure for ${target.tableId}; other layers are not verified.`,
@@ -178,6 +207,7 @@ export function createLocodeArtifactRuntimeTools(
                   return {
                     expected: expected.source,
                     actual: saved.source,
+                    identity: artifactReadIdentity(saved.ref, 'md'),
                     valid: true,
                     details: [
                       `Markdown source read from backend document ${saved.ref.fileId}; content checks do not establish semantic correctness.`,
@@ -199,6 +229,11 @@ export function createLocodeArtifactRuntimeTools(
                   fileType: expected.fileType,
                 });
                 services.abortSignal.throwIfAborted();
+                const identity = artifactReadIdentity(
+                  saved.ref,
+                  expected.fileType,
+                  expected.fileId,
+                );
                 const validation = await service.validateArtifactsWithContext([
                   {
                     ...expected,
@@ -209,6 +244,7 @@ export function createLocodeArtifactRuntimeTools(
                 return {
                   expected: expected.content,
                   actual: saved.content,
+                  identity,
                   valid: validation.ok,
                   details: validation.issues.map((issue) => `${issue.severity}: ${issue.message}`),
                 };

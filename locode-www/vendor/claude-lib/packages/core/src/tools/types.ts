@@ -147,6 +147,8 @@ export interface RuntimeTool extends RuntimeToolSchema {
     ): Promise<{
       expected: unknown;
       actual: unknown;
+      /** Stable native identity from the backend read; exclude titles, credentials and timestamps. */
+      identity?: Record<string, string>;
       valid: boolean;
       details: string[];
     }>;

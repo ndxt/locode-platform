@@ -29,6 +29,21 @@ export function sameBatchCheck(left: BatchCheck, right: BatchCheck): boolean {
   return canonical(left) === canonical(right);
 }
 
+export function validBatchReference(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const reference = value as Record<string, unknown>;
+  return (
+    typeof reference.target === 'string' &&
+    !!reference.target.trim() &&
+    typeof reference.pointer === 'string' &&
+    /^(\/.*)?$/.test(reference.pointer) &&
+    (reference.source === undefined ||
+      reference.source === 'actual' ||
+      reference.source === 'identity') &&
+    Object.keys(reference).every((key) => ['target', 'pointer', 'source'].includes(key))
+  );
+}
+
 export async function fingerprint(value: unknown): Promise<string> {
   const hash = await globalThis.crypto.subtle.digest(
     'SHA-256',
