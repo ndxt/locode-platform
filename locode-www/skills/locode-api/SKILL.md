@@ -19,8 +19,8 @@ filesystem paths or guess node filenames. On a 404, use the matching suggested U
 
 1. For a concrete live API task, call `context_get`; use `file_search` / `file_read` to inspect the target
    draft and related page/API/flow evidence before replacing anything. Keep existing document IDs,
-   permission modules, behavior and unrelated `extProps`; generate new API IDs with `id_generate`
-   (`count` supports batches). Do not invent IDs or regenerate an existing API to evade a save error.
+   permission modules, behavior and unrelated `extProps`; allocate new API IDs using
+   `skill://locode/references/artifact-identity.md`. Do not regenerate an API to evade a save error.
    Context is a compact index, not the drafts or proof of permission. Request includeDescriptions:true
    for requirements and optionally moduleId; follow nextOffset for complete module/file discovery.
    New common APIs use the live context's API default module; preserve valid existing ownership.

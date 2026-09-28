@@ -51,7 +51,7 @@ small edits, subject to an explicit user request to use a writer. Standard CRUD 
 - Do not rebuild built-in users/personnel, organizations/units, roles, permissions or approval
   runtime capabilities unless explicitly requested. Ordinary CRUD has no implicit approval or
   batch/bulk operations.
-- Preallocate stable ids with `id_generate(count)` for the complete confirmed new scope before
+- Preallocate stable ids using `references/artifact-identity.md` for confirmed new scope before
   the first write. The document's top-level `id` is its real backend `fileId`; keep existing ids
   during edits. Static references use actual target ids, never paths, aliases or later substitutions.
 - Use metadata `propertyName` and the actual primary key throughout pages/APIs. Physical names

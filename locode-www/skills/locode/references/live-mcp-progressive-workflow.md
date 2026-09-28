@@ -14,11 +14,9 @@ with authoritative backend readback. The file-level receipts below feed that dur
    requirements with includeDescriptions:true, optionally moduleId. Enumerate file_search pages
    using nextOffset while hasMore; read selected files with file_read. Neither a compact index nor
    its first page is the complete task denominator. Record user-confirmed capability scope before writing.
-2. Generate all new document ids, DB table node ids, and other required static cross-file target
-   ids for that complete scope with one `id_generate` allocation plan. Follow the workspace
-   identity contract: ordinary documents require UUID32 remote ids; preserve existing page/API/flow
-   ids and use the relevant backend format for new ones. Keep workspace node ids distinct from
-   remote document ids. Build a key-to-id map before the first commit.
+2. Follow `artifact-identity.md` to allocate the confirmed scope's new document targets and build
+   a key-to-id map before the first commit. Keep local graph nodes separate from backend identities;
+   preserve existing targets. Allocate added scope separately without changing the stored map.
 3. Reuse that map in every API, page, flow, and menu reference. Never regenerate an id merely
    because its file is committed later.
 4. Treat an existing target id or path as an overwrite boundary. Read and diff it, then obtain

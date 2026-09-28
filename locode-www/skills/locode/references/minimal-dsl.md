@@ -25,12 +25,10 @@ Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `m
 
 ## Ids
 
-- Ordinary workspace documents (requirements, DB designs, ontology and other JSON documents) use UUID32 remote document ids. Page/API/flow identifiers follow their existing backend contracts; use `id_generate` for new identifiers and preserve imported or existing ids, which need not be short hexadecimal strings.
-- Generate ids with `id_generate` and `count`.
-- Keep a key-to-id map such as `menu`, `db`, `table`, `list`, `form`, `detail`, `query`, `get`, `save`, and `delete`.
-- For new files, the generated document id is the real workspace/backend `fileId`; write it as the JSON top-level `id` before creating the file.
-- For existing files, preserve the existing real `fileId` / top-level `id` and do not regenerate document ids.
-- Component ids, menu item ids, method names, Gateway node ids, workflow node ids, and edge ids are readable local ids, independent of document ids.
+Use [artifact identity](artifact-identity.md) for allocation inputs, document/graph/metadata
+namespaces and retry-safe key-to-ID maps. Preserve existing real `fileId` / top-level `id`.
+For new files, write the allocated document ID at JSON top level before creating the file;
+component, node and edge IDs remain local to their document.
 
 ## Ordinary CRUD Shape
 

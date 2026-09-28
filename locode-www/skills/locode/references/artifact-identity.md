@@ -13,9 +13,13 @@ target contract, never from the length of an example ID.
 | Page, API or workflow graph element | Preserve local component/node/edge IDs. Apply its domain contract (for example Gateway node IDs are expression-safe dataset names). Do not allocate a backend document for each node. |
 
 For new scope, allocate once with the active ID tool and record the key-to-ID map before writes.
-Inspect the advertised inputs: some tools require a stable seed `value` and a `length`, not just
-`count`. Request 32 hex characters for ordinary document storage. Declarative offline random-ID
-tools allocate local IDs only; their output never proves that a backend resource exists.
+The current `id_generate` requires a stable string `value`; `length` defaults to 22 and optional
+`count` defaults to 1. Request `length: 32` for ordinary document storage. The result contains
+`id` (the first ID) and `ids` (the complete batch). Record seed, length, count and the resulting map:
+single and batch generation use different seeds, so changing count does not preserve the first ID.
+Allocate additional scope separately; never reconstruct saved IDs by growing an earlier batch.
+Follow the active tool schema if the host exposes a different allocator. Declarative offline
+random-ID tools allocate local IDs only; their output never proves that a backend resource exists.
 Use the same IDs on retries, read uncertain saves first, and check duplicates within each identity
 namespace. Never truncate a real ID, regenerate an existing target or use a display name as a key.
 
