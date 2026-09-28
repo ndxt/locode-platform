@@ -225,6 +225,88 @@ describe('durable batch completion', () => {
     },
   );
 
+  it.each(['changed', 'unchanged'] as const)(
+    'keeps completed evidence only for unchanged staged intent during backoff (%s)',
+    async (mode) => {
+      const workspace = await createTempWorkspace();
+      const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+      const services = {
+        workspace: createNodeWorkspaceAdapter(workspace.cwd),
+        currentDirectory: workspace.cwd,
+        abortSignal: new AbortController().signal,
+      };
+      const batch: BatchProgress = {
+        ...scope,
+        items: ['a.json', 'b.json'].map((path) => ({
+          path,
+          status: 'in_progress',
+          reviewed: true,
+          checks: [check],
+        })),
+      };
+      const tool = verifier();
+      try {
+        await verifyBatchItems(batch, [tool], services);
+        const success = structuredClone(batch.items[1]!.verification);
+        const read = vi.fn(async () => {
+          throw new Error('HTTP 429 Too Many Requests');
+        });
+        tool.taskVerification!.read = read;
+        await verifyBatchItems(batch, [tool], services, [batch.items[0]!]);
+        expect(batch.items[1]!.status).toBe('completed');
+
+        // Reordering keys is not a content change and must retain valid evidence.
+        const staged =
+          mode === 'changed'
+            ? { ...document, revision: 2 }
+            : { fields: document.fields, description: document.description };
+        tool.taskVerification!.prepare = async () => staged;
+        clock.mockReturnValue(2_000);
+        await verifyBatchItems(batch, [tool], services, [batch.items[1]!], true);
+        expect(read).toHaveBeenCalledTimes(1);
+        expect(batch.verificationRetryAt).toBe(61_000);
+
+        const storage = createMemoryStorageAdapter();
+        await persistBatch(storage, 'staged-backoff', batch);
+        const restored = (await restoreBatch(storage, 'staged-backoff'))!;
+        const target = restored.items[1]!;
+        expect(target.expected).toEqual(staged);
+        expect(target.lastSuccessfulVerification).toEqual(success);
+        if (mode === 'changed') {
+          expect(target.status).toBe('in_progress');
+          expect(target.verification).toMatchObject({
+            saved: false,
+            valid: false,
+            checksPassed: false,
+            readback: 'unknown',
+          });
+          expect(target.verification?.fingerprint).toBeUndefined();
+        } else {
+          expect(target.status).toBe('completed');
+          expect(target.verification).toEqual(success);
+        }
+
+        const freshRead = vi.fn(async () => ({
+          expected: staged,
+          actual: staged,
+          valid: true,
+          details: [],
+        }));
+        tool.taskVerification!.read = freshRead;
+        await verifyBatchItems(restored, [tool], services, [target]);
+        expect(freshRead).not.toHaveBeenCalled();
+        clock.mockReturnValue(61_000);
+        await verifyBatchItems(restored, [tool], services, [target]);
+        expect(freshRead).toHaveBeenCalledTimes(1);
+        expect(target.status).toBe('completed');
+        expect(target.verification?.checkedAt).toBe(61_000);
+      } finally {
+        clock.mockRestore();
+        await workspace.cleanup();
+      }
+    },
+  );
+
   it('retains historical success but defers the whole rate-limited sweep across restart', async () => {
     const workspace = await createTempWorkspace();
     const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000);

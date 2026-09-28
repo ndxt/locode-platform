@@ -181,7 +181,26 @@ export async function verifyBatchItems(
       if (item.status === 'pending') continue;
       if (item.verification?.unavailable) item.blocker = undefined;
       if (captureExpected && verifier.prepare) {
-        item.expected = structuredClone(await verifier.prepare(item.path, services));
+        const prepared = structuredClone(await verifier.prepare(item.path, services));
+        if (readDeferred && canonical(item.expected) !== canonical(prepared)) {
+          // A previous readback proves the old intent only. Preserve it as history
+          // while a changed staged target waits for a fresh read after backoff.
+          if (item.status === 'completed' && item.verification) {
+            item.lastSuccessfulVerification = structuredClone(item.verification);
+          }
+          item.status = 'in_progress';
+          item.verification = {
+            saved: false,
+            valid: false,
+            checksPassed: false,
+            readback: 'unknown',
+            checkedAt: Date.now(),
+            details: [
+              'Staged content changed; fresh readback is required after verification backoff.',
+            ],
+          };
+        }
+        item.expected = prepared;
       }
       if (readDeferred) continue;
       const evidence = await verifier.read(item.path, services);
