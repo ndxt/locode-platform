@@ -30,6 +30,8 @@ Gateway 持久化文档的稳定形态在 `types.ts` 中定义。接口参数继
 
 后端默认更新忽略 null 字段；非空 JSON 列整体替换，不进行成员级合并。因此前端提交非空 `extProps` 时必须携带完整对象。不要把省略字段当作清空字段的接口。
 
+读取及再次保存已有草稿时，`meta.requestBodyType` 保留缺省状态，不自动补 `obj`；后端显式值优先于文档中的显式值。新建文档仍可通过 `getGatewayDefaultMeta()` 初始化默认值。这样 VFS 回填与 MCP 独立回读不会因可选字段默认值产生虚假差异，真实值差异仍需核验。
+
 ## 上下文 Schema
 
 Gateway 接口上下文使用 `@shenbi/schema` 的 `ContextValueSchema`，和页面参数、State、Method IO 共用同一套类型语言。

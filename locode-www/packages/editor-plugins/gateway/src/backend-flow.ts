@@ -395,11 +395,16 @@ function normalizeMeta(document: GatewayDocumentSchema): GatewayDocumentMeta {
         ? startConfig.path.trim()
         : '/';
 
-  return getGatewayDefaultMeta({
+  const meta = getGatewayDefaultMeta({
     ...document.meta,
     routeUrl,
     taskType,
   });
+  // Defaults for new documents must not manufacture persisted optional fields on read/save.
+  if (document.meta?.requestBodyType === undefined) {
+    delete meta.requestBodyType;
+  }
+  return meta;
 }
 
 export function applyGatewayMetaToDocument(document: GatewayDocumentSchema): GatewayDocumentSchema {
@@ -509,7 +514,7 @@ function extractDraftMeta(draft: BackendOptApiDraftLike): GatewayDocumentMeta {
       ? draft.taskType.trim().toUpperCase()
       : undefined;
 
-  return getGatewayDefaultMeta({
+  const meta = getGatewayDefaultMeta({
     ...(typeof draft.moduleId === 'string' ? { moduleId: draft.moduleId } : {}),
     ...(taskType ? { taskType: taskType as GatewayTaskType } : {}),
     ...(typeof draft.routeUrl === 'string' ? { routeUrl: draft.routeUrl } : {}),
@@ -524,6 +529,11 @@ function extractDraftMeta(draft: BackendOptApiDraftLike): GatewayDocumentMeta {
     ...(typeof draft.fakeData === 'string' ? { fakeData: draft.fakeData } : {}),
     ...extractJobMeta(draft.extProps),
   });
+  // A missing backend column must neither inject obj nor overwrite a stored explicit value.
+  if (typeof draft.requestBodyType !== 'string') {
+    delete meta.requestBodyType;
+  }
+  return meta;
 }
 
 /** 将后端 canonical 的 extProps.job 投影回配置面板的扁平字段。 */

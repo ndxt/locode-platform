@@ -309,6 +309,7 @@ describe('collectGatewayDiagnostics', () => {
     const diagnostics = await collectGatewayDiagnostics({
       ...createContextDocument(
         createDocument({
+          meta: { taskType: 'G', routeUrl: '/', requestBodyType: 'obj' },
           nodes: [
             {
               id: 'query',
@@ -343,6 +344,19 @@ describe('collectGatewayDiagnostics', () => {
       ]),
     );
     expect(diagnostics).toEqual([]);
+  });
+
+  it('reports a missing persisted body type instead of silently supplying a default', async () => {
+    const diagnostics = await collectGatewayDiagnostics(
+      createContextDocument(
+        createDocument({
+          meta: { taskType: 'G', routeUrl: '/' },
+        }),
+      ),
+    );
+    expect(diagnostics).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: 'GW_META_BODY_TYPE_REQUIRED' })]),
+    );
   });
 
   it('memoizes identical commandEnum lookups within one diagnostic pass', async () => {

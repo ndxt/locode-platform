@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { backendDraftToGatewayDocument as readMcpDraft } from '../../../../vendor/claude-lib/packages/locode-mcp/src/gatewayDraft';
 import type { GatewayDocumentSchema } from './types';
+import { getGatewayDefaultMeta } from './types';
 import {
   applyGatewayMetaToDocument,
   backendDraftToGatewayDocument,
@@ -7,6 +9,61 @@ import {
   buildGatewaySchemaProps,
   gatewayDocumentToBackendFlow,
 } from './backend-flow';
+
+describe('persisted optional request body metadata', () => {
+  it('keeps explicit defaults for newly created documents', () => {
+    expect(getGatewayDefaultMeta().requestBodyType).toBe('obj');
+    expect(
+      applyGatewayMetaToDocument({
+        id: 'new-api',
+        name: 'New API',
+        type: 'api-gateway',
+        nodes: [],
+        edges: [],
+        meta: getGatewayDefaultMeta(),
+      }).meta?.requestBodyType,
+    ).toBe('obj');
+  });
+
+  it('preserves absence when converting legacy backend flows', () => {
+    const document = backendDraftToGatewayDocument({
+      optApiId: 'legacy-api',
+      taskType: 'G',
+      dataOptDescJson: { nodes: [], edges: [] },
+    });
+    expect(document.meta).not.toHaveProperty('requestBodyType');
+  });
+
+  it.each(['G', 'P'] as const)('preserves absence through VFS and MCP reads for %s', (taskType) => {
+    const document = createBranchDocument();
+    document.meta = { ...document.meta, taskType };
+    delete document.meta.requestBodyType;
+    const draft = {
+      optApiId: document.id,
+      taskType,
+      schemaProps: { gatewayEditorDocument: document },
+    };
+    const local = backendDraftToGatewayDocument(draft);
+    const saved = readMcpDraft(draft, { id: document.id, name: document.name });
+    expect(local.meta?.requestBodyType).toBe(saved.meta?.requestBodyType);
+    expect(JSON.parse(JSON.stringify(local)).meta).not.toHaveProperty('requestBodyType');
+    const roundtrip = buildGatewaySchemaProps(local).gatewayEditorDocument as GatewayDocumentSchema;
+    expect(JSON.parse(JSON.stringify(roundtrip)).meta).not.toHaveProperty('requestBodyType');
+  });
+
+  it('preserves a stored explicit value and honors a different authoritative backend value', () => {
+    const document = createBranchDocument();
+    document.meta = { ...document.meta, requestBodyType: 'array' };
+    const draft = { optApiId: document.id, schemaProps: { gatewayEditorDocument: document } };
+    expect(backendDraftToGatewayDocument(draft).meta?.requestBodyType).toBe('array');
+    const changed = { ...draft, requestBodyType: 'obj' };
+    expect(backendDraftToGatewayDocument(changed).meta?.requestBodyType).toBe('obj');
+    expect(
+      readMcpDraft(changed, { id: document.id, name: document.name }).meta?.requestBodyType,
+    ).toBe('obj');
+    expect(document.meta.requestBodyType).toBe('array');
+  });
+});
 
 it('hydrates the authoritative module without changing the artifact identity', () => {
   const document = createBranchDocument();
