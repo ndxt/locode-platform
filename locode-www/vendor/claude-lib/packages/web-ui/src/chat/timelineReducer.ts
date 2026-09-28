@@ -17,6 +17,7 @@ import type {
 } from './types.js';
 import type { LatestContextUsage } from './commands/commandTypes.js';
 import { applyToolPermissionDecision } from './toolPermissionStatus.js';
+import { toolResultStatus } from './toolResultStatus.js';
 
 export interface TimelineState {
   order: string[];
@@ -297,7 +298,7 @@ export function reduceTimelineEvent(
         toolName: event.toolName ?? tool.toolName,
         result: event.result,
         isError: Boolean(event.isError),
-        status: event.isError ? 'error' : 'succeeded',
+        status: toolResultStatus(Boolean(event.isError), event.errorCode),
         agentId: event.agentId ?? tool.agentId,
         updatedAt: createdAt,
       }));

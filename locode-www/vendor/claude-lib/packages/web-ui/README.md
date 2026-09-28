@@ -1,5 +1,11 @@
 # Web UI context display
 
+Tool history restores the runtime's `metadata.isError` and `errorCode`, using the same outcome
+classification as live `tool_result` events. Read/retry backoff is shown as deferred, not executed;
+a recorded call without a result stays unconfirmed. Failed results never synthesize successful
+file-read/change cards from diagnostic metadata. A later permission event cannot replace a final
+outcome. These presentation rules do not retry tools or infer execution from message prose.
+
 `getLatestContextUsage(items, events, sessionId?)` selects the latest main-agent measurement
 for the requested session by `measuredAt` (receive time for legacy events). Child-agent
 measurements and `/context` snapshots never replace the current reading. Hosts should pass

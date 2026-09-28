@@ -428,6 +428,8 @@
     "ask": "询问",
     "completed": "已完成",
     "succeeded": "已成功",
+    "deferred": "退避中，未执行",
+    "incomplete": "结果未确认",
     "allow": "已授权",
     "allowSimilar": "已授权类似",
     "allowAll": "已授权所有",
