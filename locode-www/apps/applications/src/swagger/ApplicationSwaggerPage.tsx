@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, Result, Segmented, Spin, Typography } from 'antd';
+import { Alert, Button, Result, Segmented, Spin, Typography } from 'antd';
 import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
 import {
   loadApplicationSwaggerGroups,
@@ -46,17 +46,6 @@ function getOperationId(api: ApplicationSwaggerApi, operation: Record<string, un
 function getOperationString(operation: Record<string, unknown>, key: string): string | undefined {
   const value = operation[key];
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
-}
-
-function getRequestBodySchema(
-  operation: Record<string, unknown>,
-): Record<string, unknown> | undefined {
-  const requestBody = isRecord(operation.requestBody) ? operation.requestBody : undefined;
-  const content = isRecord(requestBody?.content) ? requestBody.content : undefined;
-  const preferred = isRecord(content?.['application/json'])
-    ? content['application/json']
-    : Object.values(content ?? {}).find(isRecord);
-  return isRecord(preferred?.schema) ? preferred.schema : undefined;
 }
 
 function getParameters(operation: Record<string, unknown>): Record<string, unknown>[] {
@@ -171,33 +160,32 @@ function getSchemaExample(schema: Record<string, unknown>, depth = 0): unknown {
   return {};
 }
 
-function getOperationWarnings(
-  api: ApplicationSwaggerApi,
-  operation: Record<string, unknown>,
-): string[] {
-  const operationWarnings = Array.isArray(operation['x-locode-warnings'])
-    ? operation['x-locode-warnings'].filter(
-        (warning): warning is string => typeof warning === 'string' && Boolean(warning.trim()),
-      )
-    : [];
-  return [...new Set([...api.warnings, ...operationWarnings].map(formatInferenceWarning))];
+interface MediaContent {
+  contentType: string;
+  schema?: Record<string, unknown>;
+  example?: unknown;
 }
 
-function formatInferenceWarning(warning: string): string {
-  if (warning === '未配置 response 结构，Swagger 响应使用通用 object schema。') {
-    return '响应字段结构未能推导，当前文档使用通用 object 占位；接口运行不受影响，但无法展示返回字段。';
-  }
-  return warning;
-}
-
-function getResponseContent(
-  response: Record<string, unknown>,
-): Array<{ contentType: string; schema: Record<string, unknown> }> {
-  const content = isRecord(response.content) ? response.content : {};
-  return Object.entries(content).flatMap(([contentType, mediaType]) => {
-    if (!isRecord(mediaType) || !isRecord(mediaType.schema)) return [];
-    return [{ contentType, schema: mediaType.schema }];
+function getMediaContent(source: Record<string, unknown>): MediaContent[] {
+  const content = isRecord(source.content) ? source.content : {};
+  const media: MediaContent[] = Object.entries(content).flatMap(([contentType, value]) => {
+    if (!isRecord(value)) return [];
+    return [
+      {
+        contentType,
+        ...(isRecord(value.schema) ? { schema: value.schema } : {}),
+        ...(Object.hasOwn(value, 'example') ? { example: value.example } : {}),
+      },
+    ];
   });
+  if (isRecord(source['x-locode-schema']) || Object.hasOwn(source, 'x-locode-example')) {
+    media.push({
+      contentType: '未声明媒体类型',
+      ...(isRecord(source['x-locode-schema']) ? { schema: source['x-locode-schema'] } : {}),
+      ...(Object.hasOwn(source, 'x-locode-example') ? { example: source['x-locode-example'] } : {}),
+    });
+  }
+  return media;
 }
 
 export interface ApplicationSwaggerPageProps {
@@ -209,6 +197,8 @@ export function ApplicationSwaggerPage({
   applicationId,
   applicationName,
 }: ApplicationSwaggerPageProps) {
+  const [reload, setReload] = useState(0);
+  const refresh = <Button onClick={() => setReload((value) => value + 1)}>刷新元数据</Button>;
   const [state, setState] = useState<{
     loading: boolean;
     data?: ApplicationSwaggerLoadResult;
@@ -235,7 +225,7 @@ export function ApplicationSwaggerPage({
     return () => {
       cancelled = true;
     };
-  }, [applicationId]);
+  }, [applicationId, reload]);
 
   if (state.loading) {
     return (
@@ -250,7 +240,7 @@ export function ApplicationSwaggerPage({
   if (state.error) {
     return (
       <main className="runtime-swagger-page runtime-swagger-page-centered">
-        <Result status="500" title="Swagger 文档加载失败" subTitle={state.error} />
+        <Result status="500" title="Swagger 文档加载失败" subTitle={state.error} extra={refresh} />
       </main>
     );
   }
@@ -262,8 +252,13 @@ export function ApplicationSwaggerPage({
         <div className="runtime-swagger-empty-result">
           <Result
             status="info"
-            title="暂无 Swagger 文档"
-            subTitle="当前应用还没有写入 Swagger 的接口"
+            title="暂无可展示的接口文档"
+            subTitle={
+              state.data?.totalApiCount === 0
+                ? '当前正式文档目录为空；草稿内容不会用于展示'
+                : '当前正式目录中没有可展示的 HTTP 接口；请查看加载提示'
+            }
+            extra={refresh}
           />
         </div>
       </main>
@@ -277,10 +272,11 @@ export function ApplicationSwaggerPage({
           {applicationName ? `${applicationName} Swagger` : 'Swagger 文档'}
         </Typography.Title>
         <Typography.Text type="secondary">
-          {`已生成 ${state.data.swaggerApiCount} / ${state.data.totalApiCount} 个接口文档${
+          {`正式元数据文档 ${state.data.swaggerApiCount} / ${state.data.totalApiCount} 个接口${
             state.data.failedApiCount > 0 ? `，${state.data.failedApiCount} 个接口异常` : ''
           }`}
         </Typography.Text>
+        {refresh}
       </div>
       <SwaggerWarnings data={state.data} />
       <SwaggerDocument groups={state.data.groups} />
@@ -355,13 +351,15 @@ function SwaggerOperationDetail({
   operation: Record<string, unknown>;
 }) {
   const parameters = getParameters(operation);
-  const requestBodySchema = getRequestBodySchema(operation);
+  const requestBody = isRecord(operation.requestBody) ? operation.requestBody : undefined;
   const responses = getResponses(operation);
-  const warnings = getOperationWarnings(api, operation);
+  const warnings = [...new Set(api.warnings)];
   const businessRoute = getOperationString(operation, 'x-locode-route-url');
+  const description = getOperationString(operation, 'description');
 
   return (
     <div className="runtime-swagger-operation-detail">
+      {description ? <Typography.Paragraph>{description}</Typography.Paragraph> : null}
       <dl className="runtime-swagger-operation-meta">
         <div>
           <dt>接口 ID</dt>
@@ -388,7 +386,7 @@ function SwaggerOperationDetail({
               ))}
             </ul>
           }
-          message="结构推导提示"
+          message="接口合同提示"
           showIcon
           type="warning"
         />
@@ -478,54 +476,90 @@ function SwaggerOperationDetail({
 
       <section>
         <h4>Request body</h4>
-        {requestBodySchema ? (
-          <SchemaPreview schema={requestBodySchema} />
+        {requestBody ? (
+          <>
+            {typeof requestBody.description === 'string' ? <p>{requestBody.description}</p> : null}
+            {typeof requestBody.required === 'boolean' ? (
+              <p>{requestBody.required ? '必填' : '可选'}</p>
+            ) : null}
+            <MediaPreview source={requestBody} />
+          </>
         ) : (
-          <p className="runtime-swagger-muted">No request body</p>
+          <p className="runtime-swagger-muted">未声明请求体</p>
         )}
       </section>
 
       <section>
         <h4>Responses</h4>
-        <table className="runtime-swagger-table">
-          <thead>
-            <tr>
-              <th>Code</th>
-              <th>Description</th>
-              <th>Content</th>
-            </tr>
-          </thead>
-          <tbody>
-            {responses.map(([code, response]) => (
-              <tr key={code}>
-                <td>{code}</td>
-                <td>{String(response.description ?? 'OK')}</td>
-                <td>
-                  {getResponseContent(response).map(({ contentType, schema }) => (
-                    <div key={contentType} className="runtime-swagger-response-content">
-                      <Typography.Text type="secondary">{contentType}</Typography.Text>
-                      <SchemaPreview schema={schema} />
-                    </div>
-                  ))}
-                </td>
+        {responses.length === 0 ? (
+          <p className="runtime-swagger-muted">尚未声明响应合同</p>
+        ) : (
+          <table className="runtime-swagger-table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Description</th>
+                <th>Content</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {responses.map(([code, response]) => (
+                <tr key={code}>
+                  <td>{code}</td>
+                  <td>{String(response.description || '未填写说明')}</td>
+                  <td>
+                    <MediaPreview source={response} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
       </section>
+      {Object.hasOwn(operation, 'x-locode-fake-data') ? (
+        <section>
+          <h4>桩数据示例（不代表响应结构）</h4>
+          <pre className="runtime-swagger-code">{formatJson(operation['x-locode-fake-data'])}</pre>
+        </section>
+      ) : null}
     </div>
   );
 }
 
-function SchemaPreview({ schema }: { schema: Record<string, unknown> }) {
+function MediaPreview({ source }: { source: Record<string, unknown> }) {
+  const media = getMediaContent(source);
+  return media.length === 0 ? (
+    <p className="runtime-swagger-muted">尚未声明内容结构或示例</p>
+  ) : (
+    <>
+      {media.map((item) => (
+        <div key={item.contentType} className="runtime-swagger-response-content">
+          <Typography.Text type="secondary">{item.contentType}</Typography.Text>
+          <SchemaPreview {...item} />
+        </div>
+      ))}
+    </>
+  );
+}
+
+function SchemaPreview(props: { schema?: Record<string, unknown>; example?: unknown }) {
+  const { schema } = props;
+  const hasExample = Object.hasOwn(props, 'example');
   const [mode, setMode] = useState<'example' | 'schema'>('example');
+  if (!schema) {
+    return hasExample ? (
+      <pre className="runtime-swagger-code">{formatJson(props.example)}</pre>
+    ) : (
+      <p className="runtime-swagger-muted">尚未声明内容结构或示例</p>
+    );
+  }
   return (
     <div className="runtime-swagger-schema-preview">
       <div className="runtime-swagger-schema-toolbar">
         <Segmented
           aria-label="结构显示模式"
           options={[
-            { label: 'Example Value', value: 'example' },
+            { label: hasExample ? 'Example Value' : 'Schema 生成示例', value: 'example' },
             { label: 'Schema', value: 'schema' },
           ]}
           size="small"
@@ -534,7 +568,9 @@ function SchemaPreview({ schema }: { schema: Record<string, unknown> }) {
         />
       </div>
       <pre className="runtime-swagger-code">
-        {formatJson(mode === 'example' ? getSchemaExample(schema) : schema)}
+        {formatJson(
+          mode === 'example' ? (hasExample ? props.example : getSchemaExample(schema)) : schema,
+        )}
       </pre>
     </div>
   );
