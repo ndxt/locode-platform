@@ -41,6 +41,13 @@ function measurement(overrides: Partial<ContextEvent> = {}): ContextEvent {
       reasoningTokens: 500,
       imageTokens: 600,
     },
+    sourceBreakdown: {
+      skillEntryTokens: 80,
+      skillReferenceTokens: 120,
+      toolResultTokens: 150,
+      historyTokens: 300,
+      unattributedTokens: 50,
+    },
     providerInputTokens: 3456,
     modelRequestId: 'request-1',
     ...overrides,
@@ -115,6 +122,7 @@ describe('current context selection', () => {
       providerInputTokens: 3456,
       modelRequestId: 'request-1',
       breakdown: fresh.breakdown,
+      sourceBreakdown: fresh.sourceBreakdown,
     });
   });
 
@@ -125,6 +133,7 @@ describe('current context selection', () => {
       measurement({
         measuredAt: undefined,
         breakdown: undefined,
+        sourceBreakdown: undefined,
         estimateSource: undefined,
         providerInputTokens: undefined,
         modelRequestId: undefined,
@@ -137,10 +146,70 @@ describe('current context selection', () => {
       modelRequestId: undefined,
     });
     expect(getLatestContextUsage(items, [])?.breakdown).toBeUndefined();
+    expect(getLatestContextUsage(items, [])?.sourceBreakdown).toBeUndefined();
   });
 });
 
 describe('context presentation', () => {
+  it('keeps source attribution in historical snapshots without replacing fresh measurements', () => {
+    let items = reduceTimelineEvent([], measurement(), now);
+    items = appendLocalContextTimelineItem(items, getLatestContextUsage(items, [])!, now + 1);
+    items = reduceTimelineEvent(
+      items,
+      measurement({ sourceBreakdown: undefined, measuredAt: now + 2 }),
+      now + 2,
+    );
+    expect(items.find((item) => item.type === 'context' && item.snapshot)).toMatchObject({
+      sourceBreakdown: measurement().sourceBreakdown,
+    });
+    expect(getLatestContextUsage(items, [])?.sourceBreakdown).toBeUndefined();
+  });
+
+  it('shows five source bars with the parent denominator, without adding them to context or provider usage', () => {
+    const usage = measurement({ estimateSource: 'adapter' });
+    const html = renderToString(React.createElement(ContextUsageSummary, { usage }));
+    for (const label of [
+      'Skill entries',
+      'Skill references',
+      'Other tool results',
+      'Conversation history',
+      'Unattributed',
+    ])
+      expect(html).toContain(label);
+    expect(html.match(/<meter /g)).toHaveLength(5);
+    expect(html.match(/max="700"/g)).toHaveLength(5);
+    expect(html).toContain('already included in the total; not provider usage');
+    expect(html).toContain('2,100');
+    expect(html).not.toContain('2,800');
+    const ring = renderToString(React.createElement(ContextUsageRing, { usage }));
+    expect(ring).toContain('Skill references: 120');
+    expect(ring).toContain('--context-progress:0.21%');
+  });
+
+  it('distinguishes unmeasured sources from measured zero values', () => {
+    const missing = renderToString(
+      React.createElement(ContextUsageSummary, {
+        usage: measurement({ sourceBreakdown: undefined }),
+      }),
+    );
+    expect(missing).toContain('Source attribution not measured');
+    expect(missing).not.toContain('<meter ');
+    const zero = renderToString(
+      React.createElement(ContextUsageSummary, {
+        usage: measurement({
+          sourceBreakdown: {
+            skillEntryTokens: 0,
+            skillReferenceTokens: 0,
+            toolResultTokens: 0,
+            historyTokens: 0,
+            unattributedTokens: 0,
+          },
+        }),
+      }),
+    );
+    expect(zero).not.toContain('Source attribution not measured');
+    expect(zero.match(/value="0"/g)).toHaveLength(5);
+  });
   it('pins current usage above chronological messages and labels historical snapshots', () => {
     let items = reduceTimelineEvent([], measurement(), now);
     items.push({
@@ -176,7 +245,7 @@ describe('context presentation', () => {
     const html = renderToString(React.createElement(ContextUsageSummary, { usage: measurement() }));
     expect(html).toContain('2,100');
     expect(html).toContain('1,000,000');
-    expect(html).toContain('Local estimate breakdown');
+    expect(html).toContain('Estimate breakdown');
     for (const label of [
       'System prompt',
       'Tool schemas',
@@ -220,8 +289,10 @@ describe('context presentation', () => {
     );
     expect(context).toContain('当前上下文');
     expect(context).toContain('更新时间');
-    expect(context).toContain('本地估算分项');
+    expect(context).toContain('估算分项');
     expect(context).toContain('最近请求的供应商输入');
+    expect(context).toContain('技能参考资料');
+    expect(context).toContain('已计入总量；非供应商实测');
     expect(context).toContain('已达上限');
     const compact = renderToString(
       React.createElement(CompactCard, {

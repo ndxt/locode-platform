@@ -188,6 +188,7 @@ export function reduceTimelineEvent(
                 compactAt: event.compactAt,
                 blockAt: event.blockAt,
                 breakdown: event.breakdown,
+                sourceBreakdown: event.sourceBreakdown,
                 estimateSource: event.estimateSource,
                 providerInputTokens: event.providerInputTokens,
                 modelRequestId: event.modelRequestId,

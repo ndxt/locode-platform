@@ -1535,6 +1535,18 @@ button:disabled {
   margin: 0;
 }
 
+.context-source-breakdown dd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.context-source-breakdown meter {
+  width: 90px;
+  max-width: 20vw;
+  height: 8px;
+}
+
 .context-provider-usage {
   padding-top: 6px;
   border-top: 1px solid #e5e9e6;

@@ -30,6 +30,7 @@ export function selectLatestContextUsage(
       blockAt: value.blockAt,
       mode: value.mode,
       breakdown: value.breakdown,
+      sourceBreakdown: value.sourceBreakdown,
       estimateSource: value.estimateSource,
       providerInputTokens: value.providerInputTokens,
       measuredAt,
@@ -79,5 +80,20 @@ export function contextBreakdownRows(usage: ChatContextUsage, t: AgentChatTransl
   return fields.map(([field, label]) => ({
     label: t(label),
     tokens: usage.breakdown![field],
+  }));
+}
+
+export function contextSourceRows(usage: ChatContextUsage, t: AgentChatTranslator) {
+  if (!usage.sourceBreakdown) return [];
+  const fields = [
+    ['skillEntryTokens', 'timeline.contextSkillEntries'],
+    ['skillReferenceTokens', 'timeline.contextSkillReferences'],
+    ['toolResultTokens', 'timeline.contextOtherToolResults'],
+    ['historyTokens', 'timeline.contextHistory'],
+    ['unattributedTokens', 'timeline.contextUnattributed'],
+  ] as const;
+  return fields.map(([field, label]) => ({
+    label: t(label),
+    tokens: usage.sourceBreakdown![field],
   }));
 }

@@ -163,20 +163,16 @@ export interface TaskTimelineItem extends BaseTimelineItem {
   outputFile?: string;
 }
 
-export interface ContextUsageDetails {
+export interface ContextUsageDetails extends Pick<
+  Extract<AgentStreamEvent, { type: 'context_usage' }>,
+  | 'breakdown'
+  | 'sourceBreakdown'
+  | 'estimateSource'
+  | 'providerInputTokens'
+  | 'measuredAt'
+  | 'modelRequestId'
+> {
   sessionId?: string;
-  breakdown?: {
-    systemTokens: number;
-    toolSchemaTokens: number;
-    messageTokens: number;
-    toolResultTokens: number;
-    reasoningTokens: number;
-    imageTokens: number;
-  };
-  estimateSource?: 'local' | 'adapter';
-  providerInputTokens?: number;
-  measuredAt?: number;
-  modelRequestId?: string;
 }
 
 export interface ContextTimelineItem extends BaseTimelineItem, ContextUsageDetails {

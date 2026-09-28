@@ -5,6 +5,7 @@ import { statusText, type AgentChatTranslator } from './i18n.js';
 import {
   contextBreakdownRows,
   contextMeasurementLabel,
+  contextSourceRows,
   contextUsagePercent,
   validMeasurementTime,
 } from './contextUsage.js';
@@ -54,6 +55,11 @@ function formatContextRingTitle(
       ({ label, tokens }) => `${label}: ${tokens.toLocaleString()}`,
     ),
   );
+  const sources = contextSourceRows(usage, t);
+  if (sources.length) {
+    pieces.push(t('timeline.contextSourceScope'));
+    pieces.push(...sources.map(({ label, tokens }) => `${label}: ${tokens.toLocaleString()}`));
+  } else pieces.push(t('timeline.contextSourcesUnavailable'));
   if (usage.providerInputTokens !== undefined) {
     pieces.push(
       `${t('timeline.contextProviderInput')}: ${usage.providerInputTokens.toLocaleString()}`,

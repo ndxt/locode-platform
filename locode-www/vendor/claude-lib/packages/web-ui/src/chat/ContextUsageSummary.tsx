@@ -4,6 +4,7 @@ import type { ChatContextUsage } from './chatPanelTypes.js';
 import {
   contextBreakdownRows,
   contextMeasurementLabel,
+  contextSourceRows,
   contextUsagePercent,
   validMeasurementTime,
 } from './contextUsage.js';
@@ -20,6 +21,8 @@ export function ContextUsageSummary({
   const percent = contextUsagePercent(usage);
   const measuredAt = validMeasurementTime(usage.measuredAt);
   const rows = contextBreakdownRows(usage, t);
+  const sources = contextSourceRows(usage, t);
+  const sourceTotal = sources.reduce((sum, row) => sum + row.tokens, 0);
   return (
     <details className={`context-usage ${usage.status}`}>
       <summary>
@@ -62,6 +65,25 @@ export function ContextUsageSummary({
               ))}
             </dl>
           </>
+        )}
+        {sources.length > 0 ? (
+          <>
+            <div className="context-detail-label">{t('timeline.contextSources')}</div>
+            <small>{t('timeline.contextSourceScope')}</small>
+            <dl className="context-breakdown context-source-breakdown">
+              {sources.map(({ label, tokens }) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd>
+                    <meter min={0} max={sourceTotal || 1} value={tokens} aria-label={label} />
+                    {tokens.toLocaleString()}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        ) : (
+          <small>{t('timeline.contextSourcesUnavailable')}</small>
         )}
         {usage.providerInputTokens !== undefined && (
           <div className="context-provider-usage">
