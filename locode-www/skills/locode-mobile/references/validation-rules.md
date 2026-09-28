@@ -7,7 +7,7 @@ unavailable.
 
 - JSON parses and is an object.
 - Page includes string `id`, string `name`, and `body`.
-- New mobile page ids are 12-character lowercase hex strings.
+- New mobile page ids come from the active ID tool; preserve existing backend ids.
 - New `.mobile.json` pages set top-level `surface` to `"mobile"`.
 - Top-level viewport is a phone-sized content viewport; default recommendation is
   `{ "mode": "content", "widthMode": "fixed", "width": 375 }`, with content height measured
@@ -17,7 +17,7 @@ unavailable.
 - `watchers`, when present, is an array.
 - `dialogs`, when present, is an array of SchemaNodes, not an object dictionary.
 - `methods.*.body` values are arrays.
-- `callGateway.gatewayFileId` and static `Model.props.fileId` values are 12-character lowercase hex
+- `callGateway.gatewayFileId` and static `Model.props.fileId` values are actual target
   ids unless they are explicit dynamic expressions.
 - Component ActionChain arrays are not placed under event-like `props` keys unless the component
   contract explicitly declares that prop as a `function` prop and the runtime supports ActionChain

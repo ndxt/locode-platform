@@ -16,7 +16,7 @@ For a visible page-to-page jump inside the applications runtime, use an object t
 }
 ```
 
-- `pageId` / `fileId` must be the target page document's real 12-character id.
+- `pageId` / `fileId` must be the target page document's real id.
 - `query` / `params` are merged into the URL query.
 - Use `replace: true` to replace the current history entry.
 - Use `{ "type": "navigate", "back": true }` to go back.

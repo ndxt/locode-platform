@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const root = process.argv[2];
 const errors = [];
-const LOCODE_ID_PATTERN = /^(?:[0-9a-f]{12}|[0-9a-f]{8})$/;
+const LOCODE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const STATUSES = new Set(['enabled', 'hidden']);
 const OPEN_MODES = new Set(['internal', 'new-tab']);
 
@@ -49,7 +49,7 @@ function validateId(filePath, label, value) {
     return;
   }
   if (!LOCODE_ID_PATTERN.test(value)) {
-    errors.push(`${filePath}: ${label} must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
+    errors.push(`${filePath}: ${label} must be a stable backend id containing only letters, digits, underscores or hyphens`);
   }
 }
 

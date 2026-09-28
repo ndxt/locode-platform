@@ -30,7 +30,7 @@ Do not create root technical-layer folders such as `api/`, `pages/`, `flow/`, `m
 - Keep a key-to-id map such as `menu`, `db`, `table`, `list`, `form`, `detail`, `query`, `get`, `save`, and `delete`.
 - For new files, the generated document id is the real workspace/backend `fileId`; write it as the JSON top-level `id` before creating the file.
 - For existing files, preserve the existing real `fileId` / top-level `id` and do not regenerate document ids.
-- Component ids, menu item ids, method names, Gateway node ids, workflow node ids, and edge ids are readable local ids, not 12-character document ids.
+- Component ids, menu item ids, method names, Gateway node ids, workflow node ids, and edge ids are readable local ids, independent of document ids.
 
 ## Ordinary CRUD Shape
 

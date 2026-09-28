@@ -47,7 +47,7 @@ These snippets are PageSchema action expressions. Page actions may use `{{ ... }
 
 ## Rules
 
-- `gatewayFileId` must be the target API document's real 12-character lowercase hex id.
+- `gatewayFileId` must be the target API document's real backend id.
 - Page `callGateway` defaults to GET. If the target API `meta.taskType` is `P`, `U`, or `D`, set `method` to `POST`, `PUT`, or `DELETE` explicitly.
 - GET-like query/detail APIs normally use action `params`.
 - Save APIs normally use action `data`, which becomes `__request_body`.

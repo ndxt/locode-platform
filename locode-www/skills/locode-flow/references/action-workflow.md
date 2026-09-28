@@ -4,7 +4,7 @@ Read `skill://locode-flow/references/flow-schema.md` for locations/shape and `sk
 
 - Keep ActionChains as arrays, never graph-style nodes/edges. Put reusable user actions in `methods`, startup logic in `lifecycle.onMount` / `onLoad`, reactive logic in `watchers[].handler`, and datasource callbacks in `dataSources.*.onSuccess` / `onError` / `onFinally`.
 - Every node type and config field, including nested ActionChains, must match its selected contract. Do not copy PageSchema arrays into a workflow-flow document.
-- Use `callGateway` for backend calls; use direct `fetch` only when requested. Static `callGateway.gatewayFileId` uses the actual API document's 12-character lowercase hex ID, not a guessed path or node ID.
+- Use `callGateway` for backend calls; use direct `fetch` only when requested. Static `callGateway.gatewayFileId` uses the actual API document's backend ID, not a guessed path or node ID.
 - Validate Form input before submitting. Confirm destructive actions. Wrap submit/delete/multi-step async work in `tryCatch`, with loading cleanup in `finally`.
 - Select condition/loop/batch/debounce/throttle/delay only when the behavior needs it.
 

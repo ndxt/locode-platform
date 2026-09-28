@@ -107,9 +107,9 @@ Example:
   `to.query` / `to.params` for URL parameters.
 - For new generated files, the target document `id` is also the real workspace/backend `fileId`; references must use that actual id, not a file name, file path, or temporary alias.
 - For existing files, preserve and reference the existing real `fileId` / document `id`; do not regenerate ids during edits.
-- API to metadata: use Gateway `query`/`update` node `config.tableId` equal to the intended metadata table node `id`; generated table node ids must be 12-character lowercase hex ids.
-- Menu to page: use menu item `component` equal to the page document id in live backend mode; this becomes ModuleInfo `pageCode`. In generated offline JSON, prefer the visible page document id unless an existing offline menu file already uses a different legacy convention.
-- Flow to approval page: use `.flow` `commonly.properties.optCode` equal to the approval handling page id or workspace file option value.
+- API to metadata: use the actual target context `metadataTableId` for Gateway `query`/`update.config.tableId`; ER graph, physical and draft table IDs are different identities. Without backend metadata, retain that dependency as unresolved.
+- Menu to page: live ModuleInfo `pageCode` and offline menu `component` reference the visible page document ID.
+- Flow to approval page: use `.flow` `commonly.properties.optCode` equal to the approval handling page runtime ID (the verified remote identity, not a file-tree node ID). `NO` explicitly means no page operation.
 - List to form: by default open a `Modal`, store the selected row or empty payload, and render the
   form page through `Model`. If the user asks for page route jumps, use `navigate` to the form page
   instead.

@@ -101,6 +101,6 @@ files, run `node <skill-dir>/scripts/validate-locode-json.mjs <output-root>`. Re
 actually performed and retain unresolved semantic/runtime acceptance work. For skill maintenance,
 run `node skills/locode/scripts/validate-skill-content.mjs skills`.
 
-ID formats come from current `id_generate` and the artifact-specific backend contract. Some legacy
-local checks still assume 12/8-character ids: report that contract mismatch as unresolved validation,
-and never truncate or regenerate a real id merely to satisfy an outdated check or checklist.
+ID allocation and resolution follow `references/artifact-identity.md`. Local structural validation
+does not establish backend metadata identity, publication or runtime acceptance; read actual targets.
+Never truncate or regenerate a real id to fit an example.

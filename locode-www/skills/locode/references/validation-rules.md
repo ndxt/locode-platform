@@ -17,7 +17,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - DB metadata documents should be JSON objects with `id`, `name`, `nodes`, `edges`, and `groups`.
 - Menu documents should be JSON objects with `id`, `name`, `type: "permission-menu"`, and `menus`.
 - Flow documents must be JSON objects with `id`, `name`, `type: "workflow-flow"`, `attrs`, `nodes`, and `edges`.
-- Page/API/DB/menu/flow document ids, DB table node ids, metadata `config.tableId`, and static `Model.props.fileId` / `callGateway.gatewayFileId` references must be unique 12-character lowercase hex ids.
+- Document IDs must be unique and stable; static references use their actual target IDs. DB graph node IDs are unique within their graph, independent of backend metadata IDs. See `artifact-identity.md`.
 - In a real workspace, each document top-level `id` should match that file's actual `fileId`; do not silently rewrite mismatches during review.
 - API nodes must include one `start` node and one `end` node.
 - API edges must reference existing node ids.
@@ -42,7 +42,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Page `Spin` nodes must use `props.description`, not deprecated `props.tip`.
 - Page `Modal` / `Drawer` nodes must use `props.destroyOnHidden`, not deprecated `props.destroyOnClose`.
 - Page `Drawer` nodes must use `props.size`, not deprecated `props.width` / `props.height`.
-- DB table nodes must include 12-character lowercase hex `id`, `type: "table"`, `data.tableName`, and `data.columns`.
+- DB table nodes must include a non-empty graph-local `id`, `type: "table"`, `data.tableName`, and `data.columns`.
 - Menu items must include route, component, permission, status, visible, and open mode fields.
 - Flow documents must include exactly one start node, at least one end node, and edges that reference existing workflow node ids.
 - Flow interaction nodes for approval should include `optCode`, `optType`, and role assignment fields.
@@ -57,7 +57,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - Create DB metadata by default for custom stored business data. For menus, sync backend ModuleInfo by default in live backend mode; create one root menu document only in offline mode unless the user explicitly rejects menus.
 - Workflow-related business files should appear only for explicit approval requirements.
 - If approval workflow files are generated, the same business output should include a todo list page, an approval handling page, and a `.flow.json` workflow document.
-- Approval `.flow` `commonly.properties.optCode` should resolve to the approval handling page id or the workspace file option value.
+- Approval `.flow` `commonly.properties.optCode` should resolve to the actual approval handling page runtime ID; `NO` explicitly means no page operation.
 - Each `callGateway.gatewayFileId` should resolve to an API document id in the same generated output root.
 - Each `Model.props.fileId` should resolve to a page document id in the same generated output root.
 - Each visible menu leaf `component` should resolve to a generated page id in live backend mode; live backend sync persists it as ModuleInfo `pageCode`.
@@ -77,4 +77,4 @@ Use these rules to interpret bundled validator output or to manually validate fi
 
 ## Known Limits
 
-The validator checks common structural, reference, and core admin layout mistakes. It does not prove every visual detail, business completeness, real backend persistence, or SQL correctness.
+The validator checks common structural, reference, and core admin layout mistakes. It does not prove every visual detail, business completeness, real backend persistence, or SQL correctness. Metadata node IDs require independent backend context readback; matching an ER node ID is not evidence of metadata readiness.

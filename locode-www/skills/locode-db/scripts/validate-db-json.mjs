@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const root = process.argv[2];
 const errors = [];
-const LOCODE_ID_PATTERN = /^(?:[0-9a-f]{12}|[0-9a-f]{8})$/;
+const LOCODE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const DATABASE_TYPES = new Set(['generic', 'mysql', 'oracle', 'postgresql', 'sqlserver']);
 const RELATION_TYPES = new Set(['1:1', '1:N', 'N:1', 'N:N']);
 const SYNC_STATES = new Set(['added', 'modified', 'deleted', 'synced']);
@@ -54,21 +54,10 @@ function validateId(filePath, label, value) {
     return false;
   }
   if (!LOCODE_ID_PATTERN.test(value)) {
-    errors.push(`${filePath}: ${label} must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
+    errors.push(`${filePath}: ${label} must be a stable backend id containing only letters, digits, underscores or hyphens`);
     return false;
   }
   return true;
-}
-
-function validateGeneratedOrExistingId(filePath, label, value, options = {}) {
-  if (typeof value !== 'string' || !value.trim()) {
-    errors.push(`${filePath}: ${label} must be a string`);
-    return;
-  }
-  if (options.allowExistingRuntimeId) {
-    return;
-  }
-  validateId(filePath, label, value);
 }
 
 function looksLikeDbDocument(filePath, doc) {
@@ -76,12 +65,6 @@ function looksLikeDbDocument(filePath, doc) {
   if (filePath.endsWith('.db.json')) return true;
   return Array.isArray(doc.nodes)
     && doc.nodes.some(node => isObject(node) && node.type === 'table' && isObject(node.data));
-}
-
-function isLocodeResourceDocument(doc) {
-  return isObject(doc?.locodeResource)
-    && typeof doc.locodeResource.serviceId === 'string'
-    && doc.locodeResource.serviceId.trim().length > 0;
 }
 
 function validateColumn(filePath, tableId, column) {
@@ -107,8 +90,7 @@ function validateColumn(filePath, tableId, column) {
 }
 
 function validateDb(filePath, doc) {
-  const allowExistingRuntimeId = isLocodeResourceDocument(doc);
-  validateGeneratedOrExistingId(filePath, 'DB document id', doc.id, { allowExistingRuntimeId });
+  validateId(filePath, 'DB document id', doc.id);
   if (typeof doc.name !== 'string' || !doc.name.trim()) errors.push(`${filePath}: DB document missing string name`);
   if (doc.databaseType !== undefined && !DATABASE_TYPES.has(doc.databaseType)) {
     errors.push(`${filePath}: databaseType must be one of ${[...DATABASE_TYPES].join(', ')}`);
@@ -141,9 +123,6 @@ function validateDb(filePath, doc) {
     if (typeof node.id !== 'string' || !node.id.trim()) {
       errors.push(`${filePath}: table node missing string id`);
       continue;
-    }
-    if (!allowExistingRuntimeId && !LOCODE_ID_PATTERN.test(node.id)) {
-      errors.push(`${filePath}: table node id "${node.id}" must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
     }
     if (nodeIds.has(node.id)) errors.push(`${filePath}: duplicate table node id "${node.id}"`);
     nodeIds.add(node.id);

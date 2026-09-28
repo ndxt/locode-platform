@@ -7,7 +7,7 @@ Use this checklist before finalizing Gateway API JSON.
 - Read/edit/save preserves the full extProps and custom members. Debug params never overwrite its
   descriptor array; unresolved schemas are reported without invented fields.
 
-- API has stable 12-character lowercase hex `id` and user-facing `name`.
+- API has stable actual `id` and user-facing `name`.
 - `type` is exactly `api-gateway`.
 - Gateway node choices were made from `references/nodes/index.md`.
 - Detailed node contracts were read only for the node kinds actually used.

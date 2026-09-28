@@ -14,7 +14,7 @@ Use this checklist before finalizing Locode JSON definition output.
 - Each generated page/API/DB/flow file is located under the business capability folder that owns it.
 - DB metadata is present for non-built-in business entities unless the user rejected metadata.
 - In live backend mode, visible business entry pages were synced through `menu_list` and `menu_validate`, `menu_stage`, and confirmed `menu_commit`; in offline mode, exactly one application-level `菜单.menu.json` is present unless the user rejected menus.
-- Every page/API/DB/menu/flow document id and DB table node id is a 12-character lowercase hex short UUID.
+- Document IDs are stable and match their actual backend targets; graph node IDs remain local. See `artifact-identity.md`.
 - Output does not recreate built-in employees/personnel/users, organizations/units, roles, permissions, built-in menus, built-in metadata, or approval/workflow runtime capabilities.
 - Workflow-related business files are created only when the user requested approval.
 - Approval workflow output includes a todo list page, an approval handling page, and a `.flow.json` workflow document.
@@ -24,7 +24,7 @@ Use this checklist before finalizing Locode JSON definition output.
 - Menu entries target visible list/todo/dashboard pages, not modal form/detail pages.
 - Offline menu output is a single application-level document, not per-business files such as `员工菜单.menu.json` or `考勤申请菜单.menu.json`.
 - Single-table APIs use metadata `query` and `update` nodes unless special logic requires SQL.
-- Metadata `query`/`update` nodes use `config.tableId` equal to the generated 12-character DB table node id.
+- Metadata `query`/`update` nodes use the independently read target context `metadataTableId`, never an ER graph node or draft table ID.
 - Page/API runtime field keys use metadata column `propertyName`, while raw physical column names stay in `.db.json` metadata, table creation, or SQL-only contexts.
 - Existing metadata behavior edits were previewed through
   `mcp__locode_db__update_metadata_columns`, dictionary catalogs were read through the exact

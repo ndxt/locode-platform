@@ -26,7 +26,7 @@ Use this section only for explicit file output/offline fallback.
 
 - File uses a clear suffix such as `<业务>元数据.db.json`.
 - Top-level object has `id`, `name`, `databaseType`, `nodes`, `edges`, and `groups`.
-- DB document id and generated table node ids are 12-character lowercase hex.
+- DB document ID is stable; table node IDs are non-empty and unique within the graph. Neither substitutes for backend `metadataTableId`.
 - Every table node has `type: "table"`, `position`, `data.tableName`, and `data.columns`.
 - Every generated table has a not-null primary key column.
 - Every generated column has `name`, `propertyName`, and `type`.

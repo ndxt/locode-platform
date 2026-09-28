@@ -141,4 +141,4 @@ Use `propertyName` as the page/API payload field key. Keep physical names for DB
 
 ## Offline `.db.json` Fallback
 
-Use one `.db.json` document per business capability only when live Locode DB tools/context are unavailable or the user explicitly requests file output. In offline mode, generate stable 12-character lowercase hex document/table node ids and validate with the bundled checklist/validator.
+Use one `.db.json` document per business capability only when live Locode DB tools/context are unavailable or the user explicitly requests file output. In offline mode, allocate stable document IDs and separate graph-local table node IDs and validate with the bundled checklist/validator.

@@ -18,7 +18,7 @@ Use these rules to interpret bundled validator output or to manually validate fi
 - New standard list/table pages should include top-level `viewport` fixed at `1200 × 800`; new form/detail pages should include content viewport with `widthMode: "fill"` so editor height is `auto`. Legacy pages may omit `viewport` and rely on runtime defaults.
 - Page `id` must be unique in the checked output root, and static `Model.props.fileId` /
   `callGateway.gatewayFileId` / `downloadGateway.gatewayFileId` references must be
-  12-character lowercase hex ids.
+  actual target ids.
 - In a real workspace, the page top-level `id` should match that file's actual `fileId`; report mismatches instead of silently rewriting them.
 - Page must include `body`.
 - `methods.*.body` must be an array.

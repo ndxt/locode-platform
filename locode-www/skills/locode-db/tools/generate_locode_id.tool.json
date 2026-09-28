@@ -1,7 +1,7 @@
 {
   "schema": "claude-web-skill-tool/v1",
   "name": "generate_locode_id",
-  "description": "Generate one or more 12-character lowercase hexadecimal Locode DB document or table ids. Pass count greater than 1 to return { ids: [...] }; a single id returns { id }.",
+  "description": "Generate one or more 32-character lowercase hexadecimal Locode DB offline document ids; graph nodes remain separate from backend metadata ids. Pass count greater than 1 to return { ids: [...] }; a single id returns { id }.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -17,7 +17,7 @@
   },
   "runner": {
     "kind": "randomId",
-    "length": 12,
+    "length": 32,
     "alphabet": "hex",
     "countInput": "count",
     "output": "array"

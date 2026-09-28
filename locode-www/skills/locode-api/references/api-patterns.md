@@ -72,24 +72,12 @@ Only ask this question after the derived context explicitly says
 metadata `query` / `update` directly. If it also has `hasPhysical: true`, that is consistency/drift
 context, not a reason to call the table physical-only.
 
-The `query` and `update` node `tableId` must correspond to a real metadata table id. Generated
-metadata table ids are 12-character lowercase hex values only for brand-new local metadata that has
-not been synced to the backend yet. Existing backend-synced metadata must keep the authoritative id
-exposed by the target table context `metadataTableId`. Use SQL nodes only for physical-only tables,
-cross-table joins, aggregation, or logic that metadata nodes cannot express.
-
-Resolve metadata node `tableId` in this order:
-
-1. Prefer the target `database-er-ai-table-context.metadataTableId` when
-   `classification: "metadata_backed"`.
-2. Immediately after sync, refresh/re-read the derived index and target table context and use its
-   updated `metadataTableId`.
-3. Use a generated 12-character DB table node id only when you are creating a new local metadata
-   definition in the same output and no backend metadata id exists yet.
-
-Do not generate or preserve a short id for an already-synced table. The correct id is the derived
-context `metadataTableId`. A value like `5291b7dc0004` is wrong if the matching table already has
-target table context has `metadataTableId = "tkr2I7vSr6c7P__dV1QbA"`.
+The `query` and `update` node `tableId` must be the real `metadataTableId` independently read
+from the target `database-er-ai-table-context` with `classification: "metadata_backed"`.
+After metadata sync, refresh the index and target context before using the returned identity.
+An unsynced offline ER table node ID is not a backend metadata ID: keep that dependency unresolved
+until authorized synchronization and readback, or use the agreed SQL design. Use SQL nodes for
+physical-only tables, cross-table joins, aggregation or logic metadata nodes cannot express.
 
 Grey ER tables require the derived context before node generation:
 

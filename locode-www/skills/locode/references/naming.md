@@ -52,22 +52,9 @@ explicitly asks for English. In that case, keep the same business grouping and u
 
 ## Document IDs
 
-- Use a 12-character lowercase hex short UUID: `/^[0-9a-f]{12}$/`.
-- In Live MCP mode, generate ids with `id_generate`. In offline skill-runtime mode, use the active skill's declarative `generate_locode_id` tool; after the skill loads, that runtime tool follows `skill_<skill-name>_generate_locode_id`.
-- Call the applicable id tool once with `count` set to the number of required ids. `count > 1` returns `{ ids: [...] }`; a single id returns `{ id }`. Record a key-to-id map in the same order, such as `db`, `table`, offline `menu`, `list`, `form`, `detail`, `todo`, `approve`, `flow`, `query`, `get`, `save`, and `delete`.
-- Check manually supplied ids against the same 12-character lowercase hex pattern before using them.
-- Do not put business slugs, role suffixes, uppercase letters, or hyphens in JSON document ids.
-- Keep ids unique within the generated output root and stable after creation because pages reference APIs and nested pages by id.
-- Business meaning belongs in folder names, file names, API paths, and `name`.
-- This rule applies to page/API/DB/menu/flow document ids, DB table node ids, `query.config.tableId`, `update.config.tableId`, and their references. Component ids, menu item ids, method names, Gateway node ids, workflow graph node ids, and edge ids follow their own contract/readability rules.
-
-Examples:
-
-- `82e4a1c9a007`
-- `5b7d2f10a005`
-- `c3a9e460a006`
-- `9f1b6a72a001`
-- `7a3e9b24a008`
+Use [artifact identity](artifact-identity.md) for allocation, backend/graph identity boundaries and
+reference checks. Business meaning belongs in folder/file names, API paths and labels; do not
+change an existing ID to make it resemble a naming example.
 
 ## Page Methods
 

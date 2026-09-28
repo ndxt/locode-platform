@@ -6,7 +6,7 @@ Use this reference before writing or reviewing a page JSON document.
 
 A page document is a JSON object. Common fields:
 
-- `id`: stable 12-character lowercase hex page id used by `Model.props.fileId`; for new files it must also be the real workspace/backend `fileId`.
+- `id`: stable actual page id used by `Model.props.fileId`; for new files it must also be the real workspace/backend `fileId`.
 - `name`: user-facing page name.
 - `description`: concise business purpose and when to use this page; plain descriptive data.
 - `aliases`: optional string array of business synonyms supported by the requirements.
@@ -108,7 +108,7 @@ do not add another input-level `value`/`onChange` store or mutate fields from th
 }
 ```
 
-- `navigate.to.pageId` / `navigate.to.fileId` must be the target page's real 12-character page id.
+- `navigate.to.pageId` / `navigate.to.fileId` must be the target page's real page id.
   For route-jump CRUD, put the real metadata primary key in both `to.query` and `to.params`;
   target pages declare the same key in top-level `params` / `paramsSchema` and read
   `params.<primaryKey>` for detail/edit loading.

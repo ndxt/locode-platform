@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const root = process.argv[2];
 const errors = [];
-const LOCODE_ID_PATTERN = /^(?:[0-9a-f]{12}|[0-9a-f]{8})$/;
+const LOCODE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 const FORM_VALUE_CONTROL_COMPONENTS = new Set([
   'Input',
   'Input.Password',
@@ -101,7 +101,7 @@ function validateLocodeId(filePath, label, value, { allowDynamic = false } = {})
   }
   if (allowDynamic && isDynamicRef(value)) return;
   if (!LOCODE_ID_PATTERN.test(value)) {
-    errors.push(`${filePath}: ${label} must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`);
+    errors.push(`${filePath}: ${label} must be a stable backend id containing only letters, digits, underscores or hyphens`);
   }
 }
 
@@ -1078,7 +1078,7 @@ function validateApi(filePath, doc) {
       );
     } else if (!LOCODE_ID_PATTERN.test(tableId)) {
       errors.push(
-        `${filePath}: ${node.kind} node ${node.id ?? '<unknown>'} config.tableId must be a 12-character lowercase hex metadata table id; legacy 8-character lowercase hex ids are accepted`,
+        `${filePath}: ${node.kind} node ${node.id ?? '<unknown>'} config.tableId must be an actual backend metadata table id`,
       );
     }
   }
@@ -1247,11 +1247,6 @@ function validateDb(filePath, doc) {
     if (typeof node.id !== 'string' || !node.id.trim()) {
       errors.push(`${filePath}: DB table node missing string id`);
       continue;
-    }
-    if (!LOCODE_ID_PATTERN.test(node.id)) {
-      errors.push(
-        `${filePath}: DB table node id "${node.id}" must be a 12-character lowercase hex id; legacy 8-character lowercase hex ids are accepted`,
-      );
     }
     if (nodeIds.has(node.id)) errors.push(`${filePath}: duplicate DB table node id "${node.id}"`);
     nodeIds.add(node.id);
@@ -1468,13 +1463,6 @@ const pagesById = new Map(
     .filter(({ doc }) => typeof doc.id === 'string' && doc.id.trim())
     .map(({ file, doc }) => [doc.id, { file, doc }]),
 );
-const tableIds = new Set(
-  dbs.flatMap((db) =>
-    (Array.isArray(db.doc.nodes) ? db.doc.nodes : [])
-      .filter((node) => isObject(node) && node.type === 'table' && typeof node.id === 'string')
-      .map((node) => node.id),
-  ),
-);
 const documentIds = new Map();
 
 for (const { file, doc } of [...pages, ...apis, ...dbs, ...menus, ...flows]) {
@@ -1509,7 +1497,7 @@ for (const flow of flows) {
   for (const node of flow.doc.nodes ?? []) {
     if (node?.type !== 'commonly') continue;
     const optCode = node.properties?.optCode;
-    if (typeof optCode === 'string' && LOCODE_ID_PATTERN.test(optCode)) {
+    if (typeof optCode === 'string' && optCode.trim() && optCode !== 'NO' && !isDynamicRef(optCode)) {
       flowApprovalPageRefs.add(optCode);
       if (!pageIds.has(optCode)) {
         errors.push(
@@ -1531,23 +1519,6 @@ for (const page of pages) {
     const ref = model.props?.fileId;
     if (typeof ref === 'string' && !isDynamicRef(ref) && !pageIds.has(ref)) {
       errors.push(`${page.file}: Model.props.fileId "${ref}" does not match any page id`);
-    }
-  }
-}
-
-for (const api of apis) {
-  for (const node of api.doc.nodes ?? []) {
-    if (node?.kind !== 'query' && node?.kind !== 'update') continue;
-    const tableId = node.config?.tableId;
-    if (
-      typeof tableId === 'string' &&
-      LOCODE_ID_PATTERN.test(tableId) &&
-      tableIds.size > 0 &&
-      !tableIds.has(tableId)
-    ) {
-      errors.push(
-        `${api.file}: ${node.kind} node ${node.id ?? '<unknown>'} config.tableId "${tableId}" does not match any DB table node id`,
-      );
     }
   }
 }
@@ -1576,7 +1547,7 @@ for (const menu of menus) {
       item.visible === true &&
       item.external !== true &&
       typeof component === 'string' &&
-      LOCODE_ID_PATTERN.test(component) &&
+      !isDynamicRef(component) &&
       !pageIds.has(component)
     ) {
       errors.push(
@@ -1593,3 +1564,7 @@ if (errors.length > 0) {
 }
 
 console.log('Validation: script passed');
+
+if (apis.some(({ doc }) => doc.nodes?.some((node) => ['query', 'update'].includes(node?.kind)))) {
+  console.log('Not checked: backend metadata identity and publication are not verified by local files. Read the target DB context metadataTableId.');
+}

@@ -6,7 +6,7 @@ Use this checklist before finalizing menu JSON.
 - In offline mode, a single root `菜单.menu.json` was created unless the user explicitly rejected menu creation.
 - Output does not create per-business menu files such as `考勤申请菜单.menu.json` or `员工菜单.menu.json`.
 - Output does not recreate built-in employee/user, organization, role, or permission menus.
-- Offline menu document id is a 12-character lowercase hex id.
+- Offline menu document id is allocated once and preserved during edits.
 - Offline document uses `type: "permission-menu"` and contains `menus`.
 - Live backend payload contains a non-empty `operations` array and does not include a menu document `id`.
 - Every menu item has all required `PermissionMenuItem` fields.

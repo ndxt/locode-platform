@@ -22,7 +22,7 @@ function usage() {
       '',
       'Spec fields:',
       '  pageKind: "list" | "form" | "detail"',
-      '  pageId: 12-character lowercase hex page id',
+      '  pageId: actual stable backend page id',
       '  entityName: business object display name',
       '  apis: { query?, detail?, save?, delete? } where values are api ids or { id, method }',
       '  primaryKey?: metadata propertyName used by params, rowKey, detail, save, and delete',

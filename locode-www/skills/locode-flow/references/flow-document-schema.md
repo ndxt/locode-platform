@@ -7,8 +7,8 @@ Use this reference before writing or reviewing standalone approval/workflow `.fl
 - Local file suffix: `.flow.json`.
 - Web/IndexedDB file type: `flow`.
 - Top-level `type`: `workflow-flow`.
-- Generated `id`: 12-character lowercase hex short UUID.
-- Preserve an imported backend `flowCode` only when the existing project already depends on that code.
+- `id`: the actual backend flow code, allocated once for new definitions.
+- Preserve an existing backend `flowCode` during edits.
 
 ## Top-Level Shape
 
@@ -58,7 +58,7 @@ Use this reference before writing or reviewing standalone approval/workflow `.fl
 }
 ```
 
-- `id` is a readable graph-local id; it does not need the 12-character document-id rule.
+- `id` is a readable graph-local id; it is independent of the document id.
 - `type` must be one of the workflow node types in `workflow-nodes/index.md`.
 - `x` and `y` must be numbers.
 - `properties.nodeType` should match the selected workflow node contract.

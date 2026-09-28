@@ -30,7 +30,7 @@ Use the index only to find the target table context. Use the target table contex
 - Gateway metadata `query` / `update` nodes must use target context `metadataTableId` when `classification: "metadata_backed"`.
 - Existing backend metadata ids may be long backend ids. Preserve them.
 - Never use ER node ids, `table:<NAME>`, `graph.tableIds[]`, `draftTableId`, `physicalTableId`, Gateway node ids, API ids, or generated short ids as a backend metadata `tableId`.
-- Generated 12-character lowercase hex ids are only for offline `.db.json` document/table nodes before backend metadata exists.
+- Offline document/graph IDs are local allocations until the actual backend identity is established; they never establish metadata readiness.
 
 ## Draft Table Columns
 
@@ -53,7 +53,7 @@ Use `db_save_draft_table_columns` to save these fields to `/res/table`. Use `db_
 
 Only for explicit file output/offline fallback, the runtime document is `DatabaseERDocument`:
 
-- `id`: DB document id, generated as 12-character lowercase hex.
+- `id`: stable DB document id. Ordinary backend documents use UUID32; preserve existing IDs and keep graph node IDs separate.
 - `name`: database metadata document name.
 - `databaseType`: optional; use `generic`, `mysql`, `oracle`, `postgresql`, or `sqlserver`.
 - `nodes`: table graph nodes.
