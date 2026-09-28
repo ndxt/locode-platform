@@ -17,6 +17,7 @@ import {
   isStructuredModelError,
   parseRuntimeToolInput,
   protocolOutcomeForStopReason,
+  projectResourceMessages,
   type AssembledToolCall,
 } from '@local/claude-code-agent-runtime/browser';
 
@@ -128,6 +129,10 @@ export class PiAgentHarness {
     return cloneMessages(this.messages);
   }
 
+  getModelMessages(): RuntimeMessage[] {
+    return projectResourceMessages(this.getMessages());
+  }
+
   replaceMessages(messages: RuntimeMessage[]): void {
     this.messages = cloneMessages(messages);
   }
@@ -167,7 +172,7 @@ export class PiAgentHarness {
     try {
       return yield* streamAssistantTurn(this.modelAdapter, {
         ...input,
-        messages: this.getMessages(),
+        messages: this.getModelMessages(),
         signal: controller.signal,
       });
     } catch (error) {

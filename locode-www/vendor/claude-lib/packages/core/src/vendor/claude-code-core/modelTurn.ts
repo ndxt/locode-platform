@@ -3,7 +3,7 @@ import type { AgentStreamEvent, RuntimeMessage } from '../../protocol/events.js'
 import type { RuntimeToolCall } from '../../protocol/tools.js';
 import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js';
 import { randomUUID } from '../../runtime/ids.js';
-import { projectMcpResourceMessages } from '../../runtime/mcpResourceProjection.js';
+import { projectResourceMessages } from '../../runtime/resourceProjection.js';
 import {
   analyzeContextUsage,
   shouldAutoCompact,
@@ -119,7 +119,7 @@ export async function* runModelTurn(input: {
         sessionId: container.sessionId,
         model: container.model,
         system,
-        messages: projectMcpResourceMessages(candidateMessages),
+        messages: projectResourceMessages(candidateMessages),
         tools: modelTools,
         agentId,
         modelRequestId: input.trace?.modelRequestId,
@@ -206,7 +206,7 @@ export async function* runModelTurn(input: {
       for await (const event of container.adapters.model.stream({
         model: container.model,
         system,
-        messages: projectMcpResourceMessages(messages),
+        messages: projectResourceMessages(messages),
         tools: modelTools,
         toolChoice: input.options?.toolChoice,
         thinking: container.thinking,

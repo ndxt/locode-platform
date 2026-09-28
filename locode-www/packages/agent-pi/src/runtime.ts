@@ -1142,7 +1142,12 @@ export class PiAgentSession implements AgentSession {
       });
       const tools = this.buildTools(state, options.depth === 0, activeToolInputRecovery?.toolName);
       const system = await this.buildSystemPrompt(tools, state);
-      const usage = await this.contextUsage(system, harness.getMessages(), tools, options.agentId);
+      const usage = await this.contextUsage(
+        system,
+        harness.getModelMessages(),
+        tools,
+        options.agentId,
+      );
       this.emitTrace(turnTrace, {
         level: usage.status === 'ok' ? 'debug' : 'warn',
         category: 'context',
@@ -1216,11 +1221,11 @@ export class PiAgentSession implements AgentSession {
               })),
             ).length,
             historyChars: harness
-              .getMessages()
+              .getModelMessages()
               .filter((message) => message.role !== 'tool')
               .reduce((sum, message) => sum + message.content.length, 0),
             toolResultChars: harness
-              .getMessages()
+              .getModelMessages()
               .filter((message) => message.role === 'tool')
               .reduce((sum, message) => sum + message.content.length, 0),
           },

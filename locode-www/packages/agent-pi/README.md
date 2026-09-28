@@ -20,8 +20,11 @@ cache-hit metric. Inline Skill calls, slash invocations and preloads share the
 core retained-instruction identity (name, version, source, loaded path and args).
 Repeated calls still load the provider and apply the current context patch; only
 identical retained instructions are omitted. Compaction summaries never count as
-full instructions, and fork Skills always execute in isolated children. Reference
-result bodies are not yet deduplicated; clipped text is not retained full content.
+full instructions, and fork Skills always execute in isolated children. Complete
+string references use the shared request-only resource projection: repeated bodies
+refer to an earlier full tool result in the same request. Stored results remain
+intact, so compaction can promote a retained copy to the full source. Clipped text,
+errors, objects, URI mismatches and incomplete tool groups cannot provide that proof.
 
 See [UPSTREAM.md](./UPSTREAM.md) for the pinned Pi source provenance and local
 adaptation boundary.

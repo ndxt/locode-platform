@@ -295,3 +295,4 @@ export {
 export type { TurnLimitExtension } from './runtime/turnLimit.js';
 export { clipCompactText, COMPACT_FILE_REFERENCE_POLICY } from './runtime/compactFileReferences.js';
 export { hasSkillInstructions, skillInstructionMetadata } from './runtime/skillInstructions.js';
+export { projectResourceMessages } from './runtime/resourceProjection.js';

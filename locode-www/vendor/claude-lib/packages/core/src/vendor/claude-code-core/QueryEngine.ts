@@ -18,7 +18,7 @@ import { requestTurnLimitExtension } from '../../runtime/turnLimit.js';
 import { randomUUID } from '../../runtime/ids.js';
 import { createRuntimeSkillProvider, listRuntimeSkills } from '../../runtime/skills.js';
 import { hasSkillInstructions, skillInstructionMetadata } from '../../runtime/skillInstructions.js';
-import { projectMcpResourceMessages } from '../../runtime/mcpResourceProjection.js';
+import { projectResourceMessages } from '../../runtime/resourceProjection.js';
 import type { LoadedSkill, SkillEffort, SkillToolDefinition } from '../../protocol/skills.js';
 import { skillToolRuntimeName } from '../../skills/skillToolManifest.js';
 import type { CompactSessionOptions } from '../../runtime/types.js';
@@ -2091,7 +2091,7 @@ export class QueryEngine {
                 sessionId: this.container.sessionId,
                 model: this.container.model,
                 system,
-                messages: projectMcpResourceMessages(messages),
+                messages: projectResourceMessages(messages),
                 tools: tools.map(({ name, description, inputSchema }) => ({
                   name,
                   description,
