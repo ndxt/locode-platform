@@ -1,3 +1,4 @@
+import type { DatabaseEditSession } from '../edit-sessions';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Empty, Input, Modal, Pagination, Tooltip } from 'antd';
 import type { ColumnsType } from 'antd/es/table';
@@ -41,6 +42,7 @@ import './table-data-panel.css';
 export type { TableDataPrimaryKey, TableDataQuery, TableDataRow } from './table-data-model';
 export type { TableDataLeaveGuard } from './useTableDataEditing';
 export interface TableDataPanelProps {
+  editSession?: DatabaseEditSession | undefined;
   tableKey: string;
   tableName: string;
   columns: readonly ColumnDef[];

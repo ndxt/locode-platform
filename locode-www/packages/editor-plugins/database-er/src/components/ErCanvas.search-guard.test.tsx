@@ -539,7 +539,7 @@ afterEach(() => {
 });
 
 describe('ER canvas search guard', () => {
-  it('opens the toolbar batch picker for the entire resource and preserves the canvas view', async () => {
+  it('freezes the current filtered view for the toolbar batch picker and preserves canvas layout', async () => {
     const document = createLocodeResourceDocument();
     const bundle = createPublishedBlankCertSchemaBundle(
       document,
@@ -575,14 +575,18 @@ describe('ER canvas search guard', () => {
     reactFlowMockState.instance.setViewport.mockClear();
     fireEvent.click(screen.getByRole('button', { name: '发布 (3)' }));
     const panel = await screen.findByRole('dialog', { name: '批量发布表' });
+    expect(within(panel).queryByRole('checkbox', { name: '选择表 APPLY_USERINFO' })).toBeNull();
+    fireEvent.change(within(panel).getByRole('combobox', { name: '操作范围' }), {
+      target: { value: 'database' },
+    });
     expect(within(panel).getByRole('checkbox', { name: '选择表 APPLY_USERINFO' })).toBeChecked();
-    expect(within(panel).getByRole('button', { name: '预览 SQL（3）' })).toBeEnabled();
+    expect(within(panel).getByRole('button', { name: '预览变更（3）' })).toBeEnabled();
     expect(screen.getByRole('textbox', { name: '搜索表' })).toHaveValue('BLANK_CERT');
     expect(reactFlowMockState.instance.fitView).not.toHaveBeenCalled();
     expect(reactFlowMockState.instance.setViewport).not.toHaveBeenCalled();
     fireEvent.click(within(panel).getByRole('button', { name: '关闭批量操作', exact: true }));
-    fireEvent.click(screen.getByRole('button', { name: '同步 (3)' }));
-    expect(await screen.findByRole('dialog', { name: '批量同步表' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '反向工程 (3)' }));
+    expect(await screen.findByRole('dialog', { name: '批量反向工程表' })).toBeTruthy();
     expect(
       commands.execute.mock.calls.some(([id]) => id === 'locode.database.syncSingleTableMetadata'),
     ).toBe(false);
@@ -2000,7 +2004,7 @@ describe('ER canvas search guard', () => {
       await savePromise;
     });
 
-    expect(replaceDocument).toHaveBeenCalledWith(payload?.document);
+    expect(replaceDocument).not.toHaveBeenCalled();
     expect(markDirty).toHaveBeenLastCalledWith(false);
   });
 

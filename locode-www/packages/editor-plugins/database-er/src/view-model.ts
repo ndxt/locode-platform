@@ -11,10 +11,10 @@ export function buildInteractiveTableNodes(
     hoveredColumn: { nodeId: string; columnName: string } | null;
     onHoverColumn: (nodeId: string, columnName: string | null) => void;
     onEditTable: (nodeId: string) => void;
-    onDiffTable: (tableName: string) => void;
-    onPullTable: (tableName: string) => void;
-    onPushTable: (tableName: string) => void;
-    onSyncMetadata?: (tableName: string) => void;
+    onDiffTable: (tableName: string, resourceId?: string) => void;
+    onPullTable: (tableName: string, resourceId?: string) => void;
+    onPushTable: (tableName: string, resourceId?: string) => void;
+    onSyncMetadata?: (tableName: string, resourceId?: string) => void;
     publishingTableName?: string | null;
     syncingTableName?: string | null;
     relationHighlightedNodeIds?: ReadonlySet<string>;
@@ -38,18 +38,18 @@ export function buildInteractiveTableNodes(
         options.onEditTable(node.id);
       },
       onDiffTable: () => {
-        options.onDiffTable(node.data.tableName);
+        options.onDiffTable(node.data.tableName, node.data.resourceId);
       },
       onPullTable: () => {
-        options.onPullTable(node.data.tableName);
+        options.onPullTable(node.data.tableName, node.data.resourceId);
       },
       onPushTable: () => {
-        options.onPushTable(node.data.tableName);
+        options.onPushTable(node.data.tableName, node.data.resourceId);
       },
       ...(options.onSyncMetadata
         ? {
             onSyncMetadata: () => {
-              options.onSyncMetadata?.(node.data.tableName);
+              options.onSyncMetadata?.(node.data.tableName, node.data.resourceId);
             },
           }
         : {}),

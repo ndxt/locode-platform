@@ -1,9 +1,17 @@
+import { tableIdentityKey } from './table-identity';
 import { canPublishTable } from './compare-kind';
-import type { DatabaseCompareResult, DatabaseSchemaBundle } from './types';
+import type {
+  DatabaseCompareResult,
+  DatabaseSchemaBundle,
+  DatabaseTablePublishPreview,
+} from './types';
 
-export type TableOperation = 'sync' | 'publish';
+export type TableOperation = 'sync' | 'revert' | 'publish';
 export interface TableOperationRow {
   key: string;
+  resourceId?: string;
+  metadataTableId?: string;
+  completed?: boolean;
   tableName: string;
   label: string;
   tableId?: string;
@@ -25,13 +33,23 @@ export interface TableOperationResult {
   phase: TableOperationPhase;
   message: string;
 }
-export const tableOperationKey = (name: string) => name.trim().toUpperCase();
+export const tableOperationKey = (name: string, resourceId?: string) =>
+  resourceId ? tableIdentityKey(resourceId, name) : name.trim().toUpperCase();
 
-// The complete resource comparison is the scope, never the visible/selected canvas nodes.
+// Callers freeze the database/view/selection scope before showing the review dialog.
 export function buildTableOperationRows(
   comparison: DatabaseCompareResult,
   operation: TableOperation,
 ): TableOperationRow[] {
+  if (comparison.byResource)
+    return Object.entries(comparison.byResource).flatMap(([resourceId, part]) =>
+      buildTableOperationRows(part, operation).map((row) => ({
+        ...row,
+        resourceId,
+        key: tableOperationKey(row.tableName, resourceId),
+      })),
+    );
+  const resourceId = comparison.tables.find((table) => table.resourceId)?.resourceId;
   const drafts = new Map(
     comparison.draftSnapshot.tables.map((t) => [tableOperationKey(t.tableName), t]),
   );
@@ -62,14 +80,16 @@ export function buildTableOperationRows(
         ? 'physical_missing'
         : (table?.compareKind ?? (draft ? 'draft_only' : meta ? 'metadata_only' : 'physical_only'));
     const tableId = draft?.id ?? table?.draftTableId;
+    const completed =
+      operation === 'publish' || operation === 'revert'
+        ? publishStatus === 'S'
+        : Boolean(meta && real?.status === 'matched');
     const eligible =
       operation === 'publish'
         ? Boolean(tableId && canPublishTable(kind, publishStatus))
-        : physicalExists &&
-          (pendingDraft ||
-            !draft ||
-            real?.status === 'different' ||
-            real?.status === 'physical_only');
+        : operation === 'revert'
+          ? Boolean(meta && publishStatus !== 'S')
+          : physicalExists;
     const status =
       publishStatus === 'N'
         ? '未发布'
@@ -87,20 +107,30 @@ export function buildTableOperationRows(
     const reason = eligible
       ? ''
       : operation === 'sync'
-        ? physicalExists
-          ? '元数据和草稿已与物理表一致'
-          : '物理表不存在，无法同步'
-        : !tableId
-          ? '没有表结构草稿'
-          : publishStatus === 'S'
-            ? '没有待发布变更'
-            : '请先处理物理表与元数据差异';
+        ? '物理表不存在，无法反向工程'
+        : operation === 'revert'
+          ? !meta
+            ? '新建草稿没有正式元数据，保留并跳过'
+            : '没有待撤销变更'
+          : !tableId
+            ? '没有表结构草稿'
+            : publishStatus === 'S'
+              ? '没有待发布变更'
+              : '请先处理物理表与元数据差异';
     return {
-      key,
+      key: resourceId
+        ? tableOperationKey(
+            table?.tableName ?? draft?.tableName ?? meta?.tableName ?? real!.tableName,
+            resourceId,
+          )
+        : key,
+      ...(resourceId ? { resourceId } : {}),
       tableName: table?.tableName ?? draft?.tableName ?? meta?.tableName ?? real!.tableName,
       label:
         draft?.tableLabelName ?? meta?.tableLabelName ?? real?.physicalTable?.tableLabelName ?? '',
       ...(tableId ? { tableId } : {}),
+      ...(meta?.id ? { metadataTableId: meta.id } : {}),
+      completed,
       pendingDraft,
       status,
       eligible,
@@ -109,17 +139,26 @@ export function buildTableOperationRows(
   });
 }
 
-export function normalizeTablePublishSql(value: unknown): string[] {
-  if (typeof value === 'string') return value.trim() ? [value] : [];
-  if (!Array.isArray(value)) throw new Error('未取得有效的发布 SQL 预览，请刷新后重试。');
-  return value.filter((item): item is string => typeof item === 'string' && Boolean(item.trim()));
+export function normalizeTablePublishPreview(value: unknown): DatabaseTablePublishPreview {
+  const preview = value as DatabaseTablePublishPreview | undefined;
+  if (
+    !preview ||
+    typeof preview.fingerprint !== 'string' ||
+    !preview.fingerprint ||
+    !Array.isArray(preview.sql)
+  )
+    throw new Error('未取得完整的发布预览，请检查服务端版本并重新预览。');
+  return preview;
 }
 
 export interface TableOperationService {
   assertReady(): void;
   read(): Promise<TableOperationRow[]>;
-  preview(row: TableOperationRow): Promise<string[]>;
-  write(row: TableOperationRow): Promise<DatabaseSchemaBundle | undefined>;
+  preview(row: TableOperationRow): Promise<DatabaseTablePublishPreview>;
+  write(
+    row: TableOperationRow,
+    preview?: DatabaseTablePublishPreview,
+  ): Promise<DatabaseSchemaBundle | undefined>;
   accept(bundle: DatabaseSchemaBundle): TableOperationRow[];
 }
 
@@ -134,13 +173,7 @@ function isDefiniteRejection(error: unknown) {
 }
 function completed(rows: TableOperationRow[], row: TableOperationRow, operation: TableOperation) {
   const current = rows.find((item) => item.key === row.key);
-  return Boolean(
-    current &&
-    !current.eligible &&
-    (operation === 'sync'
-      ? current.reason === '元数据和草稿已与物理表一致'
-      : current.status === '已发布'),
-  );
+  return current?.completed === true;
 }
 
 // Used by both entry points. A write may have succeeded even when refreshing its response failed.
@@ -148,7 +181,7 @@ export async function executeTableOperation(
   service: TableOperationService,
   operation: TableOperation,
   row: TableOperationRow,
-  confirmedSql: readonly string[] | undefined,
+  confirmedPreview: DatabaseTablePublishPreview | undefined,
   report: (result: TableOperationResult) => void,
 ): Promise<TableOperationResult> {
   let writeStarted = false;
@@ -156,17 +189,20 @@ export async function executeTableOperation(
   try {
     service.assertReady();
     if (!row.eligible) return { phase: 'skipped', message: row.reason };
-    if (operation === 'publish') {
+    if (operation !== 'sync') {
       report({ phase: 'checking', message: '核对已确认的 SQL' });
-      const currentSql = await service.preview(row);
-      if (!confirmedSql || JSON.stringify(currentSql) !== JSON.stringify(confirmedSql)) {
-        return { phase: 'failed', message: '发布 SQL 已变化，请重新预览并确认。' };
+      const currentPreview = await service.preview(row);
+      if (
+        !confirmedPreview?.fingerprint ||
+        currentPreview.fingerprint !== confirmedPreview.fingerprint
+      ) {
+        return { phase: 'failed', message: '草稿、正式基线或元数据已变化，请重新预览并确认。' };
       }
     }
     service.assertReady();
     report({ phase: 'running', message: operation === 'publish' ? '正在发布' : '正在同步' });
     writeStarted = true;
-    const bundle = await service.write(row);
+    const bundle = await service.write(row, confirmedPreview);
     writeReturned = true;
     report({ phase: 'checking', message: '核对服务端结果' });
     const rows = bundle ? service.accept(bundle) : await service.read();
@@ -174,11 +210,15 @@ export async function executeTableOperation(
     return {
       phase: 'success',
       message:
-        operation === 'publish' && confirmedSql?.length === 0
+        operation === 'publish' && confirmedPreview?.sql.length === 0
           ? '已发布元数据，无需执行 DDL'
           : '已完成并核对',
     };
   } catch (error) {
+    if ((error as { code?: string })?.code === 'DATABASE_TARGET_PROTECTED')
+      return { phase: 'skipped', message: errorMessage(error) };
+    if ((error as { committed?: boolean })?.committed)
+      return { phase: 'success', message: `操作已成功，但刷新失败：${errorMessage(error)}` };
     if (!writeStarted) return { phase: 'failed', message: errorMessage(error) };
     report({ phase: 'checking', message: '请求异常，正在核对服务端状态' });
     try {

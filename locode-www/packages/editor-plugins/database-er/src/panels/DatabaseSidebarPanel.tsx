@@ -756,14 +756,10 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     }
 
     try {
-      const result = (await commandAccess.execute('locode.database.openResourceEditor', {
-        mode: 'create',
-      })) as { saved?: boolean } | undefined;
-
-      if (result?.saved) {
-        await loadLocodeResources();
-        await loadTableDesignDocuments();
-      }
+      const docName = window.prompt('请输入设计文件名称', '未命名设计')?.trim();
+      if (!docName) return;
+      await commandAccess.execute('locode.database.createTableDesignDocument', { docName });
+      await loadTableDesignDocuments();
     } catch (error) {
       feedbackAccess?.notifications?.error?.(
         error instanceof Error && error.message ? error.message : '数据库资源创建失败。',
@@ -778,7 +774,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
       }
 
       const message = doc.resource
-        ? `确认删除「${doc.docName}」的设计文档吗？数据库连接不受影响，重新打开并保存设计后会自动重建。`
+        ? `确认删除「${doc.docName}」的设计文档吗？数据库连接、表草稿、元数据和物理表均保留。`
         : `确认删除设计文档「${doc.docName}」吗？`;
       if (!(await confirmAction(message))) {
         return;
@@ -1005,87 +1001,83 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
 
   return (
     <div className="database-sidebar">
-        <div className="database-sidebar__header">
-          <div className="database-sidebar__header-title">
-            <Database size={14} />
-            <span>数据库</span>
-          </div>
-          <div className="database-sidebar__header-actions">
-            <button
-              type="button"
-              className="database-sidebar__header-action"
-              title={sidebarMode === 'locode' ? '新建设计文档' : '新建数据库'}
-              disabled={
-                sidebarMode === 'probing' ||
-                (sidebarMode === 'locode' && !tableDesignDocuments.canCreate)
-              }
-              onClick={() => {
-                if (sidebarMode === 'locode') {
-                  void handleCreateTableDesignDocument();
-                } else {
-                  void handleCreateLocalDatabase();
-                }
-              }}
-            >
-              <Plus size={14} />
-            </button>
-          </div>
+      <div className="database-sidebar__header">
+        <div className="database-sidebar__header-title">
+          <Database size={14} />
+          <span>数据库</span>
         </div>
-
-        <div className="database-sidebar__resource-list">
-          {sidebarMode === 'locode'
-            ? !hasTableDesignDocuments
-              ? renderEmptyState()
-              : tableDesignDocuments.documents.map(renderTableDesignDocument)
-            : databaseOptions.length === 0
-              ? renderEmptyState()
-              : databaseOptions.map((database) => {
-                  const isActive = activeDatabaseId === database.rawValue;
-                  return (
-                    <div
-                      key={database.rawValue}
-                      className={`database-sidebar__resource-item ${isActive ? 'database-sidebar__resource-item--active' : ''}`}
-                    >
-                      <button
-                        type="button"
-                        className="database-sidebar__resource-main"
-                        onClick={() => {
-                          void openLocalDatabase(database.rawValue);
-                        }}
-                      >
-                        <DatabaseTypeIcon type={database.type} />
-                        <span>{database.label}</span>
-                      </button>
-                      <div className="database-sidebar__resource-actions">
-                        <button
-                          type="button"
-                          className="database-sidebar__icon-button"
-                          title="编辑数据库"
-                          onClick={() => {
-                            void handleEditDatabase(
-                              database.rawValue,
-                              database.label,
-                              database.type,
-                            );
-                          }}
-                        >
-                          <Pencil size={12} />
-                        </button>
-                        <button
-                          type="button"
-                          className="database-sidebar__icon-button"
-                          title="删除数据库"
-                          onClick={() => {
-                            void handleDeleteDatabase(database.rawValue, database.label);
-                          }}
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+        <div className="database-sidebar__header-actions">
+          <button
+            type="button"
+            className="database-sidebar__header-action"
+            title={sidebarMode === 'locode' ? '新建设计文档' : '新建数据库'}
+            disabled={
+              sidebarMode === 'probing' ||
+              (sidebarMode === 'locode' && !tableDesignDocuments.canCreate)
+            }
+            onClick={() => {
+              if (sidebarMode === 'locode') {
+                void handleCreateTableDesignDocument();
+              } else {
+                void handleCreateLocalDatabase();
+              }
+            }}
+          >
+            <Plus size={14} />
+          </button>
         </div>
       </div>
+
+      <div className="database-sidebar__resource-list">
+        {sidebarMode === 'locode'
+          ? !hasTableDesignDocuments
+            ? renderEmptyState()
+            : tableDesignDocuments.documents.map(renderTableDesignDocument)
+          : databaseOptions.length === 0
+            ? renderEmptyState()
+            : databaseOptions.map((database) => {
+                const isActive = activeDatabaseId === database.rawValue;
+                return (
+                  <div
+                    key={database.rawValue}
+                    className={`database-sidebar__resource-item ${isActive ? 'database-sidebar__resource-item--active' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      className="database-sidebar__resource-main"
+                      onClick={() => {
+                        void openLocalDatabase(database.rawValue);
+                      }}
+                    >
+                      <DatabaseTypeIcon type={database.type} />
+                      <span>{database.label}</span>
+                    </button>
+                    <div className="database-sidebar__resource-actions">
+                      <button
+                        type="button"
+                        className="database-sidebar__icon-button"
+                        title="编辑数据库"
+                        onClick={() => {
+                          void handleEditDatabase(database.rawValue, database.label, database.type);
+                        }}
+                      >
+                        <Pencil size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        className="database-sidebar__icon-button"
+                        title="删除数据库"
+                        onClick={() => {
+                          void handleDeleteDatabase(database.rawValue, database.label);
+                        }}
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+      </div>
+    </div>
   );
 }

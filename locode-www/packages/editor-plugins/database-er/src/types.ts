@@ -1,3 +1,4 @@
+import type { DatabaseDesignResource } from './table-identity';
 import type { Edge, Node } from '@xyflow/react';
 import type {
   MetadataColumnAutoCreateCondition,
@@ -43,6 +44,7 @@ export type DatabaseCompareKind =
 export type SchemaSource = 'metadata' | 'physical' | 'both';
 
 export interface DeleteIntentAction {
+  resourceId?: string;
   kind: 'table' | 'column';
   tableName: string;
   columnName?: string;
@@ -98,6 +100,7 @@ export type StructureColumnKey =
   | 'comment';
 
 export interface TableNodeData extends Record<string, unknown> {
+  resourceId?: string;
   tableName: string;
   columns: ColumnDef[];
   groupId?: string;
@@ -151,6 +154,7 @@ export interface DatabaseResourceListResult {
 }
 
 export interface DatabaseTableDesignDocumentItem {
+  resources?: DatabaseDesignResource[];
   docId: string;
   docName: string;
   moduleId: string;
@@ -192,6 +196,13 @@ export interface DatabaseResourceUpdateInput extends DatabaseResourceCreateInput
 }
 
 export interface DatabaseERDocument {
+  localRevision?: number;
+  protectionScope?: string;
+  version?: 2;
+  docId?: string;
+  resources?: DatabaseDesignResource[];
+  /** Original persisted document, retained for lossless migration and extension fields. */
+  tableDesignSource?: Record<string, unknown>;
   id: string;
   name: string;
   databaseType?: DatabaseType;
@@ -247,6 +258,7 @@ export interface PhysicalColumnSnapshot extends SchemaColumnSnapshot {
 }
 
 export interface DraftTableSnapshot {
+  resourceId?: string;
   id: string;
   tableName: string;
   tableLabelName?: string;
@@ -258,6 +270,7 @@ export interface DraftTableSnapshot {
 }
 
 export interface MetadataTableSnapshot {
+  resourceId?: string;
   id: string;
   tableName: string;
   accessType?: string;
@@ -270,6 +283,7 @@ export interface MetadataTableSnapshot {
 }
 
 export interface PhysicalTableSnapshot {
+  resourceId?: string;
   id: string;
   tableName: string;
   tableLabelName?: string;
@@ -332,6 +346,7 @@ export interface PhysicalColumnDriftState {
 }
 
 export interface PhysicalTableDriftState {
+  resourceId?: string;
   tableName: string;
   status: PhysicalDriftStatus;
   metadataTable?: MetadataTableSnapshot;
@@ -350,6 +365,7 @@ export interface PhysicalDriftResult {
 }
 
 export interface DatabaseSchemaBundle {
+  byResource?: Record<string, DatabaseSchemaBundle>;
   scannedAt: string;
   draft: DraftDatabaseSnapshot;
   metadata: MetadataDatabaseSnapshot;
@@ -493,6 +509,7 @@ export interface ColumnCompareState {
 }
 
 export interface TableCompareState {
+  resourceId?: string;
   tableName: string;
   status: SchemaStatus;
   source: SchemaSource;
@@ -509,6 +526,7 @@ export interface TableCompareState {
 }
 
 export interface DatabaseCompareResult {
+  byResource?: Record<string, DatabaseCompareResult>;
   scannedAt: string;
   draftSnapshot: DraftDatabaseSnapshot;
   metadataSnapshot: MetadataDatabaseSnapshot;
@@ -529,6 +547,8 @@ export interface DatabaseResourceDraftOpenResult {
 }
 
 export interface DatabaseResourceDraftOpenInput {
+  resourceId?: string;
+  docId?: string;
   resource?: DatabaseResourceSummary;
   fileId?: string;
   openTab?: boolean;
@@ -537,6 +557,9 @@ export interface DatabaseResourceDraftOpenInput {
 }
 
 export interface DatabaseSchemaBundleReadInput {
+  resourceIds?: string[];
+  resourceId?: string;
+  docId?: string;
   resource?: DatabaseResourceSummary;
   fileId?: string;
 }
@@ -611,7 +634,23 @@ export interface DatabaseSingleTableMetadataSyncInput extends DatabaseSchemaBund
   position?: { x: number; y: number };
 }
 
+export interface DatabaseTablePublishPreview {
+  fingerprint: string;
+  sql: string[];
+  metadataBefore?: unknown;
+  metadataAfter?: unknown;
+}
+
+export interface DatabaseTableRevertInput extends DatabaseSchemaBundleReadInput {
+  resourceId: string;
+  draftTableId?: string;
+  metadataTableId?: string;
+  tableName: string;
+  fingerprint?: string;
+}
+
 export interface DatabaseTablePublishInput extends DatabaseSchemaBundleReadInput {
+  fingerprint?: string;
   tableId?: string;
   tableName?: string;
 }
@@ -660,3 +699,14 @@ export type RemoteColumnSnapshot = MetadataColumnSnapshot;
 export type RemoteTableSnapshot = MetadataTableSnapshot;
 export type RemoteDatabaseSnapshot = MetadataDatabaseSnapshot;
 export type DatabaseRemoteSnapshotReadInput = DatabaseSchemaBundleReadInput;
+
+export interface DatabaseTableBatchInput {
+  action: 'tableProps' | 'columnProps' | 'addColumn' | 'deleteColumn';
+  targets: Array<{
+    resourceId?: string;
+    tableName: string;
+    tableId?: string;
+    metadataTableId?: string;
+  }>;
+  props: Record<string, unknown>;
+}

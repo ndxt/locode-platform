@@ -73,7 +73,7 @@ describe('database ER view model helpers', () => {
 
     expect(interactiveNodes[0]?.data.isSyncingMetadata).toBe(true);
     interactiveNodes[0]?.data.onSyncMetadata?.();
-    expect(onSyncMetadata).toHaveBeenCalledWith('AI_LOG');
+    expect(onSyncMetadata).toHaveBeenCalledWith('AI_LOG', undefined);
   });
 
   it('marks the publishing table by table name', () => {
@@ -106,7 +106,7 @@ describe('database ER view model helpers', () => {
 
     expect(interactiveNodes[0]?.data.isPublishing).toBe(true);
     interactiveNodes[0]?.data.onPushTable?.();
-    expect(onPushTable).toHaveBeenCalledWith('USERS');
+    expect(onPushTable).toHaveBeenCalledWith('USERS', undefined);
   });
 
   it('marks relation-highlighted nodes and columns without mutating display nodes', () => {

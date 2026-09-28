@@ -1,4 +1,4 @@
-export { databaseErPlugin } from './plugin';
+export { databaseErPlugin, createDatabaseErPlugin } from './plugin';
 export { DatabaseSidebarPanel } from './panels/DatabaseSidebarPanel';
 export type { DatabaseSidebarPanelProps } from './panels/DatabaseSidebarPanel';
 export {
@@ -46,3 +46,15 @@ export {
   normalizeDatabaseResourceSummary,
 } from './resource-adapters';
 export * from './types';
+
+export { tableIdentityKey, requireTableIdentity } from './table-identity';
+export type { DatabaseTableReference, DatabaseDesignResource } from './table-identity';
+export { migrateTableDesign } from './table-design-migration';
+export type { TableDesignV2, TableDesignTable } from './table-design-migration';
+export type { DatabaseTablePublishPreview } from './types';
+
+export { aggregateResourceBundles } from './resource-partitions';
+
+export { DatabaseEditSessions } from './edit-sessions';
+
+export { serializeDesignDocument } from './design-document-save';

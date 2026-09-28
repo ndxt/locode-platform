@@ -16,6 +16,7 @@ public final class WorkspaceReferences {
         Map.entry("optApiId", "api"), Map.entry("apiId", "api"), Map.entry("moduleOptId", "api"),
         Map.entry("expireCallApi", "api"), Map.entry("flowCode", "flow"), Map.entry("subFlowCode", "flow"),
         Map.entry("docId", "document"), Map.entry("resourceId", "service"), Map.entry("serviceId", "service"),
+        Map.entry("draftTableId", "draftTable"), Map.entry("metadataTableId", "metadataTable"),
         Map.entry("tableId", "table"), Map.entry("parentTableId", "table"), Map.entry("childTableId", "table"),
         Map.entry("viewId", "table"), Map.entry("catalogCode", "catalog"), Map.entry("referenceData", "catalog"),
         Map.entry("relationId", "relation"), Map.entry("checkRuleId", "rule"), Map.entry("ruleId", "rule"), Map.entry("formulaCode", "formula"),
@@ -54,6 +55,26 @@ public final class WorkspaceReferences {
                         + (parts.length == 3 ? ":" + parts[2] : "");
             } else if (JSON_FIELDS.contains(field) && item instanceof String json && JSON.isValid(json)) {
                 item = JSON.toJSONString(rewrite(JSON.parse(json), mappings));
+            } else if ("sources".equals(field) && item instanceof JSONObject sources) {
+                JSONObject rewritten = (JSONObject) rewrite(sources, mappings);
+                for (String source : java.util.List.of("draft", "metadata")) {
+                    JSONObject ref = rewritten.getJSONObject(source);
+                    if (ref == null || ref.getString("id") == null) continue;
+                    String id = ref.getString("id");
+                    Map<String, String> ids = mappings.getOrDefault(source + "Table", Map.of());
+                    if ("metadata".equals(source) && mappings.containsKey("metadataTable") && !ids.containsKey(id)) {
+                        // Imported formal definitions are provenance, not facts about the target database.
+                        rewritten.put("importedMetadata", sources.getJSONObject(source));
+                        rewritten.remove(source);
+                        String draftId = mappings.getOrDefault("draftTable", Map.of()).get(id);
+                        if (draftId != null && rewritten.getJSONObject("draft") == null) {
+                            JSONObject draft = JSON.parseObject(ref.toJSONString());
+                            draft.put("id", draftId); draft.put("publishStatus", "N");
+                            rewritten.put("draft", draft);
+                        }
+                    } else ref.put("id", ids.getOrDefault(id, id));
+                }
+                item = rewritten;
             } else {
                 item = rewrite(item, mappings);
             }

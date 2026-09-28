@@ -217,7 +217,8 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
     private boolean isResourceManagedDocument(ApplicationDocument document) {
         try {
             JSONObject content = JSON.parseObject(document.getDocContent());
-            return content != null && "resource-binding".equals(content.getString("managedBy"));
+            return content != null && "resource-binding".equals(content.getString("managedBy"))
+                    && (content.getJSONArray("resources") == null || content.getJSONArray("resources").size() == 1);
         } catch (RuntimeException exception) {
             return false;
         }
@@ -229,7 +230,10 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
         }
         try {
             JSONObject content = JSON.parseObject(docContent);
-            return content != null && StringUtils.equals(content.getString("resourceId"), resourceId);
+            if (content == null) return false;
+            JSONArray resources = content.getJSONArray("resources");
+            if (resources != null) return resources.stream().anyMatch(value -> value instanceof JSONObject item && resourceId.equals(item.getString("resourceId")));
+            return StringUtils.equals(content.getString("resourceId"), resourceId);
         } catch (Exception e) {
             return false;
         }
@@ -250,7 +254,9 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
     private String buildInitialTableDesignContent(String resourceId, String resourceName) {
         JSONObject content = new JSONObject();
         content.put("type", TABLE_DESIGN_CONTENT_TYPE);
-        content.put("version", 1);
+        content.put("version", 2);
+        content.put("format", "unified");
+        content.put("resources", JSONArray.of(JSONObject.of("resourceId", resourceId, "resourceName", resourceName)));
         content.put("managedBy", "resource-binding");
         content.put("resourceId", resourceId);
         content.put("resourceName", resourceName);

@@ -1,3 +1,4 @@
+import { migrateTableDesign } from './table-design-migration';
 import type {
   ColumnDef,
   DatabaseERDocument,
@@ -196,6 +197,11 @@ function normalizeTableNodeData(value: unknown): TableNodeData | null {
   const syncState = normalizeSyncState(value.syncState);
 
   return {
+    ...(typeof value.resourceId === 'string' ? { resourceId: value.resourceId } : {}),
+    ...(typeof value.draftTableId === 'string' ? { draftTableId: value.draftTableId } : {}),
+    ...(typeof value.metadataTableId === 'string'
+      ? { metadataTableId: value.metadataTableId }
+      : {}),
     tableName,
     columns,
     ...(typeof value.groupId === 'string' && value.groupId.trim().length > 0
@@ -454,6 +460,52 @@ export function normalizeDatabaseDocument(
     return createEmptyDatabaseDocument(fallbackName);
   }
 
+  if (content.type === 'database-er-module-table-design') {
+    const source = migrateTableDesign(content);
+    const graph = source.graph;
+    const layouts = new Map(
+      (Array.isArray(graph.tables) ? graph.tables : [])
+        .filter(isRecord)
+        .map((table) => [table.id, table]),
+    );
+    return normalizeDatabaseDocument(
+      {
+        ...graph,
+        version: 2,
+        resources: source.resources,
+        tableDesignSource: source,
+        ...(typeof content.docId === 'string' ? { docId: content.docId } : {}),
+        nodes: source.tables.map((table) => {
+          const layout = layouts.get(table.id);
+          const draft = isRecord(table.sources.draft) ? table.sources.draft : undefined;
+          const metadata = isRecord(table.sources.metadata) ? table.sources.metadata : undefined;
+          const snapshot = draft ?? metadata ?? table.sources.physical;
+          return {
+            id: table.id,
+            type: 'table',
+            position: layout?.position ?? { x: 0, y: 0 },
+            data: {
+              resourceId: table.resourceId,
+              tableName: table.tableName,
+              ...(draft ? { draftTableId: draft.id } : {}),
+              ...(metadata ? { metadataTableId: metadata.id } : {}),
+              columns: isRecord(snapshot) ? snapshot.columns : [],
+              ...(layout?.groupId ? { groupId: layout.groupId } : {}),
+            },
+          };
+        }),
+        edges: (Array.isArray(graph.relations) ? graph.relations : [])
+          .filter(isRecord)
+          .map((edge) => ({
+            ...edge,
+            type: 'relation',
+            data: { ...edge, ...(isRecord(edge.data) ? edge.data : {}) },
+          })),
+      },
+      fallbackName,
+    );
+  }
+
   const viewport = isRecord(content.viewport)
     ? {
         x: parseNumber(content.viewport.x) ?? 0,
@@ -472,6 +524,18 @@ export function normalizeDatabaseDocument(
   const locodeResource = normalizeLocodeResourceRef(content.locodeResource);
 
   const document: DatabaseERDocument = {
+    ...content,
+    version: 2,
+    resources: Array.isArray(content.resources)
+      ? (content.resources as NonNullable<DatabaseERDocument['resources']>)
+      : locodeResource
+        ? [
+            {
+              resourceId: locodeResource.serviceId,
+              resourceName: locodeResource.serviceName ?? locodeResource.serviceId,
+            },
+          ]
+        : [],
     id:
       typeof content.id === 'string' && content.id.trim().length > 0
         ? content.id

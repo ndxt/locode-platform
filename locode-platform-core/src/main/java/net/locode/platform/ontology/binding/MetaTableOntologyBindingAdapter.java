@@ -1,5 +1,7 @@
 package net.locode.platform.ontology.binding;
 
+import com.centit.support.security.Md5Encoder;
+
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.BooleanBaseOpt;
@@ -85,6 +87,10 @@ public class MetaTableOntologyBindingAdapter {
         Map<String, JSONObject> valueTypes = new LinkedHashMap<>();
         for (TableCandidate source : tableCandidates) {
             String objectId = toObjectSemanticId(source.table().getTableName());
+            final String semanticId = objectId;
+            if (tableCandidates.stream().filter(item -> toObjectSemanticId(item.table().getTableName()).equals(semanticId)).count() > 1) {
+                objectId += "_" + Md5Encoder.encode(source.serviceId().getBytes(java.nio.charset.StandardCharsets.UTF_8)).substring(0, 8);
+            }
             tableObjectIds.put(source.tableId(), objectId);
             JSONObject candidate = buildObjectCandidate(source, objectId, valueTypes);
             objects.add(candidate);
@@ -123,8 +129,8 @@ public class MetaTableOntologyBindingAdapter {
         }
         for (int i = 0; i < tables.size(); i++) {
             JSONObject tableJson = tables.getJSONObject(i);
-            String tableId = TableDesignJsonUtils.extraUnifiedTableReferenceId(tableJson);
-            JSONObject source = TableDesignJsonUtils.extraUnifiedTablePreferredSource(tableJson);
+            String tableId = TableDesignJsonUtils.extraUnifiedTableReferenceId(tableJson, "metadata");
+            JSONObject source = TableDesignJsonUtils.extraUnifiedTableSource(tableJson, "metadata");
             if (StringUtils.isBlank(tableId) || source == null || !seenTableIds.add(tableId)) {
                 continue;
             }
@@ -137,12 +143,13 @@ public class MetaTableOntologyBindingAdapter {
             if (table != null) {
                 columns = metaColumnDao.listObjectsByProperties(
                         Map.of("tableId", table.getTableId()));
-                table.setTableId(tableId);
+
             } else {
-                table = buildTableFromDesign(tableJson, source, tableId, designServiceId);
+                table = buildTableFromDesign(tableJson, source, tableId, StringUtils.defaultIfBlank(tableJson.getString("resourceId"), designServiceId));
                 columns = buildColumnsFromDesign(source, tableId);
             }
-            candidates.add(new TableCandidate(tableId, designServiceId, table, columns,
+            if (!StringUtils.equals(table.getServiceId(), StringUtils.defaultIfBlank(tableJson.getString("resourceId"), designServiceId))) continue;
+            candidates.add(new TableCandidate(tableId, table.getServiceId(), table, columns,
                     snapshotIndex.get(tableId)));
         }
     }

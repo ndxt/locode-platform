@@ -1,3 +1,4 @@
+import { resourceDocument } from './resource-partitions';
 import { cloneDraftDatabaseSnapshot, cloneMetadataDatabaseSnapshot } from './adapters';
 import { rehydrateMockDatabaseDocument } from './mock-data';
 import type {
@@ -1617,6 +1618,60 @@ export function compareDatabaseSchemas(
     debugSource?: string;
   },
 ): DatabaseCompareResult {
+  if ((document.resources?.length ?? 0) > 1) {
+    const byResource: Record<string, DatabaseCompareResult> = {};
+    for (const resource of document.resources!) {
+      const resourceId = resource.resourceId;
+      const owned = (table: { resourceId?: string }) => table.resourceId === resourceId;
+      const metadata = {
+        ...metadataSnapshot,
+        id: resourceId,
+        tables: metadataSnapshot.tables.filter(owned),
+      };
+      const result = compareDatabaseSchemas(resourceDocument(document, resource), metadata, {
+        ...options,
+        ...(options?.draftSnapshot
+          ? {
+              draftSnapshot: {
+                ...options.draftSnapshot,
+                id: resourceId,
+                tables: options.draftSnapshot.tables.filter(owned),
+              },
+            }
+          : {}),
+        ...(options?.physicalDrift
+          ? {
+              physicalDrift: {
+                ...options.physicalDrift,
+                tables: options.physicalDrift.tables.filter(owned),
+              },
+            }
+          : {}),
+        ...(options?.deleteIntentActions
+          ? { deleteIntentActions: options.deleteIntentActions.filter(owned) }
+          : {}),
+      });
+      result.tables = result.tables.map((table) => ({ ...table, resourceId }));
+      byResource[resourceId] = result;
+    }
+    const all = Object.values(byResource);
+    return {
+      byResource,
+      scannedAt: options?.scannedAt ?? new Date().toISOString(),
+      draftSnapshot: {
+        id: document.id,
+        name: document.name,
+        tables: all.flatMap((r) => r.draftSnapshot.tables),
+      },
+      metadataSnapshot,
+      physicalDrift:
+        options?.physicalDrift ?? computePhysicalDrift(metadataSnapshot, { tables: [] }),
+      tables: all.flatMap((r) => r.tables),
+      pullPreview: all.flatMap((r) => r.pullPreview),
+      pushPreview: all.flatMap((r) => r.pushPreview),
+      deleteIntentActions: all.flatMap((r) => r.deleteIntentActions),
+    };
+  }
   const deleteIntentActions = (
     options?.deleteIntentActions ??
     (isCurrentMockRemoteSnapshot(document, metadataSnapshot) ? MOCK_DELETE_INTENT_ACTIONS : [])
@@ -1648,7 +1703,11 @@ export function compareDatabaseSchemas(
     source: options?.debugSource,
     scannedAt: options?.scannedAt,
   });
-  const tables = draftMetadataTables;
+  const resourceId =
+    document.resources?.length === 1 ? document.resources[0]!.resourceId : undefined;
+  const tables = resourceId
+    ? draftMetadataTables.map((table) => ({ ...table, resourceId }))
+    : draftMetadataTables;
 
   return {
     scannedAt: options?.scannedAt ?? new Date().toISOString(),
@@ -1667,6 +1726,30 @@ export function buildDisplayNodes(
   compareResult: DatabaseCompareResult | undefined,
   options: BuildDisplayNodesOptions = {},
 ): DisplayTableNode[] {
+  const nodes = buildAllDisplayNodes(document, compareResult, options);
+  if (!document.docId) return nodes;
+  const included = new Set(document.nodes.map((node) => node.id));
+  return nodes.filter((node) => included.has(node.id));
+}
+
+function buildAllDisplayNodes(
+  document: DatabaseERDocument,
+  compareResult: DatabaseCompareResult | undefined,
+  options: BuildDisplayNodesOptions = {},
+): DisplayTableNode[] {
+  if (compareResult?.byResource && document.resources) {
+    return document.resources.flatMap((resource) =>
+      buildDisplayNodes(
+        resourceDocument(document, resource),
+        compareResult.byResource![resource.resourceId],
+        options,
+      ).map((node) => ({
+        ...node,
+        id: node.data.isRemoteProjection ? `${resource.resourceId}:${node.id}` : node.id,
+        data: { ...node.data, resourceId: resource.resourceId },
+      })),
+    );
+  }
   if (!compareResult) {
     return document.nodes.map((node) => buildSyncedDisplayNode(node));
   }

@@ -25,11 +25,15 @@ public abstract class TableDesignJsonUtils {
     }
 
     public static List<String> extraReferenceTables(JSONObject tableDesignJson, String tableType) {
+        return extraReferenceTables(tableDesignJson, tableType, "metadata");
+    }
+
+    public static List<String> extraReferenceTables(JSONObject tableDesignJson, String tableType, String source) {
         if(tableDesignJson==null){
             return null;
         }
         if (isUnifiedTableDesign(tableDesignJson)) {
-            return extraUnifiedReferenceTables(tableDesignJson, tableType);
+            return extraUnifiedReferenceTables(tableDesignJson, tableType, source);
         }
         List<String> tableIds = new ArrayList<>();
         if (tableType.indexOf('T') >= 0) {
@@ -70,41 +74,17 @@ public abstract class TableDesignJsonUtils {
                 && tableDesignJson.getJSONArray("tables") != null;
     }
 
-    /**
-     * 统一数据库设计文档中的表主引用：草稿 ID 优先（发布目标），其次元数据 ID，
-     * 最后使用物理表标识。表/字段绑定适配器可按同一口径关联内嵌来源。
-     */
-    public static String extraUnifiedTableReferenceId(JSONObject table) {
-        JSONObject sources = table == null ? null : table.getJSONObject("sources");
-        if (sources == null) {
-            return null;
-        }
-        String draftId = sourceId(sources.getJSONObject("draft"));
-        if (StringUtils.isNotBlank(draftId)) {
-            return draftId;
-        }
-        String metadataId = sourceId(sources.getJSONObject("metadata"));
-        if (StringUtils.isNotBlank(metadataId)) {
-            return metadataId;
-        }
-        String physicalId = sourceId(sources.getJSONObject("physical"));
-        return StringUtils.isNotBlank(physicalId)
-                ? physicalId : StringUtils.removeStart(table.getString("id"), "table:");
+    /** Source identity is explicit: canvas node IDs are never backend table IDs. */
+    public static String extraUnifiedTableReferenceId(JSONObject table, String source) {
+        return sourceId(extraUnifiedTableSource(table, source));
     }
 
-    public static JSONObject extraUnifiedTablePreferredSource(JSONObject table) {
+    public static JSONObject extraUnifiedTableSource(JSONObject table, String source) {
+        if (!List.of("draft", "metadata", "physical").contains(source)) {
+            throw new IllegalArgumentException("Unknown table source: " + source);
+        }
         JSONObject sources = table == null ? null : table.getJSONObject("sources");
-        if (sources == null) {
-            return null;
-        }
-        JSONObject source = sources.getJSONObject("metadata");
-        if (source == null) {
-            source = sources.getJSONObject("draft");
-        }
-        if (source == null) {
-            source = sources.getJSONObject("physical");
-        }
-        return source;
+        return sources == null ? null : sources.getJSONObject(source);
     }
 
     /**
@@ -124,8 +104,8 @@ public abstract class TableDesignJsonUtils {
             if (!(table instanceof JSONObject tableMap)) {
                 continue;
             }
-            String tableId = extraUnifiedTableReferenceId(tableMap);
-            JSONObject source = extraUnifiedTablePreferredSource(tableMap);
+            String tableId = extraUnifiedTableReferenceId(tableMap, "metadata");
+            JSONObject source = extraUnifiedTableSource(tableMap, "metadata");
             if (StringUtils.isBlank(tableId) || source == null) {
                 continue;
             }
@@ -156,7 +136,7 @@ public abstract class TableDesignJsonUtils {
         return Md5Encoder.encode(value.toJSONString().getBytes(StandardCharsets.UTF_8));
     }
 
-    private static List<String> extraUnifiedReferenceTables(JSONObject tableDesignJson, String tableType) {
+    private static List<String> extraUnifiedReferenceTables(JSONObject tableDesignJson, String tableType, String source) {
         List<String> tableIds = new ArrayList<>();
         List<Object> tables = tableDesignJson.getJSONArray("tables");
         if (tables == null) {
@@ -170,17 +150,11 @@ public abstract class TableDesignJsonUtils {
             if (sources == null) {
                 continue;
             }
-            JSONObject physical = sources.getJSONObject("physical");
-            boolean isView = physical != null && "V".equalsIgnoreCase(physical.getString("tableType"));
-            if (tableType.indexOf('T') >= 0 && !isView) {
-                addIfNotBlank(tableIds, sourceId(sources.getJSONObject("draft")));
-            }
-            if (tableType.indexOf('V') >= 0 && isView) {
-                String viewId = sourceId(sources.getJSONObject("draft"));
-                if (StringUtils.isBlank(viewId)) {
-                    viewId = sourceId(sources.getJSONObject("metadata"));
-                }
-                addIfNotBlank(tableIds, viewId);
+            JSONObject selected = sources.getJSONObject(source);
+            if (selected == null) continue;
+            boolean isView = "V".equalsIgnoreCase(selected.getString("tableType"));
+            if (tableType.indexOf(isView ? 'V' : 'T') >= 0) {
+                addIfNotBlank(tableIds, sourceId(selected));
             }
         }
         return tableIds;
@@ -266,14 +240,16 @@ public abstract class TableDesignJsonUtils {
     private static List<MetaRelation> extraUnifiedRelations(JSONObject tableDesignJson) {
         List<MetaRelation> relations = new ArrayList<>();
         Map<String, String> tableIdByNodeId = new HashMap<>();
+        Map<String, String> resourceByNodeId = new HashMap<>();
         List<Object> tables = tableDesignJson.getJSONArray("tables");
         if (tables != null) {
             for (Object table : tables) {
                 if (table instanceof JSONObject tableMap) {
                     String nodeId = StringBaseOpt.castObjectToString(tableMap.get("id"));
-                    String tableId = extraUnifiedTableReferenceId(tableMap);
+                    String tableId = extraUnifiedTableReferenceId(tableMap, "metadata");
                     if (StringUtils.isNotBlank(nodeId) && StringUtils.isNotBlank(tableId)) {
                         tableIdByNodeId.put(nodeId, tableId);
+                        resourceByNodeId.put(nodeId, StringUtils.defaultIfBlank(tableMap.getString("resourceId"), tableDesignJson.getString("resourceId")));
                     }
                 }
             }
@@ -290,6 +266,8 @@ public abstract class TableDesignJsonUtils {
             if (!(relationJson instanceof JSONObject relationMap)) {
                 continue;
             }
+            if (!java.util.Objects.equals(resourceByNodeId.get(relationMap.getString("source")),
+                    resourceByNodeId.get(relationMap.getString("target")))) continue;
             String sourceId = tableIdByNodeId.get(
                     StringBaseOpt.castObjectToString(relationMap.get("source")));
             String targetId = tableIdByNodeId.get(

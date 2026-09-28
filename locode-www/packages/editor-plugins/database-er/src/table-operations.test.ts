@@ -19,12 +19,19 @@ const pending: TableOperationRow = {
   status: '待发布更新',
   reason: '',
 };
-const published = { ...pending, eligible: false, status: '已发布', reason: '没有待发布变更' };
+const preview = { fingerprint: 'v1', sql: ['ALTER TABLE orders ADD note TEXT'] };
+const published = {
+  ...pending,
+  completed: true,
+  eligible: false,
+  status: '已发布',
+  reason: '没有待发布变更',
+};
 function service(overrides: Partial<TableOperationService> = {}): TableOperationService {
   return {
     assertReady: vi.fn(),
     read: vi.fn(async () => [pending]),
-    preview: vi.fn(async () => ['ALTER TABLE orders ADD note TEXT']),
+    preview: vi.fn(async () => preview),
     write: vi.fn(async () => ({}) as DatabaseSchemaBundle),
     accept: vi.fn(() => [published]),
     ...overrides,
@@ -49,7 +56,7 @@ describe('table operations', () => {
         publishStatus: 'W' as const,
       })),
     };
-    const document: DatabaseERDocument = { id: 'db', name: 'db', nodes: [], edges: [] };
+    const document: DatabaseERDocument = { id: 'db', name: 'db', nodes: [], edges: [], groups: [] };
     const comparison = compareDatabaseSchemas(document, metadata, {
       draftSnapshot: draft,
       physicalDrift: computePhysicalDrift(metadata, physical),
@@ -66,19 +73,26 @@ describe('table operations', () => {
   });
 
   it('publishes empty SQL previews and checks the published state', async () => {
-    const host = service({ preview: vi.fn(async () => []) });
-    expect(await executeTableOperation(host, 'publish', pending, [], vi.fn())).toMatchObject({
+    const empty = { fingerprint: 'empty', sql: [] };
+    const host = service({ preview: vi.fn(async () => empty) });
+    expect(await executeTableOperation(host, 'publish', pending, empty, vi.fn())).toMatchObject({
       phase: 'success',
       message: '已发布元数据，无需执行 DDL',
     });
-    expect(host.write).toHaveBeenCalledWith(pending);
+    expect(host.write).toHaveBeenCalledWith(pending, empty);
   });
 
   it('stops changed SQL and keeps the remote table id', async () => {
     const host = service();
     expect(
-      await executeTableOperation(host, 'publish', pending, ['old SQL'], vi.fn()),
-    ).toMatchObject({ phase: 'failed', message: expect.stringContaining('SQL 已变化') });
+      await executeTableOperation(
+        host,
+        'publish',
+        pending,
+        { ...preview, fingerprint: 'old' },
+        vi.fn(),
+      ),
+    ).toMatchObject({ phase: 'failed', message: expect.stringContaining('已变化') });
     expect(host.write).not.toHaveBeenCalled();
     expect(host.preview).toHaveBeenCalledWith(expect.objectContaining({ tableId: 'remote-draft' }));
   });
@@ -90,15 +104,9 @@ describe('table operations', () => {
       }),
       read: vi.fn(async () => [published]),
     });
-    expect(
-      await executeTableOperation(
-        host,
-        'publish',
-        pending,
-        ['ALTER TABLE orders ADD note TEXT'],
-        vi.fn(),
-      ),
-    ).toMatchObject({ phase: 'success' });
+    expect(await executeTableOperation(host, 'publish', pending, preview, vi.fn())).toMatchObject({
+      phase: 'success',
+    });
     expect(host.write).toHaveBeenCalledTimes(1);
   });
 
@@ -108,13 +116,7 @@ describe('table operations', () => {
         throw new Error('timeout');
       }),
     });
-    const result = await executeTableOperation(
-      host,
-      'publish',
-      pending,
-      ['ALTER TABLE orders ADD note TEXT'],
-      vi.fn(),
-    );
+    const result = await executeTableOperation(host, 'publish', pending, preview, vi.fn());
     expect(result.phase).toBe('uncertain');
     expect(
       reconcileTableOperationResults({ ORDERS: result }, [pending], 'publish').ORDERS?.phase,
@@ -133,15 +135,7 @@ describe('table operations', () => {
         }),
       });
       expect(
-        (
-          await executeTableOperation(
-            rejected,
-            'publish',
-            pending,
-            ['ALTER TABLE orders ADD note TEXT'],
-            vi.fn(),
-          )
-        ).phase,
+        (await executeTableOperation(rejected, 'publish', pending, preview, vi.fn())).phase,
       ).toBe('failed');
       const refreshFailed = service({
         accept: vi.fn(() => {
@@ -149,15 +143,7 @@ describe('table operations', () => {
         }),
       });
       expect(
-        (
-          await executeTableOperation(
-            refreshFailed,
-            'publish',
-            pending,
-            ['ALTER TABLE orders ADD note TEXT'],
-            vi.fn(),
-          )
-        ).phase,
+        (await executeTableOperation(refreshFailed, 'publish', pending, preview, vi.fn())).phase,
       ).toBe('uncertain');
     },
   );
@@ -170,17 +156,9 @@ describe('table operations', () => {
         throw new Error('请先保存草稿');
       });
     const host = service({ assertReady: guard });
-    expect(
-      (
-        await executeTableOperation(
-          host,
-          'publish',
-          pending,
-          ['ALTER TABLE orders ADD note TEXT'],
-          vi.fn(),
-        )
-      ).phase,
-    ).toBe('failed');
+    expect((await executeTableOperation(host, 'publish', pending, preview, vi.fn())).phase).toBe(
+      'failed',
+    );
     expect(host.write).not.toHaveBeenCalled();
   });
 });

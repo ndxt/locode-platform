@@ -755,6 +755,9 @@ importers:
 
   packages/editor-plugins/database-er:
     dependencies:
+      '@shenbi/editor-core':
+        specifier: workspace:*
+        version: link:../../editor-core
       '@dnd-kit/core':
         specifier: ^6.3.1
         version: 6.3.1(react-dom@19.2.7(react@19.2.7))(react@19.2.7)

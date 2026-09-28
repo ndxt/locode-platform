@@ -17,11 +17,11 @@ export interface DiffOverviewDrawerProps {
   readOnly?: boolean;
   onClose: () => void;
   onFiltersChange: (filters: SchemaStatus[]) => void;
-  onFocusTable: (tableName: string) => void;
-  onDiffTable: (tableName: string) => void;
-  onPullTable: (tableName: string) => void;
-  onPushTable: (tableName: string) => void;
-  onSyncMetadataTable: (tableName: string) => void;
+  onFocusTable: (tableName: string, resourceId?: string) => void;
+  onDiffTable: (tableName: string, resourceId?: string) => void;
+  onPullTable: (tableName: string, resourceId?: string) => void;
+  onPushTable: (tableName: string, resourceId?: string) => void;
+  onSyncMetadataTable: (tableName: string, resourceId?: string) => void;
   onPullAll: () => void;
   onPushAll: () => void;
 }
@@ -202,7 +202,7 @@ export function DiffOverviewDrawer({
         <div className="er-diff-drawer__list">
           {visibleTables.map((table) => (
             <section
-              key={table.tableName}
+              key={JSON.stringify([table.resourceId, table.tableName])}
               className={`er-diff-drawer__card er-diff-drawer__card--${table.displayStatus} er-diff-drawer__card--kind-${table.compareKind} ${focusedTableName === table.tableName ? 'er-diff-drawer__card--focused' : ''}`}
             >
               <div className="er-diff-drawer__card-header">
@@ -227,7 +227,7 @@ export function DiffOverviewDrawer({
                           type="button"
                           className="er-diff-drawer__icon"
                           title="查看差异"
-                          onClick={() => onDiffTable(table.tableName)}
+                          onClick={() => onDiffTable(table.tableName, table.resourceId)}
                         >
                           <GitCompareArrows size={14} />
                         </button>
@@ -237,7 +237,7 @@ export function DiffOverviewDrawer({
                           type="button"
                           className="er-diff-drawer__icon"
                           title="同步该表"
-                          onClick={() => onPullTable(table.tableName)}
+                          onClick={() => onPullTable(table.tableName, table.resourceId)}
                         >
                           <Download size={14} />
                         </button>
@@ -248,7 +248,7 @@ export function DiffOverviewDrawer({
                           className="er-diff-drawer__icon"
                           title={getPublishActionLabel(table.publishStatus)}
                           aria-label={getPublishActionLabel(table.publishStatus)}
-                          onClick={() => onPushTable(table.tableName)}
+                          onClick={() => onPushTable(table.tableName, table.resourceId)}
                         >
                           <Upload size={14} />
                         </button>
@@ -259,7 +259,7 @@ export function DiffOverviewDrawer({
                           className="er-diff-drawer__icon"
                           title="同步到元数据"
                           aria-label="同步到元数据"
-                          onClick={() => onSyncMetadataTable(table.tableName)}
+                          onClick={() => onSyncMetadataTable(table.tableName, table.resourceId)}
                         >
                           <Download size={14} />
                         </button>
@@ -272,7 +272,7 @@ export function DiffOverviewDrawer({
               <button
                 type="button"
                 className="er-diff-drawer__locate"
-                onClick={() => onFocusTable(table.tableName)}
+                onClick={() => onFocusTable(table.tableName, table.resourceId)}
               >
                 定位到画布
               </button>

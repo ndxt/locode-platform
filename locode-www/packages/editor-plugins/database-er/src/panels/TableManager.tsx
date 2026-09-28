@@ -1,3 +1,4 @@
+import { useDatabaseEditState, type DatabaseEditSession } from '../edit-sessions';
 import { EditorDrawer, resolveEditorDrawerHeight } from '@shenbi/editor-ui/editor-drawer';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button } from 'antd';
@@ -56,6 +57,7 @@ export interface TableManagerEditState {
 }
 
 export interface TableManagerProps {
+  editSession?: DatabaseEditSession | undefined;
   documentNode: TableNode | null;
   displayNode: DisplayTableNode;
   readOnly?: boolean;
@@ -708,6 +710,7 @@ function ColumnTypeEditor({
 }
 
 export function TableManager({
+  editSession,
   documentNode,
   displayNode,
   readOnly,
@@ -741,7 +744,7 @@ export function TableManager({
   metadataColumns,
   onConfigureMetadataColumn,
 }: TableManagerProps) {
-  const [activeTab, setActiveTab] = useState('structure');
+  const [activeTab, setActiveTab] = useDatabaseEditState(editSession, 'activeTab', 'structure');
   const dataTabVisited = useRef(false);
   const remoteDataVisited = useRef(false);
   if (hasRemoteTableDataSource) remoteDataVisited.current = true;
@@ -749,13 +752,25 @@ export function TableManager({
   const [sqlQuery, setSqlQuery] = useState(
     `SELECT * FROM ${displayNode.data.tableName} LIMIT 100;`,
   );
-  const [draftRows, setDraftRows] = useState<EditableDisplayColumn[]>([]);
-  const [savedRows, setSavedRows] = useState<EditableDisplayColumn[]>([]);
+  const [draftRows, setDraftRows] = useDatabaseEditState<EditableDisplayColumn[]>(
+    editSession,
+    'structureRows',
+    [],
+  );
+  const [savedRows, setSavedRows] = useDatabaseEditState<EditableDisplayColumn[]>(
+    editSession,
+    'savedRows',
+    [],
+  );
   const [selectedStructureRowId, setSelectedStructureRowId] = useState<string | null>(null);
   const [pendingNameEditRowId, setPendingNameEditRowId] = useState<string | null>(null);
   const [structureGridResetKey, setStructureGridResetKey] = useState(0);
   const [structureSaveError, setStructureSaveError] = useState<string | undefined>();
-  const [isSavingColumns, setIsSavingColumns] = useState(false);
+  const [isSavingColumns, setIsSavingColumns] = useDatabaseEditState(
+    editSession,
+    'savingColumns',
+    false,
+  );
   const [dataSelectedRows, setDataSelectedRows] = useState<Set<number>>(() => new Set());
   const [metadataConfigColumn, setMetadataConfigColumn] = useState<ColumnDef | null>(null);
   const structureGridRef = useRef<DataGridHandle | null>(null);
@@ -808,11 +823,19 @@ export function TableManager({
     [draftRows],
   );
   useEffect(() => {
+    editSession?.report('structure', { dirty: hasStructureChanges, saving: isSavingColumns });
     onEditStateChange?.({
       dirty: hasStructureChanges || dataEditState.dirty,
       saving: isSavingColumns || dataEditState.saving,
     });
-  }, [draftRows, hasStructureChanges, isSavingColumns, dataEditState, onEditStateChange]);
+  }, [
+    draftRows,
+    hasStructureChanges,
+    isSavingColumns,
+    dataEditState,
+    onEditStateChange,
+    editSession,
+  ]);
   useEffect(() => () => onEditStateChange?.({ dirty: false, saving: false }), [onEditStateChange]);
   const selectedRowHasChanges = Boolean(
     selectedStructureRow && selectedStructureRow.__editStatus !== 'clean',
@@ -862,6 +885,8 @@ export function TableManager({
   useEffect(() => {
     // Canvas layout and selection recreate display rows without changing their content.
     // Only a semantic source change may replace the drawer's working copy.
+    // Keep pending buffers across tab switches and remote source refreshes.
+    if (draftRows.some((row) => row.__editStatus !== 'clean')) return;
     const nextRows = sourceStructureRowsRef.current.map(normalizeEditableColumn);
     setDraftRows(nextRows);
     setSavedRows(nextRows);
@@ -934,6 +959,7 @@ export function TableManager({
   }, [clearStructureGridSelection]);
 
   const handleUpdateColumn = (rowId: string, changes: Partial<ColumnDef>) => {
+    editSession?.assertWritable();
     if (!canEditStructure) {
       return;
     }
@@ -951,6 +977,7 @@ export function TableManager({
   };
 
   const handleRemoveColumn = (rowId: string | null) => {
+    editSession?.assertWritable();
     if (!canEditStructure || !rowId) {
       return;
     }
@@ -982,6 +1009,7 @@ export function TableManager({
   };
 
   const handleAddColumn = () => {
+    editSession?.assertWritable();
     if (!canEditStructure) {
       return;
     }
@@ -1017,6 +1045,7 @@ export function TableManager({
   };
 
   const handleUndoColumns = () => {
+    editSession?.assertWritable();
     const rowId = selectedStructureRowId;
     if (!rowId) {
       return;
@@ -1041,21 +1070,38 @@ export function TableManager({
   };
 
   const handleSaveColumns = async () => {
-    if (!documentNode || !canSaveStructure) {
+    if (!documentNode || !canSaveStructure || editSession?.get<boolean>('savingColumns')) {
       return;
     }
+    editSession?.assertWritable();
+    editSession?.report('structure', { dirty: hasStructureChanges, saving: true });
     onEditStateChange?.({ dirty: hasStructureChanges, saving: true });
     setIsSavingColumns(true);
     setStructureSaveError(undefined);
     try {
       const nextColumns = toPersistedColumns(draftRows);
       await Promise.resolve((onSaveColumns ?? onUpdateColumns)(documentNode.id, nextColumns));
+      editSession?.report('structure', { dirty: false, saving: false });
       const nextRows = draftRows.map(markRowSaved);
       setDraftRows(nextRows);
       setSavedRows(nextRows);
     } catch (error) {
+      if (error && typeof error === 'object' && 'committed' in error && error.committed === true) {
+        const nextRows = draftRows.map(markRowSaved);
+        setDraftRows(nextRows);
+        setSavedRows(nextRows);
+        editSession?.report('structure', { dirty: false, saving: false });
+      }
       setStructureSaveError(error instanceof Error ? error.message : '保存表结构失败');
     } finally {
+      editSession?.report('structure', {
+        dirty: Boolean(
+          editSession
+            .get<EditableDisplayColumn[]>('structureRows')
+            ?.some((row) => row.__editStatus !== 'clean'),
+        ),
+        saving: false,
+      });
       setIsSavingColumns(false);
     }
   };
@@ -1552,7 +1598,10 @@ export function TableManager({
         onChangeCapture={() => {
           // React Data Grid keeps the active cell outside draftRows until blur/commit.
           // Notify the host immediately, before a toolbar click can start a refresh.
-          if (canEditStructure) onEditStateChange?.({ dirty: true, saving: isSavingColumns });
+          if (canEditStructure) {
+            editSession?.assertWritable();
+            onEditStateChange?.({ dirty: true, saving: isSavingColumns });
+          }
         }}
         onPointerDown={handleStructureGridShellPointerDown}
       >
@@ -1703,6 +1752,7 @@ export function TableManager({
   const dataPanel = useRemoteTableData ? (
     hasRemoteTableDataSource || remoteDataVisited.current ? (
       <TableDataPanel
+        editSession={editSession}
         tableKey={displayNode.id}
         tableName={displayNode.data.tableName}
         columns={metadataColumns ?? displayColumns}

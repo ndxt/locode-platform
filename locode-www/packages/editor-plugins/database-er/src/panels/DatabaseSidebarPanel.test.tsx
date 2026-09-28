@@ -330,7 +330,9 @@ describe('DatabaseSidebarPanel', () => {
     expect(resourceButton).toBeDisabled();
     expect(screen.getByTitle('编辑连接')).toBeDisabled();
     expect(
-      executeMock.mock.calls.filter(([command]) => command === 'locode.database.openTableDesignNode'),
+      executeMock.mock.calls.filter(
+        ([command]) => command === 'locode.database.openTableDesignNode',
+      ),
     ).toHaveLength(1);
 
     openDeferred.resolve({
@@ -487,79 +489,44 @@ describe('DatabaseSidebarPanel', () => {
     });
   });
 
-  it('opens the resource editor in create mode from the header action and reloads after save', async () => {
-    let documents = [createApplicationLevelDocument()];
-    executeMock.mockImplementation(async (command: string, payload?: any) => {
-      if (command === 'locode.database.listResources') {
-        return { resources: [{ ...BOUND_RESOURCE }], canCreate: true };
-      }
-      if (command === 'locode.database.listTableDesignDocuments') {
-        return { documents, canCreate: true };
-      }
-      if (command === 'locode.database.openResourceEditor') {
-        expect(payload).toEqual({ mode: 'create' });
-        documents = [
-          ...documents,
-          createApplicationLevelDocument({
-            docId: 'doc-app-1-new',
-            docName: '新设计',
-            resourceId: undefined,
-            resource: undefined,
-            draftFileId: undefined,
-          }),
-        ];
-        return {
-          saved: true,
-          resource: { serviceId: 'svc-new', serviceName: '新设计' },
-        };
-      }
+  it('creates a blank design through the file lifecycle instead of creating a connection', async () => {
+    vi.spyOn(window, 'prompt').mockReturnValue('订单设计');
+    executeMock.mockImplementation(async (command: string) => {
+      if (command === 'locode.database.listResources') return { resources: [], canCreate: true };
+      if (command === 'locode.database.listTableDesignDocuments')
+        return { documents: [], canCreate: true };
       return undefined;
     });
-
     render(<DatabaseSidebarPanel context={createContext()} />);
-
-    await screen.findByText('测试数据库');
-    fireEvent.click(screen.getByTitle('新建设计文档'));
-
-    await waitFor(() => {
-      expect(executeMock).toHaveBeenCalledWith('locode.database.openResourceEditor', {
-        mode: 'create',
-      });
-    });
-    expect(await screen.findByText('新设计')).toBeInTheDocument();
+    const button = await screen.findByRole('button', { name: '新建设计文档' });
+    fireEvent.click(button);
+    await waitFor(() =>
+      expect(executeMock).toHaveBeenCalledWith('locode.database.createTableDesignDocument', {
+        docName: '订单设计',
+      }),
+    );
+    expect(
+      executeMock.mock.calls.some(([command]) => command === 'locode.database.openResourceEditor'),
+    ).toBe(false);
+    vi.mocked(window.prompt).mockRestore();
   });
 
-  it('does not reload documents when the resource editor is cancelled', async () => {
-    let listTableDesignDocumentsCalls = 0;
+  it('does not create a design when its name dialog is cancelled', async () => {
+    vi.spyOn(window, 'prompt').mockReturnValue(null);
     executeMock.mockImplementation(async (command: string) => {
-      if (command === 'locode.database.listResources') {
-        return { resources: [{ ...BOUND_RESOURCE }], canCreate: true };
-      }
-      if (command === 'locode.database.listTableDesignDocuments') {
-        listTableDesignDocumentsCalls += 1;
-        return { documents: [createApplicationLevelDocument()], canCreate: true };
-      }
-      if (command === 'locode.database.openResourceEditor') {
-        return { saved: false };
-      }
+      if (command === 'locode.database.listResources') return { resources: [], canCreate: true };
+      if (command === 'locode.database.listTableDesignDocuments')
+        return { documents: [], canCreate: true };
       return undefined;
     });
-
     render(<DatabaseSidebarPanel context={createContext()} />);
-
-    await screen.findByText('测试数据库');
-    fireEvent.click(screen.getByTitle('新建设计文档'));
-
-    await waitFor(() => {
-      expect(executeMock).toHaveBeenCalledWith('locode.database.openResourceEditor', {
-        mode: 'create',
-      });
-    });
-    // flush the post-command continuation, then assert no reload happened
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-    expect(listTableDesignDocumentsCalls).toBe(1);
+    fireEvent.click(await screen.findByRole('button', { name: '新建设计文档' }));
+    expect(
+      executeMock.mock.calls.some(
+        ([command]) => command === 'locode.database.createTableDesignDocument',
+      ),
+    ).toBe(false);
+    vi.mocked(window.prompt).mockRestore();
   });
 
   it('opens the resource editor in edit mode from the edit action and reloads after save', async () => {

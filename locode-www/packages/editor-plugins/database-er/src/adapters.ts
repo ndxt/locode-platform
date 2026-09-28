@@ -1,3 +1,4 @@
+import { resourceDocument } from './resource-partitions';
 import { normalizeDatabaseType } from './document';
 import type {
   ColumnDef,
@@ -437,6 +438,16 @@ export function clonePhysicalDriftResult(drift: PhysicalDriftResult): PhysicalDr
 export function cloneDatabaseSchemaBundle(bundle: DatabaseSchemaBundle): DatabaseSchemaBundle {
   return {
     ...bundle,
+    ...(bundle.byResource
+      ? {
+          byResource: Object.fromEntries(
+            Object.entries(bundle.byResource).map(([id, part]) => [
+              id,
+              cloneDatabaseSchemaBundle(part),
+            ]),
+          ),
+        }
+      : {}),
     draft: cloneDraftDatabaseSnapshot(bundle.draft),
     metadata: cloneMetadataDatabaseSnapshot(bundle.metadata),
     physical: clonePhysicalDatabaseSnapshot(bundle.physical),
@@ -564,9 +575,31 @@ export function syncDocumentWithSchemaBundle(
   document: DatabaseERDocument,
   bundle: DatabaseSchemaBundle,
 ): DatabaseERDocument {
-  const baseTables = resolveBaseSnapshotTables(bundle);
-  const nextName =
-    bundle.draft.name || bundle.metadata.name || bundle.physical.name || document.name;
+  if (!bundle.byResource && document.resources && document.resources.length > 1) {
+    return syncDocumentWithSchemaBundle(document, {
+      ...bundle,
+      byResource: { [bundle.draft.id]: bundle },
+    });
+  }
+  if (bundle.byResource && document.resources) {
+    const nodes = document.resources.flatMap((resource) => {
+      const partition = resourceDocument(document, resource);
+      const source = bundle.byResource![resource.resourceId];
+      return (source ? syncDocumentWithSchemaBundle(partition, source) : partition).nodes.map(
+        (node) => ({ ...node, data: { ...node.data, resourceId: resource.resourceId } }),
+      );
+    });
+    return { ...document, nodes };
+  }
+  const included = new Set(
+    document.nodes.map((node) => normalizeSnapshotTableName(node.data.tableName)),
+  );
+  const baseTables = resolveBaseSnapshotTables(bundle).filter(
+    (table) => !document.docId || included.has(normalizeSnapshotTableName(table.tableName)),
+  );
+  const nextName = document.docId
+    ? document.name
+    : bundle.draft.name || bundle.metadata.name || bundle.physical.name || document.name;
   const nextDatabaseType =
     bundle.draft.databaseType ??
     bundle.metadata.databaseType ??
@@ -591,6 +624,26 @@ export function syncDocumentWithSchemaBundle(
       type: 'table' as const,
       position: existingNode?.position ?? { ...table.position },
       data: {
+        ...existingNode?.data,
+        ...(table.resourceId ? { resourceId: table.resourceId } : {}),
+        ...(bundle.draft.tables.find(
+          (item) => item.tableName.toUpperCase() === table.tableName.toUpperCase(),
+        )?.id
+          ? {
+              draftTableId: bundle.draft.tables.find(
+                (item) => item.tableName.toUpperCase() === table.tableName.toUpperCase(),
+              )!.id,
+            }
+          : {}),
+        ...(bundle.metadata.tables.find(
+          (item) => item.tableName.toUpperCase() === table.tableName.toUpperCase(),
+        )?.id
+          ? {
+              metadataTableId: bundle.metadata.tables.find(
+                (item) => item.tableName.toUpperCase() === table.tableName.toUpperCase(),
+              )!.id,
+            }
+          : {}),
         tableName: table.tableName,
         columns: table.columns.map((column) => toPersistedColumnSnapshot(column)),
         ...(groupId ? { groupId } : {}),

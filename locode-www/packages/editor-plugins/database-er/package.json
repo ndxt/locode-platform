@@ -25,7 +25,8 @@
     "dagre": "0.8.5",
     "lucide-react": "^0.575.0",
     "react-data-grid": "7.0.0-beta.59",
-    "zustand": "^5.0.12"
+    "zustand": "^5.0.12",
+    "@shenbi/editor-core": "workspace:*"
   },
   "peerDependencies": {
     "react": "^19.0.0",

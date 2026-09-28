@@ -76,6 +76,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     private FileFolderInfoDao fileFolderInfoDao;
     @Autowired
     private FileManager fileManager;
+    @Autowired
+    private net.locode.platform.resource.dao.MetaTableDao metaTableDao;
 
     /**
      * 将Java对象转换为JSON格式并保存到指定文件
@@ -248,7 +250,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             saveJsonToFile(appData.getLeft(), repPath + File.separator + "application.json");
             WorkspaceArchive.write(Path.of(repPath), versionArtifacts.export(appId, isPublished));
             // 根配置与 ER 引用表；普通文档已经随工件导出。
-            List<String> tableIds = exportApplicationDocuments(appId, repPath);
+            List<String> tableIds = exportApplicationDocuments(appId, repPath, isPublished);
             // 4. 导出资源信息
             JSONObject resourceData = exchangeManager.exportDataService(appId);
             saveJsonToFile(resourceData, repPath + File.separator + "services.json");
@@ -860,6 +862,25 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         }
         plan.mappings().put("relation", relationIds);
         plan.mappings().put("table", tableIds);
+        Map<String, String> draftIds = new HashMap<>();
+        Map<String, String> metadataIds = new HashMap<>();
+        for (JSONObject table : imported) {
+            String target = tableIds.get(table.getString("tableId"));
+            if (table.getString("draftTableId") != null) draftIds.put(table.getString("draftTableId"), target);
+            if ("metadata".equals(table.getString("structureSource"))) {
+                // Formal exports are imported as unpublished drafts, never metadata/DDL writes.
+                draftIds.put(table.getString("tableId"), target);
+            }
+            String metaId = table.getString("metadataTableId");
+            if (metaId != null) {
+                String sourceService = table.getString("serviceId");
+                String targetService = plan.mappings().getOrDefault("service", Map.of()).getOrDefault(sourceService, sourceService);
+                var metadata = metaTableDao.getMetaTableByName(targetService, table.getString("tableName"));
+                if (metadata != null) metadataIds.put(metaId, metadata.getTableId());
+            }
+        }
+        plan.mappings().put("draftTable", draftIds);
+        plan.mappings().put("metadataTable", metadataIds);
         for (JSONObject table : imported) {
             JSONObject mapped = (JSONObject) WorkspaceReferences.rewrite(table, plan.mappings());
             LeftRightPair<String, String> ids = exchangeManager.importTableStruct(topUnit, plan.applicationId(), mapped, user);
@@ -880,14 +901,14 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     }
 
     /** 导出根目录单例配置，并收集 ER 文档引用的表。 */
-    private List<String> exportApplicationDocuments(String appId, String root) throws IOException {
+    private List<String> exportApplicationDocuments(String appId, String root, boolean published) throws IOException {
         List<String> tableIds = new ArrayList<>();
         for (ApplicationDocument doc : applicationDocumentManager.listApplicationDocumentsWithContent(appId)) {
             if (Boolean.TRUE.equals(doc.isDeleted())) continue;
             if (ApplicationDocument.DOC_TYPE_TEST_STATS.equals(doc.getDocType()))
                 saveStringToFile(doc.getDocContent(), root + File.separator + doc.getDocType() + ".json");
             if (ApplicationDocument.DOC_TYPE_TABLE_DESIGN.equals(doc.getDocType())) {
-                List<String> ids = TableDesignJsonUtils.extraReferenceTables(JSON.parseObject(doc.getDocContent()), "TV");
+                List<String> ids = TableDesignJsonUtils.extraReferenceTables(JSON.parseObject(doc.getDocContent()), "TV", published ? "metadata" : "draft");
                 if (ids != null) tableIds.addAll(ids);
             }
         }

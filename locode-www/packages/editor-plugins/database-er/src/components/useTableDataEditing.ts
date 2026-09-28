@@ -1,3 +1,4 @@
+import { useDatabaseEditState, type DatabaseEditSession } from '../edit-sessions';
 import { useEffect, useRef, useState } from 'react';
 import type { ColumnDef, DatabaseTableDataReadResult } from '../types';
 import {
@@ -34,6 +35,7 @@ interface ActiveCell {
   original?: TableDataRow;
 }
 interface Options {
+  editSession?: DatabaseEditSession | undefined;
   columns: readonly ColumnDef[];
   result?: DatabaseTableDataReadResult | null | undefined;
   loading?: boolean | undefined;
@@ -52,15 +54,22 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 /** Row drafts are independent of ER document/structure saves. No write occurs until save(). */
 export function useTableDataEditing(options: Options) {
   const { columns, result, loading, error } = options;
-  const [drafts, setDrafts] = useState<Record<string, TableDataDraft>>({});
+  const [drafts, setDrafts] = useDatabaseEditState<Record<string, TableDataDraft>>(
+    options.editSession,
+    'dataDrafts',
+    {},
+  );
   const draftsRef = useRef(drafts);
-  const [active, setActive] = useState<ActiveCell | null>(null);
+  const [active, setActive] = useDatabaseEditState<ActiveCell | null>(
+    options.editSession,
+    'activeCell',
+    null,
+  );
   const activeRef = useRef(active);
   const [confirmed, setConfirmed] = useState<Record<string, TableDataRow | null>>({});
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useDatabaseEditState(options.editSession, 'dataSaving', false);
   const busy = useRef(false);
   const mounted = useRef(true);
-  const sequence = useRef(0);
   const [notice, setNotice] = useState('');
   const [leaveOpen, setLeaveOpen] = useState(false);
   const leaveResolver = useRef<((allow: boolean) => void) | null>(null);
@@ -121,6 +130,7 @@ export function useTableDataEditing(options: Options) {
     };
   }, []);
   useEffect(() => {
+    options.editSession?.report('data', { dirty, saving });
     callbacks.current.onEditStateChange?.({ dirty, saving });
   }, [dirty, saving]);
   useEffect(() => {
@@ -192,7 +202,7 @@ export function useTableDataEditing(options: Options) {
     if (busy.current || loading || hasUnknown || options.disabledReason || !options.onCreate)
       return undefined;
     commitActive();
-    const id = `new:${++sequence.current}`;
+    const id = `new:${crypto.randomUUID()}`;
     const draft: TableDataDraft = {
       id,
       form: createTableDataForm(columns),
@@ -235,7 +245,8 @@ export function useTableDataEditing(options: Options) {
     setVerification('idle');
   };
   const save = async (): Promise<boolean> => {
-    if (busy.current || loading) return false;
+    if (busy.current || saving || loading) return false;
+    options.editSession?.assertWritable();
     const snapshot = commitActive();
     const batch = Object.values(snapshot);
     if (!batch.length) return true;
@@ -266,7 +277,15 @@ export function useTableDataEditing(options: Options) {
     let successCount = 0;
     let complete = true;
     for (const { draft, built } of validated) {
-      if (!mounted.current) return false;
+      if (!mounted.current) {
+        busy.current = false;
+        setSaving(false);
+        options.editSession?.report('data', {
+          dirty: Object.keys(draftsRef.current).length > 0,
+          saving: false,
+        });
+        return false;
+      }
       try {
         const keys = draft.original ? tableDataPrimaryKey(columns, draft.original) : undefined;
         let acknowledged: TableDataRow | null;
@@ -285,7 +304,6 @@ export function useTableDataEditing(options: Options) {
           if (Object.keys(built.values).length) await options.onUpdate(keys.keys, built.values);
           acknowledged = { ...draft.original, ...built.values };
         }
-        if (!mounted.current) return false;
         const acknowledgedId =
           !draft.original && acknowledged && tableDataPrimaryKey(columns, acknowledged).keys
             ? keyOf(acknowledged, 0)
@@ -296,7 +314,6 @@ export function useTableDataEditing(options: Options) {
         writeDrafts(next);
         successCount += 1;
       } catch (caught) {
-        if (!mounted.current) return false;
         const unknown = tableDataMutationUncertain(caught);
         writeDrafts({
           ...draftsRef.current,
@@ -307,14 +324,17 @@ export function useTableDataEditing(options: Options) {
         break;
       }
     }
-    if (!mounted.current) return false;
+    options.editSession?.report('data', {
+      dirty: Object.keys(draftsRef.current).length > 0,
+      saving: false,
+    });
     busy.current = false;
     setSaving(false);
     setNotice(
       complete ? `已保存 ${successCount} 条修改` : `已保存 ${successCount} 条，剩余修改已保留`,
     );
     // Refresh is a read, never part of the mutation try/catch or a reason to replay a write.
-    if (successCount && options.onRefresh) {
+    if (mounted.current && successCount && options.onRefresh) {
       try {
         options.onRefresh();
       } catch {
