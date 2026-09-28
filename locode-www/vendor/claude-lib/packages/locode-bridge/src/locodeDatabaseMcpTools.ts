@@ -8,6 +8,7 @@ export const LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME =
 export const LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME = 'mcp__locode_db__save_metadata_relation';
 export const LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME =
   'mcp__locode_db__preview_publish_table_sql';
+export const LOCODE_DB_REVERT_TABLE_TOOL_NAME = 'mcp__locode_db__revert_table';
 export const LOCODE_DB_PUBLISH_TABLE_TOOL_NAME = 'mcp__locode_db__publish_table';
 
 const SYNC_SINGLE_TABLE_COMMAND = 'locode.database.syncSingleTableMetadata';
@@ -85,14 +86,107 @@ export function createLocodeDatabaseMcpTools(
   bridge?: LocodeDatabaseMcpToolBridge | undefined,
 ): RuntimeTool[] {
   if (!bridge?.executeCommand) return [];
-  return [
-    createSyncMetadataTool(bridge),
-    createCreateDraftTableTool(bridge),
-    createSaveDraftTableColumnsTool(bridge),
-    createSaveMetadataRelationTool(bridge),
-    createPreviewPublishTableSqlTool(bridge),
-    createPublishTableTool(bridge),
+  const factories = [
+    createSyncMetadataTool,
+    createCreateDraftTableTool,
+    createSaveDraftTableColumnsTool,
+    createSaveMetadataRelationTool,
+    createPreviewPublishTableSqlTool,
+    createPublishTableTool,
+    createRevertTableTool,
   ];
+  return factories.map((factory) => {
+    const base = factory(bridge);
+    const schema = base.inputSchema as {
+      properties?: Record<string, unknown>;
+      required?: string[];
+    };
+    return {
+      ...base,
+      inputSchema: {
+        ...schema,
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ...schema.properties,
+          resourceId: {
+            type: 'string',
+            description:
+              'Explicit database identity, required for all DB writes and multi-database documents.',
+          },
+        },
+        required: [...(schema.required ?? []), 'resourceId'],
+      },
+      async *execute(input, context) {
+        const resourceId = normalizeString(asRecord(input)?.resourceId);
+        if (!resourceId)
+          return toolError('resourceId is required; choose the database explicitly.');
+        const warnings: string[] = [];
+        let committed = false;
+        const scoped: LocodeDatabaseMcpToolBridge = {
+          ...bridge,
+          executeCommand: async (command, payload) => {
+            try {
+              const result = await bridge.executeCommand(command, {
+                ...asRecord(payload),
+                resourceId,
+              });
+              if (command === READ_CACHED_SCHEMA_BUNDLE_COMMAND) {
+                const partitions = asRecord(asRecord(result)?.byResource);
+                return partitions ? partitions[resourceId] : result;
+              }
+              return result;
+            } catch (error) {
+              if (asRecord(error)?.committed === true) {
+                committed = true;
+                warnings.push(errorToMessage(error));
+                return { committed: true };
+              }
+              throw error;
+            }
+          },
+          refreshWorkspace: async (request) => {
+            try {
+              return await bridge.refreshWorkspace?.(request);
+            } catch (error) {
+              const warning = `Write completed; refresh failed: ${errorToMessage(error)}. Retry refresh, not the write.`;
+              warnings.push(warning);
+              return { warning };
+            }
+          },
+        };
+        const scopedContext = {
+          ...context,
+          services: {
+            ...context.services,
+            permissionChannel: {
+              ...context.services.permissionChannel,
+              request: (
+                request: Parameters<typeof context.services.permissionChannel.request>[0],
+              ) =>
+                context.services.permissionChannel.request({
+                  ...request,
+                  input: { ...asRecord(request.input), resourceId },
+                  preview: { ...asRecord(request.preview), resourceId },
+                }),
+            },
+          },
+        };
+        const result = yield* factory(scoped).execute(input, scopedContext);
+        return warnings.length
+          ? {
+              ...result,
+              ...(committed ? { isError: false } : {}),
+              content:
+                (committed ? 'Write completed.' : result.content) +
+                '\nWarning: ' +
+                warnings.join('\n'),
+              data: { result: result.data, committed, warnings },
+            }
+          : result;
+      },
+    };
+  });
 }
 
 function createSyncMetadataTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeTool {
@@ -590,11 +684,17 @@ function createPreviewPublishTableSqlTool(bridge: LocodeDatabaseMcpToolBridge): 
           ...(identity.tableName ? { tableName: identity.tableName } : {}),
         });
         const sql = extractSqlText(sqlResult);
+        const preview = asRecord(sqlResult);
+        if (!normalizeString(preview?.fingerprint))
+          throw new Error('The server did not return a complete publication preview.');
         return toolResult(`Preview SQL for ${identity.tableName ?? identity.tableId}:\n${sql}`, {
           fileId,
           tableId: identity.tableId,
           ...(identity.tableName ? { tableName: identity.tableName } : {}),
           sql,
+          fingerprint: preview!.fingerprint,
+          metadataBefore: preview!.metadataBefore,
+          metadataAfter: preview!.metadataAfter,
         });
       } catch (error) {
         return toolError(
@@ -652,8 +752,12 @@ function createPublishTableTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeToo
           ...(identity.tableName ? { tableName: identity.tableName } : {}),
         });
         const sql = extractSqlText(sqlResult);
+        const preview = asRecord(sqlResult);
+        if (!normalizeString(preview?.fingerprint))
+          throw new Error('The server did not return a complete publication preview.');
         const payload = {
           fileId,
+          fingerprint: preview!.fingerprint,
           tableId: identity.tableId,
           ...(identity.tableName ? { tableName: identity.tableName } : {}),
         };
@@ -667,6 +771,8 @@ function createPublishTableTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeToo
             ...payload,
             command: PUBLISH_TABLE_COMMAND,
             sql,
+            metadataBefore: preview!.metadataBefore,
+            metadataAfter: preview!.metadataAfter,
           },
           agentId: context.agentId,
         });
@@ -698,6 +804,70 @@ function createPublishTableTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeToo
           tableId: normalizeString(parsed.tableId),
           tableName: normalizeString(parsed.tableName),
         });
+      }
+    },
+  };
+}
+
+function createRevertTableTool(bridge: LocodeDatabaseMcpToolBridge): RuntimeTool {
+  return {
+    name: LOCODE_DB_REVERT_TABLE_TOOL_NAME,
+    description:
+      'Preview and restore the complete table draft from formal metadata/baseline. Never executes DDL. New draft-only tables cannot be reverted.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        fileId: { type: 'string' },
+        draftTableId: { type: 'string' },
+        metadataTableId: { type: 'string' },
+        tableName: { type: 'string' },
+      },
+      required: ['tableName'],
+      additionalProperties: false,
+    },
+    async *execute(input, context) {
+      const parsed = asRecord(input) ?? {};
+      const fileId = resolveFileId(bridge, parsed.fileId);
+      if (!fileId) return toolError('fileId is required.');
+      try {
+        const target = {
+          fileId,
+          tableName: normalizeString(parsed.tableName),
+          draftTableId: normalizeString(parsed.draftTableId),
+          metadataTableId: normalizeString(parsed.metadataTableId),
+        };
+        const preview = asRecord(
+          await bridge.executeCommand('locode.database.previewRevert', target),
+        );
+        if (!preview?.fingerprint)
+          return toolError(
+            'Revert is unavailable; reverse-engineer a complete baseline first.',
+            preview,
+          );
+        const payload = { ...target, fingerprint: preview.fingerprint };
+        const permission = yield* context.services.permissionChannel.request({
+          requestId: createRequestId(),
+          toolUseId: context.toolUseId,
+          toolName: LOCODE_DB_REVERT_TABLE_TOOL_NAME,
+          input: payload,
+          preview,
+          message: `撤销 ${target.tableName} 的草稿变更？不会执行 DDL。`,
+          agentId: context.agentId,
+        });
+        if (permission.behavior === 'deny')
+          return toolError(permission.message ?? 'Revert denied.');
+        const result = await bridge.executeCommand('locode.database.revertTable', payload);
+        const refresh = await bridge.refreshWorkspace?.({
+          fileId,
+          operation: 'revert_table',
+          result,
+        });
+        return toolResult('Draft restore completed; inspect refresh warnings before continuing.', {
+          result,
+          refresh,
+        });
+      } catch (error) {
+        return toolError(errorToMessage(error));
       }
     },
   };
@@ -1105,6 +1275,7 @@ function extractSqlText(sqlResult: unknown): string {
       .join('\n\n');
   }
   const record = asRecord(sqlResult);
+  if (Array.isArray(record?.sql)) return record.sql.join('\n\n');
   const data = record?.data;
   if (typeof data === 'string') return data.trim();
   if (Array.isArray(data)) {

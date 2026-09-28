@@ -454,7 +454,7 @@ describe('FileExplorer', () => {
     );
   });
 
-  it('does not open a context menu for view-only db nodes', async () => {
+  it('offers normal file actions for database design documents', async () => {
     render(
       <FileExplorer
         tree={treeWithDb}
@@ -471,14 +471,14 @@ describe('FileExplorer', () => {
 
     fireEvent.contextMenu(getNodeRow('db-1'));
 
-    // 数据库节点只读：右键不弹菜单，任何操作项都不出现
-    expect(screen.queryByText('新建文件夹')).not.toBeInTheDocument();
-    expect(screen.queryByText('重命名')).not.toBeInTheDocument();
-    expect(screen.queryByText('删除')).not.toBeInTheDocument();
+    // 设计文件操作只作用于文件；数据库连接在独立入口管理。
+    expect(screen.getByText('新建文件夹')).toBeInTheDocument();
+    expect(screen.getByText('重命名')).toBeInTheDocument();
+    expect(screen.getByText('删除')).toBeInTheDocument();
     expect(screen.queryByText('编辑连接信息')).not.toBeInTheDocument();
   });
 
-  it('skips view-only db nodes for Delete key and disables dragging them', async () => {
+  it('deletes and moves database design files through the ordinary file lifecycle', async () => {
     const onDeleteNode = vi.fn();
     const onDeleteNodes = vi.fn();
     const confirmDelete = vi.fn(() => true);
@@ -502,9 +502,9 @@ describe('FileExplorer', () => {
     const treeContainer = (await screen.findByText('本地 PostgreSQL')).closest('[tabindex="0"]');
     expect(treeContainer).not.toBeNull();
 
-    // 普通文件可拖拽，数据库节点不可拖拽
+    // 数据库设计文档和其他文件一样支持移动。
     expect(getNodeRow('file-1').getAttribute('draggable')).toBe('true');
-    expect(getNodeRow('db-1').getAttribute('draggable')).toBe('false');
+    expect(getNodeRow('db-1').getAttribute('draggable')).toBe('true');
 
     fireEvent.click(screen.getByText('本地 PostgreSQL'));
     await waitFor(() => {
@@ -515,9 +515,8 @@ describe('FileExplorer', () => {
     await waitFor(() => {
       expect(getNodeRow('db-1')).toBeInTheDocument();
     });
-    expect(confirmDelete).not.toHaveBeenCalled();
-    expect(onDeleteNode).not.toHaveBeenCalled();
-    expect(onDeleteNodes).not.toHaveBeenCalled();
+    expect(confirmDelete).toHaveBeenCalled();
+    expect(onDeleteNodes).toHaveBeenCalledWith(['db-1']);
   });
 
   it('does not show project package import and export actions in the file tree toolbar', async () => {

@@ -1,3 +1,7 @@
+import type {
+  DatabaseTableRevertInput,
+  DatabaseTableBatchInput,
+} from '@shenbi/editor-plugin-database-er';
 import { LOCODE_USER_PROFILE_UPDATED_EVENT } from './client';
 import { EXPRESSION_DIALOG_HOST_COMMAND_IDS } from '@shenbi/expression-tools';
 import { FORMULA_DIALOG_HOST_COMMAND_IDS } from '@shenbi/formula-tools';
@@ -90,6 +94,11 @@ import {
   persistLocodeDatabaseResourceTableDesign,
   persistLocodeDatabaseSchemaProjectionPositions,
   previewLocodeDatabaseDraftTablePublishSql,
+  previewLocodeDatabaseTableRevert,
+  listLocodeDesignTables,
+  batchPatchLocodeDatabaseTables,
+  loadLocodeDesignTables,
+  revertLocodeDatabaseTable,
   publishLocodeDatabaseDraftTable,
   readLocodeDatabaseTableData,
   createLocodeDatabaseTableData,
@@ -518,6 +527,35 @@ function buildOpenIdeUrl(applicationId: string): string {
   return url.toString();
 }
 
+function adminMetadataList(payload: unknown): Array<{ tableId: string; tableName: string }> {
+  if (Array.isArray(payload)) return payload;
+  if (payload && typeof payload === 'object') {
+    const value = payload as Record<string, unknown>;
+    return adminMetadataList(value.objList ?? value.data ?? value.rows ?? []);
+  }
+  return [];
+}
+async function resolveAdminMetadataId(
+  client: LocodeApiClient,
+  input: Record<string, unknown>,
+): Promise<string> {
+  if (!input.draftTableId) return String(input.tableId ?? '');
+  const draft = await client.request<{ serviceId: string; tableName: string }>(
+    `/res/table/${encodeURIComponent(String(input.draftTableId))}`,
+  );
+  const databaseId = String(input.databaseId ?? input.serviceId ?? '');
+  if (!databaseId || draft.serviceId !== databaseId) throw new Error('表不属于当前数据库');
+  const tables = adminMetadataList(
+    await client.request(`/res/meta/tables/${encodeURIComponent(databaseId)}`, {
+      query: { pageSize: -1 },
+    }),
+  );
+  const matches = tables.filter((t) => t.tableName.toUpperCase() === draft.tableName.toUpperCase());
+  if (matches.length !== 1)
+    throw new Error(`表 ${draft.tableName} 缺少唯一正式元数据，请先反向工程`);
+  return matches[0]!.tableId;
+}
+
 export function createLocodeAdminCommandBindings({
   locodeDatabaseApiClient,
   locodeDatabaseApi,
@@ -939,7 +977,7 @@ export function createLocodeAdminCommandBindings({
       if (!locodeDatabaseApiClient) return '';
       const p = payload as Record<string, unknown>;
       return locodeDatabaseApiClient.request(
-        `/res/table/sql/${encodeURIComponent(String(p.tableId ?? ''))}`,
+        `/res/table/${p.intent === 'publish' ? 'publish/sql' : 'sql'}/${encodeURIComponent(String(p.tableId ?? ''))}`,
         {
           query: { dbtype: String(p.dbtype ?? p.serviceType ?? '') },
         },
@@ -1006,82 +1044,130 @@ export function createLocodeAdminCommandBindings({
         body: payload,
       });
     },
-    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchUpdateTableAttrs]: (payload: unknown) => {
-      if (!locodeDatabaseApiClient) return {};
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchUpdateTableAttrs]: async (
+      payload: unknown,
+    ) => {
+      if (!locodeDatabaseApiClient) throw new Error('数据库服务不可用');
+      const p = payload as {
+        databaseId: string;
+        tableIds: string[];
+        props: Record<string, unknown>;
+      };
+      if (!p.tableIds?.length || p.tableIds.length > 100) throw new Error('请选择 1 至 100 张表');
+      const metadata = await locodeDatabaseApiClient.request<
+        Array<{ tableId: string; tableName: string }>
+      >(`/res/meta/tables/${encodeURIComponent(p.databaseId)}`);
+      const ids: string[] = [];
+      for (const draftId of p.tableIds) {
+        const draft = await locodeDatabaseApiClient.request<{
+          serviceId: string;
+          tableName: string;
+        }>(`/res/table/${encodeURIComponent(draftId)}`);
+        if (draft.serviceId !== p.databaseId) throw new Error('表不属于当前数据库');
+        const matches = adminMetadataList(metadata).filter(
+          (table) => table.tableName.toUpperCase() === draft.tableName.toUpperCase(),
+        );
+        if (matches.length !== 1)
+          throw new Error(`表 ${draft.tableName} 缺少唯一正式元数据，请先反向工程`);
+        ids.push(matches[0]!.tableId);
+      }
       return locodeDatabaseApiClient.request('/res/meta/batchUpdateTable', {
         method: 'PUT',
-        body: payload,
+        body: { tableIds: ids, props: p.props },
       });
     },
     [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchCreateTableColumn]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
-      return locodeDatabaseApiClient.request('/res/meta/batchCreateColumn', {
+      const p = payload as { tableIds: string[]; props: Record<string, unknown> };
+      if (!p.tableIds?.length) throw new Error('请先选择表');
+      return locodeDatabaseApiClient.request('/res/table/batchCreateColumns', {
         method: 'POST',
-        body: payload,
+        body: { tableIds: p.tableIds, columns: { columns: [p.props] } },
       });
     },
-    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.setTableField]: (payload: unknown) => {
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.setTableField]: async (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
+      const tableId = await resolveAdminMetadataId(locodeDatabaseApiClient, p);
       return locodeDatabaseApiClient.request(
-        `/res/meta/column/${encodeURIComponent(String(p.tableId ?? ''))}/${encodeURIComponent(String(p.columnName ?? ''))}`,
+        `/res/meta/column/${encodeURIComponent(tableId)}/${encodeURIComponent(String(p.columnName ?? ''))}`,
         {
           method: 'PUT',
-          body: payload,
+          body: { ...p, tableId },
         },
       );
     },
-    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchUpdateTableField]: (payload: unknown) => {
-      if (!locodeDatabaseApiClient) return {};
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchUpdateTableField]: async (
+      payload: unknown,
+    ) => {
+      if (!locodeDatabaseApiClient) throw new Error('数据库服务不可用');
+      const p = payload as {
+        databaseId: string;
+        tableIds: string[];
+        props: Record<string, unknown>;
+      };
+      if (!p.tableIds?.length || p.tableIds.length > 100) throw new Error('请选择 1 至 100 张表');
+      const metadata = await locodeDatabaseApiClient.request<
+        Array<{ tableId: string; tableName: string }>
+      >(`/res/meta/tables/${encodeURIComponent(p.databaseId)}`);
+      const ids: string[] = [];
+      for (const draftId of p.tableIds) {
+        const draft = await locodeDatabaseApiClient.request<{
+          serviceId: string;
+          tableName: string;
+        }>(`/res/table/${encodeURIComponent(draftId)}`);
+        if (draft.serviceId !== p.databaseId) throw new Error('表不属于当前数据库');
+        const matches = adminMetadataList(metadata).filter(
+          (table) => table.tableName.toUpperCase() === draft.tableName.toUpperCase(),
+        );
+        if (matches.length !== 1)
+          throw new Error(`表 ${draft.tableName} 缺少唯一正式元数据，请先反向工程`);
+        ids.push(matches[0]!.tableId);
+      }
       return locodeDatabaseApiClient.request('/res/meta/batchUpdateColumn', {
         method: 'PUT',
-        body: payload,
+        body: { tableIds: ids, props: p.props },
       });
     },
     [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.batchRemoveTableField]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
-      return locodeDatabaseApiClient.request('/res/meta/batchRemoveColumn', {
+      const p = payload as { tableIds: string[]; props: { columnName: string } };
+      if (!p.tableIds?.length) throw new Error('请先选择表');
+      return locodeDatabaseApiClient.request('/res/table/batchDeleteColumn', {
         method: 'PUT',
-        body: payload,
+        body: { tableIds: p.tableIds, columnName: p.props.columnName },
       });
     },
-    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.getMetaTable]: (payload: unknown) => {
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.getMetaTable]: async (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(
-        `/res/meta/table/${encodeURIComponent(String(p.tableId ?? ''))}`,
-      );
+      const tableId = await resolveAdminMetadataId(locodeDatabaseApiClient, p);
+      return locodeDatabaseApiClient.request(`/res/meta/table/${encodeURIComponent(tableId)}`);
     },
-    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.setMetaTable]: (payload: unknown) => {
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.setMetaTable]: async (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(
-        `/res/meta/table/${encodeURIComponent(String(p.tableId ?? ''))}`,
-        {
-          method: 'PUT',
-          body: payload,
-        },
-      );
+      const tableId = await resolveAdminMetadataId(locodeDatabaseApiClient, p);
+      return locodeDatabaseApiClient.request(`/res/meta/table/${encodeURIComponent(tableId)}`, {
+        method: 'PUT',
+        body: { ...p, tableId },
+      });
     },
-    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.listTableFields]: (payload: unknown) => {
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.listTableFields]: async (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(
-        `/res/meta/columns/${encodeURIComponent(String(p.tableId ?? ''))}`,
-        {
-          query: { ...(p as Record<string, unknown>), pageSize: -1 },
-        },
-      );
+      const tableId = await resolveAdminMetadataId(locodeDatabaseApiClient, p);
+      return locodeDatabaseApiClient.request(`/res/meta/columns/${encodeURIComponent(tableId)}`, {
+        query: { ...p, tableId, pageSize: -1 },
+      });
     },
-    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.listTableRelations]: (payload: unknown) => {
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.listTableRelations]: async (payload: unknown) => {
       if (!locodeDatabaseApiClient) return { objList: [], pageDesc: { totalRows: 0 } };
       const p = payload as Record<string, unknown>;
-      return locodeDatabaseApiClient.request(
-        `/res/meta/relations/${encodeURIComponent(String(p.tableId ?? ''))}`,
-        {
-          query: { ...(p as Record<string, unknown>), pageSize: -1 },
-        },
-      );
+      const tableId = await resolveAdminMetadataId(locodeDatabaseApiClient, p);
+      return locodeDatabaseApiClient.request(`/res/meta/relations/${encodeURIComponent(tableId)}`, {
+        query: { ...p, tableId, pageSize: -1 },
+      });
     },
     [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.createTableRelation]: (payload: unknown) => {
       if (!locodeDatabaseApiClient) return {};
@@ -1119,6 +1205,16 @@ export function createLocodeAdminCommandBindings({
       return locodeDatabaseApiClient.request(
         `/res/table/publish/${encodeURIComponent(String(p.tableId ?? ''))}`,
         { method: 'POST', body: payload },
+      );
+    },
+    [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.revertTables]: (payload: unknown) => {
+      if (!locodeDatabaseApiClient) throw new Error('数据库服务不可用');
+      const input = payload as { targets: unknown[]; execute?: boolean };
+      if (!input.targets?.length || input.targets.length > 100)
+        throw new Error('请选择 1 至 100 张表');
+      return locodeDatabaseApiClient.request(
+        input.execute ? '/res/table/revert' : '/res/table/revert/preview',
+        { method: 'POST', body: { targets: input.targets } },
       );
     },
     [LOCODE_ADMIN_DATABASE_COMMAND_IDS_FROM_HOST.publishDatabase]: (payload: unknown) => {
@@ -2636,6 +2732,36 @@ export function createLocodeAdminCommandBindings({
               locodeDatabaseCommandContext,
               locodeDatabaseApi,
               (payload ?? {}) as DatabaseMetadataRelationSaveInput,
+            ),
+          'locode.database.batchPatch': (payload: unknown) =>
+            batchPatchLocodeDatabaseTables(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseTableBatchInput,
+            ),
+          'locode.database.listDesignTables': (payload: unknown) =>
+            listLocodeDesignTables(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseSchemaBundleReadInput,
+            ),
+          'locode.database.loadDesignTables': (payload: unknown) =>
+            loadLocodeDesignTables(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseMetadataSyncInput,
+            ),
+          'locode.database.previewRevert': (payload: unknown) =>
+            previewLocodeDatabaseTableRevert(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseTableRevertInput,
+            ),
+          'locode.database.revertTable': (payload: unknown) =>
+            revertLocodeDatabaseTable(
+              locodeDatabaseCommandContext,
+              locodeDatabaseApi,
+              payload as DatabaseTableRevertInput,
             ),
           'locode.database.previewPublishTableSql': (payload: unknown) =>
             previewLocodeDatabaseDraftTablePublishSql(

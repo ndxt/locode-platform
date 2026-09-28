@@ -314,9 +314,9 @@ function parseRuleParamRecord(value: unknown): Record<string, string> {
     const parsed = JSON.parse(value) as unknown;
     return isRecord(parsed)
       ? Object.entries(parsed).reduce<Record<string, string>>((result, [key, nextValue]) => {
-        result[key] = nextValue === undefined || nextValue === null ? '' : String(nextValue);
-        return result;
-      }, {})
+          result[key] = nextValue === undefined || nextValue === null ? '' : String(nextValue);
+          return result;
+        }, {})
       : {};
   } catch {
     return {};
@@ -793,9 +793,9 @@ function normalizeRelationRow(value: unknown): AdminDatabaseRelationRow | undefi
   if (!relationId && !relationName) return undefined;
   const relationDetail = isRecord(value.relationDetail)
     ? Object.entries(value.relationDetail).reduce<Record<string, string>>((result, [key, item]) => {
-      result[key] = item === undefined || item === null ? '' : String(item);
-      return result;
-    }, {})
+        result[key] = item === undefined || item === null ? '' : String(item);
+        return result;
+      }, {})
     : {};
   return {
     key: relationId || relationName,
@@ -904,16 +904,16 @@ function SortableColumnRow({ children, ...props }: SortableTableRowProps) {
     >
       {Array.isArray(children)
         ? children.map((child, index) =>
-          index === 0 && isValidElement(child)
-            ? cloneElement(child as ReactElement<{ children?: unknown }>, {
-              children: (
-                <span className="admin-table__drag-handle" {...attributes} {...listeners}>
-                  <GripVertical size={14} />
-                </span>
-              ),
-            })
-            : child,
-        )
+            index === 0 && isValidElement(child)
+              ? cloneElement(child as ReactElement<{ children?: unknown }>, {
+                  children: (
+                    <span className="admin-table__drag-handle" {...attributes} {...listeners}>
+                      <GripVertical size={14} />
+                    </span>
+                  ),
+                })
+              : child,
+          )
         : children}
     </tr>
   );
@@ -929,7 +929,7 @@ export function AdminDatabaseView({
   disabledServiceIds = [],
   onSelectionChange,
 }: AdminDatabaseViewProps) {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const [rows, setRows] = useState<AdminDatabaseRow[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -955,6 +955,7 @@ export function AdminDatabaseView({
   const [publishPreviewOpen, setPublishPreviewOpen] = useState(false);
   const [publishingTable, setPublishingTable] = useState<AdminDatabaseTableRow | null>(null);
   const [publishSql, setPublishSql] = useState('');
+  const [publishFingerprint, setPublishFingerprint] = useState('');
   const [publishSqlLoading, setPublishSqlLoading] = useState(false);
   const [rollbackOpen, setRollbackOpen] = useState(false);
   const [rollbackSubmitting, setRollbackSubmitting] = useState(false);
@@ -1468,8 +1469,8 @@ export function AdminDatabaseView({
         [row.key, 'extProps'],
         exists
           ? extProps.map((item) =>
-            item.key === 'soapNameSpace' ? { ...item, value: namespace } : item,
-          )
+              item.key === 'soapNameSpace' ? { ...item, value: namespace } : item,
+            )
           : [...extProps, { key: 'soapNameSpace', value: namespace }],
       );
       void message.success('SOAP 命名空间已写入扩展属性');
@@ -1597,10 +1598,18 @@ export function AdminDatabaseView({
         if (mode === 'edit') {
           const [detailResult, fieldResult] = await Promise.all([
             invoke('getMetaTable', {
-              record: { tableId: row.tableId },
+              record: {
+                tableId: row.tableId,
+                draftTableId: row.tableId,
+                databaseId: activeDatabase.serviceId,
+              },
             }),
             invoke('listTableFields', {
-              record: { tableId: row.tableId },
+              record: {
+                tableId: row.tableId,
+                draftTableId: row.tableId,
+                databaseId: activeDatabase.serviceId,
+              },
             }),
           ]);
           if (!detailResult.ok) {
@@ -1740,10 +1749,10 @@ export function AdminDatabaseView({
         previous.map((item) =>
           item.key === key
             ? {
-              ...item,
-              ...patch,
-              mandatory: patch.primaryKey ? true : (patch.mandatory ?? item.mandatory),
-            }
+                ...item,
+                ...patch,
+                mandatory: patch.primaryKey ? true : (patch.mandatory ?? item.mandatory),
+              }
             : item,
         ),
       );
@@ -1853,7 +1862,10 @@ export function AdminDatabaseView({
     try {
       if (isEditing) {
         const result = await invoke('setMetaTable', {
-          record: buildTablePayload(activeDatabase.serviceId, values, tableDesignerSource),
+          record: {
+            ...buildTablePayload(activeDatabase.serviceId, values, tableDesignerSource),
+            draftTableId: tableDesignerSource?.tableId,
+          },
         });
         if (!result.ok) {
           void message.error(result.reason ?? '表保存失败。');
@@ -1913,9 +1925,13 @@ export function AdminDatabaseView({
 
   const buildBatchFilter = useCallback(() => {
     if (!activeDatabase?.serviceId) return null;
+    if (!selectedTableIds.length) {
+      void message.warning('请先选择需要修改的表');
+      return null;
+    }
     return {
       databaseId: activeDatabase.serviceId,
-      filterType: selectedTableIds.length ? 'select' : 'database',
+      filterType: 'select',
       tableIds: selectedTableIds,
     };
   }, [activeDatabase?.serviceId, selectedTableIds]);
@@ -1924,7 +1940,14 @@ export function AdminDatabaseView({
     const filter = buildBatchFilter();
     if (!filter) return;
     const values = await batchAttrForm.validateFields();
-    if (!values.deleteTagField && !values.checkVersionField) {
+    const props = Object.fromEntries(
+      Object.entries(values)
+        .filter(([key]) =>
+          batchAttrForm.isFieldTouched(key as keyof AdminDatabaseBatchTableAttrFormValues),
+        )
+        .map(([key, value]) => [key, value === '' || value === undefined ? null : value]),
+    );
+    if (!Object.keys(props).length) {
       void message.error('请至少输入一项。');
       return;
     }
@@ -1932,8 +1955,8 @@ export function AdminDatabaseView({
     try {
       const result = await invoke('batchUpdateTableAttrs', {
         record: {
-          filter,
-          props: values,
+          ...filter,
+          props,
         },
       });
       if (!result.ok) {
@@ -1966,7 +1989,7 @@ export function AdminDatabaseView({
     try {
       const result = await invoke('batchCreateTableColumn', {
         record: {
-          filter,
+          ...filter,
           props: values,
         },
       });
@@ -1996,10 +2019,10 @@ export function AdminDatabaseView({
     const filter =
       fieldUpdateSource && tableDesignerSource?.tableId && activeDatabase?.serviceId
         ? {
-          databaseId: activeDatabase.serviceId,
-          filterType: 'select',
-          tableIds: [tableDesignerSource.tableId],
-        }
+            databaseId: activeDatabase.serviceId,
+            filterType: 'select',
+            tableIds: [tableDesignerSource.tableId],
+          }
         : buildBatchFilter();
     if (!filter) return;
     const values = await batchFieldUpdateForm.validateFields();
@@ -2011,25 +2034,36 @@ export function AdminDatabaseView({
       delete nextValues[key];
     });
     nextValues.checkRuleParams = checkRuleParams;
+    if (!fieldUpdateSource) {
+      for (const key of Object.keys(nextValues)) {
+        if (
+          key !== 'columnName' &&
+          !batchFieldUpdateForm.isFieldTouched(key as keyof AdminDatabaseBatchTableFieldFormValues)
+        )
+          delete nextValues[key];
+        else if (nextValues[key] === '' || nextValues[key] === undefined) nextValues[key] = null;
+      }
+    }
     setBatchSubmitting(true);
     try {
       const result =
         fieldUpdateSource && tableDesignerSource?.tableId && activeDatabase?.serviceId
           ? await invoke('setTableField', {
-            record: {
-              ...(fieldUpdateSource.raw ?? {}),
-              ...nextValues,
-              serviceId: activeDatabase.serviceId,
-              tableId: tableDesignerSource.tableId,
-              columnName: String(nextValues.columnName ?? fieldUpdateSource.columnName ?? ''),
-            },
-          })
+              record: {
+                ...(fieldUpdateSource.raw ?? {}),
+                ...nextValues,
+                serviceId: activeDatabase.serviceId,
+                tableId: tableDesignerSource.tableId,
+                draftTableId: tableDesignerSource.tableId,
+                columnName: String(nextValues.columnName ?? fieldUpdateSource.columnName ?? ''),
+              },
+            })
           : await invoke('batchUpdateTableField', {
-            record: {
-              filter,
-              props: nextValues,
-            },
-          });
+              record: {
+                ...filter,
+                props: nextValues,
+              },
+            });
       if (!result.ok) {
         void message.error(
           result.reason ?? (fieldUpdateSource ? '修改字段失败。' : '批量修改字段失败。'),
@@ -2044,10 +2078,10 @@ export function AdminDatabaseView({
         const nextColumns = tableDesignerColumns.map((item) =>
           item.key === fieldUpdateSource.key
             ? {
-              ...(normalizeColumn({ ...(item.raw ?? {}), ...nextValues }, item.index - 1) ??
-                item),
-              key: item.key,
-            }
+                ...(normalizeColumn({ ...(item.raw ?? {}), ...nextValues }, item.index - 1) ??
+                  item),
+                key: item.key,
+              }
             : item,
         );
         setTableDesignerColumns(nextColumns);
@@ -2078,7 +2112,7 @@ export function AdminDatabaseView({
     try {
       const result = await invoke('batchRemoveTableField', {
         record: {
-          filter,
+          ...filter,
           props: values,
         },
       });
@@ -2134,7 +2168,13 @@ export function AdminDatabaseView({
       setRelationTable(row);
       try {
         const [relationResult, parentFieldOptions] = await Promise.all([
-          invoke('listTableRelations', { record: { tableId: row.tableId } }),
+          invoke('listTableRelations', {
+            record: {
+              tableId: row.tableId,
+              draftTableId: row.tableId,
+              databaseId: activeDatabase?.serviceId,
+            },
+          }),
           loadTableFieldOptions(row.tableId),
         ]);
         if (!relationResult.ok) {
@@ -2226,12 +2266,12 @@ export function AdminDatabaseView({
         previous.map((item) =>
           item.key === rowKey
             ? {
-              ...item,
-              childTableId: tableId,
-              childTable:
-                relationChildTableOptions.find((option) => option.value === tableId)?.label || '',
-              relationDetail: {},
-            }
+                ...item,
+                childTableId: tableId,
+                childTable:
+                  relationChildTableOptions.find((option) => option.value === tableId)?.label || '',
+                relationDetail: {},
+              }
             : item,
         ),
       );
@@ -2411,6 +2451,7 @@ export function AdminDatabaseView({
       const result = await invoke('previewTableSql', {
         record: {
           ...row,
+          intent: 'publish',
           dbtype: activeDatabase.serviceType,
           serviceType: activeDatabase.serviceType,
         },
@@ -2420,7 +2461,22 @@ export function AdminDatabaseView({
         return;
       }
       setPublishingTable(row);
-      setPublishSql(String(unwrapPayload(result.data) ?? ''));
+      const preview = unwrapPayload(result.data) as {
+        fingerprint?: string;
+        sql?: string[];
+        metadataBefore?: unknown;
+        metadataAfter?: unknown;
+      };
+      if (!preview?.fingerprint || !Array.isArray(preview.sql)) {
+        void message.error('发布预览不完整，请刷新后重试');
+        return;
+      }
+      setPublishFingerprint(preview.fingerprint);
+      setPublishSql(
+        preview.sql.join('\n') +
+          '\n\n元数据变更：\n' +
+          JSON.stringify({ before: preview.metadataBefore, after: preview.metadataAfter }, null, 2),
+      );
       setPublishPreviewOpen(true);
     },
     [activeDatabase, invoke, message],
@@ -2429,7 +2485,9 @@ export function AdminDatabaseView({
   const confirmPublishTable = useCallback(
     async (row: AdminDatabaseTableRow) => {
       if (!activeDatabase) return;
-      const result = await invoke('publishTable', { record: row });
+      const result = await invoke('publishTable', {
+        record: { ...row, fingerprint: publishFingerprint },
+      });
       if (!result.ok) {
         void message.error(result.reason ?? '发布失败。');
         return;
@@ -2439,7 +2497,15 @@ export function AdminDatabaseView({
       setPublishingTable(null);
       await loadTables(activeDatabase, tableFilters, tablePagination, true);
     },
-    [activeDatabase, invoke, loadTables, message, tableFilters, tablePagination],
+    [
+      activeDatabase,
+      invoke,
+      loadTables,
+      message,
+      tableFilters,
+      tablePagination,
+      publishFingerprint,
+    ],
   );
 
   const openRollback = useCallback(async () => {
@@ -2501,18 +2567,116 @@ export function AdminDatabaseView({
     }
   }, [activeDatabase, invoke, loadTables, message, rollbackForm, tableFilters, tablePagination]);
 
-  const publishDatabase = useCallback(async () => {
-    if (!activeDatabase?.serviceId) return;
-    const result = await invoke('publishDatabase', {
-      record: { serviceId: activeDatabase.serviceId, databaseId: activeDatabase.serviceId },
-    });
-    if (!result.ok) {
-      void message.error(result.reason ?? '发布失败。');
+  const revertSelectedTables = useCallback(async () => {
+    if (!activeDatabase?.serviceId || !selectedTableIds.length || selectedTableIds.length > 100) {
+      void message.warning('请选择 1 至 100 张表');
       return;
     }
-    void message.success(result.reason ?? '发布成功');
-    await loadTables(activeDatabase, tableFilters, tablePagination, true);
-  }, [activeDatabase, invoke, loadTables, message, tableFilters, tablePagination]);
+    const result = await invoke('revertTables', {
+      record: {
+        targets: selectedTableIds.map((draftTableId) => ({
+          resourceId: activeDatabase.serviceId,
+          draftTableId,
+        })),
+      },
+    });
+    if (!result.ok) {
+      void message.error(result.reason ?? '撤销预览失败');
+      return;
+    }
+    const preview = unwrapPayload(result.data) as Array<{
+      canRevert: boolean;
+      fingerprint?: string;
+    }>;
+    if (!Array.isArray(preview)) {
+      void message.error('撤销预览不完整');
+      return;
+    }
+    const targets = preview.filter((target) => target.canRevert && target.fingerprint);
+    modal.confirm({
+      title: `恢复 ${targets.length} 张表的草稿（跳过 ${preview.length - targets.length} 张）`,
+      width: 800,
+      content: (
+        <>
+          <p>仅恢复草稿，不执行 DDL。缺少正式基线或只有草稿的新建表保留。</p>
+          <pre style={{ maxHeight: 400, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
+            {JSON.stringify(preview, null, 2)}
+          </pre>
+        </>
+      ),
+      okButtonProps: { disabled: !targets.length },
+      onOk: async () => {
+        const written = await invoke('revertTables', { record: { targets, execute: true } });
+        if (!written.ok) {
+          void message.error(written.reason ?? '撤销失败');
+          throw new Error(written.reason);
+        }
+        void message.success('草稿恢复完成');
+        await loadTables(activeDatabase, tableFilters, tablePagination, true);
+      },
+    });
+  }, [
+    activeDatabase,
+    selectedTableIds,
+    invoke,
+    message,
+    modal,
+    loadTables,
+    tableFilters,
+    tablePagination,
+  ]);
+
+  const publishDatabase = useCallback(async () => {
+    if (!activeDatabase?.serviceId || !selectedTableIds.length) {
+      void message.warning('请先选择要发布的表');
+      return;
+    }
+    if (selectedTableIds.length > 100) {
+      void message.warning('每批最多 100 张表');
+      return;
+    }
+    const targets: Array<{ draftTableId: string; fingerprint: string }> = [];
+    const previews: unknown[] = [];
+    for (const tableId of selectedTableIds) {
+      const result = await invoke('previewTableSql', { record: { tableId, intent: 'publish' } });
+      const preview = unwrapPayload(result.data) as { fingerprint?: string; sql?: string[] };
+      if (!result.ok || !preview?.fingerprint) {
+        void message.error(result.reason ?? '发布预览失败');
+        return;
+      }
+      targets.push({ draftTableId: tableId, fingerprint: preview.fingerprint });
+      previews.push(preview);
+    }
+    modal.confirm({
+      title: `确认发布所选 ${targets.length} 张表`,
+      width: 800,
+      content: (
+        <pre style={{ maxHeight: 420, overflow: 'auto', whiteSpace: 'pre-wrap' }}>
+          {JSON.stringify(previews, null, 2)}
+        </pre>
+      ),
+      onOk: async () => {
+        const result = await invoke('publishDatabase', {
+          record: { serviceId: activeDatabase.serviceId, targets },
+        });
+        if (!result.ok) {
+          void message.error(result.reason ?? '发布未完成，请核对结果');
+          throw new Error(result.reason);
+        }
+        void message.success('发布完成');
+        await loadTables(activeDatabase, tableFilters, tablePagination, true);
+      },
+    });
+  }, [
+    activeDatabase,
+    invoke,
+    loadTables,
+    message,
+    modal,
+    selectedTableIds,
+    tableFilters,
+    tablePagination,
+  ]);
 
   const databaseColumns = useMemo<TableColumnsType<AdminDatabaseRow>>(
     () => [
@@ -2536,54 +2700,54 @@ export function AdminDatabaseView({
       },
       ...(!isReadOnly
         ? [
-          {
-            title: '操作',
-            key: 'operation',
-            width: 90,
-            className: 'admin-table__actions-cell',
-            render: (_: unknown, row: AdminDatabaseRow) => (
-              <span className="admin-table__actions">
-                <Tooltip title="编辑资源库">
-                  <Button
-                    size="small"
-                    className="admin-icon-button"
-                    icon={<Pencil size={14} />}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void startEditDatabase(row);
-                    }}
-                  />
-                </Tooltip>
-                <Tooltip title="导出">
-                  <Button
-                    size="small"
-                    className="admin-icon-button"
-                    icon={<Download size={14} />}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void exportDatabase(row);
-                    }}
-                  />
-                </Tooltip>
-                <Tooltip title="删除资源库">
-                  <span onClick={(event) => event.stopPropagation()}>
-                    <Popconfirm
-                      title={`删除资源库（${row.serviceName || row.serviceId}）？`}
-                      onConfirm={() => void deleteDatabase(row)}
-                    >
-                      <Button
-                        size="small"
-                        danger
-                        className="admin-icon-button admin-icon-button--danger"
-                        icon={<Trash2 size={14} />}
-                      />
-                    </Popconfirm>
-                  </span>
-                </Tooltip>
-              </span>
-            ),
-          } satisfies TableColumnsType<AdminDatabaseRow>[number],
-        ]
+            {
+              title: '操作',
+              key: 'operation',
+              width: 90,
+              className: 'admin-table__actions-cell',
+              render: (_: unknown, row: AdminDatabaseRow) => (
+                <span className="admin-table__actions">
+                  <Tooltip title="编辑资源库">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Pencil size={14} />}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void startEditDatabase(row);
+                      }}
+                    />
+                  </Tooltip>
+                  <Tooltip title="导出">
+                    <Button
+                      size="small"
+                      className="admin-icon-button"
+                      icon={<Download size={14} />}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void exportDatabase(row);
+                      }}
+                    />
+                  </Tooltip>
+                  <Tooltip title="删除资源库">
+                    <span onClick={(event) => event.stopPropagation()}>
+                      <Popconfirm
+                        title={`删除资源库（${row.serviceName || row.serviceId}）？`}
+                        onConfirm={() => void deleteDatabase(row)}
+                      >
+                        <Button
+                          size="small"
+                          danger
+                          className="admin-icon-button admin-icon-button--danger"
+                          icon={<Trash2 size={14} />}
+                        />
+                      </Popconfirm>
+                    </span>
+                  </Tooltip>
+                </span>
+              ),
+            } satisfies TableColumnsType<AdminDatabaseRow>[number],
+          ]
         : []),
     ],
     [deleteDatabase, exportDatabase, isReadOnly, startEditDatabase],
@@ -3050,11 +3214,11 @@ export function AdminDatabaseView({
           }
           return isRecord(value)
             ? Object.entries(value)
-              .map(
-                ([key, nextValue]) =>
-                  `${formatRelationColumns(key)} > ${formatRelationColumns(String(nextValue))}`,
-              )
-              .join('；')
+                .map(
+                  ([key, nextValue]) =>
+                    `${formatRelationColumns(key)} > ${formatRelationColumns(String(nextValue))}`,
+                )
+                .join('；')
             : '-';
         },
       },
@@ -3400,17 +3564,17 @@ export function AdminDatabaseView({
             })}
             {...(selectionMode
               ? {
-                rowSelection: {
-                  type: 'checkbox',
-                  selectedRowKeys: selectedServiceIds,
-                  getCheckboxProps: (row) => ({
-                    disabled: disabledServiceIdSet.has(row.serviceId),
-                  }),
-                  onChange: (_, selectedRows) => {
-                    onSelectionChange?.(selectedRows);
+                  rowSelection: {
+                    type: 'checkbox',
+                    selectedRowKeys: selectedServiceIds,
+                    getCheckboxProps: (row) => ({
+                      disabled: disabledServiceIdSet.has(row.serviceId),
+                    }),
+                    onChange: (_, selectedRows) => {
+                      onSelectionChange?.(selectedRows);
+                    },
                   },
-                },
-              }
+                }
               : {})}
             columns={databaseColumns}
             dataSource={rows}
@@ -3485,15 +3649,21 @@ export function AdminDatabaseView({
                         onClick={() => setBatchAttrOpen(true)}
                       />
                     </Tooltip>
-                    <Tooltip title="批量发布全部表">
-                      <Popconfirm title="批量发布全部表？" onConfirm={() => void publishDatabase()}>
-                        <Button
-                          size="small"
-                          className="admin-icon-button"
-                          icon={<Send size={14} />}
-                          disabled={metadataActionDisabled}
-                        />
-                      </Popconfirm>
+                    <Button
+                      size="small"
+                      disabled={metadataActionDisabled || !selectedTableIds.length}
+                      onClick={() => void revertSelectedTables()}
+                    >
+                      撤销变更
+                    </Button>
+                    <Tooltip title="预览并发布所选表">
+                      <Button
+                        size="small"
+                        className="admin-icon-button"
+                        icon={<Send size={14} />}
+                        onClick={() => void publishDatabase()}
+                        disabled={metadataActionDisabled || !selectedTableIds.length}
+                      />
                     </Tooltip>
                     <Tooltip title="反向工程">
                       <Button

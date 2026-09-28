@@ -248,6 +248,12 @@ export interface VirtualFileSystemAdapter {
     mode: SharedFileTreeSyncMode,
   ): Promise<SharedFileTreeSyncResult>;
   inspectSharedFileTree?(projectId: string): Promise<SharedFileTreeInspectionResult>;
+  databaseDesignProtectionScope?(projectId: string): string;
+  withDatabaseDesignProtection?<T>(
+    projectId: string,
+    targets: Array<{ resourceId: string; tableName: string }>,
+    work: (blocked: Record<string, string>) => Promise<T>,
+  ): Promise<T>;
   registerReconciliationProtection?(
     projectId: string,
     read: () => Record<string, string>,

@@ -15,6 +15,7 @@ import {
   LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
+  LOCODE_DB_REVERT_TABLE_TOOL_NAME,
   LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
   LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
   LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
@@ -52,6 +53,7 @@ const WRITE_TOOLS = new Set([
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
   LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
   LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
+  LOCODE_DB_REVERT_TABLE_TOOL_NAME,
   LOCODE_DB_SYNC_METADATA_TOOL_NAME,
   LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
   LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
@@ -219,6 +221,7 @@ function isConfirmedWrite(name: string, input: unknown): boolean {
   if (
     name === LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME ||
     name === LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME ||
+    name === LOCODE_DB_REVERT_TABLE_TOOL_NAME ||
     name === LOCODE_DB_SYNC_METADATA_TOOL_NAME ||
     name === LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME ||
     name === LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME ||
@@ -390,6 +393,20 @@ function buildDatabaseTargets(
           : 'published';
     return [databaseTableTarget(resourceId, action, tableName, tableId)];
   }
+  if (name === LOCODE_DB_REVERT_TABLE_TOOL_NAME) {
+    return (Array.isArray(result.result) ? result.result : []).flatMap((row) =>
+      isRecord(row) && row.status === 'reverted'
+        ? [
+            databaseTableTarget(
+              resourceId,
+              'draft-reverted',
+              normalizeString(row.tableName),
+              normalizeString(row.draftTableId),
+            ),
+          ]
+        : [],
+    );
+  }
   if (name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME) {
     const tableName = normalizeString(result.tableName) ?? normalizeString(input.tableName);
     const tableId = normalizeString(result.tableId) ?? normalizeString(input.tableId);
@@ -419,7 +436,7 @@ function buildDatabaseTargets(
         ...(sourceTable && targetTable
           ? {
               relation: { sourceTable, targetTable },
-              focus: { kind: 'database-relation', sourceTable, targetTable },
+              focus: { kind: 'database-relation', resourceId, sourceTable, targetTable },
             }
           : {}),
       },
@@ -464,7 +481,9 @@ function databaseTableTarget(
     ...(tableName ? { tableName } : {}),
     ...(affectedRows !== undefined ? { affectedRows } : {}),
     ...(tableName
-      ? { focus: { kind: 'database-table', tableName, ...(tableId ? { tableId } : {}) } }
+      ? {
+          focus: { kind: 'database-table', resourceId, tableName, ...(tableId ? { tableId } : {}) },
+        }
       : {}),
   };
 }

@@ -22,7 +22,7 @@ import { createAdminPlugin } from '@shenbi/editor-plugin-admin';
 import { createSetterPlugin } from '@shenbi/editor-plugin-setter';
 import { createGatewayPlugin } from '@shenbi/editor-plugin-gateway';
 import { createFlowManagementPlugin } from '@shenbi/editor-plugin-workflow';
-import { databaseErPlugin } from '@shenbi/editor-plugin-database-er';
+import { createDatabaseErPlugin } from '@shenbi/editor-plugin-database-er';
 import { createDictionaryPlugin } from '@shenbi/editor-plugin-dictionary';
 import { createPermissionPlugin } from '@shenbi/editor-plugin-permission';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
@@ -654,7 +654,7 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     id: 'shenbi.plugin.database-er',
     order: 56,
     when: () => true,
-    create: () => databaseErPlugin,
+    create: (context) => createDatabaseErPlugin(context.databaseEditSessions),
   },
   {
     id: 'shenbi.plugin.project-stats',

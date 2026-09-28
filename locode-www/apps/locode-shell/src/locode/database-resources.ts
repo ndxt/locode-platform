@@ -1,5 +1,13 @@
 import {
   cloneDatabaseSchemaBundle,
+  migrateTableDesign,
+  serializeDesignDocument,
+  tableIdentityKey,
+  aggregateResourceBundles,
+  type DatabaseTablePublishPreview,
+  type DatabaseTableRevertInput,
+  type DatabaseTableBatchInput,
+  type DatabaseDesignResource,
   cloneDraftDatabaseSnapshot,
   cloneMetadataDatabaseSnapshot,
   clonePhysicalDatabaseSnapshot,
@@ -46,7 +54,19 @@ import {
 import { LocodeApiError, resolveLocodeRequestTimeoutMs, type LocodeApiClient } from './client';
 import { encodeLocodeSecret } from './security';
 
+const clientIdentities = new WeakMap<LocodeApiClient, number>();
+let nextClientIdentity = 0;
+function clientCacheKey(client: LocodeApiClient, identity: string): string {
+  let id = clientIdentities.get(client);
+  if (!id) {
+    id = ++nextClientIdentity;
+    clientIdentities.set(client, id);
+  }
+  return `${identity}\u001f${id}`;
+}
+
 // 数据库加载读侧维护文档见 README.database-resource-loading.md。
+let boundResourceCacheEpoch = 0;
 const boundResourceListInflight = new Map<string, Promise<DatabaseResourceSummary[]>>();
 const boundResourceListSuccess = new Map<string, DatabaseResourceSummary[]>();
 const metadataTableListInflight = new Map<string, Promise<LocodeDatabaseMetadataTableOption[]>>();
@@ -60,7 +80,7 @@ const fieldTypeLabelSuccess = new Map<string, Record<string, string>>();
 const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'metadata-behavior-v3';
 const METADATA_TABLE_CACHE_KEY_SEPARATOR = '\u001f';
 const MODULE_TABLE_DESIGN_TYPE = 'database-er-module-table-design';
-const MODULE_TABLE_DESIGN_VERSION = 1;
+const MODULE_TABLE_DESIGN_VERSION = 2;
 export const LOCODE_DATABASE_AI_CONTEXT_TYPE = 'database-er-ai-context';
 export const LOCODE_DATABASE_AI_TABLE_CONTEXT_TYPE = 'database-er-ai-table-context';
 export const LOCODE_DATABASE_AI_CONTEXT_VERSION = 1;
@@ -91,6 +111,7 @@ const LEGACY_DEMO_EDGE_IDS = new Set([
 ]);
 
 export interface LocodeDatabaseModuleTableDesignTableLayout {
+  resourceId?: string;
   id: string;
   tableName: string;
   position: { x: number; y: number };
@@ -111,6 +132,7 @@ export interface LocodeDatabaseModuleTableDesignRelation {
 }
 
 export interface LocodeDatabaseModuleTableDesignGraph {
+  viewport?: DatabaseERDocument['viewport'];
   id: string;
   name: string;
   databaseType?: PhysicalDatabaseSnapshot['databaseType'];
@@ -137,6 +159,7 @@ export interface LocodeDatabaseModuleUnifiedTableSources {
 }
 
 export interface LocodeDatabaseModuleUnifiedTableContent {
+  resourceId: string;
   id: string;
   tableName: string;
   tableLabelName?: string;
@@ -145,6 +168,8 @@ export interface LocodeDatabaseModuleUnifiedTableContent {
 }
 
 export interface LocodeDatabaseModuleTableDesignSnapshot {
+  resources: DatabaseDesignResource[];
+  byResource: Record<string, DatabaseSchemaBundle>;
   resourceId: string;
   resourceName: string;
   scannedAt: string;
@@ -159,6 +184,7 @@ export interface LocodeDatabaseModuleTableDesignSnapshot {
 }
 
 export interface LocodeDatabaseModuleTableDesignContent {
+  resources: DatabaseDesignResource[];
   type: typeof MODULE_TABLE_DESIGN_TYPE;
   version: typeof MODULE_TABLE_DESIGN_VERSION;
   resourceId: string;
@@ -320,10 +346,19 @@ function cloneContextValueSchema(schema: ContextValueSchema): ContextValueSchema
   };
 }
 
+export function clearLocodeDatabaseReadCaches(): void {
+  clearBoundResourceListCache();
+  clearMetadataTableListCache();
+  fieldTypeLabelInflight.clear();
+  fieldTypeLabelSuccess.clear();
+}
+
 function clearBoundResourceListCache(applicationId?: string): void {
+  boundResourceCacheEpoch++;
   if (applicationId) {
-    boundResourceListInflight.delete(applicationId);
-    boundResourceListSuccess.delete(applicationId);
+    for (const cache of [boundResourceListInflight, boundResourceListSuccess])
+      for (const key of cache.keys())
+        if (key.startsWith(`${applicationId}\u001f`)) cache.delete(key);
     return;
   }
 
@@ -337,8 +372,8 @@ function clearMetadataTableListCache(resourceId?: string): void {
       resourceId,
       (metadataTableResourceCacheVersions.get(resourceId) ?? 0) + 1,
     );
-    metadataTableListInflight.delete(resourceId);
-    metadataTableListSuccess.delete(resourceId);
+    for (const cache of [metadataTableListInflight, metadataTableListSuccess])
+      for (const key of cache.keys()) if (key.startsWith(`${resourceId}\u001f`)) cache.delete(key);
     for (const key of metadataTableSchemaInflight.keys()) {
       if (key.startsWith(`${resourceId}${METADATA_TABLE_CACHE_KEY_SEPARATOR}`)) {
         metadataTableSchemaInflight.delete(key);
@@ -1291,6 +1326,7 @@ export interface CreateLocodeDatabaseResourceInput {
 }
 
 export interface ReadLocodeDatabaseResourceTableDesignInput {
+  docId?: string;
   applicationId: string;
   resource: DatabaseResourceSummary;
 }
@@ -1329,6 +1365,7 @@ export interface LocodeDatabaseMetadataSyncResult {
 }
 
 export interface PublishLocodeDatabaseTableInput {
+  fingerprint?: string;
   tableId: string;
   databaseId?: string;
 }
@@ -1374,6 +1411,12 @@ export interface LocodeExpressionCalculateInput {
 }
 
 export interface LocodeDatabaseResourceApi {
+  batchPatch?: (input: DatabaseTableBatchInput) => Promise<unknown>;
+  listDesignTables?: (
+    resource: DatabaseResourceSummary,
+  ) => Promise<Array<{ tableName: string; label?: string }>>;
+  previewRevert?: (input: DatabaseTableRevertInput) => Promise<DatabaseTablePublishPreview>;
+  revertTable?: (input: DatabaseTableRevertInput) => Promise<void>;
   listFieldTypeLabels?: (input: { topUnit: string }) => Promise<Record<string, string>>;
   listResources: (input: { applicationId: string }) => Promise<DatabaseResourceSummary[]>;
   listMetadataTableOptions: (
@@ -1388,7 +1431,7 @@ export interface LocodeDatabaseResourceApi {
   testConnection: (input: CreateLocodeDatabaseResourceInput) => Promise<void>;
   createResource: (input: CreateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
   updateResource: (input: UpdateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
-  readResourceTableDesign?: (
+  readResourceSchemaSnapshot?: (
     input: ReadLocodeDatabaseResourceTableDesignInput,
   ) => Promise<LocodeDatabaseModuleTableDesignSnapshot | undefined>;
   writeResourceTableDesign?: (input: WriteLocodeDatabaseResourceTableDesignInput) => Promise<void>;
@@ -1432,7 +1475,9 @@ export interface LocodeDatabaseResourceApi {
   updateMetadataRelation?: (
     input: LocodeDatabaseMetadataRelationSaveInput,
   ) => Promise<MetadataRelationSnapshot | undefined>;
-  previewPublishTableSql?: (input: PublishLocodeDatabaseTableInput) => Promise<string[]>;
+  previewPublishTableSql?: (
+    input: PublishLocodeDatabaseTableInput,
+  ) => Promise<DatabaseTablePublishPreview>;
   publishTable: (input: PublishLocodeDatabaseTableInput) => Promise<void>;
   readSingleTableSchema: (
     resource: DatabaseResourceSummary,
@@ -1734,7 +1779,8 @@ function createUnifiedTableDesignGraph(
     const draftTable = draftByName.get(normalizedName);
     const groupId = documentNode?.data.groupId ?? metadataTable?.groupId ?? draftTable?.groupId;
     return {
-      id: getUnifiedTableDesignKey(tableName),
+      id: documentNode?.id ?? tableIdentityKey(bundle.metadata.id, tableName),
+      resourceId: bundle.metadata.id,
       tableName:
         metadataTable?.tableName ?? physicalTable?.tableName ?? draftTable?.tableName ?? tableName,
       position: cloneTableDesignPosition(
@@ -1788,6 +1834,7 @@ function createUnifiedTableDesignTables(
     const tableComment =
       metadataTable?.tableComment ?? physicalTable?.tableComment ?? draftTable?.tableComment;
     return {
+      resourceId: bundle.metadata.id,
       id: getUnifiedTableDesignKey(canonicalTable?.tableName ?? tableName),
       tableName: canonicalTable?.tableName ?? tableName,
       ...(tableLabelName ? { tableLabelName } : {}),
@@ -2011,17 +2058,167 @@ export function createLocodeDatabaseModuleTableDesignContent(
   schemaBundle: DatabaseSchemaBundle,
   document?: DatabaseERDocument,
 ): LocodeDatabaseModuleTableDesignContent {
+  if (schemaBundle.byResource && document?.resources) {
+    const parts = document.resources.map((ref) => {
+      const bundle = schemaBundle.byResource![ref.resourceId];
+      if (!bundle) throw new Error(`数据库 ${ref.resourceName} 缺少设计快照，不能覆盖保存`);
+      const nodes = document.nodes.filter((node) => node.data.resourceId === ref.resourceId);
+      const ids = new Set(nodes.map((node) => node.id));
+      return createLocodeDatabaseModuleTableDesignContent(
+        { serviceId: ref.resourceId, serviceName: ref.resourceName },
+        bundle,
+        {
+          ...document,
+          resources: [ref],
+          nodes,
+          edges: document.edges.filter((edge) => ids.has(edge.source) && ids.has(edge.target)),
+        },
+      );
+    });
+    const first = parts[0];
+    const canonical = serializeDesignDocument(document);
+    const graph = {
+      ...canonical.graph,
+      ...(first?.graph ?? {
+        id: document.id,
+        name: document.name,
+        tableIds: [],
+        tables: [],
+        relations: [],
+        groups: [],
+      }),
+      id: document.id,
+      name: document.name,
+      viewport: document.viewport,
+      tableIds: parts.flatMap((part) => part.graph.tableIds),
+      tables: parts.flatMap((part) => part.graph.tables),
+      // Existing cross-database edges remain display information.
+      relations: document.edges.map((edge) => ({
+        ...(Array.isArray(canonical.graph.relations)
+          ? (canonical.graph.relations as Array<Record<string, unknown>>).find(
+              (item) => item.id === edge.id,
+            )
+          : {}),
+        id: edge.id,
+        source: edge.source,
+        target: edge.target,
+        ...(edge.sourceHandle ? { sourceHandle: edge.sourceHandle } : {}),
+        ...(edge.targetHandle ? { targetHandle: edge.targetHandle } : {}),
+        ...edge.data,
+      })),
+      groups: document.groups,
+    };
+    const result: LocodeDatabaseModuleTableDesignContent = {
+      ...document.tableDesignSource,
+      type: MODULE_TABLE_DESIGN_TYPE,
+      version: MODULE_TABLE_DESIGN_VERSION,
+      format: 'unified' as const,
+      resourceId: '',
+      resourceName: document.name,
+      resources: document.resources,
+      scannedAt: schemaBundle.scannedAt,
+      graph,
+      tables: parts.flatMap((part) => part.tables),
+    };
+    delete (result as unknown as Record<string, unknown>).managedBy;
+    delete (result as unknown as Record<string, unknown>).management;
+    return result;
+  }
   const bundle = cloneDatabaseSchemaBundle(schemaBundle);
-  const scannedAt = bundle.scannedAt;
+  const graph = createUnifiedTableDesignGraph(bundle, document);
+  if (document?.docId) {
+    const included = new Set(
+      document.nodes.map((node) =>
+        tableIdentityKey(node.data.resourceId ?? resource.serviceId, node.data.tableName),
+      ),
+    );
+    graph.tables = graph.tables.filter((table) =>
+      included.has(tableIdentityKey(resource.serviceId, table.tableName)),
+    );
+    graph.tableIds = graph.tables.map((table) => table.id);
+  }
+  const layout = new Map(graph.tables.map((table) => [table.tableName.toUpperCase(), table]));
+  const oldTables = Array.isArray(document?.tableDesignSource?.tables)
+    ? document.tableDesignSource.tables
+    : [];
+  const tables = createUnifiedTableDesignTables(bundle)
+    .filter((table) => layout.has(table.tableName.toUpperCase()))
+    .map((table) => {
+      const old = oldTables.find(
+        (item) =>
+          isRecord(item) &&
+          item.resourceId === resource.serviceId &&
+          typeof item.tableName === 'string' &&
+          item.tableName.toUpperCase() === table.tableName.toUpperCase(),
+      );
+      return {
+        ...(isRecord(old) ? old : {}),
+        ...table,
+        sources: {
+          ...(isRecord(old) && isRecord(old.sources) ? old.sources : {}),
+          ...Object.fromEntries(
+            Object.entries(table.sources).map(([key, value]) => [
+              key,
+              {
+                ...(isRecord(old) && isRecord(old.sources) && isRecord(old.sources[key])
+                  ? old.sources[key]
+                  : {}),
+                ...(isRecord(value) ? value : {}),
+              },
+            ]),
+          ),
+        },
+        id: layout.get(table.tableName.toUpperCase())!.id,
+        resourceId: resource.serviceId,
+      };
+    });
   return {
+    ...document?.tableDesignSource,
     type: MODULE_TABLE_DESIGN_TYPE,
     version: MODULE_TABLE_DESIGN_VERSION,
+    resources: [
+      {
+        resourceId: resource.serviceId,
+        resourceName: resource.serviceName,
+        ...(resource.dbtype ? { databaseType: resource.dbtype } : {}),
+      },
+    ],
     resourceId: resource.serviceId,
     resourceName: resource.serviceName,
-    scannedAt,
+    scannedAt: bundle.scannedAt,
     format: 'unified',
-    graph: createUnifiedTableDesignGraph(bundle, document),
-    tables: createUnifiedTableDesignTables(bundle),
+    graph: document
+      ? {
+          ...serializeDesignDocument({
+            ...document,
+            resources: document.resources ?? [
+              { resourceId: resource.serviceId, resourceName: resource.serviceName },
+            ],
+          }).graph,
+          ...graph,
+          relations: graph.relations.map((relation) => ({
+            ...(isRecord(document.tableDesignSource?.graph) &&
+            Array.isArray(document.tableDesignSource.graph.relations)
+              ? document.tableDesignSource.graph.relations.find(
+                  (item) => isRecord(item) && item.id === relation.id,
+                )
+              : {}),
+            ...relation,
+          })),
+          viewport: document.viewport,
+          tables: graph.tables.map((layout) => {
+            const original =
+              isRecord(document.tableDesignSource?.graph) &&
+              Array.isArray(document.tableDesignSource.graph.tables)
+                ? document.tableDesignSource.graph.tables.find(
+                    (item) => isRecord(item) && item.id === layout.id,
+                  )
+                : undefined;
+            return { ...(isRecord(original) ? original : {}), ...layout };
+          }),
+        }
+      : graph,
+    tables,
   };
 }
 
@@ -2126,6 +2323,7 @@ function parseModuleTableDesignGraph(
       const groupId = pickString(item, ['groupId']);
       return {
         id: tableId,
+        ...(typeof item.resourceId === 'string' ? { resourceId: item.resourceId } : {}),
         tableName,
         position: parseTableDesignPosition(item.position, index),
         ...(groupId ? { groupId } : {}),
@@ -2293,6 +2491,7 @@ function parseUnifiedTableDesignContent(
     return undefined;
   }
   return {
+    resourceId: pickString(value, ['resourceId']) ?? '',
     id,
     tableName,
     ...(tableLabelName ? { tableLabelName } : {}),
@@ -2313,6 +2512,7 @@ function getUnifiedTableLayout(
     graph.tables.find((layout) => layout.id === table.id) ??
     graph.tables.find(
       (layout) =>
+        layout.resourceId === table.resourceId &&
         normalizeTableDesignName(layout.tableName) === normalizeTableDesignName(table.tableName),
     )
   );
@@ -2365,7 +2565,7 @@ function buildPhysicalSnapshotFromUnifiedTableDesign(
   tables: LocodeDatabaseModuleUnifiedTableContent[],
 ): PhysicalDatabaseSnapshot {
   const snapshotTables = tables
-    .map((table, index) => {
+    .map((table, index): PhysicalTableSnapshot | undefined => {
       const physical = table.sources.physical;
       if (!physical) {
         return undefined;
@@ -2373,6 +2573,7 @@ function buildPhysicalSnapshotFromUnifiedTableDesign(
       const layout = getUnifiedTableLayout(graph, table);
       return {
         ...physical,
+        resourceId: table.resourceId,
         position: layout
           ? cloneTableDesignPosition(layout.position)
           : buildPhysicalTablePosition(index),
@@ -2394,7 +2595,7 @@ function buildMetadataSnapshotFromUnifiedTableDesign(
   tables: LocodeDatabaseModuleUnifiedTableContent[],
 ): MetadataDatabaseSnapshot {
   const snapshotTables = tables
-    .map((table, index) => {
+    .map((table, index): MetadataTableSnapshot | undefined => {
       const metadata = table.sources.metadata;
       if (!metadata) {
         return undefined;
@@ -2402,6 +2603,7 @@ function buildMetadataSnapshotFromUnifiedTableDesign(
       const layout = getUnifiedTableLayout(graph, table);
       return {
         ...metadata,
+        resourceId: table.resourceId,
         ...(layout?.groupId ? { groupId: layout.groupId } : {}),
         position: layout
           ? cloneTableDesignPosition(layout.position)
@@ -2425,7 +2627,7 @@ function buildDraftSnapshotFromUnifiedTableDesign(
   tables: LocodeDatabaseModuleUnifiedTableContent[],
 ): DraftDatabaseSnapshot {
   const snapshotTables = tables
-    .map((table, index) => {
+    .map((table, index): DraftTableSnapshot | undefined => {
       const draft = table.sources.draft;
       if (!draft) {
         return undefined;
@@ -2433,6 +2635,7 @@ function buildDraftSnapshotFromUnifiedTableDesign(
       const layout = getUnifiedTableLayout(graph, table);
       return {
         ...draft,
+        resourceId: table.resourceId,
         ...(layout?.groupId ? { groupId: layout.groupId } : {}),
         position: layout
           ? cloneTableDesignPosition(layout.position)
@@ -2453,12 +2656,14 @@ function buildDraftSnapshotFromUnifiedTableDesign(
 function parseUnifiedModuleTableDesignContent(
   payload: Record<string, unknown>,
 ): LocodeDatabaseModuleTableDesignSnapshot | undefined {
+  payload = migrateTableDesign(payload);
   if (payload.format !== 'unified') {
     return undefined;
   }
   // resourceId/resourceName/scannedAt 允许为空：模块级文档与无资源关联的空白设计文档
   // 没有资源身份，但仍需按 docId 打开画布
-  const resourceId = pickString(payload, ['resourceId']) ?? '';
+  const resources = payload.resources as DatabaseDesignResource[];
+  const resourceId = resources.length === 1 ? resources[0]!.resourceId : '';
   const resourceName = pickString(payload, ['resourceName']) ?? '';
   const scannedAt = pickString(payload, ['scannedAt']) ?? '';
   if (!Array.isArray(payload.tables)) {
@@ -2475,13 +2680,38 @@ function parseUnifiedModuleTableDesignContent(
     .map(parseUnifiedTableDesignContent)
     .filter((table): table is LocodeDatabaseModuleUnifiedTableContent => Boolean(table));
   const sanitized = stripLegacyDemoModuleTableDesign(graph, tables);
+  const byResource = Object.fromEntries(
+    resources.map((resource) => {
+      const owned = sanitized.tables.filter((table) => table.resourceId === resource.resourceId);
+      const partitionGraph = {
+        ...sanitized.graph,
+        id: resource.resourceId,
+        name: resource.resourceName,
+      };
+      const metadata = buildMetadataSnapshotFromUnifiedTableDesign(partitionGraph, owned);
+      const physical = buildPhysicalSnapshotFromUnifiedTableDesign(partitionGraph, owned);
+      return [
+        resource.resourceId,
+        createDatabaseSchemaBundle({
+          scannedAt,
+          draft: buildDraftSnapshotFromUnifiedTableDesign(partitionGraph, owned),
+          metadata,
+          physical,
+          physicalDrift: computePhysicalDrift(metadata, physical),
+        }),
+      ];
+    }),
+  );
+  const combined = aggregateResourceBundles(graph.id, graph.name, byResource);
   return {
+    resources,
+    byResource,
     resourceId,
     resourceName,
     scannedAt,
-    draft: buildDraftSnapshotFromUnifiedTableDesign(sanitized.graph, sanitized.tables),
-    physical: buildPhysicalSnapshotFromUnifiedTableDesign(sanitized.graph, sanitized.tables),
-    metadata: buildMetadataSnapshotFromUnifiedTableDesign(sanitized.graph, sanitized.tables),
+    draft: combined.draft,
+    physical: combined.physical,
+    metadata: combined.metadata,
     graph: sanitized.graph,
     physicalGraph: sanitized.graph,
     metadataGraph: sanitized.graph,
@@ -2568,12 +2798,14 @@ export async function listLocodeDatabaseResources(
   client: LocodeApiClient,
   input: { applicationId: string },
 ): Promise<DatabaseResourceSummary[]> {
-  const cached = boundResourceListSuccess.get(input.applicationId);
+  const cacheKey = clientCacheKey(client, input.applicationId);
+  const epoch = boundResourceCacheEpoch;
+  const cached = boundResourceListSuccess.get(cacheKey);
   if (cached) {
     return cloneDatabaseResourceSummaryList(cached);
   }
 
-  const inflight = boundResourceListInflight.get(input.applicationId);
+  const inflight = boundResourceListInflight.get(cacheKey);
   if (inflight) {
     return cloneDatabaseResourceSummaryList(await inflight);
   }
@@ -2595,15 +2827,15 @@ export async function listLocodeDatabaseResources(
       .filter((item): item is DatabaseResourceSummary => Boolean(item));
 
     const clonedResources = cloneDatabaseResourceSummaryList(resources);
-    boundResourceListSuccess.set(input.applicationId, clonedResources);
+    if (boundResourceCacheEpoch === epoch) boundResourceListSuccess.set(cacheKey, clonedResources);
     return clonedResources;
   })().finally(() => {
-    if (boundResourceListInflight.get(input.applicationId) === request) {
-      boundResourceListInflight.delete(input.applicationId);
+    if (boundResourceListInflight.get(cacheKey) === request) {
+      boundResourceListInflight.delete(cacheKey);
     }
   });
 
-  boundResourceListInflight.set(input.applicationId, request);
+  boundResourceListInflight.set(cacheKey, request);
   return cloneDatabaseResourceSummaryList(await request);
 }
 
@@ -2621,12 +2853,13 @@ export async function listLocodeDatabaseMetadataTableOptions(
     clearMetadataTableListCache(resourceId);
   }
 
-  const cached = metadataTableListSuccess.get(resourceId);
+  const cacheKey = clientCacheKey(client, resourceId);
+  const cached = metadataTableListSuccess.get(cacheKey);
   if (cached) {
     return cloneMetadataTableOptionList(cached);
   }
 
-  const inflight = metadataTableListInflight.get(resourceId);
+  const inflight = metadataTableListInflight.get(cacheKey);
   if (inflight) {
     return cloneMetadataTableOptionList(await inflight);
   }
@@ -2643,17 +2876,17 @@ export async function listLocodeDatabaseMetadataTableOptions(
       .map((table) => normalizeMetadataTableListItem(table))
       .filter((table): table is LocodeDatabaseMetadataTableOption => Boolean(table));
     if (getMetadataTableCacheVersion(resourceId) === cacheVersion) {
-      metadataTableListSuccess.set(resourceId, tables);
+      metadataTableListSuccess.set(cacheKey, tables);
     }
     return tables;
   })();
 
-  metadataTableListInflight.set(resourceId, request);
+  metadataTableListInflight.set(cacheKey, request);
   try {
     return cloneMetadataTableOptionList(await request);
   } finally {
-    if (metadataTableListInflight.get(resourceId) === request) {
-      metadataTableListInflight.delete(resourceId);
+    if (metadataTableListInflight.get(cacheKey) === request) {
+      metadataTableListInflight.delete(cacheKey);
     }
   }
 }
@@ -2725,38 +2958,23 @@ export async function readLocodeDatabaseResourceTableDesign(
   client: LocodeApiClient,
   input: ReadLocodeDatabaseResourceTableDesignInput,
 ): Promise<LocodeDatabaseModuleTableDesignSnapshot | undefined> {
-  const applicationId = input.applicationId.trim();
-  const resourceId = input.resource.serviceId.trim();
-  if (!applicationId || !resourceId) {
-    return undefined;
-  }
-  const docId = await resolveApplicationTableDesignDocId(client, applicationId, resourceId);
-  if (!docId) {
-    return undefined;
-  }
-  return await readLocodeTableDesignDocument(client, docId);
+  const docId = input.docId?.trim();
+  if (!docId) throw new Error('读取设计文件必须指定 docId，请从文件树打开设计文件');
+  return readLocodeTableDesignDocument(client, docId);
 }
 
 export async function writeLocodeDatabaseResourceTableDesign(
   client: LocodeApiClient,
   input: WriteLocodeDatabaseResourceTableDesignInput,
 ): Promise<void> {
-  const applicationId = input.applicationId.trim();
-  const resourceId = input.resource.serviceId.trim();
-  if (!applicationId || !resourceId) {
-    return;
-  }
-  const docContent = createLocodeDatabaseModuleTableDesignContent(
+  const docId = input.docId?.trim() || input.document?.docId?.trim();
+  if (!docId) throw new Error('保存设计文件必须指定 docId，请从文件树打开设计文件');
+  const content = createLocodeDatabaseModuleTableDesignContent(
     input.resource,
     input.schemaBundle,
     input.document,
   );
-  const docId = await resolveApplicationTableDesignDocId(client, applicationId, resourceId);
-  if (docId) {
-    await writeLocodeTableDesignDocument(client, docId, docContent);
-    return;
-  }
-  throw new Error('数据库资源没有关联的设计文档，请先创建设计文档');
+  await writeLocodeTableDesignDocument(client, docId, content);
 }
 
 export interface LocodeTableDesignDocumentSummary {
@@ -2869,6 +3087,7 @@ export async function createLocodeTableDesignDocument(
       docContent: JSON.stringify({
         type: MODULE_TABLE_DESIGN_TYPE,
         version: MODULE_TABLE_DESIGN_VERSION,
+        resources: [],
         resourceId: '',
         resourceName: docName,
         scannedAt: new Date().toISOString(),
@@ -2901,60 +3120,6 @@ export async function deleteLocodeTableDesignDocument(
     return;
   }
   await client.request(`/app/document/${trimmed}`, { method: 'DELETE' });
-  applicationTableDesignDocIdCacheDelete(trimmed);
-}
-
-// 应用级文档 docId 按 resourceId 解析结果缓存（列表端点不含内容，逐份读取后记住映射）
-const applicationTableDesignDocIdCache = new Map<string, string>();
-
-export function clearApplicationTableDesignDocIdCache(applicationId?: string): void {
-  if (!applicationId) {
-    applicationTableDesignDocIdCache.clear();
-    return;
-  }
-  for (const key of Array.from(applicationTableDesignDocIdCache.keys())) {
-    if (key.startsWith(`${applicationId}::`)) {
-      applicationTableDesignDocIdCache.delete(key);
-    }
-  }
-}
-
-function applicationTableDesignDocIdCacheDelete(docId: string): void {
-  for (const [key, cachedDocId] of Array.from(applicationTableDesignDocIdCache.entries())) {
-    if (cachedDocId === docId) {
-      applicationTableDesignDocIdCache.delete(key);
-    }
-  }
-}
-
-/**
- * 按资源 ID 解析其关联的 tableDesign 文档 docId（docContent.resourceId 为权威关联）。
- * 按文档打开时优先使用明确的 docId；按资源打开时要求唯一关联，不通过模块猜测。
- */
-async function resolveApplicationTableDesignDocId(
-  client: LocodeApiClient,
-  applicationId: string,
-  resourceId: string,
-): Promise<string | undefined> {
-  const cacheKey = `${applicationId}::${resourceId}`;
-  const cached = applicationTableDesignDocIdCache.get(cacheKey);
-  if (cached) {
-    return cached;
-  }
-  const summaries = await listLocodeTableDesignDocuments(client, applicationId);
-  let resolved = summaries.find((summary) => summary.docId === resourceId)?.docId;
-  if (!resolved) {
-    for (const summary of summaries) {
-      const content = await readLocodeTableDesignDocument(client, summary.docId);
-      if (content?.resourceId !== resourceId) continue;
-      if (resolved) throw new Error('数据库资源关联了多份设计文档，请按文档打开');
-      resolved = summary.docId;
-    }
-  }
-  if (resolved) {
-    applicationTableDesignDocIdCache.set(cacheKey, resolved);
-  }
-  return resolved;
 }
 
 export async function deleteLocodeDatabaseResource(
@@ -3250,14 +3415,15 @@ export async function syncLocodeDatabaseMetadataTables(
     throw new Error('缺少需要同步的表名');
   }
 
-  const payload = await client.request<unknown>('/res/meta/syncTables', {
-    method: 'POST',
-    body: {
-      databaseId,
-      tableNames,
-    },
-  });
-  clearMetadataTableListCache(databaseId);
+  let payload: unknown;
+  try {
+    payload = await client.request<unknown>('/res/meta/syncTables', {
+      method: 'POST',
+      body: { databaseId, tableNames },
+    });
+  } finally {
+    clearMetadataTableListCache(databaseId);
+  }
   return normalizeSyncTablesResult(payload, databaseId, tableNames);
 }
 
@@ -3270,45 +3436,36 @@ export async function publishLocodeDatabaseTable(
     throw new Error('缺少需要发布的表ID');
   }
 
+  if (!input.fingerprint) throw new Error('请先预览并确认发布变更');
   try {
-    await client.request(`/res/table/publish/${encodeURIComponent(tableId)}`, {
-      method: 'POST',
-      body: { tableId },
-      timeoutMs: Math.max(180_000, resolveLocodeRequestTimeoutMs()),
-    });
-  } catch (error) {
-    // Table publication code 2 means no DDL was needed; metadata/ORM may still have
-    // been published. This exception belongs only to this endpoint.
-    const payload = error instanceof LocodeApiError ? error.payload : undefined;
-    const code =
-      payload && typeof payload === 'object' && 'code' in payload ? payload.code : undefined;
-    if (!(error instanceof LocodeApiError) || error.status !== 400 || (code !== 2 && code !== '2'))
-      throw error;
+    const result = await client.request<{ status: string; errors?: unknown; error?: string }>(
+      `/res/table/publish/${encodeURIComponent(tableId)}`,
+      {
+        method: 'POST',
+        body: { fingerprint: input.fingerprint },
+        timeoutMs: Math.max(180_000, resolveLocodeRequestTimeoutMs()),
+      },
+    );
+    if (result?.status !== 'published')
+      throw new Error(
+        `发布结果 ${result?.status ?? 'unknown'}：${result?.error ?? JSON.stringify(result?.errors ?? [])}。请核对状态，勿重复执行。`,
+      );
+  } finally {
+    clearMetadataTableListCache(input.databaseId);
   }
-  clearMetadataTableListCache(input.databaseId);
 }
 
 export async function previewLocodeDatabasePublishTableSql(
   client: LocodeApiClient,
   input: PublishLocodeDatabaseTableInput,
-): Promise<string[]> {
-  const tableId = input.tableId.trim();
-  if (!tableId) {
-    throw new Error('缺少需要预览发布SQL的表ID');
-  }
-
-  const payload = await client.request<unknown>(
-    `/res/table/publish/sql/${encodeURIComponent(tableId)}`,
+): Promise<DatabaseTablePublishPreview> {
+  if (!input.tableId.trim()) throw new Error('缺少需要预览的草稿 ID');
+  const payload = await client.request<DatabaseTablePublishPreview>(
+    `/res/table/publish/sql/${encodeURIComponent(input.tableId)}`,
   );
-  if (Array.isArray(payload)) {
-    return payload.filter(
-      (item): item is string => typeof item === 'string' && item.trim().length > 0,
-    );
-  }
-  if (typeof payload === 'string' && payload.trim()) {
-    return [payload];
-  }
-  return [];
+  if (!payload?.fingerprint || !Array.isArray(payload.sql))
+    throw new Error('服务端未返回完整发布预览');
+  return payload;
 }
 
 function serializeDraftColumnForTableStruct(
@@ -3369,7 +3526,9 @@ export async function createLocodeDatabaseDraftTable(
   const createdRecord = isRecord(createdPayload) ? createdPayload : {};
   const tableId = pickString(createdRecord, ['tableId', 'id']);
   if (!tableId) {
-    throw new Error('表结构草稿创建成功但缺少表ID');
+    throw Object.assign(new Error('表结构草稿已创建但缺少返回 ID，请刷新查看，不要重复创建'), {
+      committed: true,
+    });
   }
 
   const normalized = normalizeTableStructDetail(
@@ -3432,7 +3591,12 @@ export async function saveLocodeDatabaseDraftTableColumns(
     },
   });
 
-  const nextPayload = await client.request<unknown>(`/res/table/${tableId}`);
+  const nextPayload = await client.request<unknown>(`/res/table/${tableId}`).catch((cause) => {
+    throw Object.assign(new Error('草稿已保存，但回读失败；请重试刷新，不要重复保存'), {
+      committed: true,
+      cause,
+    });
+  });
   const nextRecord = isRecord(nextPayload) ? nextPayload : undefined;
   const tableLabelName =
     (nextRecord ? pickString(nextRecord, ['tableLabelName']) : undefined) ??
@@ -3931,9 +4095,11 @@ export async function readLocodeDatabaseMetadataTableSchema(
     };
   }
 
-  const cacheKey = [resource.serviceId, tableId, METADATA_TABLE_SCHEMA_CACHE_VERSION].join(
-    METADATA_TABLE_CACHE_KEY_SEPARATOR,
-  );
+  const cacheKey = [
+    resource.serviceId,
+    clientCacheKey(client, tableId),
+    METADATA_TABLE_SCHEMA_CACHE_VERSION,
+  ].join(METADATA_TABLE_CACHE_KEY_SEPARATOR);
   const cached = metadataTableSchemaSuccess.get(cacheKey);
   if (cached) {
     return cloneContextValueSchema(cached);
@@ -4099,7 +4265,13 @@ export function createLocodeDatabaseResourceApi(
     testConnection: (input) => testLocodeDatabaseConnection(client, input),
     createResource: (input) => createLocodeDatabaseResource(client, input),
     updateResource: (input) => updateLocodeDatabaseResource(client, input),
-    readResourceTableDesign: (input) => readLocodeDatabaseResourceTableDesign(client, input),
+    readResourceSchemaSnapshot: async (input) => {
+      // Explicit resource-context reads use live structure, never an arbitrary layout file.
+      const bundle = await scanLocodeDatabaseSchemaBundle(client, input.resource);
+      return parseLocodeDatabaseModuleTableDesignContent(
+        createLocodeDatabaseModuleTableDesignContent(input.resource, bundle),
+      );
+    },
     writeResourceTableDesign: (input) => writeLocodeDatabaseResourceTableDesign(client, input),
     listTableDesignDocuments: (input) =>
       listLocodeTableDesignDocuments(client, input.applicationId),
@@ -4120,6 +4292,86 @@ export function createLocodeDatabaseResourceApi(
     listMetadataRelations: (input) => listLocodeDatabaseMetadataRelations(client, input),
     createMetadataRelation: (input) => createLocodeDatabaseMetadataRelation(client, input),
     updateMetadataRelation: (input) => updateLocodeDatabaseMetadataRelation(client, input),
+    batchPatch: async (input) => {
+      const metadata = input.action === 'tableProps' || input.action === 'columnProps';
+      const tableIds = input.targets.map((target) =>
+        metadata ? target.metadataTableId : target.tableId,
+      );
+      if (!tableIds.length || tableIds.length > 100 || tableIds.some((id) => !id))
+        throw new Error('请选择 1 至 100 个身份完整的表');
+      const routes = {
+        tableProps: '/res/meta/batchUpdateTable',
+        columnProps: '/res/meta/batchUpdateColumn',
+        addColumn: '/res/table/batchCreateColumns',
+        deleteColumn: '/res/table/batchDeleteColumn',
+      };
+      const body = metadata
+        ? { tableIds, props: input.props }
+        : input.action === 'addColumn'
+          ? { tableIds, columns: { columns: [input.props] } }
+          : { tableIds, columnName: input.props.columnName };
+      try {
+        return await client.request(routes[input.action], {
+          method: input.action === 'addColumn' ? 'POST' : 'PUT',
+          body,
+        });
+      } finally {
+        for (const target of input.targets) clearMetadataTableListCache(target.resourceId);
+      }
+    },
+    listDesignTables: async (resource) => {
+      const [physical, metadata, draft] = await Promise.all([
+        readLocodeDatabasePhysicalSchema(client, resource, { includeColumns: false }),
+        client.request<unknown>(`/res/meta/tables/${encodeURIComponent(resource.serviceId)}`, {
+          query: { pageSize: -1 },
+        }),
+        client.request<unknown>(`/res/table/list/${encodeURIComponent(resource.serviceId)}`, {
+          query: { pageSize: -1 },
+        }),
+      ]);
+      const records = (value: unknown): Record<string, unknown>[] =>
+        Array.isArray(value)
+          ? value.filter(isRecord)
+          : isRecord(value) && Array.isArray(value.objList)
+            ? value.objList.filter(isRecord)
+            : [];
+      const names = new Map<string, { tableName: string; label?: string }>();
+      for (const item of [...physical.tables, ...records(metadata), ...records(draft)]) {
+        const tableName = typeof item.tableName === 'string' ? item.tableName : '';
+        if (tableName)
+          names.set(tableName.toUpperCase(), {
+            tableName,
+            ...(typeof item.tableLabelName === 'string' ? { label: item.tableLabelName } : {}),
+          });
+      }
+      return [...names.values()];
+    },
+    previewRevert: async (input) => {
+      const [result] = await client.request<
+        Array<{
+          canRevert: boolean;
+          fingerprint: string;
+          before: unknown;
+          after: unknown;
+          message?: string;
+        }>
+      >('/res/table/revert/preview', { method: 'POST', body: { targets: [input] } });
+      if (!result?.canRevert) throw new Error(result?.message ?? '缺少完整正式基线，请先反向工程');
+      return {
+        fingerprint: result.fingerprint,
+        sql: [],
+        metadataBefore: result.before,
+        metadataAfter: result.after,
+      };
+    },
+    revertTable: async (input) => {
+      if (!input.fingerprint) throw new Error('请先预览撤销变更');
+      const [result] = await client.request<Array<{ status: string; message?: string }>>(
+        '/res/table/revert',
+        { method: 'POST', body: { targets: [input] } },
+      );
+      if (result?.status !== 'reverted') throw new Error(result?.message ?? '草稿未恢复');
+    },
     previewPublishTableSql: (input) => previewLocodeDatabasePublishTableSql(client, input),
     publishTable: (input) => publishLocodeDatabaseTable(client, input),
     readSingleTableSchema: (resource, input) =>

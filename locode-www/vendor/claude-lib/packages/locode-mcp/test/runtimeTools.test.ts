@@ -573,3 +573,41 @@ test('Markdown batch verification compares full local source with independently 
   await assert.rejects(verifier.prepare!('/outside/plan.md', services), /outside the workspace/);
   assert.equal(reads.length, 3, 'Missing/outside local paths never trigger a remote read');
 });
+
+for (const [name, input] of [
+  [
+    'mcp__locode_db__revert_table',
+    { resourceId: 'db-b', draftTableId: 'draft-b', confirmWrite: true, fingerprint: 'reviewed' },
+  ],
+  [
+    'mcp__locode_db__publish_table',
+    { resourceId: 'db-b', tableId: 'draft-b', confirmPublish: true, fingerprint: 'reviewed' },
+  ],
+] as const) {
+  test(`${name} denied authorization performs zero service I/O and no refresh`, async () => {
+    let calls = 0,
+      refreshes = 0,
+      permissions = 0;
+    const service = new Proxy(
+      {},
+      {
+        get() {
+          calls++;
+          throw new Error('service accessed before authorization');
+        },
+      },
+    );
+    const tool = createLocodeArtifactRuntimeTools(service as never, {
+      refreshWorkspace: () => {
+        refreshes++;
+      },
+    }).find((t) => t.name === name)!;
+    const result = await finishRuntimeDictionaryTool(tool, input, 'deny', () => {
+      permissions++;
+    });
+    assert.equal(result.isError, true);
+    assert.equal(permissions, 1);
+    assert.equal(calls, 0);
+    assert.equal(refreshes, 0);
+  });
+}

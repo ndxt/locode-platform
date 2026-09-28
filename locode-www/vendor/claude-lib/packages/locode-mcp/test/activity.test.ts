@@ -16,6 +16,7 @@ import {
   LOCODE_DB_DELETE_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_INSERT_TABLE_ROWS_TOOL_NAME,
   LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
+  LOCODE_DB_REVERT_TABLE_TOOL_NAME,
   LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
   LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME,
   LOCODE_DB_SEED_MOCK_DATA_TOOL_NAME,
@@ -127,6 +128,15 @@ test('database structure producers emit resource and table focus targets', async
   const service = createService();
   const cases = [
     [
+      LOCODE_DB_REVERT_TABLE_TOOL_NAME,
+      { confirmWrite: true, resourceId: 'db-1', draftTableId: 'table-1' },
+      {
+        resourceId: 'db-1',
+        result: [{ status: 'reverted', draftTableId: 'table-1', tableName: 'orders' }],
+      },
+      'draft-reverted',
+    ],
+    [
       LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
       { confirmWrite: true, resourceId: 'db-1', tableName: 'orders' },
       { confirmed: true, resourceId: 'db-1', tableId: 'table-1', tableName: 'orders' },
@@ -157,6 +167,7 @@ test('database structure producers emit resource and table focus targets', async
     assert.equal(target.action, expectedAction);
     assert.deepEqual(target.focus, {
       kind: 'database-table',
+      resourceId: 'db-1',
       tableName: 'orders',
       tableId: 'table-1',
     });
@@ -508,6 +519,7 @@ test('draft column save reports the persisted table when readback fails', async 
               code: 0,
               data: {
                 tableId: 'draft-orders',
+                serviceId: 'db-columns',
                 tableName: 'orders',
                 tableLabelName: '订单表',
                 metadataJson: { columns: [] },
@@ -529,19 +541,21 @@ test('draft column save reports the persisted table when readback fails', async 
     return activity;
   };
 
-  await assert.rejects(
-    executeLocodeArtifactToolWithActivity(service, LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME, {
+  const saved = await executeLocodeArtifactToolWithActivity(
+    service,
+    LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
+    {
       resourceId: 'db-columns',
       tableId: 'draft-orders',
       columns: [{ columnName: 'id', fieldType: 'long' }],
       confirmWrite: true,
-    }),
-    /draft readback unavailable/,
+    },
   );
+  assert.match(JSON.stringify(saved), /草稿已保存，但回读失败/);
 
   assert.deepEqual(
     activities.map((activity) => activity.phase),
-    ['started', 'succeeded', 'failed'],
+    ['started', 'succeeded'],
   );
   const target = activities[1]?.targets[0];
   assert.equal(target?.kind, 'database');
@@ -551,8 +565,6 @@ test('draft column save reports the persisted table when readback fails', async 
     assert.equal(target.tableName, 'orders');
     assert.equal(target.action, 'columns-updated');
   }
-  assert.deepEqual(activities[2]?.targets, activities[1]?.targets);
-  assert.match(activities[2]?.failure?.message ?? '', /失败目标：表结构草稿回读/);
 });
 
 test('direct draft partial failure navigates the persisted resource but not the failed sync step', async () => {

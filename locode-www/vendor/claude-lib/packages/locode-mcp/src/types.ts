@@ -453,6 +453,7 @@ export interface LocodeDatabaseDraftTableColumnsSaveInput extends LocodeDatabase
 
 export interface LocodeDatabasePublishTableInput extends LocodeDatabaseTableSelector {
   confirmPublish?: boolean;
+  fingerprint?: string;
 }
 
 export interface LocodeDatabaseMetadataSyncInput {
@@ -663,6 +664,9 @@ export interface LocodeDatabaseDraftTableMutationResult {
 
 export interface LocodeDatabasePublishSqlPreviewResult {
   operation: 'preview_publish_table_sql';
+  fingerprint: string;
+  metadataBefore?: unknown;
+  metadataAfter?: unknown;
   resourceId: string;
   tableId: string;
   tableName?: string;
@@ -674,6 +678,7 @@ export interface LocodeDatabasePublishSqlPreviewResult {
 
 export interface LocodeDatabasePublishTableResult {
   operation: 'publish_table';
+  fingerprint: string;
   confirmed: boolean;
   requiresConfirmation: boolean;
   resourceId?: string;

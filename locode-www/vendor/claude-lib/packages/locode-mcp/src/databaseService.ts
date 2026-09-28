@@ -748,23 +748,18 @@ export class LocodeDatabaseService {
     const cached = this.metadataTableContextCache.get(cacheKey);
     if (cached) return await cached;
     const pending = (async () => {
-      const resources = await this.listResources();
-      const availableResources = [...resources.boundResources, ...resources.referenceableResources];
-      const orderedResources = input.resourceId
-        ? availableResources.filter((resource) => resource.serviceId === input.resourceId)
-        : availableResources;
-      for (const resource of orderedResources) {
-        const tables = await this.readMetadataTables(resource.serviceId);
-        const table = selectTable(tables, input);
-        if (table) return await this.readMetadataTableContext(table);
-      }
+      const resource = await this.resolveResource(input.resourceId);
+      const tables = await this.readMetadataTables(resource.serviceId);
+      const table = selectTable(tables, input);
+      if (table) return await this.readMetadataTableContext(table);
       return undefined;
     })();
     this.metadataTableContextCache.set(cacheKey, pending);
     try {
       return await pending;
     } catch (error) {
-      this.metadataTableContextCache.delete(cacheKey);
+      if (this.metadataTableContextCache.get(cacheKey) === pending)
+        this.metadataTableContextCache.delete(cacheKey);
       throw error;
     }
   }
@@ -1056,6 +1051,8 @@ export class LocodeDatabaseService {
     if (!isRecord(currentPayload)) {
       throw new Error('表结构草稿读取失败。');
     }
+    if (currentPayload.serviceId !== resource.serviceId)
+      throw new Error('Draft table does not belong to the selected database.');
     const metadataJson = isRecord(currentPayload.metadataJson)
       ? { ...currentPayload.metadataJson }
       : {};
@@ -1089,8 +1086,8 @@ export class LocodeDatabaseService {
         `/res/table/${encodeURIComponent(draftTable.tableId)}`,
       );
     } catch (error) {
-      throw new LocodePartialWriteError(error, {
-        result: createDraftMutationResult({
+      return {
+        ...createDraftMutationResult({
           operation: 'save_draft_table_columns',
           confirmed: true,
           resourceId: resource.serviceId,
@@ -1105,9 +1102,10 @@ export class LocodeDatabaseService {
           payload: body,
           draftTable: body,
         }),
-        completedCount: 1,
-        failureTarget: '表结构草稿回读',
-      });
+        issues: [
+          `草稿已保存，但回读失败：${error instanceof Error ? error.message : String(error)}；请重试读取，不要重复保存。`,
+        ],
+      };
     }
     const nextDraft = isRecord(nextPayload) ? { ...nextPayload } : body;
     return createDraftMutationResult({
@@ -1132,9 +1130,21 @@ export class LocodeDatabaseService {
     const draftTable = await this.resolveDraftTable(resource.serviceId, input);
     const endpoint = `/res/table/publish/sql/${encodeURIComponent(draftTable.tableId)}`;
     const payload = await this.options.client.request<unknown>(endpoint);
-    const sqlList = normalizeSqlList(payload);
+    if (
+      !isRecord(payload) ||
+      typeof payload.fingerprint !== 'string' ||
+      !Array.isArray(payload.sql)
+    ) {
+      throw new Error('Incomplete publication preview; update the server before publishing.');
+    }
+    if (payload.resourceId !== resource.serviceId || payload.draftTableId !== draftTable.tableId)
+      throw new Error('Publication preview identity does not match the selected database/table.');
+    const sqlList = normalizeSqlList(payload.sql);
     return {
       operation: 'preview_publish_table_sql',
+      fingerprint: payload.fingerprint,
+      metadataBefore: payload.metadataBefore,
+      metadataAfter: payload.metadataAfter,
       resourceId: resource.serviceId,
       tableId: draftTable.tableId,
       ...(draftTable.tableName ? { tableName: draftTable.tableName } : {}),
@@ -1153,6 +1163,7 @@ export class LocodeDatabaseService {
     if (input.confirmPublish !== true) {
       return {
         operation: 'publish_table',
+        fingerprint: preview.fingerprint,
         confirmed: false,
         requiresConfirmation: true,
         resourceId: preview.resourceId,
@@ -1165,12 +1176,28 @@ export class LocodeDatabaseService {
         issues: ['发布预览：传 confirmPublish:true 后才会发布真实物理表。'],
       };
     }
-    const publishResult = await this.options.client.request<unknown>(endpoint, {
-      method: 'POST',
-      body: { tableId: preview.tableId },
-    });
+    if (!input.fingerprint || input.fingerprint !== preview.fingerprint) {
+      throw new Error(
+        'Publish preview is missing or expired. Review the new SQL and metadata changes first.',
+      );
+    }
+    let publishResult: unknown;
+    try {
+      publishResult = await this.options.client.request<unknown>(endpoint, {
+        method: 'POST',
+        body: { fingerprint: input.fingerprint },
+      });
+    } finally {
+      this.metadataTableContextCache.clear();
+    }
+    if (!isRecord(publishResult) || publishResult.status !== 'published') {
+      throw new Error(
+        `Publication is not verified: ${JSON.stringify(publishResult)}. Inspect state before retrying.`,
+      );
+    }
     return {
       operation: 'publish_table',
+      fingerprint: preview.fingerprint,
       confirmed: true,
       requiresConfirmation: false,
       resourceId: preview.resourceId,
@@ -1183,6 +1210,45 @@ export class LocodeDatabaseService {
       publishResult,
       issues: [],
     };
+  }
+
+  async revertTable(input: {
+    resourceId: string;
+    draftTableId?: string;
+    metadataTableId?: string;
+    fingerprint?: string;
+    confirmWrite?: boolean;
+  }) {
+    const resource = await this.resolveResource(input.resourceId);
+    const target = {
+      resourceId: resource.serviceId,
+      draftTableId: input.draftTableId,
+      metadataTableId: input.metadataTableId,
+      fingerprint: input.fingerprint,
+    };
+    if (!target.draftTableId && !target.metadataTableId)
+      throw new Error('A draftTableId or metadataTableId is required.');
+    const confirmed = input.confirmWrite === true;
+    if (confirmed && !input.fingerprint)
+      throw new Error('Review the revert preview before writing.');
+    try {
+      const result = await this.options.client.request<unknown>(
+        confirmed ? '/res/table/revert' : '/res/table/revert/preview',
+        {
+          method: 'POST',
+          body: { targets: [target] },
+        },
+      );
+      return {
+        operation: 'revert_table',
+        confirmed,
+        requiresConfirmation: !confirmed,
+        resourceId: resource.serviceId,
+        result,
+      };
+    } finally {
+      if (confirmed) this.metadataTableContextCache.clear();
+    }
   }
 
   async syncMetadata(
@@ -1206,14 +1272,15 @@ export class LocodeDatabaseService {
         issues: ['写入预览：传 confirmWrite:true 后才会同步真实元数据。'],
       };
     }
-    const result = await this.options.client.request<unknown>('/res/meta/syncTables', {
-      method: 'POST',
-      body: payload,
-    });
-    // The backend can commit a subset of tables before reporting another table as failed.
-    // Invalidate cached table lookups as soon as a confirmed response arrives, even when the
-    // strict postcondition below rejects the overall operation.
-    this.metadataTableContextCache.clear();
+    let result: unknown;
+    try {
+      result = await this.options.client.request<unknown>('/res/meta/syncTables', {
+        method: 'POST',
+        body: payload,
+      });
+    } finally {
+      this.metadataTableContextCache.clear();
+    }
     assertMetadataSyncPostcondition(result, resource.serviceId, tableNames);
     return {
       operation: 'sync_metadata',
@@ -1333,6 +1400,12 @@ export class LocodeDatabaseService {
   ): Promise<LocodeDatabaseResourceSummary> {
     const normalizedResourceId = normalizeString(resourceId);
     const resources = await this.listResources();
+    if (
+      !normalizedResourceId &&
+      resources.boundResources.length + resources.referenceableResources.length > 1
+    ) {
+      throw new Error('resourceId is required when multiple databases are available.');
+    }
     const resource = normalizedResourceId
       ? [...resources.boundResources, ...resources.referenceableResources].find(
           (item) => item.serviceId === normalizedResourceId,

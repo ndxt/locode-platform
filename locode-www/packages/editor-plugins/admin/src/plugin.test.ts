@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ADMIN_NAVIGATION_GROUPS } from './admin-navigation';
-import { getVisibleAdminNavigationGroups } from './plugin';
+import { getVisibleAdminNavigationGroups } from './admin-permissions';
 
 describe('admin plugin navigation visibility', () => {
   it('shows department only for orgAdmin', () => {

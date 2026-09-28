@@ -45,6 +45,7 @@ const ADMIN_HOST_ACTIONS: AdminHostAction[] = [
   'deleteTableRelation',
   'publishTable',
   'publishDatabase',
+  'revertTables',
   'listLdapDirectories',
   'createLdapDirectory',
   'updateLdapDirectory',

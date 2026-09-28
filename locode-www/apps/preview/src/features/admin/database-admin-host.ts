@@ -60,6 +60,7 @@ export const LOCODE_ADMIN_DATABASE_COMMAND_IDS = {
   deleteTable: 'locode.admin.database.deleteTable',
   publishTable: 'locode.admin.database.publishTable',
   publishDatabase: 'locode.admin.database.publishDatabase',
+  revertTables: 'locode.admin.database.revertTables',
 } as const;
 
 function supportsDatabaseAction(context: AdminHostAdapterContext): boolean {
@@ -92,6 +93,7 @@ function supportsDatabaseAction(context: AdminHostAdapterContext): boolean {
       'deleteTableRelation',
       'publishTable',
       'publishDatabase',
+      'revertTables',
       'export',
     ].includes(context.request.action)
   );
@@ -432,7 +434,22 @@ export function createLocodeDatabaseAdminHostAdapter({
             topUnit,
             ...record,
           });
-          return { ok: true, reason: '发布成功', data: result };
+          const state = result as {
+            status?: string;
+            results?: unknown[];
+            remainingTables?: number;
+          };
+          if (request.action === 'publishTable' && state?.status !== 'published')
+            return { ok: false, reason: '发布未核实，请检查执行结果，勿直接重试', data: result };
+          return { ok: true, reason: '发布完成', data: result };
+        }
+
+        case 'revertTables': {
+          const result = await executeCommand(
+            LOCODE_ADMIN_DATABASE_COMMAND_IDS.revertTables,
+            record,
+          );
+          return { ok: true, data: result };
         }
 
         case 'publishDatabase': {
@@ -443,7 +460,14 @@ export function createLocodeDatabaseAdminHostAdapter({
             databaseId,
             ...record,
           });
-          return { ok: true, reason: '发布成功', data: result };
+          const state = result as {
+            status?: string;
+            results?: unknown[];
+            remainingTables?: number;
+          };
+          if (state?.remainingTables !== 0)
+            return { ok: false, reason: '发布未核实，请检查执行结果，勿直接重试', data: result };
+          return { ok: true, reason: '发布完成', data: result };
         }
 
         case 'export': {

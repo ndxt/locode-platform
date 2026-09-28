@@ -97,6 +97,7 @@ export type AdminHostAction =
   | 'deleteTableRelation'
   | 'publishTable'
   | 'publishDatabase'
+  | 'revertTables'
   | 'listLdapDirectories'
   | 'createLdapDirectory'
   | 'updateLdapDirectory'

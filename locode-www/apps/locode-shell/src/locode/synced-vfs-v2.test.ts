@@ -1,5 +1,7 @@
 import {
   IndexedDBFileSystemAdapter,
+  registerWorkspaceProtection,
+  assertWorkspaceWritable,
   resolveFileIdentity,
   workspaceArchivedAliasKey,
 } from '@shenbi/editor-core';
@@ -26,6 +28,44 @@ describe('LocodeSyncedVfsAdapter workspace sync v2', () => {
     disposeLocodeDraftLinkStore();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('coordinates database table maintenance with inactive and in-flight editor protection without body reads', async () => {
+    const projectId = 'database-protection';
+    const baseVfs = new IndexedDBFileSystemAdapter({ scopeKey: projectId });
+    const request = vi.fn(async () => {
+      throw new Error('No network allowed');
+    });
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: projectId,
+      baseVfs,
+      client: { request } as unknown as LocodeApiClient,
+      scopeKey: projectId,
+    });
+    const scope = adapter.databaseDesignProtectionScope(projectId);
+    const reader = vi.spyOn(baseVfs, 'readFile');
+    const protection = registerWorkspaceProtection(scope, () => ({
+      'dbtable:["db-a","USERS"]': 'inactive unsaved buffer',
+    }));
+    try {
+      await adapter.withDatabaseDesignProtection(
+        projectId,
+        [
+          { resourceId: 'db-a', tableName: 'USERS' },
+          { resourceId: 'db-b', tableName: 'USERS' },
+        ],
+        async (blocked) => {
+          expect(blocked).toEqual({ '["db-a","USERS"]': 'inactive unsaved buffer' });
+          expect(() => assertWorkspaceWritable(scope, 'dbtable:["db-b","USERS"]')).toThrow();
+        },
+      );
+      expect(() => assertWorkspaceWritable(scope, 'dbtable:["db-b","USERS"]')).not.toThrow();
+      expect(reader).not.toHaveBeenCalled();
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      protection.dispose();
+      adapter.dispose();
+    }
   });
 
   it.each([0, 1])(

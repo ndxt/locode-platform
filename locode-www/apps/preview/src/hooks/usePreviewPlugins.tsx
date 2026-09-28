@@ -1,3 +1,4 @@
+import { DatabaseEditSessions } from '@shenbi/editor-plugin-database-er';
 import { OntologySessionStore } from '@shenbi/editor-plugin-ontology';
 import { GatewayHistoryStore } from '@shenbi/editor-plugin-gateway';
 import { createTestCenterInstance } from '@shenbi/editor-plugin-test-center';
@@ -129,6 +130,37 @@ export function usePreviewPlugins({
         embeddedInPanel: locode?.applicationId ? ISSUES_PRIMARY_PANEL_ID : undefined,
       }),
     [workspaceProjectId, vfs, locode?.applicationId, locode?.topUnit, locode?.userCode],
+  );
+
+  const databaseEditSessions = useMemo(
+    () =>
+      new DatabaseEditSessions(
+        () =>
+          new Set(
+            workspaceRef.current.tabManager
+              .getTabs()
+              .filter((tab) => tab.kind === 'file')
+              .map((tab) => tab.fileId),
+          ),
+        (fileId) => {
+          const tab = workspaceRef.current.tabManager
+            .getTabs()
+            .find((tab) => tab.kind === 'file' && tab.fileId === fileId);
+          if (tab && !tab.isDirty) workspaceRef.current.tabManager.markDirty(fileId, true);
+        },
+        (fileId) =>
+          workspaceRef.current.tabManager
+            .getTabs()
+            .some((tab) => tab.kind === 'file' && tab.fileId === fileId && tab.isDirty),
+      ),
+    [workspaceProjectId, vfs, locode?.topUnit, locode?.userCode],
+  );
+  useEffect(
+    () =>
+      databaseEditSessions.connect((listener) =>
+        workspaceRef.current.tabManager.subscribe(listener),
+      ),
+    [databaseEditSessions],
   );
 
   const gatewayHistoryStore = useMemo(
@@ -288,6 +320,7 @@ export function usePreviewPlugins({
     const context = {
       appMode,
       projectStatsPlugin,
+      databaseEditSessions,
       gatewayHistoryStore,
       ontologySessionStore,
       testCenterInstance,
@@ -323,6 +356,7 @@ export function usePreviewPlugins({
     return resolvePreviewPlugins(context as any);
   }, [
     projectStatsPlugin,
+    databaseEditSessions,
     gatewayHistoryStore,
     ontologySessionStore,
     testCenterInstance,

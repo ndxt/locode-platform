@@ -2483,6 +2483,10 @@ export class LocodeArtifactService {
     return await this.databaseService.publishTable(input);
   }
 
+  async revertDatabaseTable(input: Parameters<LocodeDatabaseService['revertTable']>[0]) {
+    return this.databaseService.revertTable(input);
+  }
+
   async syncDatabaseMetadata(
     input: LocodeDatabaseMetadataSyncInput,
   ): Promise<LocodeDatabaseMetadataSyncResult> {

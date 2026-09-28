@@ -28,6 +28,7 @@ export const LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME =
   'mcp__locode_db__save_draft_table_columns';
 export const LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME =
   'mcp__locode_db__preview_publish_table_sql';
+export const LOCODE_DB_REVERT_TABLE_TOOL_NAME = 'mcp__locode_db__revert_table';
 export const LOCODE_DB_PUBLISH_TABLE_TOOL_NAME = 'mcp__locode_db__publish_table';
 export const LOCODE_DB_SYNC_METADATA_TOOL_NAME = 'mcp__locode_db__sync_metadata';
 export const LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME = 'mcp__locode_db__save_metadata_relation';
@@ -730,14 +731,35 @@ const LOCODE_BASE_TOOLS: Array<{
         tableName: { type: 'string' },
         tableKey: { type: 'string' },
         confirmPublish: { type: 'boolean' },
+        fingerprint: {
+          type: 'string',
+          description: 'Exact fingerprint returned by the reviewed publish preview.',
+        },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_DB_REVERT_TABLE_TOOL_NAME,
+    description:
+      'Preview or restore a draft from metadata and the complete formal baseline. Never executes DDL. Requires the reviewed fingerprint and confirmWrite:true; draft-only tables are skipped.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        resourceId: { type: 'string' },
+        draftTableId: { type: 'string' },
+        metadataTableId: { type: 'string' },
+        fingerprint: { type: 'string' },
+        confirmWrite: { type: 'boolean' },
+      },
+      required: ['resourceId'],
       additionalProperties: false,
     },
   },
   {
     name: LOCODE_DB_SYNC_METADATA_TOOL_NAME,
     description:
-      'Preview or synchronize metadata for existing physical tables through /res/meta/syncTables. Requires confirmWrite:true to write metadata.',
+      'Reverse-engineer physical tables into metadata and formal baselines without creating or overwriting drafts through /res/meta/syncTables. Requires confirmWrite:true to write metadata.',
     inputSchema: {
       type: 'object',
       properties: {

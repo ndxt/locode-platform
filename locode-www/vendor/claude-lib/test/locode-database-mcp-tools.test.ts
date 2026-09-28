@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
+  LOCODE_DB_REVERT_TABLE_TOOL_NAME,
   LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
   LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
   LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
@@ -137,7 +138,9 @@ describe('locode database MCP metadata sync tool', () => {
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_SAVE_METADATA_RELATION_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME);
     expect(tools.map((tool) => tool.name)).toContain(LOCODE_DB_PUBLISH_TABLE_TOOL_NAME);
-    expect(tools.find((tool) => tool.name === LOCODE_DB_PUBLISH_TABLE_TOOL_NAME)?.deferLoading).toBe(true);
+    expect(
+      tools.find((tool) => tool.name === LOCODE_DB_PUBLISH_TABLE_TOOL_NAME)?.deferLoading,
+    ).toBe(true);
     expect(tools.find((tool) => tool.name === 'Skill')?.deferLoading).not.toBe(true);
     expect(tools.find((tool) => tool.name === 'TodoWrite')?.deferLoading).not.toBe(true);
   });
@@ -271,7 +274,11 @@ describe('locode database MCP metadata sync tool', () => {
       }));
       const tool = getMenuTool(LOCODE_MENU_GET_SYNC_CONTEXT_TOOL_NAME, { executeCommand });
 
-      const { result } = await runTool(tool, {}, createTestContainer({ cwd: workspace.cwd }));
+      const { result } = await runTool(
+        tool,
+        { resourceId: 'db1' },
+        createTestContainer({ cwd: workspace.cwd }),
+      );
 
       expect(executeCommand).toHaveBeenCalledWith('permission.menu.getSyncContext');
       expect(result.isError).toBeUndefined();
@@ -321,9 +328,14 @@ describe('locode database MCP metadata sync tool', () => {
         getActiveFile: () => ({ fileId: '__db_resource__svc__context' }),
       });
 
-      await runTool(tool, { tableNames: ['users'] }, createTestContainer({ cwd: workspace.cwd }));
+      await runTool(
+        tool,
+        { resourceId: 'db1', tableNames: ['users'] },
+        createTestContainer({ cwd: workspace.cwd }),
+      );
 
       expect(executeCommand).toHaveBeenCalledWith('locode.database.syncSingleTableMetadata', {
+        resourceId: 'db1',
         fileId: '__db_resource__svc__context',
         tableName: 'users',
       });
@@ -345,9 +357,14 @@ describe('locode database MCP metadata sync tool', () => {
           ),
       });
 
-      await runTool(tool, { tableNames: ['users'] }, createTestContainer({ cwd: workspace.cwd }));
+      await runTool(
+        tool,
+        { resourceId: 'db1', tableNames: ['users'] },
+        createTestContainer({ cwd: workspace.cwd }),
+      );
 
       expect(executeCommand).toHaveBeenCalledWith('locode.database.syncSingleTableMetadata', {
+        resourceId: 'db1',
         fileId: '__db_resource__svc-default__context',
         tableName: 'users',
       });
@@ -372,11 +389,12 @@ describe('locode database MCP metadata sync tool', () => {
 
       const { result } = await runTool(
         tool,
-        { fileId: 'db-file-1', tableNames: ['users'] },
+        { resourceId: 'db1', fileId: 'db-file-1', tableNames: ['users'] },
         createTestContainer({ cwd: workspace.cwd }),
       );
 
       expect(executeCommand).toHaveBeenCalledWith('locode.database.syncSingleTableMetadata', {
+        resourceId: 'db1',
         fileId: 'db-file-1',
         tableName: 'users',
       });
@@ -418,7 +436,7 @@ describe('locode database MCP metadata sync tool', () => {
 
       const { result } = await runTool(
         tool,
-        { fileId: 'db-file-1', tableNames: ['users'] },
+        { resourceId: 'db1', fileId: 'db-file-1', tableNames: ['users'] },
         createTestContainer({ cwd: workspace.cwd }),
       );
 
@@ -440,11 +458,12 @@ describe('locode database MCP metadata sync tool', () => {
 
       const { result } = await runTool(
         tool,
-        { fileId: 'db-file-1', tableNames: ['users', 'orders'] },
+        { resourceId: 'db1', fileId: 'db-file-1', tableNames: ['users', 'orders'] },
         createTestContainer({ cwd: workspace.cwd }),
       );
 
       expect(executeCommand).toHaveBeenCalledWith('locode.database.syncTables', {
+        resourceId: 'db1',
         fileId: 'db-file-1',
         tableNames: ['users', 'orders'],
       });
@@ -463,7 +482,7 @@ describe('locode database MCP metadata sync tool', () => {
 
       const { result } = await runTool(
         tool,
-        { fileId: 'db-file-1', tableNames: ['users'] },
+        { resourceId: 'db1', fileId: 'db-file-1', tableNames: ['users'] },
         createTestContainer({
           cwd: workspace.cwd,
           permissions: autoPermission({ behavior: 'deny', message: 'no sync' }),
@@ -486,7 +505,7 @@ describe('locode database MCP metadata sync tool', () => {
 
       const { result } = await runTool(
         tool,
-        { fileId: 'db-file-1', tableNames: [] },
+        { resourceId: 'db1', fileId: 'db-file-1', tableNames: [] },
         createTestContainer({ cwd: workspace.cwd }),
       );
 
@@ -508,7 +527,7 @@ describe('locode database MCP metadata sync tool', () => {
 
       const { result } = await runTool(
         tool,
-        { fileId: 'db-file-1', tableNames: ['users'] },
+        { resourceId: 'db1', fileId: 'db-file-1', tableNames: ['users'] },
         createTestContainer({ cwd: workspace.cwd }),
       );
 
@@ -544,6 +563,7 @@ describe('locode database MCP metadata relation tool', () => {
       const { result } = await runTool(
         tool,
         {
+          resourceId: 'db1',
           fileId: 'db-file-1',
           relationName: 'users_orders',
           relationComment: '用户订单',
@@ -555,6 +575,7 @@ describe('locode database MCP metadata relation tool', () => {
       );
 
       expect(executeCommand).toHaveBeenCalledWith('locode.database.saveMetadataRelation', {
+        resourceId: 'db1',
         fileId: 'db-file-1',
         relationName: 'users_orders',
         relationComment: '用户订单',
@@ -593,6 +614,7 @@ describe('locode database MCP metadata relation tool', () => {
       const { result } = await runTool(
         tool,
         {
+          resourceId: 'db1',
           fileId: 'db-file-1',
           relationName: 'users_orders',
           parentTableName: 'users',
@@ -622,6 +644,7 @@ describe('locode database MCP metadata relation tool', () => {
       const { result } = await runTool(
         tool,
         {
+          resourceId: 'db1',
           fileId: 'db-file-1',
           relationName: 'users_orders',
           parentTableName: 'users',
@@ -652,6 +675,7 @@ describe('locode database MCP draft table tools', () => {
         const { result } = await runTool(
           tool,
           {
+            resourceId: 'db1',
             fileId: 'resource-id-is-not-a-file',
             tableName: 'users',
             tableLabelName: 'Users',
@@ -687,6 +711,7 @@ describe('locode database MCP draft table tools', () => {
       const { result } = await runTool(
         tool,
         {
+          resourceId: 'db1',
           fileId: 'db-file-1',
           tableName: 'users',
           tableLabelName: '用户表',
@@ -706,6 +731,7 @@ describe('locode database MCP draft table tools', () => {
       );
 
       expect(executeCommand).toHaveBeenCalledWith('locode.database.createDraftTable', {
+        resourceId: 'db1',
         fileId: 'db-file-1',
         tableName: 'users',
         tableLabelName: '用户表',
@@ -723,6 +749,7 @@ describe('locode database MCP draft table tools', () => {
         ],
       });
       expect(executeCommand).not.toHaveBeenCalledWith('locode.database.createDraftTable', {
+        resourceId: 'db1',
         fileId: 'db-file-1',
         tableName: 'users',
         tableLabelName: '用户表',
@@ -788,11 +815,12 @@ describe('locode database MCP draft table tools', () => {
       ];
       const { result } = await runTool(
         tool,
-        { fileId: 'db-file-1', tableName: 'users', columns },
+        { resourceId: 'db1', fileId: 'db-file-1', tableName: 'users', columns },
         createTestContainer({ cwd: workspace.cwd }),
       );
 
       expect(executeCommand).toHaveBeenCalledWith('locode.database.saveDraftTableColumns', {
+        resourceId: 'db1',
         fileId: 'db-file-1',
         tableName: 'users',
         columns: [
@@ -837,7 +865,7 @@ describe('locode database MCP draft table tools', () => {
           };
         }
         if (commandId === 'locode.database.previewPublishTableSql') {
-          return ['create table users (id bigint);'];
+          return { fingerprint: 'review', sql: ['create table users (id bigint);'] };
         }
         return undefined;
       });
@@ -848,14 +876,16 @@ describe('locode database MCP draft table tools', () => {
 
       const { result } = await runTool(
         tool,
-        { fileId: 'db-file-1', tableName: 'users' },
+        { resourceId: 'db1', fileId: 'db-file-1', tableName: 'users' },
         createTestContainer({ cwd: workspace.cwd }),
       );
 
       expect(executeCommand).toHaveBeenCalledWith('locode.database.readCachedSchemaBundle', {
+        resourceId: 'db1',
         fileId: 'db-file-1',
       });
       expect(executeCommand).toHaveBeenCalledWith('locode.database.previewPublishTableSql', {
+        resourceId: 'db1',
         fileId: 'db-file-1',
         tableId: 'draft-users',
         tableName: 'users',
@@ -884,7 +914,7 @@ describe('locode database MCP draft table tools', () => {
           };
         }
         if (commandId === 'locode.database.previewPublishTableSql') {
-          return ['alter table users add work_age double;'];
+          return { fingerprint: 'review', sql: ['alter table users add work_age double;'] };
         }
         if (commandId === 'locode.database.publishTable') {
           return {
@@ -905,16 +935,19 @@ describe('locode database MCP draft table tools', () => {
 
       const { result } = await runTool(
         tool,
-        { fileId: 'db-file-1', tableName: 'users' },
+        { resourceId: 'db1', fileId: 'db-file-1', tableName: 'users' },
         createTestContainer({ cwd: workspace.cwd }),
       );
 
       expect(executeCommand).toHaveBeenCalledWith('locode.database.previewPublishTableSql', {
+        resourceId: 'db1',
         fileId: 'db-file-1',
         tableId: 'draft-users',
         tableName: 'users',
       });
       expect(executeCommand).toHaveBeenCalledWith('locode.database.publishTable', {
+        resourceId: 'db1',
+        fingerprint: 'review',
         fileId: 'db-file-1',
         tableId: 'draft-users',
         tableName: 'users',
@@ -945,7 +978,7 @@ describe('locode database MCP draft table tools', () => {
     try {
       const executeCommand = vi.fn(async (commandId: string) => {
         if (commandId === 'locode.database.previewPublishTableSql') {
-          return ['drop table users;'];
+          return { fingerprint: 'review', sql: ['drop table users;'] };
         }
         return undefined;
       });
@@ -953,7 +986,7 @@ describe('locode database MCP draft table tools', () => {
 
       const { result } = await runTool(
         tool,
-        { fileId: 'db-file-1', tableId: 'draft-users', tableName: 'users' },
+        { resourceId: 'db1', fileId: 'db-file-1', tableId: 'draft-users', tableName: 'users' },
         createTestContainer({
           cwd: workspace.cwd,
           permissions: autoPermission({ behavior: 'deny', message: 'no publish' }),
@@ -961,6 +994,7 @@ describe('locode database MCP draft table tools', () => {
       );
 
       expect(executeCommand).toHaveBeenCalledWith('locode.database.previewPublishTableSql', {
+        resourceId: 'db1',
         fileId: 'db-file-1',
         tableId: 'draft-users',
         tableName: 'users',
@@ -994,3 +1028,59 @@ function getMenuTool(name: string, bridge: Parameters<typeof createLocodeMenuMcp
   if (!tool) throw new Error(`missing menu MCP tool ${name}`);
   return tool;
 }
+
+describe('database revert authorization and committed refresh failures', () => {
+  it('keeps denied revert read-only and never refreshes', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const executeCommand = vi.fn(async () => ({ fingerprint: 'reviewed' }));
+      const refreshWorkspace = vi.fn();
+      const tool = createLocodeDatabaseMcpTools({ executeCommand, refreshWorkspace }).find(
+        (t) => t.name === LOCODE_DB_REVERT_TABLE_TOOL_NAME,
+      )!;
+      const { result } = await runTool(
+        tool,
+        { resourceId: 'db-b', fileId: 'node-design', tableName: 'USERS', draftTableId: 'draft-b' },
+        createTestContainer({
+          cwd: workspace.cwd,
+          permissions: autoPermission({ behavior: 'deny' }),
+        }),
+      );
+      expect(result.isError).toBe(true);
+      expect(executeCommand).toHaveBeenCalledTimes(1);
+      expect(executeCommand).toHaveBeenCalledWith(
+        'locode.database.previewRevert',
+        expect.objectContaining({ resourceId: 'db-b', draftTableId: 'draft-b' }),
+      );
+      expect(refreshWorkspace).not.toHaveBeenCalled();
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+  it('preserves a successful revert when the host refresh fails without replaying it', async () => {
+    const workspace = await createTempWorkspace();
+    try {
+      const executeCommand = vi.fn(async (command: string) =>
+        command.endsWith('previewRevert') ? { fingerprint: 'reviewed' } : { status: 'reverted' },
+      );
+      const tool = createLocodeDatabaseMcpTools({
+        executeCommand,
+        refreshWorkspace: async () => {
+          throw new Error('offline');
+        },
+      }).find((t) => t.name === LOCODE_DB_REVERT_TABLE_TOOL_NAME)!;
+      const { result } = await runTool(
+        tool,
+        { resourceId: 'db-b', fileId: 'node-design', tableName: 'USERS', draftTableId: 'draft-b' },
+        createTestContainer({ cwd: workspace.cwd }),
+      );
+      expect(result.isError).not.toBe(true);
+      expect(result.content).toContain('refresh failed');
+      expect(
+        executeCommand.mock.calls.filter(([command]) => command === 'locode.database.revertTable'),
+      ).toHaveLength(1);
+    } finally {
+      await workspace.cleanup();
+    }
+  });
+});

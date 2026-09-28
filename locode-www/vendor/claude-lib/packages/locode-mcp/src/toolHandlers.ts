@@ -23,6 +23,7 @@ import {
   LOCODE_DB_LIST_RESOURCES_TOOL_NAME,
   LOCODE_DB_PREVIEW_PUBLISH_TABLE_SQL_TOOL_NAME,
   LOCODE_DB_PUBLISH_TABLE_TOOL_NAME,
+  LOCODE_DB_REVERT_TABLE_TOOL_NAME,
   LOCODE_DB_READ_CONTEXT_TOOL_NAME,
   LOCODE_DB_READ_TABLE_DATA_TOOL_NAME,
   LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
@@ -657,7 +658,20 @@ async function executeLocodeArtifactToolInternal(
       ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
       ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
       ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
+      ...(typeof parsed.fingerprint === 'string' ? { fingerprint: parsed.fingerprint } : {}),
       ...(parsed.confirmPublish === true ? { confirmPublish: true } : {}),
+    });
+  }
+  if (name === LOCODE_DB_REVERT_TABLE_TOOL_NAME) {
+    const parsed = isRecord(input) ? input : {};
+    return await service.revertDatabaseTable({
+      resourceId: typeof parsed.resourceId === 'string' ? parsed.resourceId : '',
+      ...(typeof parsed.draftTableId === 'string' ? { draftTableId: parsed.draftTableId } : {}),
+      ...(typeof parsed.metadataTableId === 'string'
+        ? { metadataTableId: parsed.metadataTableId }
+        : {}),
+      ...(typeof parsed.fingerprint === 'string' ? { fingerprint: parsed.fingerprint } : {}),
+      ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
     });
   }
   if (name === LOCODE_DB_SYNC_METADATA_TOOL_NAME) {

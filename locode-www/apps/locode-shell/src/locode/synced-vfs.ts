@@ -2453,6 +2453,75 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   private maintenanceScope(projectId: string): string {
     return `${this.options.scopeKey ?? this.options.getTopUnit?.() ?? ''}:${this.options.getUserCode?.() ?? ''}:${projectId}`;
   }
+  databaseDesignProtectionScope(projectId: string): string {
+    return this.maintenanceScope(projectId);
+  }
+
+  async withDatabaseDesignProtection<T>(
+    projectId: string,
+    targets: Array<{ resourceId: string; tableName: string }>,
+    work: (blocked: Record<string, string>) => Promise<T>,
+  ): Promise<T> {
+    if (this.disposed) throw new Error('工作区已关闭');
+    const tree = await this.baseVfs.listTree(projectId);
+    const files: FSNodeMetadata[] = [];
+    const visit = (nodes: typeof tree) => {
+      for (const node of nodes) {
+        if (node.type === 'file' && node.fileType === 'db') files.push(node);
+        if ('children' in node && Array.isArray(node.children)) visit(node.children);
+      }
+    };
+    visit(tree);
+    return withWorkspaceMaintenance(
+      this.maintenanceScope(projectId),
+      [
+        ...files.map((file) => file.id),
+        ...targets.map(
+          (target) =>
+            `dbtable:${JSON.stringify([target.resourceId.trim(), target.tableName.trim().toUpperCase()])}`,
+        ),
+      ],
+      async () => {
+        const protectedFiles = await this.reconciliationProtection(projectId);
+        const blocked: Record<string, string> = {};
+        const key = (target: { resourceId: string; tableName: string }) =>
+          JSON.stringify([target.resourceId.trim(), target.tableName.trim().toUpperCase()]);
+        for (const target of targets) {
+          const reason =
+            protectedFiles['*'] ??
+            protectedFiles[`dbresource:${target.resourceId}`] ??
+            protectedFiles[`dbtable:${key(target)}`];
+          if (reason) blocked[key(target)] = reason;
+        }
+        // Read only protected local design files. Ordinary checks never load all design bodies.
+        for (const file of files) {
+          const reason = protectedFiles[file.id];
+          if (!reason) continue;
+          const content = await this.baseVfs.readFile(projectId, file.id).catch(() => undefined);
+          const record =
+            content && typeof content === 'object' && !Array.isArray(content)
+              ? (content as Record<string, unknown>)
+              : undefined;
+          const refs =
+            record && Array.isArray(record.resources)
+              ? (record.resources as Array<{ resourceId?: string }>)
+              : undefined;
+          const resourceId = typeof record?.resourceId === 'string' ? record.resourceId : undefined;
+          for (const target of targets) {
+            if (
+              (!refs && !resourceId) ||
+              refs?.some((ref) => ref.resourceId === target.resourceId) ||
+              resourceId === target.resourceId
+            )
+              blocked[key(target)] = reason;
+          }
+        }
+        if (this.disposed) throw new Error('工作区已关闭');
+        return work(blocked);
+      },
+    );
+  }
+
   registerReconciliationProtection(projectId: string, read: () => Record<string, string>) {
     return registerWorkspaceProtection(this.maintenanceScope(projectId), read);
   }

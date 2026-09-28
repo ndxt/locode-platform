@@ -1,8 +1,12 @@
+import {
+  normalizeDatabaseDocument,
+  aggregateResourceBundles,
+} from '@shenbi/editor-plugin-database-er';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearLocodeModuleListCache } from './application';
 import { LocodeApiError, type LocodeApiClient } from './client';
 import {
-  clearApplicationTableDesignDocIdCache,
+  parseLocodeDatabaseModuleTableDesignContent,
   createLocodeDatabaseAiContextContent,
   createLocodeDatabaseAiTableContextContents,
   createLocodeDatabaseDraftTable,
@@ -55,7 +59,6 @@ type ModuleTableDesignBodyForTest = Record<string, unknown> & {
 describe('database resources adapters', () => {
   beforeEach(() => {
     clearLocodeModuleListCache();
-    clearApplicationTableDesignDocIdCache();
   });
 
   it('maps bound application resources into database resource summaries', async () => {
@@ -392,56 +395,51 @@ describe('database resources adapters', () => {
     ]);
   });
 
-  it('publishes a draft table through the table publish endpoint', async () => {
+  it('publishes only a reviewed fingerprint and accepts verified ORM-only success', async () => {
     const client = {
-      request: vi.fn(async () => undefined),
+      request: vi.fn(async () => ({ status: 'published', executed: [] })),
     } as unknown as LocodeApiClient;
-
     await publishLocodeDatabaseTable(client, {
-      databaseId: 'svc-publish-1',
-      tableId: 'table-publish-1',
+      databaseId: 'db',
+      tableId: 'draft',
+      fingerprint: 'review',
     });
-
-    expect(client.request).toHaveBeenCalledWith('/res/table/publish/table-publish-1', {
+    expect(client.request).toHaveBeenCalledWith('/res/table/publish/draft', {
       method: 'POST',
       timeoutMs: 180_000,
-      body: {
-        tableId: 'table-publish-1',
-      },
+      body: { fingerprint: 'review' },
     });
   });
 
-  it.each([2, '2'])('accepts table publication no-DDL result code %s', async (code) => {
-    const client = {
-      request: vi.fn().mockRejectedValue(new LocodeApiError('无需执行SQL', 400, { code })),
-    } as unknown as LocodeApiClient;
-    await expect(
-      publishLocodeDatabaseTable(client, { tableId: 'orm-only', databaseId: 'db' }),
-    ).resolves.toBeUndefined();
-    expect(client.request).toHaveBeenCalledTimes(1);
+  it('rejects unreviewed publication before IO', async () => {
+    const client = { request: vi.fn() } as unknown as LocodeApiClient;
+    await expect(publishLocodeDatabaseTable(client, { tableId: 'draft' })).rejects.toThrow('预览');
+    expect(client.request).not.toHaveBeenCalled();
   });
 
-  it('preserves table publication errors other than the documented no-DDL code', async () => {
-    const error = new LocodeApiError('SQL 执行失败', 400, { code: 1 });
-    const client = { request: vi.fn().mockRejectedValue(error) } as unknown as LocodeApiClient;
+  it.each(['failed', 'unknown', 'unverified'])(
+    'does not report %s publication as success',
+    async (status) => {
+      const client = { request: vi.fn(async () => ({ status })) } as unknown as LocodeApiClient;
+      await expect(
+        publishLocodeDatabaseTable(client, { tableId: 'draft', fingerprint: 'review' }),
+      ).rejects.toThrow(status);
+      expect(client.request).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('previews SQL and metadata with the fingerprint', async () => {
+    const preview = {
+      fingerprint: 'review',
+      sql: ['alter table users add column work_age DOUBLE default 0'],
+      metadataBefore: {},
+      metadataAfter: { objectTitle: 'NAME' },
+    };
+    const client = { request: vi.fn(async () => preview) } as unknown as LocodeApiClient;
     await expect(
-      publishLocodeDatabaseTable(client, { tableId: 'invalid', databaseId: 'db' }),
-    ).rejects.toBe(error);
-  });
-
-  it('previews the actual publish SQL through the table publish preview endpoint', async () => {
-    const client = {
-      request: vi.fn(async () => ['alter table users add column work_age DOUBLE default 0']),
-    } as unknown as LocodeApiClient;
-
-    await expect(
-      previewLocodeDatabasePublishTableSql(client, {
-        databaseId: 'svc-publish-1',
-        tableId: 'table-publish-1',
-      }),
-    ).resolves.toEqual(['alter table users add column work_age DOUBLE default 0']);
-
-    expect(client.request).toHaveBeenCalledWith('/res/table/publish/sql/table-publish-1');
+      previewLocodeDatabasePublishTableSql(client, { tableId: 'draft' }),
+    ).resolves.toEqual(preview);
+    expect(client.request).toHaveBeenCalledWith('/res/table/publish/sql/draft');
   });
 
   it('creates a draft table through the table struct endpoint', async () => {
@@ -1996,6 +1994,7 @@ describe('database resources adapters', () => {
     } as unknown as LocodeApiClient;
 
     const result = await readLocodeDatabaseResourceTableDesign(client, {
+      docId: 'doc-app-1-svc-1',
       applicationId: 'app-1',
       resource,
     });
@@ -2012,7 +2011,7 @@ describe('database resources adapters', () => {
         columns: [expect.objectContaining({ name: 'id', type: 'VARCHAR' })],
       }),
     );
-    expect(result?.graph.tableIds).toEqual(['table:USERS']);
+    expect(result?.graph.tableIds).toEqual(['["svc-1","USERS"]']);
     expect(result?.graph.tables[0]?.position).toEqual({ x: 10, y: 20 });
   });
 
@@ -2101,6 +2100,7 @@ describe('database resources adapters', () => {
     } as unknown as LocodeApiClient;
 
     const result = await readLocodeDatabaseResourceTableDesign(client, {
+      docId: 'doc-app-1-svc-demo-strip',
       applicationId: 'app-1',
       resource,
     });
@@ -2449,6 +2449,7 @@ describe('database resources adapters', () => {
     } as unknown as LocodeApiClient;
 
     const result = await readLocodeDatabaseResourceTableDesign(client, {
+      docId: 'doc-app-1-svc-synthetic-draft',
       applicationId: 'app-1',
       resource,
     });
@@ -2647,6 +2648,7 @@ describe('database resources adapters', () => {
 
     await writeLocodeDatabaseResourceTableDesign(client, {
       applicationId: 'app-1',
+      docId: 'doc-app-1-svc-2',
       resource,
       schemaBundle,
       document,
@@ -2669,20 +2671,20 @@ describe('database resources adapters', () => {
     expect(body).toEqual(
       expect.objectContaining({
         type: 'database-er-module-table-design',
-        version: 1,
+        version: 2,
         resourceId: 'svc-2',
         format: 'unified',
         graph: expect.objectContaining({
-          tableIds: ['table:USERS', 'table:ORDERS'],
+          tableIds: ['node-users', 'node-orders'],
           tables: [
             expect.objectContaining({
-              id: 'table:USERS',
+              id: 'node-users',
               tableName: 'users',
               position: { x: 10, y: 20 },
               groupId: 'group-core',
             }),
             expect.objectContaining({
-              id: 'table:ORDERS',
+              id: 'node-orders',
               tableName: 'orders',
               position: { x: 360, y: 20 },
               groupId: 'group-core',
@@ -2691,8 +2693,8 @@ describe('database resources adapters', () => {
           relations: [
             expect.objectContaining({
               id: 'relation-users-orders',
-              source: 'table:USERS',
-              target: 'table:ORDERS',
+              source: 'node-users',
+              target: 'node-orders',
               relationType: '1:N',
               metadataRelationId: 'meta-rel-users-orders',
               relationName: 'users_orders',
@@ -2706,7 +2708,7 @@ describe('database resources adapters', () => {
     );
     expect(body).not.toHaveProperty('dbTables');
     expect(body).not.toHaveProperty('metaTables');
-    const usersTable = body.tables.find((table) => table.id === 'table:USERS');
+    const usersTable = body.tables.find((table) => table.id === 'node-users');
     expect(usersTable).toBeDefined();
     const usersTableContent = usersTable!;
     expect(usersTableContent).toEqual(
@@ -2779,7 +2781,7 @@ describe('database resources adapters', () => {
     );
   });
 
-  it('treats non-unified module tableDesign payloads as missing data', async () => {
+  it('rejects unrecognized non-unified documents without replacing their contents', async () => {
     const resource = {
       serviceId: 'svc-old',
       serviceName: '旧结构库',
@@ -2817,10 +2819,11 @@ describe('database resources adapters', () => {
 
       await expect(
         readLocodeDatabaseResourceTableDesign(client, {
+          docId: 'doc-app-1-svc-old',
           applicationId: 'app-1',
           resource,
         }),
-      ).resolves.toBeUndefined();
+      ).rejects.toThrow('版本');
     }
   });
 
@@ -2850,6 +2853,7 @@ describe('database resources adapters', () => {
 
       await expect(
         readLocodeDatabaseResourceTableDesign(client, {
+          docId: 'doc-app-1-svc-empty',
           applicationId: 'app-1',
           resource,
         }),
@@ -2857,7 +2861,7 @@ describe('database resources adapters', () => {
     }
   });
 
-  it('returns undefined when the application has no tableDesign document for the resource', async () => {
+  it('requires explicit document identity without scanning the application', async () => {
     const resource = {
       serviceId: 'svc-missing',
       serviceName: '无文档库',
@@ -2877,7 +2881,8 @@ describe('database resources adapters', () => {
         applicationId: 'app-1',
         resource,
       }),
-    ).resolves.toBeUndefined();
+    ).rejects.toThrow('必须指定 docId');
+    expect(client.request).not.toHaveBeenCalled();
   });
 
   it('rejects ambiguous resource links regardless of document module', async () => {
@@ -2935,16 +2940,16 @@ describe('database resources adapters', () => {
         applicationId: 'app-1',
         resource,
       }),
-    ).rejects.toThrow('数据库资源关联了多份设计文档');
+    ).rejects.toThrow('必须指定 docId');
     expect(
       requestMock.mock.calls.filter(([path]) => path === '/app/document/doc-app-level'),
-    ).toHaveLength(1);
+    ).toHaveLength(0);
     expect(
       requestMock.mock.calls.filter(([path]) => path === '/app/document/doc-legacy-module'),
-    ).toHaveLength(1);
+    ).toHaveLength(0);
   });
 
-  it('resolves a unique resource link regardless of document module', async () => {
+  it('opens the explicit document without choosing another document for the same resource', async () => {
     const resource = {
       serviceId: 'svc-legacy',
       serviceName: '存量模块库',
@@ -2988,6 +2993,7 @@ describe('database resources adapters', () => {
 
     await expect(
       readLocodeDatabaseResourceTableDesign(client, {
+        docId: 'doc-legacy-only',
         applicationId: 'app-1',
         resource,
       }),
@@ -3099,6 +3105,7 @@ describe('database resources adapters', () => {
       schemaBundle,
       document: {
         id: 'doc-module-1',
+        docId: 'doc-module-1',
         name: '订单模块',
         nodes: [],
         edges: [],
@@ -3176,8 +3183,8 @@ describe('database resources adapters', () => {
           groups: [],
         },
       }),
-    ).rejects.toThrow('数据库资源没有关联的设计文档');
-    expect(client.request).toHaveBeenCalledTimes(1);
+    ).rejects.toThrow('必须指定 docId');
+    expect(client.request).not.toHaveBeenCalled();
   });
 });
 
@@ -3284,4 +3291,56 @@ describe('updateLocodeDatabaseResourceWorkflow', () => {
     expect(calls).toEqual(['test', 'update']);
     expect(result.serviceName).toBe('更新后 PostgreSQL');
   });
+});
+
+it('preserves graph, source extensions and viewport when saving a multi-database document', () => {
+  const raw = {
+    type: 'database-er-module-table-design',
+    format: 'unified',
+    version: 2,
+    resources: ['a', 'b'].map((resourceId) => ({ resourceId, resourceName: resourceId })),
+    tables: ['a', 'b'].map((resourceId) => ({
+      id: `node-${resourceId}`,
+      resourceId,
+      tableName: 'USERS',
+      sources: {
+        customSource: { tag: true },
+        draft: { id: `draft-${resourceId}`, tableName: 'USERS', columns: [], customDraft: true },
+      },
+    })),
+    graph: {
+      id: 'design',
+      name: 'design',
+      extension: { keep: true },
+      viewport: { x: 8, y: 9, zoom: 0.5 },
+      groups: [],
+      tables: ['a', 'b'].map((r) => ({
+        id: `node-${r}`,
+        tableName: 'USERS',
+        resourceId: r,
+        position: { x: 1, y: 2 },
+        layoutExtra: true,
+      })),
+      relations: [{ id: 'cross', source: 'node-a', target: 'node-b', customRelation: 'keep' }],
+    },
+  };
+  const parsed = parseLocodeDatabaseModuleTableDesignContent(raw)!;
+  const document = { ...normalizeDatabaseDocument(raw), docId: 'remote-design' };
+  const bundle = aggregateResourceBundles('design', 'design', parsed.byResource);
+  const saved = createLocodeDatabaseModuleTableDesignContent(
+    { serviceId: '', serviceName: 'design' },
+    bundle,
+    document,
+  );
+  expect(saved.graph).toMatchObject({
+    extension: { keep: true },
+    viewport: { x: 8, y: 9, zoom: 0.5 },
+  });
+  expect(saved.tables[0]).toMatchObject({
+    id: 'node-a',
+    resourceId: 'a',
+    sources: { customSource: { tag: true }, draft: { id: 'draft-a', customDraft: true } },
+  });
+  expect(saved.graph.tables[1]).toMatchObject({ id: 'node-b', layoutExtra: true });
+  expect(saved.graph.relations[0]).toMatchObject({ customRelation: 'keep' });
 });

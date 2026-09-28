@@ -166,6 +166,11 @@ const CAPABILITIES: Record<AdminHostAction, AdminPageCapability> = {
     label: '发布表',
     description: '通过宿主命令发布资源库表',
   },
+  revertTables: {
+    action: 'revertTables',
+    label: '撤销变更',
+    description: '从正式元数据和完整基线恢复草稿，不执行 DDL',
+  },
   publishDatabase: {
     action: 'publishDatabase',
     label: '批量发布',
@@ -995,6 +1000,7 @@ const ADMIN_PAGE_CONFIGS: Record<AdminViewId, AdminPageModuleConfig> = {
       'deleteTableRelation',
       'publishTable',
       'publishDatabase',
+      'revertTables',
       'export',
     ],
     boundaryNotes: ADMIN_BOUNDARY_NOTES,

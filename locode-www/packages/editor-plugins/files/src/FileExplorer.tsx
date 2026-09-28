@@ -223,14 +223,9 @@ function isRecycleNode(node: ExplorerTreeNode | null | undefined): boolean {
   return getExplorerNodeKind(node).startsWith('recycle-');
 }
 
-/**
- * Database (tableDesign) nodes are view-only in the workspace tree: the
- * connection/binding is managed by backend resources, so the explorer offers
- * no context menu and no delete/move/copy/rename for them. Recycle-bin rows
- * keep their own management actions.
- */
-function isViewOnlyDatabaseNode(node: ExplorerTreeNode | null | undefined): boolean {
-  return getExplorerNodeKind(node) === 'normal' && node?.type === 'file' && node.fileType === 'db';
+/** Design files use the normal VFS lifecycle; connection management is independent. */
+function isViewOnlyDatabaseNode(_node: ExplorerTreeNode | null | undefined): boolean {
+  return false;
 }
 
 function isSelectableNodeKind(kind: ExplorerNodeKind): boolean {

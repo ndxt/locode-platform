@@ -182,6 +182,8 @@ import {
 } from '../../locode-shell/src/locode/database-resources';
 import {
   persistLocodeDatabaseResourceTableDesign,
+  releaseLocodeDatabaseContext,
+  retainLocodeDatabaseContext,
   type LocodeDatabaseCommandContext,
 } from '../../locode-shell/src/locode/database-resource-host';
 import type { LocodeFlowCommandContext } from '../../locode-shell/src/locode/flow-resource-host';
@@ -1067,7 +1069,10 @@ function PreviewShellAppContent({
     const titleSuffix = import.meta.env.DEV ? '本地开发' : '乐扣 IDE';
     document.title = displayName ? `${displayName} — ${titleSuffix}` : titleSuffix;
   }, [projectState.activeProjectConfig, title]);
-  const vfs = useMemo(() => vfsAdapter ?? new IndexedDBFileSystemAdapter(), [vfsAdapter]);
+  const vfs = useMemo<VirtualFileSystemAdapter>(
+    () => vfsAdapter ?? new IndexedDBFileSystemAdapter(),
+    [vfsAdapter],
+  );
   const tabManager = useMemo(() => new TabManager(), []);
   const initialScenarioSnapshots = useMemo(() => createInitialScenarioSnapshots(), []);
   const initialScenarioSchemas = useMemo(() => createInitialScenarioState(), []);
@@ -1215,6 +1220,17 @@ function PreviewShellAppContent({
             const rendererDispatch = activeRendererDispatchRef.current;
             if (rendererDispatch) {
               await rendererDispatch.save();
+              const saved = fileEditor.sessions?.getSession(
+                activeDocumentTab.fileId,
+              )?.persistedContent;
+              if (
+                activeDocumentTab.fileType === 'db' &&
+                saved &&
+                typeof saved === 'object' &&
+                'type' in saved &&
+                saved.type === 'database-er-module-table-design'
+              )
+                return;
               suppressNextRendererSaveNotifyRef.current = true;
             }
             try {
@@ -2013,10 +2029,14 @@ function PreviewShellAppContent({
         : undefined,
     [locodeDatabaseApiClient, locodeHostTopUnit],
   );
+  const databaseWorkspaceScope = `${locodeHostTopUnit ?? ''}:${locodeHostUserCode ?? ''}:${locodeHostApplicationId ?? ''}`;
+  const activeDatabaseWorkspaceScopeRef = useRef(databaseWorkspaceScope);
+  activeDatabaseWorkspaceScopeRef.current = databaseWorkspaceScope;
   const locodeDatabaseCommandContext = useMemo<LocodeDatabaseCommandContext | undefined>(
     () =>
       stableLocodeDatabaseHost
         ? {
+            isActive: () => activeDatabaseWorkspaceScopeRef.current === databaseWorkspaceScope,
             ...(locodeHostApplicationId ? { applicationId: locodeHostApplicationId } : {}),
             ...(locodeHostTopUnit ? { topUnit: locodeHostTopUnit } : {}),
             ...(locodeHostUserCode ? { userCode: locodeHostUserCode } : {}),
@@ -2024,12 +2044,66 @@ function PreviewShellAppContent({
               ? { filesystem: workspaceState.filesystemService }
               : {}),
             persistence: workspacePersistence,
+            ...(vfs.databaseDesignProtectionScope
+              ? { protectionScope: vfs.databaseDesignProtectionScope(workspaceProjectId) }
+              : {}),
+            ...(vfs.withDatabaseDesignProtection
+              ? {
+                  withDatabaseProtection: <T,>(
+                    targets: Array<{ resourceId: string; tableName: string }>,
+                    work: (blocked: Record<string, string>) => Promise<T>,
+                  ) => vfs.withDatabaseDesignProtection!(workspaceProjectId, targets, work),
+                }
+              : {}),
+            ...(vfs.readFileVersioned
+              ? {
+                  readDesignFile: (fileId: string) =>
+                    vfs.readFileVersioned!(workspaceProjectId, fileId),
+                }
+              : {}),
+            ...(vfs.writeFileAtomic
+              ? {
+                  writeDesignFile: async (
+                    fileId: string,
+                    content: Record<string, unknown>,
+                    expectedLocalRevision: number,
+                  ) => {
+                    const session = fileEditor.sessions?.getSession(fileId);
+                    const revision = session?.revision;
+                    const result = await vfs.writeFileAtomic!(
+                      workspaceProjectId,
+                      fileId,
+                      content as FileContent,
+                      { expectedLocalRevision },
+                    );
+                    if (
+                      revision !== undefined &&
+                      fileEditor.sessions?.getSession(fileId) === session
+                    ) {
+                      const saved = fileEditor.sessions?.acknowledgeSavedContent(
+                        fileId,
+                        content as FileContent,
+                        revision,
+                      );
+                      tabManager.markDirty(fileId, saved?.dirty ?? true);
+                      fileEditor.eventBus?.emit('file:saved', { fileId, source: 'external' });
+                    }
+                    return result.localRevision;
+                  },
+                }
+              : {}),
             openTab: async (fileId: string) => {
               await fileEditor.commands.execute('tab.open', { fileId });
             },
           }
         : undefined,
     [
+      vfs,
+      workspaceProjectId,
+      fileEditor.sessions,
+      fileEditor.eventBus,
+      tabManager,
+      databaseWorkspaceScope,
       fileEditor.commands,
       locodeHostApplicationId,
       locodeHostTopUnit,
@@ -2039,6 +2113,13 @@ function PreviewShellAppContent({
       workspaceState.filesystemService,
     ],
   );
+  useEffect(() => {
+    const context = locodeDatabaseCommandContext;
+    if (context) retainLocodeDatabaseContext(context);
+    return () => {
+      if (context) releaseLocodeDatabaseContext(context);
+    };
+  }, [locodeDatabaseCommandContext]);
   const locodeFlowCommandContext = useMemo<LocodeFlowCommandContext | undefined>(
     () =>
       stableLocodeDatabaseHost
@@ -2851,8 +2932,14 @@ function PreviewShellAppContent({
           };
         }
         const { local, remote, node, preview } = await readWorkspaceConflictComparison({
-          vfs, projectId: runtimeProjectId, fileId, assertScope,
-          getWorkingContent: id => { const session = fileEditor.sessions?.getSession(id); return session?.dirty ? session.workingContent : undefined; },
+          vfs,
+          projectId: runtimeProjectId,
+          fileId,
+          assertScope,
+          getWorkingContent: (id) => {
+            const session = fileEditor.sessions?.getSession(id);
+            return session?.dirty ? session.workingContent : undefined;
+          },
         });
         assertScope();
         comparedMcpVersions.current.set(`${runtimeProjectId}:${fileId}`, preview.remoteRevisions);
@@ -2862,7 +2949,8 @@ function PreviewShellAppContent({
           title: `${node?.name ?? fileId} · MCP 变更比较`,
           localLabel: '本地未保存',
           remoteLabel: 'MCP 远端版本',
-          language: typeof local === 'string' && node?.fileType === 'react-page' ? 'typescript' : 'json',
+          language:
+            typeof local === 'string' && node?.fileType === 'react-page' ? 'typescript' : 'json',
           local: local === undefined ? '本地正文不存在' : serialize(local),
           remote: remote === undefined ? '远端文件已删除' : serialize(remote),
         };

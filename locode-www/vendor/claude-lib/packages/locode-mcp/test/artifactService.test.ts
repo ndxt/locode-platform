@@ -359,6 +359,7 @@ test('Locode database tools list resources, read metadata context, and sample ro
   }
 
   const context = (await executeLocodeArtifactTool(service, LOCODE_DB_READ_CONTEXT_TOOL_NAME, {
+    resourceId: 'db1',
     tableName: 'cert_apply',
   })) as Awaited<ReturnType<LocodeArtifactService['readDatabaseContext']>>;
   assert.equal(context.context.resourceId, 'db1');
@@ -387,6 +388,7 @@ test('Locode database tools list resources, read metadata context, and sample ro
   );
 
   const rows = (await executeLocodeArtifactTool(service, LOCODE_DB_READ_TABLE_DATA_TOOL_NAME, {
+    resourceId: 'db1',
     tableId: 'table1',
     pageSize: 5,
   })) as Awaited<ReturnType<LocodeArtifactService['readDatabaseTableData']>>;
@@ -1502,10 +1504,18 @@ test('Locode database structure tools require confirmation before mutating table
       return jsonResponse({ code: 0, data: storedDraft });
     }
     if (parsed.pathname.endsWith('/res/table/publish/sql/draft-users')) {
-      return jsonResponse({ code: 0, data: ['alter table users add user_name varchar(64);'] });
+      return jsonResponse({
+        code: 0,
+        data: {
+          resourceId: 'db1',
+          draftTableId: 'draft-users',
+          fingerprint: 'review',
+          sql: ['alter table users add user_name varchar(64);'],
+        },
+      });
     }
     if (parsed.pathname.endsWith('/res/table/publish/draft-users') && method === 'POST') {
-      return jsonResponse({ code: 0, data: { success: true } });
+      return jsonResponse({ code: 0, data: { status: 'published' } });
     }
     if (parsed.pathname.endsWith('/res/meta/syncTables') && method === 'POST') {
       return jsonResponse({
@@ -1649,6 +1659,7 @@ test('Locode database structure tools require confirmation before mutating table
 
   await executeLocodeArtifactTool(service, LOCODE_DB_PUBLISH_TABLE_TOOL_NAME, {
     tableId: 'draft-users',
+    fingerprint: 'review',
     confirmPublish: true,
   });
   assert.equal(

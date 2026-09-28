@@ -19,6 +19,7 @@ import {
   LOCODE_TEST_READ_API_TEST_CONTEXT_TOOL_NAME,
   LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
+  LOCODE_DB_REVERT_TABLE_TOOL_NAME,
   LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
 } from './toolDefinitions.js';
@@ -27,6 +28,15 @@ export type { LocodeSkillToolProvider } from './toolHandlers.js';
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
 import { LocodeToolInputValidationError } from './toolInputValidation.js';
+
+function isConfirmedDatabaseWrite(name: string, input: unknown): boolean {
+  return (
+    name.startsWith('mcp__locode_db__') &&
+    isRecord(input) &&
+    (input.confirmWrite === true ||
+      (name === 'mcp__locode_db__publish_table' && input.confirmPublish === true))
+  );
+}
 
 export interface LocodeSavedTestCaseRunInput {
   targetIds: string[];
@@ -180,9 +190,7 @@ export function createLocodeArtifactRuntimeTools(
           definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME ||
           definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
           definition.name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME ||
-          (definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME &&
-            isRecord(input) &&
-            input.confirmWrite === true) ||
+          isConfirmedDatabaseWrite(definition.name, input) ||
           (isDictionaryWriteTool(definition.name) && isRecord(input) && input.confirmWrite === true)
         ) {
           const permission = yield* context.services.permissionChannel.request({
@@ -203,13 +211,19 @@ export function createLocodeArtifactRuntimeTools(
                         ? '执行已保存的 Locode 测试用例并写回 lastRun/统计？'
                         : definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME
                           ? '写入 Locode API 测试用例到接口草稿？'
-                          : definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME
-                            ? '更新选中表的元数据字段配置？'
-                            : isDictionaryWriteTool(definition.name)
-                              ? definition.name === LOCODE_DICTIONARY_CREATE_TOOL_NAME
-                                ? '创建数据字典并关联当前应用？'
-                                : '合并更新当前租户的数据字典？'
-                              : '写入 Locode 页面测试用例到页面草稿？',
+                          : definition.name === LOCODE_DB_REVERT_TABLE_TOOL_NAME
+                            ? '根据正式基线撤销草稿变更？不会执行 DDL。'
+                            : definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME
+                              ? '更新选中表的元数据字段配置？'
+                              : isConfirmedDatabaseWrite(definition.name, input)
+                                ? definition.name === 'mcp__locode_db__publish_table'
+                                  ? '确认按已审阅指纹发布数据库结构？此操作可能执行 DDL。'
+                                  : '确认写入所选数据库的草稿或元数据？'
+                                : isDictionaryWriteTool(definition.name)
+                                  ? definition.name === LOCODE_DICTIONARY_CREATE_TOOL_NAME
+                                    ? '创建数据字典并关联当前应用？'
+                                    : '合并更新当前租户的数据字典？'
+                                  : '写入 Locode 页面测试用例到页面草稿？',
             preview: { input },
             agentId: context.agentId,
           });
@@ -246,9 +260,7 @@ export function createLocodeArtifactRuntimeTools(
           if (
             definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
             definition.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME ||
-            (definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME &&
-              isRecord(input) &&
-              input.confirmWrite === true) ||
+            isConfirmedDatabaseWrite(definition.name, input) ||
             confirmedDictionaryWriteSucceeded ||
             definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME ||
             definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||

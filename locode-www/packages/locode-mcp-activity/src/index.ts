@@ -20,8 +20,8 @@ export interface McpWorkspaceCheckpoint {
 export type McpActivityFocusTarget =
   | { kind: 'schema-node'; id: string }
   | { kind: 'gateway-node'; id: string }
-  | { kind: 'database-table'; tableName: string; tableId?: string }
-  | { kind: 'database-relation'; sourceTable: string; targetTable: string };
+  | { kind: 'database-table'; tableName: string; tableId?: string; resourceId?: string }
+  | { kind: 'database-relation'; sourceTable: string; targetTable: string; resourceId?: string };
 
 export type McpFileSurface = 'page' | 'mobile' | 'api' | 'flow' | 'react-page';
 export type McpFileActivityAction =
@@ -46,6 +46,7 @@ export interface McpFileActivityTarget {
 
 export type McpDatabaseActivityAction =
   | 'draft-created'
+  | 'draft-reverted'
   | 'columns-updated'
   | 'published'
   | 'metadata-synced'
@@ -308,6 +309,7 @@ function parseDatabaseTarget(
       target.action,
       [
         'draft-created',
+        'draft-reverted',
         'columns-updated',
         'published',
         'metadata-synced',
@@ -396,16 +398,18 @@ function parseDatabaseFocus(
   const focus = objectAt(value, path);
   const kind = enumAt(focus.kind, ['database-table', 'database-relation'] as const, `${path}.kind`);
   if (kind === 'database-table') {
-    assertKnownKeys(focus, new Set(['kind', 'tableName', 'tableId']), path);
+    assertKnownKeys(focus, new Set(['kind', 'tableName', 'tableId', 'resourceId']), path);
     return {
       kind,
       tableName: stringAt(focus.tableName, `${path}.tableName`),
       ...optionalNamedString('tableId', focus.tableId, `${path}.tableId`),
+      ...optionalNamedString('resourceId', focus.resourceId, `${path}.resourceId`),
     };
   }
-  assertKnownKeys(focus, new Set(['kind', 'sourceTable', 'targetTable']), path);
+  assertKnownKeys(focus, new Set(['kind', 'sourceTable', 'targetTable', 'resourceId']), path);
   return {
     kind,
+    ...optionalNamedString('resourceId', focus.resourceId, `${path}.resourceId`),
     sourceTable: stringAt(focus.sourceTable, `${path}.sourceTable`),
     targetTable: stringAt(focus.targetTable, `${path}.targetTable`),
   };

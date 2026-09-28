@@ -214,10 +214,14 @@ export async function withWorkspaceMaintenance<T>(
       key,
       JSON.stringify({ id: crypto.randomUUID(), files: fileIds } satisfies Repair),
     );
+    if (typeof window !== 'undefined')
+      window.dispatchEvent(new Event('locode:workspace-maintenance'));
     try {
       return await task();
     } finally {
       storage().removeItem(key);
+      if (typeof window !== 'undefined')
+        window.dispatchEvent(new Event('locode:workspace-maintenance'));
     }
   };
   if (locks()) return locks()!.request(lockName(scope), run);
