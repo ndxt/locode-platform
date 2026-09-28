@@ -21,6 +21,7 @@ import {
   type AgentTraceContext,
 } from '../../protocol/trace.js';
 import { randomUUID } from '../../runtime/ids.js';
+import type { ToolFailureGuard } from '../../runtime/toolFailureGuard.js';
 
 export async function* executeToolCall(input: {
   toolCall: RuntimeToolCall;
@@ -45,6 +46,7 @@ export async function* executeToolCall(input: {
   }): AsyncGenerator<AgentStreamEvent, string>;
   trace?: AgentTraceContext;
   writerScopes?: string[];
+  failureGuard?: ToolFailureGuard;
   hasSkillInstructions?: ToolExecutionContext['hasSkillInstructions'];
   /** Finalize runtime-owned evidence before budgeting, emitting or recording the result. */
   finalizeResult?(result: ToolExecutionResult): Promise<ToolExecutionResult>;
@@ -165,11 +167,16 @@ export async function* executeToolCall(input: {
   let result: ToolExecutionResult;
   let releaseWriter: (() => void) | undefined;
   let executionError: unknown;
+  const deferred = input.failureGuard?.before(toolCall);
   try {
-    if (tool.effects?.workspace === 'write' && tool.effects.workspaceLease !== 'manual') {
+    if (
+      !deferred &&
+      tool.effects?.workspace === 'write' &&
+      tool.effects.workspaceLease !== 'manual'
+    ) {
       releaseWriter = await context.acquireWorkspaceWriter?.();
     }
-    result = yield* drainTool(tool.execute(toolCall.input, context));
+    result = deferred?.result ?? (yield* drainTool(tool.execute(toolCall.input, context)));
   } catch (error) {
     executionError = error;
     result = toolError(errorToMessage(error), error, stableErrorCode(error));
@@ -177,6 +184,18 @@ export async function* executeToolCall(input: {
     releaseWriter?.();
   }
   if (input.finalizeResult && !result.isError) result = await input.finalizeResult(result);
+  const guarded = deferred ?? input.failureGuard?.after(toolCall, result);
+  if (guarded) result = guarded.result;
+  if (trace && guarded?.diagnostic) {
+    emitAgentTrace(container.adapters.trace, {
+      source: 'core.runtime',
+      level: 'warn',
+      category: 'tool',
+      name: `tool.loop.${guarded.diagnostic.action}`,
+      context: trace,
+      data: { toolName: toolCall.name, ...guarded.diagnostic },
+    });
+  }
   const modelContent = applyToolResultBudget(result, container.context?.toolResultBudget);
   const eventResult =
     result.isError || modelContent.truncated ? result.content : (result.data ?? result.content);
@@ -201,6 +220,7 @@ export async function* executeToolCall(input: {
       data: {
         toolName: toolCall.name,
         isError: Boolean(result.isError),
+        executed: !deferred,
         errorCode: result.errorCode,
         ...safeToolTraceData(result.data),
       },
@@ -267,15 +287,16 @@ function applyToolResultBudget(
   budget?: { maxModelChars?: number; preserveFullResult?: boolean },
 ): { content: string; truncated: boolean } {
   const configured = budget?.maxModelChars;
-  if (!configured || configured <= 0 || result.content.length <= configured) {
-    return { content: result.modelVisibleContent ?? result.content, truncated: false };
+  const source = result.modelVisibleContent ?? result.content;
+  if (!configured || configured <= 0 || source.length <= configured) {
+    return { content: source, truncated: false };
   }
   const head = Math.max(0, Math.floor(configured * 0.65));
   const tail = Math.max(0, configured - head);
   const content = [
-    result.content.slice(0, head),
-    `\n\n[Tool result truncated for model context: ${result.content.length} chars total, ${configured} chars shown. Narrow the request or use offsets/includes for more detail.]\n\n`,
-    result.content.slice(result.content.length - tail),
+    source.slice(0, head),
+    `\n\n[Tool result truncated for model context: ${source.length} chars total, ${configured} chars shown. Narrow the request or use offsets/includes for more detail.]\n\n`,
+    source.slice(source.length - tail),
   ].join('');
   return { content, truncated: true };
 }

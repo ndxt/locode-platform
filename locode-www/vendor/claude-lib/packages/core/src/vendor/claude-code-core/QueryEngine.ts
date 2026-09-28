@@ -16,6 +16,7 @@ import { RuntimeEventBus } from '../../runtime/RuntimeEventBus.js';
 import { FileStateCache } from '../../runtime/fileState.js';
 import { requestTurnLimitExtension } from '../../runtime/turnLimit.js';
 import { randomUUID } from '../../runtime/ids.js';
+import { ToolFailureGuard } from '../../runtime/toolFailureGuard.js';
 import { createRuntimeSkillProvider, listRuntimeSkills } from '../../runtime/skills.js';
 import { hasSkillInstructions, skillInstructionMetadata } from '../../runtime/skillInstructions.js';
 import { projectResourceMessages } from '../../runtime/resourceProjection.js';
@@ -151,6 +152,7 @@ export class QueryEngine {
   private noProgressTurns = 0;
   private noProgressReminderSent = false;
   private toolInputRecovery?: DirectedToolInputRecovery;
+  private toolFailureGuard = new ToolFailureGuard();
   private runStartedAt = 0;
   private activeTrace?: AgentTraceContext;
   private persistedSidechainMessages = 0;
@@ -193,6 +195,7 @@ export class QueryEngine {
     const startedAt = Date.now();
     this.runStartedAt = startedAt;
     this.clearToolInputRecovery();
+    this.toolFailureGuard = new ToolFailureGuard();
     for (const key of Object.keys(this.executionUsage)) delete this.executionUsage[key];
     const suppliedTrace = typeof input === 'string' ? undefined : input.trace;
     const runTrace = createAgentTraceContext({
@@ -1709,6 +1712,7 @@ export class QueryEngine {
   ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
     return executeToolCall({
       toolCall,
+      failureGuard: this.toolFailureGuard,
       tools: this.visibleTools(),
       container: this.container,
       agentId: this.agentId,

@@ -5,6 +5,7 @@ import {
   MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   ToolInputAdmissionError,
+  ToolFailureGuard,
   admitRuntimeToolCall,
   assertDirectedToolInputRecoveryCalls,
   createAgentTraceContext,
@@ -162,6 +163,7 @@ type PiLoopState = {
   observedProgressVersion?: number;
   noProgressTurns?: number;
   noProgressReminderSent?: boolean;
+  toolFailureGuard?: ToolFailureGuard;
 };
 
 type PiLoopResult = {
@@ -539,6 +541,7 @@ export class PiAgentSession implements AgentSession {
     if (this.sending) throw new Error('Pi session already has an active send() stream.');
     this.sending = true;
     this.runAbortController = new AbortController();
+    this.loopState.toolFailureGuard = new ToolFailureGuard();
     const requestedTrace = typeof input === 'string' ? undefined : input.trace;
     const trace = createAgentTraceContext({
       ...(requestedTrace ?? {}),
@@ -1270,7 +1273,8 @@ export class PiAgentSession implements AgentSession {
         yield boundary;
         if (
           boundary.type === 'compact_boundary' &&
-          isRecord(boundary.metadata) && boundary.metadata.compacted === true
+          isRecord(boundary.metadata) &&
+          boundary.metadata.compacted === true
         ) {
           usage = {
             ...(await this.contextUsage(
@@ -1870,12 +1874,22 @@ export class PiAgentSession implements AgentSession {
     let result: ToolExecutionResult;
     let releaseWriter: (() => void) | undefined;
     const permissionTraces = new Map<string, AgentTraceContext>();
+    const failureGuard = (state.toolFailureGuard ??= new ToolFailureGuard());
+    const deferred = failureGuard.before(call);
     try {
-      if (tool.effects?.workspace === 'write' && tool.effects.workspaceLease !== 'manual') {
+      if (
+        !deferred &&
+        tool.effects?.workspace === 'write' &&
+        tool.effects.workspaceLease !== 'manual'
+      ) {
         releaseWriter = await context.acquireWorkspaceWriter?.();
       }
-      const generator = tool.execute(call.input, context);
+      const generator = deferred ? undefined : tool.execute(call.input, context);
       while (true) {
+        if (!generator) {
+          result = deferred!.result;
+          break;
+        }
         const step = await generator.next();
         if (step.done) {
           result = step.value;
@@ -1943,6 +1957,16 @@ export class PiAgentSession implements AgentSession {
     if (options.depth === 0) {
       result = await this.finalizeBatchToolResult(call, tool, result, state, options.signal);
     }
+    const guarded = deferred ?? failureGuard.after(call, result);
+    result = guarded.result;
+    if (guarded.diagnostic) {
+      this.emitTrace(toolTrace, {
+        level: 'warn',
+        category: 'tool',
+        name: `loop.${guarded.diagnostic.action}`,
+        data: { toolName: call.name, ...guarded.diagnostic },
+      });
+    }
     result = this.applyToolResultBudget(
       result,
       this.runtimeOptions.context?.toolResultBudget?.maxModelChars,
@@ -1966,6 +1990,7 @@ export class PiAgentSession implements AgentSession {
       data: {
         toolName: call.name,
         resultLength: (result.modelVisibleContent ?? result.content).length,
+        executed: !deferred,
         errorCode: result.errorCode,
         ...safePiToolTraceData(result.data),
       },

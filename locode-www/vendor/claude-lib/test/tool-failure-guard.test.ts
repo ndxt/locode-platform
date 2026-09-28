@@ -1,0 +1,211 @@
+import { describe, expect, it } from 'vitest';
+import { ToolFailureGuard } from '../packages/core/src/runtime/toolFailureGuard.js';
+import type { RuntimeToolCall } from '../packages/core/src/protocol/tools.js';
+import { ClaudeCodeRuntime } from '../packages/core/src/runtime/ClaudeCodeRuntime.js';
+import { createMemoryStorageAdapter } from '../packages/core/src/adapters/memoryStorage.js';
+import {
+  browserAutoPermission,
+  browserStreamEvents,
+  collectBrowserEvents,
+  createMemoryWorkspaceAdapter,
+  ScriptedBrowserModel,
+} from './browserHarness.js';
+
+const call = (
+  input: unknown = { path: 'target', revision: 1 },
+  name = 'Edit',
+): RuntimeToolCall => ({ id: 'attempt', name, input });
+const failure = { content: 'Validation failed', isError: true, errorCode: 'INVALID' };
+const repeat = (guard: ToolFailureGuard, request = call()) => {
+  for (let i = 0; i < 3; i++) guard.after({ ...request, id: `attempt-${i}` }, failure);
+};
+
+describe('bounded tool failure evidence', () => {
+  it('matches nested key order but keeps arrays, types, names and versions distinct', () => {
+    const guard = new ToolFailureGuard();
+    const input = { object: { b: 2, a: 1 }, list: [1, 2], version: 'v1' };
+    repeat(guard, call(input));
+    expect(
+      guard.before(call({ version: 'v1', list: [1, 2], object: { a: 1, b: 2 } }))?.diagnostic
+        ?.failures,
+    ).toBe(3);
+    for (const request of [
+      call({ ...input, version: 'v2' }),
+      call({ ...input, list: [2, 1] }),
+      call({ ...input, version: 1 }),
+      call(input, 'Write'),
+    ]) {
+      expect(guard.before(request)).toBeUndefined();
+    }
+  });
+
+  it('requires three actual matching errors, including business failure results', () => {
+    const guard = new ToolFailureGuard();
+    guard.after(call(), failure);
+    guard.after(call(), { ...failure, content: 'Different validation field' });
+    guard.after(call(), { ...failure, errorCode: 'RATE_LIMIT' });
+    guard.after(call(), failure);
+    expect(guard.before(call())).toBeUndefined();
+    guard.after(call(), failure);
+    expect(guard.before(call())).toBeUndefined();
+    guard.after(call(), failure);
+    for (let i = 0; i < 8; i++) expect(guard.before(call())?.diagnostic?.failures).toBe(3);
+    const business = new ToolFailureGuard();
+    for (let i = 0; i < 3; i++) business.after(call(), { content: 'bad', data: { ok: false } });
+    expect(business.before(call())?.result.errorCode).toBe('TOOL_RETRY_BACKOFF');
+  });
+
+  it('does not treat successful polling or the first observation as changed state', () => {
+    const guard = new ToolFailureGuard();
+    repeat(guard);
+    const read = call({}, 'Read');
+    for (let i = 0; i < 5; i++) {
+      expect(guard.before(read)).toBeUndefined();
+      guard.after(read, { content: 'v1' });
+      expect(guard.before(call())).toBeDefined();
+    }
+    guard.after(read, { content: 'v2' });
+    expect(guard.before(call())).toBeUndefined();
+    guard.after(call(), failure);
+    expect(guard.before(call())).toBeUndefined();
+  });
+
+  it('allows a timed probe, clears recovered calls, and expires old evidence', () => {
+    let now = 1000;
+    const guard = new ToolFailureGuard(() => now);
+    repeat(guard);
+    expect(guard.before(call())?.diagnostic?.retryAt).toBe(31000);
+    now = 31000;
+    expect(guard.before(call())).toBeUndefined();
+    expect(guard.after(call(), failure).diagnostic?.failures).toBe(4);
+    now += 30000;
+    guard.after(call(), { content: 'recovered' });
+    expect(guard.before(call())).toBeUndefined();
+    repeat(guard);
+    now += 300000;
+    expect(guard.before(call())).toBeUndefined();
+    expect(guard.after(call(), failure).diagnostic).toBeUndefined();
+  });
+
+  it('bounds retained identities and bypasses unidentifiable values', () => {
+    const guard = new ToolFailureGuard();
+    repeat(guard);
+    for (let i = 0; i < 128; i++) guard.after(call({ i }), failure);
+    expect(guard.before(call())).toBeUndefined();
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    for (const input of [
+      cyclic,
+      { huge: 'x'.repeat(300000) },
+      { value: BigInt(3) },
+      { date: new Date() },
+      new Array(1),
+    ]) {
+      repeat(guard, call(input));
+      expect(guard.before(call(input))).toBeUndefined();
+    }
+  });
+
+  it('emits only run-scoped fingerprints and preserves full errors outside model projection', () => {
+    const one = new ToolFailureGuard();
+    const two = new ToolFailureGuard();
+    const request = call({ secret: 'private-value' });
+    const error = { ...failure, content: 'x'.repeat(10000) };
+    for (let i = 0; i < 2; i++) {
+      one.after(request, error);
+      two.after(request, error);
+    }
+    const decision = one.after(request, error);
+    const second = two.after(request, error);
+    expect(decision.result.content).toBe(error.content);
+    expect(decision.result.fullResult).toBe(error.content);
+    expect(decision.result.modelVisibleContent!.length).toBeLessThan(1200);
+    expect(JSON.stringify(decision.diagnostic)).not.toContain('private-value');
+    expect(decision.diagnostic!.inputFingerprint).not.toBe(second.diagnostic!.inputFingerprint);
+  });
+});
+
+it('Claude defers the fourth identical failure, runs a repair and resets on a new user run', async () => {
+  let step = 0;
+  const dispatched: number[] = [];
+  const model = new ScriptedBrowserModel(async () => {
+    step++;
+    const revision = step === 5 ? 2 : 1;
+    return browserStreamEvents(
+      step === 6 || step === 8
+        ? [
+            { type: 'text_delta', text: 'Finished turn' },
+            { type: 'message_stop', stopReason: 'end_turn' },
+          ]
+        : [
+            {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: `call-${step}`,
+              name: 'Edit',
+              inputDelta: JSON.stringify({ revision }),
+            },
+            { type: 'message_stop', stopReason: 'tool_calls' },
+          ],
+    );
+  });
+  const trace: unknown[] = [];
+  const runtime = new ClaudeCodeRuntime({
+    adapters: {
+      model,
+      storage: createMemoryStorageAdapter(),
+      workspace: createMemoryWorkspaceAdapter(),
+      permissions: browserAutoPermission(),
+      trace: {
+        emit: (event) => {
+          trace.push(event);
+        },
+      },
+    },
+    maxTurns: 10,
+    context: { toolResultBudget: { maxModelChars: 1500 } },
+    toolRegistry: {
+      createTools: () => [
+        {
+          name: 'Edit',
+          description: 'Test edit',
+          inputSchema: { type: 'object' },
+          async *execute(input) {
+            yield* [];
+            const revision = (input as { revision: number }).revision;
+            dispatched.push(revision);
+            return revision === 2
+              ? { content: 'repaired' }
+              : { ...failure, content: 'long-error '.repeat(1000) };
+          },
+        },
+      ],
+    },
+  });
+  const session = await runtime.createSession({ cwd: '/workspace' });
+  try {
+    const events = await collectBrowserEvents(session.send('Run and repair'));
+    expect(dispatched).toEqual([1, 1, 1, 2]);
+    expect(
+      events.some(
+        (event) => event.type === 'tool_result' && event.errorCode === 'TOOL_RETRY_BACKOFF',
+      ),
+    ).toBe(true);
+    const third = model.requests[3]!.messages.find(
+      (message) => message.role === 'tool' && message.toolCallId === 'call-3',
+    )!;
+    expect(third.content).toContain('Repeated tool failure detected');
+    expect(String(third.content).length).toBeLessThan(1200);
+    expect(JSON.stringify(trace)).toContain('tool.loop.deferred');
+    expect(trace).toContainEqual(
+      expect.objectContaining({
+        name: 'tool.execution.failed',
+        data: expect.objectContaining({ errorCode: 'TOOL_RETRY_BACKOFF', executed: false }),
+      }),
+    );
+    await collectBrowserEvents(session.send('Conditions changed; retry'));
+    expect(dispatched).toEqual([1, 1, 1, 2, 1]);
+  } finally {
+    await runtime.dispose();
+  }
+});
