@@ -1,10 +1,11 @@
-import { Alert, Button, Checkbox, Collapse, Input, Select } from 'antd';
+import { Alert, Button, Checkbox, Collapse, Select } from 'antd';
 import { Plus, Trash2 } from 'lucide-react';
 import React, { useEffect, useRef, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { label, record, rows, type ModelEntry } from './model-graph';
 import { patchEntry, propertyTypes } from './model-edit';
 import { missingDefinitionFields, uniqueDraftId } from './model-creation';
+import { FreeInput, FreeTextArea } from './free-text';
 
 const risks = [
   ['read', '只读'],
@@ -110,24 +111,26 @@ export function SemanticRuleForm({
       {child}
     </label>
   );
+  // Uncontrolled inputs (free-text.tsx): this form lives inside the host-tree
+  // inspector panel, so controlled values would abort Chinese IME.
   const text = (name: string, key: string, multiline = false) =>
     control(
       name,
       multiline ? (
-        <Input.TextArea
+        <FreeTextArea
           aria-label={name}
           disabled={readOnly}
           value={label(entry[key])}
           autoSize={{ minRows: 2, maxRows: 5 }}
-          onChange={(e) => update({ [key]: e.target.value })}
+          onChange={(value) => update({ [key]: value })}
         />
       ) : (
-        <Input
+        <FreeInput
           aria-label={name}
           data-primary-input={key === 'displayName' ? true : undefined}
           disabled={readOnly}
           value={label(entry[key])}
-          onChange={(e) => update({ [key]: e.target.value })}
+          onChange={(value) => update({ [key]: value })}
         />
       ),
     );
@@ -295,11 +298,11 @@ export function SemanticRuleForm({
                     <>
                       {control(
                         `参数 ${i + 1} ID`,
-                        <Input
+                        <FreeInput
                           size="small"
                           disabled={readOnly}
                           value={label(item.id)}
-                          onChange={(e) => change({ id: e.target.value })}
+                          onChange={(value) => change({ id: value })}
                         />,
                       )}
                       {select(
@@ -310,10 +313,10 @@ export function SemanticRuleForm({
                       )}
                       {control(
                         `参数 ${i + 1} 说明`,
-                        <Input
+                        <FreeInput
                           disabled={readOnly}
                           value={label(item.description)}
-                          onChange={(e) => change({ description: e.target.value })}
+                          onChange={(value) => change({ description: value })}
                         />,
                       )}
                       <Checkbox
@@ -337,10 +340,10 @@ export function SemanticRuleForm({
                   (item, i, change) =>
                     control(
                       `前置条件 ${i + 1}`,
-                      <Input.TextArea
+                      <FreeTextArea
                         disabled={readOnly}
                         value={label(item.expression)}
-                        onChange={(e) => change({ expression: e.target.value })}
+                        onChange={(value) => change({ expression: value })}
                       />,
                     ),
                 ),
@@ -363,10 +366,10 @@ export function SemanticRuleForm({
                         </Checkbox>
                         {control(
                           '审计事件类型',
-                          <Input
+                          <FreeInput
                             disabled={readOnly}
                             value={record(entry.audit) ? label(entry.audit.eventType) : ''}
-                            onChange={(e) => nested('audit', { eventType: e.target.value })}
+                            onChange={(value) => nested('audit', { eventType: value })}
                           />,
                         )}
                       </>
@@ -377,10 +380,10 @@ export function SemanticRuleForm({
                       <>
                         {control(
                           '幂等键表达式',
-                          <Input
+                          <FreeInput
                             disabled={readOnly}
                             value={record(entry.idempotency) ? label(entry.idempotency.key) : ''}
-                            onChange={(e) => nested('idempotency', { key: e.target.value })}
+                            onChange={(value) => nested('idempotency', { key: value })}
                           />,
                         )}
                         {select(
@@ -527,10 +530,10 @@ export function SemanticRuleForm({
                     {['formulaCode', 'scopeCode', 'expression'].map((key, i) =>
                       control(
                         ['角色公式编码', '数据范围编码', '行过滤表达式'][i]!,
-                        <Input.TextArea
+                        <FreeTextArea
                           disabled={readOnly}
                           value={record(entry.rowFilter) ? label(entry.rowFilter[key]) : ''}
-                          onChange={(e) => nested('rowFilter', { [key]: e.target.value })}
+                          onChange={(value) => nested('rowFilter', { [key]: value })}
                         />,
                       ),
                     )}

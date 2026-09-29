@@ -16,6 +16,7 @@ import { missingDefinitionFields } from './model-creation';
 import { patchEntry } from './model-edit';
 import { ModelEvidence, ActionDetails, PolicyDetails } from './SemanticDetails';
 import { SemanticRuleForm } from './SemanticRuleForm';
+import { FreeInput, FreeTextArea } from './free-text';
 import type { ModelDialog } from './ModelDialogs';
 
 export interface ModelInspectorProps {
@@ -55,24 +56,26 @@ export function ModelInspector({
     if (!readOnly)
       onChange(entry && selected ? patchEntry(model, selected, patch) : { ...model, ...patch });
   };
+  // Uncontrolled inputs (free-text.tsx): this panel is rendered by the host
+  // tree via store.setInspector, so controlled values would abort Chinese IME.
   const field = (name: string, key: string, multiline = false) => (
     <label className="ontology-control" key={key}>
       <span>{name}</span>
       {multiline ? (
-        <Input.TextArea
+        <FreeTextArea
           aria-label={name}
           autoSize={{ minRows: 2, maxRows: 6 }}
           disabled={readOnly}
           value={label((entry ?? model)[key])}
-          onChange={(event) => update({ [key]: event.target.value })}
+          onChange={(value) => update({ [key]: value })}
         />
       ) : (
-        <Input
+        <FreeInput
           aria-label={name}
           data-primary-input={key === 'displayName' ? true : undefined}
           disabled={readOnly}
           value={label((entry ?? model)[key])}
-          onChange={(event) => update({ [key]: event.target.value })}
+          onChange={(value) => update({ [key]: value })}
         />
       )}
     </label>
