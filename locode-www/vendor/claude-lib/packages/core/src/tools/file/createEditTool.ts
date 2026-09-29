@@ -6,6 +6,7 @@ import type { RuntimeTool } from '../types.js';
 import { toolError, toolResult } from '../types.js';
 import { applyEditsToFile, findActualString, getPatchForEdit } from './editSemantics.js';
 import { refreshFileStateAfterWrite } from './refreshFileState.js';
+import { incompleteReadError } from './incompleteReadError.js';
 
 type EditInput = {
   file_path?: string;
@@ -62,9 +63,7 @@ export function createEditTool(): RuntimeTool {
         return toolError('File has not been read yet. Read it first before writing to it.');
       }
       if (priorRead.isPartialView) {
-        return toolError(
-          'File has only been partially read. Read the full file before editing it.',
-        );
+        return incompleteReadError(fullPath);
       }
 
       const current = await workspace.readTextWithMetadata(fullPath);

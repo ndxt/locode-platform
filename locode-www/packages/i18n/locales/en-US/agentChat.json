@@ -431,6 +431,8 @@
     "ask": "ask",
     "completed": "completed",
     "succeeded": "succeeded",
+    "deferred": "Deferred, not executed",
+    "incomplete": "Result unconfirmed",
     "allow": "authorized",
     "allowSimilar": "similar authorized",
     "allowAll": "all authorized",

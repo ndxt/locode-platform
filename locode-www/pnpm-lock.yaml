@@ -2268,6 +2268,9 @@ importers:
       '@shenbi/editor-plugin-api':
         specifier: workspace:*
         version: link:../../../../packages/editor-plugins/api
+      '@shenbi/schema':
+        specifier: workspace:*
+        version: link:../../../../packages/schema
       lucide-react:
         specifier: ^0.575.0
         version: 0.575.0(react@19.2.7)

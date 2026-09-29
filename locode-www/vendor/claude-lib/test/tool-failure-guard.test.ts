@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { ToolFailureGuard } from '../packages/core/src/runtime/toolFailureGuard.js';
+import { ToolLoopGuard } from '../packages/core/src/runtime/toolLoopGuard.js';
 import type { RuntimeToolCall } from '../packages/core/src/protocol/tools.js';
+import type { RuntimeTool } from '../packages/core/src/tools/types.js';
 import { ClaudeCodeRuntime } from '../packages/core/src/runtime/ClaudeCodeRuntime.js';
 import { createMemoryStorageAdapter } from '../packages/core/src/adapters/memoryStorage.js';
+import { verifyUnchangedReadDispatch } from './unchanged-read-scenario.js';
 import {
   browserAutoPermission,
   browserStreamEvents,
@@ -16,13 +18,103 @@ const call = (
   name = 'Edit',
 ): RuntimeToolCall => ({ id: 'attempt', name, input });
 const failure = { content: 'Validation failed', isError: true, errorCode: 'INVALID' };
-const repeat = (guard: ToolFailureGuard, request = call()) => {
+const readOnly = { effects: { workspace: 'read' } } satisfies Pick<RuntimeTool, 'effects'>;
+const repeat = (guard: ToolLoopGuard, request = call()) => {
   for (let i = 0; i < 3; i++) guard.after({ ...request, id: `attempt-${i}` }, failure);
 };
 
+it('Claude bounds unchanged reads, performs uncertain-write readback and resets per user run', async () => {
+  await verifyUnchangedReadDispatch((options) => new ClaudeCodeRuntime(options));
+});
+
 describe('bounded tool failure evidence', () => {
+  it('defers a sixth unchanged read without replaying cached success as fresh evidence', () => {
+    const guard = new ToolLoopGuard();
+    const request = call({ path: 'a' }, 'Read');
+    for (let i = 0; i < 5; i++) {
+      expect(guard.before(request, readOnly)).toBeUndefined();
+      const result = guard.after(
+        { ...request, id: `read-${i}` },
+        { content: 'fresh v1' },
+        readOnly,
+      );
+      expect(result.result.isError).toBeUndefined();
+      expect(result.result.content).toBe('fresh v1');
+    }
+    const blocked = guard.before(request, readOnly)!;
+    expect(blocked.result).toMatchObject({ isError: true, errorCode: 'TOOL_READ_BACKOFF' });
+    expect(blocked.result.content).toContain('NOT executed');
+    expect(blocked.diagnostic).toMatchObject({
+      kind: 'unchanged_read',
+      unchangedReads: 5,
+      previousToolUseId: 'read-4',
+    });
+    expect(guard.before(call({ path: 'b' }, 'Read'), readOnly)).toBeUndefined();
+    expect(guard.before(call({ path: 'a' }, 'OtherRead'), readOnly)).toBeUndefined();
+  });
+
+  it('never defers successful writes, unknown effects, or non-reading control tools', () => {
+    for (const tool of [
+      undefined,
+      { effects: { workspace: 'write' } },
+      { effects: { workspace: 'read', external: 'write' } },
+      { effects: { workspace: 'none' } },
+    ] as Array<Pick<RuntimeTool, 'effects'> | undefined>) {
+      const guard = new ToolLoopGuard();
+      for (let i = 0; i < 8; i++) {
+        expect(guard.before(call(), tool)).toBeUndefined();
+        guard.after(call(), { content: 'same' }, tool);
+      }
+      expect(guard.before(call(), tool)).toBeUndefined();
+    }
+  });
+
+  it('invalidates read cooldown after even an uncertain mutation while retaining failure backoff', () => {
+    for (const tool of [
+      undefined,
+      { effects: { workspace: 'write' } },
+      { effects: { workspace: 'none', external: 'write' } },
+    ] as Array<Pick<RuntimeTool, 'effects'> | undefined>) {
+      const guard = new ToolLoopGuard();
+      const read = call({}, 'Read');
+      for (let i = 0; i < 5; i++) guard.after(read, { content: 'v1' }, readOnly);
+      expect(guard.before(read, readOnly)).toBeDefined();
+      guard.after(call(), failure, tool);
+      expect(guard.before(read, readOnly)).toBeUndefined();
+      guard.after(read, { content: 'v1' }, readOnly);
+      expect(guard.before(read, readOnly)).toBeUndefined();
+      guard.after(call(), failure, tool);
+      guard.after(call(), failure, tool);
+      expect(guard.before(call(), tool)?.result.errorCode).toBe('TOOL_RETRY_BACKOFF');
+    }
+  });
+
+  it('allows a fresh read after cooldown and changed results, without equating them with completion', () => {
+    let now = 1000;
+    const guard = new ToolLoopGuard(() => now);
+    const read = call({}, 'Read');
+    const external = { effects: { workspace: 'none', external: 'read' } } satisfies Pick<
+      RuntimeTool,
+      'effects'
+    >;
+    for (let i = 0; i < 5; i++) guard.after(read, { content: 'v1' }, external);
+    expect(guard.before(read, external)?.diagnostic?.retryAt).toBe(31000);
+    now = 31000;
+    expect(guard.before(read, external)).toBeUndefined();
+    guard.after(read, { content: 'v1' }, external);
+    expect(guard.before(read, external)).toBeDefined();
+    const other = call({}, 'OtherRead');
+    guard.after(other, { content: 'same', data: { revision: 1 } }, readOnly);
+    expect(guard.before(read, external)).toBeDefined();
+    guard.after(other, { content: 'same', data: { revision: 2 } }, readOnly);
+    expect(guard.before(read, external)).toBeUndefined();
+    guard.after(read, { content: 'v1' }, external);
+    expect(guard.before(read, external)).toBeUndefined();
+    expect(new ToolLoopGuard().before(read, external)).toBeUndefined();
+  });
+
   it('matches nested key order but keeps arrays, types, names and versions distinct', () => {
-    const guard = new ToolFailureGuard();
+    const guard = new ToolLoopGuard();
     const input = { object: { b: 2, a: 1 }, list: [1, 2], version: 'v1' };
     repeat(guard, call(input));
     expect(
@@ -40,7 +132,7 @@ describe('bounded tool failure evidence', () => {
   });
 
   it('requires three actual matching errors, including business failure results', () => {
-    const guard = new ToolFailureGuard();
+    const guard = new ToolLoopGuard();
     guard.after(call(), failure);
     guard.after(call(), { ...failure, content: 'Different validation field' });
     guard.after(call(), { ...failure, errorCode: 'RATE_LIMIT' });
@@ -50,13 +142,13 @@ describe('bounded tool failure evidence', () => {
     expect(guard.before(call())).toBeUndefined();
     guard.after(call(), failure);
     for (let i = 0; i < 8; i++) expect(guard.before(call())?.diagnostic?.failures).toBe(3);
-    const business = new ToolFailureGuard();
+    const business = new ToolLoopGuard();
     for (let i = 0; i < 3; i++) business.after(call(), { content: 'bad', data: { ok: false } });
     expect(business.before(call())?.result.errorCode).toBe('TOOL_RETRY_BACKOFF');
   });
 
   it('does not treat successful polling or the first observation as changed state', () => {
-    const guard = new ToolFailureGuard();
+    const guard = new ToolLoopGuard();
     repeat(guard);
     const read = call({}, 'Read');
     for (let i = 0; i < 5; i++) {
@@ -72,7 +164,7 @@ describe('bounded tool failure evidence', () => {
 
   it('allows a timed probe, clears recovered calls, and expires old evidence', () => {
     let now = 1000;
-    const guard = new ToolFailureGuard(() => now);
+    const guard = new ToolLoopGuard(() => now);
     repeat(guard);
     expect(guard.before(call())?.diagnostic?.retryAt).toBe(31000);
     now = 31000;
@@ -88,7 +180,7 @@ describe('bounded tool failure evidence', () => {
   });
 
   it('bounds retained identities and bypasses unidentifiable values', () => {
-    const guard = new ToolFailureGuard();
+    const guard = new ToolLoopGuard();
     repeat(guard);
     for (let i = 0; i < 128; i++) guard.after(call({ i }), failure);
     expect(guard.before(call())).toBeUndefined();
@@ -107,8 +199,8 @@ describe('bounded tool failure evidence', () => {
   });
 
   it('emits only run-scoped fingerprints and preserves full errors outside model projection', () => {
-    const one = new ToolFailureGuard();
-    const two = new ToolFailureGuard();
+    const one = new ToolLoopGuard();
+    const two = new ToolLoopGuard();
     const request = call({ secret: 'private-value' });
     const error = { ...failure, content: 'x'.repeat(10000) };
     for (let i = 0; i < 2; i++) {

@@ -491,7 +491,7 @@ test('batch verifier reads the persisted draft and validates that content instea
   const tools = createLocodeArtifactRuntimeTools({
     readFile: async (input: unknown) => {
       reads.push(input);
-      return { ref: { fileId: 'api-1' }, content: stored };
+      return { ref: { fileId: 'api-1', fileType: 'api', moduleId: 'module-1' }, content: stored };
     },
     validateArtifactsWithContext: async (artifacts: unknown[]) => {
       validations.push(artifacts);
@@ -517,6 +517,7 @@ test('batch verifier reads the persisted draft and validates that content instea
   const evidence = await verifier.read('/workspace/api.api.json', services);
   assert.deepEqual(evidence.expected, intended);
   assert.deepEqual(evidence.actual, stored);
+  assert.deepEqual(evidence.identity, { fileId: 'api-1', fileType: 'api', moduleId: 'module-1' });
   assert.equal(evidence.valid, true, 'Structural validity is separate from acceptance checks');
   assert.deepEqual(reads, [{ fileId: 'api-1', fileType: 'api' }]);
   assert.deepEqual((validations[0] as Array<{ content: unknown }>)[0]!.content, stored);
@@ -538,7 +539,7 @@ test('Markdown batch verification compares full local source with independently 
   const tools = createLocodeArtifactRuntimeTools({
     readFile: async (input: unknown) => {
       reads.push(input);
-      return { ref: { fileId: 'doc-checkpoint' }, source: remoteSource };
+      return { ref: { fileId: 'doc-checkpoint', fileType: 'md' }, source: remoteSource };
     },
     validateArtifactsWithContext: async () => {
       throw new Error('Markdown must not be parsed as JSON');
@@ -559,6 +560,7 @@ test('Markdown batch verification compares full local source with independently 
   assert.equal(await verifier.prepare!('/workspace/docs/plan.md', services), localSource);
   let evidence = await verifier.read('/workspace/docs/plan.md', services);
   assert.equal(evidence.expected, localSource);
+  assert.deepEqual(evidence.identity, { fileId: 'doc-checkpoint', fileType: 'md' });
   assert.equal(evidence.actual, remoteSource);
   assert.notEqual(evidence.actual, evidence.expected);
   assert.deepEqual(reads, [{ path: 'docs/plan.md', fileType: 'md' }]);
@@ -609,5 +611,42 @@ for (const [name, input] of [
     assert.equal(permissions, 1);
     assert.equal(calls, 0);
     assert.equal(refreshes, 0);
+  });
+}
+
+for (const ref of [
+  { fileId: '', fileType: 'api' },
+  { fileId: 'wrong', fileType: 'api' },
+  { fileId: 'api-1', fileType: 'page' },
+]) {
+  test(`batch verification rejects missing or mismatched backend identity ${JSON.stringify(ref)}`, async () => {
+    let validations = 0;
+    const tools = createLocodeArtifactRuntimeTools({
+      readFile: async () => ({
+        ref,
+        content: { id: 'api-1', type: 'api-gateway', nodes: [], edges: [] },
+      }),
+      validateArtifactsWithContext: async () => {
+        validations++;
+        return { ok: true, issues: [] };
+      },
+    } as never);
+    const services = {
+      workspace: {
+        cwd: () => '/workspace',
+        resolvePath: async (path: string) => path,
+        readTextWithMetadata: async () => ({
+          exists: true,
+          content: JSON.stringify({ id: 'api-1', type: 'api-gateway', nodes: [], edges: [] }),
+        }),
+      },
+      currentDirectory: '/workspace',
+      abortSignal: new AbortController().signal,
+    } as never;
+    const verifier = tools.find(
+      (tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+    )!.taskVerification!;
+    await assert.rejects(verifier.read('/workspace/one.api.json', services), /identity/);
+    assert.equal(validations, 0);
   });
 }

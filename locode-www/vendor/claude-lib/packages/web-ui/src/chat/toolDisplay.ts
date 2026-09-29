@@ -51,7 +51,7 @@ export function summarizeToolInput(item: ToolTimelineItem, t?: AgentChatTranslat
 }
 
 export function summarizeToolResult(item: ToolTimelineItem, t?: AgentChatTranslator): string {
-  if (item.toolName === 'WebSearch') {
+  if (item.toolName === 'WebSearch' && !item.isError && item.status !== 'incomplete') {
     const result = asRecord(item.result);
     const progress = asRecord(item.progress.at(-1));
     const resultCount = numberField(result, 'resultCount') ?? numberField(progress, 'resultCount');

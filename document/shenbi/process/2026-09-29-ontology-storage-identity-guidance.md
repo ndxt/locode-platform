@@ -1,0 +1,9 @@
+# IDENTITY-2：本体语义身份与存储身份分离
+
+VERTICAL-001版本5的后台诊断为ONT-SCH-101：根字段id不在本体schema。现场已加载的locode父技能却要求所有JSON文档把fileId写入根id，minimal-dsl重复该指导。这与canonical `ontology-schema-v1.json`直接冲突；能确认指导错误，但不能仅凭此断言它是模型本次所有错误的唯一原因。
+
+统一身份参考现在区分页/API/流程的根id、本体的语义ontologyId及普通文档的存储fileId。外部artifact工具通过传输信封传预分配fileId；嵌入式Write无独立fileId参数，对无根id的新文档由宿主分配，首次保存后独立回读并固定真实ID，再建立引用。已有文档按路径编辑保留VFS身份，移除误加的body.id不会重新分配。没有发明本体wrapper、扩展字段绑定或兼容逻辑，也未改样本。
+
+更新父技能入口、统一身份参考、minimal-dsl和本体增量编辑参考；将已有路径测试中误导性的本体id/definition夹具改为本体canonical根结构，覆盖宿主分配→读取→同类型改名的同一身份。该测试仅验证传输/身份，不冒充后台本体语义验收。工作区定向27/27、Skills29/29及10技能检查通过，未修改运行时代码或重启服务。
+
+08:42独立后台回读仍revision948、本体版本5、hash600027b8788fb31ee96473e3514fc5b2aa865804727173cf9ecad8f972368b01，错误未由监控手工消除。下一步由glm-5.3按真实schema修正并再次保存/诊断；保持文档e5f877d1feff1d3a29ea15351255e281和ontologyId veEquipmentRequest。真实诊断通过前R02仍未完成。

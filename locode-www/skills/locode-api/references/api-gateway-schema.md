@@ -19,32 +19,13 @@ An API document is a JSON object:
 
 ### Shared API documentation and discovery metadata
 
-Generate these fields from the actual graph, resolved table metadata and confirmed requirements.
-On edits, update affected members and retain all unrelated extProps members: saving a non-null
-JSON column replaces the entire column.
+Read [canonical metadata](api-contract-metadata.md) for field shapes, locations, dynamic
+documentation and authorization boundaries. Generate fields from the actual graph, resolved table
+metadata and confirmed requirements. Retain unrelated extProps members: saving a non-null JSON
+column replaces the entire column.
 
-- `meta.optDesc`: business purpose, applicable situations, known synonyms and limitations.
-- `meta.fakeData`: mock/example text matching the confirmed response; encode JSON examples as a
-  JSON string in this field. Examples do not prove actual behavior or define missing constraints.
-- `extProps.params`: query/path/cookie/header descriptor array with `paramName`, `paramIn`, `type`,
-  `description`, `required` and supported JSON Schema constraints. Auth headers are platform-owned,
-  never business parameters. Do not overwrite descriptors with top-level debug `params`.
-- `extProps.requestBody`: `{ required, schema }` for an object body. MCP exposes this as
-  `inputSchema.properties.body`; do not add another body wrapper inside the schema or duplicate
-  body fields in the query descriptor array.
-- `extProps.responses`: descriptors with `statusCode` and `schema` for actual business payloads
-  returned by `end`, without an invented extra transport envelope. Preserve pagination, record
-  IDs, enums, units and relevant error/partial-result semantics.
-- `extProps['x-agent'].execution.effect`: `read` only for verified reads including callees/remote
-  work; `write` for save, approval, workflow transition, notification or other effects. If
-  unresolved, omit and report uncertainty. HTTP method/name cannot prove effect or idempotency.
-
-Documentation and MCP share these canonical fields. `/dde/meta/{optApiId}` dynamically builds an
-`ApiDocView` from the formal API version; it is not a persisted OpenAPI document and does not read
-draft-only changes. Formal records are not proof of publication: this GET does not filter by
-publishTime. Reading documentation does not require a new publication. Do not create or refresh
-`extProps.swagger/openapi` snapshots. Temporary
-OpenAPI inference/export is a derived view only; review its candidates before changing the contract.
+The linked canonical metadata reference owns execution classification, including nested shape,
+allowed values and evidence requirements. Preserve unrelated members of `x-agent` when editing.
 
 Example extProps body contract (replace fields with the actual application contract):
 
@@ -121,10 +102,10 @@ Common processing nodes:
 - `assignment`: mutates a writable dataset for derived fields, defaults, merge, append, delete, and
   next-code assignment.
 - `script`: transforms Gateway context roots such as `__request_params`, `__request_body`, or previous node variables.
-- `query`, `update`, `sql-query`, `sql-write`: use when the business API should bind real metadata or database logic.
+- `query`, `update`, `sql-query`, `sql-run`: use when the business API should bind real metadata or database logic.
 
-Use the exact node-contract links in `SKILL.md` for common nodes. If the node kind or path is
-unknown, select it from `references/nodes/index.md`. Read each selected node's contract and make
+Use the exact node-contract links in `api-authoring-workflow.md` for common nodes. If the node kind or path is
+unknown, select it from `nodes/index.md`. Read each selected node's contract and make
 its `config` follow the listed props, port ids, and max-instance limits; do not load unused contracts.
 
 ## Edge Rules

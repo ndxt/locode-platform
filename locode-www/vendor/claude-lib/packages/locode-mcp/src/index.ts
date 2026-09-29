@@ -1,3 +1,4 @@
+export type { LocodeModuleCreateInput } from './moduleService.js';
 export {
   LocodeArtifactService,
   createLocodeArtifactServiceFromEnv,
@@ -27,6 +28,7 @@ export {
 } from './multiApplicationRuntime.js';
 export {
   LOCODE_APPLICATION_LIST_TOOL_NAME,
+  LOCODE_MODULE_CREATE_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,

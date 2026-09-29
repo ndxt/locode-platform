@@ -18,7 +18,7 @@ Read `references/menu-contract.md` and `references/menu-patterns.md` before writ
   `menu_list` / `/app/module/list/{applicationId}?onlyMenu=true`; tool success alone is insufficient.
 - **Offline/file-only:** create or update one root `菜单.menu.json` for the complete application
   menu tree unless the user rejects menus. Preserve an existing document id; generate new document
-  ids with `id_generate(count)`. Read the compact shape in
+  ids using `skill://locode/references/artifact-identity.md`. Read the compact shape in
   `references/examples/attendance-menu.menu.json` only when needed.
 
 Live item `moduleId` is a stable readable business id; it is not an offline menu document id.

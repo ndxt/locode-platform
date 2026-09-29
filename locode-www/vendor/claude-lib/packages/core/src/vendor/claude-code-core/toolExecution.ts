@@ -21,7 +21,7 @@ import {
   type AgentTraceContext,
 } from '../../protocol/trace.js';
 import { randomUUID } from '../../runtime/ids.js';
-import type { ToolFailureGuard } from '../../runtime/toolFailureGuard.js';
+import type { ToolLoopGuard } from '../../runtime/toolLoopGuard.js';
 
 export async function* executeToolCall(input: {
   toolCall: RuntimeToolCall;
@@ -46,7 +46,7 @@ export async function* executeToolCall(input: {
   }): AsyncGenerator<AgentStreamEvent, string>;
   trace?: AgentTraceContext;
   writerScopes?: string[];
-  failureGuard?: ToolFailureGuard;
+  loopGuard?: ToolLoopGuard;
   hasSkillInstructions?: ToolExecutionContext['hasSkillInstructions'];
   /** Finalize runtime-owned evidence before budgeting, emitting or recording the result. */
   finalizeResult?(result: ToolExecutionResult): Promise<ToolExecutionResult>;
@@ -167,7 +167,7 @@ export async function* executeToolCall(input: {
   let result: ToolExecutionResult;
   let releaseWriter: (() => void) | undefined;
   let executionError: unknown;
-  const deferred = input.failureGuard?.before(toolCall);
+  const deferred = input.loopGuard?.before(toolCall, tool);
   try {
     if (
       !deferred &&
@@ -184,7 +184,7 @@ export async function* executeToolCall(input: {
     releaseWriter?.();
   }
   if (input.finalizeResult && !result.isError) result = await input.finalizeResult(result);
-  const guarded = deferred ?? input.failureGuard?.after(toolCall, result);
+  const guarded = deferred ?? input.loopGuard?.after(toolCall, result, tool);
   if (guarded) result = guarded.result;
   if (trace && guarded?.diagnostic) {
     emitAgentTrace(container.adapters.trace, {

@@ -1,15 +1,8 @@
 # API contract and description enrichment
 
-Use this for existing API metadata enrichment, complex schema inference, or consistency checks.
-Ordinary API creation/editing already maintains
-canonical fields in [api-gateway-schema.md](api-gateway-schema.md); do not add a separate Swagger
-snapshot. For an existing batch also read [batch-contract-audit.md](batch-contract-audit.md).
-
-Field locations: in a Gateway document use `extProps.params`, `extProps.requestBody`,
-`extProps.responses`, `meta.optDesc`, `meta.fakeData`. Backend API records keep optDesc/fakeData
-at their root; the metadata tool accepts those names in reviewedMetadata and maps them itself.
-Never place optDesc/fakeData inside extProps. For a conceptual explanation without a target,
-read this reference only; the following steps apply to concrete API review or changes.
+Use for concrete API metadata enrichment, inference or review. First read the shared
+[canonical metadata](api-contract-metadata.md) for field locations and formal/draft boundaries.
+For a requested batch also read [batch-contract-audit.md](batch-contract-audit.md).
 
 1. Call `context_get` to confirm application identity; resolve the API's stable ID with file_search.
    The compact index is not permission evidence; target tools enforce actual access.
@@ -40,10 +33,5 @@ read this reference only; the following steps apply to concrete API review or ch
 6. Require independent draft readback before recording the change as saved and verified. If save
    or readback is uncertain, read the target draft before retrying; do not re-create the API.
    Compare submitted canonical fields and unresolved items, then update the task plan.
-7. Draft verification is not publication or business acceptance. `/dde/meta/{optApiId}` renders
-   an `ApiDocView` from the formal API; MCP descriptions derive from the same formal metadata.
-   Formal does not prove publication: the document endpoint reads OptApiInfo without a publishTime
-   filter. Read-only document inspection does not require publishing first. Draft edits alone do
-   not update that formal view. Authorized publication follows its own lifecycle; the formal
-   PUT /dde/meta/{id} metadata endpoint updates both formal and draft metadata, so do not use it
-   as a shortcut for draft-only edits. Do not execute side-effectful APIs to guess schemas.
+7. Follow the canonical metadata's formal/draft and authorization boundaries. Do not publish,
+   change formal metadata or execute business writes just to infer documentation.

@@ -1,5 +1,12 @@
 import type { BatchCheck, BatchProgress } from '../../runtime/batchProgress.js';
 import { batchSummary, sameBatchCheck } from '../../runtime/batchProgress.js';
+import { listBatchCheckpoints, type BatchListQuery } from '../../runtime/batchContext.js';
+import { reconcileBatchDependencies } from '../../runtime/batchDependencies.js';
+import { validBatchReference } from '../../runtime/batchValues.js';
+import {
+  assertRequirements,
+  reconcileRequirementVersions,
+} from '../../runtime/batchRequirements.js';
 import type { RuntimeTool } from '../types.js';
 import { toolError, toolResult } from '../types.js';
 
@@ -9,9 +16,30 @@ const checkSchema = {
     pointer: { type: 'string', pattern: '^(/.*)?$' },
     equals: {},
     contains: { type: 'string', minLength: 1 },
+    equalsFrom: {
+      type: 'object',
+      description:
+        'Compare with a fresh upstream read. Declare target in dependencies. source=identity selects backend identity fields; default actual selects document fields.',
+      properties: {
+        target: { type: 'string', minLength: 1 },
+        pointer: { type: 'string', pattern: '^(/.*)?$' },
+        source: { type: 'string', enum: ['actual', 'identity'] },
+      },
+      required: ['target', 'pointer'],
+      additionalProperties: false,
+    },
   },
   required: ['pointer'],
-  anyOf: [{ required: ['equals'] }, { required: ['contains'] }],
+  oneOf: [
+    {
+      required: ['equalsFrom'],
+      not: { anyOf: [{ required: ['equals'] }, { required: ['contains'] }] },
+    },
+    {
+      anyOf: [{ required: ['equals'] }, { required: ['contains'] }],
+      not: { required: ['equalsFrom'] },
+    },
+  ],
   additionalProperties: false,
 };
 
@@ -19,10 +47,27 @@ export function createTodoWriteTool(): RuntimeTool {
   return {
     name: 'TodoWrite',
     description:
-      'Updates todos and durable batch progress. Register every target path for the agreed task scope; adding a phase with another batch id preserves all earlier targets and evidence. Process 1-3 targets through read, edit, validate, save and verification. Use updates with status=in_progress before work and verify after saving. Completion is assigned only by runtime readback; todos marked completed are not evidence. checks appends JSON-pointer constraints. To correct a mistaken predicate, inspect the target and actual structure, then use reviseChecks with exact previous/replacement checks and an evidence-based reason. Revisions retain an audit trail and never reset frozen content or waive readback. concern records semantic ambiguity without stopping other work; resolveConcern requires the exact previous concern and a user decision or authoritative evidence citation, retains an audit and requires fresh review/verification. blocked requires a precise external blocker. Targets without a host verifier remain explicitly unverified; do not invent pseudo-paths or drop them to claim completion.',
+      'Updates todos and durable batch progress. Register every target path for the agreed task scope; adding a phase with another batch id preserves all earlier targets and evidence. dependencies appends registered upstream paths; changed or unavailable upstream evidence reopens affected targets for fresh review. Process 1-3 targets through read, edit, validate, save and verification. Use updates with status=in_progress before work and verify after saving. Completion is assigned only by runtime readback; todos marked completed are not evidence. checks appends JSON-pointer constraints. To correct a mistaken predicate, inspect the target and actual structure, then use reviseChecks with exact previous/replacement checks and an evidence-based reason. Revisions retain an audit trail and never reset frozen content or waive readback. concern records semantic ambiguity without stopping other work; resolveConcern requires the exact previous concern and a user decision or authoritative evidence citation, retains an audit and requires fresh review/verification. blocked requires a precise external blocker. Targets without a host verifier remain explicitly unverified; do not invent pseudo-paths or drop them to claim completion.',
     inputSchema: {
       type: 'object',
       properties: {
+        list: {
+          type: 'object',
+          description:
+            'Page registered targets, phase scopes or source requirements. Target filters combine; use inspect for full evidence.',
+          properties: {
+            kind: { type: 'string', enum: ['targets', 'scopes', 'requirements'] },
+            offset: { type: 'integer', minimum: 0, default: 0 },
+            limit: { type: 'integer', minimum: 1, maximum: 100, default: 25 },
+            scopeId: { type: 'string', minLength: 1 },
+            status: {
+              type: 'string',
+              enum: ['pending', 'in_progress', 'completed', 'blocked', 'needs_decision'],
+            },
+          },
+          required: ['kind'],
+          additionalProperties: false,
+        },
         inspect: {
           type: 'string',
           minLength: 1,
@@ -42,6 +87,12 @@ export function createTodoWriteTool(): RuntimeTool {
           properties: {
             id: { type: 'string', minLength: 1 },
             objective: { type: 'string', minLength: 1 },
+            requirementSource: {
+              type: 'string',
+              minLength: 1,
+              description:
+                'Registered authoritative plan path. Exactly one task-requirements JSON block must contain {"requirements":[{"id":"stable-id","criterion":"full acceptance requirement","checks":[]}]}. Keep checks empty until allocated; a check uses target, pointer and equals/contains/equalsFrom. Never substitute text/targets for criterion/checks or switch sources to shrink scope.',
+            },
             targets: {
               type: 'array',
               minItems: 1,
@@ -60,6 +111,12 @@ export function createTodoWriteTool(): RuntimeTool {
             type: 'object',
             properties: {
               path: { type: 'string', minLength: 1 },
+              dependencies: {
+                type: 'array',
+                uniqueItems: true,
+                maxItems: 1000,
+                items: { type: 'string', minLength: 1 },
+              },
               status: { type: 'string', enum: ['in_progress', 'verify', 'blocked'] },
               reason: { type: 'string', minLength: 1 },
               concern: { type: 'string', minLength: 1 },
@@ -89,11 +146,13 @@ export function createTodoWriteTool(): RuntimeTool {
           },
         },
       },
-      anyOf: [
-        { required: ['todos'] },
-        { required: ['batch'] },
-        { required: ['updates'] },
-        { required: ['inspect'] },
+      oneOf: [
+        { required: ['inspect'], maxProperties: 1 },
+        { required: ['list'], maxProperties: 1 },
+        {
+          anyOf: [{ required: ['todos'] }, { required: ['batch'] }, { required: ['updates'] }],
+          not: { anyOf: [{ required: ['inspect'] }, { required: ['list'] }] },
+        },
       ],
       additionalProperties: false,
     },
@@ -101,11 +160,13 @@ export function createTodoWriteTool(): RuntimeTool {
     // eslint-disable-next-line require-yield
     async *execute(input, context) {
       const parsed = input as {
+        list?: BatchListQuery;
         inspect?: string;
         todos?: Array<{ content: string; status: string }>;
-        batch?: { id: string; objective: string; targets: string[] };
+        batch?: { id: string; objective: string; targets: string[]; requirementSource?: string };
         updates?: Array<{
           path: string;
+          dependencies?: string[];
           status?: 'in_progress' | 'verify' | 'blocked';
           reason?: string;
           concern?: string;
@@ -115,6 +176,15 @@ export function createTodoWriteTool(): RuntimeTool {
         }>;
       };
       const previous = context.services.appState.get();
+      if (parsed.list) {
+        if (!previous.batchProgress) return toolError('No batch scope is registered.');
+        try {
+          const result = listBatchCheckpoints(previous.batchProgress, parsed.list);
+          return toolResult(JSON.stringify(result), result);
+        } catch (error) {
+          return toolError(error instanceof Error ? error.message : String(error));
+        }
+      }
       if (parsed.inspect) {
         const item = previous.batchProgress?.items.find(
           (candidate) => candidate.path === parsed.inspect,
@@ -127,15 +197,8 @@ export function createTodoWriteTool(): RuntimeTool {
         previous.batchProgress && structuredClone(previous.batchProgress);
       if (parsed.batch) {
         if (!batch) {
-          batch = { id: parsed.batch.id, objective: parsed.batch.objective, items: [] };
+          batch = { id: parsed.batch.id, objective: parsed.batch.objective, scopes: [], items: [] };
         }
-        batch.scopes ??= [
-          {
-            id: batch.id,
-            objective: batch.objective,
-            targets: batch.items.map((item) => item.path),
-          },
-        ];
         let scope = batch.scopes.find((candidate) => candidate.id === parsed.batch!.id);
         if (!scope) {
           scope = { id: parsed.batch.id, objective: parsed.batch.objective, targets: [] };
@@ -151,6 +214,13 @@ export function createTodoWriteTool(): RuntimeTool {
             batch.items.push({ path, status: 'pending', checks: [] });
           }
         }
+        if (parsed.batch.requirementSource) {
+          if (batch.requirements && batch.requirements.source !== parsed.batch.requirementSource)
+            return toolError(
+              'Requirement source is already bound; changing batch ID cannot replace the denominator.',
+            );
+          batch.requirements ??= { source: parsed.batch.requirementSource, knownIds: [], rows: [] };
+        }
       }
       if (parsed.updates?.length && !batch)
         return toolError('Register the complete batch scope first.');
@@ -158,6 +228,9 @@ export function createTodoWriteTool(): RuntimeTool {
       for (const update of parsed.updates ?? []) {
         const item = batch!.items.find((candidate) => candidate.path === update.path);
         if (!item) return toolError(`Target is outside the registered batch: ${update.path}`);
+        if (update.dependencies) {
+          item.dependencies = [...new Set([...(item.dependencies ?? []), ...update.dependencies])];
+        }
         if (update.status === 'blocked' && !update.reason?.trim())
           return toolError('A blocked target requires a precise reason.');
         if (update.resolveConcern) {
@@ -229,6 +302,28 @@ export function createTodoWriteTool(): RuntimeTool {
           if (update.status === 'blocked' && item.verification)
             item.verification.unavailable = false;
         }
+      }
+      try {
+        if (batch) {
+          for (const item of batch.items)
+            for (const check of item.checks) {
+              if (
+                check.equalsFrom &&
+                (!validBatchReference(check.equalsFrom) ||
+                  !item.dependencies?.includes(check.equalsFrom.target) ||
+                  'equals' in check ||
+                  'contains' in check)
+              )
+                throw new Error(
+                  'Reference checks require an exact upstream dependency and cannot mix literal predicates.',
+                );
+            }
+          assertRequirements(batch);
+          reconcileRequirementVersions(batch);
+          reconcileBatchDependencies(batch);
+        }
+      } catch (error) {
+        return toolError(error instanceof Error ? error.message : String(error));
       }
       context.services.appState.set({
         ...previous,

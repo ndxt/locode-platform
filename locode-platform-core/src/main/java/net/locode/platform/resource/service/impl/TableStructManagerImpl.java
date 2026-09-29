@@ -26,6 +26,7 @@ import net.locode.platform.resource.po.*;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.service.TableStructManager;
+import net.locode.platform.resource.utils.TableIndexPlanner;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
@@ -384,36 +385,10 @@ public class TableStructManagerImpl implements TableStructManager {
             sqlList = DDLUtils.makeAlterTableSqlList(pendingMetaTable, metaTable, dbType, ddlOpt);
             appendDefaultValueChangeSqls(sqlList, pendingMetaTable, metaTable, ddlOpt);
         }
-        if (!VIEW.equals(struct.getTableType())) {
-            MetaTableBaseline baseline = metaTable == null ? null : tableBaselineManager.get(metaTable.getTableId());
-            if (metaTable != null && !TableStructureState.complete(metaTable, baseline))
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.baseline_missing"));
-            JSONArray current = baseline == null ? new JSONArray() : baseline.getBaselineJson().getJSONArray("indexes");
-            List<TableIndexInfo> desired = struct.fetchIndexes();
-            Map<String, TableIndexInfo> oldIndexes = new LinkedHashMap<>(), newIndexes = new LinkedHashMap<>();
-            for (Object value : current) { TableIndexInfo index = ((JSONObject)value).toJavaObject(TableIndexInfo.class); oldIndexes.put(TableStructureState.key(index.getIndexName()), index); }
-            if (desired != null) for (TableIndexInfo index : desired) {
-                String key = TableStructureState.key(index.getIndexName());
-                if (key.isEmpty() || newIndexes.put(key, index) != null) throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.metadata.invalid_patch", "indexName"));
-            }
-            List<String> drops = new ArrayList<>(), creates = new ArrayList<>();
-            // A column alteration may invalidate an unchanged index. Rebuild around the column DDL.
-            Set<String> changedColumns = new java.util.HashSet<>();
-            if (metaTable != null && metaTable.getColumns() != null) for (MetaColumn column : metaTable.getColumns()) {
-                TableField next = pendingMetaTable.findFieldByColumn(column.getColumnName());
-                if (next == null || !java.util.Objects.equals(column.getFieldType(), next.getFieldType())
-                        || !java.util.Objects.equals(column.getMaxLength(), next.getMaxLength()) || !java.util.Objects.equals(column.getScale(), next.getScale())
-                        || column.isPrimaryKey() != next.isPrimaryKey() || column.isMandatory() != next.isMandatory())
-                    changedColumns.add(TableStructureState.key(column.getColumnName()));
-            }
-            java.util.function.Predicate<TableIndexInfo> affected = index -> index.getIndexFields() != null
-                    && index.getIndexFields().stream().anyMatch(field -> changedColumns.contains(TableStructureState.key(field)));
-            for (var entry : oldIndexes.entrySet()) if (affected.test(entry.getValue()) || !TableStructureState.hash(TableStructureState.canonicalIndex(entry.getValue())).equals(TableStructureState.hash(TableStructureState.canonicalIndex(newIndexes.get(entry.getKey()))))) {
-                drops.add("drop index " + entry.getValue().getIndexName() + (dbType == DBType.MySql || dbType == DBType.SqlServer ? " on " + struct.getTableName() : ""));
-            }
-            for (var entry : newIndexes.entrySet()) if (affected.test(entry.getValue()) || !TableStructureState.hash(TableStructureState.canonicalIndex(entry.getValue())).equals(TableStructureState.hash(TableStructureState.canonicalIndex(oldIndexes.get(entry.getKey())))))
-                creates.add(entry.getValue().buildCreateIndexSql(struct.getTableName(), dbType));
-            drops.addAll(sqlList); drops.addAll(creates); sqlList = drops;
+        if (struct.fetchIndexes() != null && !struct.fetchIndexes().isEmpty()) {
+            JSONObject physical = metaTable == null ? null
+                    : metaDataManager.verifyRealTable(struct.getServiceId(), struct.getTableName());
+            sqlList.addAll(TableIndexPlanner.plan(struct, dbType, physical, metaTable != null));
         }
         return sqlList;
     }
@@ -666,6 +641,13 @@ public class TableStructManagerImpl implements TableStructManager {
             execution.put("executed", new ArrayList<>(sql.subList(0, completed)));
             execution.put("remaining", new ArrayList<>(sql.subList(completed, sql.size())));
             execution.put("errors", errors);
+            if (errors.isEmpty() && struct.fetchIndexes() != null && !struct.fetchIndexes().isEmpty()) {
+                // A DDL receipt alone does not prove the requested constraints are present.
+                JSONObject physical = metaDataManager.verifyRealTable(struct.getServiceId(), struct.getTableName());
+                if (!TableIndexPlanner.plan(struct, database.getDBType(), physical, true).isEmpty()) {
+                    errors.add(I18nSupport.getMessage("error.611.index_evidence_unavailable"));
+                }
+            }
             if (!errors.isEmpty()) {
                 execution.put("status", "failed");
                 tableStructDao.updatePublishStatus(struct.getTableId(), "W");

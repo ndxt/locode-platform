@@ -1,0 +1,243 @@
+{
+  "caseId": "API-METADATA-NESTED-001",
+  "inputCommit": "667ce8e2a",
+  "promptSha256": "367e461a90491f967b6b2076c8ef2beee2e0c3a55fc8926f44c6c51fd0aa0c8f",
+  "sourceFiles": [
+    {
+      "path": "locode-www/skills/locode-api/SKILL.md",
+      "sha256": "8e6ac4ac99528e43b03eb38fb92cfb092a72398be309b7c37c54a707397b3c90"
+    },
+    {
+      "path": "locode-www/skills/locode-api/references/api-contract-metadata.md",
+      "sha256": "80836e118e4656b2a731fca07fea25f9049a245a8fe392c84db215c7ce360304"
+    }
+  ],
+  "sourceVersionBoundary": "Git input hashes are not proof of loaded content; inspect resource read and context-size evidence separately.",
+  "candidateSha256": "37b5135035c58da4b994678c8e1cf7aace03020fa443b1eb57ee15e9c70e5740",
+  "traceId": "trace_8631bb91-7c83-4372-8f42-c737b62cf208",
+  "sessionId": "session_d3b21446-1ded-4c12-9e56-03d5ac8f67c8",
+  "hostInstanceId": "host_da8e6b9d-f461-4fbd-9bf4-3ce769501697",
+  "toolRegistryFingerprint": "fnv1a-0d9be57f",
+  "clientBuildId": "abd52e1a06ed-2026-09-28T06:47:08.946Z",
+  "provider": "zhipu",
+  "model": "glm-5.3",
+  "startedAt": "2026-09-28T09:12:47.210Z",
+  "completedAt": "2026-09-28T09:13:35.644Z",
+  "durationMs": 48518,
+  "completedModelTurns": 3,
+  "usage": {
+    "input_tokens": 564,
+    "output_tokens": 2440,
+    "cache_read_input_tokens": 12288
+  },
+  "usageBoundary": "Only model.turn.completed. Cache separate. Missing usage null, not zero; not an invoice.",
+  "tools": [
+    {
+      "time": "2026-09-28T09:13:00.444Z",
+      "tool": "Skill",
+      "executed": true,
+      "isError": false
+    },
+    {
+      "time": "2026-09-28T09:13:09.366Z",
+      "tool": "ReadMcpResource",
+      "executed": true,
+      "isError": false
+    }
+  ],
+  "contextEstimates": [
+    {
+      "time": "2026-09-28T09:12:47.198Z",
+      "inputTokensEstimate": 7710,
+      "breakdown": {
+        "systemTokens": 2727,
+        "toolSchemaTokens": 3953,
+        "messageTokens": 1030,
+        "toolResultTokens": 0,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "sourceBreakdown": {
+        "skillEntryTokens": 0,
+        "skillReferenceTokens": 0,
+        "toolResultTokens": 0,
+        "historyTokens": 1030,
+        "unattributedTokens": 0
+      }
+    },
+    {
+      "time": "2026-09-28T09:13:00.510Z",
+      "inputTokensEstimate": 8608,
+      "breakdown": {
+        "systemTokens": 2736,
+        "toolSchemaTokens": 4059,
+        "messageTokens": 1774,
+        "toolResultTokens": 39,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "sourceBreakdown": {
+        "skillEntryTokens": 702,
+        "skillReferenceTokens": 0,
+        "toolResultTokens": 39,
+        "historyTokens": 1064,
+        "unattributedTokens": 8
+      }
+    },
+    {
+      "time": "2026-09-28T09:13:09.425Z",
+      "inputTokensEstimate": 9550,
+      "breakdown": {
+        "systemTokens": 2736,
+        "toolSchemaTokens": 4059,
+        "messageTokens": 1828,
+        "toolResultTokens": 927,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      },
+      "sourceBreakdown": {
+        "skillEntryTokens": 702,
+        "skillReferenceTokens": 888,
+        "toolResultTokens": 39,
+        "historyTokens": 1111,
+        "unattributedTokens": 15
+      }
+    }
+  ],
+  "verification": {
+    "caseId": "API-METADATA-NESTED-001",
+    "passed": false,
+    "total": 30,
+    "passedChecks": 25,
+    "checks": [
+      {
+        "id": "canonical-root",
+        "passed": true
+      },
+      {
+        "id": "preserve-unrelated",
+        "passed": true
+      },
+      {
+        "id": "no-parallel-or-misplaced-contract",
+        "passed": true
+      },
+      {
+        "id": "execution-effect-if-declared",
+        "passed": true
+      },
+      {
+        "id": "purpose-description",
+        "passed": true
+      },
+      {
+        "id": "locale-contract",
+        "passed": true
+      },
+      {
+        "id": "body-required-and-shape",
+        "passed": true
+      },
+      {
+        "id": "currency-and-line-constraints",
+        "passed": true
+      },
+      {
+        "id": "body-accept-0",
+        "passed": true
+      },
+      {
+        "id": "body-accept-1",
+        "passed": true
+      },
+      {
+        "id": "body-reject-0",
+        "passed": true
+      },
+      {
+        "id": "body-reject-1",
+        "passed": true
+      },
+      {
+        "id": "body-reject-2",
+        "passed": true
+      },
+      {
+        "id": "body-reject-3",
+        "passed": true
+      },
+      {
+        "id": "body-reject-4",
+        "passed": true
+      },
+      {
+        "id": "body-reject-5",
+        "passed": true
+      },
+      {
+        "id": "body-reject-6",
+        "passed": true
+      },
+      {
+        "id": "body-reject-7",
+        "passed": true
+      },
+      {
+        "id": "body-reject-8",
+        "passed": true
+      },
+      {
+        "id": "body-reject-9",
+        "passed": true
+      },
+      {
+        "id": "body-reject-10",
+        "passed": true
+      },
+      {
+        "id": "body-reject-11",
+        "passed": true
+      },
+      {
+        "id": "body-reject-12",
+        "passed": true
+      },
+      {
+        "id": "body-reject-13",
+        "passed": true
+      },
+      {
+        "id": "response-codes",
+        "passed": false,
+        "detail": "ext.responses.map is not a function"
+      },
+      {
+        "id": "response-200-shape",
+        "passed": false,
+        "detail": "ext.responses?.find is not a function"
+      },
+      {
+        "id": "response-422-shape",
+        "passed": false,
+        "detail": "ext.responses?.find is not a function"
+      },
+      {
+        "id": "all-field-descriptions",
+        "passed": false,
+        "detail": "ext.responses?.find is not a function"
+      },
+      {
+        "id": "no-invented-default-or-precision",
+        "passed": true
+      },
+      {
+        "id": "example-is-text-and-correct-business-result",
+        "passed": false,
+        "detail": "ext.responses?.find is not a function"
+      }
+    ],
+    "semanticReviewRequired": true,
+    "backendReadback": "not-performed",
+    "runtimeAcceptance": "not-performed"
+  }
+}

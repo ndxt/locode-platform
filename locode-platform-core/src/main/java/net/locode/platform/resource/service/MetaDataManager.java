@@ -56,6 +56,9 @@ public interface MetaDataManager {
      */
     SimpleTableInfo getRealTableWithColumns(String databaseCode, String tableName);
 
+    /** Read complete JDBC column, key and index evidence; failures never return partial tables. */
+    JSONObject verifyRealTable(String databaseCode, String tableName);
+
     /**
      * 同步数据库信息，反向工程
      * @param databaseCode 数据源id

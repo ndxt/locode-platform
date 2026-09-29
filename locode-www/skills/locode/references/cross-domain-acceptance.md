@@ -51,6 +51,43 @@ modify, validate, save, independent readback and plan synchronization/readback. 
 host-supported paths in the ledger; keep unsupported DB/runtime checks in the existing plan.
 A plan document alone does not implement an automatic completion gate.
 
+For an executable requirement denominator, add exactly one `task-requirements` JSON fenced block
+to the existing authoritative plan, save/read it back, and bind its registered path with
+`TodoWrite.batch.requirementSource`. The block has `requirements: [{id, criterion, checks}]`;
+each check is `{target, pointer, equals}` or `{target, pointer, contains}` using actual registered
+target paths/native URIs. Use the intended values, including exact null/default/state values.
+`checks: []` keeps an unallocated requirement unresolved. The runtime reads this source independently
+and applies its checks in addition to target checks; no second model-provided completion list is
+needed. An existing JSON source may expose the same root `requirements` array.
+
+Every observed requirement ID stays in the denominator after compaction, omitted rows and phase
+changes. Source errors, unknown targets and missing checks cannot produce completion. `TodoWrite.list`
+with `kind:"requirements"` pages the inventory; resident context contains counts and three unresolved
+IDs only. Changed requirement rows invalidate mapped evidence; unrelated plan wording does not.
+Source binding cannot be replaced to make the denominator smaller. This checks the explicit source
+inventory, not the completeness of natural-language extraction or unobserved runtime behavior.
+
+For cross-artifact values, use `{pointer, equalsFrom: {target, pointer, source}}` in a target check
+or add its destination `target` in a source requirement check. Declare the upstream path in the
+destination's `dependencies`; `source` defaults to `actual` (saved document), while `identity`
+selects native identity fields returned by the host. Locode artifact identities expose `fileId`,
+`fileType` and available `moduleId`; DB identities expose `resourceId`, `tableId` and `layer`.
+Compare a page's API reference to upstream `identity` `/fileId`, or null/default/state fields to
+upstream `actual` pointers. Do not copy a display name or invent an ID. Reference checks cannot
+mix with literal predicates. Missing values, absent dependencies or failed fresh reads cannot pass;
+two absent fields are not equality. Only referenced values are held during the verification pass,
+and native identity plus content determines the bound version. A replaced identity needs fresh
+review even when content is identical. Separate reads do not provide a cross-resource transaction.
+
+For module-scoped `.ontology.json` targets, the host verifies the actual saved document plus
+the module's merged draft diagnostics and revision map. Content checks use `/definition/...`;
+`/revisions`, `/mergedContentSha256` and `/diagnostics` describe the inspected context. Identity
+`/fileId` is the native document ID, distinct from `/definition/ontologyId`. Backend-managed
+revision/state/review fields are not frozen write intent, but remain in actual evidence and can
+be checked explicitly. Error diagnostics or observed changes during collection cannot pass.
+Warnings stay visible; draft verification does not approve or publish the model, or verify its
+implementations and runtime behavior. Application-shared scope needs its own supported adapter.
+
 Handoff retains the full goal/denominator summary, unresolved requirement keys, source/target
 versions, next batch and exact evidence references. Load only that batch's source clauses, model
 elements and artifact details; retain full mapping and older output in saved evidence instead of

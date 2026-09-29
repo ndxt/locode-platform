@@ -1,0 +1,294 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { LocodeArtifactService } from '../src/artifactService.js';
+import { createLocodeArtifactRuntimeTools } from '../src/runtimeTools.js';
+import { LOCODE_ARTIFACT_VALIDATE_TOOL_NAME } from '../src/toolDefinitions.js';
+
+function backendFixture(overrides: Record<string, unknown> = {}) {
+  const definition = {
+    $schema: 'locode.business-ontology/v1',
+    ontologyId: 'sample',
+    displayName: 'Sample',
+    scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'mod' },
+    version: { number: 1, baseVersion: 0, state: 'draft' },
+    objects: [],
+  };
+  return new LocodeArtifactService({
+    applicationId: 'app',
+    baseUrl: 'https://example.test',
+    fetchImpl: async (url) => {
+      const path = new URL(String(url)).pathname;
+      let data: unknown;
+      if (path.endsWith('/snapshot'))
+        data = {
+          mode: 'v2',
+          revision: '1',
+          fileTree: { version: 1, applicationId: 'app', nodes: [] },
+        };
+      else if (path.endsWith('/contents:batch'))
+        data = {
+          items: [
+            {
+              status: 'ok',
+              draft: {
+                docId: 'native-doc',
+                applicationId: 'app',
+                moduleId: 'mod',
+                docType: 'ontology',
+                docContent: JSON.stringify(definition),
+                ...overrides,
+              },
+            },
+          ],
+        };
+      else if (path.includes('/draft/revisions/')) data = { '': 1 };
+      else if (path.includes('/draft/validate/')) data = [];
+      else if (path.endsWith('/draft/app/mod')) data = definition;
+      else throw new Error('Unexpected endpoint: ' + path);
+      return Response.json({ code: 0, data });
+    },
+  });
+}
+
+test('native document HTTP read carries authoritative module identity into ontology verification', async () => {
+  const result = await backendFixture().readOntologyVerification({ fileId: 'native-doc' });
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.identity, {
+    fileId: 'native-doc',
+    fileType: 'ontology',
+    moduleId: 'mod',
+  });
+});
+
+for (const [field, value] of [
+  ['docId', 'other-doc'],
+  ['applicationId', 'other-app'],
+  ['docType', 'md'],
+]) {
+  test(`document HTTP read rejects wrong ${field}`, async () => {
+    await assert.rejects(
+      backendFixture({ [field!]: value }).readFile({ fileId: 'native-doc', fileType: 'ontology' }),
+      /identity|scope|type/i,
+    );
+  });
+}
+
+function fixture(options: Parameters<typeof createLocodeArtifactRuntimeTools>[1] = {}) {
+  let definition: Record<string, unknown> = {
+    $schema: 'locode.business-ontology/v1',
+    ontologyId: 'logical-model',
+    displayName: 'Verification fixture',
+    scope: { topUnit: 'tenant', applicationId: 'app', moduleId: 'mod' },
+    objects: [],
+    version: { number: 2, baseVersion: 1, state: 'draft' },
+    'x-ontology-group': '',
+  };
+  const requests: string[] = [];
+  let diagnostics: unknown = [];
+  let revisions: Record<string, unknown> = { '': 2 };
+  let mutation: (() => void) | undefined;
+  const service = new LocodeArtifactService({
+    applicationId: 'app',
+    baseUrl: 'https://example.test',
+    apiPrefix: '/apis',
+    fetchImpl: async (url) => {
+      const path = new URL(String(url)).pathname.replace(/^\/apis/, '');
+      requests.push(path);
+      let data;
+      if (path === '/app/ontology/draft/revisions/app/mod') data = revisions;
+      else if (path === '/app/ontology/draft/app/mod') data = definition;
+      else if (path === '/app/ontology/draft/validate/app/mod') {
+        data = diagnostics;
+        mutation?.();
+      } else throw new Error('Unexpected request ' + path);
+      return Response.json({ code: 0, data });
+    },
+  });
+  let ref = { fileId: 'native-doc', fileType: 'ontology', moduleId: 'mod', name: 'model', raw: {} };
+  const fileCalls: unknown[] = [];
+  service.readFile = async (input) => {
+    fileCalls.push(input);
+    return structuredClone({ ref, content: definition }) as never;
+  };
+  const verifier = createLocodeArtifactRuntimeTools(service, options).find(
+    (tool) => tool.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
+  )!.taskVerification!;
+  let local = structuredClone(definition);
+  const services = {
+    workspace: {
+      cwd: () => '/workspace',
+      resolvePath: async (path: string) => path,
+      readTextWithMetadata: async () => ({
+        exists: true,
+        content: JSON.stringify(local),
+        version: 'local-r1',
+      }),
+    },
+    currentDirectory: '/workspace',
+    abortSignal: new AbortController().signal,
+  } as never;
+  return {
+    verifier,
+    services,
+    requests,
+    fileCalls,
+    get definition() {
+      return definition;
+    },
+    set definition(value) {
+      definition = value;
+    },
+    set local(value) {
+      local = value;
+    },
+    set diagnostics(value) {
+      diagnostics = value;
+    },
+    set revisions(value) {
+      revisions = value;
+    },
+    set mutation(value: () => void) {
+      mutation = value;
+    },
+    set ref(value: typeof ref) {
+      ref = value;
+    },
+  };
+}
+
+test('ontology verification binds the selected backend document and stable merged diagnostics', async () => {
+  const f = fixture();
+  assert.equal(f.verifier.supports('/workspace/model.ontology.json'), true);
+  const result = await f.verifier.read('/workspace/model.ontology.json', f.services);
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.identity, {
+    fileId: 'native-doc',
+    fileType: 'ontology',
+    moduleId: 'mod',
+  });
+  assert.equal((result.actual as any).definition.ontologyId, 'logical-model');
+  assert.deepEqual((result.actual as any).revisions, { '': 2 });
+  assert.match((result.actual as any).mergedContentSha256, /^[a-f0-9]{64}$/);
+  assert.deepEqual(f.fileCalls, [
+    { path: 'model.ontology.json', fileType: 'ontology' },
+    { fileId: 'native-doc', fileType: 'ontology' },
+  ]);
+});
+
+test('ontology write intent excludes only backend-managed review/revision fields and retains business fields', async () => {
+  const f = fixture();
+  f.local = {
+    ...f.definition,
+    version: { number: 1, baseVersion: 0, state: 'draft', contentHash: 'keep' },
+    'x-design-review': { status: 'approved' },
+  };
+  const prepared = (await f.verifier.prepare!('/workspace/model.ontology.json', f.services)) as any;
+  assert.equal(prepared.definition.ontologyId, 'logical-model');
+  assert.deepEqual(prepared.definition.version, { contentHash: 'keep' });
+  assert.equal('x-design-review' in prepared.definition, false);
+  assert.deepEqual(prepared.definition.objects, []);
+  assert.equal(f.requests.length, 0);
+});
+
+for (const [label, diagnostics] of Object.entries({
+  error: [{ severity: 'error', code: 'ONT-1', path: 'objects', message: 'broken' }],
+  malformed: {},
+  unknownSeverity: [{ severity: 'ok', code: 'ONT-2', path: '', message: 'bad' }],
+})) {
+  test(`ontology diagnostics cannot silently pass: ${label}`, async () => {
+    const f = fixture();
+    f.diagnostics = diagnostics;
+    if (label === 'error')
+      assert.equal(
+        (await f.verifier.read('/workspace/model.ontology.json', f.services)).valid,
+        false,
+      );
+    else
+      await assert.rejects(
+        f.verifier.read('/workspace/model.ontology.json', f.services),
+        /diagnostic/i,
+      );
+  });
+}
+
+test('warnings remain visible and never constitute review or publication approval', async () => {
+  const f = fixture();
+  f.diagnostics = [
+    { severity: 'warning', code: 'ONT-W', path: 'actions', message: 'unimplemented' },
+  ];
+  const result = await f.verifier.read('/workspace/model.ontology.json', f.services);
+  assert.equal(result.valid, true);
+  assert.match(result.details.join(' '), /ONT-W/);
+  assert.match(result.details.join(' '), /publication|approval|runtime/i);
+});
+
+for (const kind of ['revision', 'content', 'identity']) {
+  test(`rejects ${kind} change during diagnostic collection`, async () => {
+    const f = fixture();
+    f.mutation = () => {
+      if (kind === 'revision') f.revisions = { '': 3 };
+      else if (kind === 'content') f.definition = { ...f.definition, displayName: 'Modified' };
+      else
+        f.ref = {
+          fileId: 'another-doc',
+          fileType: 'ontology',
+          moduleId: 'mod',
+          name: 'model',
+          raw: {},
+        };
+    };
+    await assert.rejects(
+      f.verifier.read('/workspace/model.ontology.json', f.services),
+      /changed|identity|revision/i,
+    );
+  });
+}
+
+test('a selected document absent from merged revisions cannot borrow another models diagnostics', async () => {
+  const f = fixture();
+  f.revisions = { another: 2 };
+  await assert.rejects(f.verifier.read('/workspace/model.ontology.json', f.services), /revision/i);
+});
+
+for (const kind of ['module', 'application', 'native-id', 'type']) {
+  test(`rejects wrong ontology ${kind} before collecting diagnostics`, async () => {
+    const f = fixture({ resolveArtifactReference: async () => ({ fileId: 'native-doc' }) });
+    if (kind === 'module' || kind === 'application')
+      f.definition = {
+        ...f.definition,
+        scope: {
+          topUnit: 'tenant',
+          applicationId: kind === 'application' ? 'other' : 'app',
+          moduleId: kind === 'module' ? 'other' : 'mod',
+        },
+      };
+    else
+      f.ref = {
+        fileId: kind === 'native-id' ? 'wrong-doc' : 'native-doc',
+        fileType: kind === 'type' ? 'api' : 'ontology',
+        moduleId: 'mod',
+        name: 'model',
+        raw: {},
+      };
+    await assert.rejects(
+      f.verifier.read('/workspace/model.ontology.json', f.services),
+      /scope|identity/i,
+    );
+    assert.equal(f.requests.length, 0);
+  });
+}
+
+test('ontology identity resolution preserves the local version and never borrows a logical id', async () => {
+  const calls: unknown[] = [];
+  const f = fixture({
+    resolveArtifactReference: async (...args) => {
+      calls.push(args);
+      return { fileId: 'native-doc' };
+    },
+  });
+  await f.verifier.read('/workspace/model.ontology.json', f.services);
+  assert.equal((calls[0] as any)[0], '/workspace/model.ontology.json');
+  assert.equal((calls[0] as any)[1].version, 'local-r1');
+  assert.equal(JSON.parse((calls[0] as any)[1].content).ontologyId, 'logical-model');
+  assert.deepEqual(f.fileCalls[0], { fileId: 'native-doc', fileType: 'ontology' });
+});

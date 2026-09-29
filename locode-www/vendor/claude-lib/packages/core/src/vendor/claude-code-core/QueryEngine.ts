@@ -8,6 +8,7 @@ import {
 import { RuntimeAppStateStore } from '../../runtime/RuntimeAppState.js';
 import {
   batchReport,
+  batchDisposition,
   batchSummary,
   persistBatch,
   verifyBatchTargets,
@@ -17,7 +18,7 @@ import { FileStateCache } from '../../runtime/fileState.js';
 import { requestTurnLimitExtension } from '../../runtime/turnLimit.js';
 import { randomUUID } from '../../runtime/ids.js';
 import { createToolSearchTool } from '../../tools/toolSearch.js';
-import { ToolFailureGuard } from '../../runtime/toolFailureGuard.js';
+import { ToolLoopGuard } from '../../runtime/toolLoopGuard.js';
 import { createRuntimeSkillProvider, listRuntimeSkills } from '../../runtime/skills.js';
 import { hasSkillInstructions, skillInstructionMetadata } from '../../runtime/skillInstructions.js';
 import { projectResourceMessages } from '../../runtime/resourceProjection.js';
@@ -154,7 +155,7 @@ export class QueryEngine {
   private noProgressTurns = 0;
   private noProgressReminderSent = false;
   private toolInputRecovery?: DirectedToolInputRecovery;
-  private toolFailureGuard = new ToolFailureGuard();
+  private toolLoopGuard = new ToolLoopGuard();
   private runStartedAt = 0;
   private activeTrace?: AgentTraceContext;
   private persistedSidechainMessages = 0;
@@ -197,7 +198,7 @@ export class QueryEngine {
     const startedAt = Date.now();
     this.runStartedAt = startedAt;
     this.clearToolInputRecovery();
-    this.toolFailureGuard = new ToolFailureGuard();
+    this.toolLoopGuard = new ToolLoopGuard();
     this.activatedToolNames.clear();
     for (const key of Object.keys(this.executionUsage)) delete this.executionUsage[key];
     const suppliedTrace = typeof input === 'string' ? undefined : input.trace;
@@ -812,10 +813,8 @@ export class QueryEngine {
             const batch = this.container.appState.get().batchProgress;
             if (batch && !batch.settled) {
               const summary = batchSummary(batch);
-              const remaining = batch.items.some(
-                (item) => item.status !== 'completed' && item.status !== 'blocked',
-              );
-              if (remaining) {
+              const disposition = batchDisposition(batch);
+              if (disposition === 'continue') {
                 const state = JSON.stringify(
                   batch.items.map((item) => ({
                     path: item.path,
@@ -849,16 +848,8 @@ export class QueryEngine {
               finalText = assistant.text;
               batch.settled = true;
               completedNormally = true;
-              const needsDecision = batch.items.some(
-                (item) => item.status === 'blocked' || item.concern,
-              );
               await this.persistTranscript();
-              yield makeFinalResult(
-                finalText,
-                false,
-                needsDecision ? 'needs_decision' : 'task_verified',
-                aggregateUsage,
-              );
+              yield makeFinalResult(finalText, false, disposition, aggregateUsage);
               await this.persistTranscript();
               return finalText;
             }
@@ -1567,7 +1558,11 @@ export class QueryEngine {
     return [
       ...wrapped.filter((tool) => tool.name !== 'ToolSearch'),
       createToolSearchTool({
-        tools: () => this.policyTools().filter((tool) => tool.deferLoading),
+        tools: () => this.policyTools(),
+        isActive: (tool) =>
+          !tool.deferLoading ||
+          this.activatedToolNames.has(tool.name) ||
+          this.transientAllowedTools !== undefined,
         activate: (names) => names.forEach((name) => this.activatedToolNames.add(name)),
         maxActivatedTools: 8,
       }),
@@ -1734,7 +1729,7 @@ export class QueryEngine {
   ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
     return executeToolCall({
       toolCall,
-      failureGuard: this.toolFailureGuard,
+      loopGuard: this.toolLoopGuard,
       tools: this.visibleTools(),
       container: this.container,
       agentId: this.agentId,

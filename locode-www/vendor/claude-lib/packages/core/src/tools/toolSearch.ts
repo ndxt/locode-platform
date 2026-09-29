@@ -1,7 +1,9 @@
 import type { RuntimeTool, ToolExecutionResult } from './types.js';
 
 export interface ToolSearchOptions {
+  /** Policy-eligible tools, including already visible tools for exact-name resolution. */
   tools: () => RuntimeTool[];
+  isActive(tool: RuntimeTool): boolean;
   activate(names: string[]): void;
   maxActivatedTools?: number;
 }
@@ -22,7 +24,7 @@ export function createToolSearchTool(options: ToolSearchOptions): RuntimeTool {
         names: {
           type: 'array',
           items: { type: 'string' },
-          description: 'Optional exact tool names to activate.',
+          description: 'Optional exact tool names. When supplied, only these names are selected.',
         },
       },
       required: ['query'],
@@ -36,35 +38,65 @@ export function createToolSearchTool(options: ToolSearchOptions): RuntimeTool {
       const requestedNames = stringArray(parsed.names);
       const candidates = options.tools().filter((tool) => tool.name !== 'ToolSearch');
       const maxResults = Math.max(1, options.maxActivatedTools ?? 8);
-      const requested = new Set(requestedNames.map((name) => name.toLowerCase()));
-      const ranked = candidates
-        .map((tool) => ({
-          tool,
-          score:
-            (requested.has(tool.name.toLowerCase()) ? 10_000 : 0) +
-            searchScore(query, `${tool.name} ${tool.description}`),
-        }))
-        .filter((entry) => entry.score > 0)
-        .sort(
-          (left, right) =>
-            right.score - left.score || left.tool.name.localeCompare(right.tool.name),
-        )
-        .slice(0, maxResults);
-      const names = ranked.map((entry) => entry.tool.name);
+      const queryNames = new Set(query.match(/[A-Za-z0-9_-]+/g) ?? []);
+      const mentioned = candidates.filter((tool) => queryNames.has(tool.name));
+      const explicitNames =
+        requestedNames.length > 0 ? requestedNames : mentioned.map((tool) => tool.name);
+      const byName = new Map(candidates.map((tool) => [tool.name, tool]));
+      const selected =
+        explicitNames.length > 0
+          ? [...new Set(explicitNames)].flatMap((name) =>
+              byName.has(name) ? [byName.get(name)!] : [],
+            )
+          : candidates
+              .filter((tool) => !options.isActive(tool))
+              .map((tool) => ({
+                tool,
+                score: searchScore(query, `${tool.name} ${tool.description}`),
+              }))
+              .filter((entry) => entry.score > 0)
+              .sort(
+                (left, right) =>
+                  right.score - left.score || left.tool.name.localeCompare(right.tool.name),
+              )
+              .map((entry) => entry.tool);
+      const matched = selected.slice(0, maxResults);
+      const active = matched.filter((tool) => options.isActive(tool));
+      const activating = matched.filter((tool) => !options.isActive(tool));
+      const names = activating.map((tool) => tool.name);
       options.activate(names);
-      const summary = ranked.map((entry) => ({
-        name: entry.tool.name,
-        description: compactDescription(entry.tool.description),
-      }));
+      const unavailable = [...new Set(requestedNames)].filter((name) => !byName.has(name));
+      const remainingNames = selected.slice(maxResults).map((tool) => tool.name);
       return {
-        content:
-          names.length > 0
-            ? `Activated specialized tools for this turn: ${names.join(', ')}`
-            : `No specialized tools matched "${query}". Refine the query or provide exact names.`,
-        data: { query, activated: summary },
+        content: [
+          names.length > 0 ? `Activated specialized tools for this turn: ${names.join(', ')}` : '',
+          active.length > 0
+            ? `Already available; use directly: ${active.map((tool) => tool.name).join(', ')}`
+            : '',
+          matched.length === 0
+            ? `No specialized tools matched "${query}". Refine the query or provide exact names.`
+            : '',
+          unavailable.length > 0 ? `Unavailable exact names: ${unavailable.join(', ')}` : '',
+          explicitNames.length > 0 && remainingNames.length > 0
+            ? `Request remaining names separately: ${remainingNames.join(', ')}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        data: {
+          query,
+          activated: activating.map(summary),
+          available: active.map(summary),
+          unavailable,
+          hasMore: remainingNames.length > 0,
+        },
       };
     },
   };
+}
+
+function summary(tool: RuntimeTool) {
+  return { name: tool.name, description: compactDescription(tool.description) };
 }
 
 function searchScore(query: string, candidate: string): number {
@@ -96,6 +128,8 @@ function stringValue(value: unknown): string | undefined {
 
 function stringArray(value: unknown): string[] {
   return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+    ? value
+        .filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+        .map((item) => item.trim())
     : [];
 }

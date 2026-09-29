@@ -1,0 +1,577 @@
+{
+  "caseId": "VERTICAL-001",
+  "capturedAt": "2026-09-28T12:08:59.750Z",
+  "promptSha256": "a63d003230b9b073664c40e569062de97c80e1baf34666acff517430c2dde69d",
+  "traceId": "trace_2d300cd0-9f61-47bb-b703-5c2635b38fae",
+  "sessionId": "session_84c4cf5e-0f66-4ebd-9e62-d2ad796e5ff5",
+  "runId": "run_29e74b3e-aed0-463b-8ad5-f38cf9896205",
+  "provider": "zhipu",
+  "model": "glm-5.3",
+  "observedClientBuildId": "abd52e1a06ed-2026-09-28T06:47:08.946Z",
+  "toolRegistryFingerprint": "fnv1a-153521ee",
+  "hostInstanceId": "host_2e94f62f-0f93-46a8-9dd7-4b9258b8e92c",
+  "startedAt": "2026-09-28T12:03:31.568Z",
+  "endedAt": "2026-09-28T12:06:13.561Z",
+  "endEvent": "agent.run.failed",
+  "completedModelTurns": 15,
+  "completedUsage": {
+    "input_tokens": 349482,
+    "output_tokens": 4500,
+    "cache_read_input_tokens": 329984
+  },
+  "incompleteTurns": [
+    {
+      "at": "2026-09-28T12:06:13.560Z",
+      "usage": null
+    }
+  ],
+  "engineUsage": {
+    "input_tokens": 349482,
+    "output_tokens": 4500,
+    "cache_read_input_tokens": 329984,
+    "inputTokens": 349482,
+    "inputCacheTokens": 329984,
+    "outputTokens": 4500,
+    "totalTokens": 353982
+  },
+  "tools": [
+    {
+      "at": "2026-09-28T12:03:43.473Z",
+      "tool": "Skill",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:03:59.395Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:03:59.847Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:04:01.223Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:04:01.710Z",
+      "tool": "ToolSearch",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:04:06.971Z",
+      "tool": "ToolSearch",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:04:06.998Z",
+      "tool": "ToolSearch",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:04:13.819Z",
+      "tool": "ToolSearch",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:04:19.568Z",
+      "tool": "mcp__locode_context__get",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:04:27.875Z",
+      "tool": "mcp__locode_file_tree__list",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:04:28.740Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:04:50.737Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:04:52.139Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:04:53.030Z",
+      "tool": "Skill",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:05:03.504Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:05:04.897Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:05:19.065Z",
+      "tool": "ToolSearch",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:05:19.110Z",
+      "tool": "ToolSearch",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:05:25.426Z",
+      "tool": "mcp__locode_file__read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:05:33.038Z",
+      "tool": "mcp__locode_file__read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:05:44.751Z",
+      "tool": "mcp__locode_file__read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:05:45.247Z",
+      "tool": "mcp__locode_file__read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:05:45.675Z",
+      "tool": "mcp__locode_file__read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:05:52.266Z",
+      "tool": "mcp__locode_file__read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:05:52.721Z",
+      "tool": "Skill",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:06:00.249Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:06:01.209Z",
+      "tool": "Skill",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    },
+    {
+      "at": "2026-09-28T12:06:12.594Z",
+      "tool": "Read",
+      "durationMs": null,
+      "isError": false,
+      "executed": true,
+      "parametersEvidence": null
+    }
+  ],
+  "contexts": [
+    {
+      "timestamp": "2026-09-28T12:03:31.563Z",
+      "inputTokensEstimate": 9426,
+      "sourceBreakdown": {
+        "skillEntryTokens": 0,
+        "skillReferenceTokens": 0,
+        "toolResultTokens": 0,
+        "historyTokens": 2202,
+        "unattributedTokens": 0
+      },
+      "breakdown": {
+        "systemTokens": 2727,
+        "toolSchemaTokens": 4497,
+        "messageTokens": 2202,
+        "toolResultTokens": 0,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:03:43.510Z",
+      "inputTokensEstimate": 11835,
+      "sourceBreakdown": {
+        "skillEntryTokens": 2153,
+        "skillReferenceTokens": 0,
+        "toolResultTokens": 38,
+        "historyTokens": 2284,
+        "unattributedTokens": 8
+      },
+      "breakdown": {
+        "systemTokens": 2735,
+        "toolSchemaTokens": 4617,
+        "messageTokens": 4445,
+        "toolResultTokens": 38,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:04:01.746Z",
+      "inputTokensEstimate": 23656,
+      "sourceBreakdown": {
+        "skillEntryTokens": 2153,
+        "skillReferenceTokens": 4327,
+        "toolResultTokens": 7352,
+        "historyTokens": 2456,
+        "unattributedTokens": 16
+      },
+      "breakdown": {
+        "systemTokens": 2735,
+        "toolSchemaTokens": 4617,
+        "messageTokens": 4624,
+        "toolResultTokens": 11680,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:04:07.027Z",
+      "inputTokensEstimate": 29039,
+      "sourceBreakdown": {
+        "skillEntryTokens": 2153,
+        "skillReferenceTokens": 4328,
+        "toolResultTokens": 7548,
+        "historyTokens": 2565,
+        "unattributedTokens": 25
+      },
+      "breakdown": {
+        "systemTokens": 2871,
+        "toolSchemaTokens": 9549,
+        "messageTokens": 4741,
+        "toolResultTokens": 11878,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:04:13.849Z",
+      "inputTokensEstimate": 31625,
+      "sourceBreakdown": {
+        "skillEntryTokens": 2152,
+        "skillReferenceTokens": 4327,
+        "toolResultTokens": 7641,
+        "historyTokens": 2612,
+        "unattributedTokens": 32
+      },
+      "breakdown": {
+        "systemTokens": 2933,
+        "toolSchemaTokens": 11928,
+        "messageTokens": 4794,
+        "toolResultTokens": 11970,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:04:19.607Z",
+      "inputTokensEstimate": 34366,
+      "sourceBreakdown": {
+        "skillEntryTokens": 2153,
+        "skillReferenceTokens": 4328,
+        "toolResultTokens": 10333,
+        "historyTokens": 2651,
+        "unattributedTokens": 40
+      },
+      "breakdown": {
+        "systemTokens": 2933,
+        "toolSchemaTokens": 11928,
+        "messageTokens": 4842,
+        "toolResultTokens": 14663,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:04:29.282Z",
+      "inputTokensEstimate": 59529,
+      "sourceBreakdown": {
+        "skillEntryTokens": 2153,
+        "skillReferenceTokens": 7273,
+        "toolResultTokens": 32463,
+        "historyTokens": 2731,
+        "unattributedTokens": 48
+      },
+      "breakdown": {
+        "systemTokens": 2933,
+        "toolSchemaTokens": 11928,
+        "messageTokens": 4929,
+        "toolResultTokens": 39739,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:04:53.103Z",
+      "inputTokensEstimate": 64086,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3188,
+        "skillReferenceTokens": 10595,
+        "toolResultTokens": 32504,
+        "historyTokens": 2882,
+        "unattributedTokens": 56
+      },
+      "breakdown": {
+        "systemTokens": 2933,
+        "toolSchemaTokens": 11928,
+        "messageTokens": 6123,
+        "toolResultTokens": 43102,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:05:05.393Z",
+      "inputTokensEstimate": 66181,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3188,
+        "skillReferenceTokens": 12599,
+        "toolResultTokens": 32503,
+        "historyTokens": 2965,
+        "unattributedTokens": 65
+      },
+      "breakdown": {
+        "systemTokens": 2933,
+        "toolSchemaTokens": 11928,
+        "messageTokens": 6214,
+        "toolResultTokens": 45106,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:05:19.150Z",
+      "inputTokensEstimate": 68017,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3189,
+        "skillReferenceTokens": 12599,
+        "toolResultTokens": 32627,
+        "historyTokens": 3107,
+        "unattributedTokens": 72
+      },
+      "breakdown": {
+        "systemTokens": 2995,
+        "toolSchemaTokens": 13428,
+        "messageTokens": 6364,
+        "toolResultTokens": 45230,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:05:25.491Z",
+      "inputTokensEstimate": 80601,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3189,
+        "skillReferenceTokens": 12599,
+        "toolResultTokens": 45152,
+        "historyTokens": 3157,
+        "unattributedTokens": 81
+      },
+      "breakdown": {
+        "systemTokens": 2995,
+        "toolSchemaTokens": 13428,
+        "messageTokens": 6422,
+        "toolResultTokens": 57756,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:05:33.097Z",
+      "inputTokensEstimate": 88009,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3188,
+        "skillReferenceTokens": 12599,
+        "toolResultTokens": 52454,
+        "historyTokens": 3257,
+        "unattributedTokens": 88
+      },
+      "breakdown": {
+        "systemTokens": 2995,
+        "toolSchemaTokens": 13428,
+        "messageTokens": 6528,
+        "toolResultTokens": 65058,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:05:45.732Z",
+      "inputTokensEstimate": 104544,
+      "sourceBreakdown": {
+        "skillEntryTokens": 3188,
+        "skillReferenceTokens": 12599,
+        "toolResultTokens": 68812,
+        "historyTokens": 3425,
+        "unattributedTokens": 97
+      },
+      "breakdown": {
+        "systemTokens": 2995,
+        "toolSchemaTokens": 13428,
+        "messageTokens": 6704,
+        "toolResultTokens": 81417,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:05:52.809Z",
+      "inputTokensEstimate": 109229,
+      "sourceBreakdown": {
+        "skillEntryTokens": 4342,
+        "skillReferenceTokens": 12599,
+        "toolResultTokens": 72081,
+        "historyTokens": 3550,
+        "unattributedTokens": 104
+      },
+      "breakdown": {
+        "systemTokens": 3004,
+        "toolSchemaTokens": 13549,
+        "messageTokens": 7990,
+        "toolResultTokens": 84686,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:06:01.290Z",
+      "inputTokensEstimate": 112835,
+      "sourceBreakdown": {
+        "skillEntryTokens": 5044,
+        "skillReferenceTokens": 15271,
+        "toolResultTokens": 72119,
+        "historyTokens": 3620,
+        "unattributedTokens": 113
+      },
+      "breakdown": {
+        "systemTokens": 3013,
+        "toolSchemaTokens": 13655,
+        "messageTokens": 8770,
+        "toolResultTokens": 87397,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    },
+    {
+      "timestamp": "2026-09-28T12:06:13.007Z",
+      "inputTokensEstimate": 115077,
+      "sourceBreakdown": {
+        "skillEntryTokens": 5044,
+        "skillReferenceTokens": 17460,
+        "toolResultTokens": 72119,
+        "historyTokens": 3665,
+        "unattributedTokens": 121
+      },
+      "breakdown": {
+        "systemTokens": 3013,
+        "toolSchemaTokens": 13655,
+        "messageTokens": 8823,
+        "toolResultTokens": 89586,
+        "reasoningTokens": 0,
+        "imageTokens": 0
+      }
+    }
+  ],
+  "checkpointAt": "2026-09-28T12:06:13.613Z",
+  "quality": null,
+  "boundaries": [
+    "Completed-model usage only; engine cumulative usage and cache separate, not an invoice.",
+    "Tool names alone do not establish identical parameters.",
+    "Missing/incomplete usage and unobserved quality stay null.",
+    "Client build ID and source commit do not prove every loaded module; require behavior evidence."
+  ]
+}

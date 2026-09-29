@@ -6,7 +6,7 @@ import {
   MODEL_TOOL_CALL_ASSEMBLY_CONFLICT_CODE,
   TOOL_INPUT_RECOVERY_EXHAUSTED_CODE,
   ToolInputAdmissionError,
-  ToolFailureGuard,
+  ToolLoopGuard,
   admitRuntimeToolCall,
   assertDirectedToolInputRecoveryCalls,
   createAgentTraceContext,
@@ -80,6 +80,7 @@ import {
   measureModelContext,
   batchReport,
   batchSummary,
+  batchDisposition,
   persistBatch,
   restoreBatch,
   verifyBatchTargets,
@@ -160,7 +161,7 @@ type PiLoopState = {
   observedProgressVersion?: number;
   noProgressTurns?: number;
   noProgressReminderSent?: boolean;
-  toolFailureGuard?: ToolFailureGuard;
+  toolLoopGuard?: ToolLoopGuard;
 };
 
 type PiLoopResult = {
@@ -538,7 +539,7 @@ export class PiAgentSession implements AgentSession {
     if (this.sending) throw new Error('Pi session already has an active send() stream.');
     this.sending = true;
     this.runAbortController = new AbortController();
-    this.loopState.toolFailureGuard = new ToolFailureGuard();
+    this.loopState.toolLoopGuard = new ToolLoopGuard();
     const requestedTrace = typeof input === 'string' ? undefined : input.trace;
     const trace = createAgentTraceContext({
       ...(requestedTrace ?? {}),
@@ -1654,9 +1655,8 @@ export class PiAgentSession implements AgentSession {
           await this.verifyBatchProgress(state);
           const batch = this.appState.batchProgress;
           if (batch && !batch.settled) {
-            if (
-              batch.items.some((item) => item.status !== 'completed' && item.status !== 'blocked')
-            ) {
+            const disposition = batchDisposition(batch);
+            if (disposition === 'continue') {
               const signature = JSON.stringify(
                 batch.items.map((item) => ({
                   path: item.path,
@@ -1691,11 +1691,7 @@ export class PiAgentSession implements AgentSession {
               continue;
             }
             batch.settled = true;
-            completed.stopReason = batch.items.some(
-              (item) => item.status === 'blocked' || item.concern,
-            )
-              ? 'needs_decision'
-              : 'task_verified';
+            completed.stopReason = disposition;
           }
         }
         this.emitTrace(turnTrace, {
@@ -1871,8 +1867,8 @@ export class PiAgentSession implements AgentSession {
     let result: ToolExecutionResult;
     let releaseWriter: (() => void) | undefined;
     const permissionTraces = new Map<string, AgentTraceContext>();
-    const failureGuard = (state.toolFailureGuard ??= new ToolFailureGuard());
-    const deferred = failureGuard.before(call);
+    const loopGuard = (state.toolLoopGuard ??= new ToolLoopGuard());
+    const deferred = loopGuard.before(call, tool);
     try {
       if (
         !deferred &&
@@ -1954,7 +1950,7 @@ export class PiAgentSession implements AgentSession {
     if (options.depth === 0) {
       result = await this.finalizeBatchToolResult(call, tool, result, state, options.signal);
     }
-    const guarded = deferred ?? failureGuard.after(call, result);
+    const guarded = deferred ?? loopGuard.after(call, result, tool);
     result = guarded.result;
     if (guarded.diagnostic) {
       this.emitTrace(toolTrace, {
@@ -2580,31 +2576,36 @@ export class PiAgentSession implements AgentSession {
         : []),
       this.createContinueToolResultTool(),
     ]);
+    const eligibleTools = () =>
+      allTools
+        .filter((tool) => this.isToolActive(tool, state, true))
+        .filter(
+          (tool) =>
+            !state.access ||
+            (Boolean(tool.effects) &&
+              (state.access === 'write' ||
+                (tool.effects?.workspace !== 'write' && tool.effects?.external !== 'write'))),
+        )
+        .filter(
+          (tool) =>
+            !state.access ||
+            toolAllowedForWorkspaceCapabilities(
+              tool.name,
+              state.workspace ?? this.runtimeOptions.adapters.workspace,
+            ),
+        );
     const toolSearch = createToolSearchTool({
-      tools: () => allTools.filter((tool) => !PI_ALWAYS_ACTIVE_TOOL_NAMES.has(tool.name)),
+      tools: eligibleTools,
+      isActive: (tool) => this.isToolActive(tool, state),
       activate: (names) => {
         for (const name of names) state.activatedToolNames.add(name);
       },
       maxActivatedTools: this.runtimeOptions.toolActivation?.maxActivatedTools ?? 8,
     });
     allTools = dedupeTools([...allTools, toolSearch]);
-    const visible = allTools
-      .filter((tool) => this.isToolActive(tool, state, includeInactive))
-      .filter(
-        (tool) =>
-          !state.access ||
-          (Boolean(tool.effects) &&
-            (state.access === 'write' ||
-              (tool.effects?.workspace !== 'write' && tool.effects?.external !== 'write'))),
-      )
-      .filter(
-        (tool) =>
-          !state.access ||
-          toolAllowedForWorkspaceCapabilities(
-            tool.name,
-            state.workspace ?? this.runtimeOptions.adapters.workspace,
-          ),
-      );
+    const visible = eligibleTools().filter((tool) =>
+      this.isToolActive(tool, state, includeInactive),
+    );
     const workflowVisible = recoveryToolName
       ? visible.filter((tool) => tool.name === recoveryToolName)
       : visible;
@@ -2717,7 +2718,7 @@ export class PiAgentSession implements AgentSession {
       '',
       'Use the smallest relevant tool. Read before editing and verify after writing.',
       'For batch artifact work register every agreed target with TodoWrite.batch. Process 1-3 targets at a time, use in_progress before changes, then verify with acceptance checks after saving. Todo completion is not evidence; preserve incomplete targets and read uncertain saves before retrying.',
-      state.appState?.batchProgress && !state.appState.batchProgress.settled
+      state.appState?.batchProgress
         ? `Durable batch checkpoint (runtime-owned):\n${batchSummary(state.appState.batchProgress)}`
         : undefined,
       'Specialized Locode tools are intentionally absent from the initial schema. Call ToolSearch with the needed capability before using them.',

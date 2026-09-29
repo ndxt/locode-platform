@@ -442,12 +442,14 @@ export interface LocodeDatabaseDraftTableCreateInput {
   tableLabelName: string;
   tableComment?: string;
   columns: LocodeDatabaseDraftColumnInput[];
+  indexes?: import('@shenbi/schema').DatabaseDraftIndex[];
   position?: { x: number; y: number };
   confirmWrite?: boolean;
 }
 
 export interface LocodeDatabaseDraftTableColumnsSaveInput extends LocodeDatabaseTableSelector {
   columns: LocodeDatabaseDraftColumnInput[];
+  indexes?: import('@shenbi/schema').DatabaseDraftIndex[];
   confirmWrite?: boolean;
 }
 

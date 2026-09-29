@@ -1,0 +1,26 @@
+{
+  "caseId": "VERTICAL-HOST-001",
+  "at": "2026-09-28T12:05:57.463Z",
+  "fileId": "a3db79f0f83b4ae99163cb354d858302",
+  "refModuleId": null,
+  "draftModuleId": "Mq37gdbdS4-vEr7jxWFGBw",
+  "scopeModuleId": "Mq37gdbdS4-vEr7jxWFGBw",
+  "rawKeys": [
+    "applicationId",
+    "createTime",
+    "creator",
+    "deleted",
+    "docContent",
+    "docId",
+    "docName",
+    "docSummary",
+    "docType",
+    "lastUpdateTime",
+    "lastUpdator",
+    "moduleId"
+  ],
+  "verification": {
+    "error": "Ontology document identity, module or content is unavailable."
+  },
+  "boundary": "Read-only adapter smoke on existing document. Not generated candidate, model failure or business acceptance."
+}

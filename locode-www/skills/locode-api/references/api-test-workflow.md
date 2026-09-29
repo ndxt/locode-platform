@@ -54,8 +54,13 @@ Sandbox results establish only simulated behavior. Static validation, saved case
 do not establish live execution, side-effect correctness, cleanup, or published permissions.
 Keep these separate in the task ledger, with version and actual run evidence.
 
-For direct `gateway_run` probes, POST/PUT/PATCH read the selected draft/formal canonical request
-contract before execution. `requestValidation` defaults to `contract`: declared root type or
+For direct `gateway_run` probes, read the selected draft/formal canonical request contract.
+Use `mode: "draft"` for a draft and `published` only for an already published API;
+draft execution can write real data and requires development permission. Draft success does not
+prove published runtime access. Send body as its raw JSON value and inspect status/error/businessCode.
+A scalar/missing-field failure calls for checking submitted body type and contract first; a failed
+probe alone cannot establish that draft mode omits body or session context.
+For POST/PUT/PATCH, `requestValidation` defaults to `contract`: declared root type or
 required-body mismatches stop before sending. Set `requestValidation: "negative-test"` only when
 the invalid payload is intentional; the failure diagnostic stays visible and execution permission
 still applies. Saved error cases select this probe policy from their explicit error assertions.

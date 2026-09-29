@@ -1,4 +1,5 @@
 import { type LocodeBackendClient } from './client.js';
+import { normalizeDatabaseDraftIndexes } from '@shenbi/schema';
 import type {
   LocodeApplicationInfo,
   LocodeDatabaseDeleteTableRowsInput,
@@ -49,6 +50,15 @@ import {
   parseOptionalJsonObject,
 } from './utils.js';
 import { LocodePartialWriteError } from './partialWrite.js';
+import { assertDatabaseDraftReadback } from '@shenbi/schema';
+import { readDatabaseLayerComparison, type DatabaseComparisonInput } from './databaseComparison.js';
+import {
+  readDatabaseVerificationSnapshot,
+  parseDatabaseVerificationTarget,
+  databaseVerificationTarget,
+  readCompleteDatabaseRows,
+  type DatabaseVerificationTarget,
+} from './databaseVerification.js';
 
 export class LocodeDatabaseService {
   private readonly metadataTableContextCache = new Map<
@@ -187,6 +197,19 @@ export class LocodeDatabaseService {
       ...(tableContext ? { tableContext } : {}),
       issues,
     };
+  }
+
+  async readVerification(input: DatabaseVerificationTarget, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const target = parseDatabaseVerificationTarget(databaseVerificationTarget(input));
+    await this.resolveResource(target.resourceId);
+    return await readDatabaseVerificationSnapshot(this.options.client, target, signal);
+  }
+
+  async compareLayers(input: DatabaseComparisonInput, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    await this.resolveResource(input.resourceId);
+    return await readDatabaseLayerComparison(this.options.client, input, signal);
   }
 
   async listDictionaries(
@@ -995,13 +1018,17 @@ export class LocodeDatabaseService {
     const tableName = requireNonEmptyString(input.tableName, 'tableName');
     const tableLabelName = requireNonEmptyString(input.tableLabelName, 'tableLabelName');
     const columns = normalizeDraftColumns(input.columns);
+    const indexes = normalizeDatabaseDraftIndexes(
+      input.indexes,
+      columns.map((column) => column.columnName ?? ''),
+    );
     const body: Record<string, unknown> = {
       serviceId: resource.serviceId,
       tableName,
       tableLabelName,
       tableComment: normalizeString(input.tableComment) ?? '',
       tableType: 'T',
-      metadataJson: { columns },
+      metadataJson: { columns, ...(indexes !== undefined ? { indexes } : {}) },
     };
     if (input.confirmWrite !== true) {
       return createDraftMutationResult({
@@ -1022,6 +1049,31 @@ export class LocodeDatabaseService {
     });
     const draftTable = isRecord(payload) ? { ...payload } : {};
     const tableId = firstString(draftTable, ['tableId', 'id']);
+    let readback: unknown;
+    try {
+      if (!tableId)
+        throw new Error(
+          'Database draft creation receipt has no stable tableId. Read the draft catalog before retrying.',
+        );
+      readback = await this.options.client.request(`/res/table/${encodeURIComponent(tableId)}`);
+      assertDatabaseDraftReadback({ ...body, tableId }, readback);
+    } catch (error) {
+      throw new LocodePartialWriteError(error, {
+        result: createDraftMutationResult({
+          operation: 'create_draft_table',
+          confirmed: true,
+          resourceId: resource.serviceId,
+          tableId,
+          tableName,
+          tableLabelName,
+          endpoint: '/res/table',
+          method: 'POST',
+          payload: body,
+        }),
+        completedCount: 1,
+        failureTarget: 'Database draft creation readback',
+      });
+    }
     return createDraftMutationResult({
       operation: 'create_draft_table',
       confirmed: true,
@@ -1033,7 +1085,7 @@ export class LocodeDatabaseService {
       method: 'POST',
       payload: body,
       draftTable: {
-        ...draftTable,
+        ...readback,
         ...(input.position ? { position: { ...input.position } } : {}),
       },
     });
@@ -1053,10 +1105,16 @@ export class LocodeDatabaseService {
     }
     if (currentPayload.serviceId !== resource.serviceId)
       throw new Error('Draft table does not belong to the selected database.');
-    const metadataJson = isRecord(currentPayload.metadataJson)
-      ? { ...currentPayload.metadataJson }
-      : {};
+    const currentDefinition = parseOptionalJsonObject(currentPayload.metadataJson);
+    if (!currentDefinition) throw new Error('Database draft metadataJson is unavailable.');
+    const metadataJson = { ...currentDefinition };
     metadataJson.columns = columns;
+    if (input.indexes !== undefined) {
+      metadataJson.indexes = normalizeDatabaseDraftIndexes(
+        input.indexes,
+        columns.map((column) => column.columnName ?? ''),
+      );
+    }
     const body = {
       ...currentPayload,
       tableId: draftTable.tableId,
@@ -1085,6 +1143,7 @@ export class LocodeDatabaseService {
       nextPayload = await this.options.client.request<unknown>(
         `/res/table/${encodeURIComponent(draftTable.tableId)}`,
       );
+      assertDatabaseDraftReadback(body, nextPayload);
     } catch (error) {
       return {
         ...createDraftMutationResult({
@@ -1100,14 +1159,13 @@ export class LocodeDatabaseService {
           endpoint: '/res/table',
           method: 'PUT',
           payload: body,
-          draftTable: body,
         }),
         issues: [
           `草稿已保存，但回读失败：${error instanceof Error ? error.message : String(error)}；请重试读取，不要重复保存。`,
         ],
       };
     }
-    const nextDraft = isRecord(nextPayload) ? { ...nextPayload } : body;
+    const nextDraft = { ...nextPayload };
     return createDraftMutationResult({
       operation: 'save_draft_table_columns',
       confirmed: true,
@@ -1435,17 +1493,21 @@ export class LocodeDatabaseService {
   }
 
   private async readMetadataTables(resourceId: string): Promise<LocodeDatabaseTableOption[]> {
-    const payload = await this.options.client.request<unknown>(`/res/meta/tables/${resourceId}`, {
-      query: { pageNo: 1, pageSize: 500 },
-    });
-    return extractList<unknown>(payload).flatMap(normalizeMetadataTable);
+    const rows = await readCompleteDatabaseRows(
+      this.options.client,
+      `/res/meta/tables/${encodeURIComponent(resourceId)}`,
+      'tableId',
+    );
+    return rows.flatMap(normalizeMetadataTable);
   }
 
   private async readDraftTables(resourceId: string): Promise<LocodeDatabaseDraftTableOption[]> {
-    const payload = await this.options.client.request<unknown>(`/res/table/list/${resourceId}`, {
-      query: { pageNo: 1, pageSize: 500 },
-    });
-    return extractList<unknown>(payload).flatMap(normalizeDraftTable);
+    const rows = await readCompleteDatabaseRows(
+      this.options.client,
+      `/res/table/list/${encodeURIComponent(resourceId)}`,
+      'tableId',
+    );
+    return rows.flatMap(normalizeDraftTable);
   }
 
   private async readMetadataRelations(tables: LocodeDatabaseTableOption[]): Promise<{
@@ -1493,16 +1555,15 @@ export class LocodeDatabaseService {
   private async readMetadataTableContext(
     table: LocodeDatabaseTableOption,
   ): Promise<NonNullable<LocodeDatabaseReadContextResult['tableContext']>> {
-    const [rawTablePayload, rawColumnsPayload] = await Promise.all([
+    const [rawTablePayload, columns] = await Promise.all([
       this.options.client.request<unknown>(`/res/meta/table/${table.tableId}`),
-      this.options.client.request<unknown>(`/res/meta/columns/${table.tableId}`, {
-        query: { tableId: table.tableId, pageNo: 1, pageSize: 500 },
-      }),
+      readCompleteDatabaseRows(
+        this.options.client,
+        `/res/meta/columns/${encodeURIComponent(table.tableId)}`,
+        'columnName',
+      ),
     ]);
     const rawTable = isRecord(rawTablePayload) ? rawTablePayload : table.raw;
-    const columns = extractList<unknown>(rawColumnsPayload)
-      .filter(isRecord)
-      .map((column) => ({ ...column }));
     return {
       type: 'database-er-ai-table-context',
       version: 1,

@@ -17,6 +17,29 @@ import {
 import { createPiAgentRuntime } from '../src/index.ts';
 
 const document = { id: 'stable-id', description: 'required value', revision: 1 };
+test('Pi refuses incomplete scope checkpoints before model execution and preserves saved data', async () => {
+  const storage = createMemoryStorageAdapter();
+  const saved = {
+    version: 1,
+    batch: {
+      id: 'old',
+      objective: 'Keep all work',
+      items: [{ path: 'a.json', status: 'pending', checks: [] }],
+    },
+  };
+  await storage.writeAgentMetadata('batch-progress-pi-batch', saved, 'pi-batch');
+  const model = new ScriptedBrowserModel(async () => {
+    throw new Error('Must not invoke model');
+  });
+  const workspace = createMemoryWorkspaceAdapter();
+  const runtime = await createPiAgentRuntime({ adapters: { storage, model, workspace } });
+  await assert.rejects(
+    runtime.createSession({ sessionId: 'pi-batch', cwd: workspace.cwd(), resume: true }),
+    /Invalid batch checkpoint/,
+  );
+  assert.equal(model.requests.length, 0);
+  assert.deepEqual(await storage.readAgentMetadata('batch-progress-pi-batch'), saved);
+});
 const check = { pointer: '/description', contains: 'required' };
 const scope = {
   id: 'full-scope',
@@ -264,6 +287,85 @@ test('Pi resolves a user decision in a later send and freshly verifies the prese
     await f.runtime.dispose();
   }
 });
+
+test('Pi retains waiting dependents and reports the upstream decision without stalling', async () => {
+  const f = await fixture([
+    () =>
+      call({
+        batch: scope,
+        updates: [
+          { ...verify('a.json'), dependencies: ['b.json'] },
+          { path: 'b.json', status: 'blocked', reason: 'User must select an assignment rule' },
+        ],
+      }),
+    done,
+  ]);
+  try {
+    const events = await collectBrowserEvents(f.session.send('Complete the full scope'));
+    assert.equal(result(events)?.stopReason, 'needs_decision');
+    const batch = (await f.ledger())!;
+    assert.deepEqual(
+      batch.items.map((item) => item.status),
+      ['in_progress', 'blocked'],
+    );
+    assert.deepEqual(batch.items[0]!.dependencyWait, ['b.json']);
+    assert.equal(f.reads.length, 0);
+  } finally {
+    await f.runtime.dispose();
+  }
+});
+
+for (const missing of [false, true])
+  test(`Pi enforces the read-back requirement denominator (missing target: ${missing})`, async () => {
+    const manifest = {
+      approved: true,
+      requirements: [
+        {
+          id: 'REQ-1',
+          criterion: 'Required description',
+          checks: [{ target: 'a.json', pointer: '/description', contains: 'required' }],
+        },
+        ...(missing
+          ? [
+              {
+                id: 'REQ-2',
+                criterion: 'Unregistered work',
+                checks: [{ target: 'omitted.json', pointer: '/ok', equals: true }],
+              },
+            ]
+          : []),
+      ],
+    };
+    const f = await fixture([
+      () =>
+        call({
+          batch: {
+            id: 'requirements',
+            objective: 'Full denominator',
+            targets: ['a.json', 'plan.json'],
+            requirementSource: 'plan.json',
+          },
+          updates: [
+            {
+              path: 'plan.json',
+              status: 'verify',
+              checks: [{ pointer: '/approved', equals: true }],
+            },
+            { path: 'a.json', status: 'verify' },
+          ],
+        }),
+      done,
+    ]);
+    f.actual.set('plan.json', manifest);
+    f.expected.set('plan.json', manifest);
+    try {
+      const events = await collectBrowserEvents(f.session.send('Complete all requirements'));
+      assert.equal(result(events)?.stopReason, missing ? 'task_stalled' : 'task_verified');
+      assert.equal((await f.ledger())!.requirements!.knownIds.length, missing ? 2 : 1);
+    } finally {
+      await f.runtime.dispose();
+    }
+  });
 
 test('Pi reports unsupported targets and explicit blockers while verifying independent work', async () => {
   const f = await fixture([

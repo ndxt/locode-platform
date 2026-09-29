@@ -27,7 +27,7 @@ export function auditBusinessContracts(artifacts: LocodeArtifactInput[]): Busine
     };
     const issue = (code: string, path: string, message: string) =>
       audit.findings.push({ code, path, message });
-    const inspectFields = (fields: unknown, path: string, native = false) => {
+    const inspectFields = (fields: unknown, path: string, native = false, describe = true) => {
       if (!record(fields)) return;
       for (const [name, field] of Object.entries(fields)) {
         const fieldPath = `${path}.${name}`;
@@ -35,7 +35,7 @@ export function auditBusinessContracts(artifacts: LocodeArtifactInput[]): Busine
           issue('CONTRACT_FIELD_SCHEMA', fieldPath, 'Field descriptor is missing.');
           continue;
         }
-        if (!described(field.description))
+        if (describe && !described(field.description))
           issue(
             'CONTRACT_FIELD_DESCRIPTION',
             fieldPath,
@@ -110,16 +110,66 @@ export function auditBusinessContracts(artifacts: LocodeArtifactInput[]): Busine
           'extProps.requestBody',
           'The graph reads the request body; describe its real shape without inventing a second body envelope.',
         );
-      if (
-        !Array.isArray(ext.responses) ||
-        !ext.responses.some((response: any) => record(response?.schema))
-      )
+      if (!Array.isArray(ext.responses) || ext.responses.length === 0) {
         issue(
           'API_OUTPUT_CONTRACT',
           'extProps.responses',
-          'Populate canonical extProps.responses from confirmed graph/metadata evidence; inferred candidates are not saved contracts.',
+          'Populate canonical extProps.responses as an array of { statusCode: string, schema } from confirmed evidence; inferred candidates are not saved contracts.',
         );
-      if (!['read', 'write'].includes(ext['x-agent']?.execution?.effect))
+      } else {
+        const statuses = new Set<string>();
+        ext.responses.forEach((response: unknown, index: number) => {
+          const path = `extProps.responses[${index}]`;
+          if (!record(response)) {
+            issue('API_OUTPUT_CONTRACT', path, 'Response descriptor must be an object.');
+            return;
+          }
+          if (!described(response.statusCode)) {
+            issue(
+              'API_RESPONSE_STATUS',
+              `${path}.statusCode`,
+              'Declare a non-empty string statusCode, for example "200"; numeric codes are not the canonical descriptor type.',
+            );
+          } else if (statuses.has(response.statusCode)) {
+            issue(
+              'API_RESPONSE_STATUS_DUPLICATE',
+              `${path}.statusCode`,
+              'Each response statusCode must identify one canonical response schema.',
+            );
+          } else statuses.add(response.statusCode);
+          if (!record(response.schema)) {
+            issue(
+              'API_OUTPUT_CONTRACT',
+              `${path}.schema`,
+              'Describe this response schema from confirmed payload evidence. Another response does not establish this contract.',
+            );
+          } else {
+            // The response root is a schema container; descriptions belong to its fields/items.
+            inspectFields({ schema: response.schema }, path, false, false);
+          }
+        });
+      }
+      const agent = ext['x-agent'];
+      const malformedEffect =
+        Object.keys(ext).some((key) => key.startsWith('x-agent.')) ||
+        (agent !== undefined &&
+          (!record(agent) || (agent.execution !== undefined && !record(agent.execution))));
+      if (malformedEffect)
+        issue(
+          'API_EFFECT_SHAPE',
+          'extProps.x-agent',
+          'Use a nested object such as { "x-agent": { "execution": { "effect": "read" } } }, with the confirmed read/write value; dotted keys are not read by the backend.',
+        );
+      else if (
+        agent?.execution?.effect !== undefined &&
+        !['read', 'write'].includes(agent.execution.effect)
+      )
+        issue(
+          'API_EFFECT_VALUE',
+          'extProps.x-agent.execution.effect',
+          'The only declared effects are read or write. Unknown effects stay unresolved; do not invent none or coerce an invalid value.',
+        );
+      else if (!['read', 'write'].includes(agent?.execution?.effect))
         issue(
           'API_EFFECT_UNRESOLVED',
           'extProps.x-agent.execution.effect',

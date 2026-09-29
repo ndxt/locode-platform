@@ -829,17 +829,41 @@ public class MetaObjectServiceImpl implements MetaObjectService {
     @Override
     public int updateObjectWithChildrenCheckVersion(String tableId, Map<String, Object> object, Map<String, Object> extParams, int withChildrenDeep){
         MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
+        Map<String, Object> expectedVersionValues = buildExpectedVersionValues(tableInfo, object);
+        return innerSaveObject(tableId, object, extParams, true, withChildrenDeep, expectedVersionValues);
+    }
+
+    /**
+     * 解析乐观锁版本字段的期望值（读取时的旧值）。
+     * checkVersionField 中的字段名兼容属性名与列名（忽略大小写）两种写法，与 deleteTagField 行为一致，
+     * 统一规范化为属性名后从数据对象取值；字段不存在或数据未携带旧值时直接报错，
+     * 避免空条件被底层过滤逻辑静默丢弃导致乐观锁失效。
+     * @param tableInfo 表元数据，须已加载 columns
+     * @param object 本次提交的数据对象，须携带版本字段读取时的旧值
+     * @return 属性名 -&gt; 期望旧值
+     */
+    static Map<String, Object> buildExpectedVersionValues(MetaTable tableInfo, Map<String, Object> object) {
         List<String> fields = tableInfo.extraVersionFields();
         if(fields == null || fields.isEmpty()){
             throw new ObjectException(object, ObjectException.SYSTEM_CONFIG_ERROR,
-                I18nSupport.getMessage("error.613.version_field_missing", tableId));
+                I18nSupport.getMessage("error.613.version_field_missing", tableInfo.getTableId()));
         }
-
         Map<String, Object> expectedVersionValues = new HashMap<>(fields.size());
         for (String field : fields) {
-            expectedVersionValues.put(field, object.get(field));
+            MetaColumn col = tableInfo.findFieldByName(field);
+            if (col == null) {
+                throw new ObjectException(object, ObjectException.SYSTEM_CONFIG_ERROR,
+                    I18nSupport.getMessage("error.613.version_field_not_exist", field, tableInfo.getTableId()));
+            }
+            String propertyName = col.getPropertyName();
+            Object expectedValue = object.get(propertyName);
+            if (expectedValue == null) {
+                throw new ObjectException(object, ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.version_value_missing", field, tableInfo.getTableId()));
+            }
+            expectedVersionValues.put(propertyName, expectedValue);
         }
-        return innerSaveObject(tableId, object, extParams, true, withChildrenDeep, expectedVersionValues);
+        return expectedVersionValues;
     }
 
     @Override

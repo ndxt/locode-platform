@@ -51,7 +51,7 @@ delegation is a chain-acceptance limitation, not a reason to block ordinary non-
 
 ## Rules that apply across pages
 
-- Use `id_generate` with `count` for new page document IDs, then use that real ID at top level.
+- Allocate new page document IDs using `skill://locode/references/artifact-identity.md`.
   Never invent document IDs; preserve existing IDs. Static `Model.props.fileId` and
   `callGateway.gatewayFileId` references are target document IDs, not names or paths.
 - Chinese business filenames use the visible business description plus role, such as

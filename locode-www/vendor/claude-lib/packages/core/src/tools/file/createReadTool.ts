@@ -13,7 +13,7 @@ export function createReadTool(): RuntimeTool {
   return {
     name: 'Read',
     description:
-      'Reads a file from the local workspace. Supports offset and limit for line ranges.',
+      'Reads a file from the local workspace. Supports offset and limit for line ranges. Before Edit/Write, read the whole file in one untruncated call; omit offset and limit. Separate partial reads do not combine into a full-file write precondition.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -43,7 +43,7 @@ export function createReadTool(): RuntimeTool {
         version: range.version,
         offset: range.startLine,
         limit: parsed.limit,
-        isPartialView: isPartialRead(parsed, range),
+        isPartialView: isPartialRead(range),
       });
       await context.services.activateSkillsForPaths?.([fullPath]);
       yield {
@@ -72,14 +72,13 @@ export function createReadTool(): RuntimeTool {
   };
 }
 
-function isPartialRead(
-  input: ReadInput,
-  range: { numLines: number; totalLines: number; truncated?: boolean },
-): boolean {
+function isPartialRead(range: {
+  startLine: number;
+  numLines: number;
+  totalLines: number;
+  truncated?: boolean;
+}): boolean {
   return Boolean(
-    input.limit !== undefined ||
-    (input.offset ?? 1) > 1 ||
-    range.truncated === true ||
-    range.numLines < range.totalLines,
+    range.startLine > 1 || range.truncated === true || range.numLines < range.totalLines,
   );
 }

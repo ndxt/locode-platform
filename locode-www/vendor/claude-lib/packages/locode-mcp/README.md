@@ -20,6 +20,45 @@ targets, never an unrelated prefix of the task ledger. Failed staging does not r
 missing target identity keeps verification incomplete. A later explicit verify still compares
 saved content and acceptance checks; it cannot reset mismatches or waive readback.
 
+Database draft column saves preserve parsed metadata (including indexes), then independently
+GET the saved draft. Missing/malformed columns, a different draft identity or changed submitted
+fields raise a partial-write error. Its payload is the intent, never substituted as `draftTable`
+readback. The confirmed write is not replayed. This establishes draft persistence only, not DDL,
+physical constraints or business behavior.
+
+Ordinary `db__read_context` discovery returns only the selected table and its incident relations,
+or catalog pages sorted by tableId (offset/limit, default 50, maximum 100). Follow nextOffset for
+the full catalog; live changes require restarting enumeration. `catalogTableCount` retains the
+catalog denominator. Missing targets do not expand to the full catalog. Raw catalog/resource
+records and duplicate column views are omitted; target rawTable, complete columns and distinct
+draftColumns remain. columnsSource identifies columns; draft-only results return them once as
+columns. Internal editor reads and native verification retain their complete representations.
+Catalog and selected metadata-column reads share the bounded complete-page reader; truncated,
+malformed or overlapping pages fail rather than claim a smaller denominator. This projection
+reduces model-visible output, not backend request count or proven end-to-end token cost.
+
+`db__read_context` accepts `verificationLayer: draft | metadata | physical` with explicit
+resourceId and native tableId (draft ID for draft, metadata ID for metadata/physical). Strict
+snapshots independently read native sources, traverse bounded complete column/relation pages,
+reject malformed/overlapping/truncated responses, preserve native null/default/type values and
+exclude volatile audit fields. They expose `locode-db://<layer>/<resource>/<id>` targets with
+encoded identities. The runtime resource verifier bypasses workspace path resolution and requires
+complete `/columns` equality checks plus metadata `/relations` checks before completion. It
+compares requirements/approved intent against the fresh snapshot, not the snapshot against itself.
+Physical targets preserve requested and native table names, the JDBC identifier case rule and
+resolution mode. Only exact or driver-declared folding is accepted; ambiguous native identities fail.
+Draft/metadata targets also require full `/tableProperties` equality. Content changes in dictionary,
+validation or ORM behavior invalidate the snapshot just as structural column changes do.
+`read_context` with `compareLayers=true`, `resourceId`, metadata `tableId` and `draftTableId`
+returns bounded differences, full field counts and content SHA-256 for fresh independent layer reads.
+It is diagnostic, not completion evidence; unavailable layers keep null counts and digests.
+Physical targets use `/res/meta/database/{resource}/{name}/verification` with no ordinary-table
+fallback. They also require complete `/primaryKeys`, `/indexes`, `/importedKeys`, `/exportedKeys`
+checks. The JDBC reader preserves constraint names, composite order, index direction and unique
+flags, native column types/precision and `defaultDefinition.present/expression`, and propagates
+partial read failures. No data/DDL/sync writes occur. CHECK constraints, triggers, driver fields
+listed as unknown and runtime behavior remain unverified; these reads are not atomic DDL snapshots.
+
 Gateway runtime results retain actual HTTP `status`, a separate `businessCode`, and the original
 response body in `data` exactly once. `failureKind` distinguishes HTTP, business, protocol and
 transport errors; failures are marked `isError` in embedded and stdio responses. No request is
@@ -82,7 +121,11 @@ Neither endpoint proves unpublished draft changes. The metadata save tool does n
 
 `artifact_validate` audits API/page batches through `contractAudit`, alongside structural `issues`.
 It identifies canonical metadata gaps and unverified parameter-to-form bindings without altering
-artifacts or inventing business rules. Agents repair only evidence-supported fields using existing
+artifacts or inventing business rules. API audits inspect every response descriptor and nested
+field/item, require canonical string status codes, identify duplicate statuses, and distinguish
+malformed/invalid execution declarations from unknown effects. One valid success response cannot
+hide a missing error response schema. No coercion, saved-metadata rewrite or runtime proof is implied.
+Agents repair only evidence-supported fields using existing
 read/context/diff/stage/commit tools. Runtime verification remains explicit: metadata alone cannot
 prove prefill. Page defaults enter existing initialization actions and state/props flow once per
 opening; user events, Form field collection and submission retain their original ownership.

@@ -7,6 +7,7 @@ import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.ddl.GeneralDDLOperations;
 import com.centit.support.database.metadata.SimpleTableField;
 import com.centit.support.database.orm.GeneratorTime;
@@ -17,6 +18,7 @@ import com.centit.support.database.utils.FieldType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.vo.TableIndexInfo;
 import org.apache.commons.lang3.StringUtils;
 
@@ -102,15 +104,30 @@ public class TableStruct {
     public List<TableIndexInfo> fetchIndexes(){
         if(metadataJson==null)
             return null;
-        JSONArray indexes = metadataJson.getJSONArray("indexes");
-        if(indexes==null || indexes.isEmpty())
+        Object rawIndexes = metadataJson.get("indexes");
+        if (rawIndexes == null && !metadataJson.containsKey("indexes"))
             return null;
+        if (!(rawIndexes instanceof List<?>)) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.index_definition_invalid"));
+        }
+        List<?> indexes = (List<?>) rawIndexes;
 
         List<TableIndexInfo> tableIndexes = new ArrayList<>();
         for(Object obj : indexes){
-            if(obj instanceof JSONObject indJson){
+            if(obj instanceof JSONObject indJson
+                    && indJson.keySet().stream().allMatch(key ->
+                        Set.of("indexName", "indexType", "indexFields", "indexComment").contains(key))
+                    && indJson.get("indexName") instanceof String
+                    && indJson.get("indexType") instanceof String
+                    && indJson.get("indexFields") instanceof List<?> fields
+                    && (!indJson.containsKey("indexComment") || indJson.get("indexComment") instanceof String)
+                    && fields.stream().allMatch(String.class::isInstance)) {
                 TableIndexInfo ind = indJson.toJavaObject(TableIndexInfo.class);
                 tableIndexes.add(ind);
+            } else {
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                        I18nSupport.getMessage("error.611.index_definition_invalid"));
             }
         }
         return tableIndexes;
@@ -287,7 +304,7 @@ public class TableStruct {
             if(indexes!=null && !indexes.isEmpty()){
                 for(TableIndexInfo ind : indexes){
                     sqlBuilder.append("\r\n").append(
-                            ind.buildCreateIndexSql(this.getTableName(), dbType)).append(";");
+                            ind.buildCreateIndexSql(this.getTableName())).append(";");
                 }
             }
 

@@ -1,0 +1,163 @@
+# 首轮观测与恢复
+
+## VERTICAL-CONTROL-001：新会话鼠标点击无可见响应
+
+2026-09-28 约20:00～20:02，原独立数据库探针空闲。AX点击和Playwright点击新会话/历史均未改变可见状态；控制台未出现 error。监控重载空闲页面一次，直接 TestOnt01 地址保持已登录；随后键盘 Enter 成功新建会话。尚不能判定是应用、悬浮面板命中坐标还是浏览器控制层问题，不按模型失败统计。回归标准：相同面板位置下按钮鼠标与键盘行为一致；本次未修改产品实现。
+
+## VERTICAL-HOST-001：真实文档读取未传递模块身份
+
+输入实现 cb6354b0b 的本体适配器单元测试替换了 readFile，未覆盖公共 HTTP 读取到验证器的整条链路。20:05:57 独立只读探针确认：后台 draft.moduleId 正确，但 ref.moduleId 缺失，正常模块文档因此被拒绝。证据 `host-readback-gap.json`，候选源码 `locode-mcp/src/artifactService.ts`，归因置信度高。
+
+修复只从真实文档回读补齐 moduleId，并要求 docId/applicationId/docType 与请求一致；不从逻辑 ontologyId 推断、不增加兼容回退。新增4项HTTP链路回归修前全失败，修后通过；MCP385通过1既有跳过，包check/build通过。20:09:20真实后台读同一文档进入语义诊断，证据 `host-readback-fixed.json`；旧隔离模型存在ONT-SEC-502诊断，适配器诚实返回valid=false，未修改该模型或替它制造成功。回归标准含身份/应用/类型拒绝和诊断前后版本稳定。
+
+为加载修复，监控于20:06:13主动停止首轮，Trace `trace_2d300cd0-9f61-47bb-b703-5c2635b38fae`，session `session_84c4cf5e-0f66-4ebd-9e62-d2ad796e5ff5`，12:06:13.613Z检查点保存。不是用户中断或网络故障。15个完成模型轮、28次工具执行；中断轮usage未知。后台两次目录核对未发现新增VE模块/成果；这只是目录证据，不能扩展成所有资源均未写入的保证。源码修复在停止后进行；接续复用同一会话，先核对不确定结果。
+
+## VERTICAL-CONTEXT-001：生成前准备阶段上下文增长
+
+上述Trace从20:03:31至20:06:13的本地估算由9,426增至115,077 tokens。末次来源：技能入口5,044、技能参考17,460、普通工具结果72,119、历史3,665、未归因121；工具schema另计13,655。完成轮累计input_tokens349,482、output_tokens4,500、cache_read_input_tokens329,984；它们不是账单，输入和缓存不擅自做加减归一。
+
+可见工具读取了既有本体及若干完整API/流程、描述型应用上下文、技能和参考资料。多个ToolSearch使用了不同查询，不能据工具同名认定相同参数重复。当前证据足以把普通工具结果列为后续上下文优化重点；还不足以断言哪些读取可删除、成本下降比例或质量变差。候选检查点为context_get投影、file_read正文预算/按需字段、技能路由与模型请求投影；本轮先保留原行为继续质量基线。回归必须保持完整要求、必需合同、身份和错误信息，按同条件真实模型与独立验收比较。
+
+## VERTICAL-TRANSPORT-001：客户端中断缺少正常结束回执
+
+20:11:23 同会话接续，Trace `trace_6e352569-0984-4dc5-a478-0201ee7fd7cb`。20:12:17.602检查点保存，第5个模型请求于20:12:32.608报告 `transportEnd=client_abort`、`protocolOutcome=aborted`、`sawProtocolTerminal=false`；未采集到正常agent.run结束或model.turn失败回执。20:17页面空闲、模型选择/新会话控件可用，未显示错误，控制台本轮读取无error/warn。中断原因尚不确定，不归因用户、网络或模型。候选路径是宿主取消生命周期和代理流终止通知，回归需覆盖非用户终止的可见原因及检查点恢复。
+
+本段4个完成模型轮累计input277,696、output1,725、cache_read95,808；第5轮usage保留null。最后两次工具是不同参数的ID分配（32位9项、22位10项）；没有把它们当相同调用。20:17:42后台目录无VE模块或工件，只证明目录层观察。20:17:56监控发送一次接续，要求复用已分配ID、先回读不确定写入并保留R01～R12；未刷新、未重新提交原始任务，监控接续与异常时间分开记录。
+
+## VERTICAL-PROTOCOL-001：长历史接续的无关探测与不合法工具输入
+
+Trace `trace_30a79c6d-e684-4cda-96d6-bec16b58f3d3` 自20:17:56开始。页面出现 `Z.ai Built-in Tool` 图片与网页探测文本，参数是不同的占位URL；本地工具执行记录为0，不把这些文本直接当作Locode工具执行证据，也不能仅凭文本确认服务端真实执行。20:19:04 metadata记录TodoWrite输入组装失败：`MODEL_MALFORMED_TOOL_CALL`、2字符参数、`malformed_tool_json`，随后触发一次定向恢复。20:19:17监控主动停止，检查点落盘；UI通用“Stopped by user”由监控点击触发，不归为用户暂停。本次0个完成模型轮，两次未完成请求usage均为null。
+
+应用源码检索未发现analyze_image/webReader注册或该内置工具文本。当前配置是既有Zhipu Anthropic接口；未改模型或配置。20:22:25～20:22:38通过同一代理、同一glm-5.3作一次无历史合成只读协议诊断：只传protocol_echo一个工具，返回正确JSON，无正文、无错误；返回调用不执行，adapter usage单列于 `protocol-probe.evidence.json`，不合并进任务完成轮usage。只能证明基础工具协议可用，不能排除长上下文、服务转换或模型生成问题；根因置信度低。
+
+20:23:21监控再次在同会话接续，明确仅使用任务工具和精确ToolSearch names，复用已有ID并保留12项分母。20:24已观察真实file_tree读取及目录操作，不能据此预记全部生成或验收成功。该人工纠偏保留为额外干预；后续回归需覆盖相同恢复上下文下合法工具调用、当前工具可发现性和错误退出，不用无历史探针替代。
+
+## VERTICAL-PERMISSION-001：隔离目录提交授权
+
+Trace `trace_30dafd21-c695-4b72-a948-217a003788a2`。20:24:58后界面等待file_operation_commit授权；20:25～20:26监控展开暂存操作，确认仅 `mkdir` 根目录下 `VE_20260928`，stageId `locode-file-op-stage-mul7zmxh-5926ad33b7e6e`。20:26前选择单次“允许”，范围仅本次评测目录创建，未更改用户、角色、凭据或全局权限。第一次validate参数缺少newName，Agent第二次按合同修正后stage；这是不同参数的编辑返工。授权等待单列，不归入模型推理或后台工具耗时。后台getContext不枚举纯VFS目录，随后空目录快照不能证明mkdir未落盘，需文件树回读核验。
+
+后续同一Trace单次授权：20:27:57创建隔离评测计划；20:29:51提交该计划的artifact暂存（stageId `locode-stage-mul851eo-380e99e8aee3b`，后台拒绝）；约20:34允许创建 `TestOnt01:H2` 的 `VE_20260928_REQUEST` 草稿。范围均为本次合成评测的普通开发写入，未选本会话全部允许，未授权新增账户或扩展安全权限。准确工具结束/检查点时间以Trace为准，未采集到精确点击时间的项不补造秒级时间。
+
+## VERTICAL-PLAN-001：可读计划尚未成为机器可核对的完整分母
+
+20:28:12独立回读 `/VE_20260928/评测计划.md`，后台真实ID `65ddb66874cc4e62a28f9018efb565b5`，工作区revision 922，正文SHA256 `67f10b3c13839d4f93b05ca65d13c4f2bcac787adabd8b0f7d13f16f746eacb2`。正文列有R01～R12，但缺少所要求的唯一 `task-requirements` JSON代码块；接口数量及成果表行数也与其摘要不一致。TodoWrite登记15个目标不能证明覆盖完整需求。证据 `snapshot-plan-initial.json`，候选路径 `core/src/runtime/batchRequirements.ts`、TodoWrite需求源绑定及计划技能说明；本次缺块事实归因高，生成原因待核。恢复/回归标准：由Agent修正源文档，独立回读12项需求及每项检查映射；任何无检查、未执行的运行验收继续未完成，不能手工勾选或缩小分母。
+
+## VERTICAL-DOCTYPE-001：已有文档类型冲突直到提交才暴露
+
+同一Trace 20:28～20:29，Agent对已由Write同步为 `docType=requirement` 的计划，显式指定 `docType=plan` 暂存；validate/stage没有提前拒绝，commit在20:29:51返回 `WORKSPACE_COMMIT_REJECTED`，原因是目录节点不能改变已有对象标识或类型。宿主实际将请求中的预分配ID替换为真实文件ID，后台回读也确认该ID；不能采用模型所述“ID不同”直接作为根因。源码 `locode-mcp/src/artifactService.ts` 的prepareArtifactWorkspaceCommit保留显式类型，后台 `WorkspaceSyncManagerImpl.assertNodeIdentity` 明确拒绝该类型变化，归因置信度高。未重放失败commit。回归标准：已有文档类型冲突在只读预检/暂存前提供明确现有值、请求值及恢复方式；不弱化后台身份保护，不静默改写请求，不增加旧类型兼容层。
+
+20:38:50监控主动停止以修复类型预检与模块能力缺口，检查点已保存；不归用户暂停或网络失败。此段37个完成模型轮，input 1,993,217、output 9,037、cache_read 2,841,536，失败/压缩缺失usage保持未知，详见 `attempt-4.evidence.json`。20:35:54发生自然压缩196,009→138,008（本地估算），不是恢复故障注入结果。数据库三层回读均11列，requestNo唯一约束缺失，类型映射比较仍incomplete；不判业务验收通过。
+
+类型预检修复的两个有效输入反例修前返回ok=true，修后返回DOCUMENT_TYPE_IMMUTABLE；相关27项及完整MCP387通过/1既有跳过，check/build通过。`doctype-preflight-fixed.json` 在同一个后台文档上验证了只读拒绝，未写入或改变样本。浏览器新运行加载另验。
+
+## VERTICAL-MODULE-001：业务模块创建能力缺口
+
+20:42:33后台快照 `snapshot-before-module-fix.json` 的VE模块为0，已有评测目录及计划不等于业务模块；源码工具注册没有创建普通模块入口。候选路径 `locode-mcp/src/toolDefinitions.ts`、`moduleService.ts`、`toolHandlers.ts` 和locode渐进工作流参考，缺口归因高。新增稳定ID、预览/确认、单次POST及独立目录回读工具；无回执先回读，不重放或分配另一个ID。普通模块创建不附带菜单/账户/角色权限。
+
+原先担心本体保存链路丢失模块归属，经查现有后台 `OntologyDocumentWriteGuard` 已按 `scope.moduleId` 校验并保存；该推断撤回，不新增重复本体保存实现。当前批次不更改样本成果。模块专项8/8，MCP395通过/1既有跳过、Skills29/29、vendor892/892、check/browser/build/exports通过；后台实际创建和新浏览器加载另验。回归标准：真实模块ID不偏离调用方稳定ID，回执丢失不重复POST，跨应用/意图冲突/额外安全字段拒绝，后续本体和API/流程引用实际模块，完整R01～R12不缩减。
+
+补记数据库发布的单次授权：同一Trace约20:36～20:37允许 `VE_20260928_REQUEST` 的发布；精确点击秒未采集，不补造。20:37后草稿、元数据、物理表独立回读均11列，仅PK索引、无request_no唯一索引；本次授权范围为该隔离评测表，不涉及旧业务或权限配置。
+
+20:58～20:59空闲页重载一次加载417ade4e4构建，20:59:38同一会话发送一次接续。真实发现了新模块工具；21:00:29和21:00:42两次输入因moduleId的22位pattern被拒，定向恢复耗尽后停止，未执行创建。两次inputHash分别d639995ea5875476、5b4133f011e89b42，不能称同参数重复调用。Trace `trace_36ed794e-587f-41b3-9a38-1886e056d2a3`，3个完成轮input411,326/output3,698/cache_read0，见 `attempt-5.evidence.json`；0是该usage明确返回值，不用于缺失项。21:01:16后台目录仍无VE模块，计划hash未变、需求JSON块为0，见 `snapshot-after-invalid-module.json`。21:01:36监控定向接续，要求使用当前ID分配工具的实际22位结果；没有放宽schema、手工提供生成的业务ID或伪造写入。
+
+后续Trace `trace_3738f85f-a117-4299-80aa-25269482b2f9`：Agent重新分配未保存的成果ID（多次分配参数不同，暂不记为同参数重复），违背接续的复用建议，列恢复返工；已保存计划和DB不改变身份。约21:04:40第一次普通模块单次“允许”后进入技能就绪恢复，21:04:54模块目录仍为空；约21:05:50同一输入再次请求，核对后单次“允许”。两次授权仅创建模块9608a7606877b2452a1cdc，不涉及权限扩展。21:06:04独立后台回读确认模块ID及名称正确，见 `snapshot-module-created.json`。这是新工具真实加载及后台保留稳定ID的行为证据；不证明本体或完整五域验收。UI输入中名称、描述、moduleId、confirmWrite均一致，但第一次未进入后台写入，不将第二次认定为重放已确认提交。
+
+## VERTICAL-READ-001：分段读取后连续改写失败
+
+同一Trace21:06:23先读计划1～40/116，Edit被拒；21:06:37读40～116/116，21:08:19首次Write被拒。随后Read1～5/116、Read1～10/116后再发两个整文件Write仍被拒。UI给出“File exists and has only been partially read. Read the full file before overwriting.”；21:10:20后台独立回读hash仍为67f10b3c13839d4f93b05ca65d13c4f2bcac787adabd8b0f7d13f16f746eacb2，机器分母块0，证据 `snapshot-plan-rewrite-rejected.json`。这些写入内容不能因UI预览出现而视作后台已保存；参数未逐字核对的三次Write不标同参数重复。
+
+候选源码 `core/src/tools/file/createReadTool.ts`、`createEditTool.ts`、`createWriteTool.ts`。现场分段读取对应运行时最近视图为partial；错误缺少实际恢复调用，使模型继续短读/长写。额外源码反例：显式limit覆盖全文仍被判partial，两个测试修前全失败，归因高；不把这个额外反例冒充现场已使用完整单次limit读取。修复实际范围判定和可执行恢复反馈，保留分段/截断保护，见 [交付记录](../../2026-09-28-file-read-recovery.md)。
+
+21:11:29监控主动停止，检查点13:11:29.848Z，非用户暂停。23个完成模型轮，input573,905/output22,434/cache_read2,692,992，失败/未完成usage不补零，见 `attempt-6.evidence.json`。当前计划仍未保存，模型待写的机器块使用text/targets而非criterion/checks，作为契约发现问题继续关联VERTICAL-PLAN-001；本批只补工具字段说明和权威参考路由，不手工修改样本。
+
+READ-RECOVERY-1以72978d9cb提交并推送。21:21空闲页重载一次；21:22:03同一会话接续，Trace `trace_b747fa10-5691-469f-b7c8-25570d7e1374`，要求单次完整Read、不合并部分视图，引用canonical需求块规范并建议定向Edit，复用已保存/已分配身份。这是明确的监控提示干预，不计作无提示自恢复；未重新提交原始任务、未重放commit、未改写样本业务。新工具的实际反馈和保存效果另行采集。
+
+21:22:33触发自然压缩，21:25:01界面显示189,563→130,993本地估算tokens，不是提供方usage或故障注入验收。随后约21:25～21:27监控依次审阅并单次允许三次评测计划Edit（身份/范围、标题、机器需求块），范围仅本合成计划，准确tool结束时间见Trace。第一次Edit已后台保存，21:26:06快照revision927、hash8f68ac51f53169d2f6bb3551e7cf00630307d610bbc9eb2f3c0656f154f908f3；这证明提示干预后完成读取→定向编辑→后台回读，不将单独工具成功当作全计划完成。
+
+21:28:06机器块独立回读为唯一块、R01～R12均存在且checks为空，revision929、hash2620a71551f255d0a8a7ed612602a8182605564e0b6b47e0e0ae6f4b788ef29f，见 `snapshot-requirements-first-block.json`。逐条与冻结prompt比较，R03 criterion漏掉“唯一requestNo”和字段类型到本体映射，R08未写MCP消费同源/禁止静态Swagger，R09未保留服务端校验约束；人工表中的原条款还在，因此不能把12个编号视为语义完整。仍关联VERTICAL-PLAN-001，回归需由Agent对照原条款修复映射并重新回读；程序保持空checks未完成门禁，监控不代写样本。
+
+本Trace共单次允许9个Edit，均为同一个评测计划的定向文字修订，范围不含权限/账号/旧业务数据。请求、允许及等待时长由 `attempt-7.evidence.json.permissions` 按requestId和toolUseId关联；原始等待区间可能包含于工具耗时，禁止相加重复计时。9次编辑涉及不同old/new正文，不能称为同参数重复；粒度、授权往返和历史增长作为效率证据。监控先前建议定向Edit属于共同影响因素，不能把全部成本归于模型。
+
+21:33再次出现无关Z.ai Built-in Tool图片/网页探测文本，使用多个不同占位地址及127.0.0.1:9；该轮Locode工具记录没有对应调用，不能凭服务端文本确认网络执行。本地注册及渲染源码检索未发现这些工具名/文案。核对官方[Claude配置](https://docs.z.ai/devpack/tool/claude)、[Vision MCP](https://docs.z.ai/devpack/mcp/vision-mcp-server)、[Web Reader MCP](https://docs.z.ai/devpack/mcp/reader-mcp-server)后，未取得可据以关闭本次文本来源的配置证据；不猜造请求字段或删除平台权限控制。继续关联VERTICAL-PROTOCOL-001，来源可能在提供方或长历史生成行为，根因未定。
+
+21:34:51监控停止无关探测，21:34:53检查点落盘、CLIENT_ABORTED；这是监控干预，UI“Stopped by user”不归为用户暂停。完成轮11，input402,460/output6,221/cache_read996,480，最后未完成轮usage null。21:35:03独立后台快照revision935、计划hashd3965bbddf90052ab7fd552a2a1a7fc9159bcd21e3fac3d9683a5428f848b2fc，9次Edit均已同步，勿重放；模块/表身份未改变，尚无新本体/API/页面/流程。计划把机器块更新写在21:00～21:11且称服务端随机生成“保证”数据库唯一性，均未获对应证据；真实时间和唯一约束缺口以本记录/三层快照为准。
+
+21:37:28同会话定向接续，Trace `trace_0c8fe55f-3a4f-464e-b82c-3bbe7bc3269b`。监控要求回读既有提交、保留ID、补全R03/R08/R09子条款并绑定需求源；不得使用无关外部工具。三次计划Edit经展开diff逐项审阅后单次允许，21:40:21已保存；准确授权区间在 `attempt-8.evidence.json.permissions`。21:49独立快照revision938、hashaa5fb8f7e0833cc7dd5d1d1ed5dcf1f3addbc2d53ba3e8a04aff1e0905bbd5ab，12项checks仍为空，本体/API/页面/流程未保存。`requirements-review-1.json`保留此前子条款缺口，不能以修订后的文档抹去失败。
+
+## VERTICAL-PLAN-002：未验证来源被误判为解析失败
+
+该Trace两次TodoWrite仅登记batch与requirementSource，未提交源目标的checks/status=verify。公开返回sourceReady=false；模型先猜测同步未完成，回读后又猜测额外顶层字段违反严格schema，准备删除source/moduleId/applicationId。源码 `core/src/runtime/batchRequirements.ts` 并无该顶层字段限制；`batchProgress.ts` 不自动读取/完成pending目标。页面输入与源码共同支持“尚未发起验证”的判断，不能将模型猜测当工具转换错误。候选增强是源状态及下一次验收动作的紧凑反馈，保留pending门禁、完整分母及错误诊断。回归标准：登记不冒充已验证，未请求/读取失败/解析失败/缺检查可区分，模型能进入验证而非反复登记或删要求。
+
+21:44:34监控停止，检查点Trace时间为13:44:34.248Z，监控主动停止待授权的第四次Edit，未批准该删除；为下一项通用上下文修复进入维护。完成模型轮9，input284,631/output3,281/cache_read937,152；中断不归用户或网络，缺失usage仍null。
+
+## VERTICAL-CONTEXT-002：文件读取同一正文重复两份
+
+21:39:43只读诊断确认计划source与ref.raw.docContent完全一致；原JSONpretty24,871字符，去掉整份raw的诊断值12,299字符。该诊断未直接作为实现：版本及身份元数据必须保留。证据 `file-read-duplication.evidence.json`，候选源码 `locode-mcp/src/artifactService.ts` 的readFile、toolHandlers公共入口和contextProjection；重复事实归因高，不将字符估算说成提供方token账单。
+
+停止后实现只去掉公共返回的docContent重复体，内部readFile不变。6项新增回归修前5失败，修后全部通过；全MCP401通过/1既有跳过、vendor897/897、check/browser/build通过。MCP全量初跑另发现已新增module_create漏列旧清单断言，已修正并复验，不改产品兼容行为。21:50同版本两次独立后台回读，24,946→12,742字符（48.92%）；正文和其余metadata一致，内部raw未变。证据 `file-read-projection.evidence.json`，详见[交付](../../2026-09-28-file-read-context-projection.md)。回归还需浏览器实际使用新投影后继续原计划；单响应缩减不证明端到端费用或质量改善。
+
+CONTEXT-10 已以 0df2ac114 提交推送，21:53 空闲页重载一次后接续。Trace `trace_2fcd05dd-171f-4ff9-93b7-f4e4d07b2335`（attempt-9）完成19个模型轮，input761,444/output3,762/cache_read2,147,904，15次工具。模型把 TodoWrite.inspect 的字符串路径写成 JSON 对象的字符串；其中两次含前导斜杠的相同输入在 UI 展开核对，后来去掉斜杠、增加kind的输入不同，不能合计为同参数重复。对 Markdown 正文使用 /ref/raw/docType、/ref/fileId 等对象路径，失败检查仍保留；追加checks未替换旧错误谓词。21:57:12监控停止，检查点13:57:12.481Z，属于监控干预，不是用户暂停或网络失败。
+
+## VERTICAL-DISCOVERY-001：精简恢复上下文仍反复发现已可用工具
+
+21:59在原应用内创建新的 ShenBi 恢复会话「检查点恢复：评测计划回读与余项推进」，session `session_78ed1e95-7915-4adf-a9ea-c9e42e903df2`。原会话、失败记录及成果未删除。交接包含完整R01～R12、已保存及已分配ID、版本和未完成状态；没有复制全部长历史，也没有人工补写本体/API/页面/流程。这属于监控交接与评测条件变化，不是同条件token优化对照或故障恢复验收完成。
+
+Trace `trace_f99e3190-d10e-457a-a0c5-916d74ea2d6c`（attempt-10）21:59:14开始，21:59:58调用公共file_read成功。22:02:20展开工具输入为 `{"names":["TodoWrite"],"query":"todo list kind targets offset limit inspect"}`，结果available明确列出TodoWrite、activated为空。此后仍多次ToolSearch，未登记新账本或保存新业务成果。其他查询文本不同，不认定同参数重复；技能调用的一张工具卡加一张资源卡也不重复计数。工具卡的query摘要不等于完整输入，不能据此推断未传names。
+
+22:05:47监控停止无进展运行，检查点14:05:47.895Z。完成33轮，input192,533/output7,908/cache_read729,088，35次工具；最后未完成轮usage为null。上下文本地估算从约10,212增至77,121，不能当账单。attempt-9/10-progress仅为同Trace中间快照，汇总使用各Trace最终文件，禁止重复累计。
+
+源码核对：QueryEngine将当前可见工具交给模型适配器，TodoWrite是非延迟工具；Anthropic适配器把tool.inputSchema映射到input_schema。metadata Trace请求体仅有脱敏摘要，未读取detail，故不能确认具体提供方收到的schema，也不能将模型自述“schema不可用”定为适配器缺陷。行为复现归因高，模型/提供方协议根因仍未定。候选源码：core工具发现、QueryEngine、anthropicModel和TodoWrite。回归标准：同一能力已available后进入真实操作，有界处理无进展，保存完整范围/身份/失败证据，不靠删除历史错误宣告完成。
+
+已请求用户决定是否把当前切片改用已配置的qwen3.6-plus；未收到选择前不切换。若切换，另列模型条件并保留glm-5.3失败，不作为同模型节省对照。等待期间继续数据库通用修复。22:20:34独立后台快照 `snapshot-after-attempt-10.json` 仍为revision938、同一计划hash和12项空checks；评测目录无新增本体/API/页面/流程。
+
+## VERTICAL-DB-001：索引定义未进入实际发布链路
+
+现场11列物理表缺少要求的唯一索引；Agent未实际提交索引定义，不能把现场缺失全部归于后端。但源码独立反例确认：TableStruct支持metadataJson.indexes，TableStructManagerImpl.makeAlterTableSqlList却忽略它；首次6项回归有5项失败。MCP/编辑器草稿工具也没有索引输入。候选源码为resource的TableStructManagerImpl/TableIndexInfo、locode-mcp databaseService和locodeDatabaseMcpTools，缺口归因高。
+
+通用修复补齐NORMAL/UNIQUE发布、同名冲突拒绝、发布前后JDBC回读和共享草稿校验，不写入VE样本。移除旧索引类型静默降级/注释代替执行分支。回归要求：新表/已有表真实唯一性、复合顺序、未知/冲突拒绝、遗漏不删除、DDL回执不冒充约束生效、读后再恢复不重放。进度见 [DB-VERIFY-6](../../2026-09-28-database-index-publication.md)。
+
+## 2026-09-29：按用户选择继续glm-5.3
+
+用户明确继续当前glm-5.3，取消待选模型阻碍，不切换提供方、模型或并行设置。07:49独立后台快照snapshot-before-attempt-11.json仍revision938、同计划hash、12项checks为空，目录尚无本体/API/页面/流程新成果。服务监听PID仍为后台28972、前端22028、Agent API27068；未拉取代码或重启。原URL重新校验后登录恢复，未提交验证码或手工登录。待当前恢复会话接续，监控提示单独记为干预，不改变固定R01～R12分母。
+
+07:50:52在恢复会话session_78ed1e95-7915-4adf-a9ea-c9e42e903df2发送一次接续，Trace trace_96fc3e5b-f449-4c70-b869-43c64f1522e8（UTC目录仍2026-09-28）。保持Max/glm-5.3/中等思考开启/子代理关闭。提示给出合法TodoWrite.list示例、inspect字符串及pending来源需实际verify的说明，并告知已部署DB-VERIFY-6；这是提示干预，不是无辅助自恢复。07:51:00实际调用TodoWrite，UI展开输入为list.kind=targets,offset=0,limit=3，结果No batch scope is registered。attempt-10此前从未登记batch，因此此错误不能归因为停止导致账本丢失；模型的丢失解释没有证据。
+
+07:52:28批次登记、07:52:32源目标inspect已实际成功，结束此前仅发现工具的空转片段。07:54:10草稿保存、07:54:30发布执行完成；07:55独立数据库快照database-attempt-11.json确认11列及物理UQ_VE20260928_REQUEST_NO，unique=true、列REQUEST_NO、顺序1，草稿也有UNIQUE索引定义。这是DB-VERIFY-6由真实Agent调用并落地的证据；监控未手工改写样本。跨层比较仍incomplete（逻辑类型与物理类型差异3项、存储映射未知6项），CHECK/触发器及业务运行边界未验，不能采纳模型“三层核验完成”为R03全部通过。
+
+Trace保存授权请求07:53:41.346、解析结果07:54:04.562（等待23,216ms）；发布请求07:54:25.092、解析结果07:54:25.093（1ms）。metadata行为值脱敏，不能单凭此记录推断具体点击者或授权持续范围；本监控此阶段未点击授权。授权间隔与工具执行不重复累加。页面仍出现analyze_image占位请求的Z.ai文本，沿用VERTICAL-PROTOCOL-001；没有对应本地注册/工具执行证据，且随后继续实际工作，不因此认定本地额外工具执行或立即停止。
+
+metadata进一步确认两次TodoWrite schema拒绝（缺objective/使用summary/targets对象，以及checks多余target字段）均经一次定向恢复成功；输入hash不同。初次Write缺content也进入定向恢复，随后实际Write先因JSON语法错误被拒，修正后因宿主缺后缀被拒；这些是不同失败阶段，不合并为同参数循环。
+
+## VERTICAL-ONTOLOGY-001：通用工作区遗漏本体后缀
+
+07:59:29本体Write返回 `Unsupported Locode file path`，支持列表不含 `.ontology.json`；候选源码 `locode-bridge/src/locodeWorkspaceAdapter.ts` 的重复FILE_SUFFIXES确实遗漏editor-core已支持的ontology与document。现场路径 `/workspace/VE_20260928/器材领用申请草稿.ontology.json`、分配文档ID e5f877d1feff1d3a29ea15351255e281；截至08:00:34后台快照revision942，只有计划、无本体/API/页面/流程，计划hash及R01～R12空checks不变。模型转入搜索其它保存入口，监控08:00:16主动停止以修复宿主，checkpoint00:00:16.423Z；不是用户暂停或网络中断。
+
+Trace跨UTC午夜分为2026-09-28和2026-09-29两个同名metadata文件。采集脚本现支持显式列出同一Trace各日期片段；不会读取detail，拒绝重复片段或不同Trace。仅使用最终attempt-11.evidence.json汇总：33个完成轮input1,196,807/output31,138/cache_read1,838,848，未完成轮usage null；progress文件是中间快照不重复累加。原先只读前一日文件的短暂统计缺口属观测问题，不算Agent失败。
+
+回归采用无业务的ontology/document fixture，覆盖创建→按分配ID回读→列表路径→同类型改名，以及非法JSON/跨类型改名/TSX拒绝。修前两个新类型被拒；修后共用editor-core扩展名并删除重复后缀表，定向23/23通过（新增5项）。测试首跑另因根测试目录直接导入非根依赖无法收集、两个测试未传required options失败，修正fixture后再取得产品缺口反例；不把测试夹具错误计为Agent故障。代码构建与真实模型接续另记，后缀支持不代表本体语义或发布通过。
+
+## 2026-09-29 08:14：本体后缀修复后续跑
+
+修复提交14ef4608c已推送；推送前远端新增7f33cafad（内置H2后缀改为_H2），本分支无冲突rebase保留该修改。未重启服务，后台仍为此前d36fe5301运行构建，不把新磁盘源码当后台已加载版本；后续若重启须执行AGENTS完整重建流程。空闲浏览器重载一次，工具超时但实际重载成功，重新获取原tab13后确认已登录及原会话，没有重复刷新。
+
+08:14:20同会话发送一次恢复说明，Trace trace_4fe43a87-e3e8-4767-b10b-816998f1092f（attempt-12），Max/zhipu glm-5.3/中等思考开启/子代理关闭。说明宿主修复、独立后台检查点与已有唯一索引，要求小骨架再补全、复用身份、未知提交先回读和保留完整R01～R12；属于监控提示干预，不计为无辅助恢复。
+
+首次模型请求仍显示无关analyze_image文本；metadata显示21个工具，随后malformed_tool_json（Write参数2字符、未执行）。定向恢复只带1个工具，08:15:17 Write成功执行，下一请求还原21工具。不能把恢复时71个估算schema tokens误判为所有工具丢失；失败轮usage缺失保持null。08:15:37独立后台快照revision944确认本体文档e5f877d1feff1d3a29ea15351255e281、模块9608a7606877b2452a1cdc及607字节骨架hash b92e9330bc736e0701b27553fe4539c6b3d7364767fcfa4964ebedb0495672af，见snapshot-ontology-first-write.json。计划hash未变，R01～R12 checks仍空；本体语义、其余域和运行验收未完成。
+
+attempt-12随后发生编辑定位字符串不匹配、部分读取保护和非法JSON拒绝；通过完整读取后实际补全并保存到版本5。08:19:51自然压缩本地估算197,801→139,855，不是提供方usage或故障注入验收。08:21:40 UI确认监控停止以修复检索范围，08:22同步完成、独立快照revision948、本体hash600027b8788fb31ee96473e3514fc5b2aa865804727173cf9ecad8f972368b01；没有重放Write或手工补写。后台诊断仍ONT-SCH-101根id未定义，见ontology-after-attempt-12.json，不能以对象/动作数量宣布本体通过。当前metadata缺run终止事件，保持endedAt/endEvent为null，以UI停止与后台回读补充，不补造Trace。20个完成轮input415,126/output22,687/cache_read2,523,968；中间快照不重复累加。
+
+## VERTICAL-CONTEXT-004：Grep/Glob范围外结果回退到工作区根路径
+
+同Trace08:18可见工作区操作 `^ in /workspace/VE_20260928/器材领用申请草稿.ontology.json`，模型报告无关内容；全部参数未采集，不仅凭模型自述定责。源码locodeWorkspaceAdapter的relativeWorkspacePath对范围外路径回退根路径，Grep只判startsWith('..')、Glob不排除，两种路径均可扩大范围。四个无业务fixture修前全失败，因果归因高。修复和回归见[CONTEXT-11](../../2026-09-29-workspace-search-scope.md)。准确范围、分页额度和完整分母均保留；既有历史不篡改，实际token与质量收益需后续同条件评测。
+
+## VERTICAL-CONTEXT-003：精确读单表仍返回全库目录和重复列
+
+08:00前UI可见调用read_context仅传applicationId和tableId；07:59:17监控以相同目标独立只读测量：JSON紧凑序列化31,114字符，其中context19,011字符含19表及7关系，tableContext11,924字符；columns和metadataColumns引用同一数组（各11列），draftColumns是另一层不能盲删。源码databaseService.readContext始终列全库并附目标正文。公开模型投影按发现/定向读取分离、保留总数/ID/层次及按需访问；不改变内部编辑器上下文或真实验收快照。同名读取是否同参数重复需另证。
+
+CONTEXT-12补齐单表投影及有界完整目录/字段分页；08:39相同目标两次独立后台读取、内容相等核对通过，紧凑JSON31,114→8,770字符（71.81%），pretty41,085→12,419（69.77%）。原生11列与11草稿列分别保留；19表完整分母可分页获取；7关系均与该目标无关。证据database-context-projection.evidence.json，归因高；单响应字符缩减不冒充实际token/质量收益。回归标准：选择不外扩、分页无遗漏、缺失/异常不伪造完整、保留不同层值及原生验证、同条件真实模型后续验收。详见[交付记录](../../2026-09-29-database-context-projection.md)。
+
+## VERTICAL-ONTOLOGY-002：父技能根id指导与本体schema冲突
+
+08:42新评测标签14恢复原会话；现有标签13在租户管理页，未接管或刷新。导航工具超时后实际页面加载成功、自动登录校验通过，未提交验证码。独立后台snapshot-before-attempt-13/ontology-before-attempt-13确认仍revision948和版本5错误。本轮尚未发送接续。
+
+页面历史技能正文和磁盘locode/SKILL.md均将根id泛化到所有文档，minimal-dsl重复；canonical本体schema无根id且拒绝附加属性。指导冲突归因高，作为模型生成错误的贡献因素，非唯一根因证明。候选路径skills/locode/{SKILL.md,references/artifact-identity.md,references/minimal-dsl.md}及locode-ontology/references/objects-actions.md；IDENTITY-2删除错误泛化、明确存储/语义身份和现有宿主分配行为，未放宽schema或手工改本体。回归：同一fileId、canonical根结构、真实诊断通过、语义及跨域运行另验。详见[交付记录](../../2026-09-29-ontology-storage-identity-guidance.md)。

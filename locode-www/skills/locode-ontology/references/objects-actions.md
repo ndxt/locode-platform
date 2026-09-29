@@ -12,6 +12,10 @@ The authoritative machine-readable format is `locode-platform-core/src/main/reso
 
 ## Incremental model editing
 
+Keep storage fileId separate from the schema's semantic ontologyId; do not add root `id` or a
+`definition` wrapper to carry it. Resolve storage identity using
+`skill://locode/references/artifact-identity.md`. Existing path edits retain that identity.
+
 When creating or updating an ontology document from a requirement document, do not emit the
 whole model in one huge Write/Edit call. Write the document skeleton (objects with identifiers
 and key fields) first, then add properties, actions, relations, and states through several

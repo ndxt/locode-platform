@@ -443,12 +443,15 @@ describe('database resources adapters', () => {
   });
 
   it('creates a draft table through the table struct endpoint', async () => {
+    let saved: Record<string, unknown>;
     const client = {
       request: vi.fn(async (path: string, options?: { method?: string; body?: unknown }) => {
+        if (path === '/res/table/draft-users') return saved;
         expect(path).toBe('/res/table');
         expect(options?.method).toBe('POST');
         const body = options?.body as Record<string, unknown>;
-        return {
+        saved = {
+          ...body,
           tableId: 'draft-users',
           tableName: body.tableName,
           tableLabelName: body.tableLabelName,
@@ -456,6 +459,7 @@ describe('database resources adapters', () => {
           publishStatus: 'N',
           metadataJson: body.metadataJson,
         };
+        return saved;
       }),
     } as unknown as LocodeApiClient;
 
@@ -465,6 +469,7 @@ describe('database resources adapters', () => {
       tableLabelName: ' 用户表 ',
       tableComment: ' 新建用户表 ',
       position: { x: 320, y: 240 },
+      indexes: [{ indexName: 'uq_users_id', indexType: 'UNIQUE', indexFields: ['id'] }],
       columns: [
         {
           name: 'id',
@@ -488,6 +493,7 @@ describe('database resources adapters', () => {
         tableComment: '新建用户表',
         tableType: 'T',
         metadataJson: {
+          indexes: [{ indexName: 'uq_users_id', indexType: 'UNIQUE', indexFields: ['id'] }],
           columns: [
             expect.objectContaining({
               columnName: 'id',
@@ -521,6 +527,50 @@ describe('database resources adapters', () => {
       }),
     );
   });
+
+  it.each(['create', 'save'] as const)(
+    'rejects stale %s index readback without replay',
+    async (operation) => {
+      const current = {
+        tableId: 'draft',
+        serviceId: 'db',
+        tableName: 'sample',
+        metadataJson: { columns: [], indexes: [] },
+      };
+      const request = vi.fn(async (_path: string, options?: { method?: string; body?: unknown }) =>
+        options?.method === 'POST' ? { ...(options.body as object), tableId: 'draft' } : current,
+      );
+      const client = { request } as unknown as LocodeApiClient;
+      const columns = [
+        {
+          name: 'code',
+          type: 'string',
+          fieldType: 'string',
+          label: 'Code',
+          notNull: true,
+          isPrimaryKey: false,
+          autoIncrement: false,
+        },
+      ];
+      const indexes = [
+        { indexName: 'uq_code', indexType: 'UNIQUE' as const, indexFields: ['code'] },
+      ];
+      await expect(
+        operation === 'create'
+          ? createLocodeDatabaseDraftTable(client, {
+              databaseId: 'db',
+              tableName: 'sample',
+              tableLabelName: 'Sample',
+              columns,
+              indexes,
+            })
+          : saveLocodeDatabaseDraftTableColumns(client, { tableId: 'draft', columns, indexes }),
+      ).rejects.toThrow(/readback/);
+      expect(
+        request.mock.calls.filter(([, options]) => ['POST', 'PUT'].includes(options?.method ?? '')),
+      ).toHaveLength(1);
+    },
+  );
 
   it('updates draft table struct columns while preserving the table payload', async () => {
     let storedPayload: Record<string, unknown> = {

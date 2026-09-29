@@ -813,14 +813,18 @@ describe('locode database MCP draft table tools', () => {
           index: 1,
         },
       ];
+      const indexes = [
+        { indexName: 'uq_user_code', indexType: 'UNIQUE', indexFields: ['user_code'] },
+      ];
       const { result } = await runTool(
         tool,
-        { resourceId: 'db1', fileId: 'db-file-1', tableName: 'users', columns },
+        { resourceId: 'db1', fileId: 'db-file-1', tableName: 'users', columns, indexes },
         createTestContainer({ cwd: workspace.cwd }),
       );
 
       expect(executeCommand).toHaveBeenCalledWith('locode.database.saveDraftTableColumns', {
         resourceId: 'db1',
+        indexes,
         fileId: 'db-file-1',
         tableName: 'users',
         columns: [

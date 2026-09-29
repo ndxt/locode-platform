@@ -14,7 +14,11 @@ sessions linked to their parent.
 
 `ToolSearch` is provided by the shared browser-safe core. Pi owns its tool selection
 and activation lifetime; the core factory only ranks the supplied candidates and
-reports selected names. Discovery never replaces execution permissions.
+reports selected names. Exact `names`, or exact registered identifiers in a query,
+select only those tools; known visible tools are reported as already available.
+Broad queries rank inactive candidates without filling an exact selection with
+unrelated matches. Candidates obey the same per-task access and workspace policy
+as execution. Discovery never replaces execution permissions.
 
 Repeated `ReadSkillResource` calls always invoke the resource provider, including
 after a previous failure or content update. The per-role limit counts distinct
@@ -47,6 +51,20 @@ and uncertain save responses are reread without automatically replaying writes.
 Premature answers continue while work remains; repeated stops without progress
 retain an unfinished checkpoint. Unsupported verification and explicit blockers
 stay visible, and structural checks do not prove full business acceptance.
+
+`TodoWrite.updates.dependencies` appends registered upstream identities. The shared verifier
+binds downstream evidence to their content fingerprints, reopens only affected dependents after
+change or unreadable evidence, and rereads ancestors for explicit verification. Cycles and
+dangling identities are rejected before replacing state. Dependency waits retain the full
+denominator; an upstream decision stops both engines without false completion or repeated stalls.
+
+`batch.requirementSource` binds the authoritative plan inventory through the same host readback.
+Its explicit requirement IDs and checks survive compaction and omission, contribute to the shared
+completion gate and are paged through `TodoWrite.list kind:requirements`. Unallocated requirements
+and unknown targets remain unresolved; requirement changes invalidate only mapped target evidence.
+The shared `equalsFrom` checks compare fresh upstream document or native identity fields. Declared
+dependencies order the reads; missing values cannot pass and changed native identities reopen
+review even with identical content. Only referenced values live within the verification pass.
 
 See [UPSTREAM.md](./UPSTREAM.md) for the pinned Pi source provenance and local
 adaptation boundary.

@@ -1,0 +1,47 @@
+# Canonical API metadata and dynamic documentation
+
+Use for contract concepts, field locations, and documentation consistency. This reference is
+sufficient for a conceptual explanation; read graph or save recipes only when doing those tasks.
+
+| Meaning | Gateway document | Backend API record |
+| --- | --- | --- |
+| Query/path/cookie/header descriptors | `extProps.params` | `extProps.params` |
+| JSON body contract | `extProps.requestBody` | `extProps.requestBody` |
+| Actual end-node business payload | `extProps.responses` | `extProps.responses` |
+| Purpose, limitations, supported synonyms | `meta.optDesc` | root `optDesc` |
+| Mock/example text | `meta.fakeData` | root `fakeData` |
+
+`params` is an array with paramName, paramIn, type, description, required and supported schema
+constraints; authentication headers are platform-owned. Top-level Gateway `params` contains
+debug/default values, not descriptors. `requestBody` is `{ required, schema }`; body properties
+belong in that schema. MCP exposes it as `inputSchema.properties.body`, with no second body wrapper.
+`responses` is an array, for example `[{"statusCode":"200","schema":{"type":"string"}}]`,
+not an OpenAPI map keyed by status. Each descriptor uses a string `statusCode` and the actual
+business payload `schema`; preserve record IDs, enums,
+units, pagination, binary results and errors, without inventing a transport envelope.
+Use evidence for requiredness, bounds and execution effects, never names or example values.
+Optional means the field may be absent; it does not establish a default, locale fallback or other
+missing-value behavior. Describe only confirmed behavior, leaving unspecified rules unresolved.
+JSON fakeData is encoded as text;
+examples neither define missing constraints nor prove behavior. Never nest optDesc/fakeData in extProps.
+
+Execution classification is the nested object `"x-agent": { "execution": { "effect": "read" } }`
+inside extProps, never a dotted key such as `"x-agent.execution.effect"`. Its only declared values
+are `read` (verified side-effect-free reads or pure calculation, including callees) and `write`
+(state changes, notifications or other effects). Do not invent `none`; omit unknown classification
+and report the gap. HTTP method and API name do not prove effect. This metadata is a declaration,
+not permission or runtime verification.
+
+`GET /dde/meta/{optApiId}` renders an `ApiDocView` dynamically from formal `OptApiInfo`; MCP
+descriptions use that same canonical metadata. Do not store separate Swagger/OpenAPI snapshots.
+Draft-only edits do not change this view. Formal does not mean published: this GET has no
+publishTime filter. In-memory inference/export is a derived view, not a second contract source.
+
+Reading Skills, API definitions or this documentation endpoint is read-only inspection; within
+the requested scope it does not need an extra confirmation or a publication first. It is distinct
+from executing the documented business API. A user's explicit no-network/no-execution constraint
+still applies. Reuse existing authorization for changes within scope; ask only for missing authority,
+unresolved business decisions or action-time confirmations required by the platform. Keep draft
+saves, formal changes, publication and business execution distinct: `PUT /dde/meta/{id}` changes
+both formal and draft metadata; `gateway_run` even in draft mode may write real data and requires
+development permission. A readback proves storage, not publication or runtime acceptance.

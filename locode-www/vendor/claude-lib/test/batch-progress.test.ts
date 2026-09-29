@@ -44,10 +44,106 @@ const scope = {
   objective: 'Document every artifact',
   targets: ['a.json', 'b.json'],
 };
+
+it('Max stops at the upstream decision with dependent identities retained, without false completion or stall', async () => {
+  const f = await fixture([
+    call({
+      batch: scope,
+      updates: [
+        { ...update('a.json'), dependencies: ['b.json'] },
+        { path: 'b.json', status: 'blocked', reason: 'User must select an assignment rule' },
+      ],
+    }),
+    done(),
+  ]);
+  try {
+    const events = await collect(f.session.send('Complete the full scope'));
+    expect(events.findLast((event) => event.type === 'result')).toMatchObject({
+      stopReason: 'needs_decision',
+    });
+    const batch = await ledger(f.storage);
+    expect(batch.items.map((item) => item.status)).toEqual(['in_progress', 'blocked']);
+    expect(batch.items[0]!.dependencyWait).toEqual(['b.json']);
+    expect(f.model.requests.length).toBe(2);
+  } finally {
+    await f.runtime.dispose();
+    await f.workspace.cleanup();
+  }
+});
+const progressScope = (targets = scope.targets) => ({
+  id: scope.id,
+  objective: scope.objective,
+  scopes: [{ ...scope, targets }],
+});
 const document = {
   description: 'value is required',
   fields: [{ name: 'value', type: 'string', required: true, dictionary: 'D01' }],
 };
+
+it.each([false, true])(
+  'Max enforces a read-back requirement denominator (missing target: %s)',
+  async (missing) => {
+    const manifest = {
+      approved: true,
+      requirements: [
+        {
+          id: 'REQ-1',
+          criterion: 'Required description',
+          checks: [{ target: 'a.json', pointer: '/description', contains: 'required' }],
+        },
+        ...(missing
+          ? [
+              {
+                id: 'REQ-2',
+                criterion: 'Unregistered work',
+                checks: [{ target: 'omitted.json', pointer: '/ok', equals: true }],
+              },
+            ]
+          : []),
+      ],
+    };
+    const reader = verifier();
+    reader.taskVerification!.read = async (path) => ({
+      expected: path === 'plan.json' ? manifest : document,
+      actual: path === 'plan.json' ? manifest : document,
+      valid: true,
+      details: [],
+    });
+    const f = await fixture(
+      [
+        call({
+          batch: {
+            id: 'requirements',
+            objective: 'Full denominator',
+            targets: ['a.json', 'plan.json'],
+            requirementSource: 'plan.json',
+          },
+          updates: [
+            {
+              path: 'plan.json',
+              status: 'verify',
+              checks: [{ pointer: '/approved', equals: true }],
+            },
+            { path: 'a.json', status: 'verify' },
+          ],
+        }),
+        done(),
+      ],
+      createMemoryStorageAdapter(),
+      reader,
+    );
+    try {
+      const events = await collect(f.session.send('Complete all requirements'));
+      expect(events.findLast((event) => event.type === 'result')).toMatchObject({
+        stopReason: missing ? 'task_stalled' : 'task_verified',
+      });
+      expect((await ledger(f.storage)).requirements!.knownIds).toHaveLength(missing ? 2 : 1);
+    } finally {
+      await f.runtime.dispose();
+      await f.workspace.cleanup();
+    }
+  },
+);
 function verifier(actual: () => unknown = () => document): RuntimeTool {
   return {
     name: 'VerifyArtifact',
@@ -111,6 +207,13 @@ describe('durable batch completion', () => {
       await persistBatch(storage, 'batch-session', {
         id: 'feedback',
         objective: 'Verify requested target',
+        scopes: [
+          {
+            id: 'feedback',
+            objective: 'Verify requested target',
+            targets: ['a.json', 'b.json', 'c.json', 'requested.json'],
+          },
+        ],
         verificationRetryAt: mode === 'backoff' ? retryAt : undefined,
         items: ['a.json', 'b.json', 'c.json', 'requested.json'].map((path) => ({
           path,
@@ -175,6 +278,7 @@ describe('durable batch completion', () => {
       await persistBatch(storage, 'batch-session', {
         id: 'large-batch',
         objective: 'Save all five artifacts',
+        scopes: [{ id: 'large-batch', objective: 'Save all five artifacts', targets: paths }],
         items: paths.map((path) => ({
           path,
           status: 'in_progress',
@@ -236,7 +340,7 @@ describe('durable batch completion', () => {
         abortSignal: new AbortController().signal,
       };
       const batch: BatchProgress = {
-        ...scope,
+        ...progressScope(),
         items: ['a.json', 'b.json'].map((path) => ({
           path,
           status: 'in_progress',
@@ -316,7 +420,7 @@ describe('durable batch completion', () => {
       abortSignal: new AbortController().signal,
     };
     const batch: BatchProgress = {
-      ...scope,
+      ...progressScope(),
       items: ['a.json', 'b.json'].map((path) => ({
         path,
         status: 'in_progress',
@@ -373,7 +477,7 @@ describe('durable batch completion', () => {
       abortSignal: new AbortController().signal,
     };
     const batch: BatchProgress = {
-      ...scope,
+      ...progressScope(),
       items: ['a.json', 'b.json'].map((path) => ({
         path,
         status: 'in_progress',
@@ -641,7 +745,7 @@ describe('durable batch completion', () => {
       const saved = await ledger(f.storage);
       expect(saved.items.map((item) => item.path)).toEqual(['a.json', 'b.json', 'c.json']);
       expect(saved.items.every((item) => item.status === 'completed')).toBe(true);
-      expect(saved.scopes?.map((item) => item.id)).toEqual(['batch-1', 'phase-2']);
+      expect(saved.scopes.map((item) => item.id)).toEqual(['batch-1', 'phase-2']);
       expect(saved.items[0]!.checks).toEqual([check]);
       expect(events.filter((event) => event.type === 'result').at(-1)).toMatchObject({
         stopReason: 'task_verified',
@@ -875,6 +979,7 @@ describe('saved-content evidence', () => {
     const batch: BatchProgress = {
       id: 'batch',
       objective: 'Verify',
+      scopes: [{ id: 'batch', objective: 'Verify', targets: ['a.json', 'b.json'] }],
       items: [
         { path: 'a.json', status: 'in_progress', reviewed: true, checks: [check] },
         { path: 'b.json', status: 'blocked', blocker: 'Needs user decision', checks: [] },
@@ -906,7 +1011,7 @@ describe('saved-content evidence', () => {
     const workspace = await createTempWorkspace();
     let actual: unknown = document;
     const batch: BatchProgress = {
-      ...scope,
+      ...progressScope(['a.json']),
       items: [{ path: 'a.json', status: 'in_progress', reviewed: true, checks: [check] }],
     };
     const services = {
@@ -932,7 +1037,7 @@ describe('saved-content evidence', () => {
   it('preserves pre-save intent when refresh replaces the local copy with lossy saved content', async () => {
     const workspace = await createTempWorkspace();
     const batch: BatchProgress = {
-      ...scope,
+      ...progressScope(['a.json']),
       items: [{ path: 'a.json', status: 'in_progress', reviewed: true, checks: [check] }],
     };
     const services = {
@@ -960,7 +1065,7 @@ describe('saved-content evidence', () => {
   it('does not complete untouched or unreviewed targets', async () => {
     const workspace = await createTempWorkspace();
     const batch: BatchProgress = {
-      ...scope,
+      ...progressScope(),
       items: [
         { path: 'a.json', status: 'pending', checks: [] },
         { path: 'b.json', status: 'in_progress', checks: [] },
@@ -1032,7 +1137,7 @@ describe('batch interruptions', () => {
     const workspace = await createTempWorkspace();
     const controller = new AbortController();
     const batch: BatchProgress = {
-      ...scope,
+      ...progressScope(['a.json']),
       items: [{ path: 'a.json', status: 'in_progress', reviewed: true, checks: [check] }],
     };
     const tool = verifier();

@@ -55,6 +55,10 @@ import {
   verifyApiMetadataReadback,
 } from './apiDocumentation.js';
 import { LocodeDatabaseService } from './databaseService.js';
+import { createBusinessModule, type LocodeModuleCreateInput } from './moduleService.js';
+import type { DatabaseVerificationTarget } from './databaseVerification.js';
+import { readOntologyVerification } from './ontologyVerification.js';
+import type { DatabaseComparisonInput } from './databaseComparison.js';
 import { LocodeFlowRuntimeService } from './flowRuntimeService.js';
 import { LocodeGatewayRuntimeService } from './gatewayRuntimeService.js';
 import { LocodeMenuService } from './menuService.js';
@@ -440,6 +444,12 @@ export class LocodeArtifactService {
     this.applicationContextPromise = undefined;
   }
 
+  async createBusinessModule(input: LocodeModuleCreateInput) {
+    return await createBusinessModule(this.client, this.applicationId, input).finally(() => {
+      if (input.confirmWrite) this.invalidateApplicationContext();
+    });
+  }
+
   // ---- Ontology（本体层只读工具，M3-003；全部只读已发布版本或草稿诊断，不产生副作用）----
 
   /** 服务端结构校验实际使用的唯一 JSON Schema */
@@ -699,8 +709,17 @@ export class LocodeArtifactService {
       });
       const draft = result.items[0]?.draft;
       if (!draft || result.items[0]?.status !== 'ok') throw new Error('Document not found.');
+      const documentType = documentArtifactType(firstString(draft, ['docType']));
+      if (
+        firstString(draft, ['docId']) !== ref.fileId ||
+        firstString(draft, ['applicationId']) !== this.applicationId ||
+        documentType !== ref.fileType
+      )
+        throw new Error(
+          'Document identity, application scope or type differs from the requested artifact.',
+        );
       ref.raw = { ...ref.raw, ...draft };
-      ref.fileType = documentArtifactType(firstString(draft, ['docType'])) ?? ref.fileType;
+      ref.moduleId = firstString(draft, ['moduleId']);
       return ref.fileType === 'md'
         ? { ref, source: String(draft.docContent ?? '') }
         : {
@@ -1046,6 +1065,39 @@ export class LocodeArtifactService {
     };
   }
 
+  private async validateExistingDocumentTypes(
+    artifacts: LocodeArtifactInput[],
+  ): Promise<LocodeArtifactValidationIssue[]> {
+    const candidates = artifacts.flatMap((artifact, artifactIndex) =>
+      isDocumentArtifact(artifact.fileType) && artifact.fileId && artifact.docType
+        ? [{ artifact, artifactIndex }]
+        : [],
+    );
+    if (!candidates.length || this.applicationId === '__validation__') return [];
+    const { manifest } = await this.readSharedFileTreeManifest();
+    return candidates.flatMap(({ artifact, artifactIndex }) => {
+      const fileId = resolveWorkspaceArtifactId(
+        manifest.nodes,
+        artifact.fileId!,
+        artifact.fileType,
+      );
+      const existing = manifest.nodes.find(
+        (node): node is SharedFileTreeFileNode => node.type === 'file' && node.remoteId === fileId,
+      );
+      return existing && existing.docType !== artifact.docType
+        ? [
+            {
+              artifactIndex,
+              severity: 'error' as const,
+              code: 'DOCUMENT_TYPE_IMMUTABLE',
+              target: 'docType',
+              message: `Document ${fileId} already has docType=${existing.docType}; requested ${artifact.docType}. Omit docType or retain the stored type when updating. Do not replay the rejected commit or create a duplicate to bypass identity.`,
+            },
+          ]
+        : [];
+    });
+  }
+
   async validateArtifactsWithContext(
     artifacts: LocodeArtifactInput[],
   ): Promise<LocodeArtifactValidationResult> {
@@ -1057,6 +1109,7 @@ export class LocodeArtifactService {
       issues.push(...this.validateArtifactModule(artifact, index));
     });
     if (!issues.some((issue) => issue.severity === 'error')) {
+      issues.push(...(await this.validateExistingDocumentTypes(artifacts)));
       issues.push(...(await this.validateExistingArtifactModules(artifacts)));
     }
     const referencedArtifacts = !issues.some((issue) => issue.severity === 'error')
@@ -1086,6 +1139,9 @@ export class LocodeArtifactService {
       issues.push(...validateArtifactInput(artifact, index));
       issues.push(...this.validateArtifactModule(artifact, index));
     });
+    if (!issues.some((issue) => issue.severity === 'error')) {
+      issues.push(...(await this.validateExistingDocumentTypes(artifacts)));
+    }
     if (
       !issues.some((issue) => issue.severity === 'error') &&
       artifacts.some((artifact) => artifact.fileId)
@@ -2399,6 +2455,24 @@ export class LocodeArtifactService {
     input: LocodeDatabaseReadContextInput = {},
   ): Promise<LocodeDatabaseReadContextResult> {
     return await this.databaseService.readContext(input);
+  }
+
+  async readOntologyVerification(input: { fileId?: string; path?: string }, signal?: AbortSignal) {
+    return readOntologyVerification(
+      this.client,
+      this.applicationId,
+      (value) => this.readFile(value),
+      input,
+      signal,
+    );
+  }
+
+  async readDatabaseVerification(input: DatabaseVerificationTarget, signal?: AbortSignal) {
+    return await this.databaseService.readVerification(input, signal);
+  }
+
+  async compareDatabaseLayers(input: DatabaseComparisonInput, signal?: AbortSignal) {
+    return await this.databaseService.compareLayers(input, signal);
   }
 
   async listDictionaries(

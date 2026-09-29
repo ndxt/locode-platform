@@ -316,8 +316,35 @@ P0 先保存已有基线和测量上下文，再完成可独立回归的正文�
 | TOOL-DISCOVERY-1 / P0-0、P0-1 | 按需 schema 已完成，274d90acc已推送 | Max 复用公共 ToolSearch，删除 Mini 重复实现；新7项、vendor783/783、Mini118/118及完整构建/check/browser/exports通过。真实只读样本工具定义估算下降58.43%，但额外context_get导致总上下文和input增加，不计总体收益；见[现场记录](2026-09-28-max-tool-discovery.md) |
 | CONTEXT-6 / API-GUIDANCE-1 | 概要投影与语义指导已完成，abd52e1a0已推送 | context_get与file_search采用完整总数/稳定ID分页及按需正文，删除raw全量输出；MCP317通过1跳过、Skills29/29、Mini118/118及构建/check通过。真实概念探针未再读取应用正文，发现资源server臆测和来源归因缺口继续处理；见[交付记录](2026-09-28-context-discovery-projection.md) |
 | RESOURCE-ROUTE-1 / P0-0、P0-5 | 资源路由与来源标记已完成，561838bfe已推送 | 限定Locode实际资源server，删除强制索引与兼容回退指导，Read参考来源来自真实适配器；新7项、vendor790/790、Mini118/118、Web资源8/8及check/browser/build通过；见[交付记录](2026-09-28-skill-resource-routing.md) |
-| CONTEXT-7 / P0-0、P0-6 | 每轮上下文精简已完成（本批提交） | 删除重复工具配方和引擎分支，保留当前身份/数据库/设计/授权边界；vendor793/793、Mini118/118、Skills29/29、Web8/8及check/browser/build通过。实际同条件首轮message估算减少50.46%；最终更多工具激活导致总量上升，约束遵循仍未通过；见[交付记录](2026-09-28-turn-context-trimming.md) |
+| CONTEXT-7 / P0-0、P0-6 | 每轮上下文精简已完成，cb8b9fc28已推送 | 删除重复工具配方和引擎分支，保留当前身份/数据库/设计/授权边界；vendor793/793、Mini118/118、Skills29/29、Web8/8及check/browser/build通过。实际同条件首轮message估算减少50.46%；最终更多工具激活导致总量上升，约束遵循仍未通过；见[交付记录](2026-09-28-turn-context-trimming.md) |
+| TOOL-DISCOVERY-2 / P0-0、P0-1 | 已完成，737275f90已推送 | names或完整工具名不再用泛词补满；可见工具报告已可用；vendor798/798、Mini119/119及check/browser/build/exports通过。现场直接使用可见工具、无搜索扩张，但多读参考，简洁和只读确认约束仍未通过；见[交付记录](2026-09-28-exact-tool-discovery.md) |
+| IDENTITY-2 / P1-1、P0-6 | 已完成，41aed49ae已推送 | 删除流程固定12位、DB文档/图节点混淆及count-only配方，统一引用当前分配参数和重试映射；Skills29/29、注册/内容/342参考检查通过；见[交付记录](2026-09-28-identity-guidance-cleanup.md) |
+| SKILLS-5 / P0-0、P0-6 | 接口任务路由与独立复测已完成，f5c4d4e57已推送 | 概念/维护/生成/测试资料分离、canonical语义合并；Skills29/29、Web8/8及注册/内容/342参考通过。现场入口/参考减少，但全量资源发现导致总上下文升至40,078；分页发现由下一批处理，简洁约束继续待办，见[交付记录](2026-09-28-api-skill-task-routing.md) |
+| CONTEXT-8 / P0-0、P0-1 | MCP目录分页与筛选已完成，43b046448已推送 | 保留完整分母/稳定身份/下一页，默认25项、最高100；新增6项、vendor804/804、Pi119/119及check/browser/build通过。684项固定目录默认结果187,118→4,345字符；概念探针末轮8,737但未走列表，不能单独归因；分页专项三次调用也完成，见[交付记录](2026-09-28-mcp-resource-discovery.md) |
+| LONGTASK-5 / P0-4 | 成功无变化的只读退避已完成，c7276baab已推送 | 两引擎共用ToolLoopGuard，删除旧导出；五次相同实际读取后暂缓下一次，写入尝试允许回读；vendor809/809、Pi120/120及check/browser/build/exports通过。现场五次executed=true、第六次TOOL_READ_BACKOFF且executed=false；见[交付记录](2026-09-28-unchanged-read-backoff.md) |
+| LONGTASK-6 / P0-3、P0-4 | 已完成，720ecfbbe已推送 | 删除旧账本范围推断，保存/恢复核对范围完整并保留错误检查点；定向61/61、vendor825/825、Pi121/121及check/browser/build通过，详见[交付记录](2026-09-28-batch-scope-integrity.md) |
+| CONTEXT-9 / P0-1、P0-3 | 已完成，ebd34ad3f已推送 | 每轮账本工作集投影、完整分母与按需分页/inspect；显式验收回执保留完整诊断，修正Pi隐藏已收束但有阻碍的账本。vendor830/830、Pi122/122、Skills29/29、check/browser/build/exports通过。压力夹具242,392→4,917字符，单目标237→390，schema增加674字符，未作整体token收益结论；见[交付记录](2026-09-28-batch-context-projection.md) |
+| UI-EVIDENCE-1 / P0-1、P0-3 | 已完成，8ea141bf9已推送 | 修复历史工具卡片丢弃错误及无结果冒充成功；统一实时/历史退避、失败和未确认状态，普通/分组/WebSearch一致；定向79/79、vendor843/843和check/browser/build通过，现场原只读探针第六次已显示退避未执行，见[交付记录](2026-09-28-tool-history-evidence.md) |
+| EVAL-1 / SKILLS-6 / P1-2 | 固定候选用例第四轮30/30，前向单次验收完成 | 8990a23e8、667ce8e2a、a56e493ff指导已推送。前三次失败原样保留；构建后新会话效果/缺省语义/状态码/数组均正确，生产解析和静态审计通过。额外ToolSearch、末轮估算9,350→9,656；不声称省token或后台/运行完成，见[交付记录](2026-09-28-api-generation-forward-eval.md) |
+| API-AUDIT-2 / P0-2、P1-2 | 已完成，379d6b338已推送 | 每项响应的结构/嵌套描述/状态码类型及重复身份、效果声明格式与值域；无兼容转换或业务改写。新增7项修前6失败、修后审计11/11、MCP324通过1跳过、评测器13/13、vendor843/843及check/browser/build通过；热更新中止单列干预，不冒充模型失败，见[交付记录](2026-09-28-api-response-contract-audit.md) |
 | UI-BASELINE-1 / P0-1 | 已完成，800cffb49已推送 | 对齐当前fixture并修复真实的折叠思考滚动签名问题；Web UI38/38及包check通过，原14项失败全部解除，不为旧测试添加产品兼容 |
+| DB-VERIFY-1 / P0-2、P1-2 | 草稿回读修复已完成，5c581e02b已推送 | 删除提交体冒充回读；严格检查身份、完整字段和提交值，保留字符串元数据中的索引。8项修前全失败、修后97/97，vendor843/843和check/browser/build通过；不是原生适配器或物理验收完成，见[交付记录](2026-09-28-database-draft-readback.md) |
+| DB-VERIFY-2 / P0-3、P1-2 | 原生分层验证已完成，42ec7e310已推送 | 复用read_context，草稿/元数据/物理分别使用原生身份和只读快照；完整分页与字段/关系验收，通用resource目标不经文件路径解析。新增MCP18/18、核心2/2；MCP350通过1跳过、Skills29/29、Pi122/122、vendor845/845及check/browser/build/exports通过。物理索引/外键及业务约束、跨层差异、现场验收仍未完成，见[交付记录](2026-09-28-database-native-verification.md) |
+| DB-VERIFY-3 / P0-2/3、P1-2 | 严格物理结构适配器已交付，93a43bb5c已推送 | 专用JDBC只读端点及资源权限；完整主键/索引/双向外键、精度与默认表达式；禁止部分读取降级成功，Agent要求完整约束条件。后端9/9、MCP351通过1跳过、Skills29/29、vendor845/845及check/browser/build通过。首轮现场发现大小写解析缺口，见下一行和[交付记录](2026-09-28-database-physical-evidence.md) |
+| DB-VERIFY-4 / P0-2/3、P1-2 | 已完成，a1c44ee4e 已推送 | 驱动规则解析、真实表名证据、歧义拒绝；后端15/15、MCP352通过1跳过、vendor845/845及check/browser通过。新后端同目标物理回读成功；完整摘要值与独立原始语义审计分开记录，见[交付记录](2026-09-28-database-identity-readback.md) |
+| DB-VERIFY-5 / P0-2/3、P1-2 | 已完成，9dcc2cc9f 已推送 | 三层内容摘要/完整字段分母/有界差异、默认值和字典规则、表行为完整谓词；MCP363通过1跳过、Skills29/29、vendor845/845、check/browser/build通过，真实只读联调成功。保留模型无关工具文本和状态转述反例，运行验收留待五域闭环，见[交付记录](2026-09-28-database-layer-comparison.md) |
+| CROSS-EVIDENCE-1 / P0-3、P1-1 | 已完成，cb1a275b5 已推送 | 共用账本保存上游指纹、按依赖顺序回读、局部传递失效、等待项不挤占增量名额，Max/Pi 共用决策停止；vendor859/859、Pi123/123、Skills29/29、check/browser/build/exports通过。需求分母与字段语义检查继续推进，见[交付记录](2026-09-28-cross-domain-version-dependencies.md) |
+| CROSS-EVIDENCE-2 / P0-3、P1-1 | 已完成，626d14d17 已推送 | 来源独立回读、检查自动执行、遗漏/删除/未分配不缩分母、局部需求版本失效、分页；vendor876/876、Pi125/125、Skills29/29、check/browser/build/exports通过。自然语言范围仍须独立核对，见[交付记录](2026-09-28-requirement-denominator.md) |
+| CROSS-EVIDENCE-3 / P0-3、P1-1 | 已完成，4d635075c 已推送 | 后台真实身份绑定内容版本、身份替换重开审阅、跨成果本轮字段等值检查、只保留引用投影；专项16/16、vendor892/892、Pi125/125、MCP366通过1跳过、Skills29/29、check/browser/build/exports通过，见[交付记录](2026-09-28-cross-domain-reference-evidence.md) |
+| CROSS-EVIDENCE-4 / P0-3、P1-1 | 已完成，cb6354b0b 已推送 | 模块本体真实文档、合并草稿及组版本诊断绑定；MCP381通过1跳过、vendor892/892、Skills29/29、check/browser/build/exports通过。真实模型现场、发布/执行、共享本体另验，见[交付记录](2026-09-28-ontology-draft-verification.md) |
+| CROSS-EVIDENCE-4A / P0-2/3、P1-1 | 已完成，06cc7613c 已推送 | 真实HTTP暴露公共文档读取丢失moduleId；补齐后台身份并严格核对docId/applicationId/docType。4项新增链路反例修前全失败，修后MCP385通过1跳过，包check/build及后台诊断回读通过；五域首轮主动中断与恢复单列，见[现场记录](agent-evaluation/vertical-001/observations.md) |
+| VERTICAL-TOOLS-1 / P0-2、P1-1 | 417ade4e4已推送，模块创建现场回读通过 | 普通模块稳定ID预览/确认/独立回读、无回执不重放、意图冲突拒绝；MCP395通过1跳过、Skills29/29、vendor892/892及check/browser/build/exports通过。21:06独立回读确认Agent创建模块且保留分配ID；两次非法ID被拒、恢复返工及授权等待另记。本体绑定与完整五域仍待验收。见[交付记录](2026-09-28-business-module-tool.md)；前批文档类型预检975830f18已推送 |
+| READ-RECOVERY-1 / P0-2/4 | 72978d9cb已推送，提示干预后现场恢复通过 | 按实际返回范围判定完整读取；部分读取拒绝返回准确下一次Read参数，保留版本/权限/原子写保护；明确需求分母canonical格式。定向53/53、Skills29/29、vendor897/897及check/browser/build通过。21:22原会话恢复，21:26后台回读确认定向Edit保存，21:28唯一需求块12个编号齐全，但子条款遗漏与空checks继续未完成；不声称无提示自恢复或成本收益，见[交付记录](2026-09-28-file-read-recovery.md) |
+| CONTEXT-10 / P0-0/2 | 0df2ac114已推送，单响应去重验证完成 | 删除公共file_read中重复docContent，完整source/content与其他元数据保留，内部回读不变；新增6项修前5失败修后通过，MCP401通过1跳过、vendor897/897、check/browser/build通过。真实同版本响应24,946→12,742字符（48.92%），不是总体token收益；见[交付记录](2026-09-28-file-read-context-projection.md) |
+| DB-VERIFY-6 / P0-2/3、P1-2 | 已完成，d36fe5301已推送 | 正式发布补齐NORMAL/UNIQUE、冲突拒绝、发布前后JDBC回读；MCP/编辑器共用输入及草稿回读规则，删除私有重复实现。后端30/30、MCP409通过1跳过、编辑器130/130、Skills29/29、vendor897/897及check/browser/build/exports通过。最终额外字段拒绝反例修复后22:50新后台PID28972启动，登录/代理/只读预览与三层回读通过；实际Agent生成索引及运行验收未完成，未人工补写样本，详见[交付记录](2026-09-28-database-index-publication.md) |
+| ONTOLOGY-WORKSPACE-1 / P0-2、P1-2 | 已完成，14ef4608c已推送，现场骨架保存回读通过 | 共用editor-core后缀定义并删除重复表，补齐本体/文档JSON路径操作。定向23/23（新增5项）、vendor902/902、bridge12/12及check/browser/build/exports通过。09-29 08:15 glm-5.3已按原ID写入本体骨架，独立回读revision944确认；完整本体语义和其余域仍未验。不改变业务样本、不放宽JSON/身份保护。详见[交付记录](2026-09-29-ontology-workspace-path.md) |
+| CONTEXT-11 / P0-2、P0-5 | 82bdd6f7d已推送，现场加载待验 | 修复Grep/Glob指定文件或目录仍返回范围外结果的根路径回退；远端分页/本地/兄弟前缀/不存在路径4项反例修前全失败、修后27/27，完整vendor906/906及check/browser/build/exports通过。精确范围不改变完整任务分母，旧历史不篡改，真实token收益未宣称。详见[交付记录](2026-09-29-workspace-search-scope.md) |
+| CONTEXT-12 / P0-0/2/5 | 7e8db0755已推送，真实模型收益待验 | 单表只投影目标及相关关系、目录保留总量和稳定ID分页、删除重复列视图；共用有界完整分页读取。MCP421通过/1既有跳过，真实同目标紧凑JSON31,114→8,770字符（71.81%），保留完整11列与11草稿列，不是总体token收益。详见[交付记录](2026-09-29-database-context-projection.md) |
 
 此前入口整理保留了旧Swagger快照写入说明，属于本次查明的设计偏差；旧静态字节测量仍是当时版本的结果，不作为本批正确性或token收益的证明。正式 `PUT /dde/meta/{id}` 会同时更新正式和草稿元数据，另列边界审计；本批草稿工具不调用该端点。
 
@@ -339,11 +366,29 @@ CONTEXT-3B已完成Pi真实资源重读和跨引擎旧开关/错误缓存统计�
 
 ### 9.7 本轮之后的明确未完成项
 
+以下历史清单的当前状态以 9.6 的后续交付和第 10 节为准：浏览器来源展示、真实只读探针及单项 API 前向评测已经执行；它们不等于全域、跨引擎或业务闭环验收完成。
+
 1. Pi Skill入口、slash/preload及ReadSkillResource已分别由CONTEXT-3C/3D实现当前可见正文去重；跨引擎真实任务收益和前向评测仍待完成，不能以脚本模型通过替代。
 2. SKILLS-1/2/3已整理全部10个技能入口及条件资料；CONTRACT-1补齐四域参考内容检查及重复段落清理，CONTRACT-2删除loop-start.source别名；SKILLS-4删除旧安装器迁移逻辑。IDENTITY-1统一跨域身份规则及离线校验；MAPPING-1完成需求到成果的版本证据说明与五域验收路由；自动语义检查和独立前向评测仍待完成，入口整理不代表全部技能库完成；其他明确废弃入口继续按未上线规则清理。
-3. LONGTASK-1补齐Pi已登记分母的持久化与完成门禁，LONGTASK-2补齐冷却/不可用目标的增量调度和紧凑反馈，LONGTASK-3加入两引擎通用重复失败退避，LONGTASK-4补齐语义疑点决策后的审计恢复；需求到分母的完整性、跨域版本绑定/运行验收、成功空转与跨参数语义循环、全局有效进展预算及前向评测仍待推进，不能用局部修复和样本完成代替通用能力验收。
+3. LONGTASK-1补齐Pi已登记分母的持久化与完成门禁，LONGTASK-2补齐冷却/不可用目标的增量调度和紧凑反馈，LONGTASK-3加入两引擎通用重复失败退避，LONGTASK-4补齐语义疑点决策后的审计恢复，LONGTASK-5补齐有可靠参数/结果证据的相同只读空转退避，LONGTASK-6删除旧格式推断并校验账本范围一致性；需求到分母的完整性、跨域版本绑定/运行验收、动态/超大结果与跨参数语义循环、全局有效进展预算及前向评测仍待推进，不能用局部修复和样本完成代替通用能力验收。
 4. 同模型、同任务、同验收条件下的真实usage/缓存/时延与生成质量比较；固定正文或schema字符数不代表整体token收益。Pi来源归因与UI来源展示已由CONTEXT-4/5交付；实际浏览器与任务观测、长期运行内存/worker隔离仍待推进。
 
 2026-09-28 13:48（Asia/Shanghai）浏览器现场：两个既有 localhost:5173 标签均显示“请先登录乐扣后台”和含验证码的登录界面，当前没有可直接读取的 TestOnt01 会话标签。未刷新、未提交登录、未重放原任务。已请求用户手动登录；在此之前不将磁盘构建、静态截图或脚本模型测试作为现场加载/真实上下文收益证据。登录阻碍仅影响现场验收，以上独立代码与文档批次已继续完成。
 
 2026-09-28 14:15：用户登录已解除现场阻碍。两轮独立只读会话确认来源计数与按需工具行为已加载；原业务任务未重放。context_get的全量返回与技能发布表述已形成下一批明确修复项，真实任务收益仍未验收完成。
+
+## 10. 用户确认后的剩余工作顺序与收束标准
+
+2026-09-28 用户确认按下列顺序持续执行。P0 基础实现大多已交付，P1 部分完成，P2 尚未完成交付；独立批次通过不代表父工作包完成。每批更新进度和证据、提交并推送，再继续下一批；需要用户业务决策或操作时才挂起相应依赖项。系统未上线，删除被替换的旧实现，不增加历史兼容分支。
+
+| 顺序 | 批次 | 对应原工作包 | 当前状态与剩余验收 |
+| --- | --- | --- | --- |
+| 1 | DB-VERIFY：数据库原生验证适配器 | P0-2/3、P1-2 | 结构适配器与三层诊断已交付（DB-VERIFY-1～5）；现场完成草稿/元数据/物理读取及差异工具联调。驱动未知语义、CHECK/触发器及业务插入/更新边界保持未验证，随第3批真实运行验收；不据此关闭 P1-2 |
+| 2 | CROSS-EVIDENCE：跨域版本证据与完整分母 | P0-3、P1-1 | 依赖图、权威需求分母、真实身份与跨成果字段引用、本体草稿适配器已交付（1～4）。通用谓词精确比较 null/default/状态值，变更局部失效；自然语言范围和字段业务含义仍由固定五域切片独立核对，不以谓词通过代替运行验收 |
+| 3 | VERTICAL-EVAL：一个五域纵向闭环 | P0-1/2/2A/5/6、P1-1/2 | 2026-09-29按用户选择保持glm-5.3。attempt-11已实际登记账本、发起源验证并调用DB-VERIFY-6保存/发布唯一索引；07:55独立回读11列及REQUEST_NO物理唯一索引，运行边界仍未验，跨层存储映射仍有未知。本体Write先有JSON错误，修正后暴露宿主遗漏ontology后缀；08:00监控停止修复，独立快照revision942、计划同一hash、R01～R12完整且checks仍空、本体/API/页面/流程未保存。ONTOLOGY-WORKSPACE-1已推送14ef4608c，08:14恢复同模型，08:15独立回读revision944确认原ID本体骨架保存；后续语义诊断仍有错误，补全和其余域未完成。历史发现空转/提示干预/授权等待及跨UTC日期Trace统计分别保留；完整[VERTICAL-001](agent-evaluation/vertical-001/README.md)仍未通过，不作为无辅助闭环或成本对照，不重放原业务 |
+| 4 | RECOVERY-EVAL：恢复故障注入 | P0-4、P2-2 前置 | 待执行，[六类故障矩阵](agent-evaluation/recovery-matrix.md) 已整理。覆盖压缩、断连、限流、保存响应丢失、明确暂停与恢复、上游版本变化；确认不丢 ID、不重放已确认写入、不缩范围。继续处理动态/超大结果及跨参数循环和全局有效进展预算 |
+| 5 | COST-QUALITY-EVAL：同条件 token/质量评测 | P0-0/1/5/6、P2-1 前置 | 待执行。同模型、任务、验收和加载版本，覆盖 Max/Pi；分别统计真实完成轮 usage、缓存、工具/模型/等待耗时、返工与通过率。局部字符缩减或缓存命中不冒充整体节省；质量门槛先于成本比较 |
+| 6 | ROUTING-PARALLEL：模型路由、缓存与受控并行 | P2-1 | 待执行。依据上一批结果选择歧义/设计与确定性操作的执行路径；保持范围、权限与验收质量，以真实成本、耗时和成功率验证 |
+| 7 | WORKER-STABILITY：独立 worker 与长期稳定性 | P2-2 | 待执行。单一执行所有者、UI 重连不丢任务/不双跑、检查点与授权生命周期、长时内存及日志压力回归；既有 OOM 缓解不能替代根因与充分回归 |
+
+P0-0 来源测量基础能力、P0-5 去重实现和 P0-6 全部 10 个 Skills 入口首轮整理已完成；剩余工作是实际收益、必需规则和功能不退化验收。P0-1 的历史问题夹具覆盖、P0-2 的跨投影及谓词审计回归仍须随上述批次补齐，不能从剩余范围删除。原 TestOnt01 已完成，不重放原业务任务，不手工补齐业务成果冒充 Agent 生成成功。

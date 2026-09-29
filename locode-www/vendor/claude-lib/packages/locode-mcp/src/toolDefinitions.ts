@@ -1,6 +1,8 @@
 import { apiTestCaseDefinitions, apiTestCasesSchema } from './apiTestCaseSchema.js';
+import { DATABASE_DRAFT_INDEXES_SCHEMA } from '@shenbi/schema';
 
 export const LOCODE_CONTEXT_GET_TOOL_NAME = 'mcp__locode_context__get';
+export const LOCODE_MODULE_CREATE_TOOL_NAME = 'mcp__locode_module__create';
 export const LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME = 'mcp__locode_ontology__schema';
 export const LOCODE_ONTOLOGY_SCOPE_TOOL_NAME = 'mcp__locode_ontology__scope';
 export const LOCODE_ONTOLOGY_CANDIDATES_TOOL_NAME = 'mcp__locode_ontology__candidates';
@@ -138,6 +140,23 @@ const LOCODE_BASE_TOOLS: Array<{
         moduleId: { type: 'string', minLength: 1 },
         includeDescriptions: { type: 'boolean' },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: LOCODE_MODULE_CREATE_TOOL_NAME,
+    description:
+      'Preview or create one ordinary business module in the current application. Allocate a stable 22-character moduleId first; default is read-only preview, confirmWrite:true creates and independently reads back. Retries reuse the same ID and never overwrite an existing different module. A workspace directory is not a module. Does not create menus, users or permission grants. Use the returned moduleId for ontology/API/flow ownership.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        moduleId: { type: 'string', pattern: '^[A-Za-z0-9_-]{22}$' },
+        moduleName: { type: 'string', minLength: 1 },
+        moduleDesc: { type: 'string' },
+        preModuleId: { type: 'string', minLength: 1 },
+        confirmWrite: { type: 'boolean', default: false },
+      },
+      required: ['moduleId', 'moduleName'],
       additionalProperties: false,
     },
   },
@@ -441,7 +460,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_READ_CONTEXT_TOOL_NAME,
     description:
-      'Read database ER metadata context for the current application, optionally focused on one table by resourceId, tableId, tableName, or tableKey.',
+      'Read selected table metadata and related references, or a compact catalog page with offset/limit (default 50, max 100; follow nextOffset). Paging cannot mix with table selectors or verification modes. columnsSource identifies columns; distinct editable draftColumns remain separate. For fresh native verificationLayer use draft (draft tableId) or metadata/physical (metadata tableId), with resourceId. Register complete intended /columns, /tableProperties, metadata /relations or physical /primaryKeys,/indexes,/importedKeys,/exportedKeys checks against the native target. For bounded three-layer differences and digests use compareLayers=true with resourceId, metadata tableId and draftTableId. Diagnostic reads do not prove publication or business behavior.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -449,6 +468,11 @@ const LOCODE_BASE_TOOLS: Array<{
         tableId: { type: 'string' },
         tableName: { type: 'string' },
         tableKey: { type: 'string' },
+        verificationLayer: { type: 'string', enum: ['draft', 'metadata', 'physical'] },
+        compareLayers: { type: 'boolean' },
+        draftTableId: { type: 'string' },
+        offset: { type: 'integer', minimum: 0 },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
       },
       additionalProperties: false,
     },
@@ -670,7 +694,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_CREATE_DRAFT_TABLE_TOOL_NAME,
     description:
-      'Preview or create a Locode ER table-structure draft. Requires confirmWrite:true to write /res/table.',
+      'Preview or create a Locode ER table-structure draft, including optional NORMAL/UNIQUE indexes. Requires confirmWrite:true; independently reads saved intent. Draft save does not prove publication or constraint enforcement.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -679,6 +703,7 @@ const LOCODE_BASE_TOOLS: Array<{
         tableLabelName: { type: 'string' },
         tableComment: { type: 'string' },
         columns: draftColumnsSchema(),
+        indexes: DATABASE_DRAFT_INDEXES_SCHEMA,
         position: positionSchema(),
         confirmWrite: { type: 'boolean' },
       },
@@ -689,7 +714,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_DB_SAVE_DRAFT_TABLE_COLUMNS_TOOL_NAME,
     description:
-      'Preview or replace columns on an existing Locode ER table-structure draft. Requires confirmWrite:true to write /res/table.',
+      'Preview or replace complete columns and optional index definitions on an existing table draft. Omitted indexes are preserved. Requires confirmWrite:true and independent readback. Publish preview adds missing indexes; conflicts fail without dropping physical indexes.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -698,6 +723,7 @@ const LOCODE_BASE_TOOLS: Array<{
         tableName: { type: 'string' },
         tableKey: { type: 'string' },
         columns: draftColumnsSchema(),
+        indexes: DATABASE_DRAFT_INDEXES_SCHEMA,
         confirmWrite: { type: 'boolean' },
       },
       required: ['columns'],
@@ -808,7 +834,7 @@ const LOCODE_BASE_TOOLS: Array<{
   {
     name: LOCODE_FILE_READ_TOOL_NAME,
     description:
-      'Read a Locode page/api/flow draft as editor JSON, or a react-page draft as TSX source, by fileId or path.',
+      'Read a complete draft by fileId or path. Documents return source (Markdown) or parsed content (JSON); page/api/flow return editor JSON, react-page returns TSX and modules. ref retains identity/version metadata without a duplicate docContent body. A draft read is not publication or runtime acceptance evidence.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -1199,6 +1225,7 @@ const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
 // integration. Keep their complete MCP identifiers instead of applying the
 // historical short-wire-name compatibility transform.
 const EXACT_PUBLIC_TOOL_NAMES = new Set<string>([
+  LOCODE_MODULE_CREATE_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_DICTIONARY_LIST_TOOL_NAME,
   LOCODE_DICTIONARY_READ_TOOL_NAME,

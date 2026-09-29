@@ -44,7 +44,7 @@ export function StatusIcon({ status }: { status: string }) {
   if (status === 'running' || status === 'preview' || status === 'waiting_permission')
     return <Clock3 size={14} />;
   if (status === 'error' || status === 'failed' || status === 'deny') return <XCircle size={14} />;
-  if (status === 'pending' || status === 'ask' || status === 'incomplete')
+  if (status === 'pending' || status === 'ask' || status === 'incomplete' || status === 'deferred')
     return <HelpCircle size={14} />;
   if (status === 'completed' || status === 'succeeded' || status === 'allow')
     return <CheckCircle2 size={14} />;
@@ -96,7 +96,9 @@ export function formatElapsed(ms: number): string {
 
 export function statusClass(status: string): string {
   if (['error', 'failed', 'deny'].includes(status)) return 'error';
-  if (['waiting_permission', 'pending', 'ask', 'preview', 'incomplete'].includes(status))
+  if (
+    ['waiting_permission', 'pending', 'ask', 'preview', 'incomplete', 'deferred'].includes(status)
+  )
     return 'warning';
   if (['succeeded', 'completed', 'allow', 'allow_similar', 'allow_all'].includes(status))
     return 'success';

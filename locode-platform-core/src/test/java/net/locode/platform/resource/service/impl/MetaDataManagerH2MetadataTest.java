@@ -49,6 +49,12 @@ class MetaDataManagerH2MetadataTest {
                 runtime.getServiceId(), "RUNTIME_PUBLISHED");
             assertNotNull(table, "物理元数据必须读取发布所使用的运行时数据库");
             assertNotNull(table.findFieldByColumn("ID"));
+            var evidence = manager.verifyRealTable(runtime.getServiceId(), "runtime_published");
+            assertEquals("jdbc-verification", evidence.getString("source"));
+            assertEquals("RUNTIME_PUBLISHED", evidence.getString("tableName"));
+            assertEquals("runtime_published", evidence.getString("requestedTableName"));
+            assertEquals("ID", evidence.getJSONArray("columns").getJSONObject(0).getString("columnName"));
+            assertEquals(1, evidence.getJSONArray("primaryKeys").size());
         } finally {
             AbstractDBConnectPools.delDataSource(runtime);
         }

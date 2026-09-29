@@ -1,0 +1,188 @@
+{
+  "caseId": "DB-VERIFY-LIVE-001",
+  "attempt": 1,
+  "kind": "read-only-integration-not-generation-evaluation",
+  "traceId": "trace_36e55968-30fe-4b2f-adef-ae0e95b4c42e",
+  "sessionId": "session_489767d2-efb0-4a6c-b525-a6ee8b168426",
+  "runId": "run_9e22bfb4-41a2-47bf-a379-831dba3b1bdc",
+  "sourceTrace": "locode-www/.agent-runtime/traces/2026-09-28/trace_36e55968-30fe-4b2f-adef-ae0e95b4c42e.jsonl",
+  "sourceCommit": "93a43bb5c",
+  "model": "zhipu/glm-5.3",
+  "engine": "Max",
+  "thinking": "medium",
+  "subagents": false,
+  "buildEvidence": {
+    "backendPid": 29940,
+    "backendReadyAt": "2026-09-28T18:28:34.406+08:00",
+    "clientBuildId": "abd52e1a06ed-2026-09-28T06:47:08.946Z",
+    "note": "clientBuildId predates current HMR modules; not proof of the complete loaded code revision. New physical endpoint and stack trace confirm new JDBC verifier execution."
+  },
+  "target": {
+    "resourceId": "TestOnt01:H2",
+    "metadataTableId": "O0zeZz8BS32YaNwmy5Lomw",
+    "draftTableId": "O0zeZz8BS32YaNwmy5Lomw",
+    "tableName": "product"
+  },
+  "result": {
+    "metadata": "tool-success",
+    "draft": "tool-success",
+    "physical": "failed-twice",
+    "nativeException": "Native table identity was not found",
+    "physicalCounts": null,
+    "modelReported": {
+      "columns": {
+        "metadata": 10,
+        "draft": 10
+      },
+      "defaults": {
+        "emptyString": 9,
+        "stringExpression": 1,
+        "null": 0,
+        "absent": 0
+      },
+      "note": "Model summary; not an independent raw-result semantic audit."
+    },
+    "cause": "Driver identifier case omission reproduced in isolated H2; live cause pending post-fix readback."
+  },
+  "toolEvents": [
+    {
+      "at": "2026-09-28T10:31:32.271Z",
+      "name": "tool.execution.completed",
+      "toolName": "ToolSearch",
+      "isError": false
+    },
+    {
+      "at": "2026-09-28T10:31:40.912Z",
+      "name": "tool.execution.completed",
+      "toolName": "mcp__locode_db__list_resources",
+      "isError": false
+    },
+    {
+      "at": "2026-09-28T10:31:50.415Z",
+      "name": "tool.execution.completed",
+      "toolName": "mcp__locode_db__read_context",
+      "isError": false
+    },
+    {
+      "at": "2026-09-28T10:32:06.214Z",
+      "name": "tool.execution.completed",
+      "toolName": "mcp__locode_db__read_context",
+      "isError": false
+    },
+    {
+      "at": "2026-09-28T10:32:07.014Z",
+      "name": "tool.execution.failed",
+      "toolName": "mcp__locode_db__read_context",
+      "isError": true
+    },
+    {
+      "at": "2026-09-28T10:32:07.304Z",
+      "name": "tool.execution.completed",
+      "toolName": "mcp__locode_db__read_context",
+      "isError": false
+    },
+    {
+      "at": "2026-09-28T10:32:14.999Z",
+      "name": "tool.execution.failed",
+      "toolName": "mcp__locode_db__read_context",
+      "isError": true
+    }
+  ],
+  "completedTurns": [
+    {
+      "at": "2026-09-28T10:31:32.244Z",
+      "usage": {
+        "input_tokens": 3399,
+        "output_tokens": 347,
+        "cache_read_input_tokens": 0,
+        "cache_creation_input_tokens": null
+      }
+    },
+    {
+      "at": "2026-09-28T10:31:40.728Z",
+      "usage": {
+        "input_tokens": 2743,
+        "output_tokens": 34,
+        "cache_read_input_tokens": 768,
+        "cache_creation_input_tokens": null
+      }
+    },
+    {
+      "at": "2026-09-28T10:31:47.290Z",
+      "usage": {
+        "input_tokens": 701,
+        "output_tokens": 78,
+        "cache_read_input_tokens": 3456,
+        "cache_creation_input_tokens": null
+      }
+    },
+    {
+      "at": "2026-09-28T10:32:05.722Z",
+      "usage": {
+        "input_tokens": 8714,
+        "output_tokens": 726,
+        "cache_read_input_tokens": 4096,
+        "cache_creation_input_tokens": null
+      }
+    },
+    {
+      "at": "2026-09-28T10:32:14.621Z",
+      "usage": {
+        "input_tokens": 2745,
+        "output_tokens": 332,
+        "cache_read_input_tokens": 12800,
+        "cache_creation_input_tokens": null
+      }
+    },
+    {
+      "at": "2026-09-28T10:32:33.644Z",
+      "usage": {
+        "input_tokens": 177,
+        "output_tokens": 924,
+        "cache_read_input_tokens": 15488,
+        "cache_creation_input_tokens": null
+      }
+    }
+  ],
+  "usage": {
+    "completedTurns": 6,
+    "inputTokens": 18479,
+    "outputTokens": 2441,
+    "cacheReadInputTokens": 36608,
+    "cacheCreationInputTokens": null,
+    "note": "Only model.turn.completed. Provider fields kept separate, no billing or total-context inference."
+  },
+  "observedContextEstimate": {
+    "total": 22039,
+    "tools": 4335,
+    "toolResults": 13612,
+    "system": 2742
+  },
+  "issues": [
+    {
+      "id": "DB-VERIFY-LIVE-001-A",
+      "kind": "verification",
+      "description": "Strict JDBC name lookup misses driver-declared unquoted identifier folding.",
+      "regression": "H2 upper/lower name storage; quoted exact name; pattern chars; ambiguous case/schema; MCP actual identity binding."
+    },
+    {
+      "id": "DB-VERIFY-LIVE-001-B",
+      "kind": "efficiency",
+      "description": "Resource-level read_context returns the whole metadata context for single-target discovery.",
+      "regression": "A bounded table summary must preserve IDs, scope and completeness while reducing unnecessary body."
+    },
+    {
+      "id": "DB-VERIFY-LIVE-001-C",
+      "kind": "attribution",
+      "description": "Model called persistent JDBC/source failure and misstated ID provenance as list_resources; evidence only proves native table lookup failed and IDs came from read_context.",
+      "regression": "Keep observed errors distinct from root-cause diagnosis and cite actual source tool."
+    }
+  ],
+  "interventions": [
+    {
+      "kind": "ui-input",
+      "description": "Pointer click did not create session; Enter activated New Session. Separate probe session confirmed before sending."
+    }
+  ],
+  "costQualityComparison": false
+}

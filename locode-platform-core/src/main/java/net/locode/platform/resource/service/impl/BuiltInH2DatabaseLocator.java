@@ -17,7 +17,8 @@ import java.util.Objects;
 public class BuiltInH2DatabaseLocator {
     private static final Logger logger = LoggerFactory.getLogger(BuiltInH2DatabaseLocator.class);
     private static final String H2_FILE_URL_PREFIX = "jdbc:h2:file:";
-    private static final String BUILT_IN_H2_SUFFIX = ":H2";
+    //更改为URLSafe字符
+    private static final String BUILT_IN_H2_SUFFIX = "_H2";
 
     @Autowired
     private ApplicationProperties applicationProperties;

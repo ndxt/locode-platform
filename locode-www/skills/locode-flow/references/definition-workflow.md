@@ -4,7 +4,7 @@ For explicit approval/workflow/pending-approval requests, produce a standalone `
 
 Read `skill://locode-flow/references/flow-document-schema.md` and, for approval, `skill://locode-flow/references/approval-flow-patterns.md`. Read `skill://locode-flow/references/workflow-nodes/index.md`, then the needed `base.md` or `route.md` under that directory. The approval example is `skill://locode-flow/references/examples/approval-flow.flow.json`.
 
-- Generate new workflow document IDs with `id_generate` (12 lowercase hex characters). Count >1 returns `ids`, one returns `id`; preserve existing backend flowCode when referenced. Do not replace real IDs with invented values or Node-generated IDs.
+- Allocate new document IDs through `skill://locode/references/artifact-identity.md`; preserve existing backend flowCode and graph-local IDs. Do not infer document ID length from examples.
 - Minimal approval: start → commonly → end. The interaction node must have `properties.optCode` pointing to the real approval handling page ID/workspace option, plus required `optType` and `roleType`.
 - Obtain the approver role, permission expression or assignment rule from the user's confirmed requirements. If missing, ask before generating that dependent approval step. `roleType: "NO"` requires an explicit no-role decision.
 - Prefer declarative `optParam.approve` modes S/O/W/L/F on commonly nodes; use the approval pattern's current contract instead of constructing a one-hop C node.

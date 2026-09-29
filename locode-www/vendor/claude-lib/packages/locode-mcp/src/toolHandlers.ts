@@ -1,5 +1,6 @@
 import type { LocodeArtifactService } from './artifactService.js';
-import { contextPage, projectApplicationContext } from './contextProjection.js';
+import { contextPage, projectApplicationContext, projectFileRead } from './contextProjection.js';
+import { projectDatabaseContext } from './databaseContextProjection.js';
 import type {
   LocodeApiTestCaseInput,
   LocodeArtifactInput,
@@ -11,6 +12,7 @@ import type {
   LocodeDictionaryEntryInput,
 } from './types.js';
 import {
+  LOCODE_MODULE_CREATE_TOOL_NAME,
   LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
@@ -169,6 +171,20 @@ async function executeLocodeArtifactToolInternal(
   skillProvider?: LocodeSkillToolProvider,
 ): Promise<unknown> {
   name = resolveLegacyLocodeToolName(name);
+  if (name === LOCODE_MODULE_CREATE_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    if (parsed.confirmWrite === true) {
+      const gate = await validateRequiredSkillReadiness(['locode'], skillProvider, true);
+      if (gate) return gate;
+    }
+    return await service.createBusinessModule({
+      moduleId: parsed.moduleId as string,
+      moduleName: parsed.moduleName as string,
+      ...(typeof parsed.moduleDesc === 'string' ? { moduleDesc: parsed.moduleDesc } : {}),
+      ...(typeof parsed.preModuleId === 'string' ? { preModuleId: parsed.preModuleId } : {}),
+      confirmWrite: parsed.confirmWrite === true,
+    });
+  }
   if (name === LOCODE_SKILL_LIST_TOOL_NAME) {
     if (!skillProvider) throw new Error('Locode skill tools are unavailable in this runtime.');
     return {
@@ -488,12 +504,63 @@ async function executeLocodeArtifactToolInternal(
   if (name === LOCODE_DB_LIST_RESOURCES_TOOL_NAME) return await service.listDatabaseResources();
   if (name === LOCODE_DB_READ_CONTEXT_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
-    return await service.readDatabaseContext({
+    const selected = [parsed.tableId, parsed.tableName, parsed.tableKey].some(
+      (value) => typeof value === 'string' && Boolean(value.trim()),
+    );
+    const paging = parsed.offset !== undefined || parsed.limit !== undefined;
+    if (
+      paging &&
+      (selected || parsed.verificationLayer !== undefined || parsed.compareLayers === true)
+    )
+      throw new Error(
+        'offset/limit apply only to database catalog discovery, without a selector or verification mode.',
+      );
+    const page = contextPage(parsed);
+    if (parsed.compareLayers !== undefined && typeof parsed.compareLayers !== 'boolean')
+      throw new Error('compareLayers must be a boolean.');
+    if (parsed.compareLayers === true) {
+      if (
+        parsed.verificationLayer !== undefined ||
+        parsed.tableName !== undefined ||
+        parsed.tableKey !== undefined ||
+        [parsed.resourceId, parsed.tableId, parsed.draftTableId].some(
+          (value) => typeof value !== 'string' || !value.trim(),
+        )
+      )
+        throw new Error(
+          'compareLayers requires resourceId, metadata tableId and draftTableId, without other selectors.',
+        );
+      return await service.compareDatabaseLayers({
+        resourceId: parsed.resourceId as string,
+        tableId: parsed.tableId as string,
+        draftTableId: parsed.draftTableId as string,
+      });
+    }
+    if (parsed.draftTableId !== undefined)
+      throw new Error('draftTableId requires compareLayers=true.');
+    if (parsed.verificationLayer !== undefined) {
+      if (
+        !['draft', 'metadata', 'physical'].includes(String(parsed.verificationLayer)) ||
+        typeof parsed.resourceId !== 'string' ||
+        !parsed.resourceId.trim() ||
+        typeof parsed.tableId !== 'string' ||
+        !parsed.tableId.trim()
+      ) {
+        throw new Error('verificationLayer requires a valid layer, resourceId and native tableId.');
+      }
+      return await service.readDatabaseVerification({
+        layer: parsed.verificationLayer as 'draft' | 'metadata' | 'physical',
+        resourceId: parsed.resourceId,
+        tableId: parsed.tableId,
+      });
+    }
+    const context = await service.readDatabaseContext({
       ...(typeof parsed.resourceId === 'string' ? { resourceId: parsed.resourceId } : {}),
       ...(typeof parsed.tableId === 'string' ? { tableId: parsed.tableId } : {}),
       ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
       ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
     });
+    return projectDatabaseContext(context, { ...page, selected });
   }
   if (name === LOCODE_DICTIONARY_LIST_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
@@ -627,6 +694,9 @@ async function executeLocodeArtifactToolInternal(
       tableLabelName: typeof parsed.tableLabelName === 'string' ? parsed.tableLabelName : '',
       ...(typeof parsed.tableComment === 'string' ? { tableComment: parsed.tableComment } : {}),
       columns: readRecordArray(parsed.columns),
+      ...(Object.hasOwn(parsed, 'indexes')
+        ? { indexes: parsed.indexes as DatabaseDraftIndex[] }
+        : {}),
       ...(isPosition(parsed.position) ? { position: parsed.position } : {}),
       ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
     });
@@ -639,6 +709,9 @@ async function executeLocodeArtifactToolInternal(
       ...(typeof parsed.tableName === 'string' ? { tableName: parsed.tableName } : {}),
       ...(typeof parsed.tableKey === 'string' ? { tableKey: parsed.tableKey } : {}),
       columns: readRecordArray(parsed.columns),
+      ...(Object.hasOwn(parsed, 'indexes')
+        ? { indexes: parsed.indexes as DatabaseDraftIndex[] }
+        : {}),
       ...(parsed.confirmWrite === true ? { confirmWrite: true } : {}),
     });
   }
@@ -705,11 +778,13 @@ async function executeLocodeArtifactToolInternal(
   }
   if (name === LOCODE_FILE_READ_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
-    return await service.readFile({
-      fileId: typeof parsed.fileId === 'string' ? parsed.fileId : undefined,
-      path: typeof parsed.path === 'string' ? parsed.path : undefined,
-      fileType: isArtifactType(parsed.fileType) ? parsed.fileType : undefined,
-    });
+    return projectFileRead(
+      await service.readFile({
+        fileId: typeof parsed.fileId === 'string' ? parsed.fileId : undefined,
+        path: typeof parsed.path === 'string' ? parsed.path : undefined,
+        fileType: isArtifactType(parsed.fileType) ? parsed.fileType : undefined,
+      }),
+    );
   }
   if (name === LOCODE_FILE_SEARCH_TOOL_NAME) {
     const parsed = isRecord(input) ? input : {};
@@ -1233,3 +1308,4 @@ function ontologyIntegerOption(
   }
   return { [field]: value };
 }
+import type { DatabaseDraftIndex } from '@shenbi/schema';

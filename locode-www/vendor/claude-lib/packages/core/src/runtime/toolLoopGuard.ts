@@ -1,9 +1,10 @@
 import type { RuntimeToolCall } from '../protocol/tools.js';
-import type { ToolExecutionResult } from '../tools/types.js';
+import type { RuntimeTool, ToolExecutionResult } from '../tools/types.js';
 import { toolCallDiagnosticHash } from '../adapters/modelErrors.js';
 import { randomUUID } from './ids.js';
 
 const FAILURE_LIMIT = 3;
+const UNCHANGED_READ_LIMIT = 5;
 const RETRY_DELAY_MS = 30_000;
 const WINDOW_MS = 300_000;
 const MAX_ENTRIES = 128;
@@ -14,41 +15,47 @@ type Observation = {
   success?: string;
   failure?: string;
   failures: number;
+  unchangedReads?: number;
+  readEpoch?: number;
   progress: number;
   retryAt: number;
   lastToolUseId: string;
 };
 
-export interface ToolFailureDiagnostic {
+export interface ToolLoopDiagnostic {
   action: 'detected' | 'deferred';
+  kind: 'failure' | 'unchanged_read';
   inputFingerprint: string;
-  errorFingerprint: string;
+  resultFingerprint: string;
   failures: number;
+  unchangedReads: number;
   observedResultChanges: number;
   previousToolUseId: string;
   retryAt: number;
 }
 
-export interface ToolFailureDecision {
+export interface ToolLoopDecision {
   result: ToolExecutionResult;
-  diagnostic?: ToolFailureDiagnostic;
+  diagnostic?: ToolLoopDiagnostic;
 }
 
 /** Per-run, bounded evidence. Successful result changes are observations, not task completion. */
-export class ToolFailureGuard {
+export class ToolLoopGuard {
   private readonly salt = randomUUID();
   private readonly entries = new Map<string, Observation>();
   private progress = 0;
+  private readEpoch = 0;
 
   constructor(private readonly now: () => number = Date.now) {}
 
-  before(call: RuntimeToolCall): ToolFailureDecision | undefined {
+  before(call: RuntimeToolCall, tool?: Pick<RuntimeTool, 'effects'>): ToolLoopDecision | undefined {
     this.prune();
     const key = this.identity([call.name, call.input]);
     const entry = key && this.entries.get(key);
     if (
       !entry ||
-      !entry.failure ||
+      (!entry.failure &&
+        (!isReadOnly(tool) || entry.readEpoch !== this.readEpoch || !entry.unchangedReads)) ||
       entry.progress !== this.progress ||
       entry.retryAt <= this.now()
     ) {
@@ -57,15 +64,23 @@ export class ToolFailureGuard {
     return {
       result: {
         isError: true,
-        errorCode: 'TOOL_RETRY_BACKOFF',
+        errorCode: entry.failure ? 'TOOL_RETRY_BACKOFF' : 'TOOL_READ_BACKOFF',
         content: this.guidance(entry, true),
       },
       diagnostic: this.diagnostic(key, entry, 'deferred'),
     };
   }
 
-  after(call: RuntimeToolCall, result: ToolExecutionResult): ToolFailureDecision {
+  after(
+    call: RuntimeToolCall,
+    result: ToolExecutionResult,
+    tool?: Pick<RuntimeTool, 'effects'>,
+  ): ToolLoopDecision {
     this.prune();
+    // Even failed/uncertain writes may have changed state. Never suppress their readback.
+    if (!tool?.effects || tool.effects.workspace === 'write' || tool.effects.external === 'write') {
+      this.readEpoch += 1;
+    }
     const key = this.identity([call.name, call.input]);
     const outcome = this.identity([result.errorCode ?? null, result.content, result.data ?? null]);
     // Non-JSON or oversized values have no reliable bounded identity; never guess equivalence.
@@ -79,15 +94,36 @@ export class ToolFailureGuard {
         result.data.ok === false);
     if (!failed) {
       if (previous?.success && previous.success !== outcome) this.progress += 1;
-      this.put(key, {
+      const sameRead =
+        isReadOnly(tool) &&
+        previous?.success === outcome &&
+        !previous.failure &&
+        previous.progress === this.progress &&
+        previous.readEpoch === this.readEpoch;
+      const unchangedReads = isReadOnly(tool)
+        ? (sameRead ? (previous.unchangedReads ?? 0) : 0) + 1
+        : 0;
+      const entry: Observation = {
         seenAt: this.now(),
         success: outcome,
         failures: 0,
+        unchangedReads,
+        readEpoch: this.readEpoch,
         progress: this.progress,
-        retryAt: 0,
+        retryAt: unchangedReads >= UNCHANGED_READ_LIMIT ? this.now() + RETRY_DELAY_MS : 0,
         lastToolUseId: call.id,
-      });
-      return { result };
+      };
+      this.put(key, entry);
+      return entry.retryAt
+        ? {
+            result: {
+              ...result,
+              // This call really read. Keep its complete evidence; later deferrals never replay it.
+              modelVisibleContent: `${this.guidance(entry, false)}\n${result.modelVisibleContent ?? result.content}`,
+            },
+            diagnostic: this.diagnostic(key, entry, 'detected'),
+          }
+        : { result };
     }
     const same = previous?.failure === outcome && previous.progress === this.progress;
     const entry: Observation = {
@@ -114,6 +150,16 @@ export class ToolFailureGuard {
   }
 
   private guidance(entry: Observation, deferred: boolean): string {
+    if (!entry.failure) {
+      return [
+        deferred
+          ? 'Tool was NOT executed; no fresh read evidence was obtained.'
+          : 'Repeated unchanged read detected.',
+        `${entry.unchangedReads} actual read-only calls with identical normalized arguments and result. Last actual read: ${entry.lastToolUseId}.`,
+        `Identical reads are deferred until ${new Date(entry.retryAt).toISOString()}, an observed result change, or a mutation attempt.`,
+        'Use the retained evidence or continue independent work. Do not treat unchanged data or this deferral as task completion. Read again after cooldown when fresh evidence is needed.',
+      ].join(' ');
+    }
     return [
       deferred ? 'Tool was NOT executed.' : 'Repeated tool failure detected.',
       `${entry.failures} actual failures with identical normalized arguments and error; no changed successful result observed.`,
@@ -125,13 +171,15 @@ export class ToolFailureGuard {
   private diagnostic(
     key: string,
     entry: Observation,
-    action: ToolFailureDiagnostic['action'],
-  ): ToolFailureDiagnostic {
+    action: ToolLoopDiagnostic['action'],
+  ): ToolLoopDiagnostic {
     return {
       action,
+      kind: entry.failure ? 'failure' : 'unchanged_read',
       inputFingerprint: key,
-      errorFingerprint: entry.failure!,
+      resultFingerprint: (entry.failure ?? entry.success)!,
       failures: entry.failures,
+      unchangedReads: entry.unchangedReads ?? 0,
       observedResultChanges: this.progress,
       previousToolUseId: entry.lastToolUseId,
       retryAt: entry.retryAt,
@@ -199,4 +247,14 @@ export class ToolFailureGuard {
     const cutoff = this.now() - WINDOW_MS;
     for (const [key, entry] of this.entries) if (entry.seenAt <= cutoff) this.entries.delete(key);
   }
+}
+
+function isReadOnly(tool: Pick<RuntimeTool, 'effects'> | undefined): boolean {
+  const effects = tool?.effects;
+  return (
+    !!effects &&
+    effects.workspace !== 'write' &&
+    effects.external !== 'write' &&
+    (effects.workspace === 'read' || effects.external === 'read')
+  );
 }

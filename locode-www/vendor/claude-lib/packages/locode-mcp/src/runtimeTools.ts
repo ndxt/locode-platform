@@ -1,8 +1,13 @@
 import type { RuntimeTool, ToolExecutionResult } from '@local/claude-code-agent-runtime/browser';
 import type { LocodeArtifactService } from './artifactService.js';
-import type { LocodeReactPageCodeUseCase, LocodeArtifactInput } from './types.js';
+import type {
+  LocodeReactPageCodeUseCase,
+  LocodeArtifactInput,
+  LocodeArtifactRef,
+} from './types.js';
 import { isGatewayRunFailure } from './gatewayRunFeedback.js';
 import {
+  LOCODE_MODULE_CREATE_TOOL_NAME,
   LOCODE_ARTIFACT_COMMIT_TOOL_NAME,
   LOCODE_ARTIFACT_DIFF_TOOL_NAME,
   LOCODE_ARTIFACT_STAGE_TOOL_NAME,
@@ -20,6 +25,7 @@ import {
   LOCODE_TEST_VALIDATE_API_STATIC_TOOL_NAME,
   LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME,
   LOCODE_DB_REVERT_TABLE_TOOL_NAME,
+  LOCODE_DB_READ_CONTEXT_TOOL_NAME,
   LOCODE_DICTIONARY_CREATE_TOOL_NAME,
   LOCODE_DICTIONARY_UPDATE_TOOL_NAME,
 } from './toolDefinitions.js';
@@ -28,6 +34,28 @@ export type { LocodeSkillToolProvider } from './toolHandlers.js';
 import { sanitizeLocodeMcpMessage } from './outputSanitizer.js';
 import { LocodeWorkspaceCommitError } from './workspaceCommitFailure.js';
 import { LocodeToolInputValidationError } from './toolInputValidation.js';
+import { parseDatabaseVerificationTarget } from './databaseVerification.js';
+import { ontologyWriteIntent } from './ontologyVerification.js';
+
+function artifactReadIdentity(
+  ref: LocodeArtifactRef,
+  type: string,
+  expectedId?: string,
+): Record<string, string> {
+  if (
+    !ref ||
+    typeof ref.fileId !== 'string' ||
+    !ref.fileId.trim() ||
+    ref.fileType !== type ||
+    (expectedId && ref.fileId !== expectedId)
+  )
+    throw new Error('Backend artifact identity is missing or does not match the requested target.');
+  return {
+    fileId: ref.fileId,
+    fileType: ref.fileType,
+    ...(ref.moduleId ? { moduleId: ref.moduleId } : {}),
+  };
+}
 
 function isConfirmedDatabaseWrite(name: string, input: unknown): boolean {
   return (
@@ -100,6 +128,54 @@ export function createLocodeArtifactRuntimeTools(
         options.allowReactPageFiles === true,
       ),
       effects: locodeToolEffects(definition.name),
+      ...(definition.name === LOCODE_DB_READ_CONTEXT_TOOL_NAME
+        ? {
+            taskVerification: {
+              targetKind: 'resource' as const,
+              supports: (path: string) => path.startsWith('locode-db://'),
+              async read(path, services, checks = []) {
+                services.abortSignal.throwIfAborted();
+                const target = parseDatabaseVerificationTarget(path);
+                const actual = await service.readDatabaseVerification(target, services.abortSignal);
+                services.abortSignal.throwIfAborted();
+                const required =
+                  target.layer === 'metadata'
+                    ? ['/columns', '/relations', '/tableProperties']
+                    : target.layer === 'physical'
+                      ? ['/columns', '/primaryKeys', '/indexes', '/importedKeys', '/exportedKeys']
+                      : ['/columns', '/tableProperties'];
+                const missing = required.filter(
+                  (pointer) =>
+                    !checks.some(
+                      (check) =>
+                        check.pointer === pointer &&
+                        (pointer === '/tableProperties'
+                          ? isRecord(check.equals)
+                          : Array.isArray(check.equals)),
+                    ),
+                );
+                return {
+                  expected: target,
+                  actual,
+                  identity: {
+                    resourceId: target.resourceId,
+                    tableId: target.tableId,
+                    layer: target.layer,
+                  },
+                  valid: missing.length === 0,
+                  details: [
+                    `Fresh ${target.layer} structure for ${target.tableId}; other layers are not verified.`,
+                    ...missing.map(
+                      (pointer) =>
+                        `Register the complete intended ${pointer} equality check; count-only or sampled checks cannot complete this target.`,
+                    ),
+                    ...actual.unverified.map((limit) => `Unverified: ${limit}`),
+                  ],
+                };
+              },
+            } satisfies NonNullable<RuntimeTool['taskVerification']>,
+          }
+        : {}),
       ...(definition.name === LOCODE_ARTIFACT_STAGE_TOOL_NAME
         ? {
             taskEffect: 'prepare' as const,
@@ -117,10 +193,18 @@ export function createLocodeArtifactRuntimeTools(
       ...(definition.name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME
         ? {
             taskVerification: {
-              supports: (path: string) => /\.(api|page|mobile|flow)\.json$|\.md$/i.test(path),
+              supports: (path: string) =>
+                /\.(api|page|mobile|flow|ontology)\.json$|\.md$/i.test(path),
               async prepare(path, services) {
+                if (/\.ontology\.json$/i.test(path)) {
+                  const file = await readWorkspaceDocumentSource(path, services);
+                  const definition: unknown = JSON.parse(file.source);
+                  if (!isRecord(definition))
+                    throw new Error('Ontology document root must be an object.');
+                  return ontologyWriteIntent(definition);
+                }
                 if (/\.md$/i.test(path))
-                  return (await readMarkdownCheckpoint(path, services)).source;
+                  return (await readWorkspaceDocumentSource(path, services)).source;
                 const hydrated = (await hydrateRuntimeArtifactsFromPaths(
                   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
                   { paths: [path] },
@@ -134,8 +218,26 @@ export function createLocodeArtifactRuntimeTools(
               },
               async read(path, services) {
                 services.abortSignal.throwIfAborted();
+                if (/\.ontology\.json$/i.test(path)) {
+                  const file = await readWorkspaceDocumentSource(path, services);
+                  const definition: unknown = JSON.parse(file.source);
+                  if (!isRecord(definition))
+                    throw new Error('Ontology document root must be an object.');
+                  // A logical ontologyId is not the workspace/backend document ID.
+                  const resolved =
+                    options.resolveArtifactReference &&
+                    (await options.resolveArtifactReference(file.resolvedPath, {
+                      content: file.source,
+                      version: file.version,
+                    }));
+                  const evidence = await service.readOntologyVerification(
+                    resolved ? { fileId: resolved.fileId } : { path: file.path },
+                    services.abortSignal,
+                  );
+                  return { expected: ontologyWriteIntent(definition), ...evidence };
+                }
                 if (/\.md$/i.test(path)) {
-                  const expected = await readMarkdownCheckpoint(path, services);
+                  const expected = await readWorkspaceDocumentSource(path, services);
                   const saved = await service.readFile({ path: expected.path, fileType: 'md' });
                   services.abortSignal.throwIfAborted();
                   if (typeof saved.source !== 'string')
@@ -143,6 +245,7 @@ export function createLocodeArtifactRuntimeTools(
                   return {
                     expected: expected.source,
                     actual: saved.source,
+                    identity: artifactReadIdentity(saved.ref, 'md'),
                     valid: true,
                     details: [
                       `Markdown source read from backend document ${saved.ref.fileId}; content checks do not establish semantic correctness.`,
@@ -164,6 +267,11 @@ export function createLocodeArtifactRuntimeTools(
                   fileType: expected.fileType,
                 });
                 services.abortSignal.throwIfAborted();
+                const identity = artifactReadIdentity(
+                  saved.ref,
+                  expected.fileType,
+                  expected.fileId,
+                );
                 const validation = await service.validateArtifactsWithContext([
                   {
                     ...expected,
@@ -174,6 +282,7 @@ export function createLocodeArtifactRuntimeTools(
                 return {
                   expected: expected.content,
                   actual: saved.content,
+                  identity,
                   valid: validation.ok,
                   details: validation.issues.map((issue) => `${issue.severity}: ${issue.message}`),
                 };
@@ -191,6 +300,12 @@ export function createLocodeArtifactRuntimeTools(
           definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
           definition.name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME ||
           isConfirmedDatabaseWrite(definition.name, input) ||
+          (definition.name === LOCODE_MODULE_CREATE_TOOL_NAME &&
+            isRecord(input) &&
+            input.confirmWrite === true) ||
+          (definition.name === LOCODE_DB_UPDATE_METADATA_COLUMNS_TOOL_NAME &&
+            isRecord(input) &&
+            input.confirmWrite === true) ||
           (isDictionaryWriteTool(definition.name) && isRecord(input) && input.confirmWrite === true)
         ) {
           const permission = yield* context.services.permissionChannel.request({
@@ -199,7 +314,9 @@ export function createLocodeArtifactRuntimeTools(
             toolName: definition.name,
             input,
             message:
-              definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME
+              definition.name === LOCODE_MODULE_CREATE_TOOL_NAME
+                ? '创建当前应用的业务模块（不创建菜单或权限）？'
+                :               definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME
                 ? '提交已暂存的 Locode 页面/接口/流程草稿到后台？'
                 : definition.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME
                   ? '提交已暂存的文件复制、移动、改名或目录变更？'
@@ -257,11 +374,18 @@ export function createLocodeArtifactRuntimeTools(
             isRecord(result) &&
             result.confirmed === true &&
             result.requiresConfirmation === false;
+          const confirmedModuleWriteSucceeded =
+            definition.name === LOCODE_MODULE_CREATE_TOOL_NAME &&
+            isRecord(result) &&
+            result.ok === true &&
+            result.readback === true &&
+            result.writeAttempted === true;
           if (
             definition.name === LOCODE_ARTIFACT_COMMIT_TOOL_NAME ||
             definition.name === LOCODE_FILE_OPERATION_COMMIT_TOOL_NAME ||
             isConfirmedDatabaseWrite(definition.name, input) ||
             confirmedDictionaryWriteSucceeded ||
+            confirmedModuleWriteSucceeded ||
             definition.name === LOCODE_TEST_RUN_SAVED_TEST_CASES_TOOL_NAME ||
             definition.name === LOCODE_TEST_SAVE_API_TEST_CASES_TOOL_NAME ||
             definition.name === LOCODE_TEST_SAVE_PAGE_TEST_CASES_TOOL_NAME
@@ -775,18 +899,18 @@ function supportsWorkspaceApiReference(name: string): boolean {
   ].includes(name);
 }
 
-async function readMarkdownCheckpoint(
+async function readWorkspaceDocumentSource(
   path: string,
   services: Parameters<NonNullable<RuntimeTool['taskVerification']>['read']>[1],
-): Promise<{ path: string; source: string }> {
+): Promise<{ path: string; resolvedPath: string; source: string; version?: string | undefined }> {
   services.abortSignal.throwIfAborted();
   const workspace = services.workspace;
-  if (!workspace) throw new Error('Markdown verification requires a workspace.');
+  if (!workspace) throw new Error('Document verification requires a workspace.');
   const resolved = await workspace.resolvePath(path, services.currentDirectory);
   const projectPath = workspaceRelativeArtifactPath(workspace.cwd(), resolved);
   const file = await workspace.readTextWithMetadata(resolved);
   if (!file.exists) throw new Error(`Workspace artifact does not exist: ${path}`);
-  return { path: projectPath, source: file.content };
+  return { path: projectPath, resolvedPath: resolved, source: file.content, version: file.version };
 }
 
 function workspaceRelativeArtifactPath(workspaceRoot: string, resolved: string): string {

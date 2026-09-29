@@ -1,5 +1,6 @@
 import type { RuntimeAttachment, RuntimeMessage } from '@local/claude-code-agent-runtime/browser';
 import type { TimelineItem, ToolTimelineItem } from './types.js';
+import { toolResultStatus } from './toolResultStatus.js';
 
 export const WEB_UI_CLEAR_AFTER_MESSAGE_ID = 'webUiClearAfterMessageId';
 type TranscriptToolCall = NonNullable<RuntimeMessage['toolCalls']>[number];
@@ -141,6 +142,8 @@ function appendToolMessage(
     (item) => item.type === 'tool' && item.toolUseId === toolUseId,
   );
   const result = toolResultFromMessage(message);
+  const isError = message.metadata?.isError === true;
+  const status = toolResultStatus(isError, stringValue(message.metadata?.errorCode));
 
   if (existingIndex >= 0) {
     const existing = items[existingIndex];
@@ -149,7 +152,8 @@ function appendToolMessage(
         ...existing,
         toolName: message.name ?? existing.toolName,
         result,
-        status: 'succeeded',
+        status,
+        isError,
         updatedAt: createdAt,
       };
     }
@@ -160,7 +164,8 @@ function appendToolMessage(
       toolUseId,
       toolName: message.name ?? 'Tool',
       input: undefined,
-      status: 'succeeded',
+      status,
+      isError,
       progress: [],
       result,
       createdAt,
@@ -168,7 +173,7 @@ function appendToolMessage(
     });
   }
 
-  appendFileSummary(items, message, toolUseId, createdAt);
+  if (!isError) appendFileSummary(items, message, toolUseId, createdAt);
 }
 
 function appendFileSummary(
@@ -239,7 +244,7 @@ function toolItemFromCall(toolCall: TranscriptToolCall, createdAt: number): Tool
     toolUseId: toolCall.id,
     toolName: toolCall.name,
     input: toolCall.input,
-    status: 'succeeded',
+    status: 'incomplete',
     progress: [],
     createdAt,
     updatedAt: createdAt,

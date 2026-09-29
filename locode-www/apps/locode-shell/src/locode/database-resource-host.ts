@@ -3689,6 +3689,7 @@ export async function createLocodeDatabaseDraftTable(
         tableLabelName,
         ...(input.tableComment?.trim() ? { tableComment: input.tableComment.trim() } : {}),
         columns,
+        ...(input.indexes !== undefined ? { indexes: input.indexes } : {}),
         ...(input.position ? { position: input.position } : {}),
       }),
   ).finally(() => {
@@ -3782,7 +3783,12 @@ export async function saveLocodeDatabaseDraftTableColumns(
     context,
     resource.serviceId,
     [tableName],
-    () => api.saveDraftTableColumns!({ tableId: draftTable.id, columns }),
+    () =>
+      api.saveDraftTableColumns!({
+        tableId: draftTable.id,
+        columns,
+        ...(input.indexes !== undefined ? { indexes: input.indexes } : {}),
+      }),
   ).finally(() => {
     bumpSchemaVersion(context, resource.serviceId);
     clearPhysicalSchemaCache(context, resource.serviceId);

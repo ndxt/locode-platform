@@ -5,7 +5,8 @@ to the actual physical columns and runtime `propertyName`; compare key/type/leng
 null/default/generation/reference behavior and reviewed relationships. A fixed value alone does
 not imply NOT NULL, and a model relationship alone does not imply a physical foreign key.
 
-For structure edits, compare the saved complete `draftColumns`, not runtime `columns`. After
+For structure edits, compare complete `draftColumns` when metadata exists; a draft-only public
+context uses `columnsSource=draft` and `columns`. Verify independent native layers. After
 an authorized publication/sync, independently read physical and metadata state and retain their
 actual IDs/versions. Exercise required writes/reads through the intended API contract, including
 omitted/null/default cases relevant to the requirement. An empty SELECT proves neither fields

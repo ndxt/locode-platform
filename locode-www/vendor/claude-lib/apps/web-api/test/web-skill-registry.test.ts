@@ -14,6 +14,8 @@ test('conditional skill references are listed and read back from the canonical s
     'locode-flow/references/semantic-acceptance.md',
     'locode-api/references/batch-contract-audit.md',
     'locode-api/references/api-contract-workflow.md',
+    'locode-api/references/api-authoring-workflow.md',
+    'locode-api/references/api-contract-metadata.md',
     'locode-api/references/nodes/gateway-system/basic-data-migration.md',
     'locode-page/references/recipes/context-schema.md',
     'locode-page/references/metadata-reference-fields.md',

@@ -1,0 +1,77 @@
+import { expect, it } from 'vitest';
+import { createToolSearchTool } from '../packages/core/src/tools/toolSearch.js';
+import type { RuntimeTool, ToolExecutionContext } from '../packages/core/src/tools/types.js';
+
+function fixture() {
+  const tools = [
+    'Read',
+    'ReadMcpResource',
+    'ListMcpResources',
+    'ReadMcpResourceExtra',
+    'mcp__api__read',
+    'mcp__api__write',
+  ].map(
+    (name): RuntimeTool => ({
+      name,
+      description: 'Read MCP API resources',
+      inputSchema: { type: 'object' },
+      async *execute() {
+        yield* [];
+        return { content: 'ok' };
+      },
+    }),
+  );
+  const active = new Set(['Read', 'ReadMcpResource', 'ListMcpResources']);
+  const activations: string[][] = [];
+  const search = createToolSearchTool({
+    tools: () => tools,
+    isActive: (tool) => active.has(tool.name),
+    activate: (names) => {
+      activations.push(names);
+      names.forEach((name) => active.add(name));
+    },
+    maxActivatedTools: 2,
+  });
+  return {
+    active,
+    activations,
+    run: async (input: unknown) =>
+      (await search.execute(input, {} as ToolExecutionContext).next()).value,
+  };
+}
+
+it('uses exact requested names exclusively, reports unavailable names and never widens a miss', async () => {
+  const { run, activations } = fixture();
+  const result = await run({
+    query: 'MCP API',
+    names: ['mcp__api__read', 'mcp__api__read', 'missing'],
+  });
+  expect(activations).toEqual([['mcp__api__read']]);
+  expect(result.data).toMatchObject({ unavailable: ['missing'], hasMore: false });
+  await run({ query: 'MCP API', names: ['missing'] });
+  expect(activations[1]).toEqual([]);
+});
+
+it('resolves registered identifiers in a sentence without prefix matches or generic fill', async () => {
+  const { run, activations } = fixture();
+  const result = await run({ query: 'ReadMcpResource/ListMcpResources（MCP 资源读取）' });
+  expect(activations).toEqual([[]]);
+  expect(result.data).toMatchObject({
+    activated: [],
+    available: [{ name: 'ReadMcpResource' }, { name: 'ListMcpResources' }],
+  });
+});
+
+it('reports already active deferred tools and retains an explicit overflow for a following call', async () => {
+  const { run, activations } = fixture();
+  const result = await run({
+    query: 'MCP',
+    names: ['mcp__api__read', 'mcp__api__write', 'ReadMcpResourceExtra'],
+  });
+  expect(activations[0]).toEqual(['mcp__api__read', 'mcp__api__write']);
+  expect(result.content).toContain('Request remaining names separately: ReadMcpResourceExtra');
+  expect(result.data).toMatchObject({ hasMore: true });
+  const again = await run({ query: 'mcp__api__read' });
+  expect(activations[1]).toEqual([]);
+  expect(again.data).toMatchObject({ activated: [], available: [{ name: 'mcp__api__read' }] });
+});

@@ -1,0 +1,110 @@
+{
+  "caseId": "VERTICAL-001",
+  "observedAt": "2026-09-29T00:42:05.395Z",
+  "fileId": "e5f877d1feff1d3a29ea15351255e281",
+  "collection": "observed",
+  "semanticAcceptance": null,
+  "boundaries": [
+    "Fresh draft readback and backend diagnostics; no business implementation is authored.",
+    "Version changes during collection invalidate this observation; never substitute an old snapshot.",
+    "Diagnostics do not prove provenance semantics, publication, five-domain references or runtime acceptance."
+  ],
+  "identity": {
+    "fileId": "e5f877d1feff1d3a29ea15351255e281",
+    "fileType": "ontology",
+    "moduleId": "9608a7606877b2452a1cdc"
+  },
+  "ontologyId": "veEquipmentRequest",
+  "version": {
+    "number": 5,
+    "state": "draft",
+    "baseVersion": 4
+  },
+  "revisions": {
+    "": 5
+  },
+  "mergedContentSha256": "600027b8788fb31ee96473e3514fc5b2aa865804727173cf9ecad8f972368b01",
+  "diagnosticValid": false,
+  "diagnostics": [
+    {
+      "severity": "error",
+      "code": "ONT-SCH-101",
+      "path": "$",
+      "message": "$: 架构中未定义属性“id”，并且架构不允许附加属性"
+    }
+  ],
+  "elementInventory": {
+    "objects": [
+      {
+        "id": "veReq.equipmentRequest",
+        "propertyIds": [
+          "requestNo",
+          "itemName",
+          "quantity",
+          "purpose",
+          "applicantId",
+          "createdAt",
+          "status",
+          "flowInstId",
+          "decision",
+          "reviewedAt"
+        ]
+      }
+    ],
+    "links": [],
+    "actions": [
+      {
+        "id": "veReq.action.createDraft",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.action.myList",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.action.detail",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.action.submit",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.action.approve",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.action.reject",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.action.reviewDetail",
+        "propertyIds": null
+      }
+    ],
+    "lifecycles": [
+      {
+        "id": "veReq.lifecycle.review",
+        "propertyIds": null
+      }
+    ],
+    "policies": [
+      {
+        "id": "veReq.policy.ownerRead",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.policy.applicantOnly",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.policy.reviewerScope",
+        "propertyIds": null
+      },
+      {
+        "id": "veReq.policy.reviewerOnly",
+        "propertyIds": null
+      }
+    ]
+  }
+}

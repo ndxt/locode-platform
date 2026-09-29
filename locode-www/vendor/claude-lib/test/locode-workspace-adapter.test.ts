@@ -31,6 +31,75 @@ it('uses the same directory identity as MCP and confirms copies before pulling r
 });
 
 describe('locode workspace adapter glob semantics', () => {
+  for (const remoteSearch of [false, true]) {
+    it(`keeps Grep inside the exact file or directory (remote search: ${remoteSearch})`, async () => {
+      const { adapter: local, vfs } = createAdapter({ globFixtures: true });
+      const searchWorkspace = vi.fn(async () => ({
+        matches: [
+          { path: '/root-api.api.json', line: 3, preview: 'needle' },
+          { path: '/folder-other/outside.api.json', line: 3, preview: 'needle' },
+          { path: '/folder/nested.api.json', line: 3, preview: 'needle' },
+        ],
+      }));
+      const adapter = remoteSearch
+        ? createLocodeWorkspaceAdapter({
+            projectId: 'app-1',
+            vfs: { ...vfs, searchWorkspace } as never,
+          })
+        : local;
+      await local.writeTextAtomic(
+        '/workspace/folder-other/outside.api.json',
+        '{"marker":"needle"}',
+        { createDirs: true },
+      );
+
+      const inFolder = await adapter.grep('needle', { cwd: '/workspace/folder', maxMatches: 1 });
+      expect(inFolder.map((match) => match.path)).toEqual(['nested.api.json']);
+      const inFile = await adapter.grep('needle', {
+        cwd: '/workspace/folder/nested.api.json',
+        include: '*.api.json',
+      });
+      expect(inFile.map((match) => match.path)).toEqual(['nested.api.json']);
+      expect(await adapter.grep('needle', { cwd: '/workspace/missing' })).toEqual([]);
+    });
+  }
+
+  it('pages past out-of-scope server matches without spending the requested match limit', async () => {
+    const { vfs } = createAdapter({ globFixtures: true });
+    const searchWorkspace = vi
+      .fn()
+      .mockResolvedValueOnce({
+        matches: [{ path: '/root-api.api.json', line: 1, preview: 'needle' }],
+        nextCursor: 'next',
+      })
+      .mockResolvedValueOnce({
+        matches: [{ path: '/folder/nested.api.json', line: 2, preview: 'needle' }],
+      });
+    const adapter = createLocodeWorkspaceAdapter({
+      projectId: 'app-1',
+      vfs: { ...vfs, searchWorkspace } as never,
+    });
+    expect(await adapter.grep('needle', { cwd: '/workspace/folder', maxMatches: 1 })).toEqual([
+      { path: 'nested.api.json', line: 2, text: 'needle' },
+    ]);
+    expect(searchWorkspace).toHaveBeenCalledTimes(2);
+    expect(searchWorkspace.mock.calls[1]?.[1]).toMatchObject({ cursor: 'next' });
+  });
+
+  it('does not widen scoped Glob to root, sibling prefixes or missing directories', async () => {
+    const { adapter } = createAdapter({ globFixtures: true });
+    await adapter.writeTextAtomic(
+      '/workspace/folder-other/outside.api.json',
+      '{"marker":"needle"}',
+      { createDirs: true },
+    );
+    expect(await adapter.glob('**/*', { cwd: '/workspace/folder' })).toEqual([
+      'nested.api.json',
+      'nested.page.json',
+    ]);
+    expect(await adapter.glob('**/*', { cwd: '/workspace/missing' })).toEqual([]);
+  });
+
   it('matches both root and nested files with a leading globstar', async () => {
     const { adapter } = createAdapter({ globFixtures: true });
 
@@ -194,6 +263,61 @@ describe('locode workspace adapter hidden DB context files', () => {
     expect(readBack.content).toBe(source);
     expect(readBack.contentHash).toBe(written.contentHash);
   });
+
+  it.each(['ontology', 'document'] as const)(
+    'creates, reads and renames %s JSON with its storage identity',
+    async (fileType) => {
+      const { adapter, vfs } = createAdapter();
+      const path = `/workspace/model.${fileType}.json`;
+      const content =
+        fileType === 'ontology'
+          ? {
+              $schema: 'locode.business-ontology/v1',
+              ontologyId: 'example',
+              displayName: 'Example',
+              scope: { topUnit: 'unit', applicationId: 'app-1' },
+              version: { number: 1, state: 'draft', baseVersion: 0 },
+              objects: [],
+            }
+          : { id: 'allocated-document-id', description: 'Document' };
+      const storageId = fileType === 'ontology' ? 'model-id' : 'allocated-document-id';
+      await adapter.writeTextAtomic(path, JSON.stringify(content), { createDirs: true });
+      expect(vfs.createFile).toHaveBeenCalledWith('app-1', null, 'model', fileType, content, {
+        ...(fileType === 'document' ? { id: storageId } : {}),
+        expectedPathAbsent: false,
+      });
+      expect(JSON.parse((await adapter.readTextWithMetadata(path)).content)).toEqual(content);
+      expect(await adapter.fileIdForPath(path)).toBe(storageId);
+      expect(await adapter.pathForFileId(storageId)).toBe(path);
+      expect(await adapter.listFiles()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ path, name: `model.${fileType}.json` })]),
+      );
+      await adapter.movePath!(path, `/workspace/renamed.${fileType}.json`);
+      expect(await adapter.fileIdForPath(`/workspace/renamed.${fileType}.json`)).toBe(storageId);
+      await expect(
+        adapter.movePath!(`/workspace/renamed.${fileType}.json`, '/workspace/model.md'),
+      ).rejects.toThrow(/file type changes/);
+    },
+  );
+
+  it('rejects malformed ontology JSON before creating a file', async () => {
+    const { adapter, vfs } = createAdapter();
+    await expect(
+      adapter.writeTextAtomic('/workspace/model.ontology.json', '{broken', {}),
+    ).rejects.toThrow(/valid JSON/);
+    expect(vfs.createFile).not.toHaveBeenCalled();
+  });
+
+  it.each(['.page.tsx', '.tsx'])(
+    'keeps unsupported source files %s outside this JSON VFS',
+    async (suffix) => {
+      const { adapter, vfs } = createAdapter();
+      await expect(adapter.writeTextAtomic(`/workspace/model${suffix}`, '{}', {})).rejects.toThrow(
+        /Unsupported Locode file path/,
+      );
+      expect(vfs.createFile).not.toHaveBeenCalled();
+    },
+  );
 
   it('renames files through the VFS rename operation', async () => {
     const { adapter, vfs, visibleNode } = createAdapter();
@@ -405,9 +529,7 @@ function createAdapter(options?: {
     else visibleNodes.push(node);
   };
   const fileDisplayName = (node: { name: string; fileType?: string }) => {
-    if (node.fileType === 'page') return `${node.name}.page.json`;
-    if (node.fileType === 'db') return `${node.name}.db.json`;
-    return `${node.name}.${node.fileType}`;
+    return `${node.name}${node.fileType === 'md' ? '.md' : `.${node.fileType}.json`}`;
   };
   const vfs = {
     capabilities: options?.directoryCas ? { atomicCreateDirectoryCas: true } : undefined,
@@ -425,19 +547,22 @@ function createAdapter(options?: {
         name: string,
         fileType: string,
         content: Record<string, unknown> | string,
+        createOptions?: { id?: string },
       ) => {
-        const node = {
-          id: `${name}-id`,
+        const parent = parentId ? nodesById.get(parentId) : undefined;
+        const node: TestNode = {
+          id: createOptions?.id ?? `${name}-id`,
           name,
           type: 'file',
           fileType,
           parentId,
-          path: `/${name}.md`,
+          path: `${parent?.path ?? ''}/${fileDisplayName({ name, fileType })}`,
           createdAt: 7,
           updatedAt: 8,
           size: typeof content === 'string' ? content.length : JSON.stringify(content).length,
         };
         contentById.set(node.id, content);
+        updateNode(node);
         return node;
       },
     ),
