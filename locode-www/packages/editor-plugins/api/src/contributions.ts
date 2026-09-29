@@ -439,6 +439,13 @@ export interface CanvasRendererDocumentContext {
     | undefined;
   /** Notify the host that the document's dirty state changed */
   markDirty: (dirty: boolean) => void;
+  /**
+   * Clear the renderer-side dirty mirror after a save was taken by the host,
+   * without broadcasting a dirty-change event (the host already knows it is
+   * clean). A stale mirror would be re-broadcast by the next unrelated state
+   * notify and re-flag the saved file as dirty.
+   */
+  markClean?: (() => void) | undefined;
   /** Return the latest renderer-owned working document. */
   getDocument?: (() => object | string | undefined) | undefined;
   /** Replace the host-visible working document snapshot for this renderer. */

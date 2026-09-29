@@ -101,7 +101,42 @@ analyzeElement 返回四块内容构成 Agent 的改动清单：dependencies（�
 
 发布入口（2026-09-29 决策）：编辑器优先——"模型校验与评审"面板已在评审确认后接入 publication-preview 与 publish 两个端点（发布预检 → 发布；blocked 展示阻断诊断，confirmation-required 需勾选 warning 复核后携带 confirmationToken 发布），发布不再依赖 Swagger/curl。**下一步待办：为 Agent 补 preview/publish 的 MCP 工具**——发布是带门禁的人工决策（评审回执 + warning 复核令牌），Agent 触发发布须另行设计确认语义，不因前端入口完成而默认放行。
 
-诊断面板分级与批量修复（2026-09-29）：校验结果按 error（阻断评审）/warning（需复核）/info（参考）三级分组计数展示；批量修复按问题类型区分且只作用于当前打开文件，跨分组问题提示打开对应文件处理——①ONT-SEC-502 清除失效来源绑定；②ONT-REF-202/ONT-SEM-107 的生命周期转换（悬空动作引用或动作目标与生命周期对象不一致）批量移除 transition（splice 保持数组连续，按 id 的 REF-202 与按下标的 SEM-107 两种诊断路径形态统一解析）；③ONT-SEM-103 批量确认推断元素（provenance 状态置 user-confirmed 并记录 verifiedAt，不代填核验人；须按诊断 code 区分——ONT-SEM-102 未被引用预警与 SEM-103 同为 `objects.{id}` 路径形态）。其余类型（IMPL-407 待实现、POL-035 幂等键、SEM-102/104 等）属提示或业务决策，不提供自动修复。lifecycle 诊断定位：诊断路径经宿主对象解析（`lifecycles.{id}.transitions…` → 唯一归属对象的 `objects:{index}`，宿主不可解析回退高级 JSON 视图），跨分组文件经来源归属跳转打开。
+诊断面板分级与批量修复（2026-09-29，同日二次修正）：校验结果按 error（阻断评审）/warning（需复核）/info（参考）三级分组计数展示；批量修复按问题类型区分且只作用于当前打开文件，跨分组问题提示打开对应文件处理——①ONT-SEC-502 清除失效来源绑定；②ONT-REF-202/ONT-SEM-107 的生命周期转换（悬空动作引用或动作目标与生命周期对象不一致）批量移除 transition（splice 保持数组连续，按 id 的 REF-202 与按下标的 SEM-107 两种诊断路径形态统一解析）；③ONT-SEM-103 与 ONT-SCH-101 批量确认推断元素（provenance 状态置 **verified**——后端 schema 枚举仅认 `inferred|verified|stale|broken`，首版误写 `user-confirmed` 触发 10 条 SCH-101 枚举错误阻断评审，重新点确认即覆写修复——并记录 verifiedAt，不代填核验人；须按诊断 code 区分——ONT-SEM-102 未被引用预警与 SEM-103 同为 `objects.{id}` 路径形态，SCH-101 其他路径解析不出 provenance 键自然排除；**provenance.properties 的键是复合键 `对象.字段`**（字段 id 不全局唯一），SEM-103 由此产生三段式路径 `properties.{object}.{property}`，解析须按复合键而非单段）。其余类型（IMPL-407 待实现、POL-035 幂等键、SEM-102/104 等）属提示或业务决策，不提供自动修复——IMPL-407（动作未绑定实现）与 SEM-102（对象未被引用）建模期正常可忽略，SEM-104（终态无后继）恒可忽略，POL-035 上线前补幂等键，SEM-103 发布门禁升 error 必须确认。诊断定位：lifecycle 诊断路径经宿主对象解析（`lifecycles.{id}.transitions…` → 唯一归属对象的 `objects:{index}`，宿主不可解析回退高级 JSON 视图）；provenance 诊断（SCH-101 的 `$.provenance.{category}.{id}.status`）解析回元素本身定位（objects/links/actions 按唯一 id、properties 落到所属对象字段、lifecycles 走宿主），跨分组文件经来源归属跳转打开。
+
+评审说明输入框 IME 修复（2026-09-29，两层根因）：评审说明无法录入中文（只上屏拼音字母）。第一层：复位 effect 依赖 `backend` 对象引用，宿主在无关重渲染时更换 PluginContext 引用（已知坑：context 引用随宿主布局/状态更新而变），引用一变 effect 即清空 comment——已按身份字段（applicationId|topUnit|userCode）拼 key 比较加固（复位 effect、fresh 判定、run() 的 active()）。第二层（真根因，backendKey 修完后症状仍在）：评审面板经 onRender 渲染在**宿主侧另一棵 React 树**（store.setPanel），而 ModelReview 的 onRender 推送 effect 无依赖数组、每次渲染执行——受控输入每次击键 setComment → setPanel → 宿主树级联渲染，React 受控组件发现 value 与 DOM 组合中间态不一致时写 DOM.value，**终止 IME composition**。修复：评审说明改为**非受控** TextArea（defaultValue + ref 直读 DOM，antd ref 须解包 `resizableTextArea.textArea`），打字零 setState、宿主树静止；提交时 run() 读 DOM 值，确认按钮不再依赖 comment state（说明为空时点击给出"请填写评审说明"明确反馈而非静默）。经验：**凡经 setPanel/setInspector 跨树渲染的面板，其中的自由文本输入一律非受控**。
+
+保存后校验死循环修复（2026-09-29，第四处脏镜像）：症状为"编辑→保存→点『校验已保存草稿』→文档又变待保存且校验无效果，再保存即入无意义循环"。根因：renderer tab 的脏标记有**四个持有者**——session（document-session）、tab（tabManager）、宿主 EditorState、渲染器侧 RendererDocumentProvider.isDirty 镜像；前次修复（4dffb52f6）只清了前三处，provider 镜像残留 `true`。点击校验 → onBusy(true) → readOnlyReason 翻转 → useJsonDocumentSession 的 undo/redo effect 重跑 → reportUndoRedoState(canUndo: true→false 值变化) → provider.notify() 广播全状态；旧订阅转发按 state.isDirty 重发**残留的 true** → onDirtyChange → tab.syncState 假脏 + ModelReview 复位 effect（依赖 isDirty）清掉校验流程。残留镜像还有第二危害：保存后首次真实编辑 markDirty(true) 被 provider 同值守卫吞掉，宿主不知道文档又脏了。修复三件套：① RendererDocumentProvider 加 **markClean()**——静默清镜像不广播（宿主已确认保存，此侧不得落后；不能用 markDirty(false)，否则保存失败时经差分派发 onDirtyChange(false) 造成宿主假干净）；② useCanvasDocumentContext 状态订阅**只转发 undo/redo**，onDirtyChange 改为按 markDirty 调用意图差分派发（同值静默），dispatch.save() 的 finally 里 markClean 清镜像；③ editor-plugin-api 的 CanvasRendererDocumentContext 加可选方法 `markClean?()`，useJsonDocumentSession 的 onSaveRequest 回调（宿主取内容 flush，file:saved 通知与发布前都会走）成功后调 `document.markClean?.()`。时序安全性：正常保存路径宿主直接读 session.workingContent（不经 dispatch.save），保存成功后 file:saved → onRendererSaveNotify → dispatch.save() 的 markClean 发生在宿主确认之后；发布前 flush（preview App）即便后续发布失败，markClean 静默不派发 onDirtyChange，宿主 session 真实脏态不受影响。回归测试：useCanvasDocumentContext.test.tsx「保存后 busy 翻转不再触发 onDirtyChange」直接复现用户操作序列。
+
+动作未实现标记（2026-09-29）：点击 IMPL-407 定位跳到动作属性面板后，此前仅有表单底部灰色弱提示，用户感知不到"未实现"。现动作属性面板标题栏显示红色"未绑定实现"Tag，表单顶部显示醒目 Alert（文案与 ONT-IMPL-407 诊断一致：待生成或绑定；模型发布不表示业务可执行），"关联与执行规则"详情中"实现：未绑定"行红字显示——判定与后端 ImplementationValidator 对齐（implementation 节点缺失即 IMPL-407 warning，建模期正常、不阻断）。
+
+校验列表跨编辑保留与逐条标注（2026-09-29）：此前本地正文一变（复位 effect 依赖正文指纹 stamp 与 isDirty）即清空整个校验 checkpoint——用户"定位一个改一个"时列表全灭，无法继续查看其余问题。现复位拆为两级：文件/连接切换才完全重置；正文变化只轻复位（清绑定精确修订的评审回执、发布预检与在途请求），**诊断列表保留**并进入"待复检"态。逐条标注由纯函数 diagnosticEditState（diagnostic-target.ts）实现：以校验时本地正文 localBaseline（checkpoint 新增快照）与当前正文比对——诊断 path 经与"定位"相同的合并草稿解析锚定元素，id 稳定解析不受数组索引漂移影响；元素改过标"已修改 · 待复检"、已不存在标"元素已移除"、当时即不在本文件（跨分组）不标；provenance 诊断（SEM-103/SCH-101）比对 provenance 条目本身而非被注元素（确认推断改写的是 provenance）。安全语义不放松：暂存/确认评审仍要求 stamp 完全相等（fresh），编辑后列表仅作参考、按钮照旧禁用，保存后需重新校验。
+
+### 4.4 模型校验、设计评审与发布流程（编辑器操作链）
+
+"模型校验与评审"面板承载草稿从校验到发布的完整门禁链。每个提交类动作都绑定精确内容与修订：本地任何修改（含保存后服务端对正文的改写）都会使校验结果失效，回到"重新校验"入口；诊断列表本身跨编辑保留并逐条标注（见上节），但**暂存、确认、发布始终要求校验结果与当前已保存正文完全一致**。
+
+**状态链**：保存 → 校验已保存草稿 → 处理诊断（error 清零）→ 暂存设计评审 → 同步远端模型 → 重新校验 → 确认设计评审 → 发布预检 → 发布新版本 → 同步远端模型。
+
+**「暂存设计评审」可用条件**（须全部满足，缺一按钮置灰并提示原因）：
+
+1. 当前模型非只读（只读模式仅允许查看诊断）；
+2. 已连接后台，且模型作用域匹配：正文 `$schema` 为 `locode.business-ontology/v1`，`scope.applicationId`/`scope.topUnit` 与当前登录应用/租户一致、含 `moduleId`，文件已登记 workspace；
+3. 本地无未保存修改（`isDirty=false`，否则提示"请先保存并同步当前文件"——校验对象是后台已保存草稿，不是编辑器缓冲区）；
+4. 校验结果新鲜（fresh）：已完成一次成功校验，且本地正文与校验时刻**逐字节一致**（canonical 比较，仅豁免服务端托管的 `version`/`x-design-review`/`x-publish-review` 三键）、后台连接未变、没有待同步的评审回执——**校验后做过任何修改都必须保存后重新校验**，编辑期间列表虽保留但仅作参考；
+5. 校验结果中无 error 级诊断（error 阻断评审；warning/info 不阻断暂存，warning 在发布预检环节复核）。
+
+**各步骤语义与服务端交互**：
+
+- **校验已保存草稿**：校验对象是后台**模块合并草稿**（含其他分组文件），不是本地正文。前置核对四道：本地正文与后台已保存文件一致（comparableDefinition）；后台草稿作用域与模型身份同当前文件一致；校验前后模块修订与 workspace 修订均未变化（防并发写入，变了报"校验期间已变化，请重新校验"）；诊断响应格式合法。产物为分级诊断列表（error 阻断 / warning 需复核 / info 参考）与参与合并的分组文件清单（支撑跨文件归属与定位）。
+- **处理诊断**：error 必须处理——面板提供三类批量修复（清除失效来源绑定、移除无效生命周期转换、确认推断元素），均只作用于当前打开文件，跨分组问题提示打开对应文件；warning/info 属复核与提示（IMPL-407/SEM-102 建模期可忽略，POL-035 上线前补幂等键，SEM-103 在发布门禁升为 error 必须确认）。本地修改后列表保留并标注"已修改 · 待复检 / 元素已移除"。
+- **暂存设计评审**（`POST /app/ontology/draft/stage/{app}/{module}`，body `{ expectedRevisions }`）：expectedRevisions 是校验时刻的模块修订号（乐观锁）。服务端在后台合并草稿正文写入 `x-design-review` 暂存回执（reviewId、contentHash、draftRevisions）；响应回执修订必须与请求一致，否则报"评审提交未确认，请先刷新后台状态核实"并锁定按钮防止盲目重试。**暂存只声明"这版内容进入设计评审"，不代表业务批准，也不发布模型。**
+- **同步远端模型**：暂存/确认都会更新后台修订且**不回写本地正文**——点同步把后台改写后的文件（含回执）拉回本地，随后必须重新校验（此时校验基准里带上了回执）。
+- **确认设计评审**（`POST /app/ontology/draft/approve/{app}/{module}`，body `{ reviewId, contentHash, comment }`）：同步并重新校验后，后台草稿带 staged 回执且修订一致时出现确认表单；须勾选"我已核对本次完整草稿……"并填写评审说明（必填，≤4000 字）。服务端核对回执 reviewId 与内容哈希一致才置 approved，防止暂存之后内容被调换。若同步来的正文已存 approved 回执（此前确认过），跳过本步直接进入发布。
+- **发布预检**（`POST /app/ontology/draft/publication-preview/{app}/{module}`）：三种结果——`ready`（预检通过，给出"发布新版本"）；`blocked`（存在 error 级诊断，无发布按钮，处理后重新预检）；`confirmation-required`（存在 warning，逐条列出，须勾选"我已复核上述 warning"才能携带 confirmationToken 发布）。预检令牌绑定精确的已评审内容，任何评审状态变化（重新校验、编辑、同步等）都使上一次预检失效。
+- **发布新版本 / 确认并发布**（`POST /app/ontology/publish/{app}/{module}`，body `{}` 或 `{ confirmationToken }`）：把后台合并草稿快照为不可变新版本（F_ONTOLOGY_DEFINE）并重建依赖索引；Agent 上下文与影响分析随即切换到新版本。确认成功后即可预检发布（发布读取后台草稿，回执已在后台置 approved；同步远端模型只是把回执拉回本地正文）。发布后后台草稿标记为已发布，提示再次同步远端模型刷新本地。
+- **发布后修改**：对已发布模型的任何修改都从"保存 → 重新校验 → 重新暂存"开始——编辑（含保存后服务端剥离回执的改写）会清掉本地评审回执与预检状态，确认过的回执不因本地修改延续。
+
+**一致性保护汇总**：暂存用 expectedRevisions 乐观锁；确认核对 reviewId + contentHash；预检令牌绑定内容哈希且随评审状态失效；全部提交类失败统一提示"先刷新后台状态核实，不要重复提交"。这些门禁保证"被评审的内容 = 被发布的内容"，任何中间环节的内容变化都会使链条回到重新校验。
 
 ## 5. 本期不建设
 

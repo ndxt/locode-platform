@@ -115,6 +115,31 @@ describe('model review checkpoint', () => {
     app.rerender(<ModelReview {...app.props} isDirty />);
     expect(screen.queryByRole('button', { name: '确认设计评审' })).toBeNull();
   });
+  it('asks for an explanation when the acknowledged approval has no comment', async () => {
+    const app = approvalSetup();
+    check();
+    // The uncontrolled box is only read at submit time; an empty explanation
+    // must surface explicit feedback instead of a silent no-op.
+    await screen.findByRole('button', { name: '确认设计评审' });
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: '确认设计评审' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('请填写评审说明');
+    expect(app.backend.request.mock.calls.some(([path]) => path.includes('/approve'))).toBe(false);
+  });
+  it('keeps the review comment when the backend reference changes with the same identity', async () => {
+    const app = approvalSetup();
+    check();
+    const box = (await screen.findByLabelText('评审说明')) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: '已核对需求和模型' } });
+    // The host swaps the PluginContext reference on unrelated re-renders;
+    // identical identity fields must not wipe the in-progress review comment.
+    const sameIdentityBackend = { ...(app.backend as object) };
+    app.rerender(<ModelReview {...app.props} backend={sameIdentityBackend as never} />);
+    expect((screen.getByLabelText('评审说明') as HTMLTextAreaElement).value).toBe(
+      '已核对需求和模型',
+    );
+    expect(screen.queryByRole('button', { name: '确认设计评审' })).not.toBeNull();
+  });
   it.each([false, true])(
     'requires successful host refresh after staging, failure=%s',
     async (fail) => {
@@ -265,7 +290,43 @@ describe('model review checkpoint', () => {
       <ModelReview {...app.props} content={{ ...content, displayName: '本地编辑' }} isDirty />,
     );
     expect(stageButton().disabled).toBe(true);
-    expect(screen.queryByText(/此修订没有诊断/)).toBeNull();
+    // The checked list survives the edit (annotated as stale) instead of being
+    // wiped, so the user can keep working through the remaining diagnostics.
+    expect(screen.getByText(/本地正文相对上次校验已有修改/)).toBeTruthy();
+    expect(screen.getByText(/此修订没有诊断/)).toBeTruthy();
+  });
+
+  it('keeps the checked list after an edit and annotates the touched entries', async () => {
+    const local = { ...content, objects: [{ id: 'order' }, { id: 'asset' }] };
+    const edited = {
+      ...local,
+      objects: [{ id: 'order', displayName: '订单' }, { id: 'asset' }],
+    };
+    const pruned = { ...local, objects: [{ id: 'order', displayName: '订单' }] };
+    const app = setup(
+      backendWith({
+        '/app/document/server-doc': local,
+        '/app/ontology/draft/app/sales': local,
+        '/app/ontology/draft/validate/app/sales': [
+          { severity: 'warning', code: 'ONT-SEM-102', path: 'objects.order', message: '未被引用' },
+          { severity: 'warning', code: 'ONT-SEM-102', path: 'objects.asset', message: '未被引用' },
+        ],
+      }),
+      { content: local },
+    );
+    check();
+    await screen.findByText(/共有 2 条诊断/);
+    app.rerender(<ModelReview {...app.props} content={edited} isDirty />);
+    // The order entry is annotated as touched; the untouched asset entry is not.
+    expect(screen.getAllByText('已修改 · 待复检')).toHaveLength(1);
+    expect(screen.queryByText('元素已移除')).toBeNull();
+    expect(screen.getByText(/共有 2 条诊断/)).toBeTruthy();
+    expect(stageButton().disabled).toBe(true);
+    // Removing the element is also reflected per-entry, still without wiping the list.
+    app.rerender(<ModelReview {...app.props} content={pruned} isDirty />);
+    expect(screen.getByText('元素已移除')).toBeTruthy();
+    expect(screen.getByText('已修改 · 待复检')).toBeTruthy();
+    expect(screen.getByText(/共有 2 条诊断/)).toBeTruthy();
   });
 
   it('ignores late results after switching files and stops the remaining requests', async () => {
@@ -507,6 +568,36 @@ describe('model review checkpoint', () => {
     expect(onConfirmInferred).toHaveBeenCalledWith([{ category: 'objects', id: 'order' }]);
     expect(await screen.findByText(/已确认 1 个推断元素/)).toBeTruthy();
     expect(screen.getByText(/另有 1 条待确认推断在其他分组文件中/)).toBeTruthy();
+  });
+
+  it('repairs ONT-SCH-101 invalid provenance values through the same confirmation', async () => {
+    const onConfirmInferred = vi.fn();
+    const local = {
+      ...content,
+      objects: [{ id: 'order' }],
+      provenance: { objects: { order: { status: 'user-confirmed' } } },
+    };
+    setup(
+      backendWith({
+        '/app/document/server-doc': local,
+        '/app/ontology/draft/app/sales': local,
+        '/app/ontology/draft/validate/app/sales': [
+          {
+            severity: 'error',
+            code: 'ONT-SCH-101',
+            path: '$.provenance.objects.order.status',
+            message: '枚举 ["inferred", "verified", "stale", "broken"] 中没有值',
+          },
+        ],
+      }),
+      { content: local, onConfirmInferred },
+    );
+    check();
+    const button = await screen.findByRole('button', { name: '确认推断元素 (1)' });
+    fireEvent.click(button);
+    expect(onConfirmInferred).toHaveBeenCalledWith([{ category: 'objects', id: 'order' }]);
+    expect(await screen.findByText(/已确认 1 个推断元素/)).toBeTruthy();
+    expect(screen.getByText(/状态置为已核验 verified/)).toBeTruthy();
   });
 
   it('reveals lifecycle diagnostics via the owning object, also across files', async () => {

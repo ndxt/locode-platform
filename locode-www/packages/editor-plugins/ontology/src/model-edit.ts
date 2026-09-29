@@ -212,15 +212,20 @@ export function hasLifecycleTransition(
   return transitionIndexOf(transitions, selector) !== undefined;
 }
 
-// ONT-SEM-103 paths are exactly `provenance-category.elementId`; confirming
-// records the user acknowledgement without inventing a verifier identity.
+// ONT-SEM-103 paths are exactly `category.elementId`; ONT-SCH-101 reports
+// invalid status values as root-qualified `$.provenance.{category}.{id}.status`.
+// Both shapes resolve to the same element key. `properties` entries use the
+// compound key `objectId.propertyId` (property ids are not globally unique),
+// so the id segment may itself contain a dot.
 export interface InferredElementKey {
   category: string;
   id: string;
 }
-const INFERRED_PATH = /^(objects|properties|links|actions|lifecycles)\.([^.]+)$/;
+const INFERRED_PATH = /^(objects|properties|links|actions|lifecycles)\.(.+)$/;
+const PROVENANCE_STATUS_PATH =
+  /^(?:\$\.)?provenance\.(objects|properties|links|actions|lifecycles)\.(.+?)(?:\.status)?$/;
 export function inferredKeyFromPath(path: string): InferredElementKey | undefined {
-  const match = INFERRED_PATH.exec(path);
+  const match = INFERRED_PATH.exec(path) ?? PROVENANCE_STATUS_PATH.exec(path);
   return match ? { category: match[1]!, id: match[2]! } : undefined;
 }
 export function hasProvenanceEntry(model: ModelEntry, key: InferredElementKey): boolean {
@@ -243,7 +248,10 @@ export function confirmInferredElements(
     if (!entry) continue;
     category[key.id] = {
       ...entry,
-      status: 'user-confirmed',
+      // `verified` is the backend schema enum for "acknowledged by a human";
+      // it also repairs older drafts that carry the invalid value
+      // `user-confirmed` (ONT-SCH-101).
+      status: 'verified',
       verifiedAt: new Date().toISOString(),
     };
     provenance[key.category] = category;

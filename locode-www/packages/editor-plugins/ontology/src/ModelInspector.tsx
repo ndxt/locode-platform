@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, Collapse, Input, Select, Tag } from 'antd';
+import { Alert, Button, Collapse, Input, Select, Tag } from 'antd';
 import { Database, TableProperties, Plus, Trash2, Pencil } from 'lucide-react';
 import {
   cardinalities,
@@ -105,6 +105,12 @@ export function ModelInspector({
             : '模型概况'}
         </strong>
         {readOnly && <Tag>只读</Tag>}
+        {/* Mirrors ONT-IMPL-407: the backend flags actions whose implementation
+            node is missing; make the same fact visible where the user lands
+            after clicking the diagnostic's 定位 button. */}
+        {collection === 'actions' && entry && !record(entry.implementation) && (
+          <Tag color="error">未绑定实现</Tag>
+        )}
       </div>
       {!entry && (
         <div className="ontology-summary">
@@ -332,6 +338,13 @@ export function ModelInspector({
       )}
       {(collection === 'actions' || collection === 'policies') && entry && (
         <>
+          {collection === 'actions' && !record(entry.implementation) && (
+            <Alert
+              type="warning"
+              showIcon
+              title="该动作尚未绑定实现（ONT-IMPL-407）：待生成或绑定；模型发布不表示业务可执行"
+            />
+          )}
           <SemanticRuleForm
             commands={commands}
             model={model}

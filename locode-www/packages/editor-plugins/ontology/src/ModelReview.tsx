@@ -1,8 +1,8 @@
-import { Button, Input } from 'antd';
+import { Button, Input, Tag } from 'antd';
 import { ChevronDown, ChevronRight, ShieldCheck, LoaderCircle } from 'lucide-react';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PluginBackendService } from '@shenbi/editor-plugin-api';
-import { diagnosticTarget, diagnosticAttribution } from './diagnostic-target';
+import { diagnosticTarget, diagnosticAttribution, diagnosticEditState } from './diagnostic-target';
 import { diagnosticSource, type ModelSource } from './model-sources';
 import { record } from './model-graph';
 import {
@@ -24,9 +24,11 @@ interface Diagnostic {
 }
 interface Checkpoint {
   stamp: string;
-  backend: PluginBackendService;
+  backendKey: string;
   revisions: Json;
   definition: Json;
+  /** Local body as saved when the check ran; the edit annotations diff against it. */
+  localBaseline: Json;
   diagnostics: Diagnostic[];
   sources?: ModelSource[] | undefined;
 }
@@ -125,7 +127,6 @@ export function ModelReview({
   const [expanded, setExpanded] = useState(Boolean(onRender));
   const [error, setError] = useState('');
   const [receipt, setReceipt] = useState<Json>();
-  const [comment, setComment] = useState('');
   const [acknowledged, setAcknowledged] = useState(false);
   const [message, setMessage] = useState('');
   const [publication, setPublication] = useState<Json>();
@@ -133,9 +134,24 @@ export function ModelReview({
   const [publishAck, setPublishAck] = useState(false);
   const requestId = useRef(0);
   const inFlight = useRef(false);
+  // The review comment box stays uncontrolled: this panel is re-rendered into
+  // the host tree (onRender → store.setPanel), so a controlled value would
+  // cascade a cross-tree render on every keystroke and abort IME composition
+  // (Chinese input collapses to raw letters). Submit reads the DOM value
+  // directly instead; the box remounts empty whenever the checkpoint resets
+  // (the approval form only mounts for a fresh checkpoint).
+  const commentInput = useRef<HTMLTextAreaElement | null>(null);
+  const commentValue = () => commentInput.current?.value ?? '';
   const current = definitionOf(content);
   const scope = current && record(current.scope) ? current.scope : undefined;
   const applicationId = backend?.applicationId;
+  // The host swaps the PluginContext (and thus the backend object) reference on
+  // layout/state updates. Compare connections by identity fields, never by
+  // reference: a reference change would run the reset effect below and wipe
+  // the review comment mid-IME-composition, making Chinese input impossible.
+  const backendKey = backend
+    ? [backend.applicationId, backend.topUnit, backend.userCode].join('|')
+    : undefined;
   const moduleId = typeof scope?.moduleId === 'string' ? scope.moduleId : undefined;
   const stamp = `${fileId}:${canonical(content)}`;
   const ready = Boolean(
@@ -149,7 +165,8 @@ export function ModelReview({
     backend.topUnit &&
     isDirty === false,
   );
-  const fresh = checkpoint?.stamp === stamp && checkpoint.backend === backend && ready && !receipt;
+  const fresh =
+    checkpoint?.stamp === stamp && checkpoint.backendKey === backendKey && ready && !receipt;
   const staged = checkpoint?.definition['x-design-review'];
   // Publication is allowed right after an approved receipt, or after re-checking
   // a synced draft whose stored design review is already approved.
@@ -167,15 +184,15 @@ export function ModelReview({
     Boolean(staged.contentHash) &&
     canonical(staged.draftRevisions) === canonical(checkpoint.revisions) &&
     !checkpoint.diagnostics.some((item) => item.severity === 'error');
-  const latest = useRef({ stamp, backend, isDirty });
-  latest.current = { stamp, backend, isDirty };
+  const latest = useRef({ stamp, backendKey, isDirty });
+  latest.current = { stamp, backendKey, isDirty };
+  // Full reset only when the connection or the open file changes.
   useEffect(() => {
     requestId.current++;
     inFlight.current = false;
     setCheckpoint(undefined);
     setReceipt(undefined);
     setError('');
-    setComment('');
     setAcknowledged(false);
     setMessage('');
     setPublication(undefined);
@@ -186,12 +203,40 @@ export function ModelReview({
     return () => {
       requestId.current++;
     };
-  }, [stamp, backend, isDirty, onBusy]);
+  }, [fileId, backendKey, onBusy]);
+  // Local edits (and the server rewriting the body on save) must not wipe the
+  // checked list — the user fixes diagnostics one by one and needs the rest of
+  // the list to stay visible. Keep the checkpoint for per-item annotations and
+  // only drop state bound to the exact revision: the staged/approved receipt,
+  // publication precheck, and in-flight operations.
+  useEffect(() => {
+    requestId.current++;
+    inFlight.current = false;
+    setReceipt(undefined);
+    setPublication(undefined);
+    setPublished(undefined);
+    setPublishAck(false);
+    setAcknowledged(false);
+    setError('');
+    setMessage('');
+    setPending(false);
+    onBusy(false);
+  }, [stamp]);
 
   const run = async (action: 'check' | 'stage' | 'approve' | 'refresh' | 'preview' | 'publish') => {
     setExpanded(true);
     const stage = action === 'stage';
     const approve = action === 'approve';
+    // Read the uncontrolled box before any await; the DOM still holds the
+    // in-progress text even before a blur could flush.
+    const comment = commentValue();
+    // The confirm button no longer tracks the comment (tracking it would need
+    // per-keystroke state and break IME), so an empty explanation gets explicit
+    // feedback here instead of a silent no-op.
+    if (approve && canApprove && !readOnly && acknowledged && !comment.trim()) {
+      setError('请填写评审说明后再确认设计评审');
+      return;
+    }
     if (
       !ready ||
       !backend ||
@@ -200,12 +245,7 @@ export function ModelReview({
       !current ||
       inFlight.current ||
       (action === 'refresh' && !onRefresh) ||
-      (approve &&
-        (!canApprove ||
-          readOnly ||
-          !acknowledged ||
-          !comment.trim() ||
-          comment.trim().length > 4000)) ||
+      (approve && (!canApprove || readOnly || !acknowledged || comment.trim().length > 4000)) ||
       (stage &&
         (!fresh || readOnly || checkpoint.diagnostics.some((item) => item.severity === 'error'))) ||
       // Publication reads the reviewed backend draft; the preview receipt must
@@ -225,7 +265,7 @@ export function ModelReview({
     const active = () =>
       id === requestId.current &&
       latest.current.stamp === stamp &&
-      latest.current.backend === backend &&
+      latest.current.backendKey === backendKey &&
       latest.current.isDirty === false;
     const base = `/app/ontology/draft`;
     const suffix = `${encodeURIComponent(applicationId)}/${encodeURIComponent(moduleId)}`;
@@ -236,7 +276,6 @@ export function ModelReview({
     if (action === 'check' || action === 'refresh') {
       setCheckpoint(undefined);
       setAcknowledged(false);
-      setComment('');
     }
     // Any review-state change invalidates a previous publication precheck:
     // its confirmationToken is bound to the exact reviewed content.
@@ -396,9 +435,11 @@ export function ModelReview({
         throw new Error('校验期间 workspace 已变化，请重新校验');
       setCheckpoint({
         stamp,
-        backend,
+        // `run` is gated on `ready`, which requires a backend connection.
+        backendKey: backendKey!,
         revisions: after,
         definition,
+        localBaseline: current!,
         diagnostics: diagnostics as Diagnostic[],
         sources,
       });
@@ -498,9 +539,14 @@ export function ModelReview({
           return selector ? !hasLifecycleTransition(current, selector) : false;
         }).length
       : 0;
-  // ONT-SEM-103 confirmations (provenance status → user-confirmed); the same
-  // path shape is also used by ONT-SEM-102, so gate strictly by code.
-  const inferredItems = checkpoint?.diagnostics.filter((item) => item.code === 'ONT-SEM-103') ?? [];
+  // ONT-SEM-103 confirmations and ONT-SCH-101 invalid-status repairs both act
+  // on provenance entries; the same path shape is also used by ONT-SEM-102, so
+  // gate strictly by code. Re-confirming rewrites the entry status to the
+  // schema-legal `verified`, which also heals older `user-confirmed` values.
+  const inferredItems =
+    checkpoint?.diagnostics.filter(
+      (item) => item.code === 'ONT-SEM-103' || item.code === 'ONT-SCH-101',
+    ) ?? [];
   const ownInferredKeys =
     checkpoint && current
       ? uniqueByKey(
@@ -522,6 +568,14 @@ export function ModelReview({
   ]
     .filter(Boolean)
     .join('，');
+  // The checked list outlives local edits: stamp equality already gates every
+  // stage/approve action, so keeping the (annotated) list visible is safe and
+  // lets the user work through the remaining diagnostics.
+  const stale = checkpoint ? checkpoint.stamp !== stamp : false;
+  const editStateOf = (path: string) =>
+    stale && current && checkpoint
+      ? diagnosticEditState(path, checkpoint.definition, checkpoint.localBaseline, current)
+      : undefined;
   const view = (
     <section className="ontology-review ontology-ui" aria-label="模型诊断与评审">
       <div className="ontology-review__bar">
@@ -532,10 +586,15 @@ export function ModelReview({
           onClick={() => setExpanded((value) => !value)}
           icon={expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
         >
-          问题与评审 · {fresh ? checkpoint.diagnostics.length : '未校验'}
+          问题与评审 · {checkpoint ? checkpoint.diagnostics.length : '未校验'}
         </Button>
         <span role="status">
-          {unavailable || (fresh ? '已校验，等待设计评审' : '保存 → 同步 → 校验 → 评审')}
+          {unavailable ||
+            (stale
+              ? '草稿已修改，列表待复检'
+              : fresh
+                ? '已校验，等待设计评审'
+                : '保存 → 同步 → 校验 → 评审')}
         </span>
         <span title={unavailable}>
           <Button
@@ -571,13 +630,19 @@ export function ModelReview({
           <p>校验后台已保存的模块合并草稿（含其他分组）。暂存评审不代表业务批准或发布。</p>
           {error && <p role="alert">{error}</p>}
           {message && <p role="status">{message}</p>}
-          {fresh && (
+          {checkpoint && !receipt && (
             <>
               <p role="status">
                 {checkpoint.diagnostics.length
                   ? `共有 ${checkpoint.diagnostics.length} 条诊断，请核对后再评审。`
                   : '此修订没有诊断；仍需业务确认与工件验收。'}
               </p>
+              {stale && (
+                <p role="status">
+                  本地正文相对上次校验已有修改；已改动的条目标注为「已修改 ·
+                  待复检」或「元素已移除」，其余结果仍基于修改前的校验。保存后请重新校验获取最新结果。
+                </p>
+              )}
               {((onClearSources && ownBrokenSources.length > 0) ||
                 (onRemoveTransitions && ownTransitions.length > 0) ||
                 (onConfirmInferred && ownInferredKeys.length > 0) ||
@@ -618,7 +683,7 @@ export function ModelReview({
                       onClick={() => {
                         onConfirmInferred(ownInferredKeys);
                         setMessage(
-                          `已确认 ${ownInferredKeys.length} 个推断元素（状态置为用户确认并记录核验时间，不代填核验人）；请保存后重新校验。`,
+                          `已确认 ${ownInferredKeys.length} 个推断元素（状态置为已核验 verified 并记录核验时间，不代填核验人）；请保存后重新校验。`,
                         );
                       }}
                     >
@@ -639,56 +704,65 @@ export function ModelReview({
                       </strong>
                     </p>
                     <ul>
-                      {items.map((item, index) => (
-                        <li key={index}>
-                          <strong>
-                            {item.severity} · {item.code}
-                          </strong>{' '}
-                          <code>{item.path}</code>：{item.message}
-                          <span className="ontology-muted"> · {attribution(item.path)}</span>
-                          {onReveal && (
-                            <Button
-                              size="small"
-                              aria-label="定位"
-                              disabled={pending}
-                              onClick={() => {
-                                const source = checkpoint.sources
-                                  ? diagnosticSource(
-                                      item.path,
-                                      checkpoint.definition,
-                                      checkpoint.sources,
-                                    )
-                                  : undefined;
-                                if (source && source.source.fileId !== fileId && onRevealExternal) {
-                                  onRevealExternal(
-                                    source.source.fileId,
-                                    diagnosticTarget(
-                                      item.path,
-                                      checkpoint.definition,
-                                      source.source.definition,
-                                    ) ?? source.target,
+                      {items.map((item, index) => {
+                        const editState = editStateOf(item.path);
+                        return (
+                          <li key={index}>
+                            <strong>
+                              {item.severity} · {item.code}
+                            </strong>{' '}
+                            <code>{item.path}</code>：{item.message}
+                            {editState === 'changed' && <Tag color="orange">已修改 · 待复检</Tag>}
+                            {editState === 'removed' && <Tag>元素已移除</Tag>}
+                            <span className="ontology-muted"> · {attribution(item.path)}</span>
+                            {onReveal && (
+                              <Button
+                                size="small"
+                                aria-label="定位"
+                                disabled={pending}
+                                onClick={() => {
+                                  const source = checkpoint.sources
+                                    ? diagnosticSource(
+                                        item.path,
+                                        checkpoint.definition,
+                                        checkpoint.sources,
+                                      )
+                                    : undefined;
+                                  if (
+                                    source &&
+                                    source.source.fileId !== fileId &&
+                                    onRevealExternal
+                                  ) {
+                                    onRevealExternal(
+                                      source.source.fileId,
+                                      diagnosticTarget(
+                                        item.path,
+                                        checkpoint.definition,
+                                        source.source.definition,
+                                      ) ?? source.target,
+                                    );
+                                    return;
+                                  }
+                                  const target = diagnosticTarget(
+                                    item.path,
+                                    checkpoint.definition,
+                                    current!,
                                   );
-                                  return;
-                                }
-                                const target = diagnosticTarget(
-                                  item.path,
-                                  checkpoint.definition,
-                                  current!,
-                                );
-                                if (target) {
-                                  setMessage('');
-                                  onReveal(target);
-                                } else
-                                  setMessage(
-                                    `${attribution(item.path)}。路径：${item.path}；请按完整合并草稿核对，未跳转到其他文件。`,
-                                  );
-                              }}
-                            >
-                              定位
-                            </Button>
-                          )}
-                        </li>
-                      ))}
+                                  if (target) {
+                                    setMessage('');
+                                    onReveal(target);
+                                  } else
+                                    setMessage(
+                                      `${attribution(item.path)}。路径：${item.path}；请按完整合并草稿核对，未跳转到其他文件。`,
+                                    );
+                                }}
+                              >
+                                定位
+                              </Button>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ul>
                   </section>
                 );
@@ -712,9 +786,23 @@ export function ModelReview({
                   <label>
                     评审说明
                     <Input.TextArea
-                      value={comment}
+                      defaultValue=""
                       maxLength={4000}
-                      onChange={(event) => setComment(event.target.value)}
+                      ref={(node) => {
+                        // antd forwards a TextAreaRef handle, not the element:
+                        // unwrap resizableTextArea.textArea (and nativeElement as
+                        // a fallback) down to the raw <textarea>.
+                        commentInput.current =
+                          node instanceof HTMLTextAreaElement
+                            ? node
+                            : record(node) &&
+                                record(node.resizableTextArea) &&
+                                node.resizableTextArea.textArea instanceof HTMLTextAreaElement
+                              ? node.resizableTextArea.textArea
+                              : record(node) && node.nativeElement instanceof HTMLTextAreaElement
+                                ? node.nativeElement
+                                : null;
+                      }}
                     />
                   </label>
                   <label>
@@ -725,11 +813,7 @@ export function ModelReview({
                     />
                     我已核对本次完整草稿；此操作只确认设计评审，不确认推断业务事实、不授予业务执行权限。
                   </label>
-                  <Button
-                    size="small"
-                    disabled={!acknowledged || !comment.trim() || comment.trim().length > 4000}
-                    onClick={() => void run('approve')}
-                  >
+                  <Button size="small" disabled={!acknowledged} onClick={() => void run('approve')}>
                     确认设计评审
                   </Button>
                 </fieldset>
@@ -828,8 +912,18 @@ export function ModelReview({
   useLayoutEffect(() => {
     onRender?.(
       view,
-      fresh ? checkpoint.diagnostics.length : undefined,
-      pending ? '处理中' : published ? '已发布' : receipt ? '已评审' : fresh ? '已校验' : '未校验',
+      checkpoint ? checkpoint.diagnostics.length : undefined,
+      pending
+        ? '处理中'
+        : published
+          ? '已发布'
+          : receipt
+            ? '已评审'
+            : stale
+              ? '待复检'
+              : fresh
+                ? '已校验'
+                : '未校验',
     );
   });
   return onRender ? null : view;

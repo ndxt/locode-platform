@@ -130,6 +130,20 @@ export async function loadModelSources(
 }
 
 export function diagnosticSource(path: string, merged: ModelEntry, sources: ModelSource[]) {
+  // Provenance diagnostics (ONT-SEM-103 / ONT-SCH-101) address the element by
+  // semantic id (`properties` uses the compound `objectId.propertyId` key);
+  // ownership follows the element, not the provenance section.
+  const provenance =
+    /^(?:\$\.)?provenance\.(objects|properties|links|actions|lifecycles)\.(.+)$/.exec(path);
+  if (provenance) {
+    const category = provenance[1]!;
+    const id = provenance[2]!.replace(/\.status$/, '');
+    if (category === 'properties') {
+      const objectId = id.split('.')[0];
+      return diagnosticSource(`objects.${objectId}`, merged, sources);
+    }
+    return diagnosticSource(`${category}.${id}`, merged, sources);
+  }
   const match =
     /^(?:\$\.)?(objects|links|actions|policies|lifecycles)(?:\[(\d+)\]|\.(.+?)(?=\.(?:properties|security|target|object|operations|id|displayName|kind|condition|transitions|stateProperty|states|initial)|$))/.exec(
       path,

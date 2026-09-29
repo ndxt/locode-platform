@@ -136,24 +136,52 @@ describe('inferred element confirmation', () => {
   const provenanceModel = {
     provenance: {
       objects: { order: { status: 'inferred' }, archived: { status: 'user-confirmed' } },
-      properties: { amount: { status: 'inferred' } },
+      properties: {
+        amount: { status: 'inferred' },
+        'outboundLine.lineId': { status: 'inferred' },
+      },
     },
   };
-  it('maps ONT-SEM-103 paths and probes provenance ownership', () => {
+  it('maps ONT-SEM-103 and ONT-SCH-101 path shapes and probes provenance ownership', () => {
     expect(inferredKeyFromPath('objects.order')).toEqual({ category: 'objects', id: 'order' });
     expect(inferredKeyFromPath('properties.amount')).toEqual({
       category: 'properties',
       id: 'amount',
     });
-    expect(inferredKeyFromPath('objects.order.name')).toBeUndefined();
+    // Property provenance keys are compound `objectId.propertyId` — the
+    // resulting diagnostic path is three segments.
+    expect(inferredKeyFromPath('properties.outboundLine.lineId')).toEqual({
+      category: 'properties',
+      id: 'outboundLine.lineId',
+    });
+    // ONT-SCH-101 invalid-status errors use root-qualified provenance paths.
+    expect(inferredKeyFromPath('$.provenance.objects.outboundLine.status')).toEqual({
+      category: 'objects',
+      id: 'outboundLine',
+    });
+    expect(inferredKeyFromPath('$.provenance.properties.outboundRequest.requestNo.status')).toEqual(
+      { category: 'properties', id: 'outboundRequest.requestNo' },
+    );
+    expect(inferredKeyFromPath('$.provenance.lifecycles.orderLifecycle')).toEqual({
+      category: 'lifecycles',
+      id: 'orderLifecycle',
+    });
+    expect(inferredKeyFromPath('$.provenance.policies.order')).toBeUndefined();
+    expect(inferredKeyFromPath('policies.order')).toBeUndefined();
     expect(hasProvenanceEntry(provenanceModel as never, { category: 'objects', id: 'order' })).toBe(
       true,
     );
+    expect(
+      hasProvenanceEntry(provenanceModel as never, {
+        category: 'properties',
+        id: 'outboundLine.lineId',
+      }),
+    ).toBe(true);
     expect(hasProvenanceEntry(provenanceModel as never, { category: 'links', id: 'order' })).toBe(
       false,
     );
   });
-  it('marks entries user-confirmed with a timestamp and no invented verifier', () => {
+  it('marks entries verified with a timestamp and no invented verifier', () => {
     const { model: next, confirmed } = confirmInferredElements(provenanceModel as never, [
       { category: 'objects', id: 'order' },
       { category: 'properties', id: 'amount' },
@@ -162,12 +190,20 @@ describe('inferred element confirmation', () => {
     expect(confirmed).toBe(2);
     const provenance = (next as unknown as { provenance: Record<string, Record<string, unknown>> })
       .provenance;
-    expect(provenance.objects.order).toMatchObject({ status: 'user-confirmed' });
+    expect(provenance.objects.order).toMatchObject({ status: 'verified' });
     expect(provenance.objects.order).toHaveProperty('verifiedAt');
     expect(provenance.objects.order).not.toHaveProperty('verifiedBy');
-    expect(provenance.properties.amount).toMatchObject({ status: 'user-confirmed' });
-    expect(provenance.objects.archived).toMatchObject({ status: 'user-confirmed' });
+    expect(provenance.properties.amount).toMatchObject({ status: 'verified' });
     expect(provenance.objects.order).not.toBe(provenanceModel.provenance.objects.order);
+  });
+  it('heals legacy user-confirmed values, which the schema enum rejects', () => {
+    const { model: next, confirmed } = confirmInferredElements(provenanceModel as never, [
+      { category: 'objects', id: 'archived' },
+    ]);
+    expect(confirmed).toBe(1);
+    const provenance = (next as unknown as { provenance: Record<string, Record<string, unknown>> })
+      .provenance;
+    expect(provenance.objects.archived).toMatchObject({ status: 'verified' });
   });
   it('creates the provenance section only when something was confirmed', () => {
     const { model: next, confirmed } = confirmInferredElements({} as never, [

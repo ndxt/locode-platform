@@ -3,9 +3,11 @@ import { label, record, rows, type ModelEntry } from './model-graph';
 
 const names: Record<string, string> = {
   inferred: '待确认推断',
-  verified: '已核验（文档记录）',
+  verified: '已核验',
   stale: '依据已过期',
   broken: '依据失效',
+  // Legacy invalid value written before the enum was enforced; kept only so
+  // unfixed drafts still render a readable label (ONT-SCH-101).
   'user-confirmed': '用户确认',
   'rule-import': '规则导入',
   'llm-inferred': 'Agent 推断',
@@ -62,6 +64,7 @@ export function ModelEvidence({
 
 export function ActionDetails({ model, action }: { model: ModelEntry; action: ModelEntry }) {
   const security = record(action.security) ? action.security : {};
+  const unbound = !record(action.implementation);
   const implementation = record(action.implementation) ? action.implementation : {};
   return (
     <article className="border rounded p-2 my-2" aria-label={`动作 ${label(action.id)}`}>
@@ -87,9 +90,10 @@ export function ActionDetails({ model, action }: { model: ModelEntry; action: Mo
         权限策略：{label(security.policy) || '未配置'}；确认要求：
         {label(security.confirmation) || '未声明'}
       </p>
-      <p>
+      <p className={unbound ? 'text-red-600' : undefined}>
         实现：{label(implementation.kind) || '未绑定'}{' '}
         {label(implementation.optApiId) || label(implementation.flowCode)}
+        {unbound && '（模型发布不表示业务可执行）'}
       </p>
       <ModelEvidence model={model} collection="actions" id={label(action.id)} />
     </article>
