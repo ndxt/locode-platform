@@ -13,3 +13,5 @@
 `inspect.mjs` 仅采目录；`snapshot.mjs <output.json>` 每批最多3项独立回读新增评测成果，保存真实ID/内容hash和需求登记分母，不保存业务正文。该快照不是语义或运行验收。`protocol-probe.mjs` 是一次55秒上限、无历史的合成工具协议诊断，永不执行返回的工具；其adapter usage与任务完成轮统计分开，不代表任务质量。
 
 `capture.mjs <metadata.jsonl> <output.json> [其它日期的同名metadata.jsonl...]` 显式合并跨UTC日期的同一Trace，拒绝detail、不同Trace和重复路径；最终文件替代该Trace的progress快照参与统计，不把多份快照相加。
+
+`ontology-snapshot.mjs <output.json>` 对Agent已有本体执行原生独立验证，保留真实身份、前后版本检查、元素ID与后台诊断，不写业务实现；诊断通过也不代表语义、发布或运行验收通过。

@@ -31,6 +31,75 @@ it('uses the same directory identity as MCP and confirms copies before pulling r
 });
 
 describe('locode workspace adapter glob semantics', () => {
+  for (const remoteSearch of [false, true]) {
+    it(`keeps Grep inside the exact file or directory (remote search: ${remoteSearch})`, async () => {
+      const { adapter: local, vfs } = createAdapter({ globFixtures: true });
+      const searchWorkspace = vi.fn(async () => ({
+        matches: [
+          { path: '/root-api.api.json', line: 3, preview: 'needle' },
+          { path: '/folder-other/outside.api.json', line: 3, preview: 'needle' },
+          { path: '/folder/nested.api.json', line: 3, preview: 'needle' },
+        ],
+      }));
+      const adapter = remoteSearch
+        ? createLocodeWorkspaceAdapter({
+            projectId: 'app-1',
+            vfs: { ...vfs, searchWorkspace } as never,
+          })
+        : local;
+      await local.writeTextAtomic(
+        '/workspace/folder-other/outside.api.json',
+        '{"marker":"needle"}',
+        { createDirs: true },
+      );
+
+      const inFolder = await adapter.grep('needle', { cwd: '/workspace/folder', maxMatches: 1 });
+      expect(inFolder.map((match) => match.path)).toEqual(['nested.api.json']);
+      const inFile = await adapter.grep('needle', {
+        cwd: '/workspace/folder/nested.api.json',
+        include: '*.api.json',
+      });
+      expect(inFile.map((match) => match.path)).toEqual(['nested.api.json']);
+      expect(await adapter.grep('needle', { cwd: '/workspace/missing' })).toEqual([]);
+    });
+  }
+
+  it('pages past out-of-scope server matches without spending the requested match limit', async () => {
+    const { vfs } = createAdapter({ globFixtures: true });
+    const searchWorkspace = vi
+      .fn()
+      .mockResolvedValueOnce({
+        matches: [{ path: '/root-api.api.json', line: 1, preview: 'needle' }],
+        nextCursor: 'next',
+      })
+      .mockResolvedValueOnce({
+        matches: [{ path: '/folder/nested.api.json', line: 2, preview: 'needle' }],
+      });
+    const adapter = createLocodeWorkspaceAdapter({
+      projectId: 'app-1',
+      vfs: { ...vfs, searchWorkspace } as never,
+    });
+    expect(await adapter.grep('needle', { cwd: '/workspace/folder', maxMatches: 1 })).toEqual([
+      { path: 'nested.api.json', line: 2, text: 'needle' },
+    ]);
+    expect(searchWorkspace).toHaveBeenCalledTimes(2);
+    expect(searchWorkspace.mock.calls[1]?.[1]).toMatchObject({ cursor: 'next' });
+  });
+
+  it('does not widen scoped Glob to root, sibling prefixes or missing directories', async () => {
+    const { adapter } = createAdapter({ globFixtures: true });
+    await adapter.writeTextAtomic(
+      '/workspace/folder-other/outside.api.json',
+      '{"marker":"needle"}',
+      { createDirs: true },
+    );
+    expect(await adapter.glob('**/*', { cwd: '/workspace/folder' })).toEqual([
+      'nested.api.json',
+      'nested.page.json',
+    ]);
+    expect(await adapter.glob('**/*', { cwd: '/workspace/missing' })).toEqual([]);
+  });
+
   it('matches both root and nested files with a leading globstar', async () => {
     const { adapter } = createAdapter({ globFixtures: true });
 

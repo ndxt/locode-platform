@@ -136,6 +136,20 @@ Trace跨UTC午夜分为2026-09-28和2026-09-29两个同名metadata文件。采�
 
 回归采用无业务的ontology/document fixture，覆盖创建→按分配ID回读→列表路径→同类型改名，以及非法JSON/跨类型改名/TSX拒绝。修前两个新类型被拒；修后共用editor-core扩展名并删除重复后缀表，定向23/23通过（新增5项）。测试首跑另因根测试目录直接导入非根依赖无法收集、两个测试未传required options失败，修正fixture后再取得产品缺口反例；不把测试夹具错误计为Agent故障。代码构建与真实模型接续另记，后缀支持不代表本体语义或发布通过。
 
+## 2026-09-29 08:14：本体后缀修复后续跑
+
+修复提交14ef4608c已推送；推送前远端新增7f33cafad（内置H2后缀改为_H2），本分支无冲突rebase保留该修改。未重启服务，后台仍为此前d36fe5301运行构建，不把新磁盘源码当后台已加载版本；后续若重启须执行AGENTS完整重建流程。空闲浏览器重载一次，工具超时但实际重载成功，重新获取原tab13后确认已登录及原会话，没有重复刷新。
+
+08:14:20同会话发送一次恢复说明，Trace trace_4fe43a87-e3e8-4767-b10b-816998f1092f（attempt-12），Max/zhipu glm-5.3/中等思考开启/子代理关闭。说明宿主修复、独立后台检查点与已有唯一索引，要求小骨架再补全、复用身份、未知提交先回读和保留完整R01～R12；属于监控提示干预，不计为无辅助恢复。
+
+首次模型请求仍显示无关analyze_image文本；metadata显示21个工具，随后malformed_tool_json（Write参数2字符、未执行）。定向恢复只带1个工具，08:15:17 Write成功执行，下一请求还原21工具。不能把恢复时71个估算schema tokens误判为所有工具丢失；失败轮usage缺失保持null。08:15:37独立后台快照revision944确认本体文档e5f877d1feff1d3a29ea15351255e281、模块9608a7606877b2452a1cdc及607字节骨架hash b92e9330bc736e0701b27553fe4539c6b3d7364767fcfa4964ebedb0495672af，见snapshot-ontology-first-write.json。计划hash未变，R01～R12 checks仍空；本体语义、其余域和运行验收未完成。
+
+attempt-12随后发生编辑定位字符串不匹配、部分读取保护和非法JSON拒绝；通过完整读取后实际补全并保存到版本5。08:19:51自然压缩本地估算197,801→139,855，不是提供方usage或故障注入验收。08:21:40 UI确认监控停止以修复检索范围，08:22同步完成、独立快照revision948、本体hash600027b8788fb31ee96473e3514fc5b2aa865804727173cf9ecad8f972368b01；没有重放Write或手工补写。后台诊断仍ONT-SCH-101根id未定义，见ontology-after-attempt-12.json，不能以对象/动作数量宣布本体通过。当前metadata缺run终止事件，保持endedAt/endEvent为null，以UI停止与后台回读补充，不补造Trace。20个完成轮input415,126/output22,687/cache_read2,523,968；中间快照不重复累加。
+
+## VERTICAL-CONTEXT-004：Grep/Glob范围外结果回退到工作区根路径
+
+同Trace08:18可见工作区操作 `^ in /workspace/VE_20260928/器材领用申请草稿.ontology.json`，模型报告无关内容；全部参数未采集，不仅凭模型自述定责。源码locodeWorkspaceAdapter的relativeWorkspacePath对范围外路径回退根路径，Grep只判startsWith('..')、Glob不排除，两种路径均可扩大范围。四个无业务fixture修前全失败，因果归因高。修复和回归见[CONTEXT-11](../../2026-09-29-workspace-search-scope.md)。准确范围、分页额度和完整分母均保留；既有历史不篡改，实际token与质量收益需后续同条件评测。
+
 ## VERTICAL-CONTEXT-003：精确读单表仍返回全库目录和重复列
 
 08:00前UI可见调用read_context仅传applicationId和tableId；07:59:17监控以相同目标独立只读测量：JSON紧凑序列化31,114字符，其中context19,011字符含19表及7关系，tableContext11,924字符；columns和metadataColumns引用同一数组（各11列），draftColumns是另一层不能盲删。源码databaseService.readContext始终列全库并附目标正文。候选修复是公开模型投影按发现/定向读取分离、保留总数/ID/层次及按需访问；不改变内部编辑器上下文或真实验收快照。此条已记录，尚未实施，不能声称token节省；同名读取是否同参数重复需另证。

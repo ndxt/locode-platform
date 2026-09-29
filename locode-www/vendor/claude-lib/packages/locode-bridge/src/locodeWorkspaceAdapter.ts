@@ -586,7 +586,8 @@ export function createLocodeWorkspaceAdapter({
       const files = await adapter.listFiles();
       return limitItems(
         files
-          .map((file) => relativeWorkspacePath(base, file.path, workspaceRoot))
+          .map((file) => relativeSearchPath(base, file.path))
+          .filter((file): file is string => file !== undefined)
           .filter((file) => re.test(file))
           .sort((a, b) => a.localeCompare(b)),
         options?.maxResults,
@@ -616,8 +617,8 @@ export function createLocodeWorkspaceAdapter({
           });
           for (const match of result.matches) {
             const absolutePath = nodePathToWorkspacePath(match.path, workspaceRoot);
-            const relative = relativeWorkspacePath(base, absolutePath, workspaceRoot);
-            if (relative.startsWith('..')) continue;
+            const relative = relativeSearchPath(base, absolutePath);
+            if (relative === undefined) continue;
             if (include && !include.test(relative)) continue;
             matches.push({
               path: relative,
@@ -634,8 +635,8 @@ export function createLocodeWorkspaceAdapter({
       const files = await adapter.listFiles();
       const matches: GrepMatch[] = [];
       for (const file of files) {
-        const relative = relativeWorkspacePath(base, file.path, workspaceRoot);
-        if (relative.startsWith('..')) continue;
+        const relative = relativeSearchPath(base, file.path);
+        if (relative === undefined) continue;
         if (include && !include.test(relative)) continue;
         const source = await readTextWithMetadata(file.path);
         source.content.split('\n').forEach((line, index) => {
@@ -1094,14 +1095,15 @@ function dirnameNodePath(path: string): string {
   return index <= 0 ? '' : normalized.slice(0, index);
 }
 
-function relativeWorkspacePath(base: string, path: string, root: string): string {
+function relativeSearchPath(base: string, path: string): string | undefined {
   const normalizedBase = trimTrailingSlash(base);
   const normalizedPath = trimTrailingSlash(path);
-  if (normalizedPath === normalizedBase) return '';
+  // An exact file scope still needs a nonempty result path and include matching.
+  if (normalizedPath === normalizedBase)
+    return normalizedPath.slice(normalizedPath.lastIndexOf('/') + 1);
   if (normalizedPath.startsWith(`${normalizedBase}/`))
     return normalizedPath.slice(normalizedBase.length + 1);
-  if (normalizedPath.startsWith(`${root}/`)) return normalizedPath.slice(root.length + 1);
-  return normalizedPath;
+  return undefined;
 }
 
 function isSameOrDescendantPath(path: string, base: string): boolean {
