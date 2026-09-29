@@ -1,4 +1,7 @@
 import { existsSync } from 'node:fs';
+import { workflowLayoutContract } from './workflow-layout-contract.mjs';
+
+await workflowLayoutContract();
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {

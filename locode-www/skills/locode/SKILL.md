@@ -29,14 +29,14 @@ reference. Use actual workspace files and platform contracts, not remembered exa
 
 Invoke only the skills for artifacts being changed:
 
-| Current task | Skill / required route |
-| --- | --- |
-| DB metadata or table structure | `locode-db` |
-| PageSchema JSON | `locode-page`; visible backend/admin pages also require `locode-page-theme` |
-| React/TSX page explicitly requested, or JSON impractical | `locode-react-page`; JSON remains the default |
-| Gateway API | `locode-api` |
-| Menu definition or backend menu sync | `locode-menu` |
-| Page ActionChains or an explicit approval workflow | `locode-flow` |
+| Current task                                             | Skill / required route                                                      |
+| -------------------------------------------------------- | --------------------------------------------------------------------------- |
+| DB metadata or table structure                           | `locode-db`                                                                 |
+| PageSchema JSON                                          | `locode-page`; visible backend/admin pages also require `locode-page-theme` |
+| React/TSX page explicitly requested, or JSON impractical | `locode-react-page`; JSON remains the default                               |
+| Gateway API                                              | `locode-api`                                                                |
+| Menu definition or backend menu sync                     | `locode-menu`                                                               |
+| Page ActionChains or an explicit approval workflow       | `locode-flow`                                                               |
 
 Standard CRUD pages follow `locode-page`'s template generator or available Web page writer route;
 the parent validates, diffs, stages and commits the result. Delegation is optional for ordinary
@@ -74,6 +74,9 @@ authorization, receipts and recovery. For multi-file creation, commit the capabi
 form/detail pages, list page and menu in dependency order, one file per successful checkpoint.
 
 Each file follows `artifact_validate` → `artifact_diff` → `artifact_stage` → `artifact_commit`.
+For a new standalone workflow, first use `locode-flow` and `flow_layout` on its completed
+topology; submit the returned complete document. Hand-written placeholder coordinates are not a
+finished layout. Existing flows retain manual geometry unless relayout was requested.
 Verify the completed receipt, revision, tree identity and authoritative `file_read` content.
 A saved draft (`published: false`) is not a release or runtime acceptance. Scope-authorized new
 creation has standing authorization; do not repeatedly ask for the same permission. Existing-target
@@ -86,18 +89,18 @@ Use multi-artifact batches only for explicitly requested batch/migration work.
 
 Read the applicable file before the corresponding operation; do not preload the whole list.
 
-| Condition | Reference and action |
-| --- | --- |
-| Designing a new multi-artifact business set | `references/minimal-dsl.md`: default file set, roles and cross-file mapping |
-| Ownership, built-in boundary or approval dependencies unclear | `references/file-relationships.md` |
-| Naming, permissions or id conventions need detail | `references/naming.md` |
-| Live artifact writes, external stdio large-file transport, failed/uncertain commits | `references/live-mcp-progressive-workflow.md`: use its environment-specific transport and recovery branch |
-| Application dictionary creation or incremental update | `references/dictionary-writes.md`: discover with `mcp__locode_dictionary__list` / `mcp__locode_dictionary__read`, then preview and confirm the reviewed write |
-| Creating, running or repairing saved page/API tests | `references/saved-test-workflow.md`: coverage, versioned readback and bounded repair/rerun |
-| Existing metadata field generation/reference behavior changes | Use `locode-db` and `mcp__locode_db__update_metadata_columns` to preview/review diffs before authorized `confirmWrite: true`; both `locode` and `locode-db` must be ready. Re-read DB context, then route code/display expressions through `locode-api` and system-picker bindings through `locode-page` |
-| Requirement spans artifacts, selected model drives generation, or semantic acceptance is needed | `references/cross-domain-acceptance.md`; reuse the existing plan and load only the next batch's evidence |
-| Final review of a business set | `references/checklist.md`; it routes only to the changed domains |
-| Validation without a local filesystem, or validator diagnostics | `references/validation-rules.md` |
+| Condition                                                                                       | Reference and action                                                                                                                                                                                                                                                                                     |
+| ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Designing a new multi-artifact business set                                                     | `references/minimal-dsl.md`: default file set, roles and cross-file mapping                                                                                                                                                                                                                              |
+| Ownership, built-in boundary or approval dependencies unclear                                   | `references/file-relationships.md`                                                                                                                                                                                                                                                                       |
+| Naming, permissions or id conventions need detail                                               | `references/naming.md`                                                                                                                                                                                                                                                                                   |
+| Live artifact writes, external stdio large-file transport, failed/uncertain commits             | `references/live-mcp-progressive-workflow.md`: use its environment-specific transport and recovery branch                                                                                                                                                                                                |
+| Application dictionary creation or incremental update                                           | `references/dictionary-writes.md`: discover with `mcp__locode_dictionary__list` / `mcp__locode_dictionary__read`, then preview and confirm the reviewed write                                                                                                                                            |
+| Creating, running or repairing saved page/API tests                                             | `references/saved-test-workflow.md`: coverage, versioned readback and bounded repair/rerun                                                                                                                                                                                                               |
+| Existing metadata field generation/reference behavior changes                                   | Use `locode-db` and `mcp__locode_db__update_metadata_columns` to preview/review diffs before authorized `confirmWrite: true`; both `locode` and `locode-db` must be ready. Re-read DB context, then route code/display expressions through `locode-api` and system-picker bindings through `locode-page` |
+| Requirement spans artifacts, selected model drives generation, or semantic acceptance is needed | `references/cross-domain-acceptance.md`; reuse the existing plan and load only the next batch's evidence                                                                                                                                                                                                 |
+| Final review of a business set                                                                  | `references/checklist.md`; it routes only to the changed domains                                                                                                                                                                                                                                         |
+| Validation without a local filesystem, or validator diagnostics                                 | `references/validation-rules.md`                                                                                                                                                                                                                                                                         |
 
 ## Validation Environment
 

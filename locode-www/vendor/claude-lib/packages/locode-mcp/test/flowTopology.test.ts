@@ -66,7 +66,9 @@ for (const { name, document, codes } of cases) {
       [
         ...new Set(
           result.issues
-            .filter((issue) => issue.code?.startsWith('FLOW_'))
+            .filter(
+              (issue) => issue.code?.startsWith('FLOW_') && !issue.code.startsWith('FLOW_LAYOUT_'),
+            )
             .map((issue) => issue.code),
         ),
       ],
@@ -89,6 +91,7 @@ for (const frozenOnly of [false, true]) {
           input: { fileType: 'flow', content: frozenOnly ? valid : invalid },
           fileId: 'flow1',
           moduleId: 'business',
+          operation: 'update',
         },
       ],
     });

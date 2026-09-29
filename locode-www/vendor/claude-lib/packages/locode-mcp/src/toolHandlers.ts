@@ -45,6 +45,7 @@ import {
   LOCODE_FILE_READ_TOOL_NAME,
   LOCODE_FILE_TREE_LIST_TOOL_NAME,
   LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME,
+  LOCODE_FLOW_LAYOUT_TOOL_NAME,
   LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME,
   LOCODE_FLOW_LIST_LOGS_TOOL_NAME,
   LOCODE_GATEWAY_RUN_TOOL_NAME,
@@ -108,6 +109,10 @@ export async function executeLocodeArtifactTool(
   input: unknown,
   skillProvider?: LocodeSkillToolProvider,
 ): Promise<unknown> {
+  // A pure transform returns caller-owned data exactly; sanitizing arbitrary business keys
+  // here would silently remove fields (e.g. a variable named "token") before the next stage.
+  if (resolveLegacyLocodeToolName(name) === LOCODE_FLOW_LAYOUT_TOOL_NAME)
+    return await executeLocodeArtifactToolInternal(service, name, input, skillProvider);
   return sanitizeLocodeMcpOutput(
     await executeLocodeArtifactToolInternal(service, name, input, skillProvider),
   );
@@ -171,6 +176,18 @@ async function executeLocodeArtifactToolInternal(
   skillProvider?: LocodeSkillToolProvider,
 ): Promise<unknown> {
   name = resolveLegacyLocodeToolName(name);
+  if (name === LOCODE_FLOW_LAYOUT_TOOL_NAME) {
+    const parsed = validateLocodeToolInput(name, input);
+    const { layoutWorkflow } = await import('@shenbi/workflow-layout');
+    return await layoutWorkflow(parsed.document as Parameters<typeof layoutWorkflow>[0], {
+      ...(parsed.direction === 'vertical' || parsed.direction === 'horizontal'
+        ? { direction: parsed.direction }
+        : {}),
+      ...(Array.isArray(parsed.mainPathEdgeIds)
+        ? { mainPathEdgeIds: parsed.mainPathEdgeIds as string[] }
+        : {}),
+    });
+  }
   if (name === LOCODE_MODULE_CREATE_TOOL_NAME) {
     const parsed = validateLocodeToolInput(name, input);
     if (parsed.confirmWrite === true) {

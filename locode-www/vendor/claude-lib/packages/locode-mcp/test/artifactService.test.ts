@@ -45,36 +45,62 @@ import {
 } from '../src/index.js';
 import { LocodeDatabaseService } from '../src/databaseService.js';
 
-function applyWorkspaceOperations(manifest: any, operations: any[]) {
+function readRecord(value: unknown): Record<string, unknown> {
+  assert.ok(isRecord(value));
+  return value;
+}
+
+function readRecords(value: unknown): Array<Record<string, unknown>> {
+  assert.ok(Array.isArray(value));
+  return value.map(readRecord);
+}
+
+function readCommitOperations(value: unknown): Array<Record<string, unknown>> {
+  return readRecords(readRecord(value).operations);
+}
+
+function readCommitDraft(value: unknown, fileType: string): Record<string, unknown> {
+  const operation = readCommitOperations(value).find((item) => item.fileType === fileType);
+  assert.ok(operation);
+  return readRecord(operation.draft);
+}
+
+function applyWorkspaceOperations(value: unknown, operations: Array<Record<string, unknown>>) {
+  let manifest = readRecord(value);
   for (const operation of operations) {
-    if (operation.kind === 'replaceManifest') manifest = structuredClone(operation.manifest);
+    if (operation.kind === 'replaceManifest')
+      manifest = structuredClone(readRecord(operation.manifest));
     else if (operation.kind === 'delete')
-      manifest.nodes = manifest.nodes.filter((node: any) => node.id !== operation.nodeId);
-    else if (operation.node)
+      manifest.nodes = readRecords(manifest.nodes).filter((node) => node.id !== operation.nodeId);
+    else if (operation.node) {
+      const operationNode = readRecord(operation.node);
       manifest.nodes = [
-        ...manifest.nodes.filter((node: any) => node.id !== operation.node.id),
-        structuredClone(operation.node),
+        ...readRecords(manifest.nodes).filter((node) => node.id !== operationNode.id),
+        structuredClone(operationNode),
       ];
+    }
   }
   return manifest;
 }
 
 function workspaceFixture(manifest = emptyFileTree()) {
   let revision = 0;
-  return (path: string, body?: any): Response | undefined => {
+  return (path: string, body?: unknown): Response | undefined => {
     if (path.endsWith('/app/workspace/app1/snapshot'))
       return jsonResponse({
         code: 0,
         data: { mode: 'v2', revision: String(revision), fileTree: manifest },
       });
     if (path.endsWith('/app/workspace/app1/commit')) {
-      for (const operation of body.operations) {
-        if (operation.kind === 'replaceManifest') manifest = operation.manifest;
-        else if (operation.node)
+      for (const operation of readCommitOperations(body)) {
+        if (operation.kind === 'replaceManifest') manifest = readRecord(operation.manifest);
+        else if (operation.node) {
+          const operationNode = readRecord(operation.node);
           manifest.nodes = [
-            ...manifest.nodes.filter((node: any) => node.id !== operation.node.id),
-            operation.node,
+            ...readRecords(manifest.nodes).filter((node) => node.id !== operationNode.id),
+            operationNode,
           ];
+        }
       }
       return jsonResponse({
         code: 0,
@@ -215,6 +241,7 @@ test('all application-scoped MCP tools expose applicationId', () => {
     'skill_read',
     'id_generate',
     'ontology_schema',
+    'flow_layout',
   ]);
 
   for (const tool of LOCODE_ARTIFACT_TOOLS) {
@@ -2627,7 +2654,7 @@ test('Locode file tree tools list and commit staged rename operations', async ()
     if (method === 'GET' && parsed.pathname.endsWith('/app/workspace/app1/snapshot')) {
       return jsonResponse({
         code: 0,
-        data: { mode: 'v2', revision: '1', fileTree: (tableDesign.locodeIde as any).fileTree },
+        data: { mode: 'v2', revision: '1', fileTree: readRecord(tableDesign.locodeIde).fileTree },
       });
     }
     if (method === 'POST' && parsed.pathname.endsWith('/app/workspace/app1/commit')) {
@@ -2641,7 +2668,7 @@ test('Locode file tree tools list and commit staged rename operations', async ()
       tableDesign = {
         locodeIde: {
           fileTree: applyWorkspaceOperations(
-            (tableDesign.locodeIde as any).fileTree,
+            readRecord(tableDesign.locodeIde).fileTree,
             body.operations,
           ),
         },
@@ -2696,7 +2723,7 @@ test('Locode file tree tools list and commit staged rename operations', async ()
   );
   assert.equal(pageWrites.length, 0);
   const commits = requests.filter((request) => request.pathname.endsWith('/commit'));
-  assert.equal((commits[0]!.body as any).operations[0].draft.pageName, '新首页');
+  assert.equal(readRecord(readCommitOperations(commits[0]!.body)[0]!.draft).pageName, '新首页');
   assert.deepEqual(commits[0]!.body, commits[1]!.body);
   assert.equal(
     requests.filter(
@@ -3418,21 +3445,24 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
 
   const pageWrite = {
     method: 'POST',
-    body: (
-      requests.find((request) => request.pathname.endsWith('/commit'))?.body as any
-    ).operations.find((op: any) => op.fileType === 'page').draft,
+    body: readCommitDraft(
+      requests.find((request) => request.pathname.endsWith('/commit'))?.body,
+      'page',
+    ),
   };
   const apiWrite = {
     method: 'POST',
-    body: (
-      requests.find((request) => request.pathname.endsWith('/commit'))?.body as any
-    ).operations.find((op: any) => op.fileType === 'api').draft,
+    body: readCommitDraft(
+      requests.find((request) => request.pathname.endsWith('/commit'))?.body,
+      'api',
+    ),
   };
   const flowWrite = {
     method: 'POST',
-    body: (
-      requests.find((request) => request.pathname.endsWith('/commit'))?.body as any
-    ).operations.find((op: any) => op.fileType === 'flow').draft,
+    body: readCommitDraft(
+      requests.find((request) => request.pathname.endsWith('/commit'))?.body,
+      'flow',
+    ),
   };
   const pagePublish = requests.find((request) =>
     request.pathname.endsWith('/page/info/publish/a0000001'),
@@ -3478,6 +3508,7 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
       transId: 'edge-start-end',
       startNodeId: 'node-start',
       endNodeId: 'node-end',
+      editorLayout: flowDoc.edges[0]!.layout,
     },
   ]);
   assert.deepEqual(flowJsonDesc?.nodeList?.[0], {
@@ -3491,7 +3522,7 @@ test('LocodeArtifactService validates, stages, and commits page/api/flow drafts'
 
 test('LocodeArtifactService submits unindexed flow drafts through workspace upsert', async () => {
   const workspaceBackend = workspaceFixture();
-  const requests: Array<{ path: string; body: any }> = [];
+  const requests: Array<{ path: string; body: unknown }> = [];
   const service = new LocodeArtifactService({
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
@@ -3511,14 +3542,14 @@ test('LocodeArtifactService submits unindexed flow drafts through workspace upse
   const result = await service.commitStage(stage.stageId!);
   const writes = requests.filter((request) => request.body);
   assert.equal(writes.length, 1);
-  assert.equal(writes[0]!.body.operations[0].kind, 'upsert');
-  assert.equal(writes[0]!.body.operations[0].remoteId, flowDoc.id);
+  assert.equal(readCommitOperations(writes[0]!.body)[0]!.kind, 'upsert');
+  assert.equal(readCommitOperations(writes[0]!.body)[0]!.remoteId, flowDoc.id);
   assert.equal(result.committed[0]!.published, false);
 });
 
 test('LocodeArtifactService submits unindexed api drafts through workspace upsert', async () => {
   const workspaceBackend = workspaceFixture();
-  const requests: Array<{ path: string; body: any }> = [];
+  const requests: Array<{ path: string; body: unknown }> = [];
   const service = new LocodeArtifactService({
     applicationId: 'app1',
     baseUrl: 'https://locode.example',
@@ -3539,8 +3570,8 @@ test('LocodeArtifactService submits unindexed api drafts through workspace upser
   const result = await service.commitStage(stage.stageId!);
   const writes = requests.filter((request) => request.body);
   assert.equal(writes.length, 1);
-  assert.equal(writes[0]!.body.operations[0].kind, 'upsert');
-  assert.equal(writes[0]!.body.operations[0].remoteId, apiDoc.id);
+  assert.equal(readCommitOperations(writes[0]!.body)[0]!.kind, 'upsert');
+  assert.equal(readCommitOperations(writes[0]!.body)[0]!.remoteId, apiDoc.id);
   assert.equal(result.committed[0]!.published, false);
 });
 
@@ -3637,11 +3668,11 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
   const commit = await service.commitStage(stage.stageId!);
   assert.equal(commit.committed[0]?.published, false);
 
-  const operations = (requests.find((request) => request.pathname.endsWith('/commit'))!.body as any)
-    .operations;
+  const commitBody = requests.find((request) => request.pathname.endsWith('/commit'))!.body;
+  const operations = readCommitOperations(commitBody);
   const pageWrite = {
     method: 'POST',
-    body: operations.find((op: any) => op.fileType === 'react-page').draft,
+    body: readCommitDraft(commitBody, 'react-page'),
   };
   assert.equal(pageWrite?.method, 'POST');
   const pageDefinition = (pageWrite?.body as { pageDefinition?: Record<string, unknown> })
@@ -3653,9 +3684,9 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
   assert.equal(config?.source, reactPageSource);
   assert.deepEqual(config?.modules, projectModules);
   assert.deepEqual(pageDefinition?.paramsSchema, { recordId: { kind: 'string', required: true } });
-  assert.deepEqual((pageWrite.body as any).dataStructure.params, { recordId: 'default-record' });
+  assert.deepEqual(readRecord(pageWrite.body.dataStructure).params, { recordId: 'default-record' });
 
-  const fileTree = { nodes: operations.map((op: any) => op.node) };
+  const fileTree = { nodes: operations.map((op) => op.node) };
   assert.equal(
     fileTree?.nodes?.some(
       (node) =>
@@ -3689,12 +3720,12 @@ test('LocodeArtifactService stages and saves explicitly confirmed react-page dra
   ]);
   assert.equal(update.ok, true);
   await service.commitStage(update.stageId!);
-  const lastWrite = requests.filter((request) => request.pathname.endsWith('/commit')).at(-1)!
-    .body as any;
-  const updatedDraft = lastWrite.operations.find((op: any) => op.fileType === 'react-page').draft;
-  assert.deepEqual(updatedDraft.dataStructure.params, read.content?.params);
-  assert.deepEqual(updatedDraft.pageDefinition.paramsSchema, read.content?.paramsSchema);
-  assert.deepEqual(updatedDraft.pageDefinition.config.modules, projectModules);
+  const lastWrite = requests.filter((request) => request.pathname.endsWith('/commit')).at(-1)!.body;
+  const updatedDraft = readCommitDraft(lastWrite, 'react-page');
+  const updatedDefinition = readRecord(updatedDraft.pageDefinition);
+  assert.deepEqual(readRecord(updatedDraft.dataStructure).params, read.content?.params);
+  assert.deepEqual(updatedDefinition.paramsSchema, read.content?.paramsSchema);
+  assert.deepEqual(readRecord(updatedDefinition.config).modules, projectModules);
   const unchanged = await service.diffArtifacts({
     artifacts: [{ fileType: 'react-page', fileId: 'react-page-1', source: reactPageSource }],
   });
@@ -3865,16 +3896,18 @@ test('LocodeArtifactService creates missing fileId drafts and updates shared fil
   const result = await service.commitStage(stage.stageId!);
   const writes = requests.filter((request) => request.body);
   assert.equal(writes.length, 1);
-  const operations = (writes[0]!.body as any).operations;
-  assert.equal(operations[0].node.name, '目录');
-  assert.equal(operations[1].node.parentId, operations[0].node.id);
-  assert.equal(operations[1].node.remoteId, 'page1');
-  assert.equal(operations[1].draft.moduleId, undefined);
+  const operations = readCommitOperations(writes[0]!.body);
+  const directoryNode = readRecord(operations[0]!.node);
+  const pageNode = readRecord(operations[1]!.node);
+  assert.equal(directoryNode.name, '目录');
+  assert.equal(pageNode.parentId, directoryNode.id);
+  assert.equal(pageNode.remoteId, 'page1');
+  assert.equal(readRecord(operations[1]!.draft).moduleId, undefined);
   const tree = await service.listFileTree();
   assert.ok(tree.flatNodes.some((node) => node.id === 'empty-dir'));
   assert.equal(statusPosts.length, 1);
-  const status = statusPosts[0] as any;
-  assert.equal(status.workspaceChange.fileTreeRevision, result.revision);
+  const status = readRecord(statusPosts[0]);
+  assert.equal(readRecord(status.workspaceChange).fileTreeRevision, result.revision);
   assert.equal(status.applicationId, 'app1');
   assert.equal(status.statusScope, 'scope-user-app');
 });
@@ -6029,6 +6062,7 @@ const flowDoc = {
   name: '测试流程',
   type: 'workflow-flow',
   attrs: { flowName: '测试流程', moduleId: 'business-flow' },
+  layout: { version: 1, direction: 'horizontal', engineVersion: 'test' },
   nodes: [
     { id: 'node-start', type: 'start', x: 80, y: 120, properties: { nodeName: '开始' } },
     { id: 'node-end', type: 'end', x: 320, y: 120, properties: { nodeName: '结束' } },
@@ -6040,6 +6074,16 @@ const flowDoc = {
       endNodeId: 'node-end',
       type: 'customLine',
       properties: {},
+      layout: {
+        version: 1,
+        mode: 'auto',
+        points: [
+          { x: 112, y: 136 },
+          { x: 320, y: 136 },
+        ],
+        sourcePort: { side: 'right', offset: 0.5, mode: 'auto' },
+        targetPort: { side: 'left', offset: 0.5, mode: 'auto' },
+      },
     },
   ],
 };

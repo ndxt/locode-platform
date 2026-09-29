@@ -14,3 +14,8 @@ Read `skill://locode-flow/references/flow-document-schema.md` and, for approval,
 After saving, verify IDs, page/action references and all required branches against the latest backend definition. A definition readback is not a completed process instance: retain explicit pending checks for start, assignment, approval/rejection paths and terminal state where required.
 
 Ordinary operation nodes have at most one outgoing edge. Preserve operation bindings and add a routing node for conditional outcomes; see `workflow-nodes/route.md`. Start and end follow their entry/exit restrictions.
+
+Before submitting a new definition, read `layout-workflow.md` and run `flow_layout` on the
+completed topology. Numeric x/y values alone do not establish a usable layout. Preserve the
+returned root/edge layout metadata, inspect quality diagnostics, then validate/diff/stage/commit
+and independently read back. An ordinary edit to an existing flow retains its saved geometry.

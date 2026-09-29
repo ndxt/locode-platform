@@ -93,6 +93,16 @@ LOCODE_MCP_LOCAL_ARTIFACT_ROOT=/absolute/project/root npx --yes @locode2/mcp@2.0
 
 ## Portable skills
 
+`flow_layout` is a read-only, application-independent tool backed by the editor's shared workflow
+layout engine. It accepts a complete `workflow-flow` document, optional `direction` and optional
+`mainPathEdgeIds`, and returns the complete laid-out document, quality diagnostics and engine
+version. Generate topology, call this tool, then validate/diff/stage/commit and independently read
+back. New flows with overlapping nodes or lines through nodes are rejected before writes; existing
+drafts receive geometry warnings without implicit relayout. Root/per-transition `editorLayout`
+preserves ports and manual orthogonal routes through backend roundtrips. Page ActionChains are
+unaffected. Reconnect local clients after a rebuild and verify Skill digests and this tool, not only
+the unchanged package version; local candidate builds are not npm releases.
+
 The 10 Locode Skills are published independently as `@locode2/skills@2.0.1`.
 The MCP server exposes the same bundle as MCP resources, prompts, and the
 `skill_list` / `skill_read` fallback tools. Install native skills before starting

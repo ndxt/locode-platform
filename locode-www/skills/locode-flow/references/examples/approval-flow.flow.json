@@ -12,18 +12,27 @@
     {
       "id": "node-start",
       "type": "start",
-      "x": 80,
-      "y": 320,
+      "x": 298,
+      "y": 54,
       "properties": {
         "nodeName": "开始",
         "nodeType": "A"
-      }
+      },
+      "ports": [
+        {
+          "id": "source:edge-start-expand",
+          "kind": "source",
+          "side": "bottom",
+          "offset": 0.5,
+          "mode": "auto"
+        }
+      ]
     },
     {
       "id": "node-sign-expand",
       "type": "instance",
-      "x": 300,
-      "y": 320,
+      "x": 298,
+      "y": 134,
       "properties": {
         "nodeName": "会签人展开",
         "nodeType": "R",
@@ -32,13 +41,29 @@
         "unitExp": "initiatorUnit",
         "roleType": "R",
         "roleCode": "attendance-approver"
-      }
+      },
+      "ports": [
+        {
+          "id": "target:edge-start-expand",
+          "kind": "target",
+          "side": "top",
+          "offset": 0.5,
+          "mode": "auto"
+        },
+        {
+          "id": "source:edge-expand-sign",
+          "kind": "source",
+          "side": "bottom",
+          "offset": 0.5,
+          "mode": "auto"
+        }
+      ]
     },
     {
       "id": "node-sign",
       "type": "commonly",
-      "x": 520,
-      "y": 320,
+      "x": 246,
+      "y": 214,
       "properties": {
         "nodeName": "部门会签",
         "nodeType": "C",
@@ -52,13 +77,29 @@
         "powerExp": "hasRole('attendance-approver')",
         "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"S\",\"reject\":\"route\"}}",
         "nodeCode": "SIGN"
-      }
+      },
+      "ports": [
+        {
+          "id": "target:edge-expand-sign",
+          "kind": "target",
+          "side": "top",
+          "offset": 0.5,
+          "mode": "auto"
+        },
+        {
+          "id": "source:node-sign-to-result",
+          "kind": "source",
+          "side": "bottom",
+          "offset": 0.5,
+          "mode": "auto"
+        }
+      ]
     },
     {
       "id": "node-layer",
       "type": "commonly",
-      "x": 760,
-      "y": 320,
+      "x": 64.88,
+      "y": 400,
       "properties": {
         "nodeName": "逐层审批",
         "nodeType": "C",
@@ -72,13 +113,29 @@
         "powerExp": "hasRole('attendance-manager')",
         "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"L\",\"param\":\"approverList\",\"reject\":\"route\",\"urge\":{\"dailyLimit\":2}}}",
         "nodeCode": "LAYER"
-      }
+      },
+      "ports": [
+        {
+          "id": "target:edge-sign-pass",
+          "kind": "target",
+          "side": "top",
+          "offset": 0.5,
+          "mode": "auto"
+        },
+        {
+          "id": "source:node-layer-to-result",
+          "kind": "source",
+          "side": "bottom",
+          "offset": 0.5,
+          "mode": "auto"
+        }
+      ]
     },
     {
       "id": "node-free",
       "type": "commonly",
-      "x": 1000,
-      "y": 320,
+      "x": 54,
+      "y": 586,
       "properties": {
         "nodeName": "自由链审批",
         "nodeType": "C",
@@ -92,53 +149,140 @@
         "powerExp": "hasRole('attendance-final-approver')",
         "optParam": "{\"mode\":\"form\",\"approve\":{\"mode\":\"F\",\"param\":\"firstApprover\",\"reject\":\"toStart\",\"maxChainLength\":10}}",
         "nodeCode": "FREE_CHAIN"
-      }
+      },
+      "ports": [
+        {
+          "id": "target:edge-layer-pass",
+          "kind": "target",
+          "side": "top",
+          "offset": 0.5,
+          "mode": "auto"
+        },
+        {
+          "id": "source:edge-free-pass",
+          "kind": "source",
+          "side": "bottom",
+          "offset": 0.5,
+          "mode": "auto"
+        }
+      ]
     },
     {
       "id": "node-end",
       "type": "end",
-      "x": 1240,
-      "y": 320,
+      "x": 106,
+      "y": 692,
       "properties": {
         "nodeName": "结束",
         "nodeType": "F"
-      }
+      },
+      "ports": [
+        {
+          "id": "target:edge-free-pass",
+          "kind": "target",
+          "side": "top",
+          "offset": 0.5,
+          "mode": "auto"
+        }
+      ]
     },
     {
       "id": "node-rejected",
       "type": "end",
-      "x": 760,
-      "y": 560,
+      "x": 298,
+      "y": 586,
       "properties": {
         "nodeName": "审批否决结束",
         "nodeType": "F"
-      }
+      },
+      "ports": [
+        {
+          "id": "target:edge-sign-reject",
+          "kind": "target",
+          "side": "top",
+          "offset": 0.84,
+          "mode": "auto"
+        },
+        {
+          "id": "target:edge-layer-reject",
+          "kind": "target",
+          "side": "top",
+          "offset": 0.16,
+          "mode": "auto"
+        }
+      ]
     },
     {
       "id": "node-sign-result",
       "type": "branch",
-      "x": 572,
-      "y": 430,
+      "x": 298,
+      "y": 320,
       "properties": {
         "nodeName": "部门会签结果",
         "nodeCode": "SIGN_RESULT",
         "nodeType": "R",
         "type": "branch",
         "routerType": "D"
-      }
+      },
+      "ports": [
+        {
+          "id": "source:edge-sign-pass",
+          "kind": "source",
+          "side": "bottom",
+          "offset": 0.16,
+          "mode": "auto"
+        },
+        {
+          "id": "source:edge-sign-reject",
+          "kind": "source",
+          "side": "bottom",
+          "offset": 0.84,
+          "mode": "auto"
+        },
+        {
+          "id": "target:node-sign-to-result",
+          "kind": "target",
+          "side": "top",
+          "offset": 0.5,
+          "mode": "auto"
+        }
+      ]
     },
     {
       "id": "node-layer-result",
       "type": "branch",
-      "x": 812,
-      "y": 430,
+      "x": 116.88,
+      "y": 506,
       "properties": {
         "nodeName": "逐层审批结果",
         "nodeCode": "LAYER_RESULT",
         "nodeType": "R",
         "type": "branch",
         "routerType": "D"
-      }
+      },
+      "ports": [
+        {
+          "id": "source:edge-layer-pass",
+          "kind": "source",
+          "side": "bottom",
+          "offset": 0.16,
+          "mode": "auto"
+        },
+        {
+          "id": "source:edge-layer-reject",
+          "kind": "source",
+          "side": "bottom",
+          "offset": 0.84,
+          "mode": "auto"
+        },
+        {
+          "id": "target:node-layer-to-result",
+          "kind": "target",
+          "side": "top",
+          "offset": 0.5,
+          "mode": "auto"
+        }
+      ]
     }
   ],
   "edges": [
@@ -149,7 +293,37 @@
       "type": "customLine",
       "properties": {
         "transName": "提交审批"
-      }
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto",
+        "points": [
+          {
+            "x": 314,
+            "y": 86
+          },
+          {
+            "x": 314,
+            "y": 134
+          }
+        ],
+        "sourcePort": {
+          "side": "bottom",
+          "offset": 0.5,
+          "mode": "auto"
+        },
+        "targetPort": {
+          "side": "top",
+          "offset": 0.5,
+          "mode": "auto"
+        },
+        "labelPoint": {
+          "x": 314,
+          "y": 110
+        }
+      },
+      "sourceHandle": "source:edge-start-expand",
+      "targetHandle": "target:edge-start-expand"
     },
     {
       "id": "edge-expand-sign",
@@ -158,7 +332,37 @@
       "type": "customLine",
       "properties": {
         "transName": "逐人展开"
-      }
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto",
+        "points": [
+          {
+            "x": 314,
+            "y": 166
+          },
+          {
+            "x": 314,
+            "y": 214
+          }
+        ],
+        "sourcePort": {
+          "side": "bottom",
+          "offset": 0.5,
+          "mode": "auto"
+        },
+        "targetPort": {
+          "side": "top",
+          "offset": 0.5,
+          "mode": "auto"
+        },
+        "labelPoint": {
+          "x": 314,
+          "y": 190
+        }
+      },
+      "sourceHandle": "source:edge-expand-sign",
+      "targetHandle": "target:edge-expand-sign"
     },
     {
       "id": "edge-sign-pass",
@@ -168,7 +372,45 @@
       "properties": {
         "transName": "会签通过",
         "transCondition": "_approveResult_SIGN == 'agree'"
-      }
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto",
+        "points": [
+          {
+            "x": 303.12,
+            "y": 347.73139377908694
+          },
+          {
+            "x": 303.12,
+            "y": 384
+          },
+          {
+            "x": 132.88,
+            "y": 384
+          },
+          {
+            "x": 132.88,
+            "y": 400
+          }
+        ],
+        "sourcePort": {
+          "side": "bottom",
+          "offset": 0.16,
+          "mode": "auto"
+        },
+        "targetPort": {
+          "side": "top",
+          "offset": 0.5,
+          "mode": "auto"
+        },
+        "labelPoint": {
+          "x": 218,
+          "y": 363
+        }
+      },
+      "sourceHandle": "source:edge-sign-pass",
+      "targetHandle": "target:edge-sign-pass"
     },
     {
       "id": "edge-sign-reject",
@@ -178,7 +420,37 @@
       "properties": {
         "transName": "会签否决",
         "transCondition": "else"
-      }
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto",
+        "points": [
+          {
+            "x": 324.88,
+            "y": 347.73139377908694
+          },
+          {
+            "x": 324.88,
+            "y": 590.2686062209131
+          }
+        ],
+        "sourcePort": {
+          "side": "bottom",
+          "offset": 0.84,
+          "mode": "auto"
+        },
+        "targetPort": {
+          "side": "top",
+          "offset": 0.84,
+          "mode": "auto"
+        },
+        "labelPoint": {
+          "x": 324.88,
+          "y": 469
+        }
+      },
+      "sourceHandle": "source:edge-sign-reject",
+      "targetHandle": "target:edge-sign-reject"
     },
     {
       "id": "edge-layer-pass",
@@ -188,7 +460,37 @@
       "properties": {
         "transName": "逐层通过",
         "transCondition": "_approveResult_LAYER == 'agree'"
-      }
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto",
+        "points": [
+          {
+            "x": 122,
+            "y": 533.7313937790869
+          },
+          {
+            "x": 122,
+            "y": 586
+          }
+        ],
+        "sourcePort": {
+          "side": "bottom",
+          "offset": 0.16,
+          "mode": "auto"
+        },
+        "targetPort": {
+          "side": "top",
+          "offset": 0.5,
+          "mode": "auto"
+        },
+        "labelPoint": {
+          "x": 82,
+          "y": 559.8656968895434
+        }
+      },
+      "sourceHandle": "source:edge-layer-pass",
+      "targetHandle": "target:edge-layer-pass"
     },
     {
       "id": "edge-layer-reject",
@@ -198,7 +500,45 @@
       "properties": {
         "transName": "逐层否决",
         "transCondition": "else"
-      }
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto",
+        "points": [
+          {
+            "x": 143.76,
+            "y": 533.7313937790869
+          },
+          {
+            "x": 143.76,
+            "y": 560
+          },
+          {
+            "x": 303.12,
+            "y": 560
+          },
+          {
+            "x": 303.12,
+            "y": 590.2686062209131
+          }
+        ],
+        "sourcePort": {
+          "side": "bottom",
+          "offset": 0.84,
+          "mode": "auto"
+        },
+        "targetPort": {
+          "side": "top",
+          "offset": 0.16,
+          "mode": "auto"
+        },
+        "labelPoint": {
+          "x": 223.44,
+          "y": 560
+        }
+      },
+      "sourceHandle": "source:edge-layer-reject",
+      "targetHandle": "target:edge-layer-reject"
     },
     {
       "id": "edge-free-pass",
@@ -208,7 +548,37 @@
       "properties": {
         "transName": "自由链通过",
         "transCondition": "_approveResult_FREE_CHAIN == 'agree'"
-      }
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto",
+        "points": [
+          {
+            "x": 122,
+            "y": 644
+          },
+          {
+            "x": 122,
+            "y": 692
+          }
+        ],
+        "sourcePort": {
+          "side": "bottom",
+          "offset": 0.5,
+          "mode": "auto"
+        },
+        "targetPort": {
+          "side": "top",
+          "offset": 0.5,
+          "mode": "auto"
+        },
+        "labelPoint": {
+          "x": 122,
+          "y": 668
+        }
+      },
+      "sourceHandle": "source:edge-free-pass",
+      "targetHandle": "target:edge-free-pass"
     },
     {
       "id": "node-sign-to-result",
@@ -216,7 +586,33 @@
       "endNodeId": "node-sign-result",
       "properties": {
         "transCondition": "1"
-      }
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto",
+        "points": [
+          {
+            "x": 314,
+            "y": 272
+          },
+          {
+            "x": 314,
+            "y": 320
+          }
+        ],
+        "sourcePort": {
+          "side": "bottom",
+          "offset": 0.5,
+          "mode": "auto"
+        },
+        "targetPort": {
+          "side": "top",
+          "offset": 0.5,
+          "mode": "auto"
+        }
+      },
+      "sourceHandle": "source:node-sign-to-result",
+      "targetHandle": "target:node-sign-to-result"
     },
     {
       "id": "node-layer-to-result",
@@ -224,7 +620,33 @@
       "endNodeId": "node-layer-result",
       "properties": {
         "transCondition": "1"
-      }
+      },
+      "layout": {
+        "version": 1,
+        "mode": "auto",
+        "points": [
+          {
+            "x": 132.88,
+            "y": 458
+          },
+          {
+            "x": 132.88,
+            "y": 506
+          }
+        ],
+        "sourcePort": {
+          "side": "bottom",
+          "offset": 0.5,
+          "mode": "auto"
+        },
+        "targetPort": {
+          "side": "top",
+          "offset": 0.5,
+          "mode": "auto"
+        }
+      },
+      "sourceHandle": "source:node-layer-to-result",
+      "targetHandle": "target:node-layer-to-result"
     }
   ],
   "variables": [],
@@ -235,5 +657,10 @@
     "x": 0,
     "y": 0,
     "zoom": 0.8
+  },
+  "layout": {
+    "version": 1,
+    "direction": "vertical",
+    "engineVersion": "1.0.0"
   }
 }

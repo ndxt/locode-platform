@@ -1,4 +1,8 @@
-import { resolveFlowTopologyEdges } from '@shenbi/schema';
+import {
+  resolveFlowTopologyEdges,
+  normalizeWorkflowEdgeLayout,
+  normalizeWorkflowDocumentLayout,
+} from '@shenbi/schema';
 import { firstString, isRecord } from './utils.js';
 
 export interface LocodeFlowDocument {
@@ -44,6 +48,7 @@ const FRONTEND_TYPE_BY_BACKEND: Record<string, string> = {
 };
 
 const NODE_PROPERTY_KEYS = [
+  'groupId',
   'stageCode',
   'optCode',
   'optBean',
@@ -70,6 +75,18 @@ const NODE_PROPERTY_KEYS = [
   'nodeDesc',
 ] as const;
 
+// The backend executes the expanded graph, while these collections retain editor
+// containers and workflow declarations for a lossless draft read/edit/save cycle.
+const DOCUMENT_COLLECTION_KEYS = ['groups', 'stages', 'variables', 'roles', 'organizes'] as const;
+
+function documentCollections(document: Record<string, unknown>): Record<string, unknown[]> {
+  return Object.fromEntries(
+    DOCUMENT_COLLECTION_KEYS.flatMap((key) =>
+      Array.isArray(document[key]) ? [[key, document[key]]] : [],
+    ),
+  );
+}
+
 export function isFlowDocumentSchema(value: unknown): value is LocodeFlowDocument {
   return (
     isRecord(value) &&
@@ -87,6 +104,7 @@ export function backendFormatToFlowDocument(
   const parsed = parseJsonLike(flowJsonDesc);
   const raw = isRecord(parsed) ? parsed : {};
   const fullDocument = raw.type === 'workflow-flow' ? raw : {};
+  const layout = normalizeWorkflowDocumentLayout(fullDocument.layout ?? raw.editorLayout);
 
   const frontendNodes =
     normalizeArray(fullDocument.nodes) ??
@@ -100,6 +118,7 @@ export function backendFormatToFlowDocument(
     [];
 
   return {
+    ...documentCollections(raw),
     ...fullDocument,
     id: firstString(fullDocument, ['id']) ?? flowCode,
     name: firstString(fullDocument, ['name']) ?? flowName,
@@ -112,6 +131,7 @@ export function backendFormatToFlowDocument(
     },
     nodes: frontendNodes,
     edges: frontendEdges,
+    ...(layout ? { layout } : {}),
     ...(fullDocument.viewport !== undefined || raw.viewport !== undefined
       ? { viewport: fullDocument.viewport ?? raw.viewport }
       : {}),
@@ -119,9 +139,14 @@ export function backendFormatToFlowDocument(
 }
 
 export function flowDocumentToBackendFormat(document: LocodeFlowDocument): Record<string, unknown> {
+  const layout = normalizeWorkflowDocumentLayout(document.layout);
   return {
+    ...documentCollections(document),
     nodeList: (document.nodes ?? []).filter(isRecord).map(frontendNodeToBackend),
     transList: resolveFlowTopologyEdges(document).map(frontendTransToBackend),
+    ...(layout ? { editorLayout: layout } : {}),
+    ...(document.viewport !== undefined ? { viewport: document.viewport } : {}),
+    ...(document.attrs ? { attrs: document.attrs } : {}),
   };
 }
 
@@ -194,6 +219,8 @@ function frontendNodeToBackend(node: Record<string, unknown>): Record<string, un
   };
 
   const routerType = ROUTER_TYPE_BY_FRONTEND[frontendType];
+  const ports = normalizeFlowPorts(node.ports);
+  if (ports) backend.ports = ports;
   if (routerType) backend.optType = routerType;
   if (typeof properties.optType === 'string') backend.optType = properties.optType;
   for (const key of NODE_PROPERTY_KEYS) {
@@ -212,6 +239,8 @@ function frontendTransToBackend(edge: Record<string, unknown>): Record<string, u
     startNodeId: typeof edge.startNodeId === 'string' ? edge.startNodeId : '',
     endNodeId: typeof edge.endNodeId === 'string' ? edge.endNodeId : '',
   };
+  const layout = normalizeWorkflowEdgeLayout(edge.layout);
+  if (layout) backend.editorLayout = layout;
   for (const key of [
     'transName',
     'transCondition',
@@ -247,16 +276,19 @@ function backendNodeToFrontend(node: Record<string, unknown>): Record<string, un
     properties.optParam = optParamToFrontend(node.optParam, nodeType, optType);
   }
   const iconPos = isRecord(node.iconPos) ? node.iconPos : {};
+  const ports = normalizeFlowPorts(node.ports);
   return {
     id: typeof node.nodeId === 'string' ? node.nodeId : '',
     type: frontendType,
     x: finiteNumber(iconPos.x, 120),
     y: finiteNumber(iconPos.y, 160),
     properties,
+    ...(ports ? { ports } : {}),
   };
 }
 
 function backendTransToFrontend(edge: Record<string, unknown>): Record<string, unknown> {
+  const layout = normalizeWorkflowEdgeLayout(edge.editorLayout);
   const properties: Record<string, unknown> = {};
   for (const key of [
     'transName',
@@ -275,5 +307,37 @@ function backendTransToFrontend(edge: Record<string, unknown>): Record<string, u
     endNodeId: typeof edge.endNodeId === 'string' ? edge.endNodeId : '',
     type: 'customLine',
     properties,
+    ...(layout
+      ? {
+          layout,
+          sourceHandle: `source:${edge.transId}`,
+          targetHandle: `target:${edge.transId}`,
+        }
+      : {}),
   };
+}
+
+/** Legacy explicit ports remain readable; new edge layout anchors never embed edge IDs. */
+function normalizeFlowPorts(value: unknown): Record<string, unknown>[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const ports = value.filter(isRecord).flatMap((port) => {
+    if (
+      typeof port.id !== 'string' ||
+      !['source', 'target'].includes(String(port.kind)) ||
+      !['top', 'right', 'bottom', 'left'].includes(String(port.side)) ||
+      typeof port.offset !== 'number' ||
+      !Number.isFinite(port.offset)
+    )
+      return [];
+    return [
+      {
+        id: port.id,
+        kind: port.kind,
+        side: port.side,
+        offset: Math.min(1, Math.max(0, port.offset)),
+        mode: port.mode === 'manual' ? 'manual' : 'auto',
+      },
+    ];
+  });
+  return ports.length ? ports : undefined;
 }

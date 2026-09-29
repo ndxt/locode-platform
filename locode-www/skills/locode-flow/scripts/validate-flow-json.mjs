@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 import { collectFlowTopologyIssues } from './workflow-topology.mjs';
+import { inspectWorkflowLayout } from './workflow-layout.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const root = process.argv[2];
 const errors = [];
+const warnings = [];
+const existing = process.argv.includes('--existing');
 const LOCODE_ID_PATTERN = /^[A-Za-z0-9_-]+$/;
 
 if (!root) {
@@ -585,6 +588,17 @@ function validateFlowDocument(filePath, doc) {
 
   for (const issue of collectFlowTopologyIssues(doc))
     errors.push(`${filePath}: ${issue.code} ${issue.message}`);
+  for (const issue of inspectWorkflowLayout(doc).issues) {
+    const fatal =
+      !existing &&
+      [
+        'FLOW_LAYOUT_NODE_OVERLAP',
+        'FLOW_LAYOUT_EDGE_NODE_HIT',
+        'FLOW_LAYOUT_UNROUTED_EDGE',
+        'FLOW_LAYOUT_INVALID_ROUTE',
+      ].includes(issue.code);
+    (fatal ? errors : warnings).push(`${filePath}: ${issue.code} ${issue.message}`);
+  }
   validateApproveTopology(filePath, doc);
 
   doc.edges.forEach((edge, index) => {
@@ -687,6 +701,7 @@ if (flowCount === 0 && workflowDocumentCount === 0) {
   errors.push(`${rootPath}: no Locode ActionChain flows or workflow-flow documents found`);
 }
 
+for (const warning of warnings) console.warn(`Warning: ${warning}`);
 if (errors.length > 0) {
   console.error('Validation failed:');
   for (const error of errors) console.error(`- ${error}`);

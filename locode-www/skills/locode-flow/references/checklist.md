@@ -27,6 +27,9 @@ Use this checklist before finalizing workflow JSON.
 - Top-level `type` is `workflow-flow`.
 - The `.flow` document id is its actual backend flow code; preserve it during edits.
 - Nodes use only workflow node types from `references/workflow-nodes/index.md`.
+- New definitions use the complete `flow_layout` output before validation/staging. No node overlap
+  or line crossing a node body remains; crossing/label warnings were reviewed and preserved layout
+  metadata was checked after backend readback. Existing manual geometry survives unrelated edits.
 - Start node appears exactly once and end node appears at least once.
 - Edges use `startNodeId` and `endNodeId` that reference existing node ids.
 - Simple approval uses `start -> commonly -> end`.

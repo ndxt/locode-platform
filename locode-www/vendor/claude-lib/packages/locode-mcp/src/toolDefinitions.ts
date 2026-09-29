@@ -62,6 +62,7 @@ export const LOCODE_GATEWAY_RUN_TOOL_NAME = 'mcp__locode_gateway__run';
 export const LOCODE_FLOW_LIST_INSTANCES_TOOL_NAME = 'mcp__locode_flow__list_instances';
 export const LOCODE_FLOW_GET_INSTANCE_GRAPH_TOOL_NAME = 'mcp__locode_flow__get_instance_graph';
 export const LOCODE_FLOW_LIST_LOGS_TOOL_NAME = 'mcp__locode_flow__list_logs';
+export const LOCODE_FLOW_LAYOUT_TOOL_NAME = 'mcp__locode_flow__layout';
 export const LOCODE_MENU_LIST_TOOL_NAME = 'mcp__locode_menu__list';
 export const LOCODE_MENU_VALIDATE_TOOL_NAME = 'mcp__locode_menu__validate';
 export const LOCODE_MENU_STAGE_TOOL_NAME = 'mcp__locode_menu__stage';
@@ -84,6 +85,55 @@ const LOCODE_BASE_TOOLS: Array<{
   description: string;
   inputSchema: ToolInputSchema;
 }> = [
+  {
+    name: LOCODE_FLOW_LAYOUT_TOOL_NAME,
+    description:
+      'Lay out a standalone workflow-flow document using the same engine as the editor. Returns the complete document, layout version and geometry diagnostics without saving or publishing. Run after creating topology and before artifact_validate/diff/stage/commit; business IDs, order and conditions are preserved. Explicit relayout replaces manual routes.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        document: {
+          type: 'object',
+          properties: {
+            type: { const: 'workflow-flow' },
+            nodes: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string', minLength: 1 },
+                  type: { type: 'string', minLength: 1 },
+                  x: { type: 'number' },
+                  y: { type: 'number' },
+                },
+                required: ['id', 'type', 'x', 'y'],
+                additionalProperties: true,
+              },
+            },
+            edges: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  id: { type: 'string', minLength: 1 },
+                  startNodeId: { type: 'string', minLength: 1 },
+                  endNodeId: { type: 'string', minLength: 1 },
+                },
+                required: ['id', 'startNodeId', 'endNodeId'],
+                additionalProperties: true,
+              },
+            },
+          },
+          required: ['type', 'nodes', 'edges'],
+          additionalProperties: true,
+        },
+        direction: { type: 'string', enum: ['vertical', 'horizontal'] },
+        mainPathEdgeIds: { type: 'array', items: { type: 'string' }, uniqueItems: true },
+      },
+      required: ['document'],
+      additionalProperties: false,
+    },
+  },
   {
     name: LOCODE_SKILL_LIST_TOOL_NAME,
     description:
@@ -1214,6 +1264,7 @@ const LOCODE_BASE_TOOLS: Array<{
 }>;
 
 const APPLICATION_INDEPENDENT_TOOL_NAMES = new Set<string>([
+  LOCODE_FLOW_LAYOUT_TOOL_NAME,
   LOCODE_ONTOLOGY_SCHEMA_TOOL_NAME,
   LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,

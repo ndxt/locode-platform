@@ -99,11 +99,50 @@ test('built CLI preserves a 64KB artifact through real stdio Validate, Diff, and
   const listedToolNames = listedTools.tools?.map((tool) => tool.name) ?? [];
   assert.equal(listedToolNames.includes(toolNames.dictionaryCreate), true);
   assert.equal(listedToolNames.includes(toolNames.dictionaryUpdate), true);
-
+  assert.equal(listedToolNames.includes('flow_layout'), true);
   for (const skill of ['locode', 'locode-api', 'locode-flow']) {
     const result = await callTool(rpc, toolNames.skillRead, { name: skill });
     assert.equal(result.isError, undefined, JSON.stringify(result));
   }
+
+  const sourceFlow = {
+    id: 'layout-built',
+    name: '布局回归',
+    type: 'workflow-flow',
+    attrs: { moduleId: 'business' },
+    nodes: [
+      { id: 'start', type: 'start', x: 0, y: 0, properties: { nodeName: '开始' } },
+      { id: 'end', type: 'end', x: 0, y: 0, properties: { nodeName: '结束' } },
+    ],
+    edges: [
+      { id: 'finish', startNodeId: 'start', endNodeId: 'end', properties: { transName: '完成' } },
+    ],
+    variables: [{ name: 'business', token: 'caller-owned-data' }],
+  };
+  const laidOut = await callTool(rpc, 'flow_layout', {
+    document: sourceFlow,
+    direction: 'vertical',
+  });
+  assert.equal(laidOut.isError, undefined, JSON.stringify(laidOut));
+  const layoutResult = laidOut.structuredContent.result;
+  assert.equal(layoutResult.quality.nodeOverlaps, 0);
+  assert.equal(layoutResult.quality.edgeNodeHits, 0);
+  assert.deepEqual(
+    layoutResult.quality.issues.filter((issue) => issue.severity === 'error'),
+    [],
+  );
+  assert.equal(layoutResult.document.variables[0].token, 'caller-owned-data');
+  assert.deepEqual(layoutResult.document.attrs, sourceFlow.attrs);
+  const geometryCheck = await callTool(rpc, toolNames.validate, {
+    applicationId: 'app-built-stdio',
+    artifacts: [{ fileType: 'flow', content: sourceFlow }],
+  });
+  assert.equal(geometryCheck.structuredContent.result.ok, false);
+  assert.ok(
+    geometryCheck.structuredContent.result.issues.some(
+      (issue) => issue.code === 'FLOW_LAYOUT_NODE_OVERLAP',
+    ),
+  );
 
   const largeText = '构建产物大接口字段'.repeat(12_000);
   const input = {

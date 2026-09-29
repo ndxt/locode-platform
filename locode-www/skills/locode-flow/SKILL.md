@@ -34,3 +34,11 @@ When ontology is part of the task, load `locode-ontology` and follow `skill://lo
 For `.flow.json`, ordinary nodes (including start and approval C nodes) have at most one outgoing edge; end has none and start has no incoming edge. Multiple outgoing edges belong only to route nodes. Keep operation nodes intact and insert a branch after them for conditional outcomes. This rule does not apply to page ActionChains.
 
 Branch conditions must be non-empty; ELSE is optional and unique. Preserve existing conditions and targets during repair, including when no condition matches; never choose a fallback business destination without a requirement. Read `references/workflow-nodes/route.md` and `references/approval-flow-patterns.md` before changing topology. MCP validation/staging/commit enforce the shared topology rules; do not bypass a rejection by changing artifact identity.
+
+## Standalone workflow layout
+
+For a new definition or explicitly requested relayout, read `references/layout-workflow.md`.
+Create topology → call the read-only `flow_layout` tool → use its complete returned document →
+validate/diff/stage/commit → independently read back. The editor and MCP share the layout engine;
+do not invent final coordinates or reset existing manual routes during unrelated edits. These
+layout rules do not apply to page ActionChains or runtime instance data.

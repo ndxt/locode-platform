@@ -61,6 +61,7 @@ Use this reference before writing or reviewing standalone approval/workflow `.fl
 - `id` is a readable graph-local id; it is independent of the document id.
 - `type` must be one of the workflow node types in `workflow-nodes/index.md`.
 - `x` and `y` must be numbers.
+- Generate final coordinates with `flow_layout`; placeholder coordinates are not ready to save.
 - `properties.nodeType` should match the selected workflow node contract.
 - Route nodes should also set `properties.routerType` according to their contract.
 
@@ -108,6 +109,18 @@ with an `approve` key (see `approval-flow-patterns.md` for full semantics):
 Use `commonly -> branch -> pass/reject destinations`. C has one unconditional outgoing edge. The branch owns conditional edges, using `_approveResult_<approval nodeCode> == 'agree'` and an explicit rejection condition or optional `else`. Never put two exit edges directly on C or use transient `_approveResult` / `_approvals` on the downstream branch.
 
 All ordinary nodes have at most one outgoing edge. End has no outgoing edges; start has no incoming edges. Branch conditions are non-empty, and ELSE is optional and unique.
+
+## Optional editor layout
+
+New layouts returned by `flow_layout` include root `layout`:
+`{ "version": 1, "direction": "vertical", "engineVersion": "<returned version>" }`.
+Each edge may carry `layout` with `version: 1`, `mode: "auto" | "manual"`, `points: [{x,y}, ...]`,
+`sourcePort` and `targetPort` (`{side: "top"|"right"|"bottom"|"left", offset: 0..1,
+mode: "auto"|"manual"}`), and optional `labelPoint: {x,y}`. Preserve values returned by the
+engine/editor; do not add IDs inside this metadata. A legacy document may omit layout entirely.
+
+Manual geometry survives save/readback. A complete relayout deliberately replaces it, whereas
+reading a definition or changing unrelated business properties must not move the drawing.
 
 ## Minimal Approval Flow
 

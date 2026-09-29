@@ -1,4 +1,5 @@
 import { workspaceDirectoryId as directoryIdFor } from './workspaceDirectoryIdentity.js';
+import { inspectWorkflowLayout } from '@shenbi/workflow-layout/geometry';
 import { resolveWorkspaceArtifactId } from './resourceIdentity.js';
 import { artifactSummary, contextPage } from './contextProjection.js';
 import { workspaceCommitFailure } from './workspaceCommitFailure.js';
@@ -16,6 +17,7 @@ import {
 } from './ontologyCandidateSelection.js';
 import {
   collectFlowTopologyIssues,
+  normalizeWorkflowEdgeLayout,
   validateGatewayApiStaticDocument,
   validatePageStaticDocument,
   type PageSchema,
@@ -1054,6 +1056,7 @@ export class LocodeArtifactService {
     artifacts.forEach((artifact, index) => {
       issues.push(...validateArtifactInput(artifact, index));
       issues.push(...this.validateArtifactModule(artifact, index));
+      issues.push(...collectFlowLayoutValidationIssues(artifact, index, true));
     });
     issues.push(...validateGatewayArtifactReferences(artifacts));
     return {
@@ -1109,6 +1112,22 @@ export class LocodeArtifactService {
     if (!issues.some((issue) => issue.severity === 'error')) {
       issues.push(...(await this.validateExistingDocumentTypes(artifacts)));
       issues.push(...(await this.validateExistingArtifactModules(artifacts)));
+      if (artifacts.some((artifact) => artifact.fileType === 'flow')) {
+        const nodes =
+          this.applicationId === '__validation__'
+            ? []
+            : (await this.readSharedFileTreeManifest()).manifest.nodes;
+        artifacts.forEach((artifact, index) => {
+          const reference = artifact.fileId ?? artifactIdFromContent(artifact);
+          const existing = nodes.some(
+            (node) =>
+              node.type === 'file' &&
+              node.fileType === 'flow' &&
+              (node.id === reference || node.remoteId === reference),
+          );
+          issues.push(...collectFlowLayoutValidationIssues(artifact, index, !existing));
+        });
+      }
     }
     const referencedArtifacts = !issues.some((issue) => issue.severity === 'error')
       ? await this.readReferencedArtifacts(artifacts)
@@ -1197,10 +1216,22 @@ export class LocodeArtifactService {
             }),
           )
         ).filter((key): key is string => Boolean(key));
+    // Workspace identity is authoritative even when a historical flow is missing from
+    // the cached backend inventory; do not misclassify its geometry as a new drawing.
+    const flowWorkspaceNodes =
+      !issues.some((issue) => issue.severity === 'error') &&
+      artifacts.some((artifact) => artifact.fileType === 'flow')
+        ? (await this.readSharedFileTreeManifest()).manifest.nodes
+        : [];
     const existingArtifactKeys = new Set([
       ...(context?.artifacts.map((artifact) => artifactKey(artifact.fileType, artifact.fileId)) ??
         []),
       ...directExistingArtifactKeys,
+      ...flowWorkspaceNodes.flatMap((node) =>
+        node.type === 'file' && node.fileType === 'flow'
+          ? [artifactKey('flow', node.remoteId ?? node.id)]
+          : [],
+      ),
     ]);
     const staged = artifacts.map((artifact): StagedArtifact => {
       const fileId =
@@ -1255,6 +1286,16 @@ export class LocodeArtifactService {
           : 'create',
       };
     });
+    staged.forEach((artifact, index) => {
+      issues.push(
+        ...collectFlowLayoutValidationIssues(
+          artifact.input,
+          index,
+          artifact.operation === 'create',
+        ),
+      );
+    });
+    validation.ok = !issues.some((issue) => issue.severity === 'error');
     if (!validation.ok) {
       return {
         ...validation,
@@ -1308,6 +1349,19 @@ export class LocodeArtifactService {
         );
         if (flowIssues.length)
           throw new Error(flowIssues.map((issue) => `${issue.code}: ${issue.message}`).join('; '));
+        const layoutIssues = stage.payload
+          .flatMap((artifact, index) =>
+            collectFlowLayoutValidationIssues(
+              artifact.input,
+              index,
+              artifact.operation !== 'update',
+            ),
+          )
+          .filter((issue) => issue.severity === 'error');
+        if (layoutIssues.length)
+          throw new Error(
+            layoutIssues.map((issue) => `${issue.code}: ${issue.message}`).join('; '),
+          );
         // Old frozen requests remain byte-for-byte stable. The workspace backend repairs
         // known historical module aliases atomically, including idempotent receipt replay.
         stage.state = 'running';
@@ -1340,7 +1394,7 @@ export class LocodeArtifactService {
             );
             await this.stageRepository.update(stage);
           }
-          assertFrozenFlowTopology(stage.preparedRequest);
+          assertFrozenFlowTopology(stage.preparedRequest, stage.payload);
           let response: Record<string, unknown>;
           try {
             const receipt = await this.client.request<unknown>(
@@ -7006,7 +7060,10 @@ function normalizeCopiedFileOperationInput(
 }
 
 /** Revalidate the frozen bytes that will actually be sent, including pre-upgrade stages. */
-function assertFrozenFlowTopology(request: Record<string, unknown>): void {
+function assertFrozenFlowTopology(
+  request: Record<string, unknown>,
+  artifacts: StagedArtifact[],
+): void {
   for (const operation of (Array.isArray(request.operations) ? request.operations : []).filter(
     isRecord,
   )) {
@@ -7020,5 +7077,62 @@ function assertFrozenFlowTopology(request: Record<string, unknown>): void {
     const issues = collectFlowTopologyIssues(document);
     if (issues.length)
       throw new Error(issues.map((issue) => `${issue.code}: ${issue.message}`).join('; '));
+    const source = artifacts.find((artifact) => artifact.fileId === document.id);
+    const layoutIssues = collectFlowLayoutValidationIssues(
+      { fileType: 'flow', content: document },
+      0,
+      source?.operation !== 'update',
+    ).filter((issue) => issue.severity === 'error');
+    if (layoutIssues.length)
+      throw new Error(layoutIssues.map((issue) => `${issue.code}: ${issue.message}`).join('; '));
   }
+}
+
+/** Geometry never moves a document while validating, staging or replaying a frozen request. */
+function collectFlowLayoutValidationIssues(
+  artifact: LocodeArtifactInput,
+  artifactIndex: number,
+  isNew: boolean,
+): LocodeArtifactValidationIssue[] {
+  if (artifact.fileType !== 'flow' || !isFlowDocumentSchema(artifact.content)) return [];
+  if (
+    artifact.content.nodes.some(
+      (node) => !isRecord(node) || !Number.isFinite(node.x) || !Number.isFinite(node.y),
+    )
+  ) {
+    return [
+      {
+        artifactIndex,
+        code: 'FLOW_LAYOUT_INVALID_COORDINATE',
+        severity: isNew ? 'error' : 'warning',
+        target: 'nodes',
+        message: '节点坐标必须是有限数值；新流程请先调用 flow_layout。',
+      },
+    ];
+  }
+  const quality = inspectWorkflowLayout({
+    ...artifact.content,
+    edges: artifact.content.edges.filter(isRecord).map((edge) => ({
+      ...edge,
+      layout: normalizeWorkflowEdgeLayout(edge.layout),
+    })),
+  } as unknown as Parameters<typeof inspectWorkflowLayout>[0]);
+  return quality.issues.map((issue) => ({
+    artifactIndex,
+    code: issue.code,
+    severity:
+      isNew &&
+      [
+        'FLOW_LAYOUT_NODE_OVERLAP',
+        'FLOW_LAYOUT_EDGE_NODE_HIT',
+        'FLOW_LAYOUT_UNROUTED_EDGE',
+        'FLOW_LAYOUT_INVALID_ROUTE',
+      ].includes(issue.code)
+        ? 'error'
+        : 'warning',
+    target: issue.nodeIds.length
+      ? `nodes.${issue.nodeIds.join(',')}`
+      : `edges.${issue.edgeIds.join(',')}`,
+    message: `${issue.message}${isNew ? ' 请先调用 flow_layout 并检查布局。' : ' 已有草稿保留当前位置；可显式执行自动布局。'}`,
+  }));
 }

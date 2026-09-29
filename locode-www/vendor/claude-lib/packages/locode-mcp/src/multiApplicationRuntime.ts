@@ -10,6 +10,7 @@ import {
   LOCODE_APPLICATION_LIST_TOOL_NAME,
   LOCODE_ARTIFACT_VALIDATE_TOOL_NAME,
   LOCODE_ID_GENERATE_TOOL_NAME,
+  LOCODE_FLOW_LAYOUT_TOOL_NAME,
   LOCODE_SKILL_LIST_TOOL_NAME,
   LOCODE_SKILL_READ_TOOL_NAME,
   resolveLegacyLocodeToolName,
@@ -203,7 +204,8 @@ export class LocodeMultiApplicationRuntime {
       (name === LOCODE_ARTIFACT_VALIDATE_TOOL_NAME ||
         name === LOCODE_SKILL_LIST_TOOL_NAME ||
         name === LOCODE_SKILL_READ_TOOL_NAME ||
-        name === LOCODE_ID_GENERATE_TOOL_NAME) &&
+        name === LOCODE_ID_GENERATE_TOOL_NAME ||
+        name === LOCODE_FLOW_LAYOUT_TOOL_NAME) &&
       !readApplicationId(input)
     ) {
       return {
